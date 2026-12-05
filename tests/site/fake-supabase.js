@@ -1,0 +1,106 @@
+// A stand-in for supabase-js used only by tests/site/smoke.cjs. It serves window.__FIXTURES from memory and records
+// every table, column, filter, RPC and Edge Function call in window.__CALLS, so the test can check them against the
+// real database schema afterwards.
+(() => {
+  const F = window.__FIXTURES;
+  const calls = (window.__CALLS = []);
+  // Report each call to the test process too, so calls made just before a redirect to Stripe are not lost.
+  const record = (c) => { calls.push(c); if (window.__record) window.__record(c); };
+  const reads = {};
+  const listeners = [];
+  let session = F.session || null;
+
+  const matches = (row, f) => {
+    const v = row[f.col];
+    if (f.op === "eq") return v === f.val;
+    if (f.op === "in") return f.val.includes(v);
+    if (f.op === "is") return v === f.val;
+    if (f.op === "gte") return v >= f.val;
+    return true;
+  };
+
+  class Query {
+    constructor(table) { this.t = table; this.filters = []; this.kind = "select"; this.cols = "*"; this.single = false; }
+    select(cols) { if (this.kind === "select") this.cols = cols || "*"; return this; }
+    insert(row) { this.kind = "insert"; this.row = row; return this; }
+    update(row) { this.kind = "update"; this.row = row; return this; }
+    delete() { this.kind = "delete"; return this; }
+    eq(col, val) { this.filters.push({ op: "eq", col, val }); return this; }
+    in(col, val) { this.filters.push({ op: "in", col, val }); return this; }
+    is(col, val) { this.filters.push({ op: "is", col, val }); return this; }
+    gte(col, val) { this.filters.push({ op: "gte", col, val }); return this; }
+    order(col) { this.filters.push({ op: "order", col }); return this; }
+    maybeSingle() { this.single = true; return this; }
+    then(ok, bad) { return Promise.resolve(this.run()).then(ok, bad); }
+    run() {
+      record({ type: "table", table: this.t, kind: this.kind, cols: this.cols, filters: this.filters.map((f) => f.col), row: this.row ? Object.keys(this.row) : [] });
+      const data = (F.tables[this.t] = F.tables[this.t] || []);
+      if (this.kind === "insert") { data.push({ id: "new-" + data.length, ...this.row }); return { data: null, error: null }; }
+      if (this.kind === "update") { data.filter((r) => this.filters.every((f) => matches(r, f))).forEach((r) => Object.assign(r, this.row)); return { data: null, error: null }; }
+      if (this.kind === "delete") { F.tables[this.t] = data.filter((r) => !this.filters.every((f) => matches(r, f))); return { data: null, error: null }; }
+      reads[this.t] = (reads[this.t] || 0) + 1;
+      if (F.flip && F.flip.table === this.t && reads[this.t] > F.flip.afterReads) {
+        const r = data.find((x) => x.id === F.flip.id);
+        if (r) Object.assign(r, F.flip.set);
+      }
+      const rows = JSON.parse(JSON.stringify(data.filter((r) => this.filters.every((f) => matches(r, f)))));
+      return { data: this.single ? rows[0] || null : rows, error: null };
+    }
+  }
+
+  const rpcs = {
+    my_membership: () => F.membership,
+    my_price: (a) => (F.prices && F.prices[a.p_practice]) || { via: "stripe", amount: 1500 },
+    claim_spot: (a) => {
+      const s = F.claims[a.p_role];
+      if (s.error) return { error: { message: s.error } };
+      F.tables.signups.push({ ...s, practice_id: a.p_practice });
+      // Like the practice_roster view: confirmed, live holds and the waitlist with its place in line.
+      const roster = (F.tables.practice_roster = F.tables.practice_roster || []);
+      const place = s.status === "waitlist" ? roster.filter((r) => r.practice_id === a.p_practice && r.role === s.role && r.status === "waitlist").length + 1 : null;
+      roster.push({ practice_id: a.p_practice, user_id: s.user_id, role: s.role, status: s.status, display_name: "Jamie R.", place, created_at: s.created_at });
+      return s;
+    },
+    switch_role: () => ({}), coach_mark_paid: () => null, coach_set_no_show: () => null, coach_set_role: () => null,
+  };
+
+  window.supabase = {
+    createClient(url, key, opts) {
+      record({ type: "client", url, key, opts });
+      return {
+        from: (t) => new Query(t),
+        rpc: async (name, args) => {
+          record({ type: "rpc", name, args: Object.keys(args || {}) });
+          const r = rpcs[name] ? rpcs[name](args || {}) : null;
+          if (r && r.error) return { data: null, error: r.error };
+          return { data: r, error: null };
+        },
+        functions: {
+          invoke: async (name, { body }) => {
+            record({ type: "function", name, body });
+            const r = (F.functions || {})[name];
+            if (r && r.status) return { data: null, error: { context: new Response(JSON.stringify(r.body), { status: r.status }) } };
+            if (name === "create-checkout") return { data: { url: "https://checkout.stripe.test/pay/" + (body.signup_id || body.plan_id) }, error: null };
+            if (name === "billing-portal") return { data: { url: "https://billing.stripe.test/session" }, error: null };
+            return { data: r || { ok: true, refunded: true }, error: null };
+          },
+        },
+        auth: {
+          getSession: async () => ({ data: { session } }),
+          onAuthStateChange: (cb) => { listeners.push(cb); return { data: { subscription: { unsubscribe() {} } } }; },
+          signInWithPassword: async ({ email }) => {
+            record({ type: "auth", name: "signInWithPassword" });
+            session = { access_token: "t", user: { id: F.signInAs, email } };
+            listeners.forEach((cb) => cb("SIGNED_IN", session));
+            return { data: { session }, error: null };
+          },
+          signUp: async () => ({ data: { session: null }, error: null }),
+          signOut: async () => { session = null; listeners.forEach((cb) => cb("SIGNED_OUT", null)); return { error: null }; },
+          signInWithOAuth: async () => ({ error: null }),
+          resetPasswordForEmail: async () => ({ data: {}, error: null }),
+          updateUser: async () => ({ data: {}, error: null }),
+        },
+      };
+    },
+  };
+})();
