@@ -15,19 +15,7 @@ export const admin = createClient(
 
 export const SITE_URL = (Deno.env.get("SITE_URL") ?? "").replace(/\/$/, "");
 
-export const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-
-export function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
-}
-
-export function fail(message: string, status = 400) {
-  return json({ error: message }, status);
-}
+export { cors, fail, json, preflight } from "./http.ts";
 
 // Who is calling? Reads the signed-in user's JWT from the request.
 export async function userFromRequest(req: Request) {
@@ -63,4 +51,11 @@ export function pacificDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", {
     weekday: "short", month: "short", day: "numeric", timeZone: "America/Los_Angeles",
   });
+}
+
+// Call a database function with the service role. Throws on error so the caller returns a 500.
+export async function rpc<T = unknown>(fn: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await admin.rpc(fn, args);
+  if (error) throw new Error(`${fn}: ${error.message}`);
+  return data as T;
 }

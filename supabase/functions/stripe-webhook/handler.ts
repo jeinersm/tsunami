@@ -1,0 +1,162 @@
+// Stripe webhook logic, kept apart from index.ts so tests can run it with a mocked Stripe and a real database.
+// Every rule (who gets the spot, what is refunded, what a membership covers) is decided by database functions;
+// this file only moves facts between Stripe and those functions.
+import type Stripe from "npm:stripe@17.7.0";
+import { fail, json } from "../_shared/http.ts";
+
+export type StripeLike = Pick<Stripe, "webhooks" | "paymentIntents" | "refunds" | "subscriptions">;
+export type Rpc = <T = unknown>(fn: string, args: Record<string, unknown>) => Promise<T>;
+export interface Deps {
+  stripe: StripeLike;
+  rpc: Rpc;
+  webhookSecret: string;
+  cryptoProvider?: Stripe.CryptoProvider;
+  log?: (msg: string, extra?: unknown) => void;
+}
+
+type ConfirmResult = { ok: boolean; already?: boolean; reason?: string };
+
+export function makeWebhookHandler(deps: Deps) {
+  return async (req: Request): Promise<Response> => {
+    if (req.method !== "POST") return fail("Use POST.", 405);
+    const signature = req.headers.get("Stripe-Signature");
+    if (!signature) return fail("Missing Stripe-Signature.", 400);
+    const body = await req.text();
+    let event: Stripe.Event;
+    try {
+      event = await deps.stripe.webhooks.constructEventAsync(body, signature, deps.webhookSecret, undefined, deps.cryptoProvider);
+    } catch (_e) {
+      return fail("Bad signature.", 400);
+    }
+    try {
+      const result = await handleEvent(event, deps);
+      return json({ received: true, ...result });
+    } catch (e) {
+      // A 500 makes Stripe retry the event later; every step below is safe to repeat.
+      deps.log?.(`stripe-webhook ${event.type} ${event.id} failed`, e instanceof Error ? e.message : e);
+      return fail("Webhook handling failed; Stripe will retry.", 500);
+    }
+  };
+}
+
+export async function handleEvent(event: Stripe.Event, deps: Deps): Promise<Record<string, unknown>> {
+  switch (event.type) {
+    case "checkout.session.completed":
+    case "checkout.session.async_payment_succeeded":
+      return await checkoutCompleted(event.data.object as Stripe.Checkout.Session, deps);
+    case "customer.subscription.created":
+    case "customer.subscription.updated":
+    case "customer.subscription.deleted":
+      return await subscriptionChanged(event.data.object as Stripe.Subscription, deps);
+    case "invoice.paid":
+      return await invoicePaid(event.data.object as Stripe.Invoice, deps);
+    case "charge.refunded":
+      return await chargeRefunded(event.data.object as Stripe.Charge, deps);
+    default:
+      // checkout.session.expired is ignored on purpose: holds expire in the database and the cron releases them.
+      return { ignored: event.type };
+  }
+}
+
+const idOf = (x: string | { id: string } | null | undefined) => (typeof x === "string" ? x : x?.id ?? null);
+
+async function checkoutCompleted(session: Stripe.Checkout.Session, deps: Deps) {
+  if (session.mode !== "payment") return { ignored: "not a practice payment" };
+  const signupId = session.metadata?.signup_id ?? session.client_reference_id;
+  const intent = idOf(session.payment_intent);
+  if (!signupId || !intent) return { ignored: "no signup or payment intent" };
+  if (session.payment_status !== "paid") return { waiting: session.payment_status };
+
+  const pi = await deps.stripe.paymentIntents.retrieve(intent, { expand: ["latest_charge"] });
+  const charge = pi.latest_charge && typeof pi.latest_charge === "object" ? pi.latest_charge : null;
+  const amount = session.amount_total ?? pi.amount_received ?? pi.amount;
+
+  const res = await deps.rpc<ConfirmResult>("confirm_paid", {
+    p_signup: signupId, p_intent: intent, p_session: session.id, p_amount: amount, p_receipt: charge?.receipt_url ?? null,
+  });
+  if (res.ok) return { confirmed: signupId, already: !!res.already };
+
+  // The database refused the payment (spot gone, practice closed, already paid): give the money back.
+  const refund = await refundIntent(intent, deps, { signup_id: signupId, reason: res.reason ?? "refused" });
+  await deps.rpc("record_refund_for_intent", { p_intent: intent, p_refund: refund.id, p_amount: refund.amount });
+  return { refunded: intent, reason: res.reason, refund: refund.id };
+}
+
+// Idempotent: the same key always returns the same refund, and an already refunded charge is not an error.
+async function refundIntent(intent: string, deps: Deps, metadata: Record<string, string>): Promise<{ id: string; amount: number }> {
+  try {
+    const r = await deps.stripe.refunds.create({ payment_intent: intent, metadata }, { idempotencyKey: `refund-${intent}` });
+    return { id: r.id, amount: r.amount };
+  } catch (e) {
+    if ((e as { code?: string }).code !== "charge_already_refunded") throw e;
+    const list = await deps.stripe.refunds.list({ payment_intent: intent, limit: 10 });
+    const r = list.data.find((x) => x.status !== "failed" && x.status !== "canceled");
+    if (!r) throw e;
+    return { id: r.id, amount: r.amount };
+  }
+}
+
+// Stripe moved current_period_end from the subscription to its items in API version 2025-03-31.
+function periodEnd(sub: Stripe.Subscription): number | null {
+  const top = (sub as unknown as { current_period_end?: number }).current_period_end;
+  const item = (sub.items?.data?.[0] as unknown as { current_period_end?: number } | undefined)?.current_period_end;
+  return top ?? item ?? null;
+}
+
+async function subscriptionChanged(eventSub: Stripe.Subscription, deps: Deps) {
+  // Events can arrive out of order, so act on the subscription as it is now, not as the event describes it.
+  let sub = eventSub;
+  try {
+    sub = await deps.stripe.subscriptions.retrieve(eventSub.id);
+  } catch (e) {
+    if ((e as { code?: string }).code !== "resource_missing") throw e;
+  }
+  const end = periodEnd(sub);
+  const res = await deps.rpc<{ ok: boolean; reason?: string; user_id?: string; active?: boolean }>("apply_subscription", {
+    p_user: sub.metadata?.user_id || null,
+    p_customer: idOf(sub.customer),
+    p_plan: sub.metadata?.plan_id || null,
+    p_sub: sub.id,
+    p_status: sub.status,
+    p_period_end: end ? new Date(end * 1000).toISOString() : null,
+    p_cancel_at_end: !!(sub.cancel_at_period_end || sub.cancel_at),
+  });
+  if (!res.ok) deps.log?.(`subscription ${sub.id} not applied: ${res.reason}`);
+  return { membership: res };
+}
+
+// The subscription's metadata moved under invoice.parent in API version 2025-03-31.
+function invoiceUser(inv: Stripe.Invoice): string | null {
+  const x = inv as unknown as {
+    subscription_details?: { metadata?: Record<string, string> };
+    parent?: { subscription_details?: { metadata?: Record<string, string> } };
+  };
+  return x.subscription_details?.metadata?.user_id ?? x.parent?.subscription_details?.metadata?.user_id ?? null;
+}
+
+async function invoicePaid(inv: Stripe.Invoice, deps: Deps) {
+  if (!inv.amount_paid || inv.amount_paid <= 0) return { ignored: "nothing paid" };
+  const res = await deps.rpc("record_membership_invoice", {
+    p_user: invoiceUser(inv),
+    p_customer: idOf(inv.customer),
+    p_invoice: inv.id,
+    p_amount: inv.amount_paid,
+    p_receipt: inv.hosted_invoice_url ?? null,
+    p_description: inv.lines?.data?.[0]?.description ?? "Membership",
+  });
+  return { invoice: res };
+}
+
+// Covers refunds made in the Stripe dashboard. Refunds this app made are already recorded, and recording twice is a no-op.
+async function chargeRefunded(charge: Stripe.Charge, deps: Deps) {
+  const intent = idOf(charge.payment_intent);
+  if (!intent) return { ignored: "no payment intent" };
+  const list = await deps.stripe.refunds.list({ payment_intent: intent, limit: 100 });
+  let n = 0;
+  for (const r of list.data) {
+    if (r.status === "failed" || r.status === "canceled") continue;
+    await deps.rpc("record_refund_for_intent", { p_intent: intent, p_refund: r.id, p_amount: r.amount });
+    n++;
+  }
+  return { refunds_recorded: n };
+}

@@ -1,0 +1,269 @@
+// Tests for supabase/functions/stripe-webhook against a real local Postgres with the real migrations.
+// Run: deno task test:functions   (needs local Postgres; see README "Testing")
+import { assert, assertEquals } from "jsr:@std/assert@1";
+import { makeWebhookHandler } from "../../supabase/functions/stripe-webhook/handler.ts";
+import {
+  checkoutSession, claim, cryptoProvider, event, FakeStripe, freshDatabase, player, practice, rpcFor, signup, type Sql, uniq,
+  WEBHOOK_SECRET,
+} from "./harness.ts";
+
+const sql: Sql = await freshDatabase();
+const opts = { sanitizeResources: false, sanitizeOps: false };
+
+function setup() {
+  const stripe = new FakeStripe();
+  const logs: string[] = [];
+  const handle = makeWebhookHandler({
+    stripe: stripe.asStripe(), rpc: rpcFor(sql), webhookSecret: WEBHOOK_SECRET, cryptoProvider,
+    log: (m) => logs.push(m),
+  });
+  const send = async (e: Record<string, unknown>) => {
+    const res = await handle(await stripe.signedRequest(e));
+    return { status: res.status, body: await res.json() };
+  };
+  return { stripe, send, handle, logs };
+}
+
+const paymentsFor = (intent: string) => sql`select kind, amount_cents, receipt_url from public.payments where stripe_id = ${intent}`;
+
+Deno.test("payment confirms the held spot and saves the receipt", opts, async () => {
+  const { stripe, send } = setup();
+  const alice = await player(sql, "Alice");
+  const p = await practice(sql);
+  const s = await claim(sql, alice, p);
+  assertEquals(s.status, "pending");
+  assertEquals(s.amount_cents, 1500);
+
+  const pi = uniq("pi");
+  const res = await send(event("checkout.session.completed", checkoutSession(s.id, alice, pi)));
+  assertEquals(res.status, 200);
+  assertEquals(res.body.confirmed, s.id);
+
+  const after = await signup(sql, s.id);
+  assertEquals(after.status, "confirmed");
+  assertEquals(after.paid_via, "stripe");
+  assertEquals(after.stripe_payment_intent, pi);
+  assertEquals(after.hold_expires_at, null);
+  const pay = await paymentsFor(pi);
+  assertEquals(pay.length, 1);
+  assertEquals(pay[0].kind, "drop_in");
+  assertEquals(pay[0].receipt_url, `https://pay.stripe.com/receipts/${pi}`);
+  assertEquals(stripe.refundsMade.length, 0);
+});
+
+Deno.test("a retried webhook is idempotent", opts, async () => {
+  const { stripe, send } = setup();
+  const bob = await player(sql, "Bob");
+  const p = await practice(sql);
+  const s = await claim(sql, bob, p);
+  const pi = uniq("pi");
+  const e = event("checkout.session.completed", checkoutSession(s.id, bob, pi));
+
+  const first = await send(e);
+  const again = await send(e);                       // Stripe redelivers the same event
+  const dup = await send(event("checkout.session.completed", checkoutSession(s.id, bob, pi)));  // or a new event, same payment
+  assertEquals([first.status, again.status, dup.status], [200, 200, 200]);
+  assertEquals(again.body.already, true);
+  assertEquals(dup.body.already, true);
+  assertEquals((await paymentsFor(pi)).length, 1);
+  assertEquals((await signup(sql, s.id)).status, "confirmed");
+  assertEquals(stripe.refundsMade.length, 0);
+});
+
+Deno.test("a retried webhook after the player cancelled and was refunded does not re-book them", opts, async () => {
+  const { send } = setup();
+  const cara = await player(sql, "Cara");
+  const p = await practice(sql);
+  const s = await claim(sql, cara, p);
+  const pi = uniq("pi");
+  const e = event("checkout.session.completed", checkoutSession(s.id, cara, pi));
+  await send(e);
+  await sql`select public.cancel_signup_db(${s.id}, ${cara})`;
+  await sql`select public.record_refund(${s.id}, ${uniq("re")}, 1500, true)`;
+
+  const retry = await send(e);
+  assertEquals(retry.status, 200);
+  assertEquals(retry.body.already, true);
+  const after = await signup(sql, s.id);
+  assertEquals(after.status, "cancelled");
+});
+
+Deno.test("a late payment on a full practice is refunded automatically", opts, async () => {
+  const { stripe, send } = setup();
+  const [dana, eli] = [await player(sql, "Dana"), await player(sql, "Eli")];
+  const p = await practice(sql, { fieldCap: 1 });
+  const late = await claim(sql, dana, p);
+  // Dana's hold runs out and the cron releases it; Eli takes the spot and pays.
+  await sql`update public.signups set hold_expires_at = now() - interval '1 minute' where id = ${late.id}`;
+  await sql`select public.expire_holds()`;
+  const eliSignup = await claim(sql, eli, p);
+  await send(event("checkout.session.completed", checkoutSession(eliSignup.id, eli, uniq("pi"))));
+
+  // Dana's payment finally arrives.
+  const pi = uniq("pi");
+  const res = await send(event("checkout.session.completed", checkoutSession(late.id, dana, pi)));
+  assertEquals(res.status, 200);
+  assertEquals(res.body.reason, "full");
+  assertEquals(stripe.refundsMade.length, 1);
+  assertEquals(stripe.refundsMade[0].params.payment_intent, pi);
+  assertEquals(stripe.refundsMade[0].idempotencyKey, `refund-${pi}`);
+
+  assertEquals((await signup(sql, late.id)).status, "cancelled");
+  const [{ taken }] = await sql`select public.spots_taken(${p}, 'field') as taken`;
+  assertEquals(taken, 1);
+  const history = await sql`select kind, amount_cents from public.payments where user_id = ${dana} order by amount_cents desc`;
+  assertEquals(history.map((h) => [h.kind, h.amount_cents]), [["drop_in", 1500], ["refund", -1500]]);
+
+  // Stripe redelivers the event: no second refund, nothing re-booked.
+  const retry = await send(event("checkout.session.completed", checkoutSession(late.id, dana, pi)));
+  assertEquals(retry.status, 200);
+  assertEquals((await sql`select count(*)::int as n from public.payments where user_id = ${dana}`)[0].n, 2);
+  assertEquals((await signup(sql, late.id)).status, "cancelled");
+});
+
+Deno.test("a late payment is refunded even when the cron has not released the expired hold yet", opts, async () => {
+  const { stripe, send } = setup();
+  const [fay, gus] = [await player(sql, "Fay"), await player(sql, "Gus")];
+  const p = await practice(sql, { fieldCap: 1 });
+  const late = await claim(sql, fay, p);
+  await sql`update public.signups set hold_expires_at = now() - interval '1 minute' where id = ${late.id}`;
+  const gusSignup = await claim(sql, gus, p);         // the spot looks free to claim_spot, so Gus gets a hold
+  assertEquals(gusSignup.status, "pending");
+
+  const res = await send(event("checkout.session.completed", checkoutSession(late.id, fay, uniq("pi"))));
+  assertEquals(res.body.reason, "full");
+  assertEquals(stripe.refundsMade.length, 1);
+  const [{ taken }] = await sql`select public.spots_taken(${p}, 'field') as taken`;
+  assertEquals(taken, 1, "the 1-spot list must not be overbooked");
+});
+
+Deno.test("paying twice for one spot (two Checkout tabs) refunds the second payment", opts, async () => {
+  const { stripe, send } = setup();
+  const hal = await player(sql, "Hal");
+  const s = await claim(sql, hal, await practice(sql));
+  const [pi1, pi2] = [uniq("pi"), uniq("pi")];
+  await send(event("checkout.session.completed", checkoutSession(s.id, hal, pi1)));
+  const second = await send(event("checkout.session.completed", checkoutSession(s.id, hal, pi2)));
+  assertEquals(second.body.reason, "duplicate");
+  assertEquals(stripe.refundsMade.map((r) => r.params.payment_intent), [pi2]);
+  const after = await signup(sql, s.id);
+  assertEquals(after.stripe_payment_intent, pi1);
+  assertEquals(after.refunded_at, null, "the payment that holds the spot is not marked refunded");
+});
+
+Deno.test("if Stripe fails to refund, the webhook returns 500 so Stripe retries, and the retry refunds once", opts, async () => {
+  const { stripe, send } = setup();
+  const [ida, jo] = [await player(sql, "Ida"), await player(sql, "Jo")];
+  const p = await practice(sql, { fieldCap: 1 });
+  const late = await claim(sql, ida, p);
+  await sql`update public.signups set hold_expires_at = now() - interval '1 minute' where id = ${late.id}`;
+  await sql`select public.expire_holds()`;
+  await claim(sql, jo, p);
+  const pi = uniq("pi");
+  const e = event("checkout.session.completed", checkoutSession(late.id, ida, pi));
+
+  stripe.failRefunds = 1;
+  const first = await send(e);
+  assertEquals(first.status, 500);
+  assertEquals((await sql`select count(*)::int as n from public.payments where kind = 'refund' and user_id = ${ida}`)[0].n, 0);
+
+  const retry = await send(e);
+  assertEquals(retry.status, 200);
+  assert(retry.body.refund, "refund id returned");
+  const refunds = await sql`select amount_cents from public.payments where kind = 'refund' and user_id = ${ida}`;
+  assertEquals(refunds.map((r) => r.amount_cents), [-1500]);
+});
+
+Deno.test("a forged or wrongly signed event is rejected and changes nothing", opts, async () => {
+  const { stripe, handle } = setup();
+  const kim = await player(sql, "Kim");
+  const s = await claim(sql, kim, await practice(sql));
+  const e = event("checkout.session.completed", checkoutSession(s.id, kim, uniq("pi")));
+  const forged = await handle(await stripe.signedRequest(e, "whsec_attacker"));
+  assertEquals(forged.status, 400);
+  const unsigned = await handle(new Request("http://x", { method: "POST", body: JSON.stringify(e) }));
+  assertEquals(unsigned.status, 400);
+  assertEquals((await signup(sql, s.id)).status, "pending");
+});
+
+Deno.test("checkout.session.expired is ignored (the database releases holds)", opts, async () => {
+  const { send } = setup();
+  const res = await send(event("checkout.session.expired", { id: uniq("cs"), object: "checkout.session", mode: "payment" }));
+  assertEquals(res.status, 200);
+  assertEquals(res.body.ignored, "checkout.session.expired");
+});
+
+Deno.test("a new membership is saved from Stripe's current state and covers the player's held spot", opts, async () => {
+  const { stripe, send } = setup();
+  const [plan] = await sql`insert into public.plans (name, amount_cents, interval) values ('Monthly', 6000, 'month') returning id`;
+  const lee = await player(sql, "Lee");
+  const held = await claim(sql, lee, await practice(sql));
+  assertEquals(held.status, "pending");
+
+  const subId = uniq("sub");
+  const periodEnd = Math.floor(Date.now() / 1000) + 30 * 86400;
+  // Newer API versions put current_period_end on the item, not the subscription.
+  const current = {
+    id: subId, object: "subscription", status: "active", customer: "cus_lee", cancel_at_period_end: false, cancel_at: null,
+    metadata: { user_id: lee, plan_id: plan.id }, items: { data: [{ current_period_end: periodEnd }] },
+  };
+  stripe.subs.set(subId, current);
+  // The event payload is stale ("incomplete"); the handler must use what Stripe says now.
+  const res = await send(event("customer.subscription.created", { ...current, status: "incomplete" }));
+  assertEquals(res.status, 200);
+
+  const [m] = await sql`select status, plan_id, current_period_end from public.memberships where user_id = ${lee}`;
+  assertEquals(m.status, "active");
+  assertEquals(m.plan_id, plan.id);
+  assertEquals(new Date(m.current_period_end).getTime(), periodEnd * 1000);
+  const after = await signup(sql, held.id);
+  assertEquals([after.status, after.paid_via], ["confirmed", "membership"]);
+
+  // Cancelled in Stripe: the deleted event ends the membership.
+  stripe.subs.set(subId, { ...current, status: "canceled" });
+  await send(event("customer.subscription.deleted", { ...current, status: "canceled" }));
+  const [ended] = await sql`select status from public.memberships where user_id = ${lee}`;
+  assertEquals(ended.status, "canceled");
+});
+
+Deno.test("invoice.paid records the membership payment once, for old and new Stripe API shapes", opts, async () => {
+  const { send } = setup();
+  const mo = await player(sql, "Mo");
+  const oldShape = {
+    id: uniq("in"), object: "invoice", amount_paid: 6000, customer: "cus_mo", hosted_invoice_url: "https://invoice.stripe.com/i/1",
+    subscription_details: { metadata: { user_id: mo } }, lines: { data: [{ description: "1 × SF Tsunami Monthly membership" }] },
+  };
+  const e = event("invoice.paid", oldShape);
+  await send(e);
+  await send(e);
+  const newShape = {
+    id: uniq("in"), object: "invoice", amount_paid: 6000, customer: "cus_mo", hosted_invoice_url: "https://invoice.stripe.com/i/2",
+    parent: { subscription_details: { metadata: { user_id: mo } } }, lines: { data: [] },
+  };
+  await send(event("invoice.paid", newShape));
+  await send(event("invoice.paid", { ...newShape, id: uniq("in"), amount_paid: 0 }));
+  const rows = await sql`select kind, amount_cents, receipt_url from public.payments where user_id = ${mo} order by receipt_url`;
+  assertEquals(rows.map((r) => [r.kind, r.amount_cents, r.receipt_url]), [
+    ["membership", 6000, "https://invoice.stripe.com/i/1"],
+    ["membership", 6000, "https://invoice.stripe.com/i/2"],
+  ]);
+});
+
+Deno.test("a refund made in the Stripe dashboard is recorded on the signup, once", opts, async () => {
+  const { stripe, send } = setup();
+  const ned = await player(sql, "Ned");
+  const s = await claim(sql, ned, await practice(sql));
+  const pi = uniq("pi");
+  await send(event("checkout.session.completed", checkoutSession(s.id, ned, pi)));
+  stripe.dashboardRefund(pi);
+  const charge = { id: `ch_${pi}`, object: "charge", payment_intent: pi, amount_refunded: 1500 };
+  await send(event("charge.refunded", charge));
+  await send(event("charge.refunded", charge));
+  const after = await signup(sql, s.id);
+  assert(after.refunded_at, "signup marked refunded");
+  assertEquals(after.refund_status, "refunded");
+  const refunds = await sql`select amount_cents from public.payments where user_id = ${ned} and kind = 'refund'`;
+  assertEquals(refunds.length, 1);
+});
+
+Deno.test({ name: "close database", ...opts, fn: async () => { await sql.end(); } });
