@@ -1,0 +1,23 @@
+# Supabase CLI configuration for SF Tsunami practice signup.
+# Only the settings this project relies on; everything else uses the CLI defaults.
+project_id = "sf-tsunami"
+
+[db]
+major_version = 15
+
+# Stripe calls this endpoint without a Supabase login; the function checks Stripe's signature instead.
+[functions.stripe-webhook]
+verify_jwt = false
+
+# The other functions need a signed-in player (the browser sends the user's access token).
+[functions.create-checkout]
+verify_jwt = true
+
+[functions.cancel-signup]
+verify_jwt = true
+
+[functions.cancel-practice]
+verify_jwt = true
+
+[functions.billing-portal]
+verify_jwt = true

@@ -1,0 +1,7 @@
+{
+  "tasks": {
+    "check": "deno check supabase/functions/*/index.ts tests/functions/*.ts",
+    "test:functions": "deno test --allow-net=127.0.0.1,localhost --allow-env --allow-read --allow-sys tests/functions/"
+  },
+  "lint": { "rules": { "exclude": ["require-await"] } }
+}

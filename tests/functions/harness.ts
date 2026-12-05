@@ -1,0 +1,161 @@
+// Test harness for the Edge Functions: a fresh local Postgres database with the real migrations, and a fake Stripe.
+// Only Stripe's network calls are faked. Webhook signatures are made and checked with Stripe's own library.
+import postgres from "npm:postgres@3.4.5";
+import Stripe from "npm:stripe@17.7.0";
+import type { Rpc, StripeLike } from "../../supabase/functions/stripe-webhook/handler.ts";
+
+const BASE_URL = Deno.env.get("TEST_DATABASE_URL") ?? "postgres://postgres:postgres@127.0.0.1:5432/postgres";
+const DB_NAME = "tsunami_fn_test";
+export const WEBHOOK_SECRET = "whsec_test_only_not_a_real_secret";
+export const cryptoProvider = Stripe.createSubtleCryptoProvider();
+
+const root = new URL("../../", import.meta.url);
+const read = (path: string) => Deno.readTextFile(new URL(path, root));
+
+export type Sql = ReturnType<typeof postgres>;
+
+export async function freshDatabase(): Promise<Sql> {
+  const admin = postgres(BASE_URL, { onnotice: () => {} });
+  await admin.unsafe(`drop database if exists ${DB_NAME} with (force)`);
+  await admin.unsafe(`create database ${DB_NAME}`);
+  await admin.end();
+  const sql = postgres(BASE_URL.replace(/\/[^/]*$/, `/${DB_NAME}`), { onnotice: () => {}, max: 4 });
+  for (const f of ["tests/auth_stub.sql", "supabase/migrations/001_schema.sql", "supabase/migrations/002_payment_fixes.sql"]) {
+    await sql.unsafe(await read(f)).simple();
+  }
+  await sql`update public.settings set drop_in_cents = 1500`;
+  return sql;
+}
+
+// Same call shape as supabase-js admin.rpc in production: named arguments, throws on error.
+export function rpcFor(sql: Sql): Rpc {
+  return async <T>(fn: string, args: Record<string, unknown>) => {
+    if (!/^[a-z_]+$/.test(fn)) throw new Error("bad function name");
+    const keys = Object.keys(args);
+    const call = `select public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(", ")}) as r`;
+    const rows = await sql.unsafe(call, keys.map((k) => args[k] as never));
+    return rows[0]?.r as T;
+  };
+}
+
+let n = 0;
+export const uuid = () => crypto.randomUUID();
+export const uniq = (p: string) => `${p}_${Date.now().toString(36)}${(n++).toString(36)}`;
+
+export async function player(sql: Sql, first: string) {
+  const id = uuid();
+  await sql`insert into auth.users (id, email, raw_user_meta_data)
+            values (${id}, ${`${first.toLowerCase()}.${id.slice(0, 6)}@example.test`}, ${sql.json({ full_name: `${first} Test` })})`;
+  await sql`update public.profiles set code_of_conduct_at = now() where id = ${id}`;
+  return id;
+}
+
+export async function practice(sql: Sql, opts: { fieldCap?: number; goalieCap?: number; inDays?: number } = {}) {
+  const [p] = await sql`
+    insert into public.practices (title, starts_at, ends_at, field_cap, goalie_cap, opens_at)
+    values ('MLK Pool', now() + make_interval(days => ${opts.inDays ?? 2}), now() + make_interval(days => ${opts.inDays ?? 2}, hours => 2),
+            ${opts.fieldCap ?? 28}, ${opts.goalieCap ?? 4}, now() - interval '1 hour')
+    returning id`;
+  return p.id as string;
+}
+
+// claim_spot exactly as the browser calls it, as that user.
+export async function claim(sql: Sql, userId: string, practiceId: string, role: "field" | "goalie" = "field") {
+  return await sql.begin(async (tx) => {
+    await tx`select set_config('request.jwt.claim.sub', ${userId}, true)`;
+    const [s] = await tx`select * from public.claim_spot(${practiceId}, ${role})`;
+    return s as { id: string; status: string; amount_cents: number };
+  });
+}
+
+export async function signup(sql: Sql, id: string) {
+  const [s] = await sql`select * from public.signups where id = ${id}`;
+  return s;
+}
+
+// ---- Fake Stripe -------------------------------------------------------------
+
+type Refund = { id: string; amount: number; payment_intent: string; status: string };
+
+export class FakeStripe {
+  private real = new Stripe("sk_test_fake_key_for_signing_only", { httpClient: Stripe.createFetchHttpClient() });
+  webhooks = this.real.webhooks;
+  refundsMade: { params: Record<string, unknown>; idempotencyKey?: string }[] = [];
+  private refundByKey = new Map<string, Refund>();
+  private refundList: Refund[] = [];
+  amounts = new Map<string, number>();
+  subs = new Map<string, Record<string, unknown>>();
+  failRefunds = 0;
+
+  paymentIntents = {
+    retrieve: async (id: string) => ({
+      id, object: "payment_intent", amount: this.amounts.get(id) ?? 1500, amount_received: this.amounts.get(id) ?? 1500,
+      latest_charge: { id: `ch_${id}`, object: "charge", receipt_url: `https://pay.stripe.com/receipts/${id}` },
+    }),
+  };
+
+  refunds = {
+    create: async (params: { payment_intent: string; metadata?: Record<string, string> }, opts?: { idempotencyKey?: string }) => {
+      this.refundsMade.push({ params, idempotencyKey: opts?.idempotencyKey });
+      if (this.failRefunds > 0) {
+        this.failRefunds--;
+        throw Object.assign(new Error("Stripe is unreachable"), { type: "StripeConnectionError" });
+      }
+      const key = opts?.idempotencyKey ?? uniq("nokey");
+      const existing = this.refundByKey.get(key);
+      if (existing) return existing;
+      if (this.refundList.some((r) => r.payment_intent === params.payment_intent)) {
+        throw Object.assign(new Error("Charge has already been refunded."), { code: "charge_already_refunded" });
+      }
+      const r: Refund = { id: uniq("re"), amount: this.amounts.get(params.payment_intent) ?? 1500, payment_intent: params.payment_intent, status: "succeeded" };
+      this.refundByKey.set(key, r);
+      this.refundList.push(r);
+      return r;
+    },
+    list: async (params: { payment_intent: string }) => ({
+      object: "list", data: this.refundList.filter((r) => r.payment_intent === params.payment_intent), has_more: false,
+    }),
+  };
+
+  subscriptions = {
+    retrieve: async (id: string) => {
+      const s = this.subs.get(id);
+      if (!s) throw Object.assign(new Error("No such subscription"), { code: "resource_missing" });
+      return s;
+    },
+  };
+
+  // A refund made in the Stripe dashboard, outside the app.
+  dashboardRefund(intent: string, amount = 1500) {
+    const r: Refund = { id: uniq("re_dash"), amount, payment_intent: intent, status: "succeeded" };
+    this.refundList.push(r);
+    return r;
+  }
+
+  asStripe() {
+    return this as unknown as StripeLike;
+  }
+
+  async signedRequest(event: Record<string, unknown>, secret = WEBHOOK_SECRET) {
+    const payload = JSON.stringify(event);
+    const header = await this.real.webhooks.generateTestHeaderStringAsync({ payload, secret, cryptoProvider });
+    return new Request("http://localhost/functions/v1/stripe-webhook", {
+      method: "POST", body: payload, headers: { "Stripe-Signature": header, "Content-Type": "application/json" },
+    });
+  }
+}
+
+export function event(type: string, object: Record<string, unknown>, id = uniq("evt")) {
+  return {
+    id, object: "event", type, api_version: "2025-02-24.acacia", created: Math.floor(Date.now() / 1000),
+    livemode: false, pending_webhooks: 1, request: { id: null, idempotency_key: null }, data: { object },
+  };
+}
+
+export function checkoutSession(signupId: string, userId: string, intent: string, amount = 1500) {
+  return {
+    id: uniq("cs_test"), object: "checkout.session", mode: "payment", payment_status: "paid", status: "complete",
+    client_reference_id: signupId, metadata: { signup_id: signupId, user_id: userId },
+    payment_intent: intent, amount_total: amount, customer: "cus_test",
+  };
+}
