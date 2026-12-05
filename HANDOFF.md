@@ -4,6 +4,26 @@ Goal: replace TeamUp for SF Tsunami Water Polo with a Fog-style app (https://fog
 
 Stack decision: **Supabase** (Postgres, Auth, Edge Functions) + **Stripe Checkout** + a **static site** (plain HTML/JS with supabase-js). Fog uses Supabase too, so this mirrors it.
 
+## Status (updated Dec 5, 2026)
+
+Steps 1 to 4 of the original list below are built; step 5 (a real Stripe test-mode run) is not. See README.md for
+the deploy checklist, what has been verified and what has not.
+
+| Piece | State |
+|---|---|
+| `supabase/migrations/001_schema.sql` + `002_payment_fixes.sql` | Done and tested: 76 checks in `tests/db_test.sql`. 002 fixes three payment bugs found in 001 (an expired hold could overbook, a retried webhook could re-book a refunded player, a second payment for one spot was kept) and adds `cancel_practice_db`, memberships from Stripe, pools, and 8 practices a month. |
+| `supabase/functions/*` | All five written and type-checked. Webhook logic tested against real Postgres (`tests/functions/`). The other four have never run against real Stripe or Supabase Auth. |
+| `site/` | Built from the prototype. Smoke-tested in Chromium with a fake supabase-js, and every call checked against the schema (`tests/site/smoke.cjs`). Never run against the real project. |
+| `supabase/seed.sql` | Prices, pools, plans, Tue/Thu practices for 12 weeks. |
+| `README.md` | Deploy checklist and open questions. |
+
+Answers from James (Dec 5): memberships cover **8** practices a month (not 10); prices drop-in $15, monthly $60,
+quarterly $165, annual $600; signups open 2 weeks ahead; MLK Pool is 5701 3rd St, San Francisco, CA 94124; CCSF is
+50 Frida Kahlo Way, San Francisco, CA 94112; Saturdays at CCSF are intermittent; seed 12 weeks; TeamUp data can be
+exported at switch-over. Supabase project: `vpmfdpfyziyjyicebbcc`.
+
+## Original brief
+
 ## What is already done
 
 | Piece | State |
@@ -50,7 +70,7 @@ Click Field or Goalies on a practice, then call RPC `claim_spot(practice, role)`
 ## Rules already encoded in the database (do not re-implement in the client)
 
 - Each practice has a Field list (default 28) and a Goalie list (default 4) with separate caps.
-- Memberships: **annual, quarterly and monthly** plans (`plans`: `interval` month/year + `interval_count`, so quarterly is 1 x 3 months). Each covers **10 practices per calendar month (Pacific)** while active (`plans.practices_per_month`). Past the allowance, drop-in price applies. Cancelling in time gives the credit back; a late cancel still uses it. A membership set to end before the practice does not cover it.
+- Memberships: **annual, quarterly and monthly** plans (`plans`: `interval` month/year + `interval_count`, so quarterly is 1 x 3 months). Each covers **8 practices per calendar month (Pacific)** (was 10 in the first brief; corrected by James) while active (`plans.practices_per_month`). Past the allowance, drop-in price applies. Cancelling in time gives the credit back; a late cancel still uses it. A membership set to end before the practice does not cover it.
 - Drop-in price is `practices.fee_cents`, else `settings.drop_in_cents`. **It is 0 (free) until a coach sets it**, so nothing charges by accident.
 - Roster view exposes only first name + last initial. Phone, emergency contact and USAW details are visible to coaches only.
 - Coaches are `profiles.role = 'coach'`. Bootstrap the first one in SQL: `update profiles set role='coach' where email='james@...';` then use `coach_set_role(email, role)`.
@@ -60,7 +80,7 @@ Click Field or Goalies on a practice, then call RPC `claim_spot(practice, role)`
 **TeamUp** (account "SF Tsunami Water Polo"; James only has Dashboard / Calendar / Reports / My Account, so prices and memberships are not visible to him):
 - Two events per practice: "Water Polo Practice" (**28 spots**) and "Goalie - Water Polo Practice" (**4 spots**).
 - Tue and Thu **6:45-8:30 PM**, goalies start **7:00 PM**, at **Martin Luther King Jr. Pool**. Saturday **10:00 AM-12:00 PM** at **CCSF** (seen on Dec 5; unclear if weekly).
-- James says: payment happens when you click a practice. Memberships are **annual, quarterly, monthly, each giving 10 practices per month while active**, plus drop-in.
+- James says: payment happens when you click a practice. Memberships are **annual, quarterly, monthly, each giving 8 practices per month while active** (first said 10), plus drop-in.
 
 **Fog app** (read only, via screenshots and network requests; no data collected):
 - Supabase tables: `practices`, `practice_signup_counts` (view), `practice_roster` (view), `practice_waitlist` (view with `place`), `signups`, `waitlist`, `goalie_alerts`, `admin_invites`, `invite_requests`, `settings`, `no_shows`. Fonts: Bebas Neue + DM Sans.
