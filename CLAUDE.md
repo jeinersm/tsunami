@@ -1,0 +1,10 @@
+# CLAUDE.md
+
+Read `HANDOFF.md` first. It has the goal, what is built and tested, the ordered list of what is left, the business rules, and what to confirm with James.
+
+Working rules for this repo:
+- Never commit Stripe or Supabase service keys. Secrets go in `supabase secrets set`.
+- All signup, capacity, waitlist, membership and refund rules live in the database (`supabase/migrations/001_schema.sql`). Do not re-implement them in the browser or the edge functions. Change the SQL and extend `tests/db_test.sql`.
+- Run `tests/db_test.sql` after any schema change (see HANDOFF.md).
+- Test Stripe only in test mode until James says otherwise.
+- Do not copy Fog Water Polo's logo or branding. This is SF Tsunami.

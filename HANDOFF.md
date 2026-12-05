@@ -1,0 +1,92 @@
+# SF Tsunami practice signup: handoff
+
+Goal: replace TeamUp for SF Tsunami Water Polo with a Fog-style app (https://fogwaterpolo.com/app): players click a practice, pay through Stripe, and it confirms automatically. Owner: James (a player, not a TeamUp admin).
+
+Stack decision: **Supabase** (Postgres, Auth, Edge Functions) + **Stripe Checkout** + a **static site** (plain HTML/JS with supabase-js). Fog uses Supabase too, so this mirrors it.
+
+## What is already done
+
+| Piece | State |
+|---|---|
+| `supabase/migrations/001_schema.sql` | Done and **tested**. Tables, RLS, signup/waitlist/hold/membership/refund rules. |
+| `tests/db_test.sql` | 43 checks, all passing against local Postgres 16 with a stubbed `auth` schema. |
+| `supabase/functions/_shared/lib.ts` | Written, untested (no Deno here). Stripe + service-role clients, auth helper, customer creation. |
+| `prototype/artifact-index.html` | The working **UI prototype** (single file, claude.ai artifact, uses a different data layer). Reuse its markup, CSS and render code. |
+
+Run the DB tests:
+
+```bash
+createdb t1 && psql -v ON_ERROR_STOP=1 -q t1 -f tests/db_test.sql   # ends with ALL DB TESTS PASSED
+```
+
+## What is left (in this order)
+
+1. **Edge functions** in `supabase/functions/`, all using `_shared/lib.ts`:
+   - `create-checkout`: POST `{signup_id}` or `{plan_id}`, signed-in user. For a signup: it must be `pending`, owned by caller, hold not expired. Stripe Checkout `mode: payment`, `price_data` in USD for `signup.amount_cents`, `client_reference_id`/`metadata.signup_id` + `user_id`, `payment_intent_data.metadata` and `receipt_email`, `expires_at = now + 31 min` (Stripe minimum is 30; `settings.hold_minutes` default is 35 so the hold outlives the session). For a plan: `mode: subscription`, inline recurring `price_data` using `plan.interval` and `plan.interval_count`, `subscription_data.metadata = {user_id, plan_id}`; refuse if they already have an active membership (send them to the billing portal). Return `{url}`. Use `ensureCustomer`.
+   - `stripe-webhook` (`verify_jwt = false`, verify signature with `constructEventAsync`):
+     - `checkout.session.completed` (payment): fetch the PaymentIntent with `latest_charge` expanded for `receipt_url`, then call RPC `confirm_paid(signup, pi, session, amount, receipt)`. If it returns `ok:false` (hold expired and the practice filled, or practice closed), **refund the payment immediately** and call `record_refund`.
+     - `customer.subscription.created|updated|deleted`: upsert `memberships` by `metadata.user_id` (fall back to `profiles.stripe_customer_id`). Period end may be `sub.current_period_end` or `sub.items.data[0].current_period_end` depending on the account's API version, so handle both. After a membership becomes active, call `promote_waitlist` for upcoming practices.
+     - `invoice.paid`: insert a `payments` row (`kind = 'membership'`, `stripe_id = invoice.id`, `receipt_url = hosted_invoice_url`) when `amount_paid > 0`.
+     - `charge.refunded`: if a signup has that `stripe_payment_intent` and no `refunded_at`, call `record_refund` (covers refunds a coach issues in the Stripe dashboard).
+     - Ignore `checkout.session.expired`: holds expire in the database, and the cron releases them.
+   - `cancel-signup`: POST `{signup_id, force_refund?}`. Calls RPC `cancel_signup_db(signup, caller, force)`. If it returns `refund: true`, create the Stripe refund with idempotency key `refund-<signup_id>`, then `record_refund(..., true)`; on Stripe failure `record_refund(..., false)` and tell the caller a coach must refund by hand.
+   - `cancel-practice` (coach only): set `practices.cancelled = true`, refund every confirmed Stripe-paid signup, cancel all active signups.
+   - `billing-portal`: POST, returns a Stripe Billing Portal URL for the caller's customer (needs `stripe_customer_id`).
+   - `supabase/config.toml` with `[functions.stripe-webhook] verify_jwt = false`.
+2. **Site** in `site/` (static): `config.js` (Supabase URL, anon key, site URL), `index.html`. Port `prototype/artifact-index.html`: replace its db layer with supabase-js. Screens: sign in (Google + email/password + create account), Practices (All / My practices), Account (profile, club details, membership panel, payment history), Coach tools. Poll or refetch about every 15 s and after actions; no realtime needed.
+3. **`supabase/seed.sql`**: schedule from TeamUp (below), generated with `generate_series` in `America/Los_Angeles`. Set `opens_at` and `cancel_by` from `settings`.
+4. **README** with deploy steps (below) and a **cron** line: `select cron.schedule('expire-holds','*/5 * * * *','select public.expire_holds()');`
+5. Test the Stripe flow in **test mode** end to end before any live key. Nothing in `functions/` has been run yet.
+
+## Signup flow to implement in the UI
+
+Click Field or Goalies on a practice, then call RPC `claim_spot(practice, role)`:
+- `confirmed` (membership or free): done.
+- `pending`: spot is held; **immediately call `create-checkout` and redirect to Stripe** (this is what TeamUp does: payment happens when you click a practice).
+- `waitlist`: show "#n on the waitlist". When someone cancels or a hold expires, the database promotes the next person (to `pending` with a 2-hour hold, or `confirmed` for members). The app must show a banner "A spot opened, pay to claim it" with a Pay button, because there is no email or text yet.
+- On return from Stripe (`?paid=1`) refetch; the webhook may take a few seconds, so show "Confirming payment…" and poll.
+- Cancel: call `cancel-signup`. Free cancellation until `practices.cancel_by`; after it, no refund.
+
+## Rules already encoded in the database (do not re-implement in the client)
+
+- Each practice has a Field list (default 28) and a Goalie list (default 4) with separate caps.
+- Memberships: **annual, quarterly and monthly** plans (`plans`: `interval` month/year + `interval_count`, so quarterly is 1 x 3 months). Each covers **10 practices per calendar month (Pacific)** while active (`plans.practices_per_month`). Past the allowance, drop-in price applies. Cancelling in time gives the credit back; a late cancel still uses it. A membership set to end before the practice does not cover it.
+- Drop-in price is `practices.fee_cents`, else `settings.drop_in_cents`. **It is 0 (free) until a coach sets it**, so nothing charges by accident.
+- Roster view exposes only first name + last initial. Phone, emergency contact and USAW details are visible to coaches only.
+- Coaches are `profiles.role = 'coach'`. Bootstrap the first one in SQL: `update profiles set role='coach' where email='james@...';` then use `coach_set_role(email, role)`.
+
+## What I learned about the current setup
+
+**TeamUp** (account "SF Tsunami Water Polo"; James only has Dashboard / Calendar / Reports / My Account, so prices and memberships are not visible to him):
+- Two events per practice: "Water Polo Practice" (**28 spots**) and "Goalie - Water Polo Practice" (**4 spots**).
+- Tue and Thu **6:45-8:30 PM**, goalies start **7:00 PM**, at **Martin Luther King Jr. Pool**. Saturday **10:00 AM-12:00 PM** at **CCSF** (seen on Dec 5; unclear if weekly).
+- James says: payment happens when you click a practice. Memberships are **annual, quarterly, monthly, each giving 10 practices per month while active**, plus drop-in.
+
+**Fog app** (read only, via screenshots and network requests; no data collected):
+- Supabase tables: `practices`, `practice_signup_counts` (view), `practice_roster` (view), `practice_waitlist` (view with `place`), `signups`, `waitlist`, `goalie_alerts`, `admin_invites`, `invite_requests`, `settings`, `no_shows`. Fonts: Bebas Neue + DM Sans.
+- UI: All / My practices tabs; cards with date block, venue, time, address, optional coach note, avatars + "N going" + roster; dark "signups" panel with Field (x/24) and Goalies (x/4) meters; "Switch to Goalie - Free", "Cancel spot", "Free cancellation until ..." banner; signups open at a set time ("Opens in 2d 18h"); Account page (profile, phone, USAW member #/expiry, birthday, emergency contact, code of conduct, email, password, payment history with All/Paid/Refunded filter and receipts); user chip with a "DROP IN" tag.
+- Do **not** copy Fog's logo or name. Tsunami branding only.
+- Not built yet: goalie alerts, invite requests, email/text notifications.
+
+## Things to confirm with James before launch
+
+- Real prices: drop-in, monthly, quarterly, annual.
+- Signup open window and free-cancellation cutoff (defaults 72 h and 24 h are guesses based on Fog).
+- Venue addresses for MLK Jr. Pool and CCSF; whether Saturdays are weekly.
+- Whether the team already has a Stripe account (and which entity). The live keys must go only in Supabase secrets, never the repo.
+- Hosting for `site/` (Netlify, Cloudflare Pages, Vercel or GitHub Pages) and the domain.
+- Whether to keep Google sign-in (needs a Google OAuth client in Supabase).
+- How TeamUp members and their remaining entitlements get migrated.
+
+## Deploy checklist (for the README)
+
+1. Create a Supabase project. Run `001_schema.sql` (SQL editor or `supabase db push`). Enable the `pg_cron` extension and schedule `expire_holds()`.
+2. Auth: enable email + (optional) Google. Set the site URL and redirect URLs.
+3. Stripe: create an account, stay in **test mode** first. Enable receipts (Settings, Emails). Configure the **Billing Portal** (Settings, Billing, Customer portal). Add a webhook endpoint pointing at `https://<project>.supabase.co/functions/v1/stripe-webhook` for `checkout.session.completed`, `customer.subscription.created|updated|deleted`, `invoice.paid`, `charge.refunded`.
+4. `supabase secrets set STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=... SITE_URL=https://...` then `supabase functions deploy`.
+5. Sign up, make yourself a coach, then in Coach tools add the plans and set the drop-in price.
+6. Run a test-card payment ($ test card 4242 4242 4242 4242), a refund, a waitlist promotion and a membership purchase before going live.
+
+## Earlier prototype (still live)
+
+A claude.ai artifact version (no real payments; manual "I have paid" + coach confirmation) is published at https://claude.ai/artifact/EX9cmy7FF51WPT8wvwhvzW. It is a UI reference only and will be retired once this replaces it.
