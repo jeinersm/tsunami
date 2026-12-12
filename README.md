@@ -2,6 +2,7 @@
 
 Replaces TeamUp for SF Tsunami Water Polo. Players tap Field or Goalies on a practice, pay with Stripe Checkout, and the
 spot confirms automatically. Members (monthly, quarterly, annual; 8 practices a month) are confirmed without paying.
+Coaches run practices, events and tournaments, member tiers, payments and refunds from Coach tools.
 
 Stack: **Supabase** (Postgres, Auth, Edge Functions) + **Stripe Checkout** + a static site in `site/` using supabase-js.
 Supabase project: `vpmfdpfyziyjyicebbcc`.
@@ -12,8 +13,9 @@ Supabase project: `vpmfdpfyziyjyicebbcc`.
 |---|---|
 | `supabase/migrations/001_schema.sql` | Tables, row-level security, and every signup rule: capacity, holds, waitlist, memberships, refunds. |
 | `supabase/migrations/002_payment_fixes.sql` | Payment fixes (late or duplicate payments are refused and refunded, retried webhooks change nothing), practice cancellation, memberships from Stripe, pools list, 8 practices a month. |
+| `supabase/migrations/003_admin.sql` | Coach admin: tiers, refund windows (full, then a percentage, then none), price lock, events and tournaments, invites, versioned agreements, receipt numbers, the payments view, coach refunds and member stats. |
 | `supabase/seed.sql` | Launch prices, pools, membership plans, and Tue/Thu practices at MLK Jr. Pool for the next 12 weeks. |
-| `supabase/functions/` | `create-checkout`, `stripe-webhook`, `cancel-signup`, `cancel-practice`, `billing-portal`. They move facts between Stripe and the database functions; they decide nothing themselves. |
+| `supabase/functions/` | `create-checkout`, `stripe-webhook`, `cancel-signup`, `cancel-practice`, `billing-portal`, `refund-payment`. They move facts between Stripe and the database functions; they decide nothing themselves. |
 | `site/` | The app: `index.html`, `app.js`, `styles.css`, `config.js`, and a pinned copy of supabase-js in `vendor/`. |
 | `tests/` | Database tests, webhook tests, browser smoke test (see Testing). |
 | `prototype/artifact-index.html` | The earlier claude.ai prototype the site was ported from. Reference only. |
@@ -24,6 +26,33 @@ minutes and the player goes straight to Stripe Checkout. `confirmed` (membership
 a 2-hour hold and a "A spot opened, pay to claim it" banner with a Pay button. Unpaid holds are released by a cron job
 every 5 minutes. If a payment arrives after the spot is gone, the webhook refunds it in full automatically.
 
+Refunds when a player cancels (all set in Coach tools, Setup, and locked on a practice once anyone signs up):
+- More than **24 hours** before: full refund. Members get the practice back.
+- Between 24 and **3 hours** before: **50%** back for card payments. Members still get the practice back.
+- Within 3 hours: no refund, and it counts as a late cancel. Members use up the practice.
+- A coach removing someone, or cancelling the practice, always refunds in full. Events can be set to "No refunds".
+
+## Coach tools
+
+- **Practices**: add practices and events or tournaments, edit them, see what needs attention (failed refunds, open
+  holds). On each card: the roster with phone, emergency contact and USAWP number, Mark paid, No-show (after it ends),
+  Remove, Invite, Copy emails (for a Google Group or Bcc), and Cancel.
+- **Events and tournaments**: a name, an optional end day for multi-day events, their own price, who can sign up
+  (everyone, certain tiers, or invite only), signups open right away or by tier, and the usual refund rules or none.
+  Memberships and Comp do not cover events; everyone pays the event price.
+- **Members**: search, filters (Pending agreements, USAWP expired, Coaches, Paying members, each tier), practices,
+  cancels, late cancels and no-shows over 90 days or all time, and a detail view with contact, USAWP, birthday with age
+  on Dec 31, emergency contact and sign-in method. Set a tier (optionally until a date) and make or remove coaches here.
+- **Tiers**: Drop In and Member are automatic (by membership). Comp (free practices) and Blocked (cannot sign up) are
+  set by a coach. Add your own: a practice price, practices included each month, and early access in hours for
+  practices and for events.
+- **Payments**: every payment with a receipt number, filters by status (Paid, Partly refunded, Refunded) and practice
+  date, totals, and a Refund button for any amount up to what is left. Refunds made in Stripe show up here too.
+- **Setup**: prices and refund rules (with who changed them last), tiers, agreements (code of conduct and privacy
+  policy, versioned; publishing a new version asks everyone to agree again), memberships, pools and coaches.
+
+Email to players is not built in: Copy emails gives a list to paste into a Google Group post or Bcc.
+
 ## Testing
 
 Everything below runs on a laptop with Postgres 16, Deno 2 and Node with Playwright. No Supabase or Stripe account is used.
@@ -32,21 +61,22 @@ Everything below runs on a laptop with Postgres 16, Deno 2 and Node with Playwri
 createdb t1 && psql -v ON_ERROR_STOP=1 -q t1 -f tests/db_test.sql
 ```
 
-Ends with `ALL DB TESTS PASSED` (76 checks). Uses `tests/auth_stub.sql` in place of Supabase's auth schema.
+Ends with `ALL DB TESTS PASSED` (148 checks). Uses `tests/auth_stub.sql` in place of Supabase's auth schema.
 
 ```bash
 deno task check
 ```
 
-Type-checks all five Edge Functions and the tests.
+Type-checks all six Edge Functions and the tests.
 
 ```bash
 deno task test:functions
 ```
 
-12 webhook tests against a real local Postgres with both migrations; only Stripe's API is faked, and webhook signatures
-are made and verified with Stripe's own library. Connects to `postgres://postgres:postgres@127.0.0.1:5432` unless
-`TEST_DATABASE_URL` is set, and creates a scratch database `tsunami_fn_test`.
+19 tests of the webhook and refunds against a real local Postgres with all migrations; only Stripe's API is faked, and
+webhook signatures are made and verified with Stripe's own library. Connects to
+`postgres://postgres:postgres@127.0.0.1:5432` unless `TEST_DATABASE_URL` is set, and creates scratch databases
+`tsunami_fn_test` and `tsunami_fn_refunds`.
 
 ```bash
 node tests/site/smoke.cjs
@@ -54,10 +84,10 @@ node tests/site/smoke.cjs
 
 Drives the site in Chromium with a recording fake of supabase-js, then checks every table, column, filter, database
 function and argument the site uses against the real schema. Uses `PGHOST`/`PGUSER`/`PGPASSWORD` (defaults
-127.0.0.1 / postgres / postgres). Set `SHOTS=/some/dir` to save screenshots.
+127.0.0.1 / postgres / postgres). 79 checks. Set `SHOTS=/some/dir` to save screenshots.
 
 **Post-deploy check against the real project** (needs a Supabase personal access token; creates two throwaway
-`tsunami-e2e-*@example.com` accounts, reserves and gives up real spots, then deletes the accounts):
+`tsunami-e2e-*@example.com` accounts and a `tsunami-e2e-event`, reserves and gives up real spots, then deletes them):
 
 ```bash
 export SUPABASE_ACCESS_TOKEN=sbp_...
@@ -72,10 +102,10 @@ python3 tests/live/accounts.py cleanup vpmfdpfyziyjyicebbcc
 
 | Piece | State |
 |---|---|
-| Database | `001_schema.sql`, `002_payment_fixes.sql` and `seed.sql` applied (recorded in `supabase_migrations.schema_migrations`). 24 practices, Tue Dec 15 2026 to Thu Mar 4 2027. |
-| Settings | Drop-in $15, signups open 14 days ahead, free cancellation until 3 hours before, 28 field and 4 goalie spots. Plans: Monthly $60, Quarterly $165, Annual $600, 8 practices a month each. |
+| Database | `001_schema.sql`, `002_payment_fixes.sql`, `003_admin.sql` and `seed.sql` applied (recorded in `supabase_migrations.schema_migrations`). 24 practices, Tue Dec 15 2026 to Thu Mar 4 2027. |
+| Settings | Drop-in $15, signups open 14 days ahead, full refund until 24 hours before, 50% until 3 hours before, 28 field and 4 goalie spots. Plans: Monthly $60, Quarterly $165, Annual $600, 8 practices a month each. Tiers: Drop In, Member, Comp, Blocked. Code of conduct version 1 exists **with no text yet**. |
 | Cron | `expire-holds` every 5 minutes (pg_cron). |
-| Edge Functions | All five deployed. `stripe-webhook` has Supabase's JWT check off; the other four require a signed-in user. |
+| Edge Functions | All six deployed. `stripe-webhook` has Supabase's JWT check off; the other five require a signed-in user. |
 | Secrets | `SITE_URL=http://localhost:8080` for now. **`STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are not set yet.** Until they are, paying answers "Online payment is not set up yet" and the webhook answers 500, so Stripe retries any event later. |
 | Auth | Email and password on, Google off. Site URL and redirects allow `http://localhost:8080` only. Supabase's built-in email sender is still in use. |
 | Site | `site/config.js` has the project's public anon key. Not hosted anywhere yet. |
@@ -99,17 +129,22 @@ paste one into a chat: secrets go only in the Supabase dashboard.
 2. **Supabase secrets.** Dashboard, Edge Functions, Secrets: add `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
    No redeploy is needed. (CLI alternative: `supabase secrets set STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=...`.)
    A live key (`sk_live_...`) is refused until you also set `STRIPE_ALLOW_LIVE=true`, so going live is a deliberate step.
-3. **Hosting.** Put the `site/` folder on a static host (for example a subdomain of tsunamipolo.org on Netlify,
-   Cloudflare Pages or GitHub Pages). Then set `siteUrl` in `site/config.js`, the `SITE_URL` secret, and
-   Authentication, URL Configuration (Site URL and redirect URLs) to that address.
+3. **Hosting.** tsunamipolo.org is a WordPress site, so keep it as it is and put the app on a subdomain such as
+   `signup.tsunamipolo.org`: deploy the `site/` folder to a free static host (Cloudflare Pages, Netlify or GitHub
+   Pages), then add the CNAME record the host gives you wherever the domain's DNS is managed (on WordPress.com, the
+   domain's DNS records page), and link to it from the WordPress menu. Then set `siteUrl` in `site/config.js`, the
+   `SITE_URL` secret, and Authentication, URL Configuration (Site URL and redirect URLs) to that address.
 4. **Email.** Supabase's built-in sender is rate-limited and meant for testing only. Before players sign up, add custom
    SMTP (Authentication, Emails, SMTP settings) with a sender on the team's domain, for confirmation and password emails.
 5. **First coach.** Create your account on the site, then in the SQL editor:
    `update public.profiles set role = 'coach' where email = 'you@example.com';`
-   After that, coaches promote others from Coach tools, Coaches.
+   After that, coaches promote others from Coach tools, Members. Then in Coach tools, Setup, Agreements, add the code
+   of conduct text (or a link) with Fix text, and publish a privacy policy if you want players to agree to one.
 6. **Test in test mode before any live key.** Card `4242 4242 4242 4242`, any future date, any CVC.
    - Pay for a drop-in; check the spot confirms and the receipt shows under Account.
-   - Cancel more than 3 hours before; check the refund appears in Stripe and in payment history.
+   - Cancel more than 24 hours before; check the full refund appears in Stripe and in payment history. Cancel another
+     between 24 and 3 hours before; check 50% comes back.
+   - Refund part of a payment from Coach tools, Payments; check Stripe and the Partly refunded filter.
    - Fill a practice (set Field spots to 1), join the waitlist with a second account, cancel the first; check the
      "A spot opened" banner and pay.
    - Let a hold expire without paying, then pay in an old Checkout tab after someone else took the spot; check the
@@ -117,11 +152,12 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    - Buy a membership; check practices confirm without payment and "N of 8 used this month" counts; cancel it in
      Manage billing.
    - Cancel a practice from Coach tools; check every card payment is refunded.
+   - Add a paid event; pay for it as a member (memberships do not cover events) and check the "No refunds" option.
    - Decline card `4000 0000 0000 0002`; check nothing is booked.
 7. **Go live** only when James says so: live secret key and a live-mode webhook secret, `STRIPE_ALLOW_LIVE=true`,
    and `stripeMode: "live"` in `site/config.js`.
 
-Setting up a fresh Supabase project instead: run `001_schema.sql`, `002_payment_fixes.sql` and `seed.sql` in the SQL
+Setting up a fresh Supabase project instead: run `001_schema.sql`, `002_payment_fixes.sql`, `003_admin.sql` and `seed.sql` in the SQL
 editor (or `supabase link` then `supabase db push`), enable `pg_cron` and run
 `select cron.schedule('expire-holds','*/5 * * * *','select public.expire_holds()');`, then `supabase functions deploy`
 (`supabase/config.toml` turns off the JWT check for `stripe-webhook` only), and set the public anon key in `site/config.js`.
@@ -129,31 +165,45 @@ editor (or `supabase link` then `supabase db push`), enable `pg_cron` and run
 ## What has been verified, and what has not
 
 Verified locally (Postgres 16, Deno 2.9, Chromium):
-- All database rules: 76 checks in `tests/db_test.sql`.
+- All database rules: 148 checks in `tests/db_test.sql`, including tiers, comp and blocked players, early access,
+  invites, events, the three refund windows, price lock, agreements and versions, receipts and payment statuses,
+  coach refunds and member stats. Four rules were broken on purpose and the tests caught each one.
 - The webhook logic against the real database (Stripe faked): payment confirms a spot; a retried webhook changes nothing;
   a late payment on a full practice is refunded automatically (with and without the cron having run); a second
   payment for one spot is refunded; a failed refund returns 500 so Stripe retries; forged signatures are rejected;
-  memberships, membership invoices and dashboard refunds are recorded.
+  memberships, membership invoices and dashboard refunds are recorded; a cancel in the late window refunds 50%; a
+  coach's partial refund can be retried without refunding twice and cannot refund more than was paid.
 - All functions type-check. The site's flows in a browser, and that every call it makes matches the schema.
 
-Verified on the real project (`tests/live/site_live.cjs`, 19 checks, test accounts deleted afterwards):
+Verified on the real project (`tests/live/site_live.cjs`, 29 checks, test accounts and event deleted afterwards):
 - Email sign-in; the live schedule, $15 price and MLK address; tapping Field holds the spot in the database and reaches
   the payment step; giving up a hold through `cancel-signup`; a membership confirms a goalie spot with no payment and
   shows "1 of 8 practices used"; cancelling it; row-level security (a player sees only their own signups and profile);
-  coach tools load. Also: every function answers CORS preflight, rejects calls without a signed-in user, and the
+  agreements recorded with their version; the coach's Practices, Members (with live counts), Payments and Setup tabs;
+  a coach sets a player to Comp and that player is then confirmed for free; a coach adds an invite-only $85 event and
+  a player is told it is invite only. Signed-in users can call only the player and coach database functions (each
+  coach function checks the caller is a coach); visitors who are not signed in can call none. Also: every function answers CORS preflight, rejects calls without a signed-in user, and the
   webhook refuses unsigned requests. The `expire-holds` cron job runs every 5 minutes and succeeds.
 
 Not run yet, because Stripe is not connected:
-- Real Checkout pages, webhook delivery, receipts, refunds, the Billing Portal, and membership purchase. Step 6 covers
-  these. Also not run: Google sign-in, and confirmation and password-reset emails.
+- Real Checkout pages, webhook delivery, receipts, refunds (including partial and coach refunds), the Billing Portal,
+  and membership purchase. Step 6 covers these. Also not run: Google sign-in, and confirmation and password-reset emails.
 
 ## Open questions for James
 
-- **Hosting and domain** for `site/`, and where tsunamipolo.org is hosted today.
+- **Code of conduct text** (or a link to it). Version 1 exists with no text; add it in Coach tools, Setup. Also: do you
+  want players to agree to a **privacy policy**? If so, its text or link.
+- **Late refund percentage**: 50% between 24 and 3 hours before, copied from Fog's example. Confirm or change it in Setup.
+- **Comp and events**: Comp makes practices free but not events. Should Comp players also get events free?
+- **Tiers**: Drop In, Member, Comp and Blocked exist. Add others (for example Student or Coach) once you decide.
+- **Hosting**: tsunamipolo.org is on WordPress. Is it WordPress.com or a self-hosted install, and who can add a DNS
+  record for a `signup.` subdomain?
 - **Stripe**: which team account, and who has dashboard access to add the webhook and keys.
 - **Google sign-in**: keep it or not (needs a Google OAuth client).
-- **Email sender** for sign-up and password emails (custom SMTP, step 4).
+- **Email sender** for sign-up and password emails (custom SMTP, step 4). Messages to players use Google Groups for
+  now; a built-in email feature can come later.
 - **Saturdays at CCSF** are intermittent, so none are seeded; coaches add them in Coach tools (CCSF is in the pool list).
 - **TeamUp migration**: James will export TeamUp data at switch-over. Plan: import it privately (never into this public
   repo), let each player connect their new account to their TeamUp history, and carry over remaining memberships and
-  session credits. The import needs the actual TeamUp export files to map their columns.
+  session credits (a coach-set tier with an end date can carry a membership over without charging again). The import
+  needs the export's column headers and the kinds of passes TeamUp sold, to map them.

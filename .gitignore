@@ -6,3 +6,4 @@ supabase/.temp/
 
 # A stray nested copy of this repo (seen on a laptop); never commit it.
 /tsunami/
+__pycache__/
