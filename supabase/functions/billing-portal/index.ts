@@ -1,5 +1,5 @@
 // POST /functions/v1/billing-portal   Returns {url} for the Stripe Billing Portal, where members change or cancel.
-import { fail, json, preflight, profileOf, SITE_URL, stripe, stripeNotReady, userFromRequest } from "../_shared/lib.ts";
+import { fail, json, preflight, profileOf, returnUrlFor, stripe, stripeNotReady, userFromRequest } from "../_shared/lib.ts";
 
 Deno.serve(async (req) => {
   const early = preflight(req);
@@ -13,7 +13,7 @@ Deno.serve(async (req) => {
   try {
     const session = await stripe.billingPortal.sessions.create({
       customer: profile.stripe_customer_id,
-      return_url: `${SITE_URL}/#account`,
+      return_url: `${returnUrlFor(req)}/#account`,
     });
     return json({ url: session.url });
   } catch (e) {

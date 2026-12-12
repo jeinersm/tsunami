@@ -33,7 +33,11 @@ export const admin = createClient(
 
 export const SITE_URL = (Deno.env.get("SITE_URL") ?? "").replace(/\/$/, "");
 
+// Base address for Stripe success, cancel and portal return links: see return_url.ts.
+export const returnUrlFor = (req: Request) => returnBase(req.headers.get("Origin"), SITE_URL);
+
 import { fail } from "./http.ts";
+import { returnBase } from "./return_url.ts";
 export { cors, fail, json, preflight } from "./http.ts";
 
 // Who is calling? Reads the signed-in user's JWT from the request.
