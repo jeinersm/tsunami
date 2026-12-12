@@ -405,7 +405,7 @@ async function done(t) {
   const psql = (args, input) => execFileSync("psql", ["-v", "ON_ERROR_STOP=1", "-qAt", ...args], { env: { ...process.env, ...PG }, cwd: ROOT, input, encoding: "utf8" });
   psql(["-d", "postgres", "-c", `drop database if exists ${DB} with (force)`]);
   psql(["-d", "postgres", "-c", `create database ${DB}`]);
-  for (const f of ["tests/auth_stub.sql", "supabase/migrations/001_schema.sql", "supabase/migrations/002_payment_fixes.sql", "supabase/migrations/003_admin.sql"]) psql(["-d", DB, "-f", f]);
+  for (const f of ["tests/auth_stub.sql", "supabase/migrations/001_schema.sql", "supabase/migrations/002_payment_fixes.sql", "supabase/migrations/003_admin.sql", "supabase/migrations/004_refund_left.sql"]) psql(["-d", DB, "-f", f]);
   const cols = new Set(psql(["-d", DB, "-c", "select table_name || '.' || column_name from information_schema.columns where table_schema = 'public'"]).trim().split("\n"));
   const tables = new Set([...cols].map((c) => c.split(".")[0]));
   const fns = {};
