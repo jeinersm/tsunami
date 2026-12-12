@@ -14,13 +14,14 @@ const read = (path: string) => Deno.readTextFile(new URL(path, root));
 
 export type Sql = ReturnType<typeof postgres>;
 
-export async function freshDatabase(): Promise<Sql> {
+export async function freshDatabase(name = DB_NAME): Promise<Sql> {
   const admin = postgres(BASE_URL, { onnotice: () => {} });
-  await admin.unsafe(`drop database if exists ${DB_NAME} with (force)`);
-  await admin.unsafe(`create database ${DB_NAME}`);
+  await admin.unsafe(`drop database if exists ${name} with (force)`);
+  await admin.unsafe(`create database ${name}`);
   await admin.end();
-  const sql = postgres(BASE_URL.replace(/\/[^/]*$/, `/${DB_NAME}`), { onnotice: () => {}, max: 4 });
-  for (const f of ["tests/auth_stub.sql", "supabase/migrations/001_schema.sql", "supabase/migrations/002_payment_fixes.sql"]) {
+  const sql = postgres(BASE_URL.replace(/\/[^/]*$/, `/${name}`), { onnotice: () => {}, max: 4 });
+  for (const f of ["tests/auth_stub.sql", "supabase/migrations/001_schema.sql", "supabase/migrations/002_payment_fixes.sql",
+                   "supabase/migrations/003_admin.sql"]) {
     await sql.unsafe(await read(f)).simple();
   }
   await sql`update public.settings set drop_in_cents = 1500`;
@@ -94,8 +95,16 @@ export class FakeStripe {
     }),
   };
 
+  invoiceIntents = new Map<string, string>();
+  invoices = {
+    retrieve: async (id: string) => ({ id, object: "invoice", payment_intent: this.invoiceIntents.get(id) ?? null }),
+  };
+
+  // Like Stripe: a refund defaults to what is left of the payment, and refunding more than is left is an error.
+  private refundedSoFar = (intent: string) => this.refundList.filter((r) => r.payment_intent === intent).reduce((a, r) => a + r.amount, 0);
+
   refunds = {
-    create: async (params: { payment_intent: string; metadata?: Record<string, string> }, opts?: { idempotencyKey?: string }) => {
+    create: async (params: { payment_intent: string; amount?: number; metadata?: Record<string, string> }, opts?: { idempotencyKey?: string }) => {
       this.refundsMade.push({ params, idempotencyKey: opts?.idempotencyKey });
       if (this.failRefunds > 0) {
         this.failRefunds--;
@@ -104,10 +113,11 @@ export class FakeStripe {
       const key = opts?.idempotencyKey ?? uniq("nokey");
       const existing = this.refundByKey.get(key);
       if (existing) return existing;
-      if (this.refundList.some((r) => r.payment_intent === params.payment_intent)) {
-        throw Object.assign(new Error("Charge has already been refunded."), { code: "charge_already_refunded" });
-      }
-      const r: Refund = { id: uniq("re"), amount: this.amounts.get(params.payment_intent) ?? 1500, payment_intent: params.payment_intent, status: "succeeded" };
+      const left = (this.amounts.get(params.payment_intent) ?? 1500) - this.refundedSoFar(params.payment_intent);
+      if (left <= 0) throw Object.assign(new Error("Charge has already been refunded."), { code: "charge_already_refunded" });
+      const amount = params.amount ?? left;
+      if (amount > left) throw Object.assign(new Error(`Refund amount is greater than unrefunded amount on charge`), { type: "StripeInvalidRequestError" });
+      const r: Refund = { id: uniq("re"), amount, payment_intent: params.payment_intent, status: "succeeded" };
       this.refundByKey.set(key, r);
       this.refundList.push(r);
       return r;

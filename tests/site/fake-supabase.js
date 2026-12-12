@@ -30,6 +30,7 @@
     is(col, val) { this.filters.push({ op: "is", col, val }); return this; }
     gte(col, val) { this.filters.push({ op: "gte", col, val }); return this; }
     order(col) { this.filters.push({ op: "order", col }); return this; }
+    limit() { return this; }
     maybeSingle() { this.single = true; return this; }
     then(ok, bad) { return Promise.resolve(this.run()).then(ok, bad); }
     run() {
@@ -51,6 +52,13 @@
   const rpcs = {
     my_membership: () => F.membership,
     my_price: (a) => (F.prices && F.prices[a.p_practice]) || { via: "stripe", amount: 1500 },
+    my_prices: (a) => Object.fromEntries(a.p_practices.map((id) => [id, (F.prices && F.prices[id]) || { via: "stripe", amount: 1500 }])),
+    accept_agreement: (a) => { F.tables.agreement_acceptances.push({ user_id: F.signInAs, agreement_id: a.p_agreement, accepted_at: new Date().toISOString() }); return null; },
+    coach_members: () => F.members || [],
+    coach_set_tier: (a) => { const m = (F.members || []).find((x) => x.id === a.p_user); const t = F.tables.tiers.find((x) => x.id === a.p_tier); if (m) Object.assign(m, { tier_id: a.p_tier, tier_set: !!t, tier_name: t ? t.name : m.tier_name, tier_until: a.p_until }); return null; },
+    coach_invite: (a) => { F.tables.invites.push({ practice_id: a.p_practice, user_id: "22222222-0000-0000-0000-000000000002", invited_by: F.signInAs }); return "Alex Park"; },
+    coach_publish_agreement: (a) => { F.tables.current_agreements.push({ id: "ag-" + a.p_kind, kind: a.p_kind, version: 1, title: a.p_title, body: a.p_body, url: a.p_url, published_at: new Date().toISOString() }); return null; },
+    coach_edit_agreement: () => null,
     claim_spot: (a) => {
       const s = F.claims[a.p_role];
       if (s.error) return { error: { message: s.error } };

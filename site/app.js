@@ -26,6 +26,8 @@ function h(tag, props, ...kids) {
 const S = {
   session: null, me: null, settings: null, practices: [], roster: {}, mine: {}, myHistory: [], prices: {}, membership: null,
   plans: [], allPlans: [], payments: [], venues: [], coachSignups: [], refundIssues: [], profiles: {},
+  tiers: [], agreements: [], accepted: {}, invites: {}, coachInvites: [], members: null, membersDays: 90, memberFilter: "all",
+  memberQuery: "", paymentsList: null, payFilter: "all", payQuery: "", payDate: "", coachTab: "practices",
   view: "practices", tab: "all", open: {}, manage: {}, filter: "all", menu: false, now: Date.now(),
   loaded: false, err: null, confirming: null, authMode: "signin", draft: null, recovery: false,
 };
@@ -79,8 +81,23 @@ async function act(work, ok) {
 /* ---------- loading ---------- */
 const normPractice = (r) => ({
   id: r.id, title: r.title, address: r.address, start: ms(r.starts_at), end: ms(r.ends_at), fieldCap: r.field_cap,
-  goalieCap: r.goalie_cap, fee: r.fee_cents, opensAt: ms(r.opens_at), cancelBy: ms(r.cancel_by), note: r.note, cancelled: r.cancelled, raw: r,
+  goalieCap: r.goalie_cap, fee: r.fee_cents, opensAt: ms(r.opens_at), cancelBy: ms(r.cancel_by), note: r.note, cancelled: r.cancelled,
+  kind: r.kind || "practice", name: r.name || "", fullRefundBy: ms(r.full_refund_by) || ms(r.cancel_by),
+  latePct: r.late_refund_pct == null ? 0 : r.late_refund_pct, refundPolicy: r.refund_policy || "standard",
+  eligibility: r.eligibility || "everyone", eligibleTiers: r.eligible_tiers || [], opensByTier: r.opens_by_tier !== false, raw: r,
 });
+const isEvent = (p) => p.kind === "event";
+const label = (p) => (isEvent(p) && p.name ? p.name : p.title);
+const what = (p) => (isEvent(p) ? "event" : "practice");
+// When signups open for me: my tier's window, from my_prices (an invite opens it now).
+function opensFor(p) {
+  const pr = S.prices[p.id];
+  if (pr && pr.opens_at) { const t = Date.parse(pr.opens_at); return isNaN(t) ? 0 : t; }
+  return p.opensAt;
+}
+const problemOf = (p) => { const pr = S.prices[p.id]; return pr && pr.problem && pr.problem !== "Signups have not opened yet." ? pr.problem : null; };
+const tierName = (id) => { const t = S.tiers.find((x) => x.id === id); return t ? t.name : "?"; };
+const missingAgreements = () => S.agreements.filter((a) => !S.accepted[a.id]);
 const isCoach = () => !!(S.me && S.me.role === "coach");
 const isPast = (p) => p.end < S.now;
 
@@ -90,7 +107,7 @@ async function refresh() {
   S.now = Date.now();
   try {
     const since = new Date(Date.now() - 21 * 864e5).toISOString();
-    const [me, settings, practices, plans, venues, membership, payments] = await Promise.all([
+    const [me, settings, practices, plans, venues, membership, payments, tiers, agreements, accepted, invites] = await Promise.all([
       q(sb.from("profiles").select("*").eq("id", uid).maybeSingle()),
       q(sb.from("settings").select("*").maybeSingle()),
       q(sb.from("practices").select("*").gte("ends_at", since).order("starts_at")),
@@ -98,7 +115,14 @@ async function refresh() {
       q(sb.from("venues").select("*").order("sort").order("name")),
       rpc("my_membership"),
       q(sb.from("payments").select("*").eq("user_id", uid).order("created_at", { ascending: false })),
+      q(sb.from("tiers").select("*").order("sort").order("name")),
+      q(sb.from("current_agreements").select("*").order("kind")),
+      q(sb.from("agreement_acceptances").select("agreement_id, accepted_at").eq("user_id", uid)),
+      q(sb.from("invites").select("practice_id").eq("user_id", uid)),
     ]);
+    S.tiers = tiers; S.agreements = agreements;
+    S.accepted = Object.fromEntries(accepted.map((a) => [a.agreement_id, a.accepted_at]));
+    S.invites = Object.fromEntries(invites.map((i) => [i.practice_id, true]));
     S.me = me; S.settings = settings || {}; S.practices = practices.map(normPractice);
     S.allPlans = plans; S.plans = plans.filter((p) => p.active); S.venues = venues; S.membership = membership; S.payments = payments;
     const ids = S.practices.map((p) => p.id);
@@ -111,21 +135,22 @@ async function refresh() {
     S.myHistory = mine;
     S.mine = {};
     for (const s of mine) if (isActive(s)) S.mine[s.practice_id] = s;
-    // What would I pay? Asked of the database for the practices I could sign up for now.
-    const priceable = S.practices.filter((p) => !p.cancelled && !isPast(p) && !S.mine[p.id] && (S.now >= p.opensAt || isCoach()));
-    const prices = await Promise.all(priceable.map((p) => rpc("my_price", { p_practice: p.id }).catch(() => null)));
-    S.prices = {};
-    priceable.forEach((p, i) => { S.prices[p.id] = prices[i]; });
+    // What would I pay, when do signups open for me, and can I sign up at all? One request for every open card.
+    const priceable = S.practices.filter((p) => !p.cancelled && !isPast(p) && !S.mine[p.id]).map((p) => p.id);
+    S.prices = priceable.length ? (await rpc("my_prices", { p_practices: priceable }).catch(() => null)) || {} : {};
     if (isCoach() && ids.length) {
-      const [all, profiles, issues] = await Promise.all([
+      const [all, profiles, issues, inv] = await Promise.all([
         q(sb.from("signups").select("*").in("practice_id", ids).in("status", ["pending", "confirmed", "waitlist"])),
         q(sb.from("profiles").select("id, email, first_name, last_name, phone, usaw_number, usaw_expires, emergency_name, emergency_relationship, emergency_phone, role")),
         q(sb.from("signups").select("*").eq("paid_via", "stripe").is("refunded_at", null).eq("status", "cancelled").in("practice_id", ids)),
+        q(sb.from("invites").select("*").in("practice_id", ids)),
       ]);
       S.coachSignups = all;
       S.profiles = Object.fromEntries(profiles.map((p) => [p.id, p]));
-      S.refundIssues = issues.filter((s) => s.refund_status === "failed" || !s.late_cancel);
+      S.refundIssues = issues.filter((s) => s.refund_status === "failed" || (s.refund_pct || 0) > 0);
+      S.coachInvites = inv;
     }
+    if (isCoach() && S.view === "coach") await loadCoachTab();
     S.err = null; S.loaded = true;
   } catch (e) {
     S.err = e.message; S.loaded = true;
@@ -165,21 +190,41 @@ function claim(p, role) {
     const s = await rpc("claim_spot", { p_practice: p.id, p_role: role });
     if (s.status === "pending") return await startCheckout(s.id);
     if (s.status === "waitlist") return "You are on the " + role + " waitlist. If a spot opens you get first chance at it.";
-    return s.paid_via === "membership" ? "You're in. Covered by your membership." : "You're in.";
+    return s.paid_via === "membership" ? "You're in. Covered by your membership." : s.paid_via === "comp" ? "You're in (comp)." : "You're in.";
   }, (m) => m);
 }
 const pay = (s) => act(() => startCheckout(s.id), (m) => m);
 const switchRole = (s) => act(() => rpc("switch_role", { p_signup: s.id }), "Switched to " + (s.role === "goalie" ? "field" : "goalie") + ".");
 
+// What cancelling now means for this signup. The database decides the actual refund (cancel_signup_db);
+// this mirrors its rules so the player knows before they tap.
+function refundNow(p, s) {
+  if (s.status !== "confirmed") return { pct: null };
+  if (s.paid_via === "stripe") {
+    if (p.refundPolicy === "none") return { pct: 0, text: "This " + what(p) + " has no refunds, so your payment is not refunded. It still frees your spot." };
+    if (S.now <= p.fullRefundBy) return { pct: 100, text: "Your " + money(s.amount_cents) + " is refunded to your card." };
+    if (S.now <= p.cancelBy && p.latePct > 0) {
+      const amt = Math.floor(s.amount_cents * p.latePct / 100);
+      return { pct: p.latePct, text: "Full refunds ended " + dt(p.fullRefundBy) + ". You get " + p.latePct + "% back (" + money(amt) + ")." };
+    }
+    return { pct: 0, text: "Refunds ended " + dt(p.cancelBy) + ", so your payment is not refunded. It still frees your spot." };
+  }
+  if (s.paid_via === "membership") {
+    return S.now <= p.cancelBy ? { pct: 100, text: "The practice goes back into your monthly allowance." }
+      : { pct: 0, text: "It is less than " + Math.round((p.start - p.cancelBy) / 36e5) + " hours to the start, so this still counts toward your monthly practices. It still frees your spot." };
+  }
+  return { pct: null, text: S.now > p.fullRefundBy ? "It counts as a late cancel, but it frees your spot." : "Your spot goes to the next person in line." };
+}
 async function cancelMine(p, b) {
-  const s = b.me, wait = s.status === "waitlist", held = s.status === "pending", late = S.now > p.cancelBy && s.status === "confirmed";
+  const s = b.me, wait = s.status === "waitlist", held = s.status === "pending";
   const body = wait ? "You will lose your place in line."
     : held ? "You have not paid yet, so nothing is charged. Your spot goes to the next person."
-    : late ? "Free cancellation ended " + dt(p.cancelBy) + ", so " + (s.paid_via === "stripe" ? "your payment is not refunded" : s.paid_via === "membership" ? "this still counts toward your monthly practices" : "it counts as a late cancel") + ". It still frees your spot."
-    : s.paid_via === "stripe" ? "Your " + money(s.amount_cents) + " is refunded to your card." : s.paid_via === "membership" ? "The practice goes back into your monthly allowance." : "Your spot goes to the next person in line.";
+    : refundNow(p, s).text;
   const ok = await ask(wait ? "Leave the waitlist?" : held ? "Give up this spot?" : "Cancel your spot?", body, wait ? "Leave waitlist" : "Cancel spot", true);
   if (!ok) return;
-  act(() => fn("cancel-signup", { signup_id: s.id }), (r) => r.message || (r.refunded ? "Spot cancelled. Your refund is on its way." : "Spot cancelled."));
+  act(() => fn("cancel-signup", { signup_id: s.id }), (r) => r.message || (r.refunded
+    ? (r.refunded_cents ? "Spot cancelled. " + money(r.refunded_cents) + " is on its way back to your card." : "Spot cancelled. Your refund is on its way.")
+    : "Spot cancelled."));
 }
 
 /* ---------- dialogs ---------- */
@@ -207,7 +252,7 @@ function openState(p, b) {
   if (b.mine === "going") return ["✓ You're in", "good"];
   if (b.mine === "held") return ["Pay to confirm", "warn"];
   if (b.mine === "wait") return [b.place ? "Waitlist #" + b.place : "Waitlist", "warn"];
-  if (S.now < p.opensAt) return ["Opens in " + rel(p.opensAt), ""];
+  if (S.now < opensFor(p)) return ["Opens in " + rel(opensFor(p)), ""];
   if (full(b, "field") && full(b, "goalie")) return ["Full", "warn"];
   return ["Open", "blue"];
 }
@@ -217,12 +262,14 @@ function priceLine(p, role, b) {
   if (full(b, role)) return "Join waitlist";
   if (pr.via === "membership") return "Membership · " + (pr.allowance - pr.used) + " left this month";
   if (pr.via === "free") return "Free";
+  if (pr.via === "comp") return "Comp · free";
+  if (pr.via === "blocked") return null;
   return money(pr.amount) + " · pay now";
 }
 function tile(p, b, role) {
   const x = b[role], n = x.going.length, isFull = n >= x.cap;
   const mineHere = b.me && b.me.role === role;
-  const canTap = (S.now >= p.opensAt || isCoach()) && !isPast(p) && !p.cancelled && !b.mine && !busy;
+  const canTap = (S.now >= opensFor(p) || isCoach()) && !isPast(p) && !p.cancelled && !b.mine && !busy && !problemOf(p);
   const price = canTap ? priceLine(p, role, b) : null;
   const inner = [
     h("span", { class: "l" },
@@ -244,13 +291,15 @@ function paidLine(s) {
   }
   if (s.paid_via === "membership") return h("div", { class: "msg" }, h("b", { text: "Covered by your membership ✓" }));
   if (s.paid_via === "manual") return h("div", { class: "msg" }, h("b", { text: "Marked paid by a coach ✓" }));
-  return h("div", { class: "msg info" }, h("b", { text: "Free practice" }));
+  if (s.paid_via === "comp") return h("div", { class: "msg" }, h("b", { text: "Comp: free for you ✓" }));
+  return h("div", { class: "msg info" }, h("b", { text: "Free " + what(S.practices.find((x) => x.id === s.practice_id) || {}) }));
 }
 function spotPanel(p, b) {
-  const kids = [h("div", { class: "eyebrow", text: b.mine ? "Your spot" : "Signups" }), h("div", { class: "tiles" }, tile(p, b, "field"), tile(p, b, "goalie"))];
+  const noGoalies = p.goalieCap === 0 && !b.goalie.going.length && !b.goalie.wait.length;
+  const kids = [h("div", { class: "eyebrow", text: b.mine ? "Your spot" : "Signups" }), h("div", { class: "tiles" + (noGoalies ? " one" : "") }, tile(p, b, "field"), noGoalies ? null : tile(p, b, "goalie"))];
   const pill = (t) => kids.push(h("div", { class: "pill", text: t }));
-  if (p.cancelled) { pill("This practice is cancelled"); return h("div", { class: "spot" }, kids); }
-  if (isPast(p)) { pill("Practice is over"); return h("div", { class: "spot" }, kids); }
+  if (p.cancelled) { pill(p.fee > 0 ? "Cancelled · everyone who paid is refunded" : "This " + what(p) + " is cancelled"); return h("div", { class: "spot" }, kids); }
+  if (isPast(p)) { pill(isEvent(p) ? "Event is over" : "Practice is over"); return h("div", { class: "spot" }, kids); }
   const s = b.me;
   if (b.mine === "going") {
     const other = s.role === "goalie" ? "field" : "goalie";
@@ -258,9 +307,7 @@ function spotPanel(p, b) {
       !full(b, other) ? h("button", { class: "btn sm", disabled: busy, text: "Switch to " + roleName(other) + " · Free", onclick: () => switchRole(s) }) : null,
       h("button", { class: "btn sm out", disabled: busy, text: "Cancel spot", onclick: () => cancelMine(p, b) })));
     kids.push(paidLine(s));
-    kids.push(S.now < p.cancelBy
-      ? h("div", { class: "msg" }, h("b", { text: "Free cancellation until " + dt(p.cancelBy) }), "Can't make it? Cancel early so someone else can play.")
-      : h("div", { class: "msg warn" }, h("b", { text: "Free cancellation has ended" }), "Cancelling now does not refund you, but it frees your spot."));
+    kids.push(refundLine(p, s));
   } else if (b.mine === "held") {
     kids.push(h("div", { class: "pay" },
       h("div", { class: "top" }, h("b", { text: "Pay " + money(s.amount_cents) }), h("span", { class: "chip warn", text: s.promoted_at ? "A spot opened for you" : "Held for you" })),
@@ -273,14 +320,44 @@ function spotPanel(p, b) {
     kids.push(h("div", { class: "msg warn" }, h("b", { text: (b.place ? "You are #" + b.place + " on the " : "You are on the ") + roleName(s.role).toLowerCase() + " waitlist" }),
       "If a spot opens you move up automatically. Members are confirmed straight away; everyone else gets " + hrs + " hour" + (hrs === 1 ? "" : "s") + " to pay. Check back here."),
       h("div", { class: "acts" }, h("button", { class: "btn sm out", disabled: busy, text: "Leave waitlist", onclick: () => cancelMine(p, b) })));
-  } else if (S.now < p.opensAt && !isCoach()) {
-    pill("Signups open " + dt(p.opensAt));
+  } else if (problemOf(p)) {
+    const pb = problemOf(p);
+    kids.push(h("div", { class: "pill" }, pb, /Account page/.test(pb) ? [" ", h("a", { href: "#account", text: "Open Account" })] : null));
+  } else if (S.now < opensFor(p) && !isCoach()) {
+    pill("Signups open " + dt(opensFor(p)));
   } else {
     const pr = S.prices[p.id];
-    const how = !pr ? "" : pr.via === "stripe" ? " and pay " + money(pr.amount) : pr.via === "membership" ? " (covered by your membership)" : " (free)";
+    const how = !pr ? "" : pr.via === "stripe" ? " and pay " + money(pr.amount) : pr.via === "membership" ? " (covered by your membership)" : pr.via === "comp" ? " (comp)" : " (free)";
     pill("Tap Field or Goalies to " + (full(b, "field") || full(b, "goalie") ? "sign up or join a waitlist" : "reserve your spot") + how);
   }
   return h("div", { class: "spot" }, kids);
+}
+function refundLine(p, s) {
+  const pay = s.paid_via === "stripe";
+  if (pay && p.refundPolicy === "none") return h("div", { class: "msg warn" }, h("b", { text: "No refunds for this " + what(p) }), "Can't make it? Cancel anyway so someone else can play.");
+  if (S.now < p.fullRefundBy) {
+    const partial = pay && p.latePct > 0 && p.cancelBy > p.fullRefundBy ? " Then " + p.latePct + "% back until " + dt(p.cancelBy) + "." : "";
+    return h("div", { class: "msg" }, h("b", { text: (pay ? "Full refund" : "Free cancellation") + " until " + dt(p.fullRefundBy) }), "Can't make it? Cancel early so someone else can play." + partial);
+  }
+  if (S.now < p.cancelBy) {
+    const head = pay && p.latePct > 0 ? p.latePct + "% back if you cancel before " + dt(p.cancelBy) : s.paid_via === "membership" ? "Cancel before " + dt(p.cancelBy) + " to keep the practice in your allowance" : "Late cancel window";
+    return h("div", { class: "msg warn" }, h("b", { text: head }), "Cancelling frees your spot for someone on the waitlist.");
+  }
+  return h("div", { class: "msg warn" }, h("b", { text: "Refunds have ended" }), "Cancelling now does not refund you, but it frees your spot.");
+}
+// Small labels under a card's heading: event, who can sign up, refunds, invites.
+function tagsLine(p) {
+  const t = [];
+  if (isEvent(p)) t.push(["Event", "blue"]);
+  if (p.eligibility === "invite") t.push(["Invite only", "warn"]);
+  if (p.eligibility === "tiers") t.push([p.eligibleTiers.map(tierName).join(", ") + " only", "warn"]);
+  if (p.refundPolicy === "none") t.push(["No refunds", ""]);
+  if (S.invites[p.id]) t.push(["You're invited", "good"]);
+  return t.length ? h("div", { class: "tags" }, t.map(([x, c]) => h("span", { class: "chip " + c, text: x }))) : null;
+}
+function whenText(p) {
+  const d = (x) => F(x, { weekday: "short", month: "short", day: "numeric" });
+  return d(p.start) === d(p.end) ? range(p) : d(p.start) + " " + tm(p.start) + " – " + d(p.end) + " " + tm(p.end);
 }
 function rosterBlock(p, b) {
   const rows = [];
@@ -298,8 +375,10 @@ function card(p) {
   const kids = [
     h("div", { class: "head" },
       h("div", { class: "date" }, h("span", { class: "d", text: F(p.start, { weekday: "short" }) }), h("span", { class: "n", text: F(p.start, { day: "numeric" }) }), h("span", { class: "d", text: F(p.start, { month: "short" }) })),
-      h("div", {}, h("h3", { text: p.title }), h("div", { class: "t", text: range(p) }), p.address ? h("div", { class: "a", text: p.address }) : null),
+      h("div", {}, h("h3", { text: label(p) }), h("div", { class: "t", text: whenText(p) }),
+        isEvent(p) && p.name ? h("div", { class: "a", text: p.title }) : null, p.address ? h("div", { class: "a", text: p.address }) : null),
       h("span", { class: "chip " + tone, text: lab })),
+    tagsLine(p),
     p.note ? h("div", { class: "note" }, h("b", { text: "Coach note" }), p.note) : null,
     h("div", { class: "going" },
       going.length ? h("span", { class: "avs" }, going.slice(0, 3).map((x) => h("span", { class: "av", style: "background:" + hue(x.user_id), text: initials(x.display_name) }))) : null,
@@ -327,13 +406,19 @@ function heldBanners() {
     if (S.confirming && S.confirming.id === s.id) continue;
     out.push(h("div", { class: "banner" },
       h("span", {}, h("b", { text: s.promoted_at ? "A spot opened, pay to claim it. " : "Finish paying to keep your spot. " }),
-        roleName(s.role) + " spot at " + p.title + ", " + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + ". Held until " + tm(ms(s.hold_expires_at)) + "."),
+        roleName(s.role) + " spot at " + label(p) + ", " + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + ". Held until " + tm(ms(s.hold_expires_at)) + "."),
       h("div", { class: "row" },
         h("button", { class: "btn sm primary", disabled: busy, text: "Pay " + money(s.amount_cents), onclick: () => pay(s) }),
         h("button", { class: "btn sm ghost", disabled: busy, text: "Give it up", onclick: () => cancelMine(p, build(p)) }))));
   }
-  if (S.me && !S.me.code_of_conduct_at) {
-    out.push(h("div", { class: "banner" }, h("span", {}, "Before you can sign up, accept the team code of conduct on your ", h("a", { href: "#account", text: "Account page" }), ".")));
+  for (const p of S.practices) {
+    if (!S.invites[p.id] || S.mine[p.id] || p.cancelled || isPast(p)) continue;
+    out.push(h("div", { class: "banner info" }, h("span", {}, h("b", { text: "You're invited: " }), label(p) + ", " + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + ". "),
+      h("button", { class: "btn sm", text: "See it", onclick: () => { S.tab = "all"; render(); const el = document.getElementById("p-" + p.id); if (el) el.scrollIntoView({ behavior: "smooth" }); } })));
+  }
+  const missing = missingAgreements();
+  if (S.me && missing.length) {
+    out.push(h("div", { class: "banner" }, h("span", {}, "Before you can sign up, accept the " + missing.map((a) => a.kind === "privacy" ? "privacy policy" : "code of conduct").join(" and ") + " on your ", h("a", { href: "#account", text: "Account page" }), ".")));
   }
   return out;
 }
@@ -341,12 +426,12 @@ function practicesView() {
   const up = S.practices.filter((p) => !isPast(p)), past = S.practices.filter(isPast).reverse();
   const mineOf = (p) => !!S.mine[p.id] || S.myHistory.some((s) => s.practice_id === p.id && s.status === "confirmed");
   const out = [...heldBanners(), h("div", { class: "tabs", role: "tablist" },
-    ["all", "mine"].map((t) => h("button", { role: "tab", "aria-selected": S.tab === t, text: t === "all" ? "All" : "My practices", onclick: () => { S.tab = t; render(); } })))];
+    ["all", "mine"].map((t) => h("button", { role: "tab", "aria-selected": S.tab === t, text: t === "all" ? "All" : "Mine", onclick: () => { S.tab = t; render(); } })))];
   const list = S.tab === "all" ? up : up.filter(mineOf);
-  out.push(h("div", { class: "eyebrow", text: S.tab === "all" ? "Upcoming" : "Your upcoming practices" }));
+  out.push(h("div", { class: "eyebrow", text: S.tab === "all" ? "Upcoming" : "You're signed up for" }));
   if (list.length) out.push(...list.map(card));
   else out.push(h("div", { class: "empty" }, S.tab === "all" ? (isCoach() ? "No practices yet. Add one in Coach tools." : "No practices posted yet. Check back soon.") : "You are not signed up for anything. Pick a practice under All."));
-  const pl = S.tab === "all" ? past.slice(0, 3) : past.filter(mineOf);
+  const pl = S.tab === "all" ? past.slice(0, isCoach() ? past.length : 3) : past.filter(mineOf);
   if (pl.length) { out.push(h("div", { class: "eyebrow", text: "Past" })); out.push(...pl.map(card)); }
   return out;
 }
@@ -358,11 +443,10 @@ function field(label, d, key, type, extra) {
 function profilePanel() {
   const p = S.me || {};
   const keys = ["first_name", "last_name", "phone", "usaw_number", "usaw_expires", "birthday", "emergency_name", "emergency_relationship", "emergency_phone"];
-  const d = S.draft && S.draft.kind === "profile" ? S.draft : (S.draft = { kind: "profile", coc: !!p.code_of_conduct_at, ...Object.fromEntries(keys.map((k) => [k, p[k] || ""])) });
+  const d = S.draft && S.draft.kind === "profile" ? S.draft : (S.draft = { kind: "profile", ...Object.fromEntries(keys.map((k) => [k, p[k] || ""])) });
   const save = () => act(async () => {
     const row = Object.fromEntries(keys.map((k) => [k, (d[k] || "").trim() || null]));
     row.first_name = row.first_name || ""; row.last_name = row.last_name || "";
-    row.code_of_conduct_at = d.coc ? (p.code_of_conduct_at || new Date().toISOString()) : null;
     await q(sb.from("profiles").update(row).eq("id", S.session.user.id));
     S.draft = null;
   }, "Profile saved.");
@@ -374,18 +458,34 @@ function profilePanel() {
       h("select", { id: "a_emergency_relationship", onchange: (e) => { d.emergency_relationship = e.target.value; } },
         ["", "Spouse / partner", "Parent", "Child", "Sibling", "Friend", "Other"].map((o) => h("option", { value: o, selected: o === d.emergency_relationship, text: o || "Select…" }))))),
     field("Emergency phone", d, "emergency_phone", "tel"),
-    h("label", { class: "check" }, h("input", { type: "checkbox", id: "a_coc", checked: d.coc, onchange: (e) => { d.coc = e.target.checked; } }), h("span", { text: "I have read and agree to the team code of conduct." })),
     h("div", { class: "row end" }, h("button", { class: "btn primary", text: "Save profile", disabled: busy, onclick: save })));
+}
+function agreementsPanel() {
+  if (!S.agreements.length) return null;
+  const name = (a) => a.title || (a.kind === "privacy" ? "Privacy policy" : "Team code of conduct");
+  return h("section", { class: "panel", id: "agreements" }, h("h2", { text: "Agreements" }),
+    h("p", { class: "sub", text: "Agree to the latest version of each before signing up. When a coach publishes a new version you are asked again." }),
+    h("div", { class: "list" }, S.agreements.map((a) => h("div", { class: "li agree" },
+      h("div", {}, h("b", { text: name(a) + " · version " + a.version }),
+        a.url ? h("a", { href: a.url, target: "_blank", rel: "noopener", text: "Read it" }) : null,
+        a.body ? h("details", {}, h("summary", { text: "Read it here" }), h("div", { class: "agreement-text", text: a.body })) : null,
+        !a.url && !a.body ? h("small", { text: "Ask a coach for a copy." }) : null),
+      S.accepted[a.id] ? h("span", { class: "chip good", text: "Agreed " + F(ms(S.accepted[a.id]), { month: "short", day: "numeric", year: "numeric" }) })
+        : h("button", { class: "btn sm primary", disabled: busy, text: "I agree", onclick: () => act(() => rpc("accept_agreement", { p_agreement: a.id }), "Thanks, saved.") })))));
 }
 function membershipPanel() {
   const m = S.membership || {};
   const kids = [h("h2", { text: "Membership" })];
+  const tier = S.tiers.find((t) => t.name === m.tier);
+  if (tier && !tier.can_sign_up) kids.push(h("div", { class: "banner bad", text: "Your account cannot sign up right now. Talk to a coach." }));
+  else if (tier && tier.practice_fee_cents === 0) kids.push(h("p", { class: "sub", text: "You are on the " + tier.name + " tier: practices are free for you." + (m.tier_until ? " Until " + F(Date.parse(m.tier_until + "T12:00:00Z"), { month: "short", day: "numeric", year: "numeric" }) + "." : "") }));
   if (m.active) {
     const used = m.used || 0, allow = m.allowance || 0;
-    kids.push(h("p", { class: "sub", text: (m.plan || "Membership") + (m.renews ? (m.ends ? " · ends " : " · renews ") + F(ms(m.renews), { month: "short", day: "numeric", year: "numeric" }) : "") }),
+    const by = m.plan ? m.plan : (m.tier || "Membership") + " (set by a coach" + (m.tier_until ? " until " + F(Date.parse(m.tier_until + "T12:00:00Z"), { month: "short", day: "numeric", year: "numeric" }) : "") + ")";
+    kids.push(h("p", { class: "sub", text: by + (m.plan && m.renews ? (m.ends ? " · ends " : " · renews ") + F(ms(m.renews), { month: "short", day: "numeric", year: "numeric" }) : "") }),
       h("div", {}, h("b", { text: used + " of " + allow + " practices used this month" }), h("div", { class: "meter", style: "margin-top:8px" }, h("i", { style: "width:" + (allow ? Math.min(100, used / allow * 100) : 0) + "%" }))),
-      h("p", { class: "muted", text: "Past " + allow + " in a calendar month, practices are charged at the drop-in price. Cancel in time and the practice goes back into your allowance." }),
-      h("div", { class: "row end" }, h("button", { class: "btn", disabled: busy, text: "Manage billing", onclick: () => act(async () => { const { url } = await fn("billing-portal", {}); location.assign(url); return "Opening billing…"; }, (x) => x) })));
+      h("p", { class: "muted", text: "Past " + allow + " in a calendar month, practices are charged at the drop-in price. Cancel in time and the practice goes back into your allowance. Events are paid separately." }),
+      m.plan ? h("div", { class: "row end" }, h("button", { class: "btn", disabled: busy, text: "Manage billing", onclick: () => act(async () => { const { url } = await fn("billing-portal", {}); location.assign(url); return "Opening billing…"; }, (x) => x) })) : null);
   } else {
     if (m.status && m.status !== "canceled") kids.push(h("div", { class: "banner", text: "Your membership is " + m.status.replace(/_/g, " ") + ". Open Manage billing to fix your payment." }));
     kids.push(h("p", { class: "sub", text: S.plans.length ? "Each membership covers " + (S.plans[0].practices_per_month) + " practices a month while it is active." : "Memberships are not on sale yet." }));
@@ -421,7 +521,7 @@ function signInPanel() {
     h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Sign out", onclick: async () => { await sb.auth.signOut(); } })));
 }
 function accountView() {
-  return [h("a", { href: "#practices", class: "link", text: "← Practices" }), profilePanel(), membershipPanel(), historyPanel(), signInPanel()];
+  return [h("a", { href: "#practices", class: "link", text: "← Practices" }), agreementsPanel(), profilePanel(), membershipPanel(), historyPanel(), signInPanel()].filter(Boolean);
 }
 
 /* ---------- coach tools ---------- */
@@ -432,19 +532,27 @@ function manageBlock(p) {
   const rows = S.coachSignups.filter((s) => s.practice_id === p.id).sort((a, b) => (a.role > b.role ? 1 : a.role < b.role ? -1 : ms(a.created_at) - ms(b.created_at)));
   const noShows = (uid) => S.coachSignups.filter((s) => s.user_id === uid && s.no_show).length;
   const hasAny = rows.length > 0;
+  const invited = S.coachInvites.filter((i) => i.practice_id === p.id);
+  const came = rows.filter((s) => s.status === "confirmed" && !s.no_show).length, missed = rows.filter((s) => s.status === "confirmed" && s.no_show).length;
   return h("div", { class: "manage" },
     h("div", { class: "row between" }, h("span", { class: "eyebrow", text: "Coach tools" }),
-      h("span", { class: "row" },
-        h("button", { class: "btn sm", text: "Edit practice", onclick: () => practiceForm(p) }),
-        p.cancelled ? h("button", { class: "btn sm", disabled: busy, text: "Reopen", onclick: () => act(() => q(sb.from("practices").update({ cancelled: false }).eq("id", p.id)), "Practice reopened. Signups stay cancelled.") })
-          : h("button", { class: "btn sm", disabled: busy, text: "Cancel practice", onclick: () => cancelPractice(p) }),
+      h("span", { class: "row wrap" },
+        h("button", { class: "btn sm", text: "Edit", onclick: () => practiceForm(p) }),
+        !isPast(p) && !p.cancelled ? h("button", { class: "btn sm", text: "Invite", onclick: () => inviteForm(p) }) : null,
+        h("button", { class: "btn sm", text: "Copy emails", onclick: () => copyEmails(rows.filter((s) => s.status !== "waitlist").map((s) => (S.profiles[s.user_id] || {}).email)) }),
+        p.cancelled ? h("button", { class: "btn sm", disabled: busy, text: "Reopen", onclick: () => act(() => q(sb.from("practices").update({ cancelled: false }).eq("id", p.id)), "Reopened. Signups stay cancelled.") })
+          : !isPast(p) ? h("button", { class: "btn sm", disabled: busy, text: "Cancel " + what(p), onclick: () => cancelPractice(p) }) : null,
         !hasAny ? h("button", { class: "btn sm", disabled: busy, text: "Delete", onclick: () => deletePractice(p) }) : null)),
+    p.cancelled ? h("div", { class: "msg warn" }, h("b", { text: "Cancelled" }), p.fee > 0 ? "Everyone who paid by card was refunded in full." : "Everyone was taken off the list.") : null,
+    isPast(p) && rows.length ? h("small", { class: "muted", text: "Attendance: " + came + " came · " + missed + " no-show" + (missed === 1 ? "" : "s") + ". Tap No-show for anyone who did not come." }) : null,
+    invited.length ? h("div", { class: "row wrap" }, h("small", { text: "Invited:" }), invited.map((i) => h("span", { class: "chip" }, pname(i.user_id) + " ",
+      h("button", { class: "x", "aria-label": "Remove invite for " + pname(i.user_id), text: "×", onclick: () => act(() => q(sb.from("invites").delete().eq("practice_id", p.id).eq("user_id", i.user_id)), "Invite removed.") })))) : null,
     rows.length ? rows.map((s) => {
       const pr = S.profiles[s.user_id] || {};
-      const chip = s.status === "waitlist" ? ["Waitlist", "warn"] : s.status === "pending" ? ["Paying (held)", "warn"] : s.paid_via === "stripe" ? ["Paid " + money(s.amount_cents), "good"] : s.paid_via === "membership" ? ["Member", "blue"] : s.paid_via === "manual" ? ["Marked paid", "good"] : ["Free", "blue"];
+      const chip = s.status === "waitlist" ? ["Waitlist", "warn"] : s.status === "pending" ? ["Paying (held)", "warn"] : s.paid_via === "stripe" ? ["Paid " + money(s.amount_cents), "good"] : s.paid_via === "membership" ? ["Member", "blue"] : s.paid_via === "manual" ? ["Marked paid", "good"] : s.paid_via === "comp" ? ["Comp", "blue"] : ["Free", "blue"];
       const ns = noShows(s.user_id);
       return h("div", { class: "mrow" },
-        h("div", { class: "who" }, h("b", { text: pname(s.user_id) }), h("span", {}, h("span", { class: "chip " + chip[1], text: chip[0] }), " ", h("span", { class: "chip", text: roleName(s.role) }))),
+        h("div", { class: "who" }, h("b", { text: pname(s.user_id) }), h("span", {}, h("span", { class: "chip " + chip[1], text: chip[0] }), " ", h("span", { class: "chip", text: roleName(s.role) }), s.no_show ? [" ", h("span", { class: "chip bad", text: "No-show" })] : null)),
         h("small", { text: [pr.phone, pr.emergency_name ? "Emergency: " + pr.emergency_name + (pr.emergency_relationship ? " (" + pr.emergency_relationship + ")" : "") + (pr.emergency_phone ? " " + pr.emergency_phone : "") : "", pr.usaw_number ? "USAWP " + pr.usaw_number + (pr.usaw_expires ? " exp " + pr.usaw_expires : "") : "", ns ? ns + " no-show" + (ns > 1 ? "s" : "") : ""].filter(Boolean).join(" · ") || pr.email || "" }),
         h("div", { class: "btns" },
           s.status !== "confirmed" ? h("button", { class: "btn sm primary", disabled: busy, text: "Mark paid", onclick: () => act(() => rpc("coach_mark_paid", { p_signup: s.id }), "Marked paid.") }) : null,
@@ -453,49 +561,111 @@ function manageBlock(p) {
           !isPast(p) ? h("button", { class: "btn sm", disabled: busy, text: "Remove", onclick: () => removePlayer(s) }) : null));
     }) : h("small", { text: "No signups yet." }));
 }
+function inviteForm(p) {
+  const v = { email: "" };
+  const close = modal([h("h3", { text: "Invite to " + label(p) }),
+    h("p", { class: "muted", text: "They can sign up even if this is invite only, limited to certain tiers, or not open to them yet. It does not add spots." }),
+    h("label", { class: "f" }, "Their email", h("input", { type: "email", id: "i_email", oninput: (e) => { v.email = e.target.value; } })),
+    h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
+      h("button", { class: "btn primary", text: "Invite", onclick: () => { close(); act(() => rpc("coach_invite", { p_practice: p.id, p_email: v.email }), (n) => "Invited " + (n || v.email) + ". They see it next time they open the app."); } }))]);
+}
+// For Google Groups or Gmail: one list, comma-separated, to paste into Bcc.
+async function copyEmails(list) {
+  const emails = [...new Set(list.filter(Boolean))];
+  if (!emails.length) { toast("No emails to copy.", true); return; }
+  const text = emails.join(", ");
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("Copied " + emails.length + " email" + (emails.length === 1 ? "" : "s") + ". Paste them into Bcc.");
+  } catch (_) {
+    const close = modal([h("h3", { text: emails.length + " email" + (emails.length === 1 ? "" : "s") }), h("p", { class: "muted", text: "Select all and copy, then paste into Bcc." }),
+      h("textarea", { readOnly: true, id: "emails_out", text, rows: 6 }), h("div", { class: "row end" }, h("button", { class: "btn", text: "Close", onclick: () => close() }))]);
+  }
+}
 async function removePlayer(s) {
   const paid = s.status === "confirmed" && s.paid_via === "stripe";
   if (!(await ask("Remove " + pname(s.user_id) + "?", "They lose their spot and the next person in line moves up." + (paid ? " Their " + money(s.amount_cents) + " payment is refunded." : ""), "Remove", true))) return;
   act(() => fn("cancel-signup", { signup_id: s.id, force_refund: true }), (r) => r.message || (r.refunded ? "Removed and refunded." : "Removed."));
 }
 async function cancelPractice(p) {
-  if (!(await ask("Cancel this practice?", "Everyone signed up is cancelled. Card payments are refunded and members get the practice back.", "Cancel practice", true))) return;
-  act(() => fn("cancel-practice", { practice_id: p.id }), (r) => "Practice cancelled. " + r.refunded + " refund" + (r.refunded === 1 ? "" : "s") + " sent." + (r.failed && r.failed.length ? " " + r.failed.length + " failed; see Needs attention." : ""));
+  if (!(await ask("Cancel this " + what(p) + "?", "Everyone signed up is cancelled. Card payments are refunded in full and members get the practice back.", "Cancel " + what(p), true))) return;
+  act(() => fn("cancel-practice", { practice_id: p.id }), (r) => "Cancelled. " + r.refunded + " refund" + (r.refunded === 1 ? "" : "s") + " sent." + (r.failed && r.failed.length ? " " + r.failed.length + " failed; see Needs attention." : ""));
 }
 async function deletePractice(p) {
-  if (await ask("Delete this practice?", "Nobody has signed up, so it is simply removed.", "Delete", true)) act(() => q(sb.from("practices").delete().eq("id", p.id)), "Practice deleted.");
+  if (await ask("Delete this " + what(p) + "?", "Nobody has signed up, so it is simply removed.", "Delete", true)) act(() => q(sb.from("practices").delete().eq("id", p.id)), "Deleted.");
 }
 
-function practiceForm(p) {
-  const st = S.settings || {}, pad = (n) => String(n).padStart(2, "0");
+function practiceForm(p, newKind) {
+  const st = S.settings || {}, kind = p ? p.kind : (newKind || "practice"), ev = kind === "event";
   const local = (msv) => { const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(msv)).map((x) => [x.type, x.value])); return { date: parts.year + "-" + parts.month + "-" + parts.day, time: parts.hour + ":" + parts.minute }; };
+  const hrs = (a, b) => String(Math.round((a - b) / 36e5));
+  const locked = !!p && S.coachSignups.some((s) => s.practice_id === p.id);
   const v = p ? {
-    title: p.title, address: p.address, date: local(p.start).date, from: local(p.start).time, to: local(p.end).time, fc: p.fieldCap, gc: p.goalieCap,
-    fee: p.fee == null ? "" : String(p.fee / 100), opens: String(Math.round((p.start - p.opensAt) / 36e5)), cancel: String(Math.round((p.start - p.cancelBy) / 36e5)), note: p.note || "",
-  } : { title: st.default_title || "", address: st.default_address || "", date: "", from: "18:45", to: "20:30", fc: st.field_cap || 28, gc: st.goalie_cap || 4, fee: "", opens: "", cancel: "", note: "" };
-  const inp = (label, key, type, attrs) => h("label", { class: "f" }, label, h("input", { type: type || "text", value: v[key], id: "p_" + key, oninput: (e) => { v[key] = e.target.value; }, ...(attrs || {}) }));
+    name: p.name, title: p.title, address: p.address, date: local(p.start).date, endDate: local(p.end).date, from: local(p.start).time, to: local(p.end).time,
+    fc: p.fieldCap, gc: p.goalieCap, fee: String(p.fee / 100), opens: hrs(p.start, p.opensAt), full: hrs(p.start, p.fullRefundBy), cancel: hrs(p.start, p.cancelBy),
+    pct: String(p.latePct), note: p.note || "", eligibility: p.eligibility, tiers: [...p.eligibleTiers], byTier: p.opensByTier, refunds: p.refundPolicy,
+  } : {
+    name: "", title: st.default_title || "", address: st.default_address || "", date: "", endDate: "", from: ev ? "09:00" : "18:45", to: ev ? "17:00" : "20:30",
+    fc: st.field_cap || 28, gc: ev ? 0 : (st.goalie_cap || 4), fee: ev ? "" : String((st.drop_in_cents || 0) / 100), opens: String(st.opens_hours || 0),
+    full: String(st.full_refund_hours == null ? 24 : st.full_refund_hours), cancel: String(st.cancel_hours || 0), pct: String(st.late_refund_pct == null ? 0 : st.late_refund_pct),
+    note: "", eligibility: "everyone", tiers: [], byTier: !ev, refunds: "standard",
+  };
+  const init = { ...v };
+  const inp = (lab, key, type, attrs) => h("label", { class: "f" }, lab, h("input", { type: type || "text", value: v[key], id: "p_" + key, oninput: (e) => { v[key] = e.target.value; }, ...(attrs || {}) }));
+  const pick = (lab, key, opts, onch) => h("label", { class: "f" }, lab, h("select", { id: "p_" + key, onchange: (e) => { v[key] = e.target.value; if (onch) onch(); } }, opts.map(([val, t]) => h("option", { value: val, text: t, selected: String(v[key]) === String(val) }))));
   const err = h("p", { class: "banner bad", style: "display:none" });
-  const venuePick = S.venues.length ? h("label", { class: "f" }, "Venue", h("select", { id: "p_venue", onchange: (e) => { const ve = S.venues.find((x) => x.id === e.target.value); if (ve) { v.title = ve.name; v.address = ve.address; $("#p_title").value = ve.name; $("#p_address").value = ve.address; } } },
+  const venuePick = S.venues.length ? h("label", { class: "f" }, "Pool", h("select", { id: "p_venue", onchange: (e) => { const ve = S.venues.find((x) => x.id === e.target.value); if (ve) { v.title = ve.name; v.address = ve.address; $("#p_title").value = ve.name; $("#p_address").value = ve.address; } } },
     h("option", { value: "", text: "Pick a pool…" }), S.venues.map((ve) => h("option", { value: ve.id, text: ve.name, selected: ve.name === v.title })))) : null;
-  const close = modal([h("h3", { text: p ? "Edit practice" : "Add practice" }), venuePick, inp("Title", "title"), inp("Address", "address"),
-    h("div", { class: "grid2" }, inp("Date", "date", "date"), h("div", { class: "grid2" }, inp("Start", "from", "time"), inp("End", "to", "time"))),
-    h("div", { class: "grid2" }, inp("Field spots", "fc", "number", { min: 0 }), inp("Goalie spots", "gc", "number", { min: 0 })),
-    inp("Price ($). Blank uses the drop-in price, " + money(st.drop_in_cents || 0) + "; 0 is free", "fee", "number", { min: 0, step: "0.5" }),
-    h("div", { class: "grid2" }, inp("Signups open (hours before). Blank: " + (st.opens_hours || 0), "opens", "number", { min: 0 }), inp("Free cancel until (hours before). Blank: " + (st.cancel_hours || 0), "cancel", "number", { min: 0 })),
+  const tierBox = h("div", { class: "f", style: v.eligibility === "tiers" ? "" : "display:none" }, "Which tiers",
+    h("div", { class: "row wrap" }, S.tiers.map((t) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: v.tiers.includes(t.id), onchange: (e) => { v.tiers = e.target.checked ? [...v.tiers, t.id] : v.tiers.filter((x) => x !== t.id); } }), h("span", { text: t.name })))));
+  const lockNote = locked ? h("p", { class: "muted", text: "Price and refund rules are locked because players have signed up." }) : null;
+  const close = modal([h("h3", { text: (p ? "Edit " : "Add ") + (ev ? "event" : "practice") }),
+    ev ? inp("Event name (e.g. Mavericks Cup)", "name") : null,
+    venuePick, inp(ev ? "Where" : "Title", "title"), inp("Address", "address"),
+    h("div", { class: "grid2" }, inp(ev ? "Starts on" : "Date", "date", "date"), h("div", { class: "grid2" }, inp("Start", "from", "time"), inp("End", "to", "time"))),
+    ev ? inp("Ends on (for events over several days; blank = same day)", "endDate", "date") : null,
+    h("div", { class: "grid2" }, inp(ev ? "Spots" : "Field spots", "fc", "number", { min: 0 }), inp("Goalie spots" + (ev ? " (0 = no goalie list)" : ""), "gc", "number", { min: 0 })),
+    inp("Price ($, 0 = free)", "fee", "number", { min: 0, step: "0.5", disabled: locked }),
+    ev ? h("div", { class: "grid2" },
+      pick("Who can sign up", "eligibility", [["everyone", "Everyone"], ["tiers", "Certain tiers"], ["invite", "Invite only"]], () => { tierBox.style.display = v.eligibility === "tiers" ? "" : "none"; }),
+      pick("Signups open", "byTier", [["false", "Right away for everyone"], ["true", "By tier (early access)"]])) : null,
+    ev ? tierBox : null,
+    h("div", { class: "grid2" }, inp("Signups open (hours before)" + (ev ? ", for tiers without early access" : ""), "opens", "number", { min: 0 }),
+      ev ? pick("Refunds", "refunds", [["standard", "Usual refund rules"], ["none", "No refunds"]]) : h("span")),
+    h("div", { class: "grid2" }, inp("Full refund until (hours before)", "full", "number", { min: 0 }), inp("No refund within (hours before)", "cancel", "number", { min: 0 })),
+    inp("Refund between those two (%)", "pct", "number", { min: 0, max: 100, disabled: locked }),
+    lockNote,
     h("label", { class: "f" }, "Coach note", h("textarea", { id: "p_note", oninput: (e) => { v.note = e.target.value; }, text: v.note })), err,
     h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
-      h("button", { class: "btn primary", text: p ? "Save changes" : "Add practice", onclick: async () => {
-        const start = pacificToUtc(v.date, v.from), end = pacificToUtc(v.date, v.to);
-        if (!v.title.trim() || !start || !end || end <= start) { err.textContent = "Add a title, a date, and a start time before the end time."; err.style.display = "block"; return; }
-        const hoursBefore = (x) => (String(x).trim() === "" ? null : new Date(start - Math.max(0, +x) * 36e5).toISOString());
+      h("button", { class: "btn primary", text: p ? "Save changes" : (ev ? "Add event" : "Add practice"), onclick: () => {
+        const start = pacificToUtc(v.date, v.from), end = pacificToUtc(ev && v.endDate ? v.endDate : v.date, v.to);
+        const bad = (t) => { err.textContent = t; err.style.display = "block"; };
+        if (ev && !String(v.name).trim()) return bad("Give the event a name.");
+        if (!String(v.title).trim() || !start || !end || end <= start) return bad("Add a place, a date, and a start before the end.");
+        if (String(v.fee).trim() === "") return bad("Set a price (0 for free).");
+        if (ev && v.eligibility === "tiers" && !v.tiers.length) return bad("Pick at least one tier, or let everyone sign up.");
+        if (+v.full < +v.cancel) return bad("Full refunds must end before (or when) refunds end.");
+        const before = (x) => new Date(start - Math.max(0, +x || 0) * 36e5).toISOString();
+        const byTier = String(v.byTier) === "true";
         const row = {
-          title: v.title.trim(), address: v.address.trim(), starts_at: new Date(start).toISOString(), ends_at: new Date(end).toISOString(),
+          kind, name: ev ? String(v.name).trim() : "", title: String(v.title).trim(), address: String(v.address).trim(),
+          starts_at: new Date(start).toISOString(), ends_at: new Date(end).toISOString(),
           field_cap: Math.max(0, +v.fc || 0), goalie_cap: Math.max(0, +v.gc || 0),
-          fee_cents: String(v.fee).trim() === "" ? null : Math.round(Math.max(0, +v.fee) * 100),
-          opens_at: hoursBefore(v.opens), cancel_by: hoursBefore(v.cancel), note: v.note.trim(),
+          eligibility: ev ? v.eligibility : "everyone", eligible_tiers: ev && v.eligibility === "tiers" ? v.tiers : [], opens_by_tier: byTier,
+          note: String(v.note).trim(),
         };
+        // A new one gets every deadline. An edit sends only the ones whose hours changed (a new date moves the rest with it).
+        const moved = (k) => !p || String(v[k]) !== String(init[k]) || (k === "opens" && byTier !== p.opensByTier);
+        if (moved("opens")) row.opens_at = !byTier ? (p ? new Date(Math.min(p.opensAt, Date.now())).toISOString() : new Date().toISOString()) : before(v.opens);
+        if (moved("cancel")) row.cancel_by = before(v.cancel);
+        if (moved("full") || moved("cancel")) row.full_refund_by = before(v.full);
+        if (!locked) {
+          row.fee_cents = Math.round(Math.max(0, +v.fee) * 100);
+          row.late_refund_pct = Math.min(100, Math.max(0, Math.round(+v.pct || 0)));
+          row.refund_policy = ev ? v.refunds : "standard";
+        }
         close();
-        act(() => q(p ? sb.from("practices").update(row).eq("id", p.id) : sb.from("practices").insert(row)), p ? "Practice updated." : "Practice added.");
+        act(() => q(p ? sb.from("practices").update(row).eq("id", p.id) : sb.from("practices").insert(row)), (p ? "Saved." : (ev ? "Event added." : "Practice added.")));
       } }))]);
 }
 // "2026-12-08" + "18:45" in Pacific time -> epoch ms, whatever the viewer's own time zone.
@@ -508,52 +678,291 @@ function pacificToUtc(date, time) {
   return t;
 }
 
+/* ---------- coach tools: Practices, Members, Payments, Setup ---------- */
+const COACH_TABS = [["practices", "Practices"], ["members", "Members"], ["payments", "Payments"], ["setup", "Setup"]];
+const coachTabLoaded = () => (S.coachTab === "members" ? S.members !== null : S.coachTab === "payments" ? S.paymentsList !== null : true);
+async function loadCoachTab() {
+  try {
+    if (S.coachTab === "members") S.members = await rpc("coach_members", { p_days: S.membersDays || null });
+    else if (S.coachTab === "payments") S.paymentsList = await q(sb.from("payment_list").select("*").order("created_at", { ascending: false }).limit(2000));
+  } catch (e) { toast(e.message || "Could not load.", true); }
+}
+const pacificDate = (msv) => F(msv, { year: "numeric", month: "2-digit", day: "2-digit" }).replace(/(\d+)\/(\d+)\/(\d+)/, "$3-$1-$2");
+const shortDate = (msv) => F(msv, { month: "short", day: "numeric", year: "numeric" });
+const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
+// A search box that redraws only its list, because the page does not redraw while someone is typing.
+function liveList(id, draw) { const box = h("div", { id }); box.replaceChildren(...[draw()].flat()); return box; }
+function redrawList(id, draw) { const box = document.getElementById(id); if (box) box.replaceChildren(...[draw()].flat()); }
+
 function coachView() {
   if (!isCoach()) return [h("a", { href: "#practices", class: "link", text: "← Practices" }), h("div", { class: "empty", text: "Coach tools are for coaches." })];
-  const st = S.settings || {};
-  const d = S.draft && S.draft.kind === "settings" ? S.draft : (S.draft = {
-    kind: "settings", drop_in: String((st.drop_in_cents || 0) / 100), opens_hours: st.opens_hours, cancel_hours: st.cancel_hours, hold_minutes: st.hold_minutes,
-    promo_hold_minutes: st.promo_hold_minutes, field_cap: st.field_cap, goalie_cap: st.goalie_cap, default_title: st.default_title || "", default_address: st.default_address || "", coachEmail: "",
-  });
-  const fld = (label, key, type, extra) => h("label", { class: "f" }, label, h("input", { type: type || "text", value: d[key] == null ? "" : d[key], id: "c_" + key, oninput: (e) => { d[key] = e.target.value; }, ...(extra || {}) }));
+  const nav = h("nav", { class: "tabs four", "aria-label": "Coach tools" }, COACH_TABS.map(([k, t]) =>
+    h("a", { href: "#coach" + (k === "practices" ? "" : "/" + k), "aria-current": S.coachTab === k ? "page" : null, text: t })));
+  const body = S.coachTab === "members" ? membersTab() : S.coachTab === "payments" ? paymentsTab() : S.coachTab === "setup" ? setupTab() : practicesTab();
+  return [h("a", { href: "#practices", class: "link", text: "← Practices" }), nav, ...body];
+}
+
+function practicesTab() {
   const issues = S.refundIssues.map((s) => {
     const p = S.practices.find((x) => x.id === s.practice_id);
-    return h("div", { class: "li" }, h("div", {}, h("b", { text: pname(s.user_id) }), h("small", { text: (s.refund_status === "failed" ? "Refund failed" : "Refund not recorded") + " · " + money(s.amount_cents) + (p ? " · " + F(p.start, { month: "short", day: "numeric" }) + " " + p.title : "") })),
+    const owed = s.refund_pct ? Math.floor(s.amount_cents * s.refund_pct / 100) : s.amount_cents;
+    return h("div", { class: "li" }, h("div", {}, h("b", { text: pname(s.user_id) }), h("small", { text: (s.refund_status === "failed" ? "Refund failed" : "Refund not recorded") + " · " + money(owed) + (p ? " · " + F(p.start, { month: "short", day: "numeric" }) + " " + label(p) : "") })),
       h("a", { class: "btn sm primary", href: stripeUrl(s.stripe_payment_intent), target: "_blank", rel: "noopener", text: "Refund in Stripe" }));
   });
   const holds = S.coachSignups.filter((s) => s.status === "pending");
+  const up = S.practices.filter((p) => !isPast(p)), past = S.practices.filter(isPast).reverse();
+  const count = (p) => S.coachSignups.filter((s) => s.practice_id === p.id && s.status === "confirmed").length;
+  const row = (p) => h("div", { class: "li" },
+    h("div", {}, h("b", { text: (isEvent(p) ? label(p) + " · " : "") + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + range(p) }),
+      h("small", { text: [p.title, p.fee ? money(p.fee) : "free", plural(count(p), "player"), p.cancelled ? "cancelled" : "", isEvent(p) && p.eligibility !== "everyone" ? (p.eligibility === "invite" ? "invite only" : "tiers only") : ""].filter(Boolean).join(" · ") })),
+    h("span", { class: "row" }, h("a", { class: "btn sm", href: "#practices", text: "Roster", onclick: () => { S.open[p.id] = true; S.manage[p.id] = true; S.tab = "all"; S.focus = p.id; } }),
+      h("button", { class: "btn sm", text: "Edit", onclick: () => practiceForm(p) })));
   return [
-    h("a", { href: "#practices", class: "link", text: "← Practices" }),
     h("section", { class: "panel" }, h("h2", { text: "Needs attention" }),
       issues.length ? h("div", { class: "list" }, issues) : h("div", { class: "empty", text: "Nothing waiting. Failed refunds show up here." }),
-      holds.length ? h("p", { class: "muted", text: holds.length + " spot" + (holds.length === 1 ? " is" : "s are") + " held while players pay. Unpaid holds are released automatically." }) : null,
+      holds.length ? h("p", { class: "muted", text: plural(holds.length, "spot") + (holds.length === 1 ? " is" : " are") + " held while players pay. Unpaid holds are released automatically." }) : null,
       issues.length ? h("p", { class: "muted", text: "Refunding in Stripe records it here automatically." }) : null),
-    h("section", { class: "panel" }, h("h2", { text: "Practices" }), h("div", { class: "row" }, h("button", { class: "btn primary", text: "Add practice", onclick: () => practiceForm(null) })),
-      S.practices.length ? h("div", { class: "list" }, S.practices.filter((p) => !isPast(p)).map((p) => h("div", { class: "li" },
-        h("div", {}, h("b", { text: F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + range(p) }), h("small", { text: p.title + " · " + (p.fee == null ? "drop-in price" : p.fee ? money(p.fee) : "free") + (p.cancelled ? " · cancelled" : "") })),
-        h("button", { class: "btn sm", text: "Edit", onclick: () => practiceForm(p) })))) : null),
-    plansPanel(),
-    venuesPanel(),
-    h("section", { class: "panel" }, h("h2", { text: "Prices and rules" }),
-      h("p", { class: "sub", text: "Changes apply to practices added from now on (prices: to signups from now on)." }),
-      h("div", { class: "grid2" }, fld("Drop-in price ($, 0 = free)", "drop_in", "number", { min: 0, step: "0.5" }), fld("Signups open (hours before)", "opens_hours", "number", { min: 0 })),
-      h("div", { class: "grid2" }, fld("Free cancellation until (hours before)", "cancel_hours", "number", { min: 0 }), fld("Hold while paying (minutes, at least 35)", "hold_minutes", "number", { min: 35 })),
-      h("div", { class: "grid2" }, fld("Waitlist promotion hold (minutes)", "promo_hold_minutes", "number", { min: 31 }), h("div", { class: "grid2" }, fld("Field spots", "field_cap", "number", { min: 0 }), fld("Goalie spots", "goalie_cap", "number", { min: 0 }))),
-      h("div", { class: "grid2" }, fld("Default title", "default_title"), fld("Default address", "default_address")),
-      h("div", { class: "row end" }, h("button", { class: "btn primary", disabled: busy, text: "Save", onclick: () => act(async () => {
+    h("section", { class: "panel" }, h("h2", { text: "Practices and events" }),
+      h("div", { class: "row" }, h("button", { class: "btn primary", text: "Add practice", onclick: () => practiceForm(null, "practice") }),
+        h("button", { class: "btn", text: "Add event or tournament", onclick: () => practiceForm(null, "event") })),
+      up.length ? h("div", { class: "list" }, up.map(row)) : h("div", { class: "empty", text: "Nothing scheduled." }),
+      past.length ? h("details", {}, h("summary", { text: "Last 3 weeks (" + past.length + ")" }), h("div", { class: "list" }, past.map(row))) : null),
+  ];
+}
+
+/* ----- members ----- */
+function memberFilters() {
+  const today = pacificDate(S.now);
+  const f = [["all", "All", () => true], ["pending", "Pending", (m) => !m.agreements_ok || !m.first_name],
+    ["expired", "USAWP expired", (m) => !m.usaw_expires || m.usaw_expires < today], ["coaches", "Coaches", (m) => m.role === "coach"],
+    ["stripe", "Paying members", (m) => m.membership_status === "active" || m.membership_status === "trialing" || m.membership_status === "past_due"]];
+  for (const t of S.tiers) f.push(["tier:" + t.id, t.name, (m) => m.tier_id === t.id]);
+  return f;
+}
+function memberMatches(m) {
+  const f = memberFilters().find((x) => x[0] === S.memberFilter) || memberFilters()[0];
+  const qy = S.memberQuery.trim().toLowerCase();
+  return f[2](m) && (!qy || [m.first_name, m.last_name, m.email, m.phone, m.usaw_number].some((x) => x && String(x).toLowerCase().includes(qy)));
+}
+function memberRows() {
+  if (S.members === null) return h("div", { class: "empty", text: "Loading members…" });
+  const list = S.members.filter(memberMatches);
+  if (!list.length) return h("div", { class: "empty", text: "Nobody matches." });
+  return [h("small", { class: "muted", text: plural(list.length, "person") .replace("persons", "people") }),
+    h("div", { class: "list" }, list.map((m) => h("button", { class: "li member", onclick: () => memberDetail(m) },
+      h("div", {}, h("b", { text: ((m.first_name + " " + m.last_name).trim() || m.email) }), h("small", { text: m.email })),
+      h("div", { class: "stats" },
+        h("span", { class: "chip" + (m.can_sign_up ? m.tier_set ? " blue" : "" : " bad"), text: m.tier_name + (m.tier_set && m.tier_until ? " to " + m.tier_until.slice(5) : "") }),
+        m.role === "coach" ? h("span", { class: "chip blue", text: "Coach" }) : null,
+        !m.agreements_ok ? h("span", { class: "chip warn", text: "Pending" }) : null,
+        h("small", { text: plural(m.practices, "practice") + " · " + m.cancels + " cancel" + (m.cancels === 1 ? "" : "s") + (m.late_cancels ? " (" + m.late_cancels + " late)" : "") + " · " + plural(m.no_shows, "no-show") }))))) ];
+}
+function membersTab() {
+  const filters = memberFilters();
+  return [h("section", { class: "panel" }, h("h2", { text: "Members" }),
+    h("label", { class: "f" }, "Search", h("input", { type: "search", id: "m_search", value: S.memberQuery, placeholder: "Name, email, phone or USAWP number", oninput: (e) => { S.memberQuery = e.target.value; redrawList("memberlist", memberRows); } })),
+    h("div", { class: "filters", role: "group", "aria-label": "Show" }, filters.map(([k, t]) => h("button", { class: "fchip", "aria-pressed": S.memberFilter === k, text: t, onclick: () => { S.memberFilter = k; render(); } }))),
+    h("div", { class: "row between" },
+      h("div", { class: "filters", role: "group", "aria-label": "Counts over" }, [[90, "Last 90 days"], [0, "All time"]].map(([d, t]) => h("button", { class: "fchip", "aria-pressed": S.membersDays === d, text: t, onclick: () => { S.membersDays = d; S.members = null; render(); loadCoachTab().then(render); } }))),
+      h("button", { class: "btn sm", text: "Copy emails", onclick: () => copyEmails((S.members || []).filter(memberMatches).map((m) => m.email)) })),
+    liveList("memberlist", memberRows))];
+}
+function memberDetail(m) {
+  const today = pacificDate(S.now);
+  const name = (m.first_name + " " + m.last_name).trim() || m.email;
+  const v = { tier: m.tier_set ? m.tier_id : "", until: m.tier_until || "", note: m.tier_note || "" };
+  const line = (k, val) => h("div", { class: "kv" }, h("span", { text: k }), h("b", { text: val || "—" }));
+  const usaw = m.usaw_number ? m.usaw_number + (m.usaw_expires ? (m.usaw_expires < today ? " · expired " : " · expires ") + m.usaw_expires : " · no expiry date") : "";
+  const plan = m.membership_plan ? m.membership_plan + " (" + m.membership_status + ")" + (m.membership_renews ? " · renews " + shortDate(ms(m.membership_renews)) : "") : "";
+  const close = modal([h("h3", { text: name }),
+    h("div", { class: "kvs" },
+      line("Email", m.email), line("Phone", m.phone), line("USA Water Polo", usaw),
+      line("Birthday", m.birthday ? m.birthday + (m.age_dec31 != null ? " · " + m.age_dec31 + " on Dec 31" : "") : ""),
+      line("Emergency contact", [m.emergency_name, m.emergency_relationship ? "(" + m.emergency_relationship + ")" : "", m.emergency_phone].filter(Boolean).join(" ")),
+      line("Signs in with", m.sign_in === "google" ? "Google" : m.sign_in === "email" ? "Email and password" : m.sign_in),
+      line("Joined", shortDate(ms(m.created_at))), line("Membership", plan || "None"),
+      line("Agreements", m.agreements_ok ? "Up to date" : "Not accepted yet"),
+      line(S.membersDays ? "Last 90 days" : "All time", plural(m.practices, "practice") + " · " + m.cancels + " cancelled (" + m.late_cancels + " late) · " + plural(m.no_shows, "no-show")),
+      line("Last practice", m.last_practice ? shortDate(ms(m.last_practice)) : "")),
+    h("h4", { text: "Tier" }),
+    h("p", { class: "muted", text: "Automatic means Member while they have a paid membership, otherwise Drop In. Set a tier to give free practices (Comp), block signups, or anything your tiers allow." }),
+    h("div", { class: "grid2" },
+      h("label", { class: "f" }, "Tier", h("select", { id: "t_tier", onchange: (e) => { v.tier = e.target.value; } },
+        h("option", { value: "", text: "Automatic (now " + (m.tier_set ? "set by a coach" : m.tier_name) + ")", selected: !v.tier }),
+        S.tiers.map((t) => h("option", { value: t.id, text: t.name, selected: v.tier === t.id })))),
+      h("label", { class: "f" }, "Until (blank = no end)", h("input", { type: "date", id: "t_until", value: v.until, oninput: (e) => { v.until = e.target.value; } }))),
+    h("label", { class: "f" }, "Note for coaches", h("input", { id: "t_note", value: v.note, oninput: (e) => { v.note = e.target.value; } })),
+    h("div", { class: "row between" },
+      h("span", { class: "row" },
+        h("button", { class: "btn sm", text: "Copy email", onclick: () => copyEmails([m.email]) }),
+        h("button", { class: "btn sm ghost", text: m.role === "coach" ? "Remove coach" : "Make coach", onclick: async () => {
+          if (!(await ask(m.role === "coach" ? "Remove coach tools from " + name + "?" : "Make " + name + " a coach?", m.role === "coach" ? "They keep their account and signups." : "Coaches can see everyone's details, refund payments and change prices.", m.role === "coach" ? "Remove coach" : "Make coach", m.role === "coach"))) return;
+          close(); S.members = null; act(() => rpc("coach_set_role", { p_email: m.email, p_role: m.role === "coach" ? "player" : "coach" }), m.role === "coach" ? "Coach access removed." : "Done. They see Coach tools after a refresh.");
+        } })),
+      h("span", { class: "row" }, h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
+        h("button", { class: "btn primary", text: "Save tier", onclick: () => { close(); S.members = null; act(() => rpc("coach_set_tier", { p_user: m.id, p_tier: v.tier || null, p_until: v.tier && v.until ? v.until : null, p_note: v.note.trim() }), "Tier saved."); } })))]);
+}
+
+/* ----- payments ----- */
+const PAY_STATUS = [["all", "All"], ["paid", "Paid"], ["partly_refunded", "Partly refunded"], ["refunded", "Refunded"]];
+const payKind = (x) => (x.kind === "membership" ? "Membership" : x.practice_id ? "Signup" : x.kind);
+function payMatches(x) {
+  const qy = S.payQuery.trim().toLowerCase().replace(/^#/, "");
+  return (S.payFilter === "all" || x.status === S.payFilter)
+    && (!S.payDate || (x.practice_starts_at && pacificDate(ms(x.practice_starts_at)) === S.payDate))
+    && (!qy || [x.name, x.email, x.description, x.practice_title, String(x.receipt_no)].some((v) => v && String(v).toLowerCase().includes(qy)));
+}
+function payRows() {
+  if (S.paymentsList === null) return h("div", { class: "empty", text: "Loading payments…" });
+  const list = S.paymentsList.filter(payMatches);
+  const got = list.reduce((a, x) => a + x.amount_cents, 0), back = list.reduce((a, x) => a + x.refunded_cents, 0);
+  return [h("div", { class: "totals" }, h("span", {}, "Collected ", h("b", { text: money(got) })), h("span", {}, "Refunded ", h("b", { text: money(back) })), h("span", {}, "Net ", h("b", { text: money(got - back) })), h("small", { class: "muted", text: plural(list.length, "payment") })),
+    list.length ? h("div", { class: "list" }, list.map((x) => {
+      const left = x.amount_cents - x.refunded_cents;
+      const chip = x.status === "refunded" ? ["Refunded", "bad"] : x.status === "partly_refunded" ? ["Refunded " + money(x.refunded_cents), "warn"] : ["Paid", "good"];
+      return h("div", { class: "li" },
+        h("div", {}, h("b", { text: "#" + x.receipt_no + " · " + (x.name || x.email) + " · " + money(x.amount_cents) }),
+          h("small", { text: [shortDate(ms(x.created_at)), payKind(x), x.practice_starts_at ? (x.practice_title || "") + " " + F(ms(x.practice_starts_at), { month: "short", day: "numeric" }) : x.description].filter(Boolean).join(" · ") })),
+        h("span", { class: "row" }, h("span", { class: "chip " + chip[1], text: chip[0] }),
+          x.receipt_url ? h("a", { class: "btn sm", href: x.receipt_url, target: "_blank", rel: "noopener", text: "Receipt" }) : null,
+          left > 0 ? h("button", { class: "btn sm", text: "Refund", onclick: () => refundDialog(x) }) : null));
+    })) : h("div", { class: "empty", text: S.paymentsList.length ? "No payments match." : "No payments yet." })];
+}
+function paymentsTab() {
+  return [h("section", { class: "panel" }, h("h2", { text: "Payments" }),
+    h("div", { class: "grid2" },
+      h("label", { class: "f" }, "Search", h("input", { type: "search", id: "pay_search", value: S.payQuery, placeholder: "Name, email or receipt #", oninput: (e) => { S.payQuery = e.target.value; redrawList("paylist", payRows); } })),
+      h("label", { class: "f" }, "Practice date", h("input", { type: "date", id: "pay_date", value: S.payDate, onchange: (e) => { S.payDate = e.target.value; redrawList("paylist", payRows); } }))),
+    h("div", { class: "filters", role: "group", "aria-label": "Status" }, PAY_STATUS.map(([k, t]) => h("button", { class: "fchip", "aria-pressed": S.payFilter === k, text: t, onclick: () => { S.payFilter = k; render(); } })),
+      S.payDate ? h("button", { class: "fchip", text: "Clear date", onclick: () => { S.payDate = ""; render(); } }) : null),
+    liveList("paylist", payRows),
+    h("p", { class: "muted", text: "Refunds made in the Stripe dashboard show up here too." }))];
+}
+function refundDialog(x) {
+  const left = x.amount_cents - x.refunded_cents;
+  const v = { amount: String(left / 100) };
+  const requestId = crypto.randomUUID(); // the same id on a retry, so a double click cannot refund twice
+  const close = modal([h("h3", { text: "Refund #" + x.receipt_no }),
+    h("p", { text: (x.name || x.email) + " paid " + money(x.amount_cents) + (x.refunded_cents ? ", " + money(x.refunded_cents) + " already refunded" : "") + "." }),
+    h("label", { class: "f" }, "Amount to refund ($, up to " + money(left) + ")", h("input", { type: "number", id: "r_amount", min: "0.5", step: "0.01", max: String(left / 100), value: v.amount, oninput: (e) => { v.amount = e.target.value; } })),
+    x.practice_id ? h("p", { class: "muted", text: "This only refunds money. To take them off the list too, use Remove on the practice; that refunds by your refund rules." }) : null,
+    x.kind === "membership" ? h("p", { class: "muted", text: "This does not cancel the membership. They can cancel it under Manage billing." }) : null,
+    h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
+      h("button", { class: "btn primary", text: "Refund", onclick: () => {
+        const cents = Math.round(+v.amount * 100);
+        if (!(cents > 0) || cents > left) { toast("Enter an amount up to " + money(left) + ".", true); return; }
+        close();
+        act(async () => { const r = await fn("refund-payment", { payment_id: x.id, amount_cents: cents, request_id: requestId }); S.paymentsList = null; return r; },
+          (r) => "Refunded " + money((r && r.amount) || cents) + ". Stripe emails the receipt.");
+      } }))]);
+}
+
+/* ----- setup ----- */
+function setupTab() {
+  return [settingsPanel(), tiersPanel(), agreementsAdminPanel(), plansPanel(), venuesPanel(), coachesPanel()];
+}
+function settingsPanel() {
+  const st = S.settings || {};
+  const d = S.draft && S.draft.kind === "settings" ? S.draft : (S.draft = {
+    kind: "settings", drop_in: String((st.drop_in_cents || 0) / 100), opens_hours: st.opens_hours, full_refund_hours: st.full_refund_hours, late_refund_pct: st.late_refund_pct,
+    cancel_hours: st.cancel_hours, hold_minutes: st.hold_minutes, promo_hold_minutes: st.promo_hold_minutes, field_cap: st.field_cap, goalie_cap: st.goalie_cap,
+    default_title: st.default_title || "", default_address: st.default_address || "",
+  });
+  const fld = (lab, key, type, extra) => h("label", { class: "f" }, lab, h("input", { type: type || "text", value: d[key] == null ? "" : d[key], id: "c_" + key, oninput: (e) => { d[key] = e.target.value; }, ...(extra || {}) }));
+  return h("section", { class: "panel" }, h("h2", { text: "Prices and rules" }),
+    h("p", { class: "sub", text: "Changes apply to practices added from now on. A practice's price and refund rules are locked once someone signs up." }),
+    h("div", { class: "grid2" }, fld("Drop-in price ($, 0 = free)", "drop_in", "number", { min: 0, step: "0.5" }), fld("Signups open (hours before)", "opens_hours", "number", { min: 0 })),
+    h("div", { class: "grid2" }, fld("Full refund until (hours before)", "full_refund_hours", "number", { min: 0 }), fld("No refund within (hours before)", "cancel_hours", "number", { min: 0 })),
+    h("div", { class: "grid2" }, fld("Refund between those two (%)", "late_refund_pct", "number", { min: 0, max: 100 }), fld("Hold while paying (minutes, at least 35)", "hold_minutes", "number", { min: 35 })),
+    h("div", { class: "grid2" }, fld("Waitlist promotion hold (minutes)", "promo_hold_minutes", "number", { min: 31 }), h("div", { class: "grid2" }, fld("Field spots", "field_cap", "number", { min: 0 }), fld("Goalie spots", "goalie_cap", "number", { min: 0 }))),
+    h("div", { class: "grid2" }, fld("Default title", "default_title"), fld("Default address", "default_address")),
+    h("p", { class: "muted", text: "Members get the practice back when they cancel before the no-refund cutoff." }),
+    h("div", { class: "row between" },
+      h("small", { class: "muted", text: st.updated_at ? "Last changed " + dt(ms(st.updated_at)) + (st.updated_by ? " by " + pname(st.updated_by) : "") : "" }),
+      h("button", { class: "btn primary", disabled: busy, text: "Save", onclick: () => act(async () => {
         const n = (x, min) => Math.max(min, Math.round(+x || 0));
+        if (n(d.full_refund_hours, 0) < n(d.cancel_hours, 0)) throw new Error("Full refunds must end before (or when) refunds end.");
         await q(sb.from("settings").update({
           drop_in_cents: Math.round(Math.max(0, +d.drop_in || 0) * 100), opens_hours: n(d.opens_hours, 0), cancel_hours: n(d.cancel_hours, 0),
+          full_refund_hours: n(d.full_refund_hours, 0), late_refund_pct: Math.min(100, n(d.late_refund_pct, 0)),
           hold_minutes: n(d.hold_minutes, 35), promo_hold_minutes: n(d.promo_hold_minutes, 31), field_cap: n(d.field_cap, 0), goalie_cap: n(d.goalie_cap, 0),
           default_title: d.default_title.trim(), default_address: d.default_address.trim(),
         }).eq("id", 1));
         S.draft = null;
-      }, "Saved.") }))),
-    h("section", { class: "panel" }, h("h2", { text: "Coaches" }), h("p", { class: "sub", text: "Give coach tools to someone who already has an account." }),
-      h("div", { class: "grid2" }, fld("Their email", "coachEmail", "email"), h("div", { class: "row", style: "align-items:flex-end" },
-        h("button", { class: "btn", disabled: busy, text: "Make coach", onclick: () => act(() => rpc("coach_set_role", { p_email: d.coachEmail, p_role: "coach" }), "Done. They see Coach tools after a refresh.") }),
-        h("button", { class: "btn ghost", disabled: busy, text: "Remove coach", onclick: () => act(() => rpc("coach_set_role", { p_email: d.coachEmail, p_role: "player" }), "Coach access removed.") })))),
-  ];
+      }, "Saved.") })));
+}
+function tierSummary(t) {
+  if (!t.can_sign_up) return "Cannot sign up";
+  return [t.practice_fee_cents == null ? "pays the practice price" : t.practice_fee_cents === 0 ? "practices free" : "practices " + money(t.practice_fee_cents),
+    t.practices_per_month ? t.practices_per_month + " a month included" : "",
+    t.practice_open_hours != null ? "practices open " + t.practice_open_hours + " h before" : "",
+    t.event_open_hours != null ? "events open " + t.event_open_hours + " h before" : "",
+    t.auto === "drop_in" ? "automatic without a membership" : t.auto === "member" ? "automatic with a membership" : ""].filter(Boolean).join(" · ");
+}
+function tiersPanel() {
+  const edit = (t) => {
+    const blank = (x) => (x == null ? "" : String(x));
+    const v = t ? { name: t.name, note: t.note, can: t.can_sign_up, fee: t.practice_fee_cents == null ? "" : String(t.practice_fee_cents / 100), per: blank(t.practices_per_month), po: blank(t.practice_open_hours), eo: blank(t.event_open_hours), sort: String(t.sort) }
+      : { name: "", note: "", can: true, fee: "", per: "", po: "", eo: "", sort: String(S.tiers.length + 1) };
+    const inp = (lab, key, type, attrs) => h("label", { class: "f" }, lab, h("input", { type: type || "text", value: v[key], id: "tier_" + key, oninput: (e) => { v[key] = e.target.value; }, ...(attrs || {}) }));
+    const num = (x) => (String(x).trim() === "" ? null : Math.max(0, Math.round(+x)));
+    const close = modal([h("h3", { text: t ? "Edit tier" : "Add tier" }),
+      inp("Name", "name"), inp("What it is for (coaches see this)", "note"),
+      h("label", { class: "check" }, h("input", { type: "checkbox", checked: v.can, onchange: (e) => { v.can = e.target.checked; } }), h("span", { text: "Can sign up" })),
+      h("div", { class: "grid2" }, inp("Practice price ($; blank = the practice's price, 0 = free)", "fee", "number", { min: 0, step: "0.5" }), inp("Practices included each month (blank = none)", "per", "number", { min: 1 })),
+      h("div", { class: "grid2" }, inp("Practices open (hours before; blank = usual)", "po", "number", { min: 0 }), inp("Events open (hours before; blank = the event's time)", "eo", "number", { min: 0 })),
+      t && t.auto ? h("p", { class: "muted", text: t.auto === "member" ? "Everyone with a paid membership is on this tier unless a coach sets another. Their included practices come from their membership." : "Everyone without a membership is on this tier unless a coach sets another." }) : null,
+      h("div", { class: "row end" },
+        t && !t.auto ? h("button", { class: "btn ghost", text: "Delete", onclick: async () => {
+          if (!(await ask("Delete the " + t.name + " tier?", "Anyone on it goes back to automatic (Member or Drop In).", "Delete", true))) return;
+          close(); act(() => q(sb.from("tiers").delete().eq("id", t.id)), "Tier deleted.");
+        } }) : null,
+        h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
+        h("button", { class: "btn primary", text: "Save", onclick: () => {
+          const fee = String(v.fee).trim() === "" ? null : Math.round(Math.max(0, +v.fee) * 100);
+          const row = { name: v.name.trim(), note: v.note.trim(), can_sign_up: v.can, practice_fee_cents: fee, practices_per_month: num(v.per) || null, practice_open_hours: num(v.po), event_open_hours: num(v.eo), sort: +v.sort || 0 };
+          if (!row.name) { toast("Give the tier a name.", true); return; }
+          close(); act(() => q(t ? sb.from("tiers").update(row).eq("id", t.id) : sb.from("tiers").insert(row)), "Tier saved.");
+        } }))]);
+  };
+  return h("section", { class: "panel" }, h("h2", { text: "Tiers" }),
+    h("p", { class: "sub", text: "Set a player's tier on the Members tab. Tiers decide price, included practices, early access, and who can sign up." }),
+    h("div", { class: "list" }, S.tiers.map((t) => h("div", { class: "li" }, h("div", {}, h("b", { text: t.name }), h("small", { text: tierSummary(t) }), t.note ? h("small", { text: t.note }) : null),
+      h("button", { class: "btn sm", text: "Edit", onclick: () => edit(t) })))),
+    h("div", { class: "row" }, h("button", { class: "btn", text: "Add tier", onclick: () => edit(null) })));
+}
+const AGREEMENT_KINDS = [["code_of_conduct", "Code of conduct"], ["privacy", "Privacy policy"]];
+function agreementsAdminPanel() {
+  const form = (kind, a, fix) => {
+    const v = { title: a ? a.title : AGREEMENT_KINDS.find((k) => k[0] === kind)[1], body: a ? a.body || "" : "", url: a ? a.url || "" : "" };
+    const close = modal([h("h3", { text: fix ? "Fix " + v.title : (a ? "New version of " : "Publish ") + v.title }),
+      h("p", { class: "muted", text: fix ? "For typos and small fixes. Nobody is asked to agree again." : "Everyone is asked to agree to the new version before their next signup." }),
+      h("label", { class: "f" }, "Title", h("input", { id: "ag_title", value: v.title, oninput: (e) => { v.title = e.target.value; } })),
+      h("label", { class: "f" }, "Text", h("textarea", { id: "ag_body", rows: 10, text: v.body, oninput: (e) => { v.body = e.target.value; } })),
+      h("label", { class: "f" }, "Or a link to it", h("input", { id: "ag_url", type: "url", value: v.url, placeholder: "https://tsunamipolo.org/…", oninput: (e) => { v.url = e.target.value; } })),
+      h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
+        h("button", { class: "btn primary", text: fix ? "Save" : "Publish", onclick: () => {
+          close();
+          act(() => (fix ? rpc("coach_edit_agreement", { p_agreement: a.id, p_title: v.title, p_body: v.body, p_url: v.url })
+            : rpc("coach_publish_agreement", { p_kind: kind, p_title: v.title, p_body: v.body, p_url: v.url })), fix ? "Saved." : "Published. Players are asked to agree next time.");
+        } }))]);
+  };
+  return h("section", { class: "panel" }, h("h2", { text: "Agreements" }),
+    h("p", { class: "sub", text: "Players agree on their Account page before they can sign up. Each agreement records the version and date." }),
+    h("div", { class: "list" }, AGREEMENT_KINDS.map(([kind, t]) => {
+      const a = S.agreements.find((x) => x.kind === kind);
+      return h("div", { class: "li" },
+        h("div", {}, h("b", { text: a ? a.title + " · version " + a.version : t }),
+          h("small", { text: a ? "Published " + shortDate(ms(a.published_at)) + (a.body || a.url ? "" : " · no text yet: add it before launch") : "Not used yet" })),
+        h("span", { class: "row" }, a ? h("button", { class: "btn sm", text: "Fix text", onclick: () => form(kind, a, true) }) : null,
+          h("button", { class: "btn sm", text: a ? "New version" : "Publish", onclick: () => form(kind, a, false) })));
+    })));
+}
+function coachesPanel() {
+  const coaches = Object.values(S.profiles).filter((p) => p.role === "coach");
+  return h("section", { class: "panel" }, h("h2", { text: "Coaches" }),
+    coaches.length ? h("div", { class: "list" }, coaches.map((c) => h("div", { class: "li" }, h("div", {}, h("b", { text: pname(c.id) }), h("small", { text: c.email }))))) : null,
+    h("p", { class: "sub", text: "To add or remove a coach, open them on the Members tab." }));
 }
 function plansPanel() {
   const edit = (pl) => {
@@ -639,7 +1048,7 @@ function drawMe() {
   const link = (href, t) => h("a", { href, text: t, onclick: () => { S.menu = false; S.draft = null; setTimeout(drawMe, 0); } });
   me.replaceChildren(
     h("button", { class: "mebtn", "aria-haspopup": "true", "aria-expanded": S.menu, onclick: (e) => { e.stopPropagation(); S.menu = !S.menu; drawMe(); } },
-      h("span", { class: "n", text: name }), h("span", { class: "tag" + (isCoach() ? " coach" : ""), text: isCoach() ? "Coach" : member ? "Member" : "Drop-in" }), "▾"),
+      h("span", { class: "n", text: name }), h("span", { class: "tag" + (isCoach() ? " coach" : ""), text: isCoach() ? "Coach" : (S.membership && S.membership.tier) || (member ? "Member" : "Drop In") }), "▾"),
     h("div", { class: "menu" + (S.menu ? " open" : "") }, link("#practices", "Practices"), link("#account", "Account and receipts"), isCoach() ? link("#coach", "Coach tools") : null));
 }
 function render() {
@@ -654,8 +1063,17 @@ function render() {
   const y = scrollY;
   app.replaceChildren(...[S.err ? h("div", { class: "banner bad", text: "Could not load everything (" + S.err + "). Check your connection and reload." }) : null, ...v].filter(Boolean));
   if (S.view !== "practices") scrollTo(0, y);
+  else if (S.focus) { const el = document.getElementById("p-" + S.focus); S.focus = null; if (el) el.scrollIntoView({ block: "start" }); }
 }
-function route() { const x = location.hash.slice(1); S.view = ["account", "coach"].includes(x) ? x : "practices"; S.draft = null; render(); }
+function route() {
+  const [x, tab] = location.hash.slice(1).split("/");
+  S.view = ["account", "coach"].includes(x) ? x : "practices";
+  const was = S.coachTab;
+  S.coachTab = S.view === "coach" && ["members", "payments", "setup"].includes(tab) ? tab : "practices";
+  S.draft = null;
+  render();
+  if (S.view === "coach" && isCoach() && (was !== S.coachTab || !coachTabLoaded())) loadCoachTab().then(render);
+}
 
 // Back from Stripe: the webhook confirms the payment a few seconds later, so poll until the database says so.
 async function afterCheckout() {
