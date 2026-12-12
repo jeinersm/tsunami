@@ -3,9 +3,10 @@
 // this file only moves facts between Stripe and those functions.
 import type Stripe from "npm:stripe@17.7.0";
 import { fail, json } from "../_shared/http.ts";
+import { idOf, type Rpc } from "../_shared/types.ts";
 
+export type { Rpc };
 export type StripeLike = Pick<Stripe, "webhooks" | "paymentIntents" | "refunds" | "subscriptions">;
-export type Rpc = <T = unknown>(fn: string, args: Record<string, unknown>) => Promise<T>;
 export interface Deps {
   stripe: StripeLike;
   rpc: Rpc;
@@ -57,8 +58,6 @@ export async function handleEvent(event: Stripe.Event, deps: Deps): Promise<Reco
       return { ignored: event.type };
   }
 }
-
-const idOf = (x: string | { id: string } | null | undefined) => (typeof x === "string" ? x : x?.id ?? null);
 
 async function checkoutCompleted(session: Stripe.Checkout.Session, deps: Deps) {
   if (session.mode !== "payment") return { ignored: "not a practice payment" };
@@ -134,6 +133,16 @@ function invoiceUser(inv: Stripe.Invoice): string | null {
   return x.subscription_details?.metadata?.user_id ?? x.parent?.subscription_details?.metadata?.user_id ?? null;
 }
 
+// The payment intent that paid the invoice, so a refund of it can be matched later. It moved under
+// invoice.payments in API version 2025-03-31.
+function invoiceIntent(inv: Stripe.Invoice): string | null {
+  const x = inv as unknown as {
+    payment_intent?: string | { id: string } | null;
+    payments?: { data?: { payment?: { payment_intent?: string | { id: string } } }[] };
+  };
+  return idOf(x.payment_intent) ?? idOf(x.payments?.data?.[0]?.payment?.payment_intent) ?? null;
+}
+
 async function invoicePaid(inv: Stripe.Invoice, deps: Deps) {
   if (!inv.amount_paid || inv.amount_paid <= 0) return { ignored: "nothing paid" };
   const res = await deps.rpc("record_membership_invoice", {
@@ -143,6 +152,7 @@ async function invoicePaid(inv: Stripe.Invoice, deps: Deps) {
     p_amount: inv.amount_paid,
     p_receipt: inv.hosted_invoice_url ?? null,
     p_description: inv.lines?.data?.[0]?.description ?? "Membership",
+    p_intent: invoiceIntent(inv),
   });
   return { invoice: res };
 }

@@ -167,3 +167,25 @@ label.f textarea{min-height:80px;resize:vertical}
 table.mini{width:100%;border-collapse:collapse;font-size:14px}
 table.mini td,table.mini th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
 .muted{color:var(--muted)}
+
+/* events, agreements, coach tabs */
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tiles.one{grid-template-columns:1fr}
+.agreement-text{white-space:pre-wrap;max-height:220px;overflow:auto;background:var(--bg);border-radius:10px;padding:10px 12px;font-size:14px}
+.tabs.four{grid-template-columns:repeat(4,1fr)}
+.tabs a{text-align:center;border-radius:9px;padding:10px 4px;font-weight:600;color:var(--muted);text-decoration:none}
+.tabs a[aria-current=page]{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgb(0 0 0/.15)}
+.filters{display:flex;gap:6px;flex-wrap:wrap}
+.fchip{border:1.5px solid var(--line);background:var(--card);color:var(--muted);border-radius:999px;padding:6px 11px;font:600 14px var(--body);cursor:pointer}
+.fchip[aria-pressed=true]{background:var(--wave);border-color:var(--wave);color:#fff}
+button.li{width:100%;background:none;border:0;border-bottom:1px solid var(--line);text-align:left;font:inherit;color:inherit;cursor:pointer}
+button.li:hover{background:var(--bg)}
+.stats{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end}
+.totals{display:flex;gap:16px;flex-wrap:wrap;align-items:baseline;padding:4px 0}
+.kvs{display:flex;flex-direction:column;gap:6px}
+.kv{display:flex;justify-content:space-between;gap:12px;font-size:14px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.kv span{color:var(--muted)}
+.kv b{text-align:right;font-weight:600}
+details summary{cursor:pointer;font-weight:600;padding:8px 0}
+.chip .x{border:0;background:none;padding:0 0 0 4px;font:700 14px var(--body);color:inherit;cursor:pointer}
+textarea#emails_out{width:100%;font:14px var(--body)}

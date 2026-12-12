@@ -1,6 +1,6 @@
 // Browser smoke test for site/: drives the real page in Chromium with a recording fake of supabase-js
 // (tests/site/fake-supabase.js), then checks every table, column, filter, database function and argument
-// the page used against the real schema (both migrations applied to a scratch local Postgres database).
+// the page used against the real schema (all migrations applied to a scratch local Postgres database).
 //
 // Run from the repo root:  node tests/site/smoke.cjs     (needs Playwright with Chromium, and local Postgres)
 const { chromium } = require("playwright");
@@ -74,11 +74,19 @@ function fixtures(over = {}) {
     tables: {
       profiles: [{ id: ME, email: "me@example.test", first_name: "Jamie", last_name: "Rivera", phone: null, usaw_number: null, usaw_expires: null, birthday: null,
         emergency_name: null, emergency_relationship: null, emergency_phone: null, code_of_conduct_at: "2026-01-01T00:00:00Z", role: "player", stripe_customer_id: null, created_at: "2026-01-01T00:00:00Z" }],
-      settings: [{ id: 1, drop_in_cents: 1500, opens_hours: 336, cancel_hours: 24, hold_minutes: 35, promo_hold_minutes: 120, field_cap: 28, goalie_cap: 4, default_title: "Martin Luther King Jr. Pool", default_address: "5701 3rd St, San Francisco, CA 94124" }],
+      settings: [{ id: 1, drop_in_cents: 1500, opens_hours: 336, cancel_hours: 3, full_refund_hours: 24, late_refund_pct: 50, updated_at: "2026-12-01T18:00:00Z", updated_by: ME, hold_minutes: 35, promo_hold_minutes: 120, field_cap: 28, goalie_cap: 4, default_title: "Martin Luther King Jr. Pool", default_address: "5701 3rd St, San Francisco, CA 94124" }],
       practices: [practice("p-open", 2), practice("p-member", 4), practice("p-free", 6, { fee_cents: 0 }), practice("p-later", 20)],
       plans, venues: [{ id: "v1", name: "Martin Luther King Jr. Pool", address: "5701 3rd St, San Francisco, CA 94124", sort: 1 }],
       practice_roster: [{ practice_id: "p-open", user_id: OTHER, role: "field", status: "confirmed", display_name: "Alex P.", place: null, created_at: new Date().toISOString() }],
-      signups: [], payments: [],
+      signups: [], payments: [], invites: [], payment_list: [],
+      tiers: [
+        { id: "t-drop", name: "Drop In", sort: 1, can_sign_up: true, practice_fee_cents: null, practices_per_month: null, practice_open_hours: null, event_open_hours: null, auto: "drop_in", note: "" },
+        { id: "t-member", name: "Member", sort: 2, can_sign_up: true, practice_fee_cents: null, practices_per_month: 8, practice_open_hours: null, event_open_hours: null, auto: "member", note: "" },
+        { id: "t-comp", name: "Comp", sort: 3, can_sign_up: true, practice_fee_cents: 0, practices_per_month: null, practice_open_hours: null, event_open_hours: null, auto: null, note: "Practices are free." },
+        { id: "t-blocked", name: "Blocked", sort: 4, can_sign_up: false, practice_fee_cents: null, practices_per_month: null, practice_open_hours: null, event_open_hours: null, auto: null, note: "" },
+      ],
+      current_agreements: [{ id: "ag-coc1", kind: "code_of_conduct", version: 1, title: "Team code of conduct", body: "Be kind. Show up on time.", url: null, published_at: "2026-12-01T00:00:00Z" }],
+      agreement_acceptances: [{ user_id: ME, agreement_id: "ag-coc1", accepted_at: "2026-12-02T00:00:00Z" }],
     },
   };
   return { ...base, ...over, tables: { ...base.tables, ...(over.tables || {}) } };
@@ -86,7 +94,7 @@ function fixtures(over = {}) {
 
 // ---- browser ----
 async function page(browser, base, fx, hash = "", query = "") {
-  const ctx = await browser.newContext({ timezoneId: "America/New_York", viewport: { width: 420, height: 900 } });
+  const ctx = await browser.newContext({ timezoneId: "America/New_York", viewport: { width: 420, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] });
   const p = await ctx.newPage();
   const errors = [], mine = [];
   await p.exposeFunction("__record", (c) => { mine.push(c); calls.push(c); });
@@ -213,22 +221,180 @@ async function done(t) {
     ok(t.calls.some((c) => c.type === "function" && c.name === "cancel-signup" && c.body.signup_id === "s-paid"), "cancel goes through the cancel-signup Edge Function");
     await done(t);
 
-    // 10. Coach tools render and the practice form adds a practice.
-    const coachFx = fixtures();
-    coachFx.tables.profiles[0].role = "coach";
-    coachFx.tables.signups = [signup("s-c1", "p-open", { user_id: OTHER, status: "confirmed", paid_via: "stripe", stripe_payment_intent: "pi_x" })];
-    t = await page(browser, base, coachFx, "#coach");
+    // 10. Coach tools: four tabs; the Practices tab adds a practice.
+    const coachFixtures = (over = {}) => {
+      const fx = fixtures(over);
+      fx.tables.profiles[0].role = "coach";
+      fx.tables.profiles.push({ id: OTHER, email: "alex@example.test", first_name: "Alex", last_name: "Park", phone: "415-555-0199", usaw_number: "123456", usaw_expires: "2027-06-30", birthday: null,
+        emergency_name: "Sam Park", emergency_relationship: "spouse", emergency_phone: "415-555-0111", code_of_conduct_at: null, role: "player", stripe_customer_id: null, created_at: "2026-02-01T00:00:00Z" });
+      fx.tables.signups = [signup("s-c1", "p-open", { user_id: OTHER, status: "confirmed", paid_via: "stripe", stripe_payment_intent: "pi_x" }), ...(over.coachSignups || [])];
+      return fx;
+    };
+    t = await page(browser, base, coachFixtures(), "#coach");
     await t.p.getByRole("heading", { name: "Needs attention" }).waitFor();
-    for (const name of ["Practices", "Memberships", "Pools", "Prices and rules", "Coaches"]) ok(await t.p.getByRole("heading", { name }).isVisible(), "coach tools: " + name);
+    for (const name of ["Practices", "Members", "Payments", "Setup"]) ok(await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole("link", { name, exact: true }).isVisible(), "coach tab: " + name);
+    ok(await t.p.getByRole("heading", { name: "Practices and events" }).isVisible(), "Practices tab lists practices and events");
     await t.p.getByRole("button", { name: "Add practice" }).click();
     await t.p.locator("#p_date").fill(new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10));
     await t.p.getByRole("button", { name: "Add practice" }).last().click();
     await t.p.getByText("Practice added.").waitFor();
-    ok(true, "coach can add a practice");
-    await t.p.goto(base + "/#practices");
+    let added = await t.p.evaluate(() => window.__FIXTURES.tables.practices.at(-1));
+    ok(added.kind === "practice" && added.fee_cents === 1500 && added.late_refund_pct === 50 && Date.parse(added.starts_at) - Date.parse(added.full_refund_by) === 24 * 36e5 && Date.parse(added.starts_at) - Date.parse(added.cancel_by) === 3 * 36e5,
+      "new practice gets the drop-in price, full refund until 24 h, 50% until 3 h");
+    await done(t);
+
+    // 11. Add an event: name, its own price, invite only, no refunds, over two days.
+    t = await page(browser, base, coachFixtures(), "#coach");
+    await t.p.getByRole("button", { name: "Add event or tournament" }).click();
+    await t.p.locator("#p_name").fill("Mavericks Cup");
+    await t.p.locator("#p_title").fill("Mavericks Aquatic Center");
+    const evDay = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), evEnd = new Date(Date.now() + 31 * 864e5).toISOString().slice(0, 10);
+    await t.p.locator("#p_date").fill(evDay);
+    await t.p.locator("#p_endDate").fill(evEnd);
+    await t.p.getByRole("button", { name: "Add event" }).last().click();
+    await t.p.getByText("Set a price (0 for free).").waitFor();
+    ok(true, "an event needs a price");
+    await t.p.locator("#p_fee").fill("85");
+    await t.p.locator("#p_eligibility").selectOption("invite");
+    await t.p.locator("#p_refunds").selectOption("none");
+    await t.p.getByRole("button", { name: "Add event" }).last().click();
+    await t.p.getByText("Event added.").waitFor();
+    added = await t.p.evaluate(() => window.__FIXTURES.tables.practices.at(-1));
+    ok(added.kind === "event" && added.name === "Mavericks Cup" && added.fee_cents === 8500 && added.eligibility === "invite" && added.refund_policy === "none" && added.opens_by_tier === false
+      && Date.parse(added.ends_at) - Date.parse(added.starts_at) > 864e5, "event saved with its price, invite only, no refunds, two days, open right away");
+    await done(t);
+
+    // 12. Event card for a player: name, tags, dates, and the database's reason they cannot sign up.
+    const ev = practice("p-event", 10, { kind: "event", name: "Mavericks Cup", title: "Mavericks Aquatic Center", fee_cents: 8500, goalie_cap: 0, eligibility: "tiers", eligible_tiers: ["t-member"], refund_policy: "none", opens_by_tier: false });
+    ev.ends_at = new Date(Date.parse(ev.ends_at) + 864e5).toISOString();
+    t = await page(browser, base, fixtures({ tables: { practices: [practice("p-open", 2), ev] }, prices: { "p-event": { via: "stripe", amount: 8500, problem: "This is open to Member only." } } }));
+    const evCard = t.p.locator("#p-p-event");
+    await evCard.getByRole("heading", { name: "Mavericks Cup" }).waitFor();
+    const evText = await evCard.innerText();
+    ok(/Event/.test(evText) && /Member only/.test(evText) && /No refunds/.test(evText) && /Mavericks Aquatic Center/.test(evText), "event card shows its name, place and tags");
+    ok(/ – /.test(await evCard.locator(".t").innerText()), "multi-day event shows start and end days");
+    ok(await evCard.getByText("This is open to Member only.").isVisible() && !(await evCard.getByRole("button", { name: /Reserve/ }).count()), "player outside the tiers sees why and cannot tap");
+    ok((await evCard.locator(".tile").count()) === 1, "event without goalie spots shows one tile");
+    await done(t);
+
+    // 13. A new code of conduct version: banner, then I agree on Account.
+    t = await page(browser, base, fixtures({ tables: { current_agreements: [{ id: "ag-coc2", kind: "code_of_conduct", version: 2, title: "Team code of conduct", body: "Be kind.", url: null, published_at: "2026-12-10T00:00:00Z" }] } }));
+    await t.p.getByText(/Before you can sign up, accept the code of conduct/).waitFor();
+    ok(true, "a new version asks the player to agree again");
+    await t.p.getByRole("link", { name: "Account page" }).click();
+    await t.p.locator("#agreements").getByText("Team code of conduct · version 2").waitFor();
+    await t.p.locator("#agreements").getByRole("button", { name: "I agree" }).click();
+    await t.p.locator("#agreements").getByText(/^Agreed /).waitFor();
+    ok(t.calls.some((c) => c.type === "rpc" && c.name === "accept_agreement"), "I agree records the version through accept_agreement");
+    await done(t);
+
+    // 14. Cancelling between 24 h and 3 h: the dialog says 50% back and the page reports the partial refund.
+    const soon = practice("p-soon", 0);
+    soon.starts_at = new Date(Date.now() + 10 * HOUR).toISOString(); soon.ends_at = new Date(Date.now() + 12 * HOUR).toISOString();
+    Object.assign(soon, { full_refund_by: new Date(Date.now() - 14 * HOUR).toISOString(), cancel_by: new Date(Date.now() + 7 * HOUR).toISOString(), late_refund_pct: 50, fee_cents: 1500 });
+    t = await page(browser, base, fixtures({ tables: { practices: [soon], signups: [signup("s-soon", "p-soon", { status: "confirmed", paid_via: "stripe", stripe_payment_intent: "pi_s", hold_expires_at: null })] },
+      functions: { "cancel-signup": { ok: true, refunded: true, pct: 50, refunded_cents: 750 } } }));
+    await t.p.locator("#p-p-soon").getByText(/50% back if you cancel before/).waitFor();
+    await t.p.locator("#p-p-soon").getByRole("button", { name: "Cancel spot" }).click();
+    ok(await t.p.getByRole("dialog").getByText("You get 50% back ($7.50).", { exact: false }).isVisible(), "cancel dialog in the late window offers 50%");
+    await t.p.getByRole("dialog").getByRole("button", { name: "Cancel spot" }).click();
+    await t.p.getByText("Spot cancelled. $7.50 is on its way back to your card.").waitFor();
+    ok(true, "page reports the partial refund amount");
+    await done(t);
+
+    // 15. Per-practice coach tools: signups, Invite and Copy emails.
+    t = await page(browser, base, coachFixtures(), "#practices");
     await t.p.locator("#p-p-open").getByRole("button", { name: "Coach tools ⌄" }).click();
     await t.p.locator("#p-p-open").getByText("Paid $15").waitFor();
-    ok(true, "per-practice coach tools list signups");
+    ok(await t.p.locator("#p-p-open").getByText(/Emergency: Sam Park \(spouse\)/).isVisible(), "per-practice coach tools list signups with emergency contact");
+    await t.p.locator("#p-p-open").getByRole("button", { name: "Copy emails" }).click();
+    await t.p.getByText("Copied 1 email. Paste them into Bcc.").waitFor();
+    ok((await t.p.evaluate(() => navigator.clipboard.readText())) === "alex@example.test", "Copy emails puts the signed-up players' emails on the clipboard");
+    await t.p.locator("#p-p-open").getByRole("button", { name: "Invite" }).click();
+    await t.p.locator("#i_email").fill("alex@example.test");
+    await t.p.getByRole("dialog").getByRole("button", { name: "Invite" }).click();
+    await t.p.getByText(/Invited Alex Park/).waitFor();
+    await t.p.locator("#p-p-open").getByText("Invited:").waitFor();
+    ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_invite"), "Invite goes through coach_invite and the invite is listed");
+    await done(t);
+
+    // 16. Members: search, filter, details, and setting a tier.
+    const member = (id, first, last, extra) => ({ id, email: first.toLowerCase() + "@example.test", first_name: first, last_name: last, role: "player", phone: null, usaw_number: null, usaw_expires: null,
+      birthday: null, age_dec31: null, emergency_name: null, emergency_relationship: null, emergency_phone: null, created_at: "2026-03-01T00:00:00Z", tier_id: "t-drop", tier_name: "Drop In", tier_set: false,
+      tier_until: null, tier_note: "", can_sign_up: true, membership_status: null, membership_plan: null, membership_renews: null, agreements_ok: true, sign_in: "email",
+      practices: 0, cancels: 0, late_cancels: 0, no_shows: 0, last_practice: null, ...extra });
+    const members = [
+      member(OTHER, "Alex", "Park", { phone: "415-555-0199", usaw_number: "123456", usaw_expires: "2027-06-30", birthday: "1990-05-04", age_dec31: 36, emergency_name: "Sam Park", sign_in: "google", practices: 9, cancels: 2, late_cancels: 1, no_shows: 1 }),
+      member("33333333-0000-0000-0000-000000000003", "Blair", "Chen", { agreements_ok: false, tier_id: "t-member", tier_name: "Member", membership_status: "active", membership_plan: "Monthly" }),
+    ];
+    t = await page(browser, base, coachFixtures({ members }), "#coach/members");
+    await t.p.locator("#memberlist").getByText("Alex Park").waitFor();
+    ok(await t.p.locator("#memberlist").getByText("9 practices · 2 cancels (1 late) · 1 no-show").isVisible(), "member list shows practices, cancels, late cancels and no-shows");
+    await t.p.locator("#m_search").fill("blair");
+    ok(!(await t.p.locator("#memberlist").getByText("Alex Park").count()) && (await t.p.locator("#memberlist").getByText("Blair Chen").isVisible()), "search filters as you type");
+    await t.p.locator("#m_search").fill("");
+    await t.p.getByRole("button", { name: "Pending", exact: true }).click();
+    ok((await t.p.locator("#memberlist").innerText()).includes("Blair Chen") && !(await t.p.locator("#memberlist").innerText()).includes("Alex Park"), "Pending filter shows people who have not accepted the agreements");
+    await t.p.getByRole("button", { name: "All", exact: true }).click();
+    await t.p.locator("#memberlist").getByText("Alex Park").click();
+    const det = await t.p.getByRole("dialog").innerText();
+    ok(/123456 · expires 2027-06-30/.test(det) && /36 on Dec 31/.test(det) && /Google/.test(det) && /Sam Park/.test(det), "member details show USAWP, age on Dec 31, sign-in and emergency contact");
+    await t.p.locator("#t_tier").selectOption("t-comp");
+    await t.p.locator("#t_until").fill("2027-03-31");
+    await t.p.getByRole("button", { name: "Save tier" }).click();
+    await t.p.getByText("Tier saved.").waitFor();
+    ok(await t.p.locator("#memberlist").getByText("Comp to 03-31").isVisible(), "coach sets Comp until a date");
+    await t.p.getByRole("button", { name: "Last 90 days" }).waitFor();
+    await t.p.getByRole("button", { name: "All time" }).click();
+    await t.p.locator("#memberlist").getByText("Alex Park").waitFor();
+    ok(t.calls.filter((c) => c.type === "rpc" && c.name === "coach_members").length >= 2, "90 days / all time reloads the counts");
+    await done(t);
+
+    // 17. Payments: status filter, search, and a partial refund through refund-payment.
+    const pay = (id, no, extra) => ({ id, receipt_no: no, created_at: new Date(Date.now() - no * 1000).toISOString(), kind: "signup", description: "Practice", amount_cents: 1500, stripe_id: "pi_" + no, receipt_url: "https://pay.stripe.test/r/" + no,
+      user_id: OTHER, name: "Alex Park", email: "alex@example.test", practice_id: "p-open", practice_starts_at: practice("p-open", 2).starts_at, practice_title: "Martin Luther King Jr. Pool", refunded_cents: 0, status: "paid", ...extra });
+    const payments = [pay("pay1", 1001), pay("pay2", 1002, { refunded_cents: 750, status: "partly_refunded" }),
+      pay("pay3", 1003, { kind: "membership", description: "Monthly membership", amount_cents: 6000, practice_id: null, practice_starts_at: null, practice_title: null, name: "Blair Chen", email: "blair@example.test" })];
+    t = await page(browser, base, coachFixtures({ tables: { payment_list: payments }, functions: { "refund-payment": { refund: "re_1", amount: 750, remaining: 750 } } }), "#coach/payments");
+    await t.p.locator("#paylist").getByText("#1001 · Alex Park · $15").waitFor();
+    ok(/Collected\s*\$90[\s\S]*Refunded\s*\$7\.50[\s\S]*Net\s*\$82\.50/.test(await t.p.locator("#paylist .totals").innerText()), "totals add up collected, refunded and net");
+    await t.p.getByRole("button", { name: "Partly refunded" }).click();
+    ok((await t.p.locator("#paylist .li").count()) === 1 && (await t.p.locator("#paylist .chip").getByText("Refunded $7.50").isVisible()), "status filter shows partly refunded payments");
+    await t.p.getByRole("button", { name: "All", exact: true }).click();
+    await t.p.locator("#pay_search").fill("1003");
+    ok((await t.p.locator("#paylist .li").count()) === 1 && (await t.p.locator("#paylist").getByText(/Membership/).isVisible()), "search by receipt number");
+    await t.p.locator("#pay_search").fill("");
+    await t.p.locator("#paylist .li").filter({ hasText: "#1001" }).getByRole("button", { name: "Refund" }).click();
+    await t.p.locator("#r_amount").fill("7.50");
+    await t.p.getByRole("dialog").getByRole("button", { name: "Refund" }).click();
+    await t.p.getByText("Refunded $7.50. Stripe emails the receipt.").waitFor();
+    const rc = t.calls.find((c) => c.type === "function" && c.name === "refund-payment");
+    ok(rc && rc.body.payment_id === "pay1" && rc.body.amount_cents === 750 && /^[0-9a-f-]{36}$/.test(rc.body.request_id), "Refund calls refund-payment with the amount and a request id");
+    await done(t);
+
+    // 18. Setup: rules with who changed them last, tiers, agreements, memberships, pools, coaches.
+    t = await page(browser, base, coachFixtures(), "#coach/setup");
+    await t.p.getByRole("heading", { name: "Prices and rules" }).waitFor();
+    for (const name of ["Tiers", "Agreements", "Memberships", "Pools", "Coaches"]) ok(await t.p.getByRole("heading", { name, exact: true }).isVisible(), "setup: " + name);
+    ok(await t.p.getByText(/Last changed .* by Jamie Rivera/).isVisible(), "settings show who changed them last");
+    ok((await t.p.locator("#c_full_refund_hours").inputValue()) === "24" && (await t.p.locator("#c_cancel_hours").inputValue()) === "3" && (await t.p.locator("#c_late_refund_pct").inputValue()) === "50", "refund rules: full until 24 h, 50% until 3 h");
+    await t.p.locator("#c_late_refund_pct").fill("40");
+    await t.p.getByRole("button", { name: "Save", exact: true }).click();
+    await t.p.getByText("Saved.").waitFor();
+    ok((await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].late_refund_pct)) === 40, "coach changes the late refund percentage");
+    await t.p.getByRole("button", { name: "Add tier" }).click();
+    await t.p.locator("#tier_name").fill("Student");
+    await t.p.locator("#tier_fee").fill("10");
+    await t.p.locator("#tier_po").fill("168");
+    await t.p.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+    await t.p.getByText("Tier saved.").waitFor();
+    const tier = await t.p.evaluate(() => window.__FIXTURES.tables.tiers.at(-1));
+    ok(tier.name === "Student" && tier.practice_fee_cents === 1000 && tier.practice_open_hours === 168 && tier.practices_per_month === null, "coach adds a Student tier at $10 with a week of early access");
+    await t.p.locator("section").filter({ hasText: "Agreements" }).getByRole("button", { name: "Publish" }).click();
+    await t.p.locator("#ag_url").fill("https://tsunamipolo.org/privacy");
+    await t.p.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
+    await t.p.getByText(/Published\. Players are asked/).waitFor();
+    ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_publish_agreement"), "coach publishes a privacy policy");
     await done(t);
   } finally {
     await browser.close();
@@ -239,7 +405,7 @@ async function done(t) {
   const psql = (args, input) => execFileSync("psql", ["-v", "ON_ERROR_STOP=1", "-qAt", ...args], { env: { ...process.env, ...PG }, cwd: ROOT, input, encoding: "utf8" });
   psql(["-d", "postgres", "-c", `drop database if exists ${DB} with (force)`]);
   psql(["-d", "postgres", "-c", `create database ${DB}`]);
-  for (const f of ["tests/auth_stub.sql", "supabase/migrations/001_schema.sql", "supabase/migrations/002_payment_fixes.sql"]) psql(["-d", DB, "-f", f]);
+  for (const f of ["tests/auth_stub.sql", "supabase/migrations/001_schema.sql", "supabase/migrations/002_payment_fixes.sql", "supabase/migrations/003_admin.sql"]) psql(["-d", DB, "-f", f]);
   const cols = new Set(psql(["-d", DB, "-c", "select table_name || '.' || column_name from information_schema.columns where table_schema = 'public'"]).trim().split("\n"));
   const tables = new Set([...cols].map((c) => c.split(".")[0]));
   const fns = {};

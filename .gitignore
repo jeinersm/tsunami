@@ -3,3 +3,6 @@
 *.local
 node_modules/
 supabase/.temp/
+
+# A stray nested copy of this repo (seen on a laptop); never commit it.
+/tsunami/

@@ -27,17 +27,18 @@ Deno.serve(async (req) => {
     }
   }
 
-  let res: { refund: boolean; payment_intent: string | null; amount: number; late: boolean; user_id: string };
+  let res: { refund: boolean; payment_intent: string | null; amount: number; pct: number | null; late: boolean; user_id: string };
   try {
     res = await rpc("cancel_signup_db", { p_signup: body.signup_id, p_actor: user.id, p_force_refund: !!body.force_refund });
   } catch (e) {
     return fail((e as Error).message.replace(/^cancel_signup_db: /, ""), 400);
   }
-  if (!res.refund || !res.payment_intent) return json({ ok: true, refunded: false, late: res.late });
+  if (!res.refund || !res.payment_intent) return json({ ok: true, refunded: false, late: res.late, pct: res.pct });
 
+  // amount is what the database says is owed: all of it, or the late-cancel share.
   const outcome = await refundSignup(body.signup_id, res.payment_intent, res.amount);
   return json({
-    ok: true, late: res.late, refunded: outcome.ok,
+    ok: true, late: res.late, refunded: outcome.ok, refunded_cents: outcome.ok ? res.amount : 0, pct: res.pct,
     message: outcome.ok ? undefined : "Your spot is cancelled, but the refund did not go through. A coach will refund you by hand.",
   });
 });

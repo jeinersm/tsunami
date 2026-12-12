@@ -1,0 +1,115 @@
+// Tests for the refund paths (supabase/functions/_shared/refund_core.ts and the webhook's membership refunds)
+// against a real local Postgres with all migrations. Only Stripe is faked.
+// Run: deno task test:functions
+import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
+import { coachRefund, refundSignupWith } from "../../supabase/functions/_shared/refund_core.ts";
+import { makeWebhookHandler } from "../../supabase/functions/stripe-webhook/handler.ts";
+import { checkoutSession, claim, cryptoProvider, event, FakeStripe, freshDatabase, player, rpcFor, type Sql, uniq, WEBHOOK_SECRET } from "./harness.ts";
+
+const sql: Sql = await freshDatabase("tsunami_fn_refunds");
+await sql`update public.settings set cancel_hours = 3, full_refund_hours = 24, late_refund_pct = 50`;
+const rpc = rpcFor(sql);
+const opts = { sanitizeResources: false, sanitizeOps: false };
+
+function setup() {
+  const stripe = new FakeStripe();
+  const handle = makeWebhookHandler({ stripe: stripe.asStripe(), rpc, webhookSecret: WEBHOOK_SECRET, cryptoProvider });
+  const send = async (e: Record<string, unknown>) => (await handle(await stripe.signedRequest(e))).status;
+  // deno-lint-ignore no-explicit-any
+  const deps = { stripe: stripe as any, rpc };
+  return { stripe, send, deps };
+}
+
+async function practiceIn(hours: number) {
+  const [p] = await sql`insert into public.practices (title, starts_at, ends_at, opens_at)
+    values ('MLK Pool', now() + make_interval(hours => ${hours}), now() + make_interval(hours => ${hours + 2}), now() - interval '1 hour')
+    returning id`;
+  return p.id as string;
+}
+async function coach() {
+  const id = await player(sql, "Coach");
+  await sql`update public.profiles set role = 'coach' where id = ${id}`;
+  return id;
+}
+async function paidSpot(send: (e: Record<string, unknown>) => Promise<number>, hours: number) {
+  const who = await player(sql, "Pat");
+  const s = await claim(sql, who, await practiceIn(hours));
+  const pi = uniq("pi");
+  assertEquals(await send(event("checkout.session.completed", checkoutSession(s.id, who, pi))), 200);
+  return { who, signup: s.id, pi };
+}
+const listed = async (stripeId: string) => (await sql`select status, refunded_cents from public.payment_list where stripe_id = ${stripeId}`)[0];
+
+Deno.test("cancelling 10 hours before refunds 50% in Stripe and records it", opts, async () => {
+  const { stripe, send, deps } = setup();
+  const { who, signup, pi } = await paidSpot(send, 10);
+  const owed = await rpc<{ refund: boolean; amount: number; payment_intent: string }>("cancel_signup_db", { p_signup: signup, p_actor: who, p_force_refund: false });
+  assert(owed.refund);
+  assertEquals((await refundSignupWith(deps, signup, owed.payment_intent, owed.amount)).ok, true);
+  assertEquals(stripe.refundsMade.map((r) => r.params.amount), [750]);
+  assertEquals(await listed(pi), { status: "partly_refunded", refunded_cents: 750 });
+});
+
+Deno.test("cancelling 2 days before refunds in full; cancelling 2 hours before refunds nothing", opts, async () => {
+  const { stripe, send, deps } = setup();
+  const early = await paidSpot(send, 48);
+  const owedEarly = await rpc<{ amount: number; payment_intent: string }>("cancel_signup_db", { p_signup: early.signup, p_actor: early.who, p_force_refund: false });
+  await refundSignupWith(deps, early.signup, owedEarly.payment_intent, owedEarly.amount);
+  const late = await paidSpot(send, 2);
+  const owedLate = await rpc<{ refund: boolean; amount: number }>("cancel_signup_db", { p_signup: late.signup, p_actor: late.who, p_force_refund: false });
+  assertEquals([owedEarly.amount, owedLate.refund, owedLate.amount], [1500, false, 0]);
+  assertEquals(stripe.refundsMade.map((r) => r.params.amount), [1500]);
+  assertEquals((await listed(early.pi)).status, "refunded");
+  assertEquals((await listed(late.pi)).status, "paid");
+});
+
+Deno.test("a coach refunds part of a payment, a retried click refunds once, then the rest", opts, async () => {
+  const { stripe, send, deps } = setup();
+  const { pi } = await paidSpot(send, 72);
+  const [pay] = await sql`select id from public.payments where stripe_id = ${pi}`;
+  const boss = await coach();
+  const first = await coachRefund(deps, { paymentId: pay.id, amount: 500, requestId: "req-aaaaaaaa", actor: boss });
+  const again = await coachRefund(deps, { paymentId: pay.id, amount: 500, requestId: "req-aaaaaaaa", actor: boss }).catch((e) => e);
+  assertEquals(first.amount, 500);
+  assertEquals(first.remaining, 1000);
+  // The retry either returns the same refund or is refused as more than is left; either way only one $5 refund exists.
+  if (!(again instanceof Error)) assertEquals(again.refund, first.refund);
+  assertEquals(await listed(pi), { status: "partly_refunded", refunded_cents: 500 });
+  await coachRefund(deps, { paymentId: pay.id, amount: 1000, requestId: "req-bbbbbbbb", actor: boss });
+  assertEquals(await listed(pi), { status: "refunded", refunded_cents: 1500 });
+  await assertRejects(() => coachRefund(deps, { paymentId: pay.id, amount: 1, requestId: "req-cccccccc", actor: boss }), Error, "left to refund");
+  assertEquals(stripe.refundsMade.filter((r) => r.idempotencyKey?.startsWith("coach-refund-")).length, 3);
+});
+
+Deno.test("a player cannot use coach refunds", opts, async () => {
+  const { send, deps } = setup();
+  const { who, pi } = await paidSpot(send, 72);
+  const [pay] = await sql`select id from public.payments where stripe_id = ${pi}`;
+  await assertRejects(() => coachRefund(deps, { paymentId: pay.id, amount: 100, requestId: "req-dddddddd", actor: who }), Error, "Coaches only");
+});
+
+Deno.test("membership invoices keep their payment intent, so refunds of them are found and recorded", opts, async () => {
+  const { stripe, send, deps } = setup();
+  const mo = await player(sql, "Mo");
+  const boss = await coach();
+  // New: invoice.paid carries the payment intent; a dashboard refund of it is recorded against the invoice.
+  const inv = { id: uniq("in"), object: "invoice", amount_paid: 6000, customer: "cus_mo", payment_intent: "pi_inv_new",
+    subscription_details: { metadata: { user_id: mo } }, lines: { data: [] } };
+  await send(event("invoice.paid", inv));
+  stripe.amounts.set("pi_inv_new", 6000);
+  stripe.dashboardRefund("pi_inv_new", 2000);
+  await send(event("charge.refunded", { id: "ch_inv", object: "charge", payment_intent: "pi_inv_new" }));
+  assertEquals(await listed(inv.id), { status: "partly_refunded", refunded_cents: 2000 });
+  // Older invoice saved without its payment intent: the coach refund asks Stripe for it.
+  const old = { id: uniq("in"), object: "invoice", amount_paid: 6000, customer: "cus_mo",
+    subscription_details: { metadata: { user_id: mo } }, lines: { data: [] } };
+  await send(event("invoice.paid", old));
+  stripe.invoiceIntents.set(old.id, "pi_inv_old");
+  stripe.amounts.set("pi_inv_old", 6000);
+  const [pay] = await sql`select id from public.payments where stripe_id = ${old.id}`;
+  const r = await coachRefund(deps, { paymentId: pay.id, amount: 6000, requestId: "req-eeeeeeee", actor: boss });
+  assertEquals(stripe.refundsMade.at(-1)?.params.payment_intent, "pi_inv_old");
+  assertEquals([r.amount, (await listed(old.id)).status], [6000, "refunded"]);
+});
+
+Deno.test({ name: "close database", ...opts, fn: async () => { await sql.end(); } });
