@@ -30,7 +30,9 @@ repo is public.
 
 Later answers: free cancellation means a full refund until **24 hours** before, then **50%** until **3 hours** before,
 then nothing; tiers should exist even though the tiers themselves are not decided; events and tournaments from the
-start; email to players is not needed at launch (Google Groups are used today); tsunamipolo.org is on **WordPress**.
+start; email to players is not needed at launch (Google Groups are used today); tsunamipolo.org is on **WordPress**;
+50% back between 24 and 3 hours is right; Comp does **not** make events free; the code of conduct is the team's Google
+Doc (linked from agreement version 1 on the project).
 
 Next: Stripe test keys and webhook (README, Remaining setup), hosting on a subdomain, code of conduct text, then the
 TeamUp import and claim flow.
@@ -109,8 +111,8 @@ Click Field or Goalies on a practice, then call RPC `claim_spot(practice, role)`
 
 ## Things to confirm with James before launch
 
-Answered ones are listed under Status. Still open (also in README, Open questions): code of conduct text and whether to
-have a privacy policy; confirm 50% for late cancels; whether Comp covers events; which tiers to add; WordPress.com or
+Answered ones are listed under Status. Still open (also in README, Open questions): whether to have a privacy policy;
+which tiers to add; WordPress.com or
 self-hosted and who manages DNS; the Stripe account and dashboard access; Google sign-in; an email sender; TeamUp export
 columns and pass types.
 

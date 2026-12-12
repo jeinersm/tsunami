@@ -103,7 +103,7 @@ python3 tests/live/accounts.py cleanup vpmfdpfyziyjyicebbcc
 | Piece | State |
 |---|---|
 | Database | `001_schema.sql`, `002_payment_fixes.sql`, `003_admin.sql` and `seed.sql` applied (recorded in `supabase_migrations.schema_migrations`). 24 practices, Tue Dec 15 2026 to Thu Mar 4 2027. |
-| Settings | Drop-in $15, signups open 14 days ahead, full refund until 24 hours before, 50% until 3 hours before, 28 field and 4 goalie spots. Plans: Monthly $60, Quarterly $165, Annual $600, 8 practices a month each. Tiers: Drop In, Member, Comp, Blocked. Code of conduct version 1 exists **with no text yet**. |
+| Settings | Drop-in $15, signups open 14 days ahead, full refund until 24 hours before, 50% until 3 hours before, 28 field and 4 goalie spots. Plans: Monthly $60, Quarterly $165, Annual $600, 8 practices a month each. Tiers: Drop In, Member, Comp, Blocked. Code of conduct version 1 links to the team's Google Doc. |
 | Cron | `expire-holds` every 5 minutes (pg_cron). |
 | Edge Functions | All six deployed. `stripe-webhook` has Supabase's JWT check off; the other five require a signed-in user. |
 | Secrets | `SITE_URL=http://localhost:8080` for now. **`STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are not set yet.** Until they are, paying answers "Online payment is not set up yet" and the webhook answers 500, so Stripe retries any event later. |
@@ -138,8 +138,8 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    SMTP (Authentication, Emails, SMTP settings) with a sender on the team's domain, for confirmation and password emails.
 5. **First coach.** Create your account on the site, then in the SQL editor:
    `update public.profiles set role = 'coach' where email = 'you@example.com';`
-   After that, coaches promote others from Coach tools, Members. Then in Coach tools, Setup, Agreements, add the code
-   of conduct text (or a link) with Fix text, and publish a privacy policy if you want players to agree to one.
+   After that, coaches promote others from Coach tools, Members. The code of conduct links to the team's Google Doc:
+   make sure that doc is shared as "Anyone with the link can view", or players cannot open it.
 6. **Test in test mode before any live key.** Card `4242 4242 4242 4242`, any future date, any CVC.
    - Pay for a drop-in; check the spot confirms and the receipt shows under Account.
    - Cancel more than 24 hours before; check the full refund appears in Stripe and in payment history. Cancel another
@@ -191,10 +191,8 @@ Not run yet, because Stripe is not connected:
 
 ## Open questions for James
 
-- **Code of conduct text** (or a link to it). Version 1 exists with no text; add it in Coach tools, Setup. Also: do you
-  want players to agree to a **privacy policy**? If so, its text or link.
-- **Late refund percentage**: 50% between 24 and 3 hours before, copied from Fog's example. Confirm or change it in Setup.
-- **Comp and events**: Comp makes practices free but not events. Should Comp players also get events free?
+- **Privacy policy**: do you want players to agree to one? If so, its text or link. (The code of conduct is set: a
+  link to the team's Google Doc. 50% back between 24 and 3 hours is confirmed. Comp does not make events free: confirmed.)
 - **Tiers**: Drop In, Member, Comp and Blocked exist. Add others (for example Student or Coach) once you decide.
 - **Hosting**: tsunamipolo.org is on WordPress. Is it WordPress.com or a self-hosted install, and who can add a DNS
   record for a `signup.` subdomain?
