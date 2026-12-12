@@ -5,6 +5,7 @@
 \i supabase/migrations/001_schema.sql
 \i supabase/migrations/002_payment_fixes.sql
 \i supabase/migrations/003_admin.sql
+\i supabase/migrations/004_refund_left.sql
 
 create function pg_temp.chk(label text, ok boolean) returns void language plpgsql as $$
 begin if ok then raise notice 'PASS  %', label; else raise exception 'FAIL  %', label; end if; end $$;
@@ -575,6 +576,59 @@ set role authenticated;
 update public.settings set hold_minutes = 35;
 reset role;
 select pg_temp.chk('settings record who changed them and when', (select updated_by = :'D' and updated_at > now() - interval '1 minute' from public.settings));
+
+-- ---- 004: a refund never asks for more than is left ----------------------------
+reset role;
+\set L 14000000-0000-0000-0000-000000000014
+\set R4 b4000000-0000-0000-0000-000000000004
+\set R5 b5000000-0000-0000-0000-000000000005
+\set R6 b6000000-0000-0000-0000-000000000006
+\set R7 b7000000-0000-0000-0000-000000000007
+insert into auth.users (id, email, raw_user_meta_data) values (:'L', 'lee@x.com', '{"full_name":"Lee Lam"}');
+update public.profiles set code_of_conduct_at = now() where id = :'L';
+insert into public.practices (id, title, starts_at, ends_at, opens_at, fee_cents) values
+ (:'R4', 'MLK Pool', now() + interval '3 days', now() + interval '3 days 2 hours', now() - interval '1 hour', 1500),
+ (:'R5', 'MLK Pool', now() + interval '10 hours', now() + interval '12 hours', now() - interval '1 hour', 1500),
+ (:'R6', 'MLK Pool', now() + interval '4 days', now() + interval '4 days 2 hours', now() - interval '1 hour', 1500),
+ (:'R7', 'MLK Pool', now() + interval '5 days', now() + interval '5 days 2 hours', now() - interval '1 hour', 1500);
+select pg_temp.as_user(:'L');
+select public.accept_agreement(:'priv1');
+select id as l4 from public.claim_spot(:'R4', 'field') \gset
+select id as l5 from public.claim_spot(:'R5', 'field') \gset
+select id as l6 from public.claim_spot(:'R6', 'field') \gset
+select id as l7 from public.claim_spot(:'R7', 'field') \gset
+reset role;
+select pg_temp.chk('Lee holds four $15 spots', (select count(*) = 4 and min(amount_cents) = 1500 and max(amount_cents) = 1500 and bool_and(status = 'pending') from public.signups where user_id = :'L'));
+select public.confirm_paid(:'l4', 'pi_l4', 'cs_l4', 1500, null);
+select public.confirm_paid(:'l5', 'pi_l5', 'cs_l5', 1500, null);
+select public.confirm_paid(:'l6', 'pi_l6', 'cs_l6', 1500, null);
+select public.confirm_paid(:'l7', 'pi_l7', 'cs_l7', 1500, null);
+-- A coach refunds part of each payment from the Payments tab.
+select public.record_payment_refund((select id from public.payments where stripe_id = 'pi_l4'), 're_l4', 500);
+select public.record_payment_refund((select id from public.payments where stripe_id = 'pi_l5'), 're_l5', 1000);
+select public.record_payment_refund((select id from public.payments where stripe_id = 'pi_l6'), 're_l6', 1500);
+select public.record_payment_refund((select id from public.payments where stripe_id = 'pi_l7'), 're_l7', 500);
+select pg_temp.chk('a partial coach refund does not mark the signup refunded; a full one does',
+  (select bool_and(refunded_at is null) from public.signups where id in (:'l4', :'l5', :'l7'))
+  and (select refunded_at is not null and refund_status = 'refunded' from public.signups where id = :'l6'));
+select public.record_refund_for_intent('pi_l4', 're_l4', 500);
+select pg_temp.chk('the same refund arriving again from the webhook is recorded once',
+  (select count(*) = 1 from public.payments where stripe_id = 're_l4') and (select refunded_at is null from public.signups where id = :'l4'));
+select public.cancel_signup_db(:'l4', :'L') as r \gset
+select pg_temp.chk('after a coach refunded $5, cancelling in time refunds the $10 left, not $15',
+  (:'r'::jsonb ->> 'refund')::boolean and (:'r'::jsonb ->> 'amount')::int = 1000);
+select public.cancel_signup_db(:'l5', :'L') as r \gset
+select pg_temp.chk('in the 50% window with $5 left, the refund is $5, not $7.50',
+  (:'r'::jsonb ->> 'refund')::boolean and (:'r'::jsonb ->> 'amount')::int = 500 and (:'r'::jsonb ->> 'pct')::int = 50);
+select public.cancel_signup_db(:'l6', :'L') as r \gset
+select pg_temp.chk('a payment the coach already refunded in full asks Stripe for nothing',
+  not (:'r'::jsonb ->> 'refund')::boolean and (:'r'::jsonb ->> 'amount')::int = 0);
+select public.cancel_practice_db(:'R7', :'D') as r \gset
+select pg_temp.chk('cancelling a practice refunds only what is left of each payment',
+  jsonb_array_length(:'r'::jsonb -> 'refunds') = 1 and (:'r'::jsonb -> 'refunds' -> 0 ->> 'amount')::int = 1000);
+select pg_temp.chk('the browser cannot call refunded_so_far',
+  not has_function_privilege('authenticated', 'public.refunded_so_far(text)', 'execute')
+  and not has_function_privilege('anon', 'public.refunded_so_far(text)', 'execute'));
 
 -- The browser cannot reach the internal functions
 select pg_temp.as_user(:'K');
