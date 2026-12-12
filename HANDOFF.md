@@ -7,14 +7,16 @@ Stack decision: **Supabase** (Postgres, Auth, Edge Functions) + **Stripe Checkou
 ## Status (updated Dec 12, 2026)
 
 Steps 1 to 4 of the original list below are built **and deployed** to Supabase project `vpmfdpfyziyjyicebbcc`
-(database, seed, cron, all five Edge Functions). Stripe is not connected yet, and the site is not hosted yet. README.md
+(database, seed, cron, all six Edge Functions), and so is the coach admin side from James's review of Fog's admin
+(`003_admin.sql`). Stripe is not connected yet, and the site is not hosted yet. README.md
 has what is deployed, the remaining setup, and what has and has not been verified.
 
 | Piece | State |
 |---|---|
-| `supabase/migrations/001_schema.sql` + `002_payment_fixes.sql` | Done, tested (76 checks in `tests/db_test.sql`) and applied to the project. 002 fixes three payment bugs found in 001 (an expired hold could overbook, a retried webhook could re-book a refunded player, a second payment for one spot was kept) and adds `cancel_practice_db`, memberships from Stripe, pools, and 8 practices a month. |
-| `supabase/functions/*` | All five deployed. Webhook logic tested against real Postgres (`tests/functions/`). Without Stripe secrets they answer "Online payment is not set up yet" (503) and the webhook answers 500 so Stripe retries. A live Stripe key is refused unless `STRIPE_ALLOW_LIVE=true`. |
-| `site/` | Built from the prototype. Smoke-tested with a fake supabase-js (`tests/site/smoke.cjs`) and against the real project with throwaway accounts (`tests/live/`, 19 checks). Not hosted yet. |
+| `supabase/migrations/003_admin.sql` | Done, tested and applied. Tiers (coach-set on top of Stripe memberships; Comp, Blocked and custom tiers with price, monthly allowance and early access), refund windows (full until 24 h, 50% until 3 h, then none), price lock once anyone signs up, events and tournaments, invites, versioned agreements, receipt numbers, `payment_list`, coach refunds (`refund-payment`), member stats (`coach_members`). |
+| `supabase/migrations/001_schema.sql` + `002_payment_fixes.sql` | Done, tested (148 checks in `tests/db_test.sql` with 003) and applied to the project. 002 fixes three payment bugs found in 001 (an expired hold could overbook, a retried webhook could re-book a refunded player, a second payment for one spot was kept) and adds `cancel_practice_db`, memberships from Stripe, pools, and 8 practices a month. |
+| `supabase/functions/*` | All six deployed (`refund-payment` is new). Webhook logic tested against real Postgres (`tests/functions/`). Without Stripe secrets they answer "Online payment is not set up yet" (503) and the webhook answers 500 so Stripe retries. A live Stripe key is refused unless `STRIPE_ALLOW_LIVE=true`. |
+| `site/` | Built from the prototype. Smoke-tested with a fake supabase-js (`tests/site/smoke.cjs`) and against the real project with throwaway accounts (`tests/live/`, 29 checks). Coach tools have Practices, Members, Payments and Setup tabs. Not hosted yet. |
 | `supabase/seed.sql` | Applied: $15 drop-in, signups open 14 days ahead, free cancellation until 3 hours before, plans, pools, Tue/Thu practices Dec 15 2026 to Mar 4 2027. |
 | `README.md` | What is deployed, remaining setup, verification, open questions. |
 
@@ -26,7 +28,12 @@ unknown). TeamUp: export member info and history at switch-over; players are ask
 account to their TeamUp history; remaining entitlements must carry over. Member data must never be committed: this
 repo is public.
 
-Next: Stripe test keys and webhook (README, Remaining setup), hosting, then the TeamUp import and claim flow.
+Later answers: free cancellation means a full refund until **24 hours** before, then **50%** until **3 hours** before,
+then nothing; tiers should exist even though the tiers themselves are not decided; events and tournaments from the
+start; email to players is not needed at launch (Google Groups are used today); tsunamipolo.org is on **WordPress**.
+
+Next: Stripe test keys and webhook (README, Remaining setup), hosting on a subdomain, code of conduct text, then the
+TeamUp import and claim flow.
 
 ## Original brief
 
@@ -77,6 +84,11 @@ Click Field or Goalies on a practice, then call RPC `claim_spot(practice, role)`
 
 - Each practice has a Field list (default 28) and a Goalie list (default 4) with separate caps.
 - Memberships: **annual, quarterly and monthly** plans (`plans`: `interval` month/year + `interval_count`, so quarterly is 1 x 3 months). Each covers **8 practices per calendar month (Pacific)** (was 10 in the first brief; corrected by James) while active (`plans.practices_per_month`). Past the allowance, drop-in price applies. Cancelling in time gives the credit back; a late cancel still uses it. A membership set to end before the practice does not cover it.
+- Tiers (`tiers`, `profiles.tier_id`): a coach-set tier wins until `tier_until`; otherwise Member with an active
+  membership, else Drop In. `pricing_for` decides blocked, free, event price, comp, membership allowance, then the tier
+  or practice price. Events are never covered by memberships or Comp.
+- Refunds (`cancel_signup_db`): full until `full_refund_by`, `late_refund_pct` until `cancel_by`, then none; a coach
+  removal or practice cancellation refunds in full; `refund_policy = 'none'` events refund nothing.
 - Drop-in price is `practices.fee_cents`, else `settings.drop_in_cents`. **It is 0 (free) until a coach sets it**, so nothing charges by accident.
 - Roster view exposes only first name + last initial. Phone, emergency contact and USAW details are visible to coaches only.
 - Coaches are `profiles.role = 'coach'`. Bootstrap the first one in SQL: `update profiles set role='coach' where email='james@...';` then use `coach_set_role(email, role)`.
@@ -92,17 +104,15 @@ Click Field or Goalies on a practice, then call RPC `claim_spot(practice, role)`
 - Supabase tables: `practices`, `practice_signup_counts` (view), `practice_roster` (view), `practice_waitlist` (view with `place`), `signups`, `waitlist`, `goalie_alerts`, `admin_invites`, `invite_requests`, `settings`, `no_shows`. Fonts: Bebas Neue + DM Sans.
 - UI: All / My practices tabs; cards with date block, venue, time, address, optional coach note, avatars + "N going" + roster; dark "signups" panel with Field (x/24) and Goalies (x/4) meters; "Switch to Goalie - Free", "Cancel spot", "Free cancellation until ..." banner; signups open at a set time ("Opens in 2d 18h"); Account page (profile, phone, USAW member #/expiry, birthday, emergency contact, code of conduct, email, password, payment history with All/Paid/Refunded filter and receipts); user chip with a "DROP IN" tag.
 - Do **not** copy Fog's logo or name. Tsunami branding only.
-- Not built yet: goalie alerts, invite requests, email/text notifications.
+- Not built yet: goalie alerts, invite requests, email/text notifications. (Built since: tiers, member list, invoices
+  with partial refunds, events, invites, agreements with versions.)
 
 ## Things to confirm with James before launch
 
-- Real prices: drop-in, monthly, quarterly, annual.
-- Signup open window and free-cancellation cutoff (defaults 72 h and 24 h are guesses based on Fog).
-- Venue addresses for MLK Jr. Pool and CCSF; whether Saturdays are weekly.
-- Whether the team already has a Stripe account (and which entity). The live keys must go only in Supabase secrets, never the repo.
-- Hosting for `site/` (Netlify, Cloudflare Pages, Vercel or GitHub Pages) and the domain.
-- Whether to keep Google sign-in (needs a Google OAuth client in Supabase).
-- How TeamUp members and their remaining entitlements get migrated.
+Answered ones are listed under Status. Still open (also in README, Open questions): code of conduct text and whether to
+have a privacy policy; confirm 50% for late cancels; whether Comp covers events; which tiers to add; WordPress.com or
+self-hosted and who manages DNS; the Stripe account and dashboard access; Google sign-in; an email sender; TeamUp export
+columns and pass types.
 
 ## Deploy checklist (for the README)
 

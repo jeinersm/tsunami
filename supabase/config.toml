@@ -21,3 +21,6 @@ verify_jwt = true
 
 [functions.billing-portal]
 verify_jwt = true
+
+[functions.refund-payment]
+verify_jwt = true

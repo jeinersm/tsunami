@@ -6,8 +6,8 @@
 
 setup creates a confirmed player and a confirmed coach (emails tsunami-e2e-*@example.com, which never
 receive mail), accepts the code of conduct for both, and writes their emails, random passwords and the
-next two open practices to out.json. cleanup deletes every tsunami-e2e-* account; their profiles,
-signups, payments and memberships go with them (on delete cascade).
+next two open practices to out.json. cleanup deletes every tsunami-e2e-* account (their profiles,
+signups, payments and memberships go with them, on delete cascade) and any tsunami-e2e event.
 
 The service-role key is read from the Management API at run time and never printed or saved.
 """
@@ -53,6 +53,11 @@ def main():
         if (u.get("email") or "").startswith(PREFIX):
             call("DELETE", f"{base}/auth/v1/admin/users/{u['id']}", service)
             print("deleted test account", u["email"])
+    # Events the live check added (nobody else signs up for them, so they can be deleted).
+    for pr in call("GET", f"{base}/rest/v1/practices?select=id,name&name=like.{PREFIX}*", service):
+        call("DELETE", f"{base}/rest/v1/signups?practice_id=eq.{pr['id']}", service)
+        call("DELETE", f"{base}/rest/v1/practices?id=eq.{pr['id']}", service)
+        print("deleted test event", pr["name"])
     if action == "cleanup":
         return
 
