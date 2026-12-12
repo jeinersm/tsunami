@@ -106,9 +106,9 @@ python3 tests/live/accounts.py cleanup vpmfdpfyziyjyicebbcc
 | Settings | Drop-in $15, signups open 14 days ahead, full refund until 24 hours before, 50% until 3 hours before, 28 field and 4 goalie spots. Plans: Monthly $60, Quarterly $165, Annual $600, 8 practices a month each. Tiers: Drop In, Member, Comp, Blocked. Code of conduct version 1 links to the team's Google Doc. |
 | Cron | `expire-holds` every 5 minutes (pg_cron). |
 | Edge Functions | All six deployed. `stripe-webhook` has Supabase's JWT check off; the other five require a signed-in user. |
-| Secrets | `SITE_URL=http://localhost:8080` for now. **`STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are not set yet.** Until they are, paying answers "Online payment is not set up yet" and the webhook answers 500, so Stripe retries any event later. |
-| Auth | Email and password on, Google off. Site URL and redirects allow `http://localhost:8080` only. Supabase's built-in email sender is still in use. |
-| Site | `site/config.js` has the project's public anon key. Not hosted anywhere yet. |
+| Secrets | `SITE_URL=http://localhost:8080` for now, so Stripe sends local test checkouts back to localhost. Switch it to `https://signup.tsunamipolo.org` once the site is live there (step 3). `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are set. |
+| Auth | Email and password on, Google off. Site URL is `https://signup.tsunamipolo.org`; redirect URLs allow it and `http://localhost:8080` (plus `127.0.0.1:8080`) for local testing. Supabase's built-in email sender is still in use. |
+| Site | `site/config.js` has the project's public anon key, and `siteUrl` is `https://signup.tsunamipolo.org` (the local address when run on localhost). Not hosted anywhere yet. |
 
 To try it now: `cd site && python3 -m http.server 8080`, then open http://localhost:8080. Paying needs the Stripe
 steps below.
@@ -129,11 +129,18 @@ paste one into a chat: secrets go only in the Supabase dashboard.
 2. **Supabase secrets.** Dashboard, Edge Functions, Secrets: add `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
    No redeploy is needed. (CLI alternative: `supabase secrets set STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=...`.)
    A live key (`sk_live_...`) is refused until you also set `STRIPE_ALLOW_LIVE=true`, so going live is a deliberate step.
-3. **Hosting.** tsunamipolo.org is a WordPress site, so keep it as it is and put the app on a subdomain such as
-   `signup.tsunamipolo.org`: deploy the `site/` folder to a free static host (Cloudflare Pages, Netlify or GitHub
-   Pages), then add the CNAME record the host gives you wherever the domain's DNS is managed (on WordPress.com, the
-   domain's DNS records page), and link to it from the WordPress menu. Then set `siteUrl` in `site/config.js`, the
-   `SITE_URL` secret, and Authentication, URL Configuration (Site URL and redirect URLs) to that address.
+3. **Hosting.** tsunamipolo.org is a WordPress.com site (Premium plan); keep it as it is and serve the app at
+   `signup.tsunamipolo.org`. The domain is registered at WordPress.com and its DNS is managed there.
+   - Deploy the `site/` folder to a free static host (Cloudflare Pages, Netlify or GitHub Pages) and add
+     `signup.tsunamipolo.org` as a custom domain **at the host first** (Cloudflare Pages errors if the record comes first).
+   - WordPress.com, Upgrades, Domains, tsunamipolo.org, DNS (`my.wordpress.com/domains/tsunamipolo.org/dns`), Add record:
+     type CNAME, Name `signup`, Alias of the address the host gives (for example `yourproject.pages.dev`), TTL 3600.
+     Leave the existing records (Google MX and verification TXT, `www`, `_domainconnect`) alone.
+   - Menu: Appearance, Editor, Navigation, menu "Navigation" (the header). On the New Players dropdown, ⋮, Add submenu
+     link: "Practice signup", `https://signup.tsunamipolo.org`; then ⋮, Move up once so it follows Join Tsunami; Save.
+   - Already done: `siteUrl` in `site/config.js`, and Authentication, URL Configuration (Site URL and redirect URLs).
+   - Once the site loads at `https://signup.tsunamipolo.org`: set the `SITE_URL` secret to that address (Dashboard,
+     Edge Functions, Secrets; no redeploy needed) so Stripe returns payers to the live site.
 4. **Email.** Supabase's built-in sender is rate-limited and meant for testing only. Before players sign up, add custom
    SMTP (Authentication, Emails, SMTP settings) with a sender on the team's domain, for confirmation and password emails.
 5. **First coach.** Create your account on the site, then in the SQL editor:

@@ -4,8 +4,10 @@ window.TSUNAMI_CONFIG = {
   supabaseUrl: "https://vpmfdpfyziyjyicebbcc.supabase.co",
   // Supabase dashboard > Project Settings > API > Project API keys > "anon" (public).
   supabaseAnonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZwbWZkcGZ5eml5anlpY2ViYmNjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY0NDQ5NTYsImV4cCI6MjExMjAyMDk1Nn0.1MM_ZtVdjWnvx8aJESAW54rRRpNR163Zua0OxUaiRdA",
-  // Where this site is hosted, without a trailing slash. Also set as SITE_URL in `supabase secrets set`.
-  siteUrl: "http://localhost:8080",
+  // Where this site is hosted, without a trailing slash: sign-up, password-reset and Google sign-in emails link back here.
+  // Running locally (localhost or 127.0.0.1) uses the local address instead, so testing keeps working.
+  // Must be in Supabase > Authentication > URL Configuration > Redirect URLs. The SITE_URL secret is set separately.
+  siteUrl: ["localhost", "127.0.0.1"].includes(location.hostname) ? location.origin : "https://signup.tsunamipolo.org",
   // Show "Continue with Google" (needs a Google OAuth client in Supabase > Authentication > Providers).
   google: false,
   // Stripe dashboard links in Coach tools: "test" until you switch to live keys.
