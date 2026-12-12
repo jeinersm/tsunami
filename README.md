@@ -141,11 +141,11 @@ Verified on the real project (`tests/live/site_live.cjs`, 19 checks, test accoun
   the payment step; giving up a hold through `cancel-signup`; a membership confirms a goalie spot with no payment and
   shows "1 of 8 practices used"; cancelling it; row-level security (a player sees only their own signups and profile);
   coach tools load. Also: every function answers CORS preflight, rejects calls without a signed-in user, and the
-  webhook refuses unsigned requests.
+  webhook refuses unsigned requests. The `expire-holds` cron job runs every 5 minutes and succeeds.
 
 Not run yet, because Stripe is not connected:
 - Real Checkout pages, webhook delivery, receipts, refunds, the Billing Portal, and membership purchase. Step 6 covers
-  these. Also not run: Google sign-in, confirmation and password-reset emails, and the cron job firing on schedule.
+  these. Also not run: Google sign-in, and confirmation and password-reset emails.
 
 ## Open questions for James
 
