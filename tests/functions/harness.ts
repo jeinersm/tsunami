@@ -21,7 +21,7 @@ export async function freshDatabase(name = DB_NAME): Promise<Sql> {
   await admin.end();
   const sql = postgres(BASE_URL.replace(/\/[^/]*$/, `/${name}`), { onnotice: () => {}, max: 4 });
   for (const f of ["tests/auth_stub.sql", "supabase/migrations/001_schema.sql", "supabase/migrations/002_payment_fixes.sql",
-                   "supabase/migrations/003_admin.sql"]) {
+                   "supabase/migrations/003_admin.sql", "supabase/migrations/004_refund_left.sql"]) {
     await sql.unsafe(await read(f)).simple();
   }
   await sql`update public.settings set drop_in_cents = 1500`;
