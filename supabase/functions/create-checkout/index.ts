@@ -1,7 +1,7 @@
 // POST /functions/v1/create-checkout   body: {signup_id} for a practice, or {plan_id} for a membership. Returns {url}.
 // The database already decided the price and held the spot (claim_spot / promote_waitlist); this only opens Stripe Checkout.
 import type Stripe from "npm:stripe@17.7.0";
-import { admin, ensureCustomer, fail, json, pacificDate, preflight, profileOf, SITE_URL, stripe, stripeNotReady, userFromRequest } from "../_shared/lib.ts";
+import { admin, ensureCustomer, fail, json, pacificDate, preflight, profileOf, returnUrlFor, SITE_URL, stripe, stripeNotReady, userFromRequest } from "../_shared/lib.ts";
 
 const MIN_SESSION_SECONDS = 31 * 60;       // Stripe's minimum is 30 minutes
 const MAX_SESSION_SECONDS = 23 * 60 * 60;  // Stripe's maximum is 24 hours
@@ -20,8 +20,9 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => ({})) as { signup_id?: string; plan_id?: string };
 
   try {
-    if (body.signup_id) return await practiceCheckout(body.signup_id, profile);
-    if (body.plan_id) return await membershipCheckout(body.plan_id, profile);
+    const base = returnUrlFor(req);
+    if (body.signup_id) return await practiceCheckout(body.signup_id, profile, base);
+    if (body.plan_id) return await membershipCheckout(body.plan_id, profile, base);
     return fail("Send signup_id or plan_id.");
   } catch (e) {
     console.error("create-checkout failed", e);
@@ -31,7 +32,7 @@ Deno.serve(async (req) => {
 
 type Profile = NonNullable<Awaited<ReturnType<typeof profileOf>>>;
 
-async function practiceCheckout(signupId: string, profile: Profile) {
+async function practiceCheckout(signupId: string, profile: Profile, base: string) {
   const { data: s } = await admin.from("signups")
     .select("id, user_id, status, amount_cents, hold_expires_at, stripe_session_id, practices(title, starts_at)")
     .eq("id", signupId).maybeSingle();
@@ -73,15 +74,15 @@ async function practiceCheckout(signupId: string, profile: Profile) {
       },
     }],
     expires_at: expiresAt,
-    success_url: `${SITE_URL}/?paid=${s.id}`,
-    cancel_url: `${SITE_URL}/?checkout=cancelled`,
+    success_url: `${base}/?paid=${s.id}`,
+    cancel_url: `${base}/?checkout=cancelled`,
   });
 
   await admin.from("signups").update({ stripe_session_id: session.id }).eq("id", s.id).eq("status", "pending");
   return json({ url: session.url });
 }
 
-async function membershipCheckout(planId: string, profile: Profile) {
+async function membershipCheckout(planId: string, profile: Profile, base: string) {
   const { data: plan } = await admin.from("plans").select("*").eq("id", planId).eq("active", true).maybeSingle();
   if (!plan) return fail("That membership is not available.", 404);
   const { data: m } = await admin.from("memberships").select("status").eq("user_id", profile.id).maybeSingle();
@@ -105,8 +106,8 @@ async function membershipCheckout(planId: string, profile: Profile) {
         product_data: { name: `SF Tsunami ${plan.name} membership` },
       },
     }],
-    success_url: `${SITE_URL}/?member=1#account`,
-    cancel_url: `${SITE_URL}/#account`,
+    success_url: `${base}/?member=1#account`,
+    cancel_url: `${base}/#account`,
   };
   const session = await stripe.checkout.sessions.create(params);
   return json({ url: session.url });

@@ -73,7 +73,8 @@ Type-checks all six Edge Functions and the tests.
 deno task test:functions
 ```
 
-19 tests of the webhook and refunds against a real local Postgres with all migrations; only Stripe's API is faked, and
+23 tests: 19 of the webhook and refunds against a real local Postgres with all migrations, and 4 of where Stripe sends
+payers back. Only Stripe's API is faked, and
 webhook signatures are made and verified with Stripe's own library. Connects to
 `postgres://postgres:postgres@127.0.0.1:5432` unless `TEST_DATABASE_URL` is set, and creates scratch databases
 `tsunami_fn_test` and `tsunami_fn_refunds`.
@@ -106,9 +107,9 @@ python3 tests/live/accounts.py cleanup vpmfdpfyziyjyicebbcc
 | Settings | Drop-in $15, signups open 14 days ahead, full refund until 24 hours before, 50% until 3 hours before, 28 field and 4 goalie spots. Plans: Monthly $60, Quarterly $165, Annual $600, 8 practices a month each. Tiers: Drop In, Member, Comp, Blocked. Code of conduct version 1 links to the team's Google Doc. |
 | Cron | `expire-holds` every 5 minutes (pg_cron). |
 | Edge Functions | All six deployed. `stripe-webhook` has Supabase's JWT check off; the other five require a signed-in user. |
-| Secrets | `SITE_URL=http://localhost:8080` for now, so Stripe sends local test checkouts back to localhost. Switch it to `https://signup.tsunamipolo.org` once the site is live there (step 3). `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are set. |
+| Secrets | `SITE_URL=https://signup.tsunamipolo.org`. Stripe sends payers back to the page they started from when that is the live site or a local copy (`http://localhost` or `http://127.0.0.1`, any port), and to `SITE_URL` otherwise (`_shared/return_url.ts`). `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are set. |
 | Auth | Email and password on, Google off. Site URL is `https://signup.tsunamipolo.org`; redirect URLs allow it and `http://localhost:8080` (plus `127.0.0.1:8080`) for local testing. Supabase's built-in email sender is still in use. |
-| Site | `site/config.js` has the project's public anon key, and `siteUrl` is `https://signup.tsunamipolo.org` (the local address when run on localhost). Not hosted anywhere yet. |
+| Site | `site/config.js` has the project's public anon key, and `siteUrl` is `https://signup.tsunamipolo.org` (the local address when run on localhost). `.github/workflows/pages.yml` publishes `site/` to GitHub Pages on pushes to `main`; Pages and the DNS record are not set up yet (step 3). |
 
 To try it now: `cd site && python3 -m http.server 8080`, then open http://localhost:8080. Paying needs the Stripe
 steps below.
@@ -129,18 +130,25 @@ paste one into a chat: secrets go only in the Supabase dashboard.
 2. **Supabase secrets.** Dashboard, Edge Functions, Secrets: add `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
    No redeploy is needed. (CLI alternative: `supabase secrets set STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=...`.)
    A live key (`sk_live_...`) is refused until you also set `STRIPE_ALLOW_LIVE=true`, so going live is a deliberate step.
-3. **Hosting.** tsunamipolo.org is a WordPress.com site (Premium plan); keep it as it is and serve the app at
-   `signup.tsunamipolo.org`. The domain is registered at WordPress.com and its DNS is managed there.
-   - Deploy the `site/` folder to a free static host (Cloudflare Pages, Netlify or GitHub Pages) and add
-     `signup.tsunamipolo.org` as a custom domain **at the host first** (Cloudflare Pages errors if the record comes first).
+3. **Hosting (GitHub Pages).** tsunamipolo.org is a WordPress.com site (Premium plan); keep it as it is and serve the
+   app at `signup.tsunamipolo.org`. The domain is registered at WordPress.com and its DNS is managed there.
+   - Merge this branch into `main`: the workflow deploys from `main`, the only branch the `github-pages` environment
+     accepts by default.
+   - Repo Settings, Pages: Source **GitHub Actions**. Then run "Deploy site to GitHub Pages" from the Actions tab (or
+     push to `main`); the site appears at `https://jeinersm.github.io/tsunami/`.
+   - Optional but recommended, so no one else can point a tsunamipolo.org subdomain at their own GitHub Pages: your
+     GitHub profile Settings, Pages, Add a domain `tsunamipolo.org`; add the TXT record it shows at WordPress.com
+     (below), then Verify.
+   - Repo Settings, Pages, Custom domain: `signup.tsunamipolo.org`, Save. Do this before adding the DNS record.
    - WordPress.com, Upgrades, Domains, tsunamipolo.org, DNS (`my.wordpress.com/domains/tsunamipolo.org/dns`), Add record:
-     type CNAME, Name `signup`, Alias of the address the host gives (for example `yourproject.pages.dev`), TTL 3600.
-     Leave the existing records (Google MX and verification TXT, `www`, `_domainconnect`) alone.
+     type CNAME, Name `signup`, Alias of `jeinersm.github.io`, TTL 3600. Leave the existing records (Google MX and
+     verification TXT, `www`, `_domainconnect`) alone.
+   - Back in Settings, Pages: once the DNS check passes and the certificate is issued (minutes to an hour), tick
+     **Enforce HTTPS**.
    - Menu: Appearance, Editor, Navigation, menu "Navigation" (the header). On the New Players dropdown, ⋮, Add submenu
      link: "Practice signup", `https://signup.tsunamipolo.org`; then ⋮, Move up once so it follows Join Tsunami; Save.
-   - Already done: `siteUrl` in `site/config.js`, and Authentication, URL Configuration (Site URL and redirect URLs).
-   - Once the site loads at `https://signup.tsunamipolo.org`: set the `SITE_URL` secret to that address (Dashboard,
-     Edge Functions, Secrets; no redeploy needed) so Stripe returns payers to the live site.
+   - Already done: `siteUrl` in `site/config.js`, Authentication, URL Configuration (Site URL and redirect URLs), and the
+     `SITE_URL` secret.
 4. **Email.** Supabase's built-in sender is rate-limited and meant for testing only. Before players sign up, add custom
    SMTP (Authentication, Emails, SMTP settings) with a sender on the team's domain, for confirmation and password emails.
 5. **First coach.** Create your account on the site, then in the SQL editor:
