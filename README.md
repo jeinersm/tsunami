@@ -56,44 +56,60 @@ Drives the site in Chromium with a recording fake of supabase-js, then checks ev
 function and argument the site uses against the real schema. Uses `PGHOST`/`PGUSER`/`PGPASSWORD` (defaults
 127.0.0.1 / postgres / postgres). Set `SHOTS=/some/dir` to save screenshots.
 
-## Deploy checklist
+**Post-deploy check against the real project** (needs a Supabase personal access token; creates two throwaway
+`tsunami-e2e-*@example.com` accounts, reserves and gives up real spots, then deletes the accounts):
 
-Do all of this in **Stripe test mode** first. Never commit a Stripe key or the Supabase service-role key; secrets go
-in Supabase secrets only.
+```bash
+export SUPABASE_ACCESS_TOKEN=sbp_...
+python3 tests/live/accounts.py setup vpmfdpfyziyjyicebbcc /tmp/live.json
+node tests/live/site_live.cjs /tmp/live.json vpmfdpfyziyjyicebbcc
+python3 tests/live/accounts.py cleanup vpmfdpfyziyjyicebbcc
+```
 
-1. **Database.** In the Supabase dashboard, SQL editor, run in order: `supabase/migrations/001_schema.sql`,
-   `supabase/migrations/002_payment_fixes.sql`, `supabase/seed.sql`. (If 001 is already in, run only 002 and the seed.)
-   Or with the CLI: `supabase link --project-ref vpmfdpfyziyjyicebbcc`, `supabase db push`, then run the seed in the SQL editor.
-2. **Cron.** Database, Extensions: enable `pg_cron`. Then in the SQL editor:
-   ```sql
-   select cron.schedule('expire-holds','*/5 * * * *','select public.expire_holds()');
-   ```
-3. **Auth.** Authentication, URL Configuration: set the Site URL to where `site/` will live, and add it to the redirect
-   URLs. Email provider on. Google is optional: if you want it, add a Google OAuth client under Providers and set
-   `google: true` in `site/config.js`.
-4. **Stripe (test mode).**
-   - Settings, Customer emails: turn on receipts for successful payments and refunds.
-   - Settings, Billing, Customer portal: turn it on and allow cancelling subscriptions.
+`scripts/supabase_sql.py <ref> file.sql` (or `-c "sql"`) runs SQL on the project through the Management API.
+
+## What is deployed (project `vpmfdpfyziyjyicebbcc`, Dec 12 2026)
+
+| Piece | State |
+|---|---|
+| Database | `001_schema.sql`, `002_payment_fixes.sql` and `seed.sql` applied (recorded in `supabase_migrations.schema_migrations`). 24 practices, Tue Dec 15 2026 to Thu Mar 4 2027. |
+| Settings | Drop-in $15, signups open 14 days ahead, free cancellation until 3 hours before, 28 field and 4 goalie spots. Plans: Monthly $60, Quarterly $165, Annual $600, 8 practices a month each. |
+| Cron | `expire-holds` every 5 minutes (pg_cron). |
+| Edge Functions | All five deployed. `stripe-webhook` has Supabase's JWT check off; the other four require a signed-in user. |
+| Secrets | `SITE_URL=http://localhost:8080` for now. **`STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are not set yet.** Until they are, paying answers "Online payment is not set up yet" and the webhook answers 500, so Stripe retries any event later. |
+| Auth | Email and password on, Google off. Site URL and redirects allow `http://localhost:8080` only. Supabase's built-in email sender is still in use. |
+| Site | `site/config.js` has the project's public anon key. Not hosted anywhere yet. |
+
+To try it now: `cd site && python3 -m http.server 8080`, then open http://localhost:8080. Paying needs the Stripe
+steps below.
+
+## Remaining setup
+
+Do all of this in **Stripe test mode** first. Never commit a Stripe key or the Supabase service-role key, and never
+paste one into a chat: secrets go only in the Supabase dashboard.
+
+1. **Stripe (test mode).** In the Stripe dashboard with Test mode on:
+   - Developers, API keys: copy the secret key (`sk_test_...`).
    - Developers, Webhooks: add an endpoint `https://vpmfdpfyziyjyicebbcc.supabase.co/functions/v1/stripe-webhook` for
      `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.created`,
      `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `charge.refunded`.
      Copy its signing secret (`whsec_...`).
-5. **Secrets and functions.**
-   ```bash
-   supabase secrets set STRIPE_SECRET_KEY=sk_test_... STRIPE_WEBHOOK_SECRET=whsec_... SITE_URL=https://your-site
-   ```
-   ```bash
-   supabase functions deploy
-   ```
-   `supabase/config.toml` turns off Supabase's JWT check for `stripe-webhook` only (Stripe signs those requests instead).
-6. **Site.** In `site/config.js` set `supabaseAnonKey` (Project Settings, API: the public anon key; safe to publish)
-   and `siteUrl`. Host the `site/` folder on any static host (Netlify, Cloudflare Pages, Vercel or GitHub Pages).
-7. **First coach.** Create your account on the site, then in the SQL editor:
+   - Settings, Billing, Customer portal: turn it on and allow cancelling subscriptions.
+   - Settings, Customer emails: turn on receipts for successful payments and refunds.
+2. **Supabase secrets.** Dashboard, Edge Functions, Secrets: add `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
+   No redeploy is needed. (CLI alternative: `supabase secrets set STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=...`.)
+   A live key (`sk_live_...`) is refused until you also set `STRIPE_ALLOW_LIVE=true`, so going live is a deliberate step.
+3. **Hosting.** Put the `site/` folder on a static host (for example a subdomain of tsunamipolo.org on Netlify,
+   Cloudflare Pages or GitHub Pages). Then set `siteUrl` in `site/config.js`, the `SITE_URL` secret, and
+   Authentication, URL Configuration (Site URL and redirect URLs) to that address.
+4. **Email.** Supabase's built-in sender is rate-limited and meant for testing only. Before players sign up, add custom
+   SMTP (Authentication, Emails, SMTP settings) with a sender on the team's domain, for confirmation and password emails.
+5. **First coach.** Create your account on the site, then in the SQL editor:
    `update public.profiles set role = 'coach' where email = 'you@example.com';`
    After that, coaches promote others from Coach tools, Coaches.
-8. **Test in test mode before any live key.** Card `4242 4242 4242 4242`, any future date, any CVC.
+6. **Test in test mode before any live key.** Card `4242 4242 4242 4242`, any future date, any CVC.
    - Pay for a drop-in; check the spot confirms and the receipt shows under Account.
-   - Cancel before the cutoff; check the refund appears in Stripe and in payment history.
+   - Cancel more than 3 hours before; check the refund appears in Stripe and in payment history.
    - Fill a practice (set Field spots to 1), join the waitlist with a second account, cancel the first; check the
      "A spot opened" banner and pay.
    - Let a hold expire without paying, then pay in an old Checkout tab after someone else took the spot; check the
@@ -102,12 +118,17 @@ in Supabase secrets only.
      Manage billing.
    - Cancel a practice from Coach tools; check every card payment is refunded.
    - Decline card `4000 0000 0000 0002`; check nothing is booked.
-9. **Go live** only when James says so: swap in `sk_live_...` and a live-mode webhook secret, set `stripeMode: "live"`
-   in `site/config.js`.
+7. **Go live** only when James says so: live secret key and a live-mode webhook secret, `STRIPE_ALLOW_LIVE=true`,
+   and `stripeMode: "live"` in `site/config.js`.
+
+Setting up a fresh Supabase project instead: run `001_schema.sql`, `002_payment_fixes.sql` and `seed.sql` in the SQL
+editor (or `supabase link` then `supabase db push`), enable `pg_cron` and run
+`select cron.schedule('expire-holds','*/5 * * * *','select public.expire_holds()');`, then `supabase functions deploy`
+(`supabase/config.toml` turns off the JWT check for `stripe-webhook` only), and set the public anon key in `site/config.js`.
 
 ## What has been verified, and what has not
 
-Verified here (local Postgres 16, Deno 2.9, Chromium):
+Verified locally (Postgres 16, Deno 2.9, Chromium):
 - All database rules: 76 checks in `tests/db_test.sql`.
 - The webhook logic against the real database (Stripe faked): payment confirms a spot; a retried webhook changes nothing;
   a late payment on a full practice is refunded automatically (with and without the cron having run); a second
@@ -115,22 +136,24 @@ Verified here (local Postgres 16, Deno 2.9, Chromium):
   memberships, membership invoices and dashboard refunds are recorded.
 - All functions type-check. The site's flows in a browser, and that every call it makes matches the schema.
 
-Not run, because it needs the real Supabase project or a Stripe account:
-- `create-checkout`, `cancel-signup`, `cancel-practice` and `billing-portal` against real Stripe and Supabase Auth
-  (they type-check, and their database calls are tested, but they have never been executed).
-- Real Stripe Checkout pages, real webhook delivery, receipts, the Billing Portal, Google sign-in, email confirmation,
-  password reset, the pg_cron job, and the site against real PostgREST and row-level security.
-- Step 8 above covers all of these.
+Verified on the real project (`tests/live/site_live.cjs`, 19 checks, test accounts deleted afterwards):
+- Email sign-in; the live schedule, $15 price and MLK address; tapping Field holds the spot in the database and reaches
+  the payment step; giving up a hold through `cancel-signup`; a membership confirms a goalie spot with no payment and
+  shows "1 of 8 practices used"; cancelling it; row-level security (a player sees only their own signups and profile);
+  coach tools load. Also: every function answers CORS preflight, rejects calls without a signed-in user, and the
+  webhook refuses unsigned requests.
+
+Not run yet, because Stripe is not connected:
+- Real Checkout pages, webhook delivery, receipts, refunds, the Billing Portal, and membership purchase. Step 6 covers
+  these. Also not run: Google sign-in, confirmation and password-reset emails, and the cron job firing on schedule.
 
 ## Open questions for James
 
-- **Free-cancellation cutoff.** The seed uses 24 hours before practice, which is a guess based on Fog. Change it in
-  Coach tools, Prices and rules.
-- **Prices.** Seeded from the slide's new prices: drop-in $15, monthly $60, quarterly $165, annual $600. The slide also
-  shows the old prices ($10 / $45 / $125 / $460) crossed out; confirm the new ones apply from launch.
-- **Saturdays at CCSF** are intermittent, so none are seeded; coaches add them in Coach tools (CCSF is in the pool list).
-- **Stripe account.** Whether the team already has one, and which entity it belongs to.
-- **Hosting and domain** for `site/`.
+- **Hosting and domain** for `site/`, and where tsunamipolo.org is hosted today.
+- **Stripe**: which team account, and who has dashboard access to add the webhook and keys.
 - **Google sign-in**: keep it or not (needs a Google OAuth client).
-- **TeamUp migration**: James can export TeamUp data when ready; current members and their remaining entitlements
-  still need a plan (for example, coaches mark their first practices paid, or a coupon in Stripe).
+- **Email sender** for sign-up and password emails (custom SMTP, step 4).
+- **Saturdays at CCSF** are intermittent, so none are seeded; coaches add them in Coach tools (CCSF is in the pool list).
+- **TeamUp migration**: James will export TeamUp data at switch-over. Plan: import it privately (never into this public
+  repo), let each player connect their new account to their TeamUp history, and carry over remaining memberships and
+  session credits. The import needs the actual TeamUp export files to map their columns.

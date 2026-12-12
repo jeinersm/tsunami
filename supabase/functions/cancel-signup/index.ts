@@ -1,7 +1,7 @@
 // POST /functions/v1/cancel-signup   body: {signup_id, force_refund?}
 // A player cancels their own spot or leaves a waitlist; a coach removes someone (force_refund refunds a late cancel).
 // cancel_signup_db decides whether a refund is owed; this function only carries it out in Stripe.
-import { admin, fail, json, preflight, rpc, stripe, userFromRequest } from "../_shared/lib.ts";
+import { admin, fail, json, preflight, rpc, stripe, stripeNotReady, userFromRequest } from "../_shared/lib.ts";
 import { refundSignup } from "../_shared/refunds.ts";
 
 Deno.serve(async (req) => {
@@ -15,6 +15,8 @@ Deno.serve(async (req) => {
   // If the player is still on the Stripe page for this hold, close it so it cannot be paid after cancelling.
   const { data: s } = await admin.from("signups").select("status, stripe_session_id").eq("id", body.signup_id).maybeSingle();
   if (s?.status === "pending" && s.stripe_session_id) {
+    const notReady = stripeNotReady();
+    if (notReady) return notReady;
     try {
       await stripe.checkout.sessions.expire(s.stripe_session_id);
     } catch (_e) {
