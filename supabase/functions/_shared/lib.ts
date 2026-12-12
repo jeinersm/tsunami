@@ -2,9 +2,27 @@
 import Stripe from "npm:stripe@17.7.0";
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 
-export const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY")!, {
+// Stripe key from `supabase secrets set STRIPE_SECRET_KEY=sk_test_...`. Without a usable key the functions still
+// load (so CORS and sign-in checks work and the site gets a clear message) and every Stripe path answers 503.
+// A live key is refused until STRIPE_ALLOW_LIVE=true is set, so live charges need a deliberate switch.
+const stripeKey = Deno.env.get("STRIPE_SECRET_KEY") ?? "";
+export const stripeProblem: string | null = !stripeKey
+  ? "STRIPE_SECRET_KEY is not set."
+  : /^(sk|rk)_live_/.test(stripeKey) && Deno.env.get("STRIPE_ALLOW_LIVE") !== "true"
+  ? "STRIPE_SECRET_KEY is a live key but STRIPE_ALLOW_LIVE is not true."
+  : null;
+
+// With a problem, the client gets a dummy test key, so nothing can reach a live account by accident.
+export const stripe = new Stripe(stripeProblem ? "sk_test_not_configured" : stripeKey, {
   httpClient: Stripe.createFetchHttpClient(),
 });
+
+// Call first in any handler that needs Stripe; returns the 503 to send, or null when Stripe is ready.
+export function stripeNotReady(): Response | null {
+  if (!stripeProblem) return null;
+  console.error(`Stripe is not ready: ${stripeProblem}`);
+  return fail("Online payment is not set up yet. Ask a coach.", 503);
+}
 
 // Service-role client: bypasses row-level security. Never expose this key to the browser.
 export const admin = createClient(
@@ -15,6 +33,7 @@ export const admin = createClient(
 
 export const SITE_URL = (Deno.env.get("SITE_URL") ?? "").replace(/\/$/, "");
 
+import { fail } from "./http.ts";
 export { cors, fail, json, preflight } from "./http.ts";
 
 // Who is calling? Reads the signed-in user's JWT from the request.

@@ -4,7 +4,7 @@
 --
 -- Sources: James, Dec 2026 (prices slide, 8 practices a month, 2-week signup window, addresses,
 -- Saturdays at CCSF are intermittent); TeamUp schedule in HANDOFF.md.
--- Still to confirm: the free-cancellation cutoff (24 hours before is a guess based on Fog).
+-- Free cancellation until 3 hours before practice (James, Dec 12).
 
 begin;
 
@@ -12,7 +12,7 @@ begin;
 update public.settings set
   drop_in_cents   = 1500,
   opens_hours     = 336,
-  cancel_hours    = 24,      -- NOT CONFIRMED: free cancellation until 24 hours before
+  cancel_hours    = 3,       -- free cancellation until 3 hours before (James, Dec 12)
   field_cap       = 28,      -- TeamUp "Water Polo Practice": 28 spots
   goalie_cap      = 4,       -- TeamUp "Goalie - Water Polo Practice": 4 spots
   default_title   = 'Martin Luther King Jr. Pool',

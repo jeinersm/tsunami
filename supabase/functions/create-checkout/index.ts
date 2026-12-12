@@ -1,7 +1,7 @@
 // POST /functions/v1/create-checkout   body: {signup_id} for a practice, or {plan_id} for a membership. Returns {url}.
 // The database already decided the price and held the spot (claim_spot / promote_waitlist); this only opens Stripe Checkout.
 import type Stripe from "npm:stripe@17.7.0";
-import { admin, ensureCustomer, fail, json, pacificDate, preflight, profileOf, SITE_URL, stripe, userFromRequest } from "../_shared/lib.ts";
+import { admin, ensureCustomer, fail, json, pacificDate, preflight, profileOf, SITE_URL, stripe, stripeNotReady, userFromRequest } from "../_shared/lib.ts";
 
 const MIN_SESSION_SECONDS = 31 * 60;       // Stripe's minimum is 30 minutes
 const MAX_SESSION_SECONDS = 23 * 60 * 60;  // Stripe's maximum is 24 hours
@@ -10,6 +10,8 @@ Deno.serve(async (req) => {
   const early = preflight(req);
   if (early) return early;
   if (!SITE_URL) return fail("SITE_URL is not set on the server.", 500);
+  const notReady = stripeNotReady();
+  if (notReady) return notReady;
 
   const user = await userFromRequest(req);
   if (!user) return fail("Sign in first.", 401);

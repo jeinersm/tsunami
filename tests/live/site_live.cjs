@@ -1,0 +1,144 @@
+// Post-deploy check: drives site/ in Chromium against the REAL Supabase project (no fakes), using the throwaway
+// accounts from tests/live/accounts.py. It reserves and gives up spots on real practices, so run cleanup after.
+//
+//   SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py setup <ref> /tmp/live.json
+//   SUPABASE_ACCESS_TOKEN=... node tests/live/site_live.cjs /tmp/live.json <ref>
+//   SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py cleanup <ref>
+//
+// Works before and after Stripe is set up: without STRIPE_SECRET_KEY, tapping a paid spot must hold it and say
+// "Online payment is not set up yet"; with a test key it must land on Stripe Checkout.
+const { chromium } = require("playwright");
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const { execFileSync } = require("child_process");
+
+const ROOT = path.resolve(__dirname, "../..");
+const SITE = path.join(ROOT, "site");
+const live = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+const REF = process.argv[3];
+const [P1, P2] = live.practices;
+let failures = 0;
+const ok = (cond, label) => { if (cond) console.log("PASS  " + label); else { failures++; console.log("FAIL  " + label); } };
+const sql = (q) => JSON.parse(execFileSync("python3", [path.join(ROOT, "scripts/supabase_sql.py"), REF, "-c", q], { encoding: "utf8" })).rows;
+
+function serve() {
+  const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
+  const server = http.createServer((req, res) => {
+    const u = new URL(req.url, "http://x");
+    const file = path.join(SITE, u.pathname === "/" ? "index.html" : decodeURIComponent(u.pathname));
+    if (!file.startsWith(SITE) || !fs.existsSync(file)) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { "Content-Type": types[path.extname(file)] || "application/octet-stream" });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((r) => server.listen(8080, "127.0.0.1", () => r(server)));
+}
+
+function launchOptions() {
+  const p = process.env.HTTPS_PROXY || process.env.https_proxy;
+  if (!p) return {};
+  const u = new URL(p);
+  return { proxy: { server: `${u.protocol}//${u.host}`, username: decodeURIComponent(u.username) || undefined, password: decodeURIComponent(u.password) || undefined, bypass: "127.0.0.1,localhost" } };
+}
+
+async function signIn(browser, base, who) {
+  const ctx = await browser.newContext({ timezoneId: "America/New_York", viewport: { width: 420, height: 900 } });
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  await p.goto(base + "/");
+  await p.getByRole("heading", { name: "Sign in" }).waitFor();
+  await p.getByLabel("Email").fill(who.email);
+  await p.getByLabel("Password").fill(who.password);
+  await p.getByRole("button", { name: "Sign in", exact: true }).click();
+  await p.locator("#p-" + P1).waitFor({ timeout: 20000 });
+  return { p, ctx, errors };
+}
+const toast = (p) => p.locator(".toast").last();
+const signups = (user) => sql(`select practice_id, role, status, paid_via from public.signups where user_id = '${user}' order by created_at`);
+
+(async () => {
+  const server = await serve();
+  const base = "http://127.0.0.1:8080";
+  const browser = await chromium.launch(launchOptions());
+  try {
+    // 1. Player signs in with a password and sees the live schedule and prices from the database.
+    let t = await signIn(browser, base, live.player);
+    ok(await t.p.locator("#p-" + P1).getByText("6:45–8:30 PM").first().isVisible(), "live schedule shows the next practice at 6:45–8:30 PM Pacific");
+    ok(await t.p.locator("#p-" + P1).getByText("$15 · pay now").first().isVisible(), "tile shows the $15 drop-in price from the database");
+    ok(await t.p.locator("#p-" + P1).getByText(/5701 3rd St/).first().isVisible(), "practice shows the MLK Pool address");
+
+    // 2. Tap Field: the database holds the spot, then the Edge Function either opens Stripe or says payment is not set up.
+    await t.p.locator("#p-" + P1).getByRole("button", { name: "Reserve a field spot" }).click();
+    const outcome = await Promise.race([
+      t.p.waitForURL(/checkout\.stripe\.com/, { timeout: 20000 }).then(() => "stripe"),
+      t.p.locator(".toast.err").getByText("Online payment is not set up yet. Ask a coach.").waitFor({ timeout: 20000 }).then(() => "not-ready"),
+    ]).catch(() => "neither");
+    ok(outcome !== "neither", `tapping Field reached the payment step (${outcome === "stripe" ? "landed on Stripe Checkout" : outcome === "not-ready" ? "Stripe keys not set yet: clear message shown" : "no checkout and no message"})`);
+    let rows = signups(live.player.id);
+    ok(rows.length === 1 && rows[0].practice_id === P1 && rows[0].status === "pending", "database holds the field spot as pending payment");
+    if (outcome === "stripe") await t.p.goto(base + "/");
+
+    // 3. Give up the held spot through cancel-signup.
+    await t.p.reload();
+    await t.p.locator("#p-" + P1).getByText("Held for you").waitFor({ timeout: 20000 });
+    await t.p.locator("#p-" + P1).getByRole("button", { name: "Give up spot" }).click();
+    await t.p.getByRole("dialog").getByRole("button", { name: "Cancel spot" }).click();
+    await toast(t.p).getByText("Spot cancelled.").waitFor({ timeout: 20000 });
+    rows = signups(live.player.id);
+    ok(rows.length === 1 && rows[0].status === "cancelled", "giving up the hold cancels it in the database");
+
+    // 4. With an active membership, Goalie confirms straight away with no checkout, and counts toward the 8.
+    const plan = sql("select id from public.plans where name = 'Monthly'")[0].id;
+    sql(`insert into public.memberships (user_id, plan_id, status, current_period_end) values ('${live.player.id}', '${plan}', 'active', now() + interval '30 days')`);
+    await t.p.reload();
+    await t.p.locator("#p-" + P2).getByText(/Membership · 8 left this month/).first().waitFor({ timeout: 20000 });
+    ok(true, "member sees 8 practices left this month");
+    await t.p.locator("#p-" + P2).getByRole("button", { name: "Reserve a goalie spot" }).click();
+    await toast(t.p).getByText("You're in. Covered by your membership.").waitFor({ timeout: 20000 });
+    rows = signups(live.player.id);
+    ok(rows.some((r) => r.practice_id === P2 && r.role === "goalie" && r.status === "confirmed" && r.paid_via === "membership"), "database confirms the goalie spot as covered by membership");
+    await t.p.goto(base + "/#account");
+    await t.p.getByText("1 of 8 practices used this month").waitFor({ timeout: 20000 });
+    ok(true, "account page shows 1 of 8 practices used");
+
+    // 5. Row-level security: a player reads only their own signups and profile.
+    // Someone else's row to hide: a cancelled signup for the coach (does not take a spot).
+    sql(`insert into public.signups (practice_id, user_id, role, status, cancelled_at) values ('${P1}', '${live.coach.id}', 'field', 'cancelled', now())`);
+    const seen = await t.p.evaluate(async ([url, anon]) => {
+      const key = Object.keys(localStorage).find((k) => k.startsWith("sb-") && k.endsWith("-auth-token"));
+      const token = JSON.parse(localStorage.getItem(key)).access_token;
+      const get = async (q) => (await fetch(url + "/rest/v1/" + q, { headers: { apikey: anon, Authorization: "Bearer " + token } })).json();
+      return { signups: await get("signups?select=user_id"), profiles: await get("profiles?select=id"), payments: await get("payments?select=user_id") };
+    }, [live.url, (fs.readFileSync(path.join(SITE, "config.js"), "utf8").match(/supabaseAnonKey: "([^"]+)"/) || [])[1]]);
+    ok(Array.isArray(seen.signups) && seen.signups.length > 0 && seen.signups.every((r) => r.user_id === live.player.id), "player can read only their own signups");
+    ok(Array.isArray(seen.profiles) && seen.profiles.length === 1 && seen.profiles[0].id === live.player.id, "player can read only their own profile");
+
+    // 6. Cancel the membership spot in time: no refund needed, the practice goes back into the allowance.
+    await t.p.goto(base + "/#practices");
+    await t.p.locator("#p-" + P2).getByRole("button", { name: "Cancel spot" }).click();
+    await t.p.getByRole("dialog").getByRole("button", { name: "Cancel spot" }).click();
+    await toast(t.p).getByText("Spot cancelled.").waitFor({ timeout: 20000 });
+    rows = signups(live.player.id);
+    ok(rows.filter((r) => r.status !== "cancelled").length === 0, "membership spot cancelled in the database");
+    ok(t.errors.length === 0, "no console or page errors for the player" + (t.errors.length ? ": " + t.errors.join(" | ") : ""));
+    await t.ctx.close();
+
+    // 7. Coach sees coach tools and the roster on the live data.
+    t = await signIn(browser, base, live.coach);
+    await t.p.goto(base + "/#coach");
+    await t.p.getByRole("heading", { name: "Needs attention" }).waitFor({ timeout: 20000 });
+    for (const name of ["Practices", "Memberships", "Pools", "Prices and rules", "Coaches"]) ok(await t.p.getByRole("heading", { name }).isVisible(), "coach tools: " + name);
+    ok(t.errors.length === 0, "no console or page errors for the coach" + (t.errors.length ? ": " + t.errors.join(" | ") : ""));
+    await t.ctx.close();
+  } catch (e) {
+    failures++;
+    console.log("FAIL  " + e.message.split("\n")[0]);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+  console.log(failures ? `${failures} LIVE CHECK(S) FAILED` : "ALL LIVE CHECKS PASSED");
+  process.exit(failures ? 1 : 0);
+})();

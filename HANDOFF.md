@@ -4,23 +4,29 @@ Goal: replace TeamUp for SF Tsunami Water Polo with a Fog-style app (https://fog
 
 Stack decision: **Supabase** (Postgres, Auth, Edge Functions) + **Stripe Checkout** + a **static site** (plain HTML/JS with supabase-js). Fog uses Supabase too, so this mirrors it.
 
-## Status (updated Dec 5, 2026)
+## Status (updated Dec 12, 2026)
 
-Steps 1 to 4 of the original list below are built; step 5 (a real Stripe test-mode run) is not. See README.md for
-the deploy checklist, what has been verified and what has not.
+Steps 1 to 4 of the original list below are built **and deployed** to Supabase project `vpmfdpfyziyjyicebbcc`
+(database, seed, cron, all five Edge Functions). Stripe is not connected yet, and the site is not hosted yet. README.md
+has what is deployed, the remaining setup, and what has and has not been verified.
 
 | Piece | State |
 |---|---|
-| `supabase/migrations/001_schema.sql` + `002_payment_fixes.sql` | Done and tested: 76 checks in `tests/db_test.sql`. 002 fixes three payment bugs found in 001 (an expired hold could overbook, a retried webhook could re-book a refunded player, a second payment for one spot was kept) and adds `cancel_practice_db`, memberships from Stripe, pools, and 8 practices a month. |
-| `supabase/functions/*` | All five written and type-checked. Webhook logic tested against real Postgres (`tests/functions/`). The other four have never run against real Stripe or Supabase Auth. |
-| `site/` | Built from the prototype. Smoke-tested in Chromium with a fake supabase-js, and every call checked against the schema (`tests/site/smoke.cjs`). Never run against the real project. |
-| `supabase/seed.sql` | Prices, pools, plans, Tue/Thu practices for 12 weeks. |
-| `README.md` | Deploy checklist and open questions. |
+| `supabase/migrations/001_schema.sql` + `002_payment_fixes.sql` | Done, tested (76 checks in `tests/db_test.sql`) and applied to the project. 002 fixes three payment bugs found in 001 (an expired hold could overbook, a retried webhook could re-book a refunded player, a second payment for one spot was kept) and adds `cancel_practice_db`, memberships from Stripe, pools, and 8 practices a month. |
+| `supabase/functions/*` | All five deployed. Webhook logic tested against real Postgres (`tests/functions/`). Without Stripe secrets they answer "Online payment is not set up yet" (503) and the webhook answers 500 so Stripe retries. A live Stripe key is refused unless `STRIPE_ALLOW_LIVE=true`. |
+| `site/` | Built from the prototype. Smoke-tested with a fake supabase-js (`tests/site/smoke.cjs`) and against the real project with throwaway accounts (`tests/live/`, 19 checks). Not hosted yet. |
+| `supabase/seed.sql` | Applied: $15 drop-in, signups open 14 days ahead, free cancellation until 3 hours before, plans, pools, Tue/Thu practices Dec 15 2026 to Mar 4 2027. |
+| `README.md` | What is deployed, remaining setup, verification, open questions. |
 
-Answers from James (Dec 5): memberships cover **8** practices a month (not 10); prices drop-in $15, monthly $60,
-quarterly $165, annual $600; signups open 2 weeks ahead; MLK Pool is 5701 3rd St, San Francisco, CA 94124; CCSF is
-50 Frida Kahlo Way, San Francisco, CA 94112; Saturdays at CCSF are intermittent; seed 12 weeks; TeamUp data can be
-exported at switch-over. Supabase project: `vpmfdpfyziyjyicebbcc`.
+Answers from James: memberships cover **8** practices a month (not 10); prices drop-in $15, monthly $60, quarterly
+$165, annual $600, from launch; signups open 2 weeks ahead; free cancellation until **3 hours** before practice; MLK
+Pool is 5701 3rd St, San Francisco, CA 94124; CCSF is 50 Frida Kahlo Way, San Francisco, CA 94112; Saturdays at CCSF
+are intermittent; seed 12 weeks; the team has a Stripe account (keys coming); existing site is tsunamipolo.org (host
+unknown). TeamUp: export member info and history at switch-over; players are asked whether to connect their new
+account to their TeamUp history; remaining entitlements must carry over. Member data must never be committed: this
+repo is public.
+
+Next: Stripe test keys and webhook (README, Remaining setup), hosting, then the TeamUp import and claim flow.
 
 ## Original brief
 
