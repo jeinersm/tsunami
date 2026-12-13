@@ -60,7 +60,8 @@ export async function handleEvent(event: Stripe.Event, deps: Deps): Promise<Reco
 }
 
 async function checkoutCompleted(session: Stripe.Checkout.Session, deps: Deps) {
-  if (session.mode !== "payment") return { ignored: "not a practice payment" };
+  if (session.mode !== "payment") return { ignored: "not a one-time payment" };
+  if (session.metadata?.kind === "membership_once") return await membershipOnce(session, deps);
   const signupId = session.metadata?.signup_id ?? session.client_reference_id;
   const intent = idOf(session.payment_intent);
   if (!signupId || !intent) return { ignored: "no signup or payment intent" };
@@ -78,6 +79,30 @@ async function checkoutCompleted(session: Stripe.Checkout.Session, deps: Deps) {
   // The database refused the payment (spot gone, practice closed, already paid): give the money back.
   const refund = await refundIntent(intent, deps, { signup_id: signupId, reason: res.reason ?? "refused" });
   await deps.rpc("record_refund_for_intent", { p_intent: intent, p_refund: refund.id, p_amount: refund.amount });
+  return { refunded: intent, reason: res.reason, refund: refund.id };
+}
+
+// The annual plan: a single payment. A bank (ACH) payment completes Checkout unpaid and arrives later as
+// checkout.session.async_payment_succeeded. The database decides when it starts (now, or when the current membership
+// ends); if it cannot be honoured (for example a subscription that renews by itself), the money goes back.
+async function membershipOnce(session: Stripe.Checkout.Session, deps: Deps) {
+  const intent = idOf(session.payment_intent);
+  if (!intent) return { ignored: "no payment intent" };
+  if (session.payment_status !== "paid") return { waiting: session.payment_status };
+  const pi = await deps.stripe.paymentIntents.retrieve(intent, { expand: ["latest_charge"] });
+  const charge = pi.latest_charge && typeof pi.latest_charge === "object" ? pi.latest_charge : null;
+  const res = await deps.rpc<ConfirmResult & { starts?: string; ends?: string }>("record_membership_once", {
+    p_user: session.metadata?.user_id || null,
+    p_customer: idOf(session.customer),
+    p_plan: session.metadata?.plan_id || null,
+    p_session: session.id,
+    p_intent: intent,
+    p_amount: session.amount_total ?? pi.amount_received ?? pi.amount,
+    p_receipt: charge?.receipt_url ?? null,
+  });
+  if (res.ok) return { membership_once: res };
+  const refund = await refundIntent(intent, deps, { kind: "membership_once", reason: res.reason ?? "refused" });
+  deps.log?.(`one-time membership ${intent} refunded: ${res.reason}`);
   return { refunded: intent, reason: res.reason, refund: refund.id };
 }
 

@@ -113,35 +113,74 @@ async function createSession(params: Stripe.Checkout.SessionCreateParams, option
 }
 
 async function membershipCheckout(planId: string, profile: Profile, base: string) {
-  const { data: plan } = await admin.from("plans").select("*").eq("id", planId).eq("active", true).maybeSingle();
+  const { data: plan } = await admin.from("plans").select("*").eq("id", planId).eq("active", true).neq("billing", "coach")
+    .maybeSingle();
   if (!plan) return fail("That membership is not available.", 404);
-  const { data: m } = await admin.from("memberships").select("status").eq("user_id", profile.id).maybeSingle();
-  if (m && ["active", "trialing", "past_due", "incomplete"].includes(m.status)) {
-    return fail("You already have a membership. Change or cancel it from Manage billing on your Account page.", 409, { portal: true });
-  }
+  // The database decides whether they can buy it, and when it starts (now, or when their current membership ends).
+  const { data: terms, error } = await admin.rpc("membership_purchase_terms", { p_user: profile.id, p_plan: plan.id });
+  if (error) throw error;
+  const t = (terms ?? {}) as { problem?: string | null; starts_at?: string | null };
+  if (t.problem) return fail(t.problem, 409, { portal: /Manage billing/.test(t.problem) });
+  const startsAt = t.starts_at ? new Date(t.starts_at) : null;
+  const from = startsAt && startsAt.getTime() > Date.now() ? pacificDate(startsAt.toISOString()) : null;
   const customer = await ensureCustomer(profile);
   const meta = { user_id: profile.id, plan_id: plan.id };
-  const params: Stripe.Checkout.SessionCreateParams = {
-    mode: "subscription",
+  const common = {
     customer,
     client_reference_id: profile.id,
-    metadata: meta,
-    subscription_data: { metadata: meta },
-    line_items: [{
-      quantity: 1,
-      price_data: {
-        currency: "usd",
-        unit_amount: plan.amount_cents,
-        recurring: { interval: plan.interval as "month" | "year", interval_count: plan.interval_count },
-        product_data: { name: `SF Tsunami ${plan.name} membership` },
-      },
-    }],
     success_url: `${base}/?member=1#account`,
     cancel_url: `${base}/#account`,
-    // ACH bank debit first: about 0.8% (capped at $5) instead of 2.9% + 30 cents for a card. A subscription does not
+    // ACH bank debit first: about 0.8% (capped at $5) instead of 2.9% + 30 cents for a card. A membership does not
     // hold a spot, so a few days to clear is fine. Cards stay available.
-    payment_method_types: ["us_bank_account", "card"],
+    payment_method_types: ["us_bank_account", "card"] as Stripe.Checkout.SessionCreateParams.PaymentMethodType[],
   };
+
+  let params: Stripe.Checkout.SessionCreateParams;
+  if (plan.billing === "once") {
+    // The annual plan: one payment, no subscription (no Stripe Billing fee).
+    const onceMeta = { ...meta, kind: "membership_once" };
+    params = {
+      ...common,
+      mode: "payment",
+      metadata: onceMeta,
+      payment_intent_data: { metadata: onceMeta, receipt_email: profile.email },
+      line_items: [{
+        quantity: 1,
+        price_data: {
+          currency: "usd",
+          unit_amount: plan.amount_cents,
+          product_data: { name: `SF Tsunami ${plan.name} membership (${plan.duration_days} days${from ? `, from ${from}` : ""})` },
+        },
+      }],
+      custom_text: {
+        submit: {
+          message: (from ? `Your current membership covers you until ${from}; this one starts then. ` : "") +
+            "Bank payments take up to 4 business days to clear; the membership starts once it has.",
+        },
+      },
+    };
+  } else {
+    // Monthly and Quarterly renew by themselves. Bought while another membership still covers them, nothing is charged
+    // until it ends (a Stripe trial; Stripe needs it to end at least 2 days from now).
+    const trialEnd = from && startsAt ? Math.max(Math.floor(startsAt.getTime() / 1000), Math.floor(Date.now() / 1000) + 2 * 86400 + 600) : null;
+    params = {
+      ...common,
+      mode: "subscription",
+      metadata: meta,
+      subscription_data: { metadata: meta, ...(trialEnd ? { trial_end: trialEnd } : {}) },
+      line_items: [{
+        quantity: 1,
+        price_data: {
+          currency: "usd",
+          unit_amount: plan.amount_cents,
+          recurring: { interval: plan.interval as "month" | "year", interval_count: plan.interval_count },
+          product_data: { name: `SF Tsunami ${plan.name} membership` },
+        },
+      }],
+      ...(from ? { custom_text: { submit: { message: `Nothing is charged today. Your current membership covers you until ${from}; this one starts and is first charged then.` } } } : {}),
+    };
+  }
+
   let session: Stripe.Checkout.Session;
   try {
     session = await stripe.checkout.sessions.create(params);
