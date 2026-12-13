@@ -722,7 +722,68 @@ function signInPanel() {
     h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Sign out", onclick: async () => { await sb.auth.signOut(); } })));
 }
 function accountView() {
-  return [h("a", { href: "#practices", class: "link", text: "← Practices" }), detailsPanel(), agreementsPanel(), membershipPanel(), cardChargePanel(), teamupPanel(), historyPanel(), signInPanel()].filter(Boolean);
+  return [h("a", { href: "#practices", class: "link", text: "← Practices" }), detailsPanel(), agreementsPanel(), membershipPanel(), cardChargePanel(), teamupPanel(), historyPanel(), signInPanel(), dataPanel()].filter(Boolean);
+}
+// Download everything the app holds about you, or close your account (015_my_data.sql and the close-account function).
+function dataPanel() {
+  if (!S.me) return null;
+  return h("section", { class: "panel", id: "your-data" }, h("h2", { text: "Your data" }),
+    h("p", { class: "sub", text: "Download everything this app holds about you, or close your account." }),
+    h("div", { class: "row" },
+      h("button", { class: "btn", disabled: busy, text: "Download my data", onclick: downloadMyData }),
+      isCoach() ? null : h("button", { class: "btn ghost", disabled: busy, text: "Close my account…", onclick: closeAccountDialog })));
+}
+async function downloadMyData() {
+  if (busy) return;
+  busy = true; render();
+  try {
+    const data = await rpc("my_data");
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+    const a = h("a", { href: url, download: "sf-tsunami-my-data-" + new Date().toISOString().slice(0, 10) + ".json" });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    toast("Your data is downloading.");
+  } catch (e) { toast(e.message || "Could not download your data. Try again.", true); }
+  finally { busy = false; render(); }
+}
+async function closeAccountDialog() {
+  let chk;
+  try { chk = await rpc("my_account_closing"); } catch (e) { toast(e.message || "Could not check your account. Try again.", true); return; }
+  const blockers = chk.blockers || [], warnings = chk.warnings || [];
+  if (blockers.length) {
+    const close = modal([h("h3", { text: "Before you close your account" }),
+      h("ul", { class: "plain" }, blockers.map((b) => h("li", { text: b }))),
+      h("div", { class: "row end" }, h("button", { class: "btn primary", text: "OK", onclick: () => close() }))]);
+    return;
+  }
+  let go = null;
+  const close = modal([h("h3", { text: "Close your account?" }),
+    h("p", { text: "This can't be undone. You'll be signed out, and your details, your TeamUp history and any saved card are deleted." }),
+    warnings.length ? h("ul", { class: "plain" }, warnings.map((w) => h("li", { text: w }))) : null,
+    h("p", { class: "muted", text: "The club keeps its record of your past signups, payments and the agreements you accepted, without your name, because its accounts need them. Download your data first if you want a copy." }),
+    h("label", { class: "f" }, "Type CLOSE to confirm", h("input", { id: "close_confirm", autocomplete: "off", oninput: (e) => { go.disabled = e.target.value.trim().toUpperCase() !== "CLOSE"; } })),
+    h("div", { class: "row end" },
+      h("button", { class: "btn ghost", text: "Keep my account", onclick: () => close() }),
+      go = h("button", { class: "btn danger", text: "Close my account", disabled: true, onclick: () => { close(); finishClosing(); } }))]);
+}
+// Also used when a closing stopped partway (the profile is already closed): pressing the button again finishes it.
+async function finishClosing() {
+  if (busy) return;
+  busy = true; render();
+  try {
+    await fn("close-account", {});
+    S.closedNotice = true;
+    busy = false;
+    await sb.auth.signOut();
+  } catch (e) {
+    toast(e.message || "Your account could not be closed. Try again.", true);
+    busy = false; await refresh();
+  }
+}
+function closingView() {
+  return [h("section", { class: "panel" }, h("h2", { text: "Your account is closing" }),
+    h("p", { text: "Closing your account stopped partway. Your details are already deleted. Finish closing to remove your sign-in and saved card." }),
+    h("div", { class: "row end" }, h("button", { class: "btn danger", disabled: busy, text: "Finish closing", onclick: finishClosing })))];
 }
 // Saving a card for coach charges needs the player's say-so (card network rules), so it is off until they turn it on.
 function cardChargePanel() {
@@ -1678,7 +1739,8 @@ function authView() {
     if (error) throw new Error(error.message === "Invalid login credentials" ? "That email and password do not match." : error.message);
     return null;
   }, (m) => m);
-  return [h("section", { class: "panel auth" },
+  return [S.closedNotice ? h("div", { class: "banner", role: "status", text: "Your account is closed. Thanks for playing with SF Tsunami." }) : null,
+    h("section", { class: "panel auth" },
     h("h2", { text: creating ? "Create account" : "Sign in" }),
     h("p", { class: "sub", text: "Sign up for SF Tsunami practices and pay online." }),
     cfg.google ? h("button", { class: "btn block google", onclick: () => sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: cfg.siteUrl } }) }, "Continue with Google") : null,
@@ -1715,9 +1777,9 @@ function render() {
   drawMe();
   const app = $("#app");
   if (!sb) { app.replaceChildren(h("div", { class: "banner bad", text: "This site is not set up yet: add the Supabase URL and anon key to config.js." })); return; }
-  if (!S.session) { app.replaceChildren(...authView()); return; }
+  if (!S.session) { app.replaceChildren(...authView().filter(Boolean)); return; }
   if (!S.loaded) { app.replaceChildren(h("div", { class: "empty", text: "Loading practices…" })); return; }
-  const v = S.view === "account" ? accountView() : S.view === "coach" ? coachView() : practicesView();
+  const v = S.me && S.me.closed_at ? closingView() : S.view === "account" ? accountView() : S.view === "coach" ? coachView() : practicesView();
   const y = scrollY;
   app.replaceChildren(...[S.err ? h("div", { class: "banner bad", text: "Could not load everything (" + S.err + "). Check your connection and reload." }) : null, ...v].filter(Boolean));
   if (S.view !== "practices") scrollTo(0, y);
