@@ -45,7 +45,7 @@ function rel(ms) {
 }
 const money = (cents) => "$" + (cents % 100 ? (cents / 100).toFixed(2) : String(cents / 100));
 const ms = (iso) => (iso ? Date.parse(iso) : 0);
-const roleName = (r) => (r === "goalie" ? "Goalie" : "Field");
+const roleName = (r, p) => (r === "goalie" ? "Goalie" : p && p.goalieCap === 0 ? "Spot" : "Field"); // one list (e.g. Olympic Club): no field/goalie split
 
 /* ---------- Supabase calls ---------- */
 async function q(promise) {
@@ -273,7 +273,7 @@ function tile(p, b, role) {
   const price = canTap ? priceLine(p, role, b) : null;
   const inner = [
     h("span", { class: "l" },
-      h("span", {}, role === "goalie" ? "Goalies" : "Field", mineHere ? h("span", { class: "you-tag", text: b.mine === "wait" ? "WAITLIST" : b.mine === "held" ? "HELD" : "YOU" }) : null),
+      h("span", {}, role === "goalie" ? "Goalies" : p.goalieCap === 0 ? "Spots" : "Field", mineHere ? h("span", { class: "you-tag", text: b.mine === "wait" ? "WAITLIST" : b.mine === "held" ? "HELD" : "YOU" }) : null),
       h("span", {}, h("b", { text: n + "/" + x.cap }), h("em", { text: isFull ? (x.wait.length ? " · " + x.wait.length + " waiting" : " · full") : " · " + (x.cap - n) + " left" }))),
     h("span", { class: "bar" }, h("i", { class: isFull ? "full" : "", style: "width:" + (x.cap ? Math.min(100, n / x.cap * 100) : 0) + "%" })),
     price ? h("span", { class: "price", text: price }) : null,
@@ -362,8 +362,8 @@ function whenText(p) {
 function rosterBlock(p, b) {
   const rows = [];
   const you = (r) => (S.session && r.user_id === S.session.user.id ? " (you)" : "");
-  for (const r of ["field", "goalie"]) for (const x of b[r].going) rows.push(h("div", { class: "r" }, h("span", { text: x.display_name + you(x) }), h("span", { text: roleName(r) + (x.status === "pending" ? " · paying" : "") })));
-  for (const r of ["field", "goalie"]) for (const x of b[r].wait) rows.push(h("div", { class: "r" }, h("span", { text: x.display_name + you(x) }), h("span", { text: roleName(r) + " waitlist #" + x.place })));
+  for (const r of ["field", "goalie"]) for (const x of b[r].going) rows.push(h("div", { class: "r" }, h("span", { text: x.display_name + you(x) }), h("span", { text: roleName(r, p) + (x.status === "pending" ? " · paying" : "") })));
+  for (const r of ["field", "goalie"]) for (const x of b[r].wait) rows.push(h("div", { class: "r" }, h("span", { text: x.display_name + you(x) }), h("span", { text: roleName(r, p) + " waitlist #" + x.place })));
   return h("div", { class: "roster" }, rows.length ? rows : h("span", { class: "eyebrow", text: "No one yet" }));
 }
 const hues = ["#0a6f86", "#2f8f5b", "#b86a14", "#7a4fb0", "#c0392b", "#3b6fb6"];

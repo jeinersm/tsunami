@@ -188,13 +188,15 @@ begin
 end;
 $$;
 
--- Upcoming practices nobody has signed up for yet move to the new terms. Goalies no longer start later.
+-- Goalies start with everyone else: drop the old seed's "Goalies start at 7:00 PM" note everywhere.
+update public.practices set note = '' where note ilike 'Goalies start at%';
+
+-- Upcoming practices nobody has signed up for yet move to the new terms.
 update public.practices pr set
   opens_at = case when pr.opens_by_tier then pr.starts_at - make_interval(hours => st.opens_hours) else pr.opens_at end,
   cancel_by = public.shift_counting(pr.starts_at, -60 * st.cancel_hours),
   full_refund_by = public.shift_counting(pr.starts_at, -60 * st.full_refund_hours),
-  late_refund_pct = st.late_refund_pct,
-  note = case when pr.note ilike 'Goalies start at%' then '' else pr.note end
+  late_refund_pct = st.late_refund_pct
 from public.settings st
 where pr.starts_at > now() and not pr.cancelled and pr.kind = 'practice'
   and not exists (select 1 from public.signups s where s.practice_id = pr.id);
