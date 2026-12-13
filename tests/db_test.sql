@@ -12,6 +12,8 @@
 \i supabase/migrations/008_failed_renewals.sql
 \i supabase/migrations/009_discount_codes.sql
 \i supabase/migrations/010_coach_add.sql
+\i supabase/migrations/011_concurrency.sql
+\i supabase/migrations/012_hardening.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -1649,5 +1651,38 @@ select (public.confirm_paid(:'s7', 'pi_add_7', null, 1200, null) ->> 'ok')::bool
 select pg_temp.chk('...and it stays on the spot once paid',
   :'paid7'::boolean and (select discount_code_id = :'walkin'::uuid and paid_via = 'stripe' from public.signups where id = :'s7')
   and (select uses = 1 from public.coach_discount_codes() where id = :'walkin'));
+
+-- ---- 011/012: many at once (tests/rush/rush_test.py), and Supabase's security checks ------------------------------
+select pg_temp.chk('012: every coach_ function signed-in players can call checks is_coach()',
+  not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname = 'public' and p.proname like 'coach\_%' and has_function_privilege('authenticated', p.oid, 'execute')
+                and p.prosrc not ilike '%is_coach%'));
+select pg_temp.chk('012: every function of ours has a fixed search_path',
+  not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname in ('public', 'teamup') and p.prokind = 'f'
+                and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+                and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%')));
+select pg_temp.chk('012: every foreign key has an index',
+  not exists (select 1 from pg_constraint c join pg_namespace n on n.oid = c.connamespace
+              where c.contype = 'f' and n.nspname in ('public', 'teamup')
+                and not exists (select 1 from pg_index i where i.indrelid = c.conrelid
+                                and (i.indkey::int2[])[0:array_length(c.conkey, 1) - 1] @> c.conkey)));
+select pg_temp.as_user(:'A1');
+select pg_temp.fails('012: a player still cannot add a practice',
+  'insert into public.practices (title, starts_at, ends_at, opens_at, cancel_by) values (''x'', now() + interval ''2 days'', now() + interval ''2 days 2 hours'', now(), now() + interval ''1 day'')',
+  'row-level security');
+set role authenticated;
+select pg_temp.chk('012: ...sees only their own profile, and can read the agreements',
+  (select count(*) = 1 and bool_and(id = :'A1'::uuid) from public.profiles)
+  and (select count(*) >= 1 from public.current_agreements));
+reset role;
+select pg_temp.as_user(:'COACH');
+set role authenticated;
+insert into public.venues (name, address) values ('Rush Test Pool', '1 Test St');
+update public.venues set address = '2 Test St' where name = 'Rush Test Pool';
+select pg_temp.chk('012: a coach can still add and edit venues, and sees every profile',
+  (select address = '2 Test St' from public.venues where name = 'Rush Test Pool')
+  and (select count(*) > 1 from public.profiles));
+reset role;
 
 \echo ALL DB TESTS PASSED
