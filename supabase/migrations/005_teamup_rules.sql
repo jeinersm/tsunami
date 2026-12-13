@@ -939,6 +939,15 @@ alter table public.profiles
   add column if not exists medical_notes text,
   add column if not exists profile_confirmed_at timestamptz;
 comment on column public.profiles.medical_notes is 'Optional. Seen only by the player and coaches (row-level security on profiles).';
+-- Gender and pronouns (an LGBTQ+ team): the player's own words. The form offers several choices (any number can be
+-- picked, e.g. "Non-binary, Genderqueer" or "she/her, they/them"), a box to self-describe, and "Prefer not to answer".
+-- There is no binary gender field.
+alter table public.profiles drop constraint if exists profiles_gender_len;
+alter table public.profiles add constraint profiles_gender_len check (char_length(gender) <= 200);
+alter table public.profiles drop constraint if exists profiles_pronouns_len;
+alter table public.profiles add constraint profiles_pronouns_len check (char_length(pronouns) <= 100);
+comment on column public.profiles.gender is 'Gender identity in the player''s own words or choices (several allowed). Player and coaches only.';
+comment on column public.profiles.pronouns is 'Pronouns in the player''s own words or choices (several allowed). Player and coaches only.';
 comment on column public.profiles.profile_confirmed_at is 'When the player last confirmed their details (confirm_my_profile). Null: signups blocked.';
 grant update (gender, pronouns, address_line1, address_line2, city, region, postcode, country, marketing_preference,
               medical_notes) on public.profiles to authenticated;
