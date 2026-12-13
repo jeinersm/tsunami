@@ -34,7 +34,7 @@ type Profile = NonNullable<Awaited<ReturnType<typeof profileOf>>>;
 
 async function practiceCheckout(signupId: string, profile: Profile, base: string) {
   const { data: s } = await admin.from("signups")
-    .select("id, user_id, status, amount_cents, hold_expires_at, stripe_session_id, practices(title, starts_at)")
+    .select("id, user_id, status, amount_cents, hold_expires_at, stripe_session_id, practices(title, name, kind, starts_at)")
     .eq("id", signupId).maybeSingle();
   if (!s || s.user_id !== profile.id) return fail("Signup not found.", 404);
   if (s.status !== "pending") return fail("This spot is not waiting for payment.", 409);
@@ -50,7 +50,9 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
     } catch (_e) { /* expired or unknown: make a new one */ }
   }
 
-  const practice = (Array.isArray(s.practices) ? s.practices[0] : s.practices) as { title: string; starts_at: string } | null;
+  const practice = (Array.isArray(s.practices) ? s.practices[0] : s.practices) as
+    | { title: string; name: string; kind: string; starts_at: string }
+    | null;
   const now = Math.floor(Date.now() / 1000);
   // Keep the session open as long as the hold (promotions hold 2 hours), within Stripe's limits.
   const expiresAt = Math.min(now + MAX_SESSION_SECONDS, Math.max(now + MIN_SESSION_SECONDS, Math.floor(holdEnd / 1000)));
@@ -59,6 +61,9 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
 
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
+    // Cards only (Apple Pay and Google Pay ride on cards). A spot is held for minutes, and bank debits take days to
+    // clear, so a delayed method could pay for a spot that was released long before the money arrived.
+    payment_method_types: ["card"],
     customer,
     client_reference_id: s.id,
     metadata: meta,
@@ -69,7 +74,11 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
         currency: "usd",
         unit_amount: s.amount_cents,
         product_data: {
-          name: practice ? `SF Tsunami practice, ${pacificDate(practice.starts_at)} at ${practice.title}` : "SF Tsunami practice",
+          name: !practice
+            ? "SF Tsunami practice"
+            : practice.kind === "event"
+            ? `SF Tsunami event: ${practice.name || practice.title}, ${pacificDate(practice.starts_at)}`
+            : `SF Tsunami practice, ${pacificDate(practice.starts_at)} at ${practice.title}`,
         },
       },
     }],
