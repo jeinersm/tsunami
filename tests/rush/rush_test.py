@@ -1,0 +1,342 @@
+#!/usr/bin/env python3
+"""Rush test: many players acting at the same moment, against local Postgres.
+
+  pip install "psycopg[binary]"
+  python3 tests/rush/rush_test.py            # builds a fresh database called "rush" and runs every scenario
+
+Each scenario opens one connection per player, lines them all up behind a barrier and lets them go at the same
+instant, then checks the practice never holds more people than it has spots, the waitlist stays in the order people
+tapped, every player ends up with at most one signup, and nobody gets a deadlock or an unexpected error.
+
+Connects as postgres to localhost (PGPASSWORD defaults to "postgres"). Never point this at the real project.
+"""
+import os
+import random
+import re
+import subprocess
+import sys
+import threading
+import time
+import uuid
+
+import psycopg
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+DB = os.environ.get("RUSH_DB", "rush")
+DSN = f"host=localhost dbname={DB} user=postgres password={os.environ.get('PGPASSWORD', 'postgres')}"
+ADMIN_DSN = DSN.replace(f"dbname={DB}", "dbname=postgres")
+EXPECTED = ("You are already signed up for this.",)
+failures = []
+
+
+def check(label, ok, detail=""):
+    print(("PASS  " if ok else "FAIL  ") + label + (f"  [{detail}]" if detail and not ok else ""))
+    if not ok:
+        failures.append(label)
+
+
+def build_database():
+    with psycopg.connect(ADMIN_DSN, autocommit=True) as c:
+        c.execute(f"drop database if exists {DB} with (force)")
+        c.execute(f"create database {DB}")
+    test_sql = open(os.path.join(ROOT, "tests/db_test.sql")).read()
+    # Load exactly the files and test helpers tests/db_test.sql loads, so this stays in step with it.
+    files = re.findall(r"^\\i (\S+)", test_sql, re.M)
+    kit = test_sql[test_sql.index("create schema testkit;"):test_sql.index("create function pg_temp.chk")]
+    script = "".join(f"\\i {f}\n" for f in files) + kit
+    out = subprocess.run(["psql", "-v", "ON_ERROR_STOP=1", "-q", "-h", "localhost", "-U", "postgres", DB],
+                         input=script, text=True, capture_output=True, cwd=ROOT,
+                         env={**os.environ, "PGPASSWORD": os.environ.get("PGPASSWORD", "postgres")})
+    if out.returncode:
+        sys.exit("Could not build the test database:\n" + out.stderr[-2000:])
+    with psycopg.connect(DSN, autocommit=True) as c:
+        c.execute("update public.settings set drop_in_cents = 1500")
+        c.execute("insert into public.plans (id, name, amount_cents, interval, interval_count, practices_per_month) "
+                  "values ('11111111-1111-1111-1111-111111111111', 'Monthly', 4500, 'month', 1, 8)")
+
+
+def players(c, n, members=0, tag="p"):
+    """Create n players with complete profiles and accepted agreements; the first `members` get a membership."""
+    ids = []
+    for i in range(n):
+        uid = str(uuid.uuid4())
+        c.execute("insert into auth.users (id, email, raw_user_meta_data) values (%s, %s, %s)",
+                  (uid, f"{tag}{i}-{uid[:6]}@rush.test", '{"full_name": "Rush Player"}'))
+        ids.append(uid)
+    c.execute("update public.profiles set code_of_conduct_at = now() where id = any(%s::uuid[])", (ids,))
+    c.execute("insert into public.agreement_acceptances (user_id, agreement_id) "
+              "select u, a.id from unnest(%s::uuid[]) u, public.current_agreements a on conflict do nothing", (ids,))
+    for uid in ids[:members]:
+        c.execute("insert into public.memberships (user_id, plan_id, stripe_subscription_id, status, current_period_end) "
+                  "values (%s, '11111111-1111-1111-1111-111111111111', %s, 'active', now() + interval '20 days')",
+                  (uid, "sub_" + uid[:8]))
+    return ids
+
+
+def practice(c, field=13, goalie=2, hours_away=30):
+    pid = str(uuid.uuid4())
+    c.execute("insert into public.practices (id, title, starts_at, ends_at, field_cap, goalie_cap, opens_at, cancel_by) "
+              "values (%s, 'Rush test', now() + make_interval(hours => %s), now() + make_interval(hours => %s + 2), "
+              "%s, %s, now() - interval '1 hour', now() + make_interval(hours => %s - 2))",
+              (pid, hours_away, hours_away, field, goalie, hours_away))
+    return pid
+
+
+def all_at_once(jobs):
+    """Run each job (a function taking a connection) on its own connection, all released at the same instant."""
+    gate = threading.Barrier(len(jobs))
+    results = [None] * len(jobs)
+
+    def run(i, job):
+        with psycopg.connect(DSN, autocommit=True) as c:
+            c.execute("select 1")
+            gate.wait()
+            try:
+                results[i] = ("ok", job(c))
+            except psycopg.Error as e:
+                results[i] = ("error", (e.diag.message_primary or str(e)).strip())
+
+    threads = [threading.Thread(target=run, args=(i, j)) for i, j in enumerate(jobs)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    return results
+
+
+def as_player(uid, sql, args=()):
+    def job(c):
+        c.execute("set role authenticated")
+        c.execute("select set_config('request.jwt.claim.sub', %s, false)", (uid,))
+        row = c.execute(sql, args).fetchone()
+        return row[0] if row else None
+    return job
+
+
+def as_server(sql, args=()):
+    def job(c):
+        row = c.execute(sql, args).fetchone()
+        return row[0] if row else None
+    return job
+
+
+def tap(uid, pid, role="field"):
+    return as_player(uid, "select status::text from public.claim_spot(%s, %s)", (pid, role))
+
+
+def state(c, pid):
+    rows = c.execute("""
+        select s.user_id::text, s.role, s.status::text, s.created_at,
+               (s.status = 'confirmed' or (s.status = 'pending' and s.hold_expires_at > now())) as taken
+        from public.signups s where s.practice_id = %s order by s.created_at, s.id""", (pid,)).fetchall()
+    caps = c.execute("select field_cap, goalie_cap from public.practices where id = %s", (pid,)).fetchone()
+    return rows, {"field": caps[0], "goalie": caps[1]}
+
+
+def problems(results):
+    bad = [r[1] for r in results if r[0] == "error" and r[1] not in EXPECTED]
+    return bad
+
+
+def check_practice(label, c, pid, results=(), want_full=True):
+    rows, caps = state(c, pid)
+    for role in ("field", "goalie"):
+        taken = sum(1 for r in rows if r[1] == role and r[4])
+        waiting = [r for r in rows if r[1] == role and r[2] == "waitlist"]
+        check(f"{label}: {role} never over capacity ({taken} of {caps[role]})", taken <= caps[role])
+        if waiting and want_full:
+            check(f"{label}: nobody waits while a {role} spot is free", taken == caps[role], f"{taken} taken")
+    active = [r[0] for r in rows if r[2] in ("pending", "confirmed", "waitlist")]
+    check(f"{label}: each player holds at most one place", len(active) == len(set(active)))
+    bad = problems(results)
+    check(f"{label}: no deadlocks or unexpected errors", not bad, "; ".join(sorted(set(bad)))[:300])
+    return rows
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+
+def scenario_rush(c, n_players=40, members=12):
+    label = f"{n_players} players tap Field together for 13 spots"
+    pid = practice(c)
+    ids = players(c, n_players, members, "rush")
+    random.shuffle(ids)
+    t0 = time.time()
+    results = all_at_once([tap(u, pid) for u in ids])
+    took = time.time() - t0
+    rows = check_practice(label, c, pid, results)
+    taken = [r for r in rows if r[4]]
+    waiting = [r for r in rows if r[2] == "waitlist"]
+    check(f"{label}: exactly 13 got a spot", len(taken) == 13, str(len(taken)))
+    check(f"{label}: the other {n_players - 13} are waitlisted", len(waiting) == n_players - 13, str(len(waiting)))
+    check(f"{label}: everyone got an answer", sum(1 for r in results if r[0] == "ok") == n_players)
+    places = c.execute("select array_agg(place order by place) from public.practice_roster "
+                       "where practice_id = %s and status = 'waitlist'", (pid,)).fetchone()[0] or []
+    check(f"{label}: waitlist places run 1 to {n_players - 13} with no gaps", places == list(range(1, n_players - 12)))
+    print(f"      ({n_players} simultaneous signups answered in {took:.2f}s)")
+    return pid, ids
+
+
+def scenario_double_tap(c):
+    label = "10 players each tap 3 times at once"
+    pid = practice(c)
+    ids = players(c, 10, 3, "dbl")
+    results = all_at_once([tap(u, pid) for u in ids for _ in range(3)])
+    rows = check_practice(label, c, pid, results)
+    check(f"{label}: exactly one signup each", len(rows) == 10, str(len(rows)))
+    check(f"{label}: the extra taps say 'already signed up'",
+          sum(1 for r in results if r == ("error", EXPECTED[0])) == 20)
+
+
+def scenario_roles(c):
+    label = "30 field and 6 goalie taps together (13 + 2 spots)"
+    pid = practice(c)
+    ids = players(c, 36, 10, "role")
+    results = all_at_once([tap(u, pid, "goalie" if i < 6 else "field") for i, u in enumerate(ids)])
+    rows = check_practice(label, c, pid, results)
+    check(f"{label}: 2 goalies and 13 field players in",
+          sum(1 for r in rows if r[4] and r[1] == "goalie") == 2 and sum(1 for r in rows if r[4] and r[1] == "field") == 13)
+
+
+def scenario_churn(c):
+    label = "cancels, new taps and the hold timer all at once"
+    pid = practice(c, hours_away=30)
+    inside = players(c, 13, 13, "in")
+    waiting = players(c, 15, 15, "wait")
+    for u in inside + waiting:
+        as_player(u, "select status::text from public.claim_spot(%s, 'field')", (pid,))(c)
+        c.execute("reset role")
+    leaving = inside[:8]
+    newcomers = players(c, 10, 5, "new")
+    sids = {u: c.execute("select id from public.signups where practice_id = %s and user_id = %s", (pid, u)).fetchone()[0]
+            for u in leaving}
+    jobs = [as_server("select public.cancel_signup_db(%s, %s)::text", (sids[u], u)) for u in leaving]
+    jobs += [tap(u, pid) for u in newcomers]
+    jobs += [as_server("select public.expire_holds()")] * 2
+    results = all_at_once(jobs)
+    rows = check_practice(label, c, pid, results)
+    promoted = [r[0] for r in rows if r[0] in waiting and r[4]]
+    check(f"{label}: the first 8 on the waitlist moved up, in order", promoted == waiting[:8], f"{len(promoted)} moved")
+    check(f"{label}: newcomers joined the end of the waitlist",
+          all(r[2] == "waitlist" for r in rows if r[0] in newcomers))
+
+
+def expired_full_practice(c, tag):
+    """A practice whose 13 spots are all unpaid holds that just expired, with 13 members waiting."""
+    pid = practice(c, hours_away=30)
+    holders = players(c, 13, 0, tag + "h")
+    waiting = players(c, 13, 13, tag + "w")
+    for u in holders + waiting:
+        as_player(u, "select status::text from public.claim_spot(%s, 'field')", (pid,))(c)
+        c.execute("reset role")
+    c.execute("update public.signups set hold_expires_at = now() - interval '1 second' "
+              "where practice_id = %s and status = 'pending'", (pid,))
+    return pid, holders, waiting
+
+
+def scenario_expiry_slow_signup(c):
+    """The hold timer runs while a new signup is still being written: the timer must wait for it."""
+    label = "hold timer runs while a new signup is mid-way"
+    pid, _, _ = expired_full_practice(c, "slow")
+    newcomer = players(c, 1, 0, "slow-new")[0]
+    with psycopg.connect(DSN) as a:            # a transaction kept open on purpose
+        a.execute("set role authenticated")
+        a.execute("select set_config('request.jwt.claim.sub', %s, false)", (newcomer,))
+        a.execute("select public.claim_spot(%s, 'field')", (pid,))
+        done = {}
+
+        def timer():
+            with psycopg.connect(DSN, autocommit=True) as b:
+                done["n"] = b.execute("select public.expire_holds()").fetchone()[0]
+                done["at"] = time.time()
+        t = threading.Thread(target=timer)
+        t.start()
+        time.sleep(1.5)
+        waited = "at" not in done
+        a.commit()
+        t.join()
+    check(f"{label}: the timer waited for the signup to finish", waited)
+    check_practice(label, c, pid)
+
+
+def scenario_expiry_race(c, rounds=15):
+    label = f"expired holds, 13 new taps and the hold timer together ({rounds} rounds)"
+    worst = 0
+    errors = []
+    for r in range(rounds):
+        pid, _, _ = expired_full_practice(c, f"race{r}")
+        newcomers = players(c, 13, 0, f"race{r}n")
+        jobs = [tap(u, pid) for u in newcomers] + [as_server("select public.expire_holds()")] * 3
+        random.shuffle(jobs)
+        results = all_at_once(jobs)
+        rows, caps = state(c, pid)
+        worst = max(worst, sum(1 for x in rows if x[4]))
+        errors += problems(results)
+    check(f"{label}: never more than 13 in", worst <= 13, f"worst round had {worst}")
+    check(f"{label}: no deadlocks or unexpected errors", not errors, "; ".join(sorted(set(errors)))[:300])
+
+
+def scenario_late_payment(c, rounds=10):
+    label = f"a late payment lands while others tap ({rounds} rounds)"
+    worst = 0
+    errors = []
+    outcomes = set()
+    for r in range(rounds):
+        pid, holders, _ = expired_full_practice(c, f"late{r}")
+        sid = c.execute("select id from public.signups where practice_id = %s and user_id = %s",
+                        (pid, holders[0])).fetchone()[0]
+        newcomers = players(c, 5, 0, f"late{r}n")
+        jobs = [tap(u, pid) for u in newcomers] + [as_server("select public.expire_holds()")]
+        jobs += [as_server("select public.confirm_paid(%s, %s, %s, 1500, null)::text", (sid, f"pi_late{r}", f"cs_late{r}"))]
+        random.shuffle(jobs)
+        results = all_at_once(jobs)
+        rows, _ = state(c, pid)
+        worst = max(worst, sum(1 for x in rows if x[4]))
+        errors += problems(results)
+        paid = [x[1] for x in results if x[0] == "ok" and isinstance(x[1], str) and x[1].startswith("{")]
+        outcomes.update(paid)
+    check(f"{label}: never more than 13 in", worst <= 13, f"worst round had {worst}")
+    check(f"{label}: no deadlocks or unexpected errors", not errors, "; ".join(sorted(set(errors)))[:300])
+    check(f"{label}: the payment was either confirmed or refused as full, never lost",
+          all('"ok": true' in o or '"reason": "full"' in o for o in outcomes), "; ".join(sorted(outcomes))[:200])
+
+
+def scenario_membership_race(c, rounds=8):
+    label = f"a membership starts while others tap ({rounds} rounds)"
+    worst = 0
+    errors = []
+    for r in range(rounds):
+        pid, _, waiting = expired_full_practice(c, f"mem{r}")
+        newcomers = players(c, 6, 0, f"mem{r}n")
+        jobs = [tap(u, pid) for u in newcomers]
+        jobs += [as_server("select public.membership_activated(%s)", (waiting[0],))]
+        jobs += [as_server("select public.expire_holds()")]
+        random.shuffle(jobs)
+        results = all_at_once(jobs)
+        rows, _ = state(c, pid)
+        worst = max(worst, sum(1 for x in rows if x[4]))
+        errors += problems(results)
+    check(f"{label}: never more than 13 in", worst <= 13, f"worst round had {worst}")
+    check(f"{label}: no deadlocks or unexpected errors", not errors, "; ".join(sorted(set(errors)))[:300])
+
+
+def scenario_big(c):
+    scenario_rush(c, 100, 30)
+
+
+if __name__ == "__main__":
+    build_database()
+    with psycopg.connect(DSN, autocommit=True) as conn:
+        scenario_rush(conn)
+        scenario_double_tap(conn)
+        scenario_roles(conn)
+        scenario_churn(conn)
+        scenario_expiry_slow_signup(conn)
+        scenario_expiry_race(conn)
+        scenario_late_payment(conn)
+        scenario_membership_race(conn)
+        scenario_big(conn)
+    print()
+    if failures:
+        print(f"{len(failures)} RUSH CHECK(S) FAILED")
+        sys.exit(1)
+    print("ALL RUSH CHECKS PASSED")
