@@ -221,3 +221,10 @@ details.codebox .row{margin-top:10px}
 details.codebox input{flex:1;min-width:0;text-transform:uppercase}
 .codebox small{display:block;color:var(--muted)}
 .plan .code-on{color:var(--good);font-weight:700}
+/* Coach: add someone after a session */
+.picks{margin:4px 0}
+.picks .pick{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:8px 4px;color:var(--text);font:inherit;cursor:pointer}
+.picks .pick:hover,.picks .pick:focus-visible{background:var(--foam)}
+fieldset.f{border:0;padding:0;margin:10px 0;display:grid;gap:8px}
+fieldset.f legend{font-weight:600;margin-bottom:6px}
+#card-charges .check{margin-bottom:6px}

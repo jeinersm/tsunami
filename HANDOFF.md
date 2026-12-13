@@ -4,11 +4,26 @@ Goal: replace TeamUp for SF Tsunami Water Polo with a Fog-style app (https://fog
 
 Stack decision: **Supabase** (Postgres, Auth, Edge Functions) + **Stripe Checkout** + a **static site** (plain HTML/JS with supabase-js). Fog uses Supabase too, so this mirrors it.
 
-## Status (updated Dec 12, 2026)
+## Status (updated Dec 13, 2026)
 
 Steps 1 to 4 of the original list below are built **and deployed** to Supabase project `vpmfdpfyziyjyicebbcc`
-(database, seed, cron, all six Edge Functions), and so is the coach admin side from James's review of Fog's admin
-(`003_admin.sql`). Stripe is connected in test mode, and the site is live on GitHub Pages at
+(database, seed, cron, all eight Edge Functions), and so is the coach admin side from James's review of Fog's admin
+(`003_admin.sql`). **James's Dec 12 decisions (below) are built and deployed too** (migrations `004` to `010`), in
+Stripe test mode:
+- `005_teamup_rules.sql`: TeamUp's rules (2-hour cancel, 7-day signups, 30-minute claims, 8 PM to 9 AM quiet hours,
+  automatic promotion of covered members), Complimentary, Olympic Club, bootcamp credits, required profile fields,
+  the USA Water Polo agreement and expiry warnings, an email outbox (nothing is sent yet).
+- `006_teamup_import.sql`: the TeamUp import in Coach tools; history connects automatically by email.
+- `007_memberships.sql`: ACH for memberships, the annual plan as one payment, early renewal.
+- `008_failed_renewals.sql`: one day of cover after a failed renewal, a coach list, a member email.
+- `009_discount_codes.sql`: hidden discount codes for drop-ins and memberships (`discount-sync` function).
+- `010_coach_add.sql`: once a session has started, a coach adds someone who came without signing up; they owe it (a Pay
+  link), paid another way, no charge, or a coach charges their saved card (`charge-saved-card` function) if the player
+  allowed that on their Account page.
+
+Left before launch: email (custom SMTP and sending the outbox, about a week before launch, needs Google Workspace
+access), the liability waiver text, the Olympic Club schedule, the final TeamUp upload and switch-over, and Stripe live
+mode when James says so. Stripe is connected in test mode, and the site is live on GitHub Pages at
 https://signup.tsunamipolo.org (since Dec 12 2026). README.md has what is deployed, the remaining setup, and what
 has and has not been verified.
 
@@ -42,8 +57,8 @@ James is the first coach (Dec 12). Next: custom SMTP for sign-up emails, then th
 
 ## James's decisions, Dec 12 2026 (these replace earlier answers where they differ)
 
-Goal: copy TeamUp's behavior, plus better options for coaches to change how practices are set up. Not built yet unless
-marked done; see the plan in the session log and README open questions.
+Goal: copy TeamUp's behavior, plus better options for coaches to change how practices are set up. **All built and
+deployed by Dec 13** except where marked; later answers from James are noted inline.
 
 Pricing and plans
 - Pricing as agreed (drop-in $15, Monthly $60, Quarterly $165, Annual $600). **Olympic Club** is not part of any paid
@@ -78,11 +93,14 @@ Discount codes (replace TeamUp's board and hardship 50% codes)
 - Memberships: the discount applies to every renewal while the code is live. When it stops being live: don't renew (the
   membership ends at the close of its paid period); email the member 7 days before and when it ends, telling them to
   renew in the app at full price or with a new code. Annual plan: one payment, discounted once.
+- Later answer: the first email goes **14 days** before, not 7; an early renewal starts when the current membership ends.
 
 Agreements and profile
 - Required before booking: the code of conduct and a USA Water Polo / liability waiver, both versioned. Privacy policy
   optional. COVID and vaccine waivers retired.
-- Collect gender, pronouns, address and medical notes (coaches only); support family accounts.
+- Collect gender, pronouns, address and medical notes (coaches only). Later answer: **no family accounts**. USA Water
+  Polo number and expiry are required; an expiry before a session warns but never blocks. The liability waiver text is
+  still open; the USA Water Polo agreement (two statements) is live.
 
 Payments
 - Encourage the cheapest method. ACH bank debit for memberships, shown first (about 0.8% vs 2.9% + 30 cents; roughly

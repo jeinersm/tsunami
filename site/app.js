@@ -76,7 +76,11 @@ function toast(t, err) {
 async function act(work, ok) {
   if (busy) return;
   busy = true; render();
-  try { const r = await work(); if (ok) toast(typeof ok === "function" ? ok(r) : ok); }
+  try {
+    const r = await work();
+    const t = ok ? (typeof ok === "function" ? ok(r) : ok) : null;
+    if (t) toast(t.text || t, !!t.err);
+  }
   catch (e) { toast(e.message || "Could not save. Try again.", true); }
   finally { busy = false; await refresh(); }
 }
@@ -113,7 +117,7 @@ async function refresh() {
   S.now = Date.now();
   try {
     const since = new Date(Date.now() - 21 * 864e5).toISOString();
-    const [me, settings, practices, plans, venues, membership, payments, tiers, agreements, accepted, invites, terms, teamup, myCode] = await Promise.all([
+    const [me, settings, practices, plans, venues, membership, payments, tiers, agreements, accepted, invites, terms, teamup, myCode, owed] = await Promise.all([
       q(sb.from("profiles").select("*").eq("id", uid).maybeSingle()),
       q(sb.from("settings").select("*").maybeSingle()),
       q(sb.from("practices").select("*").gte("ends_at", since).order("starts_at")),
@@ -128,8 +132,9 @@ async function refresh() {
       rpc("my_membership_terms").catch(() => ({})),
       rpc("my_teamup_history").catch(() => []),
       rpc("my_discount_code").catch(() => null),
+      rpc("my_owed").catch(() => []),
     ]);
-    S.terms = terms || {}; S.teamup = teamup || []; S.myCode = myCode || null;
+    S.terms = terms || {}; S.teamup = teamup || []; S.myCode = myCode || null; S.owed = owed || [];
     S.tiers = tiers; S.agreements = agreements;
     S.accepted = Object.fromEntries(accepted.map((a) => [a.agreement_id, a.accepted_at]));
     S.invites = Object.fromEntries(invites.map((i) => [i.practice_id, true]));
@@ -151,7 +156,7 @@ async function refresh() {
     if (isCoach() && ids.length) {
       const [all, profiles, issues, inv, warns] = await Promise.all([
         q(sb.from("signups").select("*").in("practice_id", ids).in("status", ["pending", "confirmed", "waitlist"])),
-        q(sb.from("profiles").select("id, email, first_name, last_name, phone, usaw_number, usaw_expires, emergency_name, emergency_relationship, emergency_phone, role, pronouns, medical_notes")),
+        q(sb.from("profiles").select("id, email, first_name, last_name, phone, usaw_number, usaw_expires, emergency_name, emergency_relationship, emergency_phone, role, pronouns, medical_notes, card_charge_ok_at")),
         q(sb.from("signups").select("*").eq("paid_via", "stripe").is("refunded_at", null).eq("status", "cancelled").in("practice_id", ids)),
         q(sb.from("invites").select("*").in("practice_id", ids)),
         rpc("coach_usaw_warnings", { p_practices: ids }).catch(() => []),
@@ -164,6 +169,7 @@ async function refresh() {
     }
     if (isCoach() && S.view === "coach") await loadCoachTab();
     S.err = null; S.loaded = true;
+    setTimeout(payFromLink, 0);
   } catch (e) {
     S.err = e.message; S.loaded = true;
   }
@@ -455,6 +461,10 @@ function heldBanners() {
         payIt && !S.myCode ? h("button", { class: "btn sm ghost", disabled: busy, text: "Have a code?", onclick: codeDialog }) : null,
         h("button", { class: "btn sm ghost", disabled: busy, text: "Give it up", onclick: () => cancelMine(p, build(p)) }))));
   }
+  for (const o of S.owed || []) {
+    out.push(h("div", { class: "banner bad owed" }, h("span", {}, h("b", { text: "You owe " + money(o.amount) + ". " }), "A coach added you to " + o.label + "."),
+      h("button", { class: "btn sm primary", disabled: busy, text: "Pay " + money(o.amount), onclick: () => act(() => startCheckout(o.signup_id), (r) => r) })));
+  }
   for (const p of S.practices) {
     if (!S.invites[p.id] || S.mine[p.id] || p.cancelled || isPast(p)) continue;
     out.push(h("div", { class: "banner info" }, h("span", {}, h("b", { text: "You're invited: " }), label(p) + ", " + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + ". "),
@@ -712,7 +722,19 @@ function signInPanel() {
     h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Sign out", onclick: async () => { await sb.auth.signOut(); } })));
 }
 function accountView() {
-  return [h("a", { href: "#practices", class: "link", text: "← Practices" }), detailsPanel(), agreementsPanel(), membershipPanel(), teamupPanel(), historyPanel(), signInPanel()].filter(Boolean);
+  return [h("a", { href: "#practices", class: "link", text: "← Practices" }), detailsPanel(), agreementsPanel(), membershipPanel(), cardChargePanel(), teamupPanel(), historyPanel(), signInPanel()].filter(Boolean);
+}
+// Saving a card for coach charges needs the player's say-so (card network rules), so it is off until they turn it on.
+function cardChargePanel() {
+  if (!S.me) return null;
+  const on = !!S.me.card_charge_ok_at;
+  return h("section", { class: "panel", id: "card-charges" }, h("h2", { text: "Coach charges" }),
+    h("label", { class: "check" }, h("input", { type: "checkbox", id: "card_ok", checked: on, disabled: busy,
+      onchange: (e) => { const on = e.target.checked; e.target.blur(); act(() => rpc("set_card_charge_ok", { p_ok: on }), on ? "Coaches can charge your saved card now." : "Coaches can no longer charge your card."); } }),
+      h("span", { text: "Let coaches charge my saved card for a session they add me to because I came without signing up. I get an email receipt each time." })),
+    h("small", { class: "muted", text: on
+      ? "On since " + F(ms(S.me.card_charge_ok_at), { month: "short", day: "numeric", year: "numeric" }) + ". The card you pay with in the app is saved for this. Turn it off any time."
+      : "Off. If a coach adds you, you pay from the app instead." }));
 }
 
 /* ---------- coach tools ---------- */
@@ -730,6 +752,7 @@ function manageBlock(p) {
       h("span", { class: "row wrap" },
         h("button", { class: "btn sm", text: "Edit", onclick: () => practiceForm(p) }),
         !isPast(p) && !p.cancelled ? h("button", { class: "btn sm", text: "Invite", onclick: () => inviteForm(p) }) : null,
+        p.start <= S.now && !p.cancelled ? h("button", { class: "btn sm", text: "Add player", onclick: () => addPlayerForm(p) }) : null,
         h("button", { class: "btn sm", text: "Copy emails", onclick: () => copyEmails(rows.filter((s) => s.status !== "waitlist").map((s) => (S.profiles[s.user_id] || {}).email)) }),
         p.cancelled ? h("button", { class: "btn sm", disabled: busy, text: "Reopen", onclick: () => act(() => q(sb.from("practices").update({ cancelled: false }).eq("id", p.id)), "Reopened. Signups stay cancelled.") })
           : !isPast(p) ? h("button", { class: "btn sm", disabled: busy, text: "Cancel " + what(p), onclick: () => cancelPractice(p) }) : null,
@@ -740,7 +763,7 @@ function manageBlock(p) {
       h("button", { class: "x", "aria-label": "Remove invite for " + pname(i.user_id), text: "×", onclick: () => act(() => q(sb.from("invites").delete().eq("practice_id", p.id).eq("user_id", i.user_id)), "Invite removed.") })))) : null,
     rows.length ? rows.map((s) => {
       const pr = S.profiles[s.user_id] || {};
-      const chip = s.status === "waitlist" ? ["Waitlist", "warn"] : s.status === "pending" ? [(s.amount_cents ? "Paying" : "Claiming") + " (held)", "warn"] : s.paid_via === "stripe" ? ["Paid " + money(s.amount_cents), "good"]
+      const chip = isOwed(s) ? ["Owes " + money(s.amount_cents), "bad"] : s.status === "waitlist" ? ["Waitlist", "warn"] : s.status === "pending" ? [(s.amount_cents ? "Paying" : "Claiming") + " (held)", "warn"] : s.paid_via === "stripe" ? ["Paid " + money(s.amount_cents), "good"]
         : ({ membership: ["Member", "blue"], manual: ["Marked paid", "good"], comp: ["Complimentary", "blue"], credit: ["Credit", "blue"], teamup: ["Booked in TeamUp", "blue"] })[s.paid_via] || ["Free", "blue"];
       const ns = noShows(s.user_id), pro = pr.pronouns && pr.pronouns !== "Prefer not to answer" ? " (" + pr.pronouns + ")" : "";
       const warn = S.usawWarn[s.id];
@@ -751,9 +774,10 @@ function manageBlock(p) {
         warn ? h("small", { class: "usaw-warn", text: "USA Water Polo expires " + (pr.usaw_expires || "?") + ", before this " + what(p) + ". Follow up with them." }) : null,
         h("div", { class: "btns" },
           s.status !== "confirmed" ? h("button", { class: "btn sm primary", disabled: busy, text: "Mark paid", onclick: () => act(() => rpc("coach_mark_paid", { p_signup: s.id }), "Marked paid.") }) : null,
+          isOwed(s) ? owedButtons(s.id, !!pr.card_charge_ok_at, pname(s.user_id)) : null,
           isPast(p) && s.status === "confirmed" ? h("button", { class: "btn sm", disabled: busy, text: s.no_show ? "Undo no-show" : "No-show", onclick: () => act(() => rpc("coach_set_no_show", { p_signup: s.id, p_value: !s.no_show })) }) : null,
           s.stripe_payment_intent ? h("a", { class: "btn sm", href: stripeUrl(s.stripe_payment_intent), target: "_blank", rel: "noopener", text: "Stripe" }) : null,
-          !isPast(p) ? h("button", { class: "btn sm", disabled: busy, text: "Remove", onclick: () => removePlayer(s) }) : null));
+          !isPast(p) || s.added_by ? h("button", { class: "btn sm", disabled: busy, text: "Remove", onclick: () => removePlayer(s) }) : null));
     }) : h("small", { text: "No signups yet." }));
 }
 function inviteForm(p) {
@@ -763,6 +787,107 @@ function inviteForm(p) {
     h("label", { class: "f" }, "Their email", h("input", { type: "email", id: "i_email", oninput: (e) => { v.email = e.target.value; } })),
     h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
       h("button", { class: "btn primary", text: "Invite", onclick: () => { close(); act(() => rpc("coach_invite", { p_practice: p.id, p_email: v.email }), (n) => "Invited " + (n || v.email) + ". They see it next time they open the app."); } }))]);
+}
+const isOwed = (s) => s.status === "confirmed" && !!s.owed_since && !s.paid_via;
+const payLink = (id) => ((S.settings && S.settings.site_url) || location.origin).replace(/\/$/, "") + "/?pay=" + id;
+// Someone came without signing up: once the session has started, a coach adds them. Their membership, Complimentary
+// plan or a credit covers it as usual; otherwise the coach says how they pay.
+function addPlayerForm(p) {
+  const v = { query: "", user: null, role: "field", how: "owe" };
+  const people = Object.values(S.profiles);
+  const taken = new Set(S.coachSignups.filter((s) => s.practice_id === p.id && s.status === "confirmed").map((s) => s.user_id));
+  const results = h("div", { class: "list picks", id: "ap_results" });
+  const picked = h("div", { id: "ap_picked" });
+  const cardOpt = h("input", { type: "radio", name: "ap_how", value: "card", onchange: () => { v.how = "card"; } });
+  const cardNote = h("small", { class: "muted" });
+  const draw = () => {
+    const ql = v.query.trim().toLowerCase();
+    const hits = ql.length < 2 ? [] : people.filter((x) => !taken.has(x.id) && ((x.first_name + " " + x.last_name).toLowerCase().includes(ql) || (x.email || "").toLowerCase().includes(ql))).slice(0, 8);
+    results.replaceChildren(...hits.map((x) => h("button", { class: "li pick", type: "button", onclick: () => { v.user = x; v.query = ""; draw(); } },
+      h("b", { text: (x.first_name + " " + x.last_name).trim() || x.email }), h("small", { text: " " + (x.email || "") }))));
+    if (ql.length >= 2 && !hits.length) results.replaceChildren(h("small", { class: "muted", text: "Nobody matches. They need an account first." }));
+    picked.replaceChildren(v.user ? h("div", { class: "msg" }, h("b", { text: pname(v.user.id) }), " " + (v.user.email || "")) : h("small", { class: "muted", text: "Search for the player by name or email." }));
+    const card = !!(v.user && v.user.card_charge_ok_at);
+    cardOpt.disabled = !card;
+    if (!card && v.how === "card") { v.how = "owe"; owe.checked = true; }
+    cardNote.textContent = v.user && !card ? " (they haven't allowed coach charges)" : "";
+  };
+  const owe = h("input", { type: "radio", name: "ap_how", value: "owe", checked: true, onchange: () => { v.how = "owe"; } });
+  const close = modal([h("h3", { text: "Add someone to " + label(p) }),
+    h("p", { class: "muted", text: "For someone who came without signing up. Their membership, Complimentary plan or a credit covers it as usual." }),
+    h("label", { class: "f" }, "Player", h("input", { type: "search", id: "ap_search", autocomplete: "off", oninput: (e) => { v.query = e.target.value; draw(); } })),
+    results, picked,
+    p.goalieCap > 0 ? h("label", { class: "f" }, "Played as", h("select", { id: "ap_role", onchange: (e) => { v.role = e.target.value; } },
+      h("option", { value: "field", text: "Field" }), h("option", { value: "goalie", text: "Goalie" }))) : null,
+    h("fieldset", { class: "f" }, h("legend", { text: "If they have to pay " + money(p.fee == null ? (S.settings.drop_in_cents || 0) : p.fee) }),
+      h("label", { class: "check" }, owe, h("span", { text: "They owe it: they get a Pay link in the app" })),
+      h("label", { class: "check" }, cardOpt, h("span", { text: "Charge their saved card now" }), cardNote),
+      h("label", { class: "check" }, h("input", { type: "radio", name: "ap_how", value: "manual", onchange: () => { v.how = "manual"; } }), h("span", { text: "They paid another way (cash, Venmo)" })),
+      h("label", { class: "check" }, h("input", { type: "radio", name: "ap_how", value: "waive", onchange: () => { v.how = "waive"; } }), h("span", { text: "No charge" }))),
+    h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
+      h("button", { class: "btn primary", text: "Add", onclick: () => {
+        if (!v.user) { toast("Pick the player first.", true); return; }
+        const u = v.user, how = v.how;
+        close();
+        act(async () => {
+          const r = await rpc("coach_add_player", { p_practice: p.id, p_user: u.id, p_role: v.role, p_how: how === "card" ? "owe" : how });
+          if (how === "card" && r.via === "owe") {
+            try { return { ...r, charged: await fn("charge-saved-card", { signup_id: r.signup_id }) }; }
+            catch (e) { return { ...r, chargeError: e.message }; }
+          }
+          return r;
+        }, (r) => addedMessage(r));
+      } }))]);
+  draw();
+}
+function addedMessage(r) {
+  const who = "Added " + (r.name || "them");
+  if (r.chargeError) return { text: who + ". The card did not go through: " + r.chargeError + " They owe " + money(r.amount) + ".", err: true };
+  if (r.charged) return who + " and charged " + money(r.charged.amount) + (r.charged.card ? " to their " + r.charged.card : "") + ".";
+  return ({
+    membership: who + ". Covered by their membership" + (r.plan ? " (" + r.plan + ")" : "") + ".",
+    comp: who + " (Complimentary).", credit: who + ". Used one of their credits.", free: who + ". No charge.", manual: who + ", marked paid.",
+    owe: who + ". They owe " + money(r.amount) + " and see a Pay button in the app. Copy Pay link sends it to them directly.",
+  })[r.via] || who + ".";
+}
+function owedButtons(signupId, card, name) {
+  return [
+    card ? h("button", { class: "btn sm primary", disabled: busy, text: "Charge card", onclick: () => chargeCard(signupId, name) }) : null,
+    h("button", { class: "btn sm", disabled: busy, text: "Copy Pay link", onclick: () => copyText(payLink(signupId), "Pay link copied. Send it to " + name + ".") }),
+    h("button", { class: "btn sm", disabled: busy, text: "Mark paid", onclick: () => act(() => rpc("coach_mark_paid", { p_signup: signupId }), "Marked paid.") }),
+    h("button", { class: "btn sm ghost", disabled: busy, text: "Waive", onclick: () => waiveOwed(signupId, name) }),
+  ];
+}
+async function chargeCard(signupId, name) {
+  if (!(await ask("Charge " + name + "'s saved card?", "They allowed coach charges, and they get an email receipt from Stripe.", "Charge"))) return;
+  act(() => fn("charge-saved-card", { signup_id: signupId }), (r) => "Charged " + money(r.amount) + (r.card ? " to their " + r.card : "") + ".");
+}
+async function waiveOwed(signupId, name) {
+  if (await ask("Waive what " + name + " owes?", "They stay on the list and pay nothing.", "Waive")) act(() => rpc("coach_waive_owed", { p_signup: signupId }), "Waived.");
+}
+async function copyText(text, msg) {
+  try { await navigator.clipboard.writeText(text); toast(msg); }
+  catch (_) {
+    const close = modal([h("h3", { text: "Copy this" }), h("textarea", { readOnly: true, id: "copy_out", text, rows: 3 }),
+      h("div", { class: "row end" }, h("button", { class: "btn", text: "Close", onclick: () => close() }))]);
+  }
+}
+// The Pay link in a coach's message or email: /?pay=<signup>. It survives signing in, then opens Checkout.
+let payChecked = false;
+function payFromLink() {
+  const u = new URL(location.href), id = u.searchParams.get("pay");
+  if (id) {
+    try { localStorage.setItem("tsunami.pay", id); } catch (_) { /* private mode */ }
+    u.searchParams.delete("pay");
+    history.replaceState(null, "", u.pathname + u.search + u.hash);
+  }
+  if (!S.session || !S.loaded || S.err || payChecked) return;
+  let want = id;
+  try { want = want || localStorage.getItem("tsunami.pay"); localStorage.removeItem("tsunami.pay"); } catch (_) { /* private mode */ }
+  if (!want) return;
+  payChecked = true;
+  if ((S.owed || []).some((o) => o.signup_id === want)) act(() => startCheckout(want), (r) => r);
+  else toast("Nothing to pay there: it is already paid, or it was for a different account.");
 }
 // For Google Groups or Gmail: one list, comma-separated, to paste into Bcc.
 async function copyEmails(list) {
@@ -887,11 +1012,12 @@ async function loadCoachTab() {
   try {
     if (S.coachTab === "members") S.members = await rpc("coach_members", { p_days: S.membersDays || null });
     else if (S.coachTab === "payments") {
-      const [list, failed] = await Promise.all([
+      const [list, failed, owed] = await Promise.all([
         q(sb.from("payment_list").select("*").order("created_at", { ascending: false }).limit(2000)),
         rpc("coach_failed_payments", { p_days: 90 }).catch(() => []),
+        rpc("coach_owed").catch(() => []),
       ]);
-      S.paymentsList = list; S.failedPayments = failed || [];
+      S.paymentsList = list; S.failedPayments = failed || []; S.coachOwed = owed || [];
     }
     else if (S.coachTab === "setup") S.codes = await rpc("coach_discount_codes").catch(() => []);
     else if (S.coachTab === "teamup") {
@@ -1113,8 +1239,19 @@ function failedPaymentsPanel() {
           + (f.reason ? " · " + f.reason : "") + (f.email && f.name ? " · " + f.email : "") })),
       state(f)))));
 }
+function owedPanel() {
+  const rows = S.coachOwed || [];
+  if (!rows.length) return null;
+  const total = rows.reduce((a, o) => a + o.amount_cents, 0);
+  return h("section", { class: "panel", id: "owed" }, h("h2", { text: "Still owed" }),
+    h("p", { class: "sub", text: plural(rows.length, "player") + " a coach added after a session still owe" + (rows.length === 1 ? "s " : " ") + money(total) + ". They see a Pay button in the app." }),
+    h("div", { class: "list" }, rows.map((o) => h("div", { class: "li" },
+      h("div", {}, h("b", { text: (o.name || o.email) + " · " + money(o.amount_cents) }),
+        h("small", { text: o.label + (o.added_by_name ? " · added by " + o.added_by_name : "") + " · " + F(ms(o.owed_since), { month: "short", day: "numeric" }) + (o.card_ok ? " · card on file" : "") })),
+      h("div", { class: "btns" }, owedButtons(o.signup_id, o.card_ok, o.name || o.email))))));
+}
 function paymentsTab() {
-  return [failedPaymentsPanel(), h("section", { class: "panel" }, h("h2", { text: "Payments" }),
+  return [owedPanel(), failedPaymentsPanel(), h("section", { class: "panel" }, h("h2", { text: "Payments" }),
     h("div", { class: "grid2" },
       h("label", { class: "f" }, "Search", h("input", { type: "search", id: "pay_search", value: S.payQuery, placeholder: "Name, email or receipt #", oninput: (e) => { S.payQuery = e.target.value; redrawList("paylist", payRows); } })),
       h("label", { class: "f" }, "Practice date", h("input", { type: "date", id: "pay_date", value: S.payDate, onchange: (e) => { S.payDate = e.target.value; redrawList("paylist", payRows); } }))),
@@ -1610,9 +1747,14 @@ async function afterCheckout() {
   if (cancelled) { toast("Checkout cancelled. Your spot stays held for a little while if you want to pay."); return; }
   S.confirming = { id: paid, kind: member ? "member" : "practice" };
   render();
+  // Paying what a coach added them for: the spot was already confirmed, so wait for the payment itself. Stripe may have
+  // confirmed it before this page loaded, so also go by who added the spot (or a spot too old to be listed).
+  const row = S.myHistory.find((x) => x.id === paid);
+  const wasOwed = !!paid && ((S.owed || []).some((o) => o.signup_id === paid) || !row || !!row.added_by);
   for (let i = 0; i < 20; i++) {
     await refresh();
     const done = member ? S.membership && S.membership.active
+      : wasOwed ? S.payments.some((x) => x.signup_id === paid && x.kind !== "refund")
       : S.myHistory.some((s) => s.id === paid && s.status === "confirmed") || S.payments.some((x) => x.signup_id === paid && x.kind === "refund");
     if (done) break;
     await new Promise((r) => setTimeout(r, i < 5 ? 1500 : 3000));
@@ -1620,6 +1762,10 @@ async function afterCheckout() {
   const s = S.myHistory.find((x) => x.id === paid);
   S.confirming = null;
   if (member) toast(S.membership && S.membership.active ? "Membership active. Welcome!" : "Still confirming your membership. Refresh in a minute.", !(S.membership && S.membership.active));
+  else if (wasOwed) {
+    const got = S.payments.some((x) => x.signup_id === paid && x.kind !== "refund");
+    toast(got ? "Payment received. Thank you!" : "Still confirming your payment. Refresh in a minute; you will not be charged twice.", !got);
+  }
   else if (s && s.status === "confirmed") toast("Payment confirmed. You're in!");
   else if (S.payments.some((x) => x.signup_id === paid && x.kind === "refund")) toast("This spot was no longer available when your payment arrived, so it was refunded in full.", true);
   else toast("Still confirming your payment. Refresh in a minute; you will not be charged twice.", true);
