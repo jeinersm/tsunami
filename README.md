@@ -126,9 +126,10 @@ If a run stops before its last step, the test player may still have a test membe
 | Edge Functions | All six deployed. `stripe-webhook` has Supabase's JWT check off; the other five require a signed-in user. |
 | Secrets | `SITE_URL=https://signup.tsunamipolo.org`. Stripe sends payers back to the page they started from when that is the live site or a local copy (`http://localhost` or `http://127.0.0.1`, any port), and to `SITE_URL` otherwise (`_shared/return_url.ts`). `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are set. |
 | Auth | Email and password on, Google off. Site URL is `https://signup.tsunamipolo.org`; redirect URLs allow it and `http://localhost:8080` (plus `127.0.0.1:8080`) for local testing. Supabase's built-in email sender is still in use. |
-| Site | `site/config.js` has the project's public anon key, and `siteUrl` is `https://signup.tsunamipolo.org` (the local address when run on localhost). `.github/workflows/pages.yml` publishes `site/` to GitHub Pages on pushes to `main`. **Live at https://signup.tsunamipolo.org** since Dec 13 (HTTPS); `jeinersm.github.io/tsunami` redirects there. Not linked from tsunamipolo.org's menu yet. |
+| Site | `site/config.js` has the project's public anon key, and `siteUrl` is `https://signup.tsunamipolo.org` (the local address when run on localhost). `.github/workflows/pages.yml` publishes `site/` to GitHub Pages on pushes to `main` that touch `site/`. **Live at https://signup.tsunamipolo.org** since Dec 12 2026, with HTTPS enforced (step 3); `jeinersm.github.io/tsunami` redirects there. Not linked from tsunamipolo.org's menu yet. |
 
-To try it now: `cd site && python3 -m http.server 8080`, then open http://localhost:8080. Paying needs the Stripe
+To try it now: open https://signup.tsunamipolo.org, or run it locally with `cd site && python3 -m http.server 8080`
+and open http://localhost:8080. Paying needs the Stripe
 steps below.
 
 ## Remaining setup
@@ -147,28 +148,26 @@ paste one into a chat: secrets go only in the Supabase dashboard.
 2. **Supabase secrets.** Dashboard, Edge Functions, Secrets: add `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
    No redeploy is needed. (CLI alternative: `supabase secrets set STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=...`.)
    A live key (`sk_live_...`) is refused until you also set `STRIPE_ALLOW_LIVE=true`, so going live is a deliberate step.
-3. **Hosting (GitHub Pages). Done Dec 13, except the menu link, which waits for launch.** tsunamipolo.org is a WordPress.com site (Premium plan); keep it as it is and serve the
-   app at `signup.tsunamipolo.org`. The domain is registered at WordPress.com and its DNS is managed there.
-   - Merge this branch into `main`: the workflow deploys from `main`, the only branch the `github-pages` environment
-     accepts by default.
-   - Repo Settings, Pages: Source **GitHub Actions**. Then run "Deploy site to GitHub Pages" from the Actions tab (or
-     push to `main`); the site appears at `https://jeinersm.github.io/tsunami/`.
-   - Optional but recommended, so no one else can point a tsunamipolo.org subdomain at their own GitHub Pages: your
-     GitHub profile Settings, Pages, Add a domain `tsunamipolo.org`; add the TXT record it shows at WordPress.com
-     (below), then Verify.
-   - Repo Settings, Pages, Custom domain: `signup.tsunamipolo.org`, Save. Do this before adding the DNS record.
-   - WordPress.com, Upgrades, Domains, tsunamipolo.org, DNS (`my.wordpress.com/domains/tsunamipolo.org/dns`), Add record:
-     type CNAME, Name `signup`, Alias of `jeinersm.github.io`, TTL 3600. Leave the existing records (Google MX and
-     verification TXT, `www`, `_domainconnect`) alone.
-   - Back in Settings, Pages: once the DNS check passes and the certificate is issued (minutes to an hour), tick
-     **Enforce HTTPS**.
-   - Menu: Appearance, Editor, Navigation, menu "Navigation" (the header). On the New Players dropdown, ⋮, Add submenu
-     link: "Practice signup", `https://signup.tsunamipolo.org`; then ⋮, Move up once so it follows Join Tsunami; Save.
-   - Already done: `siteUrl` in `site/config.js`, Authentication, URL Configuration (Site URL and redirect URLs), and the
-     `SITE_URL` secret.
+3. **Hosting (GitHub Pages). Done Dec 12 2026, except the menu link, which waits for launch.** tsunamipolo.org is a WordPress.com site
+   (Premium plan) and stays as it is; the app is served at https://signup.tsunamipolo.org. The domain is registered at
+   WordPress.com and its DNS is managed there (`my.wordpress.com/domains/tsunamipolo.org/dns`).
+   - Repo Settings, Pages: Source **GitHub Actions**, custom domain `signup.tsunamipolo.org`, DNS check passed,
+     **Enforce HTTPS** on (http redirects to https). The "Deploy site to GitHub Pages" workflow publishes `site/` from
+     `main` (on pushes that touch `site/`, or by hand from the Actions tab). The default address,
+     `https://jeinersm.github.io/tsunami/`, now redirects to the custom domain.
+   - tsunamipolo.org is a verified Pages domain on the jeinersm GitHub account (profile Settings, Pages), so no one
+     else's GitHub Pages can use a tsunamipolo.org subdomain.
+   - DNS records added at WordPress.com, both TTL 3600: CNAME `signup` → `jeinersm.github.io`, and TXT
+     `_github-pages-challenge-jeinersm` with GitHub's verification code. Keep both. The existing records (Google MX and
+     verification TXT, `www`, `_domainconnect`) were left alone.
+   - `siteUrl` in `site/config.js`, Authentication, URL Configuration (Site URL and redirect URLs), and the `SITE_URL`
+     secret all point at `https://signup.tsunamipolo.org`.
+   - **Left, at launch:** the menu link. Appearance, Editor, Navigation, menu "Navigation" (the header). On the New
+     Players dropdown, ⋮, Add submenu link: "Practice signup", `https://signup.tsunamipolo.org`; then ⋮, Move up once so
+     it follows Join Tsunami; Save.
 4. **Email.** Supabase's built-in sender is rate-limited and meant for testing only. Before players sign up, add custom
    SMTP (Authentication, Emails, SMTP settings) with a sender on the team's domain, for confirmation and password emails.
-5. **First coach.** Create your account on the site, then in the SQL editor:
+5. **First coach. Done Dec 12: James.** For a fresh project: create your account on the site, then in the SQL editor:
    `update public.profiles set role = 'coach' where email = 'you@example.com';`
    After that, coaches promote others from Coach tools, Members. The code of conduct links to the team's Google Doc:
    make sure that doc is shared as "Anyone with the link can view", or players cannot open it.
@@ -255,7 +254,6 @@ Not run yet:
 - **Privacy policy**: do you want players to agree to one? If so, its text or link. (The code of conduct is set: a
   link to the team's Google Doc. 50% back between 24 and 3 hours is confirmed. Comp does not make events free: confirmed.)
 - **Tiers**: Drop In, Member, Comp and Blocked exist. Add others (for example Student or Coach) once you decide.
-- **Hosting**: which free static host to use for `signup.tsunamipolo.org` (step 3), and who adds the DNS record.
 - **Going live with Stripe**: when, and who sets the live keys (step 7). Test mode is connected and tested.
 - **Payment methods**: practices and events take cards only; memberships take ACH and cards (decided Dec 12).
 - **Google sign-in**: keep it or not (needs a Google OAuth client).
