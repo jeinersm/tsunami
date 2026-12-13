@@ -129,6 +129,13 @@ async function done(t) {
   const base = "http://127.0.0.1:" + server.address().port;
   const browser = await chromium.launch();
   try {
+    // 0. The page can be added to a phone's home screen: a manifest with icons, and an Apple touch icon.
+    const manifest = JSON.parse(fs.readFileSync(path.join(SITE, "manifest.webmanifest"), "utf8"));
+    const html = fs.readFileSync(path.join(SITE, "index.html"), "utf8");
+    ok(manifest.display === "standalone" && manifest.icons.some((i) => i.sizes === "512x512" && i.purpose === "maskable")
+      && manifest.icons.every((i) => fs.existsSync(path.join(SITE, i.src))) && /<link rel="manifest" href="manifest.webmanifest">/.test(html)
+      && /<link rel="apple-touch-icon" href="icons\/icon-180.png">/.test(html) && fs.existsSync(path.join(SITE, "icons/icon-180.png")), "home-screen icon: manifest, icons and Apple touch icon are in place");
+
     // 1. Signed out: sign-in screen, then email sign-in shows practices in Pacific time.
     let t = await page(browser, base, fixtures({ session: null }));
     await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
@@ -224,6 +231,25 @@ async function done(t) {
 
     // 9. Cancel a paid spot in time: the Edge Function refunds; the page says so.
     t = await page(browser, base, fixtures({ tables: { signups: [signup("s-paid", "p-open", { status: "confirmed", paid_via: "stripe", stripe_payment_intent: "pi_9", hold_expires_at: null })] } }));
+    // Add to calendar: an .ics file for Apple and Outlook, and a Google Calendar link, both in UTC.
+    const icsDl = t.p.waitForEvent("download");
+    await t.p.locator("#p-p-open").getByRole("button", { name: "Apple or Outlook" }).click();
+    const icsFile = await icsDl;
+    const ics = fs.readFileSync(await icsFile.path(), "utf8");
+    const startUtc = new Date(pacificIso(2, 18, 45)).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+    const lines = ics.split("\r\n");
+    ok(ics.startsWith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n") && ics.endsWith("END:VCALENDAR\r\n") && lines.every((l) => Buffer.byteLength(l) <= 75)
+      && ics.includes("DTSTART:" + startUtc) && ics.includes("UID:s-paid@127.0.0.1")
+      && ics.replace(/\r\n /g, "").includes("LOCATION:Martin Luther King Jr. Pool\\, 5701 3rd St\\, San Francisco\\, CA 94124")
+      && ics.replace(/\r\n /g, "").includes("SUMMARY:SF Tsunami practice · Martin Luther King Jr. Pool")
+      && ics.replace(/\r\n /g, "").includes("You're signed up as a field player. To cancel or switch\\, open http://127.0.0.1")
+      && /\.ics$/.test(icsFile.suggestedFilename()), "Add to calendar downloads a valid .ics event (UTC times, escaped text, folded lines) for the spot");
+    const gcal = new URL(await t.p.locator("#p-p-open").getByRole("link", { name: "Google" }).getAttribute("href"));
+    ok(gcal.host === "calendar.google.com" && gcal.searchParams.get("dates").startsWith(startUtc + "/") && gcal.searchParams.get("location").startsWith("Martin Luther King Jr. Pool, 5701 3rd St"), "...and a Google Calendar link for the same event");
+    const before = t.calls.filter((c) => c.type === "table" && c.table === "practices").length;
+    await t.p.evaluate(() => { Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true }); document.dispatchEvent(new Event("visibilitychange")); });
+    await t.p.waitForTimeout(300);
+    ok(t.calls.filter((c) => c.type === "table" && c.table === "practices").length > before, "coming back to the page (e.g. from Stripe in the home-screen app) reloads it straight away");
     await t.p.locator("#p-p-open").getByRole("button", { name: "Cancel spot" }).click();
     ok(await t.p.getByText("Your $15 is refunded to your card.").isVisible(), "cancel dialog explains the refund before cancelling");
     await t.p.getByRole("dialog").getByRole("button", { name: "Cancel spot" }).click();

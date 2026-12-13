@@ -258,3 +258,5 @@ ul.plain li{margin:.3rem 0}
 .li.fixed>div{min-width:0}
 .scrollx{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .scrollx table{min-width:460px}
+.spot .cal{font-size:14px;color:var(--panel-muted)}
+.spot .cal a,.spot .cal .linkish{color:var(--panel-text);font-size:14px}
