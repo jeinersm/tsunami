@@ -59,8 +59,9 @@ const toast = (p) => p.locator(".toast").last();
 const signups = (user) => sql(`select practice_id, role, status, paid_via from public.signups where user_id = '${user}' order by created_at`);
 
 (async () => {
-  const server = await serve();
-  const base = "http://127.0.0.1:8080";
+  // SITE=https://signup.tsunamipolo.org tests the hosted site; otherwise site/ is served locally.
+  const server = process.env.SITE ? null : await serve();
+  const base = (process.env.SITE || "http://127.0.0.1:8080").replace(/\/$/, "");
   const browser = await chromium.launch(launchOptions());
   try {
     // 1. Player signs in with a password and sees the live schedule and prices from the database.
@@ -184,7 +185,7 @@ const signups = (user) => sql(`select practice_id, role, status, paid_via from p
     console.log("FAIL  " + e.message.split("\n")[0]);
   } finally {
     await browser.close();
-    server.close();
+    if (server) server.close();
   }
   console.log(failures ? `${failures} LIVE CHECK(S) FAILED` : "ALL LIVE CHECKS PASSED");
   process.exit(failures ? 1 : 0);
