@@ -296,12 +296,37 @@ function googleCalUrl(p, s) {
 }
 
 /* ---------- dialogs ---------- */
+// A dialog. Escape and tapping outside act like its Close, Cancel or Keep button, Tab stays inside it,
+// and focus goes back to whatever opened it.
+let dialogs = 0;
+const FOCUSABLE = "a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex='-1'])";
 function modal(content) {
-  const close = () => back.remove();
-  const back = h("div", { class: "back", onclick: (e) => { if (e.target === back) close(); } }, h("div", { class: "sheet", role: "dialog", "aria-modal": "true" }, content));
+  const opener = document.activeElement;
+  const close = () => {
+    if (!back.isConnected) return;
+    back.remove();
+    if (opener && opener.isConnected && !$("#modal").childNodes.length) opener.focus();
+  };
+  const dismiss = () => {
+    const keep = [...sheet.querySelectorAll("button")].find((b) => /^(Close|Cancel|Keep|Keep my account|Not now)$/.test(b.textContent.trim()));
+    if (keep) keep.click(); else close();
+  };
+  const sheet = h("div", { class: "sheet", role: "dialog", "aria-modal": "true" }, content);
+  const back = h("div", { class: "back", onclick: (e) => { if (e.target === back) dismiss(); },
+    onkeydown: (e) => {
+      if (e.key === "Escape") { e.preventDefault(); dismiss(); return; }
+      if (e.key !== "Tab") return;
+      const all = [...sheet.querySelectorAll(FOCUSABLE)].filter((x) => x.offsetParent !== null);
+      if (!all.length) return;
+      const first = all[0], last = all[all.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    } }, sheet);
+  const title = sheet.querySelector("h3");
+  if (title) { title.id = "dialog-title-" + ++dialogs; sheet.setAttribute("aria-labelledby", title.id); }
   $("#modal").append(back);
   const f = back.querySelector("input,select,textarea,button");
-  if (f) f.focus();
+  if (f) f.focus(); else { sheet.tabIndex = -1; sheet.focus(); }
   return close;
 }
 function ask(title, body, ok, danger) {
@@ -348,10 +373,9 @@ function tile(p, b, role) {
     h("span", { class: "bar" }, h("i", { class: isFull ? "full" : "", style: "width:" + (x.cap ? Math.min(100, n / x.cap * 100) : 0) + "%" })),
     price ? h("span", { class: "price", text: price }) : null,
   ];
-  return h(canTap ? "button" : "div", {
-    class: "tile" + (mineHere ? " you" : ""), onclick: canTap ? () => claim(p, role) : null,
-    "aria-label": canTap ? (isFull ? "Join the " + role + " waitlist" : "Reserve a " + role + " spot") : null,
-  }, inner);
+  // The button's name starts with what it does, then reads what's on it, so screen readers and voice control both match.
+  if (canTap) inner.unshift(h("span", { class: "sr", text: (isFull ? "Join the " + role + " waitlist" : "Reserve a " + role + " spot") + ": " }));
+  return h(canTap ? "button" : "div", { class: "tile" + (mineHere ? " you" : ""), onclick: canTap ? () => claim(p, role) : null }, inner);
 }
 function paidLine(s) {
   if (s.paid_via === "stripe") {
@@ -1529,7 +1553,7 @@ function attendanceReport() {
       h("div", {}, h("b", { text: fill == null ? "—" : fill + "%" }), h("span", { text: "Of spots filled" }))),
     weekChart(weeks, wk),
     h("details", {}, h("summary", { text: "Week by week" }),
-      h("div", { class: "scrollx" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ["Week of", "Sessions", "Came", "No-shows", "Late cancels", "Waitlisted", "From"].map((t) => h("th", { scope: "col", text: t })))),
+      h("div", { class: "scrollx", tabindex: "0", role: "region", "aria-label": "Weeks, as a table" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ["Week of", "Sessions", "Came", "No-shows", "Late cancels", "Waitlisted", "From"].map((t) => h("th", { scope: "col", text: t })))),
         h("tbody", {}, weeks.slice().reverse().map((w) => h("tr", {}, h("th", { scope: "row", text: wk(w.week) }),
           [w.sessions, w.attended, w.no_shows, w.late_cancels, w.spots ? w.waitlisted : "—", w.sources.join(", ") || "—"].map((v) => h("td", { text: String(v) }))))))))),
   h("section", { class: "panel" }, h("h2", { text: "By time slot" }),
@@ -1556,7 +1580,7 @@ function weekChart(weeks, wk) {
   const plot = h("div", { class: "plot", role: "group", "aria-label": "Players who came each week" },
     ticks.map((v) => h("div", { class: "grid", style: "bottom:" + (100 * v / top) + "%", "aria-hidden": "true" }, h("span", { class: "ytick", text: String(v) }))),
     weeks.map((w, i) => {
-      const col = h("div", { class: "col", tabindex: "0", "aria-label": "Week of " + wk(w.week) + ": " + (w.sessions ? w.attended + " came to " + plural(w.sessions, "session") : "no sessions"),
+      const col = h("div", { class: "col", tabindex: "0", role: "img", "aria-label": "Week of " + wk(w.week) + ": " + (w.sessions ? w.attended + " came to " + plural(w.sessions, "session") : "no sessions"),
         onmouseenter: () => say(w, col), onfocus: () => say(w, col), onmouseleave: () => { tip.hidden = true; }, onblur: () => { tip.hidden = true; } },
         i === lastIdx ? h("span", { class: "cap", style: "bottom:calc(" + (100 * w.attended / top) + "% + 2px)", text: String(w.attended), "aria-hidden": "true" }) : null,
         h("div", { class: "bar", style: "height:" + (100 * w.attended / top) + "%" }));
