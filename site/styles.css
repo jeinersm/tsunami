@@ -189,3 +189,15 @@ button.li:hover{background:var(--bg)}
 details summary{cursor:pointer;font-weight:600;padding:8px 0}
 .chip .x{border:0;background:none;padding:0 0 0 4px;font:700 14px var(--body);color:inherit;cursor:pointer}
 textarea#emails_out{width:100%;font:14px var(--body)}
+
+/* your details: gender and pronouns as any-number choices */
+fieldset.multi{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+fieldset.multi legend{font-weight:600;padding:0;margin-bottom:2px}
+.choices{display:flex;flex-wrap:wrap;gap:6px}
+.choice{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font:600 14px var(--body);cursor:pointer}
+.choice input{width:16px;height:16px;margin:0;accent-color:var(--wave)}
+.choice.on{border-color:var(--wave);background:var(--foam)}
+.choice:focus-within{outline:2px solid var(--wave);outline-offset:2px}
+.statements{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.li.agree{align-items:flex-start}
+textarea{font:inherit;width:100%;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);color:var(--text)}
