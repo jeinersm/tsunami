@@ -427,6 +427,25 @@ async function step(name, p, fn) {
       ok(after.status === "cancelled" && !after.refunded && (after.refund_pct || 0) === 0, "the spot is freed with no refund");
       ok(refundRows(s.pi).length === 0 && payment(s.pi).status === "paid", "nothing was refunded in Stripe; the payment still shows Paid");
     });
+
+    await step("L. annual plan: one card payment, starting when the current membership ends", pl, async () => {
+      const before = one(`select current_period_end as e, status from public.memberships where user_id = '${PLAYER}'`);
+      const startRef = before.status === "active" && before.e && Date.parse(before.e) > Date.now() ? Date.parse(before.e) : Date.now();
+      await pl.goto(BASE + "/#account");
+      const annual = pl.locator("#membership .plan").filter({ hasText: /Annual/i });
+      await annual.waitFor({ timeout: 20000 });
+      ok(/one payment · 365 days/i.test(await annual.innerText()), "the annual plan is sold as one payment for 365 days");
+      await annual.getByRole("button", { name: /Renew|Join/ }).click();
+      await checkoutMethods(pl);
+      ok(await checkoutSays(pl, /365 days/), "Checkout names the annual plan's 365 days");
+      await payOnCheckout(pl);
+      await backOnSite(pl);
+      const m = await until("the annual membership", () => { const r = one(`select pl.name, m.source, m.status, m.current_period_end as e, m.stripe_subscription_id as sub from public.memberships m join public.plans pl on pl.id = m.plan_id where m.user_id = '${PLAYER}'`); return r.name === "Annual" ? r : null; });
+      const days = (Date.parse(m.e) - startRef) / 864e5;
+      ok(m.source === "once" && m.status === "active" && !m.sub && Math.abs(days - 365) < 0.05, `annual recorded as one payment, ending 365 days after ${startRef > Date.now() + 864e5 ? "the old membership ends" : "today"} (${days.toFixed(2)} days)`);
+      const pay = one(`select amount_cents, description from public.payments where user_id = '${PLAYER}' and kind = 'membership' and amount_cents = 60000`);
+      ok(pay.amount_cents === 60000 && /Annual membership, .+ to .+/.test(pay.description || ""), "the $600 payment is recorded with its dates: " + (pay.description || "none"));
+    });
   } finally {
     await browser.close();
     server.close();
