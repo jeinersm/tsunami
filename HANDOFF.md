@@ -34,7 +34,8 @@ start; email to players is not needed at launch (Google Groups are used today); 
 50% back between 24 and 3 hours is right; Comp does **not** make events free; the code of conduct is the team's Google
 Doc (linked from agreement version 1 on the project).
 
-Next: Stripe test keys and webhook (README, Remaining setup), hosting on a subdomain, code of conduct text, then the
+Stripe test mode is connected and the payment flows pass with real test payments (README, "What has been verified").
+Next: hosting at signup.tsunamipolo.org (README, Remaining setup, step 3), custom SMTP for sign-up emails, then the
 TeamUp import and claim flow.
 
 ## Original brief
