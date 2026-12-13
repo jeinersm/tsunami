@@ -61,7 +61,7 @@ Everything below runs on a laptop with Postgres 16, Deno 2 and Node with Playwri
 createdb t1 && psql -v ON_ERROR_STOP=1 -q t1 -f tests/db_test.sql
 ```
 
-Ends with `ALL DB TESTS PASSED` (148 checks). Uses `tests/auth_stub.sql` in place of Supabase's auth schema.
+Ends with `ALL DB TESTS PASSED` (156 checks). Uses `tests/auth_stub.sql` in place of Supabase's auth schema.
 
 ```bash
 deno task check
@@ -97,13 +97,27 @@ node tests/live/site_live.cjs /tmp/live.json vpmfdpfyziyjyicebbcc
 python3 tests/live/accounts.py cleanup vpmfdpfyziyjyicebbcc
 ```
 
+**Real Stripe test-mode payments against the real project** (needs the Stripe test keys set on the project and network
+access to Stripe's checkout and billing pages; it serves the site on `http://localhost:8080`, and Stripe returns there). It pays on Stripe's hosted
+Checkout with test cards, lets Stripe deliver the webhooks, and checks the database after each step. It refuses to pay
+unless the Checkout session is a test-mode one. It adds practices named `tsunami-e2e-*`, which cleanup deletes.
+
+```bash
+python3 tests/live/accounts.py setup vpmfdpfyziyjyicebbcc /tmp/live.json
+node tests/live/stripe_live.cjs /tmp/live.json vpmfdpfyziyjyicebbcc
+python3 tests/live/accounts.py cleanup vpmfdpfyziyjyicebbcc
+```
+
+If a run stops before its last step, the test player may still have a test membership: run
+`node tests/live/stripe_live.cjs /tmp/live.json vpmfdpfyziyjyicebbcc cancel-membership` before cleanup.
+
 `scripts/supabase_sql.py <ref> file.sql` (or `-c "sql"`) runs SQL on the project through the Management API.
 
 ## What is deployed (project `vpmfdpfyziyjyicebbcc`, Dec 12 2026)
 
 | Piece | State |
 |---|---|
-| Database | `001_schema.sql`, `002_payment_fixes.sql`, `003_admin.sql` and `seed.sql` applied (recorded in `supabase_migrations.schema_migrations`). 24 practices, Tue Dec 15 2026 to Thu Mar 4 2027. |
+| Database | `001_schema.sql`, `002_payment_fixes.sql`, `003_admin.sql`, `004_refund_left.sql` and `seed.sql` applied (recorded in `supabase_migrations.schema_migrations`). 24 practices, Tue Dec 15 2026 to Thu Mar 4 2027. |
 | Settings | Drop-in $15, signups open 14 days ahead, full refund until 24 hours before, 50% until 3 hours before, 28 field and 4 goalie spots. Plans: Monthly $60, Quarterly $165, Annual $600, 8 practices a month each. Tiers: Drop In, Member, Comp, Blocked. Code of conduct version 1 links to the team's Google Doc. |
 | Cron | `expire-holds` every 5 minutes (pg_cron). |
 | Edge Functions | All six deployed. `stripe-webhook` has Supabase's JWT check off; the other five require a signed-in user. |
@@ -155,7 +169,9 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    `update public.profiles set role = 'coach' where email = 'you@example.com';`
    After that, coaches promote others from Coach tools, Members. The code of conduct links to the team's Google Doc:
    make sure that doc is shared as "Anyone with the link can view", or players cannot open it.
-6. **Test in test mode before any live key.** Card `4242 4242 4242 4242`, any future date, any CVC.
+6. **Test in test mode before any live key.** Card `4242 4242 4242 4242`, any future date, any CVC. Everything in this
+   list except the two event items was run with real Stripe test payments on Dec 13 2026 (`tests/live/stripe_live.cjs`,
+   all passed); repeat it by hand on the hosted site before going live.
    - Pay for a drop-in; check the spot confirms and the receipt shows under Account.
    - Cancel more than 24 hours before; check the full refund appears in Stripe and in payment history. Cancel another
      between 24 and 3 hours before; check 50% comes back.
@@ -172,7 +188,8 @@ paste one into a chat: secrets go only in the Supabase dashboard.
 7. **Go live** only when James says so: live secret key and a live-mode webhook secret, `STRIPE_ALLOW_LIVE=true`,
    and `stripeMode: "live"` in `site/config.js`.
 
-Setting up a fresh Supabase project instead: run `001_schema.sql`, `002_payment_fixes.sql`, `003_admin.sql` and `seed.sql` in the SQL
+Setting up a fresh Supabase project instead: run `001_schema.sql`, `002_payment_fixes.sql`, `003_admin.sql`,
+`004_refund_left.sql` and `seed.sql` in the SQL
 editor (or `supabase link` then `supabase db push`), enable `pg_cron` and run
 `select cron.schedule('expire-holds','*/5 * * * *','select public.expire_holds()');`, then `supabase functions deploy`
 (`supabase/config.toml` turns off the JWT check for `stripe-webhook` only), and set the public anon key in `site/config.js`.
@@ -180,7 +197,7 @@ editor (or `supabase link` then `supabase db push`), enable `pg_cron` and run
 ## What has been verified, and what has not
 
 Verified locally (Postgres 16, Deno 2.9, Chromium):
-- All database rules: 148 checks in `tests/db_test.sql`, including tiers, comp and blocked players, early access,
+- All database rules: 156 checks in `tests/db_test.sql`, including tiers, comp and blocked players, early access,
   invites, events, the three refund windows, price lock, agreements and versions, receipts and payment statuses,
   coach refunds and member stats. Four rules were broken on purpose and the tests caught each one.
 - The webhook logic against the real database (Stripe faked): payment confirms a spot; a retried webhook changes nothing;
@@ -200,18 +217,37 @@ Verified on the real project (`tests/live/site_live.cjs`, 29 checks, test accoun
   coach function checks the caller is a coach); visitors who are not signed in can call none. Also: every function answers CORS preflight, rejects calls without a signed-in user, and the
   webhook refuses unsigned requests. The `expire-holds` cron job runs every 5 minutes and succeeds.
 
-Not run yet, because Stripe is not connected:
-- Real Checkout pages, webhook delivery, receipts, refunds (including partial and coach refunds), the Billing Portal,
-  and membership purchase. Step 6 covers these. Also not run: Google sign-in, and confirmation and password-reset emails.
+Verified with real Stripe test-mode payments on the real project (`tests/live/stripe_live.cjs`, Dec 13 2026, 26 checks,
+all passed; test accounts and practices deleted afterwards). Stripe's hosted Checkout, Stripe's own webhook delivery
+(the endpoint is on Stripe API version 2020-08-27) and the deployed functions, with nothing faked:
+- Paying $15 confirms the spot; the payment shows a receipt number and Stripe's receipt link.
+- Cancelling more than 24 hours before refunds $15 in Stripe, recorded once (the `charge.refunded` webhook does not
+  record it again). Cancelling 10 hours before refunds $7.50, counts as a late cancel, and shows Partly refunded.
+- A coach refunds $5 from Coach tools, Payments: the spot stays. The player then cancels in time and gets the $10 left,
+  not $15. (This run found the bug fixed in `004_refund_left.sql`.)
+- A declined card (`4000 0000 0000 0002`) books nothing; the held spot can be given up.
+- Waitlist: when a spot opens, the "A spot opened" banner's Pay button takes the player through Checkout and confirms.
+- A coach cancels a practice; the player's $15 is refunded in full.
+- An unpaid hold expires, someone else takes the only spot, then the old Checkout tab is paid: the player is told,
+  the spot is not taken, the practice is not overbooked, and Stripe refunds the payment automatically, once.
+- Buying a Monthly membership through Checkout makes it active, records the $60 invoice with a receipt number, and
+  covers a practice with no payment; Manage billing opens Stripe's billing portal, where cancelling reaches the
+  database (the portal is set to cancel at the end of the period).
+
+Not run yet:
+- Paid events and "No refunds" events through Stripe (the database rules for both are tested locally).
+- Bank or other delayed payment methods (`checkout.session.async_payment_succeeded` is handled but untested), Apple Pay
+  and Google Pay, receipt emails (Stripe does not email receipts in test mode), and membership renewals.
+- Google sign-in, and confirmation and password-reset emails.
+- The site on its real address: it is not hosted yet.
 
 ## Open questions for James
 
 - **Privacy policy**: do you want players to agree to one? If so, its text or link. (The code of conduct is set: a
   link to the team's Google Doc. 50% back between 24 and 3 hours is confirmed. Comp does not make events free: confirmed.)
 - **Tiers**: Drop In, Member, Comp and Blocked exist. Add others (for example Student or Coach) once you decide.
-- **Hosting**: tsunamipolo.org is on WordPress. Is it WordPress.com or a self-hosted install, and who can add a DNS
-  record for a `signup.` subdomain?
-- **Stripe**: which team account, and who has dashboard access to add the webhook and keys.
+- **Hosting**: which free static host to use for `signup.tsunamipolo.org` (step 3), and who adds the DNS record.
+- **Going live with Stripe**: when, and who sets the live keys (step 7). Test mode is connected and tested.
 - **Google sign-in**: keep it or not (needs a Google OAuth client).
 - **Email sender** for sign-up and password emails (custom SMTP, step 4). Messages to players use Google Groups for
   now; a built-in email feature can come later.
