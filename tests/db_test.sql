@@ -8,6 +8,7 @@
 \i supabase/migrations/004_refund_left.sql
 \i supabase/migrations/005_teamup_rules.sql
 \i supabase/migrations/006_teamup_import.sql
+\i supabase/migrations/007_memberships.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -1258,5 +1259,51 @@ select pg_temp.chk('...and finishing the import again changes nothing',
   (select count(*) = 1 from public.credits where user_id = :'T3' and source = 'teamup')
   and (select sum(public.credits_left(id)) = 1 from public.credits where user_id = :'T3' and source = 'teamup')
   and (select count(*) from public.signups where user_id = :'T3') = 1);
+
+-- ---- 007: buying a membership while you still have one ------------------------------------------------------------
+reset role;
+\set M1 e8100000-0000-0000-0000-000000000001
+\set M2 e8200000-0000-0000-0000-000000000002
+insert into auth.users (id, email, raw_user_meta_data) values (:'M1', 'm1@example.com', '{}'), (:'M2', 'm2@example.com', '{}');
+select id as monthly from public.plans where name = 'Monthly' \gset
+select id as quarterly from public.plans where name = 'Quarterly' \gset
+-- M1 has a membership carried over from TeamUp until 20 days from now.
+insert into public.memberships (user_id, plan_id, status, current_period_end, cancel_at_period_end, source)
+  values (:'M1', :'monthly', 'active', now() + interval '20 days', true, 'teamup');
+select pg_temp.chk('007: a membership bought while another still covers you starts when that one ends',
+  (public.membership_purchase_terms(:'M1', :'quarterly') ->> 'starts_at')::timestamptz
+    = (select current_period_end from public.memberships where user_id = :'M1')
+  and (public.membership_purchase_terms(:'M1', :'AN') ->> 'problem') is null);
+select public.apply_subscription(:'M1', null, :'quarterly', 'sub_ach_1', 'incomplete', null, false);
+select pg_temp.chk('007: a bank payment that is still clearing does not take away the cover they have',
+  public.member_covers(:'M1', now()) and (select source = 'teamup' from public.memberships where user_id = :'M1'));
+select public.apply_subscription(:'M1', null, :'quarterly', 'sub_ach_1', 'trialing', now() + interval '20 days', false);
+select pg_temp.chk('...and once Stripe starts the subscription (charging when the old one ends), it takes over: marked as Stripe, so re-imports leave it alone',
+  (select source = 'stripe' and stripe_subscription_id = 'sub_ach_1' and status = 'trialing' and teamup_customer is null
+          and plan_id = :'quarterly' from public.memberships where user_id = :'M1')
+  and public.member_covers(:'M1', now() + interval '19 days'));
+select pg_temp.chk('007: a subscription that renews by itself cannot be doubled up...',
+  (public.membership_purchase_terms(:'M1', :'AN') ->> 'problem') like 'Your membership renews by itself%');
+update public.memberships set cancel_at_period_end = true where user_id = :'M1';
+select current_period_end as m1_end from public.memberships where user_id = :'M1' \gset
+select pg_temp.chk('...but once it is set to end, the next one starts when it does',
+  (public.membership_purchase_terms(:'M1', :'AN') ->> 'starts_at')::timestamptz = :'m1_end'::timestamptz);
+select public.record_membership_once(:'M1', null, :'AN', 'cs_once_1', 'pi_once_1', 60000, null);
+select pg_temp.chk('007: the annual plan bought then runs from the end of the old one for 365 days',
+  (select source = 'once' and stripe_subscription_id is null and current_period_end = :'m1_end'::timestamptz + interval '365 days'
+   from public.memberships where user_id = :'M1'));
+select public.apply_subscription(:'M1', null, :'quarterly', 'sub_ach_1', 'active', :'m1_end'::timestamptz, true);
+select pg_temp.chk('...and later news about the old subscription that is ending does not shorten it',
+  (select source = 'once' and current_period_end = :'m1_end'::timestamptz + interval '365 days' from public.memberships where user_id = :'M1'));
+select public.apply_subscription(:'M1', null, :'quarterly', 'sub_ach_1', 'canceled', now() + interval '20 days', true);
+select pg_temp.chk('...nor does it ending', (select source = 'once' and status = 'active' from public.memberships where user_id = :'M1'));
+insert into public.memberships (user_id, plan_id, stripe_subscription_id, status, current_period_end, cancel_at_period_end)
+  values (:'M2', :'monthly', 'sub_m2', 'past_due', now() + interval '3 days', false);
+select pg_temp.chk('007: someone whose renewal failed is sent to Manage billing instead of buying a second membership',
+  (public.membership_purchase_terms(:'M2', :'AN') ->> 'problem') like 'Your membership payment has not gone through%');
+select pg_temp.as_user(:'M1');
+select pg_temp.chk('007: the Account page can show what buying each plan would do',
+  (public.my_membership_terms() -> :'quarterly' ->> 'starts_at') is not null);
+reset role;
 
 \echo ALL DB TESTS PASSED

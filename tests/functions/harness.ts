@@ -20,8 +20,9 @@ export async function freshDatabase(name = DB_NAME): Promise<Sql> {
   await admin.unsafe(`create database ${name}`);
   await admin.end();
   const sql = postgres(BASE_URL.replace(/\/[^/]*$/, `/${name}`), { onnotice: () => {}, max: 4 });
-  for (const f of ["tests/auth_stub.sql", "supabase/migrations/001_schema.sql", "supabase/migrations/002_payment_fixes.sql",
-                   "supabase/migrations/003_admin.sql", "supabase/migrations/004_refund_left.sql"]) {
+  const migrations: string[] = [];
+  for await (const e of Deno.readDir(new URL("supabase/migrations/", root))) if (e.name.endsWith(".sql")) migrations.push(e.name);
+  for (const f of ["tests/auth_stub.sql", ...migrations.sort().map((m) => `supabase/migrations/${m}`)]) {
     await sql.unsafe(await read(f)).simple();
   }
   await sql`update public.settings set drop_in_cents = 1500`;
@@ -47,7 +48,15 @@ export async function player(sql: Sql, first: string) {
   const id = uuid();
   await sql`insert into auth.users (id, email, raw_user_meta_data)
             values (${id}, ${`${first.toLowerCase()}.${id.slice(0, 6)}@example.test`}, ${sql.json({ full_name: `${first} Test` })})`;
-  await sql`update public.profiles set code_of_conduct_at = now() where id = ${id}`;
+  // A complete, confirmed profile and the agreements accepted, as a real player has before signing up.
+  await sql`update public.profiles set code_of_conduct_at = now(), last_name = 'Test', phone = '4155550100',
+              birthday = '1990-01-01', gender = 'Prefer not to answer', pronouns = 'they/them', address_line1 = '1 Test St',
+              city = 'San Francisco', region = 'CA', postcode = '94124', country = 'United States', emergency_name = 'Pat Test',
+              emergency_relationship = 'Friend', emergency_phone = '4155550101', marketing_preference = 'No',
+              usaw_number = '123456', usaw_expires = '2099-12-31', profile_confirmed_at = now()
+            where id = ${id}`;
+  await sql`insert into public.agreement_acceptances (user_id, agreement_id)
+            select ${id}, id from public.current_agreements on conflict do nothing`;
   return id;
 }
 
