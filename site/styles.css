@@ -5,16 +5,17 @@
   --panel:#0b1d2e;--panel2:#16304a;--panel-text:#eaf3fa;--panel-muted:#9fb6c9;
   --wave:#0a6f86;--buoy:#e8471c;--buoy-ink:#ffffff;--foam:#d4ecf3;
   --good:#17703f;--good-bg:#dff3e7;--warn:#8a5200;--warn-bg:#fdecc8;--bad:#b5271d;--bad-bg:#fbe0dd;
+  --chart:#257de0;
   --display:"Big Shoulders Display","Arial Narrow",Impact,sans-serif;--body:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#06121c;--card:#0e2233;--text:#e8f1f8;--muted:#93a8ba;--line:#1d3850;
   --panel:#07151f;--panel2:#12293c;--wave:#52c1d8;--foam:#12384a;
-  --good:#6fd39a;--good-bg:#123b27;--warn:#f0b955;--warn-bg:#3d2c0a;--bad:#ff8f84;--bad-bg:#432019;color-scheme:dark}}
+  --good:#6fd39a;--good-bg:#123b27;--warn:#f0b955;--warn-bg:#3d2c0a;--bad:#ff8f84;--bad-bg:#432019;--chart:#338ced;color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#06121c;--card:#0e2233;--text:#e8f1f8;--muted:#93a8ba;--line:#1d3850;
   --panel:#07151f;--panel2:#12293c;--wave:#52c1d8;--foam:#12384a;
-  --good:#6fd39a;--good-bg:#123b27;--warn:#f0b955;--warn-bg:#3d2c0a;--bad:#ff8f84;--bad-bg:#432019;color-scheme:dark}
+  --good:#6fd39a;--good-bg:#123b27;--warn:#f0b955;--warn-bg:#3d2c0a;--bad:#ff8f84;--bad-bg:#432019;--chart:#338ced;color-scheme:dark}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.45 var(--body);-webkit-text-size-adjust:100%}
 h1,h2,h3,p{margin:0}
@@ -230,3 +231,30 @@ fieldset.f legend{font-weight:600;margin-bottom:6px}
 #card-charges .check{margin-bottom:6px}
 ul.plain{margin:.4rem 0 .9rem;padding-left:1.2rem}
 ul.plain li{margin:.3rem 0}
+
+/* Coach tools: six tabs (two rows of three on a phone), and Reports */
+.tabs.six{grid-template-columns:repeat(3,1fr)}
+.tabs.six a{font-size:14px;padding:9px 2px}
+@media (min-width:560px){.tabs.six{grid-template-columns:repeat(6,1fr)}}
+.stat.four{grid-template-columns:repeat(2,1fr)}
+@media (min-width:560px){.stat.four{grid-template-columns:repeat(4,1fr)}}
+.li.problem>div:first-child{display:flex;flex-direction:column;align-items:flex-start;gap:6px;flex:1 1 260px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.kv.total{border-bottom:0;padding-top:4px;font-size:15px}
+/* Attendance chart: one series, so no legend; hairline grid; columns 24px at most with a 4px rounded top */
+.chart{position:relative;padding-left:34px;margin-top:6px}
+.chart .plot{position:relative;height:170px;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;align-items:end;border-bottom:1px solid var(--muted)}
+.chart .grid{position:absolute;left:0;right:0;height:0;border-top:1px solid var(--line);pointer-events:none}
+.chart .ytick{position:absolute;left:-34px;width:28px;text-align:right;font-size:12px;line-height:1;color:var(--muted);transform:translateY(-50%);font-variant-numeric:tabular-nums}
+.chart .col{position:relative;height:100%;display:flex;align-items:flex-end;justify-content:center;border-radius:4px;outline-offset:0}
+.chart .col:hover,.chart .col:focus-visible{background:color-mix(in srgb,var(--chart) 10%,transparent)}
+.chart .bar{width:100%;max-width:24px;background:var(--chart);border-radius:4px 4px 0 0}
+.chart .cap{position:absolute;left:50%;transform:translateX(-50%);font-size:12px;font-weight:600;color:var(--text)}
+.chart .xl{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;margin-top:4px;font-size:12px;color:var(--muted)}
+.chart .xl span{white-space:nowrap;text-align:center;overflow:visible;width:0;justify-self:center}
+.chart .tip{position:absolute;top:-6px;transform:translate(-50%,-100%);background:var(--text);color:var(--card);font-size:13px;line-height:1.35;padding:6px 10px;border-radius:8px;width:max-content;max-width:220px;text-align:center;pointer-events:none;z-index:2}
+.chart .tip[hidden]{display:none}
+.li.fixed{flex-wrap:nowrap}
+.li.fixed>div{min-width:0}
+.scrollx{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.scrollx table{min-width:460px}
