@@ -3,7 +3,13 @@
 // the page used against the real schema (all migrations applied to a scratch local Postgres database).
 //
 // Run from the repo root:  node tests/site/smoke.cjs     (needs Playwright with Chromium, and local Postgres)
-const { chromium } = require("playwright");
+//
+// Optional, for phones and accessibility:
+//   DEVICE="iPhone 13" or DEVICE="Pixel 7"   run every scenario on that phone (screen size, touch, user agent)
+//   DARK=1                                   in dark mode
+//   AXE=/path/to/axe.min.js                  also scan every screen with axe-core (WCAG 2.1 A and AA) and list what fails
+//   SHOTS=/some/folder                       save a screenshot at the end of each scenario
+const { chromium, devices } = require("playwright");
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -12,7 +18,7 @@ const { execFileSync } = require("child_process");
 const ROOT = path.resolve(__dirname, "../..");
 const SITE = path.join(ROOT, "site");
 const PG = { PGOPTIONS: "-c client_min_messages=warning", PGHOST: process.env.PGHOST || "127.0.0.1", PGUSER: process.env.PGUSER || "postgres", PGPASSWORD: process.env.PGPASSWORD || "postgres" };
-const DB = "tsunami_site_test";
+const DB = process.env.SITE_TEST_DB || "tsunami_site_test";
 let failures = 0;
 const ok = (cond, label) => { if (cond) console.log("PASS  " + label); else { failures++; console.log("FAIL  " + label); } };
 
@@ -102,7 +108,8 @@ function fixtures(over = {}) {
 
 // ---- browser ----
 async function page(browser, base, fx, hash = "", query = "") {
-  const ctx = await browser.newContext({ timezoneId: "America/New_York", viewport: { width: 420, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] });
+  const ctx = await browser.newContext({ ...(process.env.DEVICE ? devices[process.env.DEVICE] : { viewport: { width: 420, height: 900 } }),
+    colorScheme: process.env.DARK ? "dark" : "light", timezoneId: "America/New_York", permissions: ["clipboard-read", "clipboard-write"] });
   const p = await ctx.newPage();
   const errors = [], mine = [];
   await p.exposeFunction("__record", (c) => { mine.push(c); calls.push(c); });
@@ -118,8 +125,28 @@ async function page(browser, base, fx, hash = "", query = "") {
 }
 const calls = [];
 let shot = 0;
+const axeFound = new Map(), sideways = new Set();
 async function done(t) {
+  // Nothing on the page should be wider than the screen, so nobody has to scroll sideways on a phone.
+  if (!t.p.url().includes("stripe.test")) {
+    const wide = await t.p.evaluate(() => {
+      const w = document.documentElement.clientWidth;
+      if (document.documentElement.scrollWidth <= w + 1) return null;
+      const el = [...document.querySelectorAll("body *")].find((e) => e.getBoundingClientRect().right > w + 1 && !e.closest(".scrollx"));
+      return location.hash + " " + (el ? el.tagName.toLowerCase() + "." + [...el.classList].join(".") + " \"" + (el.textContent || "").trim().slice(0, 40) + "\"" : "");
+    });
+    if (wide) sideways.add(wide);
+  }
   if (process.env.SHOTS && !t.p.url().includes("stripe.test")) await t.p.screenshot({ path: path.join(process.env.SHOTS, `${++shot}.png`), fullPage: true });
+  if (process.env.AXE && !t.p.url().includes("stripe.test")) {
+    await t.p.addScriptTag({ path: process.env.AXE });
+    const found = await t.p.evaluate(async () => (await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] })).violations
+      .map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.map((n) => n.target.join(" ") + "  ::  " + (n.failureSummary || "").replace(/\s+/g, " ").slice(0, 220)) })));
+    for (const v of found) {
+      const seen = axeFound.get(v.id) || { ...v, nodes: new Set(), screens: 0 };
+      seen.screens++; v.nodes.forEach((n) => seen.nodes.add(n)); axeFound.set(v.id, seen);
+    }
+  }
   ok(t.errors.length === 0, "no console or page errors" + (t.errors.length ? ": " + t.errors.join(" | ") : ""));
   await t.ctx.close();
 }
@@ -912,6 +939,41 @@ async function done(t) {
     await t.p.getByText("Your account is closed. Thanks for playing with SF Tsunami.").waitFor();
     ok(true, "a closing that stopped partway shows one button that finishes it");
     await done(t);
+
+    // 33. Keyboard only: Tab reaches a spot and Enter takes it; dialogs keep focus inside, Escape backs out
+    //     without doing anything, and focus returns to the button that opened the dialog.
+    t = await page(browser, base, fixtures({ tables: { signups: [signup("s-paid", "p-open", { status: "confirmed", paid_via: "stripe", stripe_payment_intent: "pi_9", hold_expires_at: null })] } }));
+    await t.p.locator("#p-p-open").waitFor();
+    const focusedName = () => t.p.evaluate(() => { const a = document.activeElement; return a ? (a.getAttribute("aria-label") || a.textContent || "").replace(/\s+/g, " ").trim() : ""; });
+    let reached = false;
+    for (let i = 0; i < 60 && !reached; i++) { await t.p.keyboard.press("Tab"); reached = /^Cancel spot$/.test(await focusedName()); }
+    ok(reached, "Tab alone reaches the Cancel spot button");
+    await t.p.keyboard.press("Enter");
+    const dlg = t.p.getByRole("dialog");
+    await dlg.waitFor();
+    ok(await dlg.getAttribute("aria-labelledby") && (await t.p.getByRole("dialog", { name: /Cancel/ }).count()) === 1, "the dialog is named by its title");
+    let inside = true;
+    for (let i = 0; i < 6; i++) { await t.p.keyboard.press("Tab"); inside = inside && await t.p.evaluate(() => !!document.activeElement.closest(".sheet")); }
+    await t.p.keyboard.press("Shift+Tab");
+    inside = inside && await t.p.evaluate(() => !!document.activeElement.closest(".sheet"));
+    ok(inside, "Tab and Shift+Tab stay inside the open dialog");
+    await t.p.keyboard.press("Escape");
+    await dlg.waitFor({ state: "detached" });
+    ok(!t.calls.some((c) => c.type === "function" && c.name === "cancel-signup") && /^Cancel spot$/.test(await focusedName()), "Escape closes the dialog without cancelling, and focus goes back to Cancel spot");
+    await t.p.locator("#p-p-open").getByRole("button", { name: "Cancel spot" }).click();
+    await t.p.locator(".back").click({ position: { x: 5, y: 5 } });
+    await dlg.waitFor({ state: "detached" });
+    ok(!t.calls.some((c) => c.type === "function" && c.name === "cancel-signup"), "tapping outside the dialog backs out too");
+    await done(t);
+    t = await page(browser, base, fixtures());
+    await t.p.locator("#p-p-open").waitFor();
+    reached = false;
+    for (let i = 0; i < 60 && !reached; i++) { await t.p.keyboard.press("Tab"); reached = /^Reserve a field spot: /.test(await focusedName()); }
+    ok(reached, "Tab alone reaches a spot; its name says what it does, then what's on it");
+    await t.p.keyboard.press("Enter");
+    await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-new/);
+    ok(true, "Enter on the spot holds it and goes to Stripe Checkout");
+    await done(t);
   } finally {
     await browser.close();
     server.close();
@@ -958,7 +1020,15 @@ async function done(t) {
   console.log("Checked against the schema: tables " + [...seen.tables].sort().join(", ") + "; rpc " + [...seen.rpcs].sort().join(", ") + "; functions " + [...seen.functions].sort().join(", "));
   ok(problems.size === 0, "every table, column, filter, database function and argument the site used exists" + (problems.size ? ": " + [...problems].join("; ") : ""));
   psql(["-d", "postgres", "-c", `drop database if exists ${DB} with (force)`]);
+  ok(sideways.size === 0, "no screen is wider than the phone, so nothing scrolls sideways" + (sideways.size ? ": " + [...sideways].join("; ") : ""));
 
+  if (process.env.AXE) {
+    console.log(axeFound.size ? "\nAccessibility problems found by axe-core:" : "\naxe-core: no WCAG 2.1 A or AA problems on any screen.");
+    for (const v of axeFound.values()) {
+      console.log(`AXE  ${v.impact}  ${v.id}: ${v.help} (on ${v.screens} screen${v.screens === 1 ? "" : "s"})`);
+      [...v.nodes].slice(0, 6).forEach((n) => console.log("       " + n));
+    }
+  }
   console.log(failures ? `\n${failures} SITE CHECK(S) FAILED` : "\nALL SITE CHECKS PASSED");
   process.exit(failures ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
