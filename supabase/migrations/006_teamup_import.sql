@@ -37,6 +37,7 @@ create table if not exists teamup.customers (
   phone text, usaw_number text, gender text, gender_binary text, pronouns text,
   address_line1 text, address_line2 text, city text, region text, postcode text, country text,
   marketing_preference text, birthday date,
+  birthday_left_out boolean not null default false, -- TeamUp's birthday made them under 18: treated as wrong, not copied
   emergency_name text, emergency_relationship text, emergency_phone text,
   sign_up_date date, registration_blocked boolean, failed_payments boolean, active_memberships text,
   total_spend_cents int, last_payment_cents int, events_count int,
@@ -183,8 +184,13 @@ declare
   dob date := teamup.day(teamup.f(j, 'Date of birth', 'Date of Birth'));
   ph text := teamup.f(j, 'Phone', 'Phone Number');
   lst boolean := p_src = 'customer_list';
-  fp text; c teamup.customers;
+  kid boolean := false; fp text; c teamup.customers;
 begin
+  -- James: nobody on the team is under 18, so a TeamUp birthday that says so is wrong. Leave it out; the player
+  -- enters their birthday when they confirm their details.
+  if dob is not null and dob > (now() at time zone 'America/Los_Angeles')::date - interval '18 years' then
+    dob := null; kid := true;
+  end if;
   if em is null then
     if not lst or nm = '' then return null; end if;
     fp := teamup.norm_name(nm) || '|' || coalesce(dob::text, '') || '|' || coalesce(regexp_replace(ph, '\D', '', 'g'), '');
@@ -213,6 +219,7 @@ begin
     country = coalesce(teamup.f(j, 'Country'), country),
     marketing_preference = coalesce(teamup.f(j, 'Marketing Preference'), marketing_preference),
     birthday = coalesce(dob, birthday),
+    birthday_left_out = (birthday_left_out or kid) and coalesce(dob, birthday) is null,
     emergency_name = coalesce(teamup.f(j, 'Emergency Contact Name'), emergency_name),
     emergency_relationship = coalesce(teamup.f(j, 'Emergency Contact Relationship'), emergency_relationship),
     emergency_phone = coalesce(teamup.f(j, 'Emergency Contact Phone'), emergency_phone),
@@ -264,6 +271,7 @@ begin
     city = coalesce(city, c.city), region = coalesce(region, c.region), postcode = coalesce(postcode, c.postcode),
     country = coalesce(country, c.country), marketing_preference = coalesce(marketing_preference, c.marketing_preference),
     birthday = coalesce(birthday, c.birthday),
+    birthday_left_out = (birthday_left_out or c.birthday_left_out) and coalesce(birthday, c.birthday) is null,
     emergency_name = coalesce(emergency_name, c.emergency_name), emergency_relationship = coalesce(emergency_relationship, c.emergency_relationship),
     emergency_phone = coalesce(emergency_phone, c.emergency_phone), sign_up_date = coalesce(sign_up_date, c.sign_up_date),
     registration_blocked = coalesce(registration_blocked, c.registration_blocked), failed_payments = coalesce(failed_payments, c.failed_payments),
@@ -302,6 +310,29 @@ begin
   select count(*) into n from teamup.attendances where status = 'registered' and starts_at > now() and practice_id is not null;
   return n;
 end;
+$$;
+
+-- Practices used this month: signups here, plus (James) the connected member's TeamUp practices this month that their
+-- Monthly, Quarterly or Annual membership paid for, late cancels and no-shows included. A TeamUp registration that
+-- became a signup here is counted once, as the signup.
+create or replace function public.membership_used(p_user uuid, p_start timestamptz) returns int
+language sql stable security definer set search_path = public, teamup as $$
+  select (select count(*)::int
+          from public.signups s join public.practices pr on pr.id = s.practice_id
+          where s.user_id = p_user and pr.kind = 'practice' and s.paid_via = 'membership'
+            and (s.status in ('pending', 'confirmed')
+                 or (s.status = 'cancelled' and coalesce(s.refund_pct, case when s.late_cancel then 0 end) = 0))
+            and date_trunc('month', pr.starts_at at time zone 'America/Los_Angeles')
+                = date_trunc('month', p_start at time zone 'America/Los_Angeles'))
+       + (select count(*)::int
+          from teamup.attendances a join teamup.customers c on c.email = a.email
+          where c.linked_user = p_user
+            and lower(coalesce(a.booking_method, '')) = 'membership' and a.membership ~* '(monthly|quarterly|annual)'
+            and coalesce(a.class_type, '') !~* '(bootcamp|olympic)'
+            and a.status in ('attended', 'registered', 'late cancelled', 'no show')
+            and date_trunc('month', a.starts_at at time zone 'America/Los_Angeles')
+                = date_trunc('month', p_start at time zone 'America/Los_Angeles')
+            and not exists (select 1 from public.signups s where s.user_id = p_user and s.practice_id = a.practice_id));
 $$;
 
 -- Spots held by TeamUp registrations whose person has not connected and signed up here yet.
@@ -659,7 +690,7 @@ $$;
 
 -- Everyone imported, with what carries over and what a coach should look at.
 create or replace function public.coach_teamup_people()
-returns table (id uuid, name text, email text, other_names text[], phone text, birthday date, under_18 boolean,
+returns table (id uuid, name text, email text, other_names text[], phone text, birthday date, birthday_left_out boolean,
   usaw_number text, odd_usaw boolean, notes text, in_customer_list boolean, events_count int, last_seen timestamptz,
   linked_user uuid, linked_name text, linked_email text, linked_at timestamptz, declined boolean, applied jsonb,
   entitlements jsonb, flags text[])
@@ -667,8 +698,7 @@ language plpgsql stable security definer set search_path = public, teamup as $$
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
   return query
-  select c.id, c.name, c.email, c.other_names, c.phone, c.birthday,
-    c.birthday is not null and c.birthday > (now() at time zone 'America/Los_Angeles')::date - interval '18 years',
+  select c.id, c.name, c.email, c.other_names, c.phone, c.birthday, c.birthday_left_out,
     c.usaw_number, coalesce(c.usaw_number, '') <> '' and c.usaw_number !~ '^\d{6,7}$', c.notes, c.in_customer_list,
     coalesce(c.events_count, (select count(*)::int from teamup.attendances a where a.email = c.email and a.status in ('attended', 'registered'))),
     coalesce(c.last_registration, (select max(a.starts_at) from teamup.attendances a where a.email = c.email and a.starts_at < now())),
@@ -680,6 +710,7 @@ begin
       case when cardinality(c.other_names) > 0 then 'more than one name' end,
       case when (select count(*) from teamup.memberships m where m.email = c.email and m.status = 'active'
                  and m.membership !~* '^\s*tsunami (member|waitlist)') > 1 then 'more than one active membership' end,
+      case when c.birthday_left_out then 'birthday left out: TeamUp had them under 18' end,
       case when c.failed_payments then 'failed payments in TeamUp' end,
       case when c.registration_blocked then 'registration blocked in TeamUp' end,
       case when (select coalesce(sum(balance_cents), 0) from teamup.account_credits ac where ac.email = c.email) > 0 then 'account credit balance' end
