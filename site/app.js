@@ -458,6 +458,12 @@ function heldBanners() {
     out.push(h("div", { class: "banner info" }, h("span", {}, h("b", { text: "You're invited: " }), label(p) + ", " + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + ". "),
       h("button", { class: "btn sm", text: "See it", onclick: () => { S.tab = "all"; render(); const el = document.getElementById("p-" + p.id); if (el) el.scrollIntoView({ behavior: "smooth" }); } })));
   }
+  const m = S.membership || {};
+  if (m.status === "past_due" && m.stripe) {
+    out.push(h("div", { class: "banner bad" }, h("span", {}, h("b", { text: "Your membership payment didn't go through. " }),
+      (m.active && m.covered_until ? "Your membership covers practices until " + until(ms(m.covered_until)) + ". " : "Your membership isn't covering practices until a payment goes through. ")
+      + "Update your card or bank account on your ", h("a", { href: "#account", text: "Account page" }), " (Manage billing).")));
+  }
   const todo = [];
   if (S.me && !S.me.profile_confirmed_at) todo.push(S.teamup.length ? "check the details we brought over from TeamUp and confirm them" : "fill in and confirm your details");
   const missing = missingAgreements();
@@ -599,6 +605,8 @@ function membershipPanel() {
       : m.source === "once" ? "Paid once" + (m.renews ? " · ends " + date(m.renews) : "")
       : (m.ends ? "Ends " : "Renews ") + (m.renews ? date(m.renews) : "");
     kids.push(h("p", { class: "sub" }, h("b", { text: m.plan || "Membership" }), " · " + how));
+    if (m.status === "past_due") kids.push(h("div", { class: "banner bad", text: "Your last payment didn't go through. Stripe will try again, but your membership only covers practices until "
+      + (m.covered_until ? until(ms(m.covered_until)) : "tomorrow") + " unless a payment goes through. Open Manage billing to update your card or bank account." }));
     if (!m.unlimited && !comp) {
       kids.push(h("div", {}, h("b", { text: used + " of " + allow + " practices used this month" }), h("div", { class: "meter", style: "margin-top:8px" }, h("i", { style: "width:" + (allow ? Math.min(100, used / allow * 100) : 0) + "%" }))),
         h("p", { class: "muted", text: "Past " + allow + " in a calendar month, practices are charged at the drop-in price. Cancel in time and the practice goes back into your allowance; a late cancel still counts. Events, Olympic Club and bootcamps are paid separately." }));
@@ -609,7 +617,8 @@ function membershipPanel() {
       kids.push(h("p", { class: "sub", text: "Renew any time: a new membership starts when this one ends, so you never pay twice for the same days." }), planCards());
     }
   } else {
-    if (m.status && m.status !== "canceled" && m.stripe) kids.push(h("div", { class: "banner", text: "Your membership is " + m.status.replace(/_/g, " ") + ". Open Manage billing to fix your payment." }));
+    if (m.status === "past_due" && m.stripe) kids.push(h("div", { class: "banner bad", text: "Your membership payment didn't go through, so it isn't covering practices right now. Stripe will try again; open Manage billing to update your card or bank account, and it covers practices again as soon as a payment goes through." }));
+    else if (m.status && m.status !== "canceled" && m.stripe) kids.push(h("div", { class: "banner", text: "Your membership is " + m.status.replace(/_/g, " ") + ". Open Manage billing to fix your payment." }));
     kids.push(h("p", { class: "sub", text: S.plans.length ? "A membership covers your practices while it is active. Bank transfer (ACH) is offered first because it costs the team far less in fees." : "Memberships are not on sale yet." }));
     if (S.plans.length) kids.push(planCards());
     if (S.me && S.me.stripe_customer_id) kids.push(h("div", { class: "row end" }, h("button", { class: "btn sm ghost", disabled: busy, text: "Manage billing", onclick: openBilling })));
@@ -836,7 +845,13 @@ const coachTabLoaded = () => (S.coachTab === "members" ? S.members !== null : S.
 async function loadCoachTab() {
   try {
     if (S.coachTab === "members") S.members = await rpc("coach_members", { p_days: S.membersDays || null });
-    else if (S.coachTab === "payments") S.paymentsList = await q(sb.from("payment_list").select("*").order("created_at", { ascending: false }).limit(2000));
+    else if (S.coachTab === "payments") {
+      const [list, failed] = await Promise.all([
+        q(sb.from("payment_list").select("*").order("created_at", { ascending: false }).limit(2000)),
+        rpc("coach_failed_payments", { p_days: 90 }).catch(() => []),
+      ]);
+      S.paymentsList = list; S.failedPayments = failed || [];
+    }
     else if (S.coachTab === "teamup") {
       const [summary, people] = await Promise.all([rpc("coach_teamup_summary"), rpc("coach_teamup_people")]);
       S.tu = { summary: summary || {}, people: people || [] };
@@ -1038,8 +1053,26 @@ function payRows() {
           left > 0 ? h("button", { class: "btn sm", text: "Refund", onclick: () => refundDialog(x) }) : null));
     })) : h("div", { class: "empty", text: S.paymentsList.length ? "No payments match." : "No payments yet." })];
 }
+// Membership renewals that failed: Stripe retries them for a week or two, then cancels the membership.
+function failedPaymentsPanel() {
+  const rows = S.failedPayments || [];
+  if (!rows.length) return null;
+  const date = (x) => F(ms(x), { month: "short", day: "numeric" });
+  const state = (f) => f.status === "paid" ? h("span", { class: "chip good", text: "Paid " + date(f.resolved_at) })
+    : f.status === "gave_up" ? h("span", { class: "chip bad", text: "Stripe gave up " + date(f.resolved_at) + " · membership ended" })
+    : h("span", { class: "chip warn", text: f.next_attempt_at ? "Retrying · next try " + date(f.next_attempt_at) : "Not retrying · they need to pay in Manage billing" });
+  const retrying = rows.filter((f) => f.status === "retrying").length;
+  return h("section", { class: "panel", id: "failed-payments" }, h("h2", { text: "Failed membership payments" }),
+    h("p", { class: "sub", text: (retrying ? plural(retrying, "membership") + " still being retried. " : "") + "Stripe retries a failed renewal for a week or two, then cancels the membership. A membership stops covering practices a day after a payment fails and covers them again once one goes through. The member is emailed a link to update their card." }),
+    h("div", { class: "list" }, rows.map((f) => h("div", { class: "li" },
+      h("div", {}, h("b", { text: (f.name || f.email || "Unknown member") + " · " + (f.plan || "Membership") + " · " + money(f.amount_cents) }),
+        h("small", { text: "Failed " + date(f.first_failed_at) + (f.attempts > 1 ? " · " + plural(f.attempts, "attempt") + ", last " + date(f.last_failed_at) : "")
+          + (f.status === "retrying" ? (f.covered_until && ms(f.covered_until) > S.now ? " · covered until " + until(ms(f.covered_until)) : " · not covering practices") : "")
+          + (f.reason ? " · " + f.reason : "") + (f.email && f.name ? " · " + f.email : "") })),
+      state(f)))));
+}
 function paymentsTab() {
-  return [h("section", { class: "panel" }, h("h2", { text: "Payments" }),
+  return [failedPaymentsPanel(), h("section", { class: "panel" }, h("h2", { text: "Payments" }),
     h("div", { class: "grid2" },
       h("label", { class: "f" }, "Search", h("input", { type: "search", id: "pay_search", value: S.payQuery, placeholder: "Name, email or receipt #", oninput: (e) => { S.payQuery = e.target.value; redrawList("paylist", payRows); } })),
       h("label", { class: "f" }, "Practice date", h("input", { type: "date", id: "pay_date", value: S.payDate, onchange: (e) => { S.payDate = e.target.value; redrawList("paylist", payRows); } }))),

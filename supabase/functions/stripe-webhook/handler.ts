@@ -51,6 +51,8 @@ export async function handleEvent(event: Stripe.Event, deps: Deps): Promise<Reco
       return await subscriptionChanged(event.data.object as Stripe.Subscription, deps);
     case "invoice.paid":
       return await invoicePaid(event.data.object as Stripe.Invoice, deps);
+    case "invoice.payment_failed":
+      return await invoiceFailed(event.data.object as Stripe.Invoice, deps);
     case "charge.refunded":
       return await chargeRefunded(event.data.object as Stripe.Charge, deps);
     default:
@@ -180,6 +182,51 @@ async function invoicePaid(inv: Stripe.Invoice, deps: Deps) {
     p_intent: invoiceIntent(inv),
   });
   return { invoice: res };
+}
+
+// The subscription an invoice is for, and its plan. Both moved under invoice.parent in API version 2025-03-31.
+function invoiceSubscription(inv: Stripe.Invoice): { sub: string | null; plan: string | null } {
+  const x = inv as unknown as {
+    subscription?: string | { id: string } | null;
+    subscription_details?: { metadata?: Record<string, string> };
+    parent?: { subscription_details?: { subscription?: string | { id: string }; metadata?: Record<string, string> } };
+  };
+  return {
+    sub: idOf(x.subscription) ?? idOf(x.parent?.subscription_details?.subscription) ?? null,
+    plan: x.subscription_details?.metadata?.plan_id ?? x.parent?.subscription_details?.metadata?.plan_id ?? null,
+  };
+}
+
+// A membership renewal (or its retry) failed. Stripe sends this for every failed attempt; the database keeps one row per
+// invoice, emails the member once, and decides what the membership still covers.
+async function invoiceFailed(inv: Stripe.Invoice, deps: Deps) {
+  const { sub, plan } = invoiceSubscription(inv);
+  if (!sub) return { ignored: "not a membership invoice" };
+  let reason: string | null = null;
+  const intent = invoiceIntent(inv);
+  if (intent) {
+    try {
+      const pi = await deps.stripe.paymentIntents.retrieve(intent) as unknown as {
+        last_payment_error?: { message?: string; decline_code?: string; code?: string } | null;
+      };
+      const err = pi.last_payment_error;
+      reason = err?.message ?? err?.decline_code ?? err?.code ?? null;
+    } catch (_e) {
+      // The reason is only shown to coaches; the failure is recorded without it.
+    }
+  }
+  const res = await deps.rpc("record_payment_failed", {
+    p_user: invoiceUser(inv),
+    p_customer: idOf(inv.customer),
+    p_invoice: inv.id,
+    p_sub: sub,
+    p_plan: plan,
+    p_amount: inv.amount_due ?? 0,
+    p_attempts: inv.attempt_count ?? 1,
+    p_next_attempt: inv.next_payment_attempt ? new Date(inv.next_payment_attempt * 1000).toISOString() : null,
+    p_reason: reason,
+  });
+  return { failed_invoice: res };
 }
 
 // Covers refunds made in the Stripe dashboard. Refunds this app made are already recorded, and recording twice is a no-op.

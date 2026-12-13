@@ -78,6 +78,7 @@
     coach_set_complimentary: (a) => { (F.log = F.log || []).push(["comp", a]); return null; },
     coach_grant_credits: (a) => { (F.log = F.log || []).push(["grant", a]); return {}; },
     coach_member_credits: () => F.memberCredits || [],
+    coach_failed_payments: () => F.failedPayments || [],
     coach_revoke_credits: (a) => { (F.log = F.log || []).push(["revoke", a]); return null; },
     coach_set_blocked: (a) => { (F.log = F.log || []).push(["block", a]); return null; },
     coach_teamup_summary: () => F.tuSummary || { imports: [], people: 0, connected: 0, without_email: 0, future_registrations: 0, unmatched_registrations: [] },

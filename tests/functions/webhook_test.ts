@@ -337,4 +337,94 @@ Deno.test("an annual payment that cannot be honoured (a subscription that renews
   assertEquals(m.source, "stripe");
 });
 
+Deno.test("a failed renewal is recorded once and emails once; the retry that succeeds marks it paid", opts, async () => {
+  const { stripe, send } = setup();
+  const [plan] = await sql`insert into public.plans (name, amount_cents, interval) values ('Monthly fail', 6000, 'month') returning id`;
+  const kim = await player(sql, "Kim");
+  const subId = uniq("sub");
+  const periodEnd = Math.floor(Date.now() / 1000) + 30 * 86400;
+  const sub = {
+    id: subId, object: "subscription", status: "active", customer: "cus_kim", cancel_at_period_end: false, cancel_at: null,
+    metadata: { user_id: kim, plan_id: plan.id }, items: { data: [{ current_period_end: periodEnd }] },
+  };
+  stripe.subs.set(subId, sub);
+  await send(event("customer.subscription.created", sub));
+
+  // The renewal is declined. Old API shape (the webhook endpoint's 2020-08-27): subscription and payment_intent at the top.
+  const intent = uniq("pi");
+  stripe.declines.set(intent, "Your card has insufficient funds.");
+  const inv = {
+    id: uniq("in"), object: "invoice", customer: "cus_kim", subscription: subId, payment_intent: intent, amount_due: 6000,
+    attempt_count: 1, next_payment_attempt: Math.floor(Date.now() / 1000) + 3 * 86400, billing_reason: "subscription_cycle",
+  };
+  const failed = event("invoice.payment_failed", inv);
+  assertEquals((await send(failed)).status, 200);
+  assertEquals((await send(failed)).status, 200); // Stripe repeats the event
+  stripe.subs.set(subId, { ...sub, status: "past_due" });
+  await send(event("customer.subscription.updated", { ...sub, status: "past_due" }));
+
+  const [f] = await sql`select status, attempts, amount_cents, plan_id, reason, next_attempt_at from public.payment_failures
+                        where stripe_invoice_id = ${inv.id}`;
+  assertEquals([f.status, f.attempts, f.amount_cents, f.plan_id, f.reason], ["retrying", 1, 6000, plan.id, "Your card has insufficient funds."]);
+  assert(f.next_attempt_at > new Date());
+  const emails = await sql`select subject from public.email_outbox where user_id = ${kim} and kind = 'payment_failed'`;
+  assertEquals(emails.length, 1);
+  const [m] = await sql`select status, past_due_since from public.memberships where user_id = ${kim}`;
+  assertEquals(m.status, "past_due");
+  assert(m.past_due_since, "remembers when it fell behind");
+  const [covers] = await sql`select public.member_covers(${kim}, now() + interval '1 hour') as c`;
+  assert(covers.c, "still covered on the first day");
+
+  // Second attempt fails too: new API shape (subscription under parent, no payment intent at the top).
+  await send(event("invoice.payment_failed", {
+    id: inv.id, object: "invoice", customer: "cus_kim", amount_due: 6000, attempt_count: 2,
+    next_payment_attempt: Math.floor(Date.now() / 1000) + 5 * 86400,
+    parent: { subscription_details: { subscription: subId, metadata: { user_id: kim, plan_id: plan.id } } },
+  }));
+  const [f2] = await sql`select attempts, reason from public.payment_failures where stripe_invoice_id = ${inv.id}`;
+  assertEquals([f2.attempts, f2.reason], [2, "Your card has insufficient funds."]);
+
+  // The third attempt goes through.
+  await send(event("invoice.paid", { ...inv, amount_paid: 6000, attempt_count: 3, hosted_invoice_url: "https://invoice.stripe.com/i/kim" }));
+  stripe.subs.set(subId, sub);
+  await send(event("customer.subscription.updated", sub));
+  const [f3] = await sql`select status from public.payment_failures where stripe_invoice_id = ${inv.id}`;
+  assertEquals(f3.status, "paid");
+  const [m2] = await sql`select status, past_due_since from public.memberships where user_id = ${kim}`;
+  assertEquals([m2.status, m2.past_due_since], ["active", null]);
+  const pays = await sql`select amount_cents from public.payments where user_id = ${kim} and kind = 'membership'`;
+  assertEquals(pays.map((p) => p.amount_cents), [6000]);
+});
+
+Deno.test("when Stripe gives up on a failed renewal, the failure shows as given up and the membership ends", opts, async () => {
+  const { stripe, send } = setup();
+  const [plan] = await sql`insert into public.plans (name, amount_cents, interval) values ('Quarterly fail', 16500, 'month') returning id`;
+  const ash = await player(sql, "Ash");
+  const subId = uniq("sub");
+  const sub = {
+    id: subId, object: "subscription", status: "past_due", customer: "cus_ash", cancel_at_period_end: false, cancel_at: null,
+    metadata: { user_id: ash, plan_id: plan.id }, current_period_end: Math.floor(Date.now() / 1000) + 80 * 86400,
+  };
+  stripe.subs.set(subId, sub);
+  await send(event("customer.subscription.updated", sub));
+  const inv = { id: uniq("in"), object: "invoice", customer: "cus_ash", subscription: subId, amount_due: 16500, attempt_count: 4,
+                next_payment_attempt: null };
+  // Stripe can't find the payment intent: the failure is still recorded, without a reason.
+  await send(event("invoice.payment_failed", { ...inv, payment_intent: "pi_missing" }));
+  stripe.subs.set(subId, { ...sub, status: "canceled" });
+  await send(event("customer.subscription.deleted", { ...sub, status: "canceled" }));
+  const [f] = await sql`select status, reason, next_attempt_at from public.payment_failures where stripe_invoice_id = ${inv.id}`;
+  assertEquals([f.status, f.reason, f.next_attempt_at], ["gave_up", null, null]);
+  const [email] = await sql`select body from public.email_outbox where user_id = ${ash} and kind = 'payment_failed'`;
+  assert(email.body.includes("will not try again"), "tells them to pay from Manage billing");
+  const [covers] = await sql`select public.member_covers(${ash}, now() + interval '1 hour') as c`;
+  assertEquals(covers.c, false);
+});
+
+Deno.test("a failed one-off invoice (not a membership) is ignored", opts, async () => {
+  const { send } = setup();
+  const res = await send(event("invoice.payment_failed", { id: uniq("in"), object: "invoice", customer: "cus_x", amount_due: 100 }));
+  assertEquals(res.body.ignored, "not a membership invoice");
+});
+
 Deno.test({ name: "close database", ...opts, fn: async () => { await sql.end(); } });

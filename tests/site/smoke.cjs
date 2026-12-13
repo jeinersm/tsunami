@@ -399,6 +399,40 @@ async function done(t) {
     await t.p.getByText("Refunded $7.50. Stripe emails the receipt.").waitFor();
     const rc = t.calls.find((c) => c.type === "function" && c.name === "refund-payment");
     ok(rc && rc.body.payment_id === "pay1" && rc.body.amount_cents === 750 && /^[0-9a-f-]{36}$/.test(rc.body.request_id), "Refund calls refund-payment with the amount and a request id");
+    ok(!(await t.p.locator("#failed-payments").count()), "no failed-payments list when nothing failed");
+    await done(t);
+
+    // 27. Failed membership renewals: coaches see each one and where Stripe is with it; players are told to fix it.
+    const day = 864e5, iso = (d) => new Date(Date.now() + d * day).toISOString();
+    const failedPayments = [
+      { id: 1, user_id: OTHER, name: "Alex Park", email: "alex@example.test", plan: "Monthly", amount_cents: 6000, first_failed_at: iso(-2), last_failed_at: iso(-1), attempts: 2,
+        next_attempt_at: iso(3), reason: "Your card was declined.", status: "retrying", resolved_at: null, covered_until: iso(-1) },
+      { id: 2, user_id: OTHER, name: "Blair Chen", email: "blair@example.test", plan: "Quarterly", amount_cents: 16500, first_failed_at: iso(-20), last_failed_at: iso(-10), attempts: 4,
+        next_attempt_at: null, reason: null, status: "gave_up", resolved_at: iso(-10), covered_until: null },
+      { id: 3, user_id: OTHER, name: "Casey Diaz", email: "casey@example.test", plan: "Monthly", amount_cents: 6000, first_failed_at: iso(-30), last_failed_at: iso(-30), attempts: 1,
+        next_attempt_at: null, reason: null, status: "paid", resolved_at: iso(-28), covered_until: null },
+    ];
+    t = await page(browser, base, coachFixtures({ failedPayments, tables: { payment_list: payments } }), "#coach/payments");
+    await t.p.locator("#failed-payments").getByText("Alex Park · Monthly · $60").waitFor();
+    const fp = await t.p.locator("#failed-payments").innerText();
+    ok(/1 membership still being retried/.test(fp) && /Failed .*2 attempts.*not covering practices.*Your card was declined/i.test(fp) && /Retrying · next try/.test(fp),
+      "a renewal Stripe is still retrying: attempts, reason, next try, and that it no longer covers practices");
+    ok(/Stripe gave up .* membership ended/.test(fp) && /Casey Diaz[\s\S]*Paid /.test(fp), "given up and paid in the end are shown too");
+    ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_failed_payments"), "the list comes from coach_failed_payments");
+    await done(t);
+    const pastDue = { active: true, allowance: 8, used: 1, plan: "Monthly", billing: "subscription", source: "stripe", stripe: true, status: "past_due",
+      renews: iso(20), ends: false, covered_until: iso(0.5), credits: [] };
+    t = await page(browser, base, fixtures({ membership: pastDue }), "#practices");
+    const warn = t.p.locator(".banner.bad").filter({ hasText: "Your membership payment didn't go through" });
+    await warn.waitFor();
+    ok(/covers practices until/.test(await warn.innerText()) && await warn.getByRole("link", { name: "Account page" }).isVisible(), "practices page: payment failed, covered until when, and where to fix it");
+    await done(t);
+    t = await page(browser, base, fixtures({ membership: pastDue }), "#account");
+    ok(await t.p.locator("#membership").getByText(/Your last payment didn't go through\. Stripe will try again/).isVisible() && await t.p.locator("#membership").getByRole("button", { name: "Manage billing" }).isVisible(),
+      "Account page: still covered for now, with Manage billing to update the card");
+    await done(t);
+    t = await page(browser, base, fixtures({ membership: { ...pastDue, active: false, allowance: 0, covered_until: iso(-0.5) } }), "#account");
+    ok(await t.p.locator("#membership").getByText(/isn't covering practices right now/).isVisible(), "after the day of cover, the Account page says it is not covering practices");
     await done(t);
 
     // 18. Setup: rules with who changed them last, tiers, agreements, memberships, pools, coaches.

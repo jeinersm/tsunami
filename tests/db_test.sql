@@ -9,6 +9,7 @@
 \i supabase/migrations/005_teamup_rules.sql
 \i supabase/migrations/006_teamup_import.sql
 \i supabase/migrations/007_memberships.sql
+\i supabase/migrations/008_failed_renewals.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -1308,5 +1309,81 @@ select pg_temp.as_user(:'M1');
 select pg_temp.chk('007: the Account page can show what buying each plan would do',
   (public.my_membership_terms() -> :'quarterly' ->> 'starts_at') is not null);
 reset role;
+
+-- ---- 008: failed membership renewals ------------------------------------------------------------------------------
+reset role;
+\set F1 e9100000-0000-0000-0000-000000000001
+insert into auth.users (id, email, raw_user_meta_data) values (:'F1', 'f1@example.com', '{"full_name":"Fran Fail"}');
+select public.apply_subscription(:'F1', 'cus_fail1', :'monthly', 'sub_fail1', 'active', now() + interval '20 days', false);
+select pg_temp.chk('008: an active subscription covers practices', public.member_covers(:'F1', now() + interval '1 hour'));
+-- The renewal fails: Stripe sends invoice.payment_failed and marks the subscription past due.
+select public.record_payment_failed(:'F1', 'cus_fail1', 'in_fail1', 'sub_fail1', null, 6000, 1, now() + interval '3 days', 'Your card was declined.');
+select public.apply_subscription(:'F1', 'cus_fail1', :'monthly', 'sub_fail1', 'past_due', now() + interval '20 days', false);
+select pg_temp.chk('008: a failed renewal is recorded once, with its plan, amount and reason, and the member is emailed',
+  (select count(*) = 1 and bool_and(status = 'retrying' and amount_cents = 6000 and plan_id = :'monthly' and attempts = 1
+          and reason = 'Your card was declined.' and emailed_at is not null)
+   from public.payment_failures where user_id = :'F1')
+  and (select count(*) = 1 from public.email_outbox where user_id = :'F1' and kind = 'payment_failed'
+       and body like '%$60.00%Monthly%#account%' and body like '%try again%'));
+select pg_temp.chk('008: for the first day after it fails, the membership still covers practices',
+  public.member_covers(:'F1', now() + interval '1 hour'));
+-- Stripe retries, fails again, and sends more updates while retrying.
+select public.record_payment_failed(:'F1', 'cus_fail1', 'in_fail1', 'sub_fail1', null, 6000, 2, now() + interval '5 days', null);
+select public.record_payment_failed(:'F1', 'cus_fail1', 'in_fail1', 'sub_fail1', null, 6000, 2, now() + interval '5 days', null);
+select public.apply_subscription(:'F1', 'cus_fail1', :'monthly', 'sub_fail1', 'past_due', now() + interval '20 days', false);
+select pg_temp.chk('...a retry that fails again (or a repeated event) adds to the same row and does not email again',
+  (select count(*) = 1 and bool_and(attempts = 2 and reason = 'Your card was declined.') from public.payment_failures where user_id = :'F1')
+  and (select count(*) = 1 from public.email_outbox where user_id = :'F1' and kind = 'payment_failed'));
+select pg_temp.chk('...and Stripe''s later updates do not restart the one day of cover',
+  (select past_due_since < now() + interval '1 second' from public.memberships where user_id = :'F1'));
+update public.memberships set past_due_since = now() - interval '25 hours' where user_id = :'F1';
+select pg_temp.chk('008: a day after it failed, the membership stops covering practices',
+  not public.member_covers(:'F1', now() + interval '1 hour')
+  and public.pricing_for(:'F1', :'P1') ->> 'via' is distinct from 'membership');
+select pg_temp.as_user('d0000000-0000-0000-0000-00000000000d');
+select pg_temp.chk('008: coaches see the failed payment: member, plan, amount, attempts, next retry, and that cover has ended',
+  (select count(*) = 1 and bool_and(name = 'Fran Fail' and plan = 'Monthly' and amount_cents = 6000 and attempts = 2
+          and status = 'retrying' and next_attempt_at > now() and covered_until < now())
+   from public.coach_failed_payments() where user_id = :'F1'));
+select pg_temp.as_user(:'F1');
+select pg_temp.fails('008: players cannot see the failed-payments list', 'select * from public.coach_failed_payments()', 'Coaches only');
+select pg_temp.fails('008: players cannot record a failed payment',
+  'select public.record_payment_failed(null, ''cus_fail1'', ''in_x'', ''sub_fail1'', null, 1, 1, null, null)', 'permission denied');
+select pg_temp.fails('008: players cannot read failed payments directly', 'select * from public.payment_failures', 'permission denied');
+reset role;
+-- A retry goes through: invoice.paid, and the subscription is active again.
+select public.record_membership_invoice(:'F1', 'cus_fail1', 'in_fail1', 6000, 'https://invoice.stripe.com/i/f1', 'Monthly membership');
+select public.apply_subscription(:'F1', 'cus_fail1', :'monthly', 'sub_fail1', 'active', now() + interval '20 days', false);
+select pg_temp.chk('008: when a retry succeeds the membership covers practices again, and the failure shows as paid',
+  public.member_covers(:'F1', now() + interval '1 hour')
+  and (select past_due_since is null from public.memberships where user_id = :'F1')
+  and (select status = 'paid' and resolved_at is not null and next_attempt_at is null from public.payment_failures where stripe_invoice_id = 'in_fail1'));
+select public.record_payment_failed(:'F1', 'cus_fail1', 'in_fail1', 'sub_fail1', null, 6000, 2, null, null);
+select pg_temp.chk('...and a late copy of an old failure event does not reopen it',
+  (select status = 'paid' from public.payment_failures where stripe_invoice_id = 'in_fail1'));
+-- The next renewal fails and Stripe gives up after its retries.
+select public.record_payment_failed(:'F1', 'cus_fail1', 'in_fail2', 'sub_fail1', null, 6000, 1, now() + interval '3 days', null);
+select public.apply_subscription(:'F1', 'cus_fail1', :'monthly', 'sub_fail1', 'past_due', now() + interval '20 days', false);
+select pg_temp.chk('008: a new failed renewal later starts a fresh day of cover and a new email',
+  public.member_covers(:'F1', now() + interval '1 hour')
+  and (select count(*) = 2 from public.email_outbox where user_id = :'F1' and kind = 'payment_failed'));
+select public.record_payment_failed(:'F1', 'cus_fail1', 'in_fail2', 'sub_fail1', null, 6000, 4, null, null);
+select public.apply_subscription(:'F1', 'cus_fail1', :'monthly', 'sub_fail1', 'canceled', now() + interval '20 days', false);
+select pg_temp.chk('008: when Stripe gives up and cancels, the failure shows as given up and the membership has ended',
+  (select status = 'gave_up' and attempts = 4 and next_attempt_at is null from public.payment_failures where stripe_invoice_id = 'in_fail2')
+  and not public.member_covers(:'F1', now() + interval '1 hour'));
+select public.record_payment_failed(null, 'cus_nobody', 'in_nobody', 'sub_nobody', null, 100, 1, null, null);
+select pg_temp.chk('008: a failure for someone we do not know changes nothing',
+  not exists (select 1 from public.payment_failures where stripe_invoice_id = 'in_nobody'));
+-- A failure Stripe will not retry (no next attempt) tells the member to pay it themselves.
+\set F2 e9200000-0000-0000-0000-000000000002
+insert into auth.users (id, email, raw_user_meta_data) values (:'F2', 'f2@example.com', '{}');
+select public.apply_subscription(:'F2', null, :'quarterly', 'sub_fail2', 'active', now() + interval '60 days', false);
+select public.record_payment_failed(:'F2', null, 'in_fail3', 'sub_fail2', null, 16500, 1, null, null);
+select public.record_payment_failed(null, 'cus_unsaved', 'in_fail4', 'sub_fail2', null, 16500, 1, null, null);
+select pg_temp.chk('008: a failure with no user id or known customer is matched to the member by its subscription',
+  (select user_id = :'F2' from public.payment_failures where stripe_invoice_id = 'in_fail4'));
+select pg_temp.chk('008: if Stripe will not retry, the email says to pay from Manage billing',
+  exists (select 1 from public.email_outbox where user_id = :'F2' and kind = 'payment_failed' and body like '%will not try again%Manage billing%'));
 
 \echo ALL DB TESTS PASSED

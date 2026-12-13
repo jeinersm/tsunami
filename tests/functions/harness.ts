@@ -97,11 +97,17 @@ export class FakeStripe {
   subs = new Map<string, Record<string, unknown>>();
   failRefunds = 0;
 
+  // Why a payment intent's last attempt failed (a declined renewal), keyed by payment intent.
+  declines = new Map<string, string>();
   paymentIntents = {
-    retrieve: async (id: string) => ({
+    retrieve: async (id: string) => {
+      if (id.startsWith("pi_missing")) throw Object.assign(new Error("No such payment_intent"), { code: "resource_missing" });
+      return {
       id, object: "payment_intent", amount: this.amounts.get(id) ?? 1500, amount_received: this.amounts.get(id) ?? 1500,
       latest_charge: { id: `ch_${id}`, object: "charge", receipt_url: `https://pay.stripe.com/receipts/${id}` },
-    }),
+      last_payment_error: this.declines.has(id) ? { message: this.declines.get(id), code: "card_declined" } : null,
+      };
+    },
   };
 
   invoiceIntents = new Map<string, string>();
