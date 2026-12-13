@@ -14,6 +14,8 @@
 \i supabase/migrations/010_coach_add.sql
 \i supabase/migrations/011_concurrency.sql
 \i supabase/migrations/012_hardening.sql
+\i supabase/migrations/013_activity_log.sql
+\i supabase/migrations/014_money_check.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -1683,6 +1685,71 @@ update public.venues set address = '2 Test St' where name = 'Rush Test Pool';
 select pg_temp.chk('012: a coach can still add and edit venues, and sees every profile',
   (select address = '2 Test St' from public.venues where name = 'Rush Test Pool')
   and (select count(*) > 1 from public.profiles));
+reset role;
+
+-- ---- 013: coach activity log ---------------------------------------------------------------------------------------
+create function pg_temp.logged(p_action text, p_like text) returns boolean language sql as $$
+  select exists (select 1 from public.activity_log where action = p_action and summary like p_like) $$;
+select max(id) as log_start from public.activity_log \gset
+select pg_temp.as_user(:'COACH');
+set role authenticated;
+update public.practices set field_cap = field_cap + 1, note = 'Bring a cap' where id = :'AF';
+reset role;
+select pg_temp.chk('013: a coach editing a practice is logged with what changed',
+  pg_temp.logged('practice_edited', 'Edited MLK Pool, %: field spots 10 → 11; note changed'));
+select public.coach_set_blocked(:'A2', true, 'Missed payments');
+select public.coach_set_blocked(:'A2', false, '');
+select public.coach_set_complimentary(:'A3', true, 'Financial aid');
+select pg_temp.chk('013: blocking, unblocking and the Complimentary plan are logged with the coach''s name',
+  pg_temp.logged('blocked', 'Blocked %: Missed payments') and pg_temp.logged('unblocked', 'Unblocked %')
+  and pg_temp.logged('comp_on', 'Gave % the Complimentary plan: Financial aid')
+  and (select bool_and(actor = :'COACH'::uuid and actor_name <> '') from public.activity_log where id > :log_start));
+update public.profiles set code_of_conduct_at = now() where id = :'A4';
+insert into public.agreement_acceptances (user_id, agreement_id) select :'A4', id from public.current_agreements on conflict do nothing;
+select pg_temp.as_user(:'A4');
+select id as a4_spot from public.claim_spot(:'AF', 'field') \gset
+reset role;
+select pg_temp.chk('013: a player signing themselves up is not logged',
+  not exists (select 1 from public.activity_log where id > :log_start and actor = :'A4'::uuid));
+select pg_temp.as_user('');
+select public.cancel_signup_db(:'a4_spot', :'COACH');   -- what cancel-signup does for a coach, with the service key
+select pg_temp.chk('013: a coach removing a player through an edge function is logged as that coach',
+  (select actor = :'COACH'::uuid from public.activity_log where action = 'player_removed' and subject_user = :'A4'::uuid));
+select pg_temp.as_user(:'COACH');
+set role authenticated;
+update public.settings set cancel_hours = cancel_hours + 1;
+update public.settings set cancel_hours = cancel_hours - 1;
+reset role;
+select pg_temp.chk('013: settings changes are logged with before and after',
+  pg_temp.logged('settings', 'Changed settings: cancel cut-off (hours before) 2 → 3'));
+select id as pay_id from public.payments where stripe_id = 'pi_add_7' \gset
+select public.log_refund(:'pay_id', :'COACH', 500, 're_log_1');
+select public.log_refund(:'pay_id', :'COACH', 500, 're_log_1');
+select pg_temp.chk('013: a coach refund is logged once, even when the click is retried',
+  (select count(*) = 1 from public.activity_log where action = 'refund' and details ->> 'refund' = 're_log_1')
+  and pg_temp.logged('refund', 'Refunded $5 of $12 to %'));
+select pg_temp.chk('013: personal details are never copied into the log',
+  not exists (select 1 from public.activity_log where summary ~ '4155550|1990-01-01|1 Test St'));
+select pg_temp.as_user(:'A1');
+select pg_temp.fails('013: players cannot read the log', 'select * from public.coach_activity()', 'Coaches only');
+select pg_temp.fails('...or the table', 'select * from public.activity_log');
+select pg_temp.fails('...or log things themselves', format('select public.log_refund(%L, %L, 1, ''re_x'')', :'pay_id', :'A1'), 'permission denied');
+select pg_temp.as_user(:'COACH');
+set role authenticated;
+select pg_temp.chk('013: coaches read it newest first, and one person''s on its own',
+  (select bool_and(true) and count(*) > 5 from public.coach_activity())
+  and (select (array_agg(id))[1] > (array_agg(id))[2] from public.coach_activity())
+  and (select bool_and(subject_user = :'A2'::uuid) and count(*) >= 2 from public.coach_activity(:'A2'::uuid)));
+reset role;
+
+-- ---- 014: the money check and the problems list (behaviour is tested in tests/functions/money_check_test.ts) --------
+select pg_temp.as_user(:'A1');
+select pg_temp.fails('014: players cannot record a money check', 'select public.record_money_check(now(), 3, ''[]'', ''[]'', null)', 'permission denied');
+select pg_temp.fails('...or read the problems list', 'select public.coach_problems()', 'Coaches only');
+select pg_temp.as_user(:'COACH');
+set role authenticated;
+select pg_temp.chk('014: a coach''s problems list says the money check has not run yet',
+  public.coach_problems() @> '[{"kind": "money_check_never"}]');
 reset role;
 
 \echo ALL DB TESTS PASSED

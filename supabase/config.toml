@@ -30,3 +30,7 @@ verify_jwt = true
 
 [functions.charge-saved-card]
 verify_jwt = true
+
+# Called by the nightly job (pg_net, with the MONEY_CHECK_TOKEN header) and by coaches; it checks both itself.
+[functions.money-check]
+verify_jwt = false
