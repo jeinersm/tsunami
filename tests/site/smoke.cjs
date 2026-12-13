@@ -57,23 +57,31 @@ const signup = (id, practice_id, extra) => ({
   no_show: false, promoted_at: null, ...extra,
 });
 const plans = [
-  { id: "plan-m", name: "Monthly", amount_cents: 6000, interval: "month", interval_count: 1, practices_per_month: 8, active: true, sort: 1 },
-  { id: "plan-q", name: "Quarterly", amount_cents: 16500, interval: "month", interval_count: 3, practices_per_month: 8, active: true, sort: 2 },
-  { id: "plan-a", name: "Annual", amount_cents: 60000, interval: "year", interval_count: 1, practices_per_month: 8, active: true, sort: 3 },
+  { id: "plan-m", name: "Monthly", amount_cents: 6000, interval: "month", interval_count: 1, practices_per_month: 8, active: true, sort: 1, billing: "subscription", covers: ["practice"], duration_days: null },
+  { id: "plan-q", name: "Quarterly", amount_cents: 16500, interval: "month", interval_count: 3, practices_per_month: 8, active: true, sort: 2, billing: "subscription", covers: ["practice"], duration_days: null },
+  { id: "plan-a", name: "Annual", amount_cents: 60000, interval: "year", interval_count: 1, practices_per_month: 8, active: true, sort: 3, billing: "once", covers: ["practice"], duration_days: 365 },
+  { id: "plan-c", name: "Complimentary", amount_cents: 0, interval: "month", interval_count: 1, practices_per_month: null, active: true, sort: 9, billing: "coach", covers: ["practice", "olympic_club", "bootcamp"], duration_days: null },
 ];
+// Every profile field filled in and confirmed, so signups are not blocked unless a scenario says so.
+const DETAILS = { first_name: "Jamie", last_name: "Rivera", phone: "4155550100", birthday: "1990-01-01", gender: "Non-binary", pronouns: "they/them",
+  address_line1: "1 Main St", address_line2: "", city: "San Francisco", region: "CA", postcode: "94110", country: "United States",
+  emergency_name: "Sam Rivera", emergency_relationship: "Chosen family", emergency_phone: "4155550111", usaw_number: "123456", usaw_expires: "2027-12-31",
+  marketing_preference: "No", medical_notes: "", profile_confirmed_at: "2026-12-02T00:00:00Z" };
+const USAW = { id: "ag-usaw1", kind: "usa_water_polo", version: 1, title: "USA Water Polo membership", body: null, url: null, published_at: "2026-12-01T00:00:00Z",
+  statements: ["I have an active USA Water Polo membership or trial.", "I acknowledge that USA Water Polo's trial membership does not go into effect immediately and that I must register for the trial at least two days before attending practice."] };
 function fixtures(over = {}) {
   const base = {
     session: { access_token: "t", user: { id: ME, email: "me@example.test" } },
     signInAs: ME,
-    membership: { active: false, allowance: 0, used: 0, plan: null, status: null, renews: null, ends: null },
+    membership: { active: false, allowance: 0, used: 0, plan: null, status: null, renews: null, ends: null, credits: [] },
+    terms: {}, teamup: [],
     prices: {},
     claims: {
       field: signup("s-new", null, { status: "pending" }),
       goalie: signup("s-goalie", null, { role: "goalie", status: "confirmed", paid_via: "membership", amount_cents: 0, hold_expires_at: null }),
     },
     tables: {
-      profiles: [{ id: ME, email: "me@example.test", first_name: "Jamie", last_name: "Rivera", phone: null, usaw_number: null, usaw_expires: null, birthday: null,
-        emergency_name: null, emergency_relationship: null, emergency_phone: null, code_of_conduct_at: "2026-01-01T00:00:00Z", role: "player", stripe_customer_id: null, created_at: "2026-01-01T00:00:00Z" }],
+      profiles: [{ id: ME, email: "me@example.test", ...DETAILS, code_of_conduct_at: "2026-01-01T00:00:00Z", role: "player", stripe_customer_id: null, created_at: "2026-01-01T00:00:00Z" }],
       settings: [{ id: 1, drop_in_cents: 1500, opens_hours: 336, cancel_hours: 3, full_refund_hours: 24, late_refund_pct: 50, updated_at: "2026-12-01T18:00:00Z", updated_by: ME, hold_minutes: 35, promo_hold_minutes: 120, field_cap: 28, goalie_cap: 4, default_title: "Martin Luther King Jr. Pool", default_address: "5701 3rd St, San Francisco, CA 94124" }],
       practices: [practice("p-open", 2), practice("p-member", 4), practice("p-free", 6, { fee_cents: 0 }), practice("p-later", 20)],
       plans, venues: [{ id: "v1", name: "Martin Luther King Jr. Pool", address: "5701 3rd St, San Francisco, CA 94124", sort: 1 }],
@@ -85,8 +93,8 @@ function fixtures(over = {}) {
         { id: "t-comp", name: "Comp", sort: 3, can_sign_up: true, practice_fee_cents: 0, practices_per_month: null, practice_open_hours: null, event_open_hours: null, auto: null, note: "Practices are free." },
         { id: "t-blocked", name: "Blocked", sort: 4, can_sign_up: false, practice_fee_cents: null, practices_per_month: null, practice_open_hours: null, event_open_hours: null, auto: null, note: "" },
       ],
-      current_agreements: [{ id: "ag-coc1", kind: "code_of_conduct", version: 1, title: "Team code of conduct", body: "Be kind. Show up on time.", url: null, published_at: "2026-12-01T00:00:00Z" }],
-      agreement_acceptances: [{ user_id: ME, agreement_id: "ag-coc1", accepted_at: "2026-12-02T00:00:00Z" }],
+      current_agreements: [{ id: "ag-coc1", kind: "code_of_conduct", version: 1, title: "Team code of conduct", body: "Be kind. Show up on time.", url: null, published_at: "2026-12-01T00:00:00Z", statements: [] }, USAW],
+      agreement_acceptances: [{ user_id: ME, agreement_id: "ag-coc1", accepted_at: "2026-12-02T00:00:00Z" }, { user_id: ME, agreement_id: "ag-usaw1", accepted_at: "2026-12-02T00:00:00Z" }],
     },
   };
   return { ...base, ...over, tables: { ...base.tables, ...(over.tables || {}) } };
@@ -198,18 +206,20 @@ async function done(t) {
     await t.p.locator("#membership").getByText("Quarterly").waitFor();
     const panel = await t.p.locator("#membership").innerText();
     ok(/Monthly[\s\S]*\$60[\s\S]*Quarterly[\s\S]*\$165[\s\S]*Annual[\s\S]*\$600/i.test(panel), "annual, quarterly and monthly plans listed with prices");
-    ok(/covers 8 practices a month/.test(panel), "panel says 8 practices a month");
+    ok(/8 practices a month/.test(panel) && /Annual[\s\S]*one payment · 365 days/i.test(panel), "panel says 8 practices a month; the annual plan is one payment" + (process.env.DEBUG ? JSON.stringify(panel) : ""));
+    ok(!/Complimentary/.test(panel), "the Complimentary plan is not for sale");
     await t.p.locator("#membership").getByRole("button", { name: "Join" }).nth(1).click();
     await t.p.waitForURL(/checkout\.stripe\.test\/pay\/plan-q/);
     ok(true, "Join opens membership Checkout for that plan");
     await done(t);
-    t = await page(browser, base, fixtures({ membership: { active: true, allowance: 8, used: 3, plan: "Quarterly", status: "active", renews: "2027-03-01T00:00:00Z", ends: false } }), "#account");
+    t = await page(browser, base, fixtures({ membership: { active: true, allowance: 8, used: 3, plan: "Quarterly", billing: "subscription", source: "stripe", stripe: true, status: "active", renews: "2027-03-01T00:00:00Z", ends: false, credits: [] } }), "#account");
     await t.p.getByText("3 of 8 practices used this month").waitFor();
     ok(await t.p.getByRole("button", { name: "Manage billing" }).isVisible(), "active member sees allowance and Manage billing");
+    ok(!(await t.p.locator("#membership").getByRole("button", { name: "Renew" }).count()), "a self-renewing membership offers no Renew");
     await t.p.getByLabel("Phone", { exact: true }).fill("415-555-0100");
-    await t.p.getByRole("button", { name: "Save profile" }).click();
-    await t.p.getByText("Profile saved.").waitFor();
-    ok(true, "profile saves");
+    await t.p.getByRole("button", { name: "Save and confirm" }).click();
+    await t.p.getByText("Thanks, your details are confirmed.").waitFor();
+    ok(t.calls.some((c) => c.type === "rpc" && c.name === "confirm_my_profile") && (await t.p.evaluate(() => window.__FIXTURES.saved.phone)) === "415-555-0100", "details save through confirm_my_profile");
     await done(t);
 
     // 9. Cancel a paid spot in time: the Edge Function refunds; the page says so.
@@ -279,7 +289,7 @@ async function done(t) {
 
     // 13. A new code of conduct version: banner, then I agree on Account.
     t = await page(browser, base, fixtures({ tables: { current_agreements: [{ id: "ag-coc2", kind: "code_of_conduct", version: 2, title: "Team code of conduct", body: "Be kind.", url: null, published_at: "2026-12-10T00:00:00Z" }] } }));
-    await t.p.getByText(/Before you can sign up, accept the code of conduct/).waitFor();
+    await t.p.getByText(/Before you can sign up, agree to the Team code of conduct on your/).waitFor();
     ok(true, "a new version asks the player to agree again");
     await t.p.getByRole("link", { name: "Account page" }).click();
     await t.p.locator("#agreements").getByText("Team code of conduct · version 2").waitFor();
@@ -396,6 +406,79 @@ async function done(t) {
     await t.p.getByText(/Published\. Players are asked/).waitFor();
     ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_publish_agreement"), "coach publishes a privacy policy");
     await done(t);
+
+    // 19. Brought over from TeamUp, not confirmed yet: banner, prefilled details, inclusive gender and pronouns, TeamUp history.
+    const prefilled = { ...DETAILS, gender: "Woman", pronouns: "", usaw_expires: null, profile_confirmed_at: null };
+    const teamup = [{ name: "Jamie Rivera", attendances: [
+      { starts_at: "2026-11-20T02:45:00Z", class_type: "Water Polo Practice", venue: "MLK Pool", status: "attended" },
+      { starts_at: "2026-11-13T02:45:00Z", class_type: "Water Polo Practice", venue: "MLK Pool", status: "late cancelled" },
+      { starts_at: "2025-03-01T02:45:00Z", class_type: "Water Polo Practice", venue: "MLK Pool", status: "registered" }],
+      invoices: [{ date: "2026-11-01", description: "Membership Purchase: Monthly Membership - Recurring", total_cents: 4500, refunds_cents: 0, status: "Paid" }], memberships: [] }];
+    t = await page(browser, base, fixtures({ teamup, tables: { profiles: [{ id: ME, email: "me@example.test", ...prefilled, role: "player", stripe_customer_id: null, created_at: "2026-01-01T00:00:00Z" }] } }));
+    await t.p.getByText(/check the details we brought over from TeamUp and confirm them/).waitFor();
+    ok(!(await t.p.getByText(/Connect your TeamUp/i).count()), "TeamUp history is connected without asking");
+    await t.p.getByRole("link", { name: "Account page" }).click();
+    await t.p.locator("#details").getByText(/We brought these over from TeamUp/).waitFor();
+    ok((await t.p.getByLabel("Street address").inputValue()) === "1 Main St" && (await t.p.locator("#a_gender input[value=Woman]").isChecked()), "details are prefilled from TeamUp");
+    const gchoices = await t.p.locator("#a_gender .choice").allInnerTexts();
+    ok(["Woman", "Man", "Non-binary", "Genderqueer", "Two-Spirit", "Trans", "Questioning", "Prefer not to answer"].every((x) => gchoices.includes(x)), "gender offers many identities and Prefer not to answer");
+    const pchoices = await t.p.locator("#a_pronouns .choice").allInnerTexts();
+    ok(["she/her", "he/him", "they/them", "ze/zir", "Any pronouns", "Use my name", "Prefer not to answer"].every((x) => pchoices.includes(x)), "pronouns offer neopronouns, any, use my name and Prefer not to answer");
+    await t.p.locator("#a_gender").getByText("Genderqueer", { exact: true }).click();
+    await t.p.locator("#a_gender").getByLabel("Or in your own words").fill("butch");
+    await t.p.locator("#a_pronouns").getByText("they/them", { exact: true }).click();
+    await t.p.locator("#a_pronouns").getByText("Prefer not to answer", { exact: true }).click();
+    ok(!(await t.p.locator("#a_pronouns input[value='they/them']").isChecked()), "Prefer not to answer clears the other choices");
+    await t.p.locator("#a_usaw_expires").fill("2027-08-31");
+    await t.p.getByRole("button", { name: "Confirm my details" }).click();
+    await t.p.getByText("Thanks, your details are confirmed.").waitFor();
+    const saved = await t.p.evaluate(() => window.__FIXTURES.saved);
+    ok(saved.gender === "Woman, Genderqueer, butch" && saved.pronouns === "Prefer not to answer" && saved.usaw_expires === "2027-08-31", "several genders, own words and Prefer not to answer are saved: " + saved.gender + " / " + saved.pronouns);
+    const tp = await t.p.locator("#teamup").innerText();
+    ok(/Your TeamUp history/i.test(tp) && /\n2\n/.test("\n" + tp.replace(/\s*\n\s*/g, "\n") + "\n") && /\$45/.test(tp), "TeamUp history shows practices attended and amount paid" + (process.env.DEBUG ? JSON.stringify(tp) : ""));
+    await done(t);
+
+    // 20. The USA Water Polo agreement: both statements must be ticked before I agree.
+    t = await page(browser, base, fixtures({ tables: { agreement_acceptances: [{ user_id: ME, agreement_id: "ag-coc1", accepted_at: "2026-12-02T00:00:00Z" }] } }), "#account");
+    const usaw = t.p.locator("#agreements .li").filter({ hasText: "USA Water Polo membership" });
+    await usaw.waitFor();
+    ok(await usaw.getByText("I have an active USA Water Polo membership or trial.").isVisible() && await usaw.getByText(/register for the trial at least two days before/).isVisible(), "both USA Water Polo statements are shown word for word");
+    const agreeBtn = usaw.getByRole("button", { name: "I agree" });
+    ok(await agreeBtn.isDisabled(), "I agree is off until the statements are ticked");
+    await usaw.getByText("I have an active USA Water Polo membership or trial.").click();
+    ok(await agreeBtn.isDisabled(), "one statement is not enough");
+    await usaw.getByText(/register for the trial at least two days before/).click();
+    await agreeBtn.click();
+    await usaw.getByText(/^Agreed /).waitFor();
+    ok(JSON.stringify(await t.p.evaluate(() => window.__FIXTURES.checked)) === "[1,2]", "accept_agreement gets both statement numbers");
+    await done(t);
+
+    // 21. A spot opened and the membership covers it: Claim spot, no payment.
+    t = await page(browser, base, fixtures({ tables: { signups: [signup("s-claim", "p-open", { promoted_at: new Date().toISOString(), amount_cents: 0, hold_expires_at: new Date(Date.now() + 30 * 6e4).toISOString() })] } }));
+    await t.p.getByText("A spot opened, claim it.").waitFor();
+    ok(!(await t.p.locator(".banner").getByRole("button", { name: /Pay/ }).count()), "a covered spot asks to claim, not pay");
+    await t.p.locator(".banner").getByRole("button", { name: "Claim spot" }).click();
+    await t.p.getByText("You're in.", { exact: true }).waitFor();
+    ok(t.calls.some((c) => c.type === "rpc" && c.name === "claim_held_spot"), "Claim spot goes through claim_held_spot");
+    await done(t);
+
+    // 22. USA Water Polo expiry before the practice: a warning, and signing up still works.
+    const warning = "Your USA Water Polo membership expires before this practice. Renew it, or register for a trial at least two days before, so you're covered.";
+    t = await page(browser, base, fixtures({ prices: { "p-open": { via: "stripe", amount: 1500, warning } } }));
+    await t.p.locator("#p-p-open").getByText(warning).waitFor();
+    ok(await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).isEnabled(), "the USA Water Polo warning never blocks signing up");
+    await done(t);
+
+    // 23. A membership carried over from TeamUp: renew now, starting when it ends; credits listed.
+    t = await page(browser, base, fixtures({
+      membership: { active: true, allowance: 8, used: 2, plan: "Monthly", billing: "subscription", source: "teamup", stripe: false, status: "active", renews: "2027-01-19T08:00:00Z", ends: true,
+        credits: [{ id: "c1", kinds: ["bootcamp"], left: 2, granted: 4, expires_on: null, note: "TeamUp 4-Pack" }] },
+      terms: { "plan-m": { starts_at: "2027-01-19T08:00:00Z" }, "plan-q": { starts_at: "2027-01-19T08:00:00Z" }, "plan-a": { starts_at: "2027-01-19T08:00:00Z" } },
+    }), "#account");
+    await t.p.locator("#membership").getByText(/Carried over from TeamUp/).waitFor();
+    ok((await t.p.locator("#membership").getByRole("button", { name: "Renew" }).count()) === 3 && await t.p.locator("#membership").getByText(/Starts Jan 19(, 2027)?, when your current membership ends/).first().isVisible(), "renewing starts when the TeamUp membership ends" + (process.env.DEBUG ? JSON.stringify(await t.p.locator("#membership").innerText()) : ""));
+    ok(await t.p.locator("#membership").getByText("2 credits for bootcamps").isVisible(), "bootcamp credits are listed as bootcamp-only");
+    await done(t);
   } finally {
     await browser.close();
     server.close();
@@ -405,7 +488,8 @@ async function done(t) {
   const psql = (args, input) => execFileSync("psql", ["-v", "ON_ERROR_STOP=1", "-qAt", ...args], { env: { ...process.env, ...PG }, cwd: ROOT, input, encoding: "utf8" });
   psql(["-d", "postgres", "-c", `drop database if exists ${DB} with (force)`]);
   psql(["-d", "postgres", "-c", `create database ${DB}`]);
-  for (const f of ["tests/auth_stub.sql", "supabase/migrations/001_schema.sql", "supabase/migrations/002_payment_fixes.sql", "supabase/migrations/003_admin.sql", "supabase/migrations/004_refund_left.sql"]) psql(["-d", DB, "-f", f]);
+  const migrations = fs.readdirSync(path.join(ROOT, "supabase/migrations")).filter((f) => f.endsWith(".sql")).sort().map((f) => "supabase/migrations/" + f);
+  for (const f of ["tests/auth_stub.sql", ...migrations]) psql(["-d", DB, "-f", f]);
   const cols = new Set(psql(["-d", DB, "-c", "select table_name || '.' || column_name from information_schema.columns where table_schema = 'public'"]).trim().split("\n"));
   const tables = new Set([...cols].map((c) => c.split(".")[0]));
   const fns = {};
