@@ -76,6 +76,8 @@ def main():
         call("DELETE", f"{base}/rest/v1/practices?id=eq.{pr['id']}", service)
         print("deleted test event", pr["name"])
     sql(ref, f"delete from teamup.attendances where email like '{PREFIX}%'; delete from teamup.customers where email like '{PREFIX}%';")
+    # Discount codes the live check made (E2E-...).
+    sql(ref, "delete from public.discount_codes where code like 'E2E-%';")
     if action == "cleanup":
         return
 
