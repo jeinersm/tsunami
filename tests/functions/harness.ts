@@ -169,6 +169,21 @@ export class FakeStripe {
     },
   };
 
+  // The money check reads recent charges and undelivered events.
+  chargeList: Record<string, unknown>[] = [];
+  eventList: Record<string, unknown>[] = [];
+  charges = {
+    list: async (params: { created: { gte: number } }) => ({
+      object: "list", data: this.chargeList.filter((c) => (c.created as number) >= params.created.gte), has_more: false,
+    }),
+  };
+  events = {
+    list: async (params: { created: { gte: number }; delivery_success?: boolean }) => ({
+      object: "list", has_more: false,
+      data: this.eventList.filter((e) => (e.created as number) >= params.created.gte && (params.delivery_success !== false || e.undelivered)),
+    }),
+  };
+
   invoiceIntents = new Map<string, string>();
   invoices = {
     retrieve: async (id: string) => ({ id, object: "invoice", payment_intent: this.invoiceIntents.get(id) ?? null }),
