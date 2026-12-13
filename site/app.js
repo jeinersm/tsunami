@@ -1469,6 +1469,9 @@ function route() {
   const was = S.coachTab;
   S.coachTab = S.view === "coach" && ["members", "payments", "teamup", "setup"].includes(tab) ? tab : "practices";
   S.draft = null;
+  // Going to another page always redraws, even if the cursor is still in a search box on the old one.
+  if (document.activeElement && document.activeElement.closest && document.activeElement.closest("#app")) document.activeElement.blur();
+  S.editing = false;
   render();
   if (S.view === "coach" && isCoach() && (was !== S.coachTab || !coachTabLoaded())) loadCoachTab().then(render);
 }
