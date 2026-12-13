@@ -7,6 +7,7 @@
 \i supabase/migrations/003_admin.sql
 \i supabase/migrations/004_refund_left.sql
 \i supabase/migrations/005_teamup_rules.sql
+\i supabase/migrations/006_teamup_import.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -26,8 +27,11 @@ begin
     region = coalesce(region, 'CA'), postcode = coalesce(postcode, '94124'), country = coalesce(country, 'United States'),
     emergency_name = coalesce(emergency_name, 'Pat Test'), emergency_relationship = coalesce(emergency_relationship, 'Friend'),
     emergency_phone = coalesce(emergency_phone, '4155550101'), marketing_preference = coalesce(marketing_preference, 'No'),
+    usaw_number = coalesce(usaw_number, '123456'), usaw_expires = coalesce(usaw_expires, date '2099-12-31'),
     profile_confirmed_at = coalesce(profile_confirmed_at, now())
   where id = new.id;
+  insert into public.agreement_acceptances (user_id, agreement_id)
+    select new.id, id from public.current_agreements where kind = 'usa_water_polo' on conflict do nothing;
   return null;
 end $$;
 create trigger zz_test_complete_profile after insert on public.profiles for each row execute function testkit.complete_profile();
@@ -522,13 +526,14 @@ select pg_temp.chk('a practice nobody signed up for can be deleted', not exists 
 select pg_temp.as_user(:'K');
 select pg_temp.fails('a player cannot publish agreements', 'select public.coach_publish_agreement(''privacy'', '''', ''x'', null)', 'Coaches only');
 select pg_temp.as_user(:'D');
-select pg_temp.fails('an agreement needs text or a link', 'select public.coach_publish_agreement(''privacy'', ''Privacy'', '''', '''')', 'text or a link');
+select pg_temp.fails('an agreement needs text, a link or statements', 'select public.coach_publish_agreement(''privacy'', ''Privacy'', '''', '''')', 'a link or the statements');
 select id as priv1 from public.coach_publish_agreement('privacy', '', '', 'https://example.org/privacy') \gset
-select id as waiver1 from public.coach_publish_agreement('waiver', '', '', 'https://example.org/waiver') \gset
+select id as waiver1 from public.coach_publish_agreement('usa_water_polo', '', '', null, array['I have an active membership.', 'Trials take two days.']) \gset
 select pg_temp.as_user(:'K');
-select pg_temp.chk('005: the waiver must be accepted before signing up', (public.my_price(:'Q1') ->> 'problem') like '%waiver%'
-  and (select title = 'USA Water Polo and liability waiver' from public.agreements where id = :'waiver1'));
-select public.accept_agreement(:'waiver1');
+select pg_temp.chk('005: a new USA Water Polo agreement must be accepted before signing up', (public.my_price(:'Q1') ->> 'problem') like '%USA Water Polo agreement%'
+  and (select title = 'USA Water Polo membership' and version = 2 and cardinality(statements) = 2 from public.agreements where id = :'waiver1'));
+select pg_temp.fails('005: accepting it needs every statement ticked', 'select public.accept_agreement(' || quote_literal(:'waiver1') || ', array[1])', 'Tick each statement');
+select public.accept_agreement(:'waiver1', array[1, 2]);
 select pg_temp.chk('...accepting it clears the way, with the date recorded; the privacy policy is optional',
   (public.my_price(:'Q1') ->> 'problem') is null and (select accepted_at is not null from public.agreement_acceptances where user_id = :'K' and agreement_id = :'waiver1')
   and not exists (select 1 from public.agreement_acceptances where user_id = :'K' and agreement_id = :'priv1'));
@@ -628,7 +633,7 @@ insert into public.practices (id, title, starts_at, ends_at, opens_at, fee_cents
  (:'R7', 'MLK Pool', now() + interval '5 days', now() + interval '5 days 2 hours', now() - interval '1 hour', 1500);
 select pg_temp.as_user(:'L');
 select public.accept_agreement(:'priv1');
-select public.accept_agreement(:'waiver1');
+select public.accept_agreement(:'waiver1', array[2, 1]);
 select id as l4 from public.claim_spot(:'R4', 'field') \gset
 select id as l5 from public.claim_spot(:'R5', 'field') \gset
 select id as l6 from public.claim_spot(:'R6', 'field') \gset
@@ -722,7 +727,7 @@ insert into auth.users (id, email, raw_user_meta_data) values
  (:'U5', 'ann@x.com', '{"full_name":"Ann Annual"}');
 update public.profiles set code_of_conduct_at = now() where id in (:'U1', :'U2', :'U3', :'U4', :'U5');
 insert into public.agreement_acceptances (user_id, agreement_id)
-  select id, :'waiver1' from public.profiles where id in (:'U1', :'U2', :'U3', :'U4', :'U5');
+  select id, :'waiver1' from public.profiles where id in (:'U1', :'U2', :'U3', :'U4', :'U5') on conflict do nothing;
 insert into public.memberships (user_id, plan_id, stripe_subscription_id, status, current_period_end)
   values (:'U2', '11111111-1111-1111-1111-111111111111', 'sub_mo', 'active', now() + interval '30 days');
 select pg_temp.as_user(:'D');
@@ -735,16 +740,17 @@ select pg_temp.chk('005: signups stay blocked while a required field is missing'
 select pg_temp.fails('005: confirming details with a field missing is refused', 'select public.confirm_my_profile(''{"phone": "415 555"}''::jsonb)', 'Please fill in: phone number, pronouns');
 select pg_temp.fails('...an odd USA Water Polo number is refused', 'select public.confirm_my_profile(''{"pronouns": "they/them", "usaw_number": "-12"}''::jsonb)', 'USA Water Polo number (6 or 7 digits)');
 select pg_temp.fails('...and unknown fields are refused', 'select public.confirm_my_profile(''{"role": "coach"}''::jsonb)', 'Unknown profile field');
-update public.profiles set pronouns = 'they/them', usaw_number = null, phone = '4155550100' where id = :'U1';
+update public.profiles set pronouns = 'they/them', usaw_number = '1234567', phone = '4155550100' where id = :'U1';
 select pg_temp.chk('...a complete profile still has to be confirmed', (public.my_price(:'Q1') ->> 'problem') like 'Confirm your details%');
 select pg_temp.chk('...confirming it records when',
   (select profile_confirmed_at is not null from public.confirm_my_profile('{"usaw_number": "123456", "medical_notes": "asthma"}'::jsonb)));
 select pg_temp.chk('...and clears the way', (public.my_price(:'Q1') ->> 'problem') is null);
 select pg_temp.fails('players cannot mark their own details confirmed', 'update public.profiles set profile_confirmed_at = now() where id = auth.uid()', 'permission denied');
-update public.settings set require_usaw = true;
-select pg_temp.chk('005: with require_usaw on, an expiry that has passed blocks signups',
-  (public.my_price(:'Q1') ->> 'problem') like '%USA Water Polo membership expiry%');
-update public.settings set require_usaw = false;
+select pg_temp.fails('005: the USA Water Polo number and expiry are required', 'select public.confirm_my_profile(''{"usaw_expires": ""}''::jsonb)', 'USA Water Polo membership expiry date');
+update public.profiles set usaw_expires = (now() at time zone 'America/Los_Angeles')::date where id = :'U1';
+select pg_temp.chk('005: an expiry before the practice warns but does not block',
+  (public.my_price(:'Q1') ->> 'problem') is null
+  and (public.my_price(:'Q1') ->> 'warning') = 'Your USA Water Polo membership expires before this practice. Renew it, or register for a trial at least two days before, so you''re covered.');
 select pg_temp.as_user(:'U2');
 set role authenticated;
 select count(*) as comp_plans_seen from public.plans where billing = 'coach' \gset
@@ -848,6 +854,10 @@ select pg_temp.as_user(:'U1');
 select id as oc_payer from public.claim_spot(:'OC', 'field') \gset
 select pg_temp.fails('005: someone who has to pay cannot claim without paying', 'select public.claim_held_spot(' || quote_literal(:'oc_payer') || ')', 'needs payment');
 select pg_temp.as_user(:'D');
+select pg_temp.chk('005: coaches see the USA Water Polo warning on that signup',
+  (select warning like '%expires before this session%' from public.coach_usaw_warnings(array[:'OC']::uuid[]) where signup_id = :'oc_payer'));
+update public.profiles set usaw_expires = date '2099-12-31' where id = :'U1';
+select pg_temp.as_user(:'D');
 select pg_temp.fails('005: a session''s type is locked once players sign up', 'update public.practices set kind = ''practice'' where id = ' || quote_literal(:'OC'), 'locked', 'postgres');
 
 \set WS 97000000-0000-0000-0000-000000000007
@@ -918,5 +928,255 @@ select pg_temp.chk('...and can end Complimentary', not public.member_covers(:'U3
 select public.coach_set_blocked(:'U4', true, 'test');
 select pg_temp.chk('005: a coach can block and unblock someone', public.pricing_for(:'U4', :'Q2') ->> 'via' = 'blocked');
 select public.coach_set_blocked(:'U4', false, '');
+
+-- ---- 006: moving over from TeamUp (made-up rows in the exact shape of TeamUp's exports) -------------------------
+reset role;
+select pg_temp.as_user(:'D');
+-- The 18 customer columns that start every Customer Memberships and All Attendances row.
+create function pg_temp.cust(p_name text, p_email text, p_gender text default 'Woman', p_pronouns text default 'she/her')
+returns jsonb language sql as $$
+  select jsonb_build_object('Customer', p_name, 'Email', p_email, 'USAWP #', '', 'Gender', p_gender, 'Pronouns', p_pronouns,
+    'Address Line 1', '5701 3rd St', 'Address Line 2', '', 'City', 'San Francisco', 'Region', 'CA', 'Postcode', '94124',
+    'Country', 'United States', 'Marketing Preference', '', 'Phone', '4155550199', 'Gender (binary)', '',
+    'Date of birth', '1991-03-04', 'Emergency Contact Name', 'Em Contact', 'Emergency Contact Phone', 'call my mum',
+    'Emergency Contact Relationship', 'Sibling')
+$$;
+create function pg_temp.d(p_days int) returns text language sql as $$
+  select to_char((now() at time zone 'America/Los_Angeles')::date + p_days, 'YYYY-MM-DD') $$;
+
+\set FP a9100000-0000-0000-0000-000000000001
+\set BP a9200000-0000-0000-0000-000000000002
+insert into public.practices (id, title, starts_at, ends_at, field_cap, goalie_cap) values
+ (:'FP', 'MLK Pool', ((now() at time zone 'America/Los_Angeles')::date + 3 + time '18:45') at time zone 'America/Los_Angeles',
+                     ((now() at time zone 'America/Los_Angeles')::date + 3 + time '20:30') at time zone 'America/Los_Angeles', 1, 1);
+insert into public.practices (id, kind, name, title, starts_at, ends_at, fee_cents, field_cap, goalie_cap) values
+ (:'BP', 'bootcamp', 'Beginner bootcamp', 'MLK Pool',
+  ((now() at time zone 'America/Los_Angeles')::date + 4 + time '10:00') at time zone 'America/Los_Angeles',
+  ((now() at time zone 'America/Los_Angeles')::date + 4 + time '11:30') at time zone 'America/Los_Angeles', 3000, 10, 0);
+
+select pg_temp.as_user(:'K');
+select pg_temp.fails('006: players cannot import TeamUp data', 'select public.coach_teamup_import(''customer_list'', ''[]''::jsonb)', 'Coaches only');
+select pg_temp.fails('006: players cannot read the TeamUp tables', 'select count(*) from teamup.customers', 'permission denied');
+select pg_temp.as_user(:'D');
+select pg_temp.fails('006: a file with the wrong columns is refused',
+  'select public.coach_teamup_import(''memberships'', ''[{"Customer": "x", "Email": "x@y.z"}]''::jsonb, true)', 'no "Membership" column');
+
+-- Customer List (the master list, including people without an email)
+select public.coach_teamup_import('customer_list', jsonb_build_array(
+  jsonb_build_object('Full Name', 'Tess Teamup', 'Email', ' Tess@Example.com ', 'USAWP #', '123456', 'Gender', 'Female',
+    'Pronouns', 'she/her', 'Marketing Preference', '', 'Date of birth', '1990-05-01', 'Date of Birth', '1990-05-01',
+    'Phone Number', '4155550111', 'Address Line 1', '1 Pool St', 'Address Line 2', '', 'City', 'San Francisco', 'Region', 'CA',
+    'Postcode', '94124', 'Country', 'United States', 'Registration Blocked', 'No', 'Failed Payments', 'No', 'Status', 'converted',
+    'Account Claimed', 'Yes', 'Customer Issues', 'USAWP 2022, COVID vaccinated 2021-04-01; Booster 2022-01-10',
+    'Emergency Contact Name', 'Ed', 'Emergency Contact Relationship', 'Partner', 'Emergency Contact Phone', '4155550112',
+    '# Events with Registered or Attended Status', '12', 'Total Spend', '$60.00'),
+  jsonb_build_object('Full Name', 'Nora Noemail', 'Email', '', 'Date of birth', (now()::date - interval '15 years')::date::text, 'Phone Number', '415555013',
+    'Registration Blocked', 'No', 'Failed Payments', 'No', 'USAWP #', '-12'),
+  jsonb_build_object('Full Name', 'Nora  Noemail', 'Email', '', 'Date of birth', '1985-01-01', 'Phone Number', '4155550140',
+    'Registration Blocked', 'No', 'Failed Payments', 'No'),
+  jsonb_build_object('Full Name', 'Hal Hidden', 'Email', '', 'Date of birth', '1980-02-02', 'Phone Number', '4155550150',
+    'Registration Blocked', 'No', 'Failed Payments', 'No'),
+  jsonb_build_object('Full Name', 'Fay Failing', 'Email', 'fay@example.com', 'Registration Blocked', 'No', 'Failed Payments', 'Yes'),
+  jsonb_build_object('Full Name', 'Bob Blocked', 'Email', 'bob@example.com', 'Registration Blocked', 'Yes', 'Failed Payments', 'No')
+), true, 'customer_list.csv');
+select public.coach_teamup_import('customer_list', jsonb_build_array(
+  jsonb_build_object('Full Name', 'Nora Noemail', 'Email', '', 'Date of birth', (now()::date - interval '15 years')::date::text, 'Phone Number', '415555013',
+    'Registration Blocked', 'No', 'Failed Payments', 'No')), true, 'customer_list.csv');
+select pg_temp.chk('006: Customer List: one person per email, people without one kept once each (importing again adds nobody)',
+  (select count(*) = 6 and count(*) filter (where email is null) = 3 from teamup.customers));
+select pg_temp.chk('...emails are lower-cased and trimmed; the binary gender column is kept apart; COVID and booster notes are dropped',
+  (select email = 'tess@example.com' and gender is null and gender_binary = 'Female' and notes = 'USAWP 2022' and total_spend_cents = 6000
+   from teamup.customers where name = 'Tess Teamup'));
+
+-- Customer Memberships
+select public.coach_teamup_import('memberships', jsonb_build_array(
+  pg_temp.cust('Tess Teamup', 'TESS@example.com') || jsonb_build_object('Membership', 'Monthly Membership - Recurring', 'Type', 'recurring plan',
+    'Status', 'cancelled', 'Start Date', '2023-01-05', 'Renewal Date', '', 'Expiration Date', '', 'Processor', 'Stripe', 'Other Active Memberships', ''),
+  pg_temp.cust('Tess Teamup', 'tess@example.com') || jsonb_build_object('Membership', 'Tsunami Waitlist', 'Type', 'prepaid',
+    'Status', 'active', 'Start Date', '2024-01-01', 'Renewal Date', '', 'Expiration Date', '2122-01-01', 'Processor', '', 'Other Active Memberships', ''),
+  pg_temp.cust('Mia Monthly', 'mia@example.com') || jsonb_build_object('Membership', 'Monthly Membership - Recurring', 'Type', 'recurring plan',
+    'Status', 'active', 'Start Date', pg_temp.d(-10), 'Renewal Date', '', 'Expiration Date', '', 'Processor', 'Stripe', 'Other Active Memberships', ''),
+  pg_temp.cust('Mia Monthly', 'mia@example.com') || jsonb_build_object('Membership', 'Quarterly Membership - Recurring', 'Type', 'recurring plan',
+    'Status', 'upgraded', 'Start Date', '2024-02-01', 'Renewal Date', '', 'Expiration Date', '', 'Processor', 'Stripe', 'Other Active Memberships', ''),
+  pg_temp.cust('Quinn Quarterly', 'quinn@example.com', 'Man', 'he/him') || jsonb_build_object('Membership', 'Quarterly Membership - Recurring',
+    'Type', 'recurring plan', 'Status', 'active', 'Start Date', pg_temp.d(-100), 'Renewal Date', '', 'Expiration Date', '', 'Processor', 'Stripe', 'Other Active Memberships', ''),
+  pg_temp.cust('Ann Annual', 'annt@example.com') || jsonb_build_object('Membership', 'Annual Membership - Bills Once', 'Type', 'prepaid',
+    'Status', 'active', 'Start Date', pg_temp.d(-200), 'Renewal Date', '', 'Expiration Date', pg_temp.d(165), 'Processor', 'Stripe', 'Other Active Memberships', ''),
+  pg_temp.cust('Pam Pack', 'pam@example.com') || jsonb_build_object('Membership', '2026 Beginner/Intermediate Bootcamp 4-Pack (Test)', 'Type', 'pack',
+    'Status', 'active', 'Start Date', pg_temp.d(-30), 'Renewal Date', '', 'Expiration Date', '', 'Processor', 'Stripe', 'Other Active Memberships', ''),
+  pg_temp.cust('Cora Comp', 'cora@example.com') || jsonb_build_object('Membership', 'Complimentary Membership', 'Type', 'prepaid',
+    'Status', 'active', 'Start Date', '2022-01-01', 'Renewal Date', '', 'Expiration Date', '', 'Processor', '', 'Other Active Memberships', 'Tsunami Member'),
+  pg_temp.cust('Cora Comp', 'cora@example.com') || jsonb_build_object('Membership', 'Tsunami Member', 'Type', 'prepaid',
+    'Status', 'active', 'Start Date', '2022-01-01', 'Renewal Date', '', 'Expiration Date', '2122-01-01', 'Processor', '', 'Other Active Memberships', ''),
+  pg_temp.cust('Fay Failing', 'fay@example.com') || jsonb_build_object('Membership', 'Monthly Membership - Recurring', 'Type', 'recurring plan',
+    'Status', 'active', 'Start Date', '2022-06-01', 'Renewal Date', '', 'Expiration Date', '', 'Processor', 'Stripe', 'Other Active Memberships', ''),
+  pg_temp.cust('Hal Hidden', 'hal@example.com', 'Man', 'he/him') || jsonb_build_object('Membership', 'Monthly Membership - Recurring', 'Type', 'recurring plan',
+    'Status', 'completed', 'Start Date', '2021-06-01', 'Renewal Date', '', 'Expiration Date', '2021-12-01', 'Processor', 'Stripe', 'Other Active Memberships', ''),
+  pg_temp.cust('Bob Blocked', 'bob@example.com', 'Man', 'he/him') || jsonb_build_object('Membership', 'Tsunami Member', 'Type', 'prepaid',
+    'Status', 'active', 'Start Date', '2022-01-01', 'Renewal Date', '', 'Expiration Date', '2122-01-01', 'Processor', '', 'Other Active Memberships', '')
+), true, 'customer_memberships.csv');
+select pg_temp.chk('006: Customer Memberships: gender and other details fill in, blanks never wipe a value; people are matched on email whatever the case',
+  (select gender = 'Woman' and gender_binary = 'Female' and usaw_number = '123456' and in_customer_list from teamup.customers where email = 'tess@example.com')
+  and (select count(*) = 12 from teamup.customers) and (select count(*) = 12 from teamup.memberships));
+
+-- All Attendances (past history and future registrations), Invoices, Account Credits
+select public.coach_teamup_import('attendances', jsonb_build_array(
+  pg_temp.cust('Tess Teamup', 'tess@example.com') || jsonb_build_object('Date', '2025-11-04', 'Time', '6:45 p.m.', 'Class Type', 'Water Polo Practice',
+    'Venue', 'MLK Pool', 'Instructors', 'Coach', 'Booking Method', 'Drop in', 'Membership', '', 'Booking Source', 'Web', 'Status', 'Attended'),
+  pg_temp.cust('Tess Teamup', 'tess@example.com') || jsonb_build_object('Date', '2025-11-06', 'Time', '7 p.m.', 'Class Type', 'Water Polo Practice',
+    'Venue', 'MLK Pool', 'Instructors', 'Coach', 'Booking Method', 'Drop in', 'Membership', '', 'Booking Source', 'Web', 'Status', 'No show'),
+  pg_temp.cust('Tess Teamup', 'tess@example.com') || jsonb_build_object('Date', pg_temp.d(3), 'Time', '6:45 p.m.', 'Class Type', 'Water Polo Practice',
+    'Venue', 'MLK Pool', 'Instructors', 'Coach', 'Booking Method', 'Drop in', 'Membership', '', 'Booking Source', 'Web', 'Status', 'Registered'),
+  pg_temp.cust('Mia Monthly', 'mia@example.com') || jsonb_build_object('Date', pg_temp.d(3), 'Time', '7 p.m.', 'Class Type', 'Goalie - Water Polo Practice',
+    'Venue', 'MLK Pool', 'Instructors', 'Coach', 'Booking Method', 'Membership', 'Membership', 'Monthly Membership - Recurring', 'Booking Source', 'Web', 'Status', 'Registered'),
+  pg_temp.cust('Quinn Quarterly', 'quinn@example.com') || jsonb_build_object('Date', pg_temp.d(5), 'Time', '6:45 p.m.', 'Class Type', 'Water Polo Practice',
+    'Venue', 'CCSF', 'Instructors', 'Coach', 'Booking Method', 'Membership', 'Membership', 'Quarterly Membership - Recurring', 'Booking Source', 'Web', 'Status', 'Registered'),
+  pg_temp.cust('Pam Pack', 'pam@example.com') || jsonb_build_object('Date', pg_temp.d(-20), 'Time', '10 a.m.', 'Class Type', 'Beginner Bootcamp',
+    'Venue', 'MLK Pool', 'Instructors', 'Coach', 'Booking Method', 'Membership', 'Membership', '2026 Beginner/Intermediate Bootcamp 4-Pack (Test)', 'Booking Source', 'Web', 'Status', 'Attended'),
+  pg_temp.cust('Pam Pack', 'pam@example.com') || jsonb_build_object('Date', pg_temp.d(-13), 'Time', '10 a.m.', 'Class Type', 'Beginner Bootcamp',
+    'Venue', 'MLK Pool', 'Instructors', 'Coach', 'Booking Method', 'Membership', 'Membership', '2026 Beginner/Intermediate Bootcamp 4-Pack (Test)', 'Booking Source', 'Web', 'Status', 'Late Cancelled'),
+  pg_temp.cust('Pam Pack', 'pam@example.com') || jsonb_build_object('Date', pg_temp.d(-6), 'Time', '10 a.m.', 'Class Type', 'Beginner Bootcamp',
+    'Venue', 'MLK Pool', 'Instructors', 'Coach', 'Booking Method', 'Membership', 'Membership', '2026 Beginner/Intermediate Bootcamp 4-Pack (Test)', 'Booking Source', 'Web', 'Status', 'Registered'),
+  pg_temp.cust('Pam Pack', 'pam@example.com') || jsonb_build_object('Date', pg_temp.d(4), 'Time', '10 a.m.', 'Class Type', 'Beginner Bootcamp',
+    'Venue', 'MLK Pool', 'Instructors', 'Coach', 'Booking Method', 'Membership', 'Membership', '2026 Beginner/Intermediate Bootcamp 4-Pack (Test)', 'Booking Source', 'Web', 'Status', 'Registered')
+), true, 'attendances.csv');
+select public.coach_teamup_import('invoices', jsonb_build_array(
+  jsonb_build_object('Status', 'Paid', 'Invoice date', '2025-11-04', 'Total', '$15.00', 'Payment date', '2025-11-04T10:00:00-08:00', 'Customer', 'Tess Teamup',
+    'Email', 'tess@example.com', 'Customer Membership', '', 'Description', 'Class Registration: Water Polo Practice (Nov 4)', 'Refunds', '$0.00', 'Refund Date', ''),
+  jsonb_build_object('Status', 'Paid', 'Invoice date', '2026-10-01', 'Total', '$45.00', 'Payment date', '2026-10-01T09:00:00-07:00', 'Customer', 'Fay Failing',
+    'Email', 'fay@example.com', 'Customer Membership', 'Monthly Membership - Recurring', 'Description', 'Membership Purchase: Monthly Membership - Recurring', 'Refunds', '', 'Refund Date', ''),
+  jsonb_build_object('Status', 'Failed', 'Invoice date', '2026-11-01', 'Total', '$45.00', 'Payment date', '', 'Customer', 'Fay Failing',
+    'Email', 'fay@example.com', 'Customer Membership', 'Monthly Membership - Recurring', 'Description', 'Membership Purchase: Monthly Membership - Recurring', 'Refunds', '', 'Refund Date', '')
+), true, 'invoices.csv');
+select public.coach_teamup_import('account_credits', jsonb_build_array(
+  jsonb_build_object('Customer', 'Tess Teamup', 'Email', 'tess@example.com', 'Created', '2025-01-01', 'Amount', '$10.00', 'Balance', '$10.00', 'Memo', 'Pool closed')
+), true, 'account_credits.csv');
+select pg_temp.chk('006: TeamUp times are read in Pacific time ("6:45 p.m.", "7 p.m.") and money in cents',
+  (select starts_at = timestamptz '2025-11-04 18:45-08' from teamup.attendances where email = 'tess@example.com' and status = 'attended')
+  and (select starts_at = timestamptz '2025-11-06 19:00-08' from teamup.attendances where email = 'tess@example.com' and status = 'no show')
+  and (select total_cents = 1500 and payment_at = timestamptz '2025-11-04 10:00-08' from teamup.invoices where email = 'tess@example.com'));
+select pg_temp.chk('006: future registrations are matched to the session here (goalies at 7 PM too), others are listed for a coach',
+  (select practice_id = :'FP' and role = 'field' from teamup.attendances where email = 'tess@example.com' and status = 'registered')
+  and (select practice_id = :'FP' and role = 'goalie' from teamup.attendances where email = 'mia@example.com')
+  and (select practice_id = :'BP' from teamup.attendances where email = 'pam@example.com' and starts_at > now())
+  and (select jsonb_array_length(public.coach_teamup_summary() -> 'unmatched_registrations') = 1));
+select pg_temp.chk('006: a TeamUp registration holds its spot: the practice shows it, and the next person is waitlisted',
+  public.spots_taken(:'FP', 'field') = 1
+  and exists (select 1 from public.practice_roster where practice_id = :'FP' and display_name = 'Tess T. (TeamUp)' and user_id is null));
+select pg_temp.as_user(:'U2');
+select pg_temp.chk('...', (select status = 'waitlist' from public.claim_spot(:'FP', 'field')));
+
+-- What carries over
+select pg_temp.as_user(:'D');
+create temp table tu as select * from public.coach_teamup_people();
+select pg_temp.chk('006: Monthly: covered until the day before the next billing date after the import',
+  (select entitlements -> 'membership' ->> 'plan' = 'Monthly'
+          and (entitlements -> 'membership' ->> 'ends')::timestamptz = (((now() at time zone 'America/Los_Angeles')::date - 10 + interval '1 month')::date::timestamp at time zone 'America/Los_Angeles')
+   from tu where email = 'mia@example.com'));
+select pg_temp.chk('006: Quarterly: every 3 months from the start date',
+  (select entitlements -> 'membership' ->> 'plan' = 'Quarterly'
+          and (entitlements -> 'membership' ->> 'ends')::timestamptz = (((now() at time zone 'America/Los_Angeles')::date - 100 + interval '6 months')::date::timestamp at time zone 'America/Los_Angeles')
+   from tu where email = 'quinn@example.com'));
+select pg_temp.chk('006: Annual: through its expiration date',
+  (select entitlements -> 'membership' ->> 'plan' = 'Annual'
+          and (entitlements -> 'membership' ->> 'ends')::timestamptz = (((now() at time zone 'America/Los_Angeles')::date + 166)::timestamp at time zone 'America/Los_Angeles')
+   from tu where email = 'annt@example.com'));
+select pg_temp.chk('006: a 4-pack with 3 sessions used before the move leaves 1 bootcamp credit (the future registration does not count)',
+  (select entitlements -> 'credits' -> 0 ->> 'count' = '1' and entitlements -> 'credits' -> 0 -> 'kinds' ->> 0 = 'bootcamp'
+          and entitlements -> 'membership' = 'null'::jsonb from tu where email = 'pam@example.com'));
+select pg_temp.chk('006: Complimentary carries over; "Tsunami Member" and "Tsunami Waitlist" are notes only',
+  (select (entitlements -> 'membership' ->> 'complimentary')::boolean and entitlements -> 'notes' ->> 0 like 'Tsunami Member%' from tu where email = 'cora@example.com')
+  and (select entitlements -> 'membership' = 'null'::jsonb and entitlements -> 'notes' ->> 0 like 'Tsunami Waitlist%'
+              and (entitlements ->> 'credit_balance_cents')::int = 1000 from tu where email = 'tess@example.com'));
+select pg_temp.chk('006: a recurring membership whose last payment failed is not carried over',
+  (select entitlements -> 'membership' = 'null'::jsonb and entitlements -> 'skipped' -> 0 ->> 'reason' = 'its last payment failed'
+          and 'failed payments in TeamUp' = any (flags) from tu where email = 'fay@example.com'));
+select pg_temp.chk('006: coaches see who needs a look: no email, same name, under 18, odd USA Water Polo number, credit balance',
+  (select count(*) = 2 from tu where email is null and 'same name as someone else' = any (flags) and 'no email' = any (flags))
+  and (select under_18 and odd_usaw from tu where email is null and usaw_number = '-12')
+  and (select 'account credit balance' = any (flags) from tu where email = 'tess@example.com'));
+
+-- The Name,Email file for people TeamUp has no email for
+select public.coach_teamup_import('emails', jsonb_build_array(
+  jsonb_build_object('Name', 'Hal Hidden', 'Email', 'hal@example.com'),
+  jsonb_build_object('Name', 'nora noemail', 'Email', 'nora@example.com'),
+  jsonb_build_object('Name', 'Gina Ghost', 'Email', 'gina@example.com')), false, 'emails.csv') as em \gset
+select pg_temp.chk('006: Name,Email file: one match is given the email (merged with the TeamUp record that already had it);'
+  || ' a name shared by two people, or no one, is listed for a coach',
+  (:'em'::jsonb ->> 'matched')::int = 1 and :'em'::jsonb -> 'ambiguous' -> 0 ->> 'name' = 'nora noemail'
+  and :'em'::jsonb -> 'unmatched' -> 0 ->> 'email' = 'gina@example.com'
+  and (select count(*) = 1 and bool_and(email = 'hal@example.com' and in_customer_list and fingerprint is not null)
+       from teamup.customers where teamup.norm_name(name) = 'hal hidden'));
+select public.coach_teamup_import('customer_list', jsonb_build_array(
+  jsonb_build_object('Full Name', 'Hal Hidden', 'Email', '', 'Date of birth', '1980-02-02', 'Phone Number', '4155550150',
+    'Registration Blocked', 'No', 'Failed Payments', 'No')), false, 'customer_list.csv');
+select pg_temp.chk('...and uploading the Customer List again does not bring the person back without an email',
+  (select count(*) = 1 from teamup.customers where teamup.norm_name(name) = 'hal hidden'));
+select id as nora_kid from teamup.customers where email is null and usaw_number = '-12' \gset
+select public.coach_teamup_set_email(:'nora_kid', 'Nora.Kid@Example.com');
+select pg_temp.chk('...and a coach can give one an email by hand', (select email = 'nora.kid@example.com' from teamup.customers where id = :'nora_kid'));
+
+-- A player connects their history
+\set T1 e7100000-0000-0000-0000-000000000001
+\set T2 e7200000-0000-0000-0000-000000000002
+\set T3 e7300000-0000-0000-0000-000000000003
+\set T4 e7400000-0000-0000-0000-000000000004
+\set T5 e7500000-0000-0000-0000-000000000005
+insert into auth.users (id, email, raw_user_meta_data) values (:'T1', 'Mia@Example.com', '{}'), (:'T3', 'pam.new@example.com', '{"full_name":"Pam Pack"}'),
+  (:'T4', 'cora@example.com', '{"full_name":"Cora Comp"}'), (:'T5', 'bob@example.com', '{"full_name":"Bob Blocked"}');
+insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values (:'T2', 'quinn@example.com', '{}', null);
+update public.profiles set first_name = '', last_name = '', pronouns = null, gender = null where id = :'T1';
+select pg_temp.as_user(:'T2');
+select pg_temp.chk('006: an account whose email is not verified is not offered anyone''s history', public.my_teamup_match() is null);
+select pg_temp.as_user(:'T1');
+select pg_temp.chk('006: signing in with a matching verified email offers "Connect your TeamUp history?"',
+  (select m ->> 'name' = 'Mia Monthly' and m -> 'carries_over' -> 'membership' ->> 'plan' = 'Monthly' and not m ? 'skipped'
+   from public.my_teamup_match() m));
+select public.link_my_teamup();
+select pg_temp.chk('006: connecting carries the membership over until its TeamUp end date',
+  (select m.source = 'teamup' and pl.name = 'Monthly' and m.status = 'active' and m.cancel_at_period_end and m.stripe_subscription_id is null
+          and m.current_period_end = (((now() at time zone 'America/Los_Angeles')::date - 10 + interval '1 month')::date::timestamp at time zone 'America/Los_Angeles')
+   from public.memberships m join public.plans pl on pl.id = m.plan_id where m.user_id = :'T1'));
+select pg_temp.chk('...pre-fills the profile from TeamUp and asks the player to confirm it before signing up',
+  (select first_name = 'Mia' and last_name = 'Monthly' and pronouns = 'she/her' and gender = 'Woman' and profile_confirmed_at is null
+   from public.profiles where id = :'T1')
+  and (public.my_price(:'FP') ->> 'problem') like '%emergency contact phone number%');
+select pg_temp.chk('...turns the future TeamUp registration into a signup that keeps its spot',
+  (select status = 'confirmed' and role = 'goalie' and from_teamup and paid_via = 'membership' from public.signups where user_id = :'T1' and practice_id = :'FP')
+  and public.spots_taken(:'FP', 'goalie') = 1
+  and not exists (select 1 from public.practice_roster where practice_id = :'FP' and display_name like 'Mia%(TeamUp)'));
+select pg_temp.chk('...and shows the player their own TeamUp history', (public.my_teamup_history() -> 0 ->> 'name') = 'Mia Monthly' and public.my_teamup_match() is null);
+select pg_temp.as_user(:'U2');
+select pg_temp.chk('006: other players see no one else''s TeamUp history', public.my_teamup_history() = '[]'::jsonb);
+
+select pg_temp.as_user(:'T4');
+select public.decline_my_teamup();
+select pg_temp.chk('006: a player can say no; they are not asked again', public.my_teamup_match() is null);
+select pg_temp.as_user(:'D');
+select id as cora from teamup.customers where email = 'cora@example.com' \gset
+select id as pam from teamup.customers where email = 'pam@example.com' \gset
+select id as bob from teamup.customers where email = 'bob@example.com' \gset
+select id as mia from teamup.customers where email = 'mia@example.com' \gset
+select public.coach_teamup_link(:'cora', :'T4');
+select public.coach_teamup_link(:'pam', :'T3');
+select public.coach_teamup_link(:'bob', :'T5');
+select pg_temp.chk('006: a coach can connect by hand: Complimentary carries over, covering Olympic Club',
+  public.pricing_for(:'T4', :'OC') ->> 'via' = 'comp');
+select pg_temp.chk('...a pack''s credit pays for the TeamUp bootcamp registration (no credits left)',
+  (select paid_via = 'credit' and from_teamup from public.signups where user_id = :'T3' and practice_id = :'BP')
+  and (select sum(public.credits_left(id)) = 0 from public.credits where user_id = :'T3' and source = 'teamup'));
+select pg_temp.chk('...and a TeamUp registration block carries over', public.pricing_for(:'T5', :'Q2') ->> 'via' = 'blocked');
+select pg_temp.fails('006: a TeamUp record connected to one account cannot be connected to another',
+  'select public.coach_teamup_link(' || quote_literal(:'mia') || ', ' || quote_literal(:'T3') || ')', 'already connected', 'postgres');
+select public.coach_teamup_unlink(:'mia');
+select pg_temp.chk('006: disconnecting takes back the membership and the future signup; the registration holds its spot again',
+  not public.member_covers(:'T1', now())
+  and not exists (select 1 from public.signups where user_id = :'T1' and practice_id = :'FP' and status = 'confirmed')
+  and public.spots_taken(:'FP', 'goalie') = 1
+  and exists (select 1 from public.practice_roster where practice_id = :'FP' and display_name = 'Mia M. (TeamUp)'));
+select public.coach_teamup_import('attendances', jsonb_build_array(
+  pg_temp.cust('Tess Teamup', 'tess@example.com') || jsonb_build_object('Date', '2025-11-04', 'Time', '6:45 p.m.', 'Class Type', 'Water Polo Practice',
+    'Venue', 'MLK Pool', 'Instructors', 'Coach', 'Booking Method', 'Drop in', 'Membership', '', 'Booking Source', 'Web', 'Status', 'Attended')), true, 'attendances.csv');
+select pg_temp.chk('006: uploading a report again replaces the earlier upload', (select count(*) = 1 from teamup.attendances));
 
 \echo ALL DB TESTS PASSED

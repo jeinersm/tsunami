@@ -19,10 +19,12 @@
 --   Tiers          Never cover fees. They only control who can sign up (Blocked) and early access.
 --   Credits        Practice credits (for example a TeamUp class pack): used before any card charge, given back on a
 --                  cancel in time, used up by a late cancel.
---   Agreements     The code of conduct and a USA Water Polo / liability waiver are required; the privacy policy is
---                  optional.
+--   Agreements     The code of conduct and the USA Water Polo agreement (two statements, each ticked) are required;
+--                  the privacy policy is optional.
+--   USA Water Polo The number and expiry date are required profile fields. An expiry before a session warns the
+--                  player (and coaches, on the signup) but never blocks the booking.
 --   Profile        Every field is required (address line 2 and medical notes are optional; the USA Water Polo number
---                  and expiry only when settings.require_usaw is on), and each player confirms their details once
+--                  and expiry included), and each player confirms their details once
 --                  (again after TeamUp history is connected). Signups stay blocked until then, like the code of
 --                  conduct. Profiles are visible only to the player and coaches.
 --   Email          An outbox. Nothing is sent until an email provider is connected.
@@ -36,9 +38,7 @@ alter table public.settings
   add column if not exists quiet_start time default '20:00',
   add column if not exists quiet_end time default '09:00',
   add column if not exists olympic_club_cents int not null default 2000 check (olympic_club_cents >= 0),
-  add column if not exists site_url text not null default 'https://signup.tsunamipolo.org',
-  add column if not exists require_usaw boolean not null default false;
-comment on column public.settings.require_usaw is 'Require a USA Water Polo number and an expiry date that has not passed before signing up.';
+  add column if not exists site_url text not null default 'https://signup.tsunamipolo.org';
 comment on column public.settings.auto_promote_hours is 'A spot opening more than this many hours before the start goes straight to a covered member on the waitlist.';
 comment on column public.settings.quiet_start is 'Claim windows and cancel cutoffs stop counting from this time (Pacific)...';
 comment on column public.settings.quiet_end is '...until this time. Equal or empty: no quiet hours.';
@@ -407,7 +407,7 @@ begin
   end if;
   missing := public.missing_agreement(p_user);
   if missing = 'code_of_conduct' then return 'Accept the code of conduct on your Account page first.'; end if;
-  if missing = 'waiver' then return 'Accept the waiver on your Account page first.'; end if;
+  if missing = 'usa_water_polo' then return 'Accept the USA Water Polo agreement on your Account page first.'; end if;
   return public.profile_problem(p_user);
 end;
 $$;
@@ -819,34 +819,104 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- Agreements: a required waiver; the privacy policy becomes optional
+-- Agreements: the USA Water Polo agreement is required; the privacy policy becomes optional
 -- ---------------------------------------------------------------------------
 
 alter table public.agreements drop constraint if exists agreements_kind_check;
-alter table public.agreements add constraint agreements_kind_check check (kind in ('code_of_conduct', 'waiver', 'privacy'));
+alter table public.agreements add constraint agreements_kind_check check (kind in ('code_of_conduct', 'usa_water_polo', 'privacy'));
+alter table public.agreements add column if not exists statements text[] not null default '{}';
+comment on column public.agreements.statements is 'Statements the player ticks one by one; all must be ticked to accept.';
+create or replace view public.current_agreements as
+select distinct on (kind) * from public.agreements order by kind, version desc;
+
+-- James's text, word for word (Dec 2026).
+insert into public.agreements (kind, version, title, statements)
+select 'usa_water_polo', 1, 'USA Water Polo membership', array[
+  'I have an active USA Water Polo membership or trial.',
+  'I acknowledge that USA Water Polo''s trial membership does not go into effect immediately and that I must register for the trial at least two days before attending practice.']
+where not exists (select 1 from public.agreements where kind = 'usa_water_polo');
 
 create or replace function public.missing_agreement(p_user uuid) returns text
 language sql stable security definer set search_path = public as $$
   select a.kind from public.current_agreements a
-  where a.kind in ('code_of_conduct', 'waiver')
+  where a.kind in ('code_of_conduct', 'usa_water_polo')
     and not exists (select 1 from public.agreement_acceptances x where x.user_id = p_user and x.agreement_id = a.id)
   order by a.kind limit 1;
 $$;
 
-create or replace function public.coach_publish_agreement(p_kind text, p_title text, p_body text, p_url text) returns public.agreements
+-- Accepting: an agreement with statements needs every one ticked (p_checked: their numbers, from 1).
+drop function if exists public.accept_agreement(uuid);
+create or replace function public.accept_agreement(p_agreement uuid, p_checked int[] default null) returns void
 language plpgsql security definer set search_path = public as $$
 declare a public.agreements;
 begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  select * into a from public.current_agreements where id = p_agreement;
+  if not found then raise exception 'That is not the current version. Reload the page.'; end if;
+  if cardinality(a.statements) > 0
+     and not (array(select generate_series(1, cardinality(a.statements))) <@ coalesce(p_checked, '{}')) then
+    raise exception 'Tick each statement to accept.';
+  end if;
+  insert into public.agreement_acceptances (user_id, agreement_id) values (auth.uid(), a.id) on conflict do nothing;
+  if a.kind = 'code_of_conduct' then
+    update public.profiles set code_of_conduct_at = coalesce(code_of_conduct_at, now()) where id = auth.uid();
+  end if;
+end;
+$$;
+
+drop function if exists public.coach_publish_agreement(text, text, text, text);
+create or replace function public.coach_publish_agreement(p_kind text, p_title text, p_body text, p_url text,
+  p_statements text[] default null) returns public.agreements
+language plpgsql security definer set search_path = public as $$
+declare a public.agreements; st text[];
+begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
-  if coalesce(trim(p_body), '') = '' and coalesce(trim(p_url), '') = '' then raise exception 'Add the text or a link.'; end if;
-  insert into public.agreements (kind, version, title, body, url, published_by)
+  st := array(select trim(x) from unnest(coalesce(p_statements, '{}')) x where trim(x) <> '');
+  if coalesce(trim(p_body), '') = '' and coalesce(trim(p_url), '') = '' and cardinality(st) = 0 then
+    raise exception 'Add the text, a link or the statements to agree to.';
+  end if;
+  insert into public.agreements (kind, version, title, body, url, statements, published_by)
   values (p_kind, coalesce((select max(version) from public.agreements where kind = p_kind), 0) + 1,
           coalesce(nullif(trim(p_title), ''), case p_kind when 'privacy' then 'Privacy policy'
-                                                          when 'waiver' then 'USA Water Polo and liability waiver'
+                                                          when 'usa_water_polo' then 'USA Water Polo membership'
                                                           else 'Team code of conduct' end),
-          coalesce(p_body, ''), nullif(trim(coalesce(p_url, '')), ''), auth.uid())
+          coalesce(p_body, ''), nullif(trim(coalesce(p_url, '')), ''), st, auth.uid())
   returning * into a;
   return a;
+end;
+$$;
+
+-- USA Water Polo membership running out before a session: a warning for the player and coaches, never a block.
+create or replace function public.usaw_warning(p_user uuid, p_practice uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select 'Your USA Water Polo membership expires before this '
+         || case pr.kind when 'practice' then 'practice' when 'event' then 'event' else 'session' end
+         || '. Renew it, or register for a trial at least two days before, so you''re covered.'
+  from public.profiles p, public.practices pr
+  where p.id = p_user and pr.id = p_practice and p.usaw_expires is not null
+    and p.usaw_expires < (pr.starts_at at time zone 'America/Los_Angeles')::date;
+$$;
+
+create or replace function public.my_price(p_practice uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select public.pricing_for(auth.uid(), p_practice)
+    || jsonb_build_object('opens_at', public.opens_for(auth.uid(), p_practice),
+                          'problem', public.join_problem(auth.uid(), p_practice),
+                          'warning', public.usaw_warning(auth.uid(), p_practice),
+                          'invited', exists (select 1 from public.invites where practice_id = p_practice and user_id = auth.uid()));
+$$;
+
+-- Coaches: USA Water Polo warnings for the signups on these sessions.
+create or replace function public.coach_usaw_warnings(p_practices uuid[])
+returns table (signup_id uuid, practice_id uuid, user_id uuid, warning text)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  return query
+  select s.id, s.practice_id, s.user_id, public.usaw_warning(s.user_id, s.practice_id)
+  from public.signups s
+  where s.practice_id = any (p_practices) and s.status in ('pending', 'confirmed', 'waitlist')
+    and public.usaw_warning(s.user_id, s.practice_id) is not null;
 end;
 $$;
 
@@ -891,12 +961,10 @@ language sql stable security definer set search_path = public as $$
          then 'emergency contact phone number' end,
     case when trim(coalesce(p.emergency_relationship, '')) = '' then 'emergency contact relationship' end,
     case when trim(coalesce(p.marketing_preference, '')) = '' then 'marketing preference' end,
-    case when coalesce(p.usaw_number, '') <> '' and p.usaw_number !~ '^\d{6,7}$' then 'USA Water Polo number (6 or 7 digits)' end,
-    case when st.require_usaw and coalesce(p.usaw_number, '') = '' then 'USA Water Polo number' end,
-    case when st.require_usaw and (p.usaw_expires is null or p.usaw_expires < (now() at time zone 'America/Los_Angeles')::date)
-         then 'USA Water Polo membership expiry (not passed)' end
+    case when coalesce(p.usaw_number, '') !~ '^\d{6,7}$' then 'USA Water Polo number (6 or 7 digits)' end,
+    case when p.usaw_expires is null then 'USA Water Polo membership expiry date' end
   ], null)
-  from public.profiles p cross join public.settings st where p.id = p_user;
+  from public.profiles p where p.id = p_user;
 $$;
 
 -- The player saves and confirms their details. Every rule is checked here, not only in the form.
@@ -1021,12 +1089,14 @@ revoke execute on function public.in_quiet(timestamp, time, time), public.shift_
   public.promote_waitlist(uuid), public.membership_activated(uuid), public.cancel_signup_db(uuid, uuid, boolean),
   public.cancel_practice_db(uuid, uuid), public.membership_purchase_terms(uuid, uuid),
   public.record_membership_once(uuid, text, uuid, text, text, int, text), public.queue_membership_reminders(),
-  public.missing_agreement(uuid), public.practice_defaults(), public.profile_missing(uuid), public.profile_problem(uuid)
+  public.missing_agreement(uuid), public.practice_defaults(), public.profile_missing(uuid), public.profile_problem(uuid),
+  public.usaw_warning(uuid, uuid)
   from authenticated;
 grant execute on function public.claim_spot(uuid, text), public.claim_held_spot(uuid), public.my_membership(),
   public.coach_set_complimentary(uuid, boolean, text), public.coach_grant_credits(uuid, text[], int, date, text),
   public.coach_revoke_credits(uuid), public.coach_set_blocked(uuid, boolean, text), public.coach_members(int),
-  public.coach_publish_agreement(text, text, text, text), public.confirm_my_profile(jsonb)
+  public.coach_publish_agreement(text, text, text, text, text[]), public.confirm_my_profile(jsonb),
+  public.accept_agreement(uuid, int[]), public.my_price(uuid), public.coach_usaw_warnings(uuid[])
   to authenticated;
 grant execute on function public.membership_purchase_terms(uuid, uuid),
   public.record_membership_once(uuid, text, uuid, text, text, int, text), public.queue_membership_reminders(),
