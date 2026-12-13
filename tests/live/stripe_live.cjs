@@ -446,6 +446,64 @@ async function step(name, p, fn) {
       const pay = one(`select amount_cents, description from public.payments where user_id = '${PLAYER}' and kind = 'membership' and amount_cents = 60000`);
       ok(pay.amount_cents === 60000 && /Annual membership, .+ to .+/.test(pay.description || ""), "the $600 payment is recorded with its dates: " + (pay.description || "none"));
     });
+
+    await step("M. discount code: a coach makes it, the player adds it, a drop-in and a membership are half price; turning it off stops the renewal", pl, async () => {
+      const CODEP = testPractice("tsunami-e2e-code", "3 days");
+      const name = "E2E-" + Math.random().toString(36).slice(2, 8).toUpperCase();
+      await coach.goto(BASE + "/#coach/setup");
+      await coach.locator("#codes").getByRole("button", { name: "New code" }).click();
+      await coach.locator("#cd_code").fill(name);
+      await coach.locator("#cd_pct").fill("50");
+      await coach.getByRole("dialog").getByText("Monthly membership").click();
+      await coach.getByRole("button", { name: "Save code" }).click();
+      await toast(coach, "Saved " + name + ".");
+      await coach.locator("#codes").getByText(name + " · 50% off").waitFor({ timeout: 20000 });
+      ok(true, "the coach made " + name + " (50% off drop-ins and Monthly) in Coach tools");
+      await pl.goto(BASE + "/#account");
+      await pl.getByText("Have a discount code?").click();
+      await pl.locator("#code_input").fill(name.toLowerCase());
+      await pl.locator("#my-code").getByRole("button", { name: "Add" }).click();
+      await toast(pl, "Code " + name + " added");
+      const monthly = pl.locator("#membership .plan").filter({ hasText: "Monthly" });
+      await monthly.getByText(/With your code/).waitFor({ timeout: 20000 }).catch(() => {});
+      ok(/\$30/.test(await monthly.innerText()) && /With your code/.test(await monthly.innerText()), "the Monthly plan now shows $30 with the code");
+      await pl.goto(BASE + "/");
+      const card = pl.locator("#p-" + CODEP);
+      await card.waitFor({ timeout: 20000 });
+      ok(/\$7\.50 with/.test(await card.innerText()), "the practice shows $7.50 with the code");
+      await card.getByRole("button", { name: "Reserve a field spot" }).click();
+      ok(await checkoutSays(pl, new RegExp("code " + name + ", 50% off")), "Checkout names the code");
+      ok(await checkoutSays(pl, /\$7\.50/), "Checkout charges $7.50");
+      await payOnCheckout(pl);
+      await backOnSite(pl);
+      await toast(pl, "Payment confirmed. You're in!");
+      const s = lastSignup(CODEP);
+      const code = one(`select id from public.discount_codes where code = '${name}'`);
+      ok(s.status === "confirmed" && payment(s.pi).amount_cents === 750
+        && one(`select discount_code_id from public.signups where id = '${s.id}'`).discount_code_id === code.id, "paid $7.50; the spot remembers the code");
+      await pl.goto(BASE + "/#account");
+      await pl.locator("#membership .plan").filter({ hasText: "Monthly" }).getByRole("button", { name: /Join|Renew/ }).click();
+      ok(await checkoutSays(pl, /\$30\.00/), "membership Checkout charges $30.00");
+      await payOnCheckout(pl);
+      await backOnSite(pl);
+      const m = await until("the discounted membership", () => { const r = one(`select m.status, m.stripe_subscription_id as sub, m.discount_code_id as code from public.memberships m where m.user_id = '${PLAYER}'`); return r.status === "active" && r.code ? r : null; });
+      ok(m.code === code.id && /^sub_/.test(m.sub), "the Monthly membership is active and remembers the code");
+      const inv = await until("the membership invoice", () => one(`select amount_cents from public.payments where user_id = '${PLAYER}' and kind = 'membership' order by created_at desc limit 1`).amount_cents ? one(`select amount_cents from public.payments where user_id = '${PLAYER}' and kind = 'membership' order by created_at desc limit 1`) : null);
+      ok(inv.amount_cents === 3000, "Stripe charged $30 for the membership");
+      const uses = one(`select uses, drop_in_uses, membership_uses from public.discount_codes c, lateral (select public.code_uses(c.id) as uses,
+        (select count(*) from public.signups s where s.discount_code_id = c.id and s.status = 'confirmed')::int as drop_in_uses,
+        (select count(*) from public.discount_uses u where u.code_id = c.id)::int as membership_uses) x where c.code = '${name}'`);
+      ok(uses.uses === 2 && uses.drop_in_uses === 1 && uses.membership_uses === 1, "the code counts 2 uses: 1 drop-in, 1 membership");
+      // The coach turns the code off: the membership must stop renewing at the end of its paid period.
+      await coach.goto(BASE + "/#coach/setup");
+      await coach.locator("#codes .li").filter({ hasText: name }).getByRole("button", { name: "Edit" }).click();
+      ok(await coach.locator("#cd_pct").isDisabled(), "the used code's discount is fixed");
+      await coach.locator("#cd_active").uncheck();
+      await coach.getByRole("button", { name: "Save code" }).click();
+      await toast(coach, "1 membership bought with it will end at the end of the paid period");
+      const after = await until("Stripe ending the subscription", () => { const r = one(`select cancel_at_period_end, code_ending_sub, status from public.memberships where user_id = '${PLAYER}'`); return r.cancel_at_period_end ? r : null; });
+      ok(after.cancel_at_period_end && after.code_ending_sub === m.sub && after.status === "active", "Stripe set the subscription to end at the period end; it still covers until then");
+    });
   } finally {
     await browser.close();
     server.close();

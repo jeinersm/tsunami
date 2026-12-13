@@ -4,6 +4,7 @@
 import type Stripe from "npm:stripe@17.7.0";
 import { fail, json } from "../_shared/http.ts";
 import { idOf, type Rpc } from "../_shared/types.ts";
+import { applyCodeAction } from "../_shared/discounts.ts";
 
 export type { Rpc };
 export type StripeLike = Pick<Stripe, "webhooks" | "paymentIntents" | "refunds" | "subscriptions">;
@@ -102,7 +103,17 @@ async function membershipOnce(session: Stripe.Checkout.Session, deps: Deps) {
     p_amount: session.amount_total ?? pi.amount_received ?? pi.amount,
     p_receipt: charge?.receipt_url ?? null,
   });
-  if (res.ok) return { membership_once: res };
+  if (res.ok) {
+    // Bought with a discount code: one use, once.
+    const code = session.metadata?.discount_code_id;
+    if (code) {
+      await deps.rpc("record_discount_use", {
+        p_user: session.metadata?.user_id || null, p_customer: idOf(session.customer), p_code: code, p_ref: session.id,
+        p_plan: session.metadata?.plan_id || null,
+      });
+    }
+    return { membership_once: res };
+  }
   const refund = await refundIntent(intent, deps, { kind: "membership_once", reason: res.reason ?? "refused" });
   deps.log?.(`one-time membership ${intent} refunded: ${res.reason}`);
   return { refunded: intent, reason: res.reason, refund: refund.id };
@@ -148,7 +159,13 @@ async function subscriptionChanged(eventSub: Stripe.Subscription, deps: Deps) {
     p_cancel_at_end: !!(sub.cancel_at_period_end || sub.cancel_at),
   });
   if (!res.ok) deps.log?.(`subscription ${sub.id} not applied: ${res.reason}`);
-  return { membership: res };
+  // A discount code: the database counts the use, and says whether the subscription must stop renewing because the code
+  // will not be live on the renewal date (or may renew again because a coach brought the code back).
+  const code = await deps.rpc<{ action: string | null }>("membership_code_check", {
+    p_sub: sub.id, p_code: sub.metadata?.discount_code_id || null,
+  });
+  const told = await applyCodeAction(deps.stripe, sub, code?.action);
+  return { membership: res, ...(told ? { code: told } : {}) };
 }
 
 // The subscription's metadata moved under invoice.parent in API version 2025-03-31.

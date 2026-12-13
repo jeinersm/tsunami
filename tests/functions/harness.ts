@@ -29,13 +29,25 @@ export async function freshDatabase(name = DB_NAME): Promise<Sql> {
   return sql;
 }
 
-// Same call shape as supabase-js admin.rpc in production: named arguments, throws on error.
+// Same call shape as supabase-js admin.rpc in production: named arguments, throws on error. A function that returns a
+// table comes back as a list of rows, as it does from supabase-js.
 export function rpcFor(sql: Sql): Rpc {
+  const returnsSet = new Map<string, boolean>();
   return async <T>(fn: string, args: Record<string, unknown>) => {
     if (!/^[a-z_]+$/.test(fn)) throw new Error("bad function name");
+    if (!returnsSet.has(fn)) {
+      const [p] = await sql`select bool_or(p.proretset) as s from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                            where n.nspname = 'public' and p.proname = ${fn}`;
+      returnsSet.set(fn, !!p?.s);
+    }
     const keys = Object.keys(args);
-    const call = `select public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(", ")}) as r`;
-    const rows = await sql.unsafe(call, keys.map((k) => args[k] as never));
+    const named = keys.map((k, i) => `${k} => $${i + 1}`).join(", ");
+    const values = keys.map((k) => args[k] as never);
+    if (returnsSet.get(fn)) {
+      const rows = await sql.unsafe(`select * from public.${fn}(${named})`, values);
+      return Array.from(rows) as T;
+    }
+    const rows = await sql.unsafe(`select public.${fn}(${named}) as r`, values);
     return rows[0]?.r as T;
   };
 }
@@ -142,10 +154,18 @@ export class FakeStripe {
     }),
   };
 
+  subUpdates: { id: string; params: Record<string, unknown> }[] = [];
   subscriptions = {
     retrieve: async (id: string) => {
       const s = this.subs.get(id);
       if (!s) throw Object.assign(new Error("No such subscription"), { code: "resource_missing" });
+      return s;
+    },
+    update: async (id: string, params: Record<string, unknown>) => {
+      const s = this.subs.get(id);
+      if (!s) throw Object.assign(new Error("No such subscription"), { code: "resource_missing" });
+      this.subUpdates.push({ id, params });
+      Object.assign(s, params);
       return s;
     },
   };

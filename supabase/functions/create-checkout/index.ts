@@ -34,7 +34,7 @@ type Profile = NonNullable<Awaited<ReturnType<typeof profileOf>>>;
 
 async function practiceCheckout(signupId: string, profile: Profile, base: string) {
   const { data: s } = await admin.from("signups")
-    .select("id, user_id, status, amount_cents, hold_expires_at, stripe_session_id, practices(title, name, kind, starts_at)")
+    .select("id, user_id, status, amount_cents, hold_expires_at, stripe_session_id, practices(title, name, kind, starts_at), discount_codes(code, percent_off)")
     .eq("id", signupId).maybeSingle();
   if (!s || s.user_id !== profile.id) return fail("Signup not found.", 404);
   if (s.status !== "pending") return fail("This spot is not waiting for payment.", 409);
@@ -42,16 +42,21 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
   if (holdEnd <= Date.now()) return fail("Your hold on this spot expired. Tap the practice again.", 409);
   if (!(s.amount_cents > 0)) return fail("Nothing to pay for this spot.", 409);
 
-  // One Checkout per hold: reuse an open session so two tabs cannot take two payments.
+  // One Checkout per hold: reuse an open session so two tabs cannot take two payments. If the price changed since
+  // (the player added or removed a discount code), close the old one so it cannot be paid at the old price.
   if (s.stripe_session_id) {
     try {
       const open = await stripe.checkout.sessions.retrieve(s.stripe_session_id);
-      if (open.status === "open" && open.url) return json({ url: open.url, reused: true });
+      if (open.status === "open" && open.url && open.amount_total === s.amount_cents) return json({ url: open.url, reused: true });
+      if (open.status === "open") await stripe.checkout.sessions.expire(open.id);
     } catch (_e) { /* expired or unknown: make a new one */ }
   }
 
   const practice = (Array.isArray(s.practices) ? s.practices[0] : s.practices) as
     | { title: string; name: string; kind: string; starts_at: string }
+    | null;
+  const code = (Array.isArray(s.discount_codes) ? s.discount_codes[0] : s.discount_codes) as
+    | { code: string; percent_off: number }
     | null;
   const now = Math.floor(Date.now() / 1000);
   // Keep the session open as long as the hold (promotions hold 2 hours), within Stripe's limits.
@@ -74,11 +79,12 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
         currency: "usd",
         unit_amount: s.amount_cents,
         product_data: {
-          name: !practice
+          name: (!practice
             ? "SF Tsunami practice"
             : practice.kind === "event"
             ? `SF Tsunami event: ${practice.name || practice.title}, ${pacificDate(practice.starts_at)}`
-            : `SF Tsunami practice, ${pacificDate(practice.starts_at)} at ${practice.title}`,
+            : `SF Tsunami practice, ${pacificDate(practice.starts_at)} at ${practice.title}`) +
+            (code ? ` (code ${code.code}, ${code.percent_off}% off)` : ""),
         },
       },
     }],
@@ -119,12 +125,18 @@ async function membershipCheckout(planId: string, profile: Profile, base: string
   // The database decides whether they can buy it, and when it starts (now, or when their current membership ends).
   const { data: terms, error } = await admin.rpc("membership_purchase_terms", { p_user: profile.id, p_plan: plan.id });
   if (error) throw error;
-  const t = (terms ?? {}) as { problem?: string | null; starts_at?: string | null };
+  const t = (terms ?? {}) as {
+    problem?: string | null; starts_at?: string | null;
+    amount_cents?: number; code?: string; code_id?: string; percent_off?: number;
+  };
   if (t.problem) return fail(t.problem, 409, { portal: /Manage billing/.test(t.problem) });
   const startsAt = t.starts_at ? new Date(t.starts_at) : null;
   const from = startsAt && startsAt.getTime() > Date.now() ? pacificDate(startsAt.toISOString()) : null;
   const customer = await ensureCustomer(profile);
-  const meta = { user_id: profile.id, plan_id: plan.id };
+  // A discount code makes the price lower (for a subscription, every renewal) while the code is live (009).
+  const amount = t.code_id && t.amount_cents ? t.amount_cents : plan.amount_cents;
+  const codeText = t.code_id ? ` (code ${t.code}, ${t.percent_off}% off)` : "";
+  const meta: Record<string, string> = { user_id: profile.id, plan_id: plan.id, ...(t.code_id ? { discount_code_id: t.code_id } : {}) };
   const common = {
     customer,
     client_reference_id: profile.id,
@@ -148,8 +160,8 @@ async function membershipCheckout(planId: string, profile: Profile, base: string
         quantity: 1,
         price_data: {
           currency: "usd",
-          unit_amount: plan.amount_cents,
-          product_data: { name: `SF Tsunami ${plan.name} membership (${plan.duration_days} days${from ? `, from ${from}` : ""})` },
+          unit_amount: amount,
+          product_data: { name: `SF Tsunami ${plan.name} membership (${plan.duration_days} days${from ? `, from ${from}` : ""})${codeText}` },
         },
       }],
       custom_text: {
@@ -172,9 +184,9 @@ async function membershipCheckout(planId: string, profile: Profile, base: string
         quantity: 1,
         price_data: {
           currency: "usd",
-          unit_amount: plan.amount_cents,
+          unit_amount: amount,
           recurring: { interval: plan.interval as "month" | "year", interval_count: plan.interval_count },
-          product_data: { name: `SF Tsunami ${plan.name} membership` },
+          product_data: { name: `SF Tsunami ${plan.name} membership${codeText}` },
         },
       }],
       ...(from ? { custom_text: { submit: { message: `Nothing is charged today. Your current membership covers you until ${from}; this one starts and is first charged then.` } } } : {}),

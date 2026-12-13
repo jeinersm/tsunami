@@ -214,3 +214,10 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;f
 .mrow small.medical{color:var(--text)}
 .stats .chip.warn{white-space:normal;text-align:left}
 #failed-payments .chip{white-space:normal;text-align:right}
+.codebox{margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+details.codebox{display:block}
+details.codebox summary{cursor:pointer;font-weight:700}
+details.codebox .row{margin-top:10px}
+details.codebox input{flex:1;min-width:0;text-transform:uppercase}
+.codebox small{display:block;color:var(--muted)}
+.plan .code-on{color:var(--good);font-weight:700}

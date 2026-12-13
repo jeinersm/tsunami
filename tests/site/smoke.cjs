@@ -609,6 +609,65 @@ async function done(t) {
     await t.p.getByText("Disconnected.").waitFor();
     ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "unlink" && a.p_customer === "tu1"), "coach disconnects a TeamUp person");
     await done(t);
+
+    // 28. Discount codes: players add one (no list of codes anywhere), prices show it; coaches make and change codes.
+    const BOARD = { code: "BOARD", percent_off: 50, starts_on: "2026-12-01", ends_on: "2027-06-30", for_practices: true, plans: ["Monthly"], live: true, used_up: false, ended: false };
+    t = await page(browser, base, fixtures({ codeResults: { BOARD: { ok: true, code: BOARD } } }), "#account");
+    await t.p.getByText("Have a discount code?").click();
+    await t.p.locator("#code_input").fill("nope");
+    await t.p.locator("#my-code").getByRole("button", { name: "Add" }).click();
+    await t.p.getByText("That code isn't valid.").waitFor();
+    ok(await t.p.locator("#code_input").isVisible(), "a wrong code is turned down, and the box stays open to try again");
+    await t.p.locator("#code_input").fill(" board ");
+    await t.p.locator("#my-code").getByRole("button", { name: "Add" }).click();
+    await t.p.getByText("Code BOARD added: 50% off drop-in practices and Monthly membership.").waitFor();
+    await t.p.locator("#my-code").getByText("Discount code BOARD").waitFor();
+    ok(/Until Jun 30, 2027/.test(await t.p.locator("#my-code").innerText()), "the code is saved: what it is for and until when");
+    await t.p.locator("#my-code").getByRole("button", { name: "Remove" }).click();
+    await t.p.getByText("Code removed.").waitFor();
+    ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k]) => k === "clear_code"), "a player can remove their code");
+    await done(t);
+    t = await page(browser, base, fixtures({ myCode: BOARD, terms: { "plan-m": { amount_cents: 3000, full_cents: 6000, code: "BOARD", code_id: "c1", percent_off: 50 } },
+      prices: { "p-open": { via: "stripe", amount: 750, full_amount: 1500, code: "BOARD", percent_off: 50 } } }), "#account");
+    const mplan = t.p.locator("#membership .plan").filter({ hasText: "Monthly" });
+    ok(/\$30/.test(await mplan.innerText()) && /With your code BOARD \(50% off \$60\), on every renewal while the code lasts/.test(await mplan.innerText()), "a plan the code is for shows the discounted price");
+    await done(t);
+    t = await page(browser, base, fixtures({ myCode: BOARD, prices: { "p-open": { via: "stripe", amount: 750, full_amount: 1500, code: "BOARD", percent_off: 50 } } }));
+    ok(await t.p.locator("#p-p-open").getByText("$7.50 with BOARD · pay now").first().isVisible(), "a drop-in practice shows the price with the code");
+    await done(t);
+    t = await page(browser, base, fixtures({ codeResults: { BOARD: { ok: true, code: BOARD } }, tables: { signups: [signup("s-held", "p-open")] } }));
+    await t.p.getByRole("button", { name: "Have a code?" }).click();
+    await t.p.locator("#code_dialog").fill("board");
+    await t.p.getByRole("dialog").getByRole("button", { name: "Add code" }).click();
+    await t.p.getByText(/Code BOARD added/).waitFor();
+    ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "set_code" && a.p_code === "board"), "a spot held for payment offers \"Have a code?\" before paying");
+    await done(t);
+    const codes = [
+      { id: "c1", code: "BOARD", percent_off: 50, starts_on: "2026-12-01", ends_on: null, max_uses: 10, for_practices: true, plan_ids: ["plan-m"], plan_names: ["Monthly"], active: true,
+        note: "Board members", uses: 3, drop_in_uses: 2, membership_uses: 1, saved_by: 4, memberships_on_it: 1, status: "live", updated_at: "2026-12-10T00:00:00Z", updated_by_name: "Dee Coach" },
+    ];
+    t = await page(browser, base, coachFixtures({ codes, functions: { "discount-sync": { ok: true, ended: 1, resumed: 0, failed: [] } } }), "#coach/setup");
+    const cp = t.p.locator("#codes");
+    await cp.getByText("BOARD · 50% off").waitFor();
+    ok(/Drop-in practices, Monthly · Dec 1, 2026, no end date/.test(await cp.innerText()) && /Used 3 of 10 \(2 drop-ins, 1 membership\) · 4 players added it · 1 membership renewing with it · Board members/.test(await cp.innerText())
+      && await cp.locator(".chip").getByText("Live").isVisible(), "coaches see each code: what it is for, dates, uses and who has it");
+    await cp.getByRole("button", { name: "Edit" }).click();
+    ok(await t.p.locator("#cd_code").isDisabled() && await t.p.locator("#cd_pct").isDisabled() && await t.p.getByText(/People have used this code/).isVisible(), "a used code's name and discount are fixed");
+    await t.p.locator("#cd_ends").fill("2027-01-31");
+    await t.p.getByRole("button", { name: "Save code" }).click();
+    await t.p.getByText(/Saved BOARD\. 1 membership bought with it will end at the end of the paid period/).waitFor();
+    const savedCode = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "save_code").pop()[1];
+    ok(savedCode.p_id === "c1" && savedCode.p_ends === "2027-01-31" && savedCode.p_percent === 50 && savedCode.p_max_uses === 10 && savedCode.p_plans.join() === "plan-m"
+      && t.calls.some((c) => c.type === "function" && c.name === "discount-sync"), "saving ends memberships in Stripe through discount-sync");
+    await cp.getByRole("button", { name: "New code" }).click();
+    await t.p.locator("#cd_code").fill("spring");
+    await t.p.locator("#cd_pct").fill("20");
+    await t.p.locator("#cd_max").fill("");
+    await t.p.getByRole("button", { name: "Save code" }).click();
+    await t.p.getByText(/Saved SPRING\./).waitFor();
+    const made = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "save_code").pop()[1];
+    ok(made.p_id === null && made.p_code === "spring" && made.p_percent === 20 && made.p_max_uses === null && made.p_practices === true && /^\d{4}-\d{2}-\d{2}$/.test(made.p_starts), "a new code: drop-ins by default, starting today, no limit");
+    await done(t);
   } finally {
     await browser.close();
     server.close();

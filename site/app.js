@@ -113,7 +113,7 @@ async function refresh() {
   S.now = Date.now();
   try {
     const since = new Date(Date.now() - 21 * 864e5).toISOString();
-    const [me, settings, practices, plans, venues, membership, payments, tiers, agreements, accepted, invites, terms, teamup] = await Promise.all([
+    const [me, settings, practices, plans, venues, membership, payments, tiers, agreements, accepted, invites, terms, teamup, myCode] = await Promise.all([
       q(sb.from("profiles").select("*").eq("id", uid).maybeSingle()),
       q(sb.from("settings").select("*").maybeSingle()),
       q(sb.from("practices").select("*").gte("ends_at", since).order("starts_at")),
@@ -127,8 +127,9 @@ async function refresh() {
       q(sb.from("invites").select("practice_id").eq("user_id", uid)),
       rpc("my_membership_terms").catch(() => ({})),
       rpc("my_teamup_history").catch(() => []),
+      rpc("my_discount_code").catch(() => null),
     ]);
-    S.terms = terms || {}; S.teamup = teamup || [];
+    S.terms = terms || {}; S.teamup = teamup || []; S.myCode = myCode || null;
     S.tiers = tiers; S.agreements = agreements;
     S.accepted = Object.fromEntries(accepted.map((a) => [a.agreement_id, a.accepted_at]));
     S.invites = Object.fromEntries(invites.map((i) => [i.practice_id, true]));
@@ -288,7 +289,7 @@ function priceLine(p, role, b) {
   if (pr.via === "credit") return "Credit · " + pr.credits_left + " left";
   if (pr.via === "membership" && pr.unlimited) return "Membership";
   if (pr.via === "blocked") return null;
-  return money(pr.amount) + " · pay now";
+  return money(pr.amount) + (pr.code ? " with " + pr.code : "") + " · pay now";
 }
 function tile(p, b, role) {
   const x = b[role], n = x.going.length, isFull = n >= x.cap;
@@ -356,7 +357,7 @@ function spotPanel(p, b) {
     pill("Signups open " + dt(opensFor(p)));
   } else {
     const pr = S.prices[p.id];
-    const how = !pr ? "" : pr.via === "stripe" ? " and pay " + money(pr.amount) : pr.via === "membership" ? " (covered by your membership)" : pr.via === "comp" ? " (Complimentary)" : pr.via === "credit" ? " (uses a credit)" : " (free)";
+    const how = !pr ? "" : pr.via === "stripe" ? " and pay " + money(pr.amount) + (pr.code ? " (with your code " + pr.code + ")" : "") : pr.via === "membership" ? " (covered by your membership)" : pr.via === "comp" ? " (Complimentary)" : pr.via === "credit" ? " (uses a credit)" : " (free)";
     const which = p.goalieCap === 0 ? "Tap Spots" : "Tap Field or Goalies";
     pill(which + " to " + (full(b, "field") || full(b, "goalie") ? "sign up or join a waitlist" : "reserve your spot") + how);
   }
@@ -451,6 +452,7 @@ function heldBanners() {
       h("div", { class: "row" },
         payIt ? h("button", { class: "btn sm primary", disabled: busy, text: "Pay " + money(s.amount_cents), onclick: () => pay(s) })
           : h("button", { class: "btn sm primary", disabled: busy, text: "Claim spot", onclick: () => claimHeld(s) }),
+        payIt && !S.myCode ? h("button", { class: "btn sm ghost", disabled: busy, text: "Have a code?", onclick: codeDialog }) : null,
         h("button", { class: "btn sm ghost", disabled: busy, text: "Give it up", onclick: () => cancelMine(p, build(p)) }))));
   }
   for (const p of S.practices) {
@@ -579,12 +581,50 @@ const planEvery = (pl) => pl.billing === "once" ? "one payment · " + pl.duratio
   : "every " + (pl.interval_count > 1 ? pl.interval_count + " " : "") + pl.interval + (pl.interval_count > 1 ? "s" : "");
 const planCovers = (pl) => pl.practices_per_month == null ? "unlimited practices" : pl.practices_per_month + " practices a month";
 const openBilling = () => act(async () => { const { url } = await fn("billing-portal", {}); location.assign(url); return "Opening billing…"; }, (x) => x);
+/* ----- Discount codes (players) ----- */
+function codeWhat(c) {
+  const what = [c.for_practices ? "drop-in practices" : null, (c.plans || []).length ? (c.plans || []).join(", ") + " membership" + ((c.plans || []).length > 1 ? "s" : "") : null].filter(Boolean).join(" and ");
+  return c.percent_off + "% off " + what;
+}
+function codeState(c) {
+  if (c.ended) return "This code has ended.";
+  if (c.used_up) return "This code has been used up.";
+  if (!c.live) return "Starts " + shortDate(Date.parse(c.starts_on + "T12:00:00")) + ".";
+  return c.ends_on ? "Until " + shortDate(Date.parse(c.ends_on + "T12:00:00")) + "." : "No end date.";
+}
+async function addCode(text) {
+  const r = await rpc("set_my_discount_code", { p_code: text });
+  if (!r || !r.ok) throw new Error((r && r.message) || "That code isn't valid.");
+  return "Code " + r.code.code + " added: " + codeWhat(r.code) + ".";
+}
+function codeDialog() {
+  const v = { code: "" };
+  const close = modal([h("h3", { text: "Add a discount code" }),
+    h("p", { class: "muted", text: "If the team gave you a code, add it here. It is saved on your account and used for what it covers while it lasts." }),
+    h("label", { class: "f" }, "Code", h("input", { id: "code_dialog", autocomplete: "off", autocapitalize: "characters", oninput: (e) => { v.code = e.target.value; } })),
+    h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
+      h("button", { class: "btn primary", text: "Add code", onclick: () => { close(); act(() => addCode(v.code), (x) => x); } }))]);
+}
+function codePanel() {
+  const c = S.myCode;
+  if (c) {
+    return h("div", { class: "codebox", id: "my-code" }, h("div", {}, h("b", { text: "Discount code " + c.code }), h("small", { text: codeWhat(c) + ". " + codeState(c) })),
+      h("button", { class: "btn sm ghost", disabled: busy, text: "Remove", onclick: () => act(() => rpc("clear_my_discount_code"), "Code removed.") }));
+  }
+  const v = { code: "" };
+  return h("details", { class: "codebox", id: "my-code", open: !!S.open.code, ontoggle: (e) => { S.open.code = e.target.open; } },
+    h("summary", { text: "Have a discount code?" }),
+    h("div", { class: "row" }, h("input", { id: "code_input", "aria-label": "Discount code", autocomplete: "off", autocapitalize: "characters", oninput: (e) => { v.code = e.target.value; } }),
+      h("button", { class: "btn sm", disabled: busy, text: "Add", onclick: () => act(() => addCode(v.code), (x) => x) })));
+}
 function planCards() {
   return h("div", { class: "plans" }, S.plans.filter((pl) => pl.billing !== "coach").map((pl) => {
     const t = S.terms[pl.id] || {}, later = t.starts_at && ms(t.starts_at) > S.now;
     return h("div", { class: "plan" },
-      h("span", { class: "eyebrow", text: pl.name }), h("b", { text: money(pl.amount_cents) }),
+      h("span", { class: "eyebrow", text: pl.name }), h("b", { text: money(t.code ? t.amount_cents : pl.amount_cents) }),
+      t.code ? h("small", { class: "code-on", text: "With your code " + t.code + " (" + t.percent_off + "% off " + money(pl.amount_cents) + ")" + (pl.billing === "once" ? "" : ", on every renewal while the code lasts") }) : null,
       h("small", { text: planEvery(pl) + " · " + planCovers(pl) }),
+      t.code_note ? h("small", { class: "muted", text: t.code_note }) : null,
       later ? h("small", { text: "Starts " + shortDate(ms(t.starts_at)) + ", when your current membership ends" + (pl.billing === "once" ? "" : "; first charged then") }) : null,
       t.problem ? h("small", { class: "muted", text: t.problem }) : null,
       h("button", { class: "btn sm primary", disabled: busy || !!t.problem, text: later ? "Renew" : "Join",
@@ -629,6 +669,7 @@ function membershipPanel() {
     kids.push(h("div", { class: "list" }, credits.map((c) => h("div", { class: "li" },
       h("div", {}, h("b", { text: plural(c.left, "credit") + " for " + kindsText(c.kinds) }), h("small", { text: (c.note || "") + (c.expires_on ? " · use by " + c.expires_on : "") }))))));
   }
+  if (m.billing !== "coach") kids.push(codePanel());
   return h("section", { class: "panel", id: "membership" }, kids);
 }
 // The player's own TeamUp history, connected automatically when they signed up with the same email.
@@ -852,6 +893,7 @@ async function loadCoachTab() {
       ]);
       S.paymentsList = list; S.failedPayments = failed || [];
     }
+    else if (S.coachTab === "setup") S.codes = await rpc("coach_discount_codes").catch(() => []);
     else if (S.coachTab === "teamup") {
       const [summary, people] = await Promise.all([rpc("coach_teamup_summary"), rpc("coach_teamup_people")]);
       S.tu = { summary: summary || {}, people: people || [] };
@@ -1280,7 +1322,56 @@ async function tuPerson(x) {
 
 /* ----- setup ----- */
 function setupTab() {
-  return [settingsPanel(), TIERS_ON ? tiersPanel() : null, agreementsAdminPanel(), plansPanel(), venuesPanel(), coachesPanel()].filter(Boolean);
+  return [settingsPanel(), TIERS_ON ? tiersPanel() : null, agreementsAdminPanel(), plansPanel(), codesAdminPanel(), venuesPanel(), coachesPanel()].filter(Boolean);
+}
+/* ----- Discount codes (coaches) ----- */
+const CODE_STATUS = { live: ["Live", "good"], scheduled: ["Not started", "blue"], ended: ["Ended", ""], used_up: ["Used up", "warn"], off: ["Off", ""] };
+function codesAdminPanel() {
+  const codes = S.codes || [];
+  const day = (d) => shortDate(Date.parse(d + "T12:00:00"));
+  return h("section", { class: "panel", id: "codes" }, h("h2", { text: "Discount codes" }),
+    h("p", { class: "sub", text: "Codes are hidden: players only see a box to add one. A code is never used for Olympic Club. Memberships bought with a code are discounted on every renewal while the code lasts; when it ends, they stop renewing at the end of their paid period and the member is emailed 14 days before." }),
+    codes.length ? h("div", { class: "list" }, codes.map((c) => {
+      const [label, tone] = CODE_STATUS[c.status] || [c.status, ""];
+      const forWhat = [c.for_practices ? "Drop-in practices" : null, ...(c.plan_names || [])].filter(Boolean).join(", ");
+      return h("div", { class: "li" },
+        h("div", {}, h("b", { text: c.code + " · " + c.percent_off + "% off" }),
+          h("small", { text: forWhat + " · " + day(c.starts_on) + (c.ends_on ? " to " + day(c.ends_on) : ", no end date") }),
+          h("small", { text: "Used " + c.uses + (c.max_uses ? " of " + c.max_uses : "") + " (" + plural(c.drop_in_uses, "drop-in") + ", " + plural(c.membership_uses, "membership") + ")"
+            + " · " + plural(c.saved_by, "player") + " added it" + (c.memberships_on_it ? " · " + plural(c.memberships_on_it, "membership") + " renewing with it" : "") + (c.note ? " · " + c.note : "") })),
+        h("div", { class: "row" }, h("span", { class: "chip " + tone, text: label }), h("button", { class: "btn sm ghost", disabled: busy, text: "Edit", onclick: () => codeForm(c) })));
+    })) : h("p", { class: "muted", text: "No codes yet." }),
+    h("div", { class: "row end" }, h("button", { class: "btn", disabled: busy, text: "New code", onclick: () => codeForm(null) })));
+}
+function codeForm(c) {
+  const plans = S.allPlans.filter((pl) => pl.billing !== "coach");
+  const v = { code: c ? c.code : "", pct: c ? String(c.percent_off) : "50", starts: c ? c.starts_on : pacificDate(S.now), ends: c && c.ends_on ? c.ends_on : "",
+    max: c && c.max_uses ? String(c.max_uses) : "", practices: c ? c.for_practices : true, plans: new Set(c ? c.plan_ids : []), active: c ? c.active : true, note: c ? c.note : "" };
+  const used = c && c.uses > 0;
+  const inp = (lab, key, attrs) => h("label", { class: "f" }, lab, h("input", { value: v[key], oninput: (e) => { v[key] = e.target.value; }, ...attrs }));
+  const close = modal([h("h3", { text: c ? "Edit " + c.code : "New discount code" }),
+    used ? h("p", { class: "muted", text: "People have used this code, so its name, discount and what it is for are fixed. You can change its dates, limit and note, or turn it off." }) : null,
+    h("div", { class: "grid2" }, inp("Code", "code", { id: "cd_code", autocapitalize: "characters", disabled: used }), inp("Discount (% off, 1 to 99)", "pct", { id: "cd_pct", type: "number", min: 1, max: 99, disabled: used })),
+    h("div", { class: "grid2" }, inp("First day it can be used", "starts", { id: "cd_starts", type: "date" }), inp("Last day (blank = no end)", "ends", { id: "cd_ends", type: "date" })),
+    inp("Usage limit (blank = no limit)", "max", { id: "cd_max", type: "number", min: 1 }),
+    h("fieldset", { class: "multi" }, h("legend", { text: "What it is for" }),
+      h("label", { class: "choice" }, h("input", { type: "checkbox", id: "cd_practices", checked: v.practices, disabled: used, onchange: (e) => { v.practices = e.target.checked; } }), " Drop-in practices"),
+      plans.map((pl) => h("label", { class: "choice" }, h("input", { type: "checkbox", checked: v.plans.has(pl.id), disabled: used, onchange: (e) => { e.target.checked ? v.plans.add(pl.id) : v.plans.delete(pl.id); } }), " " + pl.name + " membership"))),
+    inp("Note for coaches (who it is for)", "note", { id: "cd_note" }),
+    h("label", { class: "choice" }, h("input", { type: "checkbox", id: "cd_active", checked: v.active, onchange: (e) => { v.active = e.target.checked; } }), " On (turn off to end it now)"),
+    h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
+      h("button", { class: "btn primary", text: "Save code", onclick: () => {
+        close();
+        act(async () => {
+          await rpc("coach_save_discount_code", { p_id: c ? c.id : null, p_code: v.code, p_percent: Math.round(+v.pct || 0), p_starts: v.starts || null, p_ends: v.ends || null,
+            p_max_uses: v.max ? Math.round(+v.max) : null, p_practices: !!v.practices, p_plans: [...v.plans], p_active: !!v.active, p_note: v.note });
+          // Memberships bought with a code that has now ended must stop renewing; Stripe is told here.
+          const r = await fn("discount-sync", {});
+          S.codes = null;
+          return r || {};
+        }, (r) => "Saved " + v.code.trim().toUpperCase() + "." + (r.ended ? " " + plural(r.ended, "membership") + " bought with it will end at the end of the paid period; the members are emailed 14 days before." : "")
+          + (r.resumed ? " " + plural(r.resumed, "membership") + " will renew again." : ""));
+      } }))]);
 }
 function settingsPanel() {
   const st = S.settings || {};
