@@ -59,7 +59,7 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
   const customer = await ensureCustomer(profile);
   const meta = { signup_id: s.id, user_id: profile.id };
 
-  const session = await stripe.checkout.sessions.create({
+  const session = await createSession({
     mode: "payment",
     // Cards only (Apple Pay and Google Pay ride on cards). A spot is held for minutes, and bank debits take days to
     // clear, so a delayed method could pay for a spot that was released long before the money arrived.
@@ -85,10 +85,31 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
     expires_at: expiresAt,
     success_url: `${base}/?paid=${s.id}`,
     cancel_url: `${base}/?checkout=cancelled`,
-  });
+  }, HIDE_LINK);
 
   await admin.from("signups").update({ stripe_session_id: session.id }).eq("id", s.id).eq("status", "pending");
   return json({ url: session.url });
+}
+
+// Practice and event Checkout: hide Link, whose "Bank" choice is an ACH payment that can clear long after the spot's
+// hold ends. Optional: if Stripe does not accept the setting, the session is made without it.
+const HIDE_LINK = { wallet_options: { link: { display: "never" } } };
+
+function isRefusedParam(e: unknown, param: string) {
+  const err = e as { type?: string; param?: string; message?: string };
+  return err?.type === "StripeInvalidRequestError" &&
+    ((err.param ?? "").startsWith(param) || (err.message ?? "").includes(param));
+}
+
+async function createSession(params: Stripe.Checkout.SessionCreateParams, optional: Record<string, unknown>) {
+  try {
+    return await stripe.checkout.sessions.create({ ...params, ...optional } as Stripe.Checkout.SessionCreateParams);
+  } catch (e) {
+    const key = Object.keys(optional).find((k) => isRefusedParam(e, k));
+    if (!key) throw e;
+    console.warn(`Stripe refused ${key}; creating Checkout without it`);
+    return await stripe.checkout.sessions.create(params);
+  }
 }
 
 async function membershipCheckout(planId: string, profile: Profile, base: string) {
@@ -117,7 +138,19 @@ async function membershipCheckout(planId: string, profile: Profile, base: string
     }],
     success_url: `${base}/?member=1#account`,
     cancel_url: `${base}/#account`,
+    // ACH bank debit first: about 0.8% (capped at $5) instead of 2.9% + 30 cents for a card. A subscription does not
+    // hold a spot, so a few days to clear is fine. Cards stay available.
+    payment_method_types: ["us_bank_account", "card"],
   };
-  const session = await stripe.checkout.sessions.create(params);
+  let session: Stripe.Checkout.Session;
+  try {
+    session = await stripe.checkout.sessions.create(params);
+  } catch (e) {
+    // An account without ACH activated (for example a new live account) refuses us_bank_account: sell by card instead
+    // of failing the purchase.
+    if (!isRefusedParam(e, "payment_method_types")) throw e;
+    console.warn("ACH not available on this Stripe account; membership Checkout falls back to cards");
+    session = await stripe.checkout.sessions.create({ ...params, payment_method_types: ["card"] });
+  }
   return json({ url: session.url });
 }

@@ -97,6 +97,9 @@ node tests/live/site_live.cjs /tmp/live.json vpmfdpfyziyjyicebbcc
 python3 tests/live/accounts.py cleanup vpmfdpfyziyjyicebbcc
 ```
 
+Both live checks take `SITE=https://signup.tsunamipolo.org` to test the hosted site instead of a local copy, and
+`STEPS=I,J` runs only some of the payment steps.
+
 **Real Stripe test-mode payments against the real project** (needs the Stripe test keys set on the project and network
 access to Stripe's checkout and billing pages; it serves the site on `http://localhost:8080`, and Stripe returns there). It pays on Stripe's hosted
 Checkout with test cards, lets Stripe deliver the webhooks, and checks the database after each step. It refuses to pay
@@ -123,7 +126,7 @@ If a run stops before its last step, the test player may still have a test membe
 | Edge Functions | All six deployed. `stripe-webhook` has Supabase's JWT check off; the other five require a signed-in user. |
 | Secrets | `SITE_URL=https://signup.tsunamipolo.org`. Stripe sends payers back to the page they started from when that is the live site or a local copy (`http://localhost` or `http://127.0.0.1`, any port), and to `SITE_URL` otherwise (`_shared/return_url.ts`). `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are set. |
 | Auth | Email and password on, Google off. Site URL is `https://signup.tsunamipolo.org`; redirect URLs allow it and `http://localhost:8080` (plus `127.0.0.1:8080`) for local testing. Supabase's built-in email sender is still in use. |
-| Site | `site/config.js` has the project's public anon key, and `siteUrl` is `https://signup.tsunamipolo.org` (the local address when run on localhost). `.github/workflows/pages.yml` publishes `site/` to GitHub Pages on pushes to `main`; Pages and the DNS record are not set up yet (step 3). |
+| Site | `site/config.js` has the project's public anon key, and `siteUrl` is `https://signup.tsunamipolo.org` (the local address when run on localhost). `.github/workflows/pages.yml` publishes `site/` to GitHub Pages on pushes to `main`. **Live at https://signup.tsunamipolo.org** since Dec 13 (HTTPS); `jeinersm.github.io/tsunami` redirects there. Not linked from tsunamipolo.org's menu yet. |
 
 To try it now: `cd site && python3 -m http.server 8080`, then open http://localhost:8080. Paying needs the Stripe
 steps below.
@@ -144,7 +147,7 @@ paste one into a chat: secrets go only in the Supabase dashboard.
 2. **Supabase secrets.** Dashboard, Edge Functions, Secrets: add `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
    No redeploy is needed. (CLI alternative: `supabase secrets set STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=...`.)
    A live key (`sk_live_...`) is refused until you also set `STRIPE_ALLOW_LIVE=true`, so going live is a deliberate step.
-3. **Hosting (GitHub Pages).** tsunamipolo.org is a WordPress.com site (Premium plan); keep it as it is and serve the
+3. **Hosting (GitHub Pages). Done Dec 13, except the menu link, which waits for launch.** tsunamipolo.org is a WordPress.com site (Premium plan); keep it as it is and serve the
    app at `signup.tsunamipolo.org`. The domain is registered at WordPress.com and its DNS is managed there.
    - Merge this branch into `main`: the workflow deploys from `main`, the only branch the `github-pages` environment
      accepts by default.
@@ -207,7 +210,8 @@ Verified locally (Postgres 16, Deno 2.9, Chromium):
   coach's partial refund can be retried without refunding twice and cannot refund more than was paid.
 - All functions type-check. The site's flows in a browser, and that every call it makes matches the schema.
 
-Verified on the real project (`tests/live/site_live.cjs`, 29 checks, test accounts and event deleted afterwards):
+Verified on the real project (`tests/live/site_live.cjs`, 29 checks, also passed on the hosted site Dec 13; test accounts
+and event deleted afterwards):
 - Email sign-in; the live schedule, $15 price and MLK address; tapping Field holds the spot in the database and reaches
   the payment step; giving up a hold through `cancel-signup`; a membership confirms a goalie spot with no payment and
   shows "1 of 8 practices used"; cancelling it; row-level security (a player sees only their own signups and profile);
@@ -217,8 +221,8 @@ Verified on the real project (`tests/live/site_live.cjs`, 29 checks, test accoun
   coach function checks the caller is a coach); visitors who are not signed in can call none. Also: every function answers CORS preflight, rejects calls without a signed-in user, and the
   webhook refuses unsigned requests. The `expire-holds` cron job runs every 5 minutes and succeeds.
 
-Verified with real Stripe test-mode payments on the real project (`tests/live/stripe_live.cjs`, Dec 13 2026, 38 checks,
-all passed; test accounts and practices deleted afterwards). Stripe's hosted Checkout, Stripe's own webhook delivery
+Verified with real Stripe test-mode payments on the real project (`tests/live/stripe_live.cjs`, Dec 13 2026, 39 checks,
+all passed on the hosted site, https://signup.tsunamipolo.org; test accounts and practices deleted afterwards). Stripe's hosted Checkout, Stripe's own webhook delivery
 (the endpoint is on Stripe API version 2020-08-27) and the deployed functions, with nothing faked:
 - Paying $15 confirms the spot; the payment shows a receipt number and Stripe's receipt link.
 - Cancelling more than 24 hours before refunds $15 in Stripe, recorded once (the `charge.refunded` webhook does not
@@ -230,25 +234,21 @@ all passed; test accounts and practices deleted afterwards). Stripe's hosted Che
 - A coach cancels a practice; the player's $15 is refunded in full.
 - An unpaid hold expires, someone else takes the only spot, then the old Checkout tab is paid: the player is told,
   the spot is not taken, the practice is not overbooked, and Stripe refunds the payment automatically, once.
-- Buying a Monthly membership through Checkout makes it active, records the $60 invoice with a receipt number, and
-  covers a practice with no payment; Manage billing opens Stripe's billing portal, where cancelling reaches the
+- Buying a Monthly membership through Checkout by ACH bank debit (Stripe's test bank) makes it active, records the $60
+  invoice with a receipt number, and covers a practice with no payment; Manage billing opens Stripe's billing portal, where cancelling reaches the
   database (the portal is set to cancel at the end of the period).
 - A member signs up for a $25 event: the membership does not cover it, so they pay in Checkout, which names the event.
   Cancelling in time refunds the $25. A "No refunds" event shows the tag, the cancel dialog says there is no refund,
   and cancelling frees the spot with nothing refunded in Stripe.
-- Practice and event Checkout offers cards (Apple Pay and Google Pay ride on cards) and no Cash App Pay, Klarna or
-  Amazon Pay. Memberships keep the payment methods turned on in the Stripe dashboard.
+- Practice and event Checkout offers cards only (Apple Pay and Google Pay ride on cards): no Link, whose "Bank" choice
+  is ACH, and no Cash App Pay, Klarna or Amazon Pay. Membership Checkout offers ACH bank debit and cards; if a Stripe
+  account has no ACH, it falls back to cards instead of failing.
 
 Not run yet:
-- **Bank payments through Link.** Practice Checkout still shows "Pay securely with Link" and a "Bank, $5 back" choice;
-  limiting Checkout to cards does not remove them. Paying by bank needs a Link sign-up, so it was only tested up to
-  Stripe's test bank picker. If a bank payment clears after the 35-minute hold, the player sees "Still confirming",
-  and when it arrives the database confirms the spot if one is free or the webhook refunds it automatically
-  (`checkout.session.async_payment_succeeded` is handled; the late-payment refund is tested above). To stop bank
-  payments for practices, turn off Link's bank payments in the Stripe dashboard (Settings, Payment methods, Link).
+- Real ACH timing: Stripe's test bank settles at once, but a live ACH payment takes about 4 business days and can fail
+  later (a failed ACH payment costs $4). Failed ACH and card renewals are not tested yet (see the failed-renewals plan).
 - Apple Pay and Google Pay, receipt emails (Stripe does not email receipts in test mode), and membership renewals.
 - Google sign-in, and confirmation and password-reset emails.
-- The site on its real address: it is not hosted yet.
 
 ## Open questions for James
 
@@ -257,8 +257,7 @@ Not run yet:
 - **Tiers**: Drop In, Member, Comp and Blocked exist. Add others (for example Student or Coach) once you decide.
 - **Hosting**: which free static host to use for `signup.tsunamipolo.org` (step 3), and who adds the DNS record.
 - **Going live with Stripe**: when, and who sets the live keys (step 7). Test mode is connected and tested.
-- **Payment methods for practices and events**: cards only for now (with Apple Pay, Google Pay and Link). Add Cash App
-  Pay back? Turn off Link's bank payments, which can clear after the spot's hold ends (see "Not run yet")?
+- **Payment methods**: practices and events take cards only; memberships take ACH and cards (decided Dec 12).
 - **Google sign-in**: keep it or not (needs a Google OAuth client).
 - **Email sender** for sign-up and password emails (custom SMTP, step 4). Messages to players use Google Groups for
   now; a built-in email feature can come later.

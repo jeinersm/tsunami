@@ -20,7 +20,9 @@ const ROOT = path.resolve(__dirname, "../..");
 const SITE = path.join(ROOT, "site");
 const live = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 const REF = process.argv[3];
-const BASE = "http://localhost:8080";
+// SITE=https://signup.tsunamipolo.org tests the hosted site (Stripe returns payers to SITE_URL); otherwise site/ is
+// served on localhost.
+const BASE = (process.env.SITE || "http://localhost:8080").replace(/\/$/, "");
 const [P1, P2] = live.practices;
 const PLAYER = live.player.id, COACH = live.coach.id;
 let failures = 0;
@@ -36,6 +38,7 @@ async function until(label, fn, ms = 60000) {
 }
 
 function serve() {
+  if (process.env.SITE) return Promise.resolve({ close() {} });
   const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, "http://x");
@@ -79,11 +82,10 @@ async function payOnCheckout(p, card = "4242424242424242") {
   const f = inPage ? null : checkoutForm(p);
   const q = (frameSel, pageSel) => (f ? f.locator(frameSel) : p.locator(pageSel));
   const number = q("#payment-numberInput", "#cardNumber");
-  if (!(await number.isVisible().catch(() => false))) {
-    const cardChoice = f ? f.getByRole("button", { name: /^Card/ }).first() : p.getByRole("radio", { name: /^Card/ }).first();
-    await cardChoice.waitFor({ timeout: 30000 });
-    await cardChoice.click();
-  }
+  // Cards-only Checkout shows the card fields straight away; with several methods, "Card" must be picked first.
+  const cardChoice = f ? f.getByRole("button", { name: /^Card/ }).first() : p.getByRole("radio", { name: /^Card/ }).first();
+  await number.or(cardChoice).first().waitFor({ timeout: 30000 });
+  if (!(await number.isVisible().catch(() => false))) await cardChoice.click();
   await number.waitFor({ state: "visible", timeout: 20000 });
   await number.fill(card);
   await q("#payment-expiryInput", "#cardExpiry").fill("12 / 34");
@@ -96,6 +98,34 @@ async function payOnCheckout(p, card = "4242424242424242") {
   const link = q("#payment-linkOptInInput", "#enableStripePass");
   if (await link.isVisible().catch(() => false) && await link.isChecked().catch(() => false)) await link.uncheck();
   await (f ? f.locator('[data-testid="payment-form-submit-button"]') : p.locator('[data-testid="hosted-payment-submit-button"]')).click();
+}
+// Pay on Checkout by ACH bank debit with Stripe's test bank: "Test (Non-OAuth)", account "Success" (••••6789).
+// Stripe's bank-connection screens run in a "linked-accounts-inner" frame; the optional "Save with Link" is skipped.
+async function payByBankOnCheckout(p) {
+  await p.waitForURL(/checkout\.stripe\.com/, { timeout: 45000 });
+  if (!/cs_test_/.test(p.url())) throw new Error("Checkout is not in test mode: refusing to pay");
+  const f = checkoutForm(p);
+  const bank = f.getByRole("button", { name: /^US bank account/ }).first();
+  await bank.waitFor({ timeout: 30000 });
+  await bank.click();
+  await f.getByLabel("Full name").first().fill("Pat Test");
+  await f.getByText("Test (Non-OAuth)", { exact: true }).first().click();
+  const fc = p.frameLocator('iframe[src*="linked-accounts-inner"]').first();
+  for (const name of [/^Agree and continue$/i, /^Connect account$/i, /^Finish without saving$/i, /^Continue to /i]) {
+    if (/Connect account/.test(name.source)) {
+      await fc.getByText("Select account").first().waitFor({ timeout: 30000 });
+      const success = fc.getByText(/^Success$/).first();
+      if (!(await fc.getByRole("radio", { checked: true }).count()) && !(await fc.getByRole("checkbox", { checked: true }).count())) await success.click();
+    }
+    const b = fc.getByRole("button", { name }).first();
+    await b.waitFor({ timeout: 30000 });
+    await b.click();
+  }
+  // Wait until the linked account shows in the form and the bank window has closed, or the click is lost.
+  await f.getByText(/•••• 6789/).first().waitFor({ timeout: 30000 });
+  await p.locator('iframe[src*="linked-accounts-inner"]').waitFor({ state: "hidden", timeout: 30000 }).catch(() => {});
+  await sleep(1500);
+  await f.locator('[data-testid="payment-form-submit-button"]').click();
 }
 // Text Stripe shows on Checkout (in the page or inside its form frame).
 async function checkoutSays(p, re, ms = 45000) {
@@ -155,11 +185,12 @@ async function checkoutMethods(p) {
   }
   return seen;
 }
-// Cards only: Apple Pay and Google Pay ride on cards. Link (Stripe's saved-payment wallet) is allowed.
-const DELAYED_OR_EXTRA = ["US bank account", "Cash App Pay", "Klarna", "Amazon Pay", "Affirm", "Afterpay"];
+// Practice and event Checkout: cards only (Apple Pay and Google Pay ride on cards).
+const DELAYED_OR_EXTRA = ["Bank", "US bank account", "Cash App Pay", "Klarna", "Amazon Pay", "Affirm", "Afterpay"];
 
 let shot = 0;
 async function step(name, p, fn) {
+  if (process.env.STEPS && !process.env.STEPS.split(",").includes(name.split(".")[0])) return;
   console.log("--- " + name);
   try { await fn(); }
   catch (e) {
@@ -196,7 +227,8 @@ async function step(name, p, fn) {
       await pl.locator("#p-" + P1).getByRole("button", { name: "Reserve a field spot" }).click();
       const methods = await checkoutMethods(pl);
       console.log("      Checkout offers: " + methods.join(", "));
-      ok(methods.includes("Card") && !methods.some((m) => DELAYED_OR_EXTRA.includes(m)), "Checkout offers cards for a practice, and no bank debit, Cash App, Klarna or Amazon Pay");
+      const link = await pl.getByRole("button", { name: /Pay securely with/ }).count() + await checkoutForm(pl).getByRole("button", { name: /Pay securely with/ }).count();
+      ok(!methods.some((m) => m !== "Card") && link === 0, "practice Checkout offers cards only: no Link, bank, Cash App, Klarna or Amazon Pay");
       await payOnCheckout(pl);
       await backOnSite(pl);
       await toast(pl, "Payment confirmed. You're in!");
@@ -332,14 +364,16 @@ async function step(name, p, fn) {
       ok(one(`select count(*)::int as n from public.signups where practice_id = '${LATE}' and status = 'confirmed'`).n === 1, "the practice is not overbooked");
     });
 
-    await step("I. membership: pay by subscription, practices are covered, cancel in the billing portal", pl, async () => {
+    await step("I. membership: pay by ACH bank debit, practices are covered, cancel in the billing portal", pl, async () => {
       await pl.goto(BASE + "/#account");
       await pl.locator("#membership").getByRole("button", { name: "Join" }).first().click();
-      await payOnCheckout(pl);
+      const methods = await checkoutMethods(pl);
+      ok(methods.includes("US bank account") && methods.includes("Card"), "membership Checkout offers ACH bank debit and cards");
+      await payByBankOnCheckout(pl);
       await backOnSite(pl);
       await toast(pl, "Membership active. Welcome!");
       const m = await until("the membership", () => { const r = one(`select m.status, pl.name, m.stripe_subscription_id from public.memberships m join public.plans pl on pl.id = m.plan_id where m.user_id = '${PLAYER}'`); return r.status === "active" ? r : null; });
-      ok(m.name === "Monthly" && /^sub_/.test(m.stripe_subscription_id), "Monthly membership active from Stripe's subscription");
+      ok(m.name === "Monthly" && /^sub_/.test(m.stripe_subscription_id), "Monthly membership paid by ACH is active from Stripe's subscription");
       const inv = await until("the membership invoice", () => one(`select amount_cents, receipt_no from public.payments where user_id = '${PLAYER}' and kind = 'membership'`).amount_cents ? one(`select amount_cents, receipt_no from public.payments where user_id = '${PLAYER}' and kind = 'membership'`) : null);
       ok(inv.amount_cents === 6000 && inv.receipt_no >= 1001, "the $60 membership payment is recorded with a receipt number");
       await pl.goto(BASE + "/");

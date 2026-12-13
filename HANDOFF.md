@@ -38,6 +38,66 @@ Stripe test mode is connected and the payment flows pass with real test payments
 Next: hosting at signup.tsunamipolo.org (README, Remaining setup, step 3), custom SMTP for sign-up emails, then the
 TeamUp import and claim flow.
 
+## James's decisions, Dec 12 2026 (these replace earlier answers where they differ)
+
+Goal: copy TeamUp's behavior, plus better options for coaches to change how practices are set up. Not built yet unless
+marked done; see the plan in the session log and README open questions.
+
+Pricing and plans
+- Pricing as agreed (drop-in $15, Monthly $60, Quarterly $165, Annual $600). **Olympic Club** is not part of any paid
+  membership and stays **$20**.
+- Paid memberships (monthly, quarterly, annual): 8 practices a month, **practices only**.
+- **Complimentary** plan, as in TeamUp, current members kept on it: financial aid on request, $0; only coaches assign it;
+  hidden from the plans players can buy; covers unlimited practices, Olympic Club and bootcamps, all free. It is the only
+  thing that makes Olympic Club free.
+- **Tiers off for now.** When added (including a future Comp tier) they only control who can sign up or get early
+  access; they never cover fees. TeamUp's "Tsunami Member" and "Tsunami Waitlist" ($0 tags) are not migrated.
+
+Cancellations and refunds (replaces 24 h full / 50% / 3 h)
+- TeamUp rule: cancelling **2 h or more** before start is a full refund; later is a late cancel with no refund.
+- A member's late cancel counts against their 8 practices a month.
+
+Waitlist and sign-up timing (TeamUp defaults; coaches can change each in Setup)
+- Sign-ups open **7 days** before start, for everyone (replaces 14 days).
+- A spot opening **more than 3 h** before start: the next waitlisted member with a valid membership (practices left this
+  month, or Complimentary) is signed up automatically.
+- Inside 3 h, and for anyone who has to pay: the next person gets **30 minutes** to claim and pay (replaces the 2-hour hold).
+- **8 PM to 9 AM**: claim windows and cancel cutoffs stop counting.
+- Each promotion sends an email with a link to the practice.
+
+Practices
+- Goalies and field players start at the same time (drop the "Goalies start 7:00 PM" note).
+- Coaches can add or charge someone after a practice has happened.
+
+Discount codes (replace TeamUp's board and hardship 50% codes)
+- Hidden codes; players see only an "add code" box at checkout. Each code: % off, valid dates, usage limit (unlimited
+  allowed), and the purchases it applies to. Coaches see how many times each was used.
+- Apply to drop-in practice payments and memberships, never Olympic Club.
+- Memberships: the discount applies to every renewal while the code is live. When it stops being live: don't renew (the
+  membership ends at the close of its paid period); email the member 7 days before and when it ends, telling them to
+  renew in the app at full price or with a new code. Annual plan: one payment, discounted once.
+
+Agreements and profile
+- Required before booking: the code of conduct and a USA Water Polo / liability waiver, both versioned. Privacy policy
+  optional. COVID and vaccine waivers retired.
+- Collect gender, pronouns, address and medical notes (coaches only); support family accounts.
+
+Payments
+- Encourage the cheapest method. ACH bank debit for memberships, shown first (about 0.8% vs 2.9% + 30 cents; roughly
+  $400 a year if all current members switched). Cards for single practices (ACH takes about 4 days; a failed ACH payment
+  costs $4). Annual plan as a single payment (avoids Stripe Billing's 0.7%).
+- Done Dec 13: practice and event Checkout is cards only with Link hidden; membership Checkout offers ACH and cards; an
+  ACH subscription through Checkout was tested in test mode and works (`tests/live/stripe_live.cjs`, step I).
+
+Failed renewals
+- Stripe retries a failed renewal for about 1 to 2 weeks, then cancels. Coverage stops at most 1 day after a failure and
+  comes back if a retry succeeds. The member gets an email with a link to update their card. Coaches get a
+  failed-payments list (member, plan, amount, date failed, retry status).
+
+Migration from TeamUp
+- Move Complimentary members over as they are. Don't migrate the 3 memberships that have been failing for years (clean
+  them up first) or the "Tsunami Member" / "Tsunami Waitlist" tags.
+
 ## Original brief
 
 ## What is already done
