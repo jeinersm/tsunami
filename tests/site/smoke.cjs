@@ -770,6 +770,92 @@ async function done(t) {
     ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "card_ok" && a.p_ok === true) && /On since/.test(await cc.innerText()), "a player allows coach charges on their Account page");
     await done(t);
 
+    // Reports: problems (with a banner on the other coach tabs), money, attendance, and what coaches changed.
+    const problem = { level: "bad", kind: "missing_in_app", stripe_id: "pi_lost", message: "Stripe took $20 from someone@example.test on Dec 10, but the app has no record of it." };
+    t = await page(browser, base, coachFixtures({ problems: [problem, { level: "warn", kind: "emails_waiting", message: "3 emails are waiting to be sent." }],
+      moneyChecks: [{ id: 1, ran_at: "2026-12-12T11:23:00Z", ran_by_name: "nightly", days: 3, charges_checked: 14, other_apps: 2, fees_updated: 12, problems: 1 }],
+      functions: { "money-check": { id: 2, checked: 31, other_apps: 2, fees_updated: 3, problems: [] } } }), "#coach");
+    await t.p.getByText("1 problem needs a look.").waitFor();
+    await t.p.getByRole("link", { name: "Open Reports" }).click();
+    await t.p.getByRole("heading", { name: "Problems" }).waitFor();
+    ok(await t.p.getByText(/Stripe took \$20 from someone@example.test/).isVisible() && await t.p.getByText("3 emails are waiting to be sent.").isVisible()
+      && !(await t.p.getByText("1 problem needs a look.").count()), "Reports lists the problems (and the banner is not repeated there)");
+    ok((await t.p.getByRole("link", { name: "Open in Stripe" }).getAttribute("href")) === "https://dashboard.stripe.com/test/payments/pi_lost", "a money problem links to the payment in Stripe (test mode)");
+    ok(await t.p.getByText("Nightly · 14 charges over 3 days · 2 from other apps, like TeamUp").isVisible(), "the last money checks are listed");
+    await t.p.getByRole("button", { name: "Mark as looked at" }).click();
+    await t.p.locator("#review_note").fill("Charge from before the switch");
+    await t.p.getByRole("dialog").getByRole("button", { name: "Mark as looked at" }).click();
+    await t.p.getByText("Marked. It won't be listed again.").waitFor();
+    ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "review" && a.p_stripe_id === "pi_lost" && a.p_note === "Charge from before the switch")
+      && !(await t.p.getByText(/Stripe took \$20/).count()), "a coach marks a money problem as looked at, with a note");
+    await t.p.getByRole("button", { name: "Run the check now (last 30 days)" }).click();
+    await t.p.getByText("Checked 31 charges: everything matches. Saved 3 fees.").waitFor();
+    ok(t.calls.some((c) => c.type === "function" && c.name === "money-check" && c.body.days === 30), "a coach can run the money check now");
+    await done(t);
+
+    const moneyReport = [
+      { month: "2026-11-01", category: "Practices", payments: 20, gross_cents: 30000, refunds_cents: 1500, fees_cents: 1480, net_cents: 27020, fees_unknown: 0 },
+      { month: "2026-12-01", category: "Practices", payments: 10, gross_cents: 15000, refunds_cents: 750, fees_cents: 740, net_cents: 13510, fees_unknown: 0 },
+      { month: "2026-12-01", category: "Memberships", payments: 2, gross_cents: 9000, refunds_cents: 0, fees_cents: 322, net_cents: 8678, fees_unknown: 1 },
+      { month: "2026-12-01", category: "Paid to a coach", payments: 1, gross_cents: 1500, refunds_cents: 0, fees_cents: 0, net_cents: 1500, fees_unknown: 0 },
+    ];
+    const moneyLines = [{ paid_at: "2026-12-02T18:00:00Z", month: "2026-12-01", receipt_no: 41, name: "=Alex, \"Al\" Park", category: "Practices", kind: "drop_in", description: "Practice Tue Dec 2", amount_cents: 1500, fee_cents: 74, stripe_id: "pi_1" },
+      { paid_at: "2026-12-03T18:00:00Z", month: "2026-12-01", receipt_no: 42, name: "Blair Chen", category: "Practices", kind: "refund", description: "Refund: Practice Tue Dec 2", amount_cents: -750, fee_cents: null, stripe_id: "re_1" }];
+    t = await page(browser, base, coachFixtures({ moneyReport, moneyLines }), "#coach/reports");
+    await t.p.getByRole("button", { name: "Money", exact: true }).click();
+    await t.p.getByRole("heading", { name: "December 2026" }).waitFor();
+    const stat = await t.p.locator(".stat.four").innerText();
+    ok(/\$540\s+Paid in the app/.test(stat) && /\$22.50\s+Refunded/.test(stat) && /\$25.42\s+Stripe fees/.test(stat) && /\$492.08\s+Net/.test(stat), "money totals for the period: paid, refunded, Stripe fees and net (coach-collected money kept apart)");
+    ok(await t.p.getByText("Plus $15 that coaches marked as paid to them (cash, Venmo), not through the app.").isVisible(), "money paid to a coach is shown separately");
+    ok(await t.p.getByText(/1 payment doesn't have Stripe's fee yet, so the fees shown are a little low/).isVisible(), "says when some Stripe fees are not known yet");
+    const dec = t.p.locator("section", { has: t.p.getByRole("heading", { name: "December 2026" }) });
+    ok(/Memberships[\s\S]*2 payments · \$90 paid · \$3.22 fees[\s\S]*\$86.78/.test(await dec.innerText()) && /Net through the app\s+\$221.88/.test(await dec.innerText()), "each month lists what the money paid for, newest month first, with its net");
+    ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "money_report" && /^\d{4}-01-01$/.test(a.p_from)), "This year runs from January 1");
+    const csvDl = t.p.waitForEvent("download");
+    await t.p.getByRole("button", { name: "Every payment (CSV)" }).click();
+    const csv = fs.readFileSync(await (await csvDl).path(), "utf8");
+    ok(csv.startsWith("﻿Date,Receipt,Name,What for,Type,Description,Amount,Stripe fee,Stripe id\r\n") && csv.includes("2026-12-02,41,\"'=Alex, \"\"Al\"\" Park\",Practices,Payment,Practice Tue Dec 2,15.00,0.74,pi_1")
+      && csv.includes("2026-12-03,42,Blair Chen,Practices,Refund,Refund: Practice Tue Dec 2,-7.50,,re_1"), "the payment spreadsheet is valid CSV, refunds are negative, and a name cannot run as a formula");
+    await t.p.getByRole("button", { name: "Last year" }).click();
+    await t.p.getByRole("heading", { name: "December 2026" }).waitFor();
+    ok((await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "money_report").pop()[1].p_to.endsWith("-12-31"), "switching to last year reloads the report for that year");
+    await done(t);
+
+    const weeksFx = [];
+    for (let i = 0; i < 26; i++) {
+      const d = new Date(Date.UTC(2026, 5, 15) + i * 7 * 864e5).toISOString().slice(0, 10);
+      if (i < 20) weeksFx.push({ week: d, source: "teamup", sessions: 3, attended: 30 + i, no_shows: 1, late_cancels: 0, players: 25, spots: null, waitlisted: null });
+      weeksFx.push({ week: d, source: "app", sessions: i < 20 ? 0 : 3, attended: i < 20 ? 0 : 36, no_shows: i < 20 ? 0 : 2, late_cancels: i < 20 ? 0 : 1, players: i < 20 ? 0 : 30, spots: i < 20 ? 0 : 39, waitlisted: i < 20 ? 0 : 4 });
+    }
+    t = await page(browser, base, coachFixtures({ attWeeks: weeksFx, attSlots: [{ kind: "practice", weekday: 2, day_name: "Tuesday", start_time: "6:45 PM", place: "MLK Pool", sessions: 12, avg_attended: 12.4, avg_spots: 13, fill_pct: 95, avg_waitlisted: 2.5, no_shows: 3, late_cancels: 1 }] }), "#coach/reports");
+    await t.p.getByRole("button", { name: "Attendance", exact: true }).click();
+    await t.p.getByRole("heading", { name: "By time slot" }).waitFor();
+    ok(await t.p.locator(".chart .col").count() === 26 && /36\s+Players a week/.test(await t.p.locator(".stat").first().innerText()) && /92%\s+Of spots filled/.test(await t.p.locator(".stat").first().innerText()),
+      "attendance shows 26 weekly columns and the last 4 weeks' averages");
+    await t.p.locator(".chart .col").nth(3).hover();
+    ok((await t.p.locator(".chart .tip").innerText()) === "Week of Jul 6: 33 came to 3 sessions (TeamUp)", "hovering a week says how many came and where the numbers come from");
+    await t.p.locator(".chart .col").nth(3).focus();
+    ok(await t.p.locator(".chart .tip").isVisible(), "...and so does moving to it with the keyboard");
+    ok(await t.p.getByText("12 sessions · 12.4 came on average, of 13 spots · 2.5 left waiting · 3 no-shows").isVisible() && await t.p.getByText("95% full").isVisible(), "each time slot shows how full it runs");
+    await t.p.locator("summary", { hasText: "Week by week" }).click();
+    ok(await t.p.locator("table.mini tbody tr").count() === 26, "the chart's numbers are also in a table");
+    await done(t);
+
+    const acts = [
+      { id: 9, at: "2026-12-12T20:00:00Z", actor_name: "Jamie Rivera", action: "blocked", subject_user: OTHER, subject_name: "Alex Park", practice_id: null, summary: "Blocked Alex Park: Missed payments" },
+      { id: 8, at: "2026-12-11T20:00:00Z", actor_name: "Jamie Rivera", action: "settings", subject_user: null, subject_name: "", practice_id: null, summary: "Changed settings: cancel cut-off (hours before) 2 → 3" },
+    ];
+    t = await page(browser, base, coachFixtures({ activity: acts, members: [member(OTHER, "Alex", "Park", {})] }), "#coach/members");
+    await t.p.locator("#memberlist").getByText("Alex Park").click();
+    await t.p.getByRole("link", { name: "What coaches changed for Alex" }).click();
+    await t.p.getByRole("heading", { name: "What coaches changed" }).waitFor();
+    await t.p.getByText("Only changes for Alex Park.").waitFor();
+    ok(await t.p.getByText("Blocked Alex Park: Missed payments").isVisible() && !(await t.p.getByText(/Changed settings/).count()), "a member's details link to what coaches changed for them");
+    await t.p.getByRole("button", { name: "Show everyone" }).click();
+    await t.p.getByText("Changed settings: cancel cut-off (hours before) 2 → 3").waitFor();
+    ok(true, "...and Show everyone lists all changes, newest first");
+    await done(t);
+
     // Your data: download it, and close the account (blocked first, then with warnings and a typed confirmation).
     t = await page(browser, base, fixtures({ closing: { closed: false, warnings: [], blockers: ["You're signed up for 1 upcoming session. Cancel it first, so any refund comes back to you."] } }), "#account");
     const dl = t.p.waitForEvent("download");
