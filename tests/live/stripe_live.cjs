@@ -129,11 +129,34 @@ const payment = (pi) => one(`select receipt_no, amount_cents, refunded_cents, st
 const refundRows = (pi) => sql(`select stripe_id, amount_cents from public.payments where kind = 'refund' and refund_for = '${pi}' order by created_at`);
 
 function testPractice(name, startsIn, extra = {}) {
-  const cols = { field_cap: 28, goalie_cap: 4, ...extra };
-  return one(`insert into public.practices (name, title, address, starts_at, ends_at, opens_at, fee_cents, field_cap, goalie_cap, cancel_by, full_refund_by, late_refund_pct)
-    values ('${name}', 'Test pool (${name})', '', now() + interval '${startsIn}', now() + interval '${startsIn}' + interval '2 hours', now() - interval '1 hour', 1500,
-            ${cols.field_cap}, ${cols.goalie_cap}, now() + interval '${startsIn}' - interval '3 hours', now() + interval '${startsIn}' - interval '24 hours', 50) returning id`).id;
+  const cols = { field_cap: 28, goalie_cap: 4, fee_cents: 1500, kind: "practice", refund_policy: "standard", ...extra };
+  return one(`insert into public.practices (name, title, address, starts_at, ends_at, opens_at, fee_cents, field_cap, goalie_cap, cancel_by, full_refund_by, late_refund_pct, kind, refund_policy)
+    values ('${name}', 'Test pool (${name})', '', now() + interval '${startsIn}', now() + interval '${startsIn}' + interval '2 hours', now() - interval '1 hour', ${cols.fee_cents},
+            ${cols.field_cap}, ${cols.goalie_cap}, now() + interval '${startsIn}' - interval '3 hours', now() + interval '${startsIn}' - interval '24 hours', 50,
+            '${cols.kind}', '${cols.refund_policy}') returning id`).id;
 }
+// The payment choices Checkout shows (radios in the page, or buttons inside its form frame, depending on the layout).
+const METHODS = ["Card", "Bank", "US bank account", "Cash App Pay", "Klarna", "Amazon Pay", "Affirm", "Afterpay"];
+async function checkoutMethods(p) {
+  await p.waitForURL(/checkout\.stripe\.com/, { timeout: 45000 });
+  const end = Date.now() + 30000;
+  let seen = [];
+  while (Date.now() < end) {
+    seen = [];
+    for (const m of METHODS) {
+      const name = new RegExp("^" + m + "\\b");
+      for (const root of [p, checkoutForm(p)]) for (const role of ["radio", "button"]) {
+        if (await root.getByRole(role, { name }).count().catch(() => 0)) { if (!seen.includes(m)) seen.push(m); }
+      }
+    }
+    const cardFields = await checkoutForm(p).locator("#payment-numberInput").isVisible().catch(() => false) || await p.locator("#cardNumber").isVisible().catch(() => false);
+    if (seen.includes("Card") || cardFields) return seen.length ? seen : ["Card"];
+    await sleep(1000);
+  }
+  return seen;
+}
+// Cards only: Apple Pay and Google Pay ride on cards. Link (Stripe's saved-payment wallet) is allowed.
+const DELAYED_OR_EXTRA = ["US bank account", "Cash App Pay", "Klarna", "Amazon Pay", "Affirm", "Afterpay"];
 
 let shot = 0;
 async function step(name, p, fn) {
@@ -161,6 +184,8 @@ async function step(name, p, fn) {
   const SOON = testPractice("tsunami-e2e-soon", "10 hours");
   const FULL = testPractice("tsunami-e2e-full", "5 days", { field_cap: 1 });
   const LATE = testPractice("tsunami-e2e-late", "6 days", { field_cap: 1 });
+  const EVENT = testPractice("tsunami-e2e-event-paid", "8 days", { kind: "event", fee_cents: 2500 });
+  const NOREF = testPractice("tsunami-e2e-event-norefund", "9 days", { kind: "event", fee_cents: 2500, refund_policy: "none" });
   let pl, coach;
   try {
     pl = await signIn(live.player);
@@ -169,6 +194,9 @@ async function step(name, p, fn) {
 
     await step("A. pay $15 for a practice with a test card", pl, async () => {
       await pl.locator("#p-" + P1).getByRole("button", { name: "Reserve a field spot" }).click();
+      const methods = await checkoutMethods(pl);
+      console.log("      Checkout offers: " + methods.join(", "));
+      ok(methods.includes("Card") && !methods.some((m) => DELAYED_OR_EXTRA.includes(m)), "Checkout offers cards for a practice, and no bank debit, Cash App, Klarna or Amazon Pay");
       await payOnCheckout(pl);
       await backOnSite(pl);
       await toast(pl, "Payment confirmed. You're in!");
@@ -322,6 +350,48 @@ async function step(name, p, fn) {
       ok(true, "Manage billing opens Stripe's billing portal and the plan can be cancelled there");
       const after = await until("the cancellation webhook", () => { const r = one(`select status, cancel_at_period_end from public.memberships where user_id = '${PLAYER}'`); return r.cancel_at_period_end || r.status === "canceled" ? r : null; });
       ok(after.cancel_at_period_end || after.status === "canceled", "cancelling in the portal reached the database (" + (after.status === "canceled" ? "canceled now" : "ends at period end") + ")");
+    });
+
+    await step("J. a member pays for an event (memberships cover practices, not events); full refund in time", pl, async () => {
+      ok(one(`select status from public.memberships where user_id = '${PLAYER}'`).status === "active", "the player still has an active membership (it ends at period end)");
+      await pl.goto(BASE + "/");
+      await pl.locator("#p-" + EVENT).getByRole("button", { name: "Reserve a field spot" }).click();
+      const methods = await checkoutMethods(pl);
+      ok(methods.includes("Card") && !methods.some((m) => DELAYED_OR_EXTRA.includes(m)), "the membership did not cover the event: the player is sent to Checkout (cards)");
+      ok(await checkoutSays(pl, /SF Tsunami event: tsunami-e2e-event-paid/), "Checkout names the event");
+      await payOnCheckout(pl);
+      await backOnSite(pl);
+      await toast(pl, "Payment confirmed. You're in!");
+      const s = lastSignup(EVENT);
+      ok(s.status === "confirmed" && s.paid_via === "stripe" && payment(s.pi).amount_cents === 2500, "the event is paid by card: $25");
+      await pl.reload();
+      await pl.locator("#p-" + EVENT).getByRole("button", { name: "Cancel spot" }).click();
+      ok(await pl.getByRole("dialog").getByText("Your $25 is refunded to your card.").isVisible(), "dialog promises the usual full refund");
+      await pl.getByRole("dialog").getByRole("button", { name: "Cancel spot" }).click();
+      await toast(pl, "$25 is on its way back to your card.");
+      await until("the event refund", () => refundRows(s.pi).length >= 1);
+      ok(refundRows(s.pi).length === 1 && refundRows(s.pi)[0].amount_cents === -2500 && payment(s.pi).status === "refunded", "Stripe refunded the $25 event payment, once");
+    });
+
+    await step("K. a No refunds event: cancelling frees the spot but refunds nothing", pl, async () => {
+      await pl.goto(BASE + "/");
+      const card = pl.locator("#p-" + NOREF);
+      ok(await card.getByText("No refunds", { exact: true }).first().waitFor({ timeout: 20000 }).then(() => true, () => false), "the event card says No refunds");
+      await card.getByRole("button", { name: "Reserve a field spot" }).click();
+      await payOnCheckout(pl);
+      await backOnSite(pl);
+      await toast(pl, "Payment confirmed. You're in!");
+      const s = lastSignup(NOREF);
+      ok(s.status === "confirmed" && payment(s.pi).amount_cents === 2500, "the No refunds event is paid: $25");
+      await pl.reload();
+      await pl.locator("#p-" + NOREF).getByRole("button", { name: "Cancel spot" }).click();
+      ok(await pl.getByRole("dialog").getByText(/has no refunds, so your payment is not refunded/).isVisible(), "dialog says there is no refund");
+      await pl.getByRole("dialog").getByRole("button", { name: "Cancel spot" }).click();
+      await toast(pl, "Spot cancelled.");
+      const after = lastSignup(NOREF);
+      await sleep(15000); // give a wrong refund time to show up
+      ok(after.status === "cancelled" && !after.refunded && (after.refund_pct || 0) === 0, "the spot is freed with no refund");
+      ok(refundRows(s.pi).length === 0 && payment(s.pi).status === "paid", "nothing was refunded in Stripe; the payment still shows Paid");
     });
   } finally {
     await browser.close();

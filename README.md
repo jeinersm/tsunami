@@ -170,8 +170,8 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    After that, coaches promote others from Coach tools, Members. The code of conduct links to the team's Google Doc:
    make sure that doc is shared as "Anyone with the link can view", or players cannot open it.
 6. **Test in test mode before any live key.** Card `4242 4242 4242 4242`, any future date, any CVC. Everything in this
-   list except the two event items was run with real Stripe test payments on Dec 13 2026 (`tests/live/stripe_live.cjs`,
-   all passed); repeat it by hand on the hosted site before going live.
+   list was run with real Stripe test payments on Dec 13 2026 (`tests/live/stripe_live.cjs`, all passed); repeat it
+   by hand on the hosted site before going live.
    - Pay for a drop-in; check the spot confirms and the receipt shows under Account.
    - Cancel more than 24 hours before; check the full refund appears in Stripe and in payment history. Cancel another
      between 24 and 3 hours before; check 50% comes back.
@@ -217,7 +217,7 @@ Verified on the real project (`tests/live/site_live.cjs`, 29 checks, test accoun
   coach function checks the caller is a coach); visitors who are not signed in can call none. Also: every function answers CORS preflight, rejects calls without a signed-in user, and the
   webhook refuses unsigned requests. The `expire-holds` cron job runs every 5 minutes and succeeds.
 
-Verified with real Stripe test-mode payments on the real project (`tests/live/stripe_live.cjs`, Dec 13 2026, 26 checks,
+Verified with real Stripe test-mode payments on the real project (`tests/live/stripe_live.cjs`, Dec 13 2026, 38 checks,
 all passed; test accounts and practices deleted afterwards). Stripe's hosted Checkout, Stripe's own webhook delivery
 (the endpoint is on Stripe API version 2020-08-27) and the deployed functions, with nothing faked:
 - Paying $15 confirms the spot; the payment shows a receipt number and Stripe's receipt link.
@@ -233,11 +233,20 @@ all passed; test accounts and practices deleted afterwards). Stripe's hosted Che
 - Buying a Monthly membership through Checkout makes it active, records the $60 invoice with a receipt number, and
   covers a practice with no payment; Manage billing opens Stripe's billing portal, where cancelling reaches the
   database (the portal is set to cancel at the end of the period).
+- A member signs up for a $25 event: the membership does not cover it, so they pay in Checkout, which names the event.
+  Cancelling in time refunds the $25. A "No refunds" event shows the tag, the cancel dialog says there is no refund,
+  and cancelling frees the spot with nothing refunded in Stripe.
+- Practice and event Checkout offers cards (Apple Pay and Google Pay ride on cards) and no Cash App Pay, Klarna or
+  Amazon Pay. Memberships keep the payment methods turned on in the Stripe dashboard.
 
 Not run yet:
-- Paid events and "No refunds" events through Stripe (the database rules for both are tested locally).
-- Bank or other delayed payment methods (`checkout.session.async_payment_succeeded` is handled but untested), Apple Pay
-  and Google Pay, receipt emails (Stripe does not email receipts in test mode), and membership renewals.
+- **Bank payments through Link.** Practice Checkout still shows "Pay securely with Link" and a "Bank, $5 back" choice;
+  limiting Checkout to cards does not remove them. Paying by bank needs a Link sign-up, so it was only tested up to
+  Stripe's test bank picker. If a bank payment clears after the 35-minute hold, the player sees "Still confirming",
+  and when it arrives the database confirms the spot if one is free or the webhook refunds it automatically
+  (`checkout.session.async_payment_succeeded` is handled; the late-payment refund is tested above). To stop bank
+  payments for practices, turn off Link's bank payments in the Stripe dashboard (Settings, Payment methods, Link).
+- Apple Pay and Google Pay, receipt emails (Stripe does not email receipts in test mode), and membership renewals.
 - Google sign-in, and confirmation and password-reset emails.
 - The site on its real address: it is not hosted yet.
 
@@ -248,6 +257,8 @@ Not run yet:
 - **Tiers**: Drop In, Member, Comp and Blocked exist. Add others (for example Student or Coach) once you decide.
 - **Hosting**: which free static host to use for `signup.tsunamipolo.org` (step 3), and who adds the DNS record.
 - **Going live with Stripe**: when, and who sets the live keys (step 7). Test mode is connected and tested.
+- **Payment methods for practices and events**: cards only for now (with Apple Pay, Google Pay and Link). Add Cash App
+  Pay back? Turn off Link's bank payments, which can clear after the spot's hold ends (see "Not run yet")?
 - **Google sign-in**: keep it or not (needs a Google OAuth client).
 - **Email sender** for sign-up and password emails (custom SMTP, step 4). Messages to players use Google Groups for
   now; a built-in email feature can come later.
