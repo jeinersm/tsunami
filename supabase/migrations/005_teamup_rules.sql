@@ -806,6 +806,18 @@ begin
 end;
 $$;
 
+-- Coaches: one player's credits, each with how many are left.
+create or replace function public.coach_member_credits(p_user uuid)
+returns table (id uuid, kinds text[], granted int, left_count int, expires_on date, note text, source text, created_at timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  return query
+  select c.id, c.kinds, c.granted, public.credits_left(c.id), c.expires_on, c.note, c.source, c.created_at
+  from public.credits c where c.user_id = p_user order by c.created_at desc;
+end;
+$$;
+
 create or replace function public.coach_set_blocked(p_user uuid, p_blocked boolean, p_note text) returns void
 language plpgsql security definer set search_path = public as $$
 declare blocked uuid;
@@ -1105,7 +1117,7 @@ revoke execute on function public.in_quiet(timestamp, time, time), public.shift_
   from authenticated;
 grant execute on function public.claim_spot(uuid, text), public.claim_held_spot(uuid), public.my_membership(),
   public.coach_set_complimentary(uuid, boolean, text), public.coach_grant_credits(uuid, text[], int, date, text),
-  public.coach_revoke_credits(uuid), public.coach_set_blocked(uuid, boolean, text), public.coach_members(int),
+  public.coach_revoke_credits(uuid), public.coach_member_credits(uuid), public.coach_set_blocked(uuid, boolean, text), public.coach_members(int),
   public.coach_publish_agreement(text, text, text, text, text[]), public.confirm_my_profile(jsonb),
   public.accept_agreement(uuid, int[]), public.my_price(uuid), public.coach_usaw_warnings(uuid[])
   to authenticated;

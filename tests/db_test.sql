@@ -800,7 +800,10 @@ select id as c4b from public.claim_spot(:'BC', 'field') \gset
 update public.practices set cancel_by = now() - interval '1 minute', full_refund_by = now() - interval '1 minute' where id = :'BC';
 select pg_temp.chk('...a late cancel', (public.cancel_signup_db(:'c4b', :'U4') ->> 'pct')::int = 0);
 select pg_temp.chk('...uses it up', public.credits_left(:'cr1') = 1);
+select pg_temp.fails('players cannot list credits', 'select * from public.coach_member_credits(auth.uid())', 'Coaches only');
 select pg_temp.as_user(:'D');
+select pg_temp.chk('005: coaches see each credit with how many are left',
+  (select left_count = 1 and granted = 2 and kinds = '{bootcamp}' and note = 'Bootcamp 4-pack' from public.coach_member_credits(:'U4') where id = :'cr1'));
 select id as cr2 from public.coach_grant_credits(:'U4', '{practice}', 1, (now() at time zone 'America/Los_Angeles')::date - 1, 'expired') \gset
 select pg_temp.chk('005: expired credits are not used', public.pricing_for(:'U4', :'Q2') ->> 'via' = 'stripe');
 select public.coach_revoke_credits(:'cr1');
