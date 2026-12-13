@@ -124,8 +124,21 @@ export class FakeStripe {
   paymentMethods = {
     list: async (params: { customer: string; type: string }) => ({ object: "list", data: this.cards.get(params.customer) ?? [], has_more: false }),
   };
+  deletedCustomers: string[] = [];
+  failCustomerDelete = 0;
   customers = {
     retrieve: async (id: string) => ({ id, object: "customer", invoice_settings: { default_payment_method: this.defaults.get(id) ?? null } }),
+    del: async (id: string) => {
+      if (this.failCustomerDelete > 0) {
+        this.failCustomerDelete--;
+        throw Object.assign(new Error("Stripe is having a moment."), { type: "StripeAPIError" });
+      }
+      if (this.deletedCustomers.includes(id)) {
+        throw Object.assign(new Error(`No such customer: '${id}'`), { type: "StripeInvalidRequestError", code: "resource_missing" });
+      }
+      this.deletedCustomers.push(id);
+      return { id, object: "customer", deleted: true };
+    },
   };
   paymentIntents = {
     list: async (params: { customer: string }) => ({

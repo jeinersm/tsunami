@@ -769,6 +769,37 @@ async function done(t) {
     await cc.getByText(/On since/).waitFor();
     ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "card_ok" && a.p_ok === true) && /On since/.test(await cc.innerText()), "a player allows coach charges on their Account page");
     await done(t);
+
+    // Your data: download it, and close the account (blocked first, then with warnings and a typed confirmation).
+    t = await page(browser, base, fixtures({ closing: { closed: false, warnings: [], blockers: ["You're signed up for 1 upcoming session. Cancel it first, so any refund comes back to you."] } }), "#account");
+    const dl = t.p.waitForEvent("download");
+    await t.p.locator("#your-data").getByRole("button", { name: "Download my data" }).click();
+    const file = await dl;
+    const body = JSON.parse(fs.readFileSync(await file.path(), "utf8"));
+    ok(/^sf-tsunami-my-data-\d{4}-\d{2}-\d{2}\.json$/.test(file.suggestedFilename()) && body.profile && body.profile.id === ME, "Download my data saves a JSON file of everything held about the player");
+    await t.p.locator("#your-data").getByRole("button", { name: "Close my account…" }).click();
+    await t.p.getByRole("heading", { name: "Before you close your account" }).waitFor();
+    ok(await t.p.getByText("Cancel it first, so any refund comes back to you.").isVisible(), "closing an account with an upcoming signup says what to do first");
+    await t.p.getByRole("button", { name: "OK" }).click();
+    ok(!t.calls.some((c) => c.type === "function" && c.name === "close-account"), "...and does not close it");
+    await done(t);
+    t = await page(browser, base, fixtures({ closing: { closed: false, blockers: [], warnings: ["Your Monthly membership ends now (it would have run through Jan 4, 2027), with no refund for the time left. It won't renew."] } }), "#account");
+    await t.p.locator("#your-data").getByRole("button", { name: "Close my account…" }).click();
+    await t.p.getByRole("heading", { name: "Close your account?" }).waitFor();
+    ok(await t.p.getByText(/Monthly membership ends now/).isVisible(), "the close dialog lists what the player loses");
+    const closeBtn = t.p.getByRole("button", { name: "Close my account", exact: true });
+    ok(await closeBtn.isDisabled(), "...and the button stays off until they type CLOSE");
+    await t.p.locator("#close_confirm").fill("close");
+    await closeBtn.click();
+    await t.p.getByText("Your account is closed. Thanks for playing with SF Tsunami.").waitFor();
+    ok(t.calls.some((c) => c.type === "function" && c.name === "close-account") && await t.p.getByRole("heading", { name: "Sign in" }).isVisible(), "closing calls close-account, signs out and says the account is closed");
+    await done(t);
+    t = await page(browser, base, fixtures({ tables: { profiles: [{ ...fixtures().tables.profiles.find((x) => x.id === ME), closed_at: new Date().toISOString(), first_name: "Closed account", last_name: "" }] } }));
+    await t.p.getByRole("heading", { name: "Your account is closing" }).waitFor();
+    await t.p.getByRole("button", { name: "Finish closing" }).click();
+    await t.p.getByText("Your account is closed. Thanks for playing with SF Tsunami.").waitFor();
+    ok(true, "a closing that stopped partway shows one button that finishes it");
+    await done(t);
   } finally {
     await browser.close();
     server.close();

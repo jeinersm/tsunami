@@ -86,6 +86,8 @@
     coach_discount_codes: () => F.codes || [],
     coach_save_discount_code: (a) => { (F.log = F.log || []).push(["save_code", a]); return "code-new"; },
     my_owed: () => F.owed || [],
+    my_data: () => ({ about: "Everything", profile: F.tables.profiles.find((x) => x.id === F.signInAs), signups: [], teamup_history: F.teamup || [] }),
+    my_account_closing: () => F.closing || { closed: false, blockers: [], warnings: [] },
     coach_owed: () => F.coachOwed || [],
     coach_add_player: (a) => { (F.log = F.log || []).push(["add_player", a]); return F.addResult || { signup_id: "s-added", via: "owe", amount: 1500, name: "Alex Park", card_ok: false }; },
     coach_waive_owed: (a) => { (F.log = F.log || []).push(["waive", a]); return null; },

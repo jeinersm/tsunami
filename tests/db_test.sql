@@ -16,6 +16,7 @@
 \i supabase/migrations/012_hardening.sql
 \i supabase/migrations/013_activity_log.sql
 \i supabase/migrations/014_money_check.sql
+\i supabase/migrations/015_my_data.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -1751,5 +1752,102 @@ set role authenticated;
 select pg_temp.chk('014: a coach''s problems list says the money check has not run yet',
   public.coach_problems() @> '[{"kind": "money_check_never"}]');
 reset role;
+
+-- ---- 015: download my data, and closing an account ----------------------------------------------------------------
+\set Z1 ef500000-0000-0000-0000-000000000001
+insert into teamup.customers (email, name) values ('zed@x.com', 'Zed Closer');
+insert into teamup.attendances (email, customer_name, starts_at, class_type, status) values
+  ('zed@x.com', 'Zed Closer', now() - interval '300 days', 'Water Polo Practice', 'Attended'),
+  ('zed@x.com', 'Zed Closer', now() - interval '200 days', 'Water Polo Practice', 'Attended');
+insert into teamup.invoices (email, customer_name, status, invoice_date, total_cents, description) values
+  ('zed@x.com', 'Zed Closer', 'paid', current_date - 300, 1500, 'Class Registration: Water Polo Practice');
+insert into auth.users (id, email, raw_user_meta_data) values (:'Z1', 'Zed@X.com', '{"full_name":"Zed Closer"}');
+update public.profiles set code_of_conduct_at = now(), medical_notes = 'Asthma' where id = :'Z1';
+insert into public.agreement_acceptances (user_id, agreement_id) select :'Z1', id from public.current_agreements on conflict do nothing;
+insert into public.memberships (user_id, plan_id, status, current_period_end, source, stripe_subscription_id)
+  values (:'Z1', '11111111-1111-1111-1111-111111111111', 'active', now() + interval '10 days', 'stripe', 'sub_zed');
+insert into public.credits (user_id, kinds, granted, note) values (:'Z1', '{bootcamp}', 2, 'Bootcamp pack');
+insert into public.practices (id, title, starts_at, ends_at, opens_at, cancel_by) values
+  ('ef500000-0000-0000-0000-0000000000aa', 'MLK Pool', now() - interval '26 hours', now() - interval '24 hours', now() - interval '9 days', now() - interval '28 hours');
+insert into public.signups (practice_id, user_id, role, status, amount_cents, owed_since)
+  values ('ef500000-0000-0000-0000-0000000000aa', :'Z1', 'field', 'confirmed', 1500, now() - interval '1 day') returning id as zed_owed \gset
+select pg_temp.as_user(:'Z1');
+select id as zed_spot from public.claim_spot(:'AF', 'field') \gset
+select pg_temp.as_user(:'COACH');
+select public.coach_set_blocked(:'Z1', true, 'Testing the log');
+select public.coach_set_blocked(:'Z1', false, '');
+select pg_temp.as_user(:'Z1');
+set role authenticated;
+select public.my_data() as zed_data \gset
+reset role;
+select pg_temp.chk('015: Download my data has the profile, signups, membership, payments owed, credits, agreements and TeamUp history',
+  lower(:'zed_data'::jsonb #>> '{profile,email}') = 'zed@x.com' and (:'zed_data'::jsonb #>> '{profile,medical_notes}') = 'Asthma'
+  and not (:'zed_data'::jsonb -> 'profile') ? 'stripe_customer_id'
+  and jsonb_array_length(:'zed_data'::jsonb -> 'signups') = 2 and (:'zed_data'::jsonb #>> '{memberships,0,plan}') = 'Monthly'
+  and (:'zed_data'::jsonb #>> '{credits,0,left}')::int = 2 and jsonb_array_length(:'zed_data'::jsonb -> 'agreements_accepted') >= 2
+  and jsonb_array_length(:'zed_data'::jsonb #> '{teamup_history,0,attendances}') = 2);
+select pg_temp.as_user(:'A1');
+set role authenticated;
+select pg_temp.chk('015: another player downloading gets only their own data',
+  lower(public.my_data() #>> '{profile,email}') <> 'zed@x.com' and public.my_data() -> 'teamup_history' = '[]'::jsonb);
+reset role;
+select pg_temp.as_user('');
+select pg_temp.fails('015: signed out, there is nothing to download', 'select public.my_data()', 'Sign in first');
+select pg_temp.as_user(:'Z1');
+set role authenticated;
+select public.my_account_closing() as zed_check \gset
+reset role;
+select pg_temp.chk('015: closing is blocked by an upcoming signup and money owed, and warns about the membership and credits',
+  (:'zed_check'::jsonb -> 'blockers') = jsonb_build_array(
+     'You''re signed up for 1 upcoming session. Cancel it first, so any refund comes back to you.',
+     'You owe $15 for 1 session you came to. Pay it first.')
+  and (:'zed_check'::jsonb #>> '{warnings,0}') like 'Your Monthly membership ends now (it would have run through %), with no refund for the time left. It won''t renew.'
+  and (:'zed_check'::jsonb #>> '{warnings,1}') = 'Your 2 unused credits will be lost.');
+select pg_temp.fails('015: players cannot close an account directly (only the close-account function can)',
+  format('select public.close_account(%L)', :'Z1'), 'permission denied');
+select pg_temp.as_user('');
+select pg_temp.fails('015: the database refuses to close it while something is still open',
+  format('select public.close_account(%L)', :'Z1'), 'signed up for 1 upcoming session', 'postgres');
+select public.cancel_signup_db(:'zed_spot', :'Z1');
+update public.signups set paid_via = 'manual' where id = :'zed_owed';
+select pg_temp.chk('015: a coach can''t close their own account',
+  (public.account_closing(:'COACH') -> 'blockers') ->> 0 like 'Coaches can''t close their account%');
+select count(*) as zed_signups from public.signups where user_id = :'Z1' \gset
+select public.close_account(:'Z1') as zed_closed \gset
+select pg_temp.chk('015: closing returns the Stripe customer to delete, once; a retry says it is already closed',
+  (:'zed_closed'::jsonb ->> 'already') = 'false' and (public.close_account(:'Z1') ->> 'already') = 'true');
+select pg_temp.chk('015: the profile is blanked and renamed "Closed account"',
+  (select first_name = 'Closed account' and last_name = '' and email = '' and closed_at is not null and phone is null
+          and birthday is null and medical_notes is null and address_line1 is null and emergency_name is null
+          and pronouns is null and gender is null and usaw_number is null from public.profiles where id = :'Z1'));
+select pg_temp.chk('015: signups and payments stay for the club''s accounts; the membership ends and credits lapse',
+  (select count(*) = :zed_signups from public.signups where user_id = :'Z1')
+  and (select status = 'canceled' and current_period_end <= now() from public.memberships where user_id = :'Z1')
+  and (select coalesce(sum(public.credits_left(id)), 0) = 2 and bool_and(expires_on < current_date) from public.credits where user_id = :'Z1')
+  and public.credit_for(:'Z1', 'bootcamp', now()) is null);
+select pg_temp.chk('015: the TeamUp history is gone',
+  not exists (select 1 from teamup.customers where email = 'zed@x.com' or linked_user = :'Z1')
+  and not exists (select 1 from teamup.attendances where email = 'zed@x.com')
+  and not exists (select 1 from teamup.invoices where email = 'zed@x.com'));
+insert into teamup.attendances (email, customer_name, starts_at, class_type, status)
+  values ('zed@x.com', 'Zed Closer', now() - interval '100 days', 'Water Polo Practice', 'Attended');
+select pg_temp.chk('015: ...and a later TeamUp import leaves them out, without keeping their email',
+  not exists (select 1 from teamup.attendances where email = 'zed@x.com')
+  and teamup.upsert_customer('{"Email": " ZED@x.com ", "Customer": "Zed Closer"}', 'memberships') is null
+  and not exists (select 1 from teamup.customers where email = 'zed@x.com')
+  and not exists (select 1 from teamup.closed_people where hash like '%zed%'));
+select pg_temp.chk('015: their name is taken out of the activity log, and the closing is logged',
+  not exists (select 1 from public.activity_log where summary like '%Zed%' or actor_name like '%Zed%' or subject_name like '%Zed%')
+  and pg_temp.logged('blocked', 'Blocked Closed account: Testing the log')
+  and pg_temp.logged('account_closed', 'A player closed their account'));
+select pg_temp.as_user(:'COACH');
+set role authenticated;
+select pg_temp.chk('015: coaches no longer see them in the member list',
+  not exists (select 1 from public.coach_members() where id = :'Z1'::uuid)
+  and exists (select 1 from public.coach_members() where id = :'A1'::uuid));
+reset role;
+select public.close_account_stripe_done(:'Z1');
+select pg_temp.chk('015: once Stripe is done, the Stripe customer id is forgotten',
+  (select stripe_customer_id is null from public.profiles where id = :'Z1'));
 
 \echo ALL DB TESTS PASSED
