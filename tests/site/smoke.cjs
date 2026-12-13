@@ -82,7 +82,7 @@ function fixtures(over = {}) {
     },
     tables: {
       profiles: [{ id: ME, email: "me@example.test", ...DETAILS, code_of_conduct_at: "2026-01-01T00:00:00Z", role: "player", stripe_customer_id: null, created_at: "2026-01-01T00:00:00Z" }],
-      settings: [{ id: 1, drop_in_cents: 1500, opens_hours: 336, cancel_hours: 3, full_refund_hours: 24, late_refund_pct: 50, updated_at: "2026-12-01T18:00:00Z", updated_by: ME, hold_minutes: 35, promo_hold_minutes: 120, field_cap: 28, goalie_cap: 4, default_title: "Martin Luther King Jr. Pool", default_address: "5701 3rd St, San Francisco, CA 94124" }],
+      settings: [{ id: 1, drop_in_cents: 1500, opens_hours: 336, cancel_hours: 3, full_refund_hours: 24, late_refund_pct: 50, updated_at: "2026-12-01T18:00:00Z", updated_by: ME, hold_minutes: 35, promo_hold_minutes: 30, field_cap: 28, goalie_cap: 4, olympic_club_cents: 2000, quiet_start: "20:00:00", quiet_end: "09:00:00", auto_promote_hours: 3, default_title: "Martin Luther King Jr. Pool", default_address: "5701 3rd St, San Francisco, CA 94124" }],
       practices: [practice("p-open", 2), practice("p-member", 4), practice("p-free", 6, { fee_cents: 0 }), practice("p-later", 20)],
       plans, venues: [{ id: "v1", name: "Martin Luther King Jr. Pool", address: "5701 3rd St, San Francisco, CA 94124", sort: 1 }],
       practice_roster: [{ practice_id: "p-open", user_id: OTHER, role: "field", status: "confirmed", display_name: "Alex P.", place: null, created_at: new Date().toISOString() }],
@@ -242,7 +242,7 @@ async function done(t) {
     };
     t = await page(browser, base, coachFixtures(), "#coach");
     await t.p.getByRole("heading", { name: "Needs attention" }).waitFor();
-    for (const name of ["Practices", "Members", "Payments", "Setup"]) ok(await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole("link", { name, exact: true }).isVisible(), "coach tab: " + name);
+    for (const name of ["Practices", "Members", "Payments", "TeamUp", "Setup"]) ok(await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole("link", { name, exact: true }).isVisible(), "coach tab: " + name);
     ok(await t.p.getByRole("heading", { name: "Practices and events" }).isVisible(), "Practices tab lists practices and events");
     await t.p.getByRole("button", { name: "Add practice" }).click();
     await t.p.locator("#p_date").fill(new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10));
@@ -332,12 +332,16 @@ async function done(t) {
     const member = (id, first, last, extra) => ({ id, email: first.toLowerCase() + "@example.test", first_name: first, last_name: last, role: "player", phone: null, usaw_number: null, usaw_expires: null,
       birthday: null, age_dec31: null, emergency_name: null, emergency_relationship: null, emergency_phone: null, created_at: "2026-03-01T00:00:00Z", tier_id: "t-drop", tier_name: "Drop In", tier_set: false,
       tier_until: null, tier_note: "", can_sign_up: true, membership_status: null, membership_plan: null, membership_renews: null, agreements_ok: true, sign_in: "email",
-      practices: 0, cancels: 0, late_cancels: 0, no_shows: 0, last_practice: null, ...extra });
+      practices: 0, cancels: 0, late_cancels: 0, no_shows: 0, last_practice: null, gender: null, pronouns: null, address_line1: null, address_line2: null, city: null, region: null,
+      postcode: null, country: null, marketing_preference: null, medical_notes: null, profile_confirmed_at: "2026-12-02T00:00:00Z", membership_covers: false, membership_ends: false,
+      membership_source: null, membership_note: null, complimentary: false, credits_left: 0, ...extra });
     const members = [
-      member(OTHER, "Alex", "Park", { phone: "415-555-0199", usaw_number: "123456", usaw_expires: "2027-06-30", birthday: "1990-05-04", age_dec31: 36, emergency_name: "Sam Park", sign_in: "google", practices: 9, cancels: 2, late_cancels: 1, no_shows: 1 }),
-      member("33333333-0000-0000-0000-000000000003", "Blair", "Chen", { agreements_ok: false, tier_id: "t-member", tier_name: "Member", membership_status: "active", membership_plan: "Monthly" }),
+      member(OTHER, "Alex", "Park", { phone: "415-555-0199", usaw_number: "123456", usaw_expires: "2027-06-30", birthday: "1990-05-04", age_dec31: 36, emergency_name: "Sam Park", sign_in: "google", practices: 9, cancels: 2, late_cancels: 1, no_shows: 1,
+        pronouns: "they/them", gender: "Non-binary, Genderqueer", address_line1: "1 Main St", city: "San Francisco", region: "CA", postcode: "94110", country: "United States", medical_notes: "Asthma: inhaler in bag", credits_left: 2 }),
+      member("33333333-0000-0000-0000-000000000003", "Blair", "Chen", { agreements_ok: false, tier_id: "t-member", tier_name: "Member", membership_status: "active", membership_plan: "Monthly", membership_covers: true, membership_source: "teamup", membership_renews: "2027-01-19T08:00:00Z", membership_ends: true }),
+      member("44444444-0000-0000-0000-000000000004", "Casey", "Ng", { complimentary: true, membership_covers: true, membership_plan: "Complimentary", membership_status: "active", membership_source: "coach" }),
     ];
-    t = await page(browser, base, coachFixtures({ members }), "#coach/members");
+    t = await page(browser, base, coachFixtures({ members, memberCredits: [{ id: "cr-1", kinds: ["bootcamp"], granted: 4, left_count: 2, expires_on: null, note: "TeamUp 4-Pack", source: "teamup", created_at: "2026-12-01T00:00:00Z" }] }), "#coach/members");
     await t.p.locator("#memberlist").getByText("Alex Park").waitFor();
     ok(await t.p.locator("#memberlist").getByText("9 practices · 2 cancels (1 late) · 1 no-show").isVisible(), "member list shows practices, cancels, late cancels and no-shows");
     await t.p.locator("#m_search").fill("blair");
@@ -349,11 +353,26 @@ async function done(t) {
     await t.p.locator("#memberlist").getByText("Alex Park").click();
     const det = await t.p.getByRole("dialog").innerText();
     ok(/123456 · expires 2027-06-30/.test(det) && /36 on Dec 31/.test(det) && /Google/.test(det) && /Sam Park/.test(det), "member details show USAWP, age on Dec 31, sign-in and emergency contact");
-    await t.p.locator("#t_tier").selectOption("t-comp");
-    await t.p.locator("#t_until").fill("2027-03-31");
-    await t.p.getByRole("button", { name: "Save tier" }).click();
-    await t.p.getByText("Tier saved.").waitFor();
-    ok(await t.p.locator("#memberlist").getByText("Comp to 03-31").isVisible(), "coach sets Comp until a date");
+    ok(/they\/them/.test(det) && /Non-binary, Genderqueer/.test(det) && /1 Main St, San Francisco, CA 94110/.test(det) && /Asthma/.test(det), "coaches see pronouns, gender, address and medical notes");
+    ok(!(await t.p.locator("#t_tier").count()) && !(await t.p.getByRole("dialog").getByText("Tier", { exact: true }).count()), "tiers are hidden while they are off");
+    await t.p.getByRole("dialog").getByText("2 of 4 left · bootcamps").waitFor();
+    ok(await t.p.getByRole("dialog").getByText(/TeamUp 4-Pack · from TeamUp/).isVisible(), "credits listed with how many are left and where they came from");
+    await t.p.getByRole("dialog").locator("summary", { hasText: "Give credits" }).click();
+    await t.p.locator("#cr_count").fill("3");
+    await t.p.getByRole("dialog").getByRole("button", { name: "Give credits" }).click();
+    await t.p.getByText("Credits given.").waitFor();
+    let lg = await t.p.evaluate(() => window.__FIXTURES.log);
+    ok(lg.some(([k, a]) => k === "grant" && a.p_user === "22222222-0000-0000-0000-000000000002" && a.p_count === 3 && JSON.stringify(a.p_kinds) === '["practice"]'), "coach gives practice credits");
+    await t.p.locator("#memberlist").getByText("Alex Park").click();
+    await t.p.getByRole("button", { name: "Give Complimentary" }).click();
+    await t.p.getByText("Complimentary given.").waitFor();
+    lg = await t.p.evaluate(() => window.__FIXTURES.log);
+    ok(lg.some(([k, a]) => k === "comp" && a.p_on === true), "coach gives Complimentary");
+    ok(await t.p.locator("#memberlist .li").filter({ hasText: "Casey Ng" }).getByText("Complimentary").isVisible()
+      && await t.p.locator("#memberlist .li").filter({ hasText: "Blair Chen" }).getByText("Monthly").isVisible(), "member list shows Complimentary and plan");
+    await t.p.getByRole("button", { name: "Complimentary", exact: true }).click();
+    ok((await t.p.locator("#memberlist .li").count()) === 1, "Complimentary filter");
+    await t.p.getByRole("button", { name: "All", exact: true }).click();
     await t.p.getByRole("button", { name: "Last 90 days" }).waitFor();
     await t.p.getByRole("button", { name: "All time" }).click();
     await t.p.locator("#memberlist").getByText("Alex Park").waitFor();
@@ -385,21 +404,16 @@ async function done(t) {
     // 18. Setup: rules with who changed them last, tiers, agreements, memberships, pools, coaches.
     t = await page(browser, base, coachFixtures(), "#coach/setup");
     await t.p.getByRole("heading", { name: "Prices and rules" }).waitFor();
-    for (const name of ["Tiers", "Agreements", "Memberships", "Pools", "Coaches"]) ok(await t.p.getByRole("heading", { name, exact: true }).isVisible(), "setup: " + name);
+    for (const name of ["Agreements", "Memberships", "Pools", "Coaches"]) ok(await t.p.getByRole("heading", { name, exact: true }).isVisible(), "setup: " + name);
+    ok(!(await t.p.getByRole("heading", { name: "Tiers", exact: true }).count()), "setup: tiers hidden while they are off");
     ok(await t.p.getByText(/Last changed .* by Jamie Rivera/).isVisible(), "settings show who changed them last");
     ok((await t.p.locator("#c_full_refund_hours").inputValue()) === "24" && (await t.p.locator("#c_cancel_hours").inputValue()) === "3" && (await t.p.locator("#c_late_refund_pct").inputValue()) === "50", "refund rules: full until 24 h, 50% until 3 h");
     await t.p.locator("#c_late_refund_pct").fill("40");
     await t.p.getByRole("button", { name: "Save", exact: true }).click();
     await t.p.getByText("Saved.").waitFor();
     ok((await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].late_refund_pct)) === 40, "coach changes the late refund percentage");
-    await t.p.getByRole("button", { name: "Add tier" }).click();
-    await t.p.locator("#tier_name").fill("Student");
-    await t.p.locator("#tier_fee").fill("10");
-    await t.p.locator("#tier_po").fill("168");
-    await t.p.getByRole("dialog").getByRole("button", { name: "Save" }).click();
-    await t.p.getByText("Tier saved.").waitFor();
-    const tier = await t.p.evaluate(() => window.__FIXTURES.tables.tiers.at(-1));
-    ok(tier.name === "Student" && tier.practice_fee_cents === 1000 && tier.practice_open_hours === 168 && tier.practices_per_month === null, "coach adds a Student tier at $10 with a week of early access");
+    const st2 = await t.p.evaluate(() => window.__FIXTURES.tables.settings[0]);
+    ok(st2.promo_hold_minutes === 30 && st2.olympic_club_cents === 2000 && st2.auto_promote_hours === 3 && st2.quiet_start === "20:00" && st2.quiet_end === "09:00", "saving keeps the Olympic Club price, automatic promotion and quiet hours");
     await t.p.locator("section").filter({ hasText: "Agreements" }).getByRole("button", { name: "Publish" }).click();
     await t.p.locator("#ag_url").fill("https://tsunamipolo.org/privacy");
     await t.p.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
@@ -478,6 +492,88 @@ async function done(t) {
     await t.p.locator("#membership").getByText(/Carried over from TeamUp/).waitFor();
     ok((await t.p.locator("#membership").getByRole("button", { name: "Renew" }).count()) === 3 && await t.p.locator("#membership").getByText(/Starts Jan 19(, 2027)?, when your current membership ends/).first().isVisible(), "renewing starts when the TeamUp membership ends" + (process.env.DEBUG ? JSON.stringify(await t.p.locator("#membership").innerText()) : ""));
     ok(await t.p.locator("#membership").getByText("2 credits for bootcamps").isVisible(), "bootcamp credits are listed as bootcamp-only");
+    await done(t);
+
+    // 24. Olympic Club: one list of 13 spots at $20. Bootcamps need a price.
+    t = await page(browser, base, coachFixtures(), "#coach");
+    await t.p.getByRole("button", { name: "Add Olympic Club" }).click();
+    ok((await t.p.locator("#p_fc").inputValue()) === "13" && !(await t.p.locator("#p_gc").count()) && (await t.p.locator("#p_fee").inputValue()) === "20", "Olympic Club form: 13 spots, no goalie list, $20");
+    await t.p.locator("#p_title").fill("The Olympic Club");
+    await t.p.locator("#p_date").fill(new Date(Date.now() + 12 * 864e5).toISOString().slice(0, 10));
+    await t.p.getByRole("button", { name: "Add session" }).click();
+    await t.p.getByText("Olympic Club session added.").waitFor();
+    added = await t.p.evaluate(() => window.__FIXTURES.tables.practices.at(-1));
+    ok(added.kind === "olympic_club" && added.field_cap === 13 && added.goalie_cap === 0 && added.fee_cents === 2000, "Olympic Club session saved with 13 spots and $20");
+    await t.p.getByRole("button", { name: "Add bootcamp" }).click();
+    await t.p.locator("#p_name").fill("Beginner Bootcamp");
+    await t.p.locator("#p_date").fill(new Date(Date.now() + 15 * 864e5).toISOString().slice(0, 10));
+    await t.p.getByRole("button", { name: "Add bootcamp" }).last().click();
+    await t.p.getByText("Set a price (0 for free).").waitFor();
+    await t.p.locator("#p_fee").fill("20");
+    await t.p.getByRole("button", { name: "Add bootcamp" }).last().click();
+    await t.p.getByText("Bootcamp added.").waitFor();
+    added = await t.p.evaluate(() => window.__FIXTURES.tables.practices.at(-1));
+    ok(added.kind === "bootcamp" && added.name === "Beginner Bootcamp" && added.fee_cents === 2000, "a bootcamp needs a price and is saved with its name");
+    await done(t);
+
+    // 25. Roster: how each spot was paid, pronouns, medical notes, and the USA Water Polo warning for coaches.
+    const rfx = coachFixtures({ usawWarnings: [{ signup_id: "s-c1", practice_id: "p-open", user_id: OTHER, warning: "Your USA Water Polo membership expires before this practice." }],
+      coachSignups: [signup("s-c2", "p-open", { user_id: OTHER, status: "confirmed", paid_via: "teamup", amount_cents: 0 })] });
+    Object.assign(rfx.tables.profiles.find((x) => x.id === OTHER), { pronouns: "they/them", medical_notes: "Asthma", usaw_expires: "2026-12-14" });
+    t = await page(browser, base, rfx, "#practices");
+    await t.p.locator("#p-p-open").getByRole("button", { name: "Coach tools ⌄" }).click();
+    await t.p.locator("#p-p-open").getByText("Booked in TeamUp").waitFor();
+    ok(await t.p.locator("#p-p-open").getByText("Alex P. (they/them)").first().isVisible() || await t.p.locator("#p-p-open").getByText(/\(they\/them\)/).first().isVisible(), "roster shows pronouns to coaches");
+    ok(await t.p.locator("#p-p-open").getByText(/USA Water Polo expires 2026-12-14, before this practice\. Follow up/).first().isVisible(), "coaches see the USA Water Polo warning on the signup");
+    ok(await t.p.locator("#p-p-open").getByText("Medical: Asthma").first().isVisible(), "coaches see medical notes on the roster");
+    await done(t);
+
+    // 26. TeamUp upload: files read in the browser, imported in order and in chunks, then Finish import.
+    const BOM = "﻿";
+    const custCsv = BOM + 'Full Name,Email,Phone Number,Customer Issues\r\n"Rivera, Jamie",Jamie@Example.test ,4155550100,"line one\nline two"\r\nNo Email Person,,,\r\n';
+    const attRows = Array.from({ length: 1201 }, (_, i) => `Pat Doe,pat@example.test,2026-11-${String(1 + (i % 28)).padStart(2, "0")},6:45 p.m.,Water Polo Practice,MLK Pool,"Coach A, Coach B",Drop in,,Attended`);
+    const attCsv = BOM + "Customer,Email,Date,Time,Class Type,Venue,Instructors,Booking Method,Membership,Status\n" + attRows.join("\n") + "\n";
+    const emailsCsv = "Name,Email\nNo Email Person,nep@example.test\n";
+    const tuPeople = [
+      { id: "tu1", name: "Jamie Rivera", email: "jamie@example.test", other_names: [], phone: "4155550100", birthday: null, birthday_left_out: false, usaw_number: null, odd_usaw: false, notes: null, in_customer_list: true,
+        events_count: 40, last_seen: "2026-11-20T02:45:00Z", linked_user: ME, linked_name: "Jamie Rivera", linked_email: "me@example.test", linked_at: "2026-12-01T00:00:00Z", linked_by_coach: false, no_auto_link: false, applied: {},
+        entitlements: { membership: { plan: "Monthly", ends: "2027-01-19T08:00:00Z", complimentary: false }, credits: [], notes: [], skipped: [], credit_balance_cents: 0 }, flags: [] },
+      { id: "tu2", name: "No Email Person", email: null, other_names: [], phone: null, birthday: null, birthday_left_out: true, usaw_number: "12", odd_usaw: true, notes: null, in_customer_list: true,
+        events_count: 3, last_seen: null, linked_user: null, linked_name: null, linked_email: null, linked_at: null, linked_by_coach: false, no_auto_link: false, applied: null,
+        entitlements: { membership: null, credits: [{ count: 2, kinds: ["bootcamp"] }], notes: [], skipped: [], credit_balance_cents: 0 }, flags: ["no email", "birthday left out: TeamUp had them under 18"] }];
+    t = await page(browser, base, coachFixtures({ tuPeople, tuSummary: { imports: [{ kind: "customer_list", file: "customer_list.csv", rows: 2, at: "2026-12-12T18:00:00Z" }], people: 2, connected: 1, without_email: 1, future_registrations: 10,
+      unmatched_registrations: [{ name: "Pat Doe", email: "pat@example.test", starts_at: "2026-12-20T02:45:00Z", class_type: "Water Polo Practice", venue: "MLK Pool" }] } }), "#coach/teamup");
+    await t.p.getByRole("heading", { name: "Bring over TeamUp" }).waitFor();
+    ok(await t.p.getByText(/1 future TeamUp booking with no matching session here/).isVisible(), "lists future TeamUp bookings with no session here");
+    await t.p.locator("#tu_files").setInputFiles([
+      { name: "attendances.csv", mimeType: "text/csv", buffer: Buffer.from(attCsv) },
+      { name: "missing_emails.csv", mimeType: "text/csv", buffer: Buffer.from(emailsCsv) },
+      { name: "customer_list.csv", mimeType: "text/csv", buffer: Buffer.from(custCsv) }]);
+    await t.p.getByText("Import finished").waitFor({ timeout: 20000 });
+    const imps = await t.p.evaluate(() => window.__FIXTURES.imports);
+    ok(imps.map((i) => i.kind).join(",") === "customer_list,attendances,attendances,attendances,emails", "files are imported Customer List first, the emails file last: " + imps.map((i) => i.kind).join(","));
+    ok(imps.filter((i) => i.kind === "attendances").map((i) => i.n + ":" + i.replace).join(",") === "500:true,500:false,201:false", "1,201 rows go in chunks of 500, replacing only on the first");
+    const c0 = imps[0].first;
+    ok(c0["Full Name"] === "Rivera, Jamie" && c0["Email"] === "Jamie@Example.test " && c0["Customer Issues"] === "line one\nline two" && !Object.keys(c0).some((k) => k.startsWith("﻿")), "CSV parsing: byte-order mark, quoted commas and line breaks");
+    ok(imps[1].first.Instructors === "Coach A, Coach B", "quoted commas inside a row");
+    ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_sync") && await t.p.getByText(/3 future bookings matched to sessions · 2 accounts newly connected/).isVisible(), "Finish import runs after the upload and reports what it did");
+    ok(await t.p.getByText(/Emails that did not match anyone/).isVisible() && await t.p.getByText("All Attendances: 1,201 rows").isVisible(), "emails that matched nobody are listed; counts read 1,201");
+    ok(!(await t.p.locator("#tulist").innerText()).includes("null"), "no stray text under the people list");
+    await t.p.locator("#tulist").getByText("No Email Person").waitFor();
+    ok(!(await t.p.locator("#tulist").getByText("Jamie Rivera").count()), "Needs a look shows only people with flags");
+    await t.p.locator("#tulist").getByText("No Email Person").click();
+    ok(await t.p.getByRole("dialog").getByText(/Left out \(TeamUp had them under 18\)/).isVisible() && await t.p.getByRole("dialog").getByText(/2 credits for bootcamps/).isVisible(), "person details: birthday left out, bootcamp credits carried over");
+    await t.p.locator("#tu_email").fill("nep@example.test");
+    await t.p.getByRole("button", { name: "Save email" }).click();
+    await t.p.getByText("Email saved.").waitFor();
+    ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "set_email" && a.p_customer === "tu2" && a.p_email === "nep@example.test"), "coach gives a TeamUp person an email");
+    await t.p.getByRole("button", { name: "Everyone" }).click();
+    await t.p.locator("#tulist").getByText("Jamie Rivera").click();
+    await t.p.getByRole("dialog").getByText(/Monthly until Jan 19, 2027/).waitFor();
+    await t.p.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
+    await t.p.getByRole("dialog").filter({ hasText: "taken back" }).getByRole("button", { name: "Disconnect" }).click();
+    await t.p.getByText("Disconnected.").waitFor();
+    ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "unlink" && a.p_customer === "tu1"), "coach disconnects a TeamUp person");
     await done(t);
   } finally {
     await browser.close();
