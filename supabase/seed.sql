@@ -4,11 +4,11 @@
 --
 -- Sources: James, Dec 2026 (prices slide, 8 practices a month, 2-week signup window, addresses,
 -- Saturdays at CCSF are intermittent); TeamUp schedule in HANDOFF.md.
--- Free cancellation until 3 hours before practice (James, Dec 12).
+-- Free cancellation until 2 hours before practice and signups 7 days ahead (TeamUp's rules, James, Dec 12).
 
 begin;
 
--- Prices in cents. Drop-in $15. Signups open 2 weeks (336 hours) before each practice.
+-- Prices in cents. Drop-in $15. Signups open 7 days (168 hours) before each practice.
 update public.settings set
   drop_in_cents   = 1500,
   opens_hours     = 168,     -- signups open 7 days before (TeamUp's rule, James Dec 12)

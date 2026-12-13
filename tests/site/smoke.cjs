@@ -668,6 +668,107 @@ async function done(t) {
     const made = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "save_code").pop()[1];
     ok(made.p_id === null && made.p_code === "spring" && made.p_percent === 20 && made.p_max_uses === null && made.p_practices === true && /^\d{4}-\d{2}-\d{2}$/.test(made.p_starts), "a new code: drop-ins by default, starting today, no limit");
     await done(t);
+
+    // 29. After a session: a coach adds someone who came without signing up, and collects what they owe.
+    const PAST = practice("p-past", -1);
+    const owedSignup = signup("s-owed", "p-past", { user_id: OTHER, status: "confirmed", paid_via: null, amount_cents: 1500, hold_expires_at: null,
+      owed_since: new Date(Date.now() - HOUR).toISOString(), added_by: ME });
+    const pastCoach = (over = {}, card = false) => {
+      const fx = coachFixtures(over);
+      fx.tables.practices = [...fx.tables.practices, PAST];
+      if (card) fx.tables.profiles[1].card_charge_ok_at = "2026-12-01T00:00:00Z";
+      return fx;
+    };
+    const addVia = async (tp, how) => {
+      await tp.locator("#p-p-past").getByRole("button", { name: "Coach tools ⌄" }).click();
+      await tp.locator("#p-p-past").getByRole("button", { name: "Add player" }).click();
+      await tp.locator("#ap_search").fill("ale");
+      await tp.locator("#ap_results").getByRole("button", { name: /Alex Park/ }).click();
+      if (how) await tp.getByRole("dialog").getByText(how).click();
+      await tp.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
+    };
+    t = await page(browser, base, pastCoach(), "#practices");
+    ok(!(await t.p.locator("#p-p-open").getByRole("button", { name: "Add player" }).count()), "no Add player before a session starts (Invite is for that)");
+    await addVia(t.p);
+    await t.p.getByText("Added Alex Park. They owe $15 and see a Pay button in the app.", { exact: false }).waitFor();
+    let addArgs = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "add_player").pop()[1];
+    ok(addArgs.p_practice === "p-past" && addArgs.p_user === OTHER && addArgs.p_role === "field" && addArgs.p_how === "owe", "a coach adds someone to a past session; by default they owe it");
+    await done(t);
+    t = await page(browser, base, pastCoach({}, false), "#practices");
+    await t.p.locator("#p-p-past").getByRole("button", { name: "Coach tools ⌄" }).click();
+    await t.p.locator("#p-p-past").getByRole("button", { name: "Add player" }).click();
+    await t.p.locator("#ap_search").fill("ale");
+    await t.p.locator("#ap_results").getByRole("button", { name: /Alex Park/ }).click();
+    ok(await t.p.getByRole("dialog").getByRole("radio", { name: "Charge their saved card now" }).isDisabled() && await t.p.getByText("(they haven't allowed coach charges)").isVisible(),
+      "no saved-card charge for a player who has not allowed it");
+    await t.p.getByRole("dialog").getByText("They paid another way (cash, Venmo)").click();
+    await t.p.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
+    await t.p.getByText(/Added Alex Park/).waitFor();
+    addArgs = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "add_player").pop()[1];
+    ok(addArgs.p_how === "manual", "...or paid another way");
+    await done(t);
+    t = await page(browser, base, pastCoach({ functions: { "charge-saved-card": { ok: true, amount: 1500, card: "visa 4242" } } }, true), "#practices");
+    await addVia(t.p, "Charge their saved card now");
+    await t.p.getByText("Added Alex Park and charged $15 to their visa 4242.").waitFor();
+    addArgs = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "add_player").pop()[1];
+    ok(addArgs.p_how === "owe" && t.calls.some((c) => c.type === "function" && c.name === "charge-saved-card" && c.body.signup_id === "s-added"),
+      "charging the saved card: added as owed, then charged through charge-saved-card");
+    await done(t);
+    t = await page(browser, base, pastCoach({ functions: { "charge-saved-card": { status: 402, body: { error: "The card was declined. Send them the Pay link instead." } } } }, true), "#practices");
+    await addVia(t.p, "Charge their saved card now");
+    await t.p.locator(".toast.err").getByText(/Added Alex Park\. The card did not go through: The card was declined\. Send them the Pay link instead\. They owe \$15\./).waitFor();
+    ok(true, "a declined card: still added, and the coach is told they owe it");
+    await done(t);
+    t = await page(browser, base, pastCoach({ coachSignups: [owedSignup] }, true), "#practices");
+    await t.p.locator("#p-p-past").getByRole("button", { name: "Coach tools ⌄" }).click();
+    const orow = t.p.locator("#p-p-past .mrow").filter({ hasText: "Alex Park" });
+    ok(await orow.locator(".chip").getByText("Owes $15").isVisible() && await orow.getByRole("button", { name: "Charge card" }).isVisible()
+      && await orow.getByRole("button", { name: "Mark paid" }).count() === 1 && await orow.getByRole("button", { name: "Remove" }).isVisible(), "the roster shows who owes, with Charge card, Mark paid and Remove");
+    await orow.getByRole("button", { name: "Copy Pay link" }).click();
+    await t.p.getByText("Pay link copied. Send it to Alex Park.").waitFor();
+    ok((await t.p.evaluate(() => navigator.clipboard.readText())) === base + "/?pay=s-owed", "Copy Pay link copies the player's link");
+    await orow.getByRole("button", { name: "Waive" }).click();
+    await t.p.getByRole("dialog").getByRole("button", { name: "Waive" }).click();
+    await t.p.getByText("Waived.").waitFor();
+    ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "waive" && a.p_signup === "s-owed"), "a coach can waive what is owed");
+    await done(t);
+    t = await page(browser, base, pastCoach({ coachOwed: [{ signup_id: "s-owed", user_id: OTHER, name: "Alex Park", email: "alex@example.test", practice_id: "p-past",
+      label: "Martin Luther King Jr. Pool, Friday Dec 11", starts_at: PAST.starts_at, amount_cents: 1500, owed_since: new Date().toISOString(), added_by_name: "Jamie Rivera", card_ok: false }] }), "#coach/payments");
+    const ow = t.p.locator("#owed");
+    await ow.getByText("Alex Park · $15").waitFor();
+    ok(/1 player a coach added after a session still owes \$15/.test(await ow.innerText()) && /added by Jamie Rivera/.test(await ow.innerText())
+      && !(await ow.getByRole("button", { name: "Charge card" }).count()) && await ow.getByRole("button", { name: "Copy Pay link" }).isVisible(), "Payments lists everyone who still owes");
+    await done(t);
+    const OWED = [{ signup_id: "s-ow", practice_id: "p-past", label: "Martin Luther King Jr. Pool, Friday Dec 11", amount: 1500 }];
+    t = await page(browser, base, fixtures({ owed: OWED }));
+    await t.p.locator(".banner.owed").getByText("You owe $15.").waitFor();
+    ok(/A coach added you to Martin Luther King Jr\. Pool, Friday Dec 11\./.test(await t.p.locator(".banner.owed").innerText()), "a player sees what they owe");
+    await t.p.locator(".banner.owed").getByRole("button", { name: "Pay $15" }).click();
+    await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-ow/);
+    ok(true, "Pay opens Stripe Checkout for what they owe");
+    await done(t);
+    t = await page(browser, base, fixtures({ owed: OWED }), "", "?pay=s-ow");
+    await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-ow/);
+    ok(true, "the Pay link goes straight to Checkout once signed in");
+    await done(t);
+    t = await page(browser, base, fixtures({ owed: [], tables: { practices: [...fixtures().tables.practices, PAST],
+      signups: [{ ...owedSignup, user_id: ME, paid_via: "stripe", owed_since: null, stripe_payment_intent: "pi_ow" }],
+      payments: [{ id: "pay-ow", user_id: ME, signup_id: "s-owed", kind: "drop_in", description: "Practice", amount_cents: 1500, stripe_id: "pi_ow", created_at: new Date().toISOString() }] } }), "", "?paid=s-owed");
+    await t.p.getByText("Payment received. Thank you!").waitFor();
+    ok(true, "back from paying what they owed (Stripe confirmed it first): payment received");
+    await done(t);
+    t = await page(browser, base, fixtures({ owed: [] }), "", "?pay=s-gone");
+    await t.p.getByText("Nothing to pay there: it is already paid, or it was for a different account.").waitFor();
+    ok(!t.p.url().includes("pay="), "a Pay link for something already paid says so, and is cleared from the address bar");
+    await done(t);
+    t = await page(browser, base, fixtures(), "#account");
+    const cc = t.p.locator("#card-charges");
+    ok(/Off\. If a coach adds you, you pay from the app instead\./.test(await cc.innerText()) && !(await cc.locator("#card_ok").isChecked()), "coach charges are off until the player turns them on");
+    await cc.locator("#card_ok").check();
+    await t.p.getByText("Coaches can charge your saved card now.").waitFor();
+    await cc.getByText(/On since/).waitFor();
+    ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "card_ok" && a.p_ok === true) && /On since/.test(await cc.innerText()), "a player allows coach charges on their Account page");
+    await done(t);
   } finally {
     await browser.close();
     server.close();

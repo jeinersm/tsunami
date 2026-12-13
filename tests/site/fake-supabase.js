@@ -85,6 +85,12 @@
     clear_my_discount_code: () => { (F.log = F.log || []).push(["clear_code"]); F.myCode = null; return null; },
     coach_discount_codes: () => F.codes || [],
     coach_save_discount_code: (a) => { (F.log = F.log || []).push(["save_code", a]); return "code-new"; },
+    my_owed: () => F.owed || [],
+    coach_owed: () => F.coachOwed || [],
+    coach_add_player: (a) => { (F.log = F.log || []).push(["add_player", a]); return F.addResult || { signup_id: "s-added", via: "owe", amount: 1500, name: "Alex Park", card_ok: false }; },
+    coach_waive_owed: (a) => { (F.log = F.log || []).push(["waive", a]); return null; },
+    set_card_charge_ok: (a) => { (F.log = F.log || []).push(["card_ok", a]); const me = F.tables.profiles.find((x) => x.id === F.signInAs);
+      me.card_charge_ok_at = a.p_ok ? new Date().toISOString() : null; return me.card_charge_ok_at; },
     coach_revoke_credits: (a) => { (F.log = F.log || []).push(["revoke", a]); return null; },
     coach_set_blocked: (a) => { (F.log = F.log || []).push(["block", a]); return null; },
     coach_teamup_summary: () => F.tuSummary || { imports: [], people: 0, connected: 0, without_email: 0, future_registrations: 0, unmatched_registrations: [] },

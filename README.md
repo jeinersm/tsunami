@@ -14,29 +14,35 @@ Supabase project: `vpmfdpfyziyjyicebbcc`.
 | `supabase/migrations/001_schema.sql` | Tables, row-level security, and every signup rule: capacity, holds, waitlist, memberships, refunds. |
 | `supabase/migrations/002_payment_fixes.sql` | Payment fixes (late or duplicate payments are refused and refunded, retried webhooks change nothing), practice cancellation, memberships from Stripe, pools list, 8 practices a month. |
 | `supabase/migrations/003_admin.sql` | Coach admin: tiers, refund windows (full, then a percentage, then none), price lock, events and tournaments, invites, versioned agreements, receipt numbers, the payments view, coach refunds and member stats. |
+| `supabase/migrations/004_refund_left.sql` … `010_coach_add.sql` | 004: refunds never exceed what is left of a payment. 005: TeamUp's rules (Dec 12), Complimentary, Olympic Club, bootcamp credits, required profile, USA Water Polo agreement, email outbox. 006: TeamUp import, connected automatically by email. 007: ACH memberships, annual plan as one payment. 008: failed renewals. 009: discount codes. 010: a coach adds or charges someone after a session. |
 | `supabase/seed.sql` | Launch prices, pools, membership plans, and Tue/Thu practices at MLK Jr. Pool for the next 12 weeks. |
-| `supabase/functions/` | `create-checkout`, `stripe-webhook`, `cancel-signup`, `cancel-practice`, `billing-portal`, `refund-payment`. They move facts between Stripe and the database functions; they decide nothing themselves. |
+| `supabase/functions/` | `create-checkout`, `stripe-webhook`, `cancel-signup`, `cancel-practice`, `billing-portal`, `refund-payment`, `discount-sync`, `charge-saved-card`. They move facts between Stripe and the database functions; they decide nothing themselves. |
 | `site/` | The app: `index.html`, `app.js`, `styles.css`, `config.js`, and a pinned copy of supabase-js in `vendor/`. |
 | `tests/` | Database tests, webhook tests, browser smoke test (see Testing). |
 | `prototype/artifact-index.html` | The earlier claude.ai prototype the site was ported from. Reference only. |
 
 Signup flow: tapping Field or Goalies calls `claim_spot`. If the database says `pending`, the spot is held for 35
-minutes and the player goes straight to Stripe Checkout. `confirmed` (membership or a $0 practice) needs no payment.
-`waitlist` shows their place. When a spot opens, the next person is moved up: members are confirmed, everyone else gets
-a 2-hour hold and a "A spot opened, pay to claim it" banner with a Pay button. Unpaid holds are released by a cron job
-every 5 minutes. If a payment arrives after the spot is gone, the webhook refunds it in full automatically.
+minutes and the player goes straight to Stripe Checkout. `confirmed` (membership, Complimentary, a credit or a $0
+practice) needs no payment. `waitlist` shows their place. Signups open 7 days before. When a spot opens more than 3
+hours before the start, the next waitlisted member whose membership covers it is signed up automatically; otherwise the
+next person gets 30 minutes to claim it (and pay), with a "A spot opened" banner. From 8 PM to 9 AM claim windows and
+cancel cutoffs stop counting. Unpaid holds are released by a cron job every 5 minutes. If a payment arrives after the
+spot is gone, the webhook refunds it in full automatically.
 
-Refunds when a player cancels (all set in Coach tools, Setup, and locked on a practice once anyone signs up):
-- More than **24 hours** before: full refund. Members get the practice back.
-- Between 24 and **3 hours** before: **50%** back for card payments. Members still get the practice back.
-- Within 3 hours: no refund, and it counts as a late cancel. Members use up the practice.
+Refunds when a player cancels (TeamUp's rule, Dec 12; set in Coach tools, Setup, and locked on a practice once anyone
+signs up):
+- **2 hours** or more before: full refund. Members get the practice back.
+- Later: a late cancel with no refund. For members it counts against their 8 practices that month.
 - A coach removing someone, or cancelling the practice, always refunds in full. Events can be set to "No refunds".
 
 ## Coach tools
 
 - **Practices**: add practices and events or tournaments, edit them, see what needs attention (failed refunds, open
   holds). On each card: the roster with phone, emergency contact and USAWP number, Mark paid, No-show (after it ends),
-  Remove, Invite, Copy emails (for a Google Group or Bcc), and Cancel.
+  Remove, Invite, Copy emails (for a Google Group or Bcc), and Cancel. Once a session has started, **Add player** adds
+  someone who came without signing up: their membership, Complimentary plan or a credit covers it as usual; otherwise
+  they owe it (a Pay button in their app and a Pay link to send), paid another way, no charge, or **Charge card** if
+  they turned on Coach charges on their Account page.
 - **Events and tournaments**: a name, an optional end day for multi-day events, their own price, who can sign up
   (everyone, certain tiers, or invite only), signups open right away or by tier, and the usual refund rules or none.
   Memberships and Comp do not cover events; everyone pays the event price.
@@ -48,8 +54,12 @@ Refunds when a player cancels (all set in Coach tools, Setup, and locked on a pr
   practices and for events.
 - **Payments**: every payment with a receipt number, filters by status (Paid, Partly refunded, Refunded) and practice
   date, totals, and a Refund button for any amount up to what is left. Refunds made in Stripe show up here too.
+  Above it: **Still owed** (players a coach added who have not paid: Charge card, Copy Pay link, Mark paid, Waive) and
+  **Failed membership payments** (Stripe's retries, and when coverage stops).
 - **Setup**: prices and refund rules (with who changed them last), tiers, agreements (code of conduct and privacy
-  policy, versioned; publishing a new version asks everyone to agree again), memberships, pools and coaches.
+  policy, versioned; publishing a new version asks everyone to agree again), memberships, **discount codes** (% off,
+  dates, usage limit, drop-ins and/or memberships, never Olympic Club; players type a code, there is no list), pools and
+  coaches.
 
 Email to players is not built in: Copy emails gives a list to paste into a Google Group post or Bcc.
 
@@ -141,7 +151,8 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    - Developers, API keys: copy the secret key (`sk_test_...`).
    - Developers, Webhooks: add an endpoint `https://vpmfdpfyziyjyicebbcc.supabase.co/functions/v1/stripe-webhook` for
      `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.created`,
-     `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `charge.refunded`.
+     `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`,
+     `charge.refunded` (8 events; `invoice.payment_failed` was added Dec 13 for failed renewals).
      Copy its signing secret (`whsec_...`).
    - Settings, Billing, Customer portal: turn it on and allow cancelling subscriptions.
    - Settings, Customer emails: turn on receipts for successful payments and refunds.
@@ -187,11 +198,14 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    - Cancel a practice from Coach tools; check every card payment is refunded.
    - Add a paid event; pay for it as a member (memberships do not cover events) and check the "No refunds" option.
    - Decline card `4000 0000 0000 0002`; check nothing is booked.
+   - After a practice has started: in Coach tools, Add player. Choose "They owe it" and pay from the player's Pay link;
+     then, with a player who turned on Coach charges on their Account page and has paid once by card, choose "Charge
+     their saved card now".
 7. **Go live** only when James says so: live secret key and a live-mode webhook secret, `STRIPE_ALLOW_LIVE=true`,
    and `stripeMode: "live"` in `site/config.js`.
 
-Setting up a fresh Supabase project instead: run `001_schema.sql`, `002_payment_fixes.sql`, `003_admin.sql`,
-`004_refund_left.sql` and `seed.sql` in the SQL
+Setting up a fresh Supabase project instead: run every file in `supabase/migrations/` in order (`001` to `010`)
+and then `seed.sql` in the SQL
 editor (or `supabase link` then `supabase db push`), enable `pg_cron` and run
 `select cron.schedule('expire-holds','*/5 * * * *','select public.expire_holds()');`, then `supabase functions deploy`
 (`supabase/config.toml` turns off the JWT check for `stripe-webhook` only), and set the public anon key in `site/config.js`.
@@ -199,7 +213,8 @@ editor (or `supabase link` then `supabase db push`), enable `pg_cron` and run
 ## What has been verified, and what has not
 
 Verified locally (Postgres 16, Deno 2.9, Chromium):
-- All database rules: 156 checks in `tests/db_test.sql`, including tiers, comp and blocked players, early access,
+- All database rules: 353 checks in `tests/db_test.sql` (Dec 13), including TeamUp's rules, the TeamUp import, failed
+  renewals, discount codes, coach add and charge after a session, tiers, comp and blocked players, early access,
   invites, events, the three refund windows, price lock, agreements and versions, receipts and payment statuses,
   coach refunds and member stats. Four rules were broken on purpose and the tests caught each one.
 - The webhook logic against the real database (Stripe faked): payment confirms a spot; a retried webhook changes nothing;
@@ -207,7 +222,9 @@ Verified locally (Postgres 16, Deno 2.9, Chromium):
   payment for one spot is refunded; a failed refund returns 500 so Stripe retries; forged signatures are rejected;
   memberships, membership invoices and dashboard refunds are recorded; a cancel in the late window refunds 50%; a
   coach's partial refund can be retried without refunding twice and cannot refund more than was paid.
-- All functions type-check. The site's flows in a browser, and that every call it makes matches the schema.
+- All functions type-check; 41 function tests pass, including a coach charging a saved card (declined, needs the
+  player's bank, already charged before a timeout, settled meanwhile and refunded). The site's flows in a browser (184
+  checks), and that every call it makes matches the schema and is allowed for signed-in users.
 
 Verified on the real project (`tests/live/site_live.cjs`, 29 checks, also passed on the hosted site Dec 13; test accounts
 and event deleted afterwards):
@@ -239,6 +256,11 @@ all passed on the hosted site, https://signup.tsunamipolo.org; test accounts and
 - A member signs up for a $25 event: the membership does not cover it, so they pay in Checkout, which names the event.
   Cancelling in time refunds the $25. A "No refunds" event shows the tag, the cancel dialog says there is no refund,
   and cancelling frees the spot with nothing refunded in Stripe.
+- Dec 13, run on the real project with the site served locally: a coach makes a discount code, the player adds it,
+  a drop-in and a Monthly membership are half price in Stripe, and turning the code off sets the subscription to end
+  (12 checks). A player turns on Coach charges and pays once (Checkout saves the card for off-session use); a coach adds
+  them to a session that already started and charges the saved card off-session; a second added session is paid from
+  the Pay link after it ended (8 checks).
 - Practice and event Checkout offers cards only (Apple Pay and Google Pay ride on cards): no Link, whose "Bank" choice
   is ACH, and no Cash App Pay, Klarna or Amazon Pay. Membership Checkout offers ACH bank debit and cards; if a Stripe
   account has no ACH, it falls back to cards instead of failing.
@@ -247,6 +269,9 @@ Not run yet:
 - Real ACH timing: Stripe's test bank settles at once, but a live ACH payment takes about 4 business days and can fail
   later (a failed ACH payment costs $4). Failed ACH and card renewals are not tested yet (see the failed-renewals plan).
 - Apple Pay and Google Pay, receipt emails (Stripe does not email receipts in test mode), and membership renewals.
+- Failed renewals and a declined or bank-confirmed coach charge with real Stripe: tested with Stripe faked only.
+- Emails to players: queued in the outbox (promotions, owed payments, membership reminders, failed payments, codes
+  ending) but none are sent until email is set up.
 - Google sign-in, and confirmation and password-reset emails.
 
 ## Open questions for James

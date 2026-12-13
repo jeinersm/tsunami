@@ -1,0 +1,22 @@
+// POST /functions/v1/charge-saved-card   body: {signup_id}   (coaches only)
+// Charges what a player owes for a spot a coach added them to, to the card they saved, if they allowed coach charges.
+import { fail, json, preflight, rpc, stripe, stripeNotReady, userFromRequest } from "../_shared/lib.ts";
+import { ChargeProblem, chargeOwed } from "../_shared/coach_charge.ts";
+
+Deno.serve(async (req) => {
+  const early = preflight(req);
+  if (early) return early;
+  const notReady = stripeNotReady();
+  if (notReady) return notReady;
+  const user = await userFromRequest(req);
+  if (!user) return fail("Sign in first.", 401);
+  const body = await req.json().catch(() => ({})) as { signup_id?: string };
+  if (!body.signup_id) return fail("Send signup_id.");
+  try {
+    return json(await chargeOwed({ stripe, rpc }, body.signup_id, user.id));
+  } catch (e) {
+    if (e instanceof ChargeProblem) return fail(e.message, e.status);
+    console.error("charge-saved-card failed", e);
+    return fail("The charge did not go through. Try again, or send them the Pay link.", 502);
+  }
+});

@@ -504,6 +504,53 @@ async function step(name, p, fn) {
       const after = await until("Stripe ending the subscription", () => { const r = one(`select cancel_at_period_end, code_ending_sub, status from public.memberships where user_id = '${PLAYER}'`); return r.cancel_at_period_end ? r : null; });
       ok(after.cancel_at_period_end && after.code_ending_sub === m.sub && after.status === "active", "Stripe set the subscription to end at the period end; it still covers until then");
     });
+
+    await step("N. after a session: a coach adds the player and charges their saved card; another spot is paid from the Pay link", pl, async () => {
+      // The player allows coach charges, then pays for a practice: Checkout saves the card for later.
+      await pl.goto(BASE + "/#account");
+      const box = pl.locator("#card_ok");
+      if (!(await box.isChecked())) { await box.check(); await toast(pl, "Coaches can charge your saved card now."); }
+      ok(!!one(`select card_charge_ok_at from public.profiles where id = '${PLAYER}'`).card_charge_ok_at, "the player allowed coach charges on their Account page");
+      const SAVEP = testPractice("tsunami-e2e-savecard", "4 days");
+      await pl.goto(BASE + "/");
+      await pl.locator("#p-" + SAVEP).getByRole("button", { name: "Reserve a field spot" }).click();
+      await payOnCheckout(pl);
+      await backOnSite(pl);
+      await toast(pl, "Payment confirmed. You're in!");
+      ok(lastSignup(SAVEP).status === "confirmed", "paid for a practice by card (saving the card)");
+      // A session that already happened: the coach adds the player and charges the saved card.
+      const PAST1 = testPractice("tsunami-e2e-after1", "-3 hours");
+      const PAST2 = testPractice("tsunami-e2e-after2", "-2 hours");
+      const addTo = async (practice, how) => {
+        await coach.goto(BASE + "/");
+        const card = coach.locator("#p-" + practice);
+        await card.waitFor({ timeout: 30000 });
+        await card.getByRole("button", { name: "Coach tools ⌄" }).click();
+        await card.getByRole("button", { name: "Add player" }).click();
+        await coach.locator("#ap_search").fill("Pat Te");
+        await coach.locator("#ap_results").getByRole("button", { name: /Pat Test/ }).first().click();
+        await coach.getByRole("dialog").getByText(how).click();
+        await coach.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
+      };
+      await addTo(PAST1, "Charge their saved card now");
+      await toast(coach, "Added Pat Test and charged $15 to their visa 4242.");
+      const s1 = one(`select s.id, s.paid_via, s.owed_since, s.added_by, s.stripe_payment_intent as pi from public.signups s where s.user_id = '${PLAYER}' and s.practice_id = '${PAST1}'`);
+      ok(s1.paid_via === "stripe" && s1.owed_since === null && s1.added_by === COACH && /^pi_/.test(s1.pi || ""), "the spot is paid by the off-session charge, and shows who added it");
+      ok(payment(s1.pi).amount_cents === 1500 && payment(s1.pi).has_receipt, "the $15 charge is in Payments with a Stripe receipt");
+      // The second one they owe: the player opens the Pay link and pays on Checkout.
+      await addTo(PAST2, "They owe it: they get a Pay link in the app");
+      await toast(coach, "Added Pat Test. They owe $15");
+      const s2 = one(`select id, owed_since from public.signups where user_id = '${PLAYER}' and practice_id = '${PAST2}'`);
+      ok(!!s2.owed_since, "the second spot is owed");
+      ok(!!one(`select id from public.email_outbox where user_id = '${PLAYER}' and kind = 'owed' and body like '%/?pay=${s2.id}%'`).id, "an email with the Pay link is queued for the player");
+      await pl.goto(BASE + "/?pay=" + s2.id);
+      ok(await checkoutSays(pl, /\$15\.00/), "the Pay link opens Checkout for $15");
+      await payOnCheckout(pl);
+      await backOnSite(pl);
+      await toast(pl, "Payment received. Thank you!");
+      const paid2 = await until("the owed payment", () => { const r = one(`select paid_via, owed_since, stripe_payment_intent as pi from public.signups where id = '${s2.id}'`); return r.paid_via === "stripe" ? r : null; });
+      ok(paid2.owed_since === null && payment(paid2.pi).amount_cents === 1500, "paid after the session ended: nothing owed, and the payment is recorded");
+    });
   } finally {
     await browser.close();
     server.close();

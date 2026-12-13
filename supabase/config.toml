@@ -27,3 +27,6 @@ verify_jwt = true
 
 [functions.discount-sync]
 verify_jwt = true
+
+[functions.charge-saved-card]
+verify_jwt = true

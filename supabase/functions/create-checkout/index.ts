@@ -1,7 +1,7 @@
 // POST /functions/v1/create-checkout   body: {signup_id} for a practice, or {plan_id} for a membership. Returns {url}.
 // The database already decided the price and held the spot (claim_spot / promote_waitlist); this only opens Stripe Checkout.
 import type Stripe from "npm:stripe@17.7.0";
-import { admin, ensureCustomer, fail, json, pacificDate, preflight, profileOf, returnUrlFor, SITE_URL, stripe, stripeNotReady, userFromRequest } from "../_shared/lib.ts";
+import { admin, ensureCustomer, fail, json, pacificDate, preflight, profileOf, returnUrlFor, rpc, SITE_URL, stripe, stripeNotReady, userFromRequest } from "../_shared/lib.ts";
 
 const MIN_SESSION_SECONDS = 31 * 60;       // Stripe's minimum is 30 minutes
 const MAX_SESSION_SECONDS = 23 * 60 * 60;  // Stripe's maximum is 24 hours
@@ -34,11 +34,13 @@ type Profile = NonNullable<Awaited<ReturnType<typeof profileOf>>>;
 
 async function practiceCheckout(signupId: string, profile: Profile, base: string) {
   const { data: s } = await admin.from("signups")
-    .select("id, user_id, status, amount_cents, hold_expires_at, stripe_session_id, practices(title, name, kind, starts_at), discount_codes(code, percent_off)")
+    .select("id, user_id, status, paid_via, owed_since, amount_cents, hold_expires_at, stripe_session_id, practices(title, name, kind, starts_at), discount_codes(code, percent_off)")
     .eq("id", signupId).maybeSingle();
   if (!s || s.user_id !== profile.id) return fail("Signup not found.", 404);
-  if (s.status !== "pending") return fail("This spot is not waiting for payment.", 409);
-  const holdEnd = s.hold_expires_at ? new Date(s.hold_expires_at).getTime() : 0;
+  // Owed: a coach added them after the session started. It stays payable until it is paid or a coach settles it.
+  const owed = s.status === "confirmed" && !!s.owed_since && !s.paid_via;
+  if (s.status !== "pending" && !owed) return fail("This spot is not waiting for payment.", 409);
+  const holdEnd = owed ? Date.now() + MAX_SESSION_SECONDS * 1000 : s.hold_expires_at ? new Date(s.hold_expires_at).getTime() : 0;
   if (holdEnd <= Date.now()) return fail("Your hold on this spot expired. Tap the practice again.", 409);
   if (!(s.amount_cents > 0)) return fail("Nothing to pay for this spot.", 409);
 
@@ -63,6 +65,8 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
   const expiresAt = Math.min(now + MAX_SESSION_SECONDS, Math.max(now + MIN_SESSION_SECONDS, Math.floor(holdEnd / 1000)));
   const customer = await ensureCustomer(profile);
   const meta = { signup_id: s.id, user_id: profile.id };
+  // Save the card for coach charges only if the player has allowed that on their Account page.
+  const saveCard = await rpc<boolean>("saves_card", { p_user: profile.id }).catch(() => false);
 
   const session = await createSession({
     mode: "payment",
@@ -72,7 +76,7 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
     customer,
     client_reference_id: s.id,
     metadata: meta,
-    payment_intent_data: { metadata: meta, receipt_email: profile.email },
+    payment_intent_data: { metadata: meta, receipt_email: profile.email, ...(saveCard ? { setup_future_usage: "off_session" as const } : {}) },
     line_items: [{
       quantity: 1,
       price_data: {
@@ -93,7 +97,7 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
     cancel_url: `${base}/?checkout=cancelled`,
   }, HIDE_LINK);
 
-  await admin.from("signups").update({ stripe_session_id: session.id }).eq("id", s.id).eq("status", "pending");
+  await admin.from("signups").update({ stripe_session_id: session.id }).eq("id", s.id).in("status", ["pending", "confirmed"]);
   return json({ url: session.url });
 }
 

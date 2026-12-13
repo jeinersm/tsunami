@@ -111,7 +111,54 @@ export class FakeStripe {
 
   // Why a payment intent's last attempt failed (a declined renewal), keyed by payment intent.
   declines = new Map<string, string>();
+  // Off-session charges (a coach charging a saved card): cards per customer, the customer's default, card ids that
+  // decline or need the player to authenticate, and a hook that runs just before a charge succeeds.
+  cards = new Map<string, { id: string; card: { brand: string; last4: string } }[]>();
+  defaults = new Map<string, string>();
+  cardDeclines = new Set<string>();
+  cardNeedsAuth = new Set<string>();
+  beforeCharge: (() => Promise<void>) | null = null;
+  intentsMade: Record<string, unknown>[] = [];
+  private intentByKey = new Map<string, Record<string, unknown>>();
+  cancelled: string[] = [];
+  paymentMethods = {
+    list: async (params: { customer: string; type: string }) => ({ object: "list", data: this.cards.get(params.customer) ?? [], has_more: false }),
+  };
+  customers = {
+    retrieve: async (id: string) => ({ id, object: "customer", invoice_settings: { default_payment_method: this.defaults.get(id) ?? null } }),
+  };
   paymentIntents = {
+    list: async (params: { customer: string }) => ({
+      object: "list", data: this.intentsMade.filter((pi) => pi.customer === params.customer).reverse(), has_more: false,
+    }),
+    create: async (params: Record<string, unknown>, opts?: { idempotencyKey?: string }) => {
+      const key = opts?.idempotencyKey ?? uniq("nokey");
+      const existing = this.intentByKey.get(key);
+      if (existing) return existing;
+      const pm = params.payment_method as string;
+      if (this.cardDeclines.has(pm)) {
+        throw Object.assign(new Error("Your card was declined."), { type: "StripeCardError", code: "card_declined" });
+      }
+      if (this.cardNeedsAuth.has(pm)) {
+        throw Object.assign(new Error("This payment requires authentication."), { type: "StripeCardError", code: "authentication_required" });
+      }
+      if (this.beforeCharge) await this.beforeCharge();
+      const id = uniq("pi_coach");
+      const amount = params.amount as number;
+      this.amounts.set(id, amount);
+      const pi = {
+        id, object: "payment_intent", status: "succeeded", amount, amount_received: amount, customer: params.customer,
+        payment_method: pm, metadata: params.metadata ?? {}, off_session: params.off_session,
+        latest_charge: { id: `ch_${id}`, object: "charge", receipt_url: `https://pay.stripe.com/receipts/${id}` },
+      };
+      this.intentByKey.set(key, pi);
+      this.intentsMade.push(pi);
+      return pi;
+    },
+    cancel: async (id: string) => {
+      this.cancelled.push(id);
+      return { id, status: "canceled" };
+    },
     retrieve: async (id: string) => {
       if (id.startsWith("pi_missing")) throw Object.assign(new Error("No such payment_intent"), { code: "resource_missing" });
       return {
