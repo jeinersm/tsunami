@@ -257,6 +257,44 @@ async function cancelMine(p, b) {
     : "Spot cancelled."));
 }
 
+/* ---------- add to calendar ---------- */
+// One event per signup. Downloading it again after a coach changes the time updates it (same UID, higher SEQUENCE).
+function calEvent(p, s) {
+  const url = (cfg.siteUrl || location.origin + location.pathname).replace(/\/$/, "") + "/#practice-" + p.id;
+  const role = p.goalieCap === 0 ? "" : "You're signed up as " + (s.role === "goalie" ? "a goalie" : "a field player") + ". ";
+  return {
+    title: named(p) && p.name ? p.name + " · SF Tsunami" : "SF Tsunami " + what(p) + " · " + p.title,
+    start: p.start, end: p.end, place: [p.title, p.address].filter(Boolean).join(", "),
+    details: role + "To cancel or switch, open " + url, url, uid: s.id + "@" + (location.hostname || "tsunami"),
+    seq: Math.floor((ms(p.raw.updated_at) || ms(p.raw.created_at) || 0) / 1000) % 2147483647,
+  };
+}
+const icsDate = (msv) => new Date(msv).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+const icsText = (t) => String(t || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+// RFC 5545: lines longer than 75 bytes continue on the next line after a space.
+function icsFold(line) {
+  const enc = new TextEncoder(); let out = "", n = 0;
+  for (const ch of line) { const b = enc.encode(ch).length; if (n + b > 75) { out += "\r\n "; n = 1; } out += ch; n += b; }
+  return out;
+}
+function icsFor(p, s) {
+  const e = calEvent(p, s);
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//SF Tsunami//Practice signup//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+    "BEGIN:VEVENT", "UID:" + e.uid, "SEQUENCE:" + e.seq, "DTSTAMP:" + icsDate(Date.now()), "DTSTART:" + icsDate(e.start), "DTEND:" + icsDate(e.end),
+    "SUMMARY:" + icsText(e.title), "LOCATION:" + icsText(e.place), "DESCRIPTION:" + icsText(e.details), "URL:" + e.url,
+    "END:VEVENT", "END:VCALENDAR"].map(icsFold).join("\r\n") + "\r\n";
+}
+function downloadIcs(p, s) {
+  const url = URL.createObjectURL(new Blob([icsFor(p, s)], { type: "text/calendar" }));
+  const a = h("a", { href: url, download: "sf-tsunami-" + pacificDate(p.start) + ".ics" });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+function googleCalUrl(p, s) {
+  const e = calEvent(p, s);
+  return "https://calendar.google.com/calendar/render?" + new URLSearchParams({ action: "TEMPLATE", text: e.title, dates: icsDate(e.start) + "/" + icsDate(e.end), details: e.details, location: e.place });
+}
+
 /* ---------- dialogs ---------- */
 function modal(content) {
   const close = () => back.remove();
@@ -344,6 +382,9 @@ function spotPanel(p, b) {
       h("button", { class: "btn sm out", disabled: busy, text: "Cancel spot", onclick: () => cancelMine(p, b) })));
     kids.push(paidLine(s));
     kids.push(refundLine(p, s));
+    kids.push(h("div", { class: "cal" }, h("span", { text: "Add to calendar: " }),
+      h("button", { class: "linkish", text: "Apple or Outlook", onclick: () => downloadIcs(p, s) }), " · ",
+      h("a", { href: googleCalUrl(p, s), target: "_blank", rel: "noopener", text: "Google" })));
   } else if (b.mine === "held") {
     const payIt = heldNeedsPay(s), spot = p.goalieCap === 0 ? "spot" : roleName(s.role).toLowerCase() + " spot";
     kids.push(h("div", { class: "pay" },
@@ -2056,12 +2097,12 @@ async function main() {
   });
   await refresh();
   afterCheckout();
-  // Refetch every 15 seconds (no realtime needed), but not while someone is typing or a dialog is open.
-  setInterval(() => {
-    S.now = Date.now();
-    if (busy || document.querySelector("#modal .back") || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) return;
-    refresh();
-  }, 15000);
+  // Refetch every 15 seconds (no realtime needed), but not while someone is typing or a dialog is open. Also right
+  // away when the page comes back into view: opened from the home screen, Stripe Checkout runs in a separate browser
+  // sheet, and closing it returns here without reloading the page.
+  const quiet = () => busy || document.querySelector("#modal .back") || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
+  setInterval(() => { S.now = Date.now(); if (!quiet() && document.visibilityState !== "hidden") refresh(); }, 15000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && !quiet()) { S.now = Date.now(); refresh(); } });
 }
 main();
 })();
