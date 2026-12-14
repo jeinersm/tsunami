@@ -22,6 +22,8 @@ async function owing(name: string, allowed = true) {
               card_charge_ok_at = ${allowed ? new Date() : null} where id = ${id}`;
   const signupId = await sql.begin(async (tx) => {
     await tx`select set_config('request.jwt.claim.sub', ${coach}, true)`;
+    // Coaches act with two-step sign-in done (aal2), which is_coach() requires (017_security.sql).
+    await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: coach, aal: "aal2" })}, true)`;
     const [r] = await tx`select public.coach_add_player(${past.id}, ${id}, 'field') as r`;
     return (r.r as { signup_id: string }).signup_id;
   });

@@ -4,7 +4,7 @@
 // this file only shows data and calls them.
 (() => {
 "use strict";
-// Which published version this is. When GitHub Pages publishes the site, .github/workflows/pages.yml stamps the
+// Which published version this is. When Cloudflare Pages publishes the site, .github/workflows/pages.yml stamps the
 // commit into BUILD, into the file addresses in index.html and into version.txt. A copy run locally is not stamped
 // and never checks for a newer version.
 const BUILD = "__BUILD__";
@@ -37,6 +37,7 @@ const S = {
   memberQuery: "", paymentsList: null, payFilter: "all", payQuery: "", payDate: "", coachTab: "practices",
   view: "practices", tab: "all", open: {}, manage: {}, filter: "all", menu: false, now: Date.now(),
   loaded: false, err: null, confirming: null, authMode: "signin", draft: null, recovery: false,
+  aal: null, aalNext: null, mfa: { factors: null, enrolling: null },
   tu: null, tuQuery: "", tuFilter: "look", usawWarn: {},
   rep: null, repView: "problems", problems: [], moneyPeriod: "this_year", actUser: null, actUserName: "",
 };
@@ -136,7 +137,11 @@ const problemOf = (p) => { const pr = S.prices[p.id]; return pr && pr.problem &&
 const tierName = (id) => { const t = S.tiers.find((x) => x.id === id); return t ? t.name : "?"; };
 const missingAgreements = () => S.agreements.filter((a) => a.kind !== "privacy" && !S.accepted[a.id]);   // the privacy policy is optional
 const agreementName = (a) => a.title || (a.kind === "privacy" ? "Privacy policy" : a.kind === "usa_water_polo" ? "USA Water Polo membership" : "Team code of conduct");
-const isCoach = () => !!(S.me && S.me.role === "coach");
+// Keep in step with Supabase, Authentication, Sign In / Providers, Email, Minimum password length.
+const MIN_PASSWORD = 10;
+// A coach account (isCoachRole) gets coach tools only after two-step sign-in in this session (aal2), like is_coach() in the database.
+const isCoachRole = () => !!(S.me && S.me.role === "coach");
+const isCoach = () => isCoachRole() && S.aal === "aal2";
 const isPast = (p) => p.end < S.now;
 
 async function refresh() {
@@ -144,6 +149,9 @@ async function refresh() {
   const uid = S.session.user.id;
   S.now = Date.now();
   try {
+    const lvl = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+    S.aal = lvl && lvl.data ? lvl.data.currentLevel : null;
+    S.aalNext = lvl && lvl.data ? lvl.data.nextLevel : null;   // aal2 once an authenticator app is set up
     const since = new Date(Date.now() - 21 * 864e5).toISOString();
     const [me, settings, practices, plans, venues, membership, payments, tiers, agreements, accepted, invites, terms, teamup, myCode, owed] = await Promise.all([
       q(sb.from("profiles").select("*").eq("id", uid).maybeSingle()),
@@ -579,7 +587,12 @@ function heldBanners() {
 function practicesView() {
   const up = S.practices.filter((p) => !isPast(p)), past = S.practices.filter(isPast).reverse();
   const mineOf = (p) => !!S.mine[p.id] || S.myHistory.some((s) => s.practice_id === p.id && s.status === "confirmed");
-  const out = [...heldBanners(), h("div", { class: "tabs", role: "tablist" },
+  // Supabase signs out a user who has an authenticator app but does not enter its code within 15 minutes of signing in
+  // (Authentication, Multi-Factor, "Limit duration of AAL1 sessions"), so say so.
+  const lock = isCoachRole() && !isCoach() ? h("div", { class: "banner" }, h("span", { text: S.aalNext === "aal2"
+    ? "Enter your two-step code to open coach tools. Do it within 15 minutes of signing in, or you will be signed out. "
+    : "Coach tools are locked until you finish two-step sign-in. " }), h("a", { href: "#coach", text: "Open coach tools" })) : null;
+  const out = [lock, ...heldBanners(), h("div", { class: "tabs", role: "tablist" },
     ["all", "mine"].map((t) => h("button", { role: "tab", "aria-selected": S.tab === t, text: t === "all" ? "All" : "Mine", onclick: () => { S.tab = t; render(); } })))];
   const list = S.tab === "all" ? up : up.filter(mineOf);
   out.push(h("div", { class: "eyebrow", text: S.tab === "all" ? "Upcoming" : "You're signed up for" }));
@@ -671,7 +684,7 @@ function agreementsPanel() {
         onclick: () => act(() => rpc("accept_agreement", { p_agreement: a.id, p_checked: st.length ? st.map((_, i) => i + 1) : null }), "Thanks, saved.") });
       return h("div", { class: "li agree" },
         h("div", {}, h("b", { text: agreementName(a) + (a.kind === "privacy" ? " (optional)" : "") + " · version " + a.version }),
-          a.url ? h("a", { href: a.url, target: "_blank", rel: "noopener", text: "Read it" }) : null,
+          /^https:\/\//i.test(a.url || "") ? h("a", { href: a.url, target: "_blank", rel: "noopener", text: "Read it" }) : null,   // the database also allows only https links
           a.body ? h("details", {}, h("summary", { text: "Read it here" }), h("div", { class: "agreement-text", text: a.body })) : null,
           st.length ? h("div", { class: "statements" }, st.map((x, i) => h("label", { class: "check" },
             h("input", { type: "checkbox", checked: !!done || t.has(i), disabled: !!done, onchange: (e) => { if (e.target.checked) t.add(i); else t.delete(i); agree.disabled = busy || t.size < st.length; } }),
@@ -810,8 +823,9 @@ function historyPanel() {
 function signInPanel() {
   const d = { pw: "" };
   return h("section", { class: "panel" }, h("h2", { text: "Sign-in" }), h("p", { class: "sub", text: "Signed in as " + (S.session.user.email || "") }),
-    h("div", { class: "grid2" }, h("label", { class: "f" }, "New password", h("input", { type: "password", autocomplete: "new-password", minLength: 8, oninput: (e) => { d.pw = e.target.value; } })),
-      h("div", { class: "row", style: "align-items:flex-end" }, h("button", { class: "btn", disabled: busy, text: "Change password", onclick: () => act(async () => { if (d.pw.length < 8) throw new Error("Use at least 8 characters."); await q(sb.auth.updateUser({ password: d.pw })); }, "Password changed.") }))),
+    isCoachRole() ? h("p", { class: "sub" }, isCoach() ? "Two-step sign-in: done for this session." : "Two-step sign-in: needed for coach tools. ", isCoach() ? null : h("a", { href: "#coach", text: "Do it now" })) : null,
+    h("div", { class: "grid2" }, h("label", { class: "f" }, "New password", h("input", { type: "password", autocomplete: "new-password", minLength: MIN_PASSWORD, oninput: (e) => { d.pw = e.target.value; } })),
+      h("div", { class: "row", style: "align-items:flex-end" }, h("button", { class: "btn", disabled: busy, text: "Change password", onclick: () => act(async () => { if (d.pw.length < MIN_PASSWORD) throw new Error(`Use at least ${MIN_PASSWORD} characters.`); await q(sb.auth.updateUser({ password: d.pw })).catch((e) => { throw /reauth/i.test(e.message) ? new Error("For safety, sign out and sign in again, then change your password.") : e; }); }, "Password changed.") }))),
     h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Sign out", onclick: () => signOutHere("global") })));
 }
 function accountView() {
@@ -889,6 +903,68 @@ function cardChargePanel() {
     h("small", { class: "muted", text: on
       ? "On since " + F(ms(S.me.card_charge_ok_at), { month: "short", day: "numeric", year: "numeric" }) + ". The card you pay with in the app is saved for this. Turn it off any time."
       : "Off. If a coach adds you, you pay from the app instead." }));
+}
+
+/* ---------- two-step sign-in for coaches ---------- */
+// Coach powers need a code from an authenticator app in this session (the database's is_coach() checks the same thing),
+// so a stolen password alone cannot open players' details or refund payments. Players are not asked for it.
+async function loadFactors() {
+  if (S.mfa.loading) return;
+  S.mfa.loading = true;
+  try {
+    const { data, error } = await sb.auth.mfa.listFactors();
+    if (error) throw error;
+    S.mfa.factors = data;
+  } catch (e) { S.mfa.err = e.message || "Could not check two-step sign-in."; }
+  S.mfa.loading = false;
+  render();
+}
+async function startEnroll() {
+  // Throw away a set-up that was started but never finished, then start a new one.
+  for (const f of (S.mfa.factors && S.mfa.factors.all) || []) {
+    if (f.status !== "verified") await sb.auth.mfa.unenroll({ factorId: f.id }).catch(() => null);
+  }
+  const { data, error } = await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: "SF Tsunami coach " + new Date().toISOString().slice(0, 16) });
+  if (error) throw new Error(error.message);
+  S.mfa.enrolling = { id: data.id, qr: data.totp.qr_code, secret: data.totp.secret };
+}
+async function verifyCode(factorId, code) {
+  const c = String(code || "").replace(/\s+/g, "");
+  if (!/^\d{6}$/.test(c)) throw new Error("Enter the 6-digit code from your authenticator app.");
+  const { error } = await sb.auth.mfa.challengeAndVerify({ factorId, code: c });
+  if (error) throw new Error(/invalid|expired/i.test(error.message) ? "That code did not work. Check the time on your phone and try the newest code." : error.message);
+  S.mfa = { factors: null, enrolling: null };
+  // Leave the code box, or the page would keep waiting for typing to finish before showing coach tools.
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+}
+function twoStepPanel() {
+  if (!S.mfa.factors && !S.mfa.err) { loadFactors(); return h("div", { class: "empty", text: "Checking two-step sign-in…" }); }
+  const d = { code: "" };
+  const codeBox = (factorId, label) => h("div", { class: "grid2" },
+    h("label", { class: "f" }, "6-digit code", h("input", { inputMode: "numeric", autocomplete: "one-time-code", maxLength: 7, placeholder: "123456",
+      oninput: (e) => { d.code = e.target.value; }, onkeydown: (e) => { if (e.key === "Enter") e.target.closest(".panel").querySelector("button.primary").click(); } })),
+    h("div", { class: "row", style: "align-items:flex-end" }, h("button", { class: "btn primary", disabled: busy, text: label,
+      onclick: () => act(() => verifyCode(factorId, d.code), "Two-step sign-in done. Coach tools are open.") })));
+  const verified = ((S.mfa.factors && S.mfa.factors.totp) || []).filter((f) => f.status === "verified");
+  const help = h("p", { class: "sub", text: "Lost your phone? Whoever manages the club's Supabase project can remove your two-step sign-in (Authentication, Users, your account), then you set it up again here." });
+  if (S.mfa.err) return h("section", { class: "panel" }, h("h2", { text: "Two-step sign-in" }), h("div", { class: "banner bad", text: S.mfa.err }),
+    h("div", { class: "row end" }, h("button", { class: "btn", text: "Try again", onclick: () => { S.mfa = { factors: null, enrolling: null }; render(); } })));
+  if (verified.length && !S.mfa.enrolling) {
+    return h("section", { class: "panel" }, h("h2", { text: "Two-step sign-in" }),
+      h("p", { class: "sub", text: "Coach tools need the code from your authenticator app each time you sign in. Enter it within 15 minutes of signing in, or you will be signed out." }),
+      codeBox(verified[0].id, "Open coach tools"), help);
+  }
+  if (!S.mfa.enrolling) {
+    return h("section", { class: "panel" }, h("h2", { text: "Set up two-step sign-in" }),
+      h("p", { class: "sub", text: "Coaches can see players' contact, emergency and medical details and refund payments, so coach tools need a second step: a 6-digit code from an authenticator app on your phone (1Password, Google Authenticator, Authy or Microsoft Authenticator). It takes a minute." }),
+      h("div", { class: "row end" }, h("button", { class: "btn primary", disabled: busy, text: "Set it up", onclick: () => act(startEnroll) })));
+  }
+  const e = S.mfa.enrolling;
+  return h("section", { class: "panel" }, h("h2", { text: "Set up two-step sign-in" }),
+    h("p", { class: "sub", text: "1. In your authenticator app, add an account and scan this code. 2. Enter the 6-digit code the app shows." }),
+    h("img", { src: e.qr, alt: "QR code for your authenticator app", width: 180, height: 180, style: "background:#fff;border-radius:12px;padding:8px" }),
+    h("details", {}, h("summary", { text: "Can't scan? Type this key into the app instead" }), h("code", { text: e.secret })),
+    codeBox(e.id, "Turn on"), help);
 }
 
 /* ---------- coach tools ---------- */
@@ -1194,6 +1270,7 @@ function liveList(id, draw) { const box = h("div", { id }); box.replaceChildren(
 function redrawList(id, draw) { const box = document.getElementById(id); if (box) box.replaceChildren(...[draw()].flat()); }
 
 function coachView() {
+  if (isCoachRole() && !isCoach()) return [h("a", { href: "#practices", class: "link", text: "← Practices" }), twoStepPanel()];
   if (!isCoach()) return [h("a", { href: "#practices", class: "link", text: "← Practices" }), h("div", { class: "empty", text: "Coach tools are for coaches." })];
   const nav = h("nav", { class: "tabs six", "aria-label": "Coach tools" }, COACH_TABS.map(([k, t]) =>
     h("a", { href: "#coach" + (k === "practices" ? "" : "/" + k), "aria-current": S.coachTab === k ? "page" : null, text: t })));
@@ -2025,6 +2102,7 @@ function authView() {
     if (!d.email.trim() || !d.password) throw new Error("Enter your email and password.");
     if (creating) {
       if (!d.first.trim()) throw new Error("Enter your first name.");
+      if (d.password.length < MIN_PASSWORD) throw new Error(`Use a password of at least ${MIN_PASSWORD} characters.`);
       const { data, error } = await sb.auth.signUp({ email: d.email.trim(), password: d.password, options: { emailRedirectTo: cfg.siteUrl, data: { first_name: d.first.trim(), last_name: d.last.trim(), full_name: (d.first + " " + d.last).trim() } } });
       if (error) throw error;
       if (!data.session) return "Check your email to confirm your account, then sign in.";
@@ -2051,7 +2129,7 @@ function recoveryDialog() {
   const v = { pw: "" };
   const close = modal([h("h3", { text: "Set a new password" }),
     h("label", { class: "f" }, "New password", h("input", { type: "password", autocomplete: "new-password", oninput: (e) => { v.pw = e.target.value; } })),
-    h("div", { class: "row end" }, h("button", { class: "btn primary", text: "Save password", onclick: () => { if (v.pw.length < 8) { toast("Use at least 8 characters.", true); return; } close(); act(() => q(sb.auth.updateUser({ password: v.pw })), "Password saved."); } }))]);
+    h("div", { class: "row end" }, h("button", { class: "btn primary", text: "Save password", onclick: () => { if (v.pw.length < MIN_PASSWORD) { toast(`Use at least ${MIN_PASSWORD} characters.`, true); return; } close(); act(() => q(sb.auth.updateUser({ password: v.pw })), "Password saved."); } }))]);
 }
 
 /* ---------- shell ---------- */
@@ -2063,8 +2141,8 @@ function drawMe() {
   const link = (href, t) => h("a", { href, text: t, onclick: () => { S.menu = false; S.draft = null; setTimeout(drawMe, 0); } });
   me.replaceChildren(
     h("button", { class: "mebtn", "aria-haspopup": "true", "aria-expanded": S.menu, onclick: (e) => { e.stopPropagation(); S.menu = !S.menu; drawMe(); } },
-      h("span", { class: "n", text: name }), h("span", { class: "tag" + (isCoach() ? " coach" : ""), text: isCoach() ? "Coach" : (S.membership && S.membership.tier) || (member ? "Member" : "Drop In") }), "▾"),
-    h("div", { class: "menu" + (S.menu ? " open" : "") }, link("#practices", "Practices"), link("#account", "Account and receipts"), isCoach() ? link("#coach", "Coach tools") : null));
+      h("span", { class: "n", text: name }), h("span", { class: "tag" + (isCoachRole() ? " coach" : ""), text: isCoachRole() ? "Coach" : (S.membership && S.membership.tier) || (member ? "Member" : "Drop In") }), "▾"),
+    h("div", { class: "menu" + (S.menu ? " open" : "") }, link("#practices", "Practices"), link("#account", "Account and receipts"), isCoachRole() ? link("#coach", "Coach tools") : null));
 }
 // A page left open (a tab for days, or the app on a phone's home screen) keeps running the version it loaded. Every
 // few minutes, and on coming back to it, ask which version is published; if it's newer, offer a reload. The stamped
@@ -2199,7 +2277,7 @@ async function main() {
     const changed = (S.session && S.session.user.id) !== (session && session.user.id);
     S.session = session;
     if (event === "PASSWORD_RECOVERY") recoveryDialog();
-    if (!session) { S.loaded = false; S.me = null; S.membership = null; render(); }
+    if (!session) { S.loaded = false; S.me = null; S.membership = null; S.aal = null; S.aalNext = null; S.mfa = { factors: null, enrolling: null }; render(); }
     else if (changed) { S.loaded = false; render(); setTimeout(refresh, 0); }
   });
   await refresh();

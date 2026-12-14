@@ -31,6 +31,8 @@ const check = (stripe: FakeStripe, by: string | null = null) => moneyCheck({ str
 const kinds = (r: { problems: { kind: string }[] }) => r.problems.map((p) => p.kind).sort();
 const asCoach = <T>(f: (tx: Sql) => Promise<T>) => sql.begin(async (tx) => {
   await tx`select set_config('request.jwt.claim.sub', ${coach}, true)`;
+  // Coaches act with two-step sign-in done (aal2), which is_coach() requires (017_security.sql).
+  await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: coach, aal: "aal2" })}, true)`;
   return await f(tx as unknown as Sql);
 });
 
@@ -97,6 +99,50 @@ Deno.test("updates Stripe could not deliver to the webhook are reported; other e
   const r = await check(stripe);
   assertEquals(kinds(r), ["undelivered"]);
   assert(r.problems[0].message.startsWith("Stripe could not deliver 2 updates"), r.problems[0].message);
+});
+
+Deno.test("money check follows every Stripe page for charges and undelivered events", async () => {
+  const paymentIntents = [uniq("pi_page"), uniq("pi_page")];
+  const allCharges = [charge(paymentIntents[0], 1500), charge(paymentIntents[1], 2000)];
+  const allEvents = [
+    { id: uniq("evt_page"), type: "checkout.session.completed", created: now() - 600 },
+    { id: uniq("evt_page"), type: "invoice.paid", created: now() - 300 },
+  ];
+  const chargeCursors: (string | undefined)[] = [];
+  const eventCursors: (string | undefined)[] = [];
+  const stripe = {
+    charges: {
+      list: async ({ starting_after }: { starting_after?: string }) => {
+        chargeCursors.push(starting_after);
+        const index = starting_after ? allCharges.findIndex((c) => c.id === starting_after) + 1 : 0;
+        return { data: allCharges.slice(index, index + 1), has_more: index + 1 < allCharges.length };
+      },
+    },
+    events: {
+      list: async ({ starting_after }: { starting_after?: string }) => {
+        eventCursors.push(starting_after);
+        const index = starting_after ? allEvents.findIndex((e) => e.id === starting_after) + 1 : 0;
+        return {
+          data: allEvents.slice(index, index + 1).map((e) => ({ ...e, undelivered: true })),
+          has_more: index + 1 < allEvents.length,
+        };
+      },
+    },
+  };
+  let recorded: Record<string, unknown> = {};
+  await moneyCheck({
+    // deno-lint-ignore no-explicit-any
+    stripe: stripe as any,
+    rpc: async <T>(_fn: string, args: Record<string, unknown>) => {
+      recorded = args;
+      return {} as T;
+    },
+  }, 3, null);
+
+  assertEquals(chargeCursors, [undefined, allCharges[0].id]);
+  assertEquals(eventCursors, [undefined, allEvents[0].id]);
+  assertEquals((recorded.p_charges as { payment_intent: string }[]).map((c) => c.payment_intent), paymentIntents);
+  assertEquals((recorded.p_undelivered as { id: string }[]).map((e) => e.id), allEvents.map((e) => e.id));
 });
 
 Deno.test("coach_problems lists the latest check, stuck holds and waiting emails; players can't read it", opts, async () => {

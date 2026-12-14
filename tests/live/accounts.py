@@ -4,21 +4,26 @@
   SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py setup   <ref> <out.json>
   SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py cleanup <ref>
 
-setup creates a confirmed player and a confirmed coach (emails tsunami-e2e-*@example.com, which never
+setup creates a confirmed player and a confirmed coach with two-step sign-in (emails tsunami-e2e-*@example.com, which never
 receive mail) with every profile field filled in and confirmed, accepts the current required agreements
 for both, and writes their emails, random passwords and the next two open practices to out.json. Before
 the player's account exists it adds a made-up TeamUp person with the same email and one past session,
 so the live check can see the account connected to that history automatically. cleanup deletes every
-tsunami-e2e-* account (their profiles, signups, payments and memberships go with them, on delete
-cascade), any tsunami-e2e event, and the made-up TeamUp rows.
+tsunami-e2e-* account (their payment and agreement records first, which the database keeps otherwise;
+profiles, signups and memberships go with the account, on delete cascade), any tsunami-e2e event, and
+the made-up TeamUp rows.
 
 The service-role key is read from the Management API at run time and never printed or saved.
 """
+import base64
 import datetime
+import hashlib
+import hmac
 import json
 import os
 import secrets
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -27,9 +32,9 @@ TOKEN = os.environ["SUPABASE_ACCESS_TOKEN"]
 PREFIX = "tsunami-e2e-"
 
 
-def call(method, url, key, body=None):
+def call(method, url, key, body=None, bearer=None):
     req = urllib.request.Request(url, method=method, data=None if body is None else json.dumps(body).encode())
-    req.add_header("Authorization", f"Bearer {key}")
+    req.add_header("Authorization", f"Bearer {bearer or key}")
     req.add_header("User-Agent", "tsunami-live-test")
     if "supabase.co" in url:
         req.add_header("apikey", key)
@@ -43,6 +48,14 @@ def call(method, url, key, body=None):
             return json.loads(raw) if raw else None
     except urllib.error.HTTPError as e:
         sys.exit(f"{method} {url.split('?')[0]} failed: HTTP {e.code} {e.read()[:300]!r}")
+
+
+def totp(secret, at=None):
+    """Six-digit authenticator code (RFC 6238, SHA-1, 30 s), the same as tests/live/totp.cjs."""
+    key = base64.b32decode(secret.upper() + "=" * (-len(secret) % 8))
+    mac = hmac.new(key, int((at if at is not None else time.time()) // 30).to_bytes(8, "big"), hashlib.sha1).digest()
+    o = mac[-1] & 0x0F
+    return str((int.from_bytes(mac[o:o + 4], "big") & 0x7FFFFFFF) % 1_000_000).zfill(6)
 
 
 def sql(ref, query):
@@ -77,6 +90,10 @@ def main():
     users = call("GET", f"{base}/auth/v1/admin/users?per_page=1000", service)["users"]
     for u in users:
         if (u.get("email") or "").startswith(PREFIX):
+            # Migration 017 keeps payment and agreement records when an account is deleted. These are throwaway test
+            # accounts, so their records go first.
+            for table in ("payments", "agreement_acceptances"):
+                call("DELETE", f"{base}/rest/v1/{table}?user_id=eq.{u['id']}", service)
             call("DELETE", f"{base}/auth/v1/admin/users/{u['id']}", service)
             print("deleted test account", u["email"])
     # Events the live check added (nobody else signs up for them, so they can be deleted).
@@ -113,6 +130,16 @@ def main():
             if a["id"] not in have:
                 call("POST", f"{base}/rest/v1/agreement_acceptances", service, {"user_id": u["id"], "agreement_id": a["id"]})
         out[who] = {"id": u["id"], "email": email, "password": password}
+        if role == "coach":
+            # Coaches need two-step sign-in (migration 017): enroll an authenticator for the test coach and keep its
+            # secret in out.json so the live tests can type the current code (tests/live/totp.cjs).
+            anon = next(k["api_key"] for k in keys if k["name"] == "anon")
+            at = call("POST", f"{base}/auth/v1/token?grant_type=password", anon, {"email": email, "password": password})["access_token"]
+            factor = call("POST", f"{base}/auth/v1/factors", anon, {"factor_type": "totp", "friendly_name": "e2e"}, bearer=at)
+            challenge = call("POST", f"{base}/auth/v1/factors/{factor['id']}/challenge", anon, {}, bearer=at)
+            call("POST", f"{base}/auth/v1/factors/{factor['id']}/verify", anon,
+                 {"challenge_id": challenge["id"], "code": totp(factor["totp"]["secret"])}, bearer=at)
+            out[who]["totp_secret"] = factor["totp"]["secret"]
         print("created test", who, email)
 
     now = datetime.datetime.now(datetime.timezone.utc).isoformat()

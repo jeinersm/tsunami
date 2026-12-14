@@ -1,6 +1,6 @@
 // POST /functions/v1/charge-saved-card   body: {signup_id}   (coaches only)
 // Charges what a player owes for a spot a coach added them to, to the card they saved, if they allowed coach charges.
-import { fail, json, preflight, rpc, stripe, stripeNotReady, userFromRequest } from "../_shared/lib.ts";
+import { callerFromRequest, fail, json, preflight, rpc, stripe, stripeNotReady, TWO_STEP_NEEDED } from "../_shared/lib.ts";
 import { ChargeProblem, chargeOwed } from "../_shared/coach_charge.ts";
 
 Deno.serve(async (req) => {
@@ -8,8 +8,11 @@ Deno.serve(async (req) => {
   if (early) return early;
   const notReady = stripeNotReady();
   if (notReady) return notReady;
-  const user = await userFromRequest(req);
-  if (!user) return fail("Sign in first.", 401);
+  const caller = await callerFromRequest(req);
+  if (!caller) return fail("Sign in first.", 401);
+  // owed_charge checks the role; the two-step sign-in is only in the caller's token, so check it here (017_security.sql).
+  if (!caller.isCoach) return fail(caller.needsTwoStep ? TWO_STEP_NEEDED : "Coaches only.", 403);
+  const user = caller.user;
   const body = await req.json().catch(() => ({})) as { signup_id?: string };
   if (!body.signup_id) return fail("Send signup_id.");
   try {
