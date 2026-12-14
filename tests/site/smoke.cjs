@@ -182,6 +182,12 @@ async function done(t) {
     await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-new/);
     const order = t.calls.filter((c) => (c.type === "rpc" && c.name === "claim_spot") || c.type === "function").map((c) => c.name);
     ok(order.join(",") === "claim_spot,create-checkout", "tapping Field calls claim_spot, then create-checkout, then redirects to Stripe Checkout");
+    // Pressing Back on Stripe's page: the practices page works again (no stuck buttons, no error banner).
+    await t.p.goBack();
+    await t.p.locator("#p-p-member").waitFor();
+    await t.p.waitForTimeout(500);
+    ok(await t.p.locator("#p-p-member").getByRole("button", { name: "Reserve a field spot" }).isEnabled() && !(await t.p.getByText(/Could not load everything/).count()),
+      "Back from Stripe Checkout gives a working page: buttons enabled and no error");
     await done(t);
 
     // 3. Membership covers it: confirmed with no checkout.
@@ -453,6 +459,15 @@ async function done(t) {
     const rc = t.calls.find((c) => c.type === "function" && c.name === "refund-payment");
     ok(rc && rc.body.payment_id === "pay1" && rc.body.amount_cents === 750 && /^[0-9a-f-]{36}$/.test(rc.body.request_id), "Refund calls refund-payment with the amount and a request id");
     ok(!(await t.p.locator("#failed-payments").count()), "no failed-payments list when nothing failed");
+    await done(t);
+
+    // 17b. More than 1,000 payments: the project returns 1,000 rows per request, so the list is read in pages.
+    const many = Array.from({ length: 1500 }, (_, i) => pay("pm" + (i + 1), i + 1));
+    t = await page(browser, base, coachFixtures({ tables: { payment_list: many } }), "#coach/payments");
+    await t.p.locator("#paylist .totals").waitFor();
+    ok(/Collected\s*\$22,500/.test(await t.p.locator("#paylist .totals").innerText()), "Payments totals count all 1,500 payments, not just the first 1,000");
+    await t.p.locator("#pay_search").fill("1499");
+    ok(await t.p.locator("#paylist").getByText("#1499 · Alex Park · $15").isVisible(), "the oldest payments can still be found and refunded");
     await done(t);
 
     // 27. Failed membership renewals: coaches see each one and where Stripe is with it; players are told to fix it.
@@ -869,6 +884,11 @@ async function done(t) {
     const csv = fs.readFileSync(await (await csvDl).path(), "utf8");
     ok(csv.startsWith("﻿Date,Receipt,Name,What for,Type,Description,Amount,Stripe fee,Stripe id\r\n") && csv.includes("2026-12-02,41,\"'=Alex, \"\"Al\"\" Park\",Practices,Payment,Practice Tue Dec 2,15.00,0.74,pi_1")
       && csv.includes("2026-12-03,42,Blair Chen,Practices,Refund,Refund: Practice Tue Dec 2,-7.50,,re_1"), "the payment spreadsheet is valid CSV, refunds are negative, and a name cannot run as a formula");
+    const bigLines = Array.from({ length: 1234 }, (_, i) => ({ ...moneyLines[0], receipt_no: 100 + i, name: "Player " + i, stripe_id: "pi_m" + i }));
+    await t.p.evaluate((x) => { window.__FIXTURES.moneyLines = x; }, bigLines);
+    const bigDl = t.p.waitForEvent("download");
+    await t.p.getByRole("button", { name: "Every payment (CSV)" }).click();
+    ok(fs.readFileSync(await (await bigDl).path(), "utf8").trim().split("\r\n").length === 1235, "the payment spreadsheet has every payment when there are more than 1,000");
     await t.p.getByRole("button", { name: "Last year" }).click();
     await t.p.getByRole("heading", { name: "December 2026" }).waitFor();
     ok((await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "money_report").pop()[1].p_to.endsWith("-12-31"), "switching to last year reloads the report for that year");
@@ -892,6 +912,15 @@ async function done(t) {
     ok(await t.p.getByText("12 sessions · 12.4 came on average, of 13 spots · 2.5 left waiting · 3 no-shows").isVisible() && await t.p.getByText("95% full").isVisible(), "each time slot shows how full it runs");
     await t.p.locator("summary", { hasText: "Week by week" }).click();
     ok(await t.p.locator("table.mini tbody tr").count() === 26, "the chart's numbers are also in a table");
+    // The page redraws every 15 seconds; that must not close what a coach opened, scroll the table back, or lose focus.
+    await t.p.locator(".scrollx").evaluate((el) => { el.scrollLeft = 30; });
+    await t.p.locator("summary", { hasText: "Week by week" }).focus();
+    const nCalls = t.calls.length;
+    await t.p.evaluate(() => { Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true }); document.dispatchEvent(new Event("visibilitychange")); });
+    await t.p.waitForTimeout(400);
+    ok(t.calls.length > nCalls && await t.p.locator("details", { hasText: "Week by week" }).evaluate((el) => el.open)
+      && (await t.p.locator(".scrollx").evaluate((el) => el.scrollLeft)) === 30 && await t.p.evaluate(() => /Week by week/.test(document.activeElement.textContent)),
+      "the 15-second refresh keeps an open section open, a wide table where it was scrolled, and keyboard focus where it was");
     await done(t);
 
     const acts = [
