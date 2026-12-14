@@ -968,6 +968,22 @@ async function done(t) {
     await t.p.getByText("Your account is closed. Thanks for playing with SF Tsunami.").waitFor();
     ok(true, "a closing that stopped partway shows one button that finishes it");
     await done(t);
+    // The real bug on the live site: the server had already ended the session, supabase-js kept it, and the page
+    // stayed on "Your account is closing".
+    t = await page(browser, base, fixtures({ signOutMissing: true, tables: { profiles: [{ ...fixtures().tables.profiles.find((x) => x.id === ME), closed_at: new Date().toISOString(), first_name: "Closed account", last_name: "" }] } }));
+    await t.p.getByRole("button", { name: "Finish closing" }).click();
+    await t.p.getByText("Your account is closed. Thanks for playing with SF Tsunami.").waitFor();
+    ok(await t.p.getByRole("heading", { name: "Sign in" }).isVisible() && !await t.p.getByRole("heading", { name: "Your account is closing" }).isVisible(),
+      "finishing a close signs out even when the server has already ended the session");
+    await done(t);
+    t = await page(browser, base, fixtures({ signOutMissing: true }));
+    await t.p.locator(".mebtn").click();
+    await t.p.getByRole("link", { name: "Account and receipts" }).click();
+    await t.p.getByRole("button", { name: "Sign out", exact: true }).click();
+    await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
+    ok(t.calls.some((c) => c.type === "auth" && c.name === "signOut" && c.scope === "global"), "Sign out ends the player's sessions everywhere...");
+    ok(t.calls.some((c) => c.type === "auth" && c.name === "_removeSession"), "...and still signs out here when the server had already ended this one");
+    await done(t);
 
     // 33. Keyboard only: Tab reaches a spot and Enter takes it; dialogs keep focus inside, Escape backs out
     //     without doing anything, and focus returns to the button that opened the dialog.
