@@ -25,7 +25,7 @@ const REF = process.argv[3];
 // served on localhost.
 const BASE = (process.env.SITE || "http://localhost:8080").replace(/\/$/, "");
 const [P1, P2] = live.practices;
-const PLAYER = live.player.id, COACH = live.coach.id;
+const PLAYER = live.player.id, COACH = live.coach.id, FRESH = live.leaver.id;
 let failures = 0;
 const ok = (cond, label) => { if (cond) console.log("PASS  " + label); else { failures++; console.log("FAIL  " + label); } };
 const sql = (q) => JSON.parse(execFileSync("python3", [path.join(ROOT, "scripts/supabase_sql.py"), REF, "-c", q], { encoding: "utf8" })).rows;
@@ -156,7 +156,7 @@ async function cancelInPortal(p) {
 }
 const backOnSite = (p) => p.waitForURL((u) => u.origin === BASE, { timeout: 90000 });
 
-const lastSignup = (practice) => one(`select id, status, paid_via, stripe_payment_intent as pi, refunded_at is not null as refunded, refund_pct, late_cancel, cancel_reason from public.signups where user_id = '${PLAYER}' and practice_id = '${practice}' order by created_at desc limit 1`);
+const lastSignup = (practice, user = PLAYER) => one(`select id, status, paid_via, stripe_payment_intent as pi, refunded_at is not null as refunded, refund_pct, late_cancel, cancel_reason from public.signups where user_id = '${user}' and practice_id = '${practice}' order by created_at desc limit 1`);
 const payment = (pi) => one(`select receipt_no, amount_cents, refunded_cents, status, (select receipt_url is not null from public.payments x where x.stripe_id = '${pi}') as has_receipt from public.payment_list where stripe_id = '${pi}'`);
 const refundRows = (pi) => sql(`select stripe_id, amount_cents from public.payments where kind = 'refund' and refund_for = '${pi}' order by created_at`);
 
@@ -203,6 +203,14 @@ async function step(name, p, fn) {
 }
 
 (async () => {
+  if (process.argv[4] !== "cancel-membership") {
+    // Every step expects a player who has to pay. Other live checks leave memberships and signups behind.
+    const used = one(`select (select count(*) from public.memberships where user_id in ('${PLAYER}', '${FRESH}'))::int m, (select count(*) from public.signups where user_id in ('${PLAYER}', '${FRESH}'))::int s`);
+    if (used.m || used.s) {
+      console.error(`The test players already have ${used.m} membership(s) and ${used.s} signup(s). Run tests/live/accounts.py cleanup, then setup, first.`);
+      process.exit(2);
+    }
+  }
   const server = await serve();
   browser = await chromium.launch(launchOptions());
   if (process.argv[4] === "cancel-membership") {
@@ -449,7 +457,56 @@ async function step(name, p, fn) {
       ok(pay.amount_cents === 60000 && /Annual membership, .+ to .+/.test(pay.description || ""), "the $600 payment is recorded with its dates: " + (pay.description || "none"));
     });
 
-    await step("M. discount code: a coach makes it, the player adds it, a drop-in and a membership are half price; turning it off stops the renewal", pl, async () => {
+    // M and N need a player who pays: by now Pat has bought memberships (I and L), so they use the second test account,
+    // Lee. N runs first because M ends with Lee buying a membership.
+    const p2 = await signIn(live.leaver);
+    await step("N. after a session: a coach adds the player and charges their saved card; another spot is paid from the Pay link", p2, async () => {
+      // The player allows coach charges, then pays for a practice: Checkout saves the card for later.
+      await p2.goto(BASE + "/#account");
+      const box = p2.locator("#card_ok");
+      if (!(await box.isChecked())) { await box.check(); await toast(p2, "Coaches can charge your saved card now."); }
+      ok(!!one(`select card_charge_ok_at from public.profiles where id = '${FRESH}'`).card_charge_ok_at, "the player allowed coach charges on their Account page");
+      const SAVEP = testPractice("tsunami-e2e-savecard", "4 days");
+      await p2.goto(BASE + "/");
+      await p2.locator("#p-" + SAVEP).getByRole("button", { name: "Reserve a field spot" }).click();
+      await payOnCheckout(p2);
+      await backOnSite(p2);
+      await toast(p2, "Payment confirmed. You're in!");
+      ok(lastSignup(SAVEP, FRESH).status === "confirmed", "paid for a practice by card (saving the card)");
+      // A session that already happened: the coach adds the player and charges the saved card.
+      const PAST1 = testPractice("tsunami-e2e-after1", "-3 hours");
+      const PAST2 = testPractice("tsunami-e2e-after2", "-2 hours");
+      const addTo = async (practice, how) => {
+        await coach.goto(BASE + "/");
+        const card = coach.locator("#p-" + practice);
+        await card.waitFor({ timeout: 30000 });
+        await card.getByRole("button", { name: "Coach tools ⌄" }).click();
+        await card.getByRole("button", { name: "Add player" }).click();
+        await coach.locator("#ap_search").fill("Lee Te");
+        await coach.locator("#ap_results").getByRole("button", { name: /Lee Test/ }).first().click();
+        await coach.getByRole("dialog").getByText(how).click();
+        await coach.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
+      };
+      await addTo(PAST1, "Charge their saved card now");
+      await toast(coach, "Added Lee Test and charged $15 to their visa 4242.");
+      const s1 = one(`select s.id, s.paid_via, s.owed_since, s.added_by, s.stripe_payment_intent as pi from public.signups s where s.user_id = '${FRESH}' and s.practice_id = '${PAST1}'`);
+      ok(s1.paid_via === "stripe" && s1.owed_since === null && s1.added_by === COACH && /^pi_/.test(s1.pi || ""), "the spot is paid by the off-session charge, and shows who added it");
+      ok(payment(s1.pi).amount_cents === 1500 && payment(s1.pi).has_receipt, "the $15 charge is in Payments with a Stripe receipt");
+      // The second one they owe: the player opens the Pay link and pays on Checkout.
+      await addTo(PAST2, "They owe it: they get a Pay link in the app");
+      await toast(coach, "Added Lee Test. They owe $15");
+      const s2 = one(`select id, owed_since from public.signups where user_id = '${FRESH}' and practice_id = '${PAST2}'`);
+      ok(!!s2.owed_since, "the second spot is owed");
+      ok(!!one(`select id from public.email_outbox where user_id = '${FRESH}' and kind = 'owed' and body like '%/?pay=${s2.id}%'`).id, "an email with the Pay link is queued for the player");
+      await p2.goto(BASE + "/?pay=" + s2.id);
+      ok(await checkoutSays(p2, /\$15\.00/), "the Pay link opens Checkout for $15");
+      await payOnCheckout(p2);
+      await backOnSite(p2);
+      await toast(p2, "Payment received. Thank you!");
+      const paid2 = await until("the owed payment", () => { const r = one(`select paid_via, owed_since, stripe_payment_intent as pi from public.signups where id = '${s2.id}'`); return r.paid_via === "stripe" ? r : null; });
+      ok(paid2.owed_since === null && payment(paid2.pi).amount_cents === 1500, "paid after the session ended: nothing owed, and the payment is recorded");
+    });
+    await step("M. discount code: a coach makes it, the player adds it, a drop-in and a membership are half price; turning it off stops the renewal", p2, async () => {
       const CODEP = testPractice("tsunami-e2e-code", "3 days");
       const name = "E2E-" + Math.random().toString(36).slice(2, 8).toUpperCase();
       await coach.goto(BASE + "/#coach/setup");
@@ -461,36 +518,36 @@ async function step(name, p, fn) {
       await toast(coach, "Saved " + name + ".");
       await coach.locator("#codes").getByText(name + " · 50% off").waitFor({ timeout: 20000 });
       ok(true, "the coach made " + name + " (50% off drop-ins and Monthly) in Coach tools");
-      await pl.goto(BASE + "/#account");
-      await pl.getByText("Have a discount code?").click();
-      await pl.locator("#code_input").fill(name.toLowerCase());
-      await pl.locator("#my-code").getByRole("button", { name: "Add" }).click();
-      await toast(pl, "Code " + name + " added");
-      const monthly = pl.locator("#membership .plan").filter({ hasText: "Monthly" });
+      await p2.goto(BASE + "/#account");
+      await p2.getByText("Have a discount code?").click();
+      await p2.locator("#code_input").fill(name.toLowerCase());
+      await p2.locator("#my-code").getByRole("button", { name: "Add" }).click();
+      await toast(p2, "Code " + name + " added");
+      const monthly = p2.locator("#membership .plan").filter({ hasText: "Monthly" });
       await monthly.getByText(/With your code/).waitFor({ timeout: 20000 }).catch(() => {});
       ok(/\$30/.test(await monthly.innerText()) && /With your code/.test(await monthly.innerText()), "the Monthly plan now shows $30 with the code");
-      await pl.goto(BASE + "/");
-      const card = pl.locator("#p-" + CODEP);
+      await p2.goto(BASE + "/");
+      const card = p2.locator("#p-" + CODEP);
       await card.waitFor({ timeout: 20000 });
       ok(/\$7\.50 with/.test(await card.innerText()), "the practice shows $7.50 with the code");
       await card.getByRole("button", { name: "Reserve a field spot" }).click();
-      ok(await checkoutSays(pl, new RegExp("code " + name + ", 50% off")), "Checkout names the code");
-      ok(await checkoutSays(pl, /\$7\.50/), "Checkout charges $7.50");
-      await payOnCheckout(pl);
-      await backOnSite(pl);
-      await toast(pl, "Payment confirmed. You're in!");
-      const s = lastSignup(CODEP);
+      ok(await checkoutSays(p2, new RegExp("code " + name + ", 50% off")), "Checkout names the code");
+      ok(await checkoutSays(p2, /\$7\.50/), "Checkout charges $7.50");
+      await payOnCheckout(p2);
+      await backOnSite(p2);
+      await toast(p2, "Payment confirmed. You're in!");
+      const s = lastSignup(CODEP, FRESH);
       const code = one(`select id from public.discount_codes where code = '${name}'`);
       ok(s.status === "confirmed" && payment(s.pi).amount_cents === 750
         && one(`select discount_code_id from public.signups where id = '${s.id}'`).discount_code_id === code.id, "paid $7.50; the spot remembers the code");
-      await pl.goto(BASE + "/#account");
-      await pl.locator("#membership .plan").filter({ hasText: "Monthly" }).getByRole("button", { name: /Join|Renew/ }).click();
-      ok(await checkoutSays(pl, /\$30\.00/), "membership Checkout charges $30.00");
-      await payOnCheckout(pl);
-      await backOnSite(pl);
-      const m = await until("the discounted membership", () => { const r = one(`select m.status, m.stripe_subscription_id as sub, m.discount_code_id as code from public.memberships m where m.user_id = '${PLAYER}'`); return r.status === "active" && r.code ? r : null; });
+      await p2.goto(BASE + "/#account");
+      await p2.locator("#membership .plan").filter({ hasText: "Monthly" }).getByRole("button", { name: /Join|Renew/ }).click();
+      ok(await checkoutSays(p2, /\$30\.00/), "membership Checkout charges $30.00");
+      await payOnCheckout(p2);
+      await backOnSite(p2);
+      const m = await until("the discounted membership", () => { const r = one(`select m.status, m.stripe_subscription_id as sub, m.discount_code_id as code from public.memberships m where m.user_id = '${FRESH}'`); return r.status === "active" && r.code ? r : null; });
       ok(m.code === code.id && /^sub_/.test(m.sub), "the Monthly membership is active and remembers the code");
-      const inv = await until("the membership invoice", () => one(`select amount_cents from public.payments where user_id = '${PLAYER}' and kind = 'membership' order by created_at desc limit 1`).amount_cents ? one(`select amount_cents from public.payments where user_id = '${PLAYER}' and kind = 'membership' order by created_at desc limit 1`) : null);
+      const inv = await until("the membership invoice", () => one(`select amount_cents from public.payments where user_id = '${FRESH}' and kind = 'membership' order by created_at desc limit 1`).amount_cents ? one(`select amount_cents from public.payments where user_id = '${FRESH}' and kind = 'membership' order by created_at desc limit 1`) : null);
       ok(inv.amount_cents === 3000, "Stripe charged $30 for the membership");
       const uses = one(`select uses, drop_in_uses, membership_uses from public.discount_codes c, lateral (select public.code_uses(c.id) as uses,
         (select count(*) from public.signups s where s.discount_code_id = c.id and s.status = 'confirmed')::int as drop_in_uses,
@@ -503,56 +560,10 @@ async function step(name, p, fn) {
       await coach.locator("#cd_active").uncheck();
       await coach.getByRole("button", { name: "Save code" }).click();
       await toast(coach, "1 membership bought with it will end at the end of the paid period");
-      const after = await until("Stripe ending the subscription", () => { const r = one(`select cancel_at_period_end, code_ending_sub, status from public.memberships where user_id = '${PLAYER}'`); return r.cancel_at_period_end ? r : null; });
+      const after = await until("Stripe ending the subscription", () => { const r = one(`select cancel_at_period_end, code_ending_sub, status from public.memberships where user_id = '${FRESH}'`); return r.cancel_at_period_end ? r : null; });
       ok(after.cancel_at_period_end && after.code_ending_sub === m.sub && after.status === "active", "Stripe set the subscription to end at the period end; it still covers until then");
     });
 
-    await step("N. after a session: a coach adds the player and charges their saved card; another spot is paid from the Pay link", pl, async () => {
-      // The player allows coach charges, then pays for a practice: Checkout saves the card for later.
-      await pl.goto(BASE + "/#account");
-      const box = pl.locator("#card_ok");
-      if (!(await box.isChecked())) { await box.check(); await toast(pl, "Coaches can charge your saved card now."); }
-      ok(!!one(`select card_charge_ok_at from public.profiles where id = '${PLAYER}'`).card_charge_ok_at, "the player allowed coach charges on their Account page");
-      const SAVEP = testPractice("tsunami-e2e-savecard", "4 days");
-      await pl.goto(BASE + "/");
-      await pl.locator("#p-" + SAVEP).getByRole("button", { name: "Reserve a field spot" }).click();
-      await payOnCheckout(pl);
-      await backOnSite(pl);
-      await toast(pl, "Payment confirmed. You're in!");
-      ok(lastSignup(SAVEP).status === "confirmed", "paid for a practice by card (saving the card)");
-      // A session that already happened: the coach adds the player and charges the saved card.
-      const PAST1 = testPractice("tsunami-e2e-after1", "-3 hours");
-      const PAST2 = testPractice("tsunami-e2e-after2", "-2 hours");
-      const addTo = async (practice, how) => {
-        await coach.goto(BASE + "/");
-        const card = coach.locator("#p-" + practice);
-        await card.waitFor({ timeout: 30000 });
-        await card.getByRole("button", { name: "Coach tools ⌄" }).click();
-        await card.getByRole("button", { name: "Add player" }).click();
-        await coach.locator("#ap_search").fill("Pat Te");
-        await coach.locator("#ap_results").getByRole("button", { name: /Pat Test/ }).first().click();
-        await coach.getByRole("dialog").getByText(how).click();
-        await coach.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
-      };
-      await addTo(PAST1, "Charge their saved card now");
-      await toast(coach, "Added Pat Test and charged $15 to their visa 4242.");
-      const s1 = one(`select s.id, s.paid_via, s.owed_since, s.added_by, s.stripe_payment_intent as pi from public.signups s where s.user_id = '${PLAYER}' and s.practice_id = '${PAST1}'`);
-      ok(s1.paid_via === "stripe" && s1.owed_since === null && s1.added_by === COACH && /^pi_/.test(s1.pi || ""), "the spot is paid by the off-session charge, and shows who added it");
-      ok(payment(s1.pi).amount_cents === 1500 && payment(s1.pi).has_receipt, "the $15 charge is in Payments with a Stripe receipt");
-      // The second one they owe: the player opens the Pay link and pays on Checkout.
-      await addTo(PAST2, "They owe it: they get a Pay link in the app");
-      await toast(coach, "Added Pat Test. They owe $15");
-      const s2 = one(`select id, owed_since from public.signups where user_id = '${PLAYER}' and practice_id = '${PAST2}'`);
-      ok(!!s2.owed_since, "the second spot is owed");
-      ok(!!one(`select id from public.email_outbox where user_id = '${PLAYER}' and kind = 'owed' and body like '%/?pay=${s2.id}%'`).id, "an email with the Pay link is queued for the player");
-      await pl.goto(BASE + "/?pay=" + s2.id);
-      ok(await checkoutSays(pl, /\$15\.00/), "the Pay link opens Checkout for $15");
-      await payOnCheckout(pl);
-      await backOnSite(pl);
-      await toast(pl, "Payment received. Thank you!");
-      const paid2 = await until("the owed payment", () => { const r = one(`select paid_via, owed_since, stripe_payment_intent as pi from public.signups where id = '${s2.id}'`); return r.paid_via === "stripe" ? r : null; });
-      ok(paid2.owed_since === null && payment(paid2.pi).amount_cents === 1500, "paid after the session ended: nothing owed, and the payment is recorded");
-    });
   } finally {
     await browser.close();
     server.close();

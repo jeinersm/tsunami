@@ -978,11 +978,14 @@ create function pg_temp.d(p_days int) returns text language sql as $$
   select to_char((now() at time zone 'America/Los_Angeles')::date + p_days, 'YYYY-MM-DD') $$;
 grant execute on function pg_temp.cust(text, text, text, text), pg_temp.d(int) to public;
 
+-- FP is 6 days out because no earlier test puts a practice on that day. Earlier practices start at now() + N days,
+-- so at the time of day the tests run; on a shared day, an evening run puts one beside 6:45 PM and the import
+-- matches it instead of FP.
 \set FP a9100000-0000-0000-0000-000000000001
 \set BP a9200000-0000-0000-0000-000000000002
 insert into public.practices (id, title, starts_at, ends_at, field_cap, goalie_cap) values
- (:'FP', 'MLK Pool', ((now() at time zone 'America/Los_Angeles')::date + 3 + time '18:45') at time zone 'America/Los_Angeles',
-                     ((now() at time zone 'America/Los_Angeles')::date + 3 + time '20:30') at time zone 'America/Los_Angeles', 1, 1);
+ (:'FP', 'MLK Pool', ((now() at time zone 'America/Los_Angeles')::date + 6 + time '18:45') at time zone 'America/Los_Angeles',
+                     ((now() at time zone 'America/Los_Angeles')::date + 6 + time '20:30') at time zone 'America/Los_Angeles', 1, 1);
 insert into public.practices (id, kind, name, title, starts_at, ends_at, fee_cents, field_cap, goalie_cap) values
  (:'BP', 'bootcamp', 'Beginner bootcamp', 'MLK Pool',
   ((now() at time zone 'America/Los_Angeles')::date + 4 + time '10:00') at time zone 'America/Los_Angeles',
@@ -992,6 +995,9 @@ insert into public.practices (id, kind, name, title, starts_at, ends_at, fee_cen
  (:'BP2', 'bootcamp', 'Beginner bootcamp', 'MLK Pool',
   ((now() at time zone 'America/Los_Angeles')::date + 6 + time '10:00') at time zone 'America/Los_Angeles',
   ((now() at time zone 'America/Los_Angeles')::date + 6 + time '11:30') at time zone 'America/Los_Angeles', 3000, 10, 0);
+select pg_temp.chk('006 setup: FP is the only practice on its day, so the import cannot match an earlier test''s practice whatever the time',
+  not exists (select 1 from public.practices where kind = 'practice' and not cancelled and id <> :'FP'
+              and (starts_at at time zone 'America/Los_Angeles')::date = (now() at time zone 'America/Los_Angeles')::date + 6));
 
 select pg_temp.as_user(:'K');
 select pg_temp.fails('006: players cannot import TeamUp data', 'select public.coach_teamup_import(''customer_list'', ''[]''::jsonb)', 'Coaches only');
@@ -1064,9 +1070,9 @@ select public.coach_teamup_import('attendances', jsonb_build_array(
     'Venue', 'MLK Pool', 'Instructors', 'Coach', 'Booking Method', 'Drop in', 'Membership', '', 'Booking Source', 'Web', 'Status', 'Attended'),
   pg_temp.cust('Tess Teamup', 'tess@example.com') || jsonb_build_object('Date', '2025-11-06', 'Time', '7 p.m.', 'Class Type', 'Water Polo Practice',
     'Venue', 'MLK Pool', 'Instructors', 'Coach', 'Booking Method', 'Drop in', 'Membership', '', 'Booking Source', 'Web', 'Status', 'No show'),
-  pg_temp.cust('Tess Teamup', 'tess@example.com') || jsonb_build_object('Date', pg_temp.d(3), 'Time', '6:45 p.m.', 'Class Type', 'Water Polo Practice',
+  pg_temp.cust('Tess Teamup', 'tess@example.com') || jsonb_build_object('Date', pg_temp.d(6), 'Time', '6:45 p.m.', 'Class Type', 'Water Polo Practice',
     'Venue', 'MLK Pool', 'Instructors', 'Coach', 'Booking Method', 'Drop in', 'Membership', '', 'Booking Source', 'Web', 'Status', 'Registered'),
-  pg_temp.cust('Mia Monthly', 'mia@example.com') || jsonb_build_object('Date', pg_temp.d(3), 'Time', '7 p.m.', 'Class Type', 'Goalie - Water Polo Practice',
+  pg_temp.cust('Mia Monthly', 'mia@example.com') || jsonb_build_object('Date', pg_temp.d(6), 'Time', '7 p.m.', 'Class Type', 'Goalie - Water Polo Practice',
     'Venue', 'MLK Pool', 'Instructors', 'Coach', 'Booking Method', 'Membership', 'Membership', 'Monthly Membership - Recurring', 'Booking Source', 'Web', 'Status', 'Registered'),
   pg_temp.cust('Quinn Quarterly', 'quinn@example.com') || jsonb_build_object('Date', pg_temp.d(5), 'Time', '6:45 p.m.', 'Class Type', 'Water Polo Practice',
     'Venue', 'CCSF', 'Instructors', 'Coach', 'Booking Method', 'Membership', 'Membership', 'Quarterly Membership - Recurring', 'Booking Source', 'Web', 'Status', 'Registered'),

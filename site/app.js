@@ -4,6 +4,13 @@
 // this file only shows data and calls them.
 (() => {
 "use strict";
+// Which published version this is. When GitHub Pages publishes the site, .github/workflows/pages.yml stamps the
+// commit into BUILD, into the file addresses in index.html and into version.txt. A copy run locally is not stamped
+// and never checks for a newer version.
+const BUILD = "__BUILD__";
+const STAMPED = /^[0-9a-f]{7,40}$/.test(BUILD);
+// ?debug=1 in the address adds a diagnostic log (site/debug.js) for problems we can't reproduce. Nothing extra loads otherwise.
+if (/[?&]debug=1(&|$)/.test(location.search)) { const s = document.createElement("script"); s.src = "debug.js?v=" + BUILD; document.head.appendChild(s); }
 const cfg = window.TSUNAMI_CONFIG || {};
 const TZ = "America/Los_Angeles";
 const $ = (s) => document.querySelector(s);
@@ -48,11 +55,31 @@ function rel(ms) {
   const d = Math.max(0, ms - S.now), days = Math.floor(d / 864e5), hrs = Math.floor(d % 864e5 / 36e5), mins = Math.max(1, Math.floor(d % 36e5 / 6e4));
   return days ? days + "d " + hrs + "h" : hrs ? hrs + "h " + mins + "m" : mins + "m";
 }
-const money = (cents) => "$" + (cents % 100 ? (cents / 100).toFixed(2) : String(cents / 100));
+const money = (cents) => "$" + (cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const ms = (iso) => (iso ? Date.parse(iso) : 0);
 const roleName = (r, p) => (r === "goalie" ? "Goalie" : p && p.goalieCap === 0 ? "Spot" : "Field"); // one list (e.g. Olympic Club): no field/goalie split
 
 /* ---------- Supabase calls ---------- */
+// The project returns at most 1,000 rows per request, so lists that can grow past that are read 1,000 at a time.
+// make() builds the query, sorted on something unique so that pages don't overlap.
+async function allRows(make, cap = 100000) {
+  const out = [];
+  for (let from = 0; from < cap; from += 1000) {
+    const rows = await q(make().range(from, from + 999));
+    out.push(...rows);
+    if (rows.length < 1000) break;
+  }
+  return out;
+}
+const coachMembers = () => allRows(() => sb.rpc("coach_members", { p_days: S.membersDays || null }).order("last_name").order("first_name").order("id"));
+// Sign out, and always end up signed out on this device. supabase-js 2.49 keeps the session if the server says it no
+// longer exists (a closed account, or a password reset elsewhere), which would leave the page stuck signed in.
+async function signOutHere(scope) {
+  const { error } = await sb.auth.signOut({ scope });
+  if (!error) return;
+  if (typeof sb.auth._removeSession === "function") await sb.auth._removeSession();   // also tells the page: SIGNED_OUT
+  else { try { localStorage.removeItem(sb.auth.storageKey); } catch (_) { /* private mode */ } location.reload(); }
+}
 async function q(promise) {
   const { data, error } = await promise;
   if (error) throw new Error(error.message || "Request failed");
@@ -165,7 +192,7 @@ async function refresh() {
     if (isCoach() && ids.length) {
       const [all, profiles, issues, inv, warns] = await Promise.all([
         q(sb.from("signups").select("*").in("practice_id", ids).in("status", ["pending", "confirmed", "waitlist"])),
-        q(sb.from("profiles").select("id, email, first_name, last_name, phone, usaw_number, usaw_expires, emergency_name, emergency_relationship, emergency_phone, role, pronouns, medical_notes, card_charge_ok_at")),
+        allRows(() => sb.from("profiles").select("id, email, first_name, last_name, phone, usaw_number, usaw_expires, emergency_name, emergency_relationship, emergency_phone, role, pronouns, medical_notes, card_charge_ok_at").order("id")),
         q(sb.from("signups").select("*").eq("paid_via", "stripe").is("refunded_at", null).eq("status", "cancelled").in("practice_id", ids)),
         q(sb.from("invites").select("*").in("practice_id", ids)),
         rpc("coach_usaw_warnings", { p_practices: ids }).catch(() => []),
@@ -799,7 +826,7 @@ function signInPanel() {
     isCoachRole() ? h("p", { class: "sub" }, isCoach() ? "Two-step sign-in: done for this session." : "Two-step sign-in: needed for coach tools. ", isCoach() ? null : h("a", { href: "#coach", text: "Do it now" })) : null,
     h("div", { class: "grid2" }, h("label", { class: "f" }, "New password", h("input", { type: "password", autocomplete: "new-password", minLength: MIN_PASSWORD, oninput: (e) => { d.pw = e.target.value; } })),
       h("div", { class: "row", style: "align-items:flex-end" }, h("button", { class: "btn", disabled: busy, text: "Change password", onclick: () => act(async () => { if (d.pw.length < MIN_PASSWORD) throw new Error(`Use at least ${MIN_PASSWORD} characters.`); await q(sb.auth.updateUser({ password: d.pw })).catch((e) => { throw /reauth/i.test(e.message) ? new Error("For safety, sign out and sign in again, then change your password.") : e; }); }, "Password changed.") }))),
-    h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Sign out", onclick: async () => { await sb.auth.signOut(); } })));
+    h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Sign out", onclick: () => signOutHere("global") })));
 }
 function accountView() {
   return [h("a", { href: "#practices", class: "link", text: "← Practices" }), detailsPanel(), agreementsPanel(), membershipPanel(), cardChargePanel(), teamupPanel(), historyPanel(), signInPanel(), dataPanel()].filter(Boolean);
@@ -854,7 +881,7 @@ async function finishClosing() {
     await fn("close-account", {});
     S.closedNotice = true;
     busy = false;
-    await sb.auth.signOut();
+    await signOutHere("local");   // closing already ended every session of the deleted sign-in
   } catch (e) {
     toast(e.message || "Your account could not be closed. Try again.", true);
     busy = false; await refresh();
@@ -1217,10 +1244,10 @@ async function loadCoachTab(auto) {
   try {
     if (S.coachTab === "reports" && !(auto && S.rep)) S.rep = await loadReport();
     else
-    if (S.coachTab === "members") S.members = await rpc("coach_members", { p_days: S.membersDays || null });
+    if (S.coachTab === "members") S.members = await coachMembers();
     else if (S.coachTab === "payments") {
       const [list, failed, owed] = await Promise.all([
-        q(sb.from("payment_list").select("*").order("created_at", { ascending: false }).limit(2000)),
+        allRows(() => sb.from("payment_list").select("*").order("created_at", { ascending: false }).order("id", { ascending: false })),
         rpc("coach_failed_payments", { p_days: 90 }).catch(() => []),
         rpc("coach_owed").catch(() => []),
       ]);
@@ -1228,7 +1255,7 @@ async function loadCoachTab(auto) {
     }
     else if (S.coachTab === "setup") S.codes = await rpc("coach_discount_codes").catch(() => []);
     else if (S.coachTab === "teamup") {
-      const [summary, people] = await Promise.all([rpc("coach_teamup_summary"), rpc("coach_teamup_people")]);
+      const [summary, people] = await Promise.all([rpc("coach_teamup_summary"), allRows(() => sb.rpc("coach_teamup_people").order("name").order("id"))]);
       S.tu = { summary: summary || {}, people: people || [] };
     }
   } catch (e) { toast(e.message || "Could not load.", true); }
@@ -1599,7 +1626,7 @@ function downloadCsv(name, head, rows) {
 }
 async function downloadMoneyLines() {
   try {
-    const lines = await rpc("coach_money_lines", { p_from: S.rep.from, p_to: S.rep.to });
+    const lines = await allRows(() => sb.rpc("coach_money_lines", { p_from: S.rep.from, p_to: S.rep.to }).order("paid_at").order("stripe_id"));
     downloadCsv("sf-tsunami-payments-" + S.rep.from + "-to-" + S.rep.to + ".csv",
       ["Date", "Receipt", "Name", "What for", "Type", "Description", "Amount", "Stripe fee", "Stripe id"],
       lines.map((l) => [isoDay(ms(l.paid_at)), l.receipt_no, l.name, l.category, l.kind === "refund" ? "Refund" : l.kind === "membership" ? "Membership" : "Payment",
@@ -1820,7 +1847,7 @@ function teamupTab() {
   ];
 }
 async function tuPerson(x) {
-  if (S.members === null) S.members = await rpc("coach_members", { p_days: S.membersDays || null }).catch(() => []);
+  if (S.members === null) S.members = await coachMembers().catch(() => []);
   const e = x.entitlements || {};
   const v = { email: x.email || "", account: x.linked_email || "" };
   const line = (k, val) => h("div", { class: "kv" }, h("span", { text: k }), h("b", { text: val || "—" }));
@@ -2117,6 +2144,25 @@ function drawMe() {
       h("span", { class: "n", text: name }), h("span", { class: "tag" + (isCoachRole() ? " coach" : ""), text: isCoachRole() ? "Coach" : (S.membership && S.membership.tier) || (member ? "Member" : "Drop In") }), "▾"),
     h("div", { class: "menu" + (S.menu ? " open" : "") }, link("#practices", "Practices"), link("#account", "Account and receipts"), isCoachRole() ? link("#coach", "Coach tools") : null));
 }
+// A page left open (a tab for days, or the app on a phone's home screen) keeps running the version it loaded. Every
+// few minutes, and on coming back to it, ask which version is published; if it's newer, offer a reload. The stamped
+// file addresses make that reload fetch the new files rather than cached ones.
+let newVersionShown = false, versionCheckedAt = 0;
+async function checkVersion(minAgeMs) {
+  if (!STAMPED || newVersionShown || Date.now() - versionCheckedAt < minAgeMs) return;
+  versionCheckedAt = Date.now();
+  try {
+    const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
+    const v = r.ok ? (await r.text()).trim() : "";
+    if (/^[0-9a-f]{7,40}$/.test(v) && v !== BUILD) {
+      newVersionShown = true;
+      const bar = $("#update");
+      bar.replaceChildren(h("span", { text: "A new version of the app is available." }),
+        h("button", { class: "btn sm", text: "Reload", onclick: () => location.reload() }));
+      bar.hidden = false;
+    }
+  } catch (_) { /* offline: try again next time */ }
+}
 function render() {
   if (S.editing) { S.pending = true; return; }
   S.pending = false;
@@ -2126,14 +2172,45 @@ function render() {
   if (!S.session) { app.replaceChildren(...authView().filter(Boolean)); return; }
   if (!S.loaded) { app.replaceChildren(h("div", { class: "empty", text: "Loading practices…" })); return; }
   const v = S.me && S.me.closed_at ? closingView() : S.view === "account" ? accountView() : S.view === "coach" ? coachView() : practicesView();
-  // Redrawing replaces the whole page, so put the scroll position and the focused button back afterwards; some
-  // browsers (Safari on iPhone) otherwise jump to the top when a button opens a roster or coach tools.
-  const y = scrollY, k = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null;
+  // Redrawing replaces the whole page (after every tap, and every 15 seconds to pick up other people's signups), so
+  // put back what the person had: where they were scrolled to, the button they were on, the sections they opened,
+  // and how far they had scrolled a wide table sideways.
+  const y = scrollY, keep = S.toTop ? null : remember(app);
   app.replaceChildren(...[S.err ? h("div", { class: "banner bad", text: "Could not load everything (" + S.err + "). Check your connection and reload." }) : null, ...v].filter(Boolean));
+  if (keep) restore(app, keep);
   if (S.view === "practices" && S.focus) { const el = document.getElementById("p-" + S.focus); S.focus = null; if (el) el.scrollIntoView({ block: "start" }); }
   else scrollTo(0, S.toTop ? 0 : y);
   S.toTop = false;
-  if (k) { const el = app.querySelector('[data-k="' + CSS.escape(k) + '"]'); if (el) el.focus({ preventScroll: true }); }
+}
+// Elements are matched across a redraw by their data-k or id if they have one, otherwise by kind and text, and by
+// position among elements that look the same.
+function fingerprint(el) {
+  if (el.dataset.k) return "k:" + el.dataset.k;
+  if (el.id) return "#" + el.id;
+  const label = el.tagName === "DETAILS" ? (el.querySelector("summary") || el).textContent : el.textContent;
+  return el.tagName + ":" + (el.getAttribute("aria-label") || "") + ":" + label.replace(/\s+/g, " ").trim().slice(0, 80);
+}
+function locate(root, els) {
+  const seen = new Map();
+  return els.map((el) => { const f = fingerprint(el), n = seen.get(f) || 0; seen.set(f, n + 1); return f + "#" + n; });
+}
+function remember(root) {
+  const all = [...root.querySelectorAll("details, .scrollx, button, a[href], summary, [tabindex]")];
+  const keys = locate(root, all);
+  const at = (pick) => all.map((el, i) => pick(el) ? keys[i] : null).filter(Boolean);
+  const a = document.activeElement;
+  return {
+    open: at((el) => el.tagName === "DETAILS" && el.open),
+    side: all.map((el, i) => (el.classList.contains("scrollx") && el.scrollLeft ? [keys[i], el.scrollLeft] : null)).filter(Boolean),
+    focus: a && root.contains(a) && all.includes(a) ? keys[all.indexOf(a)] : null,
+  };
+}
+function restore(root, keep) {
+  const all = [...root.querySelectorAll("details, .scrollx, button, a[href], summary, [tabindex]")];
+  const keys = locate(root, all), find = (k) => all[keys.indexOf(k)];
+  for (const k of keep.open) { const el = find(k); if (el && !el.open) el.open = true; }
+  for (const [k, x] of keep.side) { const el = find(k); if (el) el.scrollLeft = x; }
+  if (keep.focus) { const el = find(keep.focus); if (el) el.focus({ preventScroll: true }); }
 }
 function route() {
   const [x, tab] = location.hash.slice(1).split("/");
@@ -2205,12 +2282,17 @@ async function main() {
   });
   await refresh();
   afterCheckout();
+  checkVersion(0);
   // Refetch every 15 seconds (no realtime needed), but not while someone is typing or a dialog is open. Also right
   // away when the page comes back into view: opened from the home screen, Stripe Checkout runs in a separate browser
   // sheet, and closing it returns here without reloading the page.
   const quiet = () => busy || document.querySelector("#modal .back") || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
-  setInterval(() => { S.now = Date.now(); if (!quiet() && document.visibilityState !== "hidden") refresh(); }, 15000);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && !quiet()) { S.now = Date.now(); refresh(); } });
+  setInterval(() => { S.now = Date.now(); if (document.visibilityState !== "hidden") checkVersion(5 * 60e3); if (!quiet() && document.visibilityState !== "hidden") refresh(); }, 15000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    checkVersion(60e3);
+    if (!quiet()) { S.now = Date.now(); refresh(); }
+  });
 }
 main();
 })();

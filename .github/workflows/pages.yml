@@ -27,6 +27,16 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/configure-pages@v5
+      # The app compares its own stamp with version.txt and offers a reload when a newer version is published. The
+      # stamped file addresses (app.js?v=...) make that reload fetch the new files instead of cached ones.
+      - name: Stamp the version
+        run: |
+          BUILD="${GITHUB_SHA::12}"
+          sed -i "s/__BUILD__/$BUILD/g" site/index.html site/app.js
+          echo "$BUILD" > site/version.txt
+          grep -q "const BUILD = \"$BUILD\"" site/app.js
+          grep -q "app.js?v=$BUILD" site/index.html
+          ! grep -q "__BUILD__" site/index.html site/app.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

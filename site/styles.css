@@ -25,6 +25,8 @@ a{color:var(--wave)}
 :focus-visible{outline:3px solid var(--wave);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 header.top{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line)}
+.update{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 12px;padding:8px 16px;background:var(--foam);color:var(--text);font-size:14px;font-weight:600;border-top:1px solid var(--line)}
+.update[hidden]{display:none}
 .top .in{max-width:680px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:12px;justify-content:space-between}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--text);min-width:0}
 .brand svg{flex:none;color:var(--wave)}
@@ -48,7 +50,7 @@ main{max-width:680px;margin:0 auto;padding:16px 16px 64px;display:flex;flex-dire
 .banner{background:var(--warn-bg);color:var(--warn);border-radius:12px;padding:12px 14px;font-weight:500}
 .banner.bad{background:var(--bad-bg);color:var(--bad)}
 .empty{background:var(--card);border:1px dashed var(--line);border-radius:16px;padding:28px 18px;text-align:center;color:var(--muted)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;scroll-margin-top:72px}
 .card.past{filter:saturate(.45)}
 .head{display:grid;grid-template-columns:auto 1fr auto;gap:14px;padding:16px;align-items:start}
 .date{width:54px;text-align:center;background:var(--bg);border-radius:12px;padding:8px 0}
