@@ -85,6 +85,11 @@ insert into public.plans (id, name, amount_cents, interval, interval_count, prac
 -- P1: tomorrow, field 2, goalie 1, free cancel until 12h from now
 insert into public.practices (id, title, starts_at, ends_at, field_cap, goalie_cap, opens_at, cancel_by) values
  ('10000000-0000-0000-0000-000000000001', 'MLK Pool', now() + interval '1 day', now() + interval '1 day 2 hours', 2, 1, now() - interval '1 hour', now() + interval '12 hours');
+-- Single-cap practice for late payment and capacity regression checks.
+insert into public.practices (id, title, starts_at, ends_at, field_cap, goalie_cap, opens_at, cancel_by) values
+ ('40000000-0000-0000-0000-000000000001', 'Capacity test', now() + interval '2 days', now() + interval '2 days 2 hours', 1, 1, now() - interval '1 hour', now() + interval '1 day');
+insert into public.practices (id, title, starts_at, ends_at, field_cap, goalie_cap, opens_at, cancel_by) values
+ ('50000000-0000-0000-0000-000000000001', 'Coach payment test', now() + interval '3 days', now() + interval '3 days 2 hours', 1, 1, now() - interval '1 hour', now() + interval '2 days');
 -- Three practices in one future Pacific month for the membership allowance
 insert into public.practices (id, title, starts_at, ends_at, opens_at, cancel_by) values
  ('20000000-0000-0000-0000-000000000001', 'MLK Pool', timestamptz '2099-06-10 18:45-07', timestamptz '2099-06-10 20:30-07', now() - interval '1 hour', timestamptz '2099-06-09 18:45-07'),
@@ -146,6 +151,14 @@ insert into public.signups (practice_id, user_id, role, status, paid_via)
 select pg_temp.chk('late payment when the practice is full -> ok false (webhook refunds it)',
   (public.confirm_paid((select id from public.signups where user_id = 'b0000000-0000-0000-0000-00000000000b' and practice_id = :'P1'::uuid), 'pi_bob', 'cs_bob', 1500, null) ->> 'reason') = 'full');
 
+-- An expired pending row may remain pending until the cron runs. It must not overbook.
+insert into public.signups (practice_id, user_id, role, status, paid_via)
+  values ('40000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-00000000000a', 'field', 'confirmed', 'manual');
+insert into public.signups (practice_id, user_id, role, status, hold_expires_at, amount_cents)
+  values ('40000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-00000000000b', 'field', 'pending', now() - interval '1 minute', 1500);
+select pg_temp.chk('expired pending payment is rejected when another player filled the spot',
+  (public.confirm_paid((select id from public.signups where user_id = 'b0000000-0000-0000-0000-00000000000b' and practice_id = '40000000-0000-0000-0000-000000000001'), 'pi_bob_late', 'cs_bob_late', 1500, null) ->> 'reason') = 'full');
+
 -- ---- Memberships: 2 per month in the test plan ----------------------------
 insert into public.memberships (user_id, plan_id, stripe_subscription_id, status, current_period_end)
   values ('e0000000-0000-0000-0000-00000000000e', '11111111-1111-1111-1111-111111111111', 'sub_erin', 'active', '2100-01-01');
@@ -176,6 +189,14 @@ select pg_temp.as_user('a0000000-0000-0000-0000-00000000000a');
 select pg_temp.chk('alice (cancelled) can sign up again on P1 goalie list', (select status = 'pending' and role = 'goalie' from public.claim_spot(:'P1'::uuid, 'goalie')));
 select pg_temp.fails('switch to full field list is refused', 'select public.switch_role((select id from public.signups where user_id = ''a0000000-0000-0000-0000-00000000000a'' and status = ''pending''))', 'list is full');
 
+-- A player can change a waitlisted role without jumping to the back of the queue.
+select pg_temp.as_user('b0000000-0000-0000-0000-00000000000b');
+select pg_temp.chk('bob joins the full field waitlist', (select status = 'waitlist' from public.claim_spot(:'P1'::uuid, 'field')));
+select created_at as bob_waitlisted_at from public.signups where user_id = 'b0000000-0000-0000-0000-00000000000b' and practice_id = :'P1'::uuid and status = 'waitlist' \gset
+select pg_temp.chk('switching waitlist role preserves queue timestamp',
+  (select created_at = :'bob_waitlisted_at'::timestamptz and role = 'goalie'
+   from public.switch_role((select id from public.signups where user_id = 'b0000000-0000-0000-0000-00000000000b' and practice_id = :'P1'::uuid and status = 'waitlist')));
+
 -- ---- Row-level security ---------------------------------------------------
 select pg_temp.as_user('b0000000-0000-0000-0000-00000000000b');
 set role authenticated;
@@ -203,6 +224,16 @@ select public.coach_set_no_show((select id from public.signups where user_id = '
 select pg_temp.chk('coach can flag a no-show', (select no_show from public.signups where user_id = 'c0000000-0000-0000-0000-00000000000c' limit 1));
 select public.coach_set_role('Bob@x.com', 'coach');
 select pg_temp.chk('coach can promote by email (case-insensitive)', (select role = 'coach' from public.profiles where email = 'bob@x.com'));
+insert into public.signups (practice_id, user_id, role, status)
+  values (:'P1'::uuid, 'e0000000-0000-0000-0000-00000000000e', 'field', 'waitlist');
+select pg_temp.fails('coach cannot confirm waitlisted player when list is full',
+  'select public.coach_mark_paid((select id from public.signups where user_id = ''e0000000-0000-0000-0000-00000000000e'' and practice_id = ''10000000-0000-0000-0000-000000000001'' and status = ''waitlist''))',
+  'list is full', 'authenticated');
+insert into public.signups (practice_id, user_id, role, status, hold_expires_at, amount_cents)
+  values ('50000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-00000000000b', 'field', 'pending', now() + interval '10 minutes', 1500);
+select public.coach_mark_paid((select id from public.signups where user_id = 'b0000000-0000-0000-0000-00000000000b' and practice_id = '50000000-0000-0000-0000-000000000001'));
+select pg_temp.chk('coach can confirm a pending signup when capacity allows it',
+  (select status = 'confirmed' and paid_via = 'manual' from public.signups where user_id = 'b0000000-0000-0000-0000-00000000000b' and practice_id = '50000000-0000-0000-0000-000000000001'));
 
 -- ---- 002: payment fixes ----------------------------------------------------
 \set A a0000000-0000-0000-0000-00000000000a
