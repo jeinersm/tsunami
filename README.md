@@ -149,6 +149,12 @@ python3 tests/live/teamup_volume.py /tmp/live.json vpmfdpfyziyjyicebbcc
 
 `scripts/supabase_sql.py <ref> file.sql` (or `-c "sql"`) runs SQL on the project through the Management API.
 
+**A problem only someone else can see:** ask them to open the site with `?debug=1` (for example
+`https://signup.tsunamipolo.org/?debug=1`), do what goes wrong, press **Copy log** in the yellow panel and paste it.
+`site/debug.js` records their browser and window size, each tap, each scroll or focus change the app's code asks for
+(with where in the code), and any jump in the scroll position they didn't make themselves, with its likely cause.
+It records no names or contact details, and keeps the log in the tab until it is closed.
+
 ## What is deployed (project `vpmfdpfyziyjyicebbcc`, Dec 14 2026)
 
 | Piece | State |
