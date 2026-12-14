@@ -3,7 +3,13 @@
 // the page used against the real schema (all migrations applied to a scratch local Postgres database).
 //
 // Run from the repo root:  node tests/site/smoke.cjs     (needs Playwright with Chromium, and local Postgres)
-const { chromium } = require("playwright");
+//
+// Optional, for phones and accessibility:
+//   DEVICE="iPhone 13" or DEVICE="Pixel 7"   run every scenario on that phone (screen size, touch, user agent)
+//   DARK=1                                   in dark mode
+//   AXE=/path/to/axe.min.js                  also scan every screen with axe-core (WCAG 2.1 A and AA) and list what fails
+//   SHOTS=/some/folder                       save a screenshot at the end of each scenario
+const { chromium, devices } = require("playwright");
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -12,7 +18,7 @@ const { execFileSync } = require("child_process");
 const ROOT = path.resolve(__dirname, "../..");
 const SITE = path.join(ROOT, "site");
 const PG = { PGOPTIONS: "-c client_min_messages=warning", PGHOST: process.env.PGHOST || "127.0.0.1", PGUSER: process.env.PGUSER || "postgres", PGPASSWORD: process.env.PGPASSWORD || "postgres" };
-const DB = "tsunami_site_test";
+const DB = process.env.SITE_TEST_DB || "tsunami_site_test";
 let failures = 0;
 const ok = (cond, label) => { if (cond) console.log("PASS  " + label); else { failures++; console.log("FAIL  " + label); } };
 
@@ -102,7 +108,8 @@ function fixtures(over = {}) {
 
 // ---- browser ----
 async function page(browser, base, fx, hash = "", query = "") {
-  const ctx = await browser.newContext({ timezoneId: "America/New_York", viewport: { width: 420, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] });
+  const ctx = await browser.newContext({ ...(process.env.DEVICE ? devices[process.env.DEVICE] : { viewport: { width: 420, height: 900 } }),
+    colorScheme: process.env.DARK ? "dark" : "light", timezoneId: "America/New_York", permissions: ["clipboard-read", "clipboard-write"] });
   const p = await ctx.newPage();
   const errors = [], mine = [];
   await p.exposeFunction("__record", (c) => { mine.push(c); calls.push(c); });
@@ -118,8 +125,28 @@ async function page(browser, base, fx, hash = "", query = "") {
 }
 const calls = [];
 let shot = 0;
+const axeFound = new Map(), sideways = new Set();
 async function done(t) {
+  // Nothing on the page should be wider than the screen, so nobody has to scroll sideways on a phone.
+  if (!t.p.url().includes("stripe.test")) {
+    const wide = await t.p.evaluate(() => {
+      const w = document.documentElement.clientWidth;
+      if (document.documentElement.scrollWidth <= w + 1) return null;
+      const el = [...document.querySelectorAll("body *")].find((e) => e.getBoundingClientRect().right > w + 1 && !e.closest(".scrollx"));
+      return location.hash + " " + (el ? el.tagName.toLowerCase() + "." + [...el.classList].join(".") + " \"" + (el.textContent || "").trim().slice(0, 40) + "\"" : "");
+    });
+    if (wide) sideways.add(wide);
+  }
   if (process.env.SHOTS && !t.p.url().includes("stripe.test")) await t.p.screenshot({ path: path.join(process.env.SHOTS, `${++shot}.png`), fullPage: true });
+  if (process.env.AXE && !t.p.url().includes("stripe.test")) {
+    await t.p.addScriptTag({ path: process.env.AXE });
+    const found = await t.p.evaluate(async () => (await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] })).violations
+      .map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.map((n) => n.target.join(" ") + "  ::  " + (n.failureSummary || "").replace(/\s+/g, " ").slice(0, 220)) })));
+    for (const v of found) {
+      const seen = axeFound.get(v.id) || { ...v, nodes: new Set(), screens: 0 };
+      seen.screens++; v.nodes.forEach((n) => seen.nodes.add(n)); axeFound.set(v.id, seen);
+    }
+  }
   ok(t.errors.length === 0, "no console or page errors" + (t.errors.length ? ": " + t.errors.join(" | ") : ""));
   await t.ctx.close();
 }
@@ -129,6 +156,13 @@ async function done(t) {
   const base = "http://127.0.0.1:" + server.address().port;
   const browser = await chromium.launch();
   try {
+    // 0. The page can be added to a phone's home screen: a manifest with icons, and an Apple touch icon.
+    const manifest = JSON.parse(fs.readFileSync(path.join(SITE, "manifest.webmanifest"), "utf8"));
+    const html = fs.readFileSync(path.join(SITE, "index.html"), "utf8");
+    ok(manifest.display === "standalone" && manifest.icons.some((i) => i.sizes === "512x512" && i.purpose === "maskable")
+      && manifest.icons.every((i) => fs.existsSync(path.join(SITE, i.src))) && /<link rel="manifest" href="manifest.webmanifest">/.test(html)
+      && /<link rel="apple-touch-icon" href="icons\/icon-180.png">/.test(html) && fs.existsSync(path.join(SITE, "icons/icon-180.png")), "home-screen icon: manifest, icons and Apple touch icon are in place");
+
     // 1. Signed out: sign-in screen, then email sign-in shows practices in Pacific time.
     let t = await page(browser, base, fixtures({ session: null }));
     await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
@@ -224,6 +258,25 @@ async function done(t) {
 
     // 9. Cancel a paid spot in time: the Edge Function refunds; the page says so.
     t = await page(browser, base, fixtures({ tables: { signups: [signup("s-paid", "p-open", { status: "confirmed", paid_via: "stripe", stripe_payment_intent: "pi_9", hold_expires_at: null })] } }));
+    // Add to calendar: an .ics file for Apple and Outlook, and a Google Calendar link, both in UTC.
+    const icsDl = t.p.waitForEvent("download");
+    await t.p.locator("#p-p-open").getByRole("button", { name: "Apple or Outlook" }).click();
+    const icsFile = await icsDl;
+    const ics = fs.readFileSync(await icsFile.path(), "utf8");
+    const startUtc = new Date(pacificIso(2, 18, 45)).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+    const lines = ics.split("\r\n");
+    ok(ics.startsWith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n") && ics.endsWith("END:VCALENDAR\r\n") && lines.every((l) => Buffer.byteLength(l) <= 75)
+      && ics.includes("DTSTART:" + startUtc) && ics.includes("UID:s-paid@127.0.0.1")
+      && ics.replace(/\r\n /g, "").includes("LOCATION:Martin Luther King Jr. Pool\\, 5701 3rd St\\, San Francisco\\, CA 94124")
+      && ics.replace(/\r\n /g, "").includes("SUMMARY:SF Tsunami practice · Martin Luther King Jr. Pool")
+      && ics.replace(/\r\n /g, "").includes("You're signed up as a field player. To cancel or switch\\, open http://127.0.0.1")
+      && /\.ics$/.test(icsFile.suggestedFilename()), "Add to calendar downloads a valid .ics event (UTC times, escaped text, folded lines) for the spot");
+    const gcal = new URL(await t.p.locator("#p-p-open").getByRole("link", { name: "Google" }).getAttribute("href"));
+    ok(gcal.host === "calendar.google.com" && gcal.searchParams.get("dates").startsWith(startUtc + "/") && gcal.searchParams.get("location").startsWith("Martin Luther King Jr. Pool, 5701 3rd St"), "...and a Google Calendar link for the same event");
+    const before = t.calls.filter((c) => c.type === "table" && c.table === "practices").length;
+    await t.p.evaluate(() => { Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true }); document.dispatchEvent(new Event("visibilitychange")); });
+    await t.p.waitForTimeout(300);
+    ok(t.calls.filter((c) => c.type === "table" && c.table === "practices").length > before, "coming back to the page (e.g. from Stripe in the home-screen app) reloads it straight away");
     await t.p.locator("#p-p-open").getByRole("button", { name: "Cancel spot" }).click();
     ok(await t.p.getByText("Your $15 is refunded to your card.").isVisible(), "cancel dialog explains the refund before cancelling");
     await t.p.getByRole("dialog").getByRole("button", { name: "Cancel spot" }).click();
@@ -770,7 +823,181 @@ async function done(t) {
     ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "card_ok" && a.p_ok === true) && /On since/.test(await cc.innerText()), "a player allows coach charges on their Account page");
     await done(t);
 
-    // 30. Two-step sign-in: a coach signed in with only a password sets up an authenticator app before coach tools open.
+    // Reports: problems (with a banner on the other coach tabs), money, attendance, and what coaches changed.
+    const problem = { level: "bad", kind: "missing_in_app", stripe_id: "pi_lost", message: "Stripe took $20 from someone@example.test on Dec 10, but the app has no record of it." };
+    t = await page(browser, base, coachFixtures({ problems: [problem, { level: "warn", kind: "emails_waiting", message: "3 emails are waiting to be sent." }],
+      moneyChecks: [{ id: 1, ran_at: "2026-12-12T11:23:00Z", ran_by_name: "nightly", days: 3, charges_checked: 14, other_apps: 2, fees_updated: 12, problems: 1 }],
+      functions: { "money-check": { id: 2, checked: 31, other_apps: 2, fees_updated: 3, problems: [] } } }), "#coach");
+    await t.p.getByText("1 problem needs a look.").waitFor();
+    await t.p.getByRole("link", { name: "Open Reports" }).click();
+    await t.p.getByRole("heading", { name: "Problems" }).waitFor();
+    ok(await t.p.getByText(/Stripe took \$20 from someone@example.test/).isVisible() && await t.p.getByText("3 emails are waiting to be sent.").isVisible()
+      && !(await t.p.getByText("1 problem needs a look.").count()), "Reports lists the problems (and the banner is not repeated there)");
+    ok((await t.p.getByRole("link", { name: "Open in Stripe" }).getAttribute("href")) === "https://dashboard.stripe.com/test/payments/pi_lost", "a money problem links to the payment in Stripe (test mode)");
+    ok(await t.p.getByText("Nightly · 14 charges over 3 days · 2 from other apps, like TeamUp").isVisible(), "the last money checks are listed");
+    await t.p.getByRole("button", { name: "Mark as looked at" }).click();
+    await t.p.locator("#review_note").fill("Charge from before the switch");
+    await t.p.getByRole("dialog").getByRole("button", { name: "Mark as looked at" }).click();
+    await t.p.getByText("Marked. It won't be listed again.").waitFor();
+    ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "review" && a.p_stripe_id === "pi_lost" && a.p_note === "Charge from before the switch")
+      && !(await t.p.getByText(/Stripe took \$20/).count()), "a coach marks a money problem as looked at, with a note");
+    await t.p.getByRole("button", { name: "Run the check now (last 30 days)" }).click();
+    await t.p.getByText("Checked 31 charges: everything matches. Saved 3 fees.").waitFor();
+    ok(t.calls.some((c) => c.type === "function" && c.name === "money-check" && c.body.days === 30), "a coach can run the money check now");
+    await done(t);
+
+    const moneyReport = [
+      { month: "2026-11-01", category: "Practices", payments: 20, gross_cents: 30000, refunds_cents: 1500, fees_cents: 1480, net_cents: 27020, fees_unknown: 0 },
+      { month: "2026-12-01", category: "Practices", payments: 10, gross_cents: 15000, refunds_cents: 750, fees_cents: 740, net_cents: 13510, fees_unknown: 0 },
+      { month: "2026-12-01", category: "Memberships", payments: 2, gross_cents: 9000, refunds_cents: 0, fees_cents: 322, net_cents: 8678, fees_unknown: 1 },
+      { month: "2026-12-01", category: "Paid to a coach", payments: 1, gross_cents: 1500, refunds_cents: 0, fees_cents: 0, net_cents: 1500, fees_unknown: 0 },
+    ];
+    const moneyLines = [{ paid_at: "2026-12-02T18:00:00Z", month: "2026-12-01", receipt_no: 41, name: "=Alex, \"Al\" Park", category: "Practices", kind: "drop_in", description: "Practice Tue Dec 2", amount_cents: 1500, fee_cents: 74, stripe_id: "pi_1" },
+      { paid_at: "2026-12-03T18:00:00Z", month: "2026-12-01", receipt_no: 42, name: "Blair Chen", category: "Practices", kind: "refund", description: "Refund: Practice Tue Dec 2", amount_cents: -750, fee_cents: null, stripe_id: "re_1" }];
+    t = await page(browser, base, coachFixtures({ moneyReport, moneyLines }), "#coach/reports");
+    await t.p.getByRole("button", { name: "Money", exact: true }).click();
+    await t.p.getByRole("heading", { name: "December 2026" }).waitFor();
+    const stat = await t.p.locator(".stat.four").innerText();
+    ok(/\$540\s+Paid in the app/.test(stat) && /\$22.50\s+Refunded/.test(stat) && /\$25.42\s+Stripe fees/.test(stat) && /\$492.08\s+Net/.test(stat), "money totals for the period: paid, refunded, Stripe fees and net (coach-collected money kept apart)");
+    ok(await t.p.getByText("Plus $15 that coaches marked as paid to them (cash, Venmo), not through the app.").isVisible(), "money paid to a coach is shown separately");
+    ok(await t.p.getByText(/1 payment doesn't have Stripe's fee yet, so the fees shown are a little low/).isVisible(), "says when some Stripe fees are not known yet");
+    const dec = t.p.locator("section", { has: t.p.getByRole("heading", { name: "December 2026" }) });
+    ok(/Memberships[\s\S]*2 payments · \$90 paid · \$3.22 fees[\s\S]*\$86.78/.test(await dec.innerText()) && /Net through the app\s+\$221.88/.test(await dec.innerText()), "each month lists what the money paid for, newest month first, with its net");
+    ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "money_report" && /^\d{4}-01-01$/.test(a.p_from)), "This year runs from January 1");
+    const csvDl = t.p.waitForEvent("download");
+    await t.p.getByRole("button", { name: "Every payment (CSV)" }).click();
+    const csv = fs.readFileSync(await (await csvDl).path(), "utf8");
+    ok(csv.startsWith("﻿Date,Receipt,Name,What for,Type,Description,Amount,Stripe fee,Stripe id\r\n") && csv.includes("2026-12-02,41,\"'=Alex, \"\"Al\"\" Park\",Practices,Payment,Practice Tue Dec 2,15.00,0.74,pi_1")
+      && csv.includes("2026-12-03,42,Blair Chen,Practices,Refund,Refund: Practice Tue Dec 2,-7.50,,re_1"), "the payment spreadsheet is valid CSV, refunds are negative, and a name cannot run as a formula");
+    await t.p.getByRole("button", { name: "Last year" }).click();
+    await t.p.getByRole("heading", { name: "December 2026" }).waitFor();
+    ok((await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "money_report").pop()[1].p_to.endsWith("-12-31"), "switching to last year reloads the report for that year");
+    await done(t);
+
+    const weeksFx = [];
+    for (let i = 0; i < 26; i++) {
+      const d = new Date(Date.UTC(2026, 5, 15) + i * 7 * 864e5).toISOString().slice(0, 10);
+      if (i < 20) weeksFx.push({ week: d, source: "teamup", sessions: 3, attended: 30 + i, no_shows: 1, late_cancels: 0, players: 25, spots: null, waitlisted: null });
+      weeksFx.push({ week: d, source: "app", sessions: i < 20 ? 0 : 3, attended: i < 20 ? 0 : 36, no_shows: i < 20 ? 0 : 2, late_cancels: i < 20 ? 0 : 1, players: i < 20 ? 0 : 30, spots: i < 20 ? 0 : 39, waitlisted: i < 20 ? 0 : 4 });
+    }
+    t = await page(browser, base, coachFixtures({ attWeeks: weeksFx, attSlots: [{ kind: "practice", weekday: 2, day_name: "Tuesday", start_time: "6:45 PM", place: "MLK Pool", sessions: 12, avg_attended: 12.4, avg_spots: 13, fill_pct: 95, avg_waitlisted: 2.5, no_shows: 3, late_cancels: 1 }] }), "#coach/reports");
+    await t.p.getByRole("button", { name: "Attendance", exact: true }).click();
+    await t.p.getByRole("heading", { name: "By time slot" }).waitFor();
+    ok(await t.p.locator(".chart .col").count() === 26 && /36\s+Players a week/.test(await t.p.locator(".stat").first().innerText()) && /92%\s+Of spots filled/.test(await t.p.locator(".stat").first().innerText()),
+      "attendance shows 26 weekly columns and the last 4 weeks' averages");
+    await t.p.locator(".chart .col").nth(3).hover();
+    ok((await t.p.locator(".chart .tip").innerText()) === "Week of Jul 6: 33 came to 3 sessions (TeamUp)", "hovering a week says how many came and where the numbers come from");
+    await t.p.locator(".chart .col").nth(3).focus();
+    ok(await t.p.locator(".chart .tip").isVisible(), "...and so does moving to it with the keyboard");
+    ok(await t.p.getByText("12 sessions · 12.4 came on average, of 13 spots · 2.5 left waiting · 3 no-shows").isVisible() && await t.p.getByText("95% full").isVisible(), "each time slot shows how full it runs");
+    await t.p.locator("summary", { hasText: "Week by week" }).click();
+    ok(await t.p.locator("table.mini tbody tr").count() === 26, "the chart's numbers are also in a table");
+    await done(t);
+
+    const acts = [
+      { id: 9, at: "2026-12-12T20:00:00Z", actor_name: "Jamie Rivera", action: "blocked", subject_user: OTHER, subject_name: "Alex Park", practice_id: null, summary: "Blocked Alex Park: Missed payments" },
+      { id: 8, at: "2026-12-11T20:00:00Z", actor_name: "Jamie Rivera", action: "settings", subject_user: null, subject_name: "", practice_id: null, summary: "Changed settings: cancel cut-off (hours before) 2 → 3" },
+    ];
+    t = await page(browser, base, coachFixtures({ activity: acts, members: [member(OTHER, "Alex", "Park", {})] }), "#coach/members");
+    await t.p.locator("#memberlist").getByText("Alex Park").click();
+    await t.p.getByRole("link", { name: "What coaches changed for Alex" }).click();
+    await t.p.getByRole("heading", { name: "What coaches changed" }).waitFor();
+    await t.p.getByText("Only changes for Alex Park.").waitFor();
+    ok(await t.p.getByText("Blocked Alex Park: Missed payments").isVisible() && !(await t.p.getByText(/Changed settings/).count()), "a member's details link to what coaches changed for them");
+    await t.p.getByRole("button", { name: "Show everyone" }).click();
+    await t.p.getByText("Changed settings: cancel cut-off (hours before) 2 → 3").waitFor();
+    ok(true, "...and Show everyone lists all changes, newest first");
+    await done(t);
+
+    // Your data: download it, and close the account (blocked first, then with warnings and a typed confirmation).
+    t = await page(browser, base, fixtures({ closing: { closed: false, warnings: [], blockers: ["You're signed up for 1 upcoming session. Cancel it first, so any refund comes back to you."] } }), "#account");
+    const dl = t.p.waitForEvent("download");
+    await t.p.locator("#your-data").getByRole("button", { name: "Download my data" }).click();
+    const file = await dl;
+    const body = JSON.parse(fs.readFileSync(await file.path(), "utf8"));
+    ok(/^sf-tsunami-my-data-\d{4}-\d{2}-\d{2}\.json$/.test(file.suggestedFilename()) && body.profile && body.profile.id === ME, "Download my data saves a JSON file of everything held about the player");
+    await t.p.locator("#your-data").getByRole("button", { name: "Close my account…" }).click();
+    await t.p.getByRole("heading", { name: "Before you close your account" }).waitFor();
+    ok(await t.p.getByText("Cancel it first, so any refund comes back to you.").isVisible(), "closing an account with an upcoming signup says what to do first");
+    await t.p.getByRole("button", { name: "OK" }).click();
+    ok(!t.calls.some((c) => c.type === "function" && c.name === "close-account"), "...and does not close it");
+    await done(t);
+    t = await page(browser, base, fixtures({ closing: { closed: false, blockers: [], warnings: ["Your Monthly membership ends now (it would have run through Jan 4, 2027), with no refund for the time left. It won't renew."] } }), "#account");
+    await t.p.locator("#your-data").getByRole("button", { name: "Close my account…" }).click();
+    await t.p.getByRole("heading", { name: "Close your account?" }).waitFor();
+    ok(await t.p.getByText(/Monthly membership ends now/).isVisible(), "the close dialog lists what the player loses");
+    const closeBtn = t.p.getByRole("button", { name: "Close my account", exact: true });
+    ok(await closeBtn.isDisabled(), "...and the button stays off until they type CLOSE");
+    await t.p.locator("#close_confirm").fill("close");
+    await closeBtn.click();
+    await t.p.getByText("Your account is closed. Thanks for playing with SF Tsunami.").waitFor();
+    ok(t.calls.some((c) => c.type === "function" && c.name === "close-account") && await t.p.getByRole("heading", { name: "Sign in" }).isVisible(), "closing calls close-account, signs out and says the account is closed");
+    await done(t);
+    t = await page(browser, base, fixtures({ tables: { profiles: [{ ...fixtures().tables.profiles.find((x) => x.id === ME), closed_at: new Date().toISOString(), first_name: "Closed account", last_name: "" }] } }));
+    await t.p.getByRole("heading", { name: "Your account is closing" }).waitFor();
+    await t.p.getByRole("button", { name: "Finish closing" }).click();
+    await t.p.getByText("Your account is closed. Thanks for playing with SF Tsunami.").waitFor();
+    ok(true, "a closing that stopped partway shows one button that finishes it");
+    await done(t);
+
+    // 33. Keyboard only: Tab reaches a spot and Enter takes it; dialogs keep focus inside, Escape backs out
+    //     without doing anything, and focus returns to the button that opened the dialog.
+    t = await page(browser, base, fixtures({ tables: { signups: [signup("s-paid", "p-open", { status: "confirmed", paid_via: "stripe", stripe_payment_intent: "pi_9", hold_expires_at: null })] } }));
+    await t.p.locator("#p-p-open").waitFor();
+    const focusedName = () => t.p.evaluate(() => { const a = document.activeElement; return a ? (a.getAttribute("aria-label") || a.textContent || "").replace(/\s+/g, " ").trim() : ""; });
+    let reached = false;
+    for (let i = 0; i < 60 && !reached; i++) { await t.p.keyboard.press("Tab"); reached = /^Cancel spot$/.test(await focusedName()); }
+    ok(reached, "Tab alone reaches the Cancel spot button");
+    await t.p.keyboard.press("Enter");
+    const dlg = t.p.getByRole("dialog");
+    await dlg.waitFor();
+    ok(await dlg.getAttribute("aria-labelledby") && (await t.p.getByRole("dialog", { name: /Cancel/ }).count()) === 1, "the dialog is named by its title");
+    let inside = true;
+    for (let i = 0; i < 6; i++) { await t.p.keyboard.press("Tab"); inside = inside && await t.p.evaluate(() => !!document.activeElement.closest(".sheet")); }
+    await t.p.keyboard.press("Shift+Tab");
+    inside = inside && await t.p.evaluate(() => !!document.activeElement.closest(".sheet"));
+    ok(inside, "Tab and Shift+Tab stay inside the open dialog");
+    await t.p.keyboard.press("Escape");
+    await dlg.waitFor({ state: "detached" });
+    ok(!t.calls.some((c) => c.type === "function" && c.name === "cancel-signup") && /^Cancel spot$/.test(await focusedName()), "Escape closes the dialog without cancelling, and focus goes back to Cancel spot");
+    await t.p.locator("#p-p-open").getByRole("button", { name: "Cancel spot" }).click();
+    await t.p.locator(".back").click({ position: { x: 5, y: 5 } });
+    await dlg.waitFor({ state: "detached" });
+    ok(!t.calls.some((c) => c.type === "function" && c.name === "cancel-signup"), "tapping outside the dialog backs out too");
+    await done(t);
+    t = await page(browser, base, fixtures());
+    await t.p.locator("#p-p-open").waitFor();
+    reached = false;
+    for (let i = 0; i < 60 && !reached; i++) { await t.p.keyboard.press("Tab"); reached = /^Reserve a field spot: /.test(await focusedName()); }
+    ok(reached, "Tab alone reaches a spot; its name says what it does, then what's on it");
+    await t.p.keyboard.press("Enter");
+    await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-new/);
+    ok(true, "Enter on the spot holds it and goes to Stripe Checkout");
+    await done(t);
+
+    // 34. Opening a practice's roster or coach tools keeps the page where it is (it used to jump to the top),
+    //     and keeps focus on the button; going to another page starts at the top.
+    t = await page(browser, base, coachFixtures(), "#practices");
+    const card = t.p.locator("#p-p-free");
+    await card.waitFor();
+    await card.scrollIntoViewIfNeeded();
+    await t.p.evaluate(() => window.scrollBy(0, 150));
+    const y0 = await t.p.evaluate(() => scrollY);
+    const top0 = await card.evaluate((el) => el.getBoundingClientRect().top);
+    await card.getByRole("button", { name: "See roster" }).click();
+    await card.getByRole("button", { name: "Hide roster" }).waitFor();
+    ok(y0 > 300 && Math.abs((await card.evaluate((el) => el.getBoundingClientRect().top)) - top0) < 2, "See roster keeps the practice where it was on screen");
+    ok(await t.p.evaluate(() => /Hide roster/.test(document.activeElement.textContent)), "...and focus stays on its button");
+    await card.getByRole("button", { name: "Coach tools" }).click();
+    await card.getByRole("button", { name: "Close coach tools" }).waitFor();
+    ok(Math.abs((await card.evaluate((el) => el.getBoundingClientRect().top)) - top0) < 2 && await t.p.evaluate(() => /Close coach tools/.test(document.activeElement.textContent))
+      && (await card.getByRole("button", { name: "Close coach tools" }).getAttribute("aria-expanded")) === "true", "Coach tools on a practice opens in place too");
+    await t.p.evaluate(() => { location.hash = "#account"; });
+    await t.p.getByRole("heading", { name: "Your data" }).waitFor();
+    ok(await t.p.evaluate(() => scrollY) === 0, "going to another page starts at the top");
+    await done(t);
+
+    // 35. Two-step sign-in: a coach signed in with only a password sets up an authenticator app before coach tools open.
     t = await page(browser, base, { ...coachFixtures(), aal: "aal1", factors: [] }, "#practices");
     ok(await t.p.getByText(/Coach tools are locked until you finish two-step sign-in/).isVisible(), "coach without two-step sign-in sees a locked banner");
     ok(!t.calls.some((c) => c.type === "table" && c.table === "profiles" && c.cols !== "*"), "coach without two-step sign-in does not load other players' profiles");
@@ -790,7 +1017,7 @@ async function done(t) {
       "set-up enrolls an authenticator app and verifies its code, then coach tools open");
     await done(t);
 
-    // 31. Next sign-in: a coach who has set it up enters the code to open coach tools.
+    // 36. Next sign-in: a coach who has set it up enters the code to open coach tools.
     t = await page(browser, base, { ...coachFixtures(), aal: "aal1", factors: [{ id: "f1", factor_type: "totp", status: "verified", friendly_name: "phone" }] }, "#coach");
     await t.p.getByRole("button", { name: "Open coach tools" }).waitFor();
     ok(!t.calls.some((c) => c.type === "auth" && c.name === "mfa.enroll"), "a coach with an authenticator app is asked for the code, not to set up again");
@@ -845,7 +1072,15 @@ async function done(t) {
   console.log("Checked against the schema: tables " + [...seen.tables].sort().join(", ") + "; rpc " + [...seen.rpcs].sort().join(", ") + "; functions " + [...seen.functions].sort().join(", "));
   ok(problems.size === 0, "every table, column, filter, database function and argument the site used exists" + (problems.size ? ": " + [...problems].join("; ") : ""));
   psql(["-d", "postgres", "-c", `drop database if exists ${DB} with (force)`]);
+  ok(sideways.size === 0, "no screen is wider than the phone, so nothing scrolls sideways" + (sideways.size ? ": " + [...sideways].join("; ") : ""));
 
+  if (process.env.AXE) {
+    console.log(axeFound.size ? "\nAccessibility problems found by axe-core:" : "\naxe-core: no WCAG 2.1 A or AA problems on any screen.");
+    for (const v of axeFound.values()) {
+      console.log(`AXE  ${v.impact}  ${v.id}: ${v.help} (on ${v.screens} screen${v.screens === 1 ? "" : "s"})`);
+      [...v.nodes].slice(0, 6).forEach((n) => console.log("       " + n));
+    }
+  }
   console.log(failures ? `\n${failures} SITE CHECK(S) FAILED` : "\nALL SITE CHECKS PASSED");
   process.exit(failures ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

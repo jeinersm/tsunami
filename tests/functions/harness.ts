@@ -124,8 +124,21 @@ export class FakeStripe {
   paymentMethods = {
     list: async (params: { customer: string; type: string }) => ({ object: "list", data: this.cards.get(params.customer) ?? [], has_more: false }),
   };
+  deletedCustomers: string[] = [];
+  failCustomerDelete = 0;
   customers = {
     retrieve: async (id: string) => ({ id, object: "customer", invoice_settings: { default_payment_method: this.defaults.get(id) ?? null } }),
+    del: async (id: string) => {
+      if (this.failCustomerDelete > 0) {
+        this.failCustomerDelete--;
+        throw Object.assign(new Error("Stripe is having a moment."), { type: "StripeAPIError" });
+      }
+      if (this.deletedCustomers.includes(id)) {
+        throw Object.assign(new Error(`No such customer: '${id}'`), { type: "StripeInvalidRequestError", code: "resource_missing" });
+      }
+      this.deletedCustomers.push(id);
+      return { id, object: "customer", deleted: true };
+    },
   };
   paymentIntents = {
     list: async (params: { customer: string }) => ({
@@ -167,6 +180,21 @@ export class FakeStripe {
       last_payment_error: this.declines.has(id) ? { message: this.declines.get(id), code: "card_declined" } : null,
       };
     },
+  };
+
+  // The money check reads recent charges and undelivered events.
+  chargeList: Record<string, unknown>[] = [];
+  eventList: Record<string, unknown>[] = [];
+  charges = {
+    list: async (params: { created: { gte: number } }) => ({
+      object: "list", data: this.chargeList.filter((c) => (c.created as number) >= params.created.gte), has_more: false,
+    }),
+  };
+  events = {
+    list: async (params: { created: { gte: number }; delivery_success?: boolean }) => ({
+      object: "list", has_more: false,
+      data: this.eventList.filter((e) => (e.created as number) >= params.created.gte && (params.delivery_success !== false || e.undelivered)),
+    }),
   };
 
   invoiceIntents = new Map<string, string>();

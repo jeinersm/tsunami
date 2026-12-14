@@ -32,6 +32,7 @@ const S = {
   loaded: false, err: null, confirming: null, authMode: "signin", draft: null, recovery: false,
   aal: null, aalNext: null, mfa: { factors: null, enrolling: null },
   tu: null, tuQuery: "", tuFilter: "look", usawWarn: {},
+  rep: null, repView: "problems", problems: [], moneyPeriod: "this_year", actUser: null, actUserName: "",
 };
 // Tiers stay off until the team decides what they are (Dec 12). The database keeps them; the screens hide them.
 const TIERS_ON = false;
@@ -175,7 +176,7 @@ async function refresh() {
       S.refundIssues = issues.filter((s) => s.refund_status === "failed" || (s.refund_pct || 0) > 0);
       S.coachInvites = inv;
     }
-    if (isCoach() && S.view === "coach") await loadCoachTab();
+    if (isCoach() && S.view === "coach") await loadCoachTab(true);
     S.err = null; S.loaded = true;
     setTimeout(payFromLink, 0);
   } catch (e) {
@@ -264,13 +265,76 @@ async function cancelMine(p, b) {
     : "Spot cancelled."));
 }
 
+/* ---------- add to calendar ---------- */
+// One event per signup. Downloading it again after a coach changes the time updates it (same UID, higher SEQUENCE).
+function calEvent(p, s) {
+  const url = (cfg.siteUrl || location.origin + location.pathname).replace(/\/$/, "") + "/#practice-" + p.id;
+  const role = p.goalieCap === 0 ? "" : "You're signed up as " + (s.role === "goalie" ? "a goalie" : "a field player") + ". ";
+  return {
+    title: named(p) && p.name ? p.name + " · SF Tsunami" : "SF Tsunami " + what(p) + " · " + p.title,
+    start: p.start, end: p.end, place: [p.title, p.address].filter(Boolean).join(", "),
+    details: role + "To cancel or switch, open " + url, url, uid: s.id + "@" + (location.hostname || "tsunami"),
+    seq: Math.floor((ms(p.raw.updated_at) || ms(p.raw.created_at) || 0) / 1000) % 2147483647,
+  };
+}
+const icsDate = (msv) => new Date(msv).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+const icsText = (t) => String(t || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+// RFC 5545: lines longer than 75 bytes continue on the next line after a space.
+function icsFold(line) {
+  const enc = new TextEncoder(); let out = "", n = 0;
+  for (const ch of line) { const b = enc.encode(ch).length; if (n + b > 75) { out += "\r\n "; n = 1; } out += ch; n += b; }
+  return out;
+}
+function icsFor(p, s) {
+  const e = calEvent(p, s);
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//SF Tsunami//Practice signup//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+    "BEGIN:VEVENT", "UID:" + e.uid, "SEQUENCE:" + e.seq, "DTSTAMP:" + icsDate(Date.now()), "DTSTART:" + icsDate(e.start), "DTEND:" + icsDate(e.end),
+    "SUMMARY:" + icsText(e.title), "LOCATION:" + icsText(e.place), "DESCRIPTION:" + icsText(e.details), "URL:" + e.url,
+    "END:VEVENT", "END:VCALENDAR"].map(icsFold).join("\r\n") + "\r\n";
+}
+function downloadIcs(p, s) {
+  const url = URL.createObjectURL(new Blob([icsFor(p, s)], { type: "text/calendar" }));
+  const a = h("a", { href: url, download: "sf-tsunami-" + pacificDate(p.start) + ".ics" });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+function googleCalUrl(p, s) {
+  const e = calEvent(p, s);
+  return "https://calendar.google.com/calendar/render?" + new URLSearchParams({ action: "TEMPLATE", text: e.title, dates: icsDate(e.start) + "/" + icsDate(e.end), details: e.details, location: e.place });
+}
+
 /* ---------- dialogs ---------- */
+// A dialog. Escape and tapping outside act like its Close, Cancel or Keep button, Tab stays inside it,
+// and focus goes back to whatever opened it.
+let dialogs = 0;
+const FOCUSABLE = "a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex='-1'])";
 function modal(content) {
-  const close = () => back.remove();
-  const back = h("div", { class: "back", onclick: (e) => { if (e.target === back) close(); } }, h("div", { class: "sheet", role: "dialog", "aria-modal": "true" }, content));
+  const opener = document.activeElement;
+  const close = () => {
+    if (!back.isConnected) return;
+    back.remove();
+    if (opener && opener.isConnected && !$("#modal").childNodes.length) opener.focus();
+  };
+  const dismiss = () => {
+    const keep = [...sheet.querySelectorAll("button")].find((b) => /^(Close|Cancel|Keep|Keep my account|Not now)$/.test(b.textContent.trim()));
+    if (keep) keep.click(); else close();
+  };
+  const sheet = h("div", { class: "sheet", role: "dialog", "aria-modal": "true" }, content);
+  const back = h("div", { class: "back", onclick: (e) => { if (e.target === back) dismiss(); },
+    onkeydown: (e) => {
+      if (e.key === "Escape") { e.preventDefault(); dismiss(); return; }
+      if (e.key !== "Tab") return;
+      const all = [...sheet.querySelectorAll(FOCUSABLE)].filter((x) => x.offsetParent !== null);
+      if (!all.length) return;
+      const first = all[0], last = all[all.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    } }, sheet);
+  const title = sheet.querySelector("h3");
+  if (title) { title.id = "dialog-title-" + ++dialogs; sheet.setAttribute("aria-labelledby", title.id); }
   $("#modal").append(back);
   const f = back.querySelector("input,select,textarea,button");
-  if (f) f.focus();
+  if (f) f.focus(); else { sheet.tabIndex = -1; sheet.focus(); }
   return close;
 }
 function ask(title, body, ok, danger) {
@@ -317,10 +381,9 @@ function tile(p, b, role) {
     h("span", { class: "bar" }, h("i", { class: isFull ? "full" : "", style: "width:" + (x.cap ? Math.min(100, n / x.cap * 100) : 0) + "%" })),
     price ? h("span", { class: "price", text: price }) : null,
   ];
-  return h(canTap ? "button" : "div", {
-    class: "tile" + (mineHere ? " you" : ""), onclick: canTap ? () => claim(p, role) : null,
-    "aria-label": canTap ? (isFull ? "Join the " + role + " waitlist" : "Reserve a " + role + " spot") : null,
-  }, inner);
+  // The button's name starts with what it does, then reads what's on it, so screen readers and voice control both match.
+  if (canTap) inner.unshift(h("span", { class: "sr", text: (isFull ? "Join the " + role + " waitlist" : "Reserve a " + role + " spot") + ": " }));
+  return h(canTap ? "button" : "div", { class: "tile" + (mineHere ? " you" : ""), onclick: canTap ? () => claim(p, role) : null }, inner);
 }
 function paidLine(s) {
   if (s.paid_via === "stripe") {
@@ -351,6 +414,9 @@ function spotPanel(p, b) {
       h("button", { class: "btn sm out", disabled: busy, text: "Cancel spot", onclick: () => cancelMine(p, b) })));
     kids.push(paidLine(s));
     kids.push(refundLine(p, s));
+    kids.push(h("div", { class: "cal" }, h("span", { text: "Add to calendar: " }),
+      h("button", { class: "linkish", text: "Apple or Outlook", onclick: () => downloadIcs(p, s) }), " · ",
+      h("a", { href: googleCalUrl(p, s), target: "_blank", rel: "noopener", text: "Google" })));
   } else if (b.mine === "held") {
     const payIt = heldNeedsPay(s), spot = p.goalieCap === 0 ? "spot" : roleName(s.role).toLowerCase() + " spot";
     kids.push(h("div", { class: "pay" },
@@ -438,12 +504,12 @@ function card(p) {
     h("div", { class: "going" },
       going.length ? h("span", { class: "avs" }, going.slice(0, 3).map((x) => h("span", { class: "av", style: "background:" + hue(x.user_id), text: initials(x.display_name) }))) : null,
       h("span", { text: going.length ? going.length + " going" : "No one yet" }),
-      h("button", { class: "link", text: S.open[p.id] ? "Hide roster ⌃" : "See roster ⌄", "aria-expanded": !!S.open[p.id], onclick: () => { S.open[p.id] = !S.open[p.id]; render(); } })),
+      h("button", { class: "link", "data-k": "roster:" + p.id, text: S.open[p.id] ? "Hide roster ⌃" : "See roster ⌄", "aria-expanded": String(!!S.open[p.id]), onclick: () => { S.open[p.id] = !S.open[p.id]; render(); } })),
   ];
   if (S.open[p.id]) kids.push(rosterBlock(p, b));
   kids.push(spotPanel(p, b));
   if (isCoach()) {
-    kids.push(h("div", { class: "going", style: "border-top:1px solid var(--line)" }, h("button", { class: "link", text: S.manage[p.id] ? "Close coach tools ⌃" : "Coach tools ⌄", onclick: () => { S.manage[p.id] = !S.manage[p.id]; render(); } })));
+    kids.push(h("div", { class: "going", style: "border-top:1px solid var(--line)" }, h("button", { class: "link", "data-k": "manage:" + p.id, text: S.manage[p.id] ? "Close coach tools ⌃" : "Coach tools ⌄", "aria-expanded": String(!!S.manage[p.id]), onclick: () => { S.manage[p.id] = !S.manage[p.id]; render(); } })));
     if (S.manage[p.id]) kids.push(manageBlock(p));
   }
   return h("article", { class: "card" + (isPast(p) ? " past" : ""), id: "p-" + p.id }, kids);
@@ -736,7 +802,68 @@ function signInPanel() {
     h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Sign out", onclick: async () => { await sb.auth.signOut(); } })));
 }
 function accountView() {
-  return [h("a", { href: "#practices", class: "link", text: "← Practices" }), detailsPanel(), agreementsPanel(), membershipPanel(), cardChargePanel(), teamupPanel(), historyPanel(), signInPanel()].filter(Boolean);
+  return [h("a", { href: "#practices", class: "link", text: "← Practices" }), detailsPanel(), agreementsPanel(), membershipPanel(), cardChargePanel(), teamupPanel(), historyPanel(), signInPanel(), dataPanel()].filter(Boolean);
+}
+// Download everything the app holds about you, or close your account (015_my_data.sql and the close-account function).
+function dataPanel() {
+  if (!S.me) return null;
+  return h("section", { class: "panel", id: "your-data" }, h("h2", { text: "Your data" }),
+    h("p", { class: "sub", text: "Download everything this app holds about you, or close your account." }),
+    h("div", { class: "row" },
+      h("button", { class: "btn", disabled: busy, text: "Download my data", onclick: downloadMyData }),
+      isCoach() ? null : h("button", { class: "btn ghost", disabled: busy, text: "Close my account…", onclick: closeAccountDialog })));
+}
+async function downloadMyData() {
+  if (busy) return;
+  busy = true; render();
+  try {
+    const data = await rpc("my_data");
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+    const a = h("a", { href: url, download: "sf-tsunami-my-data-" + new Date().toISOString().slice(0, 10) + ".json" });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    toast("Your data is downloading.");
+  } catch (e) { toast(e.message || "Could not download your data. Try again.", true); }
+  finally { busy = false; render(); }
+}
+async function closeAccountDialog() {
+  let chk;
+  try { chk = await rpc("my_account_closing"); } catch (e) { toast(e.message || "Could not check your account. Try again.", true); return; }
+  const blockers = chk.blockers || [], warnings = chk.warnings || [];
+  if (blockers.length) {
+    const close = modal([h("h3", { text: "Before you close your account" }),
+      h("ul", { class: "plain" }, blockers.map((b) => h("li", { text: b }))),
+      h("div", { class: "row end" }, h("button", { class: "btn primary", text: "OK", onclick: () => close() }))]);
+    return;
+  }
+  let go = null;
+  const close = modal([h("h3", { text: "Close your account?" }),
+    h("p", { text: "This can't be undone. You'll be signed out, and your details, your TeamUp history and any saved card are deleted." }),
+    warnings.length ? h("ul", { class: "plain" }, warnings.map((w) => h("li", { text: w }))) : null,
+    h("p", { class: "muted", text: "The club keeps its record of your past signups, payments and the agreements you accepted, without your name, because its accounts need them. Download your data first if you want a copy." }),
+    h("label", { class: "f" }, "Type CLOSE to confirm", h("input", { id: "close_confirm", autocomplete: "off", oninput: (e) => { go.disabled = e.target.value.trim().toUpperCase() !== "CLOSE"; } })),
+    h("div", { class: "row end" },
+      h("button", { class: "btn ghost", text: "Keep my account", onclick: () => close() }),
+      go = h("button", { class: "btn danger", text: "Close my account", disabled: true, onclick: () => { close(); finishClosing(); } }))]);
+}
+// Also used when a closing stopped partway (the profile is already closed): pressing the button again finishes it.
+async function finishClosing() {
+  if (busy) return;
+  busy = true; render();
+  try {
+    await fn("close-account", {});
+    S.closedNotice = true;
+    busy = false;
+    await sb.auth.signOut();
+  } catch (e) {
+    toast(e.message || "Your account could not be closed. Try again.", true);
+    busy = false; await refresh();
+  }
+}
+function closingView() {
+  return [h("section", { class: "panel" }, h("h2", { text: "Your account is closing" }),
+    h("p", { text: "Closing your account stopped partway. Your details are already deleted. Finish closing to remove your sign-in and saved card." }),
+    h("div", { class: "row end" }, h("button", { class: "btn danger", disabled: busy, text: "Finish closing", onclick: finishClosing })))];
 }
 // Saving a card for coach charges needs the player's say-so (card network rules), so it is off until they turn it on.
 function cardChargePanel() {
@@ -1082,10 +1209,14 @@ function pacificToUtc(date, time) {
 }
 
 /* ---------- coach tools: Practices, Members, Payments, Setup ---------- */
-const COACH_TABS = [["practices", "Practices"], ["members", "Members"], ["payments", "Payments"], ["teamup", "TeamUp"], ["setup", "Setup"]];
-const coachTabLoaded = () => (S.coachTab === "members" ? S.members !== null : S.coachTab === "payments" ? S.paymentsList !== null : S.coachTab === "teamup" ? S.tu !== null : true);
-async function loadCoachTab() {
+const COACH_TABS = [["practices", "Practices"], ["members", "Members"], ["payments", "Payments"], ["reports", "Reports"], ["teamup", "TeamUp"], ["setup", "Setup"]];
+const coachTabLoaded = () => (S.coachTab === "members" ? S.members !== null : S.coachTab === "payments" ? S.paymentsList !== null : S.coachTab === "teamup" ? S.tu !== null : S.coachTab === "reports" ? S.rep !== null : true);
+// auto: the 15-second refresh. A report already on screen is kept (so "Show older" pages stay); problems are rechecked.
+async function loadCoachTab(auto) {
+  const problems = rpc("coach_problems").catch(() => null);
   try {
+    if (S.coachTab === "reports" && !(auto && S.rep)) S.rep = await loadReport();
+    else
     if (S.coachTab === "members") S.members = await rpc("coach_members", { p_days: S.membersDays || null });
     else if (S.coachTab === "payments") {
       const [list, failed, owed] = await Promise.all([
@@ -1101,6 +1232,8 @@ async function loadCoachTab() {
       S.tu = { summary: summary || {}, people: people || [] };
     }
   } catch (e) { toast(e.message || "Could not load.", true); }
+  const p = await problems;
+  if (p) { S.problems = p; if (S.rep && S.rep.problems) S.rep.problems = p; }
 }
 const pacificDate = (msv) => F(msv, { year: "numeric", month: "2-digit", day: "2-digit" }).replace(/(\d+)\/(\d+)\/(\d+)/, "$3-$1-$2");
 const shortDate = (msv) => F(msv, { month: "short", day: "numeric", year: "numeric" });
@@ -1112,10 +1245,12 @@ function redrawList(id, draw) { const box = document.getElementById(id); if (box
 function coachView() {
   if (isCoachRole() && !isCoach()) return [h("a", { href: "#practices", class: "link", text: "← Practices" }), twoStepPanel()];
   if (!isCoach()) return [h("a", { href: "#practices", class: "link", text: "← Practices" }), h("div", { class: "empty", text: "Coach tools are for coaches." })];
-  const nav = h("nav", { class: "tabs five", "aria-label": "Coach tools" }, COACH_TABS.map(([k, t]) =>
+  const nav = h("nav", { class: "tabs six", "aria-label": "Coach tools" }, COACH_TABS.map(([k, t]) =>
     h("a", { href: "#coach" + (k === "practices" ? "" : "/" + k), "aria-current": S.coachTab === k ? "page" : null, text: t })));
-  const body = S.coachTab === "members" ? membersTab() : S.coachTab === "payments" ? paymentsTab() : S.coachTab === "teamup" ? teamupTab() : S.coachTab === "setup" ? setupTab() : practicesTab();
-  return [h("a", { href: "#practices", class: "link", text: "← Practices" }), nav, ...body];
+  const body = S.coachTab === "members" ? membersTab() : S.coachTab === "payments" ? paymentsTab() : S.coachTab === "reports" ? reportsTab() : S.coachTab === "teamup" ? teamupTab() : S.coachTab === "setup" ? setupTab() : practicesTab();
+  const bad = S.problems.filter((x) => x.level === "bad").length;
+  const banner = bad && S.coachTab !== "reports" ? h("div", { class: "banner bad", role: "status" }, h("span", { text: plural(bad, "problem") + " " + (bad === 1 ? "needs" : "need") + " a look. " }), h("a", { href: "#coach/reports", text: "Open Reports", onclick: () => { S.repView = "problems"; S.rep = null; } })) : null;
+  return [h("a", { href: "#practices", class: "link", text: "← Practices" }), nav, banner, ...body].filter(Boolean);
 }
 
 function practicesTab() {
@@ -1226,6 +1361,7 @@ function memberDetail(m) {
       line("Agreements", m.agreements_ok ? "Up to date" : "Not accepted yet"),
       line(S.membersDays ? "Last 90 days" : "All time", plural(m.practices, "practice") + " · " + m.cancels + " cancelled (" + m.late_cancels + " late) · " + plural(m.no_shows, "no-show")),
       line("Last practice", m.last_practice ? shortDate(ms(m.last_practice)) : "")),
+    h("div", { class: "row end" }, h("a", { href: "#coach/reports", class: "btn sm ghost", text: "What coaches changed for " + (m.first_name || "them"), onclick: () => { close(); S.repView = "activity"; S.actUser = m.id; S.actUserName = name; S.rep = null; } })),
     h("h4", { text: "Complimentary" }),
     h("p", { class: "muted", text: "Free practices, Olympic Club and bootcamps, for financial aid. Only coaches can give it; players never see it for sale." }),
     h("div", { class: "row wrap" },
@@ -1354,6 +1490,199 @@ function refundDialog(x) {
         act(async () => { const r = await fn("refund-payment", { payment_id: x.id, amount_cents: cents, request_id: requestId }); S.paymentsList = null; return r; },
           (r) => "Refunded " + money((r && r.amount) || cents) + ". Stripe emails the receipt.");
       } }))]);
+}
+
+/* ----- Reports: problems, money, attendance, and what coaches changed ----- */
+const REPORTS = [["problems", "Problems"], ["money", "Money"], ["attendance", "Attendance"], ["activity", "Activity"]];
+const isoDay = (msv) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(msv));
+const stripeObjUrl = (id) => "https://dashboard.stripe.com/" + (cfg.stripeMode === "live" ? "" : "test/")
+  + (/^evt_/.test(id) ? "events/" : /^in_/.test(id) ? "invoices/" : /^cus_/.test(id) ? "customers/" : "payments/") + id;
+function moneyRange() {
+  const today = isoDay(S.now), y = +today.slice(0, 4), m = +today.slice(5, 7);
+  if (S.moneyPeriod === "last_year") return [(y - 1) + "-01-01", (y - 1) + "-12-31"];
+  if (S.moneyPeriod === "last_12") { const back = m - 11, yy = back < 1 ? y - 1 : y, mm = back < 1 ? back + 12 : back; return [yy + "-" + String(mm).padStart(2, "0") + "-01", today]; }
+  return [y + "-01-01", today];
+}
+async function loadReport() {
+  if (S.repView === "money") { const [from, to] = moneyRange(); return { from, to, report: await rpc("coach_money_report", { p_from: from, p_to: to }) }; }
+  if (S.repView === "attendance") {
+    const [weeks, slots] = await Promise.all([rpc("coach_attendance_weeks", { p_weeks: 26 }), rpc("coach_attendance_slots", { p_days: 90 })]);
+    return { weeks: weeks || [], slots: slots || [] };
+  }
+  if (S.repView === "activity") { const rows = await rpc("coach_activity", { p_user: S.actUser, p_before: null, p_limit: 100 }); return { rows, more: rows.length === 100 }; }
+  const [problems, checks] = await Promise.all([rpc("coach_problems"), rpc("coach_money_checks", { p_limit: 5 })]);
+  return { problems: problems || [], checks: checks || [] };
+}
+function reportsTab() {
+  const seg = h("div", { class: "seg", role: "group", "aria-label": "Report" }, REPORTS.map(([k, t]) => h("button", { text: t, "aria-pressed": S.repView === k,
+    onclick: () => { if (S.repView === k) return; S.repView = k; S.rep = null; render(); loadCoachTab().then(render); } })));
+  const body = !S.rep ? [h("div", { class: "empty", text: "Loading…" })] : S.repView === "money" ? moneyReport() : S.repView === "attendance" ? attendanceReport() : S.repView === "activity" ? activityReport() : problemsReport();
+  return [seg, ...body];
+}
+function problemsReport() {
+  const ps = S.rep.problems, checks = S.rep.checks;
+  return [h("section", { class: "panel" }, h("h2", { text: "Problems" }),
+    h("p", { class: "sub", text: "Things a coach should look at: payments that don't match Stripe, refunds that failed, and background jobs that stopped." }),
+    ps.length ? h("div", { class: "list" }, ps.map((x) => h("div", { class: "li problem" },
+      h("div", {}, h("span", { class: "chip " + (x.level === "bad" ? "bad" : "warn"), text: x.level === "bad" ? "Needs a look" : "Heads up" }), h("p", { text: x.message })),
+      x.stripe_id ? h("div", { class: "row" },
+        h("a", { class: "btn sm ghost", href: stripeObjUrl(x.stripe_id), target: "_blank", rel: "noopener", text: "Open in Stripe" }),
+        h("button", { class: "btn sm", disabled: busy, text: "Mark as looked at", onclick: () => reviewProblem(x) })) : null))) : h("div", { class: "empty", text: "Nothing needs a look." })),
+  h("section", { class: "panel" }, h("h2", { text: "Money check" }),
+    h("p", { class: "sub", text: "Every night the app compares the last 3 days of Stripe charges and refunds with the payments it recorded, and saves Stripe's fees for the treasurer." }),
+    checks.length ? h("div", { class: "list" }, checks.map((c) => h("div", { class: "li" },
+      h("div", {}, h("b", { text: dt(ms(c.ran_at)) }), h("small", { text: (c.ran_by_name === "nightly" ? "Nightly" : "Run by " + c.ran_by_name) + " · " + plural(c.charges_checked, "charge") + " over " + plural(c.days, "day") + (c.other_apps ? " · " + c.other_apps + " from other apps, like TeamUp" : "") })),
+      h("span", { class: "chip " + (c.problems ? "bad" : "good"), text: c.problems ? plural(c.problems, "problem") : "All matched" })))) : h("div", { class: "empty", text: "It hasn't run yet." }),
+    h("div", { class: "row end" }, h("button", { class: "btn primary", disabled: busy, text: "Run the check now (last 30 days)", onclick: () => runMoneyCheck(30) })))];
+}
+function runMoneyCheck(days) {
+  act(async () => { const r = await fn("money-check", { days }); S.rep = null; return r; },
+    (r) => "Checked " + plural(r.checked, "charge") + (r.problems.length ? ": " + plural(r.problems.length, "problem") + " to look at." : ": everything matches.") + (r.fees_updated ? " Saved " + plural(r.fees_updated, "fee") + "." : ""));
+}
+function reviewProblem(x) {
+  const v = { note: "" };
+  const close = modal([h("h3", { text: "Mark as looked at" }), h("p", { text: x.message }),
+    h("label", { class: "f" }, "What you found (for other coaches)", h("input", { id: "review_note", placeholder: "For example: a TeamUp charge from before the switch", oninput: (e) => { v.note = e.target.value; } })),
+    h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Cancel", onclick: () => close() }),
+      h("button", { class: "btn primary", text: "Mark as looked at", onclick: () => { close(); act(async () => { await rpc("coach_review_money_problem", { p_stripe_id: x.stripe_id, p_note: v.note.trim() }); S.rep = null; }, "Marked. It won't be listed again."); } }))]);
+}
+
+const PERIODS = [["this_year", "This year"], ["last_12", "Last 12 months"], ["last_year", "Last year"]];
+const CATEGORIES = ["Practices", "Memberships", "Events", "Olympic Club", "Bootcamps", "Paid to a coach", "Other"];
+const monthName = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+function moneyReport() {
+  const rows = S.rep.report || [];
+  const sum = (k, f = () => true) => rows.filter(f).reduce((a, r) => a + r[k], 0);
+  const stripe = (r) => r.category !== "Paid to a coach";
+  const months = [...new Set(rows.map((r) => r.month))].sort().reverse();
+  const unknown = sum("fees_unknown");
+  return [h("section", { class: "panel" }, h("h2", { text: "Money" }),
+    h("p", { class: "sub", text: "What came in through the app, by month and by what it paid for. Net is what the club keeps after refunds and Stripe's fees." }),
+    h("div", { class: "seg", role: "group", "aria-label": "Period" }, PERIODS.map(([k, t]) => h("button", { text: t, "aria-pressed": S.moneyPeriod === k,
+      onclick: () => { S.moneyPeriod = k; S.rep = null; render(); loadCoachTab().then(render); } }))),
+    h("div", { class: "stat four" },
+      h("div", {}, h("b", { text: money(sum("gross_cents", stripe)) }), h("span", { text: "Paid in the app" })),
+      h("div", {}, h("b", { text: money(sum("refunds_cents")) }), h("span", { text: "Refunded" })),
+      h("div", {}, h("b", { text: money(sum("fees_cents")) }), h("span", { text: "Stripe fees" })),
+      h("div", {}, h("b", { text: money(sum("net_cents", stripe)) }), h("span", { text: "Net" }))),
+    sum("gross_cents", (r) => !stripe(r)) ? h("p", { class: "muted", text: "Plus " + money(sum("gross_cents", (r) => !stripe(r))) + " that coaches marked as paid to them (cash, Venmo), not through the app." }) : null,
+    unknown ? h("div", { class: "msg warn" }, h("span", { text: plural(unknown, "payment") + " " + (unknown === 1 ? "doesn't" : "don't") + " have Stripe's fee yet, so the fees shown are a little low and the net a little high. " }),
+      h("button", { class: "linkish", disabled: busy, text: "Fill them in (checks the last 90 days)", onclick: () => runMoneyCheck(90) })) : null,
+    h("div", { class: "row wrap" },
+      h("button", { class: "btn sm", disabled: busy || !rows.length, text: "Monthly totals (CSV)", onclick: () => downloadCsv("sf-tsunami-money-by-month-" + S.rep.from + "-to-" + S.rep.to + ".csv",
+        ["Month", "What for", "Payments", "Paid", "Refunded", "Stripe fees", "Net"],
+        rows.map((r) => [r.month.slice(0, 7), r.category, r.payments, dollars(r.gross_cents), dollars(r.refunds_cents), dollars(r.fees_cents), dollars(r.net_cents)])) }),
+      h("button", { class: "btn sm", disabled: busy || !rows.length, text: "Every payment (CSV)", onclick: downloadMoneyLines }))),
+  ...(months.length ? months.map((mo) => {
+    const mr = rows.filter((r) => r.month === mo).sort((a, b) => CATEGORIES.indexOf(a.category) - CATEGORIES.indexOf(b.category));
+    return h("section", { class: "panel" }, h("h3", { text: monthName(mo) }),
+      h("div", { class: "list" }, mr.map((r) => h("div", { class: "li fixed" },
+        h("div", {}, h("b", { text: r.category }), h("small", { text: r.category === "Paid to a coach"
+          ? plural(r.payments, "session") + " marked paid"
+          : [plural(r.payments, "payment") + " · " + money(r.gross_cents) + " paid", r.refunds_cents ? money(r.refunds_cents) + " refunded" : "", r.fees_cents ? money(r.fees_cents) + " fees" : ""].filter(Boolean).join(" · ") })),
+        h("b", { class: "num", text: money(r.net_cents) })))),
+      h("div", { class: "kv total" }, h("span", { text: "Net through the app" }), h("b", { text: money(mr.filter(stripe).reduce((a, r) => a + r.net_cents, 0)) })));
+  }) : [h("div", { class: "empty", text: "No payments in this period." })])];
+}
+const dollars = (c) => (c / 100).toFixed(2);
+function downloadCsv(name, head, rows) {
+  const cell = (v) => {
+    let t = v == null ? "" : String(v);
+    if (/^[=+\-@]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = "'" + t;   // a spreadsheet would otherwise run it as a formula
+    return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+  };
+  const text = "﻿" + [head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+  const a = h("a", { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+async function downloadMoneyLines() {
+  try {
+    const lines = await rpc("coach_money_lines", { p_from: S.rep.from, p_to: S.rep.to });
+    downloadCsv("sf-tsunami-payments-" + S.rep.from + "-to-" + S.rep.to + ".csv",
+      ["Date", "Receipt", "Name", "What for", "Type", "Description", "Amount", "Stripe fee", "Stripe id"],
+      lines.map((l) => [isoDay(ms(l.paid_at)), l.receipt_no, l.name, l.category, l.kind === "refund" ? "Refund" : l.kind === "membership" ? "Membership" : "Payment",
+        l.description, dollars(l.amount_cents), l.fee_cents == null ? "" : dollars(l.fee_cents), l.stripe_id]));
+  } catch (e) { toast(e.message || "Could not download. Try again.", true); }
+}
+
+function attendanceReport() {
+  // One bar per week: players who came, from the app or (before the switch) from TeamUp's history.
+  const byWeek = {};
+  for (const r of S.rep.weeks) {
+    const w = (byWeek[r.week] = byWeek[r.week] || { week: r.week, attended: 0, sessions: 0, no_shows: 0, late_cancels: 0, spots: 0, players: 0, waitlisted: 0, sources: [] });
+    for (const k of ["attended", "sessions", "no_shows", "late_cancels", "players"]) w[k] += r[k] || 0;
+    w.spots += r.spots || 0; w.waitlisted += r.waitlisted || 0;
+    if (r.sessions) w.sources.push(r.source === "teamup" ? "TeamUp" : "the app");
+  }
+  const weeks = Object.values(byWeek).sort((a, b) => (a.week < b.week ? -1 : 1));
+  const last4 = weeks.slice(-5, -1).filter((w) => w.sessions);   // the last 4 full weeks
+  const avg = (f) => (last4.length ? last4.reduce((a, w) => a + f(w), 0) / last4.length : 0);
+  const app4 = last4.filter((w) => w.spots);
+  const fill = app4.length ? Math.round(100 * app4.reduce((a, w) => a + w.attended, 0) / app4.reduce((a, w) => a + w.spots, 0)) : null;
+  const wk = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  return [h("section", { class: "panel" }, h("h2", { text: "Attendance" }),
+    h("p", { class: "sub", text: "Players who came each week, over the last 26 weeks. Weeks before the switch come from TeamUp's history." }),
+    h("div", { class: "stat" },
+      h("div", {}, h("b", { text: last4.length ? String(Math.round(avg((w) => w.attended))) : "—" }), h("span", { text: "Players a week (last 4 weeks)" })),
+      h("div", {}, h("b", { text: last4.length ? avg((w) => w.sessions ? w.attended / w.sessions : 0).toFixed(1) : "—" }), h("span", { text: "Per session" })),
+      h("div", {}, h("b", { text: fill == null ? "—" : fill + "%" }), h("span", { text: "Of spots filled" }))),
+    weekChart(weeks, wk),
+    h("details", {}, h("summary", { text: "Week by week" }),
+      h("div", { class: "scrollx", tabindex: "0", role: "region", "aria-label": "Weeks, as a table" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ["Week of", "Sessions", "Came", "No-shows", "Late cancels", "Waitlisted", "From"].map((t) => h("th", { scope: "col", text: t })))),
+        h("tbody", {}, weeks.slice().reverse().map((w) => h("tr", {}, h("th", { scope: "row", text: wk(w.week) }),
+          [w.sessions, w.attended, w.no_shows, w.late_cancels, w.spots ? w.waitlisted : "—", w.sources.join(", ") || "—"].map((v) => h("td", { text: String(v) }))))))))),
+  h("section", { class: "panel" }, h("h2", { text: "By time slot" }),
+    h("p", { class: "sub", text: "Each weekly session over the last 90 days in the app: how full it runs, and how many were left on the waitlist. Use it to plan pool time." }),
+    S.rep.slots.length ? h("div", { class: "list" }, S.rep.slots.map((x) => h("div", { class: "li" },
+      h("div", {}, h("b", { text: x.day_name + " " + x.start_time + " · " + x.place + (x.kind !== "practice" ? " (" + (KIND[x.kind] || x.kind) + ")" : "") }),
+        h("small", { text: plural(x.sessions, "session") + " · " + x.avg_attended + " came on average, of " + x.avg_spots + " spots" + (+x.avg_waitlisted ? " · " + x.avg_waitlisted + " left waiting" : "") + (x.no_shows ? " · " + plural(x.no_shows, "no-show") : "") })),
+      h("span", { class: "chip " + (x.fill_pct >= 90 ? "warn" : x.fill_pct >= 60 ? "good" : ""), text: x.fill_pct == null ? "—" : x.fill_pct + "% full" })))) : h("div", { class: "empty", text: "No sessions in the app in the last 90 days yet." }))];
+}
+// A column chart in plain HTML, so its text stays readable at any width. Each week's column is the hover target.
+function weekChart(weeks, wk) {
+  const max = Math.max(1, ...weeks.map((w) => w.attended));
+  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500].find((s) => max / s <= 4) || 1000;
+  const top = Math.ceil(max / step) * step;
+  const ticks = []; for (let v = 0; v <= top; v += step) ticks.push(v);
+  const tip = h("div", { class: "tip", role: "status", hidden: true });
+  const say = (w, col) => {
+    tip.textContent = "Week of " + wk(w.week) + ": " + (w.sessions ? w.attended + " came to " + plural(w.sessions, "session") + (w.sources.length ? " (" + w.sources.join(" and ") + ")" : "") : "no sessions");
+    tip.hidden = false;
+    const plot = col.parentNode, x = plot.offsetLeft + col.offsetLeft + col.offsetWidth / 2;
+    tip.style.left = Math.min(Math.max(x, 115), plot.offsetLeft + plot.offsetWidth - 115) + "px";
+  };
+  const lastIdx = weeks.map((w) => !!w.sessions).lastIndexOf(true);
+  const plot = h("div", { class: "plot", role: "group", "aria-label": "Players who came each week" },
+    ticks.map((v) => h("div", { class: "grid", style: "bottom:" + (100 * v / top) + "%", "aria-hidden": "true" }, h("span", { class: "ytick", text: String(v) }))),
+    weeks.map((w, i) => {
+      const col = h("div", { class: "col", tabindex: "0", role: "img", "aria-label": "Week of " + wk(w.week) + ": " + (w.sessions ? w.attended + " came to " + plural(w.sessions, "session") : "no sessions"),
+        onmouseenter: () => say(w, col), onfocus: () => say(w, col), onmouseleave: () => { tip.hidden = true; }, onblur: () => { tip.hidden = true; } },
+        i === lastIdx ? h("span", { class: "cap", style: "bottom:calc(" + (100 * w.attended / top) + "% + 2px)", text: String(w.attended), "aria-hidden": "true" }) : null,
+        h("div", { class: "bar", style: "height:" + (100 * w.attended / top) + "%" }));
+      return col;
+    }));
+  const xl = h("div", { class: "xl", "aria-hidden": "true" }, weeks.map((w, i) => h("span", { text: (weeks.length - 1 - i) % 4 === 0 ? wk(w.week) : "" })));
+  return h("div", { class: "chart" }, plot, xl, tip);
+}
+
+function activityReport() {
+  const rows = S.rep.rows || [];
+  const only = (r) => { S.actUser = r.subject_user; S.actUserName = r.subject_name; S.rep = null; render(); loadCoachTab().then(render); };
+  return [h("section", { class: "panel" }, h("h2", { text: "What coaches changed" }),
+    h("p", { class: "sub", text: "Newest first: practices, players, refunds, credits, settings and TeamUp imports. Players' own signups and cancels are not listed here." }),
+    S.actUser ? h("div", { class: "row" }, h("span", { text: "Only changes for " + (S.actUserName || "one person") + "." }),
+      h("button", { class: "fchip", text: "Show everyone", onclick: () => { S.actUser = null; S.actUserName = ""; S.rep = null; render(); loadCoachTab().then(render); } })) : null,
+    rows.length ? h("div", { class: "list" }, rows.map((r) => h("div", { class: "li" },
+      h("div", {}, h("b", { text: r.summary }), h("small", { text: dt(ms(r.at)) + " · " + (r.actor_name || "The app") })),
+      r.subject_user && !S.actUser ? h("button", { class: "btn sm ghost", text: "Only " + (r.subject_name || "them").split(" ")[0], onclick: () => only(r) }) : null))) : h("div", { class: "empty", text: "Nothing yet." }),
+    S.rep.more ? h("div", { class: "row end" }, h("button", { class: "btn sm", disabled: busy, text: "Show older", onclick: async () => {
+      try {
+        const more = await rpc("coach_activity", { p_user: S.actUser, p_before: rows[rows.length - 1].id, p_limit: 100 });
+        S.rep.rows = rows.concat(more); S.rep.more = more.length === 100; render();
+      } catch (e) { toast(e.message || "Could not load more.", true); }
+    } })) : null)];
 }
 
 /* ----- TeamUp: bring the old system's people, memberships, packs and bookings over ----- */
@@ -1756,7 +2085,8 @@ function authView() {
     if (error) throw new Error(error.message === "Invalid login credentials" ? "That email and password do not match." : error.message);
     return null;
   }, (m) => m);
-  return [h("section", { class: "panel auth" },
+  return [S.closedNotice ? h("div", { class: "banner", role: "status", text: "Your account is closed. Thanks for playing with SF Tsunami." }) : null,
+    h("section", { class: "panel auth" },
     h("h2", { text: creating ? "Create account" : "Sign in" }),
     h("p", { class: "sub", text: "Sign up for SF Tsunami practices and pay online." }),
     cfg.google ? h("button", { class: "btn block google", onclick: () => sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: cfg.siteUrl } }) }, "Continue with Google") : null,
@@ -1793,20 +2123,26 @@ function render() {
   drawMe();
   const app = $("#app");
   if (!sb) { app.replaceChildren(h("div", { class: "banner bad", text: "This site is not set up yet: add the Supabase URL and anon key to config.js." })); return; }
-  if (!S.session) { app.replaceChildren(...authView()); return; }
+  if (!S.session) { app.replaceChildren(...authView().filter(Boolean)); return; }
   if (!S.loaded) { app.replaceChildren(h("div", { class: "empty", text: "Loading practices…" })); return; }
-  const v = S.view === "account" ? accountView() : S.view === "coach" ? coachView() : practicesView();
-  const y = scrollY;
+  const v = S.me && S.me.closed_at ? closingView() : S.view === "account" ? accountView() : S.view === "coach" ? coachView() : practicesView();
+  // Redrawing replaces the whole page, so put the scroll position and the focused button back afterwards; some
+  // browsers (Safari on iPhone) otherwise jump to the top when a button opens a roster or coach tools.
+  const y = scrollY, k = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null;
   app.replaceChildren(...[S.err ? h("div", { class: "banner bad", text: "Could not load everything (" + S.err + "). Check your connection and reload." }) : null, ...v].filter(Boolean));
-  if (S.view !== "practices") scrollTo(0, y);
-  else if (S.focus) { const el = document.getElementById("p-" + S.focus); S.focus = null; if (el) el.scrollIntoView({ block: "start" }); }
+  if (S.view === "practices" && S.focus) { const el = document.getElementById("p-" + S.focus); S.focus = null; if (el) el.scrollIntoView({ block: "start" }); }
+  else scrollTo(0, S.toTop ? 0 : y);
+  S.toTop = false;
+  if (k) { const el = app.querySelector('[data-k="' + CSS.escape(k) + '"]'); if (el) el.focus({ preventScroll: true }); }
 }
 function route() {
   const [x, tab] = location.hash.slice(1).split("/");
+  const page = S.view + "/" + S.coachTab;
   S.view = ["account", "coach"].includes(x) ? x : "practices";
   if (/^practice-/.test(x || "")) { S.focus = x.slice(9); S.tab = "all"; }
   const was = S.coachTab;
-  S.coachTab = S.view === "coach" && ["members", "payments", "teamup", "setup"].includes(tab) ? tab : "practices";
+  S.coachTab = S.view === "coach" && ["members", "payments", "reports", "teamup", "setup"].includes(tab) ? tab : "practices";
+  if (S.view + "/" + S.coachTab !== page) S.toTop = true;   // another page starts at the top
   S.draft = null;
   // Going to another page always redraws, even if the cursor is still in a search box on the old one.
   if (document.activeElement && document.activeElement.closest && document.activeElement.closest("#app")) document.activeElement.blur();
@@ -1869,12 +2205,12 @@ async function main() {
   });
   await refresh();
   afterCheckout();
-  // Refetch every 15 seconds (no realtime needed), but not while someone is typing or a dialog is open.
-  setInterval(() => {
-    S.now = Date.now();
-    if (busy || document.querySelector("#modal .back") || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) return;
-    refresh();
-  }, 15000);
+  // Refetch every 15 seconds (no realtime needed), but not while someone is typing or a dialog is open. Also right
+  // away when the page comes back into view: opened from the home screen, Stripe Checkout runs in a separate browser
+  // sheet, and closing it returns here without reloading the page.
+  const quiet = () => busy || document.querySelector("#modal .back") || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
+  setInterval(() => { S.now = Date.now(); if (!quiet() && document.visibilityState !== "hidden") refresh(); }, 15000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && !quiet()) { S.now = Date.now(); refresh(); } });
 }
 main();
 })();

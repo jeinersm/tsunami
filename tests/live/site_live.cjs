@@ -198,7 +198,67 @@ const signups = (user) => sql(`select practice_id, role, status, paid_via from p
       ok(!(await t.p.locator("#p-" + evRow.id).getByRole("button", { name: /Reserve/ }).count()), "player cannot sign up for an invite-only event");
     }
     ok(t.errors.length === 0, "no console or page errors for the player" + (t.errors.length ? ": " + t.errors.join(" | ") : ""));
+
+    // 10. Download my data: the real my_data() returns this player's own profile and signups.
+    await t.p.goto(base + "/#account");
+    const dl = t.p.waitForEvent("download");
+    await t.p.getByRole("button", { name: "Download my data" }).click();
+    const mine = JSON.parse(fs.readFileSync(await (await dl).path(), "utf8"));
+    ok(mine.profile && mine.profile.email.toLowerCase() === live.player.email && mine.signups.some((x) => x.practice_id === P1) && !("stripe_customer_id" in mine.profile)
+      && Array.isArray(mine.teamup_history.attendances || mine.teamup_history) , "Download my data gives the player their own profile, signups and TeamUp history, without internal ids");
     await t.ctx.close();
+
+    // 11. Coach Reports on the real database: problems and the money check, money, attendance, activity.
+    t = await signIn(browser, base, live.coach);
+    await t.p.goto(base + "/#coach/reports");
+    await t.p.getByRole("heading", { name: "Problems" }).waitFor({ timeout: 20000 });
+    ok(await t.p.getByText(/Nightly · \d+ charges? over 3 days/).first().isVisible(), "Reports lists the nightly money check the schedule ran on the hosted database");
+    await t.p.getByRole("button", { name: "Run the check now (last 30 days)" }).click();
+    await toast(t.p).getByText(/^Checked \d+ charges?: everything matches\./).waitFor({ timeout: 60000 });
+    ok(true, "a coach runs the money check: the real function compares Stripe test mode with the app, and everything matches");
+    await t.p.getByRole("group", { name: "Report" }).getByRole("button", { name: "Money" }).click();
+    await t.p.getByRole("heading", { name: "Money" }).waitFor({ timeout: 20000 });
+    const csv = t.p.waitForEvent("download");
+    await t.p.getByRole("button", { name: /Download/ }).first().click();
+    const csvText = fs.readFileSync(await (await csv).path(), "utf8");
+    ok(/^\uFEFF?Date,/.test(csvText), "Money report loads and downloads a spreadsheet of payments");
+    await t.p.getByRole("group", { name: "Report" }).getByRole("button", { name: "Attendance" }).click();
+    await t.p.locator(".chart .col").first().waitFor({ timeout: 20000 });
+    ok(await t.p.locator(".chart .col").count() === 26, "Attendance shows 26 weeks from the real database");
+    await t.p.getByRole("group", { name: "Report" }).getByRole("button", { name: "Activity" }).click();
+    await t.p.getByText("Added an event: tsunami-e2e-event", { exact: false }).first().waitFor({ timeout: 20000 }).catch(() => {});
+    const actRows = sql("select count(*)::int n from public.activity_log where actor = '" + live.coach.id + "'")[0].n;
+    ok(actRows > 0 && (await t.p.locator(".li").count()) > 0, "Activity lists what this coach changed during the check (" + actRows + " entries)");
+    ok(t.errors.length === 0, "no console or page errors in Reports" + (t.errors.length ? ": " + t.errors.join(" | ") : ""));
+    await t.ctx.close();
+
+    // 12. Close my account, through the real close-account function: profile blanked, sign-in gone, records kept.
+    const leaver = live.leaver;
+    if (leaver) {
+      t = await signIn(browser, base, leaver);
+      await t.p.goto(base + "/#account");
+      await t.p.getByRole("button", { name: "Close my account…" }).click();
+      await t.p.getByRole("dialog", { name: "Close your account?" }).waitFor();
+      await t.p.locator("#close_confirm").fill("CLOSE");
+      await t.p.getByRole("dialog").getByRole("button", { name: "Close my account" }).click();
+      await t.p.getByText("Your account is closed. Thanks for playing with SF Tsunami.").waitFor({ timeout: 30000 });
+      const pr = sql("select closed_at is not null closed, email, first_name, phone is null and birthday is null no_details from public.profiles where id = '" + leaver.id + "'")[0];
+      ok(pr && pr.closed && pr.email === "" && pr.first_name === "Closed account" && pr.no_details, "the profile is blanked and marked closed");
+      const au = sql("select deleted_at is not null soft_deleted, email from auth.users where id = '" + leaver.id + "'")[0];
+      ok(au && au.soft_deleted && au.email !== leaver.email, "the sign-in is deleted (Supabase keeps a row with the email scrambled)");
+      ok(t.errors.length === 0, "no console or page errors while closing" + (t.errors.length ? ": " + t.errors.join(" | ") : ""));
+      await t.ctx.close();
+      const again = await browser.newContext();
+      const ap = await again.newPage();
+      await ap.goto(base + "/");
+      await ap.getByLabel("Email").fill(leaver.email);
+      await ap.getByLabel("Password").fill(leaver.password);
+      await ap.getByRole("button", { name: "Sign in", exact: true }).click();
+      await ap.locator(".toast.err").first().waitFor({ timeout: 20000 });
+      ok(!(await ap.locator("#p-" + P1).count()), "the old email and password no longer sign in");
+      await again.close();
+      sql("delete from auth.users where id = '" + leaver.id + "'");   // test account: remove the scrambled row too
+    }
   } catch (e) {
     failures++;
     console.log("FAIL  " + e.message.split("\n")[0]);

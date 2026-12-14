@@ -63,7 +63,11 @@ export async function chargeOwed(deps: ChargeDeps, signupId: string, actor: stri
     await deps.stripe.paymentIntents.cancel(pi.id).catch(() => {});
     throw new ChargeProblem(`Their bank wants them to confirm this payment themselves. ${PAY_LINK}`, 402);
   }
-  return { ...(await record(deps, signupId, pi)), amount: pi.amount, card: `${card.card?.brand ?? "card"} ${card.card?.last4 ?? ""}`.trim() };
+  const done = { ...(await record(deps, signupId, pi)), amount: pi.amount, card: `${card.card?.brand ?? "card"} ${card.card?.last4 ?? ""}`.trim() };
+  // Activity log for coaches. The charge has gone through; a logging problem must not make it look like it failed.
+  await deps.rpc("log_owed_charge", { p_signup: signupId, p_actor: actor, p_amount: pi.amount, p_card: done.card })
+    .catch((e) => console.error("activity log skipped", e));
+  return done;
 }
 
 // The customer's default card if it is a card, otherwise their newest saved card.

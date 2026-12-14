@@ -10,7 +10,7 @@ Deno.serve(async (req) => {
   if (notReady) return notReady;
   const caller = await callerFromRequest(req);
   if (!caller) return fail("Sign in first.", 401);
-  // owed_charge checks the role; the two-step sign-in is only in the caller's token, so check it here (011_security.sql).
+  // owed_charge checks the role; the two-step sign-in is only in the caller's token, so check it here (017_security.sql).
   if (!caller.isCoach) return fail(caller.needsTwoStep ? TWO_STEP_NEEDED : "Coaches only.", 403);
   const user = caller.user;
   const body = await req.json().catch(() => ({})) as { signup_id?: string };
