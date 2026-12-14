@@ -12,6 +12,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
+const { finishTwoStep } = require("./totp.cjs");
 
 const ROOT = path.resolve(__dirname, "../..");
 const SITE = path.join(ROOT, "site");
@@ -53,6 +54,7 @@ async function signIn(browser, base, who) {
   await p.getByLabel("Password").fill(who.password);
   await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.locator("#p-" + P1).waitFor({ timeout: 20000 });
+  await finishTwoStep(p, base, who);   // coaches only
   return { p, ctx, errors };
 }
 const toast = (p) => p.locator(".toast").last();

@@ -36,8 +36,10 @@ export const SITE_URL = (Deno.env.get("SITE_URL") ?? "").replace(/\/$/, "");
 // Base address for Stripe success, cancel and portal return links: see return_url.ts.
 export const returnUrlFor = (req: Request) => returnBase(req.headers.get("Origin"), SITE_URL);
 
+import { coachStatus } from "./claims.ts";
 import { fail } from "./http.ts";
 import { returnBase } from "./return_url.ts";
+export { TWO_STEP_NEEDED } from "./claims.ts";
 export { cors, fail, json, preflight } from "./http.ts";
 
 // Who is calling? Reads the signed-in user's JWT from the request.
@@ -47,6 +49,16 @@ export async function userFromRequest(req: Request) {
   const { data, error } = await admin.auth.getUser(token);
   if (error || !data.user) return null;
   return data.user;
+}
+
+// The caller and whether they may act as a coach right now (role coach and two-step sign-in; see claims.ts).
+export async function callerFromRequest(req: Request) {
+  const token = req.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
+  if (!token) return null;
+  const { data, error } = await admin.auth.getUser(token);   // the Auth server checks the token before we read it
+  if (error || !data.user) return null;
+  const profile = await profileOf(data.user.id);
+  return { user: data.user, profile, ...coachStatus(profile?.role, token) };
 }
 
 export async function profileOf(userId: string) {

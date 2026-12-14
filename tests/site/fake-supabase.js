@@ -107,6 +107,39 @@
           signInWithOAuth: async () => ({ error: null }),
           resetPasswordForEmail: async () => ({ data: {}, error: null }),
           updateUser: async () => ({ data: {}, error: null }),
+          // Two-step sign-in. F.aal is the session's level (default aal2, so coach fixtures open coach tools straight away);
+          // F.factors are the user's authenticator apps. The code 123456 is accepted, anything else is refused.
+          mfa: {
+            getAuthenticatorAssuranceLevel: async () => {
+              const verified = (F.factors || []).some((f) => f.status === "verified");
+              return { data: { currentLevel: F.aal || "aal2", nextLevel: verified ? "aal2" : F.aal || "aal2" }, error: null };
+            },
+            listFactors: async () => {
+              record({ type: "auth", name: "mfa.listFactors" });
+              const all = F.factors || [];
+              return { data: { all, totp: all.filter((f) => f.factor_type === "totp" && f.status === "verified"), phone: [] }, error: null };
+            },
+            enroll: async (a) => {
+              record({ type: "auth", name: "mfa.enroll", args: a });
+              const f = { id: "factor-" + ((F.factors || []).length + 1), factor_type: "totp", status: "unverified", friendly_name: a.friendlyName };
+              (F.factors = F.factors || []).push(f);
+              return { data: { id: f.id, type: "totp", totp: { qr_code: "data:image/svg+xml;utf-8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><rect width='180' height='180' fill='%23ddd'/></svg>", secret: "JBSWY3DPEHPK3PXP", uri: "otpauth://totp/test" } }, error: null };
+            },
+            unenroll: async ({ factorId }) => {
+              record({ type: "auth", name: "mfa.unenroll" });
+              F.factors = (F.factors || []).filter((f) => f.id !== factorId);
+              return { data: { id: factorId }, error: null };
+            },
+            challengeAndVerify: async ({ factorId, code }) => {
+              record({ type: "auth", name: "mfa.challengeAndVerify" });
+              if (code !== "123456") return { data: null, error: { message: "Invalid TOTP code entered" } };
+              const f = (F.factors || []).find((x) => x.id === factorId);
+              if (f) f.status = "verified";
+              F.aal = "aal2";
+              listeners.forEach((cb) => cb("MFA_CHALLENGE_VERIFIED", session));
+              return { data: { access_token: "t2" }, error: null };
+            },
+          },
         },
       };
     },
