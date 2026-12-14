@@ -19,10 +19,18 @@ async function finishTwoStep(p, base, who) {
   if (!who.totp_secret) return;
   await p.goto(base + "/#coach");
   await p.getByLabel("6-digit code").waitFor({ timeout: 20000 });
-  if (Date.now() % 30000 > 25000) await p.waitForTimeout(30000 - (Date.now() % 30000) + 500);   // not at the end of a window
-  await p.getByLabel("6-digit code").fill(totp(who.totp_secret));
-  await p.getByRole("button", { name: "Open coach tools" }).click();
-  await p.getByRole("navigation", { name: "Coach tools" }).waitFor({ timeout: 20000 });
+  // Supabase refuses a code when the challenge and the verify reach it from different internet addresses, and this
+  // test machine's address can change between requests. The app already asks again; if that still fails, wait for
+  // the next code and try once more.
+  for (let attempt = 1; ; attempt++) {
+    if (Date.now() % 30000 > 25000) await p.waitForTimeout(30000 - (Date.now() % 30000) + 500);   // not at the end of a window
+    await p.getByLabel("6-digit code").fill(totp(who.totp_secret));
+    await p.getByRole("button", { name: "Open coach tools" }).click();
+    const open = await p.getByRole("navigation", { name: "Coach tools" }).waitFor({ timeout: 20000 }).then(() => true, () => false);
+    if (open) return;
+    if (attempt === 3) throw new Error("two-step sign-in did not open coach tools after 3 tries");
+    await p.waitForTimeout(30000 - (Date.now() % 30000) + 500);   // a new code, so a code is never sent twice
+  }
 }
 
 module.exports = { totp, finishTwoStep };

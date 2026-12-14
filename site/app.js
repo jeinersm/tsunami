@@ -931,7 +931,15 @@ async function startEnroll() {
 async function verifyCode(factorId, code) {
   const c = String(code || "").replace(/\s+/g, "");
   if (!/^\d{6}$/.test(c)) throw new Error("Enter the 6-digit code from your authenticator app.");
-  const { error } = await sb.auth.mfa.challengeAndVerify({ factorId, code: c });
+  // Supabase refuses a code when the two steps of checking it reach it from different internet addresses, which a VPN
+  // or iCloud Private Relay can cause. The code was not used up, so ask again (at most 3 tries in all).
+  const moved = (e) => e && (e.code === "mfa_ip_address_mismatch" || /IP address(es)? mismatch/i.test(e.message || ""));
+  let error;
+  for (let i = 0; i < 3; i++) {
+    ({ error } = await sb.auth.mfa.challengeAndVerify({ factorId, code: c }));
+    if (!moved(error)) break;
+  }
+  if (moved(error)) throw new Error("Your internet address kept changing while the code was checked (a VPN or iCloud Private Relay can do this). Turn it off for a moment, or try another network, then enter the newest code.");
   if (error) throw new Error(/invalid|expired/i.test(error.message) ? "That code did not work. Check the time on your phone and try the newest code." : error.message);
   S.mfa = { factors: null, enrolling: null };
   // Leave the code box, or the page would keep waiting for typing to finish before showing coach tools.

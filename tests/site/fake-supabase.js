@@ -192,6 +192,8 @@
             challengeAndVerify: async ({ factorId, code }) => {
               record({ type: "auth", name: "mfa.challengeAndVerify" });
               if (code !== "123456") return { data: null, error: { message: "Invalid TOTP code entered" } };
+              // Supabase refuses a code when the challenge and the verify come from different internet addresses.
+              if ((F.ipMismatch || 0) > 0) { F.ipMismatch--; return { data: null, error: { code: "mfa_ip_address_mismatch", status: 422, message: "Challenge and verify IP addresses mismatch." } }; }
               const f = (F.factors || []).find((x) => x.id === factorId);
               if (f) f.status = "verified";
               F.aal = "aal2";

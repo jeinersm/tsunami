@@ -67,7 +67,9 @@ tools need a 6-digit code from an authenticator app (1Password, Google Authentic
 in every session. The first time a coach opens Coach tools they scan a QR code to set it up; after that they type the
 code each time they sign in, within 15 minutes or Supabase signs them out ("Limit duration of AAL1 sessions").
 The database enforces it (`is_coach()` requires it), not only the page. Players are never
-asked. A coach who loses their phone: in the Supabase dashboard, Authentication, Users, open their account and delete
+asked. Supabase refuses a code if the two steps of checking it arrive from different internet addresses (a VPN or iCloud
+Private Relay can do this); the app quietly tries again up to three times, then tells the coach to turn the VPN off or
+change network. A coach who loses their phone: in the Supabase dashboard, Authentication, Users, open their account and delete
 the authenticator factor; they set it up again on their next visit.
 
 **Deleting accounts.** An account with payments or agreement acceptances cannot be deleted (the club keeps those
@@ -182,10 +184,10 @@ It records no names or contact details, and keeps the log in the tab until it is
 
 | Piece | State |
 |---|---|
-| Database | Migrations `001` to `016` and `seed.sql` applied. **`017` and `019` are not applied yet** (checked Dec 14: none of 017's triggers, checks or functions exist on the project, and `is_coach()` does not yet ask for two-step sign-in). Migration `018_acceptance_security.sql` was applied manually in the SQL Editor; `has_column_privilege` was verified false. Reconcile its entry in `supabase_migrations.schema_migrations` before the next CLI migration push. 24 practices, Tue Dec 15 2026 to Thu Mar 4 2027; Dec 24 and Dec 31 are cancelled for the holidays. |
+| Database | Migrations `001` to `019` and `seed.sql` applied (017 and 019 checked on the project Dec 14: 017's triggers, the https check and two-step `is_coach()` are there; 019's lock is taken before pricing and players cannot call it; every other database function matches the repo). Migration `018_acceptance_security.sql` was applied manually in the SQL Editor; `has_column_privilege` was verified false. Supabase's migration list (`supabase_migrations.schema_migrations`) records `001` to `019`. 24 practices, Tue Dec 15 2026 to Thu Mar 4 2027; Dec 24 and Dec 31 are cancelled for the holidays. |
 | Settings | Drop-in $15, Olympic Club $20. Signups open 7 days ahead. Full refund until 2 hours before, none after. Unpaid holds last 35 minutes, waitlist claims 30. A member is promoted automatically more than 3 hours before. Quiet hours 8 PM to 9 AM. 28 field and 4 goalie spots. Plans: Monthly $60, Quarterly $165 and Annual $600 (one payment), each 8 practices a month, practices only; Complimentary, which only coaches assign (unlimited practices, Olympic Club and bootcamps). Agreements: code of conduct and USA Water Polo, version 1 each. |
 | Cron | `expire-holds` every 5 minutes; `membership-reminders` daily at 17:17 UTC; `money-check` daily at 11:23 UTC (3:23 AM PST), through `pg_net`, with the project address and token in Vault (`project_url`, `money_check_token`). |
-| Edge Functions | All ten deployed, last on Dec 13 at 21:28 UTC: **the Dec 14 versions on `main` (two-step sign-in checked in `_shared/claims.ts`) are not deployed yet.** `stripe-webhook` (Stripe signs it) and `money-check` (its own token) have Supabase's JWT check off; the other eight require a signed-in user. |
+| Edge Functions | All ten deployed from `main` on Dec 14 (with two-step sign-in checked in `_shared/claims.ts`). `stripe-webhook` (Stripe signs it) and `money-check` (its own token) have Supabase's JWT check off; the other eight require a signed-in user. |
 | Secrets | `SITE_URL=https://signup.tsunamipolo.org`, `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` (test mode), `MONEY_CHECK_TOKEN` (the same value as Vault's `money_check_token`). Stripe sends payers back to the page they started from when that is the live site or a local copy (`http://localhost` or `http://127.0.0.1`, any port), and to `SITE_URL` otherwise (`_shared/return_url.ts`). |
 | Auth | Email and password on, Google off. Confirm email on, minimum password length 10, secure password change on (Dec 13). Authenticator-app two-step (TOTP) on, and a user with one is signed out if they do not enter the code within 15 minutes. Site URL is `https://signup.tsunamipolo.org`; redirect URLs allow it and `http://localhost:8080` (plus `127.0.0.1:8080`) for local testing. Supabase's built-in email sender is still in use. |
 | Site | `site/config.js` has the project's public anon key, and `siteUrl` is `https://signup.tsunamipolo.org` (the local address when run on localhost). `.github/workflows/pages.yml` deploys `site/` to Cloudflare Pages on each push to `main` that touches `site/`, and `site/_headers` sets browser security headers. Checked Dec 14: `https://signup.tsunamipolo.org` is served by Cloudflare (`server: cloudflare`), with the `_headers` security headers, and its `version.txt` matches `main`. The look matches tsunamipolo.org (team logo, colours and fonts). |
@@ -350,8 +352,10 @@ matched). Stripe's hosted Checkout, Stripe's own webhook delivery
   and turning the code off sets the subscription to end. That player turns on Coach charges and pays once (Checkout
   saves the card for off-session use); a coach adds them to a session that already started and charges the saved card
   off-session; a second added session is paid from the Pay link after it ended.
-- Practice and event Checkout offers cards only (Apple Pay and Google Pay ride on cards): no Link, whose "Bank" choice
-  is ACH, and no Cash App Pay, Klarna or Amazon Pay. Membership Checkout offers ACH bank debit and cards; if a Stripe
+- Practice and event Checkout offers cards only (Apple Pay and Google Pay ride on cards): no Link (hidden per session with
+  `wallet_options.link.display: "never"`, which Stripe confirmed on Dec 14 is the intended way; Stripe also says Link's
+  Instant Bank Payments confirm at once, so showing Link again would not delay a spot), and no Cash App Pay, Klarna or
+  Amazon Pay. Membership Checkout offers ACH bank debit and cards; if a Stripe
   account has no ACH, it falls back to cards instead of failing.
 
 Not run yet:

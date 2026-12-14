@@ -1568,7 +1568,8 @@ select public.membership_code_check('sub_code1', :'board');
 select pg_temp.chk('...and once it renews again, it is no longer marked as ending for its code',
   (select code_ending_sub is null from public.memberships where user_id = :'D1'));
 select pg_temp.as_user(:'COACH');
-select public.coach_save_discount_code(:'board', 'BOARD', 50, pg_temp.d(-30)::date, pg_temp.d(-1)::date, null, true, array[:'monthly']::uuid[], true, 'Board members');
+-- Ended two days ago, not yesterday: in the first hour after midnight Pacific, "an hour ago" below is still yesterday.
+select public.coach_save_discount_code(:'board', 'BOARD', 50, pg_temp.d(-30)::date, pg_temp.d(-2)::date, null, true, array[:'monthly']::uuid[], true, 'Board members');
 reset role;
 update public.profiles set discount_code_id = :'board' where id = :'D2';
 select pg_temp.chk('009: an ended code no longer discounts anything',

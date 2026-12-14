@@ -1113,6 +1113,22 @@ async function done(t) {
     await t.p.getByRole("navigation", { name: "Coach tools" }).waitFor();
     ok(true, "the code opens coach tools");
     await done(t);
+
+    // 37. The internet address changes between asking for the code check and sending it (a VPN, iCloud Private Relay):
+    // the app asks again with the same code, and if it keeps happening says so plainly.
+    t = await page(browser, base, { ...coachFixtures(), aal: "aal1", ipMismatch: 1, factors: [{ id: "f1", factor_type: "totp", status: "verified", friendly_name: "phone" }] }, "#coach");
+    await t.p.getByLabel("6-digit code").fill("123456");
+    await t.p.getByRole("button", { name: "Open coach tools" }).click();
+    await t.p.getByRole("navigation", { name: "Coach tools" }).waitFor();
+    ok(t.calls.filter((c) => c.type === "auth" && c.name === "mfa.challengeAndVerify").length === 2, "an address change during the code check is retried once, and coach tools open");
+    await done(t);
+    t = await page(browser, base, { ...coachFixtures(), aal: "aal1", ipMismatch: 99, factors: [{ id: "f1", factor_type: "totp", status: "verified", friendly_name: "phone" }] }, "#coach");
+    await t.p.getByLabel("6-digit code").fill("123456");
+    await t.p.getByRole("button", { name: "Open coach tools" }).click();
+    await t.p.getByText(/Your internet address kept changing/).waitFor();
+    ok(!(await t.p.getByText(/IP addresses mismatch/).isVisible()) && t.calls.filter((c) => c.type === "auth" && c.name === "mfa.challengeAndVerify").length === 3,
+      "if the address keeps changing, the app stops after 3 tries with a plain message, not Supabase's");
+    await done(t);
   } finally {
     await browser.close();
     server.close();
