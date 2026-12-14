@@ -107,7 +107,7 @@ function fixtures(over = {}) {
 }
 
 // ---- browser ----
-async function page(browser, base, fx, hash = "", query = "") {
+async function page(browser, base, fx, hash = "", query = "", before = null) {
   const ctx = await browser.newContext({ ...(process.env.DEVICE ? devices[process.env.DEVICE] : { viewport: { width: 420, height: 900 } }),
     colorScheme: process.env.DARK ? "dark" : "light", timezoneId: "America/New_York", permissions: ["clipboard-read", "clipboard-write"] });
   const p = await ctx.newPage();
@@ -117,9 +117,10 @@ async function page(browser, base, fx, hash = "", query = "") {
   p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   await p.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.fulfill({ status: 200, contentType: "text/css", body: "" }));
   await p.route("**/vendor/supabase-js-*.js", (r) => r.fulfill({ contentType: "text/javascript", body: fs.readFileSync(path.join(__dirname, "fake-supabase.js"), "utf8") }));
-  await p.route("**/config.js", (r) => r.fulfill({ contentType: "text/javascript", body: `window.TSUNAMI_CONFIG={supabaseUrl:"https://test.supabase.test",supabaseAnonKey:"anon-test",siteUrl:"${base}",google:true,stripeMode:"test"};` }));
+  await p.route(/\/config\.js(\?|$)/, (r) => r.fulfill({ contentType: "text/javascript", body: `window.TSUNAMI_CONFIG={supabaseUrl:"https://test.supabase.test",supabaseAnonKey:"anon-test",siteUrl:"${base}",google:true,stripeMode:"test"};` }));
   await p.route(/(checkout|billing)\.stripe\.test/, (r) => r.fulfill({ contentType: "text/html", body: "<title>Stripe test page</title>Stripe" }));
   await p.addInitScript((f) => { window.__FIXTURES = f; }, fx);
+  if (before) await before(p);
   await p.goto(base + "/" + query + hash);
   return { p, ctx, errors, calls: mine };
 }
@@ -1062,6 +1063,25 @@ async function done(t) {
     await t.p.evaluate(() => window.scrollTo(0, 0));
     await t.p.waitForTimeout(400);
     ok(/JUMP \d+ → 0 \(up \d+px\): right after code: scrollTo\(0, 0\)/.test(await t.p.locator("#debug-panel").innerText()), "a jump is logged with what caused it");
+    // 36. A newer published version: the app offers a reload. Unstamped copies (local, tests) never check.
+    ok(!await t.p.evaluate(() => performance.getEntriesByType("resource").some((r) => /version\.txt/.test(r.name))), "an unstamped copy never asks which version is published");
+    await done(t);
+    const stamped = (published) => async (p) => {
+      await p.route(/\/app\.js(\?|$)/, (r) => r.fulfill({ contentType: "text/javascript", body: fs.readFileSync(path.join(SITE, "app.js"), "utf8").replace(/__BUILD__/g, "aaaaaaaaaaaa") }));
+      await p.route(/\/version\.txt/, (r) => r.fulfill({ contentType: "text/plain", body: published + "\n" }));
+    };
+    t = await page(browser, base, fixtures(), "#practices", "", stamped("aaaaaaaaaaaa"));
+    await t.p.locator("article.card").first().waitFor();
+    await t.p.waitForTimeout(800);
+    ok(await t.p.evaluate(() => performance.getEntriesByType("resource").some((r) => /version\.txt\?t=/.test(r.name))) && await t.p.locator("#update").isHidden(),
+      "a stamped copy asks which version is published, and says nothing when it is the same");
+    await done(t);
+    t = await page(browser, base, fixtures(), "#practices", "", stamped("bbbbbbbbbbbb"));
+    const bar = t.p.locator("#update");
+    await bar.getByText("A new version of the app is available.").waitFor();
+    ok(await bar.getAttribute("role") === "status" && await bar.getByRole("button", { name: "Reload" }).isVisible(), "a newer published version shows the notice with a Reload button");
+    await Promise.all([t.p.waitForEvent("load"), bar.getByRole("button", { name: "Reload" }).click()]);
+    ok(true, "...and Reload reloads the page");
     await done(t);
   } finally {
     await browser.close();
