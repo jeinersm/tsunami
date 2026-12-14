@@ -20,6 +20,7 @@
 \i supabase/migrations/016_reports.sql
 \i supabase/migrations/017_security.sql
 \i supabase/migrations/018_acceptance_security.sql
+\i supabase/migrations/019_capacity_fixes.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -195,7 +196,7 @@ select pg_temp.chk('bob joins the full field waitlist', (select status = 'waitli
 select created_at as bob_waitlisted_at from public.signups where user_id = 'b0000000-0000-0000-0000-00000000000b' and practice_id = :'P1'::uuid and status = 'waitlist' \gset
 select pg_temp.chk('switching waitlist role preserves queue timestamp',
   (select created_at = :'bob_waitlisted_at'::timestamptz and role = 'goalie'
-   from public.switch_role((select id from public.signups where user_id = 'b0000000-0000-0000-0000-00000000000b' and practice_id = :'P1'::uuid and status = 'waitlist')));
+   from public.switch_role((select id from public.signups where user_id = 'b0000000-0000-0000-0000-00000000000b' and practice_id = :'P1'::uuid and status = 'waitlist'))));
 
 -- ---- Row-level security ---------------------------------------------------
 select pg_temp.as_user('b0000000-0000-0000-0000-00000000000b');
@@ -1932,11 +1933,15 @@ select pg_temp.chk('016: the treasurer''s report adds up each month by what was 
 select pg_temp.chk('016: a refund counts in the month it was made, against the membership it refunded; months use Pacific time',
   (select category = 'Memberships' and month = '2030-04-01' from rep_lines where stripe_id = 're_rep_3')
   and not exists (select 1 from rep_lines where stripe_id = 'pi_rep_4'));
--- Attendance: two practices five weeks ago (one full, with a no-show, a late cancel and a waitlist), and TeamUp history
+-- Attendance: two practices five weeks back (one full, with a no-show, a late cancel and a waitlist), and TeamUp history
 -- eight weeks ago (one row already carried over onto an app session, which is not counted twice).
+-- A Wednesday at noon Pacific, five weeks back, so the two sessions an hour apart always fall in the same week and on
+-- the same day, whatever time the tests run.
+select (date_trunc('week', now() at time zone 'America/Los_Angeles') - interval '5 weeks' + interval '2 days 12 hours')
+  at time zone 'America/Los_Angeles' as t35 \gset
 insert into public.practices (id, title, starts_at, ends_at, field_cap, goalie_cap, opens_at, cancel_by) values
-  ('ef600000-0000-0000-0000-0000000000c1', 'MLK Pool', now() - interval '35 days', now() - interval '35 days' + interval '105 minutes', 2, 1, now() - interval '40 days', now() - interval '35 days 2 hours'),
-  ('ef600000-0000-0000-0000-0000000000c2', 'MLK Pool', now() - interval '35 days' + interval '1 hour', now() - interval '35 days' + interval '165 minutes', 4, 0, now() - interval '40 days', now() - interval '35 days 1 hour');
+  ('ef600000-0000-0000-0000-0000000000c1', 'MLK Pool', :'t35'::timestamptz, :'t35'::timestamptz + interval '105 minutes', 2, 1, now() - interval '40 days', (:'t35'::timestamptz - interval '2 hours')),
+  ('ef600000-0000-0000-0000-0000000000c2', 'MLK Pool', :'t35'::timestamptz + interval '1 hour', :'t35'::timestamptz + interval '165 minutes', 4, 0, now() - interval '40 days', (:'t35'::timestamptz - interval '1 hour'));
 insert into public.signups (practice_id, user_id, role, status, amount_cents, paid_via, no_show, late_cancel, cancel_reason) values
   ('ef600000-0000-0000-0000-0000000000c1', :'A1', 'field', 'confirmed', 0, 'membership', false, false, null),
   ('ef600000-0000-0000-0000-0000000000c1', :'A2', 'field', 'confirmed', 1500, 'stripe', true, false, null),
@@ -1950,7 +1955,7 @@ insert into teamup.attendances (email, customer_name, starts_at, class_type, sta
   ('tu3@x.com', 'TU Three', now() - interval '56 days', 'Water Polo Practice', 'no show', null),
   ('tu1@x.com', 'TU One', now() - interval '54 days', 'Water Polo Practice', 'late cancelled', null),
   ('tu2@x.com', 'TU Two', now() - interval '56 days', 'Water Polo Practice', 'attended', 'ef600000-0000-0000-0000-0000000000c1');
-select date_trunc('week', (now() - interval '35 days') at time zone 'America/Los_Angeles')::date as app_week,
+select date_trunc('week', (:'t35'::timestamptz) at time zone 'America/Los_Angeles')::date as app_week,
        date_trunc('week', (now() - interval '56 days') at time zone 'America/Los_Angeles')::date as tu_week,
        date_trunc('week', (now() - interval '54 days') at time zone 'America/Los_Angeles')::date as tu_week2 \gset
 select pg_temp.as_user(:'COACH');
@@ -1968,11 +1973,11 @@ select pg_temp.chk('016: TeamUp history continues the trend, without the rows al
   and (select players = 2 from wk where week = :'tu_week' and source = 'teamup'));
 select pg_temp.chk('016: each weekly time slot shows how full it runs and how many waited',
   (select sessions = 1 and avg_attended = 2.0 and avg_spots = 3.0 and fill_pct = 67 and avg_waitlisted = 1.0 and no_shows = 1
-   from slots where place = 'MLK Pool' and weekday = extract(isodow from (now() - interval '35 days') at time zone 'America/Los_Angeles')
-     and start_time = to_char((now() - interval '35 days') at time zone 'America/Los_Angeles', 'FMHH12:MI AM'))
+   from slots where place = 'MLK Pool' and weekday = extract(isodow from (:'t35'::timestamptz) at time zone 'America/Los_Angeles')
+     and start_time = to_char((:'t35'::timestamptz) at time zone 'America/Los_Angeles', 'FMHH12:MI AM'))
   and (select fill_pct = 25 and late_cancels = 1 from slots where place = 'MLK Pool'
-       and start_time = to_char((now() - interval '35 days' + interval '1 hour') at time zone 'America/Los_Angeles', 'FMHH12:MI AM')
-       and weekday = extract(isodow from (now() - interval '35 days' + interval '1 hour') at time zone 'America/Los_Angeles')));
+       and start_time = to_char((:'t35'::timestamptz + interval '1 hour') at time zone 'America/Los_Angeles', 'FMHH12:MI AM')
+       and weekday = extract(isodow from (:'t35'::timestamptz + interval '1 hour') at time zone 'America/Los_Angeles')));
 select pg_temp.as_user(:'A1');
 select pg_temp.fails('016: players cannot read the treasurer''s report', 'select * from public.coach_money_report(''2030-01-01'', ''2030-12-31'')', 'Coaches only');
 select pg_temp.fails('...or attendance trends', 'select * from public.coach_attendance_weeks(4)', 'Coaches only');
@@ -2107,5 +2112,19 @@ update public.agreements set url = '  https://example.org/rules  ' where id = :'
 select pg_temp.chk('...an https:// link is kept (trimmed)', (select url = 'https://example.org/rules' from public.agreements where id = :'ag'));
 update public.agreements set url = '' where id = :'ag';
 select pg_temp.chk('...and clearing the link stores no link', (select url is null from public.agreements where id = :'ag'));
+
+-- ---- 019: the capacity fixes take effect in the functions that run ----------------------------------------------
+-- (The behaviour is checked near the top: switching waitlist lists keeps the queue order, and a coach cannot mark a
+-- waitlisted player paid on a full list. Taking turns can only be seen with two connections at once; these check that
+-- the functions that hand out a membership practice take the turn first.)
+select pg_temp.chk('019: signing up takes its turn per member and month before counting membership practices',
+  position('public.lock_membership_bucket(' in pg_get_functiondef('public.claim_spot(uuid, text)'::regprocedure))
+    between 1 and position('public.pricing_for(' in pg_get_functiondef('public.claim_spot(uuid, text)'::regprocedure)));
+select pg_temp.chk('...and so does an automatic waitlist promotion',
+  position('public.lock_membership_bucket(' in pg_get_functiondef('public.promote_waitlist(uuid)'::regprocedure))
+    between 1 and position('public.pricing_for(' in pg_get_functiondef('public.promote_waitlist(uuid)'::regprocedure)));
+select pg_temp.chk('...and players cannot call the turn-taking function directly',
+  not has_function_privilege('authenticated', 'public.lock_membership_bucket(uuid, timestamptz)', 'execute')
+  and not has_function_privilege('anon', 'public.lock_membership_bucket(uuid, timestamptz)', 'execute'));
 
 \echo ALL DB TESTS PASSED

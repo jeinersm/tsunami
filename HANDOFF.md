@@ -21,7 +21,8 @@ Stripe test mode:
   link), paid another way, no charge, or a coach charges their saved card (`charge-saved-card` function) if the player
   allowed that on their Account page.
 
-The confidence round James asked for (Dec 13 and 14) is built and deployed too (migrations `011` to `017`):
+The confidence round James asked for (Dec 13 and 14) is built (migrations `011` to `019`); `011` to `016` and `018` are
+on the project, **`017` and `019` are not yet** (checked Dec 14):
 - `011_concurrency.sql`: fixes from the rush test (`tests/rush/rush_test.py`, dozens of players tapping at once).
 - `012_hardening.sql`: tidy-ups from Supabase's security and performance advisors.
 - `013_activity_log.sql`: who changed what, in Coach tools.
@@ -36,9 +37,13 @@ The confidence round James asked for (Dec 13 and 14) is built and deployed too (
 - `018_acceptance_security.sql`: players can only record agreement consent through the versioned acceptance flow.
   Applied manually in the Supabase SQL Editor; `has_column_privilege` was verified false. Reconcile the migration
   ledger before the next CLI migration push.
+- `019_capacity_fixes.sql`: the Dec 13 "Fix signup capacity and membership allocation" change edited functions in
+  `001`, but later migrations replace those functions, so it never took effect (and a missing bracket in its test
+  stopped `tests/db_test.sql` early, so the suite had not been passing since). 019 makes the same three fixes in the
+  functions that run: one member's monthly practices are counted one signup at a time, switching lists on the
+  waitlist keeps the player's place, and a coach marking someone paid cannot overfill a practice.
 - Hosting hardening: the GitHub Actions deployment now targets Cloudflare Pages; `site/_headers` adds clickjacking and
-  other browser security headers. Cloudflare credentials, project setup and DNS migration are still pending, so the
-  live site remains on GitHub Pages.
+  other browser security headers. Checked Dec 14: the live site is served by Cloudflare with those headers.
 - Also: add to calendar, a home-screen icon, phone and dark-mode layout fixes, and WCAG 2.1 A/AA checks (axe-core) on
   every screen; Escape and Tab work in every dialog.
 - Bug scan, Dec 14: the 15-second refresh no longer closes sections, resets table scrolling or drops focus; opening a
@@ -49,13 +54,13 @@ The confidence round James asked for (Dec 13 and 14) is built and deployed too (
 - The TeamUp import was timed at TeamUp's real volumes on the real project (`tests/live/teamup_volume.py`): slowest
   request 3.2 seconds against Supabase's 8-second limit.
 
-Left before launch: reconcile migration 018 in the Supabase migration ledger; set up Cloudflare Pages and migrate DNS
-without disrupting WordPress or email;
+Left before launch: apply `017` and `019` to the project and redeploy the Edge Functions from `main`; reconcile
+migration 018 in the Supabase migration ledger;
 review and approve `PRIVACY_POLICY_DRAFT.md` before publishing it in Coach Setup; email (custom SMTP and sending the
 outbox, about a week before launch, needs Google Workspace access), Supabase Pro before the real member import, the
 liability waiver text, the Olympic Club schedule, the final TeamUp upload and switch-over, and Stripe live mode when
-James says so. Stripe is connected in test mode, and the site is live on GitHub Pages at
-https://signup.tsunamipolo.org (since Dec 12 2026). README.md has what is deployed, the remaining setup, and what
+James says so. Stripe is connected in test mode, and the site is live at https://signup.tsunamipolo.org (since Dec 12
+2026; on Cloudflare Pages since Dec 14). README.md has what is deployed, the remaining setup, and what
 has and has not been verified.
 
 | Piece | State |
@@ -83,9 +88,8 @@ start; email to players is not needed at launch (Google Groups are used today); 
 Doc (linked from agreement version 1 on the project).
 
 Stripe test mode is connected and the payment flows pass with real test payments (README, "What has been verified").
-Cloudflare Pages migration remains before hosting is done; the domain's DNS is managed at WordPress.com, so preserve
-all existing WordPress and Google Workspace records during the migration. The WordPress menu link also waits for
-launch. Migration 018 is locally tested but must be applied to Supabase.
+The site is served by Cloudflare Pages (checked Dec 14). The WordPress menu link waits for launch. Migrations 017 and
+019 are tested locally but not yet applied to Supabase, and the Edge Functions on the project predate Dec 14.
 James is the first coach (Dec 12). Next: custom SMTP for sign-up emails, then the TeamUp import and claim flow.
 
 ## James's decisions, Dec 12 2026 (these replace earlier answers where they differ)
