@@ -506,7 +506,7 @@ function rosterBlock(p, b) {
   for (const r of ["field", "goalie"]) for (const x of b[r].wait) rows.push(h("div", { class: "r" }, h("span", { text: x.display_name + you(x) }), h("span", { text: roleName(r, p) + " waitlist #" + x.place })));
   return h("div", { class: "roster" }, rows.length ? rows : h("span", { class: "eyebrow", text: "No one yet" }));
 }
-const hues = ["#0a6f86", "#2f8f5b", "#b86a14", "#7a4fb0", "#c0392b", "#3b6fb6"];
+const hues = ["#3a7259", "#1f6f8b", "#b86a14", "#7a4fb0", "#c0392b", "#3b6fb6"];
 const hue = (id) => hues[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % hues.length];
 const initials = (name) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
