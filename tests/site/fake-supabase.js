@@ -155,7 +155,14 @@
             return { data: { session }, error: null };
           },
           signUp: async () => ({ data: { session: null }, error: null }),
-          signOut: async () => { session = null; listeners.forEach((cb) => cb("SIGNED_OUT", null)); return { error: null }; },
+          // F.signOutMissing: act like supabase-js 2.49 when the server no longer has the session (a closed account,
+          // or a sign-out elsewhere): it returns AuthSessionMissingError and keeps the session.
+          signOut: async ({ scope } = {}) => {
+            record({ type: "auth", name: "signOut", scope });
+            if (F.signOutMissing) return { error: { name: "AuthSessionMissingError", message: "Auth session missing!", status: 400 } };
+            session = null; listeners.forEach((cb) => cb("SIGNED_OUT", null)); return { error: null };
+          },
+          _removeSession: async () => { record({ type: "auth", name: "_removeSession" }); session = null; listeners.forEach((cb) => cb("SIGNED_OUT", null)); },
           signInWithOAuth: async () => ({ error: null }),
           resetPasswordForEmail: async () => ({ data: {}, error: null }),
           updateUser: async () => ({ data: {}, error: null }),

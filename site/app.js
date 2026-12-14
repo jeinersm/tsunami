@@ -64,6 +64,14 @@ async function allRows(make, cap = 100000) {
   return out;
 }
 const coachMembers = () => allRows(() => sb.rpc("coach_members", { p_days: S.membersDays || null }).order("last_name").order("first_name").order("id"));
+// Sign out, and always end up signed out on this device. supabase-js 2.49 keeps the session if the server says it no
+// longer exists (a closed account, or a password reset elsewhere), which would leave the page stuck signed in.
+async function signOutHere(scope) {
+  const { error } = await sb.auth.signOut({ scope });
+  if (!error) return;
+  if (typeof sb.auth._removeSession === "function") await sb.auth._removeSession();   // also tells the page: SIGNED_OUT
+  else { try { localStorage.removeItem(sb.auth.storageKey); } catch (_) { /* private mode */ } location.reload(); }
+}
 async function q(promise) {
   const { data, error } = await promise;
   if (error) throw new Error(error.message || "Request failed");
@@ -797,7 +805,7 @@ function signInPanel() {
   return h("section", { class: "panel" }, h("h2", { text: "Sign-in" }), h("p", { class: "sub", text: "Signed in as " + (S.session.user.email || "") }),
     h("div", { class: "grid2" }, h("label", { class: "f" }, "New password", h("input", { type: "password", autocomplete: "new-password", minLength: 8, oninput: (e) => { d.pw = e.target.value; } })),
       h("div", { class: "row", style: "align-items:flex-end" }, h("button", { class: "btn", disabled: busy, text: "Change password", onclick: () => act(async () => { if (d.pw.length < 8) throw new Error("Use at least 8 characters."); await q(sb.auth.updateUser({ password: d.pw })); }, "Password changed.") }))),
-    h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Sign out", onclick: async () => { await sb.auth.signOut(); } })));
+    h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Sign out", onclick: () => signOutHere("global") })));
 }
 function accountView() {
   return [h("a", { href: "#practices", class: "link", text: "← Practices" }), detailsPanel(), agreementsPanel(), membershipPanel(), cardChargePanel(), teamupPanel(), historyPanel(), signInPanel(), dataPanel()].filter(Boolean);
@@ -852,9 +860,7 @@ async function finishClosing() {
     await fn("close-account", {});
     S.closedNotice = true;
     busy = false;
-    // Closing deleted the sign-in and ended all its sessions, so only forget it on this device: asking Supabase to
-    // sign out everywhere would fail for a sign-in that no longer exists and leave the page stuck.
-    await sb.auth.signOut({ scope: "local" });
+    await signOutHere("local");   // closing already ended every session of the deleted sign-in
   } catch (e) {
     toast(e.message || "Your account could not be closed. Try again.", true);
     busy = false; await refresh();
