@@ -14,10 +14,11 @@ Supabase project: `vpmfdpfyziyjyicebbcc`.
 | `supabase/migrations/001_schema.sql` | Tables, row-level security, and every signup rule: capacity, holds, waitlist, memberships, refunds. |
 | `supabase/migrations/002_payment_fixes.sql` | Payment fixes (late or duplicate payments are refused and refunded, retried webhooks change nothing), practice cancellation, memberships from Stripe, pools list, 8 practices a month. |
 | `supabase/migrations/003_admin.sql` | Coach admin: tiers, refund windows (full, then a percentage, then none), price lock, events and tournaments, invites, versioned agreements, receipt numbers, the payments view, coach refunds and member stats. |
-| `supabase/migrations/004_refund_left.sql` … `017_security.sql` | 004: refunds never exceed what is left of a payment. 005: TeamUp's rules (Dec 12), Complimentary, Olympic Club, bootcamp credits, required profile, USA Water Polo agreement, email outbox. 006: TeamUp import, connected automatically by email. 007: ACH memberships, annual plan as one payment. 008: failed renewals. 009: discount codes. 010: a coach adds or charges someone after a session. 011: many players at once (found by the rush test). 012: tidy-ups from Supabase's security and performance checks. 013: coach activity log. 014: nightly money check against Stripe, and the problems list. 015: download my data, close my account. 016: treasurer's report and attendance trends. 017: new database functions start closed to players and visitors; coach powers need two-step sign-in; a coach can only promote a confirmed email and the last coach cannot be removed; payment and agreement records survive account deletion; practices with signups (or TeamUp registrations) cannot be deleted or cancelled around the refunds; agreement links must be `https://`. |
+| `supabase/migrations/004_refund_left.sql` … `018_acceptance_security.sql` | 004: refunds never exceed what is left of a payment. 005: TeamUp's rules (Dec 12), Complimentary, Olympic Club, bootcamp credits, required profile, USA Water Polo agreement, email outbox. 006: TeamUp import, connected automatically by email. 007: ACH memberships, annual plan as one payment. 008: failed renewals. 009: discount codes. 010: a coach adds or charges someone after a session. 011: many players at once (found by the rush test). 012: tidy-ups from Supabase's security and performance checks. 013: coach activity log. 014: nightly money check against Stripe, and the problems list. 015: download my data, close my account. 016: treasurer's report and attendance trends. 017: new database functions start closed to players and visitors; coach powers need two-step sign-in; a coach can only promote a confirmed email and the last coach cannot be removed; payment and agreement records survive account deletion; practices with signups (or TeamUp registrations) cannot be deleted or cancelled around the refunds; agreement links must be `https://`. 018: players can only record agreement consent through the versioned acceptance flow. |
 | `supabase/seed.sql` | Launch prices, pools, membership plans, and Tue/Thu practices at MLK Jr. Pool for the next 12 weeks. |
 | `supabase/functions/` | `create-checkout`, `stripe-webhook`, `cancel-signup`, `cancel-practice`, `billing-portal`, `refund-payment`, `discount-sync`, `charge-saved-card`, `close-account`, `money-check`. They move facts between Stripe and the database functions; they decide nothing themselves. |
 | `site/` | The app: `index.html`, `app.js`, `styles.css`, `config.js`, and a pinned copy of supabase-js in `vendor/`. |
+| `PRIVACY_POLICY_DRAFT.md` | Review-only draft matching the current data and account-closure behavior. It is not published in the app; confirm the listed open items before publishing through Coach tools, Setup. |
 | `tests/` | Database tests, function tests, browser checks, a rush test, and live checks against the real project (see Testing). |
 | `prototype/artifact-index.html` | The earlier claude.ai prototype the site was ported from. Reference only. |
 
@@ -82,7 +83,7 @@ Everything below runs on a laptop with Postgres 16, Deno 2 and Node with Playwri
 createdb t1 && psql -v ON_ERROR_STOP=1 -q t1 -f tests/db_test.sql
 ```
 
-Ends with `ALL DB TESTS PASSED` (425 checks). Uses `tests/auth_stub.sql` in place of Supabase's auth schema.
+Ends with `ALL DB TESTS PASSED` (429 checks). Uses `tests/auth_stub.sql` in place of Supabase's auth schema.
 
 ```bash
 deno task check
@@ -174,13 +175,13 @@ It records no names or contact details, and keeps the log in the tab until it is
 
 | Piece | State |
 |---|---|
-| Database | Migrations `001` to `017` and `seed.sql` applied. Later migrations may go through the Management API, so verify `supabase_migrations.schema_migrations` explicitly after deployment. 24 practices, Tue Dec 15 2026 to Thu Mar 4 2027; Dec 24 and Dec 31 are cancelled for the holidays. |
+| Database | Migrations `001` to `017` and `seed.sql` applied. Migration `018_acceptance_security.sql` was applied manually in the SQL Editor; `has_column_privilege` was verified false. Reconcile its entry in `supabase_migrations.schema_migrations` before the next CLI migration push. 24 practices, Tue Dec 15 2026 to Thu Mar 4 2027; Dec 24 and Dec 31 are cancelled for the holidays. |
 | Settings | Drop-in $15, Olympic Club $20. Signups open 7 days ahead. Full refund until 2 hours before, none after. Unpaid holds last 35 minutes, waitlist claims 30. A member is promoted automatically more than 3 hours before. Quiet hours 8 PM to 9 AM. 28 field and 4 goalie spots. Plans: Monthly $60, Quarterly $165 and Annual $600 (one payment), each 8 practices a month, practices only; Complimentary, which only coaches assign (unlimited practices, Olympic Club and bootcamps). Agreements: code of conduct and USA Water Polo, version 1 each. |
 | Cron | `expire-holds` every 5 minutes; `membership-reminders` daily at 17:17 UTC; `money-check` daily at 11:23 UTC (3:23 AM PST), through `pg_net`, with the project address and token in Vault (`project_url`, `money_check_token`). |
 | Edge Functions | All ten deployed. `stripe-webhook` (Stripe signs it) and `money-check` (its own token) have Supabase's JWT check off; the other eight require a signed-in user. |
 | Secrets | `SITE_URL=https://signup.tsunamipolo.org`, `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` (test mode), `MONEY_CHECK_TOKEN` (the same value as Vault's `money_check_token`). Stripe sends payers back to the page they started from when that is the live site or a local copy (`http://localhost` or `http://127.0.0.1`, any port), and to `SITE_URL` otherwise (`_shared/return_url.ts`). |
 | Auth | Email and password on, Google off. Confirm email on, minimum password length 10, secure password change on (Dec 13). Authenticator-app two-step (TOTP) on, and a user with one is signed out if they do not enter the code within 15 minutes. Site URL is `https://signup.tsunamipolo.org`; redirect URLs allow it and `http://localhost:8080` (plus `127.0.0.1:8080`) for local testing. Supabase's built-in email sender is still in use. |
-| Site | `site/config.js` has the project's public anon key, and `siteUrl` is `https://signup.tsunamipolo.org` (the local address when run on localhost). `.github/workflows/pages.yml` publishes `site/` to GitHub Pages on pushes to `main` that touch `site/`. **Live at https://signup.tsunamipolo.org** since Dec 12 2026, with HTTPS enforced (step 3); `jeinersm.github.io/tsunami` redirects there. Not linked from tsunamipolo.org's menu yet. |
+| Site | `site/config.js` has the project's public anon key, and `siteUrl` is `https://signup.tsunamipolo.org` (the local address when run on localhost). `.github/workflows/pages.yml` now deploys `site/` to Cloudflare Pages and `site/_headers` sets browser security headers. **The live domain still points to GitHub Pages** until the Cloudflare project, GitHub secrets and DNS migration are configured; see step 3. |
 | Plan | Free. Upgrade to Pro before the real member import (step 4b). |
 
 To try it now: open https://signup.tsunamipolo.org, or run it locally with `cd site && python3 -m http.server 8080`
@@ -204,20 +205,23 @@ paste one into a chat: secrets go only in the Supabase dashboard.
 2. **Supabase secrets.** Dashboard, Edge Functions, Secrets: add `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
    No redeploy is needed. (CLI alternative: `supabase secrets set STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=...`.)
    A live key (`sk_live_...`) is refused until you also set `STRIPE_ALLOW_LIVE=true`, so going live is a deliberate step.
-3. **Hosting (GitHub Pages). Done Dec 12 2026, except the menu link, which waits for launch.** tsunamipolo.org is a WordPress.com site
-   (Premium plan) and stays as it is; the app is served at https://signup.tsunamipolo.org. The domain is registered at
-   WordPress.com and its DNS is managed there (`my.wordpress.com/domains/tsunamipolo.org/dns`).
-   - Repo Settings, Pages: Source **GitHub Actions**, custom domain `signup.tsunamipolo.org`, DNS check passed,
-     **Enforce HTTPS** on (http redirects to https). The "Deploy site to GitHub Pages" workflow publishes `site/` from
-     `main` (on pushes that touch `site/`, or by hand from the Actions tab). The default address,
-     `https://jeinersm.github.io/tsunami/`, now redirects to the custom domain.
-   - tsunamipolo.org is a verified Pages domain on the jeinersm GitHub account (profile Settings, Pages), so no one
-     else's GitHub Pages can use a tsunamipolo.org subdomain.
-   - DNS records added at WordPress.com, both TTL 3600: CNAME `signup` → `jeinersm.github.io`, and TXT
-     `_github-pages-challenge-jeinersm` with GitHub's verification code. Keep both. The existing records (Google MX and
-     verification TXT, `www`, `_domainconnect`) were left alone.
+3. **Hosting (Cloudflare Pages migration).** The signup site is still live on GitHub Pages at
+   `https://signup.tsunamipolo.org`; do not change DNS until the Cloudflare deployment is verified.
+   - Create a Cloudflare Pages project named `sf-tsunami-signup` for production branch `main`, using direct uploads
+     (the GitHub Actions workflow deploys it). Add GitHub Actions secrets `CLOUDFLARE_API_TOKEN` (Pages: Edit) and
+     `CLOUDFLARE_ACCOUNT_ID`.
+   - Add `signup.tsunamipolo.org` as a custom domain on the Cloudflare Pages project and verify the site and security
+     response headers on its `pages.dev` address first.
+   - The domain is registered at WordPress.com and its DNS is currently managed there. Cloudflare Pages custom domains
+     require the DNS zone to be active in the Cloudflare account. Before switching nameservers, copy and verify all
+     existing records (including Google MX and verification TXT, `www`, and `_domainconnect`) so the WordPress site and
+     email keep working. Then complete Cloudflare's domain verification and route `signup.tsunamipolo.org` to Pages.
+   - `site/_headers` configures `frame-ancestors 'none'`, `X-Frame-Options: DENY`, and other browser security headers.
+     Verify these on the deployed response; the existing CSP meta tag remains as an additional policy.
    - `siteUrl` in `site/config.js`, Authentication, URL Configuration (Site URL and redirect URLs), and the `SITE_URL`
-     secret all point at `https://signup.tsunamipolo.org`.
+     secret must continue to point at `https://signup.tsunamipolo.org`.
+   - Review `PRIVACY_POLICY_DRAFT.md`, confirm the club's legal name, under-18 process, hosting and service providers,
+     and approve the wording. Then publish it as an optional privacy policy in Coach tools, Setup, Agreements.
    - **Left, at launch:** the menu link. Appearance, Editor, Navigation, menu "Navigation" (the header). On the New
      Players dropdown, ⋮, Add submenu link: "Practice signup", `https://signup.tsunamipolo.org`; then ⋮, Move up once so
      it follows Join Tsunami; Save.
@@ -265,7 +269,7 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    and `stripeMode: "live"` in `site/config.js`.
 
 Setting up a fresh Supabase project instead: enable `pg_cron` and `pg_net`, run every file in `supabase/migrations/`
-in order (`001` to `017`) and then `seed.sql` in the SQL editor (or `supabase link` then `supabase db push`), and run
+in order (`001` to `018`) and then `seed.sql` in the SQL editor (or `supabase link` then `supabase db push`), and run
 `select cron.schedule('expire-holds','*/5 * * * *','select public.expire_holds()');` (`005` and `014` schedule the
 other two jobs themselves). Make a long random token and store it twice: as the `MONEY_CHECK_TOKEN` function secret,
 and in Vault with `select vault.create_secret('<token>', 'money_check_token');` and
@@ -276,9 +280,10 @@ key in `site/config.js`.
 ## What has been verified, and what has not
 
 Verified locally (Postgres 16, Deno 2.9, Chromium):
-- All database rules: 425 checks in `tests/db_test.sql` (Dec 14), including TeamUp's rules, the TeamUp import, failed
+- All database rules: 429 checks in `tests/db_test.sql` (Dec 14), including TeamUp's rules, the TeamUp import, failed
   renewals, discount codes, coach add and charge after a session, the activity log, the money check, downloading and
-  closing an account, the treasurer's report and attendance trends, security (two-step coaches, kept records), tiers,
+  closing an account, the treasurer's report and attendance trends, security (two-step coaches, kept records, and
+  consent recorded only through the versioned acceptance flow), tiers,
   comp and blocked players, early access,
   invites, events, the three refund windows, price lock, agreements and versions, receipts and payment statuses,
   coach refunds and member stats. Four rules were broken on purpose and the tests caught each one.
@@ -353,8 +358,8 @@ Not run yet:
 
 ## Open questions for James
 
-- **Privacy policy**: do you want players to agree to one? If so, its text or link. (The code of conduct is set: a
-  link to the team's Google Doc. 50% back between 24 and 3 hours is confirmed. Comp does not make events free: confirmed.)
+- **Privacy policy**: `PRIVACY_POLICY_DRAFT.md` reflects the current retention behavior and lists the remaining items
+  for club review. It is not published; privacy acceptance remains optional. Secretary contact: `secretary@tsunamipolo.org`.
 - **Tiers**: Drop In, Member, Comp and Blocked exist. Add others (for example Student or Coach) once you decide.
 - **Going live with Stripe**: when, and who sets the live keys (step 7). Test mode is connected and tested.
 - **Payment methods**: practices and events take cards only; memberships take ACH and cards (decided Dec 12).

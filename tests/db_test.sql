@@ -19,6 +19,7 @@
 \i supabase/migrations/015_my_data.sql
 \i supabase/migrations/016_reports.sql
 \i supabase/migrations/017_security.sql
+\i supabase/migrations/018_acceptance_security.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -1971,6 +1972,22 @@ select pg_temp.chk('017: a function added by a later migration is closed to play
   not has_function_privilege('authenticated', 'public.zz_added_later()', 'execute')
   and not has_function_privilege('anon', 'public.zz_added_later()', 'execute'));
 drop function public.zz_added_later();
+
+-- Players may accept the current agreement, but cannot forge acceptance via the legacy profile timestamp.
+insert into auth.users (id, email, raw_user_meta_data)
+  values ('07000000-0000-0000-0000-0000000000f3', 'consent.test@x.com', '{"full_name":"Connie Test"}');
+select pg_temp.chk('018: players cannot update the legacy consent timestamp directly',
+  not has_column_privilege('authenticated', 'public.profiles', 'code_of_conduct_at', 'UPDATE'));
+select pg_temp.as_user('07000000-0000-0000-0000-0000000000f3');
+select pg_temp.fails('018: direct consent timestamp update is denied',
+  'update public.profiles set code_of_conduct_at = now() where id = auth.uid()', 'permission denied');
+set role authenticated;
+select public.accept_agreement((select id from public.current_agreements where kind = 'code_of_conduct'));
+reset role;
+select pg_temp.chk('018: versioned acceptance remains available and records consent',
+  exists (select 1 from public.agreement_acceptances where user_id = '07000000-0000-0000-0000-0000000000f3'
+          and agreement_id = (select id from public.current_agreements where kind = 'code_of_conduct'))
+  and (select code_of_conduct_at is not null from public.profiles where id = '07000000-0000-0000-0000-0000000000f3'));
 
 -- Coaches need two-step sign-in (aal2).
 select pg_temp.as_user('d0000000-0000-0000-0000-00000000000d', 'aal1');
