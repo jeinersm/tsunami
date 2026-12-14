@@ -802,7 +802,7 @@ function sessionsBlock(hist, st, redraw) {
   const rows = (hist.sessions || []).filter((x) => histMatch(st.filter, x));
   const stat = (n, label) => h("div", {}, h("b", { text: n }), h("span", { text: label }));
   return [
-    h("div", { class: "stat" }, stat(String(t.came || 0), "Came"), stat(t.first_came ? F(ms(t.first_came), { month: "short", year: "numeric" }) : "—", "Since"),
+    h("div", { class: "stat four" }, stat(String(t.came || 0), "Came"), stat(t.first_came ? F(ms(t.first_came), { month: "short", year: "numeric" }) : "—", "Since"),
       stat(String(t.late_cancels || 0), "Late cancels"), stat(String(t.no_shows || 0), "No-shows")),
     h("div", { class: "seg", role: "group", "aria-label": "Filter sessions" }, HFILTERS.map(([k, l]) => h("button", { text: l, "aria-pressed": st.filter === k,
       onclick: () => { st.filter = k; st.shown = 25; redraw(); } }))),

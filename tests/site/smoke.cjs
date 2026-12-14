@@ -109,7 +109,9 @@ function fixtures(over = {}) {
 // ---- browser ----
 async function page(browser, base, fx, hash = "", query = "", before = null) {
   const ctx = await browser.newContext({ ...(process.env.DEVICE ? devices[process.env.DEVICE] : { viewport: { width: 420, height: 900 } }),
-    colorScheme: process.env.DARK ? "dark" : "light", timezoneId: "America/New_York", permissions: ["clipboard-read", "clipboard-write"] });
+    colorScheme: process.env.DARK ? "dark" : "light", timezoneId: "America/New_York", permissions: ["clipboard-read", "clipboard-write"],
+    // The page's security policy only runs its own scripts; the accessibility checker is injected, so let it in (AXE runs only).
+    ...(process.env.AXE ? { bypassCSP: true } : {}) });
   const p = await ctx.newPage();
   const errors = [], mine = [];
   await p.exposeFunction("__record", (c) => { mine.push(c); calls.push(c); });
