@@ -1,4 +1,4 @@
--- 007: security hardening.
+-- 011: security hardening.
 --   1. New database functions start closed: nobody but the owner can run one until a migration grants it.
 --   2. A coach counts as a coach only after two-step sign-in (an authenticator app code) in this session.
 --   3. Making someone a coach needs an account whose email address is confirmed; the last coach cannot be demoted.

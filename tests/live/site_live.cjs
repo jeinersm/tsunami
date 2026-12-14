@@ -71,6 +71,16 @@ const signups = (user) => sql(`select practice_id, role, status, paid_via from p
     ok(await t.p.locator("#p-" + P1).getByText("6:45–8:30 PM").first().isVisible(), "live schedule shows the next practice at 6:45–8:30 PM Pacific");
     ok(await t.p.locator("#p-" + P1).getByText("$15 · pay now").first().isVisible(), "tile shows the $15 drop-in price from the database");
     ok(await t.p.locator("#p-" + P1).getByText(/5701 3rd St/).first().isVisible(), "practice shows the MLK Pool address");
+    ok(!(await t.p.getByText(/Before you can sign up/).count()), "a complete, confirmed profile with both agreements is not asked for anything");
+
+    // 1b. TeamUp history: the made-up TeamUp record with the same email was connected when the account was created.
+    const linked = sql(`select count(*)::int n from teamup.customers where linked_user = '${live.player.id}'`)[0].n;
+    ok(linked === 1, "the account was connected to its TeamUp history automatically by the auth trigger on the hosted database");
+    await t.p.goto(base + "/#account");
+    await t.p.locator("#teamup").getByText(/Your TeamUp history/i).waitFor({ timeout: 20000 });
+    ok(/\n\s*1\s*\n\s*Practices/i.test(await t.p.locator("#teamup").innerText()), "Account page shows the TeamUp history without asking to connect");
+    await t.p.goto(base + "/#practices");
+    await t.p.locator("#p-" + P1).waitFor({ timeout: 20000 });
 
     // 2. Tap Field: the database holds the spot, then the Edge Function either opens Stripe or says payment is not set up.
     await t.p.locator("#p-" + P1).getByRole("button", { name: "Reserve a field spot" }).click();
@@ -125,14 +135,15 @@ const signups = (user) => sql(`select practice_id, role, status, paid_via from p
     await toast(t.p).getByText("Spot cancelled.").waitFor({ timeout: 20000 });
     rows = signups(live.player.id);
     ok(rows.filter((r) => r.status !== "cancelled").length === 0, "membership spot cancelled in the database");
+    sql(`update public.memberships set status = 'canceled', current_period_end = now() where user_id = '${live.player.id}'`);   // so a coach can give Complimentary next
     ok(t.errors.length === 0, "no console or page errors for the player" + (t.errors.length ? ": " + t.errors.join(" | ") : ""));
     await t.ctx.close();
 
-    // 7. Agreements: the profile's code-of-conduct box recorded an acceptance of the current version.
-    const acc = sql(`select a.kind, a.version from public.agreement_acceptances x join public.agreements a on a.id = x.agreement_id where x.user_id = '${live.player.id}'`);
-    ok(acc.length === 1 && acc[0].kind === "code_of_conduct", "player's acceptance of the current code of conduct is recorded with its version");
+    // 7. Agreements: the code of conduct and the USA Water Polo agreement are both required and recorded by version.
+    const acc = sql(`select a.kind, a.version from public.agreement_acceptances x join public.agreements a on a.id = x.agreement_id where x.user_id = '${live.player.id}' order by a.kind`);
+    ok(acc.map((a) => a.kind).join(",") === "code_of_conduct,usa_water_polo", "both required agreements are recorded with their versions");
 
-    // 8. Coach tools on the live data: four tabs, member stats, setup, and a new event.
+    // 8. Coach tools on the live data: five tabs, member stats, Complimentary, TeamUp, setup, and a new event.
     t = await signIn(browser, base, live.coach);
     await t.p.goto(base + "/#coach");
     await t.p.getByRole("heading", { name: "Needs attention" }).waitFor({ timeout: 20000 });
@@ -143,18 +154,24 @@ const signups = (user) => sql(`select practice_id, role, status, paid_via from p
     const rowText = (await row.innerText()).replace(/\s+/g, " ");
     ok(/0 practices · 1 cancel · 0 no-shows/.test(rowText), "Members tab counts from the database: no practices played yet, 1 cancel (a given-up hold is not a cancel)" + (/0 practices · 1 cancel · 0 no-shows/.test(rowText) ? "" : " (row says: " + rowText.replace(live.player.email, "<player>") + ")"));
     await row.click();
-    await t.p.locator("#t_tier").selectOption({ label: "Comp" });
-    await t.p.getByRole("button", { name: "Save tier" }).click();
-    await toast(t.p).getByText("Tier saved.").waitFor({ timeout: 20000 });
-    ok(sql(`select t.name from public.profiles p join public.tiers t on t.id = p.tier_id where p.id = '${live.player.id}'`)[0]?.name === "Comp", "coach sets the player to Comp in the database");
+    ok(/they\/them/.test(await t.p.getByRole("dialog").innerText()), "member details show pronouns to the coach");
+    await t.p.getByRole("button", { name: "Give Complimentary" }).click();
+    await toast(t.p).getByText("Complimentary given.").waitFor({ timeout: 20000 });
+    ok(sql(`select pl.billing from public.memberships m join public.plans pl on pl.id = m.plan_id where m.user_id = '${live.player.id}' and m.status = 'active'`)[0]?.billing === "coach", "coach gives the player Complimentary in the database");
+    await t.p.goto(base + "/#coach/teamup");
+    await t.p.getByRole("heading", { name: "Bring over TeamUp" }).waitFor({ timeout: 20000 });
+    await t.p.getByRole("button", { name: "Everyone" }).click();
+    await t.p.locator("#tu_search").fill(live.player.email);
+    ok(await t.p.locator("#tulist .li").filter({ hasText: "Pat Test" }).getByText("Connected").isVisible(), "TeamUp tab lists the made-up person as connected");
     await t.p.goto(base + "/#coach/payments");
     await t.p.locator("#paylist").waitFor({ timeout: 20000 });
     await t.p.locator("#paylist").getByText(/payments?$|No payments yet\./).first().waitFor({ timeout: 20000 });
     ok(true, "Payments tab loads from the payment_list view");
     await t.p.goto(base + "/#coach/setup");
     await t.p.getByRole("heading", { name: "Prices and rules" }).waitFor({ timeout: 20000 });
-    for (const name of ["Tiers", "Agreements", "Memberships", "Pools", "Coaches"]) ok(await t.p.getByRole("heading", { name, exact: true }).isVisible(), "setup: " + name);
-    ok((await t.p.locator("#c_full_refund_hours").inputValue()) === "24" && (await t.p.locator("#c_cancel_hours").inputValue()) === "3" && (await t.p.locator("#c_late_refund_pct").inputValue()) === "50", "live refund rules: full until 24 h, 50% until 3 h");
+    for (const name of ["Agreements", "Memberships", "Pools", "Coaches"]) ok(await t.p.getByRole("heading", { name, exact: true }).isVisible(), "setup: " + name);
+    ok((await t.p.locator("#c_full_refund_hours").inputValue()) === "2" && (await t.p.locator("#c_cancel_hours").inputValue()) === "2" && (await t.p.locator("#c_late_refund_pct").inputValue()) === "0"
+      && (await t.p.locator("#c_opens_hours").inputValue()) === "168" && (await t.p.locator("#c_promo_hold_minutes").inputValue()) === "30", "live rules: full refund until 2 h, no refund after, signups 7 days ahead, 30 minutes to claim");
     await t.p.goto(base + "/#coach");
     await t.p.getByRole("button", { name: "Add event or tournament" }).click();
     await t.p.locator("#p_name").fill("tsunami-e2e-event");
@@ -169,13 +186,13 @@ const signups = (user) => sql(`select practice_id, role, status, paid_via from p
     ok(t.errors.length === 0, "no console or page errors for the coach" + (t.errors.length ? ": " + t.errors.join(" | ") : ""));
     await t.ctx.close();
 
-    // 9. Back as the player: Comp makes the practice free, and the invite-only event says so.
+    // 9. Back as the player: Complimentary makes the practice free, and the invite-only event says so.
     t = await signIn(browser, base, live.player);
-    await t.p.locator("#p-" + P1).getByText("Comp · free").first().waitFor({ timeout: 20000 });
+    await t.p.locator("#p-" + P1).getByText("Complimentary · free").first().waitFor({ timeout: 20000 });
     await t.p.locator("#p-" + P1).getByRole("button", { name: "Reserve a field spot" }).click();
-    await toast(t.p).getByText(/You're in/).waitFor({ timeout: 20000 });
+    await toast(t.p).getByText("You're in (Complimentary).").waitFor({ timeout: 20000 });
     rows = signups(live.player.id);
-    ok(rows.some((r) => r.practice_id === P1 && r.status === "confirmed" && r.paid_via === "comp"), "Comp player is confirmed with no payment");
+    ok(rows.some((r) => r.practice_id === P1 && r.status === "confirmed" && r.paid_via === "comp"), "Complimentary player is confirmed with no payment");
     if (evRow) {
       await t.p.locator("#p-" + evRow.id).getByText("This is invite only.").waitFor({ timeout: 20000 });
       ok(!(await t.p.locator("#p-" + evRow.id).getByRole("button", { name: /Reserve/ }).count()), "player cannot sign up for an invite-only event");

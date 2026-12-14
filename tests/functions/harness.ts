@@ -20,21 +20,34 @@ export async function freshDatabase(name = DB_NAME): Promise<Sql> {
   await admin.unsafe(`create database ${name}`);
   await admin.end();
   const sql = postgres(BASE_URL.replace(/\/[^/]*$/, `/${name}`), { onnotice: () => {}, max: 4 });
-  for (const f of ["tests/auth_stub.sql", "supabase/migrations/001_schema.sql", "supabase/migrations/002_payment_fixes.sql",
-                   "supabase/migrations/003_admin.sql", "supabase/migrations/004_refund_left.sql"]) {
+  const migrations: string[] = [];
+  for await (const e of Deno.readDir(new URL("supabase/migrations/", root))) if (e.name.endsWith(".sql")) migrations.push(e.name);
+  for (const f of ["tests/auth_stub.sql", ...migrations.sort().map((m) => `supabase/migrations/${m}`)]) {
     await sql.unsafe(await read(f)).simple();
   }
   await sql`update public.settings set drop_in_cents = 1500`;
   return sql;
 }
 
-// Same call shape as supabase-js admin.rpc in production: named arguments, throws on error.
+// Same call shape as supabase-js admin.rpc in production: named arguments, throws on error. A function that returns a
+// table comes back as a list of rows, as it does from supabase-js.
 export function rpcFor(sql: Sql): Rpc {
+  const returnsSet = new Map<string, boolean>();
   return async <T>(fn: string, args: Record<string, unknown>) => {
     if (!/^[a-z_]+$/.test(fn)) throw new Error("bad function name");
+    if (!returnsSet.has(fn)) {
+      const [p] = await sql`select bool_or(p.proretset) as s from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                            where n.nspname = 'public' and p.proname = ${fn}`;
+      returnsSet.set(fn, !!p?.s);
+    }
     const keys = Object.keys(args);
-    const call = `select public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(", ")}) as r`;
-    const rows = await sql.unsafe(call, keys.map((k) => args[k] as never));
+    const named = keys.map((k, i) => `${k} => $${i + 1}`).join(", ");
+    const values = keys.map((k) => args[k] as never);
+    if (returnsSet.get(fn)) {
+      const rows = await sql.unsafe(`select * from public.${fn}(${named})`, values);
+      return Array.from(rows) as T;
+    }
+    const rows = await sql.unsafe(`select public.${fn}(${named}) as r`, values);
     return rows[0]?.r as T;
   };
 }
@@ -47,7 +60,15 @@ export async function player(sql: Sql, first: string) {
   const id = uuid();
   await sql`insert into auth.users (id, email, raw_user_meta_data)
             values (${id}, ${`${first.toLowerCase()}.${id.slice(0, 6)}@example.test`}, ${sql.json({ full_name: `${first} Test` })})`;
-  await sql`update public.profiles set code_of_conduct_at = now() where id = ${id}`;
+  // A complete, confirmed profile and the agreements accepted, as a real player has before signing up.
+  await sql`update public.profiles set code_of_conduct_at = now(), last_name = 'Test', phone = '4155550100',
+              birthday = '1990-01-01', gender = 'Prefer not to answer', pronouns = 'they/them', address_line1 = '1 Test St',
+              city = 'San Francisco', region = 'CA', postcode = '94124', country = 'United States', emergency_name = 'Pat Test',
+              emergency_relationship = 'Friend', emergency_phone = '4155550101', marketing_preference = 'No',
+              usaw_number = '123456', usaw_expires = '2099-12-31', profile_confirmed_at = now()
+            where id = ${id}`;
+  await sql`insert into public.agreement_acceptances (user_id, agreement_id)
+            select ${id}, id from public.current_agreements on conflict do nothing`;
   return id;
 }
 
@@ -88,11 +109,64 @@ export class FakeStripe {
   subs = new Map<string, Record<string, unknown>>();
   failRefunds = 0;
 
+  // Why a payment intent's last attempt failed (a declined renewal), keyed by payment intent.
+  declines = new Map<string, string>();
+  // Off-session charges (a coach charging a saved card): cards per customer, the customer's default, card ids that
+  // decline or need the player to authenticate, and a hook that runs just before a charge succeeds.
+  cards = new Map<string, { id: string; card: { brand: string; last4: string } }[]>();
+  defaults = new Map<string, string>();
+  cardDeclines = new Set<string>();
+  cardNeedsAuth = new Set<string>();
+  beforeCharge: (() => Promise<void>) | null = null;
+  intentsMade: Record<string, unknown>[] = [];
+  private intentByKey = new Map<string, Record<string, unknown>>();
+  cancelled: string[] = [];
+  paymentMethods = {
+    list: async (params: { customer: string; type: string }) => ({ object: "list", data: this.cards.get(params.customer) ?? [], has_more: false }),
+  };
+  customers = {
+    retrieve: async (id: string) => ({ id, object: "customer", invoice_settings: { default_payment_method: this.defaults.get(id) ?? null } }),
+  };
   paymentIntents = {
-    retrieve: async (id: string) => ({
+    list: async (params: { customer: string }) => ({
+      object: "list", data: this.intentsMade.filter((pi) => pi.customer === params.customer).reverse(), has_more: false,
+    }),
+    create: async (params: Record<string, unknown>, opts?: { idempotencyKey?: string }) => {
+      const key = opts?.idempotencyKey ?? uniq("nokey");
+      const existing = this.intentByKey.get(key);
+      if (existing) return existing;
+      const pm = params.payment_method as string;
+      if (this.cardDeclines.has(pm)) {
+        throw Object.assign(new Error("Your card was declined."), { type: "StripeCardError", code: "card_declined" });
+      }
+      if (this.cardNeedsAuth.has(pm)) {
+        throw Object.assign(new Error("This payment requires authentication."), { type: "StripeCardError", code: "authentication_required" });
+      }
+      if (this.beforeCharge) await this.beforeCharge();
+      const id = uniq("pi_coach");
+      const amount = params.amount as number;
+      this.amounts.set(id, amount);
+      const pi = {
+        id, object: "payment_intent", status: "succeeded", amount, amount_received: amount, customer: params.customer,
+        payment_method: pm, metadata: params.metadata ?? {}, off_session: params.off_session,
+        latest_charge: { id: `ch_${id}`, object: "charge", receipt_url: `https://pay.stripe.com/receipts/${id}` },
+      };
+      this.intentByKey.set(key, pi);
+      this.intentsMade.push(pi);
+      return pi;
+    },
+    cancel: async (id: string) => {
+      this.cancelled.push(id);
+      return { id, status: "canceled" };
+    },
+    retrieve: async (id: string) => {
+      if (id.startsWith("pi_missing")) throw Object.assign(new Error("No such payment_intent"), { code: "resource_missing" });
+      return {
       id, object: "payment_intent", amount: this.amounts.get(id) ?? 1500, amount_received: this.amounts.get(id) ?? 1500,
       latest_charge: { id: `ch_${id}`, object: "charge", receipt_url: `https://pay.stripe.com/receipts/${id}` },
-    }),
+      last_payment_error: this.declines.has(id) ? { message: this.declines.get(id), code: "card_declined" } : null,
+      };
+    },
   };
 
   invoiceIntents = new Map<string, string>();
@@ -127,10 +201,18 @@ export class FakeStripe {
     }),
   };
 
+  subUpdates: { id: string; params: Record<string, unknown> }[] = [];
   subscriptions = {
     retrieve: async (id: string) => {
       const s = this.subs.get(id);
       if (!s) throw Object.assign(new Error("No such subscription"), { code: "resource_missing" });
+      return s;
+    },
+    update: async (id: string, params: Record<string, unknown>) => {
+      const s = this.subs.get(id);
+      if (!s) throw Object.assign(new Error("No such subscription"), { code: "resource_missing" });
+      this.subUpdates.push({ id, params });
+      Object.assign(s, params);
       return s;
     },
   };

@@ -806,6 +806,18 @@ begin
 end;
 $$;
 
+-- Coaches: one player's credits, each with how many are left.
+create or replace function public.coach_member_credits(p_user uuid)
+returns table (id uuid, kinds text[], granted int, left_count int, expires_on date, note text, source text, created_at timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  return query
+  select c.id, c.kinds, c.granted, public.credits_left(c.id), c.expires_on, c.note, c.source, c.created_at
+  from public.credits c where c.user_id = p_user order by c.created_at desc;
+end;
+$$;
+
 create or replace function public.coach_set_blocked(p_user uuid, p_blocked boolean, p_note text) returns void
 language plpgsql security definer set search_path = public as $$
 declare blocked uuid;
@@ -939,6 +951,15 @@ alter table public.profiles
   add column if not exists medical_notes text,
   add column if not exists profile_confirmed_at timestamptz;
 comment on column public.profiles.medical_notes is 'Optional. Seen only by the player and coaches (row-level security on profiles).';
+-- Gender and pronouns (an LGBTQ+ team): the player's own words. The form offers several choices (any number can be
+-- picked, e.g. "Non-binary, Genderqueer" or "she/her, they/them"), a box to self-describe, and "Prefer not to answer".
+-- There is no binary gender field.
+alter table public.profiles drop constraint if exists profiles_gender_len;
+alter table public.profiles add constraint profiles_gender_len check (char_length(gender) <= 200);
+alter table public.profiles drop constraint if exists profiles_pronouns_len;
+alter table public.profiles add constraint profiles_pronouns_len check (char_length(pronouns) <= 100);
+comment on column public.profiles.gender is 'Gender identity in the player''s own words or choices (several allowed). Player and coaches only.';
+comment on column public.profiles.pronouns is 'Pronouns in the player''s own words or choices (several allowed). Player and coaches only.';
 comment on column public.profiles.profile_confirmed_at is 'When the player last confirmed their details (confirm_my_profile). Null: signups blocked.';
 grant update (gender, pronouns, address_line1, address_line2, city, region, postcode, country, marketing_preference,
               medical_notes) on public.profiles to authenticated;
@@ -1096,7 +1117,7 @@ revoke execute on function public.in_quiet(timestamp, time, time), public.shift_
   from authenticated;
 grant execute on function public.claim_spot(uuid, text), public.claim_held_spot(uuid), public.my_membership(),
   public.coach_set_complimentary(uuid, boolean, text), public.coach_grant_credits(uuid, text[], int, date, text),
-  public.coach_revoke_credits(uuid), public.coach_set_blocked(uuid, boolean, text), public.coach_members(int),
+  public.coach_revoke_credits(uuid), public.coach_member_credits(uuid), public.coach_set_blocked(uuid, boolean, text), public.coach_members(int),
   public.coach_publish_agreement(text, text, text, text, text[]), public.confirm_my_profile(jsonb),
   public.accept_agreement(uuid, int[]), public.my_price(uuid), public.coach_usaw_warnings(uuid[])
   to authenticated;

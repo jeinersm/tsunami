@@ -53,7 +53,11 @@
     my_membership: () => F.membership,
     my_price: (a) => (F.prices && F.prices[a.p_practice]) || { via: "stripe", amount: 1500 },
     my_prices: (a) => Object.fromEntries(a.p_practices.map((id) => [id, (F.prices && F.prices[id]) || { via: "stripe", amount: 1500 }])),
-    accept_agreement: (a) => { F.tables.agreement_acceptances.push({ user_id: F.signInAs, agreement_id: a.p_agreement, accepted_at: new Date().toISOString() }); return null; },
+    accept_agreement: (a) => { F.checked = a.p_checked; F.tables.agreement_acceptances.push({ user_id: F.signInAs, agreement_id: a.p_agreement, accepted_at: new Date().toISOString() }); return null; },
+    confirm_my_profile: (a) => { F.saved = a.p; const me = F.tables.profiles.find((x) => x.id === F.signInAs); Object.assign(me, a.p, { profile_confirmed_at: new Date().toISOString() }); return me; },
+    my_membership_terms: () => F.terms || {},
+    my_teamup_history: () => F.teamup || [],
+    claim_held_spot: (a) => { const s = F.tables.signups.find((x) => x.id === a.p_signup); Object.assign(s, { status: "confirmed", paid_via: "membership", hold_expires_at: null }); return s; },
     coach_members: () => F.members || [],
     coach_set_tier: (a) => { const m = (F.members || []).find((x) => x.id === a.p_user); const t = F.tables.tiers.find((x) => x.id === a.p_tier); if (m) Object.assign(m, { tier_id: a.p_tier, tier_set: !!t, tier_name: t ? t.name : m.tier_name, tier_until: a.p_until }); return null; },
     coach_invite: (a) => { F.tables.invites.push({ practice_id: a.p_practice, user_id: "22222222-0000-0000-0000-000000000002", invited_by: F.signInAs }); return "Alex Park"; },
@@ -70,6 +74,34 @@
       return s;
     },
     switch_role: () => ({}), coach_mark_paid: () => null, coach_set_no_show: () => null, coach_set_role: () => null,
+    coach_usaw_warnings: () => F.usawWarnings || [],
+    coach_set_complimentary: (a) => { (F.log = F.log || []).push(["comp", a]); return null; },
+    coach_grant_credits: (a) => { (F.log = F.log || []).push(["grant", a]); return {}; },
+    coach_member_credits: () => F.memberCredits || [],
+    coach_failed_payments: () => F.failedPayments || [],
+    my_discount_code: () => F.myCode || null,
+    set_my_discount_code: (a) => { (F.log = F.log || []).push(["set_code", a]); const r = (F.codeResults || {})[String(a.p_code).trim().toUpperCase()];
+      if (r && r.ok) F.myCode = r.code; return r || { ok: false, message: "That code isn't valid." }; },
+    clear_my_discount_code: () => { (F.log = F.log || []).push(["clear_code"]); F.myCode = null; return null; },
+    coach_discount_codes: () => F.codes || [],
+    coach_save_discount_code: (a) => { (F.log = F.log || []).push(["save_code", a]); return "code-new"; },
+    my_owed: () => F.owed || [],
+    coach_owed: () => F.coachOwed || [],
+    coach_add_player: (a) => { (F.log = F.log || []).push(["add_player", a]); return F.addResult || { signup_id: "s-added", via: "owe", amount: 1500, name: "Alex Park", card_ok: false }; },
+    coach_waive_owed: (a) => { (F.log = F.log || []).push(["waive", a]); return null; },
+    set_card_charge_ok: (a) => { (F.log = F.log || []).push(["card_ok", a]); const me = F.tables.profiles.find((x) => x.id === F.signInAs);
+      me.card_charge_ok_at = a.p_ok ? new Date().toISOString() : null; return me.card_charge_ok_at; },
+    coach_revoke_credits: (a) => { (F.log = F.log || []).push(["revoke", a]); return null; },
+    coach_set_blocked: (a) => { (F.log = F.log || []).push(["block", a]); return null; },
+    coach_teamup_summary: () => F.tuSummary || { imports: [], people: 0, connected: 0, without_email: 0, future_registrations: 0, unmatched_registrations: [] },
+    coach_teamup_people: () => F.tuPeople || [],
+    coach_teamup_import: (a) => { (F.imports = F.imports || []).push({ kind: a.p_kind, n: a.p_rows.length, replace: a.p_replace, file: a.p_file, first: a.p_rows[0] || null });
+      return a.p_kind === "emails" ? { kind: a.p_kind, rows: a.p_rows.length, matched: 1, unmatched: [{ name: "Nobody Here", email: "x@example.test" }], ambiguous: [] } : { kind: a.p_kind, rows: a.p_rows.length, matched: 0, unmatched: [], ambiguous: [] }; },
+    coach_teamup_sync: () => ({ registrations_matched: 3, newly_connected: 2, brought_up_to_date: 5 }),
+    coach_teamup_set_email: (a) => { (F.log = F.log || []).push(["set_email", a]); return null; },
+    coach_teamup_link: (a) => { (F.log = F.log || []).push(["link", a]); return {}; },
+    coach_teamup_unlink: (a) => { (F.log = F.log || []).push(["unlink", a]); return null; },
+    coach_teamup_history: () => ({ attendances: [{ starts_at: "2026-11-20T02:45:00Z", class_type: "Water Polo Practice", status: "attended", booking_method: "Drop in" }], invoices: [], memberships: [] }),
   };
 
   window.supabase = {

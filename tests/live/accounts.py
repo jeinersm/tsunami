@@ -5,9 +5,13 @@
   SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py cleanup <ref>
 
 setup creates a confirmed player and a confirmed coach with two-step sign-in (emails tsunami-e2e-*@example.com, which never
-receive mail), accepts the code of conduct for both, and writes their emails, random passwords and the
-next two open practices to out.json. cleanup deletes every tsunami-e2e-* account (their profiles,
-signups, payments and memberships go with them, on delete cascade) and any tsunami-e2e event.
+receive mail) with every profile field filled in and confirmed, accepts the current required agreements
+for both, and writes their emails, random passwords and the next two open practices to out.json. Before
+the player's account exists it adds a made-up TeamUp person with the same email and one past session,
+so the live check can see the account connected to that history automatically. cleanup deletes every
+tsunami-e2e-* account (their payment and agreement records first, which the database keeps otherwise;
+profiles, signups and memberships go with the account, on delete cascade), any tsunami-e2e event, and
+the made-up TeamUp rows.
 
 The service-role key is read from the Management API at run time and never printed or saved.
 """
@@ -54,6 +58,20 @@ def totp(secret, at=None):
     return str((int.from_bytes(mac[o:o + 4], "big") & 0x7FFFFFFF) % 1_000_000).zfill(6)
 
 
+def sql(ref, query):
+    """Run SQL through the Management API (for the teamup schema, which the REST API does not serve)."""
+    return call("POST", f"https://api.supabase.com/v1/projects/{ref}/database/query", TOKEN, {"query": query})
+
+
+DETAILS = {
+    "phone": "4155550100", "birthday": "1990-01-01", "gender": "Non-binary", "pronouns": "they/them",
+    "address_line1": "1 Test St", "address_line2": "", "city": "San Francisco", "region": "CA", "postcode": "94110",
+    "country": "United States", "emergency_name": "Sam Test", "emergency_relationship": "Chosen family",
+    "emergency_phone": "4155550111", "usaw_number": "123456", "usaw_expires": "2099-12-31", "marketing_preference": "No",
+    "medical_notes": "",
+}
+
+
 def main():
     action, ref = sys.argv[1], sys.argv[2]
     base = f"https://{ref}.supabase.co"
@@ -63,7 +81,7 @@ def main():
     users = call("GET", f"{base}/auth/v1/admin/users?per_page=1000", service)["users"]
     for u in users:
         if (u.get("email") or "").startswith(PREFIX):
-            # Migration 007 keeps payment and agreement records when an account is deleted. These are throwaway test
+            # Migration 011 keeps payment and agreement records when an account is deleted. These are throwaway test
             # accounts, so their records go first.
             for table in ("payments", "agreement_acceptances"):
                 call("DELETE", f"{base}/rest/v1/{table}?user_id=eq.{u['id']}", service)
@@ -74,6 +92,9 @@ def main():
         call("DELETE", f"{base}/rest/v1/signups?practice_id=eq.{pr['id']}", service)
         call("DELETE", f"{base}/rest/v1/practices?id=eq.{pr['id']}", service)
         print("deleted test event", pr["name"])
+    sql(ref, f"delete from teamup.attendances where email like '{PREFIX}%'; delete from teamup.customers where email like '{PREFIX}%';")
+    # Discount codes the live check made (E2E-...).
+    sql(ref, "delete from public.discount_codes where code like 'E2E-%';")
     if action == "cleanup":
         return
 
@@ -81,16 +102,25 @@ def main():
     for who, first, role in (("player", "Pat", "player"), ("coach", "Casey", "coach")):
         email = f"{PREFIX}{who}-{secrets.token_hex(3)}@example.com"
         password = secrets.token_urlsafe(18)
+        if who == "player":   # made-up TeamUp history with the same email, connected automatically on sign-up
+            sql(ref, f"insert into teamup.customers (email, name, in_customer_list) values ('{email}', 'Pat Test', true); "
+                     f"insert into teamup.attendances (email, customer_name, starts_at, class_type, venue, booking_method, status) "
+                     f"values ('{email}', 'Pat Test', now() - interval '60 days', 'Water Polo Practice', 'MLK Pool', 'Drop in', 'attended');")
         u = call("POST", f"{base}/auth/v1/admin/users", service, {
             "email": email, "password": password, "email_confirm": True,
             "user_metadata": {"first_name": first, "last_name": "Test", "full_name": f"{first} Test"},
         })
         rows = call("PATCH", f"{base}/rest/v1/profiles?id=eq.{u['id']}", service,
-                    {"code_of_conduct_at": "2026-01-01T00:00:00Z", "role": role})
+                    {"code_of_conduct_at": "2026-01-01T00:00:00Z", "role": role, "first_name": first, "last_name": "Test",
+                     **DETAILS, "profile_confirmed_at": datetime.datetime.now(datetime.timezone.utc).isoformat()})
         assert rows and rows[0]["role"] == role, "profile row was not created by the auth trigger"
+        have = {x["agreement_id"] for x in call("GET", f"{base}/rest/v1/agreement_acceptances?select=agreement_id&user_id=eq.{u['id']}", service)}
+        for a in call("GET", f"{base}/rest/v1/current_agreements?select=id,kind&kind=neq.privacy", service):
+            if a["id"] not in have:
+                call("POST", f"{base}/rest/v1/agreement_acceptances", service, {"user_id": u["id"], "agreement_id": a["id"]})
         out[who] = {"id": u["id"], "email": email, "password": password}
         if role == "coach":
-            # Coaches need two-step sign-in (migration 007): enroll an authenticator for the test coach and keep its
+            # Coaches need two-step sign-in (migration 011): enroll an authenticator for the test coach and keep its
             # secret in out.json so the live tests can type the current code (tests/live/totp.cjs).
             anon = next(k["api_key"] for k in keys if k["name"] == "anon")
             at = call("POST", f"{base}/auth/v1/token?grant_type=password", anon, {"email": email, "password": password})["access_token"]

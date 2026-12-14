@@ -1,7 +1,7 @@
 // POST /functions/v1/create-checkout   body: {signup_id} for a practice, or {plan_id} for a membership. Returns {url}.
 // The database already decided the price and held the spot (claim_spot / promote_waitlist); this only opens Stripe Checkout.
 import type Stripe from "npm:stripe@17.7.0";
-import { admin, ensureCustomer, fail, json, pacificDate, preflight, profileOf, returnUrlFor, SITE_URL, stripe, stripeNotReady, userFromRequest } from "../_shared/lib.ts";
+import { admin, ensureCustomer, fail, json, pacificDate, preflight, profileOf, returnUrlFor, rpc, SITE_URL, stripe, stripeNotReady, userFromRequest } from "../_shared/lib.ts";
 
 const MIN_SESSION_SECONDS = 31 * 60;       // Stripe's minimum is 30 minutes
 const MAX_SESSION_SECONDS = 23 * 60 * 60;  // Stripe's maximum is 24 hours
@@ -34,30 +34,39 @@ type Profile = NonNullable<Awaited<ReturnType<typeof profileOf>>>;
 
 async function practiceCheckout(signupId: string, profile: Profile, base: string) {
   const { data: s } = await admin.from("signups")
-    .select("id, user_id, status, amount_cents, hold_expires_at, stripe_session_id, practices(title, name, kind, starts_at)")
+    .select("id, user_id, status, paid_via, owed_since, amount_cents, hold_expires_at, stripe_session_id, practices(title, name, kind, starts_at), discount_codes(code, percent_off)")
     .eq("id", signupId).maybeSingle();
   if (!s || s.user_id !== profile.id) return fail("Signup not found.", 404);
-  if (s.status !== "pending") return fail("This spot is not waiting for payment.", 409);
-  const holdEnd = s.hold_expires_at ? new Date(s.hold_expires_at).getTime() : 0;
+  // Owed: a coach added them after the session started. It stays payable until it is paid or a coach settles it.
+  const owed = s.status === "confirmed" && !!s.owed_since && !s.paid_via;
+  if (s.status !== "pending" && !owed) return fail("This spot is not waiting for payment.", 409);
+  const holdEnd = owed ? Date.now() + MAX_SESSION_SECONDS * 1000 : s.hold_expires_at ? new Date(s.hold_expires_at).getTime() : 0;
   if (holdEnd <= Date.now()) return fail("Your hold on this spot expired. Tap the practice again.", 409);
   if (!(s.amount_cents > 0)) return fail("Nothing to pay for this spot.", 409);
 
-  // One Checkout per hold: reuse an open session so two tabs cannot take two payments.
+  // One Checkout per hold: reuse an open session so two tabs cannot take two payments. If the price changed since
+  // (the player added or removed a discount code), close the old one so it cannot be paid at the old price.
   if (s.stripe_session_id) {
     try {
       const open = await stripe.checkout.sessions.retrieve(s.stripe_session_id);
-      if (open.status === "open" && open.url) return json({ url: open.url, reused: true });
+      if (open.status === "open" && open.url && open.amount_total === s.amount_cents) return json({ url: open.url, reused: true });
+      if (open.status === "open") await stripe.checkout.sessions.expire(open.id);
     } catch (_e) { /* expired or unknown: make a new one */ }
   }
 
   const practice = (Array.isArray(s.practices) ? s.practices[0] : s.practices) as
     | { title: string; name: string; kind: string; starts_at: string }
     | null;
+  const code = (Array.isArray(s.discount_codes) ? s.discount_codes[0] : s.discount_codes) as
+    | { code: string; percent_off: number }
+    | null;
   const now = Math.floor(Date.now() / 1000);
   // Keep the session open as long as the hold (promotions hold 2 hours), within Stripe's limits.
   const expiresAt = Math.min(now + MAX_SESSION_SECONDS, Math.max(now + MIN_SESSION_SECONDS, Math.floor(holdEnd / 1000)));
   const customer = await ensureCustomer(profile);
   const meta = { signup_id: s.id, user_id: profile.id };
+  // Save the card for coach charges only if the player has allowed that on their Account page.
+  const saveCard = await rpc<boolean>("saves_card", { p_user: profile.id }).catch(() => false);
 
   const session = await createSession({
     mode: "payment",
@@ -67,18 +76,19 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
     customer,
     client_reference_id: s.id,
     metadata: meta,
-    payment_intent_data: { metadata: meta, receipt_email: profile.email },
+    payment_intent_data: { metadata: meta, receipt_email: profile.email, ...(saveCard ? { setup_future_usage: "off_session" as const } : {}) },
     line_items: [{
       quantity: 1,
       price_data: {
         currency: "usd",
         unit_amount: s.amount_cents,
         product_data: {
-          name: !practice
+          name: (!practice
             ? "SF Tsunami practice"
             : practice.kind === "event"
             ? `SF Tsunami event: ${practice.name || practice.title}, ${pacificDate(practice.starts_at)}`
-            : `SF Tsunami practice, ${pacificDate(practice.starts_at)} at ${practice.title}`,
+            : `SF Tsunami practice, ${pacificDate(practice.starts_at)} at ${practice.title}`) +
+            (code ? ` (code ${code.code}, ${code.percent_off}% off)` : ""),
         },
       },
     }],
@@ -87,7 +97,7 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
     cancel_url: `${base}/?checkout=cancelled`,
   }, HIDE_LINK);
 
-  await admin.from("signups").update({ stripe_session_id: session.id }).eq("id", s.id).eq("status", "pending");
+  await admin.from("signups").update({ stripe_session_id: session.id }).eq("id", s.id).in("status", ["pending", "confirmed"]);
   return json({ url: session.url });
 }
 
@@ -113,35 +123,80 @@ async function createSession(params: Stripe.Checkout.SessionCreateParams, option
 }
 
 async function membershipCheckout(planId: string, profile: Profile, base: string) {
-  const { data: plan } = await admin.from("plans").select("*").eq("id", planId).eq("active", true).maybeSingle();
+  const { data: plan } = await admin.from("plans").select("*").eq("id", planId).eq("active", true).neq("billing", "coach")
+    .maybeSingle();
   if (!plan) return fail("That membership is not available.", 404);
-  const { data: m } = await admin.from("memberships").select("status").eq("user_id", profile.id).maybeSingle();
-  if (m && ["active", "trialing", "past_due", "incomplete"].includes(m.status)) {
-    return fail("You already have a membership. Change or cancel it from Manage billing on your Account page.", 409, { portal: true });
-  }
+  // The database decides whether they can buy it, and when it starts (now, or when their current membership ends).
+  const { data: terms, error } = await admin.rpc("membership_purchase_terms", { p_user: profile.id, p_plan: plan.id });
+  if (error) throw error;
+  const t = (terms ?? {}) as {
+    problem?: string | null; starts_at?: string | null;
+    amount_cents?: number; code?: string; code_id?: string; percent_off?: number;
+  };
+  if (t.problem) return fail(t.problem, 409, { portal: /Manage billing/.test(t.problem) });
+  const startsAt = t.starts_at ? new Date(t.starts_at) : null;
+  const from = startsAt && startsAt.getTime() > Date.now() ? pacificDate(startsAt.toISOString()) : null;
   const customer = await ensureCustomer(profile);
-  const meta = { user_id: profile.id, plan_id: plan.id };
-  const params: Stripe.Checkout.SessionCreateParams = {
-    mode: "subscription",
+  // A discount code makes the price lower (for a subscription, every renewal) while the code is live (009).
+  const amount = t.code_id && t.amount_cents ? t.amount_cents : plan.amount_cents;
+  const codeText = t.code_id ? ` (code ${t.code}, ${t.percent_off}% off)` : "";
+  const meta: Record<string, string> = { user_id: profile.id, plan_id: plan.id, ...(t.code_id ? { discount_code_id: t.code_id } : {}) };
+  const common = {
     customer,
     client_reference_id: profile.id,
-    metadata: meta,
-    subscription_data: { metadata: meta },
-    line_items: [{
-      quantity: 1,
-      price_data: {
-        currency: "usd",
-        unit_amount: plan.amount_cents,
-        recurring: { interval: plan.interval as "month" | "year", interval_count: plan.interval_count },
-        product_data: { name: `SF Tsunami ${plan.name} membership` },
-      },
-    }],
     success_url: `${base}/?member=1#account`,
     cancel_url: `${base}/#account`,
-    // ACH bank debit first: about 0.8% (capped at $5) instead of 2.9% + 30 cents for a card. A subscription does not
+    // ACH bank debit first: about 0.8% (capped at $5) instead of 2.9% + 30 cents for a card. A membership does not
     // hold a spot, so a few days to clear is fine. Cards stay available.
-    payment_method_types: ["us_bank_account", "card"],
+    payment_method_types: ["us_bank_account", "card"] as Stripe.Checkout.SessionCreateParams.PaymentMethodType[],
   };
+
+  let params: Stripe.Checkout.SessionCreateParams;
+  if (plan.billing === "once") {
+    // The annual plan: one payment, no subscription (no Stripe Billing fee).
+    const onceMeta = { ...meta, kind: "membership_once" };
+    params = {
+      ...common,
+      mode: "payment",
+      metadata: onceMeta,
+      payment_intent_data: { metadata: onceMeta, receipt_email: profile.email },
+      line_items: [{
+        quantity: 1,
+        price_data: {
+          currency: "usd",
+          unit_amount: amount,
+          product_data: { name: `SF Tsunami ${plan.name} membership (${plan.duration_days} days${from ? `, from ${from}` : ""})${codeText}` },
+        },
+      }],
+      custom_text: {
+        submit: {
+          message: (from ? `Your current membership covers you until ${from}; this one starts then. ` : "") +
+            "Bank payments take up to 4 business days to clear; the membership starts once it has.",
+        },
+      },
+    };
+  } else {
+    // Monthly and Quarterly renew by themselves. Bought while another membership still covers them, nothing is charged
+    // until it ends (a Stripe trial; Stripe needs it to end at least 2 days from now).
+    const trialEnd = from && startsAt ? Math.max(Math.floor(startsAt.getTime() / 1000), Math.floor(Date.now() / 1000) + 2 * 86400 + 600) : null;
+    params = {
+      ...common,
+      mode: "subscription",
+      metadata: meta,
+      subscription_data: { metadata: meta, ...(trialEnd ? { trial_end: trialEnd } : {}) },
+      line_items: [{
+        quantity: 1,
+        price_data: {
+          currency: "usd",
+          unit_amount: amount,
+          recurring: { interval: plan.interval as "month" | "year", interval_count: plan.interval_count },
+          product_data: { name: `SF Tsunami ${plan.name} membership${codeText}` },
+        },
+      }],
+      ...(from ? { custom_text: { submit: { message: `Nothing is charged today. Your current membership covers you until ${from}; this one starts and is first charged then.` } } } : {}),
+    };
+  }
+
   let session: Stripe.Checkout.Session;
   try {
     session = await stripe.checkout.sessions.create(params);
