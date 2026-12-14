@@ -4,8 +4,13 @@
 // this file only shows data and calls them.
 (() => {
 "use strict";
+// Which published version this is. When GitHub Pages publishes the site, .github/workflows/pages.yml stamps the
+// commit into BUILD, into the file addresses in index.html and into version.txt. A copy run locally is not stamped
+// and never checks for a newer version.
+const BUILD = "__BUILD__";
+const STAMPED = /^[0-9a-f]{7,40}$/.test(BUILD);
 // ?debug=1 in the address adds a diagnostic log (site/debug.js) for problems we can't reproduce. Nothing extra loads otherwise.
-if (/[?&]debug=1(&|$)/.test(location.search)) { const s = document.createElement("script"); s.src = "debug.js"; document.head.appendChild(s); }
+if (/[?&]debug=1(&|$)/.test(location.search)) { const s = document.createElement("script"); s.src = "debug.js?v=" + BUILD; document.head.appendChild(s); }
 const cfg = window.TSUNAMI_CONFIG || {};
 const TZ = "America/Los_Angeles";
 const $ = (s) => document.querySelector(s);
@@ -2061,6 +2066,25 @@ function drawMe() {
       h("span", { class: "n", text: name }), h("span", { class: "tag" + (isCoach() ? " coach" : ""), text: isCoach() ? "Coach" : (S.membership && S.membership.tier) || (member ? "Member" : "Drop In") }), "▾"),
     h("div", { class: "menu" + (S.menu ? " open" : "") }, link("#practices", "Practices"), link("#account", "Account and receipts"), isCoach() ? link("#coach", "Coach tools") : null));
 }
+// A page left open (a tab for days, or the app on a phone's home screen) keeps running the version it loaded. Every
+// few minutes, and on coming back to it, ask which version is published; if it's newer, offer a reload. The stamped
+// file addresses make that reload fetch the new files rather than cached ones.
+let newVersionShown = false, versionCheckedAt = 0;
+async function checkVersion(minAgeMs) {
+  if (!STAMPED || newVersionShown || Date.now() - versionCheckedAt < minAgeMs) return;
+  versionCheckedAt = Date.now();
+  try {
+    const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
+    const v = r.ok ? (await r.text()).trim() : "";
+    if (/^[0-9a-f]{7,40}$/.test(v) && v !== BUILD) {
+      newVersionShown = true;
+      const bar = $("#update");
+      bar.replaceChildren(h("span", { text: "A new version of the app is available." }),
+        h("button", { class: "btn sm", text: "Reload", onclick: () => location.reload() }));
+      bar.hidden = false;
+    }
+  } catch (_) { /* offline: try again next time */ }
+}
 function render() {
   if (S.editing) { S.pending = true; return; }
   S.pending = false;
@@ -2180,12 +2204,17 @@ async function main() {
   });
   await refresh();
   afterCheckout();
+  checkVersion(0);
   // Refetch every 15 seconds (no realtime needed), but not while someone is typing or a dialog is open. Also right
   // away when the page comes back into view: opened from the home screen, Stripe Checkout runs in a separate browser
   // sheet, and closing it returns here without reloading the page.
   const quiet = () => busy || document.querySelector("#modal .back") || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
-  setInterval(() => { S.now = Date.now(); if (!quiet() && document.visibilityState !== "hidden") refresh(); }, 15000);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && !quiet()) { S.now = Date.now(); refresh(); } });
+  setInterval(() => { S.now = Date.now(); if (document.visibilityState !== "hidden") checkVersion(5 * 60e3); if (!quiet() && document.visibilityState !== "hidden") refresh(); }, 15000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    checkVersion(60e3);
+    if (!quiet()) { S.now = Date.now(); refresh(); }
+  });
 }
 main();
 })();
