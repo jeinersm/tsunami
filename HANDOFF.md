@@ -4,10 +4,10 @@ Goal: replace TeamUp for SF Tsunami Water Polo with a Fog-style app (https://fog
 
 Stack decision: **Supabase** (Postgres, Auth, Edge Functions) + **Stripe Checkout** + a **static site** (plain HTML/JS with supabase-js). Fog uses Supabase too, so this mirrors it.
 
-## Status (updated Dec 13, 2026)
+## Status (updated Dec 14, 2026)
 
 Steps 1 to 4 of the original list below are built **and deployed** to Supabase project `vpmfdpfyziyjyicebbcc`
-(database, seed, cron, all eight Edge Functions), and so is the coach admin side from James's review of Fog's admin
+(database, seed, cron, all ten Edge Functions), and so is the coach admin side from James's review of Fog's admin
 (`003_admin.sql`). **James's Dec 12 decisions (below) are built and deployed too** (migrations `004` to `010`), in
 Stripe test mode:
 - `005_teamup_rules.sql`: TeamUp's rules (2-hour cancel, 7-day signups, 30-minute claims, 8 PM to 9 AM quiet hours,
@@ -21,9 +21,29 @@ Stripe test mode:
   link), paid another way, no charge, or a coach charges their saved card (`charge-saved-card` function) if the player
   allowed that on their Account page.
 
+The confidence round James asked for (Dec 13 and 14) is built and deployed too (migrations `011` to `016`):
+- `011_concurrency.sql`: fixes from the rush test (`tests/rush/rush_test.py`, dozens of players tapping at once).
+- `012_hardening.sql`: tidy-ups from Supabase's security and performance advisors.
+- `013_activity_log.sql`: who changed what, in Coach tools.
+- `014_money_check.sql`: a nightly check of Stripe against the database (`money-check` function, 3:23 AM Pacific)
+  and one Problems list for coaches.
+- `015_my_data.sql`: players download everything the app holds about them, or close their account
+  (`close-account` function). The club's financial records stay; personal details are blanked.
+- `016_reports.sql`: the treasurer's report (by month and by what was paid for, with a CSV of every payment) and
+  attendance trends.
+- Also: add to calendar, a home-screen icon, phone and dark-mode layout fixes, and WCAG 2.1 A/AA checks (axe-core) on
+  every screen; Escape and Tab work in every dialog.
+- Bug scan, Dec 14: the 15-second refresh no longer closes sections, resets table scrolling or drops focus; opening a
+  roster or Coach tools on a practice keeps your place (James saw the page jump to the top in Chrome; not reproduced in
+  desktop Chromium, but the scroll position is now restored explicitly); lists over 1,000 rows (payments, members,
+  the money CSV) are no longer cut off by Supabase's 1,000-row limit; closing an account no longer gets stuck on
+  "Your account is closing"; money shows thousands separators.
+- The TeamUp import was timed at TeamUp's real volumes on the real project (`tests/live/teamup_volume.py`): slowest
+  request 3.2 seconds against Supabase's 8-second limit.
+
 Left before launch: email (custom SMTP and sending the outbox, about a week before launch, needs Google Workspace
-access), the liability waiver text, the Olympic Club schedule, the final TeamUp upload and switch-over, and Stripe live
-mode when James says so. Stripe is connected in test mode, and the site is live on GitHub Pages at
+access), Supabase Pro before the real member import, the liability waiver text, the Olympic Club schedule, the
+final TeamUp upload and switch-over, and Stripe live mode when James says so. Stripe is connected in test mode, and the site is live on GitHub Pages at
 https://signup.tsunamipolo.org (since Dec 12 2026). README.md has what is deployed, the remaining setup, and what
 has and has not been verified.
 
