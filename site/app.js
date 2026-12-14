@@ -496,12 +496,12 @@ function card(p) {
     h("div", { class: "going" },
       going.length ? h("span", { class: "avs" }, going.slice(0, 3).map((x) => h("span", { class: "av", style: "background:" + hue(x.user_id), text: initials(x.display_name) }))) : null,
       h("span", { text: going.length ? going.length + " going" : "No one yet" }),
-      h("button", { class: "link", text: S.open[p.id] ? "Hide roster ⌃" : "See roster ⌄", "aria-expanded": !!S.open[p.id], onclick: () => { S.open[p.id] = !S.open[p.id]; render(); } })),
+      h("button", { class: "link", "data-k": "roster:" + p.id, text: S.open[p.id] ? "Hide roster ⌃" : "See roster ⌄", "aria-expanded": String(!!S.open[p.id]), onclick: () => { S.open[p.id] = !S.open[p.id]; render(); } })),
   ];
   if (S.open[p.id]) kids.push(rosterBlock(p, b));
   kids.push(spotPanel(p, b));
   if (isCoach()) {
-    kids.push(h("div", { class: "going", style: "border-top:1px solid var(--line)" }, h("button", { class: "link", text: S.manage[p.id] ? "Close coach tools ⌃" : "Coach tools ⌄", onclick: () => { S.manage[p.id] = !S.manage[p.id]; render(); } })));
+    kids.push(h("div", { class: "going", style: "border-top:1px solid var(--line)" }, h("button", { class: "link", "data-k": "manage:" + p.id, text: S.manage[p.id] ? "Close coach tools ⌃" : "Coach tools ⌄", "aria-expanded": String(!!S.manage[p.id]), onclick: () => { S.manage[p.id] = !S.manage[p.id]; render(); } })));
     if (S.manage[p.id]) kids.push(manageBlock(p));
   }
   return h("article", { class: "card" + (isPast(p) ? " past" : ""), id: "p-" + p.id }, kids);
@@ -2048,17 +2048,23 @@ function render() {
   if (!S.session) { app.replaceChildren(...authView().filter(Boolean)); return; }
   if (!S.loaded) { app.replaceChildren(h("div", { class: "empty", text: "Loading practices…" })); return; }
   const v = S.me && S.me.closed_at ? closingView() : S.view === "account" ? accountView() : S.view === "coach" ? coachView() : practicesView();
-  const y = scrollY;
+  // Redrawing replaces the whole page, so put the scroll position and the focused button back afterwards; some
+  // browsers (Safari on iPhone) otherwise jump to the top when a button opens a roster or coach tools.
+  const y = scrollY, k = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null;
   app.replaceChildren(...[S.err ? h("div", { class: "banner bad", text: "Could not load everything (" + S.err + "). Check your connection and reload." }) : null, ...v].filter(Boolean));
-  if (S.view !== "practices") scrollTo(0, y);
-  else if (S.focus) { const el = document.getElementById("p-" + S.focus); S.focus = null; if (el) el.scrollIntoView({ block: "start" }); }
+  if (S.view === "practices" && S.focus) { const el = document.getElementById("p-" + S.focus); S.focus = null; if (el) el.scrollIntoView({ block: "start" }); }
+  else scrollTo(0, S.toTop ? 0 : y);
+  S.toTop = false;
+  if (k) { const el = app.querySelector('[data-k="' + CSS.escape(k) + '"]'); if (el) el.focus({ preventScroll: true }); }
 }
 function route() {
   const [x, tab] = location.hash.slice(1).split("/");
+  const page = S.view + "/" + S.coachTab;
   S.view = ["account", "coach"].includes(x) ? x : "practices";
   if (/^practice-/.test(x || "")) { S.focus = x.slice(9); S.tab = "all"; }
   const was = S.coachTab;
   S.coachTab = S.view === "coach" && ["members", "payments", "reports", "teamup", "setup"].includes(tab) ? tab : "practices";
+  if (S.view + "/" + S.coachTab !== page) S.toTop = true;   // another page starts at the top
   S.draft = null;
   // Going to another page always redraws, even if the cursor is still in a search box on the old one.
   if (document.activeElement && document.activeElement.closest && document.activeElement.closest("#app")) document.activeElement.blur();

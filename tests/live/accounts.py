@@ -91,7 +91,8 @@ def main():
         return
 
     out = {"url": base}
-    for who, first, role in (("player", "Pat", "player"), ("coach", "Casey", "coach")):
+    # "leaver" closes their own account in site_live.cjs, through the real close-account function.
+    for who, first, role in (("player", "Pat", "player"), ("coach", "Casey", "coach"), ("leaver", "Lee", "player")):
         email = f"{PREFIX}{who}-{secrets.token_hex(3)}@example.com"
         password = secrets.token_urlsafe(18)
         if who == "player":   # made-up TeamUp history with the same email, connected automatically on sign-up

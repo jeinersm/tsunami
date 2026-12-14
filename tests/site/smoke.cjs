@@ -974,6 +974,28 @@ async function done(t) {
     await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-new/);
     ok(true, "Enter on the spot holds it and goes to Stripe Checkout");
     await done(t);
+
+    // 34. Opening a practice's roster or coach tools keeps the page where it is (it used to jump to the top),
+    //     and keeps focus on the button; going to another page starts at the top.
+    t = await page(browser, base, coachFixtures(), "#practices");
+    const card = t.p.locator("#p-p-free");
+    await card.waitFor();
+    await card.scrollIntoViewIfNeeded();
+    await t.p.evaluate(() => window.scrollBy(0, 150));
+    const y0 = await t.p.evaluate(() => scrollY);
+    const top0 = await card.evaluate((el) => el.getBoundingClientRect().top);
+    await card.getByRole("button", { name: "See roster" }).click();
+    await card.getByRole("button", { name: "Hide roster" }).waitFor();
+    ok(y0 > 300 && Math.abs((await card.evaluate((el) => el.getBoundingClientRect().top)) - top0) < 2, "See roster keeps the practice where it was on screen");
+    ok(await t.p.evaluate(() => /Hide roster/.test(document.activeElement.textContent)), "...and focus stays on its button");
+    await card.getByRole("button", { name: "Coach tools" }).click();
+    await card.getByRole("button", { name: "Close coach tools" }).waitFor();
+    ok(Math.abs((await card.evaluate((el) => el.getBoundingClientRect().top)) - top0) < 2 && await t.p.evaluate(() => /Close coach tools/.test(document.activeElement.textContent))
+      && (await card.getByRole("button", { name: "Close coach tools" }).getAttribute("aria-expanded")) === "true", "Coach tools on a practice opens in place too");
+    await t.p.evaluate(() => { location.hash = "#account"; });
+    await t.p.getByRole("heading", { name: "Your data" }).waitFor();
+    ok(await t.p.evaluate(() => scrollY) === 0, "going to another page starts at the top");
+    await done(t);
   } finally {
     await browser.close();
     server.close();
