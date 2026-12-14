@@ -31,6 +31,8 @@ const check = (stripe: FakeStripe, by: string | null = null) => moneyCheck({ str
 const kinds = (r: { problems: { kind: string }[] }) => r.problems.map((p) => p.kind).sort();
 const asCoach = <T>(f: (tx: Sql) => Promise<T>) => sql.begin(async (tx) => {
   await tx`select set_config('request.jwt.claim.sub', ${coach}, true)`;
+  // Coaches act with two-step sign-in done (aal2), which is_coach() requires (017_security.sql).
+  await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: coach, aal: "aal2" })}, true)`;
   return await f(tx as unknown as Sql);
 });
 

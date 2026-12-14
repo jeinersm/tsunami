@@ -195,6 +195,7 @@ Click Field or Goalies on a practice, then call RPC `claim_spot(practice, role)`
 - Drop-in price is `practices.fee_cents`, else `settings.drop_in_cents`. **It is 0 (free) until a coach sets it**, so nothing charges by accident.
 - Roster view exposes only first name + last initial. Phone, emergency contact and USAW details are visible to coaches only.
 - Coaches are `profiles.role = 'coach'`. Bootstrap the first one in SQL: `update profiles set role='coach' where email='james@...';` then use `coach_set_role(email, role)`.
+  Since 017, coach powers also need two-step sign-in in the session (JWT `aal` = `aal2`); `is_coach()` checks both, and the Edge Functions check the same through `callerFromRequest` in `_shared/lib.ts`.
 
 ## What I learned about the current setup
 
