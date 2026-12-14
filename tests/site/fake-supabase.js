@@ -72,6 +72,8 @@
     confirm_my_profile: (a) => { F.saved = a.p; const me = F.tables.profiles.find((x) => x.id === F.signInAs); Object.assign(me, a.p, { profile_confirmed_at: new Date().toISOString() }); return me; },
     my_membership_terms: () => F.terms || {},
     my_teamup_history: () => F.teamup || [],
+    my_history: () => F.hist || null,
+    coach_member_history: (a) => (F.memberHist && F.memberHist[a.p_user]) || { sessions: [], payments: [], teamup_memberships: [], totals: {} },
     claim_held_spot: (a) => { const s = F.tables.signups.find((x) => x.id === a.p_signup); Object.assign(s, { status: "confirmed", paid_via: "membership", hold_expires_at: null }); return s; },
     coach_members: () => F.members || [],
     coach_set_tier: (a) => { const m = (F.members || []).find((x) => x.id === a.p_user); const t = F.tables.tiers.find((x) => x.id === a.p_tier); if (m) Object.assign(m, { tier_id: a.p_tier, tier_set: !!t, tier_name: t ? t.name : m.tier_name, tier_until: a.p_until }); return null; },

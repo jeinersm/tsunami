@@ -36,12 +36,18 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
   records and practice cancellations are guarded.
 - `018_acceptance_security.sql`: players can only record agreement consent through the versioned acceptance flow.
   Applied manually in the Supabase SQL Editor; `has_column_privilege` was verified false. Supabase's migration list
-  (`supabase_migrations.schema_migrations`) records `001` to `019` (checked Dec 14).
+  (`supabase_migrations.schema_migrations`) records `001` to `020` (checked Dec 14).
 - `019_capacity_fixes.sql`: the Dec 13 "Fix signup capacity and membership allocation" change edited functions in
   `001`, but later migrations replace those functions, so it never took effect (and a missing bracket in its test
   stopped `tests/db_test.sql` early, so the suite had not been passing since). 019 makes the same three fixes in the
   functions that run: one member's monthly practices are counted one signup at a time, switching lists on the
   waitlist keeps the player's place, and a coach marking someone paid cannot overfill a practice.
+- `020_history.sql` (James, Dec 14: "show a player's full practice history, including TeamUp, and let admins view a
+  player's whole history like TeamUp"): `history_for(user)` builds one list of every session booked here and in
+  TeamUp (connected records only; a carried-over registration shows once; an unpaid hold that expired is left out),
+  every payment in both, TeamUp memberships, and totals. `my_history()` for players (Account page, Practice history
+  and Payment history), `coach_member_history(user)` for coaches (Members, a member's detail, "Practice and payment
+  history"; needs two-step sign-in). TeamUp people who are not connected yet are still seen in the TeamUp tab.
 - Hosting hardening: the GitHub Actions deployment now targets Cloudflare Pages; `site/_headers` adds clickjacking and
   other browser security headers. Checked Dec 14: the live site is served by Cloudflare with those headers.
 - Also: add to calendar, a home-screen icon, phone and dark-mode layout fixes, and WCAG 2.1 A/AA checks (axe-core) on
@@ -87,7 +93,7 @@ start; email to players is not needed at launch (Google Groups are used today); 
 Doc (linked from agreement version 1 on the project).
 
 Stripe test mode is connected and the payment flows pass with real test payments (README, "What has been verified").
-The site is served by Cloudflare Pages (checked Dec 14). The WordPress menu link waits for launch. Migrations up to 019
+The site is served by Cloudflare Pages (checked Dec 14). The WordPress menu link waits for launch. Migrations up to 020
 and the Edge Functions on the project match `main` (Dec 14).
 James is the first coach (Dec 12). Next: custom SMTP for sign-up emails, then the TeamUp import and claim flow.
 
