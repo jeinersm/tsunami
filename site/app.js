@@ -4,6 +4,8 @@
 // this file only shows data and calls them.
 (() => {
 "use strict";
+// ?debug=1 in the address adds a diagnostic log (site/debug.js) for problems we can't reproduce. Nothing extra loads otherwise.
+if (/[?&]debug=1(&|$)/.test(location.search)) { const s = document.createElement("script"); s.src = "debug.js"; document.head.appendChild(s); }
 const cfg = window.TSUNAMI_CONFIG || {};
 const TZ = "America/Los_Angeles";
 const $ = (s) => document.querySelector(s);

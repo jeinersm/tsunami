@@ -1040,6 +1040,28 @@ async function done(t) {
     await t.p.evaluate(() => { location.hash = "#account"; });
     await t.p.getByRole("heading", { name: "Your data" }).waitFor();
     ok(await t.p.evaluate(() => scrollY) === 0, "going to another page starts at the top");
+    ok(!await t.p.locator("#debug-panel").count() && !await t.p.evaluate(() => performance.getEntriesByType("resource").some((r) => /debug\.js/.test(r.name))),
+      "the debug log is not loaded on a normal visit");
+    await done(t);
+    // 35. ?debug=1: a diagnostic log for problems seen in someone's own browser. It records taps and scrolls, and a
+    //     roster tap mid-page logs no jump.
+    t = await page(browser, base, coachFixtures(), "#practices", "?debug=1");
+    await t.p.locator("#debug-panel").waitFor();
+    const dcard = t.p.locator("#p-p-free");
+    await dcard.scrollIntoViewIfNeeded();
+    await t.p.evaluate(() => window.scrollBy(0, 150));
+    await t.p.waitForTimeout(300);
+    const linesBefore = (await t.p.locator("#debug-panel").innerText()).split("\n").length;
+    await dcard.getByRole("button", { name: "See roster" }).click();
+    await dcard.getByRole("button", { name: "Hide roster" }).waitFor();
+    await t.p.waitForTimeout(400);
+    const dlog = await t.p.locator("#debug-panel").innerText();
+    ok(/page loaded: \/\?debug=1#practices/.test(dlog) && /tap: button\.link \[roster:p-free\] "See roster/.test(dlog) && /code: scrollTo\(0, \d+\)  from render/.test(dlog),
+      "?debug=1 shows a log of the page loading, the tap, and the redraw keeping the scroll position");
+    ok(!/JUMP/.test(dlog.split("\n").slice(linesBefore).join("\n")), "...and no jump after the roster tap");
+    await t.p.evaluate(() => window.scrollTo(0, 0));
+    await t.p.waitForTimeout(400);
+    ok(/JUMP \d+ → 0 \(up \d+px\): right after code: scrollTo\(0, 0\)/.test(await t.p.locator("#debug-panel").innerText()), "a jump is logged with what caused it");
     await done(t);
   } finally {
     await browser.close();
