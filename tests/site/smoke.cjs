@@ -107,7 +107,7 @@ function fixtures(over = {}) {
 }
 
 // ---- browser ----
-async function page(browser, base, fx, hash = "", query = "") {
+async function page(browser, base, fx, hash = "", query = "", before = null) {
   const ctx = await browser.newContext({ ...(process.env.DEVICE ? devices[process.env.DEVICE] : { viewport: { width: 420, height: 900 } }),
     colorScheme: process.env.DARK ? "dark" : "light", timezoneId: "America/New_York", permissions: ["clipboard-read", "clipboard-write"] });
   const p = await ctx.newPage();
@@ -117,9 +117,10 @@ async function page(browser, base, fx, hash = "", query = "") {
   p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   await p.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.fulfill({ status: 200, contentType: "text/css", body: "" }));
   await p.route("**/vendor/supabase-js-*.js", (r) => r.fulfill({ contentType: "text/javascript", body: fs.readFileSync(path.join(__dirname, "fake-supabase.js"), "utf8") }));
-  await p.route("**/config.js", (r) => r.fulfill({ contentType: "text/javascript", body: `window.TSUNAMI_CONFIG={supabaseUrl:"https://test.supabase.test",supabaseAnonKey:"anon-test",siteUrl:"${base}",google:true,stripeMode:"test"};` }));
+  await p.route(/\/config\.js(\?|$)/, (r) => r.fulfill({ contentType: "text/javascript", body: `window.TSUNAMI_CONFIG={supabaseUrl:"https://test.supabase.test",supabaseAnonKey:"anon-test",siteUrl:"${base}",google:true,stripeMode:"test"};` }));
   await p.route(/(checkout|billing)\.stripe\.test/, (r) => r.fulfill({ contentType: "text/html", body: "<title>Stripe test page</title>Stripe" }));
   await p.addInitScript((f) => { window.__FIXTURES = f; }, fx);
+  if (before) await before(p);
   await p.goto(base + "/" + query + hash);
   return { p, ctx, errors, calls: mine };
 }
@@ -182,6 +183,12 @@ async function done(t) {
     await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-new/);
     const order = t.calls.filter((c) => (c.type === "rpc" && c.name === "claim_spot") || c.type === "function").map((c) => c.name);
     ok(order.join(",") === "claim_spot,create-checkout", "tapping Field calls claim_spot, then create-checkout, then redirects to Stripe Checkout");
+    // Pressing Back on Stripe's page: the practices page works again (no stuck buttons, no error banner).
+    await t.p.goBack();
+    await t.p.locator("#p-p-member").waitFor();
+    await t.p.waitForTimeout(500);
+    ok(await t.p.locator("#p-p-member").getByRole("button", { name: "Reserve a field spot" }).isEnabled() && !(await t.p.getByText(/Could not load everything/).count()),
+      "Back from Stripe Checkout gives a working page: buttons enabled and no error");
     await done(t);
 
     // 3. Membership covers it: confirmed with no checkout.
@@ -453,6 +460,15 @@ async function done(t) {
     const rc = t.calls.find((c) => c.type === "function" && c.name === "refund-payment");
     ok(rc && rc.body.payment_id === "pay1" && rc.body.amount_cents === 750 && /^[0-9a-f-]{36}$/.test(rc.body.request_id), "Refund calls refund-payment with the amount and a request id");
     ok(!(await t.p.locator("#failed-payments").count()), "no failed-payments list when nothing failed");
+    await done(t);
+
+    // 17b. More than 1,000 payments: the project returns 1,000 rows per request, so the list is read in pages.
+    const many = Array.from({ length: 1500 }, (_, i) => pay("pm" + (i + 1), i + 1));
+    t = await page(browser, base, coachFixtures({ tables: { payment_list: many } }), "#coach/payments");
+    await t.p.locator("#paylist .totals").waitFor();
+    ok(/Collected\s*\$22,500/.test(await t.p.locator("#paylist .totals").innerText()), "Payments totals count all 1,500 payments, not just the first 1,000");
+    await t.p.locator("#pay_search").fill("1499");
+    ok(await t.p.locator("#paylist").getByText("#1499 · Alex Park · $15").isVisible(), "the oldest payments can still be found and refunded");
     await done(t);
 
     // 27. Failed membership renewals: coaches see each one and where Stripe is with it; players are told to fix it.
@@ -869,6 +885,11 @@ async function done(t) {
     const csv = fs.readFileSync(await (await csvDl).path(), "utf8");
     ok(csv.startsWith("﻿Date,Receipt,Name,What for,Type,Description,Amount,Stripe fee,Stripe id\r\n") && csv.includes("2026-12-02,41,\"'=Alex, \"\"Al\"\" Park\",Practices,Payment,Practice Tue Dec 2,15.00,0.74,pi_1")
       && csv.includes("2026-12-03,42,Blair Chen,Practices,Refund,Refund: Practice Tue Dec 2,-7.50,,re_1"), "the payment spreadsheet is valid CSV, refunds are negative, and a name cannot run as a formula");
+    const bigLines = Array.from({ length: 1234 }, (_, i) => ({ ...moneyLines[0], receipt_no: 100 + i, name: "Player " + i, stripe_id: "pi_m" + i }));
+    await t.p.evaluate((x) => { window.__FIXTURES.moneyLines = x; }, bigLines);
+    const bigDl = t.p.waitForEvent("download");
+    await t.p.getByRole("button", { name: "Every payment (CSV)" }).click();
+    ok(fs.readFileSync(await (await bigDl).path(), "utf8").trim().split("\r\n").length === 1235, "the payment spreadsheet has every payment when there are more than 1,000");
     await t.p.getByRole("button", { name: "Last year" }).click();
     await t.p.getByRole("heading", { name: "December 2026" }).waitFor();
     ok((await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "money_report").pop()[1].p_to.endsWith("-12-31"), "switching to last year reloads the report for that year");
@@ -892,6 +913,15 @@ async function done(t) {
     ok(await t.p.getByText("12 sessions · 12.4 came on average, of 13 spots · 2.5 left waiting · 3 no-shows").isVisible() && await t.p.getByText("95% full").isVisible(), "each time slot shows how full it runs");
     await t.p.locator("summary", { hasText: "Week by week" }).click();
     ok(await t.p.locator("table.mini tbody tr").count() === 26, "the chart's numbers are also in a table");
+    // The page redraws every 15 seconds; that must not close what a coach opened, scroll the table back, or lose focus.
+    await t.p.locator(".scrollx").evaluate((el) => { el.scrollLeft = 30; });
+    await t.p.locator("summary", { hasText: "Week by week" }).focus();
+    const nCalls = t.calls.length;
+    await t.p.evaluate(() => { Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true }); document.dispatchEvent(new Event("visibilitychange")); });
+    await t.p.waitForTimeout(400);
+    ok(t.calls.length > nCalls && await t.p.locator("details", { hasText: "Week by week" }).evaluate((el) => el.open)
+      && (await t.p.locator(".scrollx").evaluate((el) => el.scrollLeft)) === 30 && await t.p.evaluate(() => /Week by week/.test(document.activeElement.textContent)),
+      "the 15-second refresh keeps an open section open, a wide table where it was scrolled, and keyboard focus where it was");
     await done(t);
 
     const acts = [
@@ -938,6 +968,22 @@ async function done(t) {
     await t.p.getByRole("button", { name: "Finish closing" }).click();
     await t.p.getByText("Your account is closed. Thanks for playing with SF Tsunami.").waitFor();
     ok(true, "a closing that stopped partway shows one button that finishes it");
+    await done(t);
+    // The real bug on the live site: the server had already ended the session, supabase-js kept it, and the page
+    // stayed on "Your account is closing".
+    t = await page(browser, base, fixtures({ signOutMissing: true, tables: { profiles: [{ ...fixtures().tables.profiles.find((x) => x.id === ME), closed_at: new Date().toISOString(), first_name: "Closed account", last_name: "" }] } }));
+    await t.p.getByRole("button", { name: "Finish closing" }).click();
+    await t.p.getByText("Your account is closed. Thanks for playing with SF Tsunami.").waitFor();
+    ok(await t.p.getByRole("heading", { name: "Sign in" }).isVisible() && !await t.p.getByRole("heading", { name: "Your account is closing" }).isVisible(),
+      "finishing a close signs out even when the server has already ended the session");
+    await done(t);
+    t = await page(browser, base, fixtures({ signOutMissing: true }));
+    await t.p.locator(".mebtn").click();
+    await t.p.getByRole("link", { name: "Account and receipts" }).click();
+    await t.p.getByRole("button", { name: "Sign out", exact: true }).click();
+    await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
+    ok(t.calls.some((c) => c.type === "auth" && c.name === "signOut" && c.scope === "global"), "Sign out ends the player's sessions everywhere...");
+    ok(t.calls.some((c) => c.type === "auth" && c.name === "_removeSession"), "...and still signs out here when the server had already ended this one");
     await done(t);
 
     // 33. Keyboard only: Tab reaches a spot and Enter takes it; dialogs keep focus inside, Escape backs out
@@ -995,6 +1041,47 @@ async function done(t) {
     await t.p.evaluate(() => { location.hash = "#account"; });
     await t.p.getByRole("heading", { name: "Your data" }).waitFor();
     ok(await t.p.evaluate(() => scrollY) === 0, "going to another page starts at the top");
+    ok(!await t.p.locator("#debug-panel").count() && !await t.p.evaluate(() => performance.getEntriesByType("resource").some((r) => /debug\.js/.test(r.name))),
+      "the debug log is not loaded on a normal visit");
+    await done(t);
+    // 35. ?debug=1: a diagnostic log for problems seen in someone's own browser. It records taps and scrolls, and a
+    //     roster tap mid-page logs no jump.
+    t = await page(browser, base, coachFixtures(), "#practices", "?debug=1");
+    await t.p.locator("#debug-panel").waitFor();
+    const dcard = t.p.locator("#p-p-free");
+    await dcard.scrollIntoViewIfNeeded();
+    await t.p.evaluate(() => window.scrollBy(0, 150));
+    await t.p.waitForTimeout(300);
+    const linesBefore = (await t.p.locator("#debug-panel").innerText()).split("\n").length;
+    await dcard.getByRole("button", { name: "See roster" }).click();
+    await dcard.getByRole("button", { name: "Hide roster" }).waitFor();
+    await t.p.waitForTimeout(400);
+    const dlog = await t.p.locator("#debug-panel").innerText();
+    ok(/page loaded: \/\?debug=1#practices/.test(dlog) && /tap: button\.link \[roster:p-free\] "See roster/.test(dlog) && /code: scrollTo\(0, \d+\)  from render/.test(dlog),
+      "?debug=1 shows a log of the page loading, the tap, and the redraw keeping the scroll position");
+    ok(!/JUMP/.test(dlog.split("\n").slice(linesBefore).join("\n")), "...and no jump after the roster tap");
+    await t.p.evaluate(() => window.scrollTo(0, 0));
+    await t.p.waitForTimeout(400);
+    ok(/JUMP \d+ → 0 \(up \d+px\): right after code: scrollTo\(0, 0\)/.test(await t.p.locator("#debug-panel").innerText()), "a jump is logged with what caused it");
+    // 36. A newer published version: the app offers a reload. Unstamped copies (local, tests) never check.
+    ok(!await t.p.evaluate(() => performance.getEntriesByType("resource").some((r) => /version\.txt/.test(r.name))), "an unstamped copy never asks which version is published");
+    await done(t);
+    const stamped = (published) => async (p) => {
+      await p.route(/\/app\.js(\?|$)/, (r) => r.fulfill({ contentType: "text/javascript", body: fs.readFileSync(path.join(SITE, "app.js"), "utf8").replace(/__BUILD__/g, "aaaaaaaaaaaa") }));
+      await p.route(/\/version\.txt/, (r) => r.fulfill({ contentType: "text/plain", body: published + "\n" }));
+    };
+    t = await page(browser, base, fixtures(), "#practices", "", stamped("aaaaaaaaaaaa"));
+    await t.p.locator("article.card").first().waitFor();
+    await t.p.waitForTimeout(800);
+    ok(await t.p.evaluate(() => performance.getEntriesByType("resource").some((r) => /version\.txt\?t=/.test(r.name))) && await t.p.locator("#update").isHidden(),
+      "a stamped copy asks which version is published, and says nothing when it is the same");
+    await done(t);
+    t = await page(browser, base, fixtures(), "#practices", "", stamped("bbbbbbbbbbbb"));
+    const bar = t.p.locator("#update");
+    await bar.getByText("A new version of the app is available.").waitFor();
+    ok(await bar.getAttribute("role") === "status" && await bar.getByRole("button", { name: "Reload" }).isVisible(), "a newer published version shows the notice with a Reload button");
+    await Promise.all([t.p.waitForEvent("load"), bar.getByRole("button", { name: "Reload" }).click()]);
+    ok(true, "...and Reload reloads the page");
     await done(t);
 
     // 35. Two-step sign-in: a coach signed in with only a password sets up an authenticator app before coach tools open.

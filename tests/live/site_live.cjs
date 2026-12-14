@@ -201,11 +201,11 @@ const signups = (user) => sql(`select practice_id, role, status, paid_via from p
 
     // 10. Download my data: the real my_data() returns this player's own profile and signups.
     await t.p.goto(base + "/#account");
-    const dl = t.p.waitForEvent("download");
-    await t.p.getByRole("button", { name: "Download my data" }).click();
-    const mine = JSON.parse(fs.readFileSync(await (await dl).path(), "utf8"));
-    ok(mine.profile && mine.profile.email.toLowerCase() === live.player.email && mine.signups.some((x) => x.practice_id === P1) && !("stripe_customer_id" in mine.profile)
-      && Array.isArray(mine.teamup_history.attendances || mine.teamup_history) , "Download my data gives the player their own profile, signups and TeamUp history, without internal ids");
+    const [dl] = await Promise.all([t.p.waitForEvent("download"), t.p.getByRole("button", { name: "Download my data" }).click()]);
+    const mine = JSON.parse(fs.readFileSync(await dl.path(), "utf8"));
+    ok(mine.profile && mine.profile.email.toLowerCase() === live.player.email && mine.signups.some((x) => x.status === "confirmed" && x.paid_with)
+      && !("stripe_customer_id" in mine.profile) && !("id" in mine.profile) && Array.isArray(mine.teamup_history) && mine.teamup_history.length === 1,
+      "Download my data gives the player their own profile, signups and TeamUp history, without internal ids");
     await t.ctx.close();
 
     // 11. Coach Reports on the real database: problems and the money check, money, attendance, activity.
@@ -218,10 +218,11 @@ const signups = (user) => sql(`select practice_id, role, status, paid_via from p
     ok(true, "a coach runs the money check: the real function compares Stripe test mode with the app, and everything matches");
     await t.p.getByRole("group", { name: "Report" }).getByRole("button", { name: "Money" }).click();
     await t.p.getByRole("heading", { name: "Money" }).waitFor({ timeout: 20000 });
-    const csv = t.p.waitForEvent("download");
-    await t.p.getByRole("button", { name: /Download/ }).first().click();
-    const csvText = fs.readFileSync(await (await csv).path(), "utf8");
-    ok(/^\uFEFF?Date,/.test(csvText), "Money report loads and downloads a spreadsheet of payments");
+    const csvBtn = t.p.getByRole("button", { name: "Every payment (CSV)" });
+    if (await csvBtn.isEnabled()) {
+      const [csv] = await Promise.all([t.p.waitForEvent("download"), csvBtn.click()]);
+      ok(/^\uFEFF?Date,Receipt,/.test(fs.readFileSync(await csv.path(), "utf8")), "Money report loads and downloads a spreadsheet of every payment");
+    } else ok(await t.p.getByText("Paid in the app").isVisible(), "Money report loads (no payments this year yet, so there is no spreadsheet to download)");
     await t.p.getByRole("group", { name: "Report" }).getByRole("button", { name: "Attendance" }).click();
     await t.p.locator(".chart .col").first().waitFor({ timeout: 20000 });
     ok(await t.p.locator(".chart .col").count() === 26, "Attendance shows 26 weeks from the real database");
