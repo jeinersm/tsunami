@@ -31,6 +31,7 @@
     gte(col, val) { this.filters.push({ op: "gte", col, val }); return this; }
     order(col) { this.filters.push({ op: "order", col }); return this; }
     limit() { return this; }
+    range(from, to) { this.from = from; this.to = to; return this; }
     maybeSingle() { this.single = true; return this; }
     then(ok, bad) { return Promise.resolve(this.run()).then(ok, bad); }
     run() {
@@ -45,10 +46,24 @@
         if (r) Object.assign(r, F.flip.set);
       }
       const rows = JSON.parse(JSON.stringify(data.filter((r) => this.filters.every((f) => matches(r, f)))));
-      return { data: this.single ? rows[0] || null : rows, error: null };
+      return { data: this.single ? rows[0] || null : page(rows, this.from, this.to), error: null };
     }
   }
 
+  // Like the real project: at most 1,000 rows per request, so a list that is not read in pages comes back short.
+  const page = (rows, from = 0, to = null) => rows.slice(from, Math.min(to == null ? Infinity : to + 1, from + 1000));
+  class Rpc {
+    constructor(name, args) { this.name = name; this.args = args || {}; }
+    order() { return this; }
+    range(from, to) { this.from = from; this.to = to; return this; }
+    then(ok, bad) { return Promise.resolve(this.run()).then(ok, bad); }
+    run() {
+      record({ type: "rpc", name: this.name, args: Object.keys(this.args) });
+      const r = rpcs[this.name] ? rpcs[this.name](this.args) : null;
+      if (r && r.error) return { data: null, error: r.error };
+      return { data: Array.isArray(r) ? page(r, this.from, this.to) : r, error: null };
+    }
+  }
   const rpcs = {
     my_membership: () => F.membership,
     my_price: (a) => (F.prices && F.prices[a.p_practice]) || { via: "stripe", amount: 1500 },
@@ -119,12 +134,7 @@
       record({ type: "client", url, key, opts });
       return {
         from: (t) => new Query(t),
-        rpc: async (name, args) => {
-          record({ type: "rpc", name, args: Object.keys(args || {}) });
-          const r = rpcs[name] ? rpcs[name](args || {}) : null;
-          if (r && r.error) return { data: null, error: r.error };
-          return { data: r, error: null };
-        },
+        rpc: (name, args) => new Rpc(name, args),
         functions: {
           invoke: async (name, { body }) => {
             record({ type: "function", name, body });

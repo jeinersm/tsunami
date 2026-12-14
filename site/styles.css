@@ -48,7 +48,7 @@ main{max-width:680px;margin:0 auto;padding:16px 16px 64px;display:flex;flex-dire
 .banner{background:var(--warn-bg);color:var(--warn);border-radius:12px;padding:12px 14px;font-weight:500}
 .banner.bad{background:var(--bad-bg);color:var(--bad)}
 .empty{background:var(--card);border:1px dashed var(--line);border-radius:16px;padding:28px 18px;text-align:center;color:var(--muted)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;scroll-margin-top:72px}
 .card.past{filter:saturate(.45)}
 .head{display:grid;grid-template-columns:auto 1fr auto;gap:14px;padding:16px;align-items:start}
 .date{width:54px;text-align:center;background:var(--bg);border-radius:12px;padding:8px 0}
