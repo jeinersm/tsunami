@@ -178,6 +178,17 @@ language sql stable security definer set search_path = public as $$
   where m.user_id = p_user and m.status in ('active', 'trialing');
 $$;
 
+-- Serialize membership credit allocation for one user and Pacific calendar month.
+-- Call before pricing a signup, including waitlist promotions.
+create or replace function public.lock_membership_bucket(p_user uuid, p_start timestamptz) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended(
+    p_user::text || ':' || to_char(p_start at time zone 'America/Los_Angeles', 'YYYY-MM'), 0
+  ));
+end;
+$$;
+
 -- What would this person pay for this practice, and how?  Returns 'membership', 'free' or 'stripe'.
 create or replace function public.pricing_for(p_user uuid, p_practice uuid) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
@@ -221,6 +232,7 @@ begin
         where practice_id = p_practice and role = r and status = 'waitlist'
         order by created_at, id limit 1 for update skip locked;
       exit when not found;
+      perform public.lock_membership_bucket(w.user_id, pr.starts_at);
       price := public.pricing_for(w.user_id, p_practice);
       if price ->> 'via' = 'stripe' then
         update public.signups set status = 'pending', amount_cents = (price ->> 'amount')::int,
@@ -282,6 +294,8 @@ begin
     raise exception 'You are already signed up for this practice.';
   end if;
 
+  perform public.lock_membership_bucket(me.id, pr.starts_at);
+
   cap := case p_role when 'goalie' then pr.goalie_cap else pr.field_cap end;
   if public.spots_taken(p_practice, p_role) < cap then
     price := public.pricing_for(me.id, p_practice);
@@ -313,7 +327,8 @@ begin
   end if;
   target := case s.role when 'field' then 'goalie' else 'field' end;
   if s.status = 'waitlist' then
-    update public.signups set role = target, created_at = now() where id = s.id returning * into s;
+    -- Keep the original created_at so changing lists cannot reset queue priority.
+    update public.signups set role = target where id = s.id returning * into s;
     return s;
   end if;
   cap := case target when 'goalie' then pr.goalie_cap else pr.field_cap end;
@@ -351,10 +366,22 @@ $$;
 
 create or replace function public.coach_mark_paid(p_signup uuid) returns void
 language plpgsql security definer set search_path = public as $$
+declare s public.signups; pr public.practices; cap int; taken int;
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  select * into s from public.signups where id = p_signup for update;
+  if not found or s.status not in ('pending', 'waitlist') then
+    raise exception 'Signup is not awaiting payment.';
+  end if;
+  select * into pr from public.practices where id = s.practice_id for update;
+  if pr.cancelled or pr.ends_at <= now() then raise exception 'Practice is closed.'; end if;
+  cap := case s.role when 'goalie' then pr.goalie_cap else pr.field_cap end;
+  taken := public.spots_taken(s.practice_id, s.role);
+  if s.status = 'pending' and s.hold_expires_at > now() then taken := taken - 1; end if;
+  if taken >= cap then raise exception 'The % list is full.', s.role; end if;
   update public.signups set status = 'confirmed', paid_via = 'manual', hold_expires_at = null
-    where id = p_signup and status in ('pending', 'waitlist');
+    where id = s.id;
+  perform public.promote_waitlist(s.practice_id);
 end;
 $$;
 
@@ -409,8 +436,10 @@ begin
   select * into pr from public.practices where id = s.practice_id for update;
   if s.status <> 'confirmed' then
     cap := case s.role when 'goalie' then pr.goalie_cap else pr.field_cap end;
-    -- A late payment only works if the spot is still free (our own pending hold does not block us).
-    if s.status in ('cancelled', 'waitlist') and public.spots_taken(s.practice_id, s.role) >= cap then
+    -- Expired pending holds no longer reserve capacity; a late payment needs a fresh spot.
+    if (s.status in ('cancelled', 'waitlist') or
+        (s.status = 'pending' and (s.hold_expires_at is null or s.hold_expires_at <= now())))
+       and public.spots_taken(s.practice_id, s.role) >= cap then
       return jsonb_build_object('ok', false, 'reason', 'full');
     end if;
     if pr.cancelled or pr.ends_at <= now() then
