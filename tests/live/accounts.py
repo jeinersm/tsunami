@@ -91,7 +91,8 @@ def main():
         return
 
     out = {"url": base}
-    # "leaver" closes their own account in site_live.cjs, through the real close-account function.
+    # "leaver" closes their own account in site_live.cjs, through the real close-account function. stripe_live.cjs
+    # uses the same account as a second player who pays (steps M and N), after Pat has bought memberships.
     for who, first, role in (("player", "Pat", "player"), ("coach", "Casey", "coach"), ("leaver", "Lee", "player")):
         email = f"{PREFIX}{who}-{secrets.token_hex(3)}@example.com"
         password = secrets.token_urlsafe(18)
