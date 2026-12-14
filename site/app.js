@@ -4,7 +4,7 @@
 // this file only shows data and calls them.
 (() => {
 "use strict";
-// Which published version this is. When GitHub Pages publishes the site, .github/workflows/pages.yml stamps the
+// Which published version this is. When Cloudflare Pages publishes the site, .github/workflows/pages.yml stamps the
 // commit into BUILD, into the file addresses in index.html and into version.txt. A copy run locally is not stamped
 // and never checks for a newer version.
 const BUILD = "__BUILD__";

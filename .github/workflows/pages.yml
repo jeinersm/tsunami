@@ -1,6 +1,5 @@
-# Publishes the static signup app in site/ to GitHub Pages (custom domain signup.tsunamipolo.org, set in
-# Settings > Pages). Runs on pushes to main that touch site/, or by hand from the Actions tab.
-name: Deploy site to GitHub Pages
+# Publishes the static signup app in site/ to Cloudflare Pages. Runs on pushes to main that touch site/, or by hand.
+name: Deploy site to Cloudflare Pages
 
 on:
   push:
@@ -10,25 +9,18 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # One deploy at a time; a newer push waits for the running one instead of cancelling it.
 concurrency:
-  group: pages
+  group: cloudflare-pages
   cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/configure-pages@v5
-      # The app compares its own stamp with version.txt and offers a reload when a newer version is published. The
-      # stamped file addresses (app.js?v=...) make that reload fetch the new files instead of cached ones.
+      # The app compares its own stamp with version.txt and offers a reload when a newer version is published.
       - name: Stamp the version
         run: |
           BUILD="${GITHUB_SHA::12}"
@@ -37,8 +29,9 @@ jobs:
           grep -q "const BUILD = \"$BUILD\"" site/app.js
           grep -q "app.js?v=$BUILD" site/index.html
           ! grep -q "__BUILD__" site/index.html site/app.js
-      - uses: actions/upload-pages-artifact@v3
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
         with:
-          path: site
-      - id: deployment
-        uses: actions/deploy-pages@v4
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy site --project-name=sf-tsunami-signup --branch=${{ github.ref_name }}
