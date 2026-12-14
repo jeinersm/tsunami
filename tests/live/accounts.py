@@ -65,6 +65,15 @@ def main():
     keys = call("GET", f"https://api.supabase.com/v1/projects/{ref}/api-keys", TOKEN)
     service = next(k["api_key"] for k in keys if k["name"] == "service_role")
 
+    # Their Stripe test charges stay in Stripe after the accounts go, so tell the nightly money check they were
+    # looked at; otherwise coaches would see them as "Stripe took $15 ... but the app has no record of it".
+    sql(ref, f"insert into public.money_check_reviewed (stripe_id, note) select distinct x, 'Test-mode payment from an automated "
+             f"live check; the test account was deleted afterwards.' from public.payments p join auth.users u on u.id = p.user_id "
+             f"cross join lateral (values (p.stripe_id), (p.payment_intent)) v(x) where u.email like '{PREFIX}%' and x is not null "
+             f"on conflict (stripe_id) do nothing; "
+             f"insert into public.money_check_reviewed (stripe_id, note) select distinct s.stripe_payment_intent, 'Test-mode payment from an "
+             f"automated live check; the test account was deleted afterwards.' from public.signups s join auth.users u on u.id = s.user_id "
+             f"where u.email like '{PREFIX}%' and s.stripe_payment_intent is not null on conflict (stripe_id) do nothing;")
     users = call("GET", f"{base}/auth/v1/admin/users?per_page=1000", service)["users"]
     for u in users:
         if (u.get("email") or "").startswith(PREFIX):
