@@ -1,12 +1,12 @@
 {
-  "name": "SF Tsunami Practice Signup",
+  "name": "SF Tsunami Water Polo Practice Signup",
   "short_name": "Tsunami",
   "description": "Sign up for SF Tsunami water polo practices and pay online.",
   "start_url": "./#practices",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#edf2f6",
-  "theme_color": "#0b1d2e",
+  "background_color": "#fffaf2",
+  "theme_color": "#f9f9f9",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },

@@ -207,6 +207,10 @@ Click Field or Goalies on a practice, then call RPC `claim_spot(practice, role)`
 - Supabase tables: `practices`, `practice_signup_counts` (view), `practice_roster` (view), `practice_waitlist` (view with `place`), `signups`, `waitlist`, `goalie_alerts`, `admin_invites`, `invite_requests`, `settings`, `no_shows`. Fonts: Bebas Neue + DM Sans.
 - UI: All / My practices tabs; cards with date block, venue, time, address, optional coach note, avatars + "N going" + roster; dark "signups" panel with Field (x/24) and Goalies (x/4) meters; "Switch to Goalie - Free", "Cancel spot", "Free cancellation until ..." banner; signups open at a set time ("Opens in 2d 18h"); Account page (profile, phone, USAW member #/expiry, birthday, emergency contact, code of conduct, email, password, payment history with All/Paid/Refunded filter and receipts); user chip with a "DROP IN" tag.
 - Do **not** copy Fog's logo or name. Tsunami branding only.
+- The app's look matches tsunamipolo.org (WordPress.com, Twenty Twenty-Four theme): the team logo from the WordPress media
+  library (header and home-screen icons in `site/icons/`), cream page `#fffaf2`, the logo's greens `#539376` and `#9cc0b1`
+  (links use the darker `#3a7259` so small text passes contrast), Playfair Display headings, Jost text, Inter for the team
+  name, and light-green buttons with dark text. The colour tokens are at the top of `site/styles.css`.
 - Not built yet: goalie alerts, invite requests, email/text notifications. (Built since: tiers, member list, invoices
   with partial refunds, events, invites, agreements with versions.)
 

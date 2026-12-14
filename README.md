@@ -95,11 +95,18 @@ node tests/site/smoke.cjs
 
 Drives the site in Chromium with a recording fake of supabase-js, then checks every table, column, filter, database
 function and argument the site uses against the real schema. Uses `PGHOST`/`PGUSER`/`PGPASSWORD` (defaults
-127.0.0.1 / postgres / postgres). 247 checks, and every screen is checked for sideways scrolling. Options:
+127.0.0.1 / postgres / postgres). 258 checks, and every screen is checked for sideways scrolling. Options:
 `DEVICE="iPhone 13"` (or any Playwright device, such as `"Pixel 7"` or `"iPhone SE"`) runs it as that phone; `DARK=1`
 in dark mode; `AXE=/path/to/axe.min.js` (from the `axe-core` npm package) also runs axe-core's WCAG 2.1 A and AA
 checks on every screen; `SITE_TEST_DB=name` picks the scratch database, for runs side by side; `SHOTS=/some/dir`
 saves screenshots.
+
+```bash
+node tests/site/header_fit.cjs
+```
+
+Checks the header at nine widths from 320px phones to desktop, in light and dark mode: the team name is never cut off
+(on a phone it wraps to "Tsunami / Water Polo") and the page never scrolls sideways.
 
 ```bash
 pip install "psycopg[binary]" && python3 tests/rush/rush_test.py
