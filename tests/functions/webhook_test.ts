@@ -2,6 +2,7 @@
 // Run: deno task test:functions   (needs local Postgres; see README "Testing")
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { makeWebhookHandler } from "../../supabase/functions/stripe-webhook/handler.ts";
+import { syncCodeSubscriptions } from "../../supabase/functions/_shared/discounts.ts";
 import {
   checkoutSession, claim, cryptoProvider, event, FakeStripe, freshDatabase, player, practice, rpcFor, signup, type Sql, uniq,
   WEBHOOK_SECRET,
@@ -264,6 +265,255 @@ Deno.test("a refund made in the Stripe dashboard is recorded on the signup, once
   assertEquals(after.refund_status, "refunded");
   const refunds = await sql`select amount_cents from public.payments where user_id = ${ned} and kind = 'refund'`;
   assertEquals(refunds.length, 1);
+});
+
+Deno.test("the annual plan is one payment: a bank payment waits until it clears, then the membership starts, once", opts, async () => {
+  const { stripe, send } = setup();
+  const [plan] = await sql`select id from public.plans where billing = 'once' and active limit 1`.then(async (r) => r.length ? r :
+    await sql`insert into public.plans (name, amount_cents, interval, billing, duration_days) values ('Annual', 60000, 'year', 'once', 365) returning id`);
+  const ana = await player(sql, "Ana");
+  const pi = uniq("pi");
+  stripe.amounts.set(pi, 60000);
+  const session = {
+    id: uniq("cs_test"), object: "checkout.session", mode: "payment", payment_status: "unpaid", status: "complete",
+    client_reference_id: ana, metadata: { kind: "membership_once", user_id: ana, plan_id: plan.id },
+    payment_intent: pi, amount_total: 60000, customer: "cus_ana",
+  };
+  const first = await send(event("checkout.session.completed", session));
+  assertEquals(first.body.waiting, "unpaid");
+  assertEquals((await sql`select 1 from public.memberships where user_id = ${ana}`).length, 0);
+
+  const paid = event("checkout.session.async_payment_succeeded", { ...session, payment_status: "paid" });
+  const res = await send(paid);
+  assertEquals(res.body.membership_once.ok, true);
+  const [m] = await sql`select source, status, stripe_subscription_id, current_period_end from public.memberships where user_id = ${ana}`;
+  assertEquals([m.source, m.status, m.stripe_subscription_id], ["once", "active", null]);
+  const days = (new Date(m.current_period_end).getTime() - Date.now()) / 86400000;
+  assert(days > 364.9 && days <= 365, `runs 365 days (got ${days})`);
+  await send(paid);
+  const pays = await sql`select kind, amount_cents from public.payments where stripe_id = ${pi}`;
+  assertEquals(pays.map((r) => [r.kind, r.amount_cents]), [["membership", 60000]]);
+  assertEquals(stripe.refundsMade.length, 0);
+});
+
+Deno.test("an annual payment bought while covered starts when the current membership ends", opts, async () => {
+  const { stripe, send } = setup();
+  const [plan] = await sql`select id from public.plans where billing = 'once' and active limit 1`;
+  const [monthly] = await sql`select id from public.plans where billing = 'subscription' limit 1`;
+  const cy = await player(sql, "Cy");
+  const [cur] = await sql`insert into public.memberships (user_id, plan_id, status, current_period_end, cancel_at_period_end, source)
+    values (${cy}, ${monthly.id}, 'active', now() + interval '12 days', true, 'teamup') returning current_period_end`;
+  const pi = uniq("pi");
+  stripe.amounts.set(pi, 60000);
+  await send(event("checkout.session.completed", {
+    id: uniq("cs_test"), object: "checkout.session", mode: "payment", payment_status: "paid", status: "complete",
+    client_reference_id: cy, metadata: { kind: "membership_once", user_id: cy, plan_id: plan.id },
+    payment_intent: pi, amount_total: 60000, customer: "cus_cy",
+  }));
+  const [m] = await sql`select source, current_period_end from public.memberships where user_id = ${cy}`;
+  assertEquals(m.source, "once");
+  assertEquals(new Date(m.current_period_end).getTime(), new Date(cur.current_period_end).getTime() + 365 * 86400000);
+});
+
+Deno.test("an annual payment that cannot be honoured (a subscription that renews by itself) is refunded automatically", opts, async () => {
+  const { stripe, send } = setup();
+  const [plan] = await sql`select id from public.plans where billing = 'once' and active limit 1`;
+  const [monthly] = await sql`select id from public.plans where billing = 'subscription' limit 1`;
+  const dee = await player(sql, "Dee");
+  await sql`insert into public.memberships (user_id, plan_id, stripe_subscription_id, status, current_period_end, cancel_at_period_end)
+    values (${dee}, ${monthly.id}, ${uniq("sub")}, 'active', now() + interval '20 days', false)`;
+  const pi = uniq("pi");
+  stripe.amounts.set(pi, 60000);
+  const e = event("checkout.session.completed", {
+    id: uniq("cs_test"), object: "checkout.session", mode: "payment", payment_status: "paid", status: "complete",
+    client_reference_id: dee, metadata: { kind: "membership_once", user_id: dee, plan_id: plan.id },
+    payment_intent: pi, amount_total: 60000, customer: "cus_dee",
+  });
+  const res = await send(e);
+  assertEquals([res.body.refunded, res.body.reason], [pi, "conflict"]);
+  await send(e);
+  assertEquals(stripe.refundsMade.length, 2);                       // the retry asks again with the same key...
+  assertEquals(new Set(stripe.refundsMade.map((r) => r.idempotencyKey)).size, 1);   // ...so Stripe refunds once
+  const [m] = await sql`select source from public.memberships where user_id = ${dee}`;
+  assertEquals(m.source, "stripe");
+});
+
+Deno.test("a failed renewal is recorded once and emails once; the retry that succeeds marks it paid", opts, async () => {
+  const { stripe, send } = setup();
+  const [plan] = await sql`insert into public.plans (name, amount_cents, interval) values ('Monthly fail', 6000, 'month') returning id`;
+  const kim = await player(sql, "Kim");
+  const subId = uniq("sub");
+  const periodEnd = Math.floor(Date.now() / 1000) + 30 * 86400;
+  const sub = {
+    id: subId, object: "subscription", status: "active", customer: "cus_kim", cancel_at_period_end: false, cancel_at: null,
+    metadata: { user_id: kim, plan_id: plan.id }, items: { data: [{ current_period_end: periodEnd }] },
+  };
+  stripe.subs.set(subId, sub);
+  await send(event("customer.subscription.created", sub));
+
+  // The renewal is declined. Old API shape (the webhook endpoint's 2020-08-27): subscription and payment_intent at the top.
+  const intent = uniq("pi");
+  stripe.declines.set(intent, "Your card has insufficient funds.");
+  const inv = {
+    id: uniq("in"), object: "invoice", customer: "cus_kim", subscription: subId, payment_intent: intent, amount_due: 6000,
+    attempt_count: 1, next_payment_attempt: Math.floor(Date.now() / 1000) + 3 * 86400, billing_reason: "subscription_cycle",
+  };
+  const failed = event("invoice.payment_failed", inv);
+  assertEquals((await send(failed)).status, 200);
+  assertEquals((await send(failed)).status, 200); // Stripe repeats the event
+  stripe.subs.set(subId, { ...sub, status: "past_due" });
+  await send(event("customer.subscription.updated", { ...sub, status: "past_due" }));
+
+  const [f] = await sql`select status, attempts, amount_cents, plan_id, reason, next_attempt_at from public.payment_failures
+                        where stripe_invoice_id = ${inv.id}`;
+  assertEquals([f.status, f.attempts, f.amount_cents, f.plan_id, f.reason], ["retrying", 1, 6000, plan.id, "Your card has insufficient funds."]);
+  assert(f.next_attempt_at > new Date());
+  const emails = await sql`select subject from public.email_outbox where user_id = ${kim} and kind = 'payment_failed'`;
+  assertEquals(emails.length, 1);
+  const [m] = await sql`select status, past_due_since from public.memberships where user_id = ${kim}`;
+  assertEquals(m.status, "past_due");
+  assert(m.past_due_since, "remembers when it fell behind");
+  const [covers] = await sql`select public.member_covers(${kim}, now() + interval '1 hour') as c`;
+  assert(covers.c, "still covered on the first day");
+
+  // Second attempt fails too: new API shape (subscription under parent, no payment intent at the top).
+  await send(event("invoice.payment_failed", {
+    id: inv.id, object: "invoice", customer: "cus_kim", amount_due: 6000, attempt_count: 2,
+    next_payment_attempt: Math.floor(Date.now() / 1000) + 5 * 86400,
+    parent: { subscription_details: { subscription: subId, metadata: { user_id: kim, plan_id: plan.id } } },
+  }));
+  const [f2] = await sql`select attempts, reason from public.payment_failures where stripe_invoice_id = ${inv.id}`;
+  assertEquals([f2.attempts, f2.reason], [2, "Your card has insufficient funds."]);
+
+  // The third attempt goes through.
+  await send(event("invoice.paid", { ...inv, amount_paid: 6000, attempt_count: 3, hosted_invoice_url: "https://invoice.stripe.com/i/kim" }));
+  stripe.subs.set(subId, sub);
+  await send(event("customer.subscription.updated", sub));
+  const [f3] = await sql`select status from public.payment_failures where stripe_invoice_id = ${inv.id}`;
+  assertEquals(f3.status, "paid");
+  const [m2] = await sql`select status, past_due_since from public.memberships where user_id = ${kim}`;
+  assertEquals([m2.status, m2.past_due_since], ["active", null]);
+  const pays = await sql`select amount_cents from public.payments where user_id = ${kim} and kind = 'membership'`;
+  assertEquals(pays.map((p) => p.amount_cents), [6000]);
+});
+
+Deno.test("when Stripe gives up on a failed renewal, the failure shows as given up and the membership ends", opts, async () => {
+  const { stripe, send } = setup();
+  const [plan] = await sql`insert into public.plans (name, amount_cents, interval) values ('Quarterly fail', 16500, 'month') returning id`;
+  const ash = await player(sql, "Ash");
+  const subId = uniq("sub");
+  const sub = {
+    id: subId, object: "subscription", status: "past_due", customer: "cus_ash", cancel_at_period_end: false, cancel_at: null,
+    metadata: { user_id: ash, plan_id: plan.id }, current_period_end: Math.floor(Date.now() / 1000) + 80 * 86400,
+  };
+  stripe.subs.set(subId, sub);
+  await send(event("customer.subscription.updated", sub));
+  const inv = { id: uniq("in"), object: "invoice", customer: "cus_ash", subscription: subId, amount_due: 16500, attempt_count: 4,
+                next_payment_attempt: null };
+  // Stripe can't find the payment intent: the failure is still recorded, without a reason.
+  await send(event("invoice.payment_failed", { ...inv, payment_intent: "pi_missing" }));
+  stripe.subs.set(subId, { ...sub, status: "canceled" });
+  await send(event("customer.subscription.deleted", { ...sub, status: "canceled" }));
+  const [f] = await sql`select status, reason, next_attempt_at from public.payment_failures where stripe_invoice_id = ${inv.id}`;
+  assertEquals([f.status, f.reason, f.next_attempt_at], ["gave_up", null, null]);
+  const [email] = await sql`select body from public.email_outbox where user_id = ${ash} and kind = 'payment_failed'`;
+  assert(email.body.includes("will not try again"), "tells them to pay from Manage billing");
+  const [covers] = await sql`select public.member_covers(${ash}, now() + interval '1 hour') as c`;
+  assertEquals(covers.c, false);
+});
+
+Deno.test("a failed one-off invoice (not a membership) is ignored", opts, async () => {
+  const { send } = setup();
+  const res = await send(event("invoice.payment_failed", { id: uniq("in"), object: "invoice", customer: "cus_x", amount_due: 100 }));
+  assertEquals(res.body.ignored, "not a membership invoice");
+});
+
+// ---- Discount codes -----------------------------------------------------------------------------------------------
+const today = (days = 0) => new Date(Date.now() + days * 86400e3).toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+async function code(name: string, opts: { ends?: string | null; plans?: string[]; practices?: boolean } = {}) {
+  const [c] = await sql`insert into public.discount_codes (code, percent_off, starts_on, ends_on, for_practices, plan_ids)
+    values (${name}, 50, ${today(-1)}, ${opts.ends ?? null}, ${opts.practices ?? true}, ${opts.plans ?? []}) returning id`;
+  return c.id as string;
+}
+
+Deno.test("a membership bought with a code that ends before its renewal is set not to renew, once", opts, async () => {
+  const { stripe, send } = setup();
+  const [plan] = await sql`insert into public.plans (name, amount_cents, interval) values ('Monthly code', 6000, 'month') returning id`;
+  const codeId = await code(uniq("BRD").toUpperCase(), { ends: today(5), plans: [plan.id] });
+  const pat = await player(sql, "Pat");
+  const subId = uniq("sub");
+  const sub = {
+    id: subId, object: "subscription", status: "active", customer: "cus_pat", cancel_at_period_end: false, cancel_at: null,
+    metadata: { user_id: pat, plan_id: plan.id, discount_code_id: codeId },
+    current_period_end: Math.floor(Date.now() / 1000) + 30 * 86400,
+  };
+  stripe.subs.set(subId, sub);
+  const res = await send(event("customer.subscription.created", sub));
+  assertEquals(res.body.code, "ended");
+  assertEquals(stripe.subUpdates, [{ id: subId, params: { cancel_at_period_end: true } }]);
+  // Stripe then sends the update (and may repeat events): nothing more is sent to Stripe.
+  await send(event("customer.subscription.updated", { ...sub, cancel_at_period_end: true }));
+  await send(event("customer.subscription.created", sub));
+  assertEquals(stripe.subUpdates.length, 1);
+  const [m] = await sql`select discount_code_id, cancel_at_period_end, code_ending_sub from public.memberships where user_id = ${pat}`;
+  assertEquals([m.discount_code_id, m.cancel_at_period_end, m.code_ending_sub], [codeId, true, subId]);
+  const uses = await sql`select amount_off_cents from public.discount_uses where ref = ${subId}`;
+  assertEquals(uses.map((u) => u.amount_off_cents), [3000]);
+});
+
+Deno.test("a membership whose code has no end renews by itself; a coach ending the code early stops it in Stripe", opts, async () => {
+  const { stripe, send } = setup();
+  const [plan] = await sql`insert into public.plans (name, amount_cents, interval) values ('Quarterly code', 16500, 'month') returning id`;
+  const codeId = await code(uniq("HRD").toUpperCase(), { plans: [plan.id] });
+  const sam = await player(sql, "Sam");
+  const subId = uniq("sub");
+  const sub = {
+    id: subId, object: "subscription", status: "active", customer: "cus_sam", cancel_at_period_end: false, cancel_at: null,
+    metadata: { user_id: sam, plan_id: plan.id, discount_code_id: codeId },
+    current_period_end: Math.floor(Date.now() / 1000) + 80 * 86400,
+  };
+  stripe.subs.set(subId, sub);
+  const res = await send(event("customer.subscription.created", sub));
+  assertEquals(res.body.code, undefined);
+  assertEquals(stripe.subUpdates.length, 0);
+
+  // A coach turns the code off; Coach tools then run discount-sync.
+  await sql`update public.discount_codes set active = false where id = ${codeId}`;
+  const out = await syncCodeSubscriptions({ stripe: stripe.asStripe(), rpc: rpcFor(sql) });
+  assertEquals(out.ended >= 1, true);
+  assert(stripe.subUpdates.some((u) => u.id === subId && u.params.cancel_at_period_end === true));
+  await send(event("customer.subscription.updated", stripe.subs.get(subId)!));
+  const again = await syncCodeSubscriptions({ stripe: stripe.asStripe(), rpc: rpcFor(sql) });
+  assert(!stripe.subUpdates.slice(1).some((u) => u.id === subId), "nothing more once Stripe has it ending");
+  assertEquals(again.failed, []);
+
+  // The coach turns it back on: it may renew again.
+  await sql`update public.discount_codes set active = true where id = ${codeId}`;
+  await syncCodeSubscriptions({ stripe: stripe.asStripe(), rpc: rpcFor(sql) });
+  assert(stripe.subUpdates.some((u) => u.id === subId && u.params.cancel_at_period_end === false));
+  await send(event("customer.subscription.updated", stripe.subs.get(subId)!));
+  const [m] = await sql`select cancel_at_period_end, code_ending_sub from public.memberships where user_id = ${sam}`;
+  assertEquals([m.cancel_at_period_end, m.code_ending_sub], [false, null]);
+});
+
+Deno.test("an annual plan bought with a code records one use", opts, async () => {
+  const { stripe, send } = setup();
+  const [plan] = await sql`insert into public.plans (name, amount_cents, interval, billing, duration_days) values ('Annual code', 60000, 'year', 'once', 365) returning id`;
+  const codeId = await code(uniq("ANN").toUpperCase(), { plans: [plan.id] });
+  const kai = await player(sql, "Kai");
+  const intent = uniq("pi");
+  stripe.amounts.set(intent, 30000);
+  const session = {
+    id: uniq("cs"), object: "checkout.session", mode: "payment", payment_status: "paid", payment_intent: intent, amount_total: 30000,
+    customer: "cus_kai", metadata: { kind: "membership_once", user_id: kai, plan_id: plan.id, discount_code_id: codeId },
+  };
+  const e = event("checkout.session.completed", session);
+  await send(e);
+  await send(e);
+  const uses = await sql`select amount_off_cents from public.discount_uses where ref = ${session.id}`;
+  assertEquals(uses.map((u) => u.amount_off_cents), [30000]);
+  const [pay] = await sql`select amount_cents from public.payments where stripe_id = ${intent}`;
+  assertEquals(pay.amount_cents, 30000);
 });
 
 Deno.test({ name: "close database", ...opts, fn: async () => { await sql.end(); } });

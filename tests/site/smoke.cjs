@@ -57,24 +57,32 @@ const signup = (id, practice_id, extra) => ({
   no_show: false, promoted_at: null, ...extra,
 });
 const plans = [
-  { id: "plan-m", name: "Monthly", amount_cents: 6000, interval: "month", interval_count: 1, practices_per_month: 8, active: true, sort: 1 },
-  { id: "plan-q", name: "Quarterly", amount_cents: 16500, interval: "month", interval_count: 3, practices_per_month: 8, active: true, sort: 2 },
-  { id: "plan-a", name: "Annual", amount_cents: 60000, interval: "year", interval_count: 1, practices_per_month: 8, active: true, sort: 3 },
+  { id: "plan-m", name: "Monthly", amount_cents: 6000, interval: "month", interval_count: 1, practices_per_month: 8, active: true, sort: 1, billing: "subscription", covers: ["practice"], duration_days: null },
+  { id: "plan-q", name: "Quarterly", amount_cents: 16500, interval: "month", interval_count: 3, practices_per_month: 8, active: true, sort: 2, billing: "subscription", covers: ["practice"], duration_days: null },
+  { id: "plan-a", name: "Annual", amount_cents: 60000, interval: "year", interval_count: 1, practices_per_month: 8, active: true, sort: 3, billing: "once", covers: ["practice"], duration_days: 365 },
+  { id: "plan-c", name: "Complimentary", amount_cents: 0, interval: "month", interval_count: 1, practices_per_month: null, active: true, sort: 9, billing: "coach", covers: ["practice", "olympic_club", "bootcamp"], duration_days: null },
 ];
+// Every profile field filled in and confirmed, so signups are not blocked unless a scenario says so.
+const DETAILS = { first_name: "Jamie", last_name: "Rivera", phone: "4155550100", birthday: "1990-01-01", gender: "Non-binary", pronouns: "they/them",
+  address_line1: "1 Main St", address_line2: "", city: "San Francisco", region: "CA", postcode: "94110", country: "United States",
+  emergency_name: "Sam Rivera", emergency_relationship: "Chosen family", emergency_phone: "4155550111", usaw_number: "123456", usaw_expires: "2027-12-31",
+  marketing_preference: "No", medical_notes: "", profile_confirmed_at: "2026-12-02T00:00:00Z" };
+const USAW = { id: "ag-usaw1", kind: "usa_water_polo", version: 1, title: "USA Water Polo membership", body: null, url: null, published_at: "2026-12-01T00:00:00Z",
+  statements: ["I have an active USA Water Polo membership or trial.", "I acknowledge that USA Water Polo's trial membership does not go into effect immediately and that I must register for the trial at least two days before attending practice."] };
 function fixtures(over = {}) {
   const base = {
     session: { access_token: "t", user: { id: ME, email: "me@example.test" } },
     signInAs: ME,
-    membership: { active: false, allowance: 0, used: 0, plan: null, status: null, renews: null, ends: null },
+    membership: { active: false, allowance: 0, used: 0, plan: null, status: null, renews: null, ends: null, credits: [] },
+    terms: {}, teamup: [],
     prices: {},
     claims: {
       field: signup("s-new", null, { status: "pending" }),
       goalie: signup("s-goalie", null, { role: "goalie", status: "confirmed", paid_via: "membership", amount_cents: 0, hold_expires_at: null }),
     },
     tables: {
-      profiles: [{ id: ME, email: "me@example.test", first_name: "Jamie", last_name: "Rivera", phone: null, usaw_number: null, usaw_expires: null, birthday: null,
-        emergency_name: null, emergency_relationship: null, emergency_phone: null, code_of_conduct_at: "2026-01-01T00:00:00Z", role: "player", stripe_customer_id: null, created_at: "2026-01-01T00:00:00Z" }],
-      settings: [{ id: 1, drop_in_cents: 1500, opens_hours: 336, cancel_hours: 3, full_refund_hours: 24, late_refund_pct: 50, updated_at: "2026-12-01T18:00:00Z", updated_by: ME, hold_minutes: 35, promo_hold_minutes: 120, field_cap: 28, goalie_cap: 4, default_title: "Martin Luther King Jr. Pool", default_address: "5701 3rd St, San Francisco, CA 94124" }],
+      profiles: [{ id: ME, email: "me@example.test", ...DETAILS, code_of_conduct_at: "2026-01-01T00:00:00Z", role: "player", stripe_customer_id: null, created_at: "2026-01-01T00:00:00Z" }],
+      settings: [{ id: 1, drop_in_cents: 1500, opens_hours: 336, cancel_hours: 3, full_refund_hours: 24, late_refund_pct: 50, updated_at: "2026-12-01T18:00:00Z", updated_by: ME, hold_minutes: 35, promo_hold_minutes: 30, field_cap: 28, goalie_cap: 4, olympic_club_cents: 2000, quiet_start: "20:00:00", quiet_end: "09:00:00", auto_promote_hours: 3, default_title: "Martin Luther King Jr. Pool", default_address: "5701 3rd St, San Francisco, CA 94124" }],
       practices: [practice("p-open", 2), practice("p-member", 4), practice("p-free", 6, { fee_cents: 0 }), practice("p-later", 20)],
       plans, venues: [{ id: "v1", name: "Martin Luther King Jr. Pool", address: "5701 3rd St, San Francisco, CA 94124", sort: 1 }],
       practice_roster: [{ practice_id: "p-open", user_id: OTHER, role: "field", status: "confirmed", display_name: "Alex P.", place: null, created_at: new Date().toISOString() }],
@@ -85,8 +93,8 @@ function fixtures(over = {}) {
         { id: "t-comp", name: "Comp", sort: 3, can_sign_up: true, practice_fee_cents: 0, practices_per_month: null, practice_open_hours: null, event_open_hours: null, auto: null, note: "Practices are free." },
         { id: "t-blocked", name: "Blocked", sort: 4, can_sign_up: false, practice_fee_cents: null, practices_per_month: null, practice_open_hours: null, event_open_hours: null, auto: null, note: "" },
       ],
-      current_agreements: [{ id: "ag-coc1", kind: "code_of_conduct", version: 1, title: "Team code of conduct", body: "Be kind. Show up on time.", url: null, published_at: "2026-12-01T00:00:00Z" }],
-      agreement_acceptances: [{ user_id: ME, agreement_id: "ag-coc1", accepted_at: "2026-12-02T00:00:00Z" }],
+      current_agreements: [{ id: "ag-coc1", kind: "code_of_conduct", version: 1, title: "Team code of conduct", body: "Be kind. Show up on time.", url: null, published_at: "2026-12-01T00:00:00Z", statements: [] }, USAW],
+      agreement_acceptances: [{ user_id: ME, agreement_id: "ag-coc1", accepted_at: "2026-12-02T00:00:00Z" }, { user_id: ME, agreement_id: "ag-usaw1", accepted_at: "2026-12-02T00:00:00Z" }],
     },
   };
   return { ...base, ...over, tables: { ...base.tables, ...(over.tables || {}) } };
@@ -198,18 +206,20 @@ async function done(t) {
     await t.p.locator("#membership").getByText("Quarterly").waitFor();
     const panel = await t.p.locator("#membership").innerText();
     ok(/Monthly[\s\S]*\$60[\s\S]*Quarterly[\s\S]*\$165[\s\S]*Annual[\s\S]*\$600/i.test(panel), "annual, quarterly and monthly plans listed with prices");
-    ok(/covers 8 practices a month/.test(panel), "panel says 8 practices a month");
+    ok(/8 practices a month/.test(panel) && /Annual[\s\S]*one payment · 365 days/i.test(panel), "panel says 8 practices a month; the annual plan is one payment" + (process.env.DEBUG ? JSON.stringify(panel) : ""));
+    ok(!/Complimentary/.test(panel), "the Complimentary plan is not for sale");
     await t.p.locator("#membership").getByRole("button", { name: "Join" }).nth(1).click();
     await t.p.waitForURL(/checkout\.stripe\.test\/pay\/plan-q/);
     ok(true, "Join opens membership Checkout for that plan");
     await done(t);
-    t = await page(browser, base, fixtures({ membership: { active: true, allowance: 8, used: 3, plan: "Quarterly", status: "active", renews: "2027-03-01T00:00:00Z", ends: false } }), "#account");
+    t = await page(browser, base, fixtures({ membership: { active: true, allowance: 8, used: 3, plan: "Quarterly", billing: "subscription", source: "stripe", stripe: true, status: "active", renews: "2027-03-01T00:00:00Z", ends: false, credits: [] } }), "#account");
     await t.p.getByText("3 of 8 practices used this month").waitFor();
     ok(await t.p.getByRole("button", { name: "Manage billing" }).isVisible(), "active member sees allowance and Manage billing");
+    ok(!(await t.p.locator("#membership").getByRole("button", { name: "Renew" }).count()), "a self-renewing membership offers no Renew");
     await t.p.getByLabel("Phone", { exact: true }).fill("415-555-0100");
-    await t.p.getByRole("button", { name: "Save profile" }).click();
-    await t.p.getByText("Profile saved.").waitFor();
-    ok(true, "profile saves");
+    await t.p.getByRole("button", { name: "Save and confirm" }).click();
+    await t.p.getByText("Thanks, your details are confirmed.").waitFor();
+    ok(t.calls.some((c) => c.type === "rpc" && c.name === "confirm_my_profile") && (await t.p.evaluate(() => window.__FIXTURES.saved.phone)) === "415-555-0100", "details save through confirm_my_profile");
     await done(t);
 
     // 9. Cancel a paid spot in time: the Edge Function refunds; the page says so.
@@ -232,7 +242,7 @@ async function done(t) {
     };
     t = await page(browser, base, coachFixtures(), "#coach");
     await t.p.getByRole("heading", { name: "Needs attention" }).waitFor();
-    for (const name of ["Practices", "Members", "Payments", "Setup"]) ok(await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole("link", { name, exact: true }).isVisible(), "coach tab: " + name);
+    for (const name of ["Practices", "Members", "Payments", "TeamUp", "Setup"]) ok(await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole("link", { name, exact: true }).isVisible(), "coach tab: " + name);
     ok(await t.p.getByRole("heading", { name: "Practices and events" }).isVisible(), "Practices tab lists practices and events");
     await t.p.getByRole("button", { name: "Add practice" }).click();
     await t.p.locator("#p_date").fill(new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10));
@@ -279,7 +289,7 @@ async function done(t) {
 
     // 13. A new code of conduct version: banner, then I agree on Account.
     t = await page(browser, base, fixtures({ tables: { current_agreements: [{ id: "ag-coc2", kind: "code_of_conduct", version: 2, title: "Team code of conduct", body: "Be kind.", url: null, published_at: "2026-12-10T00:00:00Z" }] } }));
-    await t.p.getByText(/Before you can sign up, accept the code of conduct/).waitFor();
+    await t.p.getByText(/Before you can sign up, agree to the Team code of conduct on your/).waitFor();
     ok(true, "a new version asks the player to agree again");
     await t.p.getByRole("link", { name: "Account page" }).click();
     await t.p.locator("#agreements").getByText("Team code of conduct · version 2").waitFor();
@@ -322,12 +332,16 @@ async function done(t) {
     const member = (id, first, last, extra) => ({ id, email: first.toLowerCase() + "@example.test", first_name: first, last_name: last, role: "player", phone: null, usaw_number: null, usaw_expires: null,
       birthday: null, age_dec31: null, emergency_name: null, emergency_relationship: null, emergency_phone: null, created_at: "2026-03-01T00:00:00Z", tier_id: "t-drop", tier_name: "Drop In", tier_set: false,
       tier_until: null, tier_note: "", can_sign_up: true, membership_status: null, membership_plan: null, membership_renews: null, agreements_ok: true, sign_in: "email",
-      practices: 0, cancels: 0, late_cancels: 0, no_shows: 0, last_practice: null, ...extra });
+      practices: 0, cancels: 0, late_cancels: 0, no_shows: 0, last_practice: null, gender: null, pronouns: null, address_line1: null, address_line2: null, city: null, region: null,
+      postcode: null, country: null, marketing_preference: null, medical_notes: null, profile_confirmed_at: "2026-12-02T00:00:00Z", membership_covers: false, membership_ends: false,
+      membership_source: null, membership_note: null, complimentary: false, credits_left: 0, ...extra });
     const members = [
-      member(OTHER, "Alex", "Park", { phone: "415-555-0199", usaw_number: "123456", usaw_expires: "2027-06-30", birthday: "1990-05-04", age_dec31: 36, emergency_name: "Sam Park", sign_in: "google", practices: 9, cancels: 2, late_cancels: 1, no_shows: 1 }),
-      member("33333333-0000-0000-0000-000000000003", "Blair", "Chen", { agreements_ok: false, tier_id: "t-member", tier_name: "Member", membership_status: "active", membership_plan: "Monthly" }),
+      member(OTHER, "Alex", "Park", { phone: "415-555-0199", usaw_number: "123456", usaw_expires: "2027-06-30", birthday: "1990-05-04", age_dec31: 36, emergency_name: "Sam Park", sign_in: "google", practices: 9, cancels: 2, late_cancels: 1, no_shows: 1,
+        pronouns: "they/them", gender: "Non-binary, Genderqueer", address_line1: "1 Main St", city: "San Francisco", region: "CA", postcode: "94110", country: "United States", medical_notes: "Asthma: inhaler in bag", credits_left: 2 }),
+      member("33333333-0000-0000-0000-000000000003", "Blair", "Chen", { agreements_ok: false, tier_id: "t-member", tier_name: "Member", membership_status: "active", membership_plan: "Monthly", membership_covers: true, membership_source: "teamup", membership_renews: "2027-01-19T08:00:00Z", membership_ends: true }),
+      member("44444444-0000-0000-0000-000000000004", "Casey", "Ng", { complimentary: true, membership_covers: true, membership_plan: "Complimentary", membership_status: "active", membership_source: "coach" }),
     ];
-    t = await page(browser, base, coachFixtures({ members }), "#coach/members");
+    t = await page(browser, base, coachFixtures({ members, memberCredits: [{ id: "cr-1", kinds: ["bootcamp"], granted: 4, left_count: 2, expires_on: null, note: "TeamUp 4-Pack", source: "teamup", created_at: "2026-12-01T00:00:00Z" }] }), "#coach/members");
     await t.p.locator("#memberlist").getByText("Alex Park").waitFor();
     ok(await t.p.locator("#memberlist").getByText("9 practices · 2 cancels (1 late) · 1 no-show").isVisible(), "member list shows practices, cancels, late cancels and no-shows");
     await t.p.locator("#m_search").fill("blair");
@@ -339,11 +353,26 @@ async function done(t) {
     await t.p.locator("#memberlist").getByText("Alex Park").click();
     const det = await t.p.getByRole("dialog").innerText();
     ok(/123456 · expires 2027-06-30/.test(det) && /36 on Dec 31/.test(det) && /Google/.test(det) && /Sam Park/.test(det), "member details show USAWP, age on Dec 31, sign-in and emergency contact");
-    await t.p.locator("#t_tier").selectOption("t-comp");
-    await t.p.locator("#t_until").fill("2027-03-31");
-    await t.p.getByRole("button", { name: "Save tier" }).click();
-    await t.p.getByText("Tier saved.").waitFor();
-    ok(await t.p.locator("#memberlist").getByText("Comp to 03-31").isVisible(), "coach sets Comp until a date");
+    ok(/they\/them/.test(det) && /Non-binary, Genderqueer/.test(det) && /1 Main St, San Francisco, CA 94110/.test(det) && /Asthma/.test(det), "coaches see pronouns, gender, address and medical notes");
+    ok(!(await t.p.locator("#t_tier").count()) && !(await t.p.getByRole("dialog").getByText("Tier", { exact: true }).count()), "tiers are hidden while they are off");
+    await t.p.getByRole("dialog").getByText("2 of 4 left · bootcamps").waitFor();
+    ok(await t.p.getByRole("dialog").getByText(/TeamUp 4-Pack · from TeamUp/).isVisible(), "credits listed with how many are left and where they came from");
+    await t.p.getByRole("dialog").locator("summary", { hasText: "Give credits" }).click();
+    await t.p.locator("#cr_count").fill("3");
+    await t.p.getByRole("dialog").getByRole("button", { name: "Give credits" }).click();
+    await t.p.getByText("Credits given.").waitFor();
+    let lg = await t.p.evaluate(() => window.__FIXTURES.log);
+    ok(lg.some(([k, a]) => k === "grant" && a.p_user === "22222222-0000-0000-0000-000000000002" && a.p_count === 3 && JSON.stringify(a.p_kinds) === '["practice"]'), "coach gives practice credits");
+    await t.p.locator("#memberlist").getByText("Alex Park").click();
+    await t.p.getByRole("button", { name: "Give Complimentary" }).click();
+    await t.p.getByText("Complimentary given.").waitFor();
+    lg = await t.p.evaluate(() => window.__FIXTURES.log);
+    ok(lg.some(([k, a]) => k === "comp" && a.p_on === true), "coach gives Complimentary");
+    ok(await t.p.locator("#memberlist .li").filter({ hasText: "Casey Ng" }).getByText("Complimentary").isVisible()
+      && await t.p.locator("#memberlist .li").filter({ hasText: "Blair Chen" }).getByText("Monthly").isVisible(), "member list shows Complimentary and plan");
+    await t.p.getByRole("button", { name: "Complimentary", exact: true }).click();
+    ok((await t.p.locator("#memberlist .li").count()) === 1, "Complimentary filter");
+    await t.p.getByRole("button", { name: "All", exact: true }).click();
     await t.p.getByRole("button", { name: "Last 90 days" }).waitFor();
     await t.p.getByRole("button", { name: "All time" }).click();
     await t.p.locator("#memberlist").getByText("Alex Park").waitFor();
@@ -370,26 +399,55 @@ async function done(t) {
     await t.p.getByText("Refunded $7.50. Stripe emails the receipt.").waitFor();
     const rc = t.calls.find((c) => c.type === "function" && c.name === "refund-payment");
     ok(rc && rc.body.payment_id === "pay1" && rc.body.amount_cents === 750 && /^[0-9a-f-]{36}$/.test(rc.body.request_id), "Refund calls refund-payment with the amount and a request id");
+    ok(!(await t.p.locator("#failed-payments").count()), "no failed-payments list when nothing failed");
+    await done(t);
+
+    // 27. Failed membership renewals: coaches see each one and where Stripe is with it; players are told to fix it.
+    const day = 864e5, iso = (d) => new Date(Date.now() + d * day).toISOString();
+    const failedPayments = [
+      { id: 1, user_id: OTHER, name: "Alex Park", email: "alex@example.test", plan: "Monthly", amount_cents: 6000, first_failed_at: iso(-2), last_failed_at: iso(-1), attempts: 2,
+        next_attempt_at: iso(3), reason: "Your card was declined.", status: "retrying", resolved_at: null, covered_until: iso(-1) },
+      { id: 2, user_id: OTHER, name: "Blair Chen", email: "blair@example.test", plan: "Quarterly", amount_cents: 16500, first_failed_at: iso(-20), last_failed_at: iso(-10), attempts: 4,
+        next_attempt_at: null, reason: null, status: "gave_up", resolved_at: iso(-10), covered_until: null },
+      { id: 3, user_id: OTHER, name: "Casey Diaz", email: "casey@example.test", plan: "Monthly", amount_cents: 6000, first_failed_at: iso(-30), last_failed_at: iso(-30), attempts: 1,
+        next_attempt_at: null, reason: null, status: "paid", resolved_at: iso(-28), covered_until: null },
+    ];
+    t = await page(browser, base, coachFixtures({ failedPayments, tables: { payment_list: payments } }), "#coach/payments");
+    await t.p.locator("#failed-payments").getByText("Alex Park · Monthly · $60").waitFor();
+    const fp = await t.p.locator("#failed-payments").innerText();
+    ok(/1 membership still being retried/.test(fp) && /Failed .*2 attempts.*not covering practices.*Your card was declined/i.test(fp) && /Retrying · next try/.test(fp),
+      "a renewal Stripe is still retrying: attempts, reason, next try, and that it no longer covers practices");
+    ok(/Stripe gave up .* membership ended/.test(fp) && /Casey Diaz[\s\S]*Paid /.test(fp), "given up and paid in the end are shown too");
+    ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_failed_payments"), "the list comes from coach_failed_payments");
+    await done(t);
+    const pastDue = { active: true, allowance: 8, used: 1, plan: "Monthly", billing: "subscription", source: "stripe", stripe: true, status: "past_due",
+      renews: iso(20), ends: false, covered_until: iso(0.5), credits: [] };
+    t = await page(browser, base, fixtures({ membership: pastDue }), "#practices");
+    const warn = t.p.locator(".banner.bad").filter({ hasText: "Your membership payment didn't go through" });
+    await warn.waitFor();
+    ok(/covers practices until/.test(await warn.innerText()) && await warn.getByRole("link", { name: "Account page" }).isVisible(), "practices page: payment failed, covered until when, and where to fix it");
+    await done(t);
+    t = await page(browser, base, fixtures({ membership: pastDue }), "#account");
+    ok(await t.p.locator("#membership").getByText(/Your last payment didn't go through\. Stripe will try again/).isVisible() && await t.p.locator("#membership").getByRole("button", { name: "Manage billing" }).isVisible(),
+      "Account page: still covered for now, with Manage billing to update the card");
+    await done(t);
+    t = await page(browser, base, fixtures({ membership: { ...pastDue, active: false, allowance: 0, covered_until: iso(-0.5) } }), "#account");
+    ok(await t.p.locator("#membership").getByText(/isn't covering practices right now/).isVisible(), "after the day of cover, the Account page says it is not covering practices");
     await done(t);
 
     // 18. Setup: rules with who changed them last, tiers, agreements, memberships, pools, coaches.
     t = await page(browser, base, coachFixtures(), "#coach/setup");
     await t.p.getByRole("heading", { name: "Prices and rules" }).waitFor();
-    for (const name of ["Tiers", "Agreements", "Memberships", "Pools", "Coaches"]) ok(await t.p.getByRole("heading", { name, exact: true }).isVisible(), "setup: " + name);
+    for (const name of ["Agreements", "Memberships", "Pools", "Coaches"]) ok(await t.p.getByRole("heading", { name, exact: true }).isVisible(), "setup: " + name);
+    ok(!(await t.p.getByRole("heading", { name: "Tiers", exact: true }).count()), "setup: tiers hidden while they are off");
     ok(await t.p.getByText(/Last changed .* by Jamie Rivera/).isVisible(), "settings show who changed them last");
     ok((await t.p.locator("#c_full_refund_hours").inputValue()) === "24" && (await t.p.locator("#c_cancel_hours").inputValue()) === "3" && (await t.p.locator("#c_late_refund_pct").inputValue()) === "50", "refund rules: full until 24 h, 50% until 3 h");
     await t.p.locator("#c_late_refund_pct").fill("40");
     await t.p.getByRole("button", { name: "Save", exact: true }).click();
     await t.p.getByText("Saved.").waitFor();
     ok((await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].late_refund_pct)) === 40, "coach changes the late refund percentage");
-    await t.p.getByRole("button", { name: "Add tier" }).click();
-    await t.p.locator("#tier_name").fill("Student");
-    await t.p.locator("#tier_fee").fill("10");
-    await t.p.locator("#tier_po").fill("168");
-    await t.p.getByRole("dialog").getByRole("button", { name: "Save" }).click();
-    await t.p.getByText("Tier saved.").waitFor();
-    const tier = await t.p.evaluate(() => window.__FIXTURES.tables.tiers.at(-1));
-    ok(tier.name === "Student" && tier.practice_fee_cents === 1000 && tier.practice_open_hours === 168 && tier.practices_per_month === null, "coach adds a Student tier at $10 with a week of early access");
+    const st2 = await t.p.evaluate(() => window.__FIXTURES.tables.settings[0]);
+    ok(st2.promo_hold_minutes === 30 && st2.olympic_club_cents === 2000 && st2.auto_promote_hours === 3 && st2.quiet_start === "20:00" && st2.quiet_end === "09:00", "saving keeps the Olympic Club price, automatic promotion and quiet hours");
     await t.p.locator("section").filter({ hasText: "Agreements" }).getByRole("button", { name: "Publish" }).click();
     await t.p.locator("#ag_url").fill("https://tsunamipolo.org/privacy");
     await t.p.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
@@ -397,7 +455,322 @@ async function done(t) {
     ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_publish_agreement"), "coach publishes a privacy policy");
     await done(t);
 
-    // 19. Two-step sign-in: a coach signed in with only a password sets up an authenticator app before coach tools open.
+    // 19. Brought over from TeamUp, not confirmed yet: banner, prefilled details, inclusive gender and pronouns, TeamUp history.
+    const prefilled = { ...DETAILS, gender: "Woman", pronouns: "", usaw_expires: null, profile_confirmed_at: null };
+    const teamup = [{ name: "Jamie Rivera", attendances: [
+      { starts_at: "2026-11-20T02:45:00Z", class_type: "Water Polo Practice", venue: "MLK Pool", status: "attended" },
+      { starts_at: "2026-11-13T02:45:00Z", class_type: "Water Polo Practice", venue: "MLK Pool", status: "late cancelled" },
+      { starts_at: "2025-03-01T02:45:00Z", class_type: "Water Polo Practice", venue: "MLK Pool", status: "registered" }],
+      invoices: [{ date: "2026-11-01", description: "Membership Purchase: Monthly Membership - Recurring", total_cents: 4500, refunds_cents: 0, status: "Paid" }], memberships: [] }];
+    t = await page(browser, base, fixtures({ teamup, tables: { profiles: [{ id: ME, email: "me@example.test", ...prefilled, role: "player", stripe_customer_id: null, created_at: "2026-01-01T00:00:00Z" }] } }));
+    await t.p.getByText(/check the details we brought over from TeamUp and confirm them/).waitFor();
+    ok(!(await t.p.getByText(/Connect your TeamUp/i).count()), "TeamUp history is connected without asking");
+    await t.p.getByRole("link", { name: "Account page" }).click();
+    await t.p.locator("#details").getByText(/We brought these over from TeamUp/).waitFor();
+    ok((await t.p.getByLabel("Street address").inputValue()) === "1 Main St" && (await t.p.locator("#a_gender input[value=Woman]").isChecked()), "details are prefilled from TeamUp");
+    const gchoices = await t.p.locator("#a_gender .choice").allInnerTexts();
+    ok(["Woman", "Man", "Non-binary", "Genderqueer", "Two-Spirit", "Trans", "Questioning", "Prefer not to answer"].every((x) => gchoices.includes(x)), "gender offers many identities and Prefer not to answer");
+    const pchoices = await t.p.locator("#a_pronouns .choice").allInnerTexts();
+    ok(["she/her", "he/him", "they/them", "ze/zir", "Any pronouns", "Use my name", "Prefer not to answer"].every((x) => pchoices.includes(x)), "pronouns offer neopronouns, any, use my name and Prefer not to answer");
+    await t.p.locator("#a_gender").getByText("Genderqueer", { exact: true }).click();
+    await t.p.locator("#a_gender").getByLabel("Or in your own words").fill("butch");
+    await t.p.locator("#a_pronouns").getByText("they/them", { exact: true }).click();
+    await t.p.locator("#a_pronouns").getByText("Prefer not to answer", { exact: true }).click();
+    ok(!(await t.p.locator("#a_pronouns input[value='they/them']").isChecked()), "Prefer not to answer clears the other choices");
+    await t.p.locator("#a_usaw_expires").fill("2027-08-31");
+    await t.p.getByRole("button", { name: "Confirm my details" }).click();
+    await t.p.getByText("Thanks, your details are confirmed.").waitFor();
+    const saved = await t.p.evaluate(() => window.__FIXTURES.saved);
+    ok(saved.gender === "Woman, Genderqueer, butch" && saved.pronouns === "Prefer not to answer" && saved.usaw_expires === "2027-08-31", "several genders, own words and Prefer not to answer are saved: " + saved.gender + " / " + saved.pronouns);
+    const tp = await t.p.locator("#teamup").innerText();
+    ok(/Your TeamUp history/i.test(tp) && /\n2\n/.test("\n" + tp.replace(/\s*\n\s*/g, "\n") + "\n") && /\$45/.test(tp), "TeamUp history shows practices attended and amount paid" + (process.env.DEBUG ? JSON.stringify(tp) : ""));
+    await done(t);
+
+    // 20. The USA Water Polo agreement: both statements must be ticked before I agree.
+    t = await page(browser, base, fixtures({ tables: { agreement_acceptances: [{ user_id: ME, agreement_id: "ag-coc1", accepted_at: "2026-12-02T00:00:00Z" }] } }), "#account");
+    const usaw = t.p.locator("#agreements .li").filter({ hasText: "USA Water Polo membership" });
+    await usaw.waitFor();
+    ok(await usaw.getByText("I have an active USA Water Polo membership or trial.").isVisible() && await usaw.getByText(/register for the trial at least two days before/).isVisible(), "both USA Water Polo statements are shown word for word");
+    const agreeBtn = usaw.getByRole("button", { name: "I agree" });
+    ok(await agreeBtn.isDisabled(), "I agree is off until the statements are ticked");
+    await usaw.getByText("I have an active USA Water Polo membership or trial.").click();
+    ok(await agreeBtn.isDisabled(), "one statement is not enough");
+    await usaw.getByText(/register for the trial at least two days before/).click();
+    await agreeBtn.click();
+    await usaw.getByText(/^Agreed /).waitFor();
+    ok(JSON.stringify(await t.p.evaluate(() => window.__FIXTURES.checked)) === "[1,2]", "accept_agreement gets both statement numbers");
+    await done(t);
+
+    // 21. A spot opened and the membership covers it: Claim spot, no payment.
+    t = await page(browser, base, fixtures({ tables: { signups: [signup("s-claim", "p-open", { promoted_at: new Date().toISOString(), amount_cents: 0, hold_expires_at: new Date(Date.now() + 30 * 6e4).toISOString() })] } }));
+    await t.p.getByText("A spot opened, claim it.").waitFor();
+    ok(!(await t.p.locator(".banner").getByRole("button", { name: /Pay/ }).count()), "a covered spot asks to claim, not pay");
+    await t.p.locator(".banner").getByRole("button", { name: "Claim spot" }).click();
+    await t.p.getByText("You're in.", { exact: true }).waitFor();
+    ok(t.calls.some((c) => c.type === "rpc" && c.name === "claim_held_spot"), "Claim spot goes through claim_held_spot");
+    await done(t);
+
+    // 22. USA Water Polo expiry before the practice: a warning, and signing up still works.
+    const warning = "Your USA Water Polo membership expires before this practice. Renew it, or register for a trial at least two days before, so you're covered.";
+    t = await page(browser, base, fixtures({ prices: { "p-open": { via: "stripe", amount: 1500, warning } } }));
+    await t.p.locator("#p-p-open").getByText(warning).waitFor();
+    ok(await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).isEnabled(), "the USA Water Polo warning never blocks signing up");
+    await done(t);
+
+    // 23. A membership carried over from TeamUp: renew now, starting when it ends; credits listed.
+    t = await page(browser, base, fixtures({
+      membership: { active: true, allowance: 8, used: 2, plan: "Monthly", billing: "subscription", source: "teamup", stripe: false, status: "active", renews: "2027-01-19T08:00:00Z", ends: true,
+        credits: [{ id: "c1", kinds: ["bootcamp"], left: 2, granted: 4, expires_on: null, note: "TeamUp 4-Pack" }] },
+      terms: { "plan-m": { starts_at: "2027-01-19T08:00:00Z" }, "plan-q": { starts_at: "2027-01-19T08:00:00Z" }, "plan-a": { starts_at: "2027-01-19T08:00:00Z" } },
+    }), "#account");
+    await t.p.locator("#membership").getByText(/Carried over from TeamUp/).waitFor();
+    ok((await t.p.locator("#membership").getByRole("button", { name: "Renew" }).count()) === 3 && await t.p.locator("#membership").getByText(/Starts Jan 19(, 2027)?, when your current membership ends/).first().isVisible(), "renewing starts when the TeamUp membership ends" + (process.env.DEBUG ? JSON.stringify(await t.p.locator("#membership").innerText()) : ""));
+    ok(await t.p.locator("#membership").getByText("2 credits for bootcamps").isVisible(), "bootcamp credits are listed as bootcamp-only");
+    await done(t);
+
+    // 24. Olympic Club: one list of 13 spots at $20. Bootcamps need a price.
+    t = await page(browser, base, coachFixtures(), "#coach");
+    await t.p.getByRole("button", { name: "Add Olympic Club" }).click();
+    ok((await t.p.locator("#p_fc").inputValue()) === "13" && !(await t.p.locator("#p_gc").count()) && (await t.p.locator("#p_fee").inputValue()) === "20", "Olympic Club form: 13 spots, no goalie list, $20");
+    await t.p.locator("#p_title").fill("The Olympic Club");
+    await t.p.locator("#p_date").fill(new Date(Date.now() + 12 * 864e5).toISOString().slice(0, 10));
+    await t.p.getByRole("button", { name: "Add session" }).click();
+    await t.p.getByText("Olympic Club session added.").waitFor();
+    added = await t.p.evaluate(() => window.__FIXTURES.tables.practices.at(-1));
+    ok(added.kind === "olympic_club" && added.field_cap === 13 && added.goalie_cap === 0 && added.fee_cents === 2000, "Olympic Club session saved with 13 spots and $20");
+    await t.p.getByRole("button", { name: "Add bootcamp" }).click();
+    await t.p.locator("#p_name").fill("Beginner Bootcamp");
+    await t.p.locator("#p_date").fill(new Date(Date.now() + 15 * 864e5).toISOString().slice(0, 10));
+    await t.p.getByRole("button", { name: "Add bootcamp" }).last().click();
+    await t.p.getByText("Set a price (0 for free).").waitFor();
+    await t.p.locator("#p_fee").fill("20");
+    await t.p.getByRole("button", { name: "Add bootcamp" }).last().click();
+    await t.p.getByText("Bootcamp added.").waitFor();
+    added = await t.p.evaluate(() => window.__FIXTURES.tables.practices.at(-1));
+    ok(added.kind === "bootcamp" && added.name === "Beginner Bootcamp" && added.fee_cents === 2000, "a bootcamp needs a price and is saved with its name");
+    await done(t);
+
+    // 25. Roster: how each spot was paid, pronouns, medical notes, and the USA Water Polo warning for coaches.
+    const rfx = coachFixtures({ usawWarnings: [{ signup_id: "s-c1", practice_id: "p-open", user_id: OTHER, warning: "Your USA Water Polo membership expires before this practice." }],
+      coachSignups: [signup("s-c2", "p-open", { user_id: OTHER, status: "confirmed", paid_via: "teamup", amount_cents: 0 })] });
+    Object.assign(rfx.tables.profiles.find((x) => x.id === OTHER), { pronouns: "they/them", medical_notes: "Asthma", usaw_expires: "2026-12-14" });
+    t = await page(browser, base, rfx, "#practices");
+    await t.p.locator("#p-p-open").getByRole("button", { name: "Coach tools ⌄" }).click();
+    await t.p.locator("#p-p-open").getByText("Booked in TeamUp").waitFor();
+    ok(await t.p.locator("#p-p-open").getByText("Alex P. (they/them)").first().isVisible() || await t.p.locator("#p-p-open").getByText(/\(they\/them\)/).first().isVisible(), "roster shows pronouns to coaches");
+    ok(await t.p.locator("#p-p-open").getByText(/USA Water Polo expires 2026-12-14, before this practice\. Follow up/).first().isVisible(), "coaches see the USA Water Polo warning on the signup");
+    ok(await t.p.locator("#p-p-open").getByText("Medical: Asthma").first().isVisible(), "coaches see medical notes on the roster");
+    await done(t);
+
+    // 26. TeamUp upload: files read in the browser, imported in order and in chunks, then Finish import.
+    const BOM = "﻿";
+    const custCsv = BOM + 'Full Name,Email,Phone Number,Customer Issues\r\n"Rivera, Jamie",Jamie@Example.test ,4155550100,"line one\nline two"\r\nNo Email Person,,,\r\n';
+    const attRows = Array.from({ length: 1201 }, (_, i) => `Pat Doe,pat@example.test,2026-11-${String(1 + (i % 28)).padStart(2, "0")},6:45 p.m.,Water Polo Practice,MLK Pool,"Coach A, Coach B",Drop in,,Attended`);
+    const attCsv = BOM + "Customer,Email,Date,Time,Class Type,Venue,Instructors,Booking Method,Membership,Status\n" + attRows.join("\n") + "\n";
+    const emailsCsv = "Name,Email\nNo Email Person,nep@example.test\n";
+    const tuPeople = [
+      { id: "tu1", name: "Jamie Rivera", email: "jamie@example.test", other_names: [], phone: "4155550100", birthday: null, birthday_left_out: false, usaw_number: null, odd_usaw: false, notes: null, in_customer_list: true,
+        events_count: 40, last_seen: "2026-11-20T02:45:00Z", linked_user: ME, linked_name: "Jamie Rivera", linked_email: "me@example.test", linked_at: "2026-12-01T00:00:00Z", linked_by_coach: false, no_auto_link: false, applied: {},
+        entitlements: { membership: { plan: "Monthly", ends: "2027-01-19T08:00:00Z", complimentary: false }, credits: [], notes: [], skipped: [], credit_balance_cents: 0 }, flags: [] },
+      { id: "tu2", name: "No Email Person", email: null, other_names: [], phone: null, birthday: null, birthday_left_out: true, usaw_number: "12", odd_usaw: true, notes: null, in_customer_list: true,
+        events_count: 3, last_seen: null, linked_user: null, linked_name: null, linked_email: null, linked_at: null, linked_by_coach: false, no_auto_link: false, applied: null,
+        entitlements: { membership: null, credits: [{ count: 2, kinds: ["bootcamp"] }], notes: [], skipped: [], credit_balance_cents: 0 }, flags: ["no email", "birthday left out: TeamUp had them under 18"] }];
+    t = await page(browser, base, coachFixtures({ tuPeople, tuSummary: { imports: [{ kind: "customer_list", file: "customer_list.csv", rows: 2, at: "2026-12-12T18:00:00Z" }], people: 2, connected: 1, without_email: 1, future_registrations: 10,
+      unmatched_registrations: [{ name: "Pat Doe", email: "pat@example.test", starts_at: "2026-12-20T02:45:00Z", class_type: "Water Polo Practice", venue: "MLK Pool" }] } }), "#coach/teamup");
+    await t.p.getByRole("heading", { name: "Bring over TeamUp" }).waitFor();
+    ok(await t.p.getByText(/1 future TeamUp booking with no matching session here/).isVisible(), "lists future TeamUp bookings with no session here");
+    await t.p.locator("#tu_files").setInputFiles([
+      { name: "attendances.csv", mimeType: "text/csv", buffer: Buffer.from(attCsv) },
+      { name: "missing_emails.csv", mimeType: "text/csv", buffer: Buffer.from(emailsCsv) },
+      { name: "customer_list.csv", mimeType: "text/csv", buffer: Buffer.from(custCsv) }]);
+    await t.p.getByText("Import finished").waitFor({ timeout: 20000 });
+    const imps = await t.p.evaluate(() => window.__FIXTURES.imports);
+    ok(imps.map((i) => i.kind).join(",") === "customer_list,attendances,attendances,attendances,emails", "files are imported Customer List first, the emails file last: " + imps.map((i) => i.kind).join(","));
+    ok(imps.filter((i) => i.kind === "attendances").map((i) => i.n + ":" + i.replace).join(",") === "500:true,500:false,201:false", "1,201 rows go in chunks of 500, replacing only on the first");
+    const c0 = imps[0].first;
+    ok(c0["Full Name"] === "Rivera, Jamie" && c0["Email"] === "Jamie@Example.test " && c0["Customer Issues"] === "line one\nline two" && !Object.keys(c0).some((k) => k.startsWith("﻿")), "CSV parsing: byte-order mark, quoted commas and line breaks");
+    ok(imps[1].first.Instructors === "Coach A, Coach B", "quoted commas inside a row");
+    ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_sync") && await t.p.getByText(/3 future bookings matched to sessions · 2 accounts newly connected/).isVisible(), "Finish import runs after the upload and reports what it did");
+    ok(await t.p.getByText(/Emails that did not match anyone/).isVisible() && await t.p.getByText("All Attendances: 1,201 rows").isVisible(), "emails that matched nobody are listed; counts read 1,201");
+    ok(!(await t.p.locator("#tulist").innerText()).includes("null"), "no stray text under the people list");
+    await t.p.locator("#tulist").getByText("No Email Person").waitFor();
+    ok(!(await t.p.locator("#tulist").getByText("Jamie Rivera").count()), "Needs a look shows only people with flags");
+    await t.p.locator("#tulist").getByText("No Email Person").click();
+    ok(await t.p.getByRole("dialog").getByText(/Left out \(TeamUp had them under 18\)/).isVisible() && await t.p.getByRole("dialog").getByText(/2 credits for bootcamps/).isVisible(), "person details: birthday left out, bootcamp credits carried over");
+    await t.p.locator("#tu_email").fill("nep@example.test");
+    await t.p.getByRole("button", { name: "Save email" }).click();
+    await t.p.getByText("Email saved.").waitFor();
+    ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "set_email" && a.p_customer === "tu2" && a.p_email === "nep@example.test"), "coach gives a TeamUp person an email");
+    await t.p.getByRole("button", { name: "Everyone" }).click();
+    await t.p.locator("#tulist").getByText("Jamie Rivera").click();
+    await t.p.getByRole("dialog").getByText(/Monthly until Jan 19, 2027/).waitFor();
+    await t.p.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
+    await t.p.getByRole("dialog").filter({ hasText: "taken back" }).getByRole("button", { name: "Disconnect" }).click();
+    await t.p.getByText("Disconnected.").waitFor();
+    ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "unlink" && a.p_customer === "tu1"), "coach disconnects a TeamUp person");
+    await done(t);
+
+    // 28. Discount codes: players add one (no list of codes anywhere), prices show it; coaches make and change codes.
+    const BOARD = { code: "BOARD", percent_off: 50, starts_on: "2026-12-01", ends_on: "2027-06-30", for_practices: true, plans: ["Monthly"], live: true, used_up: false, ended: false };
+    t = await page(browser, base, fixtures({ codeResults: { BOARD: { ok: true, code: BOARD } } }), "#account");
+    await t.p.getByText("Have a discount code?").click();
+    await t.p.locator("#code_input").fill("nope");
+    await t.p.locator("#my-code").getByRole("button", { name: "Add" }).click();
+    await t.p.getByText("That code isn't valid.").waitFor();
+    ok(await t.p.locator("#code_input").isVisible(), "a wrong code is turned down, and the box stays open to try again");
+    await t.p.locator("#code_input").fill(" board ");
+    await t.p.locator("#my-code").getByRole("button", { name: "Add" }).click();
+    await t.p.getByText("Code BOARD added: 50% off drop-in practices and Monthly membership.").waitFor();
+    await t.p.locator("#my-code").getByText("Discount code BOARD").waitFor();
+    ok(/Until Jun 30, 2027/.test(await t.p.locator("#my-code").innerText()), "the code is saved: what it is for and until when");
+    await t.p.locator("#my-code").getByRole("button", { name: "Remove" }).click();
+    await t.p.getByText("Code removed.").waitFor();
+    ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k]) => k === "clear_code"), "a player can remove their code");
+    await done(t);
+    t = await page(browser, base, fixtures({ myCode: BOARD, terms: { "plan-m": { amount_cents: 3000, full_cents: 6000, code: "BOARD", code_id: "c1", percent_off: 50 } },
+      prices: { "p-open": { via: "stripe", amount: 750, full_amount: 1500, code: "BOARD", percent_off: 50 } } }), "#account");
+    const mplan = t.p.locator("#membership .plan").filter({ hasText: "Monthly" });
+    ok(/\$30/.test(await mplan.innerText()) && /With your code BOARD \(50% off \$60\), on every renewal while the code lasts/.test(await mplan.innerText()), "a plan the code is for shows the discounted price");
+    await done(t);
+    t = await page(browser, base, fixtures({ myCode: BOARD, prices: { "p-open": { via: "stripe", amount: 750, full_amount: 1500, code: "BOARD", percent_off: 50 } } }));
+    ok(await t.p.locator("#p-p-open").getByText("$7.50 with BOARD · pay now").first().isVisible(), "a drop-in practice shows the price with the code");
+    await done(t);
+    t = await page(browser, base, fixtures({ codeResults: { BOARD: { ok: true, code: BOARD } }, tables: { signups: [signup("s-held", "p-open")] } }));
+    await t.p.getByRole("button", { name: "Have a code?" }).click();
+    await t.p.locator("#code_dialog").fill("board");
+    await t.p.getByRole("dialog").getByRole("button", { name: "Add code" }).click();
+    await t.p.getByText(/Code BOARD added/).waitFor();
+    ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "set_code" && a.p_code === "board"), "a spot held for payment offers \"Have a code?\" before paying");
+    await done(t);
+    const codes = [
+      { id: "c1", code: "BOARD", percent_off: 50, starts_on: "2026-12-01", ends_on: null, max_uses: 10, for_practices: true, plan_ids: ["plan-m"], plan_names: ["Monthly"], active: true,
+        note: "Board members", uses: 3, drop_in_uses: 2, membership_uses: 1, saved_by: 4, memberships_on_it: 1, status: "live", updated_at: "2026-12-10T00:00:00Z", updated_by_name: "Dee Coach" },
+    ];
+    t = await page(browser, base, coachFixtures({ codes, functions: { "discount-sync": { ok: true, ended: 1, resumed: 0, failed: [] } } }), "#coach/setup");
+    const cp = t.p.locator("#codes");
+    await cp.getByText("BOARD · 50% off").waitFor();
+    ok(/Drop-in practices, Monthly · Dec 1, 2026, no end date/.test(await cp.innerText()) && /Used 3 of 10 \(2 drop-ins, 1 membership\) · 4 players added it · 1 membership renewing with it · Board members/.test(await cp.innerText())
+      && await cp.locator(".chip").getByText("Live").isVisible(), "coaches see each code: what it is for, dates, uses and who has it");
+    await cp.getByRole("button", { name: "Edit" }).click();
+    ok(await t.p.locator("#cd_code").isDisabled() && await t.p.locator("#cd_pct").isDisabled() && await t.p.getByText(/People have used this code/).isVisible(), "a used code's name and discount are fixed");
+    await t.p.locator("#cd_ends").fill("2027-01-31");
+    await t.p.getByRole("button", { name: "Save code" }).click();
+    await t.p.getByText(/Saved BOARD\. 1 membership bought with it will end at the end of the paid period/).waitFor();
+    const savedCode = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "save_code").pop()[1];
+    ok(savedCode.p_id === "c1" && savedCode.p_ends === "2027-01-31" && savedCode.p_percent === 50 && savedCode.p_max_uses === 10 && savedCode.p_plans.join() === "plan-m"
+      && t.calls.some((c) => c.type === "function" && c.name === "discount-sync"), "saving ends memberships in Stripe through discount-sync");
+    await cp.getByRole("button", { name: "New code" }).click();
+    await t.p.locator("#cd_code").fill("spring");
+    await t.p.locator("#cd_pct").fill("20");
+    await t.p.locator("#cd_max").fill("");
+    await t.p.getByRole("button", { name: "Save code" }).click();
+    await t.p.getByText(/Saved SPRING\./).waitFor();
+    const made = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "save_code").pop()[1];
+    ok(made.p_id === null && made.p_code === "spring" && made.p_percent === 20 && made.p_max_uses === null && made.p_practices === true && /^\d{4}-\d{2}-\d{2}$/.test(made.p_starts), "a new code: drop-ins by default, starting today, no limit");
+    await done(t);
+
+    // 29. After a session: a coach adds someone who came without signing up, and collects what they owe.
+    const PAST = practice("p-past", -1);
+    const owedSignup = signup("s-owed", "p-past", { user_id: OTHER, status: "confirmed", paid_via: null, amount_cents: 1500, hold_expires_at: null,
+      owed_since: new Date(Date.now() - HOUR).toISOString(), added_by: ME });
+    const pastCoach = (over = {}, card = false) => {
+      const fx = coachFixtures(over);
+      fx.tables.practices = [...fx.tables.practices, PAST];
+      if (card) fx.tables.profiles[1].card_charge_ok_at = "2026-12-01T00:00:00Z";
+      return fx;
+    };
+    const addVia = async (tp, how) => {
+      await tp.locator("#p-p-past").getByRole("button", { name: "Coach tools ⌄" }).click();
+      await tp.locator("#p-p-past").getByRole("button", { name: "Add player" }).click();
+      await tp.locator("#ap_search").fill("ale");
+      await tp.locator("#ap_results").getByRole("button", { name: /Alex Park/ }).click();
+      if (how) await tp.getByRole("dialog").getByText(how).click();
+      await tp.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
+    };
+    t = await page(browser, base, pastCoach(), "#practices");
+    ok(!(await t.p.locator("#p-p-open").getByRole("button", { name: "Add player" }).count()), "no Add player before a session starts (Invite is for that)");
+    await addVia(t.p);
+    await t.p.getByText("Added Alex Park. They owe $15 and see a Pay button in the app.", { exact: false }).waitFor();
+    let addArgs = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "add_player").pop()[1];
+    ok(addArgs.p_practice === "p-past" && addArgs.p_user === OTHER && addArgs.p_role === "field" && addArgs.p_how === "owe", "a coach adds someone to a past session; by default they owe it");
+    await done(t);
+    t = await page(browser, base, pastCoach({}, false), "#practices");
+    await t.p.locator("#p-p-past").getByRole("button", { name: "Coach tools ⌄" }).click();
+    await t.p.locator("#p-p-past").getByRole("button", { name: "Add player" }).click();
+    await t.p.locator("#ap_search").fill("ale");
+    await t.p.locator("#ap_results").getByRole("button", { name: /Alex Park/ }).click();
+    ok(await t.p.getByRole("dialog").getByRole("radio", { name: "Charge their saved card now" }).isDisabled() && await t.p.getByText("(they haven't allowed coach charges)").isVisible(),
+      "no saved-card charge for a player who has not allowed it");
+    await t.p.getByRole("dialog").getByText("They paid another way (cash, Venmo)").click();
+    await t.p.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
+    await t.p.getByText(/Added Alex Park/).waitFor();
+    addArgs = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "add_player").pop()[1];
+    ok(addArgs.p_how === "manual", "...or paid another way");
+    await done(t);
+    t = await page(browser, base, pastCoach({ functions: { "charge-saved-card": { ok: true, amount: 1500, card: "visa 4242" } } }, true), "#practices");
+    await addVia(t.p, "Charge their saved card now");
+    await t.p.getByText("Added Alex Park and charged $15 to their visa 4242.").waitFor();
+    addArgs = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "add_player").pop()[1];
+    ok(addArgs.p_how === "owe" && t.calls.some((c) => c.type === "function" && c.name === "charge-saved-card" && c.body.signup_id === "s-added"),
+      "charging the saved card: added as owed, then charged through charge-saved-card");
+    await done(t);
+    t = await page(browser, base, pastCoach({ functions: { "charge-saved-card": { status: 402, body: { error: "The card was declined. Send them the Pay link instead." } } } }, true), "#practices");
+    await addVia(t.p, "Charge their saved card now");
+    await t.p.locator(".toast.err").getByText(/Added Alex Park\. The card did not go through: The card was declined\. Send them the Pay link instead\. They owe \$15\./).waitFor();
+    ok(true, "a declined card: still added, and the coach is told they owe it");
+    await done(t);
+    t = await page(browser, base, pastCoach({ coachSignups: [owedSignup] }, true), "#practices");
+    await t.p.locator("#p-p-past").getByRole("button", { name: "Coach tools ⌄" }).click();
+    const orow = t.p.locator("#p-p-past .mrow").filter({ hasText: "Alex Park" });
+    ok(await orow.locator(".chip").getByText("Owes $15").isVisible() && await orow.getByRole("button", { name: "Charge card" }).isVisible()
+      && await orow.getByRole("button", { name: "Mark paid" }).count() === 1 && await orow.getByRole("button", { name: "Remove" }).isVisible(), "the roster shows who owes, with Charge card, Mark paid and Remove");
+    await orow.getByRole("button", { name: "Copy Pay link" }).click();
+    await t.p.getByText("Pay link copied. Send it to Alex Park.").waitFor();
+    ok((await t.p.evaluate(() => navigator.clipboard.readText())) === base + "/?pay=s-owed", "Copy Pay link copies the player's link");
+    await orow.getByRole("button", { name: "Waive" }).click();
+    await t.p.getByRole("dialog").getByRole("button", { name: "Waive" }).click();
+    await t.p.getByText("Waived.").waitFor();
+    ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "waive" && a.p_signup === "s-owed"), "a coach can waive what is owed");
+    await done(t);
+    t = await page(browser, base, pastCoach({ coachOwed: [{ signup_id: "s-owed", user_id: OTHER, name: "Alex Park", email: "alex@example.test", practice_id: "p-past",
+      label: "Martin Luther King Jr. Pool, Friday Dec 11", starts_at: PAST.starts_at, amount_cents: 1500, owed_since: new Date().toISOString(), added_by_name: "Jamie Rivera", card_ok: false }] }), "#coach/payments");
+    const ow = t.p.locator("#owed");
+    await ow.getByText("Alex Park · $15").waitFor();
+    ok(/1 player a coach added after a session still owes \$15/.test(await ow.innerText()) && /added by Jamie Rivera/.test(await ow.innerText())
+      && !(await ow.getByRole("button", { name: "Charge card" }).count()) && await ow.getByRole("button", { name: "Copy Pay link" }).isVisible(), "Payments lists everyone who still owes");
+    await done(t);
+    const OWED = [{ signup_id: "s-ow", practice_id: "p-past", label: "Martin Luther King Jr. Pool, Friday Dec 11", amount: 1500 }];
+    t = await page(browser, base, fixtures({ owed: OWED }));
+    await t.p.locator(".banner.owed").getByText("You owe $15.").waitFor();
+    ok(/A coach added you to Martin Luther King Jr\. Pool, Friday Dec 11\./.test(await t.p.locator(".banner.owed").innerText()), "a player sees what they owe");
+    await t.p.locator(".banner.owed").getByRole("button", { name: "Pay $15" }).click();
+    await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-ow/);
+    ok(true, "Pay opens Stripe Checkout for what they owe");
+    await done(t);
+    t = await page(browser, base, fixtures({ owed: OWED }), "", "?pay=s-ow");
+    await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-ow/);
+    ok(true, "the Pay link goes straight to Checkout once signed in");
+    await done(t);
+    t = await page(browser, base, fixtures({ owed: [], tables: { practices: [...fixtures().tables.practices, PAST],
+      signups: [{ ...owedSignup, user_id: ME, paid_via: "stripe", owed_since: null, stripe_payment_intent: "pi_ow" }],
+      payments: [{ id: "pay-ow", user_id: ME, signup_id: "s-owed", kind: "drop_in", description: "Practice", amount_cents: 1500, stripe_id: "pi_ow", created_at: new Date().toISOString() }] } }), "", "?paid=s-owed");
+    await t.p.getByText("Payment received. Thank you!").waitFor();
+    ok(true, "back from paying what they owed (Stripe confirmed it first): payment received");
+    await done(t);
+    t = await page(browser, base, fixtures({ owed: [] }), "", "?pay=s-gone");
+    await t.p.getByText("Nothing to pay there: it is already paid, or it was for a different account.").waitFor();
+    ok(!t.p.url().includes("pay="), "a Pay link for something already paid says so, and is cleared from the address bar");
+    await done(t);
+    t = await page(browser, base, fixtures(), "#account");
+    const cc = t.p.locator("#card-charges");
+    ok(/Off\. If a coach adds you, you pay from the app instead\./.test(await cc.innerText()) && !(await cc.locator("#card_ok").isChecked()), "coach charges are off until the player turns them on");
+    await cc.locator("#card_ok").check();
+    await t.p.getByText("Coaches can charge your saved card now.").waitFor();
+    await cc.getByText(/On since/).waitFor();
+    ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "card_ok" && a.p_ok === true) && /On since/.test(await cc.innerText()), "a player allows coach charges on their Account page");
+    await done(t);
+
+    // 30. Two-step sign-in: a coach signed in with only a password sets up an authenticator app before coach tools open.
     t = await page(browser, base, { ...coachFixtures(), aal: "aal1", factors: [] }, "#practices");
     ok(await t.p.getByText(/Coach tools are locked until you finish two-step sign-in/).isVisible(), "coach without two-step sign-in sees a locked banner");
     ok(!t.calls.some((c) => c.type === "table" && c.table === "profiles" && c.cols !== "*"), "coach without two-step sign-in does not load other players' profiles");
@@ -417,7 +790,7 @@ async function done(t) {
       "set-up enrolls an authenticator app and verifies its code, then coach tools open");
     await done(t);
 
-    // 20. Next sign-in: a coach who has set it up enters the code to open coach tools.
+    // 31. Next sign-in: a coach who has set it up enters the code to open coach tools.
     t = await page(browser, base, { ...coachFixtures(), aal: "aal1", factors: [{ id: "f1", factor_type: "totp", status: "verified", friendly_name: "phone" }] }, "#coach");
     await t.p.getByRole("button", { name: "Open coach tools" }).waitFor();
     ok(!t.calls.some((c) => c.type === "auth" && c.name === "mfa.enroll"), "a coach with an authenticator app is asked for the code, not to set up again");
@@ -435,7 +808,8 @@ async function done(t) {
   const psql = (args, input) => execFileSync("psql", ["-v", "ON_ERROR_STOP=1", "-qAt", ...args], { env: { ...process.env, ...PG }, cwd: ROOT, input, encoding: "utf8" });
   psql(["-d", "postgres", "-c", `drop database if exists ${DB} with (force)`]);
   psql(["-d", "postgres", "-c", `create database ${DB}`]);
-  for (const f of ["tests/auth_stub.sql", "supabase/migrations/001_schema.sql", "supabase/migrations/002_payment_fixes.sql", "supabase/migrations/003_admin.sql", "supabase/migrations/004_refund_left.sql"]) psql(["-d", DB, "-f", f]);
+  const migrations = fs.readdirSync(path.join(ROOT, "supabase/migrations")).filter((f) => f.endsWith(".sql")).sort().map((f) => "supabase/migrations/" + f);
+  for (const f of ["tests/auth_stub.sql", ...migrations]) psql(["-d", DB, "-f", f]);
   const cols = new Set(psql(["-d", DB, "-c", "select table_name || '.' || column_name from information_schema.columns where table_schema = 'public'"]).trim().split("\n"));
   const tables = new Set([...cols].map((c) => c.split(".")[0]));
   const fns = {};

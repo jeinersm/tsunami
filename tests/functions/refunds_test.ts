@@ -7,7 +7,9 @@ import { makeWebhookHandler } from "../../supabase/functions/stripe-webhook/hand
 import { checkoutSession, claim, cryptoProvider, event, FakeStripe, freshDatabase, player, rpcFor, type Sql, uniq, WEBHOOK_SECRET } from "./harness.ts";
 
 const sql: Sql = await freshDatabase("tsunami_fn_refunds");
-await sql`update public.settings set cancel_hours = 3, full_refund_hours = 24, late_refund_pct = 50`;
+// The refund-window rules coaches can choose (James's own settings are 2 hours, no late refund). Quiet hours off so the
+// cutoffs do not depend on the time of day the tests run.
+await sql`update public.settings set cancel_hours = 3, full_refund_hours = 24, late_refund_pct = 50, quiet_start = null, quiet_end = null`;
 const rpc = rpcFor(sql);
 const opts = { sanitizeResources: false, sanitizeOps: false };
 

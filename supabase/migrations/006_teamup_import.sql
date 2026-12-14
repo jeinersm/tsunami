@@ -8,18 +8,24 @@
 --
 --   People         One TeamUp person per email (lower-cased and trimmed). Customer List rows without an email are
 --                  kept as unclaimed people a coach can give an email to; nobody is ever matched by name alone.
---   Connecting     A player who signs in with a verified email matching a TeamUp person is asked "Connect your TeamUp
---                  history?". Yes: their profile is pre-filled from TeamUp and they confirm it before signing up, and
---                  what they are owed carries over. Coaches can connect or disconnect by hand.
+--   Connecting     Automatic (James): an account whose verified email matches a TeamUp person is connected when the
+--                  email is verified, or after the next import if the account came first. Blank profile fields are
+--                  pre-filled from TeamUp and the player confirms their details before signing up. Coaches can connect
+--                  or disconnect by hand; a coach's disconnect is never undone automatically.
+--   Re-imports     Coaches can upload new exports as often as they like before switch-over. Each upload replaces the
+--                  earlier one of that report; "Finish import" (coach_teamup_sync) then matches registrations, connects
+--                  new accounts and brings everyone connected up to date with the latest exports.
 --   Carried over   Active Monthly and Quarterly memberships until the day before their next TeamUp billing date after
 --                  the import (TeamUp bills each cycle from the start date); the Annual membership through its
---                  expiration date; Complimentary as the Complimentary plan; class packs as credits (pack size minus
---                  sessions used before the import); and future registrations as signups. A recurring membership whose
+--                  expiration date; Complimentary as the Complimentary plan; class packs as credits for that kind of
+--                  session (pack size minus every TeamUp booking made with it); and future registrations as signups
+--                  marked as paid in TeamUp (they use no credit or membership practice here: TeamUp already counted them). A recurring membership whose
 --                  last payment failed is not carried over. "Tsunami Member" and "Tsunami Waitlist" are TeamUp tags,
 --                  shown to coaches only. Account credit balances are shown to coaches, who can turn them into credits.
 --   Spots          A future TeamUp registration on a matching practice holds its spot until that person connects
 --                  (it then becomes their signup) or the practice happens.
---   Not imported   TeamUp's CRM status, Account Claimed, families (empty), and any COVID / vaccination notes.
+--   Not imported   TeamUp's CRM status, Account Claimed, families (empty), any COVID / vaccination notes, TeamUp's
+--                  binary "Gender (binary)" field, and birthdays that would make someone under 18 (James: wrong data).
 
 create schema if not exists teamup;
 revoke all on schema teamup from public, anon, authenticated;
@@ -34,7 +40,7 @@ create table if not exists teamup.customers (
   fingerprint text unique,                      -- Customer List rows without an email: name|birthday|phone
   name text not null default '',
   other_names text[] not null default '{}',     -- other spellings seen with the same email
-  phone text, usaw_number text, gender text, gender_binary text, pronouns text,
+  phone text, usaw_number text, gender text, pronouns text,
   address_line1 text, address_line2 text, city text, region text, postcode text, country text,
   marketing_preference text, birthday date,
   birthday_left_out boolean not null default false, -- TeamUp's birthday made them under 18: treated as wrong, not copied
@@ -47,7 +53,7 @@ create table if not exists teamup.customers (
   linked_user uuid references public.profiles (id) on delete set null,
   linked_at timestamptz,
   linked_by uuid references public.profiles (id) on delete set null,
-  declined_at timestamptz,                      -- the player said no to connecting
+  no_auto_link boolean not null default false,  -- a coach disconnected them: never connect again automatically
   applied_at timestamptz,                       -- when what they were owed was carried over
   applied jsonb,
   updated_at timestamptz not null default now()
@@ -97,7 +103,12 @@ revoke all on all tables in schema teamup from public, anon, authenticated;
 -- What came over from TeamUp, so disconnecting can take back what was not used.
 alter table public.memberships add column if not exists teamup_customer uuid references teamup.customers (id) on delete set null;
 alter table public.credits add column if not exists teamup_customer uuid references teamup.customers (id) on delete set null;
+alter table public.credits add column if not exists teamup_pack text;     -- the TeamUp pack it came from
 alter table public.signups add column if not exists from_teamup boolean not null default false;
+-- 'teamup': a carried-over TeamUp registration, paid or covered in TeamUp (nothing to charge or refund here).
+alter table public.signups drop constraint if exists signups_paid_via_check;
+alter table public.signups add constraint signups_paid_via_check
+  check (paid_via in ('membership', 'stripe', 'manual', 'free', 'comp', 'credit', 'teamup'));
 
 -- ---------------------------------------------------------------------------
 -- Reading TeamUp's values
@@ -208,8 +219,8 @@ begin
                        then other_names || nm else other_names end,
     phone = coalesce(ph, phone),
     usaw_number = coalesce(teamup.f(j, 'USAWP #'), usaw_number),
+    -- The Customer List's Gender column is TeamUp's binary field: not kept. Gender comes from the other exports.
     gender = case when lst then gender else coalesce(teamup.f(j, 'Gender'), gender) end,
-    gender_binary = coalesce(case when lst then teamup.f(j, 'Gender') else teamup.f(j, 'Gender (binary)') end, gender_binary),
     pronouns = coalesce(teamup.f(j, 'Pronouns'), pronouns),
     address_line1 = coalesce(teamup.f(j, 'Address Line 1'), address_line1),
     address_line2 = coalesce(teamup.f(j, 'Address Line 2'), address_line2),
@@ -266,7 +277,7 @@ begin
   update teamup.customers set
     other_names = case when teamup.norm_name(c.name) <> teamup.norm_name(o.name) and c.name <> '' then other_names || c.name else other_names end,
     phone = coalesce(phone, c.phone), usaw_number = coalesce(usaw_number, c.usaw_number),
-    gender = coalesce(gender, c.gender), gender_binary = coalesce(gender_binary, c.gender_binary), pronouns = coalesce(pronouns, c.pronouns),
+    gender = coalesce(gender, c.gender), pronouns = coalesce(pronouns, c.pronouns),
     address_line1 = coalesce(address_line1, c.address_line1), address_line2 = coalesce(address_line2, c.address_line2),
     city = coalesce(city, c.city), region = coalesce(region, c.region), postcode = coalesce(postcode, c.postcode),
     country = coalesce(country, c.country), marketing_preference = coalesce(marketing_preference, c.marketing_preference),
@@ -281,7 +292,7 @@ begin
     notes = nullif(concat_ws('; ', notes, c.notes), ''), in_customer_list = in_customer_list or c.in_customer_list,
     fingerprint = coalesce(fingerprint, c.fingerprint), linked_user = coalesce(linked_user, c.linked_user),
     linked_at = coalesce(linked_at, c.linked_at), linked_by = coalesce(linked_by, c.linked_by),
-    declined_at = coalesce(declined_at, c.declined_at),
+    no_auto_link = no_auto_link or c.no_auto_link,
     applied_at = coalesce(applied_at, c.applied_at), applied = coalesce(applied, c.applied), updated_at = now()
   where id = o.id;
   return o.id;
@@ -292,7 +303,8 @@ $$;
 -- Future registrations hold their spots
 -- ---------------------------------------------------------------------------
 
--- Match future TeamUp registrations to sessions here: same Pacific day, start within 90 minutes, same kind.
+-- Match TeamUp bookings to sessions here: same Pacific day, start within 90 minutes, same kind. Every row is matched
+-- (past ones too) so a booking stays tied to its signup here after the next re-import.
 create or replace function teamup.match_registrations() returns int
 language plpgsql security definer set search_path = public, teamup as $$
 declare n int;
@@ -306,15 +318,23 @@ begin
                      and (pr.starts_at at time zone 'America/Los_Angeles')::date = (a.starts_at at time zone 'America/Los_Angeles')::date
                      and abs(extract(epoch from pr.starts_at - a.starts_at)) <= 5400
                    order by abs(extract(epoch from pr.starts_at - a.starts_at)), pr.id limit 1)
-  where a.status = 'registered' and a.starts_at > now();
+  where a.starts_at is not null;
   select count(*) into n from teamup.attendances where status = 'registered' and starts_at > now() and practice_id is not null;
   return n;
 end;
 $$;
 
--- Practices used this month: signups here, plus (James) the connected member's TeamUp practices this month that their
--- Monthly, Quarterly or Annual membership paid for, late cancels and no-shows included. A TeamUp registration that
--- became a signup here is counted once, as the signup.
+-- A TeamUp booking whose signup here was cancelled in time no longer counts (the credit or practice comes back).
+create or replace function teamup.cancelled_here(p_practice uuid, p_user uuid) returns boolean
+language sql stable security definer set search_path = public, teamup as $$
+  select p_practice is not null and p_user is not null and exists (
+    select 1 from public.signups s where s.practice_id = p_practice and s.user_id = p_user and s.from_teamup
+      and s.status = 'cancelled' and not s.late_cancel);
+$$;
+
+-- Practices used this month: membership signups here, plus (James) the connected member's TeamUp bookings this month
+-- that their Monthly, Quarterly or Annual membership paid for, late cancels and no-shows included. A TeamUp booking that
+-- became a signup here (paid_via 'teamup') is counted once, as the TeamUp booking, until it is cancelled here in time.
 create or replace function public.membership_used(p_user uuid, p_start timestamptz) returns int
 language sql stable security definer set search_path = public, teamup as $$
   select (select count(*)::int
@@ -332,7 +352,7 @@ language sql stable security definer set search_path = public, teamup as $$
             and a.status in ('attended', 'registered', 'late cancelled', 'no show')
             and date_trunc('month', a.starts_at at time zone 'America/Los_Angeles')
                 = date_trunc('month', p_start at time zone 'America/Los_Angeles')
-            and not exists (select 1 from public.signups s where s.user_id = p_user and s.practice_id = a.practice_id));
+            and not teamup.cancelled_here(a.practice_id, p_user));
 $$;
 
 -- Spots held by TeamUp registrations whose person has not connected and signed up here yet.
@@ -412,7 +432,9 @@ begin
         continue;
       end if;
       select count(*) into uses from teamup.attendances a
-      where a.email = c.email and a.membership = m.membership and a.starts_at < ref_ts;
+      where a.email = c.email and a.membership = m.membership
+        and a.status in ('attended', 'registered', 'late cancelled', 'no show')
+        and not teamup.cancelled_here(a.practice_id, c.linked_user);
       if size - uses > 0 then
         credits := credits || jsonb_build_object('membership', m.membership, 'size', size, 'used', uses, 'count', size - uses,
                      'kinds', case when m.membership ilike '%bootcamp%' then '["bootcamp"]'::jsonb
@@ -492,18 +514,23 @@ begin
 end;
 $$;
 
--- Carry over what they are owed, once.
+-- Bring a connected person up to date with the latest exports. Safe to run after every import: the membership and
+-- credits that came from TeamUp follow the exports, new future registrations become signups, and signups whose TeamUp
+-- registration has gone (cancelled in TeamUp) are cancelled here.
 create or replace function teamup.apply(p_customer uuid, p_user uuid) returns jsonb
 language plpgsql security definer set search_path = public, teamup as $$
-declare c teamup.customers; e jsonb; mem jsonb; cr jsonb; a record; via text; price jsonb; n int := 0; blocked uuid;
+declare c teamup.customers; e jsonb; mem jsonb; cr jsonb; a record; s record; n int := 0; gone int := 0; blocked uuid;
+  ours public.memberships; packs text[] := '{}'; used_here int; cid uuid;
 begin
   select * into c from teamup.customers where id = p_customer for update;
-  if c.applied_at is not null then return c.applied; end if;
   e := teamup.entitlements(c.id);
   mem := e -> 'membership';
+
+  -- Membership
+  select * into ours from public.memberships where user_id = p_user for update;
   if jsonb_typeof(mem) = 'object' then
-    perform 1 from public.memberships where user_id = p_user for update;
-    if public.member_covers(p_user, now()) then
+    if ours.user_id is not null and not (ours.source = 'teamup' and ours.teamup_customer = c.id)
+       and public.member_covers(p_user, now()) then
       e := e || jsonb_build_object('membership_not_applied', 'They already had a membership here; nothing was changed.');
     else
       insert into public.memberships (user_id, plan_id, stripe_subscription_id, status, current_period_end, cancel_at_period_end,
@@ -512,37 +539,67 @@ begin
               'teamup', 'Carried over from TeamUp: ' || (mem ->> 'membership'), c.id, now())
       on conflict (user_id) do update set plan_id = excluded.plan_id, stripe_subscription_id = null, status = 'active',
         current_period_end = excluded.current_period_end, cancel_at_period_end = excluded.cancel_at_period_end,
-        source = 'teamup', note = excluded.note, teamup_customer = c.id, reminded_at = null, updated_at = now();
+        source = 'teamup', note = excluded.note, teamup_customer = c.id,
+        reminded_at = case when public.memberships.current_period_end is distinct from excluded.current_period_end
+                           then null else public.memberships.reminded_at end,
+        updated_at = now();
     end if;
+  elsif ours.source = 'teamup' and ours.teamup_customer = c.id and ours.status = 'active' then
+    -- The latest exports no longer show an active membership: it ended in TeamUp.
+    update public.memberships set status = 'canceled', current_period_end = least(coalesce(current_period_end, now()), now()),
+      updated_at = now() where user_id = p_user;
   end if;
+
+  -- Credits: one row per TeamUp pack, granted = what TeamUp says is left (uses here are subtracted by credits_left).
   for cr in select * from jsonb_array_elements(e -> 'credits') loop
-    insert into public.credits (user_id, kinds, granted, expires_on, note, source, teamup_customer)
-    values (p_user, array(select jsonb_array_elements_text(cr -> 'kinds')), (cr ->> 'count')::int, (cr ->> 'expires_on')::date,
-            'TeamUp ' || (cr ->> 'membership') || ' (' || (cr ->> 'used') || ' of ' || (cr ->> 'size') || ' used before the move)',
-            'teamup', c.id);
+    packs := packs || (cr ->> 'membership');
+    select id into cid from public.credits where teamup_customer = c.id and teamup_pack = cr ->> 'membership' and user_id = p_user;
+    if cid is null then
+      insert into public.credits (user_id, kinds, granted, expires_on, note, source, teamup_customer, teamup_pack)
+      values (p_user, array(select jsonb_array_elements_text(cr -> 'kinds')), (cr ->> 'count')::int, (cr ->> 'expires_on')::date,
+              'TeamUp ' || (cr ->> 'membership'), 'teamup', c.id, cr ->> 'membership');
+    else
+      used_here := (select granted from public.credits where id = cid) - public.credits_left(cid);
+      update public.credits set granted = greatest((cr ->> 'count')::int + used_here, used_here, 1),
+        expires_on = (cr ->> 'expires_on')::date where id = cid;
+    end if;
   end loop;
-  if coalesce(c.registration_blocked, false) then
+  for cid in select id from public.credits where teamup_customer = c.id and user_id = p_user and not (teamup_pack = any (packs)) loop
+    used_here := (select granted from public.credits where id = cid) - public.credits_left(cid);
+    if used_here = 0 then delete from public.credits where id = cid;
+    else update public.credits set granted = used_here where id = cid; end if;
+  end loop;
+
+  if coalesce(c.registration_blocked, false) and (select tier_id from public.profiles where id = p_user) is null then
     select id into blocked from public.tiers where not can_sign_up order by sort limit 1;
     update public.profiles set tier_id = blocked, tier_until = null, tier_note = 'Registration blocked in TeamUp' where id = p_user;
   end if;
-  -- Future registrations become signups here (they already held the spot).
+
+  -- Future registrations become signups here (they already held the spot). Paid or covered in TeamUp.
   for a in
-    select x.*, pr.kind, pr.starts_at as practice_starts from teamup.attendances x join public.practices pr on pr.id = x.practice_id
+    select distinct on (x.practice_id) x.*, pr.kind from teamup.attendances x join public.practices pr on pr.id = x.practice_id
     where x.email = c.email and x.status = 'registered' and pr.starts_at > now() and not pr.cancelled
-    order by pr.starts_at
+    order by x.practice_id, x.id
   loop
-    continue when exists (select 1 from public.signups s where s.practice_id = a.practice_id and s.user_id = p_user);
-    via := case lower(coalesce(a.booking_method, '')) when 'free' then 'free' else 'manual' end;
-    price := null;
-    if lower(coalesce(a.booking_method, '')) = 'membership' then
-      price := public.pricing_for(p_user, a.practice_id);
-      if price ->> 'via' in ('membership', 'comp', 'credit') then via := price ->> 'via'; else price := null; end if;
-    end if;
-    insert into public.signups (practice_id, user_id, role, status, paid_via, amount_cents, credit_id, from_teamup)
-    values (a.practice_id, p_user, a.role, 'confirmed', via, 0, (price ->> 'credit_id')::uuid, true);
+    continue when exists (select 1 from public.signups s2 where s2.practice_id = a.practice_id and s2.user_id = p_user);
+    insert into public.signups (practice_id, user_id, role, status, paid_via, amount_cents, from_teamup)
+    values (a.practice_id, p_user, a.role, 'confirmed', 'teamup', 0, true);
     n := n + 1;
   end loop;
-  e := e || jsonb_build_object('signups_made', n);
+  -- Registrations cancelled in TeamUp since the last import: cancel their signups here and offer the spot.
+  for s in
+    select s2.id, s2.practice_id from public.signups s2 join public.practices pr on pr.id = s2.practice_id
+    where s2.user_id = p_user and s2.from_teamup and s2.paid_via = 'teamup' and s2.status = 'confirmed' and pr.starts_at > now()
+      and not exists (select 1 from teamup.attendances x where x.email = c.email and x.practice_id = s2.practice_id
+                      and x.status = 'registered')
+  loop
+    update public.signups set status = 'cancelled', cancelled_at = now(), cancel_reason = 'coach', hold_expires_at = null
+    where id = s.id;
+    perform public.promote_waitlist(s.practice_id);
+    gone := gone + 1;
+  end loop;
+
+  e := e || jsonb_build_object('signups_made', n, 'signups_cancelled', gone);
   update teamup.customers set applied_at = now(), applied = e where id = c.id;
   return e;
 end;
@@ -552,7 +609,7 @@ $$;
 -- and carry over what they are owed.
 create or replace function teamup.link(p_customer uuid, p_user uuid, p_by uuid) returns jsonb
 language plpgsql security definer set search_path = public, teamup as $$
-declare c teamup.customers;
+declare c teamup.customers; before public.profiles; after public.profiles;
 begin
   select * into c from teamup.customers where id = p_customer for update;
   if not found then raise exception 'No such TeamUp person.'; end if;
@@ -560,8 +617,9 @@ begin
     raise exception 'This TeamUp record is already connected to another account.';
   end if;
   if not exists (select 1 from public.profiles where id = p_user) then raise exception 'No such account.'; end if;
-  update teamup.customers set linked_user = p_user, linked_at = coalesce(linked_at, now()), linked_by = p_by, declined_at = null
+  update teamup.customers set linked_user = p_user, linked_at = coalesce(linked_at, now()), linked_by = p_by, no_auto_link = false
   where id = c.id;
+  select * into before from public.profiles where id = p_user;
   update public.profiles p set
     first_name = case when p.first_name = '' then split_part(trim(c.name), ' ', 1) else p.first_name end,
     last_name = case when p.last_name = '' then regexp_replace(trim(c.name), '^\S+\s*', '') else p.last_name end,
@@ -574,9 +632,13 @@ begin
     emergency_relationship = coalesce(p.emergency_relationship, c.emergency_relationship),
     emergency_phone = coalesce(p.emergency_phone, c.emergency_phone),
     usaw_number = coalesce(p.usaw_number, c.usaw_number),
-    marketing_preference = coalesce(p.marketing_preference, c.marketing_preference),
-    profile_confirmed_at = null
-  where p.id = p_user;
+    marketing_preference = coalesce(p.marketing_preference, c.marketing_preference)
+  where p.id = p_user
+  returning p.* into after;
+  -- Anything filled in from TeamUp: the player confirms their details before signing up.
+  if row(after.*) is distinct from row(before.*) then
+    update public.profiles set profile_confirmed_at = null where id = p_user;
+  end if;
   return teamup.apply(c.id, p_user);
 end;
 $$;
@@ -683,16 +745,73 @@ begin
     n := n + 1;
   end loop;
   update teamup.imports set rows = rows + n, imported_at = now() where id = imp;
-  if p_kind = 'attendances' then perform teamup.match_registrations(); end if;
   return jsonb_build_object('kind', p_kind, 'rows', n, 'matched', matched, 'unmatched', unmatched, 'ambiguous', ambiguous);
 end;
 $$;
+
+-- Connect every unconnected TeamUp person whose email matches a verified account (unless a coach disconnected them).
+create or replace function teamup.auto_link() returns int
+language plpgsql security definer set search_path = public, teamup as $$
+declare r record; n int := 0;
+begin
+  for r in
+    select c.id as customer, u.id as user_id from teamup.customers c
+    join auth.users u on teamup.norm_email(u.email) = c.email and u.email_confirmed_at is not null
+    join public.profiles pf on pf.id = u.id
+    where c.linked_user is null and not c.no_auto_link
+      and not exists (select 1 from teamup.customers x where x.linked_user = u.id)
+  loop
+    perform teamup.link(r.customer, r.user_id, null);
+    n := n + 1;
+  end loop;
+  return n;
+end;
+$$;
+
+-- "Finish import": run once after uploading files. Matches bookings to sessions, connects new accounts, and brings
+-- everyone connected up to date with the latest exports.
+create or replace function public.coach_teamup_sync() returns jsonb
+language plpgsql security definer set search_path = public, teamup as $$
+declare matched int; linked int; c record; n int := 0;
+begin
+  if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  matched := teamup.match_registrations();
+  linked := teamup.auto_link();
+  for c in select id, linked_user from teamup.customers where linked_user is not null loop
+    perform teamup.apply(c.id, c.linked_user);
+    n := n + 1;
+  end loop;
+  return jsonb_build_object('registrations_matched', matched, 'newly_connected', linked, 'brought_up_to_date', n);
+end;
+$$;
+
+-- When an account's email is verified (or changed), connect its TeamUp history automatically. Never blocks sign-in.
+create or replace function teamup.on_auth_user() returns trigger
+language plpgsql security definer set search_path = public, teamup as $$
+declare c teamup.customers;
+begin
+  if new.email_confirmed_at is null then return null; end if;
+  if tg_op = 'UPDATE' and old.email_confirmed_at is not null and old.email is not distinct from new.email then return null; end if;
+  if exists (select 1 from teamup.customers where linked_user = new.id) then return null; end if;
+  select * into c from teamup.customers where email = teamup.norm_email(new.email) and linked_user is null and not no_auto_link;
+  if found and exists (select 1 from public.profiles where id = new.id) then
+    perform teamup.link(c.id, new.id, null);
+  end if;
+  return null;
+exception when others then
+  raise warning 'TeamUp auto-connect skipped for %: %', new.id, sqlerrm;
+  return null;
+end;
+$$;
+drop trigger if exists zz_teamup_auto_link on auth.users;
+create trigger zz_teamup_auto_link after insert or update of email, email_confirmed_at on auth.users
+  for each row execute function teamup.on_auth_user();
 
 -- Everyone imported, with what carries over and what a coach should look at.
 create or replace function public.coach_teamup_people()
 returns table (id uuid, name text, email text, other_names text[], phone text, birthday date, birthday_left_out boolean,
   usaw_number text, odd_usaw boolean, notes text, in_customer_list boolean, events_count int, last_seen timestamptz,
-  linked_user uuid, linked_name text, linked_email text, linked_at timestamptz, declined boolean, applied jsonb,
+  linked_user uuid, linked_name text, linked_email text, linked_at timestamptz, linked_by_coach boolean, no_auto_link boolean, applied jsonb,
   entitlements jsonb, flags text[])
 language plpgsql stable security definer set search_path = public, teamup as $$
 begin
@@ -702,7 +821,7 @@ begin
     c.usaw_number, coalesce(c.usaw_number, '') <> '' and c.usaw_number !~ '^\d{6,7}$', c.notes, c.in_customer_list,
     coalesce(c.events_count, (select count(*)::int from teamup.attendances a where a.email = c.email and a.status in ('attended', 'registered'))),
     coalesce(c.last_registration, (select max(a.starts_at) from teamup.attendances a where a.email = c.email and a.starts_at < now())),
-    c.linked_user, trim(pf.first_name || ' ' || pf.last_name), pf.email, c.linked_at, c.declined_at is not null, c.applied,
+    c.linked_user, trim(pf.first_name || ' ' || pf.last_name), pf.email, c.linked_at, c.linked_by is not null, c.no_auto_link, c.applied,
     teamup.entitlements(c.id),
     array_remove(array[
       case when c.email is null then 'no email' end,
@@ -777,7 +896,7 @@ begin
 end;
 $$;
 
--- Disconnect, taking back what came over and was not used: the carried-over membership, unused credits, and future
+-- Disconnect (and stop automatic connecting for this person), taking back what came over and was not used: the carried-over membership, unused credits, and future
 -- signups made from TeamUp registrations (those registrations hold their spots again).
 create or replace function public.coach_teamup_unlink(p_customer uuid) returns void
 language plpgsql security definer set search_path = public, teamup as $$
@@ -801,16 +920,20 @@ begin
   delete from public.signups s using public.practices pr
   where pr.id = s.practice_id and s.user_id = c.linked_user and s.from_teamup and s.status = 'cancelled' and pr.starts_at > now()
     and s.cancel_reason = 'coach' and not exists (select 1 from public.payments p where p.signup_id = s.id);
-  update teamup.customers set linked_user = null, linked_at = null, linked_by = null, applied_at = null, applied = null
+  update teamup.customers set linked_user = null, linked_at = null, linked_by = null, applied_at = null, applied = null,
+    no_auto_link = true
   where id = c.id;
 end;
 $$;
 
 create or replace function public.coach_teamup_set_email(p_customer uuid, p_email text) returns uuid
 language plpgsql security definer set search_path = public, teamup as $$
+declare id uuid;
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
-  return teamup.set_email(p_customer, p_email);
+  id := teamup.set_email(p_customer, p_email);
+  perform teamup.auto_link();
+  return id;
 end;
 $$;
 
@@ -826,40 +949,6 @@ $$;
 -- ---------------------------------------------------------------------------
 -- Players
 -- ---------------------------------------------------------------------------
-
--- The TeamUp person matching this account's verified email, if not connected or declined yet.
-create or replace function public.my_teamup_match() returns jsonb
-language plpgsql stable security definer set search_path = public, teamup as $$
-declare em text; c teamup.customers;
-begin
-  if auth.uid() is null then return null; end if;
-  select teamup.norm_email(email) into em from auth.users where id = auth.uid() and email_confirmed_at is not null;
-  if em is null then return null; end if;
-  select * into c from teamup.customers where email = em and linked_user is null and declined_at is null;
-  if not found then return null; end if;
-  return jsonb_build_object('id', c.id, 'name', c.name,
-    'sessions', (select count(*) from teamup.attendances where email = em and status in ('attended', 'registered') and starts_at < now()),
-    'since', (select min(starts_at) from teamup.attendances where email = em),
-    'carries_over', teamup.entitlements(c.id) - 'skipped' - 'blocked' - 'credit_balance_cents');
-end;
-$$;
-
-create or replace function public.link_my_teamup() returns jsonb
-language plpgsql security definer set search_path = public, teamup as $$
-declare m jsonb := public.my_teamup_match();
-begin
-  if m is null then raise exception 'There is no TeamUp history for this email to connect.'; end if;
-  return teamup.link((m ->> 'id')::uuid, auth.uid(), auth.uid()) - 'skipped' - 'blocked' - 'credit_balance_cents';
-end;
-$$;
-
-create or replace function public.decline_my_teamup() returns void
-language plpgsql security definer set search_path = public, teamup as $$
-declare m jsonb := public.my_teamup_match();
-begin
-  if m is not null then update teamup.customers set declined_at = now() where id = (m ->> 'id')::uuid; end if;
-end;
-$$;
 
 -- Your own TeamUp history (every TeamUp record connected to your account).
 create or replace function public.my_teamup_history() returns jsonb
@@ -877,5 +966,5 @@ revoke execute on all functions in schema public from public, anon;
 grant execute on function public.coach_teamup_import(text, jsonb, boolean, text), public.coach_teamup_people(),
   public.coach_teamup_summary(), public.coach_teamup_history(uuid), public.coach_teamup_link(uuid, uuid),
   public.coach_teamup_unlink(uuid), public.coach_teamup_set_email(uuid, text), public.coach_teamup_match_registrations(),
-  public.my_teamup_match(), public.link_my_teamup(), public.decline_my_teamup(), public.my_teamup_history()
+  public.coach_teamup_sync(), public.my_teamup_history()
   to authenticated;

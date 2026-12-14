@@ -4,19 +4,35 @@ Goal: replace TeamUp for SF Tsunami Water Polo with a Fog-style app (https://fog
 
 Stack decision: **Supabase** (Postgres, Auth, Edge Functions) + **Stripe Checkout** + a **static site** (plain HTML/JS with supabase-js). Fog uses Supabase too, so this mirrors it.
 
-## Status (updated Dec 12, 2026)
+## Status (updated Dec 13, 2026)
 
 Steps 1 to 4 of the original list below are built **and deployed** to Supabase project `vpmfdpfyziyjyicebbcc`
-(database, seed, cron, all six Edge Functions), and so is the coach admin side from James's review of Fog's admin
-(`003_admin.sql`). Stripe is not connected yet, and the site is not hosted yet. README.md
-has what is deployed, the remaining setup, and what has and has not been verified.
+(database, seed, cron, all eight Edge Functions), and so is the coach admin side from James's review of Fog's admin
+(`003_admin.sql`). **James's Dec 12 decisions (below) are built and deployed too** (migrations `004` to `010`), in
+Stripe test mode:
+- `005_teamup_rules.sql`: TeamUp's rules (2-hour cancel, 7-day signups, 30-minute claims, 8 PM to 9 AM quiet hours,
+  automatic promotion of covered members), Complimentary, Olympic Club, bootcamp credits, required profile fields,
+  the USA Water Polo agreement and expiry warnings, an email outbox (nothing is sent yet).
+- `006_teamup_import.sql`: the TeamUp import in Coach tools; history connects automatically by email.
+- `007_memberships.sql`: ACH for memberships, the annual plan as one payment, early renewal.
+- `008_failed_renewals.sql`: one day of cover after a failed renewal, a coach list, a member email.
+- `009_discount_codes.sql`: hidden discount codes for drop-ins and memberships (`discount-sync` function).
+- `010_coach_add.sql`: once a session has started, a coach adds someone who came without signing up; they owe it (a Pay
+  link), paid another way, no charge, or a coach charges their saved card (`charge-saved-card` function) if the player
+  allowed that on their Account page.
+
+Left before launch: email (custom SMTP and sending the outbox, about a week before launch, needs Google Workspace
+access), the liability waiver text, the Olympic Club schedule, the final TeamUp upload and switch-over, and Stripe live
+mode when James says so. Stripe is connected in test mode, and the site is live on GitHub Pages at
+https://signup.tsunamipolo.org (since Dec 12 2026). README.md has what is deployed, the remaining setup, and what
+has and has not been verified.
 
 | Piece | State |
 |---|---|
 | `supabase/migrations/003_admin.sql` | Done, tested and applied. Tiers (coach-set on top of Stripe memberships; Comp, Blocked and custom tiers with price, monthly allowance and early access), refund windows (full until 24 h, 50% until 3 h, then none), price lock once anyone signs up, events and tournaments, invites, versioned agreements, receipt numbers, `payment_list`, coach refunds (`refund-payment`), member stats (`coach_members`). |
 | `supabase/migrations/001_schema.sql` + `002_payment_fixes.sql` | Done, tested (148 checks in `tests/db_test.sql` with 003) and applied to the project. 002 fixes three payment bugs found in 001 (an expired hold could overbook, a retried webhook could re-book a refunded player, a second payment for one spot was kept) and adds `cancel_practice_db`, memberships from Stripe, pools, and 8 practices a month. |
 | `supabase/functions/*` | All six deployed (`refund-payment` is new). Webhook logic tested against real Postgres (`tests/functions/`). Without Stripe secrets they answer "Online payment is not set up yet" (503) and the webhook answers 500 so Stripe retries. A live Stripe key is refused unless `STRIPE_ALLOW_LIVE=true`. |
-| `site/` | Built from the prototype. Smoke-tested with a fake supabase-js (`tests/site/smoke.cjs`) and against the real project with throwaway accounts (`tests/live/`, 29 checks). Coach tools have Practices, Members, Payments and Setup tabs. Not hosted yet. |
+| `site/` | Built from the prototype. Smoke-tested with a fake supabase-js (`tests/site/smoke.cjs`) and against the real project with throwaway accounts (`tests/live/`, 29 checks). Coach tools have Practices, Members, Payments and Setup tabs. Hosted on GitHub Pages at https://signup.tsunamipolo.org (HTTPS enforced). |
 | `supabase/seed.sql` | Applied: $15 drop-in, signups open 14 days ahead, free cancellation until 3 hours before, plans, pools, Tue/Thu practices Dec 15 2026 to Mar 4 2027. |
 | `README.md` | What is deployed, remaining setup, verification, open questions. |
 
@@ -30,18 +46,19 @@ repo is public.
 
 Later answers: free cancellation means a full refund until **24 hours** before, then **50%** until **3 hours** before,
 then nothing; tiers should exist even though the tiers themselves are not decided; events and tournaments from the
-start; email to players is not needed at launch (Google Groups are used today); tsunamipolo.org is on **WordPress**;
+start; email to players is not needed at launch (Google Groups are used today); tsunamipolo.org is on
+**WordPress.com**, which also registers the domain and runs its DNS;
 50% back between 24 and 3 hours is right; Comp does **not** make events free; the code of conduct is the team's Google
 Doc (linked from agreement version 1 on the project).
 
 Stripe test mode is connected and the payment flows pass with real test payments (README, "What has been verified").
-Next: hosting at signup.tsunamipolo.org (README, Remaining setup, step 3), custom SMTP for sign-up emails, then the
-TeamUp import and claim flow.
+Hosting is done (README, Remaining setup, step 3); only the WordPress menu link is left, and it waits for launch.
+James is the first coach (Dec 12). Next: custom SMTP for sign-up emails, then the TeamUp import and claim flow.
 
 ## James's decisions, Dec 12 2026 (these replace earlier answers where they differ)
 
-Goal: copy TeamUp's behavior, plus better options for coaches to change how practices are set up. Not built yet unless
-marked done; see the plan in the session log and README open questions.
+Goal: copy TeamUp's behavior, plus better options for coaches to change how practices are set up. **All built and
+deployed by Dec 13** except where marked; later answers from James are noted inline.
 
 Pricing and plans
 - Pricing as agreed (drop-in $15, Monthly $60, Quarterly $165, Annual $600). **Olympic Club** is not part of any paid
@@ -76,11 +93,14 @@ Discount codes (replace TeamUp's board and hardship 50% codes)
 - Memberships: the discount applies to every renewal while the code is live. When it stops being live: don't renew (the
   membership ends at the close of its paid period); email the member 7 days before and when it ends, telling them to
   renew in the app at full price or with a new code. Annual plan: one payment, discounted once.
+- Later answer: the first email goes **14 days** before, not 7; an early renewal starts when the current membership ends.
 
 Agreements and profile
 - Required before booking: the code of conduct and a USA Water Polo / liability waiver, both versioned. Privacy policy
   optional. COVID and vaccine waivers retired.
-- Collect gender, pronouns, address and medical notes (coaches only); support family accounts.
+- Collect gender, pronouns, address and medical notes (coaches only). Later answer: **no family accounts**. USA Water
+  Polo number and expiry are required; an expiry before a session warns but never blocks. The liability waiver text is
+  still open; the USA Water Polo agreement (two statements) is live.
 
 Payments
 - Encourage the cheapest method. ACH bank debit for memberships, shown first (about 0.8% vs 2.9% + 30 cents; roughly
@@ -155,7 +175,7 @@ Click Field or Goalies on a practice, then call RPC `claim_spot(practice, role)`
 - Drop-in price is `practices.fee_cents`, else `settings.drop_in_cents`. **It is 0 (free) until a coach sets it**, so nothing charges by accident.
 - Roster view exposes only first name + last initial. Phone, emergency contact and USAW details are visible to coaches only.
 - Coaches are `profiles.role = 'coach'`. Bootstrap the first one in SQL: `update profiles set role='coach' where email='james@...';` then use `coach_set_role(email, role)`.
-  Since 007, coach powers also need two-step sign-in in the session (JWT `aal` = `aal2`); `is_coach()` checks both, and the Edge Functions check the same through `callerFromRequest` in `_shared/lib.ts`.
+  Since 011, coach powers also need two-step sign-in in the session (JWT `aal` = `aal2`); `is_coach()` checks both, and the Edge Functions check the same through `callerFromRequest` in `_shared/lib.ts`.
 
 ## What I learned about the current setup
 
@@ -174,8 +194,7 @@ Click Field or Goalies on a practice, then call RPC `claim_spot(practice, role)`
 ## Things to confirm with James before launch
 
 Answered ones are listed under Status. Still open (also in README, Open questions): whether to have a privacy policy;
-which tiers to add; WordPress.com or
-self-hosted and who manages DNS; the Stripe account and dashboard access; Google sign-in; an email sender; TeamUp export
+which tiers to add; the Stripe account and dashboard access; Google sign-in; an email sender; TeamUp export
 columns and pass types.
 
 ## Deploy checklist (for the README)

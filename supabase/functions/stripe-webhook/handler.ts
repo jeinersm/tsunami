@@ -4,6 +4,7 @@
 import type Stripe from "npm:stripe@17.7.0";
 import { fail, json } from "../_shared/http.ts";
 import { idOf, type Rpc } from "../_shared/types.ts";
+import { applyCodeAction } from "../_shared/discounts.ts";
 
 export type { Rpc };
 export type StripeLike = Pick<Stripe, "webhooks" | "paymentIntents" | "refunds" | "subscriptions">;
@@ -51,6 +52,8 @@ export async function handleEvent(event: Stripe.Event, deps: Deps): Promise<Reco
       return await subscriptionChanged(event.data.object as Stripe.Subscription, deps);
     case "invoice.paid":
       return await invoicePaid(event.data.object as Stripe.Invoice, deps);
+    case "invoice.payment_failed":
+      return await invoiceFailed(event.data.object as Stripe.Invoice, deps);
     case "charge.refunded":
       return await chargeRefunded(event.data.object as Stripe.Charge, deps);
     default:
@@ -60,7 +63,8 @@ export async function handleEvent(event: Stripe.Event, deps: Deps): Promise<Reco
 }
 
 async function checkoutCompleted(session: Stripe.Checkout.Session, deps: Deps) {
-  if (session.mode !== "payment") return { ignored: "not a practice payment" };
+  if (session.mode !== "payment") return { ignored: "not a one-time payment" };
+  if (session.metadata?.kind === "membership_once") return await membershipOnce(session, deps);
   const signupId = session.metadata?.signup_id ?? session.client_reference_id;
   const intent = idOf(session.payment_intent);
   if (!signupId || !intent) return { ignored: "no signup or payment intent" };
@@ -78,6 +82,40 @@ async function checkoutCompleted(session: Stripe.Checkout.Session, deps: Deps) {
   // The database refused the payment (spot gone, practice closed, already paid): give the money back.
   const refund = await refundIntent(intent, deps, { signup_id: signupId, reason: res.reason ?? "refused" });
   await deps.rpc("record_refund_for_intent", { p_intent: intent, p_refund: refund.id, p_amount: refund.amount });
+  return { refunded: intent, reason: res.reason, refund: refund.id };
+}
+
+// The annual plan: a single payment. A bank (ACH) payment completes Checkout unpaid and arrives later as
+// checkout.session.async_payment_succeeded. The database decides when it starts (now, or when the current membership
+// ends); if it cannot be honoured (for example a subscription that renews by itself), the money goes back.
+async function membershipOnce(session: Stripe.Checkout.Session, deps: Deps) {
+  const intent = idOf(session.payment_intent);
+  if (!intent) return { ignored: "no payment intent" };
+  if (session.payment_status !== "paid") return { waiting: session.payment_status };
+  const pi = await deps.stripe.paymentIntents.retrieve(intent, { expand: ["latest_charge"] });
+  const charge = pi.latest_charge && typeof pi.latest_charge === "object" ? pi.latest_charge : null;
+  const res = await deps.rpc<ConfirmResult & { starts?: string; ends?: string }>("record_membership_once", {
+    p_user: session.metadata?.user_id || null,
+    p_customer: idOf(session.customer),
+    p_plan: session.metadata?.plan_id || null,
+    p_session: session.id,
+    p_intent: intent,
+    p_amount: session.amount_total ?? pi.amount_received ?? pi.amount,
+    p_receipt: charge?.receipt_url ?? null,
+  });
+  if (res.ok) {
+    // Bought with a discount code: one use, once.
+    const code = session.metadata?.discount_code_id;
+    if (code) {
+      await deps.rpc("record_discount_use", {
+        p_user: session.metadata?.user_id || null, p_customer: idOf(session.customer), p_code: code, p_ref: session.id,
+        p_plan: session.metadata?.plan_id || null,
+      });
+    }
+    return { membership_once: res };
+  }
+  const refund = await refundIntent(intent, deps, { kind: "membership_once", reason: res.reason ?? "refused" });
+  deps.log?.(`one-time membership ${intent} refunded: ${res.reason}`);
   return { refunded: intent, reason: res.reason, refund: refund.id };
 }
 
@@ -121,7 +159,13 @@ async function subscriptionChanged(eventSub: Stripe.Subscription, deps: Deps) {
     p_cancel_at_end: !!(sub.cancel_at_period_end || sub.cancel_at),
   });
   if (!res.ok) deps.log?.(`subscription ${sub.id} not applied: ${res.reason}`);
-  return { membership: res };
+  // A discount code: the database counts the use, and says whether the subscription must stop renewing because the code
+  // will not be live on the renewal date (or may renew again because a coach brought the code back).
+  const code = await deps.rpc<{ action: string | null }>("membership_code_check", {
+    p_sub: sub.id, p_code: sub.metadata?.discount_code_id || null,
+  });
+  const told = await applyCodeAction(deps.stripe, sub, code?.action);
+  return { membership: res, ...(told ? { code: told } : {}) };
 }
 
 // The subscription's metadata moved under invoice.parent in API version 2025-03-31.
@@ -155,6 +199,51 @@ async function invoicePaid(inv: Stripe.Invoice, deps: Deps) {
     p_intent: invoiceIntent(inv),
   });
   return { invoice: res };
+}
+
+// The subscription an invoice is for, and its plan. Both moved under invoice.parent in API version 2025-03-31.
+function invoiceSubscription(inv: Stripe.Invoice): { sub: string | null; plan: string | null } {
+  const x = inv as unknown as {
+    subscription?: string | { id: string } | null;
+    subscription_details?: { metadata?: Record<string, string> };
+    parent?: { subscription_details?: { subscription?: string | { id: string }; metadata?: Record<string, string> } };
+  };
+  return {
+    sub: idOf(x.subscription) ?? idOf(x.parent?.subscription_details?.subscription) ?? null,
+    plan: x.subscription_details?.metadata?.plan_id ?? x.parent?.subscription_details?.metadata?.plan_id ?? null,
+  };
+}
+
+// A membership renewal (or its retry) failed. Stripe sends this for every failed attempt; the database keeps one row per
+// invoice, emails the member once, and decides what the membership still covers.
+async function invoiceFailed(inv: Stripe.Invoice, deps: Deps) {
+  const { sub, plan } = invoiceSubscription(inv);
+  if (!sub) return { ignored: "not a membership invoice" };
+  let reason: string | null = null;
+  const intent = invoiceIntent(inv);
+  if (intent) {
+    try {
+      const pi = await deps.stripe.paymentIntents.retrieve(intent) as unknown as {
+        last_payment_error?: { message?: string; decline_code?: string; code?: string } | null;
+      };
+      const err = pi.last_payment_error;
+      reason = err?.message ?? err?.decline_code ?? err?.code ?? null;
+    } catch (_e) {
+      // The reason is only shown to coaches; the failure is recorded without it.
+    }
+  }
+  const res = await deps.rpc("record_payment_failed", {
+    p_user: invoiceUser(inv),
+    p_customer: idOf(inv.customer),
+    p_invoice: inv.id,
+    p_sub: sub,
+    p_plan: plan,
+    p_amount: inv.amount_due ?? 0,
+    p_attempts: inv.attempt_count ?? 1,
+    p_next_attempt: inv.next_payment_attempt ? new Date(inv.next_payment_attempt * 1000).toISOString() : null,
+    p_reason: reason,
+  });
+  return { failed_invoice: res };
 }
 
 // Covers refunds made in the Stripe dashboard. Refunds this app made are already recorded, and recording twice is a no-op.

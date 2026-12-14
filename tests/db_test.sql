@@ -8,7 +8,11 @@
 \i supabase/migrations/004_refund_left.sql
 \i supabase/migrations/005_teamup_rules.sql
 \i supabase/migrations/006_teamup_import.sql
-\i supabase/migrations/007_security.sql
+\i supabase/migrations/007_memberships.sql
+\i supabase/migrations/008_failed_renewals.sql
+\i supabase/migrations/009_discount_codes.sql
+\i supabase/migrations/010_coach_add.sql
+\i supabase/migrations/011_security.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -50,14 +54,14 @@ begin
     raise notice 'PASS  % [%]', label, left(sqlerrm, 70);
   end;
 end $$;
--- Act as a signed-in user. aal2 = signed in with two-step verification, which coaches need (007); aal1 = password only.
+-- Act as a signed-in user. aal2 = signed in with two-step verification, which coaches need (011); aal1 = password only.
 create function pg_temp.as_user(u text, aal text default 'aal2') returns void language plpgsql as $$
 begin
   perform set_config('request.jwt.claim.sub', coalesce(u, ''), false);
   perform set_config('request.jwt.claims', case when u is null or u = '' then '' else jsonb_build_object('sub', u, 'aal', aal)::text end, false);
 end $$;
 
--- 007 closes new functions by default, these test helpers included; checks below call them as a player.
+-- 011 closes new functions by default, these test helpers included; checks below call them as a player.
 grant execute on function pg_temp.chk(text, boolean), pg_temp.fails(text, text, text, text), pg_temp.as_user(text, text) to public;
 
 insert into auth.users (id, email, raw_user_meta_data) values
@@ -808,7 +812,10 @@ select id as c4b from public.claim_spot(:'BC', 'field') \gset
 update public.practices set cancel_by = now() - interval '1 minute', full_refund_by = now() - interval '1 minute' where id = :'BC';
 select pg_temp.chk('...a late cancel', (public.cancel_signup_db(:'c4b', :'U4') ->> 'pct')::int = 0);
 select pg_temp.chk('...uses it up', public.credits_left(:'cr1') = 1);
+select pg_temp.fails('players cannot list credits', 'select * from public.coach_member_credits(auth.uid())', 'Coaches only');
 select pg_temp.as_user(:'D');
+select pg_temp.chk('005: coaches see each credit with how many are left',
+  (select left_count = 1 and granted = 2 and kinds = '{bootcamp}' and note = 'Bootcamp 4-pack' from public.coach_member_credits(:'U4') where id = :'cr1'));
 select id as cr2 from public.coach_grant_credits(:'U4', '{practice}', 1, (now() at time zone 'America/Los_Angeles')::date - 1, 'expired') \gset
 select pg_temp.chk('005: expired credits are not used', public.pricing_for(:'U4', :'Q2') ->> 'via' = 'stripe');
 select public.coach_revoke_credits(:'cr1');
@@ -938,6 +945,15 @@ select public.coach_set_blocked(:'U4', true, 'test');
 select pg_temp.chk('005: a coach can block and unblock someone', public.pricing_for(:'U4', :'Q2') ->> 'via' = 'blocked');
 select public.coach_set_blocked(:'U4', false, '');
 
+select pg_temp.as_user(:'U2');
+select public.confirm_my_profile('{"gender": "Non-binary, Two-Spirit, my own words", "pronouns": "she/her, they/them"}');
+select pg_temp.chk('005: gender and pronouns take several choices and the player''s own words',
+  (select gender = 'Non-binary, Two-Spirit, my own words' and pronouns = 'she/her, they/them' and profile_confirmed_at is not null
+   from public.profiles where id = :'U2'));
+select pg_temp.fails('...an empty answer is refused ("Prefer not to answer" is always a choice)',
+  'select public.confirm_my_profile(''{"pronouns": " "}'')', 'pronouns');
+reset role;
+
 -- ---- 006: moving over from TeamUp (made-up rows in the exact shape of TeamUp's exports) -------------------------
 reset role;
 insert into public.plans (name, amount_cents, interval, interval_count, practices_per_month, billing, sort)
@@ -965,6 +981,11 @@ insert into public.practices (id, kind, name, title, starts_at, ends_at, fee_cen
  (:'BP', 'bootcamp', 'Beginner bootcamp', 'MLK Pool',
   ((now() at time zone 'America/Los_Angeles')::date + 4 + time '10:00') at time zone 'America/Los_Angeles',
   ((now() at time zone 'America/Los_Angeles')::date + 4 + time '11:30') at time zone 'America/Los_Angeles', 3000, 10, 0);
+\set BP2 a9200000-0000-0000-0000-000000000003
+insert into public.practices (id, kind, name, title, starts_at, ends_at, fee_cents, field_cap, goalie_cap) values
+ (:'BP2', 'bootcamp', 'Beginner bootcamp', 'MLK Pool',
+  ((now() at time zone 'America/Los_Angeles')::date + 6 + time '10:00') at time zone 'America/Los_Angeles',
+  ((now() at time zone 'America/Los_Angeles')::date + 6 + time '11:30') at time zone 'America/Los_Angeles', 3000, 10, 0);
 
 select pg_temp.as_user(:'K');
 select pg_temp.fails('006: players cannot import TeamUp data', 'select public.coach_teamup_import(''customer_list'', ''[]''::jsonb)', 'Coaches only');
@@ -996,8 +1017,8 @@ select public.coach_teamup_import('customer_list', jsonb_build_array(
     'Registration Blocked', 'No', 'Failed Payments', 'No')), true, 'customer_list.csv');
 select pg_temp.chk('006: Customer List: one person per email, people without one kept once each (importing again adds nobody)',
   (select count(*) = 6 and count(*) filter (where email is null) = 3 from teamup.customers));
-select pg_temp.chk('...emails are lower-cased and trimmed; the binary gender column is kept apart; COVID and booster notes are dropped',
-  (select email = 'tess@example.com' and gender is null and gender_binary = 'Female' and notes = 'USAWP 2022' and total_spend_cents = 6000
+select pg_temp.chk('...emails are lower-cased and trimmed; TeamUp''s binary gender column is not kept; COVID and booster notes are dropped',
+  (select email = 'tess@example.com' and gender is null and notes = 'USAWP 2022' and total_spend_cents = 6000
    from teamup.customers where name = 'Tess Teamup'));
 
 -- Customer Memberships
@@ -1028,7 +1049,7 @@ select public.coach_teamup_import('memberships', jsonb_build_array(
     'Status', 'active', 'Start Date', '2022-01-01', 'Renewal Date', '', 'Expiration Date', '2122-01-01', 'Processor', '', 'Other Active Memberships', '')
 ), true, 'customer_memberships.csv');
 select pg_temp.chk('006: Customer Memberships: gender and other details fill in, blanks never wipe a value; people are matched on email whatever the case',
-  (select gender = 'Woman' and gender_binary = 'Female' and usaw_number = '123456' and in_customer_list from teamup.customers where email = 'tess@example.com')
+  (select gender = 'Woman' and usaw_number = '123456' and in_customer_list from teamup.customers where email = 'tess@example.com')
   and (select count(*) = 12 from teamup.customers) and (select count(*) = 12 from teamup.memberships));
 
 -- All Attendances (past history and future registrations), Invoices, Account Credits
@@ -1047,11 +1068,10 @@ select public.coach_teamup_import('attendances', jsonb_build_array(
     'Venue', 'MLK Pool', 'Instructors', 'Coach', 'Booking Method', 'Membership', 'Membership', '2026 Beginner/Intermediate Bootcamp 4-Pack (Test)', 'Booking Source', 'Web', 'Status', 'Attended'),
   pg_temp.cust('Pam Pack', 'pam@example.com') || jsonb_build_object('Date', pg_temp.d(-13), 'Time', '10 a.m.', 'Class Type', 'Beginner Bootcamp',
     'Venue', 'MLK Pool', 'Instructors', 'Coach', 'Booking Method', 'Membership', 'Membership', '2026 Beginner/Intermediate Bootcamp 4-Pack (Test)', 'Booking Source', 'Web', 'Status', 'Late Cancelled'),
-  pg_temp.cust('Pam Pack', 'pam@example.com') || jsonb_build_object('Date', pg_temp.d(-6), 'Time', '10 a.m.', 'Class Type', 'Beginner Bootcamp',
-    'Venue', 'MLK Pool', 'Instructors', 'Coach', 'Booking Method', 'Membership', 'Membership', '2026 Beginner/Intermediate Bootcamp 4-Pack (Test)', 'Booking Source', 'Web', 'Status', 'Registered'),
   pg_temp.cust('Pam Pack', 'pam@example.com') || jsonb_build_object('Date', pg_temp.d(4), 'Time', '10 a.m.', 'Class Type', 'Beginner Bootcamp',
     'Venue', 'MLK Pool', 'Instructors', 'Coach', 'Booking Method', 'Membership', 'Membership', '2026 Beginner/Intermediate Bootcamp 4-Pack (Test)', 'Booking Source', 'Web', 'Status', 'Registered')
 ), true, 'attendances.csv');
+select public.coach_teamup_sync();
 select public.coach_teamup_import('invoices', jsonb_build_array(
   jsonb_build_object('Status', 'Paid', 'Invoice date', '2025-11-04', 'Total', '$15.00', 'Payment date', '2025-11-04T10:00:00-08:00', 'Customer', 'Tess Teamup',
     'Email', 'tess@example.com', 'Customer Membership', '', 'Description', 'Class Registration: Water Polo Practice (Nov 4)', 'Refunds', '$0.00', 'Refund Date', ''),
@@ -1067,7 +1087,7 @@ select pg_temp.chk('006: TeamUp times are read in Pacific time ("6:45 p.m.", "7 
   (select starts_at = timestamptz '2025-11-04 18:45-08' from teamup.attendances where email = 'tess@example.com' and status = 'attended')
   and (select starts_at = timestamptz '2025-11-06 19:00-08' from teamup.attendances where email = 'tess@example.com' and status = 'no show')
   and (select total_cents = 1500 and payment_at = timestamptz '2025-11-04 10:00-08' from teamup.invoices where email = 'tess@example.com'));
-select pg_temp.chk('006: future registrations are matched to the session here (goalies at 7 PM too), others are listed for a coach',
+select pg_temp.chk('006: future registrations are matched to the session here (a TeamUp goalie class listed at 7 PM joins the 6:45 practice), others are listed for a coach',
   (select practice_id = :'FP' and role = 'field' from teamup.attendances where email = 'tess@example.com' and status = 'registered')
   and (select practice_id = :'FP' and role = 'goalie' from teamup.attendances where email = 'mia@example.com')
   and (select practice_id = :'BP' from teamup.attendances where email = 'pam@example.com' and starts_at > now())
@@ -1093,7 +1113,7 @@ select pg_temp.chk('006: Annual: through its expiration date',
   (select entitlements -> 'membership' ->> 'plan' = 'Annual'
           and (entitlements -> 'membership' ->> 'ends')::timestamptz = (((now() at time zone 'America/Los_Angeles')::date + 166)::timestamp at time zone 'America/Los_Angeles')
    from tu where email = 'annt@example.com'));
-select pg_temp.chk('006: a 4-pack with 3 sessions used before the move leaves 1 bootcamp credit (the future registration does not count)',
+select pg_temp.chk('006: a 4-pack with 3 TeamUp bookings (the future registration included) leaves 1 credit, for bootcamps only',
   (select entitlements -> 'credits' -> 0 ->> 'count' = '1' and entitlements -> 'credits' -> 0 -> 'kinds' ->> 0 = 'bootcamp'
           and entitlements -> 'membership' = 'null'::jsonb from tu where email = 'pam@example.com'));
 select pg_temp.chk('006: Complimentary carries over; "Tsunami Member" and "Tsunami Waitlist" are notes only',
@@ -1132,40 +1152,36 @@ select id as nora_kid from teamup.customers where email is null and usaw_number 
 select public.coach_teamup_set_email(:'nora_kid', 'Nora.Kid@Example.com');
 select pg_temp.chk('...and a coach can give one an email by hand', (select email = 'nora.kid@example.com' from teamup.customers where id = :'nora_kid'));
 
--- A player connects their history
+-- Connecting happens automatically on a verified email (James: no "Connect your TeamUp history?" question)
 \set T1 e7100000-0000-0000-0000-000000000001
 \set T2 e7200000-0000-0000-0000-000000000002
 \set T3 e7300000-0000-0000-0000-000000000003
 \set T4 e7400000-0000-0000-0000-000000000004
 \set T5 e7500000-0000-0000-0000-000000000005
+reset role;
+alter table public.profiles disable trigger zz_test_complete_profile;   -- these players start with blank profiles
 insert into auth.users (id, email, raw_user_meta_data) values (:'T1', 'Mia@Example.com', '{}'), (:'T3', 'pam.new@example.com', '{"full_name":"Pam Pack"}'),
   (:'T4', 'cora@example.com', '{"full_name":"Cora Comp"}'), (:'T5', 'bob@example.com', '{"full_name":"Bob Blocked"}');
 insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values (:'T2', 'quinn@example.com', '{}', null);
-update public.profiles set first_name = '', last_name = '', phone = null, birthday = null, gender = null, pronouns = null,
-  address_line1 = null, city = null, region = null, postcode = null, country = null, emergency_name = null,
-  emergency_relationship = null, emergency_phone = null, usaw_number = null, marketing_preference = null where id = :'T1';
-insert into public.agreement_acceptances (user_id, agreement_id) select :'T1', id from public.current_agreements where kind = 'code_of_conduct';
-select pg_temp.as_user(:'T2');
-select pg_temp.chk('006: an account whose email is not verified is not offered anyone''s history', public.my_teamup_match() is null);
+alter table public.profiles enable trigger zz_test_complete_profile;
+insert into public.agreement_acceptances (user_id, agreement_id)
+  select :'T1', id from public.current_agreements where kind in ('code_of_conduct', 'usa_water_polo');
 select pg_temp.as_user(:'T1');
-select pg_temp.chk('006: signing in with a matching verified email offers "Connect your TeamUp history?"',
-  (select m ->> 'name' = 'Mia Monthly' and m -> 'carries_over' -> 'membership' ->> 'plan' = 'Monthly' and not m ? 'skipped'
-   from public.my_teamup_match() m));
-select public.link_my_teamup();
-select pg_temp.chk('006: connecting carries the membership over until its TeamUp end date',
+select pg_temp.chk('006: signing up with a matching verified email connects the TeamUp history straight away, carrying the membership over until its TeamUp end date',
   (select m.source = 'teamup' and pl.name = 'Monthly' and m.status = 'active' and m.cancel_at_period_end and m.stripe_subscription_id is null
           and m.current_period_end = (((now() at time zone 'America/Los_Angeles')::date - 10 + interval '1 month')::date::timestamp at time zone 'America/Los_Angeles')
-   from public.memberships m join public.plans pl on pl.id = m.plan_id where m.user_id = :'T1'));
+   from public.memberships m join public.plans pl on pl.id = m.plan_id where m.user_id = :'T1')
+  and (public.my_teamup_history() -> 0 ->> 'name') = 'Mia Monthly');
 select pg_temp.chk('...pre-fills the profile from TeamUp and asks the player to confirm it before signing up',
   (select first_name = 'Mia' and last_name = 'Monthly' and pronouns = 'she/her' and gender = 'Woman' and profile_confirmed_at is null
           and phone = '4155550199' and birthday = date '1991-03-04' and city = 'San Francisco' and emergency_phone = 'call my mum'
    from public.profiles where id = :'T1')
   and (public.my_price(:'FP') ->> 'problem') like '%emergency contact phone number%');
-select pg_temp.chk('...turns the future TeamUp registration into a signup that keeps its spot',
-  (select status = 'confirmed' and role = 'goalie' and from_teamup and paid_via = 'membership' from public.signups where user_id = :'T1' and practice_id = :'FP')
+select pg_temp.chk('...turns the future TeamUp registration into a signup that keeps its spot, marked as paid in TeamUp',
+  (select status = 'confirmed' and role = 'goalie' and from_teamup and paid_via = 'teamup' and amount_cents = 0
+   from public.signups where user_id = :'T1' and practice_id = :'FP')
   and public.spots_taken(:'FP', 'goalie') = 1
   and not exists (select 1 from public.practice_roster where practice_id = :'FP' and display_name like 'Mia%(TeamUp)'));
-select pg_temp.chk('...and shows the player their own TeamUp history', (public.my_teamup_history() -> 0 ->> 'name') = 'Mia Monthly' and public.my_teamup_match() is null);
 -- James: this month's TeamUp practices count toward the 8 (the switch-over will be mid-month).
 reset role;
 select public.membership_used(:'T1', now()) as used_before \gset
@@ -1184,28 +1200,34 @@ select public.coach_teamup_import('attendances', jsonb_build_array(
     'Time', '7 p.m.', 'Class Type', 'Water Polo Practice', 'Venue', 'MLK', 'Instructors', 'Coach', 'Booking Method', 'Membership',
     'Membership', 'Monthly Membership - Recurring', 'Booking Source', 'Web', 'Status', 'Attended')));
 reset role;
-select pg_temp.chk('006: a connected member''s TeamUp practices this month count toward their 8 (late cancels too; not drop-ins, other months or the signup made from a registration)',
+select pg_temp.chk('006: a connected member''s TeamUp practices this month count toward their 8 (late cancels too; not drop-ins or other months)',
   public.membership_used(:'T1', now()) = :used_before + 2);
 select pg_temp.as_user(:'U2');
 select pg_temp.chk('006: other players see no one else''s TeamUp history', public.my_teamup_history() = '[]'::jsonb);
 
-select pg_temp.as_user(:'T4');
-select public.decline_my_teamup();
-select pg_temp.chk('006: a player can say no; they are not asked again', public.my_teamup_match() is null);
+select pg_temp.chk('006: an account whose email is not verified yet is not connected',
+  not exists (select 1 from teamup.customers where linked_user = :'T2'));
+reset role;
+update auth.users set email_confirmed_at = now() where id = :'T2';
+select pg_temp.chk('...and is connected as soon as the email is verified',
+  (select c.email = 'quinn@example.com' from teamup.customers c where c.linked_user = :'T2')
+  and public.member_covers(:'T2', now()));
+select pg_temp.chk('006: Complimentary carries over automatically too, covering Olympic Club; so does a TeamUp registration block',
+  public.pricing_for(:'T4', :'OC') ->> 'via' = 'comp' and public.pricing_for(:'T5', :'Q2') ->> 'via' = 'blocked');
+
 select pg_temp.as_user(:'D');
 select id as cora from teamup.customers where email = 'cora@example.com' \gset
 select id as pam from teamup.customers where email = 'pam@example.com' \gset
-select id as bob from teamup.customers where email = 'bob@example.com' \gset
 select id as mia from teamup.customers where email = 'mia@example.com' \gset
-select public.coach_teamup_link(:'cora', :'T4');
+select id as quinn from teamup.customers where email = 'quinn@example.com' \gset
+select pg_temp.chk('006: a different email is not connected automatically',
+  (select linked_user is null from teamup.customers where id = :'pam'));
 select public.coach_teamup_link(:'pam', :'T3');
-select public.coach_teamup_link(:'bob', :'T5');
-select pg_temp.chk('006: a coach can connect by hand: Complimentary carries over, covering Olympic Club',
-  public.pricing_for(:'T4', :'OC') ->> 'via' = 'comp');
-select pg_temp.chk('...a pack''s credit pays for the TeamUp bootcamp registration (no credits left)',
-  (select paid_via = 'credit' and from_teamup from public.signups where user_id = :'T3' and practice_id = :'BP')
-  and (select sum(public.credits_left(id)) = 0 from public.credits where user_id = :'T3' and source = 'teamup'));
-select pg_temp.chk('...and a TeamUp registration block carries over', public.pricing_for(:'T5', :'Q2') ->> 'via' = 'blocked');
+select pg_temp.chk('...but a coach can connect it by hand: the registration becomes a signup paid in TeamUp, and the 1 credit left pays for another bootcamp',
+  (select paid_via = 'teamup' and from_teamup from public.signups where user_id = :'T3' and practice_id = :'BP')
+  and (select sum(public.credits_left(id)) = 1 from public.credits where user_id = :'T3' and source = 'teamup')
+  and public.pricing_for(:'T3', :'BP2') ->> 'via' = 'credit'
+  and public.pricing_for(:'T3', :'FP') ->> 'via' = 'stripe');
 select pg_temp.fails('006: a TeamUp record connected to one account cannot be connected to another',
   'select public.coach_teamup_link(' || quote_literal(:'mia') || ', ' || quote_literal(:'T3') || ')', 'already connected', 'postgres');
 select public.coach_teamup_unlink(:'mia');
@@ -1214,36 +1236,457 @@ select pg_temp.chk('006: disconnecting takes back the membership and the future 
   and not exists (select 1 from public.signups where user_id = :'T1' and practice_id = :'FP' and status = 'confirmed')
   and public.spots_taken(:'FP', 'goalie') = 1
   and exists (select 1 from public.practice_roster where practice_id = :'FP' and display_name = 'Mia M. (TeamUp)'));
+select public.coach_teamup_unlink(:'cora');
+select public.coach_teamup_sync();
+select pg_temp.chk('...and a coach''s disconnect is not undone by the next import',
+  (select linked_user is null and no_auto_link from teamup.customers where id = :'cora')
+  and (select linked_user is null from teamup.customers where id = :'mia'));
+select public.coach_teamup_link(:'cora', :'T4');
+select pg_temp.chk('...until a coach connects them again', public.pricing_for(:'T4', :'OC') ->> 'via' = 'comp');
+
+-- Re-importing before switch-over brings connected people up to date
+select public.coach_teamup_import('memberships', jsonb_build_array(
+  pg_temp.cust('Quinn Quarterly', 'quinn@example.com', 'Man', 'he/him') || jsonb_build_object('Membership', 'Quarterly Membership - Recurring',
+    'Type', 'recurring plan', 'Status', 'cancelled', 'Start Date', pg_temp.d(-100), 'Renewal Date', '', 'Expiration Date', '', 'Processor', 'Stripe', 'Other Active Memberships', ''),
+  pg_temp.cust('Pam Pack', 'pam@example.com') || jsonb_build_object('Membership', '2026 Beginner/Intermediate Bootcamp 4-Pack (Test)', 'Type', 'pack',
+    'Status', 'active', 'Start Date', pg_temp.d(-30), 'Renewal Date', '', 'Expiration Date', '', 'Processor', 'Stripe', 'Other Active Memberships', ''),
+  pg_temp.cust('Cora Comp', 'cora@example.com') || jsonb_build_object('Membership', 'Complimentary Membership', 'Type', 'prepaid',
+    'Status', 'active', 'Start Date', '2022-01-01', 'Renewal Date', '', 'Expiration Date', '', 'Processor', '', 'Other Active Memberships', '')
+), true, 'customer_memberships.csv');
 select public.coach_teamup_import('attendances', jsonb_build_array(
   pg_temp.cust('Tess Teamup', 'tess@example.com') || jsonb_build_object('Date', '2025-11-04', 'Time', '6:45 p.m.', 'Class Type', 'Water Polo Practice',
-    'Venue', 'MLK Pool', 'Instructors', 'Coach', 'Booking Method', 'Drop in', 'Membership', '', 'Booking Source', 'Web', 'Status', 'Attended')), true, 'attendances.csv');
-select pg_temp.chk('006: uploading a report again replaces the earlier upload', (select count(*) = 1 from teamup.attendances));
+    'Venue', 'MLK Pool', 'Instructors', 'Coach', 'Booking Method', 'Drop in', 'Membership', '', 'Booking Source', 'Web', 'Status', 'Attended'),
+  pg_temp.cust('Pam Pack', 'pam@example.com') || jsonb_build_object('Date', pg_temp.d(-20), 'Time', '10 a.m.', 'Class Type', 'Beginner Bootcamp',
+    'Venue', 'MLK Pool', 'Instructors', 'Coach', 'Booking Method', 'Membership', 'Membership', '2026 Beginner/Intermediate Bootcamp 4-Pack (Test)', 'Booking Source', 'Web', 'Status', 'Attended'),
+  pg_temp.cust('Pam Pack', 'pam@example.com') || jsonb_build_object('Date', pg_temp.d(-13), 'Time', '10 a.m.', 'Class Type', 'Beginner Bootcamp',
+    'Venue', 'MLK Pool', 'Instructors', 'Coach', 'Booking Method', 'Membership', 'Membership', '2026 Beginner/Intermediate Bootcamp 4-Pack (Test)', 'Booking Source', 'Web', 'Status', 'Late Cancelled'),
+  pg_temp.cust('Pam Pack', 'pam@example.com') || jsonb_build_object('Date', pg_temp.d(10), 'Time', '10 a.m.', 'Class Type', 'Beginner Bootcamp',
+    'Venue', 'MLK Pool', 'Instructors', 'Coach', 'Booking Method', 'Membership', 'Membership', '2026 Beginner/Intermediate Bootcamp 4-Pack (Test)', 'Booking Source', 'Web', 'Status', 'Registered')
+), true, 'attendances.csv');
+select pg_temp.chk('006: uploading a report again replaces the earlier upload', (select count(*) = 4 from teamup.attendances));
+select public.coach_teamup_sync();
+select pg_temp.chk('006: after a re-import, a membership cancelled in TeamUp stops covering here',
+  not public.member_covers(:'T2', now()) and public.pricing_for(:'T4', :'OC') ->> 'via' = 'comp');
+select pg_temp.chk('...a registration cancelled in TeamUp is cancelled here, and credits follow TeamUp''s latest count',
+  (select status = 'cancelled' from public.signups where user_id = :'T3' and practice_id = :'BP')
+  and (select sum(public.credits_left(id)) = 1 from public.credits where user_id = :'T3' and source = 'teamup'));
+select public.coach_teamup_sync();
+select pg_temp.chk('...and finishing the import again changes nothing',
+  (select count(*) = 1 from public.credits where user_id = :'T3' and source = 'teamup')
+  and (select sum(public.credits_left(id)) = 1 from public.credits where user_id = :'T3' and source = 'teamup')
+  and (select count(*) from public.signups where user_id = :'T3') = 1);
 
--- ---- 007: security hardening ------------------------------------------------
+-- ---- 007: buying a membership while you still have one ------------------------------------------------------------
+reset role;
+\set M1 e8100000-0000-0000-0000-000000000001
+\set M2 e8200000-0000-0000-0000-000000000002
+insert into auth.users (id, email, raw_user_meta_data) values (:'M1', 'm1@example.com', '{}'), (:'M2', 'm2@example.com', '{}');
+select id as monthly from public.plans where name = 'Monthly' \gset
+select id as quarterly from public.plans where name = 'Quarterly' \gset
+-- M1 has a membership carried over from TeamUp until 20 days from now.
+insert into public.memberships (user_id, plan_id, status, current_period_end, cancel_at_period_end, source)
+  values (:'M1', :'monthly', 'active', now() + interval '20 days', true, 'teamup');
+select pg_temp.chk('007: a membership bought while another still covers you starts when that one ends',
+  (public.membership_purchase_terms(:'M1', :'quarterly') ->> 'starts_at')::timestamptz
+    = (select current_period_end from public.memberships where user_id = :'M1')
+  and (public.membership_purchase_terms(:'M1', :'AN') ->> 'problem') is null);
+select public.apply_subscription(:'M1', null, :'quarterly', 'sub_ach_1', 'incomplete', null, false);
+select pg_temp.chk('007: a bank payment that is still clearing does not take away the cover they have',
+  public.member_covers(:'M1', now()) and (select source = 'teamup' from public.memberships where user_id = :'M1'));
+select public.apply_subscription(:'M1', null, :'quarterly', 'sub_ach_1', 'trialing', now() + interval '20 days', false);
+select pg_temp.chk('...and once Stripe starts the subscription (charging when the old one ends), it takes over: marked as Stripe, so re-imports leave it alone',
+  (select source = 'stripe' and stripe_subscription_id = 'sub_ach_1' and status = 'trialing' and teamup_customer is null
+          and plan_id = :'quarterly' from public.memberships where user_id = :'M1')
+  and public.member_covers(:'M1', now() + interval '19 days'));
+select pg_temp.chk('007: a subscription that renews by itself cannot be doubled up...',
+  (public.membership_purchase_terms(:'M1', :'AN') ->> 'problem') like 'Your membership renews by itself%');
+update public.memberships set cancel_at_period_end = true where user_id = :'M1';
+select current_period_end as m1_end from public.memberships where user_id = :'M1' \gset
+select pg_temp.chk('...but once it is set to end, the next one starts when it does',
+  (public.membership_purchase_terms(:'M1', :'AN') ->> 'starts_at')::timestamptz = :'m1_end'::timestamptz);
+select public.record_membership_once(:'M1', null, :'AN', 'cs_once_1', 'pi_once_1', 60000, null);
+select pg_temp.chk('007: the annual plan bought then runs from the end of the old one for 365 days',
+  (select source = 'once' and stripe_subscription_id is null and current_period_end = :'m1_end'::timestamptz + interval '365 days'
+   from public.memberships where user_id = :'M1'));
+select public.apply_subscription(:'M1', null, :'quarterly', 'sub_ach_1', 'active', :'m1_end'::timestamptz, true);
+select pg_temp.chk('...and later news about the old subscription that is ending does not shorten it',
+  (select source = 'once' and current_period_end = :'m1_end'::timestamptz + interval '365 days' from public.memberships where user_id = :'M1'));
+select public.apply_subscription(:'M1', null, :'quarterly', 'sub_ach_1', 'canceled', now() + interval '20 days', true);
+select pg_temp.chk('...nor does it ending', (select source = 'once' and status = 'active' from public.memberships where user_id = :'M1'));
+insert into public.memberships (user_id, plan_id, stripe_subscription_id, status, current_period_end, cancel_at_period_end)
+  values (:'M2', :'monthly', 'sub_m2', 'past_due', now() + interval '3 days', false);
+select pg_temp.chk('007: someone whose renewal failed is sent to Manage billing instead of buying a second membership',
+  (public.membership_purchase_terms(:'M2', :'AN') ->> 'problem') like 'Your membership payment has not gone through%');
+select pg_temp.as_user(:'M1');
+select pg_temp.chk('007: the Account page can show what buying each plan would do',
+  (public.my_membership_terms() -> :'quarterly' ->> 'starts_at') is not null);
+reset role;
+
+-- ---- 008: failed membership renewals ------------------------------------------------------------------------------
+reset role;
+\set F1 e9100000-0000-0000-0000-000000000001
+insert into auth.users (id, email, raw_user_meta_data) values (:'F1', 'f1@example.com', '{"full_name":"Fran Fail"}');
+select public.apply_subscription(:'F1', 'cus_fail1', :'monthly', 'sub_fail1', 'active', now() + interval '20 days', false);
+select pg_temp.chk('008: an active subscription covers practices', public.member_covers(:'F1', now() + interval '1 hour'));
+-- The renewal fails: Stripe sends invoice.payment_failed and marks the subscription past due.
+select public.record_payment_failed(:'F1', 'cus_fail1', 'in_fail1', 'sub_fail1', null, 6000, 1, now() + interval '3 days', 'Your card was declined.');
+select public.apply_subscription(:'F1', 'cus_fail1', :'monthly', 'sub_fail1', 'past_due', now() + interval '20 days', false);
+select pg_temp.chk('008: a failed renewal is recorded once, with its plan, amount and reason, and the member is emailed',
+  (select count(*) = 1 and bool_and(status = 'retrying' and amount_cents = 6000 and plan_id = :'monthly' and attempts = 1
+          and reason = 'Your card was declined.' and emailed_at is not null)
+   from public.payment_failures where user_id = :'F1')
+  and (select count(*) = 1 from public.email_outbox where user_id = :'F1' and kind = 'payment_failed'
+       and body like '%$60.00%Monthly%#account%' and body like '%try again%'));
+select pg_temp.chk('008: for the first day after it fails, the membership still covers practices',
+  public.member_covers(:'F1', now() + interval '1 hour'));
+-- Stripe retries, fails again, and sends more updates while retrying.
+select public.record_payment_failed(:'F1', 'cus_fail1', 'in_fail1', 'sub_fail1', null, 6000, 2, now() + interval '5 days', null);
+select public.record_payment_failed(:'F1', 'cus_fail1', 'in_fail1', 'sub_fail1', null, 6000, 2, now() + interval '5 days', null);
+select public.apply_subscription(:'F1', 'cus_fail1', :'monthly', 'sub_fail1', 'past_due', now() + interval '20 days', false);
+select pg_temp.chk('...a retry that fails again (or a repeated event) adds to the same row and does not email again',
+  (select count(*) = 1 and bool_and(attempts = 2 and reason = 'Your card was declined.') from public.payment_failures where user_id = :'F1')
+  and (select count(*) = 1 from public.email_outbox where user_id = :'F1' and kind = 'payment_failed'));
+select pg_temp.chk('...and Stripe''s later updates do not restart the one day of cover',
+  (select past_due_since < now() + interval '1 second' from public.memberships where user_id = :'F1'));
+update public.memberships set past_due_since = now() - interval '25 hours' where user_id = :'F1';
+select pg_temp.chk('008: a day after it failed, the membership stops covering practices',
+  not public.member_covers(:'F1', now() + interval '1 hour')
+  and public.pricing_for(:'F1', :'P1') ->> 'via' is distinct from 'membership');
+select pg_temp.as_user('d0000000-0000-0000-0000-00000000000d');
+select pg_temp.chk('008: coaches see the failed payment: member, plan, amount, attempts, next retry, and that cover has ended',
+  (select count(*) = 1 and bool_and(name = 'Fran Fail' and plan = 'Monthly' and amount_cents = 6000 and attempts = 2
+          and status = 'retrying' and next_attempt_at > now() and covered_until < now())
+   from public.coach_failed_payments() where user_id = :'F1'));
+select pg_temp.as_user(:'F1');
+select pg_temp.fails('008: players cannot see the failed-payments list', 'select * from public.coach_failed_payments()', 'Coaches only');
+select pg_temp.fails('008: players cannot record a failed payment',
+  'select public.record_payment_failed(null, ''cus_fail1'', ''in_x'', ''sub_fail1'', null, 1, 1, null, null)', 'permission denied');
+select pg_temp.fails('008: players cannot read failed payments directly', 'select * from public.payment_failures', 'permission denied');
+reset role;
+-- A retry goes through: invoice.paid, and the subscription is active again.
+select public.record_membership_invoice(:'F1', 'cus_fail1', 'in_fail1', 6000, 'https://invoice.stripe.com/i/f1', 'Monthly membership');
+select public.apply_subscription(:'F1', 'cus_fail1', :'monthly', 'sub_fail1', 'active', now() + interval '20 days', false);
+select pg_temp.chk('008: when a retry succeeds the membership covers practices again, and the failure shows as paid',
+  public.member_covers(:'F1', now() + interval '1 hour')
+  and (select past_due_since is null from public.memberships where user_id = :'F1')
+  and (select status = 'paid' and resolved_at is not null and next_attempt_at is null from public.payment_failures where stripe_invoice_id = 'in_fail1'));
+select public.record_payment_failed(:'F1', 'cus_fail1', 'in_fail1', 'sub_fail1', null, 6000, 2, null, null);
+select pg_temp.chk('...and a late copy of an old failure event does not reopen it',
+  (select status = 'paid' from public.payment_failures where stripe_invoice_id = 'in_fail1'));
+-- The next renewal fails and Stripe gives up after its retries.
+select public.record_payment_failed(:'F1', 'cus_fail1', 'in_fail2', 'sub_fail1', null, 6000, 1, now() + interval '3 days', null);
+select public.apply_subscription(:'F1', 'cus_fail1', :'monthly', 'sub_fail1', 'past_due', now() + interval '20 days', false);
+select pg_temp.chk('008: a new failed renewal later starts a fresh day of cover and a new email',
+  public.member_covers(:'F1', now() + interval '1 hour')
+  and (select count(*) = 2 from public.email_outbox where user_id = :'F1' and kind = 'payment_failed'));
+select public.record_payment_failed(:'F1', 'cus_fail1', 'in_fail2', 'sub_fail1', null, 6000, 4, null, null);
+select public.apply_subscription(:'F1', 'cus_fail1', :'monthly', 'sub_fail1', 'canceled', now() + interval '20 days', false);
+select pg_temp.chk('008: when Stripe gives up and cancels, the failure shows as given up and the membership has ended',
+  (select status = 'gave_up' and attempts = 4 and next_attempt_at is null from public.payment_failures where stripe_invoice_id = 'in_fail2')
+  and not public.member_covers(:'F1', now() + interval '1 hour'));
+select public.record_payment_failed(null, 'cus_nobody', 'in_nobody', 'sub_nobody', null, 100, 1, null, null);
+select pg_temp.chk('008: a failure for someone we do not know changes nothing',
+  not exists (select 1 from public.payment_failures where stripe_invoice_id = 'in_nobody'));
+-- A failure Stripe will not retry (no next attempt) tells the member to pay it themselves.
+\set F2 e9200000-0000-0000-0000-000000000002
+insert into auth.users (id, email, raw_user_meta_data) values (:'F2', 'f2@example.com', '{}');
+select public.apply_subscription(:'F2', null, :'quarterly', 'sub_fail2', 'active', now() + interval '60 days', false);
+select public.record_payment_failed(:'F2', null, 'in_fail3', 'sub_fail2', null, 16500, 1, null, null);
+select public.record_payment_failed(null, 'cus_unsaved', 'in_fail4', 'sub_fail2', null, 16500, 1, null, null);
+select pg_temp.chk('008: a failure with no user id or known customer is matched to the member by its subscription',
+  (select user_id = :'F2' from public.payment_failures where stripe_invoice_id = 'in_fail4'));
+select pg_temp.chk('008: if Stripe will not retry, the email says to pay from Manage billing',
+  exists (select 1 from public.email_outbox where user_id = :'F2' and kind = 'payment_failed' and body like '%will not try again%Manage billing%'));
+
+-- ---- 009: discount codes ------------------------------------------------------------------------------------------
+reset role;
+\set D1 ea100000-0000-0000-0000-000000000001
+\set D2 ea200000-0000-0000-0000-000000000002
+\set DP ea300000-0000-0000-0000-000000000003
+\set COACH d0000000-0000-0000-0000-00000000000d
+insert into auth.users (id, email, raw_user_meta_data) values (:'D1', 'd1@example.com', '{"full_name":"Dee One"}'),
+  (:'D2', 'd2@example.com', '{"full_name":"Dee Two"}');
+update public.profiles set code_of_conduct_at = now() where id in (:'D1', :'D2');
+insert into public.agreement_acceptances (user_id, agreement_id) select u, a.id from public.current_agreements a, unnest(array[:'D1', :'D2']::uuid[]) u
+  on conflict do nothing;
+insert into public.practices (id, title, starts_at, ends_at, field_cap, goalie_cap, fee_cents) values
+ (:'DP', 'MLK Pool', now() + interval '2 days', now() + interval '2 days 2 hours', 5, 1, 1500);
+select pg_temp.as_user(:'COACH');
+select public.coach_save_discount_code(null, ' board ', 50, pg_temp.d(0)::date, null, null, true, array[:'monthly']::uuid[], true, 'Board members')
+  as board \gset
+select pg_temp.chk('009: a coach makes a code; it is stored in capitals', (select code = 'BOARD' and percent_off = 50 from public.discount_codes where id = :'board'));
+select pg_temp.fails('009: a code needs 3 to 30 letters or numbers',
+  'select public.coach_save_discount_code(null, ''a b'', 10, current_date, null, null, true, ''{}'', true, '''')', '3 to 30');
+select pg_temp.fails('009: 100% off is refused (that is the Complimentary plan)',
+  'select public.coach_save_discount_code(null, ''FREE'', 100, current_date, null, null, true, ''{}'', true, '''')', 'Complimentary');
+select pg_temp.fails('009: a code must be for something',
+  'select public.coach_save_discount_code(null, ''EMPTY'', 10, current_date, null, null, false, ''{}'', true, '''')', 'Pick what the code is for');
+select pg_temp.fails('009: two codes cannot share a name',
+  'select public.coach_save_discount_code(null, ''Board'', 10, current_date, null, null, true, ''{}'', true, '''')', 'already a code');
+select pg_temp.fails('009: a code cannot be for the Complimentary plan',
+  'select public.coach_save_discount_code(null, ''COMPY'', 10, current_date, null, null, false, array[(select id from public.plans where billing = ''coach'' limit 1)], true, '''')',
+  'memberships players buy');
+select pg_temp.as_user(:'D1');
+select pg_temp.fails('009: players cannot make codes',
+  'select public.coach_save_discount_code(null, ''MINE'', 90, current_date, null, null, true, ''{}'', true, '''')', 'Coaches only');
+select pg_temp.fails('009: players cannot list codes', 'select * from public.coach_discount_codes()', 'Coaches only');
+select pg_temp.fails('009: players cannot read the codes table', 'select * from public.discount_codes', 'permission denied');
+select pg_temp.fails('009: players cannot tell Stripe what to do with subscriptions', 'select * from public.discount_subscription_actions()', 'permission denied');
+select pg_temp.fails('009: players cannot record membership code checks', 'select public.membership_code_check(''sub_x'', null)', 'permission denied');
+select pg_temp.chk('009: a wrong code is turned down without saying whether it exists',
+  (public.set_my_discount_code('NOPE') ->> 'message') = 'That code isn''t valid.' and public.my_discount_code() is null);
+select (public.set_my_discount_code('  board') ->> 'ok')::boolean as board_ok \gset
+select pg_temp.chk('009: a player adds a code (any capitals or spaces) and sees what it is for',
+  :'board_ok'::boolean
+  and (public.my_discount_code() ->> 'percent_off')::int = 50 and (public.my_discount_code() ->> 'live')::boolean
+  and (public.my_discount_code() -> 'plans') = '["Monthly"]'::jsonb);
+reset role;
+select pg_temp.chk('009: a drop-in practice is half price with the code',
+  public.pricing_for(:'D1', :'DP') @> jsonb_build_object('via', 'stripe', 'amount', 750, 'full_amount', 1500, 'code', 'BOARD'));
+select pg_temp.chk('009: never for Olympic Club', (public.pricing_for(:'D1', :'OC') -> 'code') is null);
+select pg_temp.chk('009: a player without the code pays full price', (public.pricing_for(:'D2', :'DP') ->> 'amount')::int = 1500);
+select pg_temp.as_user(:'D1');
+select (public.claim_spot(:'DP', 'field')).id as dsig \gset
+reset role;
+select pg_temp.chk('009: the hold is priced with the code and remembers it; it counts as a use while held',
+  (select status = 'pending' and amount_cents = 750 and discount_code_id = :'board' from public.signups where id = :'dsig')
+  and public.code_uses(:'board') = 1);
+select pg_temp.as_user(:'D1');
+select public.clear_my_discount_code();
+reset role;
+select pg_temp.chk('009: removing the code prices the hold again at full price',
+  (select amount_cents = 1500 and discount_code_id is null from public.signups where id = :'dsig') and public.code_uses(:'board') = 0);
+select pg_temp.as_user(:'D1');
+select public.set_my_discount_code('BOARD');
+reset role;
+select pg_temp.chk('...and adding it again brings the discount back', (select amount_cents = 750 and discount_code_id = :'board' from public.signups where id = :'dsig'));
+select pg_temp.as_user(:'COACH');
+select public.coach_save_discount_code(:'board', 'BOARD', 50, pg_temp.d(0)::date, null, 1, true, array[:'monthly']::uuid[], true, 'Board members');
+select pg_temp.fails('009: once a code has been used, its discount cannot change',
+  'select public.coach_save_discount_code(' || quote_literal(:'board') || ', ''BOARD'', 40, current_date, null, 1, true, array[' || quote_literal(:'monthly') || ']::uuid[], true, '''')',
+  'People have used this code');
+select pg_temp.as_user(:'D2');
+select pg_temp.chk('009: a code at its usage limit is turned down', (public.set_my_discount_code('board') ->> 'message') = 'That code has been used up.');
+reset role;
+update public.profiles set discount_code_id = :'board' where id = :'D2';  -- as if they had added it before it ran out
+select pg_temp.chk('...and someone who added it earlier pays full price once it is used up',
+  (public.pricing_for(:'D2', :'DP') ->> 'amount')::int = 1500 and (public.pricing_for(:'D2', :'DP') -> 'code') is null);
+update public.profiles set discount_code_id = null where id = :'D2';
+select public.confirm_paid(:'dsig', 'pi_code1', 'cs_code1', 750, null);
+select pg_temp.chk('009: paying for the discounted spot keeps the code on it and still counts once',
+  (select status = 'confirmed' and paid_via = 'stripe' and amount_cents = 750 and discount_code_id = :'board' from public.signups where id = :'dsig')
+  and public.code_uses(:'board') = 1);
+select pg_temp.as_user(:'COACH');
+select pg_temp.chk('009: coaches see each code''s uses, who has it, and that it is used up',
+  (select uses = 1 and drop_in_uses = 1 and membership_uses = 0 and saved_by = 1 and status = 'used_up' and plan_names = array['Monthly']
+   from public.coach_discount_codes() where code = 'BOARD'));
+select public.coach_save_discount_code(:'board', 'BOARD', 50, pg_temp.d(0)::date, null, null, true, array[:'monthly']::uuid[], true, 'Board members');
+reset role;
+-- Memberships
+select pg_temp.chk('009: a membership the code is for is discounted; one it is not for is full price',
+  public.membership_purchase_terms(:'D1', :'monthly') @> jsonb_build_object('amount_cents', 3000, 'full_cents', 6000, 'code', 'BOARD', 'code_id', :'board')
+  and (public.membership_purchase_terms(:'D1', :'quarterly') ->> 'amount_cents')::int = 16500
+  and (public.membership_purchase_terms(:'D1', :'quarterly') -> 'code') is null);
+select public.apply_subscription(:'D1', null, :'monthly', 'sub_code1', 'active', now() + interval '30 days', false);
+select coalesce(public.membership_code_check('sub_code1', :'board') ->> 'action', 'none') as act1 \gset
+select pg_temp.chk('009: a subscription bought with the code renews by itself while the code has no end',
+  :'act1' = 'none' and (select discount_code_id = :'board' from public.memberships where user_id = :'D1'));
+select public.membership_code_check('sub_code1', :'board');
+select pg_temp.chk('...and counts as one use, however many times Stripe tells us about it',
+  (select count(*) = 1 from public.discount_uses where ref = 'sub_code1' and amount_off_cents = 3000));
+select pg_temp.as_user(:'COACH');
+select public.coach_save_discount_code(:'board', 'BOARD', 50, pg_temp.d(0)::date, pg_temp.d(5)::date, null, true, array[:'monthly']::uuid[], true, 'Board members');
+reset role;
+select string_agg(sub || ':' || action, ',') as acts from public.discount_subscription_actions() \gset
+select pg_temp.chk('009: when a coach gives the code an end date before the renewal, Stripe is told not to renew it',
+  :'acts' = 'sub_code1:end' and (select code_ending_sub = 'sub_code1' from public.memberships where user_id = :'D1'));
+select pg_temp.chk('...and a renewal event before Stripe has done it says the same',
+  (public.membership_code_check('sub_code1', :'board') ->> 'action') = 'end');
+select public.apply_subscription(:'D1', null, :'monthly', 'sub_code1', 'active', now() + interval '30 days', true);
+select coalesce(public.membership_code_check('sub_code1', :'board') ->> 'action', 'none') as act2 \gset
+select pg_temp.chk('...once Stripe has it ending, nothing more to do, and it still covers until then',
+  :'act2' = 'none' and public.member_covers(:'D1', now() + interval '29 days')
+  and not exists (select 1 from public.discount_subscription_actions()));
+update public.memberships set current_period_end = now() + interval '10 days' where user_id = :'D1';
+select public.queue_membership_reminders();
+select public.queue_membership_reminders();
+select pg_temp.chk('009: 14 days before it ends, the member is emailed once: renew at full price or with a new code',
+  (select count(*) = 1 and bool_and(body like '%code BOARD, which has ended%full price or with a new code%#account%')
+   from public.email_outbox where user_id = :'D1' and kind = 'membership_code_ending'));
+select pg_temp.as_user(:'COACH');
+select public.coach_save_discount_code(:'board', 'BOARD', 50, pg_temp.d(0)::date, null, null, true, array[:'monthly']::uuid[], true, 'Board members');
+reset role;
+select string_agg(sub || ':' || action, ',') as acts2 from public.discount_subscription_actions() \gset
+select pg_temp.chk('009: if a coach brings the code back, Stripe is told it can renew again', :'acts2' = 'sub_code1:resume');
+select public.apply_subscription(:'D1', null, :'monthly', 'sub_code1', 'active', now() + interval '10 days', false);
+select public.membership_code_check('sub_code1', :'board');
+select pg_temp.chk('...and once it renews again, it is no longer marked as ending for its code',
+  (select code_ending_sub is null from public.memberships where user_id = :'D1'));
+select pg_temp.as_user(:'COACH');
+select public.coach_save_discount_code(:'board', 'BOARD', 50, pg_temp.d(-30)::date, pg_temp.d(-1)::date, null, true, array[:'monthly']::uuid[], true, 'Board members');
+reset role;
+update public.profiles set discount_code_id = :'board' where id = :'D2';
+select pg_temp.chk('009: an ended code no longer discounts anything',
+  (public.pricing_for(:'D2', :'DP') ->> 'amount')::int = 1500 and (public.pricing_for(:'D2', :'DP') -> 'code') is null
+  and (public.membership_purchase_terms(:'D2', :'monthly') -> 'code') is null);
+update public.profiles set discount_code_id = null where id = :'D2';
+select public.apply_subscription(:'D1', null, :'monthly', 'sub_code1', 'canceled', now() - interval '1 hour', true);
+select public.membership_code_check('sub_code1', :'board');
+select public.queue_membership_reminders();
+select public.queue_membership_reminders();
+select pg_temp.chk('009: when it has ended, the member is emailed once more',
+  (select count(*) = 1 and bool_and(body like '%has ended%full price or with a new code%') from public.email_outbox
+   where user_id = :'D1' and kind = 'membership_code_ended'));
+-- One-payment plans, codes that start later, and guessing
+select public.record_discount_use(:'D2', null, :'board', 'cs_code_once', :'AN');
+select public.record_discount_use(:'D2', null, :'board', 'cs_code_once', :'AN');
+select pg_temp.chk('009: an annual plan bought with a code counts once', (select count(*) = 1 from public.discount_uses where ref = 'cs_code_once'));
+select pg_temp.as_user(:'COACH');
+select public.coach_save_discount_code(null, 'SPRING', 20, pg_temp.d(10)::date, null, null, true, '{}', true, '') as spring \gset
+select pg_temp.as_user(:'D2');
+select (public.set_my_discount_code('spring') ->> 'ok')::boolean as spring_ok \gset
+select pg_temp.chk('009: a code that starts later can be added now, and does nothing until then',
+  :'spring_ok'::boolean and not (public.my_discount_code() ->> 'live')::boolean);
+reset role;
+select pg_temp.chk('...so the price is still full', (public.pricing_for(:'D2', :'DP') ->> 'amount')::int = 1500);
+select pg_temp.as_user(:'D2');
+select public.set_my_discount_code('GUESS' || n) from generate_series(1, 10) n;
+select pg_temp.chk('009: after 10 wrong tries in an hour, even a right code waits',
+  (public.set_my_discount_code('SPRING') ->> 'message') like 'Too many tries%');
+reset role;
+
+-- ---- 010: a coach adds someone after a session started -----------------------------------------------------------
+reset role;
+\set A1 eb100000-0000-0000-0000-000000000001
+\set A2 eb200000-0000-0000-0000-000000000002
+\set A3 eb300000-0000-0000-0000-000000000003
+\set A4 eb400000-0000-0000-0000-000000000004
+\set A5 eb500000-0000-0000-0000-000000000005
+\set A6 eb600000-0000-0000-0000-000000000006
+\set A7 eb700000-0000-0000-0000-000000000007
+\set AP eb900000-0000-0000-0000-000000000009
+\set AF eb900000-0000-0000-0000-00000000000f
+insert into auth.users (id, email, raw_user_meta_data) values
+  (:'A1', 'a1@example.com', '{"full_name":"Ann One"}'), (:'A2', 'a2@example.com', '{"full_name":"Ann Two"}'),
+  (:'A3', 'a3@example.com', '{"full_name":"Ann Three"}'), (:'A4', 'a4@example.com', '{"full_name":"Ann Four"}'),
+  (:'A5', 'a5@example.com', '{"full_name":"Ann Five"}'), (:'A6', 'a6@example.com', '{"full_name":"Ann Six"}'),
+  (:'A7', 'a7@example.com', '{"full_name":"Ann Seven"}');
+insert into public.practices (id, title, starts_at, ends_at, field_cap, goalie_cap, fee_cents) values
+ (:'AP', 'MLK Pool', now() - interval '3 hours', now() - interval '1 hour', 1, 0, 1500),
+ (:'AF', 'MLK Pool', now() + interval '1 day', now() + interval '1 day 2 hours', 10, 2, 1500);
+select public.apply_subscription(:'A2', null, :'monthly', 'sub_add_a2', 'active', now() + interval '20 days', false);
+insert into public.signups (practice_id, user_id, role, status) values (:'AP', :'A3', 'field', 'waitlist');
+
+select pg_temp.as_user(:'A1');
+select pg_temp.fails('010: players cannot add people', format('select public.coach_add_player(%L, %L, ''field'')', :'AP', :'A1'), 'Coaches only');
+select pg_temp.fails('010: players cannot ask to charge a saved card', format('select public.owed_charge(%L, %L)', :'AP', :'A1'), 'permission denied');
+select pg_temp.as_user(:'COACH');
+select pg_temp.fails('010: before the start, a coach uses Invite instead', format('select public.coach_add_player(%L, %L, ''field'')', :'AF', :'A1'), 'Use Invite');
+select pg_temp.fails('010: no goalie spots, no goalies', format('select public.coach_add_player(%L, %L, ''goalie'')', :'AP', :'A1'), 'no goalie spots');
+select public.coach_add_player(:'AP', :'A1', 'field') as add1 \gset
+select (:'add1'::jsonb ->> 'signup_id') as s1 \gset
+select pg_temp.chk('010: someone with nothing covering it owes the drop-in price',
+  :'add1'::jsonb @> '{"via": "owe", "amount": 1500, "card_ok": false}'
+  and (select status = 'confirmed' and paid_via is null and owed_since is not null and added_by = :'COACH'::uuid and amount_cents = 1500
+       from public.signups where id = :'s1'));
+select pg_temp.chk('...and gets an email with a Pay link',
+  (select count(*) = 1 and bool_and(body like '%/?pay=' || :'s1' || '%' and subject like 'You owe $15.00 for%') from public.email_outbox
+   where user_id = :'A1' and kind = 'owed'));
+select pg_temp.fails('010: someone already on the list is not added twice', format('select public.coach_add_player(%L, %L, ''field'')', :'AP', :'A1'), 'already on the list');
+select public.coach_add_player(:'AP', :'A2', 'field') as add2 \gset
+select pg_temp.chk('010: a member is covered, over the cap (it already happened), and it counts toward their month',
+  (:'add2'::jsonb ->> 'via') = 'membership' and (select paid_via = 'membership' and owed_since is null from public.signups
+   where practice_id = :'AP' and user_id = :'A2')
+  and public.membership_used(:'A2', now() - interval '3 hours') = 1);
+select public.coach_add_player(:'AP', :'A3', 'field', 'manual') as add3 \gset
+select pg_temp.chk('010: someone on the waitlist becomes the added spot, paid another way',
+  (select count(*) = 1 and bool_and(status = 'confirmed' and paid_via = 'manual' and amount_cents = 1500) from public.signups
+   where practice_id = :'AP' and user_id = :'A3'));
+select public.coach_add_player(:'AP', :'A4', 'field', 'waive') as add4 \gset
+select pg_temp.chk('010: no charge', (select paid_via = 'free' and amount_cents = 0 from public.signups where practice_id = :'AP' and user_id = :'A4'));
+select pg_temp.chk('010: coaches see who owes', (select count(*) = 1 and bool_and(amount_cents = 1500 and not card_ok and added_by_name <> '')
+  from public.coach_owed() where user_id = :'A1'));
+
+select pg_temp.as_user(:'A1');
+select pg_temp.chk('010: the player sees what they owe', (public.my_owed() -> 0 ->> 'amount')::int = 1500 and jsonb_array_length(public.my_owed()) = 1);
+reset role;
+select pg_temp.chk('010: no saved-card charge until the player allows it',
+  (public.owed_charge(:'s1', :'COACH') ->> 'problem') like 'They have not allowed%' and not public.saves_card(:'A1'));
+select pg_temp.as_user(:'A1');
+select public.set_card_charge_ok(true);
+reset role;
+select pg_temp.chk('...allowed, but no card on file yet', (public.owed_charge(:'s1', :'COACH') ->> 'problem') like 'They have no saved card%'
+  and public.saves_card(:'A1'));
+update public.profiles set stripe_customer_id = 'cus_add_a1' where id = :'A1';
+select pg_temp.chk('...then a coach can charge it', public.owed_charge(:'s1', :'COACH') @> '{"amount": 1500, "customer": "cus_add_a1"}'
+  and (public.owed_charge(:'s1', :'A2') ->> 'problem') = 'Coaches only.');
+select pg_temp.as_user(:'COACH');
+select pg_temp.chk('...and coaches see that', (select card_ok from public.coach_owed() where user_id = :'A1'));
+select public.confirm_paid(:'s1', 'pi_add_1', null, 1500, 'https://r/1') as paid1 \gset
+select pg_temp.chk('010: a card payment after the session ended pays what is owed',
+  (:'paid1'::jsonb ->> 'ok')::boolean and (select paid_via = 'stripe' and owed_since is null and stripe_payment_intent = 'pi_add_1'
+   from public.signups where id = :'s1')
+  and exists (select 1 from public.payments where stripe_id = 'pi_add_1' and amount_cents = 1500 and signup_id = :'s1'::uuid)
+  and (public.owed_charge(:'s1', :'COACH') ->> 'problem') = 'Nothing is owed for that spot.');
+select pg_temp.chk('...once', (public.confirm_paid(:'s1', 'pi_add_1', null, 1500, null) ->> 'already')::boolean
+  and (public.confirm_paid(:'s1', 'pi_add_2', null, 1500, null) ->> 'reason') = 'duplicate');
+select pg_temp.as_user(:'A1');
+select pg_temp.chk('...and nothing is owed any more', public.my_owed() = '[]'::jsonb);
+select public.set_card_charge_ok(false);
+reset role;
+select pg_temp.chk('010: the player can turn coach charges off again', not public.saves_card(:'A1'));
+
+select pg_temp.as_user(:'COACH');
+select (public.coach_add_player(:'AP', :'A5', 'field') ->> 'signup_id') as s5 \gset
+select (public.coach_add_player(:'AP', :'A6', 'field') ->> 'signup_id') as s6 \gset
+select public.coach_mark_paid(:'s5');
+select public.coach_waive_owed(:'s6');
+reset role;
+select pg_temp.chk('010: a coach marks an owed spot paid, or waives it',
+  (select paid_via = 'manual' and owed_since is null and amount_cents = 1500 from public.signups where id = :'s5')
+  and (select paid_via = 'free' and owed_since is null and amount_cents = 0 from public.signups where id = :'s6'));
+select pg_temp.as_user(:'COACH');
+select pg_temp.fails('...only while it is owed', format('select public.coach_waive_owed(%L)', :'s5'), 'Nothing is owed');
+select public.coach_save_discount_code(null, 'WALKIN', 20, pg_temp.d(0)::date, null, null, true, '{}', true, '') as walkin \gset
+select pg_temp.as_user(:'A7');
+select public.set_my_discount_code('WALKIN');
+select pg_temp.as_user(:'COACH');
+select (public.coach_add_player(:'AP', :'A7', 'field') ->> 'signup_id') as s7 \gset
+reset role;
+select pg_temp.chk('010: a player''s discount code prices what they owe',
+  (select amount_cents = 1200 and discount_code_id = :'walkin'::uuid from public.signups where id = :'s7'));
+select (public.confirm_paid(:'s7', 'pi_add_7', null, 1200, null) ->> 'ok')::boolean as paid7 \gset
+select pg_temp.chk('...and it stays on the spot once paid',
+  :'paid7'::boolean and (select discount_code_id = :'walkin'::uuid and paid_via = 'stripe' from public.signups where id = :'s7')
+  and (select uses = 1 from public.coach_discount_codes() where id = :'walkin'));
+
+-- ---- 011: security hardening ------------------------------------------------
 reset role;
 -- New functions start closed, and players can run exactly the functions meant for them.
-select pg_temp.chk('007: signed-in users can run exactly these 34 database functions (add one here only on purpose)',
+select pg_temp.chk('011: signed-in users can run exactly these 45 database functions (add one here only on purpose)',
   (select array_agg(p.proname::text order by p.proname collate "C") from pg_proc p
     where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute'))
   = array[
-    'accept_agreement', 'claim_held_spot', 'claim_spot', 'coach_edit_agreement', 'coach_grant_credits',
-    'coach_invite', 'coach_mark_paid', 'coach_members', 'coach_publish_agreement', 'coach_revoke_credits',
-    'coach_set_blocked', 'coach_set_complimentary', 'coach_set_no_show', 'coach_set_role', 'coach_set_tier',
-    'coach_teamup_history', 'coach_teamup_import', 'coach_teamup_link', 'coach_teamup_match_registrations',
-    'coach_teamup_people', 'coach_teamup_set_email', 'coach_teamup_summary', 'coach_teamup_unlink',
-    'coach_usaw_warnings', 'confirm_my_profile', 'decline_my_teamup', 'is_coach', 'link_my_teamup', 'my_membership',
-    'my_price', 'my_prices', 'my_teamup_history', 'my_teamup_match', 'switch_role']);
-select pg_temp.chk('007: signed-out visitors can run no database function',
+    'accept_agreement', 'claim_held_spot', 'claim_spot', 'clear_my_discount_code', 'coach_add_player',
+    'coach_discount_codes', 'coach_edit_agreement', 'coach_failed_payments', 'coach_grant_credits', 'coach_invite',
+    'coach_mark_paid', 'coach_member_credits', 'coach_members', 'coach_owed', 'coach_publish_agreement',
+    'coach_revoke_credits', 'coach_save_discount_code', 'coach_set_blocked', 'coach_set_complimentary',
+    'coach_set_no_show', 'coach_set_role', 'coach_set_tier', 'coach_teamup_history', 'coach_teamup_import',
+    'coach_teamup_link', 'coach_teamup_match_registrations', 'coach_teamup_people', 'coach_teamup_set_email',
+    'coach_teamup_summary', 'coach_teamup_sync', 'coach_teamup_unlink', 'coach_usaw_warnings', 'coach_waive_owed',
+    'confirm_my_profile', 'is_coach', 'my_discount_code', 'my_membership', 'my_membership_terms', 'my_owed',
+    'my_price', 'my_prices', 'my_teamup_history', 'set_card_charge_ok', 'set_my_discount_code', 'switch_role']);
+select pg_temp.chk('011: signed-out visitors can run no database function',
   not exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute')));
 create function public.zz_added_later() returns int language sql as $$ select 1 $$;
-select pg_temp.chk('007: a function added by a later migration is closed to players and visitors until it is granted',
+select pg_temp.chk('011: a function added by a later migration is closed to players and visitors until it is granted',
   not has_function_privilege('authenticated', 'public.zz_added_later()', 'execute')
   and not has_function_privilege('anon', 'public.zz_added_later()', 'execute'));
 drop function public.zz_added_later();
 
 -- Coaches need two-step sign-in (aal2).
 select pg_temp.as_user('d0000000-0000-0000-0000-00000000000d', 'aal1');
-select pg_temp.chk('007: a coach signed in with only a password is not a coach yet', not public.is_coach());
+select pg_temp.chk('011: a coach signed in with only a password is not a coach yet', not public.is_coach());
 set role authenticated;
 select pg_temp.chk('...sees only their own profile, like a player', (select count(*) = 1 from public.profiles));
 select pg_temp.chk('...and only their own signups', (select coalesce(bool_and(user_id = auth.uid()), true) from public.signups));
@@ -1253,9 +1696,9 @@ select pg_temp.fails('...cannot make anyone a coach', 'select public.coach_set_r
 select pg_temp.fails('...cannot add practices',
   'insert into public.practices (title, starts_at, ends_at, opens_at, cancel_by) values (''x'', now(), now() + interval ''1 hour'', now(), now())', 'row-level security');
 select set_config('request.jwt.claims', jsonb_build_object('sub', 'd0000000-0000-0000-0000-00000000000d')::text, false);
-select pg_temp.chk('007: a token without a two-step level does not count as a coach', not public.is_coach());
+select pg_temp.chk('011: a token without a two-step level does not count as a coach', not public.is_coach());
 select pg_temp.as_user('d0000000-0000-0000-0000-00000000000d', 'aal2');
-select pg_temp.chk('007: after two-step sign-in the coach is a coach again', public.is_coach());
+select pg_temp.chk('011: after two-step sign-in the coach is a coach again', public.is_coach());
 set role authenticated;
 select pg_temp.chk('...and sees every profile', (select count(*) > 1 from public.profiles));
 reset role;
@@ -1263,7 +1706,7 @@ reset role;
 -- Making someone a coach needs a confirmed email; the only coach cannot be demoted.
 insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at)
   values ('07000000-0000-0000-0000-0000000000f1', 'future.coach@x.com', '{"full_name":"Fay Future"}', null);
-select pg_temp.fails('007: an account whose email is not confirmed cannot be made a coach',
+select pg_temp.fails('011: an account whose email is not confirmed cannot be made a coach',
   'select public.coach_set_role(''Future.Coach@x.com'', ''coach'')', 'No confirmed account');
 select pg_temp.chk('...it stays a player', (select role = 'player' from public.profiles where id = '07000000-0000-0000-0000-0000000000f1'));
 update auth.users set email_confirmed_at = now() where id = '07000000-0000-0000-0000-0000000000f1';
@@ -1273,7 +1716,7 @@ reset role;
 select pg_temp.chk('...once the email is confirmed, a coach can promote it', (select role = 'coach' from public.profiles where id = '07000000-0000-0000-0000-0000000000f1'));
 create temp table coaches_before as select id from public.profiles where role = 'coach';
 update public.profiles set role = 'player' where role = 'coach' and id <> 'd0000000-0000-0000-0000-00000000000d';
-select pg_temp.fails('007: the only coach cannot be demoted', 'select public.coach_set_role(''dave@x.com'', ''player'')', 'only coach');
+select pg_temp.fails('011: the only coach cannot be demoted', 'select public.coach_set_role(''dave@x.com'', ''player'')', 'only coach');
 update public.profiles set role = 'coach' where id in (select id from coaches_before);
 set role authenticated;
 select public.coach_set_role('future.coach@x.com', 'player');
@@ -1281,9 +1724,9 @@ reset role;
 select pg_temp.chk('...with another coach around, a coach can be demoted', (select role = 'player' from public.profiles where id = '07000000-0000-0000-0000-0000000000f1'));
 
 -- Payment and agreement records are kept.
-select pg_temp.fails('007: an account with payments cannot be deleted',
+select pg_temp.fails('011: an account with payments cannot be deleted',
   'delete from auth.users where id = ''a0000000-0000-0000-0000-00000000000a''', 'payment or agreement records', 'postgres');
-select pg_temp.fails('007: an account that accepted an agreement cannot be deleted either',
+select pg_temp.fails('011: an account that accepted an agreement cannot be deleted either',
   'delete from auth.users where id = ' || quote_literal('07000000-0000-0000-0000-0000000000f1'), 'payment or agreement records', 'postgres');
 select pg_temp.chk('...both accounts and their records are still there',
   exists (select 1 from public.payments where user_id = 'a0000000-0000-0000-0000-00000000000a')
@@ -1291,7 +1734,7 @@ select pg_temp.chk('...both accounts and their records are still there',
 insert into auth.users (id, email) values ('07000000-0000-0000-0000-0000000000f2', 'never.used@x.com');
 delete from public.agreement_acceptances where user_id = '07000000-0000-0000-0000-0000000000f2';
 delete from auth.users where id = '07000000-0000-0000-0000-0000000000f2';
-select pg_temp.chk('007: an account with no payments or agreements can still be deleted', not exists (select 1 from public.profiles where id = '07000000-0000-0000-0000-0000000000f2'));
+select pg_temp.chk('011: an account with no payments or agreements can still be deleted', not exists (select 1 from public.profiles where id = '07000000-0000-0000-0000-0000000000f2'));
 
 -- A practice with TeamUp registrations cannot be deleted, and cancelling goes through Cancel (refunds).
 insert into public.practices (id, title, starts_at, ends_at, opens_at, cancel_by) values
@@ -1300,7 +1743,7 @@ insert into public.practices (id, title, starts_at, ends_at, opens_at, cancel_by
 insert into teamup.attendances (email, status, practice_id, role)
   values ('reg@example.com', 'registered', '07000000-0000-0000-0000-0000000000a2', 'field');
 select pg_temp.as_user('d0000000-0000-0000-0000-00000000000d');
-select pg_temp.fails('007: a practice someone registered for in TeamUp cannot be deleted',
+select pg_temp.fails('011: a practice someone registered for in TeamUp cannot be deleted',
   'delete from public.practices where id = ''07000000-0000-0000-0000-0000000000a2''', 'cannot be deleted');
 set role authenticated;
 delete from public.practices where id = '07000000-0000-0000-0000-0000000000a1';
@@ -1308,7 +1751,7 @@ reset role;
 select pg_temp.chk('...a practice nobody joined can still be deleted', not exists (select 1 from public.practices where id = '07000000-0000-0000-0000-0000000000a1'));
 insert into public.practices (id, title, starts_at, ends_at, opens_at, cancel_by) values
  ('07000000-0000-0000-0000-0000000000a3', 'MLK Pool', now() + interval '22 days', now() + interval '22 days 2 hours', now() + interval '15 days', now() + interval '21 days');
-select pg_temp.fails('007: a coach cannot cancel a practice straight through the API (that would skip refunds)',
+select pg_temp.fails('011: a coach cannot cancel a practice straight through the API (that would skip refunds)',
   'update public.practices set cancelled = true where id = ''07000000-0000-0000-0000-0000000000a3''', 'Use Cancel in Coach tools');
 select public.cancel_practice_db('07000000-0000-0000-0000-0000000000a3', 'd0000000-0000-0000-0000-00000000000d');
 select pg_temp.chk('...Cancel in Coach tools (cancel_practice_db) still cancels it',
@@ -1320,7 +1763,7 @@ select pg_temp.chk('...and a coach can still reopen it', (select not cancelled f
 
 -- Agreement links must be https://.
 select id as ag from public.current_agreements where kind = 'usa_water_polo' \gset
-select pg_temp.fails('007: an agreement link cannot be a javascript: address',
+select pg_temp.fails('011: an agreement link cannot be a javascript: address',
   'update public.agreements set url = ''javascript:alert(1)'' where id = ' || quote_literal(:'ag'), 'https://', 'postgres');
 select pg_temp.fails('...or a plain http:// address',
   'update public.agreements set url = ''http://example.org/rules'' where id = ' || quote_literal(:'ag'), 'https://', 'postgres');
