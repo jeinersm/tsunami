@@ -1,20 +1,21 @@
 /* SF Tsunami practice signup. Ported from prototype/artifact-index.html. */
 /* Plan: deep-water navy shell, white cards, a dark "spot" panel per practice, buoy-orange for the one action that matters. Single column, 680px, phone first. */
 :root{
-  --bg:#edf2f6;--card:#ffffff;--text:#0b1d2e;--muted:#5a6b7b;--line:#d9e2ea;
+  --bg:#edf2f6;--card:#ffffff;--text:#0b1d2e;--muted:#526271;--line:#d9e2ea;
   --panel:#0b1d2e;--panel2:#16304a;--panel-text:#eaf3fa;--panel-muted:#9fb6c9;
-  --wave:#0a6f86;--buoy:#e8471c;--buoy-ink:#ffffff;--foam:#d4ecf3;
+  --wave:#0a6f86;--buoy:#cf3c14;--buoy-ink:#ffffff;--foam:#d4ecf3;
   --good:#17703f;--good-bg:#dff3e7;--warn:#8a5200;--warn-bg:#fdecc8;--bad:#b5271d;--bad-bg:#fbe0dd;
+  --chart:#257de0;--solid-ink:#ffffff;
   --display:"Big Shoulders Display","Arial Narrow",Impact,sans-serif;--body:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#06121c;--card:#0e2233;--text:#e8f1f8;--muted:#93a8ba;--line:#1d3850;
   --panel:#07151f;--panel2:#12293c;--wave:#52c1d8;--foam:#12384a;
-  --good:#6fd39a;--good-bg:#123b27;--warn:#f0b955;--warn-bg:#3d2c0a;--bad:#ff8f84;--bad-bg:#432019;color-scheme:dark}}
+  --good:#6fd39a;--good-bg:#123b27;--warn:#f0b955;--warn-bg:#3d2c0a;--bad:#ff8f84;--bad-bg:#432019;--chart:#338ced;--solid-ink:#06121c;color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#06121c;--card:#0e2233;--text:#e8f1f8;--muted:#93a8ba;--line:#1d3850;
   --panel:#07151f;--panel2:#12293c;--wave:#52c1d8;--foam:#12384a;
-  --good:#6fd39a;--good-bg:#123b27;--warn:#f0b955;--warn-bg:#3d2c0a;--bad:#ff8f84;--bad-bg:#432019;color-scheme:dark}
+  --good:#6fd39a;--good-bg:#123b27;--warn:#f0b955;--warn-bg:#3d2c0a;--bad:#ff8f84;--bad-bg:#432019;--chart:#338ced;--solid-ink:#06121c;color-scheme:dark}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.45 var(--body);-webkit-text-size-adjust:100%}
 h1,h2,h3,p{margin:0}
@@ -27,6 +28,7 @@ header.top{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:
 .top .in{max-width:680px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:12px;justify-content:space-between}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--text);min-width:0}
 .brand svg{flex:none;color:var(--wave)}
+.brand>span{min-width:0;overflow:hidden}
 .brand b{font:800 22px/1 var(--display);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
 .brand small{display:block;font:600 11px/1 var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-top:3px}
 .me{position:relative}
@@ -47,7 +49,7 @@ main{max-width:680px;margin:0 auto;padding:16px 16px 64px;display:flex;flex-dire
 .banner.bad{background:var(--bad-bg);color:var(--bad)}
 .empty{background:var(--card);border:1px dashed var(--line);border-radius:16px;padding:28px 18px;text-align:center;color:var(--muted)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
-.card.past{opacity:.7}
+.card.past{filter:saturate(.45)}
 .head{display:grid;grid-template-columns:auto 1fr auto;gap:14px;padding:16px;align-items:start}
 .date{width:54px;text-align:center;background:var(--bg);border-radius:12px;padding:8px 0}
 .date .d{font:800 12px/1 var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
@@ -78,7 +80,7 @@ main{max-width:680px;margin:0 auto;padding:16px 16px 64px;display:flex;flex-dire
 button.tile:hover:not(:disabled){border-color:#7fd0e6}
 .tile:disabled{cursor:default}
 .tile.you{border-color:#7fd0e6;background:#1b3d58}
-.tile .l{display:flex;justify-content:space-between;gap:8px;font-weight:700;align-items:baseline}
+.tile .l{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;font-weight:700;align-items:baseline}
 .tile .l em{font-style:normal;font-weight:500;color:var(--panel-muted);font-size:14px}
 .tile .you-tag{font:700 10px/1 var(--body);letter-spacing:.08em;background:#fff;color:#0b1d2e;border-radius:999px;padding:3px 6px;margin-left:6px}
 .bar{display:block;height:5px;border-radius:3px;background:rgb(255 255 255/.18);margin-top:8px;overflow:hidden}
@@ -89,7 +91,7 @@ button.tile:hover:not(:disabled){border-color:#7fd0e6}
 .btn:hover{border-color:var(--wave)}
 .btn.primary{background:var(--buoy);border-color:var(--buoy);color:var(--buoy-ink)}
 .btn.primary:hover{filter:brightness(1.08)}
-.btn.danger{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn.danger{background:var(--bad);border-color:var(--bad);color:var(--solid-ink)}
 .btn.ghost{background:transparent}
 .btn.sm{padding:7px 10px;font-size:14px}
 .btn:disabled{opacity:.5;cursor:not-allowed}
@@ -128,17 +130,19 @@ label.f textarea{min-height:80px;resize:vertical}
 .back{position:fixed;inset:0;background:rgb(3 12 20/.6);z-index:20;display:flex;align-items:flex-end;justify-content:center;padding:0}
 @media (min-width:600px){.back{align-items:center;padding:20px}}
 .sheet{background:var(--card);width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:20px;display:flex;flex-direction:column;gap:14px}
+/* On a short screen the dialog scrolls; its parts keep their height instead of squashing on top of each other. */
+.sheet>*{flex-shrink:0}
 @media (min-width:600px){.sheet{border-radius:20px}}
 .sheet h3{font:800 24px/1.1 var(--display);letter-spacing:.04em;text-transform:uppercase}
 .list{display:flex;flex-direction:column}
 .li{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);align-items:center;flex-wrap:wrap}
 .li:last-child{border-bottom:0}
 .li small{color:var(--muted);display:block}
-.seg{display:inline-flex;background:var(--bg);border-radius:10px;padding:3px;gap:3px}
+.seg{display:inline-flex;flex-wrap:wrap;max-width:100%;background:var(--bg);border-radius:10px;padding:3px;gap:3px}
 .seg button{border:0;background:none;border-radius:8px;padding:6px 12px;font-weight:600;color:var(--muted)}
 .seg button[aria-pressed=true]{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgb(0 0 0/.15)}
 .toast{background:var(--text);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:600;box-shadow:0 8px 24px rgb(0 0 0/.3)}
-.toast.err{background:var(--bad);color:#fff}
+.toast.err{background:var(--bad);color:var(--solid-ink)}
 .stat{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .stat div{background:var(--bg);border-radius:12px;padding:10px 12px}
 .stat b{display:block;font:800 28px/1 var(--display);font-variant-numeric:tabular-nums}
@@ -177,7 +181,7 @@ table.mini td,table.mini th{text-align:left;padding:6px 4px;border-bottom:1px so
 .tabs a[aria-current=page]{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgb(0 0 0/.15)}
 .filters{display:flex;gap:6px;flex-wrap:wrap}
 .fchip{border:1.5px solid var(--line);background:var(--card);color:var(--muted);border-radius:999px;padding:6px 11px;font:600 14px var(--body);cursor:pointer}
-.fchip[aria-pressed=true]{background:var(--wave);border-color:var(--wave);color:#fff}
+.fchip[aria-pressed=true]{background:var(--wave);border-color:var(--wave);color:var(--solid-ink)}
 button.li{width:100%;background:none;border:0;border-bottom:1px solid var(--line);text-align:left;font:inherit;color:inherit;cursor:pointer}
 button.li:hover{background:var(--bg)}
 .stats{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end}
@@ -228,3 +232,38 @@ details.codebox input{flex:1;min-width:0;text-transform:uppercase}
 fieldset.f{border:0;padding:0;margin:10px 0;display:grid;gap:8px}
 fieldset.f legend{font-weight:600;margin-bottom:6px}
 #card-charges .check{margin-bottom:6px}
+ul.plain{margin:.4rem 0 .9rem;padding-left:1.2rem}
+ul.plain li{margin:.3rem 0}
+
+/* Coach tools: six tabs (two rows of three on a phone), and Reports */
+.tabs.six{grid-template-columns:repeat(3,1fr)}
+.tabs.six a{font-size:14px;padding:9px 2px}
+@media (min-width:560px){.tabs.six{grid-template-columns:repeat(6,1fr)}}
+.stat.four{grid-template-columns:repeat(2,1fr)}
+@media (min-width:560px){.stat.four{grid-template-columns:repeat(4,1fr)}}
+.li.problem>div:first-child{display:flex;flex-direction:column;align-items:flex-start;gap:6px;flex:1 1 260px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.kv.total{border-bottom:0;padding-top:4px;font-size:15px}
+/* Attendance chart: one series, so no legend; hairline grid; columns 24px at most with a 4px rounded top */
+.chart{position:relative;padding-left:34px;margin-top:6px}
+.chart .plot{position:relative;height:170px;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;align-items:end;border-bottom:1px solid var(--muted)}
+.chart .grid{position:absolute;left:0;right:0;height:0;border-top:1px solid var(--line);pointer-events:none}
+.chart .ytick{position:absolute;left:-34px;width:28px;text-align:right;font-size:12px;line-height:1;color:var(--muted);transform:translateY(-50%);font-variant-numeric:tabular-nums}
+.chart .col{position:relative;height:100%;display:flex;align-items:flex-end;justify-content:center;border-radius:4px;outline-offset:0}
+.chart .col:hover,.chart .col:focus-visible{background:color-mix(in srgb,var(--chart) 10%,transparent)}
+.chart .bar{width:100%;max-width:24px;background:var(--chart);border-radius:4px 4px 0 0}
+.chart .cap{position:absolute;left:50%;transform:translateX(-50%);font-size:12px;font-weight:600;color:var(--text)}
+.chart .xl{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;margin-top:4px;font-size:12px;color:var(--muted)}
+.chart .xl span{white-space:nowrap;text-align:center;overflow:visible;width:0;justify-self:center}
+.chart .tip{position:absolute;top:-6px;transform:translate(-50%,-100%);background:var(--text);color:var(--card);font-size:13px;line-height:1.35;padding:6px 10px;border-radius:8px;width:max-content;max-width:220px;text-align:center;pointer-events:none;z-index:2}
+.chart .tip[hidden]{display:none}
+.li.fixed{flex-wrap:nowrap}
+.li.fixed>div{min-width:0}
+.scrollx{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.scrollx table{min-width:460px}
+.spot .cal{font-size:14px;color:var(--panel-muted)}
+.spot .cal a,.spot .cal .linkish{color:var(--panel-text);font-size:14px}
+/* Read by screen readers only */
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+/* The smallest phones (320px wide): the header keeps the team name readable. */
+@media (max-width:360px){.top .in{gap:8px}.mebtn .tag{display:none}.mebtn{max-width:112px}.brand{gap:8px}.brand svg{width:28px;height:28px}.brand b{font-size:18px}.brand small{font-size:10px;letter-spacing:.1em}}

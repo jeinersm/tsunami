@@ -1,6 +1,6 @@
 // The coach rule for the Edge Functions, kept free of secrets and clients so tests can import it.
 // A coach counts as a coach only after two-step sign-in (an authenticator app code) in this session: the access token's
-// `aal` claim is "aal2". This is the same rule as public.is_coach() in the database (migration 011), which guards
+// `aal` claim is "aal2". This is the same rule as public.is_coach() in the database (migration 017), which guards
 // every coach table and function; the Edge Functions need it too because they call the database as the service role.
 
 export const TWO_STEP_NEEDED =

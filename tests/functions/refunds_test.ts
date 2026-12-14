@@ -81,6 +81,10 @@ Deno.test("a coach refunds part of a payment, a retried click refunds once, then
   assertEquals(await listed(pi), { status: "refunded", refunded_cents: 1500 });
   await assertRejects(() => coachRefund(deps, { paymentId: pay.id, amount: 1, requestId: "req-cccccccc", actor: boss }), Error, "left to refund");
   assertEquals(stripe.refundsMade.filter((r) => r.idempotencyKey?.startsWith("coach-refund-")).length, 3);
+  // The activity log has one line per refund, by this coach, however many times the first click was sent.
+  const log = await sql`select actor, summary from public.activity_log where action = 'refund' and details ->> 'payment_id' = ${pay.id}
+                        order by id`;
+  assertEquals(log.map((l) => [l.actor, l.summary.split(" to ")[0]]), [[boss, "Refunded $5 of $15"], [boss, "Refunded $10 of $15"]]);
 });
 
 Deno.test("a player cannot use coach refunds", opts, async () => {

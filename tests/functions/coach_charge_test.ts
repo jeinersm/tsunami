@@ -22,7 +22,7 @@ async function owing(name: string, allowed = true) {
               card_charge_ok_at = ${allowed ? new Date() : null} where id = ${id}`;
   const signupId = await sql.begin(async (tx) => {
     await tx`select set_config('request.jwt.claim.sub', ${coach}, true)`;
-    // Coaches act with two-step sign-in done (aal2), which is_coach() requires (011_security.sql).
+    // Coaches act with two-step sign-in done (aal2), which is_coach() requires (017_security.sql).
     await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: coach, aal: "aal2" })}, true)`;
     const [r] = await tx`select public.coach_add_player(${past.id}, ${id}, 'field') as r`;
     return (r.r as { signup_id: string }).signup_id;
@@ -75,6 +75,10 @@ Deno.test("the default card is charged off-session and the spot is paid", opts, 
   assertEquals([s.paid_via, s.owed_since, s.stripe_payment_intent], ["stripe", null, pi.id]);
   const [pay] = await sql`select * from public.payments where stripe_id = ${pi.id as string}`;
   assertEquals([pay.amount_cents, pay.signup_id], [1500, p.signupId]);
+  const log = await sql`select actor, summary from public.activity_log where action = 'card_charged' and details ->> 'signup_id' = ${p.signupId}`;
+  assertEquals(log.length, 1);
+  assertEquals(log[0].actor, coach);
+  assert(/^Charged .+'s saved card amex 0005 \$15 for /.test(log[0].summary), log[0].summary);
   // Clicking again: nothing is owed any more, and nothing more is charged.
   const again = await assertRejects(() => chargeOwed(depsOf(stripe), p.signupId, coach), ChargeProblem);
   assertEquals(again.message, "Nothing is owed for that spot.");

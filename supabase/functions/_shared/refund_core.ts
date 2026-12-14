@@ -45,5 +45,8 @@ export async function coachRefund(
     { idempotencyKey: `coach-refund-${args.requestId}` },
   );
   await deps.rpc("record_payment_refund", { p_payment: args.paymentId, p_refund: refund.id, p_amount: refund.amount });
+  // Activity log for coaches (once per refund, even when the coach's click is retried).
+  await deps.rpc("log_refund", { p_payment: args.paymentId, p_actor: args.actor, p_amount: refund.amount, p_refund: refund.id })
+    .catch((e) => console.error("activity log skipped", e));
   return { refund: refund.id, amount: refund.amount, remaining: plan.remaining };
 }

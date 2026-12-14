@@ -15,7 +15,7 @@ Supabase project: `vpmfdpfyziyjyicebbcc`.
 | `supabase/migrations/002_payment_fixes.sql` | Payment fixes (late or duplicate payments are refused and refunded, retried webhooks change nothing), practice cancellation, memberships from Stripe, pools list, 8 practices a month. |
 | `supabase/migrations/003_admin.sql` | Coach admin: tiers, refund windows (full, then a percentage, then none), price lock, events and tournaments, invites, versioned agreements, receipt numbers, the payments view, coach refunds and member stats. |
 | `supabase/migrations/004_refund_left.sql` … `010_coach_add.sql` | 004: refunds never exceed what is left of a payment. 005: TeamUp's rules (Dec 12), Complimentary, Olympic Club, bootcamp credits, required profile, USA Water Polo agreement, email outbox. 006: TeamUp import, connected automatically by email. 007: ACH memberships, annual plan as one payment. 008: failed renewals. 009: discount codes. 010: a coach adds or charges someone after a session. |
-| `supabase/migrations/011_security.sql` | Security: new database functions start closed to players and visitors; coach powers need two-step sign-in; a coach can only promote a confirmed email and the last coach cannot be removed; payment and agreement records survive account deletion; practices with signups (or TeamUp registrations) cannot be deleted or cancelled around the refunds; agreement links must be `https://`. |
+| `supabase/migrations/017_security.sql` | Security: new database functions start closed to players and visitors; coach powers need two-step sign-in; a coach can only promote a confirmed email and the last coach cannot be removed; payment and agreement records survive account deletion; practices with signups (or TeamUp registrations) cannot be deleted or cancelled around the refunds; agreement links must be `https://`. |
 | `supabase/seed.sql` | Launch prices, pools, membership plans, and Tue/Thu practices at MLK Jr. Pool for the next 12 weeks. |
 | `supabase/functions/` | `create-checkout`, `stripe-webhook`, `cancel-signup`, `cancel-practice`, `billing-portal`, `refund-payment`, `discount-sync`, `charge-saved-card`. They move facts between Stripe and the database functions; they decide nothing themselves. |
 | `site/` | The app: `index.html`, `app.js`, `styles.css`, `config.js`, and a pinned copy of supabase-js in `vendor/`. |
@@ -83,7 +83,7 @@ Everything below runs on a laptop with Postgres 16, Deno 2 and Node with Playwri
 createdb t1 && psql -v ON_ERROR_STOP=1 -q t1 -f tests/db_test.sql
 ```
 
-Ends with `ALL DB TESTS PASSED` (383 checks). Uses `tests/auth_stub.sql` in place of Supabase's auth schema.
+Ends with `ALL DB TESTS PASSED` (425 checks). Uses `tests/auth_stub.sql` in place of Supabase's auth schema.
 
 ```bash
 deno task check
@@ -95,7 +95,7 @@ Type-checks all the Edge Functions and the tests.
 deno task test:functions
 ```
 
-46 tests against a real local Postgres with all migrations: the webhook, refunds, coach charges to a saved card,
+58 tests against a real local Postgres with all migrations: the webhook, refunds, coach charges to a saved card, the money check, closing an account,
 where Stripe sends payers back, and how the functions read a coach's two-step sign-in from the token. Only Stripe's API is faked, and
 webhook signatures are made and verified with Stripe's own library. Connects to
 `postgres://postgres:postgres@127.0.0.1:5432` unless `TEST_DATABASE_URL` is set, and creates scratch databases
@@ -107,7 +107,7 @@ node tests/site/smoke.cjs
 
 Drives the site in Chromium with a recording fake of supabase-js, then checks every table, column, filter, database
 function and argument the site uses against the real schema. Uses `PGHOST`/`PGUSER`/`PGPASSWORD` (defaults
-127.0.0.1 / postgres / postgres). Cases 30 and 31 cover coach two-step sign-in (not yet run: Playwright was not
+127.0.0.1 / postgres / postgres). Cases 35 and 36 cover coach two-step sign-in (not yet run: Playwright was not
 installed when they were written). Set `SHOTS=/some/dir` to save screenshots.
 
 **Post-deploy check against the real project** (needs a Supabase personal access token; creates two throwaway
@@ -230,7 +230,7 @@ paste one into a chat: secrets go only in the Supabase dashboard.
 7. **Go live** only when James says so: live secret key and a live-mode webhook secret, `STRIPE_ALLOW_LIVE=true`,
    and `stripeMode: "live"` in `site/config.js`.
 
-Setting up a fresh Supabase project instead: run every file in `supabase/migrations/` in order (`001` to `011`)
+Setting up a fresh Supabase project instead: run every file in `supabase/migrations/` in order (`001` to `017`)
 and then `seed.sql` in the SQL
 editor (or `supabase link` then `supabase db push`), enable `pg_cron` and run
 `select cron.schedule('expire-holds','*/5 * * * *','select public.expire_holds()');`, then `supabase functions deploy`
@@ -239,7 +239,7 @@ editor (or `supabase link` then `supabase db push`), enable `pg_cron` and run
 ## What has been verified, and what has not
 
 Verified locally (Postgres 16, Deno 2.9, Chromium):
-- All database rules: 383 checks in `tests/db_test.sql` (Dec 13), including TeamUp's rules, the TeamUp import, failed
+- All database rules: 425 checks in `tests/db_test.sql` (Dec 13), including TeamUp's rules, the TeamUp import, failed
   renewals, discount codes, coach add and charge after a session, security (two-step coaches, kept records), tiers, comp and blocked players, early access,
   invites, events, the three refund windows, price lock, agreements and versions, receipts and payment statuses,
   coach refunds and member stats. Four rules were broken on purpose and the tests caught each one.
