@@ -396,6 +396,36 @@ async function done(t) {
     await t.p.getByText(/Published\. Players are asked/).waitFor();
     ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_publish_agreement"), "coach publishes a privacy policy");
     await done(t);
+
+    // 19. Two-step sign-in: a coach signed in with only a password sets up an authenticator app before coach tools open.
+    t = await page(browser, base, { ...coachFixtures(), aal: "aal1", factors: [] }, "#practices");
+    ok(await t.p.getByText(/Coach tools are locked until you finish two-step sign-in/).isVisible(), "coach without two-step sign-in sees a locked banner");
+    ok(!t.calls.some((c) => c.type === "table" && c.table === "profiles" && c.cols !== "*"), "coach without two-step sign-in does not load other players' profiles");
+    await t.p.goto(base + "/#coach");
+    await t.p.getByRole("heading", { name: "Set up two-step sign-in" }).waitFor();
+    ok(!(await t.p.getByRole("navigation", { name: "Coach tools" }).isVisible()), "coach tools stay hidden until two-step sign-in");
+    await t.p.getByRole("button", { name: "Set it up" }).click();
+    await t.p.getByAltText("QR code for your authenticator app").waitFor();
+    await t.p.getByLabel("6-digit code").fill("000000");
+    await t.p.getByRole("button", { name: "Turn on" }).click();
+    await t.p.getByText(/That code did not work/).waitFor();
+    ok(true, "a wrong code is refused with a plain message");
+    await t.p.getByLabel("6-digit code").fill("123 456");
+    await t.p.getByRole("button", { name: "Turn on" }).click();
+    await t.p.getByRole("navigation", { name: "Coach tools" }).waitFor();
+    ok(t.calls.some((c) => c.type === "auth" && c.name === "mfa.enroll") && t.calls.some((c) => c.type === "auth" && c.name === "mfa.challengeAndVerify"),
+      "set-up enrolls an authenticator app and verifies its code, then coach tools open");
+    await done(t);
+
+    // 20. Next sign-in: a coach who has set it up enters the code to open coach tools.
+    t = await page(browser, base, { ...coachFixtures(), aal: "aal1", factors: [{ id: "f1", factor_type: "totp", status: "verified", friendly_name: "phone" }] }, "#coach");
+    await t.p.getByRole("button", { name: "Open coach tools" }).waitFor();
+    ok(!t.calls.some((c) => c.type === "auth" && c.name === "mfa.enroll"), "a coach with an authenticator app is asked for the code, not to set up again");
+    await t.p.getByLabel("6-digit code").fill("123456");
+    await t.p.getByRole("button", { name: "Open coach tools" }).click();
+    await t.p.getByRole("navigation", { name: "Coach tools" }).waitFor();
+    ok(true, "the code opens coach tools");
+    await done(t);
   } finally {
     await browser.close();
     server.close();

@@ -14,6 +14,7 @@ Supabase project: `vpmfdpfyziyjyicebbcc`.
 | `supabase/migrations/001_schema.sql` | Tables, row-level security, and every signup rule: capacity, holds, waitlist, memberships, refunds. |
 | `supabase/migrations/002_payment_fixes.sql` | Payment fixes (late or duplicate payments are refused and refunded, retried webhooks change nothing), practice cancellation, memberships from Stripe, pools list, 8 practices a month. |
 | `supabase/migrations/003_admin.sql` | Coach admin: tiers, refund windows (full, then a percentage, then none), price lock, events and tournaments, invites, versioned agreements, receipt numbers, the payments view, coach refunds and member stats. |
+| `supabase/migrations/007_security.sql` | Security: new database functions start closed to players and visitors; coach powers need two-step sign-in; a coach can only promote a confirmed email and the last coach cannot be removed; payment and agreement records survive account deletion; practices with signups (or TeamUp registrations) cannot be deleted or cancelled around the refunds; agreement links must be `https://`. |
 | `supabase/seed.sql` | Launch prices, pools, membership plans, and Tue/Thu practices at MLK Jr. Pool for the next 12 weeks. |
 | `supabase/functions/` | `create-checkout`, `stripe-webhook`, `cancel-signup`, `cancel-practice`, `billing-portal`, `refund-payment`. They move facts between Stripe and the database functions; they decide nothing themselves. |
 | `site/` | The app: `index.html`, `app.js`, `styles.css`, `config.js`, and a pinned copy of supabase-js in `vendor/`. |
@@ -51,6 +52,17 @@ Refunds when a player cancels (all set in Coach tools, Setup, and locked on a pr
 - **Setup**: prices and refund rules (with who changed them last), tiers, agreements (code of conduct and privacy
   policy, versioned; publishing a new version asks everyone to agree again), memberships, pools and coaches.
 
+**Two-step sign-in.** Coaches see players' contact, emergency and medical details and can refund payments, so Coach
+tools need a 6-digit code from an authenticator app (1Password, Google Authenticator, Authy, Microsoft Authenticator)
+in every session. The first time a coach opens Coach tools they scan a QR code to set it up; after that they type the
+code each time they sign in, within 15 minutes or Supabase signs them out ("Limit duration of AAL1 sessions").
+The database enforces it (`is_coach()` requires it), not only the page. Players are never
+asked. A coach who loses their phone: in the Supabase dashboard, Authentication, Users, open their account and delete
+the authenticator factor; they set it up again on their next visit.
+
+**Deleting accounts.** An account with payments or agreement acceptances cannot be deleted (the club keeps those
+records). Set the player's tier to Blocked instead.
+
 Email to players is not built in: Copy emails gives a list to paste into a Google Group post or Bcc.
 
 ## Testing
@@ -61,7 +73,7 @@ Everything below runs on a laptop with Postgres 16, Deno 2 and Node with Playwri
 createdb t1 && psql -v ON_ERROR_STOP=1 -q t1 -f tests/db_test.sql
 ```
 
-Ends with `ALL DB TESTS PASSED` (156 checks). Uses `tests/auth_stub.sql` in place of Supabase's auth schema.
+Ends with `ALL DB TESTS PASSED` (286 checks). Uses `tests/auth_stub.sql` in place of Supabase's auth schema.
 
 ```bash
 deno task check
@@ -73,8 +85,8 @@ Type-checks all six Edge Functions and the tests.
 deno task test:functions
 ```
 
-23 tests: 19 of the webhook and refunds against a real local Postgres with all migrations, and 4 of where Stripe sends
-payers back. Only Stripe's API is faked, and
+28 tests: 19 of the webhook and refunds against a real local Postgres with all migrations, 4 of where Stripe sends
+payers back, and 5 of how the functions read a coach's two-step sign-in from the token. Only Stripe's API is faked, and
 webhook signatures are made and verified with Stripe's own library. Connects to
 `postgres://postgres:postgres@127.0.0.1:5432` unless `TEST_DATABASE_URL` is set, and creates scratch databases
 `tsunami_fn_test` and `tsunami_fn_refunds`.
@@ -85,10 +97,13 @@ node tests/site/smoke.cjs
 
 Drives the site in Chromium with a recording fake of supabase-js, then checks every table, column, filter, database
 function and argument the site uses against the real schema. Uses `PGHOST`/`PGUSER`/`PGPASSWORD` (defaults
-127.0.0.1 / postgres / postgres). 79 checks. Set `SHOTS=/some/dir` to save screenshots.
+127.0.0.1 / postgres / postgres). 79 checks before two-step sign-in; cases 19 and 20 add it (not yet run: Playwright
+was not installed when they were written). Set `SHOTS=/some/dir` to save screenshots.
 
 **Post-deploy check against the real project** (needs a Supabase personal access token; creates two throwaway
-`tsunami-e2e-*@example.com` accounts and a `tsunami-e2e-event`, reserves and gives up real spots, then deletes them):
+`tsunami-e2e-*@example.com` accounts and a `tsunami-e2e-event`, reserves and gives up real spots, then deletes them).
+Setup gives the test coach an authenticator and writes its secret to the JSON file (mode 600), so the tests can type
+the coach's code (`tests/live/totp.cjs`):
 
 ```bash
 export SUPABASE_ACCESS_TOKEN=sbp_...
@@ -125,7 +140,7 @@ If a run stops before its last step, the test player may still have a test membe
 | Cron | `expire-holds` every 5 minutes (pg_cron). |
 | Edge Functions | All six deployed. `stripe-webhook` has Supabase's JWT check off; the other five require a signed-in user. |
 | Secrets | `SITE_URL=https://signup.tsunamipolo.org`. Stripe sends payers back to the page they started from when that is the live site or a local copy (`http://localhost` or `http://127.0.0.1`, any port), and to `SITE_URL` otherwise (`_shared/return_url.ts`). `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are set. |
-| Auth | Email and password on, Google off. Site URL is `https://signup.tsunamipolo.org`; redirect URLs allow it and `http://localhost:8080` (plus `127.0.0.1:8080`) for local testing. Supabase's built-in email sender is still in use. |
+| Auth | Email and password on, Google off. Confirm email on, minimum password length 10, secure password change on (Dec 13). Authenticator-app two-step (TOTP) on, and a user with one is signed out if they do not enter the code within 15 minutes. Site URL is `https://signup.tsunamipolo.org`; redirect URLs allow it and `http://localhost:8080` (plus `127.0.0.1:8080`) for local testing. Supabase's built-in email sender is still in use. |
 | Site | `site/config.js` has the project's public anon key, and `siteUrl` is `https://signup.tsunamipolo.org` (the local address when run on localhost). `.github/workflows/pages.yml` publishes `site/` to GitHub Pages on pushes to `main`. **Live at https://signup.tsunamipolo.org** since Dec 13 (HTTPS); `jeinersm.github.io/tsunami` redirects there. Not linked from tsunamipolo.org's menu yet. |
 
 To try it now: `cd site && python3 -m http.server 8080`, then open http://localhost:8080. Paying needs the Stripe
@@ -168,9 +183,20 @@ paste one into a chat: secrets go only in the Supabase dashboard.
      `SITE_URL` secret.
 4. **Email.** Supabase's built-in sender is rate-limited and meant for testing only. Before players sign up, add custom
    SMTP (Authentication, Emails, SMTP settings) with a sender on the team's domain, for confirmation and password emails.
+   **Sign-in settings** (Authentication, Sign In / Providers, and Authentication, Multi-Factor). Checked and set Dec 13 2026:
+   - Email: Confirm email **on**; Minimum password length **10** (the site asks for 10: `MIN_PASSWORD` in
+     `site/app.js`); Secure password change **on** (changing a password on the Account page then needs a sign-in in
+     the last 24 hours; the page tells players to sign out and in again).
+   - Multi-Factor: TOTP (App Authenticator) enroll and verify **on**. Coach tools depend on it. "Limit duration of
+     AAL1 sessions" **on**: someone with an authenticator app who does not enter the code within 15 minutes of
+     signing in is signed out. SMS codes need the Pro plan and an SMS provider.
+   - URL Configuration: Site URL `https://signup.tsunamipolo.org`; redirect URLs only that and the localhost testing
+     addresses above (with `/**` for paths on those hosts), no other hosts.
+   - Leaked-password protection (refuses passwords found in breaches) needs the Pro plan; turn it on if you upgrade.
 5. **First coach.** Create your account on the site, then in the SQL editor:
    `update public.profiles set role = 'coach' where email = 'you@example.com';`
-   After that, coaches promote others from Coach tools, Members. The code of conduct links to the team's Google Doc:
+   Sign out and in again, open Coach tools and set up two-step sign-in. After that, coaches promote others from Coach
+   tools, Members (only accounts whose email is confirmed). The code of conduct links to the team's Google Doc:
    make sure that doc is shared as "Anyone with the link can view", or players cannot open it.
 6. **Test in test mode before any live key.** Card `4242 4242 4242 4242`, any future date, any CVC. Everything in this
    list was run with real Stripe test payments on Dec 13 2026 (`tests/live/stripe_live.cjs`, all passed); repeat it
@@ -191,8 +217,7 @@ paste one into a chat: secrets go only in the Supabase dashboard.
 7. **Go live** only when James says so: live secret key and a live-mode webhook secret, `STRIPE_ALLOW_LIVE=true`,
    and `stripeMode: "live"` in `site/config.js`.
 
-Setting up a fresh Supabase project instead: run `001_schema.sql`, `002_payment_fixes.sql`, `003_admin.sql`,
-`004_refund_left.sql` and `seed.sql` in the SQL
+Setting up a fresh Supabase project instead: run the migrations in `supabase/migrations/` in order and `seed.sql` in the SQL
 editor (or `supabase link` then `supabase db push`), enable `pg_cron` and run
 `select cron.schedule('expire-holds','*/5 * * * *','select public.expire_holds()');`, then `supabase functions deploy`
 (`supabase/config.toml` turns off the JWT check for `stripe-webhook` only), and set the public anon key in `site/config.js`.
@@ -200,7 +225,7 @@ editor (or `supabase link` then `supabase db push`), enable `pg_cron` and run
 ## What has been verified, and what has not
 
 Verified locally (Postgres 16, Deno 2.9, Chromium):
-- All database rules: 156 checks in `tests/db_test.sql`, including tiers, comp and blocked players, early access,
+- All database rules: 286 checks in `tests/db_test.sql`, including tiers, comp and blocked players, early access,
   invites, events, the three refund windows, price lock, agreements and versions, receipts and payment statuses,
   coach refunds and member stats. Four rules were broken on purpose and the tests caught each one.
 - The webhook logic against the real database (Stripe faked): payment confirms a spot; a retried webhook changes nothing;

@@ -8,6 +8,7 @@
 \i supabase/migrations/004_refund_left.sql
 \i supabase/migrations/005_teamup_rules.sql
 \i supabase/migrations/006_teamup_import.sql
+\i supabase/migrations/007_security.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -49,7 +50,15 @@ begin
     raise notice 'PASS  % [%]', label, left(sqlerrm, 70);
   end;
 end $$;
-create function pg_temp.as_user(u text) returns void language sql as $$ select set_config('request.jwt.claim.sub', u, false) $$;
+-- Act as a signed-in user. aal2 = signed in with two-step verification, which coaches need (007); aal1 = password only.
+create function pg_temp.as_user(u text, aal text default 'aal2') returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claim.sub', coalesce(u, ''), false);
+  perform set_config('request.jwt.claims', case when u is null or u = '' then '' else jsonb_build_object('sub', u, 'aal', aal)::text end, false);
+end $$;
+
+-- 007 closes new functions by default, these test helpers included; checks below call them as a player.
+grant execute on function pg_temp.chk(text, boolean), pg_temp.fails(text, text, text, text), pg_temp.as_user(text, text) to public;
 
 insert into auth.users (id, email, raw_user_meta_data) values
  ('a0000000-0000-0000-0000-00000000000a', 'alice@x.com', '{"full_name":"Alice Anders"}'),
@@ -945,6 +954,7 @@ returns jsonb language sql as $$
 $$;
 create function pg_temp.d(p_days int) returns text language sql as $$
   select to_char((now() at time zone 'America/Los_Angeles')::date + p_days, 'YYYY-MM-DD') $$;
+grant execute on function pg_temp.cust(text, text, text, text), pg_temp.d(int) to public;
 
 \set FP a9100000-0000-0000-0000-000000000001
 \set BP a9200000-0000-0000-0000-000000000002
@@ -1208,5 +1218,115 @@ select public.coach_teamup_import('attendances', jsonb_build_array(
   pg_temp.cust('Tess Teamup', 'tess@example.com') || jsonb_build_object('Date', '2025-11-04', 'Time', '6:45 p.m.', 'Class Type', 'Water Polo Practice',
     'Venue', 'MLK Pool', 'Instructors', 'Coach', 'Booking Method', 'Drop in', 'Membership', '', 'Booking Source', 'Web', 'Status', 'Attended')), true, 'attendances.csv');
 select pg_temp.chk('006: uploading a report again replaces the earlier upload', (select count(*) = 1 from teamup.attendances));
+
+-- ---- 007: security hardening ------------------------------------------------
+reset role;
+-- New functions start closed, and players can run exactly the functions meant for them.
+select pg_temp.chk('007: signed-in users can run exactly these 34 database functions (add one here only on purpose)',
+  (select array_agg(p.proname::text order by p.proname collate "C") from pg_proc p
+    where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute'))
+  = array[
+    'accept_agreement', 'claim_held_spot', 'claim_spot', 'coach_edit_agreement', 'coach_grant_credits',
+    'coach_invite', 'coach_mark_paid', 'coach_members', 'coach_publish_agreement', 'coach_revoke_credits',
+    'coach_set_blocked', 'coach_set_complimentary', 'coach_set_no_show', 'coach_set_role', 'coach_set_tier',
+    'coach_teamup_history', 'coach_teamup_import', 'coach_teamup_link', 'coach_teamup_match_registrations',
+    'coach_teamup_people', 'coach_teamup_set_email', 'coach_teamup_summary', 'coach_teamup_unlink',
+    'coach_usaw_warnings', 'confirm_my_profile', 'decline_my_teamup', 'is_coach', 'link_my_teamup', 'my_membership',
+    'my_price', 'my_prices', 'my_teamup_history', 'my_teamup_match', 'switch_role']);
+select pg_temp.chk('007: signed-out visitors can run no database function',
+  not exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute')));
+create function public.zz_added_later() returns int language sql as $$ select 1 $$;
+select pg_temp.chk('007: a function added by a later migration is closed to players and visitors until it is granted',
+  not has_function_privilege('authenticated', 'public.zz_added_later()', 'execute')
+  and not has_function_privilege('anon', 'public.zz_added_later()', 'execute'));
+drop function public.zz_added_later();
+
+-- Coaches need two-step sign-in (aal2).
+select pg_temp.as_user('d0000000-0000-0000-0000-00000000000d', 'aal1');
+select pg_temp.chk('007: a coach signed in with only a password is not a coach yet', not public.is_coach());
+set role authenticated;
+select pg_temp.chk('...sees only their own profile, like a player', (select count(*) = 1 from public.profiles));
+select pg_temp.chk('...and only their own signups', (select coalesce(bool_and(user_id = auth.uid()), true) from public.signups));
+reset role;
+select pg_temp.fails('...cannot run coach functions', 'select public.coach_set_no_show(gen_random_uuid(), true)', 'Coaches only');
+select pg_temp.fails('...cannot make anyone a coach', 'select public.coach_set_role(''erin@x.com'', ''coach'')', 'Coaches only');
+select pg_temp.fails('...cannot add practices',
+  'insert into public.practices (title, starts_at, ends_at, opens_at, cancel_by) values (''x'', now(), now() + interval ''1 hour'', now(), now())', 'row-level security');
+select set_config('request.jwt.claims', jsonb_build_object('sub', 'd0000000-0000-0000-0000-00000000000d')::text, false);
+select pg_temp.chk('007: a token without a two-step level does not count as a coach', not public.is_coach());
+select pg_temp.as_user('d0000000-0000-0000-0000-00000000000d', 'aal2');
+select pg_temp.chk('007: after two-step sign-in the coach is a coach again', public.is_coach());
+set role authenticated;
+select pg_temp.chk('...and sees every profile', (select count(*) > 1 from public.profiles));
+reset role;
+
+-- Making someone a coach needs a confirmed email; the only coach cannot be demoted.
+insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at)
+  values ('07000000-0000-0000-0000-0000000000f1', 'future.coach@x.com', '{"full_name":"Fay Future"}', null);
+select pg_temp.fails('007: an account whose email is not confirmed cannot be made a coach',
+  'select public.coach_set_role(''Future.Coach@x.com'', ''coach'')', 'No confirmed account');
+select pg_temp.chk('...it stays a player', (select role = 'player' from public.profiles where id = '07000000-0000-0000-0000-0000000000f1'));
+update auth.users set email_confirmed_at = now() where id = '07000000-0000-0000-0000-0000000000f1';
+set role authenticated;
+select public.coach_set_role('Future.Coach@x.com', 'coach');
+reset role;
+select pg_temp.chk('...once the email is confirmed, a coach can promote it', (select role = 'coach' from public.profiles where id = '07000000-0000-0000-0000-0000000000f1'));
+create temp table coaches_before as select id from public.profiles where role = 'coach';
+update public.profiles set role = 'player' where role = 'coach' and id <> 'd0000000-0000-0000-0000-00000000000d';
+select pg_temp.fails('007: the only coach cannot be demoted', 'select public.coach_set_role(''dave@x.com'', ''player'')', 'only coach');
+update public.profiles set role = 'coach' where id in (select id from coaches_before);
+set role authenticated;
+select public.coach_set_role('future.coach@x.com', 'player');
+reset role;
+select pg_temp.chk('...with another coach around, a coach can be demoted', (select role = 'player' from public.profiles where id = '07000000-0000-0000-0000-0000000000f1'));
+
+-- Payment and agreement records are kept.
+select pg_temp.fails('007: an account with payments cannot be deleted',
+  'delete from auth.users where id = ''a0000000-0000-0000-0000-00000000000a''', 'payment or agreement records', 'postgres');
+select pg_temp.fails('007: an account that accepted an agreement cannot be deleted either',
+  'delete from auth.users where id = ' || quote_literal('07000000-0000-0000-0000-0000000000f1'), 'payment or agreement records', 'postgres');
+select pg_temp.chk('...both accounts and their records are still there',
+  exists (select 1 from public.payments where user_id = 'a0000000-0000-0000-0000-00000000000a')
+  and exists (select 1 from public.agreement_acceptances where user_id = '07000000-0000-0000-0000-0000000000f1'));
+insert into auth.users (id, email) values ('07000000-0000-0000-0000-0000000000f2', 'never.used@x.com');
+delete from public.agreement_acceptances where user_id = '07000000-0000-0000-0000-0000000000f2';
+delete from auth.users where id = '07000000-0000-0000-0000-0000000000f2';
+select pg_temp.chk('007: an account with no payments or agreements can still be deleted', not exists (select 1 from public.profiles where id = '07000000-0000-0000-0000-0000000000f2'));
+
+-- A practice with TeamUp registrations cannot be deleted, and cancelling goes through Cancel (refunds).
+insert into public.practices (id, title, starts_at, ends_at, opens_at, cancel_by) values
+ ('07000000-0000-0000-0000-0000000000a1', 'MLK Pool', now() + interval '20 days', now() + interval '20 days 2 hours', now() + interval '13 days', now() + interval '19 days'),
+ ('07000000-0000-0000-0000-0000000000a2', 'MLK Pool', now() + interval '21 days', now() + interval '21 days 2 hours', now() + interval '14 days', now() + interval '20 days');
+insert into teamup.attendances (email, status, practice_id, role)
+  values ('reg@example.com', 'registered', '07000000-0000-0000-0000-0000000000a2', 'field');
+select pg_temp.as_user('d0000000-0000-0000-0000-00000000000d');
+select pg_temp.fails('007: a practice someone registered for in TeamUp cannot be deleted',
+  'delete from public.practices where id = ''07000000-0000-0000-0000-0000000000a2''', 'cannot be deleted');
+set role authenticated;
+delete from public.practices where id = '07000000-0000-0000-0000-0000000000a1';
+reset role;
+select pg_temp.chk('...a practice nobody joined can still be deleted', not exists (select 1 from public.practices where id = '07000000-0000-0000-0000-0000000000a1'));
+insert into public.practices (id, title, starts_at, ends_at, opens_at, cancel_by) values
+ ('07000000-0000-0000-0000-0000000000a3', 'MLK Pool', now() + interval '22 days', now() + interval '22 days 2 hours', now() + interval '15 days', now() + interval '21 days');
+select pg_temp.fails('007: a coach cannot cancel a practice straight through the API (that would skip refunds)',
+  'update public.practices set cancelled = true where id = ''07000000-0000-0000-0000-0000000000a3''', 'Use Cancel in Coach tools');
+select public.cancel_practice_db('07000000-0000-0000-0000-0000000000a3', 'd0000000-0000-0000-0000-00000000000d');
+select pg_temp.chk('...Cancel in Coach tools (cancel_practice_db) still cancels it',
+  (select cancelled from public.practices where id = '07000000-0000-0000-0000-0000000000a3'));
+set role authenticated;
+update public.practices set cancelled = false where id = '07000000-0000-0000-0000-0000000000a3';
+reset role;
+select pg_temp.chk('...and a coach can still reopen it', (select not cancelled from public.practices where id = '07000000-0000-0000-0000-0000000000a3'));
+
+-- Agreement links must be https://.
+select id as ag from public.current_agreements where kind = 'usa_water_polo' \gset
+select pg_temp.fails('007: an agreement link cannot be a javascript: address',
+  'update public.agreements set url = ''javascript:alert(1)'' where id = ' || quote_literal(:'ag'), 'https://', 'postgres');
+select pg_temp.fails('...or a plain http:// address',
+  'update public.agreements set url = ''http://example.org/rules'' where id = ' || quote_literal(:'ag'), 'https://', 'postgres');
+update public.agreements set url = '  https://example.org/rules  ' where id = :'ag';
+select pg_temp.chk('...an https:// link is kept (trimmed)', (select url = 'https://example.org/rules' from public.agreements where id = :'ag'));
+update public.agreements set url = '' where id = :'ag';
+select pg_temp.chk('...and clearing the link stores no link', (select url is null from public.agreements where id = :'ag'));
 
 \echo ALL DB TESTS PASSED
