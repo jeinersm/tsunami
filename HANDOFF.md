@@ -21,7 +21,7 @@ Stripe test mode:
   link), paid another way, no charge, or a coach charges their saved card (`charge-saved-card` function) if the player
   allowed that on their Account page.
 
-The confidence round James asked for (Dec 13 and 14) is built and deployed too (migrations `011` to `016`):
+The confidence round James asked for (Dec 13 and 14) is built and deployed too (migrations `011` to `017`):
 - `011_concurrency.sql`: fixes from the rush test (`tests/rush/rush_test.py`, dozens of players tapping at once).
 - `012_hardening.sql`: tidy-ups from Supabase's security and performance advisors.
 - `013_activity_log.sql`: who changed what, in Coach tools.
@@ -31,6 +31,14 @@ The confidence round James asked for (Dec 13 and 14) is built and deployed too (
   (`close-account` function). The club's financial records stay; personal details are blanked.
 - `016_reports.sql`: the treasurer's report (by month and by what was paid for, with a CSV of every payment) and
   attendance trends.
+- `017_security.sql`: database functions start closed by default, coach powers require two-step sign-in, and protected
+  records and practice cancellations are guarded.
+- `018_acceptance_security.sql`: players can only record agreement consent through the versioned acceptance flow.
+  Applied manually in the Supabase SQL Editor; `has_column_privilege` was verified false. Reconcile the migration
+  ledger before the next CLI migration push.
+- Hosting hardening: the GitHub Actions deployment now targets Cloudflare Pages; `site/_headers` adds clickjacking and
+  other browser security headers. Cloudflare credentials, project setup and DNS migration are still pending, so the
+  live site remains on GitHub Pages.
 - Also: add to calendar, a home-screen icon, phone and dark-mode layout fixes, and WCAG 2.1 A/AA checks (axe-core) on
   every screen; Escape and Tab work in every dialog.
 - Bug scan, Dec 14: the 15-second refresh no longer closes sections, resets table scrolling or drops focus; opening a
@@ -41,9 +49,12 @@ The confidence round James asked for (Dec 13 and 14) is built and deployed too (
 - The TeamUp import was timed at TeamUp's real volumes on the real project (`tests/live/teamup_volume.py`): slowest
   request 3.2 seconds against Supabase's 8-second limit.
 
-Left before launch: email (custom SMTP and sending the outbox, about a week before launch, needs Google Workspace
-access), Supabase Pro before the real member import, the liability waiver text, the Olympic Club schedule, the
-final TeamUp upload and switch-over, and Stripe live mode when James says so. Stripe is connected in test mode, and the site is live on GitHub Pages at
+Left before launch: reconcile migration 018 in the Supabase migration ledger; set up Cloudflare Pages and migrate DNS
+without disrupting WordPress or email;
+review and approve `PRIVACY_POLICY_DRAFT.md` before publishing it in Coach Setup; email (custom SMTP and sending the
+outbox, about a week before launch, needs Google Workspace access), Supabase Pro before the real member import, the
+liability waiver text, the Olympic Club schedule, the final TeamUp upload and switch-over, and Stripe live mode when
+James says so. Stripe is connected in test mode, and the site is live on GitHub Pages at
 https://signup.tsunamipolo.org (since Dec 12 2026). README.md has what is deployed, the remaining setup, and what
 has and has not been verified.
 
@@ -52,7 +63,7 @@ has and has not been verified.
 | `supabase/migrations/003_admin.sql` | Done, tested and applied. Tiers (coach-set on top of Stripe memberships; Comp, Blocked and custom tiers with price, monthly allowance and early access), refund windows (full until 24 h, 50% until 3 h, then none), price lock once anyone signs up, events and tournaments, invites, versioned agreements, receipt numbers, `payment_list`, coach refunds (`refund-payment`), member stats (`coach_members`). |
 | `supabase/migrations/001_schema.sql` + `002_payment_fixes.sql` | Done, tested (148 checks in `tests/db_test.sql` with 003) and applied to the project. 002 fixes three payment bugs found in 001 (an expired hold could overbook, a retried webhook could re-book a refunded player, a second payment for one spot was kept) and adds `cancel_practice_db`, memberships from Stripe, pools, and 8 practices a month. |
 | `supabase/functions/*` | All six deployed (`refund-payment` is new). Webhook logic tested against real Postgres (`tests/functions/`). Without Stripe secrets they answer "Online payment is not set up yet" (503) and the webhook answers 500 so Stripe retries. A live Stripe key is refused unless `STRIPE_ALLOW_LIVE=true`. |
-| `site/` | Built from the prototype. Smoke-tested with a fake supabase-js (`tests/site/smoke.cjs`) and against the real project with throwaway accounts (`tests/live/`, 29 checks). Coach tools have Practices, Members, Payments and Setup tabs. Hosted on GitHub Pages at https://signup.tsunamipolo.org (HTTPS enforced). |
+| `site/` | Built from the prototype. Smoke-tested with a fake supabase-js (`tests/site/smoke.cjs`) and against the real project with throwaway accounts (`tests/live/`, 29 checks). Coach tools have Practices, Members, Payments and Setup tabs. Still hosted on GitHub Pages at https://signup.tsunamipolo.org (HTTPS enforced); Cloudflare Pages deployment is configured but awaiting account setup and DNS migration. |
 | `supabase/seed.sql` | Applied: $15 drop-in, signups open 14 days ahead, free cancellation until 3 hours before, plans, pools, Tue/Thu practices Dec 15 2026 to Mar 4 2027. |
 | `README.md` | What is deployed, remaining setup, verification, open questions. |
 
@@ -72,7 +83,9 @@ start; email to players is not needed at launch (Google Groups are used today); 
 Doc (linked from agreement version 1 on the project).
 
 Stripe test mode is connected and the payment flows pass with real test payments (README, "What has been verified").
-Hosting is done (README, Remaining setup, step 3); only the WordPress menu link is left, and it waits for launch.
+Cloudflare Pages migration remains before hosting is done; the domain's DNS is managed at WordPress.com, so preserve
+all existing WordPress and Google Workspace records during the migration. The WordPress menu link also waits for
+launch. Migration 018 is locally tested but must be applied to Supabase.
 James is the first coach (Dec 12). Next: custom SMTP for sign-up emails, then the TeamUp import and claim flow.
 
 ## James's decisions, Dec 12 2026 (these replace earlier answers where they differ)
@@ -213,7 +226,7 @@ Click Field or Goalies on a practice, then call RPC `claim_spot(practice, role)`
 
 ## Things to confirm with James before launch
 
-Answered ones are listed under Status. Still open (also in README, Open questions): whether to have a privacy policy;
+Answered ones are listed under Status. Still open (also in README, Open questions): review the privacy policy draft;
 which tiers to add; the Stripe account and dashboard access; Google sign-in; an email sender; TeamUp export
 columns and pass types.
 
