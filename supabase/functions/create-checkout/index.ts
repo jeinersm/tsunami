@@ -101,8 +101,11 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
   return json({ url: session.url });
 }
 
-// Practice and event Checkout: hide Link, whose "Bank" choice is an ACH payment that can clear long after the spot's
-// hold ends. Optional: if Stripe does not accept the setting, the session is made without it.
+// Practice and event Checkout: hide Link, so it is cards only (James, Dec 13). Limiting payment_method_types to card
+// does not hide Link on its own; wallet_options.link.display "never" is Stripe's per-session way to do it (Stripe
+// confirmed this, Dec 14). Stripe also says Link's Instant Bank Payments confirm at once and settle like cards, so this
+// is about keeping one way to pay, not about the spot's hold. Optional: if Stripe does not accept the setting, the
+// session is made without it.
 const HIDE_LINK = { wallet_options: { link: { display: "never" } } };
 
 function isRefusedParam(e: unknown, param: string) {

@@ -21,8 +21,8 @@ Stripe test mode:
   link), paid another way, no charge, or a coach charges their saved card (`charge-saved-card` function) if the player
   allowed that on their Account page.
 
-The confidence round James asked for (Dec 13 and 14) is built (migrations `011` to `019`); `011` to `016` and `018` are
-on the project, **`017` and `019` are not yet** (checked Dec 14):
+The confidence round James asked for (Dec 13 and 14) is built and on the project (migrations `011` to `019`, checked
+Dec 14; the Edge Functions were redeployed from `main` the same day):
 - `011_concurrency.sql`: fixes from the rush test (`tests/rush/rush_test.py`, dozens of players tapping at once).
 - `012_hardening.sql`: tidy-ups from Supabase's security and performance advisors.
 - `013_activity_log.sql`: who changed what, in Coach tools.
@@ -35,8 +35,8 @@ on the project, **`017` and `019` are not yet** (checked Dec 14):
 - `017_security.sql`: database functions start closed by default, coach powers require two-step sign-in, and protected
   records and practice cancellations are guarded.
 - `018_acceptance_security.sql`: players can only record agreement consent through the versioned acceptance flow.
-  Applied manually in the Supabase SQL Editor; `has_column_privilege` was verified false. Reconcile the migration
-  ledger before the next CLI migration push.
+  Applied manually in the Supabase SQL Editor; `has_column_privilege` was verified false. Supabase's migration list
+  (`supabase_migrations.schema_migrations`) records `001` to `019` (checked Dec 14).
 - `019_capacity_fixes.sql`: the Dec 13 "Fix signup capacity and membership allocation" change edited functions in
   `001`, but later migrations replace those functions, so it never took effect (and a missing bracket in its test
   stopped `tests/db_test.sql` early, so the suite had not been passing since). 019 makes the same three fixes in the
@@ -54,8 +54,7 @@ on the project, **`017` and `019` are not yet** (checked Dec 14):
 - The TeamUp import was timed at TeamUp's real volumes on the real project (`tests/live/teamup_volume.py`): slowest
   request 3.2 seconds against Supabase's 8-second limit.
 
-Left before launch: apply `017` and `019` to the project and redeploy the Edge Functions from `main`; reconcile
-migration 018 in the Supabase migration ledger;
+Left before launch:
 review and approve `PRIVACY_POLICY_DRAFT.md` before publishing it in Coach Setup; email (custom SMTP and sending the
 outbox, about a week before launch, needs Google Workspace access), Supabase Pro before the real member import, the
 liability waiver text, the Olympic Club schedule, the final TeamUp upload and switch-over, and Stripe live mode when
@@ -88,8 +87,8 @@ start; email to players is not needed at launch (Google Groups are used today); 
 Doc (linked from agreement version 1 on the project).
 
 Stripe test mode is connected and the payment flows pass with real test payments (README, "What has been verified").
-The site is served by Cloudflare Pages (checked Dec 14). The WordPress menu link waits for launch. Migrations 017 and
-019 are tested locally but not yet applied to Supabase, and the Edge Functions on the project predate Dec 14.
+The site is served by Cloudflare Pages (checked Dec 14). The WordPress menu link waits for launch. Migrations up to 019
+and the Edge Functions on the project match `main` (Dec 14).
 James is the first coach (Dec 12). Next: custom SMTP for sign-up emails, then the TeamUp import and claim flow.
 
 ## James's decisions, Dec 12 2026 (these replace earlier answers where they differ)
