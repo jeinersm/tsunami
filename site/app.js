@@ -153,7 +153,7 @@ async function refresh() {
     S.aal = lvl && lvl.data ? lvl.data.currentLevel : null;
     S.aalNext = lvl && lvl.data ? lvl.data.nextLevel : null;   // aal2 once an authenticator app is set up
     const since = new Date(Date.now() - 21 * 864e5).toISOString();
-    const [me, settings, practices, plans, venues, membership, payments, tiers, agreements, accepted, invites, terms, teamup, myCode, owed] = await Promise.all([
+    const [me, settings, practices, plans, venues, membership, payments, tiers, agreements, accepted, invites, terms, teamup, myCode, owed, hist] = await Promise.all([
       q(sb.from("profiles").select("*").eq("id", uid).maybeSingle()),
       q(sb.from("settings").select("*").maybeSingle()),
       q(sb.from("practices").select("*").gte("ends_at", since).order("starts_at")),
@@ -169,7 +169,9 @@ async function refresh() {
       rpc("my_teamup_history").catch(() => []),
       rpc("my_discount_code").catch(() => null),
       rpc("my_owed").catch(() => []),
+      rpc("my_history").catch(() => null),
     ]);
+    S.hist = hist || null;
     S.terms = terms || {}; S.teamup = teamup || []; S.myCode = myCode || null; S.owed = owed || [];
     S.tiers = tiers; S.agreements = agreements;
     S.accepted = Object.fromEntries(accepted.map((a) => [a.agreement_id, a.accepted_at]));
@@ -788,37 +790,82 @@ function membershipPanel() {
   if (m.billing !== "coach") kids.push(codePanel());
   return h("section", { class: "panel", id: "membership" }, kids);
 }
-// The player's own TeamUp history, connected automatically when they signed up with the same email.
-function teamupPanel() {
-  if (!S.teamup || !S.teamup.length) return null;
-  const all = S.teamup.flatMap((t) => t.attendances || []).sort((x, y) => ms(y.starts_at) - ms(x.starts_at));
-  const went = all.filter((a) => a.status === "attended" || (a.status === "registered" && ms(a.starts_at) < S.now));
-  const inv = S.teamup.flatMap((t) => t.invoices || []).filter((i) => (i.status || "").toLowerCase() === "paid");
-  const spent = inv.reduce((a, i) => a + (i.total_cents || 0) - (i.refunds_cents || 0), 0);
-  const open = !!S.open.teamup;
-  return h("section", { class: "panel", id: "teamup" }, h("h2", { text: "Your TeamUp history" }),
-    h("p", { class: "sub", text: "Brought over from TeamUp, where the team booked practices before." }),
-    h("div", { class: "stat" }, h("div", {}, h("b", { text: String(went.length) }), h("span", { text: "Practices" })),
-      h("div", {}, h("b", { text: went.length ? F(ms(went[went.length - 1].starts_at), { month: "short", year: "numeric" }) : "—" }), h("span", { text: "Since" })),
-      h("div", {}, h("b", { text: money(spent) }), h("span", { text: "Paid" }))),
-    h("button", { class: "link", text: open ? "Hide sessions ⌃" : "Show sessions ⌄", onclick: () => { S.open.teamup = !open; render(); } }),
-    open ? h("div", { class: "list" }, all.slice(0, 200).map((a) => h("div", { class: "li" },
-      h("div", {}, h("b", { text: a.class_type || "Session" }), h("small", { text: dt(ms(a.starts_at)) + (a.venue ? " · " + a.venue : "") })),
-      h("span", { class: "chip " + (a.status === "attended" ? "good" : a.status === "no show" || a.status === "late cancelled" ? "warn" : ""), text: a.status })))) : null);
+// A person's whole history (020): every session booked here and, before the switch, in TeamUp, and every payment in
+// both. Players see their own on the Account page; coaches see anyone's in Members. One block, so both read the same.
+const HSTATUS = { came: "good", booked: "blue", "no-show": "warn", "late cancel": "warn", "awaiting payment": "warn" };
+const PAID_WITH = { membership: "Membership", stripe: "Card", manual: "Paid a coach", free: "Free", comp: "Complimentary", credit: "Credit", teamup: "Booked in TeamUp" };
+const HFILTERS = [["all", "All"], ["came", "Came"], ["cancels", "Cancels"], ["no-show", "No-shows"], ["booked", "Upcoming"]];
+const hdt = (msv) => F(msv, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) + " · " + tm(msv);
+const histMatch = (f, x) => f === "all" || (f === "cancels" ? x.status === "cancelled" || x.status === "late cancel" : x.status === f);
+function sessionsBlock(hist, st, redraw) {
+  const t = hist.totals || {};
+  const rows = (hist.sessions || []).filter((x) => histMatch(st.filter, x));
+  const stat = (n, label) => h("div", {}, h("b", { text: n }), h("span", { text: label }));
+  return [
+    h("div", { class: "stat" }, stat(String(t.came || 0), "Came"), stat(t.first_came ? F(ms(t.first_came), { month: "short", year: "numeric" }) : "—", "Since"),
+      stat(String(t.late_cancels || 0), "Late cancels"), stat(String(t.no_shows || 0), "No-shows")),
+    h("div", { class: "seg", role: "group", "aria-label": "Filter sessions" }, HFILTERS.map(([k, l]) => h("button", { text: l, "aria-pressed": st.filter === k,
+      onclick: () => { st.filter = k; st.shown = 25; redraw(); } }))),
+    rows.length ? h("div", { class: "list" }, rows.slice(0, st.shown).map((x) => h("div", { class: "li" },
+      h("div", {}, h("b", { text: x.what }), h("small", { text: [hdt(ms(x.starts_at)), x.venue, x.role === "goalie" ? "Goalie" : null, PAID_WITH[x.paid_with] || x.paid_with].filter(Boolean).join(" · ") })),
+      h("span", { class: "row" }, x.source === "teamup" ? h("span", { class: "chip", text: "TeamUp" }) : null,
+        h("span", { class: "chip " + (HSTATUS[x.status] || ""), text: x.status }))))) : h("div", { class: "empty", text: "Nothing here." }),
+    rows.length > st.shown ? h("button", { class: "link", text: "Show more (" + (rows.length - st.shown) + " more)", onclick: () => { st.shown += 50; redraw(); } }) : null,
+  ].filter(Boolean);
+}
+function payRow(x) {
+  const refund = x.kind === "refund", failed = x.status === "failed";
+  return h("div", { class: "li" },
+    h("div", {}, h("b", { text: x.description || (x.kind === "membership" ? "Membership" : refund ? "Refund" : "Practice") }), h("small", { text: x.at ? shortDate(ms(x.at)) : "" })),
+    h("div", { class: "row wrap" }, x.source === "teamup" ? h("span", { class: "chip", text: "TeamUp" }) : null,
+      h("b", { text: (x.amount_cents < 0 ? "−" : "") + money(Math.abs(x.amount_cents)) }),
+      h("span", { class: "chip " + (refund ? "blue" : failed ? "warn" : "good"), text: refund ? "Refunded" : failed ? "Failed" : "Paid" }),
+      x.refunded_cents > 0 ? h("span", { class: "chip blue", text: money(x.refunded_cents) + " refunded" }) : null,
+      x.receipt_url ? h("a", { href: x.receipt_url, target: "_blank", rel: "noopener", text: "Receipt" }) : null));
+}
+function teamupMemberships(hist) {
+  const ms_ = hist.teamup_memberships || [];
+  return ms_.length ? h("details", {}, h("summary", { text: "TeamUp memberships (" + ms_.length + ")" }), h("div", { class: "list" }, ms_.map((m) => h("div", { class: "li" },
+    h("div", {}, h("b", { text: m.membership }), h("small", { text: [m.start_date ? "From " + shortDate(Date.parse(m.start_date + "T12:00:00Z")) : null, m.expiration_date ? "until " + shortDate(Date.parse(m.expiration_date + "T12:00:00Z")) : null].filter(Boolean).join(" ") })),
+    h("span", { class: "chip", text: m.status || "" }))))) : null;
+}
+function practiceHistoryPanel() {
+  if (!S.hist) return null;
+  S.histView = S.histView || { filter: "all", shown: 25 };
+  return h("section", { class: "panel", id: "history" }, h("h2", { text: "Practice history" }),
+    h("p", { class: "sub", text: (S.hist.totals || {}).from_teamup ? "Every session you booked, here and in TeamUp before the switch." : "Every session you booked." }),
+    ...sessionsBlock(S.hist, S.histView, render), teamupMemberships(S.hist));
 }
 function historyPanel() {
-  const rows = S.payments.filter((x) => S.filter === "all" || (S.filter === "refunded" ? x.kind === "refund" : x.kind !== "refund"));
-  const paid = S.payments.filter((x) => x.kind !== "refund").reduce((a, x) => a + x.amount_cents, 0);
-  const refunded = S.payments.filter((x) => x.kind === "refund").reduce((a, x) => a - x.amount_cents, 0);
-  const practices = S.myHistory.filter((s) => s.status === "confirmed").length;
-  return h("section", { class: "panel" }, h("h2", { text: "Payment history" }), h("p", { class: "sub", text: "Every payment and refund, with Stripe receipts." }),
-    h("div", { class: "stat" }, h("div", {}, h("b", { text: money(paid) }), h("span", { text: "Paid" })), h("div", {}, h("b", { text: money(refunded) }), h("span", { text: "Refunded" })), h("div", {}, h("b", { text: String(practices) }), h("span", { text: "Practices booked" }))),
-    h("div", { class: "seg", role: "group", "aria-label": "Filter payments" }, [["all", "All"], ["paid", "Paid"], ["refunded", "Refunded"]].map(([k, l]) => h("button", { text: l, "aria-pressed": S.filter === k, onclick: () => { S.filter = k; render(); } }))),
-    rows.length ? h("div", { class: "list" }, rows.map((x) => h("div", { class: "li" },
-      h("div", {}, h("b", { text: x.description || (x.kind === "membership" ? "Membership" : "Practice") }), h("small", { text: F(ms(x.created_at), { month: "short", day: "numeric", year: "numeric" }) })),
-      h("div", { class: "row" }, h("b", { text: (x.amount_cents < 0 ? "−" : "") + money(Math.abs(x.amount_cents)) }),
-        h("span", { class: "chip " + (x.kind === "refund" ? "blue" : "good"), text: x.kind === "refund" ? "Refunded" : "Paid" }),
-        x.receipt_url ? h("a", { href: x.receipt_url, target: "_blank", rel: "noopener", text: "Receipt" }) : null)))) : h("div", { class: "empty", text: "Nothing here yet." }));
+  // From my_history (app and TeamUp together); if that could not load, this app's payments alone.
+  const all = S.hist ? S.hist.payments || [] : S.payments.map((x) => ({ ...x, source: "app", at: x.created_at, status: "paid", refunded_cents: 0 }));
+  const t = S.hist && S.hist.totals ? S.hist.totals : {
+    paid_cents: all.filter((x) => x.kind !== "refund").reduce((a, x) => a + x.amount_cents, 0),
+    refunded_cents: all.filter((x) => x.kind === "refund").reduce((a, x) => a - x.amount_cents, 0) };
+  const rows = all.filter((x) => S.filter === "all" || (S.filter === "refunded" ? x.kind === "refund" || x.refunded_cents > 0 : x.kind !== "refund"));
+  S.payShown = S.payShown || 25;
+  return h("section", { class: "panel" }, h("h2", { text: "Payment history" }),
+    h("p", { class: "sub", text: all.some((x) => x.source === "teamup") ? "Every payment and refund, here (with Stripe receipts) and in TeamUp." : "Every payment and refund, with Stripe receipts." }),
+    h("div", { class: "stat" }, h("div", {}, h("b", { text: money(t.paid_cents || 0) }), h("span", { text: "Paid" })), h("div", {}, h("b", { text: money(t.refunded_cents || 0) }), h("span", { text: "Refunded" }))),
+    h("div", { class: "seg", role: "group", "aria-label": "Filter payments" }, [["all", "All"], ["paid", "Paid"], ["refunded", "Refunded"]].map(([k, l]) => h("button", { text: l, "aria-pressed": S.filter === k, onclick: () => { S.filter = k; S.payShown = 25; render(); } }))),
+    rows.length ? h("div", { class: "list" }, rows.slice(0, S.payShown).map(payRow)) : h("div", { class: "empty", text: "Nothing here yet." }),
+    rows.length > S.payShown ? h("button", { class: "link", text: "Show more (" + (rows.length - S.payShown) + " more)", onclick: () => { S.payShown += 50; render(); } }) : null);
+}
+// Coaches: a member's whole history, loaded when they open it.
+function memberHistory(m, box) {
+  box.replaceChildren(h("small", { text: "Loading…" }));
+  rpc("coach_member_history", { p_user: m.id }).then((hist) => {
+    const st = { filter: "all", shown: 25 }, pay = { shown: 25 };
+    const t = hist.totals || {}, pays = hist.payments || [];
+    const draw = () => box.replaceChildren(
+      ...sessionsBlock(hist, st, draw),
+      h("h4", { text: "Payments" }),
+      h("p", { class: "muted", text: money(t.paid_cents || 0) + " paid · " + money(t.refunded_cents || 0) + " refunded" + (pays.some((x) => x.source === "teamup") ? " (here and in TeamUp)" : "") }),
+      pays.length ? h("div", { class: "list" }, pays.slice(0, pay.shown).map(payRow)) : h("div", { class: "empty", text: "No payments." }),
+      ...(pays.length > pay.shown ? [h("button", { class: "link", text: "Show more payments (" + (pays.length - pay.shown) + " more)", onclick: () => { pay.shown += 50; draw(); } })] : []),
+      ...[teamupMemberships(hist)].filter(Boolean));
+    draw();
+  }).catch((er) => box.replaceChildren(h("small", { text: er.message })));
 }
 function signInPanel() {
   const d = { pw: "" };
@@ -829,7 +876,7 @@ function signInPanel() {
     h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Sign out", onclick: () => signOutHere("global") })));
 }
 function accountView() {
-  return [h("a", { href: "#practices", class: "link", text: "← Practices" }), detailsPanel(), agreementsPanel(), membershipPanel(), cardChargePanel(), teamupPanel(), historyPanel(), signInPanel(), dataPanel()].filter(Boolean);
+  return [h("a", { href: "#practices", class: "link", text: "← Practices" }), detailsPanel(), agreementsPanel(), membershipPanel(), cardChargePanel(), practiceHistoryPanel(), historyPanel(), signInPanel(), dataPanel()].filter(Boolean);
 }
 // Download everything the app holds about you, or close your account (015_my_data.sql and the close-account function).
 function dataPanel() {
@@ -1397,6 +1444,8 @@ function memberDetail(m) {
       line(S.membersDays ? "Last 90 days" : "All time", plural(m.practices, "practice") + " · " + m.cancels + " cancelled (" + m.late_cancels + " late) · " + plural(m.no_shows, "no-show")),
       line("Last practice", m.last_practice ? shortDate(ms(m.last_practice)) : "")),
     h("div", { class: "row end" }, h("a", { href: "#coach/reports", class: "btn sm ghost", text: "What coaches changed for " + (m.first_name || "them"), onclick: () => { close(); S.repView = "activity"; S.actUser = m.id; S.actUserName = name; S.rep = null; } })),
+    (() => { const box = h("div", {}); return h("details", { class: "mhist", ontoggle: (ev) => { if (ev.target.open && !box.childNodes.length) memberHistory(m, box); } },
+      h("summary", { text: "Practice and payment history" }), box); })(),
     h("h4", { text: "Complimentary" }),
     h("p", { class: "muted", text: "Free practices, Olympic Club and bootcamps, for financial aid. Only coaches can give it; players never see it for sale." }),
     h("div", { class: "row wrap" },

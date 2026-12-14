@@ -401,7 +401,16 @@ async function done(t) {
       member("33333333-0000-0000-0000-000000000003", "Blair", "Chen", { agreements_ok: false, tier_id: "t-member", tier_name: "Member", membership_status: "active", membership_plan: "Monthly", membership_covers: true, membership_source: "teamup", membership_renews: "2027-01-19T08:00:00Z", membership_ends: true }),
       member("44444444-0000-0000-0000-000000000004", "Casey", "Ng", { complimentary: true, membership_covers: true, membership_plan: "Complimentary", membership_status: "active", membership_source: "coach" }),
     ];
-    t = await page(browser, base, coachFixtures({ members, memberCredits: [{ id: "cr-1", kinds: ["bootcamp"], granted: 4, left_count: 2, expires_on: null, note: "TeamUp 4-Pack", source: "teamup", created_at: "2026-12-01T00:00:00Z" }] }), "#coach/members");
+    const memberHist = { [OTHER]: { sessions: [
+        { source: "app", starts_at: "2026-12-05T02:45:00Z", what: "Summer Social", venue: "Aquatic Park", role: "field", status: "came", paid_with: "stripe", amount_cents: 2500 },
+        { source: "app", starts_at: "2026-11-28T02:45:00Z", what: "Practice", venue: "MLK Pool", role: "goalie", status: "no-show", paid_with: "membership", amount_cents: 0 },
+        { source: "teamup", starts_at: "2025-06-01T02:45:00Z", what: "Water Polo Practice", venue: "CCSF", role: null, status: "came", paid_with: "Drop in", amount_cents: null }],
+      payments: [
+        { source: "app", at: "2026-12-01T00:00:00Z", description: "Summer Social", kind: "drop_in", amount_cents: 2500, refunded_cents: 0, status: "paid", receipt_url: "https://pay.stripe.com/receipts/x" },
+        { source: "teamup", at: "2025-06-01T00:00:00Z", description: "Membership Purchase: Monthly Membership - Recurring", kind: "teamup", amount_cents: 3500, refunded_cents: 1500, status: "paid", receipt_url: null }],
+      teamup_memberships: [{ membership: "Monthly Membership - Recurring", type: "recurring plan", status: "cancelled", start_date: "2025-02-01", expiration_date: null }],
+      totals: { came: 2, booked: 0, cancelled: 0, late_cancels: 0, no_shows: 1, first_came: "2025-06-01T02:45:00Z", from_teamup: 1, paid_cents: 6000, refunded_cents: 1500 } } };
+    t = await page(browser, base, coachFixtures({ members, memberHist, memberCredits: [{ id: "cr-1", kinds: ["bootcamp"], granted: 4, left_count: 2, expires_on: null, note: "TeamUp 4-Pack", source: "teamup", created_at: "2026-12-01T00:00:00Z" }] }), "#coach/members");
     await t.p.locator("#memberlist").getByText("Alex Park").waitFor();
     ok(await t.p.locator("#memberlist").getByText("9 practices · 2 cancels (1 late) · 1 no-show").isVisible(), "member list shows practices, cancels, late cancels and no-shows");
     await t.p.locator("#m_search").fill("blair");
@@ -415,6 +424,13 @@ async function done(t) {
     ok(/123456 · expires 2027-06-30/.test(det) && /36 on Dec 31/.test(det) && /Google/.test(det) && /Sam Park/.test(det), "member details show USAWP, age on Dec 31, sign-in and emergency contact");
     ok(/they\/them/.test(det) && /Non-binary, Genderqueer/.test(det) && /1 Main St, San Francisco, CA 94110/.test(det) && /Asthma/.test(det), "coaches see pronouns, gender, address and medical notes");
     ok(!(await t.p.locator("#t_tier").count()) && !(await t.p.getByRole("dialog").getByText("Tier", { exact: true }).count()), "tiers are hidden while they are off");
+    await t.p.getByRole("dialog").locator("summary", { hasText: "Practice and payment history" }).click();
+    await t.p.getByRole("dialog").getByText("Summer Social").first().waitFor();
+    const mh = (await t.p.getByRole("dialog").locator(".mhist").innerText()).replace(/\s*\n\s*/g, "\n");
+    ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_member_history") && /\nTeamUp\n/.test(mh) && /no-show/.test(mh) && /\$60 paid · \$15 refunded \(here and in TeamUp\)/.test(mh)
+      && /Monthly Membership - Recurring/.test(mh), "coaches open a member's whole history: sessions, payments and TeamUp memberships, here and in TeamUp" + (process.env.DEBUG ? JSON.stringify(mh) : ""));
+    await t.p.getByRole("dialog").locator(".mhist").getByRole("button", { name: "No-shows", exact: true }).click();
+    ok((await t.p.getByRole("dialog").locator(".mhist .list").first().locator(".li").count()) === 1, "...and can filter it, for example to no-shows");
     await t.p.getByRole("dialog").getByText("2 of 4 left · bootcamps").waitFor();
     ok(await t.p.getByRole("dialog").getByText(/TeamUp 4-Pack · from TeamUp/).isVisible(), "credits listed with how many are left and where they came from");
     await t.p.getByRole("dialog").locator("summary", { hasText: "Give credits" }).click();
@@ -531,7 +547,17 @@ async function done(t) {
       { starts_at: "2026-11-13T02:45:00Z", class_type: "Water Polo Practice", venue: "MLK Pool", status: "late cancelled" },
       { starts_at: "2025-03-01T02:45:00Z", class_type: "Water Polo Practice", venue: "MLK Pool", status: "registered" }],
       invoices: [{ date: "2026-11-01", description: "Membership Purchase: Monthly Membership - Recurring", total_cents: 4500, refunds_cents: 0, status: "Paid" }], memberships: [] }];
-    t = await page(browser, base, fixtures({ teamup, tables: { profiles: [{ id: ME, email: "me@example.test", ...prefilled, role: "player", stripe_customer_id: null, created_at: "2026-01-01T00:00:00Z" }] } }));
+    // The same TeamUp records as my_history returns them, after one practice in this app.
+    const tuMember = "Membership: Monthly Membership - Recurring";
+    const hist = { sessions: [
+        { source: "app", starts_at: "2026-12-02T02:45:00Z", what: "Practice", venue: "MLK Pool", role: "field", status: "came", paid_with: "stripe", amount_cents: 1500 },
+        { source: "teamup", starts_at: "2026-11-20T02:45:00Z", what: "Water Polo Practice", venue: "MLK Pool", role: null, status: "came", paid_with: tuMember, amount_cents: null },
+        { source: "teamup", starts_at: "2026-11-13T02:45:00Z", what: "Water Polo Practice", venue: "MLK Pool", role: null, status: "late cancel", paid_with: tuMember, amount_cents: null },
+        { source: "teamup", starts_at: "2025-03-01T02:45:00Z", what: "Water Polo Practice", venue: "MLK Pool", role: null, status: "came", paid_with: "Drop in", amount_cents: null }],
+      payments: [{ source: "teamup", at: "2026-11-01T00:00:00Z", description: "Membership Purchase: Monthly Membership - Recurring", kind: "teamup", amount_cents: 4500, refunded_cents: 0, status: "paid", receipt_url: null }],
+      teamup_memberships: [{ membership: "Monthly Membership - Recurring", type: "recurring plan", status: "cancelled", start_date: "2025-02-01", expiration_date: null }],
+      totals: { came: 3, booked: 0, cancelled: 1, late_cancels: 1, no_shows: 0, first_came: "2025-03-01T02:45:00Z", last_came: "2026-12-02T02:45:00Z", from_teamup: 3, paid_cents: 4500, refunded_cents: 0 } };
+    t = await page(browser, base, fixtures({ teamup, hist, tables: { profiles: [{ id: ME, email: "me@example.test", ...prefilled, role: "player", stripe_customer_id: null, created_at: "2026-01-01T00:00:00Z" }] } }));
     await t.p.getByText(/check the details we brought over from TeamUp and confirm them/).waitFor();
     ok(!(await t.p.getByText(/Connect your TeamUp/i).count()), "TeamUp history is connected without asking");
     await t.p.getByRole("link", { name: "Account page" }).click();
@@ -551,8 +577,11 @@ async function done(t) {
     await t.p.getByText("Thanks, your details are confirmed.").waitFor();
     const saved = await t.p.evaluate(() => window.__FIXTURES.saved);
     ok(saved.gender === "Woman, Genderqueer, butch" && saved.pronouns === "Prefer not to answer" && saved.usaw_expires === "2027-08-31", "several genders, own words and Prefer not to answer are saved: " + saved.gender + " / " + saved.pronouns);
-    const tp = await t.p.locator("#teamup").innerText();
-    ok(/Your TeamUp history/i.test(tp) && /\n2\n/.test("\n" + tp.replace(/\s*\n\s*/g, "\n") + "\n") && /\$45/.test(tp), "TeamUp history shows practices attended and amount paid" + (process.env.DEBUG ? JSON.stringify(tp) : ""));
+    const tp = (await t.p.locator("#history").innerText()).replace(/\s*\n\s*/g, "\n");
+    ok(/Practice history/.test(tp) && /here and in TeamUp/.test(tp) && /\n3\nCame\n/.test(tp) && /Feb 2025\nSince/.test(tp) && /\nTeamUp\n/.test(tp) && /late cancel/.test(tp),
+      "practice history shows sessions here and in TeamUp together, with how many they came to and since when" + (process.env.DEBUG ? JSON.stringify(tp) : ""));
+    const pp = await t.p.locator("section.panel").filter({ has: t.p.getByRole("heading", { name: "Payment history" }) }).innerText();
+    ok(/\$45/.test(pp) && /TeamUp/.test(pp) && /in TeamUp/.test(pp), "payment history includes TeamUp payments, marked TeamUp");
     await done(t);
 
     // 20. The USA Water Polo agreement: both statements must be ticked before I agree.
@@ -1112,6 +1141,24 @@ async function done(t) {
     await t.p.getByRole("button", { name: "Open coach tools" }).click();
     await t.p.getByRole("navigation", { name: "Coach tools" }).waitFor();
     ok(true, "the code opens coach tools");
+    await done(t);
+
+    // 38. A long history: the 25 most recent sessions first, Show more for the rest, and filters.
+    const longHist = Array.from({ length: 60 }, (_, i) => ({ source: i < 30 ? "app" : "teamup", starts_at: new Date(Date.UTC(2026, 10, 30, 2, 45) - i * 7 * 864e5).toISOString(),
+      what: i < 30 ? "Practice" : "Water Polo Practice", venue: "MLK Pool", role: "field", status: i === 5 ? "no-show" : i === 7 ? "late cancel" : i === 40 ? "cancelled" : "came",
+      paid_with: i < 30 ? "membership" : "Drop in", amount_cents: 0 }));
+    t = await page(browser, base, fixtures({ hist: { sessions: longHist, payments: [], teamup_memberships: [],
+      totals: { came: 57, late_cancels: 1, no_shows: 1, cancelled: 2, first_came: longHist[59].starts_at, from_teamup: 30, paid_cents: 0, refunded_cents: 0 } } }), "#account");
+    const hp = t.p.locator("#history");
+    await hp.getByText("Practice history").waitFor();
+    ok((await hp.locator(".li").count()) === 25, "a long history shows the 25 most recent sessions first");
+    await hp.getByRole("button", { name: "Show more (35 more)" }).click();
+    ok((await hp.locator(".li").count()) === 60 && !(await hp.getByRole("button", { name: /Show more/ }).count()), "...and Show more shows the rest");
+    await hp.getByRole("button", { name: "No-shows", exact: true }).click();
+    ok((await hp.locator(".li").count()) === 1 && await hp.getByText("no-show", { exact: true }).isVisible(), "filtering to no-shows shows only no-shows");
+    await hp.getByRole("button", { name: "Cancels", exact: true }).click();
+    ok((await hp.locator(".li").count()) === 2, "...and Cancels shows cancels and late cancels");
+    ok(await hp.getByRole("button", { name: "Cancels", exact: true }).getAttribute("aria-pressed") === "true", "...with the chosen filter marked as pressed");
     await done(t);
 
     // 37. The internet address changes between asking for the code check and sending it (a VPN, iCloud Private Relay):

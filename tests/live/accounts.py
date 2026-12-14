@@ -55,7 +55,7 @@ def call(method, url, key, body=None, bearer=None, allow=()):
                 data = json.loads(raw)
             except ValueError:
                 data = {}
-            if isinstance(data, dict) and data.get("code") in allow:
+            if isinstance(data, dict) and (data.get("error_code") or data.get("code")) in allow:
                 return e.code, data
             sys.exit(f"{method} {url.split('?')[0]} failed: HTTP {e.code} {raw[:300]!r}")
         sys.exit(f"{method} {url.split('?')[0]} failed: HTTP {e.code} {e.read()[:300]!r}")

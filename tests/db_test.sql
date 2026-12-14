@@ -21,6 +21,7 @@
 \i supabase/migrations/017_security.sql
 \i supabase/migrations/018_acceptance_security.sql
 \i supabase/migrations/019_capacity_fixes.sql
+\i supabase/migrations/020_history.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -1986,20 +1987,20 @@ select pg_temp.fails('...or attendance trends', 'select * from public.coach_atte
 -- ---- 017: security hardening ------------------------------------------------
 reset role;
 -- New functions start closed, and players can run exactly the functions meant for them.
-select pg_temp.chk('017: signed-in users can run exactly these 55 database functions (add one here only on purpose)',
+select pg_temp.chk('017: signed-in users can run exactly these 57 database functions (add one here only on purpose)',
   (select array_agg(p.proname::text order by p.proname collate "C") from pg_proc p
     where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute'))
   = array[
     'accept_agreement', 'claim_held_spot', 'claim_spot', 'clear_my_discount_code', 'coach_activity',
     'coach_add_player', 'coach_attendance_slots', 'coach_attendance_weeks', 'coach_discount_codes',
     'coach_edit_agreement', 'coach_failed_payments', 'coach_grant_credits', 'coach_invite', 'coach_mark_paid',
-    'coach_member_credits', 'coach_members', 'coach_money_checks', 'coach_money_lines', 'coach_money_report',
+    'coach_member_credits', 'coach_member_history', 'coach_members', 'coach_money_checks', 'coach_money_lines', 'coach_money_report',
     'coach_owed', 'coach_problems', 'coach_publish_agreement', 'coach_review_money_problem', 'coach_revoke_credits',
     'coach_save_discount_code', 'coach_set_blocked', 'coach_set_complimentary', 'coach_set_no_show',
     'coach_set_role', 'coach_set_tier', 'coach_teamup_history', 'coach_teamup_import', 'coach_teamup_link',
     'coach_teamup_match_registrations', 'coach_teamup_people', 'coach_teamup_set_email', 'coach_teamup_summary',
     'coach_teamup_sync', 'coach_teamup_unlink', 'coach_usaw_warnings', 'coach_waive_owed', 'confirm_my_profile',
-    'is_coach', 'my_account_closing', 'my_data', 'my_discount_code', 'my_membership', 'my_membership_terms',
+    'is_coach', 'my_account_closing', 'my_data', 'my_discount_code', 'my_history', 'my_membership', 'my_membership_terms',
     'my_owed', 'my_price', 'my_prices', 'my_teamup_history', 'set_card_charge_ok', 'set_my_discount_code',
     'switch_role']);
 select pg_temp.chk('017: signed-out visitors can run no database function',
@@ -2127,5 +2128,88 @@ select pg_temp.chk('...and so does an automatic waitlist promotion',
 select pg_temp.chk('...and players cannot call the turn-taking function directly',
   not has_function_privilege('authenticated', 'public.lock_membership_bucket(uuid, timestamptz)', 'execute')
   and not has_function_privilege('anon', 'public.lock_membership_bucket(uuid, timestamptz)', 'execute'));
+
+-- ---- 020: a person's whole history: this app and TeamUp together --------------------------------------------------
+insert into auth.users (id, email, raw_user_meta_data) values
+ ('f2000000-0000-0000-0000-0000000000a1', 'hist@x.com', '{"full_name":"Hana History"}'),
+ ('f2000000-0000-0000-0000-0000000000a2', 'other.hist@x.com', '{"full_name":"Omar Other"}');
+insert into public.practices (id, title, kind, name, starts_at, ends_at, opens_at, cancel_by, cancelled, fee_cents) values
+ ('f2100000-0000-0000-0000-000000000001', 'MLK Pool', 'practice', '', now() - interval '10 days', now() - interval '10 days' + interval '2 hours', now() - interval '17 days', now() - interval '10 days 2 hours', false, 1500),
+ ('f2100000-0000-0000-0000-000000000002', 'MLK Pool', 'practice', '', now() - interval '8 days', now() - interval '8 days' + interval '2 hours', now() - interval '15 days', now() - interval '8 days 2 hours', false, 1500),
+ ('f2100000-0000-0000-0000-000000000003', 'CCSF', 'practice', '', now() - interval '6 days', now() - interval '6 days' + interval '2 hours', now() - interval '13 days', now() - interval '6 days 2 hours', false, 1500),
+ ('f2100000-0000-0000-0000-000000000004', 'MLK Pool', 'practice', '', now() - interval '4 days', now() - interval '4 days' + interval '2 hours', now() - interval '11 days', now() - interval '4 days 2 hours', true, 1500),
+ ('f2100000-0000-0000-0000-000000000005', 'MLK Pool', 'practice', '', now() + interval '5 days', now() + interval '5 days 2 hours', now() - interval '2 days', now() + interval '5 days' - interval '2 hours', false, 1500),
+ ('f2100000-0000-0000-0000-000000000006', 'MLK Pool', 'practice', '', now() + interval '6 days', now() + interval '6 days 2 hours', now() - interval '1 day', now() + interval '6 days' - interval '2 hours', false, 1500),
+ ('f2100000-0000-0000-0000-000000000007', 'Aquatic Park', 'event', 'Summer Social', now() - interval '3 days', now() - interval '3 days' + interval '3 hours', now() - interval '20 days', now() - interval '3 days 2 hours', false, 2500);
+insert into public.signups (practice_id, user_id, role, status, amount_cents, paid_via, no_show, late_cancel, cancel_reason, cancelled_at, from_teamup) values
+ ('f2100000-0000-0000-0000-000000000001', 'f2000000-0000-0000-0000-0000000000a1', 'field', 'confirmed', 0, 'membership', false, false, null, null, false),
+ ('f2100000-0000-0000-0000-000000000002', 'f2000000-0000-0000-0000-0000000000a1', 'goalie', 'confirmed', 1500, 'stripe', true, false, null, null, false),
+ ('f2100000-0000-0000-0000-000000000003', 'f2000000-0000-0000-0000-0000000000a1', 'field', 'cancelled', 1500, 'stripe', false, true, 'self', now() - interval '6 days 1 hour', false),
+ ('f2100000-0000-0000-0000-000000000004', 'f2000000-0000-0000-0000-0000000000a1', 'field', 'cancelled', 0, 'membership', false, false, 'practice_cancelled', now() - interval '5 days', false),
+ ('f2100000-0000-0000-0000-000000000005', 'f2000000-0000-0000-0000-0000000000a1', 'field', 'confirmed', 1500, 'stripe', false, false, null, null, false),
+ ('f2100000-0000-0000-0000-000000000006', 'f2000000-0000-0000-0000-0000000000a1', 'field', 'confirmed', 0, 'teamup', false, false, null, null, true),
+ ('f2100000-0000-0000-0000-000000000007', 'f2000000-0000-0000-0000-0000000000a1', 'field', 'cancelled', 0, null, false, false, 'expired', now() - interval '19 days', false);
+insert into public.payments (user_id, kind, description, amount_cents, stripe_id, created_at) values
+ ('f2000000-0000-0000-0000-0000000000a1', 'drop_in', 'Practice · MLK Pool', 1500, 'pi_hist_1', now() - interval '9 days'),
+ ('f2000000-0000-0000-0000-0000000000a1', 'refund', 'Refund: Practice · CCSF', -750, 're_hist_1', now() - interval '6 days');
+insert into teamup.customers (email, name, linked_user, linked_at) values
+ ('hist@x.com', 'Hana History', 'f2000000-0000-0000-0000-0000000000a1', now()),
+ ('other.hist@x.com', 'Omar Other', 'f2000000-0000-0000-0000-0000000000a2', now())
+on conflict (email) do update set linked_user = excluded.linked_user, linked_at = excluded.linked_at;
+insert into teamup.attendances (email, customer_name, starts_at, class_type, venue, booking_method, membership, status, practice_id, role) values
+ ('hist@x.com', 'Hana History', now() - interval '400 days', 'Water Polo Practice', 'MLK Pool', 'Membership', 'Monthly Membership - Recurring', 'Attended', null, null),
+ ('hist@x.com', 'Hana History', now() - interval '390 days', 'Water Polo Practice', 'CCSF', 'Drop in', '', 'Registered', null, null),
+ ('hist@x.com', 'Hana History', now() - interval '380 days', 'Water Polo Practice', 'MLK Pool', 'Drop in', '', 'No show', null, null),
+ ('hist@x.com', 'Hana History', now() - interval '370 days', 'Water Polo Practice', 'MLK Pool', 'Membership', 'Monthly Membership - Recurring', 'Late Cancelled', null, null),
+ ('hist@x.com', 'Hana History', now() + interval '6 days', 'Water Polo Practice', 'MLK Pool', 'Membership', 'Monthly Membership - Recurring', 'Registered', 'f2100000-0000-0000-0000-000000000006', 'field'),
+ ('other.hist@x.com', 'Omar Other', now() - interval '200 days', 'Water Polo Practice', 'MLK Pool', 'Drop in', '', 'Attended', null, null);
+insert into teamup.invoices (email, customer_name, status, invoice_date, total_cents, payment_at, description, refunds_cents) values
+ ('hist@x.com', 'Hana History', 'Paid', (now() - interval '390 days')::date, 1500, now() - interval '390 days', 'Class Registration: Water Polo Practice', 0),
+ ('hist@x.com', 'Hana History', 'Paid', (now() - interval '420 days')::date, 4500, now() - interval '420 days', 'Membership Purchase: Monthly Membership - Recurring', 1500),
+ ('hist@x.com', 'Hana History', 'Failed', (now() - interval '380 days')::date, 4500, null, 'Membership Purchase: Monthly Membership - Recurring', 0),
+ ('other.hist@x.com', 'Omar Other', 'Paid', (now() - interval '200 days')::date, 1500, now() - interval '200 days', 'Class Registration: Water Polo Practice', 0);
+insert into teamup.memberships (email, customer_name, membership, type, status, start_date) values
+ ('hist@x.com', 'Hana History', 'Monthly Membership - Recurring', 'recurring plan', 'cancelled', (now() - interval '420 days')::date);
+
+select pg_temp.as_user('f2000000-0000-0000-0000-0000000000a1', 'aal1');
+select public.my_history() as hist \gset
+select pg_temp.chk('020: a player sees every session they booked, here and in TeamUp, newest first',
+  (select string_agg(x ->> 'status', ',' order by n) from jsonb_array_elements(:'hist'::jsonb -> 'sessions') with ordinality t(x, n))
+  = 'booked,booked,session cancelled,late cancel,no-show,came,late cancel,no-show,came,came');
+select pg_temp.chk('...with the pool, field or goalie, how it was paid, and TeamUp sessions marked as TeamUp',
+  (:'hist'::jsonb -> 'sessions' -> 5 ->> 'venue') = 'MLK Pool' and (:'hist'::jsonb -> 'sessions' -> 5 ->> 'paid_with') = 'membership'
+  and (:'hist'::jsonb -> 'sessions' -> 4 ->> 'role') = 'goalie'
+  and (select count(*) = 4 from jsonb_array_elements(:'hist'::jsonb -> 'sessions') x where x ->> 'source' = 'teamup')
+  and (:'hist'::jsonb -> 'sessions' -> 9 ->> 'paid_with') = 'Membership: Monthly Membership - Recurring');
+select pg_temp.chk('...a payment that was never finished is left out (they never had the spot)',
+  not exists (select 1 from jsonb_array_elements(:'hist'::jsonb -> 'sessions') x where x ->> 'what' = 'Summer Social'));
+select pg_temp.chk('...a TeamUp registration carried over onto a session here shows once, as this app''s signup',
+  (select count(*) = 1 and bool_and(x ->> 'source' = 'app') from jsonb_array_elements(:'hist'::jsonb -> 'sessions') x
+   where (x ->> 'starts_at')::timestamptz > now() + interval '5 days 12 hours'));
+select pg_temp.chk('...with totals: came, booked, cancels, late cancels, no-shows, and when they first came',
+  (:'hist'::jsonb -> 'totals') @> '{"came": 3, "booked": 2, "cancelled": 2, "late_cancels": 2, "no_shows": 2, "from_teamup": 4}'
+  and (:'hist'::jsonb -> 'totals' ->> 'first_came')::timestamptz < now() - interval '399 days');
+select pg_temp.chk('...and every payment in both: paid (a failed TeamUp payment is not counted) and refunded',
+  jsonb_array_length(:'hist'::jsonb -> 'payments') = 5
+  and (:'hist'::jsonb -> 'totals') @> '{"paid_cents": 7500, "refunded_cents": 2250}'
+  and (:'hist'::jsonb -> 'payments' -> 0 ->> 'source') = 'app');
+select pg_temp.chk('...and their TeamUp memberships',
+  jsonb_array_length(:'hist'::jsonb -> 'teamup_memberships') = 1);
+select pg_temp.as_user('f2000000-0000-0000-0000-0000000000a2', 'aal1');
+select pg_temp.chk('020: another player sees only their own history',
+  (select jsonb_array_length(public.my_history() -> 'sessions') = 1 and (public.my_history() -> 'totals' ->> 'paid_cents')::int = 1500));
+select pg_temp.fails('...and cannot open someone else''s', 'select public.coach_member_history(''f2000000-0000-0000-0000-0000000000a1'')', 'Coaches only');
+select pg_temp.as_user('d0000000-0000-0000-0000-00000000000d', 'aal1');
+select pg_temp.fails('...nor can a coach signed in with only a password', 'select public.coach_member_history(''f2000000-0000-0000-0000-0000000000a1'')', 'Coaches only');
+select pg_temp.as_user('d0000000-0000-0000-0000-00000000000d');
+select pg_temp.chk('020: a coach with two-step sign-in sees a player''s whole history, the same as the player does',
+  public.coach_member_history('f2000000-0000-0000-0000-0000000000a1') = :'hist'::jsonb);
+select pg_temp.as_user('');
+select pg_temp.fails('...and nobody signed out sees any', 'select public.my_history()', 'Sign in first');
+select pg_temp.chk('...the shared function behind both cannot be called directly',
+  not has_function_privilege('authenticated', 'public.history_for(uuid)', 'execute')
+  and not has_function_privilege('anon', 'public.history_for(uuid)', 'execute')
+  and not has_function_privilege('anon', 'public.my_history()', 'execute'));
+reset role;
 
 \echo ALL DB TESTS PASSED
