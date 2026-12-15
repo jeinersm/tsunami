@@ -464,7 +464,7 @@ function spotPanel(p, b) {
       h("div", { class: "acts" },
         h("button", { class: "btn sm out", disabled: busy, text: "Give up spot", onclick: () => cancelMine(p, b) }),
         owes ? payOwedButton()
-          : payIt ? h("button", { class: "btn sm pay", disabled: busy, text: "Pay " + money(s.amount_cents), onclick: () => pay(s) })
+          : payIt ? h("button", { class: "btn sm primary", disabled: busy, text: "Pay " + money(s.amount_cents), onclick: () => pay(s) })
           : h("button", { class: "btn sm primary", disabled: busy, text: "Claim spot", onclick: () => claimHeld(s) }))));
   } else if (b.mine === "wait") {
     kids.push(h("div", { class: "msg warn" }, h("b", { text: (b.place ? "You are #" + b.place + " on the " : "You are on the ") + (p.goalieCap === 0 ? "" : roleName(s.role).toLowerCase() + " ") + "waitlist" }),
@@ -489,8 +489,8 @@ function spotPanel(p, b) {
 // Pay what is owed from a practice card: one thing owed opens Checkout, several go to the list at the top.
 function payOwedButton() {
   const owed = S.owed || [];
-  if (owed.length === 1) return h("button", { class: "btn sm pay", disabled: busy, text: "Pay " + money(owed[0].amount), onclick: () => act(() => startCheckout(owed[0].signup_id), (r) => r) });
-  return h("button", { class: "btn sm pay", text: "See what you owe", onclick: () => { const el = document.querySelector(".banner.owed"); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); const b = el.querySelector("button"); if (b) b.focus({ preventScroll: true }); } } });
+  if (owed.length === 1) return h("button", { class: "btn sm primary", disabled: busy, text: "Pay " + money(owed[0].amount), onclick: () => act(() => startCheckout(owed[0].signup_id), (r) => r) });
+  return h("button", { class: "btn sm primary", text: "See what you owe", onclick: () => { const el = document.querySelector(".banner.owed"); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); const b = el.querySelector("button"); if (b) b.focus({ preventScroll: true }); } } });
 }
 // How the waitlist works, from the coaches' settings.
 function waitlistRules() {
@@ -1355,7 +1355,8 @@ function ciRow(s, p, c, open) {
     bday ? h("span", { class: "chip bday", text: bday }) : null,
   ];
   const btn = s.checked_in_at
-    ? h("button", { class: "ci-btn in", "aria-label": nm + " is here. Tap to undo", onclick: () => ciToggle(s) }, h("span", { text: "✓ Here" }), h("small", { text: tm(ms(s.checked_in_at)) }))
+    ? h("button", { class: "ci-btn in", onclick: () => ciToggle(s) }, h("span", { class: "sr", text: nm + ": " }), h("span", { text: "✓ Here" }),
+      h("small", { text: tm(ms(s.checked_in_at)) }), h("span", { class: "sr", text: ". Tap to undo." }))
     : h("button", { class: "ci-btn", disabled: !open, "aria-label": "Check in " + nm, text: "Check in", onclick: () => ciToggle(s) });
   const tel = (n) => h("a", { href: "tel:" + n.replace(/[^\d+]/g, ""), text: n });
   return h("div", { class: "ci-row" + (s.checked_in_at ? " in" : ""), "data-k": "ci:" + s.signup_id },
@@ -1428,9 +1429,11 @@ function teamsPanel(p, c, going) {
     const rows = field.filter((s) => s.team === key);
     const pair = c.pairs ? (index < 2 ? " · A/B" : " · B/C") : "";
     return h("section", { class: "team-box", "data-team": key, "aria-label": name + " team" },
-      h("button", { class: "team-band", disabled: !selected || locked, style: "background:" + bg + ";color:" + ink,
-        "aria-label": selected ? "Move " + fullName(selected) + " to " + name : name + " team" },
-        h("b", { text: name + pair }), h("strong", { text: String(rows.length) })),
+      // The spoken name is what's on the button plus hidden words, so voice control matches what people see.
+      h("button", { class: "team-band", disabled: !selected || locked, style: "background:" + bg + ";color:" + ink },
+        selected ? h("span", { class: "sr", text: "Move " + fullName(selected) + " to " }) : null,
+        h("b", { text: name + pair }), h("span", { class: "sr", text: ", " }), h("strong", { text: String(rows.length) }),
+        h("span", { class: "sr", text: rows.length === 1 ? " player" : " players" })),
       h("div", { class: "team-mix" }, Object.keys(COHORTS).map((k) =>
         h("span", { title: COHORTS[k] }, k + " ", h("b", { text: String(rows.filter((s) => s.cohort === k).length) })))),
       rows.map(person));

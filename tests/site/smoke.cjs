@@ -370,7 +370,7 @@ async function done(t) {
     await t.p.locator(".ci-count b").getByText("1", { exact: true }).waitFor();
     ok((await logOf(t, "check_in")).some((a) => a.p_signup === "r-now" && a.p_here === true), "check-in: Check in calls staff_check_in for that signup");
     await t.p.getByRole("button", { name: /^All \(/ }).click();
-    await t.p.getByRole("button", { name: "Alex Park is here. Tap to undo" }).click();
+    await t.p.getByRole("button", { name: /^Alex Park:.*Here.*Tap to undo/ }).click();
     await t.p.getByRole("button", { name: "Check in Alex Park" }).waitFor();
     ok((await logOf(t, "check_in")).some((a) => a.p_signup === "r-now" && a.p_here === false), "check-in: tapping again undoes it");
     await t.p.locator(".ci-name", { hasText: "Alex Park" }).click();
