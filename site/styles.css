@@ -97,6 +97,8 @@ button.tile:hover:not(:disabled){border-color:var(--panel-accent)}
 .btn.ghost{background:transparent}
 .btn.sm{padding:7px 10px;font-size:14px}
 .btn:disabled{opacity:.5;cursor:not-allowed}
+/* While something saves (app.js setBusy): every button waits, without a redraw. */
+#app.busy :is(button,.btn){opacity:.5;pointer-events:none;cursor:progress}
 .spot .btn{background:transparent;color:var(--panel-text);border-color:rgb(255 255 255/.7)}
 .spot .btn.primary{background:var(--buoy);border-color:var(--buoy);color:var(--buoy-ink)}
 .spot .btn.primary:hover{filter:brightness(1.08)}

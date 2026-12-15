@@ -45,6 +45,17 @@ const S = {
 const TIERS_ON = false;
 let sb = null;
 let busy = false;
+// While something is saving, buttons are off. That shows through a class on #app, switched on and off directly, not
+// through each button's disabled attribute: the page doesn't redraw while someone is typing (so their text stays put),
+// so a button turned off by the last redraw stayed off after a failed save, and the first tap on it once they had fixed
+// the field did nothing (found walking through sign-up as a new player). Two saves at once are refused by act() itself.
+function setBusy(on) {
+  busy = on;
+  const app = document.getElementById("app");
+  if (!app) return;
+  app.classList.toggle("busy", on);
+  if (on) app.setAttribute("aria-busy", "true"); else app.removeAttribute("aria-busy");
+}
 
 /* ---------- time and money ---------- */
 const F = (ms, o) => new Intl.DateTimeFormat("en-US", { timeZone: TZ, ...o }).format(new Date(ms));
@@ -104,14 +115,14 @@ function toast(t, err) {
 }
 async function act(work, ok) {
   if (busy) return;
-  busy = true; render();
+  setBusy(true); render();
   try {
     const r = await work();
     const t = ok ? (typeof ok === "function" ? ok(r) : ok) : null;
     if (t) toast(t.text || t, !!t.err);
   }
   catch (e) { toast(e.message || "Could not save. Try again.", true); }
-  finally { busy = false; await refresh(); }
+  finally { setBusy(false); await refresh(); }
 }
 
 /* ---------- loading ---------- */
@@ -396,14 +407,16 @@ function priceLine(p, role, b) {
   const pr = S.prices[p.id];
   if (!pr) return null;
   if (full(b, role)) return "Join waitlist";
+  if (pr.via === "membership" && pr.unlimited) return "Membership";
   if (pr.via === "membership") return "Membership · " + (pr.allowance - pr.used) + " left this month";
   if (pr.via === "free") return "Free";
   if (pr.via === "comp") return "Complimentary · free";
   if (pr.via === "credit") return "Credit · " + pr.credits_left + " left";
-  if (pr.via === "membership" && pr.unlimited) return "Membership";
   if (pr.via === "blocked") return null;
-  return money(pr.amount) + (pr.code ? " with " + pr.code : "") + " · pay now";
+  return money(pr.amount) + (pr.code ? " with " + pr.code : "") + (usedUp(pr) ? " · all " + pr.allowance + " used" : " · pay now");
 }
+// A member past their practices for the month pays the drop-in price; say why, or it looks like the membership stopped.
+const usedUp = (pr) => pr && pr.via === "stripe" && pr.allowance != null && pr.used >= pr.allowance;
 function tile(p, b, role) {
   const x = b[role], n = x.going.length, isFull = n >= x.cap;
   const mineHere = b.me && b.me.role === role;
@@ -445,8 +458,8 @@ function spotPanel(p, b) {
   if (b.mine === "going") {
     const other = s.role === "goalie" ? "field" : "goalie";
     kids.push(h("div", { class: "acts" },
-      !full(b, other) ? h("button", { class: "btn sm", disabled: busy, text: "Switch to " + roleName(other) + " · Free", onclick: () => switchRole(s) }) : null,
-      h("button", { class: "btn sm out", disabled: busy, text: "Cancel spot", onclick: () => cancelMine(p, b) })));
+      !full(b, other) ? h("button", { class: "btn sm", text: "Switch to " + roleName(other) + " · Free", onclick: () => switchRole(s) }) : null,
+      h("button", { class: "btn sm out", text: "Cancel spot", onclick: () => cancelMine(p, b) })));
     kids.push(myCheckinLine(p, s));
     kids.push(paidLine(s));
     kids.push(refundLine(p, s));
@@ -462,25 +475,28 @@ function spotPanel(p, b) {
       h("small", { text: "Your " + spot + " is held until " + until(ms(s.hold_expires_at)) + ". "
         + (owes ? "Pay what you owe, then " + (payIt ? "pay for" : "claim") + " it before then." : (payIt ? "Pay" : "Claim it") + " before then to keep it.") }),
       h("div", { class: "acts" },
-        h("button", { class: "btn sm out", disabled: busy, text: "Give up spot", onclick: () => cancelMine(p, b) }),
+        h("button", { class: "btn sm out", text: "Give up spot", onclick: () => cancelMine(p, b) }),
         owes ? payOwedButton()
-          : payIt ? h("button", { class: "btn sm primary", disabled: busy, text: "Pay " + money(s.amount_cents), onclick: () => pay(s) })
-          : h("button", { class: "btn sm primary", disabled: busy, text: "Claim spot", onclick: () => claimHeld(s) }))));
+          : payIt ? h("button", { class: "btn sm primary", text: "Pay " + money(s.amount_cents), onclick: () => pay(s) })
+          : h("button", { class: "btn sm primary", text: "Claim spot", onclick: () => claimHeld(s) }))));
   } else if (b.mine === "wait") {
     kids.push(h("div", { class: "msg warn" }, h("b", { text: (b.place ? "You are #" + b.place + " on the " : "You are on the ") + (p.goalieCap === 0 ? "" : roleName(s.role).toLowerCase() + " ") + "waitlist" }),
       waitlistRules(),
       (S.owed || []).length ? h("p", { class: "owed-note", text: "While you owe for a session, open spots go to the next person. Pay what you owe to keep your turn." }) : null),
-      h("div", { class: "acts" }, h("button", { class: "btn sm out", disabled: busy, text: "Leave waitlist", onclick: () => cancelMine(p, b) }),
+      h("div", { class: "acts" }, h("button", { class: "btn sm out", text: "Leave waitlist", onclick: () => cancelMine(p, b) }),
         (S.owed || []).length ? payOwedButton() : null));
   } else if (problemOf(p)) {
-    const pb = problemOf(p);
+    // The database names the first thing missing. A new player usually has several, listed in the banner at the top,
+    // so say that here rather than naming one ("Accept the code of conduct" when their details are missing too).
+    const pb = /Account page/.test(problemOf(p)) && setupTodo().length > 1 ? "Finish setting up your account on your Account page first (the steps are listed at the top)." : problemOf(p);
     kids.push(h("div", { class: "pill" }, pb, /Account page/.test(pb) ? [" ", h("a", { href: "#account", text: "Open Account" })] : null));
     if (/^You owe /.test(pb) && (S.owed || []).length) kids.push(h("div", { class: "acts" }, payOwedButton()));
   } else if (S.now < opensFor(p) && !isAdmin()) {
     pill("Signups open " + dt(opensFor(p)));
   } else {
     const pr = S.prices[p.id];
-    const how = !pr ? "" : pr.via === "stripe" ? " and pay " + money(pr.amount) + (pr.code ? " (with your code " + pr.code + ")" : "") : pr.via === "membership" ? " (covered by your membership)" : pr.via === "comp" ? " (Complimentary)" : pr.via === "credit" ? " (uses a credit)" : " (free)";
+    const how = !pr ? "" : pr.via === "stripe" ? " and pay " + money(pr.amount) + (pr.code ? " (with your code " + pr.code + ")" : "")
+      + (usedUp(pr) ? ". Your membership's " + pr.allowance + " practices for " + F(p.start, { month: "long" }) + " are used up" : "") : pr.via === "membership" ? " (covered by your membership)" : pr.via === "comp" ? " (Complimentary)" : pr.via === "credit" ? " (uses a credit)" : " (free)";
     const which = p.goalieCap === 0 ? "Tap Spots" : "Tap Field or Goalies";
     pill(which + " to " + (full(b, "field") || full(b, "goalie") ? "sign up or join a waitlist" : "reserve your spot") + how);
   }
@@ -489,7 +505,7 @@ function spotPanel(p, b) {
 // Pay what is owed from a practice card: one thing owed opens Checkout, several go to the list at the top.
 function payOwedButton() {
   const owed = S.owed || [];
-  if (owed.length === 1) return h("button", { class: "btn sm primary", disabled: busy, text: "Pay " + money(owed[0].amount), onclick: () => act(() => startCheckout(owed[0].signup_id), (r) => r) });
+  if (owed.length === 1) return h("button", { class: "btn sm primary", text: "Pay " + money(owed[0].amount), onclick: () => act(() => startCheckout(owed[0].signup_id), (r) => r) });
   return h("button", { class: "btn sm primary", text: "See what you owe", onclick: () => { const el = document.querySelector(".banner.owed"); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); const b = el.querySelector("button"); if (b) b.focus({ preventScroll: true }); } } });
 }
 // How the waitlist works, from the coaches' settings.
@@ -589,14 +605,14 @@ function heldBanners() {
         (p.goalieCap === 0 ? "Spot" : roleName(s.role) + " spot") + " at " + label(p) + ", " + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + ". Held until " + until(ms(s.hold_expires_at)) + "."),
       h("div", { class: "row" },
         owes ? payOwedButton()
-          : payIt ? h("button", { class: "btn sm primary", disabled: busy, text: "Pay " + money(s.amount_cents), onclick: () => pay(s) })
-          : h("button", { class: "btn sm primary", disabled: busy, text: "Claim spot", onclick: () => claimHeld(s) }),
-        payIt && !owes && !S.myCode ? h("button", { class: "btn sm ghost", disabled: busy, text: "Have a code?", onclick: codeDialog }) : null,
-        h("button", { class: "btn sm ghost", disabled: busy, text: "Give it up", onclick: () => cancelMine(p, build(p)) }))));
+          : payIt ? h("button", { class: "btn sm primary", text: "Pay " + money(s.amount_cents), onclick: () => pay(s) })
+          : h("button", { class: "btn sm primary", text: "Claim spot", onclick: () => claimHeld(s) }),
+        payIt && !owes && !S.myCode ? h("button", { class: "btn sm ghost", text: "Have a code?", onclick: codeDialog }) : null,
+        h("button", { class: "btn sm ghost", text: "Give it up", onclick: () => cancelMine(p, build(p)) }))));
   }
   for (const o of S.owed || []) {
     out.push(h("div", { class: "banner bad owed" }, h("span", {}, h("b", { text: "You owe " + money(o.amount) + ". " }), "A coach added you to " + o.label + ". Pay it to sign up for more."),
-      h("button", { class: "btn sm primary", disabled: busy, text: "Pay " + money(o.amount), onclick: () => act(() => startCheckout(o.signup_id), (r) => r) })));
+      h("button", { class: "btn sm primary", text: "Pay " + money(o.amount), onclick: () => act(() => startCheckout(o.signup_id), (r) => r) })));
   }
   for (const p of S.practices) {
     if (!S.invites[p.id] || S.mine[p.id] || p.cancelled || isPast(p)) continue;
@@ -609,12 +625,17 @@ function heldBanners() {
       (m.active && m.covered_until ? "Your membership covers practices until " + until(ms(m.covered_until)) + ". " : "Your membership isn't covering practices until a payment goes through. ")
       + "Update your card or bank account on your ", h("a", { href: "#account", text: "Account page" }), " (Manage billing).")));
   }
+  const todo = setupTodo();
+  if (todo.length) out.push(h("div", { class: "banner" }, h("span", {}, "Before you can sign up, " + todo.join(", and ") + " on your ", h("a", { href: "#account", text: "Account page" }), ".")));
+  return out;
+}
+// What a player still has to do on their Account page before they can sign up (the database checks the same things).
+function setupTodo() {
   const todo = [];
   if (S.me && !S.me.profile_confirmed_at) todo.push(S.teamup.length ? "check the details we brought over from TeamUp and confirm them" : "fill in and confirm your details");
   const missing = missingAgreements();
   if (S.me && missing.length) todo.push("agree to the " + missing.map((a) => agreementName(a)).join(" and "));
-  if (todo.length) out.push(h("div", { class: "banner" }, h("span", {}, "Before you can sign up, " + todo.join(", and ") + " on your ", h("a", { href: "#account", text: "Account page" }), ".")));
-  return out;
+  return todo;
 }
 function practicesView() {
   const up = S.practices.filter((p) => !isPast(p)), past = S.practices.filter(isPast).reverse();
@@ -702,7 +723,7 @@ function detailsPanel() {
     h("div", { class: "grid2" }, field("USA Water Polo member number", d, "usaw_number", "text", { inputmode: "numeric" }), field("USA Water Polo membership expires", d, "usaw_expires", "date")),
     sel("Team news by email", "marketing_preference", [["Yes", "Yes, send me team news and events"], ["No", "No, only practice and account emails"]]),
     h("label", { class: "f" }, "Medical notes for coaches (optional)", h("textarea", { rows: 2, id: "a_medical_notes", maxLength: 1000, oninput: (e) => { d.medical_notes = e.target.value; } }, d.medical_notes || "")),
-    h("div", { class: "row end" }, h("button", { class: "btn primary", text: confirmed ? "Save and confirm" : "Confirm my details", disabled: busy, onclick: save })));
+    h("div", { class: "row end" }, h("button", { class: "btn primary", text: confirmed ? "Save and confirm" : "Confirm my details", onclick: save })));
 }
 function agreementsPanel() {
   if (!S.agreements.length) return null;
@@ -712,14 +733,18 @@ function agreementsPanel() {
     h("div", { class: "list" }, S.agreements.map((a) => {
       const st = a.statements || [], done = S.accepted[a.id];
       const t = ticks[a.id] || (ticks[a.id] = new Set());
-      const agree = h("button", { class: "btn sm primary", disabled: busy || (st.length && t.size < st.length), text: "I agree",
-        onclick: () => act(() => rpc("accept_agreement", { p_agreement: a.id, p_checked: st.length ? st.map((_, i) => i + 1) : null }), "Thanks, saved.") });
+      const agree = h("button", { class: "btn sm primary", disabled: (st.length && t.size < st.length), text: "I agree",
+        onclick: () => act(async () => {
+          await rpc("accept_agreement", { p_agreement: a.id, p_checked: st.length ? st.map((_, i) => i + 1) : null });
+          // Show "Agreed" now, not after the page reloads everything (a second or two), or it looks like the tap didn't take.
+          S.accepted[a.id] = new Date().toISOString(); render();
+        }, "Thanks, saved.") });
       return h("div", { class: "li agree" },
         h("div", {}, h("b", { text: agreementName(a) + (a.kind === "privacy" ? " (optional)" : "") + " · version " + a.version }),
           /^https:\/\//i.test(a.url || "") ? h("a", { href: a.url, target: "_blank", rel: "noopener", text: "Read it" }) : null,   // the database also allows only https links
           a.body ? h("details", {}, h("summary", { text: "Read it here" }), h("div", { class: "agreement-text", text: a.body })) : null,
           st.length ? h("div", { class: "statements" }, st.map((x, i) => h("label", { class: "check" },
-            h("input", { type: "checkbox", checked: !!done || t.has(i), disabled: !!done, onchange: (e) => { if (e.target.checked) t.add(i); else t.delete(i); agree.disabled = busy || t.size < st.length; } }),
+            h("input", { type: "checkbox", checked: !!done || t.has(i), disabled: !!done, onchange: (e) => { if (e.target.checked) t.add(i); else t.delete(i); agree.disabled = t.size < st.length; } }),
             h("span", { text: x })))) : null,
           !a.url && !a.body && !st.length ? h("small", { text: "Ask a coach for a copy." }) : null),
         done ? h("span", { class: "chip good", text: "Agreed " + F(ms(done), { month: "short", day: "numeric", year: "numeric" }) }) : agree);
@@ -757,16 +782,18 @@ function codePanel() {
   const c = S.myCode;
   if (c) {
     return h("div", { class: "codebox", id: "my-code" }, h("div", {}, h("b", { text: "Discount code " + c.code }), h("small", { text: codeWhat(c) + ". " + codeState(c) })),
-      h("button", { class: "btn sm ghost", disabled: busy, text: "Remove", onclick: () => act(() => rpc("clear_my_discount_code"), "Code removed.") }));
+      h("button", { class: "btn sm ghost", text: "Remove", onclick: () => act(() => rpc("clear_my_discount_code"), "Code removed.") }));
   }
   const v = { code: "" };
   return h("details", { class: "codebox", id: "my-code", open: !!S.open.code, ontoggle: (e) => { S.open.code = e.target.open; } },
     h("summary", { text: "Have a discount code?" }),
     h("div", { class: "row" }, h("input", { id: "code_input", "aria-label": "Discount code", autocomplete: "off", autocapitalize: "characters", oninput: (e) => { v.code = e.target.value; } }),
-      h("button", { class: "btn sm", disabled: busy, text: "Add", onclick: () => act(() => addCode(v.code), (x) => x) })));
+      h("button", { class: "btn sm", text: "Add", onclick: () => act(() => addCode(v.code), (x) => x) })));
 }
+// Memberships a player can buy: Complimentary is only given by coaches.
+const forSale = () => S.plans.filter((pl) => pl.billing !== "coach");
 function planCards() {
-  return h("div", { class: "plans" }, S.plans.filter((pl) => pl.billing !== "coach").map((pl) => {
+  return h("div", { class: "plans" }, forSale().map((pl) => {
     const t = S.terms[pl.id] || {}, later = t.starts_at && ms(t.starts_at) > S.now;
     return h("div", { class: "plan" },
       h("span", { class: "eyebrow", text: pl.name }), h("b", { text: money(t.code ? t.amount_cents : pl.amount_cents) }),
@@ -775,7 +802,7 @@ function planCards() {
       t.code_note ? h("small", { class: "muted", text: t.code_note }) : null,
       later ? h("small", { text: "Starts " + shortDate(ms(t.starts_at)) + ", when your current membership ends" + (pl.billing === "once" ? "" : "; first charged then") }) : null,
       t.problem ? h("small", { class: "muted", text: t.problem }) : null,
-      h("button", { class: "btn sm primary", disabled: busy || !!t.problem, text: later ? "Renew" : "Join",
+      h("button", { class: "btn sm primary", disabled: !!t.problem, text: later ? "Renew" : "Join",
         onclick: () => act(async () => { const { url } = await fn("create-checkout", { plan_id: pl.id }); location.assign(url); return "Opening secure checkout…"; }, (x) => x) }));
   }));
 }
@@ -799,17 +826,17 @@ function membershipPanel() {
       kids.push(h("div", {}, h("b", { text: used + " of " + allow + " practices used this month" }), h("div", { class: "meter", style: "margin-top:8px" }, h("i", { style: "width:" + (allow ? Math.min(100, used / allow * 100) : 0) + "%" }))),
         h("p", { class: "muted", text: "Past " + allow + " in a calendar month, practices are charged at the drop-in price. Cancel in time and the practice goes back into your allowance; a late cancel still counts. Events, Olympic Club and bootcamps are paid separately." }));
     }
-    if (m.stripe) kids.push(h("div", { class: "row end" }, h("button", { class: "btn", disabled: busy, text: "Manage billing", onclick: openBilling })));
+    if (m.stripe) kids.push(h("div", { class: "row end" }, h("button", { class: "btn", text: "Manage billing", onclick: openBilling })));
     // A membership that does not renew by itself (TeamUp, the annual plan): renew now, starting when it ends.
-    if (!comp && !(m.stripe && !m.ends) && S.plans.length) {
+    if (!comp && !(m.stripe && !m.ends) && forSale().length) {
       kids.push(h("p", { class: "sub", text: "Renew any time: a new membership starts when this one ends, so you never pay twice for the same days." }), planCards());
     }
   } else {
     if (m.status === "past_due" && m.stripe) kids.push(h("div", { class: "banner bad", text: "Your membership payment didn't go through, so it isn't covering practices right now. Stripe will try again; open Manage billing to update your card or bank account, and it covers practices again as soon as a payment goes through." }));
     else if (m.status && m.status !== "canceled" && m.stripe) kids.push(h("div", { class: "banner", text: "Your membership is " + m.status.replace(/_/g, " ") + ". Open Manage billing to fix your payment." }));
-    kids.push(h("p", { class: "sub", text: S.plans.length ? "A membership covers your practices while it is active. Bank transfer (ACH) is offered first because it costs the team far less in fees." : "Memberships are not on sale yet." }));
-    if (S.plans.length) kids.push(planCards());
-    if (S.me && S.me.stripe_customer_id) kids.push(h("div", { class: "row end" }, h("button", { class: "btn sm ghost", disabled: busy, text: "Manage billing", onclick: openBilling })));
+    kids.push(h("p", { class: "sub", text: forSale().length ? "A membership covers your practices while it is active. Bank transfer (ACH) is offered first because it costs the team far less in fees." : "Memberships are not on sale yet." }));
+    if (forSale().length) kids.push(planCards());
+    if (S.me && S.me.stripe_customer_id) kids.push(h("div", { class: "row end" }, h("button", { class: "btn sm ghost", text: "Manage billing", onclick: openBilling })));
   }
   const credits = m.credits || [];
   if (credits.length) {
@@ -904,7 +931,7 @@ function signInPanel() {
   return h("section", { class: "panel" }, h("h2", { text: "Sign-in" }), h("p", { class: "sub", text: "Signed in as " + (S.session.user.email || "") }),
     isStaffRole() ? h("p", { class: "sub" }, isStaff() ? "Two-step sign-in: done for this session." : "Two-step sign-in: needed for coach tools. ", isStaff() ? null : h("a", { href: "#coach", text: "Do it now" })) : null,
     h("div", { class: "grid2" }, h("label", { class: "f" }, "New password", h("input", { type: "password", autocomplete: "new-password", minLength: MIN_PASSWORD, oninput: (e) => { d.pw = e.target.value; } })),
-      h("div", { class: "row", style: "align-items:flex-end" }, h("button", { class: "btn", disabled: busy, text: "Change password", onclick: () => act(async () => { if (d.pw.length < MIN_PASSWORD) throw new Error(`Use at least ${MIN_PASSWORD} characters.`); await q(sb.auth.updateUser({ password: d.pw })).catch((e) => { throw /reauth/i.test(e.message) ? new Error("For safety, sign out and sign in again, then change your password.") : e; }); }, "Password changed.") }))),
+      h("div", { class: "row", style: "align-items:flex-end" }, h("button", { class: "btn", text: "Change password", onclick: () => act(async () => { if (d.pw.length < MIN_PASSWORD) throw new Error(`Use at least ${MIN_PASSWORD} characters.`); await q(sb.auth.updateUser({ password: d.pw })).catch((e) => { throw /reauth/i.test(e.message) ? new Error("For safety, sign out and sign in again, then change your password.") : e; }); }, "Password changed.") }))),
     h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Sign out", onclick: () => signOutHere("global") })));
 }
 function accountView() {
@@ -916,21 +943,21 @@ function dataPanel() {
   return h("section", { class: "panel", id: "your-data" }, h("h2", { text: "Your data" }),
     h("p", { class: "sub", text: "Download everything this app holds about you, or close your account." }),
     h("div", { class: "row" },
-      h("button", { class: "btn", disabled: busy, text: "Download my data", onclick: downloadMyData }),
-      isAdmin() ? null : h("button", { class: "btn ghost", disabled: busy, text: "Close my account…", onclick: closeAccountDialog })));
+      h("button", { class: "btn", text: "Download my data", onclick: downloadMyData }),
+      isAdmin() ? null : h("button", { class: "btn ghost", text: "Close my account…", onclick: closeAccountDialog })));
 }
 async function downloadMyData() {
   if (busy) return;
-  busy = true; render();
+  setBusy(true); render();
   try {
     const data = await rpc("my_data");
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
-    const a = h("a", { href: url, download: "sf-tsunami-my-data-" + new Date().toISOString().slice(0, 10) + ".json" });
+    const a = h("a", { href: url, download: "sf-tsunami-my-data-" + isoDay(Date.now()) + ".json" });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
     toast("Your data is downloading.");
   } catch (e) { toast(e.message || "Could not download your data. Try again.", true); }
-  finally { busy = false; render(); }
+  finally { setBusy(false); render(); }
 }
 async function closeAccountDialog() {
   let chk;
@@ -955,28 +982,28 @@ async function closeAccountDialog() {
 // Also used when a closing stopped partway (the profile is already closed): pressing the button again finishes it.
 async function finishClosing() {
   if (busy) return;
-  busy = true; render();
+  setBusy(true); render();
   try {
     await fn("close-account", {});
     S.closedNotice = true;
-    busy = false;
+    setBusy(false);
     await signOutHere("local");   // closing already ended every session of the deleted sign-in
   } catch (e) {
     toast(e.message || "Your account could not be closed. Try again.", true);
-    busy = false; await refresh();
+    setBusy(false); await refresh();
   }
 }
 function closingView() {
   return [h("section", { class: "panel" }, h("h2", { text: "Your account is closing" }),
     h("p", { text: "Closing your account stopped partway. Your details are already deleted. Finish closing to remove your sign-in and saved card." }),
-    h("div", { class: "row end" }, h("button", { class: "btn danger", disabled: busy, text: "Finish closing", onclick: finishClosing })))];
+    h("div", { class: "row end" }, h("button", { class: "btn danger", text: "Finish closing", onclick: finishClosing })))];
 }
 // Saving a card for coach charges needs the player's say-so (card network rules), so it is off until they turn it on.
 function cardChargePanel() {
   if (!S.me) return null;
   const on = !!S.me.card_charge_ok_at;
   return h("section", { class: "panel", id: "card-charges" }, h("h2", { text: "Coach charges" }),
-    h("label", { class: "check" }, h("input", { type: "checkbox", id: "card_ok", checked: on, disabled: busy,
+    h("label", { class: "check" }, h("input", { type: "checkbox", id: "card_ok", checked: on,
       onchange: (e) => { const on = e.target.checked; e.target.blur(); act(() => rpc("set_card_charge_ok", { p_ok: on }), on ? "Coaches can charge your saved card now." : "Coaches can no longer charge your card."); } }),
       h("span", { text: "Let coaches charge my saved card for a session they add me to because I came without signing up. I get an email receipt each time." })),
     h("small", { class: "muted", text: on
@@ -1030,7 +1057,7 @@ function twoStepPanel() {
   const codeBox = (factorId, label) => h("div", { class: "grid2" },
     h("label", { class: "f" }, "6-digit code", h("input", { inputMode: "numeric", autocomplete: "one-time-code", maxLength: 7, placeholder: "123456",
       oninput: (e) => { d.code = e.target.value; }, onkeydown: (e) => { if (e.key === "Enter") e.target.closest(".panel").querySelector("button.primary").click(); } })),
-    h("div", { class: "row", style: "align-items:flex-end" }, h("button", { class: "btn primary", disabled: busy, text: label,
+    h("div", { class: "row", style: "align-items:flex-end" }, h("button", { class: "btn primary", text: label,
       onclick: () => act(() => verifyCode(factorId, d.code), "Two-step sign-in done. Coach tools are open.") })));
   const verified = ((S.mfa.factors && S.mfa.factors.totp) || []).filter((f) => f.status === "verified");
   const help = h("p", { class: "sub", text: "Lost your phone? Whoever manages the club's Supabase project can remove your two-step sign-in (Authentication, Users, your account), then you set it up again here." });
@@ -1044,7 +1071,7 @@ function twoStepPanel() {
   if (!S.mfa.enrolling) {
     return h("section", { class: "panel" }, h("h2", { text: "Set up two-step sign-in" }),
       h("p", { class: "sub", text: "Coaches can see players' contact, emergency and medical details and refund payments, so coach tools need a second step: a 6-digit code from an authenticator app on your phone (1Password, Google Authenticator, Authy or Microsoft Authenticator). It takes a minute." }),
-      h("div", { class: "row end" }, h("button", { class: "btn primary", disabled: busy, text: "Set it up", onclick: () => act(startEnroll) })));
+      h("div", { class: "row end" }, h("button", { class: "btn primary", text: "Set it up", onclick: () => act(startEnroll) })));
   }
   const e = S.mfa.enrolling;
   return h("section", { class: "panel" }, h("h2", { text: "Set up two-step sign-in" }),
@@ -1071,9 +1098,9 @@ function manageBlock(p) {
         !isPast(p) && !p.cancelled ? h("button", { class: "btn sm", text: "Invite", onclick: () => inviteForm(p) }) : null,
         p.start <= S.now && !p.cancelled ? h("button", { class: "btn sm", text: "Add player", onclick: () => addPlayerForm(p) }) : null,
         h("button", { class: "btn sm", text: "Copy emails", onclick: () => copyEmails(rows.filter((s) => s.status !== "waitlist").map((s) => (S.profiles[s.user_id] || {}).email)) }),
-        p.cancelled ? h("button", { class: "btn sm", disabled: busy, text: "Reopen", onclick: () => act(() => q(sb.from("practices").update({ cancelled: false }).eq("id", p.id)), "Reopened. Signups stay cancelled.") })
-          : !isPast(p) ? h("button", { class: "btn sm", disabled: busy, text: "Cancel " + what(p), onclick: () => cancelPractice(p) }) : null,
-        !hasAny ? h("button", { class: "btn sm", disabled: busy, text: "Delete", onclick: () => deletePractice(p) }) : null)),
+        p.cancelled ? h("button", { class: "btn sm", text: "Reopen", onclick: () => act(() => q(sb.from("practices").update({ cancelled: false }).eq("id", p.id)), "Reopened. Signups stay cancelled.") })
+          : !isPast(p) ? h("button", { class: "btn sm", text: "Cancel " + what(p), onclick: () => cancelPractice(p) }) : null,
+        !hasAny ? h("button", { class: "btn sm", text: "Delete", onclick: () => deletePractice(p) }) : null)),
     p.cancelled ? h("div", { class: "msg warn" }, h("b", { text: "Cancelled" }), p.fee > 0 ? "Everyone who paid by card was refunded in full." : "Everyone was taken off the list.") : null,
     isPast(p) && rows.length ? h("small", { class: "muted", text: "Attendance: " + came + " came · " + missed + " no-show" + (missed === 1 ? "" : "s") + ". Tap No-show for anyone who did not come." }) : null,
     invited.length ? h("div", { class: "row wrap" }, h("small", { text: "Invited:" }), invited.map((i) => h("span", { class: "chip" }, pname(i.user_id) + " ",
@@ -1090,11 +1117,11 @@ function manageBlock(p) {
         pr.medical_notes ? h("small", { class: "medical", text: "Medical: " + pr.medical_notes }) : null,
         warn ? h("small", { class: "usaw-warn", text: "USA Water Polo expires " + (pr.usaw_expires || "?") + ", before this " + what(p) + ". Follow up with them." }) : null,
         h("div", { class: "btns" },
-          s.status !== "confirmed" ? h("button", { class: "btn sm primary", disabled: busy, text: "Mark paid", onclick: () => act(() => rpc("coach_mark_paid", { p_signup: s.id }), "Marked paid.") }) : null,
+          s.status !== "confirmed" ? h("button", { class: "btn sm primary", text: "Mark paid", onclick: () => act(() => rpc("coach_mark_paid", { p_signup: s.id }), "Marked paid.") }) : null,
           isOwed(s) ? owedButtons(s.id, !!pr.card_charge_ok_at, pname(s.user_id)) : null,
-          isPast(p) && s.status === "confirmed" ? h("button", { class: "btn sm", disabled: busy, text: s.no_show ? "Undo no-show" : "No-show", onclick: () => act(() => rpc("coach_set_no_show", { p_signup: s.id, p_value: !s.no_show })) }) : null,
+          isPast(p) && s.status === "confirmed" ? h("button", { class: "btn sm", text: s.no_show ? "Undo no-show" : "No-show", onclick: () => act(() => rpc("coach_set_no_show", { p_signup: s.id, p_value: !s.no_show })) }) : null,
           s.stripe_payment_intent ? h("a", { class: "btn sm", href: stripeUrl(s.stripe_payment_intent), target: "_blank", rel: "noopener", text: "Stripe" }) : null,
-          !isPast(p) || s.added_by ? h("button", { class: "btn sm", disabled: busy, text: "Remove", onclick: () => removePlayer(s) }) : null));
+          !isPast(p) || s.added_by ? h("button", { class: "btn sm", text: "Remove", onclick: () => removePlayer(s) }) : null));
     }) : h("small", { text: "No signups yet." }));
 }
 // Coaches (attendance only, migration 024): who's coming, with what matters at the pool, and no-shows afterwards.
@@ -1119,7 +1146,7 @@ function staffBlock(p) {
         h("small", { text: [s.phone, s.emergency_name ? "Emergency: " + s.emergency_name + (s.emergency_relationship ? " (" + s.emergency_relationship + ")" : "") + (s.emergency_phone ? " " + s.emergency_phone : "") : "", s.no_shows ? plural(s.no_shows, "no-show") : ""].filter(Boolean).join(" · ") }),
         s.medical_notes ? h("small", { class: "medical", text: "Medical: " + s.medical_notes }) : null,
         s.warning ? h("small", { class: "usaw-warn", text: "USA Water Polo expires " + (s.usaw_expires || "?") + ", before this " + what(p) + ". Follow up with them." }) : null,
-        isPast(p) && s.status === "confirmed" ? h("div", { class: "btns" }, h("button", { class: "btn sm", disabled: busy, text: s.no_show ? "Undo no-show" : "No-show", onclick: () => act(() => rpc("coach_set_no_show", { p_signup: s.signup_id, p_value: !s.no_show })) })) : null);
+        isPast(p) && s.status === "confirmed" ? h("div", { class: "btns" }, h("button", { class: "btn sm", text: s.no_show ? "Undo no-show" : "No-show", onclick: () => act(() => rpc("coach_set_no_show", { p_signup: s.signup_id, p_value: !s.no_show })) })) : null);
     }) : h("small", { text: "No signups yet." }));
 }
 /* ---------- check-in at the pool (migration 026) ---------- */
@@ -1183,7 +1210,7 @@ function cohortEditor(s) {
     h("option", { value: "", text: "Not set" }),
     Object.entries(COHORTS).map(([key, name]) => h("option", { value: key, text: key + " · " + name, selected: key === s.cohort })));
   return h("div", { class: "row wrap" }, h("label", { class: "f" }, "Practice cohort", select),
-    h("button", { class: "btn sm", disabled: busy, text: "Save cohort", onclick: () => {
+    h("button", { class: "btn sm", text: "Save cohort", onclick: () => {
       const cohort = select.value || null;
       act(() => q(sb.from("player_cohorts").upsert({ user_id: s.user_id, cohort })), "Practice cohort saved.");
     } }));
@@ -1220,7 +1247,7 @@ async function saveTeams(c, changes, before, count, pairs, undo = false) {
   if (busy || c !== S.ci) return;
   c.selected = null;
   const previous = { changes: before, before: changes, count: c.count, pairs: c.pairs };
-  busy = true;
+  setBusy(true);
   try {
     if (Object.keys(changes).length) {
       render();
@@ -1235,7 +1262,7 @@ async function saveTeams(c, changes, before, count, pairs, undo = false) {
     toast(e.message || "Could not save the teams.", true);
     await loadCheckin();
   } finally {
-    busy = false;
+    setBusy(false);
     render();
   }
 }
@@ -1337,10 +1364,10 @@ function checkinView() {
       others.map((s) => h("div", { class: "ci-row" },
         h("span", { class: "ci-av", style: "background:" + hue(s.user_id), text: initials(fullName(s)) }),
         h("div", { class: "ci-who" }, h("b", { text: fullName(s) }), h("div", { class: "ci-chips" }, h("span", { class: "chip " + payChip(s)[1], text: payChip(s)[0] }), h("span", { class: "chip", text: roleName(s.role, p) }))),
-        open ? h("button", { class: "btn sm", disabled: busy, text: "Add", "aria-label": "Add " + fullName(s) + " as a walk-in", onclick: () => ciAdd(p, { id: s.user_id, name: fullName(s) }, s.role) }) : null))));
+        open ? h("button", { class: "btn sm", text: "Add", "aria-label": "Add " + fullName(s) + " as a walk-in", onclick: () => ciAdd(p, { id: s.user_id, name: fullName(s) }, s.role) }) : null))));
   }
   out.push(h("div", { class: "ci-foot" },
-    h("button", { class: "btn", disabled: busy || !open, text: "Add walk-in", onclick: () => walkInForm(p) }),
+    h("button", { class: "btn", disabled: !open, text: "Add walk-in", onclick: () => walkInForm(p) }),
     h("button", { class: "btn dark", disabled: !started, title: started ? null : "After the start", text: "End practice", onclick: () => { c.wrap = true; S.toTop = true; render(); } })));
   return out;
 }
@@ -1500,7 +1527,7 @@ function wrapView(p, c, going, here) {
       owed.length ? h("div", { class: "banner" }, h("b", { text: "Still owed" }), owed.map((s) => h("span", { text: fullName(s) + " owes " + money(s.owes_cents) + ". They have a Pay link in the app." }))) : null,
       h("div", { class: "row end" },
         h("button", { class: "btn ghost", text: "Back to check-in", onclick: () => { c.wrap = false; render(); } }),
-        h("button", { class: "btn primary", disabled: busy, text: ticked.length ? "Mark " + plural(ticked.length, "no-show") : "Done", onclick: save }))),
+        h("button", { class: "btn primary", text: ticked.length ? "Mark " + plural(ticked.length, "no-show") : "Done", onclick: save }))),
   ];
 }
 // Walk-ins: anyone with an account. Coaches add them as owing (026): their membership, Complimentary plan or a credit
@@ -1553,7 +1580,7 @@ function myCheckinLine(p, s) {
   return h("div", { class: "acts myci" },
     showTeam ? teamChip(s.team, "Your team · ") || h("span", { class: "chip", text: "Not assigned yet" }) : null,
     s.checked_in_at ? h("span", { class: "chip good", text: "Checked in " + tm(ms(s.checked_in_at)) }) : null,
-    canSelf ? h("button", { class: "btn sm", disabled: busy, text: "I'm here", onclick: () => selfCheckIn(p) }) : null);
+    canSelf ? h("button", { class: "btn sm", text: "I'm here", onclick: () => selfCheckIn(p) }) : null);
 }
 function selfCheckIn(p) {
   const v = { code: "" };
@@ -1636,10 +1663,10 @@ function addedMessage(r) {
 }
 function owedButtons(signupId, card, name) {
   return [
-    card ? h("button", { class: "btn sm primary", disabled: busy, text: "Charge card", onclick: () => chargeCard(signupId, name) }) : null,
-    h("button", { class: "btn sm", disabled: busy, text: "Copy Pay link", onclick: () => copyText(payLink(signupId), "Pay link copied. Send it to " + name + ".") }),
-    h("button", { class: "btn sm", disabled: busy, text: "Mark paid", onclick: () => act(() => rpc("coach_mark_paid", { p_signup: signupId }), "Marked paid.") }),
-    h("button", { class: "btn sm ghost", disabled: busy, text: "Waive", onclick: () => waiveOwed(signupId, name) }),
+    card ? h("button", { class: "btn sm primary", text: "Charge card", onclick: () => chargeCard(signupId, name) }) : null,
+    h("button", { class: "btn sm", text: "Copy Pay link", onclick: () => copyText(payLink(signupId), "Pay link copied. Send it to " + name + ".") }),
+    h("button", { class: "btn sm", text: "Mark paid", onclick: () => act(() => rpc("coach_mark_paid", { p_signup: signupId }), "Marked paid.") }),
+    h("button", { class: "btn sm ghost", text: "Waive", onclick: () => waiveOwed(signupId, name) }),
   ];
 }
 async function chargeCard(signupId, name) {
@@ -2125,13 +2152,13 @@ function problemsReport() {
       h("div", {}, h("span", { class: "chip " + (x.level === "bad" ? "bad" : "warn"), text: x.level === "bad" ? "Needs a look" : "Heads up" }), h("p", { text: x.message })),
       x.stripe_id ? h("div", { class: "row" },
         h("a", { class: "btn sm ghost", href: stripeObjUrl(x.stripe_id), target: "_blank", rel: "noopener", text: "Open in Stripe" }),
-        h("button", { class: "btn sm", disabled: busy, text: "Mark as looked at", onclick: () => reviewProblem(x) })) : null))) : h("div", { class: "empty", text: "Nothing needs a look." })),
+        h("button", { class: "btn sm", text: "Mark as looked at", onclick: () => reviewProblem(x) })) : null))) : h("div", { class: "empty", text: "Nothing needs a look." })),
   h("section", { class: "panel" }, h("h2", { text: "Money check" }),
     h("p", { class: "sub", text: "Every night the app compares the last 3 days of Stripe charges and refunds with the payments it recorded, and saves Stripe's fees for the treasurer." }),
     checks.length ? h("div", { class: "list" }, checks.map((c) => h("div", { class: "li" },
       h("div", {}, h("b", { text: dt(ms(c.ran_at)) }), h("small", { text: (c.ran_by_name === "nightly" ? "Nightly" : "Run by " + c.ran_by_name) + " · " + plural(c.charges_checked, "charge") + " over " + plural(c.days, "day") + (c.other_apps ? " · " + c.other_apps + " from other apps, like TeamUp" : "") })),
       h("span", { class: "chip " + (c.problems ? "bad" : "good"), text: c.problems ? plural(c.problems, "problem") : "All matched" })))) : h("div", { class: "empty", text: "It hasn't run yet." }),
-    h("div", { class: "row end" }, h("button", { class: "btn primary", disabled: busy, text: "Run the check now (last 30 days)", onclick: () => runMoneyCheck(30) })))];
+    h("div", { class: "row end" }, h("button", { class: "btn primary", text: "Run the check now (last 30 days)", onclick: () => runMoneyCheck(30) })))];
 }
 function runMoneyCheck(days) {
   act(async () => { const r = await fn("money-check", { days }); S.rep = null; return r; },
@@ -2165,12 +2192,12 @@ function moneyReport() {
       h("div", {}, h("b", { text: money(sum("net_cents", stripe)) }), h("span", { text: "Net" }))),
     sum("gross_cents", (r) => !stripe(r)) ? h("p", { class: "muted", text: "Plus " + money(sum("gross_cents", (r) => !stripe(r))) + " that coaches marked as paid to them (cash, Venmo), not through the app." }) : null,
     unknown ? h("div", { class: "msg warn" }, h("span", { text: plural(unknown, "payment") + " " + (unknown === 1 ? "doesn't" : "don't") + " have Stripe's fee yet, so the fees shown are a little low and the net a little high. " }),
-      h("button", { class: "linkish", disabled: busy, text: "Fill them in (checks the last 90 days)", onclick: () => runMoneyCheck(90) })) : null,
+      h("button", { class: "linkish", text: "Fill them in (checks the last 90 days)", onclick: () => runMoneyCheck(90) })) : null,
     h("div", { class: "row wrap" },
-      h("button", { class: "btn sm", disabled: busy || !rows.length, text: "Monthly totals (CSV)", onclick: () => downloadCsv("sf-tsunami-money-by-month-" + S.rep.from + "-to-" + S.rep.to + ".csv",
+      h("button", { class: "btn sm", disabled: !rows.length, text: "Monthly totals (CSV)", onclick: () => downloadCsv("sf-tsunami-money-by-month-" + S.rep.from + "-to-" + S.rep.to + ".csv",
         ["Month", "What for", "Payments", "Paid", "Refunded", "Stripe fees", "Net"],
         rows.map((r) => [r.month.slice(0, 7), r.category, r.payments, dollars(r.gross_cents), dollars(r.refunds_cents), dollars(r.fees_cents), dollars(r.net_cents)])) }),
-      h("button", { class: "btn sm", disabled: busy || !rows.length, text: "Every payment (CSV)", onclick: downloadMoneyLines }))),
+      h("button", { class: "btn sm", disabled: !rows.length, text: "Every payment (CSV)", onclick: downloadMoneyLines }))),
   ...(months.length ? months.map((mo) => {
     const mr = rows.filter((r) => r.month === mo).sort((a, b) => CATEGORIES.indexOf(a.category) - CATEGORIES.indexOf(b.category));
     return h("section", { class: "panel" }, h("h3", { text: monthName(mo) }),
@@ -2275,7 +2302,7 @@ function activityReport() {
     rows.length ? h("div", { class: "list" }, rows.map((r) => h("div", { class: "li" },
       h("div", {}, h("b", { text: r.summary }), h("small", { text: dt(ms(r.at)) + " · " + (r.actor_name || "The app") })),
       r.subject_user && !S.actUser ? h("button", { class: "btn sm ghost", text: "Only " + (r.subject_name || "them").split(" ")[0], onclick: () => only(r) }) : null))) : h("div", { class: "empty", text: "Nothing yet." }),
-    S.rep.more ? h("div", { class: "row end" }, h("button", { class: "btn sm", disabled: busy, text: "Show older", onclick: async () => {
+    S.rep.more ? h("div", { class: "row end" }, h("button", { class: "btn sm", text: "Show older", onclick: async () => {
       try {
         const more = await rpc("coach_activity", { p_user: S.actUser, p_before: rows[rows.length - 1].id, p_limit: 100 });
         S.rep.rows = rows.concat(more); S.rep.more = more.length === 100; render();
@@ -2325,7 +2352,7 @@ async function teamupUpload(files) {
   }
   parsed.sort((a, b) => TU_KINDS.findIndex((x) => x[0] === a.kind) - TU_KINDS.findIndex((x) => x[0] === b.kind));
   const report = [];
-  busy = true;
+  setBusy(true);
   try {
     for (const { file, kind, rows } of parsed) {
       let done = 0, out = { matched: 0, unmatched: [], ambiguous: [] };
@@ -2346,7 +2373,7 @@ async function teamupUpload(files) {
     say("");
     toast((e.message || "Import failed.") + " Fix the file and upload it again; nothing else changed.", true);
   } finally {
-    busy = false; S.tu = null; S.editing = false;
+    setBusy(false); S.tu = null; S.editing = false;
     await loadCoachTab(); render();
   }
 }
@@ -2390,7 +2417,7 @@ function teamupTab() {
         h("li", { text: "Choose them all here at once. Each file replaces the earlier upload of the same report, so uploading again before switch-over day is safe." }),
         h("li", { text: "That's it. Anyone who signs up with the same email is connected to their history automatically, with their membership, packs and future bookings." })),
       h("label", { class: "btn primary upload" + (busy ? " disabled" : "") }, "Choose TeamUp files…",
-        h("input", { type: "file", id: "tu_files", accept: ".csv,text/csv", multiple: true, disabled: busy, onchange: (e) => { const fs = [...e.target.files]; e.target.blur(); if (fs.length) teamupUpload(fs); } })),
+        h("input", { type: "file", id: "tu_files", accept: ".csv,text/csv", multiple: true, onchange: (e) => { const fs = [...e.target.files]; e.target.blur(); if (fs.length) teamupUpload(fs); } })),
       h("p", { class: "muted", id: "tu_status", "aria-live": "polite" }),
       h("p", { class: "muted", text: "The files stay private: only coaches can see what is imported. TeamUp's billing has to be cancelled on switch-over day, or members are charged twice." }),
       rep ? h("div", { class: "banner ok" },
@@ -2410,7 +2437,7 @@ function teamupTab() {
       unmatched.length ? h("div", { class: "msg warn" }, h("b", { text: plural(unmatched.length, "future TeamUp booking") + " with no matching session here" }),
         "Add the session (same day and start time), then tap Finish import again.",
         h("details", {}, h("summary", { text: "Show them" }), h("div", { class: "list" }, unmatched.map((u) => h("small", { text: dt(ms(u.starts_at)) + " · " + (u.class_type || "") + (u.venue ? " · " + u.venue : "") + " · " + u.name }))))) : null,
-      h("div", { class: "row end" }, h("button", { class: "btn", disabled: busy || !imports.length, text: "Finish import again", onclick: tuFinish }))),
+      h("div", { class: "row end" }, h("button", { class: "btn", disabled: !imports.length, text: "Finish import again", onclick: tuFinish }))),
     h("section", { class: "panel" }, h("h2", { text: "People from TeamUp" }),
       h("label", { class: "f" }, "Search", h("input", { type: "search", id: "tu_search", value: S.tuQuery, placeholder: "Name, email or phone", oninput: (e) => { S.tuQuery = e.target.value; redrawList("tulist", tuRows); } })),
       h("div", { class: "filters", role: "group", "aria-label": "Show" }, TU_FILTERS.map(([k, t]) => h("button", { class: "fchip", "aria-pressed": S.tuFilter === k, text: t, onclick: () => { S.tuFilter = k; render(); } }))),
@@ -2477,9 +2504,9 @@ function codesAdminPanel() {
           h("small", { text: forWhat + " · " + day(c.starts_on) + (c.ends_on ? " to " + day(c.ends_on) : ", no end date") }),
           h("small", { text: "Used " + c.uses + (c.max_uses ? " of " + c.max_uses : "") + " (" + plural(c.drop_in_uses, "drop-in") + ", " + plural(c.membership_uses, "membership") + ")"
             + " · " + plural(c.saved_by, "player") + " added it" + (c.memberships_on_it ? " · " + plural(c.memberships_on_it, "membership") + " renewing with it" : "") + (c.note ? " · " + c.note : "") })),
-        h("div", { class: "row" }, h("span", { class: "chip " + tone, text: label }), h("button", { class: "btn sm ghost", disabled: busy, text: "Edit", onclick: () => codeForm(c) })));
+        h("div", { class: "row" }, h("span", { class: "chip " + tone, text: label }), h("button", { class: "btn sm ghost", text: "Edit", onclick: () => codeForm(c) })));
     })) : h("p", { class: "muted", text: "No codes yet." }),
-    h("div", { class: "row end" }, h("button", { class: "btn", disabled: busy, text: "New code", onclick: () => codeForm(null) })));
+    h("div", { class: "row end" }, h("button", { class: "btn", text: "New code", onclick: () => codeForm(null) })));
 }
 function codeForm(c) {
   const plans = S.allPlans.filter((pl) => pl.billing !== "coach");
@@ -2536,7 +2563,7 @@ function settingsPanel() {
     h("p", { class: "muted", text: "Members get the practice back when they cancel before the no-refund cutoff." }),
     h("div", { class: "row between" },
       h("small", { class: "muted", text: st.updated_at ? "Last changed " + dt(ms(st.updated_at)) + (st.updated_by ? " by " + pname(st.updated_by) : "") : "" }),
-      h("button", { class: "btn primary", disabled: busy, text: "Save", onclick: () => act(async () => {
+      h("button", { class: "btn primary", text: "Save", onclick: () => act(async () => {
         const n = (x, min) => Math.max(min, Math.round(+x || 0));
         if (n(d.full_refund_hours, 0) < n(d.cancel_hours, 0)) throw new Error("Full refunds must end before (or when) refunds end.");
         await q(sb.from("settings").update({
@@ -2643,9 +2670,11 @@ function plansPanel() {
       } }))]);
   };
   return h("section", { class: "panel" }, h("h2", { text: "Memberships" }),
-    S.allPlans.length ? h("div", { class: "list" }, S.allPlans.map((pl) => h("div", { class: "li" },
-      h("div", {}, h("b", { text: pl.name + " · " + money(pl.amount_cents) }), h("small", { text: "every " + pl.interval_count + " " + pl.interval + (pl.interval_count > 1 ? "s" : "") + " · " + pl.practices_per_month + " practices a month" + (pl.active ? "" : " · not on sale") })),
-      h("button", { class: "btn sm", text: "Edit", onclick: () => edit(pl) })))) : h("div", { class: "empty", text: "No memberships yet." }),
+    S.allPlans.length ? h("div", { class: "list" }, S.allPlans.map((pl) => pl.billing === "coach"
+      ? h("div", { class: "li" }, h("div", {}, h("b", { text: pl.name + " · free" }), h("small", { text: "Given by a coach on the Members tab · " + planCovers(pl) + ", Olympic Club and bootcamps · never for sale" })))
+      : h("div", { class: "li" },
+        h("div", {}, h("b", { text: pl.name + " · " + money(pl.amount_cents) }), h("small", { text: planEvery(pl) + " · " + planCovers(pl) + (pl.active ? "" : " · not on sale") })),
+        h("button", { class: "btn sm", text: "Edit", onclick: () => edit(pl) })))) : h("div", { class: "empty", text: "No memberships yet." }),
     h("div", { class: "row" }, h("button", { class: "btn", text: "Add membership", onclick: () => edit(null) })));
 }
 function venuesPanel() {
@@ -2690,7 +2719,7 @@ function authView() {
     cfg.google ? h("div", { class: "or", text: "or" }) : null,
     creating ? h("div", { class: "grid2" }, inp("First name", "first", "text", "given-name"), inp("Last name", "last", "text", "family-name")) : null,
     inp("Email", "email", "email", "email"), inp("Password", "password", "password", creating ? "new-password" : "current-password"),
-    h("button", { class: "btn primary block", disabled: busy, text: creating ? "Create account" : "Sign in", onclick: submit }),
+    h("button", { class: "btn primary block", text: creating ? "Create account" : "Sign in", onclick: submit }),
     h("div", { class: "row between" },
       h("button", { class: "linkish", text: creating ? "I already have an account" : "Create an account", onclick: () => { S.authMode = creating ? "signin" : "signup"; render(); } }),
       !creating ? h("button", { class: "linkish", text: "Forgot password?", onclick: () => act(async () => { if (!d.email.trim()) throw new Error("Enter your email first."); await q(sb.auth.resetPasswordForEmail(d.email.trim(), { redirectTo: cfg.siteUrl })); }, "Check your email for a reset link.") }) : null))];
@@ -2739,6 +2768,7 @@ function render() {
   drawMe();
   const app = $("#app");
   if (!sb) { app.replaceChildren(h("div", { class: "banner bad", text: "This site is not set up yet: add the Supabase URL and anon key to config.js." })); return; }
+  if (!S.authKnown) { app.replaceChildren(h("div", { class: "empty", text: "Loading practices…" })); return; }
   if (!S.session) { app.replaceChildren(...authView().filter(Boolean)); return; }
   if (!S.loaded) { app.replaceChildren(h("div", { class: "empty", text: "Loading practices…" })); return; }
   const v = S.me && S.me.closed_at ? closingView() : S.view === "account" ? accountView() : S.view === "coach" ? coachView() : S.view === "checkin" ? checkinView() : practicesView();
@@ -2842,11 +2872,16 @@ async function main() {
   addEventListener("click", () => { if (S.menu) { S.menu = false; drawMe(); } });
   document.addEventListener("focusin", (e) => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.closest("#app")) S.editing = true; });
   document.addEventListener("focusout", (e) => { if (e.target.closest && e.target.closest("#app")) { S.editing = false; if (S.pending) setTimeout(render, 300); } });
+  // Make the client before the first draw. The first draw used to come first, when the page could only say "This site is
+  // not set up yet" (meant for a missing config.js), so every visit showed that for a second or more (found walking
+  // back from Stripe as a new player). Until the sign-in is known, the page says "Loading practices…".
+  if (cfg.supabaseUrl && cfg.supabaseAnonKey && !/PASTE/.test(cfg.supabaseAnonKey) && window.supabase) {
+    sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { flowType: "pkce", persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  }
   route();
-  if (!cfg.supabaseUrl || !cfg.supabaseAnonKey || /PASTE/.test(cfg.supabaseAnonKey) || !window.supabase) { render(); return; }
-  sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { flowType: "pkce", persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  if (!sb) return;
   const { data } = await sb.auth.getSession();
-  S.session = data.session;
+  S.session = data.session; S.authKnown = true;
   sb.auth.onAuthStateChange((event, session) => {
     const changed = (S.session && S.session.user.id) !== (session && session.user.id);
     S.session = session;

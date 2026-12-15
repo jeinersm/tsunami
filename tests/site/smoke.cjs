@@ -122,6 +122,12 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
   await p.route(/\/config\.js(\?|$)/, (r) => r.fulfill({ contentType: "text/javascript", body: `window.TSUNAMI_CONFIG={supabaseUrl:"https://test.supabase.test",supabaseAnonKey:"anon-test",siteUrl:"${base}",google:true,stripeMode:"test"};` }));
   await p.route(/(checkout|billing)\.stripe\.test/, (r) => r.fulfill({ contentType: "text/html", body: "<title>Stripe test page</title>Stripe" }));
   await p.addInitScript((f) => { window.__FIXTURES = f; }, fx);
+  // Watch everything drawn while the page loads: the "not set up" error must never appear on a configured site, even
+  // for a moment (it used to show on every visit until the sign-in was known).
+  await p.addInitScript(() => {
+    new MutationObserver(() => { if (document.body && /This site is not set up yet/.test(document.body.textContent)) window.__setupErrorSeen = true; })
+      .observe(document, { childList: true, subtree: true, characterData: true });
+  });
   if (before) await before(p);
   await p.goto(base + "/" + query + hash);
   return { p, ctx, errors, calls: mine };
@@ -129,7 +135,9 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
 const calls = [];
 let shot = 0;
 const axeFound = new Map(), sideways = new Set();
+const setupSeen = new Set();
 async function done(t) {
+  if (await t.p.evaluate(() => !!window.__setupErrorSeen).catch(() => false)) setupSeen.add(t.p.url().replace(/^https?:\/\/[^/]+/, ""));
   // Nothing on the page should be wider than the screen, so nobody has to scroll sideways on a phone.
   if (!t.p.url().includes("stripe.test")) {
     const wide = await t.p.evaluate(() => {
@@ -212,6 +220,14 @@ async function done(t) {
     await t.p.locator("#p-p-member").getByRole("button", { name: "Reserve a goalie spot" }).click();
     await t.p.getByText("You're in. Covered by your membership.").waitFor();
     ok(!(await t.p.evaluate(() => window.__CALLS.some((c) => c.name === "create-checkout"))), "membership signup confirms without Stripe");
+    await done(t);
+    // 3b. All 8 used this month: the drop-in price, and the card says why (or it looks like the membership stopped).
+    t = await page(browser, base, fixtures({
+      prices: { "p-member": { via: "stripe", amount: 1500, used: 8, allowance: 8 } },
+      membership: { active: true, allowance: 8, used: 8, plan: "Monthly", status: "active", renews: new Date(Date.now() + 20 * 864e5).toISOString(), ends: false },
+    }));
+    await t.p.locator("#p-p-member").getByText("$15 · all 8 used").first().waitFor();
+    ok(/practices for [A-Z][a-z]+ are used up/.test(await t.p.locator("#p-p-member").innerText()), "a member who used all 8 is told why they pay the drop-in price");
     await done(t);
 
     // 4. $0 practice: confirmed with no checkout.
@@ -494,6 +510,25 @@ async function done(t) {
     ok(t.calls.some((c) => c.type === "rpc" && c.name === "accept_agreement"), "I agree records the version through accept_agreement");
     await done(t);
 
+    // 13b. A brand-new player: details not confirmed and an agreement to accept. The database names the first thing
+    // missing; the card says to finish the account setup, rather than naming only one of the steps.
+    const coc = "Accept the code of conduct on your Account page first.";
+    t = await page(browser, base, fixtures({ prices: { "p-open": { via: "stripe", amount: 1500, problem: coc } },
+      tables: { profiles: [{ ...fixtures().tables.profiles.find((x) => x.id === ME), profile_confirmed_at: null }],
+        current_agreements: [{ id: "ag-coc2", kind: "code_of_conduct", version: 2, title: "Team code of conduct", body: "Be kind.", url: null, published_at: "2026-12-10T00:00:00Z" }] } }));
+    await t.p.getByText(/Before you can sign up, fill in and confirm your details, and agree to the Team code of conduct/).waitFor();
+    const newCard = t.p.locator("#p-p-open");
+    ok(await newCard.getByText("Finish setting up your account on your Account page first (the steps are listed at the top).").isVisible()
+      && !(await newCard.getByText(coc).count()) && await newCard.getByRole("link", { name: "Open Account" }).isVisible(),
+      "a new player's card says to finish setting up the account, not just the code of conduct, with a link to Account");
+    await done(t);
+    // With only the code of conduct left, the card names it.
+    t = await page(browser, base, fixtures({ prices: { "p-open": { via: "stripe", amount: 1500, problem: coc } },
+      tables: { current_agreements: [{ id: "ag-coc2", kind: "code_of_conduct", version: 2, title: "Team code of conduct", body: "Be kind.", url: null, published_at: "2026-12-10T00:00:00Z" }] } }));
+    await t.p.getByText(/Before you can sign up, agree to the Team code of conduct on your/).waitFor();
+    ok(await t.p.locator("#p-p-open").getByText(coc).isVisible(), "with one step left, the card names it");
+    await done(t);
+
     // 14. Cancelling between 24 h and 3 h: the dialog says 50% back and the page reports the partial refund.
     const soon = practice("p-soon", 0);
     soon.starts_at = new Date(Date.now() + 10 * HOUR).toISOString(); soon.ends_at = new Date(Date.now() + 12 * HOUR).toISOString();
@@ -661,6 +696,12 @@ async function done(t) {
     await t.p.getByRole("heading", { name: "Prices and rules" }).waitFor();
     for (const name of ["Agreements", "Memberships", "Pools", "Coaches"]) ok(await t.p.getByRole("heading", { name, exact: true }).isVisible(), "setup: " + name);
     ok(!(await t.p.getByRole("heading", { name: "Tiers", exact: true }).count()), "setup: tiers hidden while they are off");
+    // Complimentary is given on the Members tab and never sold: no price, no "null practices", and no Edit that can't save.
+    const plansBox = t.p.locator("section").filter({ has: t.p.getByRole("heading", { name: "Memberships", exact: true }) });
+    const compRow = plansBox.locator(".li").filter({ hasText: "Complimentary" });
+    const compText = await compRow.innerText();
+    ok(/never for sale/.test(compText) && !/null/.test(await plansBox.innerText()) && !(await compRow.getByRole("button", { name: "Edit" }).count()),
+      "setup lists Complimentary as given by a coach, with no Edit and no \"null practices\": " + compText.replace(/\s+/g, " "));
     ok(await t.p.getByText(/Last changed .* by Jamie Rivera/).isVisible(), "settings show who changed them last");
     ok((await t.p.locator("#c_full_refund_hours").inputValue()) === "24" && (await t.p.locator("#c_cancel_hours").inputValue()) === "3" && (await t.p.locator("#c_late_refund_pct").inputValue()) === "50", "refund rules: full until 24 h, 50% until 3 h");
     await t.p.locator("#c_late_refund_pct").fill("40");
@@ -708,9 +749,18 @@ async function done(t) {
     await t.p.locator("#a_pronouns").getByText("they/them", { exact: true }).click();
     await t.p.locator("#a_pronouns").getByText("Prefer not to answer", { exact: true }).click();
     ok(!(await t.p.locator("#a_pronouns input[value='they/them']").isChecked()), "Prefer not to answer clears the other choices");
-    await t.p.locator("#a_usaw_expires").fill("2027-08-31");
+    // A first try with a field missing: the database says what's missing. They fix it and tap Confirm again, without
+    // leaving the field first. The button must answer that first tap (it used to stay off until the box lost focus).
+    // Reloads take 1.5 s here, as on a phone, so they type while the page is still reloading.
+    await t.p.evaluate(() => { window.__FIXTURES.slowReads = 1500; });
     await t.p.getByRole("button", { name: "Confirm my details" }).click();
+    await t.p.getByText("Please fill in: USA Water Polo membership expiry date.").waitFor();
+    await t.p.locator("#a_usaw_expires").fill("2027-08-31");
+    const tapped = await t.p.getByRole("button", { name: "Confirm my details" }).click({ timeout: 3000 }).then(() => true, () => false);
+    ok(tapped, "after a failed confirm, the button works on the first tap while the player is still in the field they fixed");
+    if (!tapped) { await t.p.locator("#a_usaw_expires").blur(); await t.p.getByRole("button", { name: "Confirm my details" }).click(); }
     await t.p.getByText("Thanks, your details are confirmed.").waitFor();
+    await t.p.evaluate(() => { window.__FIXTURES.slowReads = 0; });
     const saved = await t.p.evaluate(() => window.__FIXTURES.saved);
     ok(saved.gender === "Woman, Genderqueer, butch" && saved.pronouns === "Prefer not to answer" && saved.usaw_expires === "2027-08-31", "several genders, own words and Prefer not to answer are saved: " + saved.gender + " / " + saved.pronouns);
     const tp = (await t.p.locator("#history").innerText()).replace(/\s*\n\s*/g, "\n");
@@ -733,6 +783,25 @@ async function done(t) {
     await agreeBtn.click();
     await usaw.getByText(/^Agreed /).waitFor();
     ok(JSON.stringify(await t.p.evaluate(() => window.__FIXTURES.checked)) === "[1,2]", "accept_agreement gets both statement numbers");
+    await done(t);
+
+    // 20b. A new player agrees to both in one go, on a slow phone network: the code of conduct shows "Agreed" straight
+    // away, and the USA Water Polo boxes and button work while the page is still reloading (the row used to keep a
+    // greyed-out "I agree" while they were ticking, so it looked like the first agreement hadn't saved).
+    t = await page(browser, base, fixtures({ tables: { agreement_acceptances: [] } }), "#account");
+    const cocRow = t.p.locator("#agreements .li").filter({ hasText: "Team code of conduct" });
+    const usawRow = t.p.locator("#agreements .li").filter({ hasText: "USA Water Polo membership" });
+    await usawRow.waitFor();
+    await t.p.evaluate(() => { window.__FIXTURES.slowReads = 3000; });
+    await cocRow.getByRole("button", { name: "I agree" }).click();
+    await t.p.getByText("Thanks, saved.").waitFor();
+    await usawRow.getByText("I have an active USA Water Polo membership or trial.").click();
+    const agreedNow = await cocRow.getByText(/^Agreed /).waitFor({ timeout: 1500 }).then(() => true, () => false);
+    ok(agreedNow, "the code of conduct shows Agreed straight away, even while the page reloads and the player is ticking the next one");
+    await usawRow.getByText(/register for the trial at least two days before/).click();
+    const tappedU = await usawRow.getByRole("button", { name: "I agree" }).click({ timeout: 3000 }).then(() => true, () => false);
+    ok(tappedU, "...and the USA Water Polo I agree works on the first tap once both are ticked");
+    await t.p.evaluate(() => { window.__FIXTURES.slowReads = 0; });
     await done(t);
 
     // 21. A spot opened and the membership covers it: Claim spot, no payment.
@@ -1161,7 +1230,7 @@ async function done(t) {
     await t.p.locator("#your-data").getByRole("button", { name: "Download my data" }).click();
     const file = await dl;
     const body = JSON.parse(fs.readFileSync(await file.path(), "utf8"));
-    ok(/^sf-tsunami-my-data-\d{4}-\d{2}-\d{2}\.json$/.test(file.suggestedFilename()) && body.profile && body.profile.id === ME, "Download my data saves a JSON file of everything held about the player");
+    ok(file.suggestedFilename() === "sf-tsunami-my-data-" + new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()) + ".json" && body.profile && body.profile.id === ME, "Download my data saves a JSON file of everything held about the player");
     await t.p.locator("#your-data").getByRole("button", { name: "Close my account…" }).click();
     await t.p.getByRole("heading", { name: "Before you close your account" }).waitFor();
     ok(await t.p.getByText("Cancel it first, so any refund comes back to you.").isVisible(), "closing an account with an upcoming signup says what to do first");
@@ -1409,6 +1478,7 @@ async function done(t) {
   console.log("Checked against the schema: tables " + [...seen.tables].sort().join(", ") + "; rpc " + [...seen.rpcs].sort().join(", ") + "; functions " + [...seen.functions].sort().join(", "));
   ok(problems.size === 0, "every table, column, filter, database function and argument the site used exists" + (problems.size ? ": " + [...problems].join("; ") : ""));
   psql(["-d", "postgres", "-c", `drop database if exists ${DB} with (force)`]);
+  ok(setupSeen.size === 0, "a configured site never shows \"This site is not set up yet\", not even while it starts" + (setupSeen.size ? ": " + [...setupSeen].join("; ") : ""));
   ok(sideways.size === 0, "no screen is wider than the phone, so nothing scrolls sideways" + (sideways.size ? ": " + [...sideways].join("; ") : ""));
 
   if (process.env.AXE) {
