@@ -51,7 +51,9 @@ function launchOptions() {
 
 const pages = [];
 async function signIn(browser, base, who, name) {
-  const ctx = await browser.newContext({ timezoneId: "America/Los_Angeles", viewport: { width: 420, height: 900 } });
+  const ctx = await browser.newContext({ timezoneId: "America/Los_Angeles", viewport: { width: 420, height: 900 },
+    // The site's security policy only runs its own scripts; the accessibility checker is injected, so let it in (AXE runs only).
+    ...(process.env.AXE ? { bypassCSP: true } : {}) });
   const p = await ctx.newPage();
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
@@ -156,11 +158,11 @@ const checkout = (t, signupId) => t.p.evaluate(async (id) => {
     await c.p.locator(".ci-count").getByText("1", { exact: true }).waitFor({ timeout: 20000 });
     ok((await c.p.locator(".ci-count").innerText()).replace(/\s+/g, " ").trim() === "1 of 1 here", "after a reload the coach sees 1 of 1 here");
     await c.p.getByRole("button", { name: /^All \(/ }).click();
-    await c.p.getByRole("button", { name: "Pat Test is here. Tap to undo" }).click();
+    await c.p.getByRole("button", { name: /^Pat Test:.*Here.*Tap to undo/ }).click();
     await c.p.getByRole("button", { name: "Check in Pat Test" }).waitFor({ timeout: 20000 });
     ok(await until(c.p, () => !row(PAT_CHK).here), "the coach can undo a check-in");
     await c.p.getByRole("button", { name: "Check in Pat Test" }).click();
-    await c.p.getByRole("button", { name: "Pat Test is here. Tap to undo" }).waitFor({ timeout: 20000 });
+    await c.p.getByRole("button", { name: /^Pat Test:.*Here.*Tap to undo/ }).waitFor({ timeout: 20000 });
     ok(await until(c.p, () => row(PAT_CHK).here), "...and check them in again");
 
     // 4. Teams: pick Pat, then a cap colour. Pat sees their team on their card.

@@ -171,7 +171,6 @@ label.f textarea{min-height:80px;resize:vertical}
 .meter{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
 .meter i{display:block;height:100%;background:var(--wave)}
 .tile .price{display:block;font-size:13px;color:var(--panel-muted);margin-top:6px;font-weight:600}
-.spot .btn.pay{background:var(--buoy);border-color:var(--buoy);color:var(--buoy-ink)}
 table.mini{width:100%;border-collapse:collapse;font-size:14px}
 table.mini td,table.mini th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
 .muted{color:var(--muted)}
