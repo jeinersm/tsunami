@@ -455,12 +455,16 @@ function spotPanel(p, b) {
       h("a", { href: googleCalUrl(p, s), target: "_blank", rel: "noopener", text: "Google" })));
   } else if (b.mine === "held") {
     const payIt = heldNeedsPay(s), spot = p.goalieCap === 0 ? "spot" : roleName(s.role).toLowerCase() + " spot";
+    // 027: while they owe for a session, the database won't let them claim or pay for it: pay what they owe first.
+    const owes = (S.owed || []).length > 0;
     kids.push(h("div", { class: "pay" },
-      h("div", { class: "top" }, h("b", { text: payIt ? "Pay " + money(s.amount_cents) : "Claim your spot" }), h("span", { class: "chip warn", text: s.promoted_at ? "A spot opened for you" : "Held for you" })),
-      h("small", { text: "Your " + spot + " is held until " + until(ms(s.hold_expires_at)) + ". " + (payIt ? "Pay" : "Claim it") + " before then to keep it." }),
+      h("div", { class: "top" }, h("b", { text: owes ? "Pay what you owe first" : payIt ? "Pay " + money(s.amount_cents) : "Claim your spot" }), h("span", { class: "chip warn", text: s.promoted_at ? "A spot opened for you" : "Held for you" })),
+      h("small", { text: "Your " + spot + " is held until " + until(ms(s.hold_expires_at)) + ". "
+        + (owes ? "Pay what you owe, then " + (payIt ? "pay for" : "claim") + " it before then." : (payIt ? "Pay" : "Claim it") + " before then to keep it.") }),
       h("div", { class: "acts" },
         h("button", { class: "btn sm out", disabled: busy, text: "Give up spot", onclick: () => cancelMine(p, b) }),
-        payIt ? h("button", { class: "btn sm pay", disabled: busy, text: "Pay " + money(s.amount_cents), onclick: () => pay(s) })
+        owes ? payOwedButton()
+          : payIt ? h("button", { class: "btn sm pay", disabled: busy, text: "Pay " + money(s.amount_cents), onclick: () => pay(s) })
           : h("button", { class: "btn sm primary", disabled: busy, text: "Claim spot", onclick: () => claimHeld(s) }))));
   } else if (b.mine === "wait") {
     kids.push(h("div", { class: "msg warn" }, h("b", { text: (b.place ? "You are #" + b.place + " on the " : "You are on the ") + (p.goalieCap === 0 ? "" : roleName(s.role).toLowerCase() + " ") + "waitlist" }),
@@ -577,14 +581,16 @@ function heldBanners() {
     const s = S.mine[p.id];
     if (!s || s.status !== "pending" || p.cancelled || isPast(p)) continue;
     if (S.confirming && S.confirming.id === s.id) continue;
-    const payIt = heldNeedsPay(s);
+    const payIt = heldNeedsPay(s), owes = (S.owed || []).length > 0;
     out.push(h("div", { class: "banner" },
-      h("span", {}, h("b", { text: s.promoted_at ? (payIt ? "A spot opened, pay to claim it. " : "A spot opened, claim it. ") : "Finish paying to keep your spot. " }),
+      h("span", {}, h("b", { text: owes ? (s.promoted_at ? "A spot opened. " : "Your spot is held. ") + "Pay what you owe first, then " + (payIt ? "pay for" : "claim") + " it. "
+        : s.promoted_at ? (payIt ? "A spot opened, pay to claim it. " : "A spot opened, claim it. ") : "Finish paying to keep your spot. " }),
         (p.goalieCap === 0 ? "Spot" : roleName(s.role) + " spot") + " at " + label(p) + ", " + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + ". Held until " + until(ms(s.hold_expires_at)) + "."),
       h("div", { class: "row" },
-        payIt ? h("button", { class: "btn sm primary", disabled: busy, text: "Pay " + money(s.amount_cents), onclick: () => pay(s) })
+        owes ? payOwedButton()
+          : payIt ? h("button", { class: "btn sm primary", disabled: busy, text: "Pay " + money(s.amount_cents), onclick: () => pay(s) })
           : h("button", { class: "btn sm primary", disabled: busy, text: "Claim spot", onclick: () => claimHeld(s) }),
-        payIt && !S.myCode ? h("button", { class: "btn sm ghost", disabled: busy, text: "Have a code?", onclick: codeDialog }) : null,
+        payIt && !owes && !S.myCode ? h("button", { class: "btn sm ghost", disabled: busy, text: "Have a code?", onclick: codeDialog }) : null,
         h("button", { class: "btn sm ghost", disabled: busy, text: "Give it up", onclick: () => cancelMine(p, build(p)) }))));
   }
   for (const o of S.owed || []) {
