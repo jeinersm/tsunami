@@ -26,7 +26,9 @@ async function finishTwoStep(p, base, who) {
     if (Date.now() % 30000 > 25000) await p.waitForTimeout(30000 - (Date.now() % 30000) + 500);   // not at the end of a window
     await p.getByLabel("6-digit code").fill(totp(who.totp_secret));
     await p.getByRole("button", { name: "Open coach tools" }).click();
-    const open = await p.getByRole("navigation", { name: "Coach tools" }).waitFor({ timeout: 20000 }).then(() => true, () => false);
+    // An admin gets the Coach tools menu; an attendance-only coach (024) gets the attendance page.
+    const open = await p.getByRole("navigation", { name: "Coach tools" }).or(p.getByText("Rosters, with no-show marking, are under each practice"))
+      .first().waitFor({ timeout: 20000 }).then(() => true, () => false);
     if (open) return;
     if (attempt === 3) throw new Error("two-step sign-in did not open coach tools after 3 tries");
     await p.waitForTimeout(30000 - (Date.now() % 30000) + 500);   // a new code, so a code is never sent twice

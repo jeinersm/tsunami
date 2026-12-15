@@ -90,9 +90,10 @@
       roster.push({ practice_id: a.p_practice, user_id: s.user_id, role: s.role, status: s.status, display_name: "Jamie R.", place, created_at: s.created_at });
       return s;
     },
-    switch_role: () => ({}), coach_mark_paid: () => null, coach_set_no_show: () => null, coach_set_role: () => null,
+    switch_role: () => ({}), coach_mark_paid: () => null, coach_set_no_show: (a) => { (F.log = F.log || []).push(["no_show", a]); return null; }, coach_set_role: () => null,
     coach_usaw_warnings: () => F.usawWarnings || [],
-    staff_roster: () => F.staffRoster || [],
+    // Like the database: only the sessions asked for.
+    staff_roster: (a) => (F.staffRoster || []).filter((r) => !a.p_practices || a.p_practices.includes(r.practice_id)),
     staff_check_in: (a) => { (F.log = F.log || []).push(["check_in", a]); const r = (F.staffRoster || []).find((x) => x.signup_id === a.p_signup);
       const t = a.p_here ? (r && r.checked_in_at) || new Date().toISOString() : null; if (r) r.checked_in_at = t; return t; },
     staff_checkin_code: () => F.checkinCode || "4821",

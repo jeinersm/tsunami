@@ -1484,7 +1484,14 @@ function wrapView(p, c, going, here) {
       h("h2", { text: "Didn't check in" }),
       h("p", { class: "sub", text: missing.length ? "Untick anyone who came but wasn't checked in. The rest are marked as no-shows." : "Everyone on the list was checked in." }),
       missing.map((s) => h("label", { class: "check ci-ns" },
-        h("input", { type: "checkbox", checked: !keep[s.signup_id], onchange: (e) => { keep[s.signup_id] = !e.target.checked; render(); } }),
+        h("input", { type: "checkbox", "data-k": "ns:" + s.signup_id, checked: !keep[s.signup_id], onchange: (e) => {
+          keep[s.signup_id] = !e.target.checked;
+          // A focused field pauses redrawing (so typing isn't interrupted), which left the button saying the old count
+          // until the coach tapped elsewhere. Redraw now, then stay on this box.
+          S.editing = false; render();
+          const box = document.querySelector('[data-k="ns:' + s.signup_id + '"]');
+          if (box) box.focus();
+        } }),
         h("span", {}, h("b", { text: fullName(s) }), h("small", { class: "muted", text: " " + roleName(s.role, p) + " · " + payChip(s)[0] + (s.no_shows ? " · " + plural(s.no_shows, "no-show") + " before" : "") })))),
       owed.length ? h("div", { class: "banner" }, h("b", { text: "Still owed" }), owed.map((s) => h("span", { text: fullName(s) + " owes " + money(s.owes_cents) + ". They have a Pay link in the app." }))) : null,
       h("div", { class: "row end" },

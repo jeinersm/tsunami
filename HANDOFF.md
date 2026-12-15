@@ -66,6 +66,11 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
 - `027_owed_held_spot.sql` (Dec 15) closes the gap 022 + 025 left: a spot held for someone who owes can't be
   claimed (`claim_held_spot`) or paid for (`pay_problem`, asked by `create-checkout`) until they pay what they owe;
   the site shows "Pay what you owe first" on the held spot. Paying the tab itself stays allowed.
+- Live tests for 024–027 (Dec 15): `tests/live/roles_live.py` checks what each level can read and call on the real
+  project (visitor, player, coach, admin, with and without the authenticator code); `tests/live/staff_live.cjs` drives
+  the hosted site through check-in with the pool code, teams, a walk-in who owes, the 027 refusal in `create-checkout`,
+  and the end-of-practice no-show screen. `tests/site/smoke.cjs` does not reach the check-in screens, so phone-width
+  and axe-core checks for them live in `staff_live.cjs` (`AXE=/path/to/axe.min.js`).
 - Hosting hardening: the GitHub Actions deployment now targets Cloudflare Pages; `site/_headers` adds clickjacking and
   other browser security headers. The Pages project `sf-tsunami-signup` exists on production branch `main`. Both
   GitHub Actions secrets are configured. Workflow run 16 succeeded at commit `58bb277` after updating the GitHub Actions secret; the `pages.dev` signup page
