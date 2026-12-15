@@ -16,8 +16,8 @@ Deno.serve(async (req) => {
   // first, so nobody can close another player's open Stripe page by sending their signup id.
   const { data: s } = await admin.from("signups").select("user_id, status, stripe_session_id").eq("id", body.signup_id).maybeSingle();
   if (!s) return fail("Signup not found.", 404);
-  if (s.user_id !== caller.user.id && !caller.isCoach) return fail(caller.needsTwoStep ? TWO_STEP_NEEDED : "Not allowed.", 403);
-  const forceRefund = caller.isCoach && !!body.force_refund;
+  if (s.user_id !== caller.user.id && !caller.isAdmin) return fail(caller.needsTwoStep ? TWO_STEP_NEEDED : "Not allowed.", 403);
+  const forceRefund = caller.isAdmin && !!body.force_refund;
 
   // If the player is still on the Stripe page for this hold, close it so it cannot be paid after cancelling.
   if (s.status === "pending" && s.stripe_session_id) {

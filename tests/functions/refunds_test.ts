@@ -30,7 +30,7 @@ async function practiceIn(hours: number) {
 }
 async function coach() {
   const id = await player(sql, "Coach");
-  await sql`update public.profiles set role = 'coach' where id = ${id}`;
+  await sql`update public.profiles set role = 'admin' where id = ${id}`;
   return id;
 }
 async function paidSpot(send: (e: Record<string, unknown>) => Promise<number>, hours: number) {

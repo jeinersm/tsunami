@@ -24,7 +24,7 @@ Deno.serve(async (req) => {
     const caller = await callerFromRequest(req);
     if (!caller) return fail("Sign in first.", 401);
     // Coaches need two-step sign-in (017_security.sql); the nightly job uses its token instead.
-    if (!caller.isCoach) return fail(caller.needsTwoStep ? TWO_STEP_NEEDED : "Coaches only.", 403);
+    if (!caller.isAdmin) return fail(caller.needsTwoStep ? TWO_STEP_NEEDED : "Admins only.", 403);
     ranBy = caller.user.id;
   }
   const body = await req.json().catch(() => ({})) as { days?: number };

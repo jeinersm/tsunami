@@ -296,7 +296,7 @@ async function done(t) {
     // 10. Coach tools: four tabs; the Practices tab adds a practice.
     const coachFixtures = (over = {}) => {
       const fx = fixtures(over);
-      fx.tables.profiles[0].role = "coach";
+      fx.tables.profiles[0].role = "admin";
       fx.tables.profiles.push({ id: OTHER, email: "alex@example.test", first_name: "Alex", last_name: "Park", phone: "415-555-0199", usaw_number: "123456", usaw_expires: "2027-06-30", birthday: null,
         emergency_name: "Sam Park", emergency_relationship: "spouse", emergency_phone: "415-555-0111", code_of_conduct_at: null, role: "player", stripe_customer_id: null, created_at: "2026-02-01T00:00:00Z" });
       fx.tables.signups = [signup("s-c1", "p-open", { user_id: OTHER, status: "confirmed", paid_via: "stripe", stripe_payment_intent: "pi_x" }), ...(over.coachSignups || [])];
@@ -313,6 +313,35 @@ async function done(t) {
     let added = await t.p.evaluate(() => window.__FIXTURES.tables.practices.at(-1));
     ok(added.kind === "practice" && added.fee_cents === 1500 && added.late_refund_pct === 50 && Date.parse(added.starts_at) - Date.parse(added.full_refund_by) === 24 * 36e5 && Date.parse(added.starts_at) - Date.parse(added.cancel_by) === 3 * 36e5,
       "new practice gets the drop-in price, full refund until 24 h, 50% until 3 h");
+    await done(t);
+
+    // 10b. A coach (attendance only, migration 024): rosters with pool details and no-shows, the attendance report,
+    // and none of the admin tools.
+    const coachOnly = () => {
+      const fx = fixtures({ tables: { practices: [practice("p-open", 2), practice("p-done", -1)] } });
+      fx.tables.profiles[0].role = "coach";
+      const row = (id, practice_id, extra) => ({ signup_id: id, practice_id, user_id: OTHER, first_name: "Alex", last_name: "Park", pronouns: "they/them",
+        role: "field", status: "confirmed", place: null, paid_via: "membership", owes_cents: null, no_show: false, created_at: "2026-12-01T00:00:00Z",
+        phone: "415-555-0199", emergency_name: "Sam Park", emergency_relationship: "spouse", emergency_phone: "415-555-0111",
+        medical_notes: "Asthma: inhaler in bag", usaw_expires: "2027-06-30", warning: null, no_shows: 0, ...extra });
+      fx.staffRoster = [row("r-1", "p-open"), row("r-2", "p-done")];
+      return fx;
+    };
+    t = await page(browser, base, coachOnly(), "#practices");
+    await t.p.locator("#p-p-done").getByRole("button", { name: "Roster and attendance ⌄" }).click();
+    ok(await t.p.locator("#p-p-done").getByText("Medical: Asthma: inhaler in bag").isVisible(), "coach: roster shows medical notes");
+    ok(await t.p.locator("#p-p-done").getByText("Emergency: Sam Park (spouse) 415-555-0111", { exact: false }).isVisible(), "coach: roster shows the emergency contact");
+    ok(!(await t.p.getByRole("button", { name: "Coach tools ⌄" }).count()), "coach: no admin Coach tools on practices");
+    await t.p.locator("#p-p-done").getByRole("button", { name: "No-show" }).click();
+    await t.p.waitForTimeout(200);
+    ok(t.calls.some((c) => c.type === "rpc" && c.name === "staff_roster") && t.calls.some((c) => c.type === "rpc" && c.name === "coach_set_no_show"),
+      "coach: roster comes from staff_roster, and No-show calls coach_set_no_show");
+    ok(!t.calls.some((c) => c.type === "table" && c.table === "profiles" && String(c.cols || "").includes("medical_notes")),
+      "coach: the page doesn't try to read everyone's profiles");
+    await done(t);
+    t = await page(browser, base, coachOnly(), "#coach");
+    await t.p.getByRole("heading", { name: "Attendance", exact: true }).first().waitFor();
+    ok(!(await t.p.getByRole("navigation", { name: "Coach tools" }).count()), "coach: Coach tools shows attendance only, no admin tabs");
     await done(t);
 
     // 11. Add an event: name, its own price, invite only, no refunds, over two days.

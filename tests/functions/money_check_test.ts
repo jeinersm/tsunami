@@ -11,7 +11,7 @@ const opts = { sanitizeResources: false, sanitizeOps: false };
 const now = () => Math.floor(Date.now() / 1000);
 
 const coach = await player(sql, "Coach");
-await sql`update public.profiles set role = 'coach' where id = ${coach}`;
+await sql`update public.profiles set role = 'admin' where id = ${coach}`;
 const payer = await player(sql, "Payer");
 
 // A payment the app recorded an hour ago, and the matching charge in Stripe.
