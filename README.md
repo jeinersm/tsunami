@@ -413,7 +413,11 @@ deleted afterwards, then the nightly money check, run by hand, found the 79 test
 matched). Rerun Dec 15 against https://signup.tsunamipolo.org after PR #6 (023–026) was deployed: 57 checks passed in
 the full run; steps I and L failed only because Stripe's test bank debit took 68 seconds to clear against a 60-second
 wait (the app recorded it 2 seconds after Stripe), and both passed (10 checks) once the wait was 3 minutes. The live
-site check (`tests/live/site_live.cjs`) passed 44 of 44 the same day. The test admin is now `admin` (024). Stripe's hosted Checkout, Stripe's own webhook delivery
+site check (`tests/live/site_live.cjs`) passed 44 of 44 the same day. The test admin is now `admin` (024). After 027
+(Dec 15, on the hosted site): the full payment run passed 65 of 65 in one run, the site check 44 of 44, the permission
+check (`tests/live/roles_live.py`) passed, and the check-in check (`tests/live/staff_live.cjs`) passed 29 of 29 with
+axe-core finding no WCAG 2.1 A or AA problems on its 7 screens (after fixing the four it found: team and check-in button
+names, the owed Pay button's contrast, and one initials colour). Stripe's hosted Checkout, Stripe's own webhook delivery
 (the endpoint is on Stripe API version 2020-08-27) and the deployed functions, with nothing faked:
 - Paying $15 confirms the spot; the payment shows a receipt number and Stripe's receipt link.
 - Cancelling more than 24 hours before refunds $15 in Stripe, recorded once (the `charge.refunded` webhook does not
