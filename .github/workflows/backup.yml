@@ -1,0 +1,59 @@
+# Nightly database backup (the Free plan keeps none). See README.md, "Backups", for setup and restore.
+# It also touches the project every night, which keeps Supabase from pausing it during quiet weeks.
+# GitHub turns off scheduled runs in a public repo after 60 days with no commits: turn it back on under Actions if so.
+name: Nightly database backup
+
+on:
+  schedule:
+    - cron: "7 11 * * *"   # 3:07 AM Pacific in winter, 4:07 AM in summer
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the secrets are set
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          [ -n "$SUPABASE_DB_URL" ] || { echo "::error::Add the SUPABASE_DB_URL secret (README.md, Backups)."; exit 1; }
+          [ -n "$BACKUP_PASSPHRASE" ] || { echo "::error::Add the BACKUP_PASSPHRASE secret (README.md, Backups)."; exit 1; }
+          [ ${#BACKUP_PASSPHRASE} -ge 16 ] || { echo "::error::BACKUP_PASSPHRASE is too short: use 16 characters or more."; exit 1; }
+
+      - name: Keep the project awake
+        run: |
+          url=$(sed -n 's/.*supabaseUrl: *"\([^"]*\)".*/\1/p' site/config.js)
+          key=$(sed -n 's/.*supabaseAnonKey: *"\([^"]*\)".*/\1/p' site/config.js)
+          code=$(curl -sS -o /dev/null -w '%{http_code}' "$url/rest/v1/practices?select=id&limit=1" -H "apikey: $key")
+          echo "Supabase answered $code"
+          [ "$code" = 200 ] || { echo "::error::Supabase did not answer (HTTP $code). Is the project paused? Resume it in the Supabase dashboard."; exit 1; }
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Back up and encrypt
+        id: backup
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: scripts/backup.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.backup.outputs.name }}
+          path: backup/*.gpg
+          retention-days: 90
+          compression-level: 0
+          if-no-files-found: error

@@ -36,7 +36,7 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
   records and practice cancellations are guarded.
 - `018_acceptance_security.sql`: players can only record agreement consent through the versioned acceptance flow.
   Applied manually in the Supabase SQL Editor; `has_column_privilege` was verified false. Supabase's migration list
-  (`supabase_migrations.schema_migrations`) records `001` to `021` (checked Dec 15).
+  (`supabase_migrations.schema_migrations`) records `001` to `022` (checked Dec 15).
 - `019_capacity_fixes.sql`: the Dec 13 "Fix signup capacity and membership allocation" change edited functions in
   `001`, but later migrations replace those functions, so it never took effect (and a missing bracket in its test
   stopped `tests/db_test.sql` early, so the suite had not been passing since). 019 makes the same three fixes in the
@@ -52,6 +52,9 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
   all of a TeamUp person's sessions (it showed the first 60), in the same list as a member's history.
   `teamup.history_parts` and `teamup.session_status` hold the TeamUp side once; `history_for` uses them and gives
   the same result as in 020 (compared for every test person).
+- `022_owed_block.sql` (James, Dec 15: a "tab"): someone who owes for a session a coach added them to cannot sign
+  up, join a waitlist or claim a spot (`join_problem`), even one their membership covers; waitlist promotions pass
+  over them, and once nothing is owed a trigger offers them any spot they were passed over for.
 - Hosting hardening: the GitHub Actions deployment now targets Cloudflare Pages; `site/_headers` adds clickjacking and
   other browser security headers. Checked Dec 14: the live site is served by Cloudflare with those headers.
 - Also: add to calendar, a home-screen icon, phone and dark-mode layout fixes, and WCAG 2.1 A/AA checks (axe-core) on
@@ -66,7 +69,7 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
 
 Left before launch:
 review and approve `PRIVACY_POLICY_DRAFT.md` before publishing it in Coach Setup; email (custom SMTP and sending the
-outbox, about a week before launch, needs Google Workspace access), Supabase Pro before the real member import, the
+outbox, about a week before launch, needs Google Workspace access), the GitHub secrets for the nightly backup (README, Backups), the
 liability waiver text, the Olympic Club schedule, the final TeamUp upload and switch-over, and Stripe live mode when
 James says so. Stripe is connected in test mode, and the site is live at https://signup.tsunamipolo.org (since Dec 12
 2026; on Cloudflare Pages since Dec 14). README.md has what is deployed, the remaining setup, and what
@@ -97,7 +100,7 @@ start; email to players is not needed at launch (Google Groups are used today); 
 Doc (linked from agreement version 1 on the project).
 
 Stripe test mode is connected and the payment flows pass with real test payments (README, "What has been verified").
-The site is served by Cloudflare Pages (checked Dec 14). The WordPress menu link waits for launch. Migrations up to 021
+The site is served by Cloudflare Pages (checked Dec 14). The WordPress menu link waits for launch. Migrations up to 022
 and the Edge Functions on the project match `main` (Dec 15).
 James is the first coach (Dec 12). Next: custom SMTP for sign-up emails, then the TeamUp import and claim flow.
 

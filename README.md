@@ -14,7 +14,7 @@ Supabase project: `vpmfdpfyziyjyicebbcc`.
 | `supabase/migrations/001_schema.sql` | Tables, row-level security, and every signup rule: capacity, holds, waitlist, memberships, refunds. |
 | `supabase/migrations/002_payment_fixes.sql` | Payment fixes (late or duplicate payments are refused and refunded, retried webhooks change nothing), practice cancellation, memberships from Stripe, pools list, 8 practices a month. |
 | `supabase/migrations/003_admin.sql` | Coach admin: tiers, refund windows (full, then a percentage, then none), price lock, events and tournaments, invites, versioned agreements, receipt numbers, the payments view, coach refunds and member stats. |
-| `supabase/migrations/004_refund_left.sql` … `021_teamup_person_history.sql` | 004: refunds never exceed what is left of a payment. 005: TeamUp's rules (Dec 12), Complimentary, Olympic Club, bootcamp credits, required profile, USA Water Polo agreement, email outbox. 006: TeamUp import, connected automatically by email. 007: ACH memberships, annual plan as one payment. 008: failed renewals. 009: discount codes. 010: a coach adds or charges someone after a session. 011: many players at once (found by the rush test). 012: tidy-ups from Supabase's security and performance checks. 013: coach activity log. 014: nightly money check against Stripe, and the problems list. 015: download my data, close my account. 016: treasurer's report and attendance trends. 017: new database functions start closed to players and visitors; coach powers need two-step sign-in; a coach can only promote a confirmed email and the last coach cannot be removed; payment and agreement records survive account deletion; practices with signups (or TeamUp registrations) cannot be deleted or cancelled around the refunds; agreement links must be `https://`. 018: players can only record agreement consent through the versioned acceptance flow. 019: the Dec 13 capacity fixes applied to the functions that actually run (they had been made in `001`, which later migrations replace): a member's practices in one month are counted one signup at a time, switching lists on the waitlist keeps your place, and a coach marking someone paid cannot overfill a practice. 020: a person's whole history in one place, like TeamUp's customer page: every session booked here and in TeamUp (a carried-over registration shows once), every payment in both, and their TeamUp memberships; players see their own, coaches anyone's. 021: the TeamUp tab shows a TeamUp person's whole history (no limit per person) in the same shape, with the TeamUp status rules in one place. |
+| `supabase/migrations/004_refund_left.sql` … `022_owed_block.sql` | 004: refunds never exceed what is left of a payment. 005: TeamUp's rules (Dec 12), Complimentary, Olympic Club, bootcamp credits, required profile, USA Water Polo agreement, email outbox. 006: TeamUp import, connected automatically by email. 007: ACH memberships, annual plan as one payment. 008: failed renewals. 009: discount codes. 010: a coach adds or charges someone after a session. 011: many players at once (found by the rush test). 012: tidy-ups from Supabase's security and performance checks. 013: coach activity log. 014: nightly money check against Stripe, and the problems list. 015: download my data, close my account. 016: treasurer's report and attendance trends. 017: new database functions start closed to players and visitors; coach powers need two-step sign-in; a coach can only promote a confirmed email and the last coach cannot be removed; payment and agreement records survive account deletion; practices with signups (or TeamUp registrations) cannot be deleted or cancelled around the refunds; agreement links must be `https://`. 018: players can only record agreement consent through the versioned acceptance flow. 019: the Dec 13 capacity fixes applied to the functions that actually run (they had been made in `001`, which later migrations replace): a member's practices in one month are counted one signup at a time, switching lists on the waitlist keeps your place, and a coach marking someone paid cannot overfill a practice. 020: a person's whole history in one place, like TeamUp's customer page: every session booked here and in TeamUp (a carried-over registration shows once), every payment in both, and their TeamUp memberships; players see their own, coaches anyone's. 021: the TeamUp tab shows a TeamUp person's whole history (no limit per person) in the same shape, with the TeamUp status rules in one place. 022: a tab must be paid before the next signup: someone who owes for a session a coach added them to cannot sign up, join a waitlist or claim a spot, and waitlist promotions pass over them (they keep their place) until it is paid or waived. |
 | `supabase/seed.sql` | Launch prices, pools, membership plans, and Tue/Thu practices at MLK Jr. Pool for the next 12 weeks. |
 | `supabase/functions/` | `create-checkout`, `stripe-webhook`, `cancel-signup`, `cancel-practice`, `billing-portal`, `refund-payment`, `discount-sync`, `charge-saved-card`, `close-account`, `money-check`. They move facts between Stripe and the database functions; they decide nothing themselves. |
 | `site/` | The app: `index.html`, `app.js`, `styles.css`, `config.js`, and a pinned copy of supabase-js in `vendor/`. |
@@ -85,7 +85,7 @@ Everything below runs on a laptop with Postgres 16, Deno 2 and Node with Playwri
 createdb t1 && psql -v ON_ERROR_STOP=1 -q t1 -f tests/db_test.sql
 ```
 
-Ends with `ALL DB TESTS PASSED` (458 checks). Uses `tests/auth_stub.sql` in place of Supabase's auth schema.
+Ends with `ALL DB TESTS PASSED` (473 checks). Uses `tests/auth_stub.sql` in place of Supabase's auth schema.
 
 ```bash
 deno task check
@@ -173,6 +173,8 @@ python3 tests/live/teamup_volume.py /tmp/live.json vpmfdpfyziyjyicebbcc
 ```
 
 `scripts/supabase_sql.py <ref> file.sql` (or `-c "sql"`) runs SQL on the project through the Management API.
+`scripts/backup.sh` makes an encrypted backup (see Backups); it was tested by restoring a backup of the local test
+database into an empty one: every table's row count, every function, policy and trigger matched.
 
 **A problem only someone else can see:** ask them to open the site with `?debug=1` (for example
 `https://signup.tsunamipolo.org/?debug=1`), do what goes wrong, press **Copy log** in the yellow panel and paste it.
@@ -184,14 +186,14 @@ It records no names or contact details, and keeps the log in the tab until it is
 
 | Piece | State |
 |---|---|
-| Database | Migrations `001` to `021` and `seed.sql` applied (017, 019, 020 and 021 checked on the project Dec 14 and 15: 017's triggers, the https check and two-step `is_coach()` are there; 019's lock is taken before pricing and players cannot call it; every other database function matches the repo). Migration `018_acceptance_security.sql` was applied manually in the SQL Editor; `has_column_privilege` was verified false. Supabase's migration list (`supabase_migrations.schema_migrations`) records `001` to `019`. 24 practices, Tue Dec 15 2026 to Thu Mar 4 2027; Dec 24 and Dec 31 are cancelled for the holidays. |
+| Database | Migrations `001` to `022` and `seed.sql` applied (017, 019, 020, 021 and 022 checked on the project Dec 14 and 15: 017's triggers, the https check and two-step `is_coach()` are there; 019's lock is taken before pricing and players cannot call it; every other database function matches the repo). Migration `018_acceptance_security.sql` was applied manually in the SQL Editor; `has_column_privilege` was verified false. Supabase's migration list (`supabase_migrations.schema_migrations`) records `001` to `019`. 24 practices, Tue Dec 15 2026 to Thu Mar 4 2027; Dec 24 and Dec 31 are cancelled for the holidays. |
 | Settings | Drop-in $15, Olympic Club $20. Signups open 7 days ahead. Full refund until 2 hours before, none after. Unpaid holds last 35 minutes, waitlist claims 30. A member is promoted automatically more than 3 hours before. Quiet hours 8 PM to 9 AM. 28 field and 4 goalie spots. Plans: Monthly $60, Quarterly $165 and Annual $600 (one payment), each 8 practices a month, practices only; Complimentary, which only coaches assign (unlimited practices, Olympic Club and bootcamps). Agreements: code of conduct and USA Water Polo, version 1 each. |
 | Cron | `expire-holds` every 5 minutes; `membership-reminders` daily at 17:17 UTC; `money-check` daily at 11:23 UTC (3:23 AM PST), through `pg_net`, with the project address and token in Vault (`project_url`, `money_check_token`). |
 | Edge Functions | All ten deployed from `main` on Dec 14 (with two-step sign-in checked in `_shared/claims.ts`). `stripe-webhook` (Stripe signs it) and `money-check` (its own token) have Supabase's JWT check off; the other eight require a signed-in user. |
 | Secrets | `SITE_URL=https://signup.tsunamipolo.org`, `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` (test mode), `MONEY_CHECK_TOKEN` (the same value as Vault's `money_check_token`). Stripe sends payers back to the page they started from when that is the live site or a local copy (`http://localhost` or `http://127.0.0.1`, any port), and to `SITE_URL` otherwise (`_shared/return_url.ts`). |
 | Auth | Email and password on, Google off. Confirm email on, minimum password length 10, secure password change on (Dec 13). Authenticator-app two-step (TOTP) on, and a user with one is signed out if they do not enter the code within 15 minutes. Site URL is `https://signup.tsunamipolo.org`; redirect URLs allow it and `http://localhost:8080` (plus `127.0.0.1:8080`) for local testing. Supabase's built-in email sender is still in use. |
 | Site | `site/config.js` has the project's public anon key, and `siteUrl` is `https://signup.tsunamipolo.org` (the local address when run on localhost). `.github/workflows/pages.yml` deploys `site/` to Cloudflare Pages on each push to `main` that touches `site/`, and `site/_headers` sets browser security headers. Checked Dec 14: `https://signup.tsunamipolo.org` is served by Cloudflare (`server: cloudflare`), with the `_headers` security headers, and its `version.txt` matches `main`. The look matches tsunamipolo.org (team logo, colours and fonts). |
-| Plan | Free. Upgrade to Pro before the real member import (step 4b). |
+| Plan | Free (James, Dec 15: staying on Free). Free projects have no Supabase backups and pause after a quiet week: the nightly backup workflow covers both (see Backups). |
 
 To try it now: open https://signup.tsunamipolo.org, or run it locally with `cd site && python3 -m http.server 8080`
 and open http://localhost:8080. Paying needs the Stripe
@@ -247,9 +249,9 @@ paste one into a chat: secrets go only in the Supabase dashboard.
      signing in is signed out. SMS codes need the Pro plan and an SMS provider.
    - URL Configuration: Site URL `https://signup.tsunamipolo.org`; redirect URLs only that and the localhost testing
      addresses above (with `/**` for paths on those hosts), no other hosts.
-4b. **Supabase Pro ($25 a month) before the real member import.** Free projects pause after a week without use (this
-   one already did once) and have no daily backups. Pro also turns on the leaked-password check (Authentication,
-   Policies).
+4b. **Nightly backup (needed on the Free plan).** Add the two GitHub secrets in "Backups" below, then run the
+   workflow once by hand. James decided Dec 15 to stay on the Free plan: it keeps no backups, pauses a project after a
+   quiet week, and has no leaked-password check (the minimum password length of 10 stays on).
 5. **First coach. Done Dec 12: James.** For a fresh project: create your account on the site, then in the SQL editor:
    `update public.profiles set role = 'coach' where email = 'you@example.com';`
    Sign out and in again, open Coach tools and set up two-step sign-in. After that, coaches promote others from Coach
@@ -278,7 +280,7 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    and `stripeMode: "live"` in `site/config.js`.
 
 Setting up a fresh Supabase project instead: enable `pg_cron` and `pg_net`, run every file in `supabase/migrations/`
-in order (`001` to `021`) and then `seed.sql` in the SQL editor (or `supabase link` then `supabase db push`), and run
+in order (`001` to `022`) and then `seed.sql` in the SQL editor (or `supabase link` then `supabase db push`), and run
 `select cron.schedule('expire-holds','*/5 * * * *','select public.expire_holds()');` (`005` and `014` schedule the
 other two jobs themselves). Make a long random token and store it twice: as the `MONEY_CHECK_TOKEN` function secret,
 and in Vault with `select vault.create_secret('<token>', 'money_check_token');` and
@@ -286,10 +288,53 @@ and in Vault with `select vault.create_secret('<token>', 'money_check_token');` 
 (`supabase/config.toml` turns off the JWT check for `stripe-webhook` and `money-check` only), and set the public anon
 key in `site/config.js`.
 
+## Backups
+
+The Free plan keeps no backups, so `.github/workflows/backup.yml` makes one every night at about 3 AM Pacific. It runs
+`scripts/backup.sh`: Supabase's own `supabase db dump` (roles, schema, and all data including accounts), packed into
+one file and encrypted with a passphrase (AES-256), then kept for 90 days under the workflow run's **Artifacts**. The
+repo is public, so the file is never stored unencrypted; without the passphrase it cannot be opened. The same run
+touches the project, which keeps Supabase from pausing it in quiet weeks.
+
+**One-time setup (James).** In GitHub, the repo's Settings, Secrets and variables, Actions, add two repository secrets:
+
+1. `SUPABASE_DB_URL`: in Supabase, press **Connect**, choose **Session pooler**, and copy the URI. It looks like
+   `postgresql://postgres.vpmfdpfyziyjyicebbcc:[YOUR-PASSWORD]@aws-0-us-west-2.pooler.supabase.com:5432/postgres`.
+   Put the database password in place of `[YOUR-PASSWORD]`. If you don't know it, reset it in Database, Settings
+   (nothing else in this app uses it) and use letters and numbers only, so it works in the URI.
+2. `BACKUP_PASSPHRASE`: a long random passphrase (16 characters or more) from your password manager. **Keep it
+   there**: a backup cannot be opened without it.
+
+Then open Actions, **Nightly database backup**, **Run workflow**. It should finish green in a few minutes, with the
+row counts of the main tables in its summary (counts only, no names).
+
+**If a run fails,** GitHub emails you. The usual causes: the project is paused (resume it in the Supabase dashboard),
+or the database password changed (update `SUPABASE_DB_URL`). GitHub also stops scheduled runs in a public repo after
+60 days without commits; turn the workflow back on under Actions if it says so.
+
+**To restore** (into a new Supabase project, or this one after a disaster):
+
+1. Download the newest `tsunami-db-YYYY-MM-DD` artifact from a green run, unzip it, then decrypt and unpack it
+   (it asks for the passphrase):
+   ```bash
+   gpg --decrypt tsunami-db-YYYY-MM-DD.tar.gz.gpg | tar -xz
+   ```
+2. Create the new project (Postgres 17), turn on the `pg_cron` and `pg_net` extensions, and copy its Session pooler
+   URI as above. Load the three files, as Supabase's restore guide does:
+   ```bash
+   psql --single-transaction --variable ON_ERROR_STOP=1 --file roles.sql --file schema.sql --command 'SET session_replication_role = replica' --file data.sql --dbname "NEW_SESSION_POOLER_URI"
+   ```
+3. Run `scripts/restore_extras.sql` on it (SQL editor, or `psql --file`). A dump leaves out Supabase's own schemas, so
+   this puts back the two triggers on `auth.users` (a profile for each new account, and linking TeamUp history) and
+   the three scheduled jobs.
+4. Add the Vault secrets `project_url` and `money_check_token`, redeploy the Edge Functions and set their secrets, and
+   point `site/config.js`, Stripe's webhook and Supabase's Authentication settings at the new project (see "Remaining
+   setup"). Payments are also kept by Stripe, so its dashboard can confirm anything recent.
+
 ## What has been verified, and what has not
 
 Verified locally (Postgres 16, Deno 2.9, Chromium):
-- All database rules: 458 checks in `tests/db_test.sql` (Dec 15), including TeamUp's rules, the TeamUp import, the
+- All database rules: 473 checks in `tests/db_test.sql` (Dec 15), including TeamUp's rules, the TeamUp import, the
   combined practice and payment history (here and in TeamUp; players see only their own), failed
   renewals, discount codes, coach add and charge after a session, the activity log, the money check, downloading and
   closing an account, the treasurer's report and attendance trends, security (two-step coaches, kept records, and

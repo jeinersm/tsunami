@@ -23,6 +23,7 @@
 \i supabase/migrations/019_capacity_fixes.sql
 \i supabase/migrations/020_history.sql
 \i supabase/migrations/021_teamup_person_history.sql
+\i supabase/migrations/022_owed_block.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -1822,10 +1823,11 @@ insert into public.memberships (user_id, plan_id, status, current_period_end, so
 insert into public.credits (user_id, kinds, granted, note) values (:'Z1', '{bootcamp}', 2, 'Bootcamp pack');
 insert into public.practices (id, title, starts_at, ends_at, opens_at, cancel_by) values
   ('ef500000-0000-0000-0000-0000000000aa', 'MLK Pool', now() - interval '26 hours', now() - interval '24 hours', now() - interval '9 days', now() - interval '28 hours');
-insert into public.signups (practice_id, user_id, role, status, amount_cents, owed_since)
-  values ('ef500000-0000-0000-0000-0000000000aa', :'Z1', 'field', 'confirmed', 1500, now() - interval '1 day') returning id as zed_owed \gset
 select pg_temp.as_user(:'Z1');
 select id as zed_spot from public.claim_spot(:'AF', 'field') \gset
+reset role;   -- 022: owing blocks new signups, so the owed spot comes after the signup above
+insert into public.signups (practice_id, user_id, role, status, amount_cents, owed_since)
+  values ('ef500000-0000-0000-0000-0000000000aa', :'Z1', 'field', 'confirmed', 1500, now() - interval '1 day') returning id as zed_owed \gset
 select pg_temp.as_user(:'COACH');
 select public.coach_set_blocked(:'Z1', true, 'Testing the log');
 select public.coach_set_blocked(:'Z1', false, '');
@@ -2251,5 +2253,98 @@ select pg_temp.chk('...and the shared parts cannot be called directly',
   not has_function_privilege('authenticated', 'teamup.history_parts(text[], uuid)', 'execute')
   and not has_function_privilege('authenticated', 'public.history_totals(jsonb, jsonb)', 'execute')
   and not has_function_privilege('authenticated', 'teamup.session_status(text, timestamptz)', 'execute'));
+
+-- ---- 022: a tab must be paid before the next signup ------------------------------------------------------------
+reset role;
+\set OB1 ec100000-0000-0000-0000-000000000001
+\set OB2 ec200000-0000-0000-0000-000000000002
+\set OB3 ec300000-0000-0000-0000-000000000003
+\set OBX ec400000-0000-0000-0000-000000000004
+\set OP ec900000-0000-0000-0000-000000000001
+\set OP2 ec900000-0000-0000-0000-000000000002
+\set OE ec900000-0000-0000-0000-000000000003
+\set OF ec900000-0000-0000-0000-000000000004
+\set OG ec900000-0000-0000-0000-000000000005
+\set OH ec900000-0000-0000-0000-000000000006
+insert into auth.users (id, email, raw_user_meta_data) values
+  (:'OB1', 'ob1@example.com', '{"full_name":"Owen One"}'), (:'OB2', 'ob2@example.com', '{"full_name":"Owen Two"}'),
+  (:'OB3', 'ob3@example.com', '{"full_name":"Owen Three"}'), (:'OBX', 'obx@example.com', '{"full_name":"Owen Filler"}');
+update public.profiles set code_of_conduct_at = now() where id in (:'OB1', :'OB2', :'OB3', :'OBX');
+insert into public.agreement_acceptances (user_id, agreement_id)
+  select u, a.id from public.current_agreements a, unnest(array[:'OB1', :'OB2', :'OB3', :'OBX']::uuid[]) u on conflict do nothing;
+insert into public.practices (id, title, starts_at, ends_at, field_cap, goalie_cap, fee_cents) values
+ (:'OP', 'MLK Pool', now() - interval '3 hours', now() - interval '1 hour', 5, 0, 1500),
+ (:'OP2', 'MLK Pool', now() - interval '2 days', now() - interval '2 days' + interval '2 hours', 5, 0, 1500),
+ (:'OF', 'MLK Pool', now() + interval '2 days', now() + interval '2 days 2 hours', 1, 0, 1500),
+ (:'OG', 'MLK Pool', now() + interval '3 days', now() + interval '3 days 2 hours', 5, 0, 1500),
+ (:'OH', 'MLK Pool', now() + interval '4 days', now() + interval '4 days 2 hours', 1, 0, 1500);
+insert into public.practices (id, kind, name, title, starts_at, ends_at, fee_cents, field_cap, goalie_cap) values
+ (:'OE', 'event', 'Beach day', 'Aquatic Park', now() - interval '4 hours', now() - interval '1 hour', 2500, 10, 0);
+insert into public.signups (practice_id, user_id, role, status, paid_via, amount_cents) values
+ (:'OF', :'OBX', 'field', 'confirmed', 'manual', 1500), (:'OH', :'OBX', 'field', 'confirmed', 'manual', 1500);
+select public.apply_subscription(:'OB3', null, :'monthly', 'sub_owed_ob3', 'active', now() + interval '20 days', false);
+select pg_temp.as_user(:'OB1');
+select public.claim_spot(:'OF', 'field');
+select pg_temp.as_user(:'OB2');
+select public.claim_spot(:'OF', 'field');
+select pg_temp.as_user(:'COACH');
+select (public.coach_add_player(:'OP', :'OB1', 'field') ->> 'signup_id') as ob1_owed \gset
+
+select pg_temp.as_user(:'OB1');
+select pg_temp.chk('022: someone who owes sees why they cannot sign up, with the amount and the session',
+  (public.my_price(:'OG') ->> 'problem') like 'You owe $15 for MLK Pool, % Pay it, then you can sign up.');
+select pg_temp.fails('022: ...and cannot sign up', format('select public.claim_spot(%L, ''field'')', :'OG'), 'You owe $15 for');
+select pg_temp.fails('022: ...or join a waitlist', format('select public.claim_spot(%L, ''field'')', :'OH'), 'You owe $15 for');
+select pg_temp.as_user(:'OB2');
+select pg_temp.chk('022: someone else is not affected', (public.my_price(:'OG') ->> 'problem') is null);
+
+reset role;
+update public.signups set status = 'cancelled', cancelled_at = now() where practice_id = :'OF' and user_id = :'OBX';
+select public.promote_waitlist(:'OF');
+select pg_temp.chk('022: a waitlist promotion passes over someone who owes; they keep their place and the next person gets the offer',
+  (select status = 'waitlist' from public.signups where practice_id = :'OF' and user_id = :'OB1')
+  and (select status = 'pending' and hold_expires_at > now() from public.signups where practice_id = :'OF' and user_id = :'OB2'));
+update public.signups set status = 'cancelled', cancelled_at = now(), hold_expires_at = null
+  where practice_id = :'OF' and user_id = :'OB2';
+select public.promote_waitlist(:'OF');
+select pg_temp.chk('...an open spot is not offered to them while they owe',
+  public.spots_taken(:'OF', 'field') = 0 and (select status = 'waitlist' from public.signups where practice_id = :'OF' and user_id = :'OB1'));
+select pg_temp.as_user(:'COACH');
+select public.coach_mark_paid(:'ob1_owed');
+reset role;
+select pg_temp.chk('022: once it is paid, the spot they were passed over for is offered to them at once',
+  (select status = 'pending' and hold_expires_at > now() and amount_cents = 1500 from public.signups
+   where practice_id = :'OF' and user_id = :'OB1')
+  and exists (select 1 from public.email_outbox where user_id = :'OB1' and kind = 'promoted' and subject like 'A spot opened%'));
+select pg_temp.as_user(:'OB1');
+select pg_temp.chk('...and they can sign up again', (public.claim_spot(:'OG', 'field')).status = 'pending'
+  and (public.my_price(:'OH') ->> 'problem') is null);
+
+select pg_temp.as_user(:'COACH');
+select (public.coach_add_player(:'OE', :'OB3', 'field') ->> 'signup_id') as ob3_owed \gset
+select pg_temp.as_user(:'OB3');
+select pg_temp.chk('022: a member who owes for an event cannot sign up for a practice their membership covers',
+  (public.my_price(:'OG') ->> 'via') = 'membership' and (public.my_price(:'OG') ->> 'problem') like 'You owe $25 for Beach day, %');
+select pg_temp.fails('...', format('select public.claim_spot(%L, ''field'')', :'OG'), 'You owe $25 for');
+select pg_temp.as_user(:'COACH');
+select public.coach_waive_owed(:'ob3_owed');
+select pg_temp.as_user(:'OB3');
+select pg_temp.chk('...until a coach waives it', (public.claim_spot(:'OG', 'field')).paid_via = 'membership');
+
+select pg_temp.as_user(:'COACH');
+select (public.coach_add_player(:'OP', :'OB2', 'field') ->> 'signup_id') as ob2_a \gset
+select (public.coach_add_player(:'OP2', :'OB2', 'field') ->> 'signup_id') as ob2_b \gset
+select pg_temp.chk('022: a coach can still add someone who owes', :'ob2_b' <> '');
+select pg_temp.as_user(:'OB2');
+select pg_temp.chk('022: two sessions owed are added up', (public.my_price(:'OG') ->> 'problem') = 'You owe $30 for 2 sessions. Pay them, then you can sign up.');
+reset role;
+select public.confirm_paid(:'ob2_a', 'pi_owed_ob2', null, 1500, null);
+select pg_temp.as_user(:'OB2');
+select pg_temp.chk('...paying one by card leaves the other', (public.my_price(:'OG') ->> 'problem') like 'You owe $15 for MLK Pool, %');
+reset role;
+select pg_temp.chk('022: the new helpers cannot be called directly',
+  not has_function_privilege('authenticated', 'public.owes(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public.owed_problem(uuid)', 'execute')
+  and not has_function_privilege('anon', 'public.owed_problem(uuid)', 'execute'));
 
 \echo ALL DB TESTS PASSED
