@@ -1,4 +1,4 @@
--- 022: check-in at the pool, cap-colour teams, birthdays on the roster, and coaches adding walk-ins (James, Dec 14).
+-- 026: check-in at the pool, cap-colour teams, birthdays on the roster, and coaches adding walk-ins (James, Dec 14).
 --  * Check-in opens 30 minutes before the start. A coach or admin taps people in on the check-in screen
 --    (staff_check_in) and can fix it until a day after the end. Checking someone in clears a no-show.
 --  * Self check-in: during the same window, a player on the list can check themselves in with the 4-digit code shown
@@ -187,7 +187,7 @@ begin
 end;
 $$;
 
--- Walk-ins (from 010, with 021's membership lock): coaches too now, but only as owing; and from when check-in opens.
+-- Walk-ins (from 010, with 019's membership lock): coaches too now, but only as owing; and from when check-in opens.
 create or replace function public.coach_add_player(p_practice uuid, p_user uuid, p_role text, p_how text default 'owe')
 returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -217,7 +217,7 @@ begin
     and status in ('pending', 'confirmed', 'waitlist') for update;
   if found and s.status = 'confirmed' then raise exception 'They are already on the list.'; end if;
 
-  perform public.lock_membership_bucket(p_user, pr.starts_at);   -- 021
+  perform public.lock_membership_bucket(p_user, pr.starts_at);   -- 019
   price := public.pricing_for(p_user, p_practice);
   via := price ->> 'via';
   if via = 'blocked' then raise exception 'Their account is blocked. Unblock them on the Members tab first.'; end if;

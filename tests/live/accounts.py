@@ -32,7 +32,8 @@ TOKEN = os.environ["SUPABASE_ACCESS_TOKEN"]
 PREFIX = "tsunami-e2e-"
 
 
-def call(method, url, key, body=None, bearer=None):
+def call(method, url, key, body=None, bearer=None, allow=()):
+    """One API request. With allow, an error whose code is listed comes back as (status, body), and so does success."""
     req = urllib.request.Request(url, method=method, data=None if body is None else json.dumps(body).encode())
     req.add_header("Authorization", f"Bearer {bearer or key}")
     req.add_header("User-Agent", "tsunami-live-test")
@@ -45,8 +46,18 @@ def call(method, url, key, body=None, bearer=None):
     try:
         with urllib.request.urlopen(req) as r:
             raw = r.read()
-            return json.loads(raw) if raw else None
+            data = json.loads(raw) if raw else None
+            return (r.status, data) if allow else data
     except urllib.error.HTTPError as e:
+        if allow:
+            raw = e.read()
+            try:
+                data = json.loads(raw)
+            except ValueError:
+                data = {}
+            if isinstance(data, dict) and (data.get("error_code") or data.get("code")) in allow:
+                return e.code, data
+            sys.exit(f"{method} {url.split('?')[0]} failed: HTTP {e.code} {raw[:300]!r}")
         sys.exit(f"{method} {url.split('?')[0]} failed: HTTP {e.code} {e.read()[:300]!r}")
 
 
@@ -136,9 +147,17 @@ def main():
             anon = next(k["api_key"] for k in keys if k["name"] == "anon")
             at = call("POST", f"{base}/auth/v1/token?grant_type=password", anon, {"email": email, "password": password})["access_token"]
             factor = call("POST", f"{base}/auth/v1/factors", anon, {"factor_type": "totp", "friendly_name": "e2e"}, bearer=at)
-            challenge = call("POST", f"{base}/auth/v1/factors/{factor['id']}/challenge", anon, {}, bearer=at)
-            call("POST", f"{base}/auth/v1/factors/{factor['id']}/verify", anon,
-                 {"challenge_id": challenge["id"], "code": totp(factor["totp"]["secret"])}, bearer=at)
+            # Supabase refuses the code when the challenge and the verify come from different internet addresses,
+            # and this test machine's address can change between requests: ask for a new challenge and try again.
+            for attempt in range(1, 6):
+                challenge = call("POST", f"{base}/auth/v1/factors/{factor['id']}/challenge", anon, {}, bearer=at)
+                status, body = call("POST", f"{base}/auth/v1/factors/{factor['id']}/verify", anon,
+                                    {"challenge_id": challenge["id"], "code": totp(factor["totp"]["secret"])}, bearer=at,
+                                    allow=("mfa_ip_address_mismatch",))
+                if status < 300:
+                    break
+                assert attempt < 5, "two-step set-up kept failing: the internet address changed on every try"
+                time.sleep(2)
             out[who]["totp_secret"] = factor["totp"]["secret"]
         print("created test", who, email)
 
