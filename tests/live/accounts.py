@@ -4,7 +4,7 @@
   SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py setup   <ref> <out.json>
   SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py cleanup <ref>
 
-setup creates a confirmed player and a confirmed admin ("coach" in out.json) with two-step sign-in (emails tsunami-e2e-*@example.com, which never
+setup creates a confirmed player, a confirmed admin ("coach" in out.json) and an attendance-only coach ("staff") with two-step sign-in (emails tsunami-e2e-*@example.com, which never
 receive mail) with every profile field filled in and confirmed, accepts the current required agreements
 for both, and writes their emails, random passwords and the next two open practices to out.json. Before
 the player's account exists it adds a made-up TeamUp person with the same email and one past session,
@@ -121,7 +121,8 @@ def main():
     out = {"url": base}
     # "leaver" closes their own account in site_live.cjs, through the real close-account function. stripe_live.cjs
     # uses the same account as a second player who pays (steps M and N), after Pat has bought memberships.
-    for who, first, role in (("player", "Pat", "player"), ("coach", "Casey", "admin"), ("leaver", "Lee", "player")):
+    # "staff" is a coach at the attendance-only level (024), for tests/live/roles_live.py and staff_live.cjs.
+    for who, first, role in (("player", "Pat", "player"), ("coach", "Casey", "admin"), ("leaver", "Lee", "player"), ("staff", "Cora", "coach")):
         email = f"{PREFIX}{who}-{secrets.token_hex(3)}@example.com"
         password = secrets.token_urlsafe(18)
         if who == "player":   # made-up TeamUp history with the same email, connected automatically on sign-up

@@ -133,13 +133,14 @@ Rush test: dozens of players tap at the same instant against a local database. I
 people than it has spots, the waitlist keeps the order people tapped, and nobody gets a deadlock. Never point it at
 the real project.
 
-**Post-deploy check against the real project** (needs a Supabase personal access token; creates three throwaway
-`tsunami-e2e-*@example.com` accounts, a player, a coach and a "leaver" who closes their account (the payment check uses
+**Post-deploy check against the real project** (needs a Supabase personal access token; creates four throwaway
+`tsunami-e2e-*@example.com` accounts, a player, an admin ("coach" in the file), a coach at the attendance-only level
+("staff") and a "leaver" who closes their account (the payment check uses
 the leaver as a second player who pays), plus a
 `tsunami-e2e-event`; reserves and gives up real spots, then deletes them). Run cleanup and setup again before each
 live check: each leaves memberships and signups behind, and the payment check refuses to start on a used player.
 
-Setup gives the test coach an authenticator and writes its secret to the JSON file (mode 600), so the tests can type
+Setup gives the test admin and coach an authenticator and writes their secrets to the JSON file (mode 600), so the tests can type
 the coach's code (`tests/live/totp.cjs`).
 
 ```bash
@@ -165,6 +166,22 @@ python3 tests/live/accounts.py cleanup vpmfdpfyziyjyicebbcc
 
 If a run stops before its last step, the test player may still have a test membership: run
 `node tests/live/stripe_live.cjs /tmp/live.json vpmfdpfyziyjyicebbcc cancel-membership` before cleanup.
+
+**Staff levels, check-in and teams on the real project** (024–027). `roles_live.py` signs in as each level through
+Supabase's own API and checks what it can read and call: visitors nothing; a player only their own rows; a coach
+(attendance level) rosters with medical notes and emergency contacts, check-in and teams, but no payments, refunds,
+settings or other people's rows; an admin also sees payments, but only after the authenticator code. `staff_live.cjs` drives
+the hosted site in Chromium: the coach opens check-in, the player checks in with the pool code, the coach moves them
+to a team, adds a walk-in who then owes $15, and ends a practice marking a no-show. The walk-in can't sign up, and
+`create-checkout` refuses a held spot while they owe (027), then opens Stripe Checkout once it's paid. Both make their
+own `tsunami-e2e-*` practices and probe rows; cleanup removes what's left.
+
+```bash
+python3 tests/live/accounts.py setup vpmfdpfyziyjyicebbcc /tmp/live.json
+python3 tests/live/roles_live.py /tmp/live.json vpmfdpfyziyjyicebbcc
+SITE=https://signup.tsunamipolo.org node tests/live/staff_live.cjs /tmp/live.json vpmfdpfyziyjyicebbcc
+python3 tests/live/accounts.py cleanup vpmfdpfyziyjyicebbcc
+```
 
 **TeamUp import at real volumes** (made-up people at TeamUp's real row counts, all `@example.invalid`): times each
 500-row upload and Finish import against Supabase's 8-second limit for signed-in requests, then deletes its rows. It

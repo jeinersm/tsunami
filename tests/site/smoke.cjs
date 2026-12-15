@@ -344,6 +344,101 @@ async function done(t) {
     ok(!(await t.p.getByRole("navigation", { name: "Coach tools" }).count()), "coach: Coach tools shows attendance only, no admin tabs");
     await done(t);
 
+    // 10c. Check-in, teams, walk-ins and the end of practice (026), as an attendance-level coach. Each screen ends a
+    // scenario, so phones, dark mode and axe-core cover it too. tests/live/staff_live.cjs does the same on the real site.
+    const at = (min) => new Date(Date.now() + min * 6e4).toISOString();
+    const logOf = async (t, kind) => ((await t.p.evaluate(() => window.__FIXTURES.log)) || []).filter(([k]) => k === kind).map(([, a]) => a);
+    const checkinFx = (startMin) => {
+      const fx = coachOnly(), [alex] = fx.staffRoster;
+      fx.tables.practices.push(practice("p-now", 0, { starts_at: at(startMin), ends_at: at(startMin + 120), opens_at: at(-7 * 1440), cancel_by: at(startMin - 120),
+        team_colors: ["blue", "white", "orange", "brown"] }));
+      const more = { practice_id: "p-now", checked_in_at: null, team: null, walk_in: false, cohort: null, birthday_days: null };
+      fx.staffRoster.push({ ...alex, ...more, signup_id: "r-now" },
+        { ...alex, ...more, signup_id: "r-goalie", user_id: "u-gale", first_name: "Gale", last_name: "Rivera", pronouns: null, role: "goalie", medical_notes: null });
+      fx.findPlayers = [{ id: "u-lee", first_name: "Lee", last_name: "Walker", pronouns: "he/him" }];
+      fx.addResult = { signup_id: "s-added", via: "owe", amount: 1500, name: "Lee Walker", card_ok: false };
+      return fx;
+    };
+    const norm = (s) => s.replace(/\s+/g, " ").trim();
+    t = await page(browser, base, checkinFx(20), "#practices");
+    await t.p.locator("#p-p-now").getByRole("link", { name: "Open check-in" }).click();
+    await t.p.getByRole("heading", { name: "Check-in" }).waitFor();
+    ok((await t.p.locator(".ci-code strong").innerText()).trim() === "4821", "check-in: the coach sees the pool code for players");
+    ok(norm(await t.p.locator(".ci-count").innerText()) === "0 of 2 here" && /Field 0\/1/.test(await t.p.locator(".ci-sub").innerText()),
+      "check-in: counts who's here, with field and goalies apart");
+    await t.p.getByRole("button", { name: "Check in Alex Park" }).click();
+    await t.p.locator(".ci-count b").getByText("1", { exact: true }).waitFor();
+    ok((await logOf(t, "check_in")).some((a) => a.p_signup === "r-now" && a.p_here === true), "check-in: Check in calls staff_check_in for that signup");
+    await t.p.getByRole("button", { name: /^All \(/ }).click();
+    await t.p.getByRole("button", { name: "Alex Park is here. Tap to undo" }).click();
+    await t.p.getByRole("button", { name: "Check in Alex Park" }).waitFor();
+    ok((await logOf(t, "check_in")).some((a) => a.p_signup === "r-now" && a.p_here === false), "check-in: tapping again undoes it");
+    await t.p.locator(".ci-name", { hasText: "Alex Park" }).click();
+    ok(await t.p.getByText("Asthma: inhaler in bag").isVisible() && await t.p.getByRole("link", { name: "415-555-0111" }).isVisible(),
+      "check-in: a name opens the medical note and a tap-to-call emergency number");
+    await t.p.getByRole("button", { name: "Add walk-in" }).click();
+    await t.p.locator("#wi_search").fill("Lee");
+    await t.p.locator("#wi_results").getByRole("button", { name: /^Lee Walker/ }).click();
+    ok(await t.p.getByText("Otherwise they owe $15 and get a Pay link in the app.", { exact: false }).isVisible(), "walk-in: a coach is told they'll owe $15 (no paid or free choice)");
+    await t.p.getByRole("button", { name: "Add and check in" }).click();
+    await t.p.getByText("Added Lee Walker. They owe $15 and see a Pay button in the app. Checked in.").waitFor();
+    ok((await logOf(t, "add_player")).some((a) => a.p_practice === "p-now" && a.p_user === "u-lee" && a.p_role === "field" && a.p_how === "owe")
+      && (await logOf(t, "check_in")).some((a) => a.p_signup === "s-added" && a.p_here === true), "walk-in: added as owing, then checked in");
+    await done(t);
+
+    t = await page(browser, base, checkinFx(20), "#checkin/p-now");
+    await t.p.getByRole("tab", { name: "Teams" }).click();
+    await t.p.locator('[data-player="r-now"]').click();
+    await t.p.getByRole("button", { name: "Move Alex Park to Blue" }).click();
+    await t.p.locator('[data-team="blue"] [data-player="r-now"]').waitFor();
+    ok((await logOf(t, "teams")).some((a) => a.p_teams && a.p_teams["r-now"] === "blue"), "teams: tap a name, then a colour, saves it with staff_set_teams");
+    ok(await t.p.getByText("Goalies · Gale Rivera").isVisible(), "teams: goalies are listed apart, with no team");
+    await done(t);
+
+    // Before check-in opens: the coach can pick teams but not check anyone in.
+    t = await page(browser, base, checkinFx(90), "#checkin/p-now");
+    await t.p.getByText(/^Check-in opens at /).waitFor();
+    ok(await t.p.getByRole("button", { name: "Check in Alex Park" }).isDisabled() && await t.p.getByRole("button", { name: "Add walk-in" }).isDisabled(),
+      "check-in: closed until 30 minutes before, with the time it opens");
+    await done(t);
+
+    // After the start: End practice lists who didn't check in, ticked as no-shows.
+    t = await page(browser, base, checkinFx(-30), "#checkin/p-now");
+    await t.p.getByRole("button", { name: "End practice" }).click();
+    await t.p.getByRole("heading", { name: "Didn't check in" }).waitFor();
+    ok(await t.p.getByRole("button", { name: "Mark 2 no-shows" }).isVisible(), "end of practice: everyone who didn't check in is ticked as a no-show");
+    await t.p.getByRole("checkbox", { name: /Gale Rivera/ }).uncheck();
+    // The count changes at once, while the box still has focus (Dec 15: it waited for a tap elsewhere).
+    await t.p.getByRole("button", { name: "Mark 1 no-show" }).waitFor({ timeout: 3000 });
+    ok(await t.p.evaluate(() => document.activeElement && document.activeElement.type === "checkbox" && /Gale Rivera/.test(document.activeElement.closest("label").innerText)),
+      "end of practice: unticking someone updates the count at once and keeps focus on their box");
+    await done(t);
+    t = await page(browser, base, checkinFx(-30), "#checkin/p-now");
+    await t.p.getByRole("button", { name: "End practice" }).click();
+    await t.p.getByRole("checkbox", { name: /Gale Rivera/ }).uncheck();
+    await t.p.getByRole("button", { name: "Mark 1 no-show" }).click();
+    await t.p.getByText("Marked 1 no-show.").waitFor();
+    const ns = await logOf(t, "no_show");
+    ok(ns.length === 1 && ns[0].p_signup === "r-now" && ns[0].p_value === true, "end of practice: only the ticked player is marked a no-show");
+    await done(t);
+
+    // A player checks in with the pool code.
+    const selfFx = () => {
+      const fx = fixtures({ tables: { practices: [practice("p-now", 0, { starts_at: at(20), ends_at: at(140), opens_at: at(-7 * 1440), cancel_by: at(-100), team_colors: ["blue", "white", "orange", "brown"] })] } });
+      fx.tables.signups = [signup("s-now", "p-now", { status: "confirmed", paid_via: "stripe", hold_expires_at: null, team: "orange", checked_in_at: null })];
+      return fx;
+    };
+    t = await page(browser, base, selfFx(), "#practices");
+    const nowCard = t.p.locator("#p-p-now");
+    await nowCard.getByText("Your team · Orange").waitFor();
+    ok(true, "player: their card shows their team colour");
+    await nowCard.getByRole("button", { name: "I'm here" }).click();
+    await t.p.locator("#sc_code").fill("4821");
+    await t.p.getByRole("dialog").getByRole("button", { name: "Check in" }).click();
+    await t.p.getByText("You're checked in. Have a good practice!").waitFor();
+    ok((await logOf(t, "self_check_in")).some((a) => a.p_practice === "p-now" && a.p_code === "4821"), "player: I'm here sends the pool code to self_check_in");
+    await done(t);
+
     // 11. Add an event: name, its own price, invite only, no refunds, over two days.
     t = await page(browser, base, coachFixtures(), "#coach");
     await t.p.getByRole("button", { name: "Add event or tournament" }).click();
