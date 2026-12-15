@@ -11,7 +11,7 @@ Deno.serve(async (req) => {
   if (notReady) return notReady;
   const caller = await callerFromRequest(req);
   if (!caller) return fail("Sign in first.", 401);
-  if (!caller.isCoach) return fail(caller.needsTwoStep ? TWO_STEP_NEEDED : "Coaches only.", 403);
+  if (!caller.isAdmin) return fail(caller.needsTwoStep ? TWO_STEP_NEEDED : "Admins only.", 403);
   try {
     const r = await syncCodeSubscriptions({ stripe, rpc });
     if (r.failed.length) return fail(`Stripe did not take ${r.failed.length} change(s). Save the code again to retry.`, 502, r);

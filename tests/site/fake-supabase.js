@@ -92,6 +92,15 @@
     },
     switch_role: () => ({}), coach_mark_paid: () => null, coach_set_no_show: () => null, coach_set_role: () => null,
     coach_usaw_warnings: () => F.usawWarnings || [],
+    staff_roster: () => F.staffRoster || [],
+    staff_check_in: (a) => { (F.log = F.log || []).push(["check_in", a]); const r = (F.staffRoster || []).find((x) => x.signup_id === a.p_signup);
+      const t = a.p_here ? (r && r.checked_in_at) || new Date().toISOString() : null; if (r) r.checked_in_at = t; return t; },
+    staff_checkin_code: () => F.checkinCode || "4821",
+    staff_set_teams: (a) => { (F.log = F.log || []).push(["teams", a]);
+      for (const [k, v] of Object.entries(a.p_teams || {})) { const r = (F.staffRoster || []).find((x) => x.signup_id === k); if (r) r.team = v; }
+      return Object.keys(a.p_teams || {}).length; },
+    staff_find_players: (a) => (F.findPlayers || []).filter((x) => (x.first_name + " " + x.last_name).toLowerCase().includes(String(a.p_query || "").toLowerCase())),
+    self_check_in: (a) => { (F.log = F.log || []).push(["self_check_in", a]); return new Date().toISOString(); },
     coach_set_complimentary: (a) => { (F.log = F.log || []).push(["comp", a]); return null; },
     coach_grant_credits: (a) => { (F.log = F.log || []).push(["grant", a]); return {}; },
     coach_member_credits: () => F.memberCredits || [],

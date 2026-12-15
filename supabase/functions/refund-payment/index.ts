@@ -11,7 +11,7 @@ Deno.serve(async (req) => {
   const caller = await callerFromRequest(req);
   if (!caller) return fail("Sign in first.", 401);
   // A coach, signed in with two-step verification in this session (see _shared/claims.ts).
-  if (!caller.isCoach) return fail(caller.needsTwoStep ? TWO_STEP_NEEDED : "Coaches only.", 403);
+  if (!caller.isAdmin) return fail(caller.needsTwoStep ? TWO_STEP_NEEDED : "Admins only.", 403);
   const user = caller.user;
   const body = await req.json().catch(() => ({})) as { payment_id?: string; amount_cents?: number; request_id?: string };
   if (!body.payment_id || !Number.isInteger(body.amount_cents) || !/^[A-Za-z0-9-]{8,64}$/.test(body.request_id ?? "")) {
