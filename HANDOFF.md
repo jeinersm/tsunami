@@ -262,11 +262,19 @@ Click Field or Goalies on a practice, then call RPC `claim_spot(practice, role)`
   is refused by Edge Functions still checking for `coach`.
 - Check-in (026, James Dec 14): the Check-in screen (`#checkin/<practice id>`, a button on each card for staff from a
   day before until a day after) opens for check-in 30 minutes before the start; staff can fix it until a day after the
-  end. Teams (blue, white, orange, brown, green) are for field players only, never goalies; they can be set any time
-  before, usually 60-90 minutes ahead, and each player sees only their own. Self check-in uses a 4-digit pool code shown on the coach's screen, from 30 minutes before
+  end. Self check-in uses a 4-digit pool code shown on the coach's screen, from 30 minutes before
   until the end. End practice ticks everyone who didn't check in as a no-show (untick anyone who came). Coaches can add
   walk-ins from when check-in opens, as owing only; admins can also mark them paid or free. Birthdays show on the
   roster within 7 days, without the year.
+- Teams (026) use the venue name saved in the practice title. CCSF has black, white, blue and green. MLK has
+  blue, white, orange and brown. Jean E. Brink Pool in Pacifica has green, white and orange. Olympic Club and
+  unrecognized pools have no team board. Changing the available colors clears previous assignments.
+  Confirmed field players start in Unassigned. Staff can drag or tap to move them and undo the last change.
+  Goalies stay separate. Players see only their own assignment.
+- Admins set practice cohorts in the expanded check-in row. A is Nauti Nymphs, B is Merthems and C is Otters.
+  Auto-balance mixes cohorts across two to four teams. With four teams, staff can instead keep A on the first
+  pair and C on the second, with B filling gaps. Players without a cohort fill the smallest teams last.
+  Practice cohorts are independent of billing and signup eligibility.
 - Never edit a migration that has been applied: commit 166672a changed `001_schema.sql` after it was applied, so its
   fixes never reached the database (019 re-applies them). A missing `)` in `tests/db_test.sql` had also hidden that and
   the 60 lines of tests after it; run the tests with `-v ON_ERROR_STOP=1` so a broken line stops the run.

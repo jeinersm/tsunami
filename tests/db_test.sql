@@ -2466,8 +2466,8 @@ select pg_temp.chk('...nothing when more than a week away, or unknown', public.b
 insert into auth.users (id, email, raw_user_meta_data) values
   (:'K_P2', 'quinn.q@x.com', '{"full_name":"Quinn Quill"}'), (:'K_WK', 'wally.w@x.com', '{"full_name":"Wally Walkin"}');
 insert into public.practices (id, title, starts_at, ends_at, opens_at, cancel_by, fee_cents) values
-  (:'K_NOW', 'Check-in test (starts in 20 minutes)', now() + interval '20 minutes', now() + interval '2 hours', now() - interval '6 days', now() - interval '1 hour', 1500),
-  (:'K_SOON', 'Check-in test (starts in 2 hours)', now() + interval '2 hours', now() + interval '4 hours', now() - interval '6 days', now() + interval '1 hour', 1500);
+  (:'K_NOW', 'MLK Pool (starts in 20 minutes)', now() + interval '20 minutes', now() + interval '2 hours', now() - interval '6 days', now() - interval '1 hour', 1500),
+  (:'K_SOON', 'Jean E. Brink Pool (starts in 2 hours)', now() + interval '2 hours', now() + interval '4 hours', now() - interval '6 days', now() + interval '1 hour', 1500);
 insert into public.signups (practice_id, user_id, role, status, paid_via) values
   (:'K_NOW', :'L_PP', 'field', 'confirmed', 'membership'), (:'K_NOW', :'K_P2', 'goalie', 'confirmed', 'stripe'),
   (:'K_SOON', :'L_PP', 'field', 'confirmed', 'membership');
@@ -2498,9 +2498,15 @@ select pg_temp.chk('...checking in clears a no-show', (select not no_show and ch
 select pg_temp.chk('...and check-ins don''t fill the activity log', not exists (select 1 from public.activity_log where subject_user = :'L_PP' and practice_id = :'K_NOW' and action <> 'no_show'));
 select pg_temp.fails('...someone on the waitlist is added as a walk-in, not checked in', format('select public.staff_check_in(%L, true)', :'k_wait'), 'Use Add walk-in');
 
-select public.staff_set_teams(jsonb_build_object(:'k_pp', 'blue', :'k_soon', 'white')) as k_n \gset
+select public.staff_set_teams(jsonb_build_object(:'k_pp', 'blue', :'k_soon', 'white'),
+  jsonb_build_object(:'k_pp', null, :'k_soon', null)) as k_n \gset
 select pg_temp.chk('026: a coach puts people on teams in one go', :'k_n' = '2'
   and (select team = 'blue' from public.signups where id = :'k_pp') and (select team = 'white' from public.signups where id = :'k_soon'));
+select pg_temp.fails('...stale undo cannot overwrite a newer assignment',
+  format('select public.staff_set_teams(%L, %L)', jsonb_build_object(:'k_pp', null), jsonb_build_object(:'k_pp', 'white')), 'Teams changed');
+select pg_temp.fails('...MLK cannot use a CCSF black cap',
+  format('select public.staff_set_teams(%L)', jsonb_build_object(:'k_pp', 'black')), 'unavailable at this pool');
+select pg_temp.chk('...Brink has three cap colors', (select team_colors = array['green','white','orange'] from public.practices where id = :'K_SOON'));
 select pg_temp.fails('...but not goalies', format('select public.staff_set_teams(%L)', jsonb_build_object(:'k_p2', 'white')), 'Goalies don''t get a team');
 select pg_temp.chk('...before check-in opens too (teams are picked 60-90 minutes ahead)', public.staff_set_teams(jsonb_build_object(:'k_soon', 'orange')) = 1);
 select public.staff_set_teams(jsonb_build_object(:'k_soon', null));
@@ -2511,7 +2517,7 @@ select public.switch_role(:'k_soon');
 select pg_temp.chk('...switching to goalie takes them off their team', (select role = 'goalie' and team is null from public.signups where id = :'k_soon'));
 select public.switch_role(:'k_soon');
 select pg_temp.as_user(:'L_CO');
-select pg_temp.fails('...only the five cap colours', format('select public.staff_set_teams(%L)', jsonb_build_object(:'k_pp', 'red')), 'Pick blue, white, orange, brown or green');
+select pg_temp.fails('...only known cap colours', format('select public.staff_set_teams(%L)', jsonb_build_object(:'k_pp', 'red')), 'Pick black, blue, white, orange, brown or green');
 select pg_temp.fails('...only people on the list', format('select public.staff_set_teams(%L)', jsonb_build_object(:'k_wait', 'green')), 'Only people on the list');
 
 select pg_temp.as_user(:'K_P2');
