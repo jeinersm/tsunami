@@ -1,6 +1,7 @@
-// The coach rule in the Edge Functions: a coach counts only after two-step sign-in (aal2), like public.is_coach().
+// The staff rule in the Edge Functions: their powers are admin powers, and an admin counts only after two-step
+// sign-in (aal2), like public.is_admin() (migration 020).
 import { assertEquals } from "jsr:@std/assert@1";
-import { coachStatus, tokenClaims } from "../../supabase/functions/_shared/claims.ts";
+import { staffStatus, tokenClaims } from "../../supabase/functions/_shared/claims.ts";
 
 // A token shaped like Supabase's (header.payload.signature, base64url). The signature is not checked here: in the
 // functions, the Auth server accepts the token (admin.auth.getUser) before its claims are read.
@@ -19,22 +20,27 @@ Deno.test("reads the claims, including names that are not plain ASCII", () => {
   assertEquals((c.user_metadata as { full_name: string }).full_name, "Zoë Ñúñez");
 });
 
-Deno.test("a coach with two-step sign-in is a coach", () => {
-  assertEquals(coachStatus("coach", token({ sub: "u1", aal: "aal2" })), { isCoach: true, needsTwoStep: false });
+Deno.test("an admin with two-step sign-in is an admin", () => {
+  assertEquals(staffStatus("admin", token({ sub: "u1", aal: "aal2" })), { isAdmin: true, needsTwoStep: false });
 });
 
-Deno.test("a coach signed in with only a password is not a coach yet", () => {
-  assertEquals(coachStatus("coach", token({ sub: "u1", aal: "aal1" })), { isCoach: false, needsTwoStep: true });
-  assertEquals(coachStatus("coach", token({ sub: "u1" })), { isCoach: false, needsTwoStep: true });
+Deno.test("an admin signed in with only a password is not an admin yet", () => {
+  assertEquals(staffStatus("admin", token({ sub: "u1", aal: "aal1" })), { isAdmin: false, needsTwoStep: true });
+  assertEquals(staffStatus("admin", token({ sub: "u1" })), { isAdmin: false, needsTwoStep: true });
 });
 
-Deno.test("a player is never a coach, with or without two-step sign-in", () => {
-  assertEquals(coachStatus("player", token({ sub: "u1", aal: "aal2" })), { isCoach: false, needsTwoStep: false });
-  assertEquals(coachStatus(null, token({ sub: "u1", aal: "aal2" })), { isCoach: false, needsTwoStep: false });
+Deno.test("a coach (attendance only) has no admin powers, with or without two-step sign-in", () => {
+  assertEquals(staffStatus("coach", token({ sub: "u1", aal: "aal2" })), { isAdmin: false, needsTwoStep: false });
+  assertEquals(staffStatus("coach", token({ sub: "u1", aal: "aal1" })), { isAdmin: false, needsTwoStep: false });
+});
+
+Deno.test("a player is never an admin, with or without two-step sign-in", () => {
+  assertEquals(staffStatus("player", token({ sub: "u1", aal: "aal2" })), { isAdmin: false, needsTwoStep: false });
+  assertEquals(staffStatus(null, token({ sub: "u1", aal: "aal2" })), { isAdmin: false, needsTwoStep: false });
 });
 
 Deno.test("a malformed token counts as no two-step sign-in", () => {
   for (const t of ["", "not-a-token", "a.!!!.c", "a." + btoa("[1,2]") + ".c"]) {
-    assertEquals(coachStatus("coach", t), { isCoach: false, needsTwoStep: true });
+    assertEquals(staffStatus("admin", t), { isAdmin: false, needsTwoStep: true });
   }
 });

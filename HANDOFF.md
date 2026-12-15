@@ -21,7 +21,7 @@ Stripe test mode:
   link), paid another way, no charge, or a coach charges their saved card (`charge-saved-card` function) if the player
   allowed that on their Account page.
 
-The confidence round James asked for (Dec 13 and 14) is built and deployed too (migrations `011` to `017`):
+The confidence round James asked for (Dec 13 and 14) is implemented in local migrations `011` to `017`:
 - `011_concurrency.sql`: fixes from the rush test (`tests/rush/rush_test.py`, dozens of players tapping at once).
 - `012_hardening.sql`: tidy-ups from Supabase's security and performance advisors.
 - `013_activity_log.sql`: who changed what, in Coach tools.
@@ -34,11 +34,40 @@ The confidence round James asked for (Dec 13 and 14) is built and deployed too (
 - `017_security.sql`: database functions start closed by default, coach powers require two-step sign-in, and protected
   records and practice cancellations are guarded.
 - `018_acceptance_security.sql`: players can only record agreement consent through the versioned acceptance flow.
-  Applied manually in the Supabase SQL Editor; `has_column_privilege` was verified false. Reconcile the migration
-  ledger before the next CLI migration push.
+  Applied manually in the Supabase SQL Editor. The missing history for `005`–`016` and `018` was reconciled with the
+  supported Supabase CLI repair workflow after checking their effects in the remote schema. The CLI dry run identified
+  only `017_security.sql`; it was applied to production with `supabase db push --include-all`. The remote migration
+  ledger now contains `001`–`018`. Rechecked through the connected Supabase project: `is_coach()` requires JWT `aal2`,
+  coach promotion requires a confirmed email and preserves the last coach, protected account and agreement records
+  cannot cascade-delete, practice and TeamUp registration deletion/cancellation guards are installed, agreement URLs
+  must be HTTPS, and authenticated users still cannot update `profiles.code_of_conduct_at` (`has_column_privilege`
+  is false).
+- `019_admin_role.sql`, `020_staff_levels.sql`: two staff levels, admin and coach (see Business rules). Local only.
+- `021_restore_lost_fixes.sql`: re-applies the Dec 13 fixes that were written into the already-applied `001` (waitlist
+  place kept when switching field/goalie, Mark paid can't overbook, one signup at a time against the month's 8).
+  Local only.
+- `022_checkin_teams.sql`: check-in at the pool, cap-colour teams, birthdays on the roster, coaches adding walk-ins.
+  Local only.
+- 019 to 022 are not applied yet. Apply them in order together with the Edge Functions (`staffStatus`) and the site:
+  until then the live app still has one coach level, and an admin is refused by Edge Functions still checking for coach.
 - Hosting hardening: the GitHub Actions deployment now targets Cloudflare Pages; `site/_headers` adds clickjacking and
-  other browser security headers. Cloudflare credentials, project setup and DNS migration are still pending, so the
-  live site remains on GitHub Pages.
+  other browser security headers. The Pages project `sf-tsunami-signup` exists on production branch `main`. Both
+  GitHub Actions secrets are configured. Workflow run 16 succeeded at commit `58bb277` after updating the GitHub Actions secret; the `pages.dev` signup page
+  loads with HTTP 200. A live HEAD response confirmed the CSP includes `frame-ancestors 'none'`, plus
+  `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, Referrer-Policy and Permissions-Policy. A complete DNS inventory was captured from WordPress.com (eight visible rows) and public DNS. A private local
+  backup is at `/Users/jamesmeiners/Documents/Codex/2026-12-13/i-x20/work/tsunamipolo-dns-backup-2026-12-13.txt` (mode 600; do not commit; contains verification
+  TXT values). The WordPress-managed apex resolves to `192.0.78.24` and `192.0.78.25`; nameservers are
+  `ns1.wordpress.com`, `ns2.wordpress.com`, and `ns3.wordpress.com`. Associated `signup.tsunamipolo.org` with Pages,
+  then changed only its existing CNAME from `jeinersm.github.io` to `sf-tsunami-signup.pages.dev`. WordPress.com
+  confirmed the update. Root A/NS, `www`, Google Workspace MX, `_domainconnect`, and both verification TXT rows were
+  retained. No nameserver change was made. Cloudflare reports the custom domain, DNS verification and HTTP
+  validation as active. On Dec 14, both Cloudflare and Google DNS returned `sf-tsunami-signup.pages.dev` for the
+  `signup` CNAME. The WordPress root returned HTTP 200, and the domain's MX record still points to `smtp.google.com`.
+  A request to `https://signup.tsunamipolo.org/` returned
+  HTTP 200 from Cloudflare; the response has CSP `frame-ancestors 'none'`, `X-Frame-Options: DENY`,
+  `X-Content-Type-Options: nosniff`, Referrer-Policy and Permissions-Policy. Custom-host routing and headers are
+  verified from this check. Actual Google Workspace mail delivery has not been tested. Cloudflare Pages supports subdomains
+  through an external DNS CNAME after the custom domain is associated.
 - Also: add to calendar, a home-screen icon, phone and dark-mode layout fixes, and WCAG 2.1 A/AA checks (axe-core) on
   every screen; Escape and Tab work in every dialog.
 - Bug scan, Dec 14: the 15-second refresh no longer closes sections, resets table scrolling or drops focus; opening a
@@ -49,21 +78,21 @@ The confidence round James asked for (Dec 13 and 14) is built and deployed too (
 - The TeamUp import was timed at TeamUp's real volumes on the real project (`tests/live/teamup_volume.py`): slowest
   request 3.2 seconds against Supabase's 8-second limit.
 
-Left before launch: reconcile migration 018 in the Supabase migration ledger; set up Cloudflare Pages and migrate DNS
-without disrupting WordPress or email;
+Left before launch: preserve the private DNS backup and do an end-to-end Google Workspace send/receive check (DNS MX
+is still pointed at Google; the check here did not send email); establish a recurring off-site database export while
+staying on Supabase Free (no automatic daily backups; the project can pause after a low-activity week);
 review and approve `PRIVACY_POLICY_DRAFT.md` before publishing it in Coach Setup; email (custom SMTP and sending the
-outbox, about a week before launch, needs Google Workspace access), Supabase Pro before the real member import, the
-liability waiver text, the Olympic Club schedule, the final TeamUp upload and switch-over, and Stripe live mode when
-James says so. Stripe is connected in test mode, and the site is live on GitHub Pages at
-https://signup.tsunamipolo.org (since Dec 12 2026). README.md has what is deployed, the remaining setup, and what
-has and has not been verified.
+outbox, about a week before launch, needs Google Workspace access), the liability waiver text, the Olympic Club
+schedule, the final TeamUp upload and switch-over, and Stripe live mode when
+James says so. Stripe is connected in test mode. Other DNS caches may still retain the old CNAME briefly. README.md
+has what is deployed, the remaining setup, and what has and has not been verified.
 
 | Piece | State |
 |---|---|
 | `supabase/migrations/003_admin.sql` | Done, tested and applied. Tiers (coach-set on top of Stripe memberships; Comp, Blocked and custom tiers with price, monthly allowance and early access), refund windows (full until 24 h, 50% until 3 h, then none), price lock once anyone signs up, events and tournaments, invites, versioned agreements, receipt numbers, `payment_list`, coach refunds (`refund-payment`), member stats (`coach_members`). |
 | `supabase/migrations/001_schema.sql` + `002_payment_fixes.sql` | Done, tested (148 checks in `tests/db_test.sql` with 003) and applied to the project. 002 fixes three payment bugs found in 001 (an expired hold could overbook, a retried webhook could re-book a refunded player, a second payment for one spot was kept) and adds `cancel_practice_db`, memberships from Stripe, pools, and 8 practices a month. |
 | `supabase/functions/*` | All six deployed (`refund-payment` is new). Webhook logic tested against real Postgres (`tests/functions/`). Without Stripe secrets they answer "Online payment is not set up yet" (503) and the webhook answers 500 so Stripe retries. A live Stripe key is refused unless `STRIPE_ALLOW_LIVE=true`. |
-| `site/` | Built from the prototype. Smoke-tested with a fake supabase-js (`tests/site/smoke.cjs`) and against the real project with throwaway accounts (`tests/live/`, 29 checks). Coach tools have Practices, Members, Payments and Setup tabs. Still hosted on GitHub Pages at https://signup.tsunamipolo.org (HTTPS enforced); Cloudflare Pages deployment is configured but awaiting account setup and DNS migration. |
+| `site/` | Built from the prototype. Smoke-tested with a fake supabase-js (`tests/site/smoke.cjs`) and against the real project with throwaway accounts (`tests/live/`, 29 checks). Coach tools have Practices, Members, Payments and Setup tabs. Cloudflare Pages project `sf-tsunami-signup` is deployed by GitHub Actions (run 16 succeeded after the secret update); `pages.dev` and `signup.tsunamipolo.org` returned HTTP 200 with expected security headers. On Dec 14, Google and Cloudflare DNS both returned the Pages CNAME. |
 | `supabase/seed.sql` | Applied: $15 drop-in, signups open 14 days ahead, free cancellation until 3 hours before, plans, pools, Tue/Thu practices Dec 15 2026 to Mar 4 2027. |
 | `README.md` | What is deployed, remaining setup, verification, open questions. |
 
@@ -83,9 +112,12 @@ start; email to players is not needed at launch (Google Groups are used today); 
 Doc (linked from agreement version 1 on the project).
 
 Stripe test mode is connected and the payment flows pass with real test payments (README, "What has been verified").
-Cloudflare Pages migration remains before hosting is done; the domain's DNS is managed at WordPress.com, so preserve
-all existing WordPress and Google Workspace records during the migration. The WordPress menu link also waits for
-launch. Migration 018 is locally tested but must be applied to Supabase.
+Cloudflare Pages deployment is verified. The WordPress.com `signup` CNAME was changed to Pages after backing up all
+records (including the WordPress-managed apex A and NS values) to `/Users/jamesmeiners/Documents/Codex/2026-12-13/i-x20/work/tsunamipolo-dns-backup-2026-12-13.txt`.
+Public DNS propagation is still mixed. The WordPress menu link also waits for launch. A custom-host request now returns
+HTTP 200 with the expected headers, though Google DNS still returns a cached old CNAME. The WordPress root and Google
+Workspace records remain in place. Migrations 001–018 are now recorded remotely, and migration 017 protections and the
+018 consent permission were verified live.
 James is the first coach (Dec 12). Next: custom SMTP for sign-up emails, then the TeamUp import and claim flow.
 
 ## James's decisions, Dec 12 2026 (these replace earlier answers where they differ)
@@ -207,8 +239,26 @@ Click Field or Goalies on a practice, then call RPC `claim_spot(practice, role)`
   removal or practice cancellation refunds in full; `refund_policy = 'none'` events refund nothing.
 - Drop-in price is `practices.fee_cents`, else `settings.drop_in_cents`. **It is 0 (free) until a coach sets it**, so nothing charges by accident.
 - Roster view exposes only first name + last initial. Phone, emergency contact and USAW details are visible to coaches only.
-- Coaches are `profiles.role = 'coach'`. Bootstrap the first one in SQL: `update profiles set role='coach' where email='james@...';` then use `coach_set_role(email, role)`.
-  Since 017, coach powers also need two-step sign-in in the session (JWT `aal` = `aal2`); `is_coach()` checks both, and the Edge Functions check the same through `callerFromRequest` in `_shared/lib.ts`.
+- Staff levels (James, Dec 14; migrations `019`/`020`, local only until applied): `profiles.role` is `player`, `coach` or
+  `admin`. **Admin** = everything (what "coach" meant before 020; 020 turns every existing coach into an admin).
+  **Coach** = practice attendance only: `staff_roster(practice ids)` (names, phone, emergency contact, medical notes,
+  USA Water Polo warning, what's owed), `coach_set_no_show`, `coach_attendance_weeks/slots`; no payments, prices,
+  settings, members list or practice changes. Checks: `is_admin()`, `is_staff()` (admin or coach); `is_coach()` is kept
+  for the ~150 older checks and now means admin. Bootstrap the first admin in SQL: `update profiles set role='admin'
+  where email='james@...';` then use `coach_set_role(email, role)` (admins only; the last admin can't be demoted).
+  Both levels need two-step sign-in in the session (JWT `aal` = `aal2`); the Edge Functions treat every power as an
+  admin power (`staffStatus` in `_shared/claims.ts`). Ship 019, 020, the Edge Functions and the site together: an admin
+  is refused by Edge Functions still checking for `coach`.
+- Check-in (022, James Dec 14): the Check-in screen (`#checkin/<practice id>`, a button on each card for staff from a
+  day before until a day after) opens for check-in 30 minutes before the start; staff can fix it until a day after the
+  end. Teams (blue, white, orange, brown, green) are for field players only, never goalies; they can be set any time
+  before, usually 60-90 minutes ahead, and each player sees only their own. Self check-in uses a 4-digit pool code shown on the coach's screen, from 30 minutes before
+  until the end. End practice ticks everyone who didn't check in as a no-show (untick anyone who came). Coaches can add
+  walk-ins from when check-in opens, as owing only; admins can also mark them paid or free. Birthdays show on the
+  roster within 7 days, without the year.
+- Never edit a migration that has been applied: commit 166672a changed `001_schema.sql` after it was applied, so its
+  fixes never reached the database (021 re-applies them). A missing `)` in `tests/db_test.sql` had also hidden that and
+  the 60 lines of tests after it; run the tests with `-v ON_ERROR_STOP=1` so a broken line stops the run.
 
 ## What I learned about the current setup
 
