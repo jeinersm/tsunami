@@ -71,6 +71,14 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
   the hosted site through check-in with the pool code, teams, a walk-in who owes, the 027 refusal in `create-checkout`,
   and the end-of-practice no-show screen. `tests/site/smoke.cjs` does not reach the check-in screens, so phone-width
   and axe-core checks for them live in `staff_live.cjs` (`AXE=/path/to/axe.min.js`).
+- Bug and persona audit (Dec 15). `028_member_lock.sql` (applied) stops two membership webhooks for the same new
+  member failing on each other (the logs showed 3 such failures, retried by Stripe) and a doubled one-time payment
+  adding two years. Site fixes: buttons that stayed greyed out after a failed save while the player was still typing
+  (`setBusy` now dims buttons with a class instead of disabling them in a page that isn't redrawn while someone types);
+  "Agreed" shows as soon as the code of conduct is accepted; "This site is not set up yet" no longer flashes while the
+  page starts; a new player's card points to the Account page's list of steps; a member past their 8 practices is
+  told why they pay; Setup lists Complimentary as given by a coach (it showed "null practices a month" and an Edit
+  that could not save); the download's file name uses the Pacific date.
 - Hosting hardening: the GitHub Actions deployment now targets Cloudflare Pages; `site/_headers` adds clickjacking and
   other browser security headers. The Pages project `sf-tsunami-signup` exists on production branch `main`. Both
   GitHub Actions secrets are configured. Workflow run 16 succeeded at commit `58bb277` after updating the GitHub Actions secret; the `pages.dev` signup page
@@ -114,7 +122,7 @@ has what is deployed, the remaining setup, and what has and has not been verifie
 | `supabase/migrations/001_schema.sql` + `002_payment_fixes.sql` | Done, tested (148 checks in `tests/db_test.sql` with 003) and applied to the project. 002 fixes three payment bugs found in 001 (an expired hold could overbook, a retried webhook could re-book a refunded player, a second payment for one spot was kept) and adds `cancel_practice_db`, memberships from Stripe, pools, and 8 practices a month. |
 | `supabase/functions/*` | All six deployed (`refund-payment` is new). Webhook logic tested against real Postgres (`tests/functions/`). Without Stripe secrets they answer "Online payment is not set up yet" (503) and the webhook answers 500 so Stripe retries. A live Stripe key is refused unless `STRIPE_ALLOW_LIVE=true`. |
 | `site/` | Built from the prototype. Smoke-tested with a fake supabase-js (`tests/site/smoke.cjs`) and against the real project with throwaway accounts (`tests/live/`, 29 checks). Coach tools have Practices, Members, Payments and Setup tabs. Cloudflare Pages project `sf-tsunami-signup` is deployed by GitHub Actions (run 16 succeeded after the secret update); `pages.dev` and `signup.tsunamipolo.org` returned HTTP 200 with expected security headers. On Dec 14, Google and Cloudflare DNS both returned the Pages CNAME. |
-| `supabase/seed.sql` | Applied: $15 drop-in, signups open 14 days ahead, free cancellation until 3 hours before, plans, pools, Tue/Thu practices Dec 15 2026 to Mar 4 2027. |
+| `supabase/seed.sql` | Applied: $15 drop-in, signups open 14 days ahead, free cancellation until 3 hours before (005 then set TeamUp's rules: 7 days ahead, full refund until 2 hours before), plans, pools, Tue/Thu practices Dec 15 2026 to Mar 4 2027. |
 | `README.md` | What is deployed, remaining setup, verification, open questions. |
 
 Answers from James: memberships cover **8** practices a month (not 10); prices drop-in $15, monthly $60, quarterly

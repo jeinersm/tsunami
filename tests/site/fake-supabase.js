@@ -33,7 +33,8 @@
     limit() { return this; }
     range(from, to) { this.from = from; this.to = to; return this; }
     maybeSingle() { this.single = true; return this; }
-    then(ok, bad) { return Promise.resolve(this.run()).then(ok, bad); }
+    // F.slowReads (ms): table reads take this long, like a phone network, so a test can act while the page reloads.
+    then(ok, bad) { const r = this.run(); const d = this.kind === "select" && F.slowReads; return (d ? new Promise((res) => setTimeout(() => res(r), d)) : Promise.resolve(r)).then(ok, bad); }
     run() {
       record({ type: "table", table: this.t, kind: this.kind, cols: this.cols, filters: this.filters.map((f) => f.col), row: this.row ? Object.keys(this.row) : [] });
       const data = (F.tables[this.t] = F.tables[this.t] || []);
@@ -69,7 +70,7 @@
     my_price: (a) => (F.prices && F.prices[a.p_practice]) || { via: "stripe", amount: 1500 },
     my_prices: (a) => Object.fromEntries(a.p_practices.map((id) => [id, (F.prices && F.prices[id]) || { via: "stripe", amount: 1500 }])),
     accept_agreement: (a) => { F.checked = a.p_checked; F.tables.agreement_acceptances.push({ user_id: F.signInAs, agreement_id: a.p_agreement, accepted_at: new Date().toISOString() }); return null; },
-    confirm_my_profile: (a) => { F.saved = a.p; const me = F.tables.profiles.find((x) => x.id === F.signInAs); Object.assign(me, a.p, { profile_confirmed_at: new Date().toISOString() }); return me; },
+    confirm_my_profile: (a) => { if (!a.p.usaw_expires) return { error: { message: "Please fill in: USA Water Polo membership expiry date." } }; F.saved = a.p; const me = F.tables.profiles.find((x) => x.id === F.signInAs); Object.assign(me, a.p, { profile_confirmed_at: new Date().toISOString() }); return me; },
     my_membership_terms: () => F.terms || {},
     my_teamup_history: () => F.teamup || [],
     my_history: () => F.hist || null,
