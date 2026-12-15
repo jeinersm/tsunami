@@ -851,10 +851,12 @@ function historyPanel() {
     rows.length ? h("div", { class: "list" }, rows.slice(0, S.payShown).map(payRow)) : h("div", { class: "empty", text: "Nothing here yet." }),
     rows.length > S.payShown ? h("button", { class: "link", text: "Show more (" + (rows.length - S.payShown) + " more)", onclick: () => { S.payShown += 50; render(); } }) : null);
 }
-// Coaches: a member's whole history, loaded when they open it.
-function memberHistory(m, box) {
+// Coaches: a member's whole history (Members), or a TeamUp person's (TeamUp tab), loaded when they open it. Both come
+// back in the same shape (020, 021), with no limit on how many sessions.
+const memberHistory = (m, box) => historyInto(box, () => rpc("coach_member_history", { p_user: m.id }));
+function historyInto(box, load) {
   box.replaceChildren(h("small", { text: "Loading…" }));
-  rpc("coach_member_history", { p_user: m.id }).then((hist) => {
+  load().then((hist) => {
     const st = { filter: "all", shown: 25 }, pay = { shown: 25 };
     const t = hist.totals || {}, pays = hist.payments || [];
     const draw = () => box.replaceChildren(
@@ -1908,7 +1910,7 @@ async function tuPerson(x) {
   const e = x.entitlements || {};
   const v = { email: x.email || "", account: x.linked_email || "" };
   const line = (k, val) => h("div", { class: "kv" }, h("span", { text: k }), h("b", { text: val || "—" }));
-  const hist = h("div", { class: "list" });
+  const hist = h("div", {});
   const close = modal([h("h3", { text: x.name || "TeamUp person" }),
     x.flags.length ? h("div", { class: "banner" }, x.flags.map((fl) => h("span", { text: "• " + fl }))) : null,
     h("div", { class: "kvs" },
@@ -1918,11 +1920,8 @@ async function tuPerson(x) {
       line("Carries over", tuCarry(e) || "Nothing"),
       line("Notes", [...(e.notes || []), ...(e.skipped || []).map((k) => k.membership + ": not carried over, " + k.reason), x.notes].filter(Boolean).join("; ")),
       line("Connected to", x.linked_user ? (x.linked_name || "") + " · " + (x.linked_email || "") + (x.linked_by_coach ? " (by a coach)" : " (automatically)") : x.no_auto_link ? "Nobody (a coach disconnected them)" : "Nobody yet")),
-    h("details", { ontoggle: (ev) => { if (ev.target.open && !hist.childNodes.length) rpc("coach_teamup_history", { p_customer: x.id }).then((hst) => {
-      const at = hst.attendances || [], inv = (hst.invoices || []).filter((i) => (i.status || "").toLowerCase() === "paid");
-      hist.replaceChildren(h("small", { text: plural(at.length, "booking") + " · " + plural(inv.length, "payment") + " · " + money(inv.reduce((a, i) => a + (i.total_cents || 0) - (i.refunds_cents || 0), 0)) + " paid" }),
-        ...at.slice(0, 60).map((a) => h("small", { text: dt(ms(a.starts_at)) + " · " + (a.class_type || "") + " · " + a.status + (a.booking_method ? " · " + a.booking_method : "") })));
-    }).catch((er) => hist.replaceChildren(h("small", { text: er.message }))); } }, h("summary", { text: "TeamUp history" }), hist),
+    h("details", { class: "mhist", ontoggle: (ev) => { if (ev.target.open && !hist.childNodes.length) historyInto(hist, () => rpc("coach_teamup_history", { p_customer: x.id })); } },
+      h("summary", { text: "TeamUp history" }), hist),
     !x.linked_user ? h("div", {},
       h("h4", { text: x.email ? "Connect by hand" : "Give them an email" }),
       h("p", { class: "muted", text: x.email ? "Use this when they signed up with a different email. Their details fill in any blanks on their account, and what they are owed carries over." : "TeamUp had no email for them. Add the email they use, and they are connected as soon as they sign up with it (or now, if they already have)." }),

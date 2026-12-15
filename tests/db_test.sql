@@ -22,6 +22,7 @@
 \i supabase/migrations/018_acceptance_security.sql
 \i supabase/migrations/019_capacity_fixes.sql
 \i supabase/migrations/020_history.sql
+\i supabase/migrations/021_teamup_person_history.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -2211,5 +2212,44 @@ select pg_temp.chk('...the shared function behind both cannot be called directly
   and not has_function_privilege('anon', 'public.history_for(uuid)', 'execute')
   and not has_function_privilege('anon', 'public.my_history()', 'execute'));
 reset role;
+
+-- ---- 021: the TeamUp tab shows a TeamUp person's whole history, with no limit ---------------------------------------
+reset role;
+insert into teamup.customers (email, name) values ('tu.only@x.com', 'Terry Only');
+insert into teamup.attendances (email, customer_name, starts_at, class_type, venue, booking_method, membership, status)
+select 'tu.only@x.com', 'Terry Only', now() - make_interval(days => 7 * g), 'Water Polo Practice', 'MLK Pool', 'Drop in', '',
+  case g when 3 then 'No show' when 5 then 'Late Cancelled' else 'Attended' end
+from generate_series(1, 70) g;
+insert into teamup.attendances (email, customer_name, starts_at, class_type, venue, booking_method, membership, status) values
+ ('tu.only@x.com', 'Terry Only', now() + interval '4 days', 'Water Polo Practice', 'CCSF', 'Drop in', '', 'Registered'),
+ ('tu.only@x.com', 'Terry Only', now() - interval '600 days', 'Water Polo Practice', 'CCSF', 'Drop in', '', 'Registered');
+insert into teamup.invoices (email, customer_name, status, invoice_date, total_cents, payment_at, description, refunds_cents) values
+ ('tu.only@x.com', 'Terry Only', 'Paid', (now() - interval '30 days')::date, 1500, now() - interval '30 days', 'Class Registration: Water Polo Practice', 1500),
+ ('tu.only@x.com', 'Terry Only', 'Paid', (now() - interval '60 days')::date, 1500, now() - interval '60 days', 'Class Registration: Water Polo Practice', 0);
+insert into teamup.account_credits (email, customer_name, created, amount_cents, balance_cents, memo) values
+ ('tu.only@x.com', 'Terry Only', '2025-01-01', 2000, 500, 'Credit for a cancelled practice');
+select id as tu_only from teamup.customers where email = 'tu.only@x.com' \gset
+select pg_temp.as_user('d0000000-0000-0000-0000-00000000000d');
+select public.coach_teamup_history(:'tu_only') as tuh \gset
+select pg_temp.chk('021: the TeamUp tab gets every one of a TeamUp person''s sessions, not just the first 60',
+  jsonb_array_length(:'tuh'::jsonb -> 'sessions') = 72
+  and (:'tuh'::jsonb -> 'sessions' -> 0 ->> 'status') = 'booked' and (:'tuh'::jsonb -> 'sessions' -> 71 ->> 'status') = 'came');
+select pg_temp.chk('...with the same statuses and totals as a member''s history',
+  (:'tuh'::jsonb -> 'totals') @> '{"came": 69, "booked": 1, "no_shows": 1, "late_cancels": 1, "cancelled": 1, "from_teamup": 72}'
+  and (:'tuh'::jsonb -> 'sessions' -> 3 ->> 'status') = 'no-show' and (:'tuh'::jsonb -> 'sessions' -> 5 ->> 'status') = 'late cancel');
+select pg_temp.chk('...their payments, with refunds, and their account credit',
+  jsonb_array_length(:'tuh'::jsonb -> 'payments') = 2 and (:'tuh'::jsonb -> 'totals') @> '{"paid_cents": 3000, "refunded_cents": 1500}'
+  and (:'tuh'::jsonb -> 'account_credits' -> 0 ->> 'balance_cents')::int = 500);
+select pg_temp.chk('...and what it returned before is still there',
+  jsonb_array_length(:'tuh'::jsonb -> 'attendances') = 72 and jsonb_array_length(:'tuh'::jsonb -> 'invoices') = 2);
+select pg_temp.as_user('f2000000-0000-0000-0000-0000000000a1');
+select pg_temp.fails('021: players cannot read a TeamUp person''s history', 'select public.coach_teamup_history(' || quote_literal(:'tu_only') || ')', 'Coaches only');
+select pg_temp.chk('...a member''s own history is unchanged by the shared TeamUp parts',
+  public.my_history() = :'hist'::jsonb);
+reset role;
+select pg_temp.chk('...and the shared parts cannot be called directly',
+  not has_function_privilege('authenticated', 'teamup.history_parts(text[], uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public.history_totals(jsonb, jsonb)', 'execute')
+  and not has_function_privilege('authenticated', 'teamup.session_status(text, timestamptz)', 'execute'));
 
 \echo ALL DB TESTS PASSED
