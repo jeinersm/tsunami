@@ -61,6 +61,10 @@ let browser;
 async function signIn(who) {
   const ctx = await browser.newContext({ viewport: { width: 1000, height: 1000 } });
   const p = await ctx.newPage();
+  // Browser errors and the app's messages, printed when a step fails (no names or emails: the app's own wording).
+  p.seen = [];
+  p.on("pageerror", (e) => p.seen.push("page error: " + e.message.split("\n")[0]));
+  p.on("console", (m) => { if (m.type() === "error" && new URL(p.url()).origin === BASE) p.seen.push("console: " + m.text().slice(0, 200)); });
   await p.goto(BASE + "/");
   await p.getByRole("heading", { name: "Sign in" }).waitFor();
   await p.getByLabel("Email").fill(who.email);
@@ -199,6 +203,11 @@ async function step(name, p, fn) {
   catch (e) {
     failures++;
     console.log("FAIL  " + name + ": " + e.message.split("\n")[0]);
+    if (p) {
+      const toasts = await p.locator(".toast").allInnerTexts().catch(() => []);
+      if (toasts.length) console.log("      on screen: " + toasts.join(" | "));
+      for (const x of (p.seen || []).splice(0)) console.log("      " + x);
+    }
     if (process.env.SHOTS && p) await p.screenshot({ path: path.join(process.env.SHOTS, `fail-${++shot}.png`) }).catch(() => {});
   }
 }
