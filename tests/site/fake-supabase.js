@@ -72,6 +72,8 @@
     confirm_my_profile: (a) => { F.saved = a.p; const me = F.tables.profiles.find((x) => x.id === F.signInAs); Object.assign(me, a.p, { profile_confirmed_at: new Date().toISOString() }); return me; },
     my_membership_terms: () => F.terms || {},
     my_teamup_history: () => F.teamup || [],
+    my_history: () => F.hist || null,
+    coach_member_history: (a) => (F.memberHist && F.memberHist[a.p_user]) || { sessions: [], payments: [], teamup_memberships: [], totals: {} },
     claim_held_spot: (a) => { const s = F.tables.signups.find((x) => x.id === a.p_signup); Object.assign(s, { status: "confirmed", paid_via: "membership", hold_expires_at: null }); return s; },
     coach_members: () => F.members || [],
     coach_set_tier: (a) => { const m = (F.members || []).find((x) => x.id === a.p_user); const t = F.tables.tiers.find((x) => x.id === a.p_tier); if (m) Object.assign(m, { tier_id: a.p_tier, tier_set: !!t, tier_name: t ? t.name : m.tier_name, tier_until: a.p_until }); return null; },
@@ -135,7 +137,9 @@
     coach_teamup_set_email: (a) => { (F.log = F.log || []).push(["set_email", a]); return null; },
     coach_teamup_link: (a) => { (F.log = F.log || []).push(["link", a]); return {}; },
     coach_teamup_unlink: (a) => { (F.log = F.log || []).push(["unlink", a]); return null; },
-    coach_teamup_history: () => ({ attendances: [{ starts_at: "2026-11-20T02:45:00Z", class_type: "Water Polo Practice", status: "attended", booking_method: "Drop in" }], invoices: [], memberships: [] }),
+    coach_teamup_history: () => F.tuHist || { attendances: [{ starts_at: "2026-11-20T02:45:00Z", class_type: "Water Polo Practice", status: "attended", booking_method: "Drop in" }], invoices: [], memberships: [],
+      sessions: [{ source: "teamup", starts_at: "2026-11-20T02:45:00Z", what: "Water Polo Practice", venue: "MLK Pool", role: null, status: "came", paid_with: "Drop in", amount_cents: null }],
+      payments: [], teamup_memberships: [], totals: { came: 1, first_came: "2026-11-20T02:45:00Z", from_teamup: 1, paid_cents: 0, refunded_cents: 0 }, account_credits: [] },
   };
 
   window.supabase = {
@@ -201,6 +205,8 @@
             challengeAndVerify: async ({ factorId, code }) => {
               record({ type: "auth", name: "mfa.challengeAndVerify" });
               if (code !== "123456") return { data: null, error: { message: "Invalid TOTP code entered" } };
+              // Supabase refuses a code when the challenge and the verify come from different internet addresses.
+              if ((F.ipMismatch || 0) > 0) { F.ipMismatch--; return { data: null, error: { code: "mfa_ip_address_mismatch", status: 422, message: "Challenge and verify IP addresses mismatch." } }; }
               const f = (F.factors || []).find((x) => x.id === factorId);
               if (f) f.status = "verified";
               F.aal = "aal2";

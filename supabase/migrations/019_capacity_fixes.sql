@@ -1,22 +1,25 @@
--- 021: re-apply the Dec 13 fixes (commit 166672a). They were written into 001_schema.sql after 001 had already been
--- applied, so the live database never got them, and 010 and 011 had already replaced the same functions without them.
--- They are re-applied here on top of the latest versions of those functions (James, Dec 14):
---  1. Switching between the field and goalie waitlists keeps your place in the queue (switch_role, from 011).
---  2. Mark paid can't put someone from the waitlist, or from a hold that has run out, onto a full list
---     (coach_mark_paid, from 010; paying off what someone owes still works as before).
---  3. One person's membership allowance is counted one signup at a time, so two signups at the same moment can't both
---     use the last practice of the month (lock_membership_bucket, taken just before pricing in claim_spot,
---     claim_held_spot and promote_waitlist; coach_add_player gets it in 022, which changes that function anyway).
--- The fourth fix in that commit (a late payment after a hold ran out can't overbook) is already in confirm_paid.
--- Locks: the practice is still locked first and the membership lock comes after it, the order 011 uses everywhere, so
--- the new lock can't make two changes wait on each other.
+-- 019: the capacity and membership fixes from "Fix signup capacity and membership allocation", where they take effect.
+--
+-- That change edited the functions in 001_schema.sql, but later migrations replace those functions (claim_spot in 005;
+-- promote_waitlist and switch_role in 011; coach_mark_paid in 010), so a database built from all the migrations, and
+-- the live project where 001 was applied long ago, never ran the edited versions. This migration applies the same
+-- three fixes to the latest version of each function. The bodies are otherwise unchanged.
+--
+--   1. One member's practices in one Pacific month are counted one signup at a time, so two signups at the same
+--      instant (two tabs, or a waitlist promotion while they sign up elsewhere) cannot both use the 8th practice.
+--   2. Switching between Field and Goalies while on the waitlist keeps the player's place in the queue.
+--   3. A coach marking a waitlisted or pending player as paid cannot overfill the practice.
 
--- One person, one Pacific calendar month: held until the end of the transaction.
+-- ---------------------------------------------------------------------------
+-- 1. Take turns per member and month. claim_spot and promote_waitlist lock the practice first and then this, so the
+-- order is the same everywhere and two of them never wait on each other.
+-- ---------------------------------------------------------------------------
 create or replace function public.lock_membership_bucket(p_user uuid, p_start timestamptz) returns void
 language plpgsql volatile security definer set search_path = public as $$
 begin
   perform pg_advisory_xact_lock(hashtextextended(
-    p_user::text || ':' || to_char(p_start at time zone 'America/Los_Angeles', 'YYYY-MM'), 0));
+    p_user::text || ':' || to_char(p_start at time zone 'America/Los_Angeles', 'YYYY-MM'), 0
+  ));
 end;
 $$;
 revoke execute on function public.lock_membership_bucket(uuid, timestamptz) from public, anon, authenticated;
@@ -34,6 +37,8 @@ begin
   if not found then raise exception 'Practice not found.'; end if;
   if pr.cancelled then raise exception 'This has been cancelled.'; end if;
   if pr.ends_at <= now() then raise exception 'This has already ended.'; end if;
+  -- 019: count this member's practices this month one signup at a time (pricing_for reads the count below).
+  perform public.lock_membership_bucket(me.id, pr.starts_at);
   why := public.join_problem(me.id, p_practice);
   if why is not null then raise exception '%', why; end if;
 
@@ -46,7 +51,6 @@ begin
 
   cap := case p_role when 'goalie' then pr.goalie_cap else pr.field_cap end;
   if public.spots_taken(p_practice, p_role) < cap then
-    perform public.lock_membership_bucket(me.id, pr.starts_at);   -- 021: one signup at a time against the month's 8
     price := public.pricing_for(me.id, p_practice);
     if price ->> 'via' = 'stripe' then
       insert into public.signups (practice_id, user_id, role, status, amount_cents, hold_expires_at)
@@ -82,7 +86,8 @@ begin
         where practice_id = p_practice and role = r and status = 'waitlist'
         order by created_at, id limit 1 for update skip locked;
       exit when not found;
-      perform public.lock_membership_bucket(w.user_id, pr.starts_at);   -- 021
+      -- 019: an automatic promotion can use a membership practice, so it takes its turn like a signup does.
+      perform public.lock_membership_bucket(w.user_id, pr.starts_at);
       price := public.pricing_for(w.user_id, p_practice);
       if price ->> 'via' = 'blocked' then
         update public.signups set status = 'cancelled', cancelled_at = now(), cancel_reason = 'blocked' where id = w.id;
@@ -106,26 +111,9 @@ begin
 end;
 $$;
 
-create or replace function public.claim_held_spot(p_signup uuid) returns public.signups
-language plpgsql security definer set search_path = public as $$
-declare s public.signups; price jsonb;
-begin
-  if auth.uid() is null then raise exception 'Sign in first.'; end if;
-  select * into s from public.signups where id = p_signup and user_id = auth.uid() for update;
-  if not found then raise exception 'Signup not found.'; end if;
-  if s.status = 'confirmed' then return s; end if;
-  if s.status <> 'pending' or s.hold_expires_at <= now() then raise exception 'This spot is no longer held for you.'; end if;
-  perform public.lock_membership_bucket(s.user_id, (select starts_at from public.practices where id = s.practice_id));   -- 021
-  price := public.pricing_for(s.user_id, s.practice_id);
-  if price ->> 'via' = 'blocked' then raise exception 'Your account cannot sign up right now. Talk to a coach.'; end if;
-  if price ->> 'via' = 'stripe' then raise exception 'This one needs payment. Use Pay to claim.'; end if;
-  update public.signups set status = 'confirmed', paid_via = price ->> 'via', amount_cents = 0, hold_expires_at = null,
-    credit_id = (price ->> 'credit_id')::uuid
-  where id = s.id returning * into s;
-  return s;
-end;
-$$;
-
+-- ---------------------------------------------------------------------------
+-- 2. Switching lists on the waitlist keeps the original created_at, which is the queue order.
+-- ---------------------------------------------------------------------------
 create or replace function public.switch_role(p_signup uuid) returns public.signups
 language plpgsql security definer set search_path = public as $$
 declare s public.signups; pr public.practices; target text; cap int;
@@ -140,7 +128,7 @@ begin
   end if;
   target := case s.role when 'field' then 'goalie' else 'field' end;
   if s.status = 'waitlist' then
-    -- 021: keep created_at, so changing lists keeps your place in the queue.
+    -- 019: keep created_at, so changing lists does not reset the player's place in the queue.
     update public.signups set role = target where id = s.id returning * into s;
     return s;
   end if;
@@ -154,29 +142,29 @@ begin
 end;
 $$;
 
--- Mark paid: for someone holding a spot, on the waitlist, or owing for a session they were added to.
+-- ---------------------------------------------------------------------------
+-- 3. Marking a waitlisted or pending player as paid needs a free spot. A pending player whose hold is still running
+-- already holds one of the spots. Someone a coach added after a session (confirmed and owed, 010) is already on the
+-- list, so that case is unchanged.
+-- ---------------------------------------------------------------------------
 create or replace function public.coach_mark_paid(p_signup uuid) returns void
 language plpgsql security definer set search_path = public as $$
 declare s public.signups; pr public.practices; cap int; taken int;
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
-  perform 1 from public.practices where id = (select practice_id from public.signups where id = p_signup) for update;
+  -- The practice first, then the signup (011's order).
+  select * into pr from public.practices where id = (select practice_id from public.signups where id = p_signup) for update;
   select * into s from public.signups where id = p_signup for update;
-  if not found then raise exception 'Signup not found.'; end if;
-  if s.status = 'confirmed' and s.owed_since is not null and s.paid_via is null then
-    -- Already on the list and owes for it: paying takes no new spot.
-    update public.signups set paid_via = 'manual', owed_since = null where id = s.id;
-    return;
+  if not found then return; end if;
+  if s.status in ('pending', 'waitlist') then
+    if pr.cancelled then raise exception 'This has been cancelled.'; end if;
+    cap := case s.role when 'goalie' then pr.goalie_cap else pr.field_cap end;
+    taken := public.spots_taken(s.practice_id, s.role);
+    if s.status = 'pending' and s.hold_expires_at > now() then taken := taken - 1; end if;
+    if taken >= cap then raise exception 'The % list is full.', s.role; end if;
   end if;
-  if s.status not in ('pending', 'waitlist') then raise exception 'They are not waiting to pay.'; end if;
-  select * into pr from public.practices where id = s.practice_id;
-  if pr.cancelled then raise exception 'This was cancelled.'; end if;
-  -- 021: a live hold already counts as taken; the waitlist and a hold that has run out need a free spot.
-  cap := case s.role when 'goalie' then pr.goalie_cap else pr.field_cap end;
-  taken := public.spots_taken(s.practice_id, s.role);
-  if s.status = 'pending' and s.hold_expires_at > now() then taken := taken - 1; end if;
-  if taken >= cap then raise exception 'The % list is full. Raise the number of spots first.', s.role; end if;
   update public.signups set status = 'confirmed', paid_via = 'manual', hold_expires_at = null, owed_since = null
-    where id = s.id;
+    where id = p_signup
+      and (status in ('pending', 'waitlist') or (status = 'confirmed' and owed_since is not null and paid_via is null));
 end;
 $$;

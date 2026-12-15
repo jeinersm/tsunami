@@ -21,7 +21,8 @@ Stripe test mode:
   link), paid another way, no charge, or a coach charges their saved card (`charge-saved-card` function) if the player
   allowed that on their Account page.
 
-The confidence round James asked for (Dec 13 and 14) is implemented in local migrations `011` to `017`:
+The confidence round James asked for (Dec 13 and 14) is built and on the project (migrations `011` to `019`, checked
+Dec 14; the Edge Functions were redeployed from `main` the same day):
 - `011_concurrency.sql`: fixes from the rush test (`tests/rush/rush_test.py`, dozens of players tapping at once).
 - `012_hardening.sql`: tidy-ups from Supabase's security and performance advisors.
 - `013_activity_log.sql`: who changed what, in Coach tools.
@@ -37,19 +38,32 @@ The confidence round James asked for (Dec 13 and 14) is implemented in local mig
   Applied manually in the Supabase SQL Editor. The missing history for `005`–`016` and `018` was reconciled with the
   supported Supabase CLI repair workflow after checking their effects in the remote schema. The CLI dry run identified
   only `017_security.sql`; it was applied to production with `supabase db push --include-all`. The remote migration
-  ledger now contains `001`–`018`. Rechecked through the connected Supabase project: `is_coach()` requires JWT `aal2`,
+  ledger now contains `001`–`022`. Rechecked through the connected Supabase project: `is_coach()` requires JWT `aal2`,
   coach promotion requires a confirmed email and preserves the last coach, protected account and agreement records
   cannot cascade-delete, practice and TeamUp registration deletion/cancellation guards are installed, agreement URLs
   must be HTTPS, and authenticated users still cannot update `profiles.code_of_conduct_at` (`has_column_privilege`
   is false).
-- `019_admin_role.sql`, `020_staff_levels.sql`: two staff levels, admin and coach (see Business rules). Local only.
-- `021_restore_lost_fixes.sql`: re-applies the Dec 13 fixes that were written into the already-applied `001` (waitlist
-  place kept when switching field/goalie, Mark paid can't overbook, one signup at a time against the month's 8).
-  Local only.
-- `022_checkin_teams.sql`: check-in at the pool, cap-colour teams, birthdays on the roster, coaches adding walk-ins.
-  Local only.
-- 019 to 022 are not applied yet. Apply them in order together with the Edge Functions (`staffStatus`) and the site:
-  until then the live app still has one coach level, and an admin is refused by Edge Functions still checking for coach.
+- `019_capacity_fixes.sql`: the Dec 13 "Fix signup capacity and membership allocation" change edited functions in
+  `001`, but later migrations replace those functions, so it never took effect (and a missing bracket in its test
+  stopped `tests/db_test.sql` early, so the suite had not been passing since). 019 makes the same three fixes in the
+  functions that run: one member's monthly practices are counted one signup at a time, switching lists on the
+  waitlist keeps the player's place, and a coach marking someone paid cannot overfill a practice.
+- `020_history.sql` (James, Dec 14: "show a player's full practice history, including TeamUp, and let admins view a
+  player's whole history like TeamUp"): `history_for(user)` builds one list of every session booked here and in
+  TeamUp (connected records only; a carried-over registration shows once; an unpaid hold that expired is left out),
+  every payment in both, TeamUp memberships, and totals. `my_history()` for players (Account page, Practice history
+  and Payment history), `coach_member_history(user)` for coaches (Members, a member's detail, "Practice and payment
+  history"; needs two-step sign-in). TeamUp people who are not connected yet are seen in the TeamUp tab.
+- `021_teamup_person_history.sql` (James, Dec 15: "remove the limit per person"): the TeamUp tab's person view shows
+  all of a TeamUp person's sessions (it showed the first 60), in the same list as a member's history.
+  `teamup.history_parts` and `teamup.session_status` hold the TeamUp side once; `history_for` uses them and gives
+  the same result as in 020 (compared for every test person).
+- `022_owed_block.sql` (James, Dec 15: a "tab"): someone who owes for a session a coach added them to cannot sign
+  up, join a waitlist or claim a spot (`join_problem`), even one their membership covers; waitlist promotions pass
+  over them, and once nothing is owed a trigger offers them any spot they were passed over for.
+- Pending PR migrations 023–026 add the admin role, staff permissions, the membership lock for held spots,
+  and practice check-in with teams. Deploy together with the Edge Functions and site. The old functions still
+  check for the coach role and would refuse admins.
 - Hosting hardening: the GitHub Actions deployment now targets Cloudflare Pages; `site/_headers` adds clickjacking and
   other browser security headers. The Pages project `sf-tsunami-signup` exists on production branch `main`. Both
   GitHub Actions secrets are configured. Workflow run 16 succeeded at commit `58bb277` after updating the GitHub Actions secret; the `pages.dev` signup page
@@ -79,7 +93,7 @@ The confidence round James asked for (Dec 13 and 14) is implemented in local mig
   request 3.2 seconds against Supabase's 8-second limit.
 
 Left before launch: preserve the private DNS backup and do an end-to-end Google Workspace send/receive check (DNS MX
-is still pointed at Google; the check here did not send email); establish a recurring off-site database export while
+is still pointed at Google; the check here did not send email); configure the two secrets for the nightly backup workflow while
 staying on Supabase Free (no automatic daily backups; the project can pause after a low-activity week);
 review and approve `PRIVACY_POLICY_DRAFT.md` before publishing it in Coach Setup; email (custom SMTP and sending the
 outbox, about a week before launch, needs Google Workspace access), the liability waiver text, the Olympic Club
@@ -112,12 +126,8 @@ start; email to players is not needed at launch (Google Groups are used today); 
 Doc (linked from agreement version 1 on the project).
 
 Stripe test mode is connected and the payment flows pass with real test payments (README, "What has been verified").
-Cloudflare Pages deployment is verified. The WordPress.com `signup` CNAME was changed to Pages after backing up all
-records (including the WordPress-managed apex A and NS values) to `/Users/jamesmeiners/Documents/Codex/2026-12-13/i-x20/work/tsunamipolo-dns-backup-2026-12-13.txt`.
-Public DNS propagation is still mixed. The WordPress menu link also waits for launch. A custom-host request now returns
-HTTP 200 with the expected headers, though Google DNS still returns a cached old CNAME. The WordPress root and Google
-Workspace records remain in place. Migrations 001–018 are now recorded remotely, and migration 017 protections and the
-018 consent permission were verified live.
+The site is served by Cloudflare Pages (checked Dec 14). The WordPress menu link waits for launch. Migrations up to 022
+and the Edge Functions on the project match `main` (Dec 15).
 James is the first coach (Dec 12). Next: custom SMTP for sign-up emails, then the TeamUp import and claim flow.
 
 ## James's decisions, Dec 12 2026 (these replace earlier answers where they differ)
@@ -171,7 +181,8 @@ Payments
 - Encourage the cheapest method. ACH bank debit for memberships, shown first (about 0.8% vs 2.9% + 30 cents; roughly
   $400 a year if all current members switched). Cards for single practices (ACH takes about 4 days; a failed ACH payment
   costs $4). Annual plan as a single payment (avoids Stripe Billing's 0.7%).
-- Done Dec 13: practice and event Checkout is cards only with Link hidden; membership Checkout offers ACH and cards; an
+- Done Dec 13: practice and event Checkout takes cards and no slow bank debits (Link was hidden Dec 13 and allowed again
+  Dec 15, once Stripe confirmed its bank option clears at once); membership Checkout offers ACH and cards; an
   ACH subscription through Checkout was tested in test mode and works (`tests/live/stripe_live.cjs`, step I).
 
 Failed renewals
@@ -239,17 +250,17 @@ Click Field or Goalies on a practice, then call RPC `claim_spot(practice, role)`
   removal or practice cancellation refunds in full; `refund_policy = 'none'` events refund nothing.
 - Drop-in price is `practices.fee_cents`, else `settings.drop_in_cents`. **It is 0 (free) until a coach sets it**, so nothing charges by accident.
 - Roster view exposes only first name + last initial. Phone, emergency contact and USAW details are visible to coaches only.
-- Staff levels (James, Dec 14; migrations `019`/`020`, local only until applied): `profiles.role` is `player`, `coach` or
-  `admin`. **Admin** = everything (what "coach" meant before 020; 020 turns every existing coach into an admin).
+- Staff levels (James, Dec 14; migrations 023/024, local only until applied): `profiles.role` is `player`, `coach` or
+  `admin`. **Admin** = everything (what "coach" meant before 024; 024 turns every existing coach into an admin).
   **Coach** = practice attendance only: `staff_roster(practice ids)` (names, phone, emergency contact, medical notes,
   USA Water Polo warning, what's owed), `coach_set_no_show`, `coach_attendance_weeks/slots`; no payments, prices,
   settings, members list or practice changes. Checks: `is_admin()`, `is_staff()` (admin or coach); `is_coach()` is kept
   for the ~150 older checks and now means admin. Bootstrap the first admin in SQL: `update profiles set role='admin'
   where email='james@...';` then use `coach_set_role(email, role)` (admins only; the last admin can't be demoted).
   Both levels need two-step sign-in in the session (JWT `aal` = `aal2`); the Edge Functions treat every power as an
-  admin power (`staffStatus` in `_shared/claims.ts`). Ship 019, 020, the Edge Functions and the site together: an admin
+  admin power (`staffStatus` in `_shared/claims.ts`). Ship 023–026, the Edge Functions and the site together: an admin
   is refused by Edge Functions still checking for `coach`.
-- Check-in (022, James Dec 14): the Check-in screen (`#checkin/<practice id>`, a button on each card for staff from a
+- Check-in (026, James Dec 14): the Check-in screen (`#checkin/<practice id>`, a button on each card for staff from a
   day before until a day after) opens for check-in 30 minutes before the start; staff can fix it until a day after the
   end. Teams (blue, white, orange, brown, green) are for field players only, never goalies; they can be set any time
   before, usually 60-90 minutes ahead, and each player sees only their own. Self check-in uses a 4-digit pool code shown on the coach's screen, from 30 minutes before
@@ -257,7 +268,7 @@ Click Field or Goalies on a practice, then call RPC `claim_spot(practice, role)`
   walk-ins from when check-in opens, as owing only; admins can also mark them paid or free. Birthdays show on the
   roster within 7 days, without the year.
 - Never edit a migration that has been applied: commit 166672a changed `001_schema.sql` after it was applied, so its
-  fixes never reached the database (021 re-applies them). A missing `)` in `tests/db_test.sql` had also hidden that and
+  fixes never reached the database (019 re-applies them). A missing `)` in `tests/db_test.sql` had also hidden that and
   the 60 lines of tests after it; run the tests with `-v ON_ERROR_STOP=1` so a broken line stops the run.
 
 ## What I learned about the current setup
@@ -271,6 +282,10 @@ Click Field or Goalies on a practice, then call RPC `claim_spot(practice, role)`
 - Supabase tables: `practices`, `practice_signup_counts` (view), `practice_roster` (view), `practice_waitlist` (view with `place`), `signups`, `waitlist`, `goalie_alerts`, `admin_invites`, `invite_requests`, `settings`, `no_shows`. Fonts: Bebas Neue + DM Sans.
 - UI: All / My practices tabs; cards with date block, venue, time, address, optional coach note, avatars + "N going" + roster; dark "signups" panel with Field (x/24) and Goalies (x/4) meters; "Switch to Goalie - Free", "Cancel spot", "Free cancellation until ..." banner; signups open at a set time ("Opens in 2d 18h"); Account page (profile, phone, USAW member #/expiry, birthday, emergency contact, code of conduct, email, password, payment history with All/Paid/Refunded filter and receipts); user chip with a "DROP IN" tag.
 - Do **not** copy Fog's logo or name. Tsunami branding only.
+- The app's look matches tsunamipolo.org (WordPress.com, Twenty Twenty-Four theme): the team logo from the WordPress media
+  library (header and home-screen icons in `site/icons/`), cream page `#fffaf2`, the logo's greens `#539376` and `#9cc0b1`
+  (links use the darker `#3a7259` so small text passes contrast), Playfair Display headings, Jost text, Inter for the team
+  name, and light-green buttons with dark text. The colour tokens are at the top of `site/styles.css`.
 - Not built yet: goalie alerts, invite requests, email/text notifications. (Built since: tiers, member list, invoices
   with partial refunds, events, invites, agreements with versions.)
 

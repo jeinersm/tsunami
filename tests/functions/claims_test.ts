@@ -1,5 +1,5 @@
 // The staff rule in the Edge Functions: their powers are admin powers, and an admin counts only after two-step
-// sign-in (aal2), like public.is_admin() (migration 020).
+// sign-in (aal2), like public.is_admin() (migration 024).
 import { assertEquals } from "jsr:@std/assert@1";
 import { staffStatus, tokenClaims } from "../../supabase/functions/_shared/claims.ts";
 

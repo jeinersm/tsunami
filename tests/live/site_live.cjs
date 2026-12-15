@@ -77,8 +77,10 @@ const signups = (user) => sql(`select practice_id, role, status, paid_via from p
     const linked = sql(`select count(*)::int n from teamup.customers where linked_user = '${live.player.id}'`)[0].n;
     ok(linked === 1, "the account was connected to its TeamUp history automatically by the auth trigger on the hosted database");
     await t.p.goto(base + "/#account");
-    await t.p.locator("#teamup").getByText(/Your TeamUp history/i).waitFor({ timeout: 20000 });
-    ok(/\n\s*1\s*\n\s*Practices/i.test(await t.p.locator("#teamup").innerText()), "Account page shows the TeamUp history without asking to connect");
+    await t.p.locator("#history").getByText(/here and in TeamUp/i).waitFor({ timeout: 20000 });
+    const ht = (await t.p.locator("#history").innerText()).replace(/\s*\n\s*/g, "\n");
+    ok(/\n1\nCame\n/.test(ht) && /Water Polo Practice/.test(ht) && /\nTeamUp\n/.test(ht) && /MLK Pool · Drop in/.test(ht),
+      "Account page shows the TeamUp history in the practice history, without asking to connect (my_history on the hosted database)");
     await t.p.goto(base + "/#practices");
     await t.p.locator("#p-" + P1).waitFor({ timeout: 20000 });
 
@@ -258,7 +260,11 @@ const signups = (user) => sql(`select practice_id, role, status, paid_via from p
       await ap.locator(".toast.err").first().waitFor({ timeout: 20000 });
       ok(!(await ap.locator("#p-" + P1).count()), "the old email and password no longer sign in");
       await again.close();
-      sql("delete from auth.users where id = '" + leaver.id + "'");   // test account: remove the scrambled row too
+      // Test account: remove the scrambled row too. Migration 017 keeps payment and agreement records when an account is
+      // deleted, so this throwaway account's records go first (as in accounts.py cleanup, which matches by email and so
+      // cannot find this row once the email is scrambled).
+      const id = "'" + leaver.id + "'";
+      sql(`delete from public.payments where user_id = ${id}; delete from public.agreement_acceptances where user_id = ${id}; delete from auth.users where id = ${id}`);
     }
   } catch (e) {
     failures++;

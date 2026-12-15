@@ -1,4 +1,4 @@
--- 020: two staff levels (James, Dec 14 2026).
+-- 024: two staff levels (James, Dec 14 2026).
 --   admin: everything. This is what "coach" meant until now, so every current coach becomes an admin.
 --   coach: practice attendance only. Rosters (with phone, emergency contact, medical notes and USA Water Polo
 --          warnings, which matter at the pool), waitlists, no-shows and attendance trends. No payments, refunds, prices,
@@ -195,7 +195,7 @@ CREATE OR REPLACE FUNCTION public.join_problem(p_user uuid, p_practice uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare pr public.practices; t public.tiers; coach boolean; invited boolean; missing text; names text;
+declare pr public.practices; t public.tiers; coach boolean; invited boolean; missing text; names text; owed text;
 begin
   select * into pr from public.practices where id = p_practice;
   t := public.tier_of(p_user, pr.starts_at);
@@ -210,6 +210,8 @@ begin
     end if;
     if now() < public.opens_for(p_user, p_practice) then return 'Signups have not opened yet.'; end if;
   end if;
+  owed := public.owed_problem(p_user);   -- Keep the block from 022 for unpaid sessions.
+  if owed is not null then return owed; end if;
   missing := public.missing_agreement(p_user);
   if missing = 'code_of_conduct' then return 'Accept the code of conduct on your Account page first.'; end if;
   if missing = 'usa_water_polo' then return 'Accept the USA Water Polo agreement on your Account page first.'; end if;

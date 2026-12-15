@@ -139,7 +139,7 @@ const missingAgreements = () => S.agreements.filter((a) => a.kind !== "privacy" 
 const agreementName = (a) => a.title || (a.kind === "privacy" ? "Privacy policy" : a.kind === "usa_water_polo" ? "USA Water Polo membership" : "Team code of conduct");
 // Keep in step with Supabase, Authentication, Sign In / Providers, Email, Minimum password length.
 const MIN_PASSWORD = 10;
-// Staff levels (migration 020): admins run everything; coaches see rosters and attendance and mark no-shows.
+// Staff levels (migration 024): admins run everything; coaches see rosters and attendance and mark no-shows.
 // Either gets staff tools only after two-step sign-in in this session (aal2), like is_admin() and is_staff() in the database.
 const isStaffRole = () => !!(S.me && (S.me.role === "admin" || S.me.role === "coach"));
 const isStaff = () => isStaffRole() && S.aal === "aal2";
@@ -156,7 +156,7 @@ async function refresh() {
     S.aal = lvl && lvl.data ? lvl.data.currentLevel : null;
     S.aalNext = lvl && lvl.data ? lvl.data.nextLevel : null;   // aal2 once an authenticator app is set up
     const since = new Date(Date.now() - 21 * 864e5).toISOString();
-    const [me, settings, practices, plans, venues, membership, payments, tiers, agreements, accepted, invites, terms, teamup, myCode, owed] = await Promise.all([
+    const [me, settings, practices, plans, venues, membership, payments, tiers, agreements, accepted, invites, terms, teamup, myCode, owed, hist] = await Promise.all([
       q(sb.from("profiles").select("*").eq("id", uid).maybeSingle()),
       q(sb.from("settings").select("*").maybeSingle()),
       q(sb.from("practices").select("*").gte("ends_at", since).order("starts_at")),
@@ -172,7 +172,9 @@ async function refresh() {
       rpc("my_teamup_history").catch(() => []),
       rpc("my_discount_code").catch(() => null),
       rpc("my_owed").catch(() => []),
+      rpc("my_history").catch(() => null),
     ]);
+    S.hist = hist || null;
     S.terms = terms || {}; S.teamup = teamup || []; S.myCode = myCode || null; S.owed = owed || [];
     S.tiers = tiers; S.agreements = agreements;
     S.accepted = Object.fromEntries(accepted.map((a) => [a.agreement_id, a.accepted_at]));
@@ -462,11 +464,14 @@ function spotPanel(p, b) {
           : h("button", { class: "btn sm primary", disabled: busy, text: "Claim spot", onclick: () => claimHeld(s) }))));
   } else if (b.mine === "wait") {
     kids.push(h("div", { class: "msg warn" }, h("b", { text: (b.place ? "You are #" + b.place + " on the " : "You are on the ") + (p.goalieCap === 0 ? "" : roleName(s.role).toLowerCase() + " ") + "waitlist" }),
-      waitlistRules()),
-      h("div", { class: "acts" }, h("button", { class: "btn sm out", disabled: busy, text: "Leave waitlist", onclick: () => cancelMine(p, b) })));
+      waitlistRules(),
+      (S.owed || []).length ? h("p", { class: "owed-note", text: "While you owe for a session, open spots go to the next person. Pay what you owe to keep your turn." }) : null),
+      h("div", { class: "acts" }, h("button", { class: "btn sm out", disabled: busy, text: "Leave waitlist", onclick: () => cancelMine(p, b) }),
+        (S.owed || []).length ? payOwedButton() : null));
   } else if (problemOf(p)) {
     const pb = problemOf(p);
     kids.push(h("div", { class: "pill" }, pb, /Account page/.test(pb) ? [" ", h("a", { href: "#account", text: "Open Account" })] : null));
+    if (/^You owe /.test(pb) && (S.owed || []).length) kids.push(h("div", { class: "acts" }, payOwedButton()));
   } else if (S.now < opensFor(p) && !isAdmin()) {
     pill("Signups open " + dt(opensFor(p)));
   } else {
@@ -476,6 +481,12 @@ function spotPanel(p, b) {
     pill(which + " to " + (full(b, "field") || full(b, "goalie") ? "sign up or join a waitlist" : "reserve your spot") + how);
   }
   return h("div", { class: "spot" }, kids);
+}
+// Pay what is owed from a practice card: one thing owed opens Checkout, several go to the list at the top.
+function payOwedButton() {
+  const owed = S.owed || [];
+  if (owed.length === 1) return h("button", { class: "btn sm pay", disabled: busy, text: "Pay " + money(owed[0].amount), onclick: () => act(() => startCheckout(owed[0].signup_id), (r) => r) });
+  return h("button", { class: "btn sm pay", text: "See what you owe", onclick: () => { const el = document.querySelector(".banner.owed"); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); const b = el.querySelector("button"); if (b) b.focus({ preventScroll: true }); } } });
 }
 // How the waitlist works, from the coaches' settings.
 function waitlistRules() {
@@ -521,7 +532,7 @@ function rosterBlock(p, b) {
   for (const r of ["field", "goalie"]) for (const x of b[r].wait) rows.push(h("div", { class: "r" }, h("span", { text: x.display_name + you(x) }), h("span", { text: roleName(r, p) + " waitlist #" + x.place })));
   return h("div", { class: "roster" }, rows.length ? rows : h("span", { class: "eyebrow", text: "No one yet" }));
 }
-const hues = ["#0a6f86", "#2f8f5b", "#b86a14", "#7a4fb0", "#c0392b", "#3b6fb6"];
+const hues = ["#3a7259", "#1f6f8b", "#b86a14", "#7a4fb0", "#c0392b", "#3b6fb6"];
 const hue = (id) => hues[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % hues.length];
 const initials = (name) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
@@ -577,7 +588,7 @@ function heldBanners() {
         h("button", { class: "btn sm ghost", disabled: busy, text: "Give it up", onclick: () => cancelMine(p, build(p)) }))));
   }
   for (const o of S.owed || []) {
-    out.push(h("div", { class: "banner bad owed" }, h("span", {}, h("b", { text: "You owe " + money(o.amount) + ". " }), "A coach added you to " + o.label + "."),
+    out.push(h("div", { class: "banner bad owed" }, h("span", {}, h("b", { text: "You owe " + money(o.amount) + ". " }), "A coach added you to " + o.label + ". Pay it to sign up for more."),
       h("button", { class: "btn sm primary", disabled: busy, text: "Pay " + money(o.amount), onclick: () => act(() => startCheckout(o.signup_id), (r) => r) })));
   }
   for (const p of S.practices) {
@@ -802,37 +813,84 @@ function membershipPanel() {
   if (m.billing !== "coach") kids.push(codePanel());
   return h("section", { class: "panel", id: "membership" }, kids);
 }
-// The player's own TeamUp history, connected automatically when they signed up with the same email.
-function teamupPanel() {
-  if (!S.teamup || !S.teamup.length) return null;
-  const all = S.teamup.flatMap((t) => t.attendances || []).sort((x, y) => ms(y.starts_at) - ms(x.starts_at));
-  const went = all.filter((a) => a.status === "attended" || (a.status === "registered" && ms(a.starts_at) < S.now));
-  const inv = S.teamup.flatMap((t) => t.invoices || []).filter((i) => (i.status || "").toLowerCase() === "paid");
-  const spent = inv.reduce((a, i) => a + (i.total_cents || 0) - (i.refunds_cents || 0), 0);
-  const open = !!S.open.teamup;
-  return h("section", { class: "panel", id: "teamup" }, h("h2", { text: "Your TeamUp history" }),
-    h("p", { class: "sub", text: "Brought over from TeamUp, where the team booked practices before." }),
-    h("div", { class: "stat" }, h("div", {}, h("b", { text: String(went.length) }), h("span", { text: "Practices" })),
-      h("div", {}, h("b", { text: went.length ? F(ms(went[went.length - 1].starts_at), { month: "short", year: "numeric" }) : "—" }), h("span", { text: "Since" })),
-      h("div", {}, h("b", { text: money(spent) }), h("span", { text: "Paid" }))),
-    h("button", { class: "link", text: open ? "Hide sessions ⌃" : "Show sessions ⌄", onclick: () => { S.open.teamup = !open; render(); } }),
-    open ? h("div", { class: "list" }, all.slice(0, 200).map((a) => h("div", { class: "li" },
-      h("div", {}, h("b", { text: a.class_type || "Session" }), h("small", { text: dt(ms(a.starts_at)) + (a.venue ? " · " + a.venue : "") })),
-      h("span", { class: "chip " + (a.status === "attended" ? "good" : a.status === "no show" || a.status === "late cancelled" ? "warn" : ""), text: a.status })))) : null);
+// A person's whole history (020): every session booked here and, before the switch, in TeamUp, and every payment in
+// both. Players see their own on the Account page; coaches see anyone's in Members. One block, so both read the same.
+const HSTATUS = { came: "good", booked: "blue", "no-show": "warn", "late cancel": "warn", "awaiting payment": "warn" };
+const PAID_WITH = { membership: "Membership", stripe: "Card", manual: "Paid a coach", free: "Free", comp: "Complimentary", credit: "Credit", teamup: "Booked in TeamUp" };
+const HFILTERS = [["all", "All"], ["came", "Came"], ["cancels", "Cancels"], ["no-show", "No-shows"], ["booked", "Upcoming"]];
+const hdt = (msv) => F(msv, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) + " · " + tm(msv);
+const histMatch = (f, x) => f === "all" || (f === "cancels" ? x.status === "cancelled" || x.status === "late cancel" : x.status === f);
+function sessionsBlock(hist, st, redraw) {
+  const t = hist.totals || {};
+  const rows = (hist.sessions || []).filter((x) => histMatch(st.filter, x));
+  const stat = (n, label) => h("div", {}, h("b", { text: n }), h("span", { text: label }));
+  return [
+    h("div", { class: "stat four" }, stat(String(t.came || 0), "Came"), stat(t.first_came ? F(ms(t.first_came), { month: "short", year: "numeric" }) : "—", "Since"),
+      stat(String(t.late_cancels || 0), "Late cancels"), stat(String(t.no_shows || 0), "No-shows")),
+    h("div", { class: "seg", role: "group", "aria-label": "Filter sessions" }, HFILTERS.map(([k, l]) => h("button", { text: l, "aria-pressed": st.filter === k,
+      onclick: () => { st.filter = k; st.shown = 25; redraw(); } }))),
+    rows.length ? h("div", { class: "list" }, rows.slice(0, st.shown).map((x) => h("div", { class: "li" },
+      h("div", {}, h("b", { text: x.what }), h("small", { text: [hdt(ms(x.starts_at)), x.venue, x.role === "goalie" ? "Goalie" : null, PAID_WITH[x.paid_with] || x.paid_with].filter(Boolean).join(" · ") })),
+      h("span", { class: "row" }, x.source === "teamup" ? h("span", { class: "chip", text: "TeamUp" }) : null,
+        h("span", { class: "chip " + (HSTATUS[x.status] || ""), text: x.status }))))) : h("div", { class: "empty", text: "Nothing here." }),
+    rows.length > st.shown ? h("button", { class: "link", text: "Show more (" + (rows.length - st.shown) + " more)", onclick: () => { st.shown += 50; redraw(); } }) : null,
+  ].filter(Boolean);
+}
+function payRow(x) {
+  const refund = x.kind === "refund", failed = x.status === "failed";
+  return h("div", { class: "li" },
+    h("div", {}, h("b", { text: x.description || (x.kind === "membership" ? "Membership" : refund ? "Refund" : "Practice") }), h("small", { text: x.at ? shortDate(ms(x.at)) : "" })),
+    h("div", { class: "row wrap" }, x.source === "teamup" ? h("span", { class: "chip", text: "TeamUp" }) : null,
+      h("b", { text: (x.amount_cents < 0 ? "−" : "") + money(Math.abs(x.amount_cents)) }),
+      h("span", { class: "chip " + (refund ? "blue" : failed ? "warn" : "good"), text: refund ? "Refunded" : failed ? "Failed" : "Paid" }),
+      x.refunded_cents > 0 ? h("span", { class: "chip blue", text: money(x.refunded_cents) + " refunded" }) : null,
+      x.receipt_url ? h("a", { href: x.receipt_url, target: "_blank", rel: "noopener", text: "Receipt" }) : null));
+}
+function teamupMemberships(hist) {
+  const ms_ = hist.teamup_memberships || [];
+  return ms_.length ? h("details", {}, h("summary", { text: "TeamUp memberships (" + ms_.length + ")" }), h("div", { class: "list" }, ms_.map((m) => h("div", { class: "li" },
+    h("div", {}, h("b", { text: m.membership }), h("small", { text: [m.start_date ? "From " + shortDate(Date.parse(m.start_date + "T12:00:00Z")) : null, m.expiration_date ? "until " + shortDate(Date.parse(m.expiration_date + "T12:00:00Z")) : null].filter(Boolean).join(" ") })),
+    h("span", { class: "chip", text: m.status || "" }))))) : null;
+}
+function practiceHistoryPanel() {
+  if (!S.hist) return null;
+  S.histView = S.histView || { filter: "all", shown: 25 };
+  return h("section", { class: "panel", id: "history" }, h("h2", { text: "Practice history" }),
+    h("p", { class: "sub", text: (S.hist.totals || {}).from_teamup ? "Every session you booked, here and in TeamUp before the switch." : "Every session you booked." }),
+    ...sessionsBlock(S.hist, S.histView, render), teamupMemberships(S.hist));
 }
 function historyPanel() {
-  const rows = S.payments.filter((x) => S.filter === "all" || (S.filter === "refunded" ? x.kind === "refund" : x.kind !== "refund"));
-  const paid = S.payments.filter((x) => x.kind !== "refund").reduce((a, x) => a + x.amount_cents, 0);
-  const refunded = S.payments.filter((x) => x.kind === "refund").reduce((a, x) => a - x.amount_cents, 0);
-  const practices = S.myHistory.filter((s) => s.status === "confirmed").length;
-  return h("section", { class: "panel" }, h("h2", { text: "Payment history" }), h("p", { class: "sub", text: "Every payment and refund, with Stripe receipts." }),
-    h("div", { class: "stat" }, h("div", {}, h("b", { text: money(paid) }), h("span", { text: "Paid" })), h("div", {}, h("b", { text: money(refunded) }), h("span", { text: "Refunded" })), h("div", {}, h("b", { text: String(practices) }), h("span", { text: "Practices booked" }))),
-    h("div", { class: "seg", role: "group", "aria-label": "Filter payments" }, [["all", "All"], ["paid", "Paid"], ["refunded", "Refunded"]].map(([k, l]) => h("button", { text: l, "aria-pressed": S.filter === k, onclick: () => { S.filter = k; render(); } }))),
-    rows.length ? h("div", { class: "list" }, rows.map((x) => h("div", { class: "li" },
-      h("div", {}, h("b", { text: x.description || (x.kind === "membership" ? "Membership" : "Practice") }), h("small", { text: F(ms(x.created_at), { month: "short", day: "numeric", year: "numeric" }) })),
-      h("div", { class: "row" }, h("b", { text: (x.amount_cents < 0 ? "−" : "") + money(Math.abs(x.amount_cents)) }),
-        h("span", { class: "chip " + (x.kind === "refund" ? "blue" : "good"), text: x.kind === "refund" ? "Refunded" : "Paid" }),
-        x.receipt_url ? h("a", { href: x.receipt_url, target: "_blank", rel: "noopener", text: "Receipt" }) : null)))) : h("div", { class: "empty", text: "Nothing here yet." }));
+  // From my_history (app and TeamUp together); if that could not load, this app's payments alone.
+  const all = S.hist ? S.hist.payments || [] : S.payments.map((x) => ({ ...x, source: "app", at: x.created_at, status: "paid", refunded_cents: 0 }));
+  const t = S.hist && S.hist.totals ? S.hist.totals : {
+    paid_cents: all.filter((x) => x.kind !== "refund").reduce((a, x) => a + x.amount_cents, 0),
+    refunded_cents: all.filter((x) => x.kind === "refund").reduce((a, x) => a - x.amount_cents, 0) };
+  const rows = all.filter((x) => S.filter === "all" || (S.filter === "refunded" ? x.kind === "refund" || x.refunded_cents > 0 : x.kind !== "refund"));
+  S.payShown = S.payShown || 25;
+  return h("section", { class: "panel" }, h("h2", { text: "Payment history" }),
+    h("p", { class: "sub", text: all.some((x) => x.source === "teamup") ? "Every payment and refund, here (with Stripe receipts) and in TeamUp." : "Every payment and refund, with Stripe receipts." }),
+    h("div", { class: "stat" }, h("div", {}, h("b", { text: money(t.paid_cents || 0) }), h("span", { text: "Paid" })), h("div", {}, h("b", { text: money(t.refunded_cents || 0) }), h("span", { text: "Refunded" }))),
+    h("div", { class: "seg", role: "group", "aria-label": "Filter payments" }, [["all", "All"], ["paid", "Paid"], ["refunded", "Refunded"]].map(([k, l]) => h("button", { text: l, "aria-pressed": S.filter === k, onclick: () => { S.filter = k; S.payShown = 25; render(); } }))),
+    rows.length ? h("div", { class: "list" }, rows.slice(0, S.payShown).map(payRow)) : h("div", { class: "empty", text: "Nothing here yet." }),
+    rows.length > S.payShown ? h("button", { class: "link", text: "Show more (" + (rows.length - S.payShown) + " more)", onclick: () => { S.payShown += 50; render(); } }) : null);
+}
+// Coaches: a member's whole history (Members), or a TeamUp person's (TeamUp tab), loaded when they open it. Both come
+// back in the same shape (020, 021), with no limit on how many sessions.
+const memberHistory = (m, box) => historyInto(box, () => rpc("coach_member_history", { p_user: m.id }));
+function historyInto(box, load) {
+  box.replaceChildren(h("small", { text: "Loading…" }));
+  load().then((hist) => {
+    const st = { filter: "all", shown: 25 }, pay = { shown: 25 };
+    const t = hist.totals || {}, pays = hist.payments || [];
+    const draw = () => box.replaceChildren(
+      ...sessionsBlock(hist, st, draw),
+      h("h4", { text: "Payments" }),
+      h("p", { class: "muted", text: money(t.paid_cents || 0) + " paid · " + money(t.refunded_cents || 0) + " refunded" + (pays.some((x) => x.source === "teamup") ? " (here and in TeamUp)" : "") }),
+      pays.length ? h("div", { class: "list" }, pays.slice(0, pay.shown).map(payRow)) : h("div", { class: "empty", text: "No payments." }),
+      ...(pays.length > pay.shown ? [h("button", { class: "link", text: "Show more payments (" + (pays.length - pay.shown) + " more)", onclick: () => { pay.shown += 50; draw(); } })] : []),
+      ...[teamupMemberships(hist)].filter(Boolean));
+    draw();
+  }).catch((er) => box.replaceChildren(h("small", { text: er.message })));
 }
 function signInPanel() {
   const d = { pw: "" };
@@ -843,7 +901,7 @@ function signInPanel() {
     h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Sign out", onclick: () => signOutHere("global") })));
 }
 function accountView() {
-  return [h("a", { href: "#practices", class: "link", text: "← Practices" }), detailsPanel(), agreementsPanel(), membershipPanel(), cardChargePanel(), teamupPanel(), historyPanel(), signInPanel(), dataPanel()].filter(Boolean);
+  return [h("a", { href: "#practices", class: "link", text: "← Practices" }), detailsPanel(), agreementsPanel(), membershipPanel(), cardChargePanel(), practiceHistoryPanel(), historyPanel(), signInPanel(), dataPanel()].filter(Boolean);
 }
 // Download everything the app holds about you, or close your account (015_my_data.sql and the close-account function).
 function dataPanel() {
@@ -945,7 +1003,15 @@ async function startEnroll() {
 async function verifyCode(factorId, code) {
   const c = String(code || "").replace(/\s+/g, "");
   if (!/^\d{6}$/.test(c)) throw new Error("Enter the 6-digit code from your authenticator app.");
-  const { error } = await sb.auth.mfa.challengeAndVerify({ factorId, code: c });
+  // Supabase refuses a code when the two steps of checking it reach it from different internet addresses, which a VPN
+  // or iCloud Private Relay can cause. The code was not used up, so ask again (at most 3 tries in all).
+  const moved = (e) => e && (e.code === "mfa_ip_address_mismatch" || /IP address(es)? mismatch/i.test(e.message || ""));
+  let error;
+  for (let i = 0; i < 3; i++) {
+    ({ error } = await sb.auth.mfa.challengeAndVerify({ factorId, code: c }));
+    if (!moved(error)) break;
+  }
+  if (moved(error)) throw new Error("Your internet address kept changing while the code was checked (a VPN or iCloud Private Relay can do this). Turn it off for a moment, or try another network, then enter the newest code.");
   if (error) throw new Error(/invalid|expired/i.test(error.message) ? "That code did not work. Check the time on your phone and try the newest code." : error.message);
   S.mfa = { factors: null, enrolling: null };
   // Leave the code box, or the page would keep waiting for typing to finish before showing coach tools.
@@ -1024,7 +1090,7 @@ function manageBlock(p) {
           !isPast(p) || s.added_by ? h("button", { class: "btn sm", disabled: busy, text: "Remove", onclick: () => removePlayer(s) }) : null));
     }) : h("small", { text: "No signups yet." }));
 }
-// Coaches (attendance only, migration 020): who's coming, with what matters at the pool, and no-shows afterwards.
+// Coaches (attendance only, migration 024): who's coming, with what matters at the pool, and no-shows afterwards.
 // Comes from staff_roster(), which gives coaches exactly these details and nothing about payments beyond what is owed.
 function staffBlock(p) {
   const rows = (S.staffRows || []).filter((s) => s.practice_id === p.id)
@@ -1049,7 +1115,7 @@ function staffBlock(p) {
         isPast(p) && s.status === "confirmed" ? h("div", { class: "btns" }, h("button", { class: "btn sm", disabled: busy, text: s.no_show ? "Undo no-show" : "No-show", onclick: () => act(() => rpc("coach_set_no_show", { p_signup: s.signup_id, p_value: !s.no_show })) })) : null);
     }) : h("small", { text: "No signups yet." }));
 }
-/* ---------- check-in at the pool (migration 022) ---------- */
+/* ---------- check-in at the pool (migration 026) ---------- */
 // The database decides who can check in and when: from 30 minutes before the start until a day after the end (coaches),
 // or until the end (players with the pool code). CHECKIN_MIN only words the screen.
 const CHECKIN_MIN = 30;
@@ -1246,7 +1312,7 @@ function wrapView(p, c, going, here) {
         h("button", { class: "btn primary", disabled: busy, text: ticked.length ? "Mark " + plural(ticked.length, "no-show") : "Done", onclick: save }))),
   ];
 }
-// Walk-ins: anyone with an account. Coaches add them as owing (022): their membership, Complimentary plan or a credit
+// Walk-ins: anyone with an account. Coaches add them as owing (026): their membership, Complimentary plan or a credit
 // covers it as usual, otherwise they get a Pay link. Admins can also mark it paid or free.
 async function ciAdd(p, who, role, how) {
   await act(async () => {
@@ -1694,6 +1760,8 @@ function memberDetail(m) {
       line(S.membersDays ? "Last 90 days" : "All time", plural(m.practices, "practice") + " · " + m.cancels + " cancelled (" + m.late_cancels + " late) · " + plural(m.no_shows, "no-show")),
       line("Last practice", m.last_practice ? shortDate(ms(m.last_practice)) : "")),
     h("div", { class: "row end" }, h("a", { href: "#coach/reports", class: "btn sm ghost", text: "What coaches changed for " + (m.first_name || "them"), onclick: () => { close(); S.repView = "activity"; S.actUser = m.id; S.actUserName = name; S.rep = null; } })),
+    (() => { const box = h("div", {}); return h("details", { class: "mhist", ontoggle: (ev) => { if (ev.target.open && !box.childNodes.length) memberHistory(m, box); } },
+      h("summary", { text: "Practice and payment history" }), box); })(),
     h("h4", { text: "Complimentary" }),
     h("p", { class: "muted", text: "Free practices, Olympic Club and bootcamps, for financial aid. Only coaches can give it; players never see it for sale." }),
     h("div", { class: "row wrap" },
@@ -1795,7 +1863,7 @@ function owedPanel() {
   if (!rows.length) return null;
   const total = rows.reduce((a, o) => a + o.amount_cents, 0);
   return h("section", { class: "panel", id: "owed" }, h("h2", { text: "Still owed" }),
-    h("p", { class: "sub", text: plural(rows.length, "player") + " a coach added after a session still owe" + (rows.length === 1 ? "s " : " ") + money(total) + ". They see a Pay button in the app." }),
+    h("p", { class: "sub", text: plural(rows.length, "player") + " a coach added after a session still owe" + (rows.length === 1 ? "s " : " ") + money(total) + ". They see a Pay button in the app, and can't sign up for more until it's paid or waived." }),
     h("div", { class: "list" }, rows.map((o) => h("div", { class: "li" },
       h("div", {}, h("b", { text: (o.name || o.email) + " · " + money(o.amount_cents) }),
         h("small", { text: o.label + (o.added_by_name ? " · added by " + o.added_by_name : "") + " · " + F(ms(o.owed_since), { month: "short", day: "numeric" }) + (o.card_ok ? " · card on file" : "") })),
@@ -2162,7 +2230,7 @@ async function tuPerson(x) {
   const e = x.entitlements || {};
   const v = { email: x.email || "", account: x.linked_email || "" };
   const line = (k, val) => h("div", { class: "kv" }, h("span", { text: k }), h("b", { text: val || "—" }));
-  const hist = h("div", { class: "list" });
+  const hist = h("div", {});
   const close = modal([h("h3", { text: x.name || "TeamUp person" }),
     x.flags.length ? h("div", { class: "banner" }, x.flags.map((fl) => h("span", { text: "• " + fl }))) : null,
     h("div", { class: "kvs" },
@@ -2172,11 +2240,8 @@ async function tuPerson(x) {
       line("Carries over", tuCarry(e) || "Nothing"),
       line("Notes", [...(e.notes || []), ...(e.skipped || []).map((k) => k.membership + ": not carried over, " + k.reason), x.notes].filter(Boolean).join("; ")),
       line("Connected to", x.linked_user ? (x.linked_name || "") + " · " + (x.linked_email || "") + (x.linked_by_coach ? " (by a coach)" : " (automatically)") : x.no_auto_link ? "Nobody (a coach disconnected them)" : "Nobody yet")),
-    h("details", { ontoggle: (ev) => { if (ev.target.open && !hist.childNodes.length) rpc("coach_teamup_history", { p_customer: x.id }).then((hst) => {
-      const at = hst.attendances || [], inv = (hst.invoices || []).filter((i) => (i.status || "").toLowerCase() === "paid");
-      hist.replaceChildren(h("small", { text: plural(at.length, "booking") + " · " + plural(inv.length, "payment") + " · " + money(inv.reduce((a, i) => a + (i.total_cents || 0) - (i.refunds_cents || 0), 0)) + " paid" }),
-        ...at.slice(0, 60).map((a) => h("small", { text: dt(ms(a.starts_at)) + " · " + (a.class_type || "") + " · " + a.status + (a.booking_method ? " · " + a.booking_method : "") })));
-    }).catch((er) => hist.replaceChildren(h("small", { text: er.message }))); } }, h("summary", { text: "TeamUp history" }), hist),
+    h("details", { class: "mhist", ontoggle: (ev) => { if (ev.target.open && !hist.childNodes.length) historyInto(hist, () => rpc("coach_teamup_history", { p_customer: x.id })); } },
+      h("summary", { text: "TeamUp history" }), hist),
     !x.linked_user ? h("div", {},
       h("h4", { text: x.email ? "Connect by hand" : "Give them an email" }),
       h("p", { class: "muted", text: x.email ? "Use this when they signed up with a different email. Their details fill in any blanks on their account, and what they are owed carries over." : "TeamUp had no email for them. Add the email they use, and they are connected as soon as they sign up with it (or now, if they already have)." }),

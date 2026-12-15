@@ -105,6 +105,7 @@
     bar.append(title, copy, clear, hide);
     list = document.createElement("div");
     list.setAttribute("style", "overflow:auto;padding:6px 8px;white-space:pre-wrap;word-break:break-word");
+    list.tabIndex = 0; list.setAttribute("role", "log"); list.setAttribute("aria-label", "Debug log entries");
     for (const line of log.slice(-60)) { const li = document.createElement("div"); li.textContent = line; list.appendChild(li); }
     panel.append(bar, list);
     document.body.appendChild(panel);
