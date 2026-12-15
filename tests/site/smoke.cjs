@@ -849,7 +849,8 @@ async function done(t) {
     const ow = t.p.locator("#owed");
     await ow.getByText("Alex Park · $15").waitFor();
     ok(/1 player a coach added after a session still owes \$15/.test(await ow.innerText()) && /added by Jamie Rivera/.test(await ow.innerText())
-      && !(await ow.getByRole("button", { name: "Charge card" }).count()) && await ow.getByRole("button", { name: "Copy Pay link" }).isVisible(), "Payments lists everyone who still owes");
+      && !(await ow.getByRole("button", { name: "Charge card" }).count()) && await ow.getByRole("button", { name: "Copy Pay link" }).isVisible()
+      && /can't sign up for more until it's paid or waived/.test(await ow.innerText()), "Payments lists everyone who still owes, and that they can't sign up until it's settled");
     await done(t);
     const OWED = [{ signup_id: "s-ow", practice_id: "p-past", label: "Martin Luther King Jr. Pool, Friday Dec 11", amount: 1500 }];
     t = await page(browser, base, fixtures({ owed: OWED }));
@@ -858,6 +859,27 @@ async function done(t) {
     await t.p.locator(".banner.owed").getByRole("button", { name: "Pay $15" }).click();
     await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-ow/);
     ok(true, "Pay opens Stripe Checkout for what they owe");
+    await done(t);
+    // 022: owing blocks new signups until it is paid.
+    const OWES = "You owe $15 for Martin Luther King Jr. Pool, Friday Dec 11. Pay it, then you can sign up.";
+    t = await page(browser, base, fixtures({ owed: OWED, prices: { "p-open": { via: "stripe", amount: 1500, problem: OWES } },
+      tables: { ...fixtures().tables, signups: [signup("s-wl", "p-member", { status: "waitlist", hold_expires_at: null, amount_cents: 0 })] } }));
+    const oc = t.p.locator("#p-p-open");
+    await oc.getByText(OWES).waitFor();
+    ok(/A coach added you to Martin Luther King Jr\. Pool, Friday Dec 11\. Pay it to sign up for more\./.test(await t.p.locator(".banner.owed").innerText()),
+      "the owed banner says paying lets them sign up again");
+    ok(!(await oc.getByRole("button", { name: /Reserve a (field|goalie) spot/ }).count()), "someone who owes can't tap Field or Goalies, and the practice says why");
+    ok(/open spots go to the next person\. Pay what you owe to keep your turn\./.test(await t.p.locator("#p-p-member").innerText())
+      && await t.p.locator("#p-p-member").getByRole("button", { name: "Pay $15" }).isVisible(), "on a waitlist, they're told open spots go to the next person while they owe");
+    await oc.getByRole("button", { name: "Pay $15" }).click();
+    await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-ow/);
+    ok(true, "Pay on the practice opens Checkout for what they owe");
+    await done(t);
+    t = await page(browser, base, fixtures({ owed: [...OWED, { signup_id: "s-ow2", practice_id: "p-past", label: "Martin Luther King Jr. Pool, Saturday Dec 12", amount: 1500 }],
+      prices: { "p-open": { via: "stripe", amount: 1500, problem: "You owe $30 for 2 sessions. Pay them, then you can sign up." } } }));
+    await t.p.locator("#p-p-open").getByRole("button", { name: "See what you owe" }).click();
+    await t.p.waitForFunction(() => document.activeElement && !!document.activeElement.closest(".banner.owed"));
+    ok((await t.p.locator(".banner.owed").count()) === 2, "with two sessions owed, See what you owe goes to the list at the top");
     await done(t);
     t = await page(browser, base, fixtures({ owed: OWED }), "", "?pay=s-ow");
     await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-ow/);

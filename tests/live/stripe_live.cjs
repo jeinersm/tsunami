@@ -499,6 +499,13 @@ async function step(name, p, fn) {
       const s2 = one(`select id, owed_since from public.signups where user_id = '${FRESH}' and practice_id = '${PAST2}'`);
       ok(!!s2.owed_since, "the second spot is owed");
       ok(!!one(`select id from public.email_outbox where user_id = '${FRESH}' and kind = 'owed' and body like '%/?pay=${s2.id}%'`).id, "an email with the Pay link is queued for the player");
+      // 022: while they owe, they cannot sign up for another practice.
+      const TABP = testPractice("tsunami-e2e-tab", "5 days");
+      await p2.goto(BASE + "/");
+      const tabCard = p2.locator("#p-" + TABP);
+      await tabCard.getByText(/You owe \$15 for .*Pay it, then you can sign up\./).waitFor({ timeout: 30000 });
+      ok(!(await tabCard.getByRole("button", { name: /Reserve a (field|goalie) spot/ }).count()) && await tabCard.getByRole("button", { name: "Pay $15" }).isVisible(),
+        "while they owe, a practice says so with a Pay button, and Field and Goalies can't be tapped");
       await p2.goto(BASE + "/?pay=" + s2.id);
       ok(await checkoutSays(p2, /\$15\.00/), "the Pay link opens Checkout for $15");
       await payOnCheckout(p2);
@@ -506,6 +513,9 @@ async function step(name, p, fn) {
       await toast(p2, "Payment received. Thank you!");
       const paid2 = await until("the owed payment", () => { const r = one(`select paid_via, owed_since, stripe_payment_intent as pi from public.signups where id = '${s2.id}'`); return r.paid_via === "stripe" ? r : null; });
       ok(paid2.owed_since === null && payment(paid2.pi).amount_cents === 1500, "paid after the session ended: nothing owed, and the payment is recorded");
+      await p2.goto(BASE + "/");
+      await p2.locator("#p-" + TABP).getByRole("button", { name: "Reserve a field spot" }).waitFor({ timeout: 30000 });
+      ok(true, "once it's paid, they can sign up again");
     });
     await step("M. discount code: a coach makes it, the player adds it, a drop-in and a membership are half price; turning it off stops the renewal", p2, async () => {
       const CODEP = testPractice("tsunami-e2e-code", "3 days");

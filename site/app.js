@@ -457,11 +457,14 @@ function spotPanel(p, b) {
           : h("button", { class: "btn sm primary", disabled: busy, text: "Claim spot", onclick: () => claimHeld(s) }))));
   } else if (b.mine === "wait") {
     kids.push(h("div", { class: "msg warn" }, h("b", { text: (b.place ? "You are #" + b.place + " on the " : "You are on the ") + (p.goalieCap === 0 ? "" : roleName(s.role).toLowerCase() + " ") + "waitlist" }),
-      waitlistRules()),
-      h("div", { class: "acts" }, h("button", { class: "btn sm out", disabled: busy, text: "Leave waitlist", onclick: () => cancelMine(p, b) })));
+      waitlistRules(),
+      (S.owed || []).length ? h("p", { class: "owed-note", text: "While you owe for a session, open spots go to the next person. Pay what you owe to keep your turn." }) : null),
+      h("div", { class: "acts" }, h("button", { class: "btn sm out", disabled: busy, text: "Leave waitlist", onclick: () => cancelMine(p, b) }),
+        (S.owed || []).length ? payOwedButton() : null));
   } else if (problemOf(p)) {
     const pb = problemOf(p);
     kids.push(h("div", { class: "pill" }, pb, /Account page/.test(pb) ? [" ", h("a", { href: "#account", text: "Open Account" })] : null));
+    if (/^You owe /.test(pb) && (S.owed || []).length) kids.push(h("div", { class: "acts" }, payOwedButton()));
   } else if (S.now < opensFor(p) && !isCoach()) {
     pill("Signups open " + dt(opensFor(p)));
   } else {
@@ -471,6 +474,12 @@ function spotPanel(p, b) {
     pill(which + " to " + (full(b, "field") || full(b, "goalie") ? "sign up or join a waitlist" : "reserve your spot") + how);
   }
   return h("div", { class: "spot" }, kids);
+}
+// Pay what is owed from a practice card: one thing owed opens Checkout, several go to the list at the top.
+function payOwedButton() {
+  const owed = S.owed || [];
+  if (owed.length === 1) return h("button", { class: "btn sm pay", disabled: busy, text: "Pay " + money(owed[0].amount), onclick: () => act(() => startCheckout(owed[0].signup_id), (r) => r) });
+  return h("button", { class: "btn sm pay", text: "See what you owe", onclick: () => { const el = document.querySelector(".banner.owed"); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); const b = el.querySelector("button"); if (b) b.focus({ preventScroll: true }); } } });
 }
 // How the waitlist works, from the coaches' settings.
 function waitlistRules() {
@@ -565,7 +574,7 @@ function heldBanners() {
         h("button", { class: "btn sm ghost", disabled: busy, text: "Give it up", onclick: () => cancelMine(p, build(p)) }))));
   }
   for (const o of S.owed || []) {
-    out.push(h("div", { class: "banner bad owed" }, h("span", {}, h("b", { text: "You owe " + money(o.amount) + ". " }), "A coach added you to " + o.label + "."),
+    out.push(h("div", { class: "banner bad owed" }, h("span", {}, h("b", { text: "You owe " + money(o.amount) + ". " }), "A coach added you to " + o.label + ". Pay it to sign up for more."),
       h("button", { class: "btn sm primary", disabled: busy, text: "Pay " + money(o.amount), onclick: () => act(() => startCheckout(o.signup_id), (r) => r) })));
   }
   for (const p of S.practices) {
@@ -1543,7 +1552,7 @@ function owedPanel() {
   if (!rows.length) return null;
   const total = rows.reduce((a, o) => a + o.amount_cents, 0);
   return h("section", { class: "panel", id: "owed" }, h("h2", { text: "Still owed" }),
-    h("p", { class: "sub", text: plural(rows.length, "player") + " a coach added after a session still owe" + (rows.length === 1 ? "s " : " ") + money(total) + ". They see a Pay button in the app." }),
+    h("p", { class: "sub", text: plural(rows.length, "player") + " a coach added after a session still owe" + (rows.length === 1 ? "s " : " ") + money(total) + ". They see a Pay button in the app, and can't sign up for more until it's paid or waived." }),
     h("div", { class: "list" }, rows.map((o) => h("div", { class: "li" },
       h("div", {}, h("b", { text: (o.name || o.email) + " · " + money(o.amount_cents) }),
         h("small", { text: o.label + (o.added_by_name ? " · added by " + o.added_by_name : "") + " · " + F(ms(o.owed_since), { month: "short", day: "numeric" }) + (o.card_ok ? " · card on file" : "") })),

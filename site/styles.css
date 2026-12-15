@@ -106,6 +106,7 @@ button.tile:hover:not(:disabled){border-color:var(--panel-accent)}
 .msg b{display:block}
 .msg.warn{background:var(--warn-bg);color:var(--warn)}
 .msg.info{background:var(--foam);color:var(--text)}
+.msg .owed-note{margin:8px 0 0;font-weight:600}
 .pay{background:var(--panel2);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
 .pay .top{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
 .pay .top b{font:500 24px/1 var(--display);font-variant-numeric:lining-nums}
