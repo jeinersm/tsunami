@@ -675,7 +675,13 @@ async function done(t) {
       { id: "tu2", name: "No Email Person", email: null, other_names: [], phone: null, birthday: null, birthday_left_out: true, usaw_number: "12", odd_usaw: true, notes: null, in_customer_list: true,
         events_count: 3, last_seen: null, linked_user: null, linked_name: null, linked_email: null, linked_at: null, linked_by_coach: false, no_auto_link: false, applied: null,
         entitlements: { membership: null, credits: [{ count: 2, kinds: ["bootcamp"] }], notes: [], skipped: [], credit_balance_cents: 0 }, flags: ["no email", "birthday left out: TeamUp had them under 18"] }];
-    t = await page(browser, base, coachFixtures({ tuPeople, tuSummary: { imports: [{ kind: "customer_list", file: "customer_list.csv", rows: 2, at: "2026-12-12T18:00:00Z" }], people: 2, connected: 1, without_email: 1, future_registrations: 10,
+    // A long-time TeamUp regular with no account here yet: 70 sessions, all of them shown in the TeamUp tab (021).
+    const tuSessions = Array.from({ length: 70 }, (_, i) => ({ source: "teamup", starts_at: new Date(Date.UTC(2026, 10, 20, 2, 45) - i * 7 * 864e5).toISOString(),
+      what: "Water Polo Practice", venue: "MLK Pool", role: null, status: i === 2 ? "no-show" : "came", paid_with: "Drop in", amount_cents: null }));
+    const tuHist = { attendances: [], invoices: [], memberships: [], sessions: tuSessions, teamup_memberships: [], account_credits: [],
+      payments: [{ source: "teamup", at: "2026-11-01T00:00:00Z", description: "Class Registration: Water Polo Practice", kind: "teamup", amount_cents: 1500, refunded_cents: 0, status: "paid", receipt_url: null }],
+      totals: { came: 69, no_shows: 1, late_cancels: 0, first_came: tuSessions[69].starts_at, from_teamup: 70, paid_cents: 1500, refunded_cents: 0 } };
+    t = await page(browser, base, coachFixtures({ tuPeople, tuHist, tuSummary: { imports: [{ kind: "customer_list", file: "customer_list.csv", rows: 2, at: "2026-12-12T18:00:00Z" }], people: 2, connected: 1, without_email: 1, future_registrations: 10,
       unmatched_registrations: [{ name: "Pat Doe", email: "pat@example.test", starts_at: "2026-12-20T02:45:00Z", class_type: "Water Polo Practice", venue: "MLK Pool" }] } }), "#coach/teamup");
     await t.p.getByRole("heading", { name: "Bring over TeamUp" }).waitFor();
     ok(await t.p.getByText(/1 future TeamUp booking with no matching session here/).isVisible(), "lists future TeamUp bookings with no session here");
@@ -696,7 +702,13 @@ async function done(t) {
     await t.p.locator("#tulist").getByText("No Email Person").waitFor();
     ok(!(await t.p.locator("#tulist").getByText("Jamie Rivera").count()), "Needs a look shows only people with flags");
     await t.p.locator("#tulist").getByText("No Email Person").click();
-    ok(await t.p.getByRole("dialog").getByText(/Left out \(TeamUp had them under 18\)/).isVisible() && await t.p.getByRole("dialog").getByText(/2 credits for bootcamps/).isVisible(), "person details: birthday left out, bootcamp credits carried over");
+    ok(await t.p.getByRole("dialog").getByText(/Left out \(TeamUp had them under 18\)/).isVisible() && await t.p.getByRole("dialog").getByText(/2 credits for bootcamps/).isVisible(), "person details: birthday left out, bootcamp credits carried over")
+    await t.p.getByRole("dialog").locator("summary", { hasText: "TeamUp history" }).click();
+    const tuBox = t.p.getByRole("dialog").locator(".mhist");
+    await tuBox.getByRole("button", { name: "Show more (45 more)" }).waitFor();
+    ok((await tuBox.locator(".list").first().locator(".li").count()) === 25 && /69\s*Came/.test(await tuBox.innerText()), "a TeamUp person's history opens with the 25 most recent of all 70 sessions and their totals");
+    await tuBox.getByRole("button", { name: "Show more (45 more)" }).click();
+    ok((await tuBox.locator(".list").first().locator(".li").count()) === 70 && t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_history"), "...and Show more shows every one: no limit per person");;
     await t.p.locator("#tu_email").fill("nep@example.test");
     await t.p.getByRole("button", { name: "Save email" }).click();
     await t.p.getByText("Email saved.").waitFor();

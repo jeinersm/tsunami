@@ -68,10 +68,12 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
   // Save the card for coach charges only if the player has allowed that on their Account page.
   const saveCard = await rpc<boolean>("saves_card", { p_user: profile.id }).catch(() => false);
 
-  const session = await createSession({
+  const session = await stripe.checkout.sessions.create({
     mode: "payment",
-    // Cards only (Apple Pay and Google Pay ride on cards). A spot is held for minutes, and bank debits take days to
-    // clear, so a delayed method could pay for a spot that was released long before the money arrived.
+    // Cards (with Apple Pay and Google Pay) and Link, but no ACH bank debit, Cash App, Klarna or similar. A spot is held
+    // for minutes, and a bank debit takes days to clear, so it could pay for a spot released long before the money
+    // arrived. Link stays on (James, Dec 15): Stripe confirmed that Link's bank payments (Instant Bank Payments)
+    // confirm at once and settle like cards, so they fit the hold.
     payment_method_types: ["card"],
     customer,
     client_reference_id: s.id,
@@ -95,34 +97,16 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
     expires_at: expiresAt,
     success_url: `${base}/?paid=${s.id}`,
     cancel_url: `${base}/?checkout=cancelled`,
-  }, HIDE_LINK);
+  });
 
   await admin.from("signups").update({ stripe_session_id: session.id }).eq("id", s.id).in("status", ["pending", "confirmed"]);
   return json({ url: session.url });
 }
 
-// Practice and event Checkout: hide Link, so it is cards only (James, Dec 13). Limiting payment_method_types to card
-// does not hide Link on its own; wallet_options.link.display "never" is Stripe's per-session way to do it (Stripe
-// confirmed this, Dec 14). Stripe also says Link's Instant Bank Payments confirm at once and settle like cards, so this
-// is about keeping one way to pay, not about the spot's hold. Optional: if Stripe does not accept the setting, the
-// session is made without it.
-const HIDE_LINK = { wallet_options: { link: { display: "never" } } };
-
 function isRefusedParam(e: unknown, param: string) {
   const err = e as { type?: string; param?: string; message?: string };
   return err?.type === "StripeInvalidRequestError" &&
     ((err.param ?? "").startsWith(param) || (err.message ?? "").includes(param));
-}
-
-async function createSession(params: Stripe.Checkout.SessionCreateParams, optional: Record<string, unknown>) {
-  try {
-    return await stripe.checkout.sessions.create({ ...params, ...optional } as Stripe.Checkout.SessionCreateParams);
-  } catch (e) {
-    const key = Object.keys(optional).find((k) => isRefusedParam(e, k));
-    if (!key) throw e;
-    console.warn(`Stripe refused ${key}; creating Checkout without it`);
-    return await stripe.checkout.sessions.create(params);
-  }
 }
 
 async function membershipCheckout(planId: string, profile: Profile, base: string) {

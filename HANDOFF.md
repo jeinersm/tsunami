@@ -36,7 +36,7 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
   records and practice cancellations are guarded.
 - `018_acceptance_security.sql`: players can only record agreement consent through the versioned acceptance flow.
   Applied manually in the Supabase SQL Editor; `has_column_privilege` was verified false. Supabase's migration list
-  (`supabase_migrations.schema_migrations`) records `001` to `020` (checked Dec 14).
+  (`supabase_migrations.schema_migrations`) records `001` to `021` (checked Dec 15).
 - `019_capacity_fixes.sql`: the Dec 13 "Fix signup capacity and membership allocation" change edited functions in
   `001`, but later migrations replace those functions, so it never took effect (and a missing bracket in its test
   stopped `tests/db_test.sql` early, so the suite had not been passing since). 019 makes the same three fixes in the
@@ -47,7 +47,11 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
   TeamUp (connected records only; a carried-over registration shows once; an unpaid hold that expired is left out),
   every payment in both, TeamUp memberships, and totals. `my_history()` for players (Account page, Practice history
   and Payment history), `coach_member_history(user)` for coaches (Members, a member's detail, "Practice and payment
-  history"; needs two-step sign-in). TeamUp people who are not connected yet are still seen in the TeamUp tab.
+  history"; needs two-step sign-in). TeamUp people who are not connected yet are seen in the TeamUp tab.
+- `021_teamup_person_history.sql` (James, Dec 15: "remove the limit per person"): the TeamUp tab's person view shows
+  all of a TeamUp person's sessions (it showed the first 60), in the same list as a member's history.
+  `teamup.history_parts` and `teamup.session_status` hold the TeamUp side once; `history_for` uses them and gives
+  the same result as in 020 (compared for every test person).
 - Hosting hardening: the GitHub Actions deployment now targets Cloudflare Pages; `site/_headers` adds clickjacking and
   other browser security headers. Checked Dec 14: the live site is served by Cloudflare with those headers.
 - Also: add to calendar, a home-screen icon, phone and dark-mode layout fixes, and WCAG 2.1 A/AA checks (axe-core) on
@@ -93,8 +97,8 @@ start; email to players is not needed at launch (Google Groups are used today); 
 Doc (linked from agreement version 1 on the project).
 
 Stripe test mode is connected and the payment flows pass with real test payments (README, "What has been verified").
-The site is served by Cloudflare Pages (checked Dec 14). The WordPress menu link waits for launch. Migrations up to 020
-and the Edge Functions on the project match `main` (Dec 14).
+The site is served by Cloudflare Pages (checked Dec 14). The WordPress menu link waits for launch. Migrations up to 021
+and the Edge Functions on the project match `main` (Dec 15).
 James is the first coach (Dec 12). Next: custom SMTP for sign-up emails, then the TeamUp import and claim flow.
 
 ## James's decisions, Dec 12 2026 (these replace earlier answers where they differ)
@@ -148,7 +152,8 @@ Payments
 - Encourage the cheapest method. ACH bank debit for memberships, shown first (about 0.8% vs 2.9% + 30 cents; roughly
   $400 a year if all current members switched). Cards for single practices (ACH takes about 4 days; a failed ACH payment
   costs $4). Annual plan as a single payment (avoids Stripe Billing's 0.7%).
-- Done Dec 13: practice and event Checkout is cards only with Link hidden; membership Checkout offers ACH and cards; an
+- Done Dec 13: practice and event Checkout takes cards and no slow bank debits (Link was hidden Dec 13 and allowed again
+  Dec 15, once Stripe confirmed its bank option clears at once); membership Checkout offers ACH and cards; an
   ACH subscription through Checkout was tested in test mode and works (`tests/live/stripe_live.cjs`, step I).
 
 Failed renewals

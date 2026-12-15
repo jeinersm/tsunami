@@ -187,8 +187,9 @@ async function checkoutMethods(p) {
   }
   return seen;
 }
-// Practice and event Checkout: cards only (Apple Pay and Google Pay ride on cards).
-const DELAYED_OR_EXTRA = ["Bank", "US bank account", "Cash App Pay", "Klarna", "Amazon Pay", "Affirm", "Afterpay"];
+// Practice and event Checkout: cards (Apple Pay and Google Pay ride on cards) and Link, whose "Bank" option is Instant
+// Bank Payments and confirms at once (Stripe, Dec 14; James kept Link on, Dec 15). Nothing that takes days to clear.
+const DELAYED_OR_EXTRA = ["US bank account", "Cash App Pay", "Klarna", "Amazon Pay", "Affirm", "Afterpay"];
 
 let shot = 0;
 async function step(name, p, fn) {
@@ -237,8 +238,8 @@ async function step(name, p, fn) {
       await pl.locator("#p-" + P1).getByRole("button", { name: "Reserve a field spot" }).click();
       const methods = await checkoutMethods(pl);
       console.log("      Checkout offers: " + methods.join(", "));
-      const link = await pl.getByRole("button", { name: /Pay securely with/ }).count() + await checkoutForm(pl).getByRole("button", { name: /Pay securely with/ }).count();
-      ok(!methods.some((m) => m !== "Card") && link === 0, "practice Checkout offers cards only: no Link, bank, Cash App, Klarna or Amazon Pay");
+      ok(methods.includes("Card") && !methods.some((m) => DELAYED_OR_EXTRA.includes(m)),
+        "practice Checkout offers cards and Link: no ACH bank debit, Cash App, Klarna or Amazon Pay");
       await payOnCheckout(pl);
       await backOnSite(pl);
       await toast(pl, "Payment confirmed. You're in!");

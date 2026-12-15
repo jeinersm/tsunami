@@ -14,7 +14,7 @@ Supabase project: `vpmfdpfyziyjyicebbcc`.
 | `supabase/migrations/001_schema.sql` | Tables, row-level security, and every signup rule: capacity, holds, waitlist, memberships, refunds. |
 | `supabase/migrations/002_payment_fixes.sql` | Payment fixes (late or duplicate payments are refused and refunded, retried webhooks change nothing), practice cancellation, memberships from Stripe, pools list, 8 practices a month. |
 | `supabase/migrations/003_admin.sql` | Coach admin: tiers, refund windows (full, then a percentage, then none), price lock, events and tournaments, invites, versioned agreements, receipt numbers, the payments view, coach refunds and member stats. |
-| `supabase/migrations/004_refund_left.sql` … `020_history.sql` | 004: refunds never exceed what is left of a payment. 005: TeamUp's rules (Dec 12), Complimentary, Olympic Club, bootcamp credits, required profile, USA Water Polo agreement, email outbox. 006: TeamUp import, connected automatically by email. 007: ACH memberships, annual plan as one payment. 008: failed renewals. 009: discount codes. 010: a coach adds or charges someone after a session. 011: many players at once (found by the rush test). 012: tidy-ups from Supabase's security and performance checks. 013: coach activity log. 014: nightly money check against Stripe, and the problems list. 015: download my data, close my account. 016: treasurer's report and attendance trends. 017: new database functions start closed to players and visitors; coach powers need two-step sign-in; a coach can only promote a confirmed email and the last coach cannot be removed; payment and agreement records survive account deletion; practices with signups (or TeamUp registrations) cannot be deleted or cancelled around the refunds; agreement links must be `https://`. 018: players can only record agreement consent through the versioned acceptance flow. 019: the Dec 13 capacity fixes applied to the functions that actually run (they had been made in `001`, which later migrations replace): a member's practices in one month are counted one signup at a time, switching lists on the waitlist keeps your place, and a coach marking someone paid cannot overfill a practice. 020: a person's whole history in one place, like TeamUp's customer page: every session booked here and in TeamUp (a carried-over registration shows once), every payment in both, and their TeamUp memberships; players see their own, coaches anyone's. |
+| `supabase/migrations/004_refund_left.sql` … `021_teamup_person_history.sql` | 004: refunds never exceed what is left of a payment. 005: TeamUp's rules (Dec 12), Complimentary, Olympic Club, bootcamp credits, required profile, USA Water Polo agreement, email outbox. 006: TeamUp import, connected automatically by email. 007: ACH memberships, annual plan as one payment. 008: failed renewals. 009: discount codes. 010: a coach adds or charges someone after a session. 011: many players at once (found by the rush test). 012: tidy-ups from Supabase's security and performance checks. 013: coach activity log. 014: nightly money check against Stripe, and the problems list. 015: download my data, close my account. 016: treasurer's report and attendance trends. 017: new database functions start closed to players and visitors; coach powers need two-step sign-in; a coach can only promote a confirmed email and the last coach cannot be removed; payment and agreement records survive account deletion; practices with signups (or TeamUp registrations) cannot be deleted or cancelled around the refunds; agreement links must be `https://`. 018: players can only record agreement consent through the versioned acceptance flow. 019: the Dec 13 capacity fixes applied to the functions that actually run (they had been made in `001`, which later migrations replace): a member's practices in one month are counted one signup at a time, switching lists on the waitlist keeps your place, and a coach marking someone paid cannot overfill a practice. 020: a person's whole history in one place, like TeamUp's customer page: every session booked here and in TeamUp (a carried-over registration shows once), every payment in both, and their TeamUp memberships; players see their own, coaches anyone's. 021: the TeamUp tab shows a TeamUp person's whole history (no limit per person) in the same shape, with the TeamUp status rules in one place. |
 | `supabase/seed.sql` | Launch prices, pools, membership plans, and Tue/Thu practices at MLK Jr. Pool for the next 12 weeks. |
 | `supabase/functions/` | `create-checkout`, `stripe-webhook`, `cancel-signup`, `cancel-practice`, `billing-portal`, `refund-payment`, `discount-sync`, `charge-saved-card`, `close-account`, `money-check`. They move facts between Stripe and the database functions; they decide nothing themselves. |
 | `site/` | The app: `index.html`, `app.js`, `styles.css`, `config.js`, and a pinned copy of supabase-js in `vendor/`. |
@@ -85,7 +85,7 @@ Everything below runs on a laptop with Postgres 16, Deno 2 and Node with Playwri
 createdb t1 && psql -v ON_ERROR_STOP=1 -q t1 -f tests/db_test.sql
 ```
 
-Ends with `ALL DB TESTS PASSED` (451 checks). Uses `tests/auth_stub.sql` in place of Supabase's auth schema.
+Ends with `ALL DB TESTS PASSED` (458 checks). Uses `tests/auth_stub.sql` in place of Supabase's auth schema.
 
 ```bash
 deno task check
@@ -184,7 +184,7 @@ It records no names or contact details, and keeps the log in the tab until it is
 
 | Piece | State |
 |---|---|
-| Database | Migrations `001` to `020` and `seed.sql` applied (017, 019 and 020 checked on the project Dec 14: 017's triggers, the https check and two-step `is_coach()` are there; 019's lock is taken before pricing and players cannot call it; every other database function matches the repo). Migration `018_acceptance_security.sql` was applied manually in the SQL Editor; `has_column_privilege` was verified false. Supabase's migration list (`supabase_migrations.schema_migrations`) records `001` to `019`. 24 practices, Tue Dec 15 2026 to Thu Mar 4 2027; Dec 24 and Dec 31 are cancelled for the holidays. |
+| Database | Migrations `001` to `021` and `seed.sql` applied (017, 019, 020 and 021 checked on the project Dec 14 and 15: 017's triggers, the https check and two-step `is_coach()` are there; 019's lock is taken before pricing and players cannot call it; every other database function matches the repo). Migration `018_acceptance_security.sql` was applied manually in the SQL Editor; `has_column_privilege` was verified false. Supabase's migration list (`supabase_migrations.schema_migrations`) records `001` to `019`. 24 practices, Tue Dec 15 2026 to Thu Mar 4 2027; Dec 24 and Dec 31 are cancelled for the holidays. |
 | Settings | Drop-in $15, Olympic Club $20. Signups open 7 days ahead. Full refund until 2 hours before, none after. Unpaid holds last 35 minutes, waitlist claims 30. A member is promoted automatically more than 3 hours before. Quiet hours 8 PM to 9 AM. 28 field and 4 goalie spots. Plans: Monthly $60, Quarterly $165 and Annual $600 (one payment), each 8 practices a month, practices only; Complimentary, which only coaches assign (unlimited practices, Olympic Club and bootcamps). Agreements: code of conduct and USA Water Polo, version 1 each. |
 | Cron | `expire-holds` every 5 minutes; `membership-reminders` daily at 17:17 UTC; `money-check` daily at 11:23 UTC (3:23 AM PST), through `pg_net`, with the project address and token in Vault (`project_url`, `money_check_token`). |
 | Edge Functions | All ten deployed from `main` on Dec 14 (with two-step sign-in checked in `_shared/claims.ts`). `stripe-webhook` (Stripe signs it) and `money-check` (its own token) have Supabase's JWT check off; the other eight require a signed-in user. |
@@ -278,7 +278,7 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    and `stripeMode: "live"` in `site/config.js`.
 
 Setting up a fresh Supabase project instead: enable `pg_cron` and `pg_net`, run every file in `supabase/migrations/`
-in order (`001` to `020`) and then `seed.sql` in the SQL editor (or `supabase link` then `supabase db push`), and run
+in order (`001` to `021`) and then `seed.sql` in the SQL editor (or `supabase link` then `supabase db push`), and run
 `select cron.schedule('expire-holds','*/5 * * * *','select public.expire_holds()');` (`005` and `014` schedule the
 other two jobs themselves). Make a long random token and store it twice: as the `MONEY_CHECK_TOKEN` function secret,
 and in Vault with `select vault.create_secret('<token>', 'money_check_token');` and
@@ -289,7 +289,7 @@ key in `site/config.js`.
 ## What has been verified, and what has not
 
 Verified locally (Postgres 16, Deno 2.9, Chromium):
-- All database rules: 451 checks in `tests/db_test.sql` (Dec 14), including TeamUp's rules, the TeamUp import, the
+- All database rules: 458 checks in `tests/db_test.sql` (Dec 15), including TeamUp's rules, the TeamUp import, the
   combined practice and payment history (here and in TeamUp; players see only their own), failed
   renewals, discount codes, coach add and charge after a session, the activity log, the money check, downloading and
   closing an account, the treasurer's report and attendance trends, security (two-step coaches, kept records, and
@@ -353,10 +353,10 @@ matched). Stripe's hosted Checkout, Stripe's own webhook delivery
   and turning the code off sets the subscription to end. That player turns on Coach charges and pays once (Checkout
   saves the card for off-session use); a coach adds them to a session that already started and charges the saved card
   off-session; a second added session is paid from the Pay link after it ended.
-- Practice and event Checkout offers cards only (Apple Pay and Google Pay ride on cards): no Link (hidden per session with
-  `wallet_options.link.display: "never"`, which Stripe confirmed on Dec 14 is the intended way; Stripe also says Link's
-  Instant Bank Payments confirm at once, so showing Link again would not delay a spot), and no Cash App Pay, Klarna or
-  Amazon Pay. Membership Checkout offers ACH bank debit and cards; if a Stripe
+- Practice and event Checkout offers cards (Apple Pay and Google Pay ride on cards) and Link, and no ACH bank debit,
+  Cash App Pay, Klarna or Amazon Pay. Link was hidden from Dec 13 to Dec 15; Stripe confirmed that Link's bank option
+  (Instant Bank Payments) confirms at once and settles like a card, so it cannot outlast a held spot, and James turned
+  Link back on (Dec 15). Membership Checkout offers ACH bank debit and cards; if a Stripe
   account has no ACH, it falls back to cards instead of failing.
 
 Not run yet:
@@ -374,7 +374,8 @@ Not run yet:
   for club review. It is not published; privacy acceptance remains optional. Secretary contact: `secretary@tsunamipolo.org`.
 - **Tiers**: Drop In, Member, Comp and Blocked exist. Add others (for example Student or Coach) once you decide.
 - **Going live with Stripe**: when, and who sets the live keys (step 7). Test mode is connected and tested.
-- **Payment methods**: practices and events take cards only; memberships take ACH and cards (decided Dec 12).
+- **Payment methods**: practices and events take cards and Link (no slow bank debits); memberships take ACH and cards
+  (decided Dec 12; Link allowed again Dec 15).
 - **Google sign-in**: keep it or not (needs a Google OAuth client).
 - **Email sender** for sign-up and password emails (custom SMTP, step 4). Messages to players use Google Groups for
   now; a built-in email feature can come later.
