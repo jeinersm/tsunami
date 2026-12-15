@@ -319,6 +319,52 @@ def scenario_membership_race(c, rounds=8):
     check(f"{label}: no deadlocks or unexpected errors", not errors, "; ".join(sorted(set(errors)))[:300])
 
 
+def scenario_subscription_race(c, rounds=12):
+    """Stripe sends customer.subscription.created and .updated for a new member within the same second."""
+    label = f"two Stripe events save a new member's subscription at once ({rounds} rounds)"
+    errors, wrong = [], []
+    for r in range(rounds):
+        uid = players(c, 1, 0, f"subr{r}")[0]
+        sub_id = f"sub_race{r}_{uid[:6]}"
+        call = ("select public.apply_subscription(%s, null, '11111111-1111-1111-1111-111111111111', %s, 'active', "
+                "now() + interval '30 days', false)::text")
+        results = all_at_once([as_server(call, (uid, sub_id)) for _ in range(3)])
+        errors += [x[1] for x in results if x[0] == "error"]
+        row = c.execute("select count(*), max(status::text), max(stripe_subscription_id) from public.memberships "
+                        "where user_id = %s", (uid,)).fetchone()
+        if row != (1, "active", sub_id):
+            wrong.append(str(row))
+    check(f"{label}: no errors", not errors, "; ".join(sorted(set(errors)))[:300])
+    check(f"{label}: one active membership each", not wrong, "; ".join(wrong)[:300])
+
+
+def scenario_once_duplicate(c, rounds=8):
+    """The same one-time membership payment delivered twice at the same moment must count once."""
+    label = f"one annual payment delivered twice at once ({rounds} rounds)"
+    c.execute("insert into public.plans (id, name, amount_cents, interval, interval_count, practices_per_month, billing, "
+              "duration_days) values ('22222222-2222-2222-2222-222222222222', 'Annual once', 46000, 'year', 1, 8, 'once', "
+              "365) on conflict (id) do nothing")
+    errors, wrong = [], []
+    for r in range(rounds):
+        uid = players(c, 1, 0, f"once{r}")[0]
+        # Half the rounds start from a membership that has already ended, so a row exists to lock.
+        if r % 2:
+            c.execute("insert into public.memberships (user_id, plan_id, status, current_period_end, source) "
+                      "values (%s, '11111111-1111-1111-1111-111111111111', 'canceled', now() - interval '3 days', 'stripe')",
+                      (uid,))
+        call = ("select public.record_membership_once(%s, null, '22222222-2222-2222-2222-222222222222', %s, %s, 46000, "
+                "null)::text")
+        results = all_at_once([as_server(call, (uid, f"cs_once{r}", f"pi_once{r}")) for _ in range(2)])
+        errors += [x[1] for x in results if x[0] == "error"]
+        days = c.execute("select round(extract(epoch from current_period_end - now()) / 86400) from public.memberships "
+                         "where user_id = %s", (uid,)).fetchone()[0]
+        paid = c.execute("select count(*) from public.payments where stripe_id = %s", (f"pi_once{r}",)).fetchone()[0]
+        if days is None or not 364 <= days <= 365 or paid != 1:
+            wrong.append(f"round {r}: {days} days, {paid} payment(s)")
+    check(f"{label}: no errors", not errors, "; ".join(sorted(set(errors)))[:300])
+    check(f"{label}: one year and one payment, never two", not wrong, "; ".join(wrong)[:300])
+
+
 def scenario_big(c):
     scenario_rush(c, 100, 30)
 
@@ -334,6 +380,8 @@ if __name__ == "__main__":
         scenario_expiry_race(conn)
         scenario_late_payment(conn)
         scenario_membership_race(conn)
+        scenario_subscription_race(conn)
+        scenario_once_duplicate(conn)
         scenario_big(conn)
     print()
     if failures:
