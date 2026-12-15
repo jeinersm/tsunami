@@ -158,6 +158,16 @@ async function done(t) {
   const server = await serve();
   const base = "http://127.0.0.1:" + server.address().port;
   const browser = await chromium.launch();
+  // Initials circles take a colour from the person's account id, so the scenarios here (fixed ids) never see most of
+  // them. Each must be readable with white letters (WCAG AA 4.5:1); axe-core found one that wasn't on Dec 15.
+  {
+    const list = (fs.readFileSync(path.join(SITE, "app.js"), "utf8").match(/const hues = \[([^\]]+)\]/) || [])[1] || "";
+    const lum = (hex) => [0, 2, 4].map((i) => parseInt(hex.slice(1 + i, 3 + i), 16) / 255)
+      .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((t, c, i) => t + c * [0.2126, 0.7152, 0.0722][i], 0);
+    const colours = list.match(/#[0-9a-f]{6}/gi) || [];
+    const weak = colours.filter((c) => 1.05 / (lum(c) + 0.05) < 4.5);
+    ok(colours.length >= 4 && !weak.length, "every initials colour has 4.5:1 contrast with white letters" + (weak.length ? ": " + weak.join(", ") : ""));
+  }
   try {
     // 0. The page can be added to a phone's home screen: a manifest with icons, and an Apple touch icon.
     const manifest = JSON.parse(fs.readFileSync(path.join(SITE, "manifest.webmanifest"), "utf8"));
