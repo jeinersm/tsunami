@@ -314,7 +314,8 @@ or the database password changed (update `SUPABASE_DB_URL`). GitHub also stops s
 
 **To restore** (into a new Supabase project, or this one after a disaster):
 
-1. Download the newest `tsunami-db-YYYY-MM-DD` artifact from a green run, unzip it, then decrypt and unpack it
+1. On a Mac, install the two tools once: `brew install gnupg libpq` (then `brew link --force libpq` for `psql`).
+   Download the newest `tsunami-db-YYYY-MM-DD` artifact from a green run, unzip it, then decrypt and unpack it
    (it asks for the passphrase):
    ```bash
    gpg --decrypt tsunami-db-YYYY-MM-DD.tar.gz.gpg | tar -xz
