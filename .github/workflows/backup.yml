@@ -22,6 +22,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # First, so the project stays awake even before the backup secrets are added.
+      - name: Keep the project awake
+        run: |
+          url=$(sed -n 's/.*supabaseUrl: *"\([^"]*\)".*/\1/p' site/config.js)
+          key=$(sed -n 's/.*supabaseAnonKey: *"\([^"]*\)".*/\1/p' site/config.js)
+          code=$(curl -sS -o /dev/null -w '%{http_code}' "$url/rest/v1/practices?select=id&limit=1" -H "apikey: $key")
+          echo "Supabase answered $code"
+          [ "$code" = 200 ] || { echo "::error::Supabase did not answer (HTTP $code). Is the project paused? Resume it in the Supabase dashboard."; exit 1; }
+
       - name: Check the secrets are set
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
@@ -30,14 +39,6 @@ jobs:
           [ -n "$SUPABASE_DB_URL" ] || { echo "::error::Add the SUPABASE_DB_URL secret (README.md, Backups)."; exit 1; }
           [ -n "$BACKUP_PASSPHRASE" ] || { echo "::error::Add the BACKUP_PASSPHRASE secret (README.md, Backups)."; exit 1; }
           [ ${#BACKUP_PASSPHRASE} -ge 16 ] || { echo "::error::BACKUP_PASSPHRASE is too short: use 16 characters or more."; exit 1; }
-
-      - name: Keep the project awake
-        run: |
-          url=$(sed -n 's/.*supabaseUrl: *"\([^"]*\)".*/\1/p' site/config.js)
-          key=$(sed -n 's/.*supabaseAnonKey: *"\([^"]*\)".*/\1/p' site/config.js)
-          code=$(curl -sS -o /dev/null -w '%{http_code}' "$url/rest/v1/practices?select=id&limit=1" -H "apikey: $key")
-          echo "Supabase answered $code"
-          [ "$code" = 200 ] || { echo "::error::Supabase did not answer (HTTP $code). Is the project paused? Resume it in the Supabase dashboard."; exit 1; }
 
       - uses: supabase/setup-cli@v1
         with:
