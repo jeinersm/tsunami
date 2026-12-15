@@ -10,7 +10,7 @@ const rpc = rpcFor(sql);
 const opts = { sanitizeResources: false, sanitizeOps: false };
 
 const coach = await player(sql, "Coach");
-await sql`update public.profiles set role = 'coach' where id = ${coach}`;
+await sql`update public.profiles set role = 'admin' where id = ${coach}`;
 const [past] = await sql`insert into public.practices (title, starts_at, ends_at, field_cap, goalie_cap, fee_cents)
   values ('MLK Pool', now() - interval '3 hours', now() - interval '1 hour', 28, 4, 1500) returning id`;
 
