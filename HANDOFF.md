@@ -63,8 +63,9 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
   over them, and once nothing is owed a trigger offers them any spot they were passed over for.
 - Migrations 023–026 (PR #6, deployed Dec 15 with the Edge Functions and site) add the admin role, staff
   permissions, the membership lock for held spots, and practice check-in with teams. James's account is now admin.
-- Known gap (022 + 025): `claim_held_spot` doesn't check what a player owes, so someone offered a held spot before
-  they started owing can still claim it in their 30 minutes. Rare; fix in a later migration.
+- `027_owed_held_spot.sql` (Dec 15) closes the gap 022 + 025 left: a spot held for someone who owes can't be
+  claimed (`claim_held_spot`) or paid for (`pay_problem`, asked by `create-checkout`) until they pay what they owe;
+  the site shows "Pay what you owe first" on the held spot. Paying the tab itself stays allowed.
 - Hosting hardening: the GitHub Actions deployment now targets Cloudflare Pages; `site/_headers` adds clickjacking and
   other browser security headers. The Pages project `sf-tsunami-signup` exists on production branch `main`. Both
   GitHub Actions secrets are configured. Workflow run 16 succeeded at commit `58bb277` after updating the GitHub Actions secret; the `pages.dev` signup page

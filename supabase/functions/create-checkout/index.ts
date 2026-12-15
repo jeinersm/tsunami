@@ -43,6 +43,9 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
   const holdEnd = owed ? Date.now() + MAX_SESSION_SECONDS * 1000 : s.hold_expires_at ? new Date(s.hold_expires_at).getTime() : 0;
   if (holdEnd <= Date.now()) return fail("Your hold on this spot expired. Tap the practice again.", 409);
   if (!(s.amount_cents > 0)) return fail("Nothing to pay for this spot.", 409);
+  // The database decides whether a held spot can be paid for now (027: not while the player owes for a session).
+  const problem = await rpc<string | null>("pay_problem", { p_signup: s.id });
+  if (problem) return fail(problem, 409);
 
   // One Checkout per hold: reuse an open session so two tabs cannot take two payments. If the price changed since
   // (the player added or removed a discount code), close the old one so it cannot be paid at the old price.

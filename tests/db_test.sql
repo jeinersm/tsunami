@@ -28,6 +28,7 @@
 \i supabase/migrations/024_staff_levels.sql
 \i supabase/migrations/025_held_spot_lock.sql
 \i supabase/migrations/026_checkin_teams.sql
+\i supabase/migrations/027_owed_held_spot.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -2561,6 +2562,65 @@ select pg_temp.as_user('d0000000-0000-0000-0000-00000000000d');
 select public.coach_add_player(:'K_NOW', 'e0000000-0000-0000-0000-00000000000e', 'field', 'manual');
 select pg_temp.chk('026: an admin can still mark a walk-in paid, once check-in opens and before the start',
   exists (select 1 from public.signups where practice_id = :'K_NOW' and user_id = 'e0000000-0000-0000-0000-00000000000e' and status = 'confirmed' and added_by is not null));
+select pg_temp.as_user(null);
+
+-- ---- 027: a held spot can't be claimed or paid for while the player owes ---------------------------------------
+reset role;
+\set HB1 ed100000-0000-0000-0000-000000000001
+\set HB2 ed200000-0000-0000-0000-000000000002
+\set HB3 ed300000-0000-0000-0000-000000000003
+\set HQ1 ed900000-0000-0000-0000-000000000001
+\set HQ2 ed900000-0000-0000-0000-000000000002
+\set HQ3 ed900000-0000-0000-0000-000000000003
+insert into auth.users (id, email, raw_user_meta_data) values
+  (:'HB1', 'hb1@example.com', '{"full_name":"Hana Held"}'), (:'HB2', 'hb2@example.com', '{"full_name":"Hugo Held"}'),
+  (:'HB3', 'hb3@example.com', '{"full_name":"Hal Held"}');
+update public.profiles set code_of_conduct_at = now() where id in (:'HB1', :'HB2', :'HB3');
+insert into public.agreement_acceptances (user_id, agreement_id)
+  select u, a.id from public.current_agreements a, unnest(array[:'HB1', :'HB2', :'HB3']::uuid[]) u on conflict do nothing;
+insert into public.practices (id, kind, name, title, starts_at, ends_at, fee_cents, field_cap, goalie_cap) values
+ (:'HQ1', 'event', 'Held test day', 'Aquatic Park', now() - interval '3 hours', now() - interval '1 hour', 2500, 10, 0);
+insert into public.practices (id, title, starts_at, ends_at, field_cap, goalie_cap, fee_cents) values
+ (:'HQ2', 'MLK Pool', now() + interval '2 days', now() + interval '2 days 2 hours', 5, 0, 1500),
+ (:'HQ3', 'MLK Pool', now() + interval '3 days', now() + interval '3 days 2 hours', 5, 0, 1500);
+select public.apply_subscription(:'HB1', null, :'monthly', 'sub_held_hb1', 'active', now() + interval '20 days', false);
+-- Spots offered to all three before anyone owed anything: HB1's membership covers it, HB2 and HB3 must pay.
+insert into public.signups (practice_id, user_id, role, status, amount_cents, hold_expires_at, promoted_at) values
+ (:'HQ2', :'HB1', 'field', 'pending', 1500, now() + interval '25 minutes', now()),
+ (:'HQ2', :'HB2', 'field', 'pending', 1500, now() + interval '25 minutes', now()),
+ (:'HQ3', :'HB3', 'field', 'pending', 1500, now() + interval '25 minutes', now());
+select id as hb1_held from public.signups where practice_id = :'HQ2' and user_id = :'HB1' \gset
+select id as hb2_held from public.signups where practice_id = :'HQ2' and user_id = :'HB2' \gset
+select id as hb3_held from public.signups where practice_id = :'HQ3' and user_id = :'HB3' \gset
+-- Then a coach adds HB1 and HB2 to an event that already happened (a membership doesn't cover events), as owing.
+select pg_temp.as_user(:'COACH');
+select (public.coach_add_player(:'HQ1', :'HB1', 'field') ->> 'signup_id') as hb1_owed \gset
+select (public.coach_add_player(:'HQ1', :'HB2', 'field') ->> 'signup_id') as hb2_owed \gset
+
+select pg_temp.as_user(:'HB1');
+select pg_temp.fails('027: a spot offered before they owed can''t be claimed while they owe, and says what they owe',
+  format('select public.claim_held_spot(%L)', :'hb1_held'), 'You owe $25 for Held test day');
+reset role;
+select pg_temp.chk('...the spot stays held for them, so they can pay and come back before it ends',
+  (select status = 'pending' and hold_expires_at > now() from public.signups where id = :'hb1_held'));
+select pg_temp.chk('027: Checkout won''t open for a held spot while they owe',
+  public.pay_problem(:'hb2_held') like 'You owe $25 for Held test day, % Pay it, then you can sign up.');
+select pg_temp.chk('...but paying what they owe is allowed', public.pay_problem(:'hb2_owed') is null);
+select pg_temp.chk('...and someone who owes nothing can pay for their held spot', public.pay_problem(:'hb3_held') is null);
+
+select pg_temp.as_user(:'COACH');
+select public.coach_mark_paid(:'hb1_owed');
+select pg_temp.as_user(:'HB1');
+select pg_temp.chk('027: once it''s paid, they can claim the held spot, covered by their membership',
+  (public.claim_held_spot(:'hb1_held')).paid_via = 'membership');
+reset role;
+select public.confirm_paid(:'hb2_owed', 'pi_held_hb2', null, 2500, null);
+select pg_temp.chk('...and once a card payment settles the tab, Checkout opens for the held spot',
+  public.pay_problem(:'hb2_held') is null);
+select pg_temp.chk('027: only the server functions can ask pay_problem',
+  not has_function_privilege('authenticated', 'public.pay_problem(uuid)', 'execute')
+  and not has_function_privilege('anon', 'public.pay_problem(uuid)', 'execute')
+  and has_function_privilege('service_role', 'public.pay_problem(uuid)', 'execute'));
 select pg_temp.as_user(null);
 
 \echo ALL DB TESTS PASSED

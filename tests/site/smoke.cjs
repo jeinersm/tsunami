@@ -910,6 +910,23 @@ async function done(t) {
     await t.p.waitForFunction(() => document.activeElement && !!document.activeElement.closest(".banner.owed"));
     ok((await t.p.locator(".banner.owed").count()) === 2, "with two sessions owed, See what you owe goes to the list at the top");
     await done(t);
+    // 027: a spot held for someone who owes: they pay what they owe first, then claim or pay for the spot.
+    const heldEnd = new Date(Date.now() + 25 * 6e4).toISOString();
+    t = await page(browser, base, fixtures({ owed: OWED, tables: { signups: [signup("s-hold", "p-open", { promoted_at: new Date().toISOString(), hold_expires_at: heldEnd })] } }));
+    const hb = t.p.locator(".banner:not(.owed)");
+    await hb.getByText("A spot opened. Pay what you owe first, then pay for it.").waitFor();
+    const hcard = await t.p.locator("#p-p-open").innerText();
+    ok(/Pay what you owe first/.test(hcard) && /Pay what you owe, then pay for it before then\./.test(hcard), "a spot held for someone who owes says to pay what they owe first");
+    ok(!(await hb.getByRole("button", { name: /Claim spot|Have a code\?/ }).count()) && !(await t.p.locator("#p-p-open").getByRole("button", { name: "Claim spot" }).count()),
+      "...with no Claim spot or code button");
+    await hb.getByRole("button", { name: "Pay $15" }).click();
+    await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-ow/);
+    ok(true, "...and its Pay button opens Checkout for what they owe, not for the held spot");
+    await done(t);
+    t = await page(browser, base, fixtures({ owed: OWED, tables: { signups: [signup("s-hold2", "p-open", { promoted_at: new Date().toISOString(), amount_cents: 0, hold_expires_at: heldEnd })] } }));
+    await t.p.locator(".banner:not(.owed)").getByText("A spot opened. Pay what you owe first, then claim it.").waitFor();
+    ok(!(await t.p.getByRole("button", { name: "Claim spot" }).count()), "a covered spot held for someone who owes can't be claimed until they pay");
+    await done(t);
     t = await page(browser, base, fixtures({ owed: OWED }), "", "?pay=s-ow");
     await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-ow/);
     ok(true, "the Pay link goes straight to Checkout once signed in");
