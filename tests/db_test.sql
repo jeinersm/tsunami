@@ -29,6 +29,7 @@
 \i supabase/migrations/025_held_spot_lock.sql
 \i supabase/migrations/026_checkin_teams.sql
 \i supabase/migrations/027_owed_held_spot.sql
+\i supabase/migrations/028_member_lock.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -2622,5 +2623,26 @@ select pg_temp.chk('027: only the server functions can ask pay_problem',
   and not has_function_privilege('anon', 'public.pay_problem(uuid)', 'execute')
   and has_function_privilege('service_role', 'public.pay_problem(uuid)', 'execute'));
 select pg_temp.as_user(null);
+
+-- ---------------------------------------------------------------------------
+-- 028: one membership change per member at a time (the two-at-once races themselves are in tests/rush/rush_test.py)
+-- ---------------------------------------------------------------------------
+\set LK1 ed400000-0000-0000-0000-000000000001
+insert into auth.users (id, email, raw_user_meta_data) values (:'LK1', 'lk1@example.com', '{"full_name":"Lena Lock"}');
+begin;
+select public.apply_subscription(:'LK1', null, null, 'sub_lock_lk1', 'active', now() + interval '30 days', false);
+select pg_temp.chk('028: saving a subscription takes the member''s lock until the save is committed',
+  exists (select 1 from pg_locks where locktype = 'advisory' and pid = pg_backend_pid() and granted));
+commit;
+select pg_temp.chk('...and still saves it', (select status = 'active' and stripe_subscription_id = 'sub_lock_lk1'
+  from public.memberships where user_id = :'LK1'));
+select pg_temp.chk('...and a repeat of the same event changes nothing and doesn''t fail',
+  (public.apply_subscription(:'LK1', null, null, 'sub_lock_lk1', 'active', now() + interval '30 days', false) ->> 'ok')::boolean
+  and (select count(*) = 1 from public.memberships where user_id = :'LK1'));
+select pg_temp.chk('028: a one-time payment for someone we can't find still says so',
+  (public.record_membership_once(null, 'cus_nobody', :'AN', 'cs_x', 'pi_lock_none', 46000, null) ->> 'reason') = 'unknown_user');
+select pg_temp.chk('028: players can''t take a member''s lock',
+  not has_function_privilege('authenticated', 'public.lock_member(uuid)', 'execute')
+  and not has_function_privilege('anon', 'public.lock_member(uuid)', 'execute'));
 
 \echo ALL DB TESTS PASSED
