@@ -4,7 +4,7 @@ Goal: replace TeamUp for SF Tsunami Water Polo with a Fog-style app (https://fog
 
 Stack decision: **Supabase** (Postgres, Auth, Edge Functions) + **Stripe Checkout** + a **static site** (plain HTML/JS with supabase-js). Fog uses Supabase too, so this mirrors it.
 
-## Status (updated Dec 14, 2026)
+## Status (updated Dec 15, 2026)
 
 Steps 1 to 4 of the original list below are built **and deployed** to Supabase project `vpmfdpfyziyjyicebbcc`
 (database, seed, cron, all ten Edge Functions), and so is the coach admin side from James's review of Fog's admin
@@ -61,9 +61,10 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
 - `022_owed_block.sql` (James, Dec 15: a "tab"): someone who owes for a session a coach added them to cannot sign
   up, join a waitlist or claim a spot (`join_problem`), even one their membership covers; waitlist promotions pass
   over them, and once nothing is owed a trigger offers them any spot they were passed over for.
-- Pending PR migrations 023–026 add the admin role, staff permissions, the membership lock for held spots,
-  and practice check-in with teams. Deploy together with the Edge Functions and site. The old functions still
-  check for the coach role and would refuse admins.
+- Migrations 023–026 (PR #6, deployed Dec 15 with the Edge Functions and site) add the admin role, staff
+  permissions, the membership lock for held spots, and practice check-in with teams. James's account is now admin.
+- Known gap (022 + 025): `claim_held_spot` doesn't check what a player owes, so someone offered a held spot before
+  they started owing can still claim it in their 30 minutes. Rare; fix in a later migration.
 - Hosting hardening: the GitHub Actions deployment now targets Cloudflare Pages; `site/_headers` adds clickjacking and
   other browser security headers. The Pages project `sf-tsunami-signup` exists on production branch `main`. Both
   GitHub Actions secrets are configured. Workflow run 16 succeeded at commit `58bb277` after updating the GitHub Actions secret; the `pages.dev` signup page
@@ -250,7 +251,7 @@ Click Field or Goalies on a practice, then call RPC `claim_spot(practice, role)`
   removal or practice cancellation refunds in full; `refund_policy = 'none'` events refund nothing.
 - Drop-in price is `practices.fee_cents`, else `settings.drop_in_cents`. **It is 0 (free) until a coach sets it**, so nothing charges by accident.
 - Roster view exposes only first name + last initial. Phone, emergency contact and USAW details are visible to coaches only.
-- Staff levels (James, Dec 14; migrations 023/024, local only until applied): `profiles.role` is `player`, `coach` or
+- Staff levels (James, Dec 14; migrations 023/024, deployed Dec 15): `profiles.role` is `player`, `coach` or
   `admin`. **Admin** = everything (what "coach" meant before 024; 024 turns every existing coach into an admin).
   **Coach** = practice attendance only: `staff_roster(practice ids)` (names, phone, emergency contact, medical notes,
   USA Water Polo warning, what's owed), `coach_set_no_show`, `coach_attendance_weeks/slots`; no payments, prices,

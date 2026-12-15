@@ -394,7 +394,8 @@ async function step(name, p, fn) {
       await toast(pl, "Membership active. Welcome!");
       const m = await until("the membership", () => { const r = one(`select m.status, pl.name, m.stripe_subscription_id from public.memberships m join public.plans pl on pl.id = m.plan_id where m.user_id = '${PLAYER}'`); return r.status === "active" ? r : null; });
       ok(m.name === "Monthly" && /^sub_/.test(m.stripe_subscription_id), "Monthly membership paid by ACH is active from Stripe's subscription");
-      const inv = await until("the membership invoice", () => one(`select amount_cents, receipt_no from public.payments where user_id = '${PLAYER}' and kind = 'membership'`).amount_cents ? one(`select amount_cents, receipt_no from public.payments where user_id = '${PLAYER}' and kind = 'membership'`) : null);
+      // A bank debit is "processing" before the invoice is paid: Stripe test mode took 68 seconds on Dec 15.
+      const inv = await until("the membership invoice", () => one(`select amount_cents, receipt_no from public.payments where user_id = '${PLAYER}' and kind = 'membership'`).amount_cents ? one(`select amount_cents, receipt_no from public.payments where user_id = '${PLAYER}' and kind = 'membership'`) : null, 180000);
       ok(inv.amount_cents === 6000 && inv.receipt_no >= 1001, "the $60 membership payment is recorded with a receipt number");
       await pl.goto(BASE + "/");
       await pl.locator("#p-" + P2).getByRole("button", { name: "Reserve a goalie spot" }).click();

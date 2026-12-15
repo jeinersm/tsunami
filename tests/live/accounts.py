@@ -4,7 +4,7 @@
   SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py setup   <ref> <out.json>
   SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py cleanup <ref>
 
-setup creates a confirmed player and a confirmed coach with two-step sign-in (emails tsunami-e2e-*@example.com, which never
+setup creates a confirmed player and a confirmed admin ("coach" in out.json) with two-step sign-in (emails tsunami-e2e-*@example.com, which never
 receive mail) with every profile field filled in and confirmed, accepts the current required agreements
 for both, and writes their emails, random passwords and the next two open practices to out.json. Before
 the player's account exists it adds a made-up TeamUp person with the same email and one past session,
@@ -121,7 +121,7 @@ def main():
     out = {"url": base}
     # "leaver" closes their own account in site_live.cjs, through the real close-account function. stripe_live.cjs
     # uses the same account as a second player who pays (steps M and N), after Pat has bought memberships.
-    for who, first, role in (("player", "Pat", "player"), ("coach", "Casey", "coach"), ("leaver", "Lee", "player")):
+    for who, first, role in (("player", "Pat", "player"), ("coach", "Casey", "admin"), ("leaver", "Lee", "player")):
         email = f"{PREFIX}{who}-{secrets.token_hex(3)}@example.com"
         password = secrets.token_urlsafe(18)
         if who == "player":   # made-up TeamUp history with the same email, connected automatically on sign-up
@@ -141,8 +141,8 @@ def main():
             if a["id"] not in have:
                 call("POST", f"{base}/rest/v1/agreement_acceptances", service, {"user_id": u["id"], "agreement_id": a["id"]})
         out[who] = {"id": u["id"], "email": email, "password": password}
-        if role == "coach":
-            # Coaches need two-step sign-in (migration 017): enroll an authenticator for the test coach and keep its
+        if role in ("coach", "admin"):
+            # Staff need two-step sign-in (migration 017): enroll an authenticator for the test coach and keep its
             # secret in out.json so the live tests can type the current code (tests/live/totp.cjs).
             anon = next(k["api_key"] for k in keys if k["name"] == "anon")
             at = call("POST", f"{base}/auth/v1/token?grant_type=password", anon, {"email": email, "password": password})["access_token"]
