@@ -35,6 +35,7 @@
 \i supabase/migrations/031_teamup_new_exports.sql
 \i supabase/migrations/032_teamup_bad_emails.sql
 \i supabase/migrations/033_teamup_counts.sql
+\i supabase/migrations/034_attendance_sessions.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -1987,18 +1988,23 @@ insert into teamup.attendances (email, customer_name, starts_at, class_type, sta
 select date_trunc('week', (:'t35'::timestamptz) at time zone 'America/Los_Angeles')::date as app_week,
        date_trunc('week', (now() - interval '56 days') at time zone 'America/Los_Angeles')::date as tu_week,
        date_trunc('week', (now() - interval '54 days') at time zone 'America/Los_Angeles')::date as tu_week2 \gset
+-- That row came over as A2's app signup (034 counts a matched TeamUp booking only while it is not carried over).
+insert into teamup.customers (email, name, linked_user) values ('tu2@x.com', 'TU Two', :'A2');
+update public.signups set from_teamup = true where practice_id = 'ef600000-0000-0000-0000-0000000000c1' and user_id = :'A2';
 select pg_temp.as_user(:'COACH');
 set role authenticated;
 create temp table wk as select * from public.coach_attendance_weeks(12);
 create temp table slots as select * from public.coach_attendance_slots(60);
 reset role;
+update public.signups set from_teamup = false where practice_id = 'ef600000-0000-0000-0000-0000000000c1' and user_id = :'A2';
+delete from teamup.customers where email = 'tu2@x.com';
 select pg_temp.chk('016: attendance per week counts sessions, players who came, no-shows, late cancels, spots and the waitlist',
   (select sessions = 2 and attended = 3 and players = 2 and no_shows = 1 and late_cancels = 1 and spots = 7 and waitlisted = 1
    from wk where week = :'app_week' and source = 'app')
-  and (select count(*) = 12 from wk where source = 'app'));
+  and (select count(*) = 12 from wk) and (select count(distinct week) = 12 from wk));
 select pg_temp.chk('016: TeamUp history continues the trend, without the rows already carried over',
   (select sum(sessions) = case when :'tu_week' = :'tu_week2' then 2 else 2 end and sum(attended) = 2 and sum(no_shows) = 1
-          and sum(late_cancels) = 1 from wk where week in (:'tu_week', :'tu_week2') and source = 'teamup')
+          and sum(late_cancels) = 1 from wk where week in (:'tu_week', :'tu_week2') and source = 'teamup' and spots is null)
   and (select players = 2 from wk where week = :'tu_week' and source = 'teamup'));
 select pg_temp.chk('016: each weekly time slot shows how full it runs and how many waited',
   (select sessions = 1 and avg_attended = 2.0 and avg_spots = 3.0 and fill_pct = 67 and avg_waitlisted = 1.0 and no_shows = 1
@@ -2014,12 +2020,12 @@ select pg_temp.fails('...or attendance trends', 'select * from public.coach_atte
 -- ---- 017: security hardening ------------------------------------------------
 reset role;
 -- New functions start closed, and players can run exactly the functions meant for them.
-select pg_temp.chk('017/024/026/029/030: signed-in users can run exactly these 69 database functions (add one here only on purpose)',
+select pg_temp.chk('017/024/026/029/030/034: signed-in users can run exactly these 70 database functions (add one here only on purpose)',
   (select array_agg(p.proname::text order by p.proname collate "C") from pg_proc p
     where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute'))
   = array[
     'accept_agreement', 'claim_held_spot', 'claim_spot', 'clear_my_discount_code', 'coach_activity',
-    'coach_add_player', 'coach_attendance_slots', 'coach_attendance_weeks', 'coach_discount_codes',
+    'coach_add_player', 'coach_attendance_sessions', 'coach_attendance_slots', 'coach_attendance_weeks', 'coach_discount_codes',
     'coach_edit_agreement', 'coach_failed_payments', 'coach_grant_credits', 'coach_invite', 'coach_mark_paid',
     'coach_member_credits', 'coach_member_history', 'coach_members', 'coach_money_checks', 'coach_money_lines', 'coach_money_report',
     'coach_owed', 'coach_problems', 'coach_publish_agreement', 'coach_review_money_problem', 'coach_revoke_credits',
@@ -3073,5 +3079,55 @@ select pg_temp.chk('...the helper is not callable by players or the public',
 update public.signups set from_teamup = false where practice_id = :'L_PR' and user_id = :'L_PP';
 delete from teamup.attendances where email = 'counts33@example.com';
 delete from teamup.customers where email = 'counts33@example.com';
+
+-- ---- 034: attendance by session, goalies counted in their practice ------------------------------------------------
+-- James: the weekly numbers looked off and should go by session, goalies together with field. TeamUp books goalies as
+-- their own class 15 minutes after the practice; TeamUp bookings matched to an app practice were dropped; and empty
+-- practices on the app's schedule counted. Fifteen weeks back, where no other test puts anything:
+select (date_trunc('week', now() at time zone 'America/Los_Angeles') - interval '15 weeks' + interval '1 day 18 hours 45 minutes')
+  at time zone 'America/Los_Angeles' as t105 \gset
+select date_trunc('week', (:'t105'::timestamptz) at time zone 'America/Los_Angeles')::date as wk105 \gset
+insert into public.practices (id, title, starts_at, ends_at, field_cap, goalie_cap, opens_at, cancel_by) values
+  ('ef340000-0000-0000-0000-0000000000a1', 'Pool 034', :'t105'::timestamptz, :'t105'::timestamptz + interval '2 hours', 10, 2, now() - interval '120 days', :'t105'::timestamptz - interval '2 hours'),
+  ('ef340000-0000-0000-0000-0000000000a2', 'Pool 034', :'t105'::timestamptz + interval '4 days', :'t105'::timestamptz + interval '4 days 2 hours', 10, 2, now() - interval '120 days', :'t105'::timestamptz + interval '4 days' - interval '2 hours');
+insert into teamup.attendances (email, customer_name, starts_at, venue, class_type, status, practice_id) values
+  -- Tuesday: the app's practice. One booking the import matched to it (the player has no account yet), and a goalie
+  -- class 15 minutes later that the import did not match.
+  ('f1@x.com', 'F One', :'t105'::timestamptz, 'Pool 034', 'Water Polo Practice', 'attended', 'ef340000-0000-0000-0000-0000000000a1'),
+  ('g1@x.com', 'G One', :'t105'::timestamptz + interval '15 minutes', 'Pool 034', 'Goalie - Water Polo Practice', 'attended', null),
+  -- Thursday: only in TeamUp. Field and goalie classes, one session.
+  ('f2@x.com', 'F Two', :'t105'::timestamptz + interval '2 days', 'Other Pool 034', 'Water Polo Practice', 'attended', null),
+  ('f3@x.com', 'F Three', :'t105'::timestamptz + interval '2 days', 'Other Pool 034', 'Water Polo Practice', 'no show', null),
+  ('g2@x.com', 'G Two', :'t105'::timestamptz + interval '2 days 15 minutes', 'Other Pool 034', 'Goalie - Water Polo Practice', 'registered', null);
+-- Saturday's practice on the app's schedule has nobody at all: it is not a session.
+select pg_temp.as_user(:'D');
+set role authenticated;
+create temp table wk34 as select * from public.coach_attendance_weeks(20);
+create temp table ses34 as select * from public.coach_attendance_sessions(20);
+create temp table slot34 as select * from public.coach_attendance_slots(120);
+reset role;
+select pg_temp.chk('034: a TeamUp goalie class counts in the practice it belongs to, so a week of two practices has two sessions',
+  (select sessions = 2 and attended = 4 and players = 4 and no_shows = 1 and source = 'teamup' from wk34 where week = :'wk105'));
+select pg_temp.chk('...TeamUp bookings matched to an app practice count there while the player has not connected, with the app''s spots',
+  (select came = 2 and goalies = 1 and spots = 12 and source = 'teamup' and place = 'Pool 034'
+   from ses34 where starts_at = :'t105'::timestamptz)
+  and (select spots = 12 and attended_of_spots = 2 from wk34 where week = :'wk105'));
+select pg_temp.chk('...a session only in TeamUp joins its goalie class by day and pool',
+  (select came = 2 and goalies = 1 and no_shows = 1 and spots is null and place = 'Other Pool 034'
+   from ses34 where starts_at = :'t105'::timestamptz + interval '2 days'));
+select pg_temp.chk('...a practice on the app''s schedule that nobody signed up for is not a session',
+  not exists (select 1 from ses34 where starts_at = :'t105'::timestamptz + interval '4 days')
+  and (select count(*) = 2 from ses34 where starts_at >= :'t105'::timestamptz and starts_at < :'t105'::timestamptz + interval '5 days'));
+select pg_temp.chk('...time slots use the same sessions: TeamUp''s Thursday slot appears once, goalies included',
+  (select sessions = 1 and avg_attended = 2.0 and fill_pct is null from slot34 where place = 'Other Pool 034')
+  and (select sessions = 1 and avg_attended = 2.0 and fill_pct = 17 from slot34 where place = 'Pool 034'));
+select pg_temp.as_user(:'L_PP');
+select pg_temp.fails('...players cannot list sessions', 'select * from public.coach_attendance_sessions(4)', 'Coaches and admins only');
+reset role;
+select pg_temp.chk('...the session builder is not callable from the browser',
+  not has_function_privilege('authenticated', 'public.attendance_sessions(timestamptz)', 'execute')
+  and not has_function_privilege('anon', 'public.attendance_sessions(timestamptz)', 'execute'));
+delete from teamup.attendances where email in ('f1@x.com', 'g1@x.com', 'f2@x.com', 'f3@x.com', 'g2@x.com');
+delete from public.practices where id in ('ef340000-0000-0000-0000-0000000000a1', 'ef340000-0000-0000-0000-0000000000a2');
 
 \echo ALL DB TESTS PASSED

@@ -118,6 +118,11 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
 - `033_teamup_counts.sql` (applied Dec 16): the Members list said "0 practices" for a player connected to hundreds of
   TeamUp sessions; its counts, and the check-in roster's no-show count, now include connected TeamUp sessions.
   611 database checks.
+- `034_attendance_sessions.sql` (applied Dec 16): James said the weekly attendance numbers looked off and should go by
+  session, goalies with field. TeamUp books goalies as their own class 15 minutes after the practice, so each practice
+  counted twice (per-session average halved); TeamUp bookings matched to the app's Dec 15 practice were dropped; and
+  empty practices on the app's schedule counted. Sessions now come from one list (`public.attendance_sessions`), and the
+  Attendance page adds a "Session by session" table. 618 database checks.
 - Hosting hardening: the GitHub Actions deployment now targets Cloudflare Pages; `site/_headers` adds clickjacking and
   other browser security headers. The Pages project `sf-tsunami-signup` exists on production branch `main`. Both
   GitHub Actions secrets are configured. Workflow run 16 succeeded at commit `58bb277` after updating the GitHub Actions secret; the `pages.dev` signup page

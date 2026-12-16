@@ -1266,29 +1266,41 @@ async function done(t) {
     const weeksFx = [];
     for (let i = 0; i < 26; i++) {
       const d = new Date(Date.UTC(2026, 5, 15) + i * 7 * 864e5).toISOString().slice(0, 10);
-      if (i < 20) weeksFx.push({ week: d, source: "teamup", sessions: 3, attended: 30 + i, no_shows: 1, late_cancels: 0, players: 25, spots: null, waitlisted: null });
-      weeksFx.push({ week: d, source: "app", sessions: i < 20 ? 0 : 3, attended: i < 20 ? 0 : 36, no_shows: i < 20 ? 0 : 2, late_cancels: i < 20 ? 0 : 1, players: i < 20 ? 0 : 30, spots: i < 20 ? 0 : 39, waitlisted: i < 20 ? 0 : 4 });
+      // One row per week (034): TeamUp's history, then the app.
+      weeksFx.push(i < 20 ? { week: d, source: "teamup", sessions: 3, attended: 30 + i, no_shows: 1, late_cancels: 0, players: 25, spots: null, attended_of_spots: null, waitlisted: null }
+        : { week: d, source: "app", sessions: 3, attended: 36, no_shows: 2, late_cancels: 1, players: 30, spots: 39, attended_of_spots: 36, waitlisted: 4 });
     }
-    t = await page(browser, base, coachFixtures({ attWeeks: weeksFx, attSlots: [{ kind: "practice", weekday: 2, day_name: "Tuesday", start_time: "6:45 PM", place: "MLK Pool", sessions: 12, avg_attended: 12.4, avg_spots: 13, fill_pct: 95, avg_waitlisted: 2.5, no_shows: 3, late_cancels: 1 }] }), "#coach/reports");
+    const sessFx = [
+      { starts_at: "2026-12-02T02:45:00Z", kind: "practice", place: "MLK Pool", source: "app", came: 20, goalies: 2, no_shows: 1, late_cancels: 0, waitlisted: 3, spots: 22 },
+      { starts_at: "2026-06-20T17:00:00Z", kind: "practice", place: "CCSF", source: "teamup", came: 15, goalies: 3, no_shows: 0, late_cancels: 1, waitlisted: null, spots: null }];
+    t = await page(browser, base, coachFixtures({ attWeeks: weeksFx, attSessions: sessFx, attSlots: [
+      { kind: "practice", weekday: 6, day_name: "Saturday", start_time: "10:00 AM", place: "CCSF", sessions: 4, avg_attended: 17.4, avg_spots: null, fill_pct: null, avg_waitlisted: null, no_shows: 0, late_cancels: 1 },{ kind: "practice", weekday: 2, day_name: "Tuesday", start_time: "6:45 PM", place: "MLK Pool", sessions: 12, avg_attended: 12.4, avg_spots: 13, fill_pct: 95, avg_waitlisted: 2.5, no_shows: 3, late_cancels: 1 }] }), "#coach/reports");
     await t.p.getByRole("button", { name: "Attendance", exact: true }).click();
     await t.p.getByRole("heading", { name: "By time slot" }).waitFor();
-    ok(await t.p.locator(".chart .col").count() === 26 && /36\s+Players a week/.test(await t.p.locator(".stat").first().innerText()) && /92%\s+Of spots filled/.test(await t.p.locator(".stat").first().innerText()),
+    ok(await t.p.locator(".chart .col").count() === 26 && /36\s+Came a week/.test(await t.p.locator(".stat").first().innerText()) && /12\.0\s+Per session/.test(await t.p.locator(".stat").first().innerText()) && /92%\s+Of spots filled/.test(await t.p.locator(".stat").first().innerText()),
       "attendance shows 26 weekly columns and the last 4 weeks' averages");
     await t.p.locator(".chart .col").nth(3).hover();
     ok((await t.p.locator(".chart .tip").innerText()) === "Week of Jul 6: 33 came to 3 sessions (TeamUp)", "hovering a week says how many came and where the numbers come from");
     await t.p.locator(".chart .col").nth(3).focus();
     ok(await t.p.locator(".chart .tip").isVisible(), "...and so does moving to it with the keyboard");
     ok(await t.p.getByText("12 sessions · 12.4 came on average, of 13 spots · 2.5 left waiting · 3 no-shows").isVisible() && await t.p.getByText("95% full").isVisible(), "each time slot shows how full it runs");
+    ok(await t.p.getByText("4 sessions · 17.4 came on average", { exact: true }).isVisible() && !(await t.p.getByText(/null/).count()),
+      "a time slot from TeamUp's history, which has no spots, says how many came without a fill rate");
+    await t.p.locator("summary", { hasText: "Session by session (2)" }).click();
+    const sesRows = await t.p.locator("details", { hasText: "Session by session" }).locator("tbody tr").allInnerTexts();
+    ok(sesRows.length === 2 && /MLK Pool\s+20\s+2\s+1\s+0\s+22\s+the app/.test(sesRows[0]) && /CCSF\s+15\s+3\s+0\s+1\s+—\s+TeamUp/.test(sesRows[1]),
+      "every session is listed, newest first, with goalies counted among those who came");
     await t.p.locator("summary", { hasText: "Week by week" }).click();
-    ok(await t.p.locator("table.mini tbody tr").count() === 26, "the chart's numbers are also in a table");
+    const weekBox = t.p.locator("details", { hasText: "Week by week" });
+    ok(await weekBox.locator("tbody tr").count() === 26, "the chart's numbers are also in a table");
     // The page redraws every 15 seconds; that must not close what a coach opened, scroll the table back, or lose focus.
-    await t.p.locator(".scrollx").evaluate((el) => { el.scrollLeft = 30; });
+    await weekBox.locator(".scrollx").evaluate((el) => { el.scrollLeft = 30; });
     await t.p.locator("summary", { hasText: "Week by week" }).focus();
     const nCalls = t.calls.length;
     await t.p.evaluate(() => { Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true }); document.dispatchEvent(new Event("visibilitychange")); });
     await t.p.waitForTimeout(400);
     ok(t.calls.length > nCalls && await t.p.locator("details", { hasText: "Week by week" }).evaluate((el) => el.open)
-      && (await t.p.locator(".scrollx").evaluate((el) => el.scrollLeft)) === 30 && await t.p.evaluate(() => /Week by week/.test(document.activeElement.textContent)),
+      && (await weekBox.locator(".scrollx").evaluate((el) => el.scrollLeft)) === 30 && await t.p.evaluate(() => /Week by week/.test(document.activeElement.textContent)),
       "the 15-second refresh keeps an open section open, a wide table where it was scrolled, and keyboard focus where it was");
     await done(t);
 

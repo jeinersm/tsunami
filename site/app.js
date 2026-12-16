@@ -2171,8 +2171,9 @@ function moneyRange() {
 async function loadReport() {
   if (S.repView === "money") { const [from, to] = moneyRange(); return { from, to, report: await rpc("coach_money_report", { p_from: from, p_to: to }) }; }
   if (S.repView === "attendance") {
-    const [weeks, slots] = await Promise.all([rpc("coach_attendance_weeks", { p_weeks: 26 }), rpc("coach_attendance_slots", { p_days: 90 })]);
-    return { weeks: weeks || [], slots: slots || [] };
+    const [weeks, slots, sessions] = await Promise.all([rpc("coach_attendance_weeks", { p_weeks: 26 }), rpc("coach_attendance_slots", { p_days: 90 }),
+      rpc("coach_attendance_sessions", { p_weeks: 26 })]);
+    return { weeks: weeks || [], slots: slots || [], sessions: sessions || [] };
   }
   if (S.repView === "activity") { const rows = await rpc("coach_activity", { p_user: S.actUser, p_before: null, p_limit: 100 }); return { rows, more: rows.length === 100 }; }
   const [problems, checks] = await Promise.all([rpc("coach_problems"), rpc("coach_money_checks", { p_limit: 5 })]);
@@ -2272,38 +2273,47 @@ async function downloadMoneyLines() {
   } catch (e) { toast(e.message || "Could not download. Try again.", true); }
 }
 
+const SOURCES = { app: ["the app"], teamup: ["TeamUp"], both: ["the app", "TeamUp"] };
 function attendanceReport() {
-  // One bar per week: players who came, from the app or (before the switch) from TeamUp's history.
-  const byWeek = {};
-  for (const r of S.rep.weeks) {
-    const w = (byWeek[r.week] = byWeek[r.week] || { week: r.week, attended: 0, sessions: 0, no_shows: 0, late_cancels: 0, spots: 0, players: 0, waitlisted: 0, sources: [] });
-    for (const k of ["attended", "sessions", "no_shows", "late_cancels", "players"]) w[k] += r[k] || 0;
-    w.spots += r.spots || 0; w.waitlisted += r.waitlisted || 0;
-    if (r.sessions) w.sources.push(r.source === "teamup" ? "TeamUp" : "the app");
-  }
-  const weeks = Object.values(byWeek).sort((a, b) => (a.week < b.week ? -1 : 1));
+  // One bar per week: how many came, to sessions in the app or (before the switch) in TeamUp. The database counts a
+  // session once, goalies included (TeamUp booked goalies as a class of their own), from migration 034.
+  const weeks = S.rep.weeks.map((r) => ({ week: r.week, attended: r.attended || 0, sessions: r.sessions || 0, no_shows: r.no_shows || 0,
+    late_cancels: r.late_cancels || 0, players: r.players || 0, spots: r.spots || 0, ofSpots: r.attended_of_spots || 0,
+    waitlisted: r.waitlisted, sources: SOURCES[r.source] || [] })).sort((a, b) => (a.week < b.week ? -1 : 1));
   const last4 = weeks.slice(-5, -1).filter((w) => w.sessions);   // the last 4 full weeks
-  const avg = (f) => (last4.length ? last4.reduce((a, w) => a + f(w), 0) / last4.length : 0);
-  const app4 = last4.filter((w) => w.spots);
-  const fill = app4.length ? Math.round(100 * app4.reduce((a, w) => a + w.attended, 0) / app4.reduce((a, w) => a + w.spots, 0)) : null;
+  const sum = (f) => last4.reduce((a, w) => a + f(w), 0);
+  const spots4 = sum((w) => w.spots);
+  const fill = spots4 ? Math.round(100 * sum((w) => w.ofSpots) / spots4) : null;
   const wk = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
   return [h("section", { class: "panel" }, h("h2", { text: "Attendance" }),
-    h("p", { class: "sub", text: "Players who came each week, over the last 26 weeks. Weeks before the switch come from TeamUp's history." }),
+    h("p", { class: "sub", text: "How many came each week, over the last 26 weeks, counting goalies and field players together. Sessions before the switch come from TeamUp's history." }),
     h("div", { class: "stat" },
-      h("div", {}, h("b", { text: last4.length ? String(Math.round(avg((w) => w.attended))) : "—" }), h("span", { text: "Players a week (last 4 weeks)" })),
-      h("div", {}, h("b", { text: last4.length ? avg((w) => w.sessions ? w.attended / w.sessions : 0).toFixed(1) : "—" }), h("span", { text: "Per session" })),
+      h("div", {}, h("b", { text: last4.length ? String(Math.round(sum((w) => w.attended) / last4.length)) : "—" }), h("span", { text: "Came a week (last 4 weeks)" })),
+      h("div", {}, h("b", { text: last4.length ? (sum((w) => w.attended) / sum((w) => w.sessions)).toFixed(1) : "—" }), h("span", { text: "Per session" })),
       h("div", {}, h("b", { text: fill == null ? "—" : fill + "%" }), h("span", { text: "Of spots filled" }))),
     weekChart(weeks, wk),
     h("details", {}, h("summary", { text: "Week by week" }),
       h("div", { class: "scrollx", tabindex: "0", role: "region", "aria-label": "Weeks, as a table" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ["Week of", "Sessions", "Came", "No-shows", "Late cancels", "Waitlisted", "From"].map((t) => h("th", { scope: "col", text: t })))),
         h("tbody", {}, weeks.slice().reverse().map((w) => h("tr", {}, h("th", { scope: "row", text: wk(w.week) }),
-          [w.sessions, w.attended, w.no_shows, w.late_cancels, w.spots ? w.waitlisted : "—", w.sources.join(", ") || "—"].map((v) => h("td", { text: String(v) }))))))))),
+          [w.sessions, w.attended, w.no_shows, w.late_cancels, w.waitlisted == null ? "—" : w.waitlisted, w.sources.join(" and ") || "—"].map((v) => h("td", { text: String(v) })))))))),
+    sessionTable()),
   h("section", { class: "panel" }, h("h2", { text: "By time slot" }),
-    h("p", { class: "sub", text: "Each weekly session over the last 90 days in the app: how full it runs, and how many were left on the waitlist. Use it to plan pool time." }),
+    h("p", { class: "sub", text: "Each weekly session over the last 90 days (TeamUp's history before the switch): how many come, how full it runs, and how many were left on the waitlist. Use it to plan pool time." }),
     S.rep.slots.length ? h("div", { class: "list" }, S.rep.slots.map((x) => h("div", { class: "li" },
       h("div", {}, h("b", { text: x.day_name + " " + x.start_time + " · " + x.place + (x.kind !== "practice" ? " (" + (KIND[x.kind] || x.kind) + ")" : "") }),
-        h("small", { text: plural(x.sessions, "session") + " · " + x.avg_attended + " came on average, of " + x.avg_spots + " spots" + (+x.avg_waitlisted ? " · " + x.avg_waitlisted + " left waiting" : "") + (x.no_shows ? " · " + plural(x.no_shows, "no-show") : "") })),
-      h("span", { class: "chip " + (x.fill_pct >= 90 ? "warn" : x.fill_pct >= 60 ? "good" : ""), text: x.fill_pct == null ? "—" : x.fill_pct + "% full" })))) : h("div", { class: "empty", text: "No sessions in the app in the last 90 days yet." }))];
+        h("small", { text: plural(x.sessions, "session") + " · " + x.avg_attended + " came on average" + (x.avg_spots != null ? ", of " + x.avg_spots + " spots" : "") + (+x.avg_waitlisted ? " · " + x.avg_waitlisted + " left waiting" : "") + (x.no_shows ? " · " + plural(x.no_shows, "no-show") : "") })),
+      x.fill_pct == null ? null : h("span", { class: "chip " + (x.fill_pct >= 90 ? "warn" : x.fill_pct >= 60 ? "good" : ""), text: x.fill_pct + "% full" })))) : h("div", { class: "empty", text: "No sessions in the last 90 days." }))];
+}
+// Every session in the last 26 weeks, newest first, goalies counted with the field players.
+function sessionTable() {
+  const rows = S.rep.sessions || [];
+  if (!rows.length) return null;
+  return h("details", {}, h("summary", { text: "Session by session (" + rows.length + ")" }),
+    h("div", { class: "scrollx", tabindex: "0", role: "region", "aria-label": "Sessions, as a table" }, h("table", { class: "mini" },
+      h("thead", {}, h("tr", {}, ["Session", "Where", "Came", "Goalies", "No-shows", "Late cancels", "Spots", "From"].map((t) => h("th", { scope: "col", text: t })))),
+      h("tbody", {}, rows.map((x) => h("tr", {},
+        h("th", { scope: "row", text: F(ms(x.starts_at), { weekday: "short", month: "short", day: "numeric" }) + " · " + tm(ms(x.starts_at)) + (x.kind !== "practice" ? " (" + (KIND[x.kind] || x.kind) + ")" : "") }),
+        [x.place || "—", x.came, x.goalies, x.no_shows, x.late_cancels, x.spots == null ? "—" : x.spots, (SOURCES[x.source] || []).join(" and ") || "—"].map((v) => h("td", { text: String(v) }))))))));
 }
 // A column chart in plain HTML, so its text stays readable at any width. Each week's column is the hover target.
 function weekChart(weeks, wk) {
