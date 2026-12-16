@@ -135,6 +135,10 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
   description keeps that wording. 625 database checks.
 - `037_olympic_club_name.sql` (applied Dec 16): James then asked to drop "tournament". History says "Olympic Club";
   sentences in the app say "Olympic Club session" again, as before 036.
+- Fixed Dec 16 (site only): a TeamUp booking carried onto a session here has no account yet (`practice_roster.user_id`
+  is null). The "who's going" initials took their colour from the account ID and threw, so one leftover TeamUp booking
+  on the Dec 15 practice left every signed-in player on "Loading practices…". `hue()` now falls back to the name and
+  can't throw; a site check covers TeamUp rows on cards. Found by the live site test before inviting testers.
 - Hosting hardening: the GitHub Actions deployment now targets Cloudflare Pages; `site/_headers` adds clickjacking and
   other browser security headers. The Pages project `sf-tsunami-signup` exists on production branch `main`. Both
   GitHub Actions secrets are configured. Workflow run 16 succeeded at commit `58bb277` after updating the GitHub Actions secret; the `pages.dev` signup page

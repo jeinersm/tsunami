@@ -555,7 +555,9 @@ function rosterBlock(p, b) {
 }
 // Initials circles: each colour has at least 4.5:1 contrast with the white letters (WCAG AA).
 const hues = ["#3a7259", "#1f6f8b", "#a35c0f", "#7a4fb0", "#c0392b", "#3b6fb6"];
-const hue = (id) => hues[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % hues.length];
+// A steady colour per person. TeamUp bookings carried onto a session have no account yet (user_id null): their
+// name picks the colour instead, and nothing here may throw, or the whole schedule fails to draw.
+const hue = (key) => hues[[...String(key || "")].reduce((a, c) => a + c.charCodeAt(0), 0) % hues.length];
 const initials = (name) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
 function card(p) {
@@ -569,7 +571,7 @@ function card(p) {
     tagsLine(p),
     p.note ? h("div", { class: "note" }, h("b", { text: "Coach note" }), p.note) : null,
     h("div", { class: "going" },
-      going.length ? h("span", { class: "avs" }, going.slice(0, 3).map((x) => h("span", { class: "av", style: "background:" + hue(x.user_id), text: initials(x.display_name) }))) : null,
+      going.length ? h("span", { class: "avs" }, going.slice(0, 3).map((x) => h("span", { class: "av", style: "background:" + hue(x.user_id || x.display_name), text: initials(x.display_name) }))) : null,
       h("span", { text: going.length ? going.length + " going" : "No one yet" }),
       h("button", { class: "link", "data-k": "roster:" + p.id, text: S.open[p.id] ? "Hide roster ⌃" : "See roster ⌄", "aria-expanded": String(!!S.open[p.id]), onclick: () => { S.open[p.id] = !S.open[p.id]; render(); } })),
   ];
@@ -1403,7 +1405,7 @@ function checkinView() {
   if (others.length) {
     out.push(h("details", { class: "ci-others" }, h("summary", { text: "Waitlist and unpaid holds (" + others.length + ")" }),
       others.map((s) => h("div", { class: "ci-row" },
-        h("span", { class: "ci-av", style: "background:" + hue(s.user_id), text: initials(fullName(s)) }),
+        h("span", { class: "ci-av", style: "background:" + hue(s.user_id || fullName(s)), text: initials(fullName(s)) }),
         h("div", { class: "ci-who" }, h("b", { text: fullName(s) }), h("div", { class: "ci-chips" }, h("span", { class: "chip " + payChip(s)[1], text: payChip(s)[0] }), h("span", { class: "chip", text: roleName(s.role, p) }))),
         open ? h("button", { class: "btn sm", text: "Add", "aria-label": "Add " + fullName(s) + " as a walk-in", onclick: () => ciAdd(p, { id: s.user_id, name: fullName(s) }, s.role) }) : null))));
   }
@@ -1429,7 +1431,7 @@ function ciRow(s, p, c, open) {
     : h("button", { class: "ci-btn", disabled: !open, "aria-label": "Check in " + nm, text: "Check in", onclick: () => ciToggle(s) });
   const tel = (n) => h("a", { href: "tel:" + n.replace(/[^\d+]/g, ""), text: n });
   return h("div", { class: "ci-row" + (s.checked_in_at ? " in" : ""), "data-k": "ci:" + s.signup_id },
-    h("span", { class: "ci-av", style: "background:" + hue(s.user_id), text: initials(nm) }),
+    h("span", { class: "ci-av", style: "background:" + hue(s.user_id || nm), text: initials(nm) }),
     h("div", { class: "ci-who" },
       h("button", { class: "ci-name", "aria-expanded": String(more), onclick: () => { c.open[s.signup_id] = !more; render(); } }, h("b", { text: nm }), pronounsOf(s) ? h("span", { text: " " + pronounsOf(s) }) : null),
       h("div", { class: "ci-chips" }, chips)),
