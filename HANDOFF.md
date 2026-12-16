@@ -108,6 +108,13 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
   TeamUp's Invoices had "none" as the email on 3 rows, which made one fake person holding three people's names; a value
   that isn't an email address now counts as no email, and the fake record and its 3 rows were removed. Nothing is
   merged yet: James confirms each duplicate pair first. 607 database checks.
+- Duplicates reviewed with James (Dec 16): 7 merges he confirmed (one person had three records), and two pairs marked
+  "not the same person". The team's old super-admin Gmail had its own TeamUp record carrying a coach's name, phone and
+  birthday; it was deleted and its email (only, not that coach's name/phone/birthday) added to `teamup.closed_people`,
+  so later imports skip it and signing up with it connects to nothing. Then All Attendances was uploaded again so a
+  merged no-email person's session came through: 470 people, 11,987 sessions, 11 sessions still left out (people with no
+  email). A re-upload clears and reloads sessions batch by batch, so a player's TeamUp history is incomplete for the
+  minute or two it runs: do the January upload at a quiet time. A replace batch takes about 1.2 s in the database.
 - Hosting hardening: the GitHub Actions deployment now targets Cloudflare Pages; `site/_headers` adds clickjacking and
   other browser security headers. The Pages project `sf-tsunami-signup` exists on production branch `main`. Both
   GitHub Actions secrets are configured. Workflow run 16 succeeded at commit `58bb277` after updating the GitHub Actions secret; the `pages.dev` signup page
