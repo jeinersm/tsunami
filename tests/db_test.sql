@@ -31,6 +31,7 @@
 \i supabase/migrations/027_owed_held_spot.sql
 \i supabase/migrations/028_member_lock.sql
 \i supabase/migrations/029_public_schedule.sql
+\i supabase/migrations/030_teamup_merge.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -1188,12 +1189,24 @@ select public.coach_teamup_import('emails', jsonb_build_array(
   jsonb_build_object('Name', 'Hal Hidden', 'Email', 'hal@example.com'),
   jsonb_build_object('Name', 'nora noemail', 'Email', 'nora@example.com'),
   jsonb_build_object('Name', 'Gina Ghost', 'Email', 'gina@example.com')), false, 'emails.csv') as em \gset
-select pg_temp.chk('006: Name,Email file: one match is given the email (merged with the TeamUp record that already had it);'
-  || ' a name shared by two people, or no one, is listed for a coach',
-  (:'em'::jsonb ->> 'matched')::int = 1 and :'em'::jsonb -> 'ambiguous' -> 0 ->> 'name' = 'nora noemail'
+select pg_temp.chk('006/030: Name,Email file: a name whose email another TeamUp person already has is listed for review,'
+  || ' not combined (James confirms each merge); a name shared by two people, or no one, is listed for a coach',
+  (:'em'::jsonb ->> 'matched')::int = 0 and :'em'::jsonb -> 'review' -> 0 ->> 'email' = 'hal@example.com'
+  and :'em'::jsonb -> 'ambiguous' -> 0 ->> 'name' = 'nora noemail'
   and :'em'::jsonb -> 'unmatched' -> 0 ->> 'email' = 'gina@example.com'
-  and (select count(*) = 1 and bool_and(email = 'hal@example.com' and in_customer_list and fingerprint is not null)
-       from teamup.customers where teamup.norm_name(name) = 'hal hidden'));
+  and (select count(*) = 2 from teamup.customers where teamup.norm_name(name) = 'hal hidden'));
+select pg_temp.chk('030: ...the pair shows under possible duplicates, with why, and can be merged',
+  exists (select 1 from public.coach_teamup_duplicates() d where d.a ->> 'name' = 'Hal Hidden' and d.b ->> 'name' = 'Hal Hidden'
+          and 'the emails file gives them the same email' = any (d.matches) and 'same name' = any (d.matches) and d.can_merge));
+select d.a ->> 'id' as hal_a, d.b ->> 'id' as hal_b from public.coach_teamup_duplicates() d
+  where d.a ->> 'name' = 'Hal Hidden' and d.b ->> 'name' = 'Hal Hidden' \gset
+select public.coach_teamup_merge(:'hal_a', :'hal_b');
+select pg_temp.chk('030: once a coach merges them: one record, with the email, on the Customer List, the no-email fingerprint remembered',
+  (select count(*) = 1 and bool_and(email = 'hal@example.com' and in_customer_list and fingerprint is null)
+   from teamup.customers where teamup.norm_name(name) = 'hal hidden')
+  and exists (select 1 from teamup.aliases a join teamup.customers c on c.id = a.customer
+              where c.email = 'hal@example.com' and a.key = 'fp:hal hidden|1980-02-02|4155550150')
+  and not exists (select 1 from public.coach_teamup_duplicates() d where d.a ->> 'name' = 'Hal Hidden' and d.b ->> 'name' = 'Hal Hidden'));
 select public.coach_teamup_import('customer_list', jsonb_build_array(
   jsonb_build_object('Full Name', 'Hal Hidden', 'Email', '', 'Date of birth', '1980-02-02', 'Phone Number', '4155550150',
     'Registration Blocked', 'No', 'Failed Payments', 'No')), false, 'customer_list.csv');
@@ -1998,7 +2011,7 @@ select pg_temp.fails('...or attendance trends', 'select * from public.coach_atte
 -- ---- 017: security hardening ------------------------------------------------
 reset role;
 -- New functions start closed, and players can run exactly the functions meant for them.
-select pg_temp.chk('017/024/026/029: signed-in users can run exactly these 66 database functions (add one here only on purpose)',
+select pg_temp.chk('017/024/026/029/030: signed-in users can run exactly these 69 database functions (add one here only on purpose)',
   (select array_agg(p.proname::text order by p.proname collate "C") from pg_proc p
     where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute'))
   = array[
@@ -2008,8 +2021,8 @@ select pg_temp.chk('017/024/026/029: signed-in users can run exactly these 66 da
     'coach_member_credits', 'coach_member_history', 'coach_members', 'coach_money_checks', 'coach_money_lines', 'coach_money_report',
     'coach_owed', 'coach_problems', 'coach_publish_agreement', 'coach_review_money_problem', 'coach_revoke_credits',
     'coach_save_discount_code', 'coach_set_blocked', 'coach_set_complimentary', 'coach_set_no_show',
-    'coach_set_role', 'coach_set_tier', 'coach_teamup_history', 'coach_teamup_import', 'coach_teamup_link',
-    'coach_teamup_match_registrations', 'coach_teamup_people', 'coach_teamup_set_email', 'coach_teamup_summary',
+    'coach_set_role', 'coach_set_tier', 'coach_teamup_duplicates', 'coach_teamup_history', 'coach_teamup_import', 'coach_teamup_link',
+    'coach_teamup_match_registrations', 'coach_teamup_merge', 'coach_teamup_not_same', 'coach_teamup_people', 'coach_teamup_set_email', 'coach_teamup_summary',
     'coach_teamup_sync', 'coach_teamup_unlink', 'coach_usaw_warnings', 'coach_waive_owed', 'confirm_my_profile',
     'is_admin', 'is_coach', 'is_staff', 'my_account_closing', 'my_data', 'my_discount_code', 'my_history', 'my_membership', 'my_membership_terms',
     'my_owed', 'my_price', 'my_prices', 'my_teamup_history', 'public_schedule', 'self_check_in', 'set_card_charge_ok', 'set_my_discount_code',
@@ -2691,5 +2704,195 @@ select pg_temp.chk('029: anyone may ask for the schedule; it is the only way a v
   has_function_privilege('anon', 'public.public_schedule(int)', 'execute')
   and has_function_privilege('authenticated', 'public.public_schedule(int)', 'execute'));
 delete from public.signups where practice_id in (:'PS1', :'PS2', :'PS3', :'PS4');
+
+-- ---- 030: combining TeamUp records that belong to one person (a coach confirms each merge) ---------------------
+reset role;
+select pg_temp.as_user(:'D');
+\set MP e3000000-0000-0000-0000-0000000000a1
+insert into public.practices (id, title, starts_at, ends_at, field_cap, goalie_cap) values
+ (:'MP', 'MLK Pool', ((now() at time zone 'America/Los_Angeles')::date + 12 + time '18:45') at time zone 'America/Los_Angeles',
+                     ((now() at time zone 'America/Los_Angeles')::date + 12 + time '20:30') at time zone 'America/Los_Angeles', 5, 1);
+select pg_temp.chk('030 setup: MP is the only practice on its day, so the future TeamUp booking can only match it',
+  not exists (select 1 from public.practices where kind = 'practice' and not cancelled and id <> :'MP'
+              and (starts_at at time zone 'America/Los_Angeles')::date = (now() at time zone 'America/Los_Angeles')::date + 12));
+-- Customer List rows: Max has two TeamUp accounts (same phone and birthday, two spellings); the Sams are namesakes;
+-- Cleo has two emails and a third row with none; the Danas and Lous are pairs for the account checks.
+create function pg_temp.cl(p_name text, p_email text, p_phone text, p_dob text, p_events text default '', p_pronouns text default '')
+returns jsonb language sql as $$
+  select jsonb_build_object('Full Name', p_name, 'Email', p_email, 'Phone Number', p_phone, 'Date of birth', p_dob,
+    '# Events with Registered or Attended Status', p_events, 'Pronouns', p_pronouns, 'Registration Blocked', 'No', 'Failed Payments', 'No')
+$$;
+create function pg_temp.att(p_name text, p_email text, p_days int, p_status text default 'Attended') returns jsonb language sql as $$
+  select jsonb_build_object('Customer', p_name, 'Email', p_email, 'Date', pg_temp.d(p_days), 'Time', '6:45 p.m.',
+    'Class Type', 'Water Polo Practice', 'Venue', 'MLK Pool', 'Booking Method', 'Drop in', 'Status', p_status)
+$$;
+grant execute on function pg_temp.cl(text, text, text, text, text, text), pg_temp.att(text, text, int, text) to public;
+select public.coach_teamup_import('customer_list', jsonb_build_array(
+  pg_temp.cl('Max Merge', 'max.one@example.com', '4155557001', '1988-08-08', '3'),
+  pg_temp.cl('Maxwell Merge', 'max.two@example.com', '(415) 555-7001', '1988-08-08', '2', 'they/them'),
+  pg_temp.cl('Sam Same', 'sam.one@example.com', '4155557101', '1980-01-01'),
+  pg_temp.cl('Sam Same', 'sam.two@example.com', '4155557102', '1995-05-05'),
+  pg_temp.cl('Cleo Close', 'cleo.one@example.com', '4155557201', '1979-09-09', '1'),
+  pg_temp.cl('Cleo Close', 'cleo.two@example.com', '', '', ''),
+  pg_temp.cl('Cleo Close', '', '4155557201', '1979-09-09', '4'),
+  pg_temp.cl('Dana Diff', 'dana.one@example.com', '4155557301', '1990-03-03'),
+  pg_temp.cl('Dana Diff', 'dana.two@example.com', '4155557301', '1990-03-03'),
+  pg_temp.cl('Lou Link', 'lou.one@example.com', '4155557401', ''),
+  pg_temp.cl('Louis Link', 'lou.two@example.com', '', '')), false, 'customer_list.csv');
+create temp table att30 as select jsonb_build_array(
+  pg_temp.att('Max Merge', 'max.one@example.com', -30), pg_temp.att('Max Merge', 'max.one@example.com', -20),
+  pg_temp.att('Max Merge', 'max.one@example.com', -10),
+  pg_temp.att('Maxwell Merge', 'max.two@example.com', -25), pg_temp.att('Maxwell Merge', 'max.two@example.com', -15),
+  pg_temp.att('Maxwell Merge', 'Max.Two@Example.com ', 12, 'Registered'),
+  pg_temp.att('Cleo Close', 'cleo.one@example.com', -40), pg_temp.att('Cleo Close', 'cleo.two@example.com', -35),
+  pg_temp.att('Louis Link', 'lou.two@example.com', -5)) as rows;
+grant select on att30 to public;
+select public.coach_teamup_import('attendances', (select rows from att30), false, 'attendances.csv');
+select public.coach_teamup_import('invoices', jsonb_build_array(jsonb_build_object('Customer', 'Maxwell Merge', 'Email', 'max.two@example.com',
+  'Status', 'Paid', 'Invoice date', pg_temp.d(-25), 'Total', '$15.00', 'Payment date', pg_temp.d(-25) || 'T19:00:00-08:00',
+  'Description', 'Class Registration: Water Polo Practice', 'Refunds', '$0.00')), false, 'invoices.csv');
+select public.coach_teamup_sync();
+create temp view tu30 as select * from public.coach_teamup_people();
+create temp view dupes30 as select * from public.coach_teamup_duplicates();
+grant select on tu30, dupes30 to public;
+
+select pg_temp.chk('030: possible duplicates: Max''s two records match on phone and birthday though the names differ',
+  exists (select 1 from dupes30 d where d.a ->> 'name' in ('Max Merge', 'Maxwell Merge') and d.b ->> 'name' in ('Max Merge', 'Maxwell Merge')
+          and d.matches @> array['same phone number', 'same birthday'] and not ('same name' = any (d.matches))
+          and d.differences = array['two different emails'] and d.can_merge
+          and (d.a ->> 'sessions')::int + (d.b ->> 'sessions')::int = 5));
+select pg_temp.chk('...and namesakes show what speaks against it: different birthdays and phone numbers',
+  exists (select 1 from dupes30 d where d.a ->> 'name' = 'Sam Same' and d.b ->> 'name' = 'Sam Same'
+          and d.matches = array['same name'] and d.differences @> array['different birthdays', 'different phone numbers']));
+select pg_temp.chk('...a no-email row with the same name, phone and birthday is suggested too',
+  exists (select 1 from dupes30 d where d.a ->> 'name' = 'Cleo Close' and d.b ->> 'name' = 'Cleo Close'
+          and (d.a ->> 'email' is null or d.b ->> 'email' is null) and d.matches @> array['same name', 'same phone number', 'same birthday']));
+select pg_temp.chk('030: nothing is combined until a coach says so',
+  (select count(*) = 11 from teamup.customers where name ~ '^(Max|Maxwell|Sam|Cleo|Dana|Lou|Louis) ')
+  and not exists (select 1 from teamup.aliases where key ~ '(max|sam|cleo|dana|lou)'));
+
+select pg_temp.as_user(:'K');
+select pg_temp.fails('030: players cannot see possible duplicates', 'select count(*) from public.coach_teamup_duplicates()', 'Coaches only');
+select pg_temp.fails('...or merge', format('select public.coach_teamup_merge(%L, %L)',
+  (select id from teamup.customers where email = 'sam.one@example.com'), (select id from teamup.customers where email = 'sam.two@example.com')), 'Coaches only');
+select pg_temp.fails('...or mark two people as different', format('select public.coach_teamup_not_same(%L, %L)',
+  (select id from teamup.customers where email = 'sam.one@example.com'), (select id from teamup.customers where email = 'sam.two@example.com')), 'Coaches only');
+select pg_temp.as_user(:'D', 'aal1');
+select pg_temp.fails('...nor can an admin without two-step sign-in', 'select count(*) from public.coach_teamup_duplicates()', 'Coaches only');
+select pg_temp.as_user('');
+select pg_temp.fails('...nor a signed-out visitor', 'select count(*) from public.coach_teamup_duplicates()', 'permission denied', 'anon');
+select pg_temp.as_user(:'D');
+
+-- Not the same person
+select public.coach_teamup_not_same((select id from teamup.customers where email = 'sam.two@example.com'),
+                                    (select id from teamup.customers where email = 'sam.one@example.com'));
+select public.coach_teamup_import('customer_list', jsonb_build_array(pg_temp.cl('Sam Same', 'sam.two@example.com', '4155557102', '1995-05-05')),
+  false, 'customer_list.csv');
+select pg_temp.chk('030: "Not the same person" stops the suggestion, also after the next upload; both stay',
+  not exists (select 1 from dupes30 d where d.a ->> 'name' = 'Sam Same' and d.b ->> 'name' = 'Sam Same')
+  and (select count(*) = 2 from teamup.customers where name = 'Sam Same'));
+
+-- Merging Max
+select id as max1 from teamup.customers where email = 'max.one@example.com' \gset
+select id as max2 from teamup.customers where email = 'max.two@example.com' \gset
+select public.coach_teamup_merge(:'max2', :'max1') as maxm \gset
+select pg_temp.chk('030: merging keeps the record with more sessions, fills its gaps and remembers the other email and spelling',
+  (:'maxm'::jsonb ->> 'kept') = :'max1' and not exists (select 1 from teamup.customers where id = :'max2')
+  and (select name = 'Max Merge' and other_names = array['Maxwell Merge'] and pronouns = 'they/them' and phone = '4155557001'
+       from teamup.customers where id = :'max1')
+  and exists (select 1 from teamup.aliases where key = 'email:max.two@example.com' and customer = :'max1'));
+select pg_temp.chk('...and combines their sessions, payments and future booking under one record',
+  (select count(*) = 6 from teamup.attendances where email = 'max.one@example.com')
+  and not exists (select 1 from teamup.attendances where email = 'max.two@example.com')
+  and (select count(*) = 1 from teamup.invoices where email = 'max.one@example.com')
+  and (select events_count = 6 and also_emails = array['max.two@example.com'] from tu30 where id = :'max1'));
+select pg_temp.chk('...the coach activity log says so',
+  exists (select 1 from public.activity_log where action = 'teamup_merged' and summary like '%Max Merge and Maxwell Merge%'));
+select pg_temp.chk('...and the pair is no longer suggested',
+  not exists (select 1 from dupes30 d where d.a ->> 'id' in (:'max1', :'max2') and d.b ->> 'id' in (:'max1', :'max2')));
+
+-- The next uploads (each replaces the last) add to the combined record instead of bringing the other one back
+select public.coach_teamup_import('customer_list', jsonb_build_array(
+  pg_temp.cl('Max Merge', 'max.one@example.com', '4155557001', '1988-08-08', '3'),
+  pg_temp.cl('Maxwell Merge', 'MAX.TWO@example.com', '(415) 555-7001', '1988-08-08', '2', 'they/them')), true, 'customer_list.csv');
+select public.coach_teamup_import('attendances', (select rows from att30), true, 'attendances.csv');
+select public.coach_teamup_sync();
+select pg_temp.chk('030: re-importing both of Max''s TeamUp accounts adds nobody and keeps the combined record''s own details',
+  not exists (select 1 from teamup.customers where email = 'max.two@example.com' or name = 'Maxwell Merge')
+  and (select phone = '4155557001' and name = 'Max Merge' from teamup.customers where id = :'max1')
+  and (select count(*) = 6 from teamup.attendances where email = 'max.one@example.com')
+  and exists (select 1 from teamup.attendances where email = 'max.one@example.com' and practice_id = :'MP' and status = 'registered'));
+
+-- Signing up with the other email connects the whole history
+\set MX e3000000-0000-0000-0000-0000000000b1
+insert into auth.users (id, email, raw_user_meta_data) values (:'MX', 'Max.Two@Example.com', '{"full_name":"Max Merge"}');
+select public.history_for(:'MX') as mxh \gset
+select pg_temp.chk('030: signing up with the other TeamUp email connects the combined record; its future booking becomes a signup',
+  (select linked_user = :'MX' from teamup.customers where id = :'max1')
+  and exists (select 1 from public.signups where user_id = :'MX' and practice_id = :'MP' and status = 'confirmed' and from_teamup));
+select pg_temp.chk('...and their history has both TeamUp accounts'' sessions and payments',
+  (:'mxh'::jsonb -> 'totals' ->> 'from_teamup')::int = 5 and (:'mxh'::jsonb -> 'totals' ->> 'came')::int = 5
+  and (select count(*) = 1 from jsonb_array_elements(:'mxh'::jsonb -> 'payments') x where x ->> 'source' = 'teamup'));
+
+-- Two records connected to different accounts can't be merged
+\set DA1 e3000000-0000-0000-0000-0000000000c1
+\set DA2 e3000000-0000-0000-0000-0000000000c2
+insert into auth.users (id, email, raw_user_meta_data) values
+  (:'DA1', 'dana.one@example.com', '{"full_name":"Dana Diff"}'), (:'DA2', 'dana.two@example.com', '{"full_name":"Dana Diff"}');
+select pg_temp.chk('030: two records connected to different accounts are shown, but cannot be merged',
+  exists (select 1 from dupes30 d where d.a ->> 'name' = 'Dana Diff' and d.b ->> 'name' = 'Dana Diff' and not d.can_merge
+          and 'connected to two different accounts' = any (d.differences)));
+select pg_temp.fails('...and merging them is refused', format('select public.coach_teamup_merge(%L, %L)',
+  (select id from teamup.customers where email = 'dana.one@example.com'), (select id from teamup.customers where email = 'dana.two@example.com')),
+  'different accounts', 'postgres');
+
+-- Connecting a second record to an account that already has one combines them
+\set LU e3000000-0000-0000-0000-0000000000d1
+insert into auth.users (id, email, raw_user_meta_data) values (:'LU', 'lou.one@example.com', '{"full_name":"Lou Link"}');
+select id as lou1 from teamup.customers where email = 'lou.one@example.com' \gset
+select public.coach_teamup_link((select id from teamup.customers where email = 'lou.two@example.com'), :'LU');
+select pg_temp.chk('030: a coach connecting a second TeamUp record to an account combines it with the first',
+  (select count(*) = 1 from teamup.customers where linked_user = :'LU')
+  and (select id = :'lou1' and other_names = array['Louis Link'] from teamup.customers where linked_user = :'LU')
+  and exists (select 1 from teamup.aliases where key = 'email:lou.two@example.com' and customer = :'lou1')
+  and (public.history_for(:'LU') -> 'totals' ->> 'came')::int = 1);
+
+-- Cleo: two emails and a no-email row become one; giving the no-email row an email someone else has is refused
+select id as cleo_none from teamup.customers where name = 'Cleo Close' and email is null \gset
+select id as cleo1 from teamup.customers where email = 'cleo.one@example.com' \gset
+select id as cleo2 from teamup.customers where email = 'cleo.two@example.com' \gset
+select pg_temp.fails('030: giving someone an email another TeamUp person has is refused, pointing to Merge',
+  format('select public.coach_teamup_set_email(%L, %L)', :'cleo_none', 'Cleo.Two@example.com'), 'merge them instead', 'postgres');
+select public.coach_teamup_merge(:'cleo_none', :'cleo1');
+select public.coach_teamup_merge(:'cleo2', :'cleo1');
+select pg_temp.chk('030: merging a no-email row keeps the record with the email and remembers the no-email fingerprint; sessions add up',
+  (select count(*) = 1 from teamup.customers where name = 'Cleo Close')
+  and (select email = 'cleo.one@example.com' and fingerprint is null from teamup.customers where name = 'Cleo Close')
+  and (select events_count = 5 from tu30 where name = 'Cleo Close')
+  and (select array_agg(key order by key) = array['email:cleo.two@example.com', 'fp:cleo close|1979-09-09|4155557201']
+       from teamup.aliases where customer = :'cleo1'));
+select public.coach_teamup_import('customer_list', jsonb_build_array(
+  pg_temp.cl('Cleo Close', 'cleo.one@example.com', '4155557201', '1979-09-09', '1'),
+  pg_temp.cl('Cleo Close', '', '4155557201', '1979-09-09', '4')), false, 'customer_list.csv');
+select pg_temp.chk('...the no-email row fills gaps on the next upload instead of overwriting the row TeamUp has under the email',
+  (select count(*) = 1 from teamup.customers where name = 'Cleo Close')
+  and (select events_count = 1 and merged_events_count = 4 from teamup.customers where id = :'cleo1'));
+\set CL e3000000-0000-0000-0000-0000000000e1
+insert into auth.users (id, email, raw_user_meta_data) values (:'CL', 'cleo.two@example.com', '{"full_name":"Cleo Close"}');
+select pg_temp.chk('030: Cleo signs up with her second email and is connected', (select linked_user = :'CL' from teamup.customers where id = :'cleo1'));
+reset role;
+select pg_temp.as_user('');
+select public.close_account(:'CL');
+select pg_temp.as_user(:'D');
+select public.coach_teamup_import('customer_list', jsonb_build_array(
+  pg_temp.cl('Cleo Close', 'cleo.one@example.com', '4155557201', '1979-09-09', '1'),
+  pg_temp.cl('Cleo Close', 'cleo.two@example.com', '', '', ''),
+  pg_temp.cl('Cleo Close', '', '4155557201', '1979-09-09', '4')), false, 'customer_list.csv');
+select public.coach_teamup_import('attendances', jsonb_build_array(pg_temp.att('Cleo Close', 'cleo.two@example.com', -35)), false, 'attendances.csv');
+select pg_temp.chk('030: after Cleo closes her account, none of her emails or her no-email row come back with later uploads',
+  not exists (select 1 from teamup.customers where name = 'Cleo Close')
+  and not exists (select 1 from teamup.attendances where customer_name = 'Cleo Close')
+  and not exists (select 1 from teamup.aliases where key like '%cleo%'));
+reset role;
 
 \echo ALL DB TESTS PASSED

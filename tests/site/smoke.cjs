@@ -922,7 +922,18 @@ async function done(t) {
     const tuHist = { attendances: [], invoices: [], memberships: [], sessions: tuSessions, teamup_memberships: [], account_credits: [],
       payments: [{ source: "teamup", at: "2026-11-01T00:00:00Z", description: "Class Registration: Water Polo Practice", kind: "teamup", amount_cents: 1500, refunded_cents: 0, status: "paid", receipt_url: null }],
       totals: { came: 69, no_shows: 1, late_cancels: 0, first_came: tuSessions[69].starts_at, from_teamup: 70, paid_cents: 1500, refunded_cents: 0 } };
-    t = await page(browser, base, coachFixtures({ tuPeople, tuHist, tuSummary: { imports: [{ kind: "customer_list", file: "customer_list.csv", rows: 2, at: "2026-12-12T18:00:00Z" }], people: 2, connected: 1, without_email: 1, future_registrations: 10,
+    // 030: possible duplicates, merged only when a coach presses Merge.
+    const side = (id, name, email, sessions, extra) => ({ id, name, email, other_names: [], also_emails: [], phone: "4155550100", birthday: null, in_customer_list: true,
+      sessions, first_session: "2024-01-10T02:45:00Z", last_session: "2026-11-20T02:45:00Z", active_memberships: [], linked: false, linked_name: null, ...extra });
+    tuPeople.push({ ...tuPeople[0], id: "tu3", name: "Jamie R. Rivera", email: "jamie.r@example.test", linked_user: null, linked_name: null, linked_email: null, events_count: 4, flags: [], also_emails: [] });
+    const tuDupes = [
+      { a: side("tu1", "Jamie Rivera", "jamie@example.test", 40, { linked: true, linked_name: "Jamie Rivera", active_memberships: ["Monthly Membership - Recurring"] }),
+        b: side("tu3", "Jamie R. Rivera", "jamie.r@example.test", 4), matches: ["same name", "same phone number"], differences: ["two different emails"], can_merge: true },
+      { a: side("tu4", "Sam Same", "sam1@example.test", 2), b: side("tu5", "Sam Same", "sam2@example.test", 9),
+        matches: ["same name"], differences: ["different birthdays", "two different emails"], can_merge: true },
+      { a: side("tu6", "Dana Diff", "dana1@example.test", 1, { linked: true, linked_name: "Dana One" }), b: side("tu7", "Dana Diff", "dana2@example.test", 1, { linked: true, linked_name: "Dana Two" }),
+        matches: ["same name"], differences: ["two different emails", "connected to two different accounts"], can_merge: false }];
+    t = await page(browser, base, coachFixtures({ tuPeople, tuHist, tuDupes, tuSummary: { imports: [{ kind: "customer_list", file: "customer_list.csv", rows: 2, at: "2026-12-12T18:00:00Z" }], people: 2, connected: 1, without_email: 1, future_registrations: 10,
       unmatched_registrations: [{ name: "Pat Doe", email: "pat@example.test", starts_at: "2026-12-20T02:45:00Z", class_type: "Water Polo Practice", venue: "MLK Pool" }] } }), "#coach/teamup");
     await t.p.getByRole("heading", { name: "Bring over TeamUp" }).waitFor();
     ok(await t.p.getByText(/1 future TeamUp booking with no matching session here/).isVisible(), "lists future TeamUp bookings with no session here");
@@ -939,6 +950,7 @@ async function done(t) {
     ok(imps[1].first.Instructors === "Coach A, Coach B", "quoted commas inside a row");
     ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_sync") && await t.p.getByText(/3 future bookings matched to sessions · 2 accounts newly connected/).isVisible(), "Finish import runs after the upload and reports what it did");
     ok(await t.p.getByText(/Emails that did not match anyone/).isVisible() && await t.p.getByText("All Attendances: 1,201 rows").isVisible(), "emails that matched nobody are listed; counts read 1,201");
+    ok(await t.p.getByText(/1 already used by another TeamUp person \(see Possible duplicates\)/).isVisible(), "an email another TeamUp person already has is sent to Possible duplicates, not merged");
     ok(!(await t.p.locator("#tulist").innerText()).includes("null"), "no stray text under the people list");
     await t.p.locator("#tulist").getByText("No Email Person").waitFor();
     ok(!(await t.p.locator("#tulist").getByText("Jamie Rivera").count()), "Needs a look shows only people with flags");
@@ -961,6 +973,29 @@ async function done(t) {
     await t.p.getByRole("dialog").filter({ hasText: "taken back" }).getByRole("button", { name: "Disconnect" }).click();
     await t.p.getByText("Disconnected.").waitFor();
     ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "unlink" && a.p_customer === "tu1"), "coach disconnects a TeamUp person");
+    const dupes = t.p.locator("#tu_dupes");
+    await dupes.getByRole("heading", { name: "Possible duplicates" }).waitFor();
+    const dtxt = await dupes.innerText();
+    ok(/Nothing is merged until you press Merge/.test(dtxt) && /same phone number/.test(dtxt) && /two different emails/.test(dtxt) && /40 sessions · Jan 9, 2024 to Nov 19, 2026/.test(dtxt)
+      && /Active in TeamUp: Monthly Membership - Recurring/.test(dtxt) && /Connected to Jamie Rivera/.test(dtxt), "possible duplicates show both records side by side with what matches and what differs" + (process.env.DEBUG ? JSON.stringify(dtxt) : ""));
+    ok((await dupes.locator(".li.dupe").nth(2).getByRole("button", { name: "Merge" }).count()) === 0 && /Connected to two different accounts\. Disconnect one first\./.test(await dupes.locator(".li.dupe").nth(2).innerText()),
+      "a pair connected to two different accounts can't be merged from here");
+    await dupes.locator(".li.dupe").first().getByRole("button", { name: "Merge" }).click();
+    await t.p.getByRole("dialog").getByText(/Jamie Rivera \(jamie@example\.test\) and Jamie R\. Rivera \(jamie\.r@example\.test\) become one record/).waitFor();
+    ok(!(await t.p.evaluate(() => (window.__FIXTURES.log || []).some(([k]) => k === "merge"))), "nothing is merged before the coach confirms");
+    await t.p.getByRole("dialog").getByRole("button", { name: "Merge" }).click();
+    await t.p.getByText("Merged into one record: Jamie Rivera (jamie@example.test).").waitFor();
+    ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "merge" && a.p_a === "tu1" && a.p_b === "tu3"), "Merge merges that pair after the coach confirms");
+    await t.p.locator("#tu_dupes .li.dupe").nth(1).getByRole("button", { name: "Not the same person" }).click();
+    await t.p.getByText("Noted. They won't be suggested again.").waitFor();
+    ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "not_same" && a.p_a === "tu4" && a.p_b === "tu5"), "Not the same person is remembered for that pair");
+    await t.p.locator("#tulist").getByText("No Email Person").click();
+    await t.p.getByRole("dialog").locator("summary", { hasText: "Same person as another TeamUp record?" }).click();
+    await t.p.locator("#tu_merge_with").fill("Jamie R. Rivera (jamie.r@example.test)");
+    await t.p.getByRole("dialog").getByRole("button", { name: "Merge…" }).click();
+    await t.p.getByRole("dialog").getByRole("button", { name: "Merge" }).click();
+    await t.p.getByText(/Merged into one record/).waitFor();
+    ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "merge" && a.p_a === "tu2" && a.p_b === "tu3"), "a coach can merge a person with any other TeamUp record from their details");
     await done(t);
 
     // 28. Discount codes: players add one (no list of codes anywhere), prices show it; coaches make and change codes.
