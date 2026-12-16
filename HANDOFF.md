@@ -63,6 +63,29 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
   over them, and once nothing is owed a trigger offers them any spot they were passed over for.
 - Migrations 023–026 (PR #6, deployed Dec 15 with the Edge Functions and site) add the admin role, staff
   permissions, the membership lock for held spots, and practice check-in with teams. James's account is now admin.
+- TeamUp gaps (James, Dec 15: "let's do 2,3,4,5 … 6, 7, 8, 10, and 11"), migrations 027–033, **built and tested on
+  branch `project-files`, not committed or deployed yet**. Plan and design: `docs/superpowers/plans/2026-12-14-teamup-gaps.md`
+  and `docs/superpowers/specs/2026-12-14-teamup-gaps-design.md`.
+  - `027_notes_roster.sql`: allergies on the profile; one staff-only note per member (admins write it; coaches see it
+    with medical notes and allergies at check-in); roster CSV download and Copy emails.
+  - `028_late_booking.sql`: a player can book a session up to 3 days after it started (`late_booking_hours` in Setup;
+    TeamUp allowed 3 days), so someone who came without booking pays at the normal price.
+  - `029_account_credit.sql`: account credit. Admins add or remove it with a note, or refund a payment as credit;
+    TeamUp balances count. It pays for practices (and the coach charge) before the card; a hold that expires gives it
+    back; a cancellation returns it by the refund rules. Not used for memberships.
+  - `030_membership_pause.sql`: admins pause a membership from one date to another. Practices on those days are priced
+    as drop-ins, and the renewal moves later by as many days (Stripe's next charge through `pause-membership`; the
+    end date of one-payment, TeamUp and Complimentary memberships in the database). A pause must start before the next
+    renewal.
+  - `031_bootcamp_pack.sql`: the bootcamp pack sold on the Account page ($65 for 4 sessions, never expires, one per
+    person, a TeamUp pack counts). Price, sessions and on-sale in Setup. Account credit pays first.
+  - `032_reports_more.sql`: Reports > Members: renewals and endings in the next 30 days (with the amount), birthdays
+    in the next 14 days (no year), account credit balances, pauses.
+  - `033_push_alerts.sql`: phone alerts (Web Push) when a spot opens, a practice is cancelled or moved, a payment is
+    owed or fails, or a membership is ending. Needs VAPID keys (README, Remaining setup 4c). Email isn't set up, so this
+    is the only alert channel for now.
+  - The liability waiver: `docs/waiver-draft.md` is an original draft for legal review, to publish as version 2 of the
+    USA Water Polo agreement (no code needed).
 - Known gap (022 + 025): `claim_held_spot` doesn't check what a player owes, so someone offered a held spot before
   they started owing can still claim it in their 30 minutes. Rare; fix in a later migration.
 - Hosting hardening: the GitHub Actions deployment now targets Cloudflare Pages; `site/_headers` adds clickjacking and
@@ -97,7 +120,8 @@ Left before launch: preserve the private DNS backup and do an end-to-end Google 
 is still pointed at Google; the check here did not send email); configure the two secrets for the nightly backup workflow while
 staying on Supabase Free (no automatic daily backups; the project can pause after a low-activity week);
 review and approve `PRIVACY_POLICY_DRAFT.md` before publishing it in Coach Setup; email (custom SMTP and sending the
-outbox, about a week before launch, needs Google Workspace access), the liability waiver text, the Olympic Club
+outbox, about a week before launch, needs Google Workspace access), a legal review of the liability waiver draft
+(`docs/waiver-draft.md`), deploying 027–033 and making the phone alert keys, the Olympic Club
 schedule, the final TeamUp upload and switch-over, and Stripe live mode when
 James says so. Stripe is connected in test mode. Other DNS caches may still retain the old CNAME briefly. README.md
 has what is deployed, the remaining setup, and what has and has not been verified.

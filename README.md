@@ -16,8 +16,9 @@ Supabase project: `vpmfdpfyziyjyicebbcc`.
 | `supabase/migrations/003_admin.sql` | Coach admin: tiers, refund windows (full, then a percentage, then none), price lock, events and tournaments, invites, versioned agreements, receipt numbers, the payments view, coach refunds and member stats. |
 | `supabase/migrations/004_refund_left.sql` … `022_owed_block.sql` | 004: refunds never exceed what is left of a payment. 005: TeamUp's rules (Dec 12), Complimentary, Olympic Club, bootcamp credits, required profile, USA Water Polo agreement, email outbox. 006: TeamUp import, connected automatically by email. 007: ACH memberships, annual plan as one payment. 008: failed renewals. 009: discount codes. 010: a coach adds or charges someone after a session. 011: many players at once (found by the rush test). 012: tidy-ups from Supabase's security and performance checks. 013: coach activity log. 014: nightly money check against Stripe, and the problems list. 015: download my data, close my account. 016: treasurer's report and attendance trends. 017: new database functions start closed to players and visitors; coach powers need two-step sign-in; a coach can only promote a confirmed email and the last coach cannot be removed; payment and agreement records survive account deletion; practices with signups (or TeamUp registrations) cannot be deleted or cancelled around the refunds; agreement links must be `https://`. 018: players can only record agreement consent through the versioned acceptance flow. 019: the Dec 13 capacity fixes applied to the functions that actually run (they had been made in `001`, which later migrations replace): a member's practices in one month are counted one signup at a time, switching lists on the waitlist keeps your place, and a coach marking someone paid cannot overfill a practice. 020: a person's whole history in one place, like TeamUp's customer page: every session booked here and in TeamUp (a carried-over registration shows once), every payment in both, and their TeamUp memberships; players see their own, coaches anyone's. 021: the TeamUp tab shows a TeamUp person's whole history (no limit per person) in the same shape, with the TeamUp status rules in one place. 022: a tab must be paid before the next signup: someone who owes for a session a coach added them to cannot sign up, join a waitlist or claim a spot, and waitlist promotions pass over them (they keep their place) until it is paid or waived. |
 | `023_admin_role.sql` through `026_checkin_teams.sql` | Staff levels (admin and coach) and check-in. Applied Dec 15 with the matching Edge Functions and site. Staff can sort field players into teams by pool, balance practice cohorts, and check players in. Players see their own team. |
+| `027_notes_roster.sql` through `033_push_alerts.sql` | The TeamUp gaps (Dec 15), **built and tested, not applied yet**. 027: allergies, a staff-only note per member, roster download and copy emails. 028: booking a session up to 3 days after it started (`late_booking_hours`). 029: account credit (added or removed by admins, refunds as credit, TeamUp balances carried over; it pays for practices first). 030: pausing a membership (those days aren't covered; the renewal moves later; `pause-membership` function). 031: the bootcamp pack sold here ($65, 4 sessions, never expires, one per person). 032: Members reports (renewals, birthdays, credit balances, pauses). 033: phone alerts (`send-push` function, `site/sw.js`). |
 | `supabase/seed.sql` | Launch prices, pools, membership plans, and Tue/Thu practices at MLK Jr. Pool for the next 12 weeks. |
-| `supabase/functions/` | `create-checkout`, `stripe-webhook`, `cancel-signup`, `cancel-practice`, `billing-portal`, `refund-payment`, `discount-sync`, `charge-saved-card`, `close-account`, `money-check`. They move facts between Stripe and the database functions; they decide nothing themselves. |
+| `supabase/functions/` | `create-checkout`, `stripe-webhook`, `cancel-signup`, `cancel-practice`, `billing-portal`, `refund-payment`, `discount-sync`, `charge-saved-card`, `close-account`, `money-check`, and (not deployed yet) `pause-membership` and `send-push`. They move facts between Stripe and the database functions; they decide nothing themselves. |
 | `site/` | The app: `index.html`, `app.js`, `styles.css`, `config.js`, and a pinned copy of supabase-js in `vendor/`. |
 | `PRIVACY_POLICY_DRAFT.md` | Review-only draft matching the current data and account-closure behavior. It is not published in the app; confirm the listed open items before publishing through Coach tools, Setup. |
 | `tests/` | Database tests, function tests, browser checks, a rush test, and live checks against the real project (see Testing). |
@@ -92,7 +93,7 @@ Ends with `ALL DB TESTS PASSED` (run it with `-v ON_ERROR_STOP=1`). Uses `tests/
 deno task check
 ```
 
-Type-checks all ten Edge Functions and the tests.
+Type-checks all twelve Edge Functions and the tests.
 
 ```bash
 deno task test:functions
@@ -111,7 +112,7 @@ node tests/site/smoke.cjs
 
 Drives the site in Chromium with a recording fake of supabase-js, then checks every table, column, filter, database
 function and argument the site uses against the real schema. Uses `PGHOST`/`PGUSER`/`PGPASSWORD` (defaults
-127.0.0.1 / postgres / postgres). 258 checks, and every screen is checked for sideways scrolling. Options:
+127.0.0.1 / postgres / postgres). 356 checks, and every screen is checked for sideways scrolling. Options:
 `DEVICE="iPhone 13"` (or any Playwright device, such as `"Pixel 7"` or `"iPhone SE"`) runs it as that phone; `DARK=1`
 in dark mode; `AXE=/path/to/axe.min.js` (from the `axe-core` npm package) also runs axe-core's WCAG 2.1 A and AA
 checks on every screen; `SITE_TEST_DB=name` picks the scratch database, for runs side by side; `SHOTS=/some/dir`
@@ -267,6 +268,15 @@ paste one into a chat: secrets go only in the Supabase dashboard.
 4b. **Nightly backup (needed on the Free plan).** Add the two GitHub secrets in "Backups" below, then run the
    workflow once by hand. James decided Dec 15 to stay on the Free plan: it keeps no backups, pauses a project after a
    quiet week, and has no leaked-password check (the minimum password length of 10 stays on).
+4c. **Phone alerts (033).** Alerts go out only once the club has its own Web Push (VAPID) keys. Run
+   `npx web-push generate-vapid-keys` on a laptop. In Supabase (Edge Functions, Secrets) set `VAPID_PUBLIC_KEY`,
+   `VAPID_PRIVATE_KEY` (keep it private, like any secret) and `VAPID_SUBJECT=https://signup.tsunamipolo.org`. Put the
+   public key, and only the public key, in `site/config.js` as `vapidPublicKey`; until then the Account page shows no
+   alerts section. `send-push` uses the money check's token and Vault entries (`project_url`, `money_check_token`), and
+   `033` schedules it every minute (`push-alerts`). It only does anything when an alert is waiting. Deploy `send-push`
+   and `pause-membership` with the other functions. On iPhone, players first add the site to the Home Screen
+   (iOS 16.4 or later) and turn alerts on from there. After deploying, turn alerts on with your own phone and cancel a
+   test practice you signed up for, to check one arrives.
 5. **First coach. Done Dec 12: James.** For a fresh project: create your account on the site, then in the SQL editor:
    `update public.profiles set role = 'coach' where email = 'you@example.com';`
    Sign out and in again, open Coach tools and set up two-step sign-in. After that, coaches promote others from Coach
@@ -295,13 +305,13 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    and `stripeMode: "live"` in `site/config.js`.
 
 Setting up a fresh Supabase project instead: enable `pg_cron` and `pg_net`, run every file in `supabase/migrations/`
-in order (001 through 026) and then `seed.sql` in the SQL editor (or `supabase link` then `supabase db push`), and run
+in order (001 through 033) and then `seed.sql` in the SQL editor (or `supabase link` then `supabase db push`), and run
 `select cron.schedule('expire-holds','*/5 * * * *','select public.expire_holds()');` (`005` and `014` schedule the
 other two jobs themselves). Make a long random token and store it twice: as the `MONEY_CHECK_TOKEN` function secret,
 and in Vault with `select vault.create_secret('<token>', 'money_check_token');` and
 `select vault.create_secret('https://<ref>.supabase.co', 'project_url');`. Then `supabase functions deploy`
-(`supabase/config.toml` turns off the JWT check for `stripe-webhook` and `money-check` only), and set the public anon
-key in `site/config.js`.
+(`supabase/config.toml` turns off the JWT check for `stripe-webhook`, `money-check` and `send-push` only), and set the
+public anon key in `site/config.js`. For phone alerts, see "Phone alerts" under Remaining setup.
 
 ## Backups
 
@@ -363,9 +373,9 @@ Verified locally (Postgres 16, Deno 2.9, Chromium):
   payment for one spot is refunded; a failed refund returns 500 so Stripe retries; forged signatures are rejected;
   memberships, membership invoices and dashboard refunds are recorded; a cancel in the late window refunds 50%; a
   coach's partial refund can be retried without refunding twice and cannot refund more than was paid.
-- All functions type-check; 53 function tests pass, including a coach charging a saved card (declined, needs the
+- All functions type-check; 77 function tests pass (Dec 15, with 027–033), including a coach charging a saved card (declined, needs the
   player's bank, already charged before a timeout, settled meanwhile and refunded), the money check and closing an
-  account. The site's flows in a browser (247 checks), and that every call it makes matches the schema and is allowed
+  account, pausing a membership, buying the bootcamp pack and sending phone alerts. The site's flows in a browser (356 checks), and that every call it makes matches the schema and is allowed
   for signed-in users. Also run as an iPhone 13, a Pixel 7 and an iPhone SE, and in dark mode, with axe-core's WCAG 2.1
   A and AA checks on every screen (no problems) and no screen wider than the phone. Opening a roster or Coach tools
   keeps the page where it was, and the 15-second refresh keeps open sections, table scrolling and focus.
