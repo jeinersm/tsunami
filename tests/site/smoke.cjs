@@ -225,6 +225,18 @@ async function done(t) {
       "a practice that hasn't opened is one short row; an open one is a full card");
     await done(t);
 
+    // 1c. A TeamUp booking carried onto a session here has no account in the app yet (user_id is null in
+    // practice_roster). It still shows in "who's going" with its initials, and the page draws (Dec 16: one such
+    // booking on a past practice left every signed-in player on "Loading practices…").
+    t = await page(browser, base, fixtures({ tables: { practice_roster: [
+      { practice_id: "p-open", user_id: OTHER, role: "field", status: "confirmed", display_name: "Alex P.", place: null, created_at: new Date().toISOString() },
+      { practice_id: "p-open", user_id: null, role: "field", status: "confirmed", display_name: "Sam K. (TeamUp)", place: null, created_at: new Date().toISOString() },
+      { practice_id: "p-member", user_id: null, role: "goalie", status: "confirmed", display_name: "Robin T. (TeamUp)", place: null, created_at: new Date().toISOString() }] } }));
+    await t.p.locator("#p-p-open").waitFor({ timeout: 5000 }).catch(() => {});
+    ok(await t.p.locator("#p-p-open .av").count() === 2 && await t.p.locator("#p-p-member .av").count() === 1 && !(await t.p.getByText("Loading practices").count()),
+      "TeamUp bookings with no account yet show in who's going, and the schedule still draws");
+    await done(t);
+
     // 2. Tap Field: spot is held and the player goes straight to Stripe Checkout.
     t = await page(browser, base, fixtures());
     await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).click();
