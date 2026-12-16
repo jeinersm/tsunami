@@ -79,6 +79,13 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
   page starts; a new player's card points to the Account page's list of steps; a member past their 8 practices is
   told why they pay; Setup lists Complimentary as given by a coach (it showed "null practices a month" and an Edit
   that could not save); the download's file name uses the Pacific date.
+- Persona fixes (Dec 16). `029_public_schedule.sql` (applied): signed-out visitors see the next four weeks under the
+  sign-in box, with the pool, price and spots taken, but no names or coach notes; invite-only and tier-only sessions are
+  hidden. Practices that haven't opened yet are one-line rows ("Opens in 3 days") until they open or the player is on
+  them. A player whose details are confirmed sees a short summary with "Edit my details" instead of the whole form. The
+  coaches' practice list adds "N paying" (spot held, at Checkout) and "N waiting". The waitlist rules say
+  "Complimentary" instead of "plan". `tests/db_test.sql` had an unescaped apostrophe in a 028 check label, so the suite
+  stopped before its last two checks without printing `ALL DB TESTS PASSED`; fixed, and 563 checks pass.
 - Hosting hardening: the GitHub Actions deployment now targets Cloudflare Pages; `site/_headers` adds clickjacking and
   other browser security headers. The Pages project `sf-tsunami-signup` exists on production branch `main`. Both
   GitHub Actions secrets are configured. Workflow run 16 succeeded at commit `58bb277` after updating the GitHub Actions secret; the `pages.dev` signup page

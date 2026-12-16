@@ -159,7 +159,8 @@ const isCoachOnly = () => isStaff() && S.me.role === "coach";
 const isPast = (p) => p.end < S.now;
 
 async function refresh() {
-  if (!sb || !S.session) { render(); return; }
+  if (!sb) { render(); return; }
+  if (!S.session) { await loadPublic(); render(); return; }
   const uid = S.session.user.id;
   S.now = Date.now();
   try {
@@ -454,7 +455,7 @@ function spotPanel(p, b) {
   if (isPast(p)) { pill(isEvent(p) ? "Event is over" : "Practice is over"); return h("div", { class: "spot" }, kids); }
   const s = b.me;
   const warn = S.prices[p.id] && S.prices[p.id].warning;
-  if (warn) kids.push(h("div", { class: "msg warn" }, h("b", { text: "USA Water Polo" }), warn, " ", h("a", { href: "#account", text: "Update your expiry date" })));
+  if (warn) kids.push(h("div", { class: "msg warn" }, h("b", { text: "USA Water Polo" }), warn, " ", h("a", { href: "#account", text: "Update your expiry date", onclick: () => { S.editDetails = true; S.draft = null; } })));
   if (b.mine === "going") {
     const other = s.role === "goalie" ? "field" : "goalie";
     kids.push(h("div", { class: "acts" },
@@ -513,7 +514,7 @@ function waitlistRules() {
   const st = S.settings || {}, mins = st.promo_hold_minutes || 30, autoH = st.auto_promote_hours || 0;
   const hhmm = (t) => { if (!t) return ""; const [hh, mm] = t.split(":").map(Number); return ((hh % 12) || 12) + (mm ? ":" + String(mm).padStart(2, "0") : "") + (hh < 12 ? " AM" : " PM"); };
   const quiet = st.quiet_start && st.quiet_end ? " The clock pauses overnight (" + hhmm(st.quiet_start) + " to " + hhmm(st.quiet_end) + ")." : "";
-  const auto = autoH ? "If a spot opens more than " + plural(autoH, "hour") + " before the start and your membership, plan or a credit covers it, you are signed up automatically. Otherwise you get "
+  const auto = autoH ? "If a spot opens more than " + plural(autoH, "hour") + " before the start and your membership, Complimentary or a credit covers it, you are signed up automatically. Otherwise you get "
     : "If a spot opens, members are signed up automatically; everyone else gets ";
   return auto + mins + " minutes to claim it" + " (and pay, if it is not covered)." + quiet + " Check back here.";
 }
@@ -561,7 +562,7 @@ function card(p) {
   const b = build(p), [lab, tone] = openState(p, b), going = [...b.field.going, ...b.goalie.going];
   const kids = [
     h("div", { class: "head" },
-      h("div", { class: "date" }, h("span", { class: "d", text: F(p.start, { weekday: "short" }) }), h("span", { class: "n", text: F(p.start, { day: "numeric" }) }), h("span", { class: "d", text: F(p.start, { month: "short" }) })),
+      dateBox(p),
       h("div", {}, h("h3", { text: label(p) }), h("div", { class: "t", text: whenText(p) }),
         named(p) && p.name ? h("div", { class: "a", text: p.title }) : null, p.address ? h("div", { class: "a", text: p.address }) : null),
       h("span", { class: "chip " + tone, text: lab })),
@@ -586,6 +587,24 @@ function card(p) {
     if (S.manage[p.id]) kids.push(staffBlock(p));
   }
   return h("article", { class: "card" + (isPast(p) ? " past" : ""), id: "p-" + p.id }, kids);
+}
+
+// A practice that hasn't opened for signups, with nothing on it for this player: one short row, not a full card, so the
+// next week isn't buried under twelve weeks of cards. Coaches keep full cards (they add players and edit).
+const notOpenYet = (p) => !isStaff() && !isPast(p) && S.now < opensFor(p) && !S.mine[p.id] && !S.invites[p.id] && !(S.roster[p.id] || []).length;
+const dateBox = (p) => h("div", { class: "date" }, h("span", { class: "d", text: F(p.start, { weekday: "short" }) }),
+  h("span", { class: "n", text: F(p.start, { day: "numeric" }) }), h("span", { class: "d", text: F(p.start, { month: "short" }) }));
+// The short row: date, name, time, and one line under it. Also used for the schedule people see before signing in.
+function shortCard(p, chip, line) {
+  return h("article", { class: "card short", id: "p-" + p.id },
+    h("div", { class: "head" }, dateBox(p),
+      h("div", {}, h("h3", { text: label(p) }), h("div", { class: "t", text: whenText(p) }),
+        named(p) && p.name ? h("div", { class: "a", text: p.title }) : null, line ? h("div", { class: "a", text: line }) : null),
+      h("span", { class: "chip " + chip[1], text: chip[0] })));
+}
+function laterRow(p) {
+  return shortCard(p, p.cancelled ? ["Cancelled", "bad"] : ["Opens in " + rel(opensFor(p)), ""],
+    p.cancelled ? "This " + what(p) + " is cancelled." : "Signups open " + dt(opensFor(p)) + "." + (p.note ? " Coach note: " + p.note : ""));
 }
 
 function heldBanners() {
@@ -649,7 +668,7 @@ function practicesView() {
     ["all", "mine"].map((t) => h("button", { role: "tab", "aria-selected": S.tab === t, text: t === "all" ? "All" : "Mine", onclick: () => { S.tab = t; render(); } })))];
   const list = S.tab === "all" ? up : up.filter(mineOf);
   out.push(h("div", { class: "eyebrow", text: S.tab === "all" ? "Upcoming" : "You're signed up for" }));
-  if (list.length) out.push(...list.map(card));
+  if (list.length) out.push(...list.map((p) => (notOpenYet(p) ? laterRow(p) : card(p))));
   else out.push(h("div", { class: "empty" }, S.tab === "all" ? (isAdmin() ? "No practices yet. Add one in Coach tools." : "No practices posted yet. Check back soon.") : "You are not signed up for anything. Pick a practice under All."));
   const pl = S.tab === "all" ? past.slice(0, isStaff() ? past.length : 3) : past.filter(mineOf);
   if (pl.length) { out.push(h("div", { class: "eyebrow", text: "Past" })); out.push(...pl.map(card)); }
@@ -686,6 +705,7 @@ const PROFILE_KEYS = ["first_name", "last_name", "phone", "birthday", "address_l
   "emergency_name", "emergency_relationship", "emergency_phone", "usaw_number", "usaw_expires", "marketing_preference", "medical_notes"];
 function detailsPanel() {
   const p = S.me || {};
+  if (p.profile_confirmed_at && !S.editDetails) return detailsSummary(p);
   const d = S.draft && S.draft.kind === "details" ? S.draft : (S.draft = {
     kind: "details", ...Object.fromEntries(PROFILE_KEYS.map((k) => [k, p[k] == null ? "" : String(p[k])])),
     gender: parseMulti(p.gender, GENDERS), pronouns: parseMulti(p.pronouns, PRONOUNS),
@@ -695,7 +715,7 @@ function detailsPanel() {
     const body = Object.fromEntries(PROFILE_KEYS.map((k) => [k, (d[k] || "").trim()]));
     body.gender = joinMulti(d.gender); body.pronouns = joinMulti(d.pronouns);
     await rpc("confirm_my_profile", { p: body });
-    S.draft = null;
+    S.draft = null; S.editDetails = false;
   }, "Thanks, your details are confirmed.");
   const sel = (title, key, opts) => {
     const list = d[key] && !opts.some(([v]) => v === d[key]) ? [[d[key], d[key]], ...opts] : opts;
@@ -723,7 +743,26 @@ function detailsPanel() {
     h("div", { class: "grid2" }, field("USA Water Polo member number", d, "usaw_number", "text", { inputmode: "numeric" }), field("USA Water Polo membership expires", d, "usaw_expires", "date")),
     sel("Team news by email", "marketing_preference", [["Yes", "Yes, send me team news and events"], ["No", "No, only practice and account emails"]]),
     h("label", { class: "f" }, "Medical notes for coaches (optional)", h("textarea", { rows: 2, id: "a_medical_notes", maxLength: 1000, oninput: (e) => { d.medical_notes = e.target.value; } }, d.medical_notes || "")),
-    h("div", { class: "row end" }, h("button", { class: "btn primary", text: confirmed ? "Save and confirm" : "Confirm my details", onclick: save })));
+    h("div", { class: "row end" },
+      confirmed ? h("button", { class: "btn ghost", text: "Cancel", onclick: () => { S.editDetails = false; S.draft = null; render(); } }) : null,
+      h("button", { class: "btn primary", text: confirmed ? "Save and confirm" : "Confirm my details", onclick: save })));
+}
+// Once confirmed, the Account page shows what matters at a glance; the whole form is one tap away.
+const dayText = (d) => (d ? F(Date.parse(d + "T12:00:00Z"), { month: "short", day: "numeric", year: "numeric" }) : "");
+function detailsSummary(p) {
+  const today = pacificDate(S.now), expired = p.usaw_expires && p.usaw_expires < today;
+  const line = (k, v) => h("div", { class: "kv" }, h("span", { text: k }), h("b", { text: v || "—" }));
+  const usaw = p.usaw_number ? p.usaw_number + (p.usaw_expires ? (expired ? " · expired " : " · until ") + dayText(p.usaw_expires) : "") : "";
+  return h("section", { class: "panel", id: "details" },
+    h("div", { class: "row between" }, h("h2", { text: "Your details" }),
+      h("span", { class: "chip good", text: "Confirmed " + F(ms(p.profile_confirmed_at), { month: "short", day: "numeric" }) })),
+    h("div", { class: "kvs" },
+      line("Name", ((p.first_name || "") + " " + (p.last_name || "")).trim()), line("Phone", p.phone), line("Pronouns", p.pronouns),
+      line("Emergency contact", [p.emergency_name, p.emergency_relationship ? "(" + p.emergency_relationship + ")" : "", p.emergency_phone].filter(Boolean).join(" ")),
+      line("USA Water Polo", usaw)),
+    expired ? h("div", { class: "msg warn" }, h("b", { text: "Your USA Water Polo membership has expired" }), "Renew it with USA Water Polo, then update the date here.") : null,
+    h("div", { class: "row end" }, h("button", { class: "btn", text: expired ? "Update my details" : "Edit my details",
+      onclick: () => { S.editDetails = true; S.draft = null; render(); } })));
 }
 function agreementsPanel() {
   if (!S.agreements.length) return null;
@@ -1879,10 +1918,10 @@ function practicesTab() {
   });
   const holds = S.coachSignups.filter((s) => s.status === "pending");
   const up = S.practices.filter((p) => !isPast(p)), past = S.practices.filter(isPast).reverse();
-  const count = (p) => S.coachSignups.filter((s) => s.practice_id === p.id && s.status === "confirmed").length;
+  const count = (p, st = "confirmed") => S.coachSignups.filter((s) => s.practice_id === p.id && s.status === st).length;
   const row = (p) => h("div", { class: "li" },
     h("div", {}, h("b", { text: (named(p) ? (p.name || (p.kind === "olympic_club" ? "Olympic Club" : p.kind === "bootcamp" ? "Bootcamp" : label(p))) + " · " : "") + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + range(p) }),
-      h("small", { text: [p.title, p.fee ? money(p.fee) : "free", plural(count(p), "player"), p.cancelled ? "cancelled" : "", isEvent(p) && p.eligibility !== "everyone" ? (p.eligibility === "invite" ? "invite only" : "tiers only") : ""].filter(Boolean).join(" · ") })),
+      h("small", { text: [p.title, p.fee ? money(p.fee) : "free", plural(count(p), "player"), count(p, "pending") ? count(p, "pending") + " paying" : "", count(p, "waitlist") ? count(p, "waitlist") + " waiting" : "", p.cancelled ? "cancelled" : "", isEvent(p) && p.eligibility !== "everyone" ? (p.eligibility === "invite" ? "invite only" : "tiers only") : ""].filter(Boolean).join(" · ") })),
     h("span", { class: "row" }, h("a", { class: "btn sm", href: "#practices", text: "Roster", onclick: () => { S.open[p.id] = true; S.manage[p.id] = true; S.tab = "all"; S.focus = p.id; } }),
       h("button", { class: "btn sm", text: "Edit", onclick: () => practiceForm(p) })));
   return [
@@ -2722,7 +2761,30 @@ function authView() {
     h("button", { class: "btn primary block", text: creating ? "Create account" : "Sign in", onclick: submit }),
     h("div", { class: "row between" },
       h("button", { class: "linkish", text: creating ? "I already have an account" : "Create an account", onclick: () => { S.authMode = creating ? "signin" : "signup"; render(); } }),
-      !creating ? h("button", { class: "linkish", text: "Forgot password?", onclick: () => act(async () => { if (!d.email.trim()) throw new Error("Enter your email first."); await q(sb.auth.resetPasswordForEmail(d.email.trim(), { redirectTo: cfg.siteUrl })); }, "Check your email for a reset link.") }) : null))];
+      !creating ? h("button", { class: "linkish", text: "Forgot password?", onclick: () => act(async () => { if (!d.email.trim()) throw new Error("Enter your email first."); await q(sb.auth.resetPasswordForEmail(d.email.trim(), { redirectTo: cfg.siteUrl })); }, "Check your email for a reset link.") }) : null)), publicSchedule()];
+}
+// What's coming up, for someone who hasn't signed in: no names, just when, where, the price and how full it is.
+async function loadPublic() {
+  try {
+    const { data, error } = await sb.rpc("public_schedule", { p_days: 28 });
+    if (!error && Array.isArray(data)) S.pub = data.map(normPractice).map((p, i) => ({ ...p, counts: data[i] }));
+  } catch (_) { /* offline: keep what we had; the sign-in box works either way */ }
+}
+function publicSchedule() {
+  if (!S.pub) return null;
+  const spots = (p) => {
+    const c = p.counts, wait = c.waiting ? " · " + c.waiting + " waiting" : "";
+    return (p.goalieCap === 0 ? c.field_taken + "/" + p.fieldCap + " spots taken" : c.field_taken + "/" + p.fieldCap + " field · " + c.goalie_taken + "/" + p.goalieCap + " goalies") + wait;
+  };
+  const row = (p) => {
+    const c = p.counts, isFull = c.field_taken >= p.fieldCap && c.goalie_taken >= p.goalieCap;
+    const chip = p.cancelled ? ["Cancelled", "bad"] : S.now < p.opensAt ? ["Opens in " + rel(p.opensAt), ""] : isFull ? ["Full", "warn"] : ["Open", "blue"];
+    const price = p.fee ? money(p.fee) + " drop-in" : "Free";
+    return shortCard(p, chip, p.cancelled ? "Cancelled." : [p.address, spots(p), price].filter(Boolean).join(" · "));
+  };
+  return h("section", { class: "panel", id: "schedule" }, h("h2", { text: "Coming up" }),
+    h("p", { class: "sub", text: "The next four weeks. Sign in or create an account to sign up. Members get 8 practices a month; anyone can drop in." }),
+    S.pub.length ? h("div", { class: "list" }, S.pub.map(row)) : h("div", { class: "empty", text: "Nothing posted for the next four weeks yet. Check back soon." }));
 }
 function recoveryDialog() {
   const v = { pw: "" };
@@ -2816,6 +2878,7 @@ function route() {
   const [x, tab] = location.hash.slice(1).split("/");
   const page = S.view + "/" + S.coachTab;
   S.view = ["account", "coach", "checkin"].includes(x) ? x : "practices";
+  if (S.view !== "account") S.editDetails = false;
   if (S.view === "checkin" && (!S.ci || S.ci.id !== tab)) {
     S.ci = { id: tab, mode: "checkin", filter: "todo", q: "", open: {}, keep: {}, wrap: false, rows: null, code: null };
     loadCheckin().then(render);
