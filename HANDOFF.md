@@ -86,6 +86,15 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
   coaches' practice list adds "N paying" (spot held, at Checkout) and "N waiting". The waitlist rules say
   "Complimentary" instead of "plan". `tests/db_test.sql` had an unescaped apostrophe in a 028 check label, so the suite
   stopped before its last two checks without printing `ALL DB TESTS PASSED`; fixed, and 563 checks pass.
+- Merging TeamUp records (Dec 16). `030_teamup_merge.sql` (applied): nothing merges without an admin. Coach tools →
+  TeamUp lists "Possible duplicates" side by side (sessions, dates, what matches, what differs) with Merge and "Not
+  the same person"; a person's page also has "Same person as another TeamUp record?". A merge combines sessions,
+  payments, memberships and credit, keeps the connected record (else the one with an email, else more sessions) and
+  records the other's email and name/birthday/phone as aliases (`teamup.aliases`), so re-imports and sign-ups with
+  either email reach the merged record and nothing is counted twice. Change from 006: the emails file no longer
+  merges a no-email row into a record that already has that email; it suggests the pair instead. Connecting an
+  account that already has a TeamUp record merges them after a confirm. `close_account` also blocks the aliases.
+  The duplicate finder takes about 1 s on 480 people (Supabase's limit is 8 s). 591 database checks pass.
 - Hosting hardening: the GitHub Actions deployment now targets Cloudflare Pages; `site/_headers` adds clickjacking and
   other browser security headers. The Pages project `sf-tsunami-signup` exists on production branch `main`. Both
   GitHub Actions secrets are configured. Workflow run 16 succeeded at commit `58bb277` after updating the GitHub Actions secret; the `pages.dev` signup page

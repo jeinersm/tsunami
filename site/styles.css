@@ -381,3 +381,9 @@ ul.plain li{margin:.3rem 0}
 .ci-ns{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;min-height:48px;align-items:center}
 .ci-ns input{margin-top:0}
 .myci{justify-content:flex-start;align-items:center}
+
+/* TeamUp possible duplicates: the two records side by side, stacked on phones */
+.li.dupe{display:flex;flex-direction:column;gap:8px;align-items:stretch;text-align:left}
+.dpair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.dside{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
+@media (max-width:560px){.dpair{grid-template-columns:1fr}}
