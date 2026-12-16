@@ -39,6 +39,7 @@
 \i supabase/migrations/035_no_marketing_question.sql
 \i supabase/migrations/036_teamup_names.sql
 \i supabase/migrations/037_olympic_club_name.sql
+\i supabase/migrations/038_teamup_people_speed.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -2819,6 +2820,14 @@ select pg_temp.chk('...and namesakes show what speaks against it: different birt
 select pg_temp.chk('...a no-email row with the same name, phone and birthday is suggested too',
   exists (select 1 from dupes30 d where d.a ->> 'name' = 'Cleo Close' and d.b ->> 'name' = 'Cleo Close'
           and (d.a ->> 'email' is null or d.b ->> 'email' is null) and d.matches @> array['same name', 'same phone number', 'same birthday']));
+select pg_temp.chk('038: "same name as someone else" goes to exactly the people the old one-by-one check found',
+  (select count(*) from tu30 where 'same name as someone else' = any (flags)) > 0
+  and not exists (select 1 from tu30 t join teamup.customers c on c.id = t.id
+    where ('same name as someone else' = any (t.flags))
+          <> exists (select 1 from teamup.customers x where x.id <> c.id and teamup.norm_name(x.name) = teamup.norm_name(c.name))));
+select pg_temp.chk('...both Sam Sames are flagged, and Maxwell Merge and Louis Link, whose names nobody else has, are not',
+  (select count(*) = 2 and bool_and('same name as someone else' = any (flags)) from tu30 where name = 'Sam Same')
+  and (select count(*) = 2 and bool_and(not ('same name as someone else' = any (flags))) from tu30 where name in ('Maxwell Merge', 'Louis Link')));
 select pg_temp.chk('030: nothing is combined until a coach says so',
   (select count(*) = 11 from teamup.customers where name ~ '^(Max|Maxwell|Sam|Cleo|Dana|Lou|Louis) ')
   and not exists (select 1 from teamup.aliases where key ~ '(max|sam|cleo|dana|lou)'));

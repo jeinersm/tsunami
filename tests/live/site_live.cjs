@@ -57,9 +57,11 @@ async function signIn(browser, base, who) {
   await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.locator(signedInRow(P1)).waitFor({ timeout: 20000 });
   await finishTwoStep(p, base, who);   // coaches only
+  current = p;
   return { p, ctx, errors };
 }
 const toast = (p) => p.locator(".toast").last();
+let current = null;   // the page signed in last, so a failure can say what was on screen
 const signups = (user) => sql(`select practice_id, role, status, paid_via from public.signups where user_id = '${user}' order by created_at`);
 
 (async () => {
@@ -81,8 +83,8 @@ const signups = (user) => sql(`select practice_id, role, status, paid_via from p
     await t.p.goto(base + "/#account");
     await t.p.locator("#history").getByText(/here and in TeamUp/i).waitFor({ timeout: 20000 });
     const ht = (await t.p.locator("#history").innerText()).replace(/\s*\n\s*/g, "\n");
-    ok(/\n1\nCame\n/.test(ht) && /Water Polo Practice/.test(ht) && /\nTeamUp\n/.test(ht) && /MLK Pool · Drop in/.test(ht),
-      "Account page shows the TeamUp history in the practice history, without asking to connect (my_history on the hosted database)");
+    ok(/\n1\nAttended\n/.test(ht) && /\nPractice\n[^\n]*MLK Pool · Drop in\nTeamUp\nAttended/.test(ht) && !/Water Polo Practice/.test(ht),
+      "Account page shows the TeamUp history in the practice history, without asking to connect, as Practice / Attended (my_history, 036)" + (process.env.DEBUG ? JSON.stringify(ht) : ""));
     await t.p.goto(base + "/#practices");
     await t.p.locator(signedInRow(P1)).waitFor({ timeout: 20000 });
 
@@ -156,7 +158,7 @@ const signups = (user) => sql(`select practice_id, role, status, paid_via from p
     const row = t.p.locator("#memberlist .li").filter({ hasText: live.player.email });
     await row.waitFor({ timeout: 20000 });
     const rowText = (await row.innerText()).replace(/\s+/g, " ");
-    ok(/0 practices · 1 cancel · 0 no-shows/.test(rowText), "Members tab counts from the database: no practices played yet, 1 cancel (a given-up hold is not a cancel)" + (/0 practices · 1 cancel · 0 no-shows/.test(rowText) ? "" : " (row says: " + rowText.replace(live.player.email, "<player>") + ")"));
+    ok(/1 practice · 1 cancel · 0 no-shows/.test(rowText), "Members tab counts from the database: the one TeamUp practice (033), 1 cancel (a given-up hold is not a cancel)" + (/1 practice · 1 cancel · 0 no-shows/.test(rowText) ? "" : " (row says: " + rowText.replace(live.player.email, "<player>") + ")"));
     await row.click();
     ok(/they\/them/.test(await t.p.getByRole("dialog").innerText()), "member details show pronouns to the coach");
     await t.p.getByRole("button", { name: "Give Complimentary" }).click();
@@ -216,7 +218,10 @@ const signups = (user) => sql(`select practice_id, role, status, paid_via from p
     t = await signIn(browser, base, live.coach);
     await t.p.goto(base + "/#coach/reports");
     await t.p.getByRole("heading", { name: "Problems" }).waitFor({ timeout: 20000 });
-    ok(await t.p.getByText(/Nightly · \d+ charges? over 3 days/).first().isVisible(), "Reports lists the nightly money check the schedule ran on the hosted database");
+    // Reports lists the latest 5 checks; a day of test runs started by hand can push the nightly one off that list.
+    const nightly = sql(`select count(*)::int n from public.money_checks where ran_by is null and ran_at > now() - interval '26 hours'`)[0].n;
+    ok(nightly > 0 && await t.p.getByText(/(Nightly|Run by .+) · \d+ charges? over \d+ days?/).first().isVisible(),
+      "the nightly money check ran on the hosted database in the last 26 hours, and Reports lists the money checks");
     await t.p.getByRole("button", { name: "Run the check now (last 30 days)" }).click();
     await toast(t.p).getByText(/^Checked \d+ charges?: everything matches\./).waitFor({ timeout: 60000 });
     ok(true, "a coach runs the money check: the real function compares Stripe test mode with the app, and everything matches");
@@ -272,6 +277,12 @@ const signups = (user) => sql(`select practice_id, role, status, paid_via from p
   } catch (e) {
     failures++;
     console.log("FAIL  " + e.message.split("\n")[0]);
+    if (current && !current.isClosed()) {
+      const said = async (loc) => (await loc.count()) ? (await loc.first().innerText()).replace(/\s*\n\s*/g, " / ").slice(0, 400) : "(none)";
+      console.log("      page: " + current.url().replace(/^https?:\/\/[^/]+/, ""));
+      console.log("      first practice card: " + await said(current.locator(signedInRow(P1))).catch(() => "?"));
+      console.log("      last message: " + await said(current.locator(".toast")).catch(() => "?"));
+    }
   } finally {
     await browser.close();
     if (server) server.close();
