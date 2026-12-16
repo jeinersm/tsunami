@@ -38,6 +38,9 @@ function serve() {
 // ---- fixtures ----
 const ME = "11111111-0000-0000-0000-000000000001";
 const OTHER = "22222222-0000-0000-0000-000000000002";
+// 031: what refunding a pack bought here would give back (pack_refund_quote).
+const PACK_QUOTE = { purchase_id: "pp-1", user_id: "22222222-0000-0000-0000-000000000002", name: "Alex Park", label: "Bootcamp 4-pack: Spring 2027",
+  sessions: 4, unused: 3, card_cents: 4875, credit_cents: 0, paid_cents: 6500, paid_credit_cents: 0, payment_intent: "pi_pack", payment_id: "pay-pack", problem: null };
 const HOUR = 36e5;
 function pacificIso(daysAhead, hh, mm) {
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + daysAhead * 864e5));
@@ -568,7 +571,9 @@ async function done(t) {
       teamup_memberships: [{ membership: "Monthly Membership - Recurring", type: "recurring plan", status: "cancelled", start_date: "2025-02-01", expiration_date: null }],
       totals: { came: 2, booked: 0, cancelled: 0, late_cancels: 0, no_shows: 1, first_came: "2025-06-01T02:45:00Z", from_teamup: 1, paid_cents: 6000, refunded_cents: 1500 } } };
     t = await page(browser, base, coachFixtures({ members, memberHist, memberNotes: { "22222222-0000-0000-0000-000000000002": { note: "Prefers goalie", teamup_note: "Bad shoulder", allergies: "Peanuts" } },
-      memberCredit: { "22222222-0000-0000-0000-000000000002": { balance: 2000, teamup_cents: 0, entries: [{ id: 1, cents: 2000, reason: "added", note: "Makeup for the cancelled clinic", created_at: "2026-12-10T18:00:00Z" }] } }, memberCredits: [{ id: "cr-1", kinds: ["bootcamp"], granted: 4, left_count: 2, expires_on: null, note: "TeamUp 4-Pack", source: "teamup", created_at: "2026-12-01T00:00:00Z" }] }), "#coach/members");
+      memberCredit: { "22222222-0000-0000-0000-000000000002": { balance: 2000, teamup_cents: 0, entries: [{ id: 1, cents: 2000, reason: "added", note: "Makeup for the cancelled clinic", created_at: "2026-12-10T18:00:00Z" }] } }, memberCredits: [{ id: "cr-1", kinds: ["bootcamp"], granted: 4, left_count: 2, expires_on: null, note: "TeamUp 4-Pack", source: "teamup", created_at: "2026-12-01T00:00:00Z" },
+        { id: "cr-pack", kinds: ["bootcamp"], granted: 4, left_count: 3, expires_on: null, note: "Bootcamp 4-pack: Spring 2027", source: "pack", created_at: "2026-12-05T00:00:00Z" }],
+      packQuote: PACK_QUOTE }), "#coach/members");
     await t.p.locator("#memberlist").getByText("Alex Park").waitFor();
     ok(await t.p.locator("#memberlist").getByText("9 practices · 2 cancels (1 late) · 1 no-show").isVisible(), "member list shows practices, cancels, late cancels and no-shows");
     await t.p.locator("#m_search").fill("blair");
@@ -636,6 +641,17 @@ async function done(t) {
     await t.p.getByRole("button", { name: "All time" }).click();
     await t.p.locator("#memberlist").getByText("Alex Park").waitFor();
     ok(t.calls.filter((c) => c.type === "rpc" && c.name === "coach_members").length >= 2, "90 days / all time reloads the counts");
+    // 031: a pack bought here is refunded pro-rata from the member's credits; a TeamUp pack can only be taken back.
+    await t.p.locator("#memberlist").getByText("Alex Park").click();
+    const packRow = t.p.getByRole("dialog").locator(".li").filter({ hasText: "3 of 4 left" });
+    await packRow.waitFor();
+    ok(await packRow.getByRole("button", { name: "Refund" }).isVisible() && !(await packRow.getByRole("button", { name: "Take back" }).count())
+      && await t.p.getByRole("dialog").locator(".li").filter({ hasText: "2 of 4 left" }).getByRole("button", { name: "Take back" }).isVisible(),
+      "031: a pack bought here has Refund; a TeamUp pack keeps Take back");
+    await packRow.getByRole("button", { name: "Refund" }).click();
+    await t.p.getByRole("dialog").getByText(/3 of 4 sessions unused/).waitFor();
+    ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_pack_refund_quote" && c.values.p_credit === "cr-pack"), "031: the member's pack opens its pro-rata refund");
+    await t.p.getByRole("dialog").getByRole("button", { name: "Close" }).click();
     await done(t);
 
     // 16c. 030: pausing a membership. Admins pause, remove or end a pause; Stripe's renewal moves through pause-membership.
@@ -698,6 +714,34 @@ async function done(t) {
     ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "refund_as_credit" && a.p_payment === "pay2" && a.p_cents === 500 && a.p_note === "Pool closed early"),
       "029: Refund as credit calls coach_refund_as_credit, with nothing sent to Stripe");
     await done(t);
+
+    // 17c. 031: a pack payment is refunded pro-rata: the unused sessions' share, and those sessions come off.
+    {
+      const packPay = pay("pay-pack", 1010, { kind: "pack", description: "Bootcamp 4-pack: Spring 2027", amount_cents: 6500, practice_id: null, practice_starts_at: null, practice_title: null });
+      t = await page(browser, base, coachFixtures({ tables: { payment_list: [packPay] }, packQuote: PACK_QUOTE,
+        functions: { "refund-payment": { ok: true, already: false, card_cents: 4875, credit_cents: 0, sessions: 3 } } }), "#coach/payments");
+      await t.p.locator("#paylist .li").filter({ hasText: "#1010" }).getByRole("button", { name: "Refund" }).click();
+      await t.p.getByRole("dialog").getByText(/3 of 4 sessions unused/).waitFor();
+      const dlg = await t.p.getByRole("dialog").innerText();
+      ok(/Alex Park has 3 of 4 sessions unused/.test(dlg) && /\$48\.75 back to their card/.test(dlg) && !(await t.p.locator("#r_amount").count()),
+        "031: a pack's refund is worked out for the admin (3 of 4 unused: $48.75), with no amount to type");
+      ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_pack_refund_quote" && c.values.p_payment === "pay-pack"), "031: the payment finds its pack");
+      await t.p.getByRole("dialog").getByRole("button", { name: "Refund", exact: true }).click();
+      await t.p.getByText("Refunded $48.75 to their card. 3 unused sessions taken back.").waitFor();
+      const prc = t.calls.find((c) => c.type === "function" && c.name === "refund-payment");
+      ok(prc && prc.body.pack_purchase_id === PACK_QUOTE.purchase_id && prc.body.amount_cents === undefined, "031: Refund asks refund-payment to refund the pack, not an amount");
+      await t.p.locator("#paylist .li").filter({ hasText: "#1010" }).getByRole("button", { name: "Refund" }).click();
+      await t.p.getByRole("dialog").getByRole("button", { name: "Refund as credit" }).click();
+      await t.p.getByText("Refunded $48.75 as account credit. 3 unused sessions taken back.").waitFor();
+      ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "pack_refund_as_credit" && a.p_purchase === "pp-1"),
+        "031: Refund as credit calls coach_refund_pack_as_credit");
+      await done(t);
+      t = await page(browser, base, coachFixtures({ tables: { payment_list: [packPay] }, packQuote: { ...PACK_QUOTE, unused: 0, card_cents: 0, problem: "Every session of this pack is used or booked, so there is nothing to refund." } }), "#coach/payments");
+      await t.p.locator("#paylist .li").filter({ hasText: "#1010" }).getByRole("button", { name: "Refund" }).click();
+      await t.p.getByRole("dialog").getByText("Every session of this pack is used or booked, so there is nothing to refund.").waitFor();
+      ok(!(await t.p.getByRole("dialog").getByRole("button", { name: /^Refund/ }).count()), "031: with nothing unused, the dialog says why and offers no refund");
+      await done(t);
+    }
 
     // 17b. More than 1,000 payments: the project returns 1,000 rows per request, so the list is read in pages.
     const many = Array.from({ length: 1500 }, (_, i) => pay("pm" + (i + 1), i + 1));

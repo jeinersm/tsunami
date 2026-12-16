@@ -7,6 +7,12 @@
 -- pays first; a pack it covers needs no
 -- Stripe. Otherwise create-checkout opens Stripe Checkout and the webhook completes the purchase. Like a held spot, a
 -- purchase waits hold_minutes for payment; expire_holds cancels it after that and the credit it used goes back.
+--
+-- Refunds are pro-rata (James, Dec 15: "for packs we should refund pro-rata"). An admin refunds a pack, not an amount:
+-- the unused sessions (not used or booked) come off their account, and the same share of what they paid goes back, the
+-- card part to the card (refund-payment) or as account credit, and any account credit part as account credit. A pack
+-- is refunded once, and a refunded pack no longer counts against the one per bootcamp. Refunding a pack payment by
+-- amount (the Payments screen's ordinary Refund) is refused in 029, since its sessions would stay.
 
 alter table public.settings
   add column if not exists pack_price_cents int not null default 6500 check (pack_price_cents > 0),
@@ -23,13 +29,20 @@ create table if not exists public.pack_purchases (
   price_cents int not null check (price_cents > 0),
   credit_cents int not null default 0 check (credit_cents >= 0),   -- account credit put toward it
   amount_cents int not null check (amount_cents >= 0),             -- what the card pays (or paid)
-  status text not null default 'pending' check (status in ('pending', 'paid', 'cancelled')),
+  status text not null default 'pending' check (status in ('pending', 'paid', 'cancelled', 'refunded')),
   stripe_session_id text,
   payment_intent text,
   hold_expires_at timestamptz,
   credit_id uuid references public.credits (id) on delete set null,
   created_at timestamptz not null default now(),
-  paid_at timestamptz
+  paid_at timestamptz,
+  refunded_at timestamptz,
+  refund_cents int,                 -- back to the card
+  refund_credit_cents int,          -- back as account credit
+  refunded_sessions int,
+  stripe_refund_id text,
+  refund_plan_cents int,            -- the card refund refund-payment last asked Stripe for, and when (pack_refund_plan)
+  refund_planned_at timestamptz
 );
 create unique index if not exists pack_purchases_one_paid on public.pack_purchases (user_id, bootcamp) where status = 'paid';
 create unique index if not exists pack_purchases_one_pending on public.pack_purchases (user_id) where status = 'pending';
@@ -249,11 +262,164 @@ begin
 end;
 $$;
 
+-- ---------------------------------------------------------------------------
+-- Pro-rata refunds
+-- ---------------------------------------------------------------------------
+
+-- What refunding this pack would give back now, or the problem. card_cents goes to the card (capped by what Stripe
+-- still holds of the payment), credit_cents is the share of the account credit put toward it.
+create or replace function public.pack_refund_quote(p_purchase uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare pp public.pack_purchases; unused int := 0; card int := 0; problem text;
+begin
+  select * into pp from public.pack_purchases where id = p_purchase;
+  if not found then return jsonb_build_object('problem', 'No such pack.'); end if;
+  if pp.credit_id is not null then unused := greatest(least(public.credits_left(pp.credit_id), pp.sessions), 0); end if;
+  problem := case when pp.status = 'refunded' then 'This pack was already refunded.'
+                  when pp.status <> 'paid' then 'This pack was never paid for.'
+                  when unused = 0 then 'Every session of this pack is used or booked, so there is nothing to refund.' end;
+  if pp.payment_intent is not null and pp.amount_cents > 0 then
+    card := least(round(pp.amount_cents * unused::numeric / pp.sessions)::int,
+                  greatest(pp.amount_cents - public.refunded_so_far(pp.payment_intent), 0));
+  end if;
+  return jsonb_build_object('purchase_id', pp.id, 'user_id', pp.user_id, 'name', public.person_name(pp.user_id),
+    'label', public.pack_label(pp.sessions, pp.bootcamp), 'sessions', pp.sessions, 'unused', unused,
+    'card_cents', card, 'credit_cents', round(pp.credit_cents * unused::numeric / pp.sessions)::int,
+    'paid_cents', pp.amount_cents, 'paid_credit_cents', pp.credit_cents, 'payment_intent', pp.payment_intent,
+    'payment_id', (select id from public.payments where kind = 'pack' and stripe_id = pp.payment_intent), 'problem', problem);
+end;
+$$;
+
+-- Admins: the quote for a pack, found from its credits (the member's page) or its payment (the Payments screen).
+create or replace function public.coach_pack_refund_quote(p_credit uuid, p_payment uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare pid uuid;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  select pp.id into pid from public.pack_purchases pp
+  where (p_credit is not null and pp.credit_id = p_credit)
+     or (p_payment is not null and pp.payment_intent = (select stripe_id from public.payments where id = p_payment and kind = 'pack'))
+  order by pp.created_at desc limit 1;
+  if pid is null then raise exception 'That is not a bootcamp pack bought here.'; end if;
+  return public.pack_refund_quote(pid);
+end;
+$$;
+
+-- The rest of a refund, once any card refund went through: the unused sessions come off, p_credit goes back as account
+-- credit (p_card_as_credit of it is the card part, which counts against the payment), and the pack is marked refunded.
+-- The caller holds lock_account_credit and the pack row.
+create or replace function public.pack_refund_finish(p_purchase uuid, p_actor uuid, p_card int, p_refund text,
+  p_card_as_credit int, p_credit int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare q jsonb; pp public.pack_purchases; c public.credits; unused int; left_after int; how text;
+begin
+  q := public.pack_refund_quote(p_purchase);
+  select * into pp from public.pack_purchases where id = p_purchase;
+  unused := (q ->> 'unused')::int;
+  select * into c from public.credits where id = pp.credit_id for update;
+  left_after := c.granted - unused;
+  if left_after > 0 then
+    update public.credits set granted = left_after, note = note || ' (' || unused || ' refunded)' where id = c.id;
+  elsif not exists (select 1 from public.signups where credit_id = c.id) then
+    delete from public.credits where id = c.id;
+  else   -- only bookings cancelled in time used it: keep the history, nothing left to use
+    update public.credits set expires_on = (now() at time zone 'America/Los_Angeles')::date - 1, note = note || ' (refunded)'
+    where id = c.id;
+  end if;
+  if p_card_as_credit > 0 then
+    insert into public.account_credit (user_id, cents, reason, note, payment_id, created_by)
+      values (pp.user_id, p_card_as_credit, 'refund', 'Refund: ' || (q ->> 'label') || ', ' || unused || ' unused sessions',
+              (q ->> 'payment_id')::uuid, p_actor);
+  end if;
+  if p_credit - coalesce(p_card_as_credit, 0) > 0 then
+    insert into public.account_credit (user_id, cents, reason, pack_purchase_id, note, created_by)
+      values (pp.user_id, p_credit - coalesce(p_card_as_credit, 0), 'returned', pp.id,
+              'Refund: ' || (q ->> 'label') || ', ' || unused || ' unused sessions', p_actor);
+  end if;
+  update public.pack_purchases set status = 'refunded', refunded_at = now(), refund_cents = coalesce(p_card, 0),
+    refund_credit_cents = coalesce(p_credit, 0), refunded_sessions = unused, stripe_refund_id = p_refund
+  where id = pp.id;
+  how := concat_ws(' and ', case when p_card > 0 then public.fmt_money(p_card) || ' to the card' end,
+                   case when p_credit > 0 then public.fmt_money(p_credit) || ' as account credit' end);
+  perform public.log_action(p_actor, 'pack_refund', pp.user_id, null,
+    'Refunded ' || coalesce(nullif(how, ''), 'nothing') || ' for ' || unused || ' unused sessions of ' || (q ->> 'name') || '''s '
+      || (q ->> 'label'),
+    jsonb_build_object('purchase_id', pp.id, 'card_cents', p_card, 'credit_cents', p_credit, 'sessions', unused, 'refund', p_refund));
+  return jsonb_build_object('already', false, 'card_cents', coalesce(p_card, 0), 'credit_cents', coalesce(p_credit, 0),
+                            'sessions', unused);
+end;
+$$;
+
+-- refund-payment, before refunding the card: what to refund. Raises the problem when there is nothing to refund.
+-- Within an hour of the last plan, a retry gets the same card amount and Stripe idempotency key, so if Stripe refunded
+-- but recording failed (and Stripe's own refund notice has since lowered what is left), Stripe returns that refund
+-- instead of refusing a different amount under the same key.
+create or replace function public.pack_refund_plan(p_purchase uuid, p_actor uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare q jsonb; pp public.pack_purchases;
+begin
+  if not exists (select 1 from public.profiles where id = p_actor and role = 'admin') then raise exception 'Admins only.'; end if;
+  select * into pp from public.pack_purchases where id = p_purchase for update;
+  q := public.pack_refund_quote(p_purchase);
+  if q ->> 'problem' is not null then raise exception '%', q ->> 'problem'; end if;
+  if pp.refund_planned_at is null or pp.refund_planned_at < now() - interval '1 hour' then
+    update public.pack_purchases set refund_plan_cents = (q ->> 'card_cents')::int, refund_planned_at = now()
+    where id = pp.id returning * into pp;
+  end if;
+  return q || jsonb_build_object('card_cents', pp.refund_plan_cents,
+    'idempotency_key', 'pack-refund-' || pp.id || '-' || floor(extract(epoch from pp.refund_planned_at))::bigint);
+end;
+$$;
+
+-- refund-payment, after Stripe refunded p_card (or with no card part, p_refund null): record it and finish.
+create or replace function public.record_pack_refund(p_purchase uuid, p_actor uuid, p_refund text, p_card int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare pp public.pack_purchases; q jsonb; uid uuid;
+begin
+  select user_id into uid from public.pack_purchases where id = p_purchase;
+  if uid is null then raise exception 'No such pack.'; end if;
+  perform public.lock_account_credit(uid);       -- the same order as buying: this lock, then the row
+  select * into pp from public.pack_purchases where id = p_purchase for update;
+  if pp.status = 'refunded' then
+    return jsonb_build_object('already', true, 'card_cents', pp.refund_cents, 'credit_cents', pp.refund_credit_cents,
+                              'sessions', pp.refunded_sessions);
+  end if;
+  q := public.pack_refund_quote(p_purchase);
+  if q ->> 'problem' is not null then raise exception '%', q ->> 'problem'; end if;
+  if p_refund is not null and coalesce(p_card, 0) > 0 then
+    perform public.record_payment_refund((q ->> 'payment_id')::uuid, p_refund, p_card);
+  end if;
+  return public.pack_refund_finish(p_purchase, p_actor, coalesce(p_card, 0), p_refund, 0, (q ->> 'credit_cents')::int);
+end;
+$$;
+
+-- Admins: refund a pack as account credit instead: the card part and the credit part both go to their balance.
+create or replace function public.coach_refund_pack_as_credit(p_purchase uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare pp public.pack_purchases; q jsonb; uid uuid;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  select user_id into uid from public.pack_purchases where id = p_purchase;
+  if uid is null then raise exception 'No such pack.'; end if;
+  perform public.lock_account_credit(uid);
+  select * into pp from public.pack_purchases where id = p_purchase for update;
+  q := public.pack_refund_quote(p_purchase);
+  if q ->> 'problem' is not null then raise exception '%', q ->> 'problem'; end if;
+  return public.pack_refund_finish(p_purchase, auth.uid(), 0, null, (q ->> 'card_cents')::int,
+                                   (q ->> 'card_cents')::int + (q ->> 'credit_cents')::int);
+end;
+$$;
+
 revoke execute on function public.pack_label(int, text), public.pack_owned(uuid, text), public.pack_problem(uuid), public.pack_paid(uuid),
   public.pack_true_up(uuid, int), public.start_pack_purchase(uuid), public.complete_pack_purchase(uuid, text, text, int, text),
   public.pack_credit_back(), public.expire_holds(), public.expire_holds_signups() from public, anon, authenticated;
 revoke execute on function public.pack_checkout_opened(uuid, text) from public, anon, authenticated;
 grant execute on function public.start_pack_purchase(uuid), public.complete_pack_purchase(uuid, text, text, int, text),
   public.pack_checkout_opened(uuid, text) to service_role;
+revoke execute on function public.pack_refund_quote(uuid), public.pack_refund_finish(uuid, uuid, int, text, int, int),
+  public.pack_refund_plan(uuid, uuid), public.record_pack_refund(uuid, uuid, text, int),
+  public.coach_pack_refund_quote(uuid, uuid), public.coach_refund_pack_as_credit(uuid) from public, anon, authenticated;
+grant execute on function public.pack_refund_plan(uuid, uuid), public.record_pack_refund(uuid, uuid, text, int) to service_role;
+grant execute on function public.coach_pack_refund_quote(uuid, uuid), public.coach_refund_pack_as_credit(uuid) to authenticated;
 revoke execute on function public.my_pack() from public, anon;
 grant execute on function public.my_pack() to authenticated;

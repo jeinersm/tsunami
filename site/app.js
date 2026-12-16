@@ -2042,7 +2042,8 @@ function creditsBox(m, close) {
     box.replaceChildren(...(rows && rows.length ? rows.map((c) => h("div", { class: "li" },
       h("div", {}, h("b", { text: c.left_count + " of " + c.granted + " left · " + kindsText(c.kinds) }),
         h("small", { text: [c.note, c.source === "teamup" ? "from TeamUp" : "", c.expires_on ? "use by " + c.expires_on : ""].filter(Boolean).join(" · ") })),
-      c.left_count > 0 ? h("button", { class: "btn sm ghost", text: "Take back", onclick: () => { close(); S.members = null; act(() => rpc("coach_revoke_credits", { p_credit: c.id }), "Unused credits taken back."); } }) : null))
+      c.left_count > 0 && c.source === "pack" ? h("button", { class: "btn sm", text: "Refund", onclick: () => { close(); packRefundDialog({ credit: c.id }); } })
+      : c.left_count > 0 ? h("button", { class: "btn sm ghost", text: "Take back", onclick: () => { close(); S.members = null; act(() => rpc("coach_revoke_credits", { p_credit: c.id }), "Unused credits taken back."); } }) : null))
       : [h("small", { class: "muted", text: "No credits." })]));
   }).catch((e) => box.replaceChildren(h("small", { class: "muted", text: e.message })));
   return box;
@@ -2231,7 +2232,7 @@ function payRows() {
           h("small", { text: [shortDate(ms(x.created_at)), payKind(x), x.practice_starts_at ? (x.practice_title || "") + " " + F(ms(x.practice_starts_at), { month: "short", day: "numeric" }) : x.description].filter(Boolean).join(" · ") })),
         h("span", { class: "row" }, h("span", { class: "chip " + chip[1], text: chip[0] }),
           x.receipt_url ? h("a", { class: "btn sm", href: x.receipt_url, target: "_blank", rel: "noopener", text: "Receipt" }) : null,
-          left > 0 ? h("button", { class: "btn sm", text: "Refund", onclick: () => refundDialog(x) }) : null));
+          left > 0 ? h("button", { class: "btn sm", text: "Refund", onclick: () => x.kind === "pack" ? packRefundDialog({ payment: x.id }) : refundDialog(x) }) : null));
     })) : h("div", { class: "empty", text: S.paymentsList.length ? "No payments match." : "No payments yet." })];
 }
 // Membership renewals that failed: Stripe retries them for a week or two, then cancels the membership.
@@ -2299,6 +2300,29 @@ function refundDialog(x) {
         close();
         act(async () => { const r = await fn("refund-payment", { payment_id: x.id, amount_cents: cents, request_id: requestId }); S.paymentsList = null; return r; },
           (r) => "Refunded " + money((r && r.amount) || cents) + ". Stripe emails the receipt.");
+      } }))]);
+}
+// 031: a bootcamp pack is refunded pro-rata. The database works out the unused sessions' share of what they paid, and
+// those sessions come off their account; the admin only picks card or account credit.
+async function packRefundDialog(ref) {
+  let q;
+  try { q = await rpc("coach_pack_refund_quote", { p_credit: ref.credit || null, p_payment: ref.payment || null }); }
+  catch (e) { toast(e.message, true); return; }
+  const gone = (r) => { S.paymentsList = null; S.members = null; return r; };
+  const what = (card, credit, back) => [card ? money(card) + back + " to their card" : "", credit ? money(credit) + back + " as account credit" : ""]
+    .filter(Boolean).join(" and ");
+  const done = (r) => "Refunded " + what(r.card_cents, r.credit_cents, "") + ". " + plural(r.sessions, "unused session") + " taken back.";
+  const close = modal([h("h3", { text: "Refund " + (q.label || "the bootcamp pack") }),
+    q.problem ? h("p", { text: q.problem }) : [
+      h("p", { text: q.name + " has " + q.unused + " of " + q.sessions + " sessions unused (not used or booked). A refund gives back that share of what they paid, and those sessions come off their account." }),
+      h("p", { text: "Refund: " + what(q.card_cents, q.credit_cents, " back") + "." }),
+      q.card_cents ? h("p", { class: "muted", text: "Or refund all " + money(q.card_cents + q.credit_cents) + " as account credit." }) : null],
+    h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
+      q.problem ? null : h("button", { class: q.card_cents ? "btn" : "btn primary", text: "Refund as credit", onclick: () => {
+        close(); act(async () => gone(await rpc("coach_refund_pack_as_credit", { p_purchase: q.purchase_id })), done);
+      } }),
+      q.problem || !q.card_cents ? null : h("button", { class: "btn primary", text: "Refund", onclick: () => {
+        close(); act(async () => gone(await fn("refund-payment", { pack_purchase_id: q.purchase_id })), done);
       } }))]);
 }
 

@@ -2002,7 +2002,7 @@ select pg_temp.fails('...or attendance trends', 'select * from public.coach_atte
 -- ---- 017: security hardening ------------------------------------------------
 reset role;
 -- New functions start closed, and players can run exactly the functions meant for them.
-select pg_temp.chk('017/024/026: signed-in users can run exactly these 80 database functions (add one here only on purpose)',
+select pg_temp.chk('017/024/026: signed-in users can run exactly these 82 database functions (add one here only on purpose)',
   (select array_agg(p.proname::text order by p.proname collate "C") from pg_proc p
     where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute'))
   = array[
@@ -2011,16 +2011,16 @@ select pg_temp.chk('017/024/026: signed-in users can run exactly these 80 databa
     'coach_change_account_credit', 'coach_credit_balances', 'coach_discount_codes', 'coach_edit_agreement',
     'coach_end_pause', 'coach_failed_payments', 'coach_grant_credits', 'coach_invite', 'coach_mark_paid',
     'coach_member_credits', 'coach_member_history', 'coach_member_note', 'coach_members', 'coach_money_checks',
-    'coach_money_lines', 'coach_money_report', 'coach_owed', 'coach_pauses', 'coach_problems',
-    'coach_publish_agreement', 'coach_refund_as_credit', 'coach_renewals', 'coach_review_money_problem',
-    'coach_revoke_credits', 'coach_save_discount_code', 'coach_save_pause', 'coach_set_blocked',
-    'coach_set_complimentary', 'coach_set_no_show', 'coach_set_role', 'coach_set_staff_note', 'coach_set_tier',
-    'coach_teamup_history', 'coach_teamup_import', 'coach_teamup_link', 'coach_teamup_match_registrations',
-    'coach_teamup_people', 'coach_teamup_set_email', 'coach_teamup_summary', 'coach_teamup_sync',
-    'coach_teamup_unlink', 'coach_usaw_warnings', 'coach_waive_owed', 'confirm_my_profile', 'is_admin', 'is_coach',
-    'is_staff', 'my_account_closing', 'my_account_credit', 'my_data', 'my_discount_code', 'my_history',
-    'my_membership', 'my_membership_terms', 'my_owed', 'my_pack', 'my_price', 'my_prices', 'my_teamup_history',
-    'remove_push_subscription', 'save_push_subscription', 'self_check_in', 'set_card_charge_ok',
+    'coach_money_lines', 'coach_money_report', 'coach_owed', 'coach_pack_refund_quote', 'coach_pauses',
+    'coach_problems', 'coach_publish_agreement', 'coach_refund_as_credit', 'coach_refund_pack_as_credit',
+    'coach_renewals', 'coach_review_money_problem', 'coach_revoke_credits', 'coach_save_discount_code',
+    'coach_save_pause', 'coach_set_blocked', 'coach_set_complimentary', 'coach_set_no_show', 'coach_set_role',
+    'coach_set_staff_note', 'coach_set_tier', 'coach_teamup_history', 'coach_teamup_import', 'coach_teamup_link',
+    'coach_teamup_match_registrations', 'coach_teamup_people', 'coach_teamup_set_email', 'coach_teamup_summary',
+    'coach_teamup_sync', 'coach_teamup_unlink', 'coach_usaw_warnings', 'coach_waive_owed', 'confirm_my_profile',
+    'is_admin', 'is_coach', 'is_staff', 'my_account_closing', 'my_account_credit', 'my_data', 'my_discount_code',
+    'my_history', 'my_membership', 'my_membership_terms', 'my_owed', 'my_pack', 'my_price', 'my_prices',
+    'my_teamup_history', 'remove_push_subscription', 'save_push_subscription', 'self_check_in', 'set_card_charge_ok',
     'set_my_discount_code', 'staff_check_in', 'staff_checkin_code', 'staff_find_players', 'staff_roster',
     'staff_set_teams', 'switch_role']);
 select pg_temp.chk('017: signed-out visitors can run no database function',
@@ -2915,6 +2915,81 @@ select pg_temp.as_user(null);
 update public.settings set pack_bootcamp = 'Fall 2027';
 select pg_temp.chk('031: once admins name the next bootcamp, everyone may buy its pack', public.pack_problem(:'BP') is null);
 update public.settings set pack_bootcamp = 'Spring 2027';
+
+-- Refunds are pro-rata (James, Dec 15): the unused sessions' share of what they paid, and those sessions come off.
+\set BPP 20310000-0000-0000-0000-0000000000b1
+insert into public.practices (id, kind, name, title, starts_at, ends_at, fee_cents, field_cap, goalie_cap) values
+ (:'BPP', 'bootcamp', 'Spring bootcamp', 'MLK Pool', now() + interval '5 days', now() + interval '5 days 2 hours', 3000, 10, 0);
+select id as bp_credit from public.credits where user_id = :'BP' and source = 'pack' \gset
+select id as bp_pay from public.payments where stripe_id = 'pi_pack_1' \gset
+select id as bp_pack from public.pack_purchases where user_id = :'BP' and status = 'paid' \gset
+insert into public.signups (practice_id, user_id, role, status, paid_via, credit_id) values (:'BPP', :'BP', 'field', 'confirmed', 'credit', :'bp_credit');
+select pg_temp.as_user(:'BP');
+select pg_temp.fails('031: only admins see what refunding a pack would give back',
+  format('select public.coach_pack_refund_quote(%L, null)', :'bp_credit'), 'Admins only');
+select pg_temp.as_user(:'D');
+select public.coach_pack_refund_quote(:'bp_credit', null) as bpq \gset
+select pg_temp.chk('031: with 1 of 4 sessions booked, refunding gives back 3/4 of the $65 card payment: $48.75',
+  :'bpq'::jsonb ->> 'problem' is null and :'bpq'::jsonb ->> 'purchase_id' = :'bp_pack'
+  and (:'bpq'::jsonb ->> 'unused')::int = 3 and (:'bpq'::jsonb ->> 'sessions')::int = 4
+  and (:'bpq'::jsonb ->> 'card_cents')::int = 4875 and (:'bpq'::jsonb ->> 'credit_cents')::int = 0);
+select pg_temp.chk('...and the Payments screen finds the same pack from its payment',
+  public.coach_pack_refund_quote(null, :'bp_pay') ->> 'purchase_id' = :'bp_pack');
+select pg_temp.fails('031: a pack payment is not refunded by amount (its sessions would stay on their account)',
+  format('select public.coach_refund_as_credit(%L, 100, null)', :'bp_pay'), 'Refund a bootcamp pack');
+select pg_temp.as_user(null);
+select pg_temp.fails('...not to the card either', format('select public.coach_refund_plan(%L, %L, 100)', :'bp_pay', :'D'),
+  'Refund a bootcamp pack', 'postgres');
+select pg_temp.fails('031: the card refund of a pack runs in refund-payment, not the browser',
+  format('select public.pack_refund_plan(%L, %L)', :'bp_pack', :'D'), 'permission denied');
+select pg_temp.fails('...for admins only', format('select public.pack_refund_plan(%L, %L)', :'bp_pack', :'BP'), 'Admins only', 'postgres');
+select public.pack_refund_plan(:'bp_pack', :'D') as bpr \gset
+select pg_temp.chk('031: the refund plan says what goes back to the card, and from which payment',
+  (:'bpr'::jsonb ->> 'card_cents')::int = 4875 and :'bpr'::jsonb ->> 'payment_intent' = 'pi_pack_1'
+  and :'bpr'::jsonb ->> 'idempotency_key' like 'pack-refund-' || :'bp_pack' || '-%');
+-- Stripe refunded the card, but refund-payment failed before recording it; Stripe's own notice records the refund.
+select public.record_refund_for_intent('pi_pack_1', 're_pack_1', 4875);
+select pg_temp.chk('031: a retry within the hour sends Stripe the same refund again (same amount and key), not a smaller one',
+  (select (r ->> 'card_cents')::int = 4875 and r ->> 'idempotency_key' = :'bpr'::jsonb ->> 'idempotency_key'
+   from public.pack_refund_plan(:'bp_pack', :'D') r));
+select public.record_pack_refund(:'bp_pack', :'D', 're_pack_1', 4875) as bprr \gset
+select pg_temp.chk('031: after the card refund the 3 unused sessions come off, and the booked one stays',
+  (select granted = 1 and public.credits_left(id) = 0 and note = 'Bootcamp 4-pack: Spring 2027 (3 refunded)' from public.credits where id = :'bp_credit')
+  and exists (select 1 from public.signups where practice_id = :'BPP' and user_id = :'BP' and status = 'confirmed')
+  and (select count(*) = 1 from public.payments where stripe_id = 're_pack_1' and amount_cents = -4875 and refund_for = 'pi_pack_1')
+  and (select status = 'refunded' and refund_cents = 4875 and refund_credit_cents = 0 and refunded_sessions = 3
+       from public.pack_purchases where id = :'bp_pack'));
+select pg_temp.chk('...once, however often refund-payment retries',
+  public.record_pack_refund(:'bp_pack', :'D', 're_pack_1', 4875) ->> 'already' = 'true'
+  and (select granted = 1 from public.credits where id = :'bp_credit')
+  and (select count(*) = 1 from public.payments where refund_for = 'pi_pack_1'));
+select pg_temp.chk('...and the activity log says what happened',
+  (select count(*) = 1 from public.activity_log where action = 'pack_refund' and subject_user = :'BP'
+     and summary = 'Refunded $48.75 to the card for 3 unused sessions of Bea Boot''s Bootcamp 4-pack: Spring 2027'));
+select pg_temp.chk('031: a refunded pack has nothing more to refund', public.pack_refund_quote(:'bp_pack') ->> 'problem' = 'This pack was already refunded.');
+select pg_temp.chk('...and no longer counts, so they may buy that bootcamp''s pack again', public.pack_problem(:'BP') is null);
+
+-- Hal paid $50 by card and $15 from account credit, and hasn't used it: as account credit, all $65 goes back.
+select id as bph_pack from public.pack_purchases where user_id = :'BP_H' and status = 'paid' \gset
+select pg_temp.chk('031: refunded to the card, Hal would get $50 back on the card and $15 as account credit',
+  (select (q ->> 'card_cents')::int = 5000 and (q ->> 'credit_cents')::int = 1500 and (q ->> 'unused')::int = 4
+   from public.pack_refund_quote(:'bph_pack') q));
+select pg_temp.as_user(:'D');
+select public.coach_refund_pack_as_credit(:'bph_pack') as bphr \gset
+select pg_temp.as_user(null);
+select pg_temp.chk('031: refunding an unused pack as account credit gives back the card part and the credit part, and all 4 sessions',
+  public.account_balance(:'BP_H') = 6500 and (:'bphr'::jsonb ->> 'credit_cents')::int = 6500 and (:'bphr'::jsonb ->> 'sessions')::int = 4
+  and not exists (select 1 from public.credits where user_id = :'BP_H' and source = 'pack')
+  and (select status from public.payment_list where stripe_id = 'pi_pack_h') = 'refunded'
+  and (select status = 'refunded' from public.pack_purchases where id = :'bph_pack'));
+
+-- Cal's pack has every session used or booked.
+update public.credits set granted = 1 where user_id = :'BP_C' and source = 'pack';
+insert into public.signups (practice_id, user_id, role, status, paid_via, credit_id)
+  select :'BPP', :'BP_C', 'field', 'confirmed', 'credit', id from public.credits where user_id = :'BP_C' and source = 'pack';
+select pg_temp.chk('031: a pack with every session used or booked has nothing to refund',
+  public.pack_refund_quote((select id from public.pack_purchases where user_id = :'BP_C' and status = 'paid')) ->> 'problem'
+    = 'Every session of this pack is used or booked, so there is nothing to refund.');
 
 -- ---- 032: more reports for admins: renewals coming up, birthdays, account credit balances ------------------------
 \set RP_A 20320000-0000-0000-0000-0000000000a1
