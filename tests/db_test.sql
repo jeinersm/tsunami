@@ -34,6 +34,7 @@
 \i supabase/migrations/030_teamup_merge.sql
 \i supabase/migrations/031_teamup_new_exports.sql
 \i supabase/migrations/032_teamup_bad_emails.sql
+\i supabase/migrations/033_teamup_counts.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -3032,5 +3033,45 @@ select pg_temp.chk('032: a record already filed under "none", and its rows, are 
   and not exists (select 1 from teamup.customers where email = 'none')
   and not exists (select 1 from teamup.invoices where email = 'none')
   and exists (select 1 from teamup.customers where email = 'nia.new@example.com'));
+
+-- ---- 033: TeamUp sessions count in the Members list and the check-in roster ---------------------------------------
+-- James's Members row said "0 practices" though his account had 357 TeamUp sessions: the counts only read this app.
+reset role;
+select pg_temp.as_user(:'D');
+create temp table base33 as select practices, cancels, late_cancels, no_shows, last_practice from public.coach_members(90) where id = :'L_PP';
+create temp table base33all as select practices, cancels, late_cancels, no_shows from public.coach_members(null) where id = :'L_PP';
+create temp table base33r as select no_shows from public.staff_roster(array[:'L_PR'::uuid]) where user_id = :'L_PP';
+grant select on base33, base33all, base33r to public;
+reset role;
+insert into teamup.customers (email, name, linked_user) values ('counts33@example.com', 'Count Teamup', :'L_PP');
+insert into teamup.attendances (email, customer_name, starts_at, class_type, status, practice_id) values
+  ('counts33@example.com', 'Count Teamup', now() - interval '10 days', 'Water Polo Practice', 'attended', null),
+  ('counts33@example.com', 'Count Teamup', now() - interval '20 days', 'Water Polo Practice', 'Registered', null),
+  ('counts33@example.com', 'Count Teamup', now() - interval '5 days', 'Water Polo Practice', 'late cancelled', null),
+  ('counts33@example.com', 'Count Teamup', now() - interval '6 days', 'Water Polo Practice', 'no show', null),
+  ('counts33@example.com', 'Count Teamup', now() + interval '3 days', 'Water Polo Practice', 'registered', null),
+  ('counts33@example.com', 'Count Teamup', now() - interval '200 days', 'Water Polo Practice', 'attended', null),
+  ('counts33@example.com', 'Count Teamup', (select starts_at from public.practices where id = :'L_PR'), 'Water Polo Practice', 'attended', :'L_PR');
+-- That last booking came over from TeamUp as this app's signup, so it counts once (as the app's no-show), not twice.
+update public.signups set from_teamup = true where practice_id = :'L_PR' and user_id = :'L_PP';
+select pg_temp.as_user(:'D');
+select pg_temp.chk('033: the Members list counts a connected player''s TeamUp sessions: came (attended, or registered and past), late cancels as cancels, no-shows; not upcoming bookings',
+  (select m.practices = b.practices + 2 and m.cancels = b.cancels + 1 and m.late_cancels = b.late_cancels + 1 and m.no_shows = b.no_shows + 1
+     and m.last_practice >= now() - interval '11 days'
+   from public.coach_members(90) m, base33 b where m.id = :'L_PP'));
+select pg_temp.chk('..."All time" adds older TeamUp sessions',
+  (select m.practices = b.practices + 3 and m.no_shows = b.no_shows + 1 from public.coach_members(null) m, base33all b where m.id = :'L_PP'));
+select pg_temp.chk('...a TeamUp booking that came over as this app''s signup is not counted a second time',
+  (select m.practices = b.practices + 2 from public.coach_members(90) m, base33 b where m.id = :'L_PP')
+  and (select count(*) = 1 from public.coach_members(90) where id = :'L_PP'));
+select pg_temp.chk('...and the check-in roster''s no-show count includes TeamUp no-shows',
+  (select r.no_shows = b.no_shows + 1 from public.staff_roster(array[:'L_PR'::uuid]) r, base33r b where r.user_id = :'L_PP'));
+reset role;
+select pg_temp.chk('...the helper is not callable by players or the public',
+  not has_function_privilege('authenticated', 'teamup.session_counts(uuid, integer)', 'execute')
+  and not has_function_privilege('anon', 'teamup.session_counts(uuid, integer)', 'execute'));
+update public.signups set from_teamup = false where practice_id = :'L_PR' and user_id = :'L_PP';
+delete from teamup.attendances where email = 'counts33@example.com';
+delete from teamup.customers where email = 'counts33@example.com';
 
 \echo ALL DB TESTS PASSED
