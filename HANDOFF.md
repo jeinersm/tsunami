@@ -128,6 +128,11 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
   didn't like "came": the app now says "Attended" (TeamUp's word) for counts and statuses, and plain phrases in
   sentences ("showed up without signing up", "was there but didn't check in"). Database status codes are unchanged;
   the site maps them to words (`HLABEL` in `site/app.js`). 620 database checks, 364 site checks.
+- `036_teamup_names.sql` (applied Dec 16): James said TeamUp's "Class Registration"/"Course Registration" wording
+  isn't useful: those are practices, and Olympic Club is a tournament. History screens now show "Practice at ...",
+  "Olympic Club tournament ..." and membership names without "Membership Purchase:" or "(SF Tsunami Water Polo)";
+  a payment for two items is cleaned part by part. Stored TeamUp rows are unchanged. On live data no payment
+  description keeps that wording. The app calls its own Olympic Club sessions tournaments too. 625 database checks.
 - Hosting hardening: the GitHub Actions deployment now targets Cloudflare Pages; `site/_headers` adds clickjacking and
   other browser security headers. The Pages project `sf-tsunami-signup` exists on production branch `main`. Both
   GitHub Actions secrets are configured. Workflow run 16 succeeded at commit `58bb277` after updating the GitHub Actions secret; the `pages.dev` signup page
