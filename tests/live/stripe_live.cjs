@@ -70,7 +70,7 @@ async function signIn(who) {
   await p.getByLabel("Email").fill(who.email);
   await p.getByLabel("Password").fill(who.password);
   await p.getByRole("button", { name: "Sign in", exact: true }).click();
-  await p.locator("#p-" + P1).waitFor({ timeout: 30000 });
+  await p.locator(`#p-${P1}:not(#schedule *)`).waitFor({ timeout: 30000 });   // not the signed-out schedule's row
   await finishTwoStep(p, BASE, who);   // coaches only
   return p;
 }

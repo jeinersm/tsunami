@@ -42,6 +42,8 @@ function launchOptions() {
   return { proxy: { server: `${u.protocol}//${u.host}`, username: decodeURIComponent(u.username) || undefined, password: decodeURIComponent(u.password) || undefined, bypass: "127.0.0.1,localhost" } };
 }
 
+// Signed out, the public schedule shows rows with the same #p-<id>; this is the signed-in row only.
+const signedInRow = (id) => `#p-${id}:not(#schedule *)`;
 async function signIn(browser, base, who) {
   const ctx = await browser.newContext({ timezoneId: "America/New_York", viewport: { width: 420, height: 900 } });
   const p = await ctx.newPage();
@@ -53,7 +55,7 @@ async function signIn(browser, base, who) {
   await p.getByLabel("Email").fill(who.email);
   await p.getByLabel("Password").fill(who.password);
   await p.getByRole("button", { name: "Sign in", exact: true }).click();
-  await p.locator("#p-" + P1).waitFor({ timeout: 20000 });
+  await p.locator(signedInRow(P1)).waitFor({ timeout: 20000 });
   await finishTwoStep(p, base, who);   // coaches only
   return { p, ctx, errors };
 }
@@ -82,7 +84,7 @@ const signups = (user) => sql(`select practice_id, role, status, paid_via from p
     ok(/\n1\nCame\n/.test(ht) && /Water Polo Practice/.test(ht) && /\nTeamUp\n/.test(ht) && /MLK Pool · Drop in/.test(ht),
       "Account page shows the TeamUp history in the practice history, without asking to connect (my_history on the hosted database)");
     await t.p.goto(base + "/#practices");
-    await t.p.locator("#p-" + P1).waitFor({ timeout: 20000 });
+    await t.p.locator(signedInRow(P1)).waitFor({ timeout: 20000 });
 
     // 2. Tap Field: the database holds the spot, then the Edge Function either opens Stripe or says payment is not set up.
     await t.p.locator("#p-" + P1).getByRole("button", { name: "Reserve a field spot" }).click();
@@ -258,7 +260,8 @@ const signups = (user) => sql(`select practice_id, role, status, paid_via from p
       await ap.getByLabel("Password").fill(leaver.password);
       await ap.getByRole("button", { name: "Sign in", exact: true }).click();
       await ap.locator(".toast.err").first().waitFor({ timeout: 20000 });
-      ok(!(await ap.locator("#p-" + P1).count()), "the old email and password no longer sign in");
+      ok(!(await ap.locator(signedInRow(P1)).count()) && await ap.getByRole("heading", { name: "Sign in" }).isVisible(),
+        "the old email and password no longer sign in");
       await again.close();
       // Test account: remove the scrambled row too. Migration 017 keeps payment and agreement records when an account is
       // deleted, so this throwaway account's records go first (as in accounts.py cleanup, which matches by email and so
