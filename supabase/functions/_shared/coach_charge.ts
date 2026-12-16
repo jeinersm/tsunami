@@ -3,6 +3,7 @@
 // charges); this only finds the card, charges it and records the payment with confirm_paid.
 import type Stripe from "npm:stripe@17.7.0";
 import type { Rpc } from "./types.ts";
+import { applyAccountCredit } from "./account_credit.ts";
 
 export interface ChargeDeps {
   stripe: Pick<Stripe, "paymentIntents" | "paymentMethods" | "customers" | "refunds">;
@@ -20,7 +21,7 @@ type Confirm = { ok: boolean; already?: boolean; reason?: string };
 
 const PAY_LINK = "Send them the Pay link instead.";
 
-export type ChargeResult = { ok: boolean; payment_intent: string; amount: number; already?: boolean; card?: string };
+export type ChargeResult = { ok: boolean; payment_intent: string; amount: number; already?: boolean; card?: string; credit?: boolean };
 
 export async function chargeOwed(deps: ChargeDeps, signupId: string, actor: string): Promise<ChargeResult> {
   const t = await deps.rpc<Terms>("owed_charge", { p_signup: signupId, p_actor: actor });
@@ -30,6 +31,11 @@ export async function chargeOwed(deps: ChargeDeps, signupId: string, actor: stri
   const recent = await deps.stripe.paymentIntents.list({ customer: t.customer, limit: 20, expand: ["data.latest_charge"] });
   const prior = recent.data.find((pi) => pi.metadata?.signup_id === signupId && pi.status === "succeeded");
   if (prior) return { ...(await record(deps, signupId, prior)), amount: prior.amount, already: true };
+
+  // Account credit first (029), after the check above so a retried click never spends credit on a spot already paid.
+  const credit = await applyAccountCredit(deps.rpc, signupId);
+  if (credit.paid) return { ok: true, payment_intent: "", amount: 0, credit: true };
+  t.amount = credit.amount_cents;
 
   const card = await savedCard(deps, t.customer);
   if (!card) throw new ChargeProblem(`They have no saved card yet. ${PAY_LINK}`);

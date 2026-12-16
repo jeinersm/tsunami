@@ -143,3 +143,22 @@ Deno.test("settled another way while the card was being charged: the charge is r
   assertEquals(refund.amount_cents, -1500);
   assertEquals((await row(p.signupId)).paid_via, "manual");
 });
+
+Deno.test("account credit goes first: the card is charged only the rest, and nothing when credit covers it", opts, async () => {
+  const stripe = new FakeStripe();
+  const p = await owing("Credit");
+  stripe.cards.set(p.customer, [{ id: "pm_c", card: { brand: "visa", last4: "4242" } }]);
+  await sql`insert into public.account_credit (user_id, cents, reason, note) values (${p.id}, 400, 'added', 'test')`;
+  const r = await chargeOwed(depsOf(stripe), p.signupId, coach);
+  assertEquals([r.amount, stripe.intentsMade[0].amount], [1100, 1100]);
+  const s = await row(p.signupId);
+  assertEquals([s.paid_via, s.amount_cents, s.credit_cents, s.owed_since], ["stripe", 1100, 400, null]);
+
+  const q = await owing("Covered");
+  await sql`insert into public.account_credit (user_id, cents, reason, note) values (${q.id}, 1500, 'added', 'test')`;
+  const covered = await chargeOwed(depsOf(stripe), q.signupId, coach);
+  assertEquals([covered.ok, covered.amount, covered.credit], [true, 0, true]);
+  assertEquals(stripe.intentsMade.length, 1);
+  const t = await row(q.signupId);
+  assertEquals([t.paid_via, t.credit_cents, t.owed_since], ["credit_account", 1500, null]);
+});
