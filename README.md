@@ -386,7 +386,7 @@ Verified locally (Postgres 16, Deno 2.9, Chromium):
 - Players acting at the same moment (`tests/rush/rush_test.py`, 55 checks): includes Stripe's "subscription created" and
   "updated" arriving together for a new member, and the same annual payment delivered twice at once (028; both failed
   before it).
-- The site with a fake database (`tests/site/smoke.cjs`, 349 checks, also as an iPhone and in dark mode; an axe-core
+- The site with a fake database (`tests/site/smoke.cjs`, 350 checks, also as an iPhone and in dark mode; an axe-core
   finding now fails the run instead of only being printed),
   including slow page reloads (as on a phone) for the bugs found in the Dec 15 audit: a Confirm or I agree button that
   stayed greyed out after a failed save, "This site is not set up yet" flashing on every page load, and a new player's

@@ -192,6 +192,8 @@ async function done(t) {
       pubRow("pub-later", 20), pubRow("pub-off", 9, { cancelled: true })] }));
     await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
     ok(await t.p.getByRole("button", { name: "Continue with Google" }).isVisible(), "sign-in screen offers Google and email");
+    ok(/Test version: no real money is taken\. .*card 4242 4242 4242 4242/.test(await t.p.locator("#test-notice").innerText()),
+      "in Stripe test mode every page says so and gives testers the test card");
     // Before signing in: the next four weeks, how full each is, the price and when signups open, and never who.
     await t.p.getByRole("heading", { name: "Coming up" }).waitFor();
     const sched = (id) => t.p.locator("#schedule #p-" + id).innerText().then((x) => x.replace(/\s+/g, " "));

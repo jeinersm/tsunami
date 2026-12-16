@@ -2824,6 +2824,10 @@ async function checkVersion(minAgeMs) {
     }
   } catch (_) { /* offline: try again next time */ }
 }
+// While Stripe is in test mode (testers before launch), say so on every page and give the test card.
+const testNotice = () => cfg.stripeMode !== "test" ? null : h("div", { class: "banner info", id: "test-notice" },
+  h("span", {}, h("b", { text: "Test version: no real money is taken. " }),
+    "To pay at Stripe's checkout, use card 4242 4242 4242 4242 with any future expiry date and any 3-digit security code."));
 function render() {
   if (S.editing || (S.view === "checkin" && S.ci?.dragging)) { S.pending = true; return; }
   S.pending = false;
@@ -2831,14 +2835,14 @@ function render() {
   const app = $("#app");
   if (!sb) { app.replaceChildren(h("div", { class: "banner bad", text: "This site is not set up yet: add the Supabase URL and anon key to config.js." })); return; }
   if (!S.authKnown) { app.replaceChildren(h("div", { class: "empty", text: "Loading practices…" })); return; }
-  if (!S.session) { app.replaceChildren(...authView().filter(Boolean)); return; }
+  if (!S.session) { app.replaceChildren(...[testNotice(), ...authView()].filter(Boolean)); return; }
   if (!S.loaded) { app.replaceChildren(h("div", { class: "empty", text: "Loading practices…" })); return; }
   const v = S.me && S.me.closed_at ? closingView() : S.view === "account" ? accountView() : S.view === "coach" ? coachView() : S.view === "checkin" ? checkinView() : practicesView();
   // Redrawing replaces the whole page (after every tap, and every 15 seconds to pick up other people's signups), so
   // put back what the person had: where they were scrolled to, the button they were on, the sections they opened,
   // and how far they had scrolled a wide table sideways.
   const y = scrollY, keep = S.toTop ? null : remember(app);
-  app.replaceChildren(...[S.err ? h("div", { class: "banner bad", text: "Could not load everything (" + S.err + "). Check your connection and reload." }) : null, ...v].filter(Boolean));
+  app.replaceChildren(...[testNotice(), S.err ? h("div", { class: "banner bad", text: "Could not load everything (" + S.err + "). Check your connection and reload." }) : null, ...v].filter(Boolean));
   if (keep) restore(app, keep);
   if (S.view === "practices" && S.focus) { const el = document.getElementById("p-" + S.focus); S.focus = null; if (el) el.scrollIntoView({ block: "start" }); }
   else scrollTo(0, S.toTop ? 0 : y);
