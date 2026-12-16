@@ -75,6 +75,7 @@ const coachMembers = () => allRows(() => sb.rpc("coach_members", { p_days: S.mem
 // Sign out, and always end up signed out on this device. supabase-js 2.49 keeps the session if the server says it no
 // longer exists (a closed account, or a password reset elsewhere), which would leave the page stuck signed in.
 async function signOutHere(scope) {
+  await alertsOff().catch(() => {});   // 033: a shared device stops getting this person's alerts
   const { error } = await sb.auth.signOut({ scope });
   if (!error) return;
   if (typeof sb.auth._removeSession === "function") await sb.auth._removeSession();   // also tells the page: SIGNED_OUT
@@ -146,6 +147,9 @@ const isStaff = () => isStaffRole() && S.aal === "aal2";
 const isAdmin = () => isStaff() && S.me.role === "admin";
 const isCoachOnly = () => isStaff() && S.me.role === "coach";
 const isPast = (p) => p.end < S.now;
+// 028: a session can be booked until 3 days after it started (settings.late_booking_hours), or until its end if later.
+const bookingCloses = (p) => Math.max(p.end, p.start + (S.settings.late_booking_hours ?? 72) * 36e5);
+const lateOpen = (p) => isPast(p) && !p.cancelled && S.now < bookingCloses(p);
 
 async function refresh() {
   if (!sb || !S.session) { render(); return; }
@@ -156,7 +160,7 @@ async function refresh() {
     S.aal = lvl && lvl.data ? lvl.data.currentLevel : null;
     S.aalNext = lvl && lvl.data ? lvl.data.nextLevel : null;   // aal2 once an authenticator app is set up
     const since = new Date(Date.now() - 21 * 864e5).toISOString();
-    const [me, settings, practices, plans, venues, membership, payments, tiers, agreements, accepted, invites, terms, teamup, myCode, owed, hist] = await Promise.all([
+    const [me, settings, practices, plans, venues, membership, payments, tiers, agreements, accepted, invites, terms, teamup, myCode, owed, hist, credit, pack] = await Promise.all([
       q(sb.from("profiles").select("*").eq("id", uid).maybeSingle()),
       q(sb.from("settings").select("*").maybeSingle()),
       q(sb.from("practices").select("*").gte("ends_at", since).order("starts_at")),
@@ -173,8 +177,12 @@ async function refresh() {
       rpc("my_discount_code").catch(() => null),
       rpc("my_owed").catch(() => []),
       rpc("my_history").catch(() => null),
+      rpc("my_account_credit").catch(() => null),
+      rpc("my_pack").catch(() => null),
     ]);
     S.hist = hist || null;
+    S.credit = credit || null;
+    S.pack = pack || null;
     S.terms = terms || {}; S.teamup = teamup || []; S.myCode = myCode || null; S.owed = owed || [];
     S.tiers = tiers; S.agreements = agreements;
     S.accepted = Object.fromEntries(accepted.map((a) => [a.agreement_id, a.accepted_at]));
@@ -192,16 +200,18 @@ async function refresh() {
     S.mine = {};
     for (const s of mine) if (isActive(s)) S.mine[s.practice_id] = s;
     // What would I pay, when do signups open for me, can I sign up at all, and any USA Water Polo warning. One request.
-    const priceable = S.practices.filter((p) => !p.cancelled && !isPast(p)).map((p) => p.id);
+    const priceable = S.practices.filter((p) => !p.cancelled && (!isPast(p) || lateOpen(p))).map((p) => p.id);
     S.prices = priceable.length ? (await rpc("my_prices", { p_practices: priceable }).catch(() => null)) || {} : {};
     if (isAdmin() && ids.length) {
-      const [all, profiles, issues, inv, warns] = await Promise.all([
+      const [all, profiles, issues, inv, warns, staffRows] = await Promise.all([
         q(sb.from("signups").select("*").in("practice_id", ids).in("status", ["pending", "confirmed", "waitlist"])),
-        allRows(() => sb.from("profiles").select("id, email, first_name, last_name, phone, usaw_number, usaw_expires, emergency_name, emergency_relationship, emergency_phone, role, pronouns, medical_notes, card_charge_ok_at").order("id")),
+        allRows(() => sb.from("profiles").select("id, email, first_name, last_name, phone, usaw_number, usaw_expires, emergency_name, emergency_relationship, emergency_phone, role, pronouns, medical_notes, allergies, card_charge_ok_at").order("id")),
         q(sb.from("signups").select("*").eq("paid_via", "stripe").is("refunded_at", null).eq("status", "cancelled").in("practice_id", ids)),
         q(sb.from("invites").select("*").in("practice_id", ids)),
         rpc("coach_usaw_warnings", { p_practices: ids }).catch(() => []),
+        rpc("staff_roster", { p_practices: ids }).catch(() => []),
       ]);
+      S.staffRows = staffRows || [];
       S.usawWarn = Object.fromEntries((warns || []).map((w) => [w.signup_id, w.warning]));
       S.coachSignups = all;
       S.profiles = Object.fromEntries(profiles.map((p) => [p.id, p]));
@@ -242,8 +252,9 @@ const full = (b, r) => b[r].going.length >= b[r].cap;
 
 /* ---------- player actions ---------- */
 async function startCheckout(signupId) {
-  const { url } = await fn("create-checkout", { signup_id: signupId });
-  location.assign(url);
+  const r = await fn("create-checkout", { signup_id: signupId });
+  if (r.paid) return "Paid from your account credit. You're in.";   // 029: no Checkout needed
+  location.assign(r.url);
   return "Opening secure checkout…";
 }
 
@@ -252,7 +263,8 @@ function claim(p, role) {
     const s = await rpc("claim_spot", { p_practice: p.id, p_role: role });
     if (s.status === "pending") return await startCheckout(s.id);
     if (s.status === "waitlist") return "You are on the " + role + " waitlist. If a spot opens you get first chance at it.";
-    return { membership: "You're in. Covered by your membership.", comp: "You're in (Complimentary).", credit: "You're in. Paid with a credit." }[s.paid_via] || "You're in.";
+    return { membership: "You're in. Covered by your membership.", comp: "You're in (Complimentary).", credit: "You're in. Paid with a credit.",
+      credit_account: "Paid from your account credit. You're in." }[s.paid_via] || "You're in.";
   }, (m) => m);
 }
 // A spot opened for you and your membership, Complimentary plan or a credit covers it: claim it before the window ends.
@@ -402,12 +414,16 @@ function priceLine(p, role, b) {
   if (pr.via === "credit") return "Credit · " + pr.credits_left + " left";
   if (pr.via === "membership" && pr.unlimited) return "Membership";
   if (pr.via === "blocked") return null;
+  // 029: account credit is spent before the card.
+  if (pr.credit >= pr.amount) return "Covered by your credit";
+  if (pr.credit > 0) return money(pr.amount - pr.credit) + " + " + money(pr.credit) + " credit" + (pr.code ? " with " + pr.code : "");
   return money(pr.amount) + (pr.code ? " with " + pr.code : "") + " · pay now";
 }
 function tile(p, b, role) {
   const x = b[role], n = x.going.length, isFull = n >= x.cap;
   const mineHere = b.me && b.me.role === role;
-  const canTap = (S.now >= opensFor(p) || isAdmin()) && !isPast(p) && !p.cancelled && !b.mine && !busy && !problemOf(p);
+  const canTap = (S.now >= opensFor(p) || isAdmin()) && (!isPast(p) || lateOpen(p)) && !p.cancelled && !b.mine && !busy && !problemOf(p)
+    && !(p.start <= S.now && isFull);   // 028: no waitlist once it has started
   const price = canTap ? priceLine(p, role, b) : null;
   const inner = [
     h("span", { class: "l" },
@@ -427,6 +443,7 @@ function paidLine(s) {
       pay && pay.receipt_url ? h("a", { href: pay.receipt_url, target: "_blank", rel: "noopener", text: "Receipt" }) : "Your receipt is under Account.");
   }
   if (s.paid_via === "membership") return h("div", { class: "msg" }, h("b", { text: "Covered by your membership ✓" }));
+  if (s.paid_via === "credit_account") return h("div", { class: "msg" }, h("b", { text: "Paid " + money(s.credit_cents) + " from your account credit ✓" }));
   if (s.paid_via === "manual") return h("div", { class: "msg" }, h("b", { text: "Marked paid by a coach ✓" }));
   if (s.paid_via === "comp") return h("div", { class: "msg" }, h("b", { text: "Complimentary: free for you ✓" }));
   if (s.paid_via === "credit") return h("div", { class: "msg" }, h("b", { text: "Paid with a credit ✓" }));
@@ -438,7 +455,7 @@ function spotPanel(p, b) {
   const kids = [h("div", { class: "eyebrow", text: b.mine ? "Your spot" : "Signups" }), h("div", { class: "tiles" + (noGoalies ? " one" : "") }, tile(p, b, "field"), noGoalies ? null : tile(p, b, "goalie"))];
   const pill = (t) => kids.push(h("div", { class: "pill", text: t }));
   if (p.cancelled) { pill(p.fee > 0 ? "Cancelled · everyone who paid is refunded" : "This " + what(p) + " is cancelled"); return h("div", { class: "spot" }, kids); }
-  if (isPast(p)) { pill(isEvent(p) ? "Event is over" : "Practice is over"); return h("div", { class: "spot" }, kids); }
+  if (isPast(p) && !(lateOpen(p) && (!b.mine || b.mine === "held"))) { pill(isEvent(p) ? "Event is over" : "Practice is over"); return h("div", { class: "spot" }, kids); }
   const s = b.me;
   const warn = S.prices[p.id] && S.prices[p.id].warning;
   if (warn) kids.push(h("div", { class: "msg warn" }, h("b", { text: "USA Water Polo" }), warn, " ", h("a", { href: "#account", text: "Update your expiry date" })));
@@ -478,7 +495,9 @@ function spotPanel(p, b) {
     const pr = S.prices[p.id];
     const how = !pr ? "" : pr.via === "stripe" ? " and pay " + money(pr.amount) + (pr.code ? " (with your code " + pr.code + ")" : "") : pr.via === "membership" ? " (covered by your membership)" : pr.via === "comp" ? " (Complimentary)" : pr.via === "credit" ? " (uses a credit)" : " (free)";
     const which = p.goalieCap === 0 ? "Tap Spots" : "Tap Field or Goalies";
-    pill(which + " to " + (full(b, "field") || full(b, "goalie") ? "sign up or join a waitlist" : "reserve your spot") + how);
+    if (isPast(p)) pill("Went to this? Book it until " + dt(bookingCloses(p)) + ". " + which + how + ".");
+    else if (p.start <= S.now) pill("It has started. " + which + " to book it" + how + (full(b, "field") || full(b, "goalie") ? "; a full list takes no waitlist now." : "."));
+    else pill(which + " to " + (full(b, "field") || full(b, "goalie") ? "sign up or join a waitlist" : "reserve your spot") + how);
   }
   return h("div", { class: "spot" }, kids);
 }
@@ -623,7 +642,11 @@ function practicesView() {
   out.push(h("div", { class: "eyebrow", text: S.tab === "all" ? "Upcoming" : "You're signed up for" }));
   if (list.length) out.push(...list.map(card));
   else out.push(h("div", { class: "empty" }, S.tab === "all" ? (isAdmin() ? "No practices yet. Add one in Coach tools." : "No practices posted yet. Check back soon.") : "You are not signed up for anything. Pick a practice under All."));
-  const pl = S.tab === "all" ? past.slice(0, isStaff() ? past.length : 3) : past.filter(mineOf);
+  // 028: sessions that ended in the last 3 days, which the player can still book (or is paying for).
+  const late = past.filter((p) => lateOpen(p) && (!S.mine[p.id] || S.mine[p.id].status === "pending"));
+  if (S.tab === "all" && late.length) { out.push(h("div", { class: "eyebrow", text: "Book a session you went to" })); out.push(...late.map(card)); }
+  const rest = S.tab === "all" ? past.filter((p) => !late.includes(p)) : past;
+  const pl = S.tab === "all" ? rest.slice(0, isStaff() ? rest.length : 3) : rest.filter(mineOf);
   if (pl.length) { out.push(h("div", { class: "eyebrow", text: "Past" })); out.push(...pl.map(card)); }
   return out;
 }
@@ -655,7 +678,7 @@ function multiField(title, hint, m, known, id) {
   return box;
 }
 const PROFILE_KEYS = ["first_name", "last_name", "phone", "birthday", "address_line1", "address_line2", "city", "region", "postcode", "country",
-  "emergency_name", "emergency_relationship", "emergency_phone", "usaw_number", "usaw_expires", "marketing_preference", "medical_notes"];
+  "emergency_name", "emergency_relationship", "emergency_phone", "usaw_number", "usaw_expires", "marketing_preference", "medical_notes", "allergies"];
 function detailsPanel() {
   const p = S.me || {};
   const d = S.draft && S.draft.kind === "details" ? S.draft : (S.draft = {
@@ -695,6 +718,7 @@ function detailsPanel() {
     h("div", { class: "grid2" }, field("USA Water Polo member number", d, "usaw_number", "text", { inputmode: "numeric" }), field("USA Water Polo membership expires", d, "usaw_expires", "date")),
     sel("Team news by email", "marketing_preference", [["Yes", "Yes, send me team news and events"], ["No", "No, only practice and account emails"]]),
     h("label", { class: "f" }, "Medical notes for coaches (optional)", h("textarea", { rows: 2, id: "a_medical_notes", maxLength: 1000, oninput: (e) => { d.medical_notes = e.target.value; } }, d.medical_notes || "")),
+    h("label", { class: "f" }, "Allergies (optional)", h("textarea", { rows: 2, id: "a_allergies", maxLength: 1000, oninput: (e) => { d.allergies = e.target.value; } }, d.allergies || "")),
     h("div", { class: "row end" }, h("button", { class: "btn primary", text: confirmed ? "Save and confirm" : "Confirm my details", disabled: busy, onclick: save })));
 }
 function agreementsPanel() {
@@ -786,6 +810,11 @@ function membershipPanel() {
       : m.source === "once" ? "Paid once" + (m.renews ? " · ends " + date(m.renews) : "")
       : (m.ends ? "Ends " : "Renews ") + (m.renews ? date(m.renews) : "");
     kids.push(h("p", { class: "sub" }, h("b", { text: m.plan || "Membership" }), " · " + how));
+    if (m.pause) {
+      const days = Math.round((Date.parse(m.pause.ends_on) - Date.parse(m.pause.starts_on)) / 864e5) + 1;
+      kids.push(h("div", { class: "banner", text: (m.pause.now ? "Paused until " + dayText(m.pause.ends_on) : "Paused " + dayText(m.pause.starts_on) + " to " + dayText(m.pause.ends_on))
+        + ". Practices on those days aren't covered, and your renewal moved " + plural(days, "day") + " later." }));
+    }
     if (m.status === "past_due") kids.push(h("div", { class: "banner bad", text: "Your last payment didn't go through. Stripe will try again, but your membership only covers practices until "
       + (m.covered_until ? until(ms(m.covered_until)) : "tomorrow") + " unless a payment goes through. Open Manage billing to update your card or bank account." }));
     if (!m.unlimited && !comp) {
@@ -852,6 +881,84 @@ function teamupMemberships(hist) {
     h("div", {}, h("b", { text: m.membership }), h("small", { text: [m.start_date ? "From " + shortDate(Date.parse(m.start_date + "T12:00:00Z")) : null, m.expiration_date ? "until " + shortDate(Date.parse(m.expiration_date + "T12:00:00Z")) : null].filter(Boolean).join(" ") })),
     h("span", { class: "chip", text: m.status || "" }))))) : null;
 }
+// 029: account credit, spent before a card when booking. Shown once there is (or was) any.
+const CREDIT_REASON = { added: "Added by a coach", removed: "Removed by a coach", refund: "Refund as credit", used: "Used", returned: "Returned" };
+const signedMoney = (c) => (c < 0 ? "−" : "+") + money(Math.abs(c));
+function creditEntries(c) {
+  return h("div", { class: "list" }, c.entries.map((e) => h("div", { class: "li" },
+    h("div", {}, h("b", { text: e.note || CREDIT_REASON[e.reason] || e.reason }),
+      h("small", { text: [shortDate(ms(e.created_at)), CREDIT_REASON[e.reason]].filter(Boolean).join(" · ") })),
+    h("b", { class: e.cents < 0 ? "neg" : "pos", text: signedMoney(e.cents) }))));
+}
+function creditPanel() {
+  const c = S.credit;
+  if (!c || (!c.balance && !c.entries.length && !c.teamup_cents)) return null;
+  return h("section", { class: "panel", id: "account-credit" }, h("h2", { text: "Account credit" }),
+    h("p", { class: "credit-bal" }, h("b", { text: money(c.balance) }), " to spend. It pays for practices before your card does."),
+    c.teamup_cents ? h("p", { class: "muted", text: money(c.teamup_cents) + " carried over from TeamUp." }) : null,
+    c.entries.length ? creditEntries(c) : null);
+}
+// 031: the bootcamp pack, while it is on sale and they have never had one (here or in TeamUp). Account credit pays first.
+function packPanel() {
+  const k = S.pack;
+  if (!k || !k.on_sale || k.problem) return null;
+  return h("section", { class: "panel", id: "bootcamp-pack" }, h("h2", { text: "Bootcamp pack" }),
+    h("p", { text: k.sessions + " bootcamp sessions for " + money(k.price_cents) + ". They never expire. One per person." }),
+    S.credit && S.credit.balance > 0 ? h("p", { class: "muted", text: "Your account credit pays first." }) : null,
+    h("button", { class: "btn primary", disabled: busy, text: "Buy the pack", onclick: () => act(async () => {
+      const r = await fn("create-checkout", { pack: true });
+      if (r.paid) { await refresh(); return "Paid from your account credit. Your " + k.sessions + " bootcamp sessions are on your account."; }
+      location.assign(r.url);
+      return "Opening secure checkout…";
+    }, (x) => x) }));
+}
+// 033: phone alerts (web push) for this device. Needs the club's public alert key in config.js (vapidPublicKey).
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isStandalone = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+const keyBytes = (s) => Uint8Array.from(atob((s + "===".slice((s.length + 3) % 4)).replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+async function pushSub() {
+  if (!pushSupported()) return null;
+  const reg = await navigator.serviceWorker.getRegistration();
+  return reg ? reg.pushManager.getSubscription() : null;
+}
+async function alertsOn() {
+  const perm = await Notification.requestPermission();   // first, while the tap still counts as the player's
+  if (perm !== "granted") throw new Error("Alerts weren't allowed. To turn them on, allow notifications for this site in your browser's settings.");
+  const reg = await navigator.serviceWorker.register("sw.js");
+  const sub = (await reg.pushManager.getSubscription())
+    || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(cfg.vapidPublicKey) });
+  const j = sub.toJSON();
+  await rpc("save_push_subscription", { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+  S.pushOn = true;
+  return "Alerts are on for this device.";
+}
+async function alertsOff() {
+  const sub = await pushSub();
+  if (sub) {
+    await rpc("remove_push_subscription", { p_endpoint: sub.endpoint }).catch(() => {});
+    await sub.unsubscribe();
+  }
+  S.pushOn = false;
+  return "Alerts are off for this device.";
+}
+function alertsPanel() {
+  if (!cfg.vapidPublicKey) return null;
+  const box = h("section", { class: "panel", id: "phone-alerts" }, h("h2", { text: "Phone alerts" }));
+  if (!pushSupported()) {
+    box.append(h("p", { class: "muted", text: isIOS() && !isStandalone()
+      ? "On iPhone, add this site to your Home Screen first: tap Share, then Add to Home Screen. Open it from there and turn alerts on here."
+      : "This browser can't show alerts. Chrome, Edge, Firefox and Safari can." }));
+    return box;
+  }
+  if (S.pushOn === undefined) { S.pushOn = null; pushSub().then((s) => { S.pushOn = !!s; render(); }).catch(() => { S.pushOn = false; render(); }); }
+  box.append(
+    h("label", { class: "check" }, h("input", { type: "checkbox", id: "push_on", checked: !!S.pushOn, disabled: busy || S.pushOn === null,
+      onchange: (e) => act(e.target.checked ? alertsOn : alertsOff, (x) => x) }),
+      " Alert me on this device when a spot opens for you, a practice you're in is cancelled or moved, or a payment needs you."),
+    Notification.permission === "denied" ? h("p", { class: "muted", text: "Notifications are blocked for this site. Allow them in your browser's settings, then turn alerts on." }) : null);
+  return box;
+}
 function practiceHistoryPanel() {
   if (!S.hist) return null;
   S.histView = S.histView || { filter: "all", shown: 25 };
@@ -901,7 +1008,7 @@ function signInPanel() {
     h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Sign out", onclick: () => signOutHere("global") })));
 }
 function accountView() {
-  return [h("a", { href: "#practices", class: "link", text: "← Practices" }), detailsPanel(), agreementsPanel(), membershipPanel(), cardChargePanel(), practiceHistoryPanel(), historyPanel(), signInPanel(), dataPanel()].filter(Boolean);
+  return [h("a", { href: "#practices", class: "link", text: "← Practices" }), detailsPanel(), agreementsPanel(), membershipPanel(), creditPanel(), packPanel(), alertsPanel(), cardChargePanel(), practiceHistoryPanel(), historyPanel(), signInPanel(), dataPanel()].filter(Boolean);
 }
 // Download everything the app holds about you, or close your account (015_my_data.sql and the close-account function).
 function dataPanel() {
@@ -1064,6 +1171,7 @@ function manageBlock(p) {
         !isPast(p) && !p.cancelled ? h("button", { class: "btn sm", text: "Invite", onclick: () => inviteForm(p) }) : null,
         p.start <= S.now && !p.cancelled ? h("button", { class: "btn sm", text: "Add player", onclick: () => addPlayerForm(p) }) : null,
         h("button", { class: "btn sm", text: "Copy emails", onclick: () => copyEmails(rows.filter((s) => s.status !== "waitlist").map((s) => (S.profiles[s.user_id] || {}).email)) }),
+        rosterTools((S.staffRows || []).filter((s) => s.practice_id === p.id), p, false),
         p.cancelled ? h("button", { class: "btn sm", disabled: busy, text: "Reopen", onclick: () => act(() => q(sb.from("practices").update({ cancelled: false }).eq("id", p.id)), "Reopened. Signups stay cancelled.") })
           : !isPast(p) ? h("button", { class: "btn sm", disabled: busy, text: "Cancel " + what(p), onclick: () => cancelPractice(p) }) : null,
         !hasAny ? h("button", { class: "btn sm", disabled: busy, text: "Delete", onclick: () => deletePractice(p) }) : null)),
@@ -1074,13 +1182,14 @@ function manageBlock(p) {
     rows.length ? rows.map((s) => {
       const pr = S.profiles[s.user_id] || {};
       const chip = isOwed(s) ? ["Owes " + money(s.amount_cents), "bad"] : s.status === "waitlist" ? ["Waitlist", "warn"] : s.status === "pending" ? [(s.amount_cents ? "Paying" : "Claiming") + " (held)", "warn"] : s.paid_via === "stripe" ? ["Paid " + money(s.amount_cents), "good"]
-        : ({ membership: ["Member", "blue"], manual: ["Marked paid", "good"], comp: ["Complimentary", "blue"], credit: ["Credit", "blue"], teamup: ["Booked in TeamUp", "blue"] })[s.paid_via] || ["Free", "blue"];
+        : ({ membership: ["Member", "blue"], manual: ["Marked paid", "good"], comp: ["Complimentary", "blue"], credit: ["Credit", "blue"], credit_account: ["Account credit", "good"], teamup: ["Booked in TeamUp", "blue"] })[s.paid_via] || ["Free", "blue"];
       const ns = noShows(s.user_id), pro = pr.pronouns && pr.pronouns !== "Prefer not to answer" ? " (" + pr.pronouns + ")" : "";
       const warn = S.usawWarn[s.id];
       return h("div", { class: "mrow" },
         h("div", { class: "who" }, h("b", { text: pname(s.user_id) + pro }), h("span", {}, h("span", { class: "chip " + chip[1], text: chip[0] }), " ", h("span", { class: "chip", text: roleName(s.role) }), s.no_show ? [" ", h("span", { class: "chip bad", text: "No-show" })] : null)),
         h("small", { text: [pr.phone, pr.emergency_name ? "Emergency: " + pr.emergency_name + (pr.emergency_relationship ? " (" + pr.emergency_relationship + ")" : "") + (pr.emergency_phone ? " " + pr.emergency_phone : "") : "", pr.usaw_number ? "USAWP " + pr.usaw_number + (pr.usaw_expires ? " exp " + pr.usaw_expires : "") : "", ns ? ns + " no-show" + (ns > 1 ? "s" : "") : ""].filter(Boolean).join(" · ") || pr.email || "" }),
         pr.medical_notes ? h("small", { class: "medical", text: "Medical: " + pr.medical_notes }) : null,
+        notesBits({ allergies: pr.allergies, staff_note: ((S.staffRows || []).find((r) => r.signup_id === s.id) || {}).staff_note }),
         warn ? h("small", { class: "usaw-warn", text: "USA Water Polo expires " + (pr.usaw_expires || "?") + ", before this " + what(p) + ". Follow up with them." }) : null,
         h("div", { class: "btns" },
           s.status !== "confirmed" ? h("button", { class: "btn sm primary", disabled: busy, text: "Mark paid", onclick: () => act(() => rpc("coach_mark_paid", { p_signup: s.id }), "Marked paid.") }) : null,
@@ -1089,6 +1198,27 @@ function manageBlock(p) {
           s.stripe_payment_intent ? h("a", { class: "btn sm", href: stripeUrl(s.stripe_payment_intent), target: "_blank", rel: "noopener", text: "Stripe" }) : null,
           !isPast(p) || s.added_by ? h("button", { class: "btn sm", disabled: busy, text: "Remove", onclick: () => removePlayer(s) }) : null));
     }) : h("small", { text: "No signups yet." }));
+}
+// 027: allergies and the staff-only note (with TeamUp's notes), under the medical note on every roster.
+function notesBits(s) {
+  return [s.allergies ? h("small", { class: "medical", text: "Allergies: " + s.allergies }) : null,
+    s.staff_note ? h("small", { class: "staff-note", text: "Staff note: " + s.staff_note }) : null];
+}
+// 027: a practice's roster as a spreadsheet, and the emails of everyone going, for coaches and admins.
+const ROSTER_HEAD = ["First name", "Last name", "Pronouns", "Role", "Status", "Paid", "Checked in", "Team", "Phone", "Email", "Allergies", "Medical notes"];
+function rosterPaid(s) {
+  if (s.owes_cents) return "Owes " + money(s.owes_cents);
+  if (s.status !== "confirmed") return "";
+  return ({ stripe: "Paid", membership: "Member", manual: "Marked paid", comp: "Complimentary", credit: "Credit", teamup: "Booked in TeamUp", credit_account: "Account credit" })[s.paid_via] || "Free";
+}
+function rosterTools(rows, p, copyOk = true) {
+  if (!rows.length) return null;
+  const going = rows.filter((s) => s.status === "confirmed");
+  const csv = () => downloadCsv("sf-tsunami-roster-" + pacificDate(p.start) + ".csv", ROSTER_HEAD, rows.map((s) => [s.first_name, s.last_name,
+    s.pronouns && s.pronouns !== "Prefer not to answer" ? s.pronouns : "", roleName(s.role), s.status === "waitlist" ? "Waitlist" + (s.place ? " #" + s.place : "") : s.status === "pending" ? "Held" : "Going",
+    rosterPaid(s), s.checked_in_at ? "Yes" : "", s.team || "", s.phone, s.email, s.allergies, s.medical_notes]));
+  return h("div", { class: "btns roster-tools" }, h("button", { class: "btn sm", text: "Download roster", onclick: csv }),
+    copyOk ? h("button", { class: "btn sm", text: "Copy emails", onclick: () => copyEmails(going.map((s) => s.email)) }) : null);
 }
 // Coaches (attendance only, migration 024): who's coming, with what matters at the pool, and no-shows afterwards.
 // Comes from staff_roster(), which gives coaches exactly these details and nothing about payments beyond what is owed.
@@ -1100,10 +1230,11 @@ function staffBlock(p) {
   const nm = (s) => ((s.first_name || "") + " " + (s.last_name || "")).trim() || "Someone";
   return h("div", { class: "manage" },
     h("div", { class: "row between" }, h("span", { class: "eyebrow", text: "Roster and attendance" }), h("small", { class: "muted", text: plural(going.length, "player") })),
+    rosterTools(rows, p),
     isPast(p) && going.length ? h("small", { class: "muted", text: "Attendance: " + (going.length - missed) + " came · " + plural(missed, "no-show") + ". Tap No-show for anyone who did not come." }) : null,
     rows.length ? rows.map((s) => {
       const chip = s.owes_cents ? ["Owes " + money(s.owes_cents), "bad"] : s.status === "waitlist" ? ["Waitlist" + (s.place ? " #" + s.place : ""), "warn"] : s.status === "pending" ? ["Paying (held)", "warn"]
-        : ({ stripe: ["Paid", "good"], membership: ["Member", "blue"], manual: ["Marked paid", "good"], comp: ["Complimentary", "blue"], credit: ["Credit", "blue"], teamup: ["Booked in TeamUp", "blue"] })[s.paid_via] || ["Free", "blue"];
+        : ({ stripe: ["Paid", "good"], membership: ["Member", "blue"], manual: ["Marked paid", "good"], comp: ["Complimentary", "blue"], credit: ["Credit", "blue"], credit_account: ["Account credit", "good"], teamup: ["Booked in TeamUp", "blue"] })[s.paid_via] || ["Free", "blue"];
       const pro = s.pronouns && s.pronouns !== "Prefer not to answer" ? " (" + s.pronouns + ")" : "";
       return h("div", { class: "mrow" },
         h("div", { class: "who" }, h("b", { text: nm(s) + pro }), h("span", {}, h("span", { class: "chip " + chip[1], text: chip[0] }), " ", h("span", { class: "chip", text: roleName(s.role) }),
@@ -1111,6 +1242,7 @@ function staffBlock(p) {
           s.checked_in_at ? [" ", h("span", { class: "chip good", text: "Checked in" })] : null, s.no_show ? [" ", h("span", { class: "chip bad", text: "No-show" })] : null)),
         h("small", { text: [s.phone, s.emergency_name ? "Emergency: " + s.emergency_name + (s.emergency_relationship ? " (" + s.emergency_relationship + ")" : "") + (s.emergency_phone ? " " + s.emergency_phone : "") : "", s.no_shows ? plural(s.no_shows, "no-show") : ""].filter(Boolean).join(" · ") }),
         s.medical_notes ? h("small", { class: "medical", text: "Medical: " + s.medical_notes }) : null,
+        notesBits(s),
         s.warning ? h("small", { class: "usaw-warn", text: "USA Water Polo expires " + (s.usaw_expires || "?") + ", before this " + what(p) + ". Follow up with them." }) : null,
         isPast(p) && s.status === "confirmed" ? h("div", { class: "btns" }, h("button", { class: "btn sm", disabled: busy, text: s.no_show ? "Undo no-show" : "No-show", onclick: () => act(() => rpc("coach_set_no_show", { p_signup: s.signup_id, p_value: !s.no_show })) })) : null);
     }) : h("small", { text: "No signups yet." }));
@@ -1145,7 +1277,7 @@ function payChip(s) {
   if (s.owes_cents) return ["Owes " + money(s.owes_cents), "bad"];
   if (s.status === "waitlist") return ["Waitlist" + (s.place ? " #" + s.place : ""), "warn"];
   if (s.status === "pending") return ["Paying (held)", "warn"];
-  return ({ stripe: ["Paid", "good"], membership: ["Member", "blue"], manual: ["Paid", "good"], comp: ["Complimentary", "blue"], credit: ["Credit", "blue"], teamup: ["Booked in TeamUp", "blue"] })[s.paid_via] || ["Free", "blue"];
+  return ({ stripe: ["Paid", "good"], membership: ["Member", "blue"], manual: ["Paid", "good"], comp: ["Complimentary", "blue"], credit: ["Credit", "blue"], credit_account: ["Account credit", "good"], teamup: ["Booked in TeamUp", "blue"] })[s.paid_via] || ["Free", "blue"];
 }
 async function loadCheckin() {
   const c = S.ci;
@@ -1361,6 +1493,8 @@ function ciRow(s, p, c, open) {
     more ? h("div", { class: "ci-more" },
       hasTeams(p) && s.role !== "goalie" ? cohortEditor(s) : null,
       s.medical_notes ? h("div", { class: "medical" }, h("b", { text: "Medical note: " }), s.medical_notes) : null,
+      s.allergies ? h("div", { class: "medical" }, h("b", { text: "Allergies: " }), s.allergies) : null,
+      s.staff_note ? h("div", { class: "staff-note" }, h("b", { text: "Staff note: " }), s.staff_note) : null,
       s.warning ? h("div", { class: "usaw-warn", text: "USA Water Polo expires " + (s.usaw_expires || "?") + ", before this " + what(p) + "." }) : null,
       h("div", {}, h("b", { text: "Phone: " }), s.phone ? tel(s.phone) : "none"),
       s.emergency_name || s.emergency_phone ? h("div", {}, h("b", { text: "Emergency: " }), (s.emergency_name || "") + (s.emergency_relationship ? " (" + s.emergency_relationship + ")" : "") + " ", s.emergency_phone ? tel(s.emergency_phone) : null) : null,
@@ -1610,6 +1744,7 @@ function addPlayerForm(p) {
 function addedMessage(r) {
   const who = "Added " + (r.name || "them");
   if (r.chargeError) return { text: who + ". The card did not go through: " + r.chargeError + " They owe " + money(r.amount) + ".", err: true };
+  if (r.charged && r.charged.credit) return who + ". Paid from their account credit.";
   if (r.charged) return who + " and charged " + money(r.charged.amount) + (r.charged.card ? " to their " + r.charged.card : "") + ".";
   return ({
     membership: who + ". Covered by their membership" + (r.plan ? " (" + r.plan + ")" : "") + ".",
@@ -1627,7 +1762,7 @@ function owedButtons(signupId, card, name) {
 }
 async function chargeCard(signupId, name) {
   if (!(await ask("Charge " + name + "'s saved card?", "They allowed coach charges, and they get an email receipt from Stripe.", "Charge"))) return;
-  act(() => fn("charge-saved-card", { signup_id: signupId }), (r) => "Charged " + money(r.amount) + (r.card ? " to their " + r.card : "") + ".");
+  act(() => fn("charge-saved-card", { signup_id: signupId }), (r) => r.credit ? "Paid from their account credit." : "Charged " + money(r.amount) + (r.card ? " to their " + r.card : "") + ".");
 }
 async function waiveOwed(signupId, name) {
   if (await ask("Waive what " + name + " owes?", "They stay on the list and pay nothing.", "Waive")) act(() => rpc("coach_waive_owed", { p_signup: signupId }), "Waived.");
@@ -1912,6 +2047,87 @@ function creditsBox(m, close) {
   }).catch((e) => box.replaceChildren(h("small", { class: "muted", text: e.message })));
   return box;
 }
+// 027: the staff-only note about a member (admins write it; players never see it), TeamUp's notes and allergies.
+function staffNoteBox(m) {
+  const box = h("div", { class: "staff-note-box" }, h("small", { class: "muted", text: "Loading notes…" }));
+  rpc("coach_member_note", { p_user: m.id }).then((n) => {
+    const v = { note: (n && n.note) || "" };
+    box.replaceChildren(
+      n && n.allergies ? h("div", { class: "kv" }, h("span", { text: "Allergies" }), h("b", { text: n.allergies })) : null,
+      h("label", { class: "f" }, "Staff note (only coaches and admins see it)",
+        h("textarea", { id: "sn_note", rows: 2, maxLength: 4000, oninput: (e) => { v.note = e.target.value; } }, v.note)),
+      n && n.teamup_note ? h("small", { class: "staff-note", text: "From TeamUp: " + n.teamup_note }) : null,
+      h("div", { class: "row end" }, h("button", { class: "btn sm", text: "Save note", onclick: async (e) => {
+        e.target.disabled = true;
+        try { await rpc("coach_set_staff_note", { p_user: m.id, p_note: v.note }); toast("Staff note saved."); }
+        catch (err) { toast(err.message, true); }
+        e.target.disabled = false;
+      } })));
+  }).catch((e) => box.replaceChildren(h("small", { class: "muted", text: e.message })));
+  return box;
+}
+// 030: pausing a membership (injury, travel). The database decides what is allowed and moves the end date of
+// memberships it keeps; pause-membership then moves a Stripe subscription's next charge by the same days.
+const dayText = (d) => F(Date.parse(d + "T12:00:00Z"), { weekday: "short", month: "short", day: "numeric" }).replace(",", "");
+async function pauseThenBilling(m, call) {
+  const r = await call();
+  if (r && r.stripe_subscription_id) {
+    try { await fn("pause-membership", { user_id: m.id }); }
+    catch (e) { throw new Error("Saved, but Stripe's renewal date did not move: " + e.message); }
+  }
+  return r;
+}
+function memberPauseBox(m, close) {
+  const box = h("div", { id: "member-pause" }, h("small", { class: "muted", text: "Loading pauses…" }));
+  const today = pacificDate(S.now);
+  rpc("coach_pauses", { p_user: m.id }).then((list) => {
+    const v = { start: "", end: "", note: "" };
+    const act2 = (call, msg) => { close(); S.members = null; act(() => pauseThenBilling(m, call), msg); };
+    box.replaceChildren(h("h4", { text: "Pause membership" }),
+      h("p", { class: "muted", text: "Practices on paused days aren't covered, and the renewal (or end date) moves later by as many days. A pause has to start before their next renewal." }),
+      list.length ? h("div", { class: "list" }, list.map((z) => h("div", { class: "li" },
+        h("div", {}, h("b", { text: dayText(z.starts_on) + " – " + dayText(z.ends_on) + " · " + plural(z.shift_days, "day") }), h("small", { text: z.note || "" })),
+        z.ends_on < today ? null : h("button", { class: "btn sm ghost", text: z.starts_on > today ? "Remove" : "End early",
+          onclick: () => act2(() => rpc("coach_end_pause", { p_pause: z.id }), z.starts_on > today ? "Pause removed." : "Pause ended. Today is covered again.") })))) : null,
+      h("div", { class: "row wrap" },
+        h("label", { class: "f" }, "First day", h("input", { id: "pz_start", type: "date", min: today, oninput: (e) => { v.start = e.target.value; } })),
+        h("label", { class: "f" }, "Last day", h("input", { id: "pz_end", type: "date", min: today, oninput: (e) => { v.end = e.target.value; } })),
+        h("input", { id: "pz_note", placeholder: "Why (injury, travel…)", maxLength: 500, oninput: (e) => { v.note = e.target.value; } }),
+        h("button", { class: "btn sm", text: "Pause membership", onclick: () => {
+          if (!v.start || !v.end) return toast("Pick the first and last day.", true);
+          act2(() => rpc("coach_save_pause", { p_user: m.id, p_starts: v.start, p_ends: v.end, p_note: v.note.trim() }),
+            (r) => "Paused for " + plural(r.shift_days, "day") + ". Their renewal moved " + plural(r.shift_days, "day") + " later.");
+        } })),
+      h("button", { class: "btn sm ghost", text: "Update billing", title: "Moves the Stripe renewal again if it didn't move", onclick: () => {
+        close(); act(() => fn("pause-membership", { user_id: m.id }), "Stripe's renewal date is up to date.");
+      } }));
+  }).catch((e) => box.replaceChildren(h("small", { class: "muted", text: e.message })));
+  return box;
+}
+// 029: a member's account credit, and adding or removing some (with a note, which the player sees).
+function memberCreditBox(m, close) {
+  const box = h("div", { id: "member-credit" }, h("small", { class: "muted", text: "Loading account credit…" }));
+  rpc("coach_account_credit", { p_user: m.id }).then((c) => {
+    const v = { amount: "", note: "" };
+    const change = (sign) => {
+      const cents = Math.round(+v.amount * 100);
+      if (!(cents > 0)) return toast("Enter an amount.", true);
+      if (!v.note.trim()) return toast("Add a note saying why.", true);
+      close(); S.members = null;
+      act(() => rpc("coach_change_account_credit", { p_user: m.id, p_cents: sign * cents, p_note: v.note.trim() }),
+        (bal) => "Their account credit is now " + money(bal) + ".");
+    };
+    box.replaceChildren(h("h4", { text: "Account credit " + money(c.balance) }),
+      c.teamup_cents ? h("p", { class: "muted", text: money(c.teamup_cents) + " carried over from TeamUp." }) : null,
+      c.entries.length ? creditEntries(c) : null,
+      h("div", { class: "row wrap" },
+        h("input", { id: "ac_amount", type: "number", min: "0.01", step: "0.01", placeholder: "Amount ($)", oninput: (e) => { v.amount = e.target.value; } }),
+        h("input", { id: "ac_note", placeholder: "Why (they see this)", maxLength: 500, oninput: (e) => { v.note = e.target.value; } }),
+        h("button", { class: "btn sm", text: "Add credit", onclick: () => change(1) }),
+        h("button", { class: "btn sm ghost", text: "Remove credit", onclick: () => change(-1) })));
+  }).catch((e) => box.replaceChildren(h("small", { class: "muted", text: e.message })));
+  return box;
+}
 function memberDetail(m) {
   const today = pacificDate(S.now);
   const name = (m.first_name + " " + m.last_name).trim() || m.email;
@@ -1935,6 +2151,9 @@ function memberDetail(m) {
       line(S.membersDays ? "Last 90 days" : "All time", plural(m.practices, "practice") + " · " + m.cancels + " cancelled (" + m.late_cancels + " late) · " + plural(m.no_shows, "no-show")),
       line("Last practice", m.last_practice ? shortDate(ms(m.last_practice)) : "")),
     h("div", { class: "row end" }, h("a", { href: "#coach/reports", class: "btn sm ghost", text: "What coaches changed for " + (m.first_name || "them"), onclick: () => { close(); S.repView = "activity"; S.actUser = m.id; S.actUserName = name; S.rep = null; } })),
+    staffNoteBox(m),
+    isAdmin() ? memberCreditBox(m, () => close()) : null,
+    isAdmin() && m.membership_plan ? memberPauseBox(m, () => close()) : null,
     (() => { const box = h("div", {}); return h("details", { class: "mhist", ontoggle: (ev) => { if (ev.target.open && !box.childNodes.length) memberHistory(m, box); } },
       h("summary", { text: "Practice and payment history" }), box); })(),
     h("h4", { text: "Complimentary" }),
@@ -2005,8 +2224,8 @@ function payRows() {
   const got = list.reduce((a, x) => a + x.amount_cents, 0), back = list.reduce((a, x) => a + x.refunded_cents, 0);
   return [h("div", { class: "totals" }, h("span", {}, "Collected ", h("b", { text: money(got) })), h("span", {}, "Refunded ", h("b", { text: money(back) })), h("span", {}, "Net ", h("b", { text: money(got - back) })), h("small", { class: "muted", text: plural(list.length, "payment") })),
     list.length ? h("div", { class: "list" }, list.map((x) => {
-      const left = x.amount_cents - x.refunded_cents;
-      const chip = x.status === "refunded" ? ["Refunded", "bad"] : x.status === "partly_refunded" ? ["Refunded " + money(x.refunded_cents), "warn"] : ["Paid", "good"];
+      const back = x.refunded_cents + (x.credit_refunded_cents || 0), left = x.amount_cents - back;
+      const chip = x.status === "refunded" ? ["Refunded", "bad"] : x.status === "partly_refunded" ? ["Refunded " + money(back), "warn"] : ["Paid", "good"];
       return h("div", { class: "li" },
         h("div", {}, h("b", { text: "#" + x.receipt_no + " · " + (x.name || x.email) + " · " + money(x.amount_cents) }),
           h("small", { text: [shortDate(ms(x.created_at)), payKind(x), x.practice_starts_at ? (x.practice_title || "") + " " + F(ms(x.practice_starts_at), { month: "short", day: "numeric" }) : x.description].filter(Boolean).join(" · ") })),
@@ -2055,15 +2274,25 @@ function paymentsTab() {
     h("p", { class: "muted", text: "Refunds made in the Stripe dashboard show up here too." }))];
 }
 function refundDialog(x) {
-  const left = x.amount_cents - x.refunded_cents;
-  const v = { amount: String(left / 100) };
+  const left = x.amount_cents - x.refunded_cents - (x.credit_refunded_cents || 0);
+  const v = { amount: String(left / 100), note: "" };
   const requestId = crypto.randomUUID(); // the same id on a retry, so a double click cannot refund twice
   const close = modal([h("h3", { text: "Refund #" + x.receipt_no }),
-    h("p", { text: (x.name || x.email) + " paid " + money(x.amount_cents) + (x.refunded_cents ? ", " + money(x.refunded_cents) + " already refunded" : "") + "." }),
+    h("p", { text: (x.name || x.email) + " paid " + money(x.amount_cents) + (x.refunded_cents ? ", " + money(x.refunded_cents) + " already refunded" : "")
+      + (x.credit_refunded_cents ? ", " + money(x.credit_refunded_cents) + " refunded as account credit" : "") + "." }),
     h("label", { class: "f" }, "Amount to refund ($, up to " + money(left) + ")", h("input", { type: "number", id: "r_amount", min: "0.5", step: "0.01", max: String(left / 100), value: v.amount, oninput: (e) => { v.amount = e.target.value; } })),
+    h("label", { class: "f" }, "Note for refunds as credit (optional; they see it)", h("input", { id: "r_note", maxLength: 500, oninput: (e) => { v.note = e.target.value; } })),
     x.practice_id ? h("p", { class: "muted", text: "This only refunds money. To take them off the list too, use Remove on the practice; that refunds by your refund rules." }) : null,
     x.kind === "membership" ? h("p", { class: "muted", text: "This does not cancel the membership. They can cancel it under Manage billing." }) : null,
     h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
+      h("button", { class: "btn", text: "Refund as credit", onclick: () => {
+        // 029: account credit instead of the card. Nothing goes to Stripe; it pays for their next bookings.
+        const cents = Math.round(+v.amount * 100);
+        if (!(cents > 0) || cents > left) { toast("Enter an amount up to " + money(left) + ".", true); return; }
+        close();
+        act(async () => { const r = await rpc("coach_refund_as_credit", { p_payment: x.id, p_cents: cents, p_note: v.note.trim() }); S.paymentsList = null; return r; },
+          () => "Refunded " + money(cents) + " as account credit.");
+      } }),
       h("button", { class: "btn primary", text: "Refund", onclick: () => {
         const cents = Math.round(+v.amount * 100);
         if (!(cents > 0) || cents > left) { toast("Enter an amount up to " + money(left) + ".", true); return; }
@@ -2074,7 +2303,7 @@ function refundDialog(x) {
 }
 
 /* ----- Reports: problems, money, attendance, and what coaches changed ----- */
-const REPORTS = [["problems", "Problems"], ["money", "Money"], ["attendance", "Attendance"], ["activity", "Activity"]];
+const REPORTS = [["problems", "Problems"], ["money", "Money"], ["attendance", "Attendance"], ["members", "Members"], ["activity", "Activity"]];
 const isoDay = (msv) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(msv));
 const stripeObjUrl = (id) => "https://dashboard.stripe.com/" + (cfg.stripeMode === "live" ? "" : "test/")
   + (/^evt_/.test(id) ? "events/" : /^in_/.test(id) ? "invoices/" : /^cus_/.test(id) ? "customers/" : "payments/") + id;
@@ -2090,6 +2319,11 @@ async function loadReport() {
     const [weeks, slots] = await Promise.all([rpc("coach_attendance_weeks", { p_weeks: 26 }), rpc("coach_attendance_slots", { p_days: 90 })]);
     return { weeks: weeks || [], slots: slots || [] };
   }
+  if (S.repView === "members") {
+    const [renewals, birthdays, balances, pauses] = await Promise.all([rpc("coach_renewals", { p_days: 30 }), rpc("coach_birthdays", { p_days: 14 }),
+      rpc("coach_credit_balances"), rpc("coach_pauses", { p_user: null })]);
+    return { renewals: renewals || [], birthdays: birthdays || [], balances: balances || [], pauses: pauses || [] };
+  }
   if (S.repView === "activity") { const rows = await rpc("coach_activity", { p_user: S.actUser, p_before: null, p_limit: 100 }); return { rows, more: rows.length === 100 }; }
   const [problems, checks] = await Promise.all([rpc("coach_problems"), rpc("coach_money_checks", { p_limit: 5 })]);
   return { problems: problems || [], checks: checks || [] };
@@ -2097,8 +2331,34 @@ async function loadReport() {
 function reportsTab() {
   const seg = h("div", { class: "seg", role: "group", "aria-label": "Report" }, REPORTS.map(([k, t]) => h("button", { text: t, "aria-pressed": S.repView === k,
     onclick: () => { if (S.repView === k) return; S.repView = k; S.rep = null; render(); loadCoachTab().then(render); } })));
-  const body = !S.rep ? [h("div", { class: "empty", text: "Loading…" })] : S.repView === "money" ? moneyReport() : S.repView === "attendance" ? attendanceReport() : S.repView === "activity" ? activityReport() : problemsReport();
+  const body = !S.rep ? [h("div", { class: "empty", text: "Loading…" })] : S.repView === "money" ? moneyReport() : S.repView === "attendance" ? attendanceReport() : S.repView === "members" ? membersReport() : S.repView === "activity" ? activityReport() : problemsReport();
   return [seg, ...body];
+}
+// 032: renewals and endings in the next 30 days, birthdays in the next 14 (never the year), account credit, pauses.
+function membersReport() {
+  const r = S.rep, li = (name, line, right) => h("div", { class: "li" }, h("div", {}, h("b", { text: name }), h("small", { text: line })), right || null);
+  const total = r.balances.reduce((a, b) => a + b.balance_cents, 0);
+  return [
+    h("section", { class: "panel" }, h("h2", { text: "Renewals coming up" }),
+      h("p", { class: "sub", text: "Memberships that renew or end in the next 30 days, and what each renewal will charge." }),
+      r.renewals.length ? h("div", { class: "list" }, r.renewals.map((x) => li(x.name,
+        (x.plan || "Membership") + " · " + (x.ends ? "ends " : "renews ") + dayText(x.renews_on) + (x.ends ? "" : " · " + money(x.amount_cents)))))
+        : h("div", { class: "empty", text: "None in the next 30 days." })),
+    h("section", { class: "panel" }, h("h2", { text: "Birthdays" }),
+      h("p", { class: "sub", text: "In the next 14 days." }),
+      r.birthdays.length ? h("div", { class: "list" }, r.birthdays.map((x) => li(x.name,
+        x.month_day + " · " + (x.days === 0 ? "Today" : x.days === 1 ? "Tomorrow" : "in " + plural(x.days, "day")))))
+        : h("div", { class: "empty", text: "None in the next 14 days." })),
+    h("section", { class: "panel" }, h("h2", { text: "Account credit" }),
+      h("p", { class: "sub", text: r.balances.length ? "Who has credit to spend. Total " + money(total) + "." : "Credit players can spend on practices." }),
+      r.balances.length ? h("div", { class: "list" }, r.balances.map((x) => li(x.name, "", h("b", { text: money(x.balance_cents) }))))
+        : h("div", { class: "empty", text: "Nobody has account credit." })),
+    h("section", { class: "panel" }, h("h2", { text: "Pauses" }),
+      h("p", { class: "sub", text: "Memberships paused now or soon, and pauses that ended in the last 60 days. Change them from the member's details." }),
+      r.pauses.length ? h("div", { class: "list" }, r.pauses.map((z) => li(z.name,
+        dayText(z.starts_on) + " – " + dayText(z.ends_on) + " · " + plural(z.shift_days, "day") + (z.note ? " · " + z.note : ""))))
+        : h("div", { class: "empty", text: "No pauses." })),
+  ];
 }
 function problemsReport() {
   const ps = S.rep.problems, checks = S.rep.checks;
@@ -2502,6 +2762,8 @@ function settingsPanel() {
     default_title: st.default_title || "", default_address: st.default_address || "",
     olympic_club: String((st.olympic_club_cents == null ? 2000 : st.olympic_club_cents) / 100), auto_promote_hours: st.auto_promote_hours,
     quiet_start: (st.quiet_start || "").slice(0, 5), quiet_end: (st.quiet_end || "").slice(0, 5),
+    late_booking_hours: st.late_booking_hours ?? 72,
+    pack_price: String((st.pack_price_cents ?? 6500) / 100), pack_sessions: st.pack_sessions ?? 4, pack_on_sale: st.pack_on_sale !== false,
   });
   const fld = (lab, key, type, extra) => h("label", { class: "f" }, lab, h("input", { type: type || "text", value: d[key] == null ? "" : d[key], id: "c_" + key, oninput: (e) => { d[key] = e.target.value; }, ...(extra || {}) }));
   return h("section", { class: "panel" }, h("h2", { text: "Prices and rules" }),
@@ -2509,6 +2771,12 @@ function settingsPanel() {
     h("div", { class: "grid2" }, fld("Drop-in price ($, 0 = free)", "drop_in", "number", { min: 0, step: "0.5" }), fld("Signups open (hours before)", "opens_hours", "number", { min: 0 })),
     h("div", { class: "grid2" }, fld("Full refund until (hours before)", "full_refund_hours", "number", { min: 0 }), fld("No refund within (hours before)", "cancel_hours", "number", { min: 0 })),
     h("div", { class: "grid2" }, fld("Refund between those two (%)", "late_refund_pct", "number", { min: 0, max: 100 }), fld("Hold while paying (minutes, at least 35)", "hold_minutes", "number", { min: 35 })),
+    h("div", { class: "grid2" }, fld("Book a session after it started, for up to (hours; 0 = until it ends)", "late_booking_hours", "number", { min: 0, max: 336 }),
+      h("p", { class: "muted", text: "For someone who came without booking. TeamUp allowed 3 days (72 hours)." })),
+    h("h3", { text: "Bootcamp pack" }),
+    h("div", { class: "grid2" }, fld("Pack price ($)", "pack_price", "number", { min: 1, step: "0.5" }), fld("Bootcamp sessions in a pack", "pack_sessions", "number", { min: 1, max: 50 })),
+    h("label", { class: "check" }, h("input", { type: "checkbox", id: "c_pack_on_sale", checked: d.pack_on_sale, onchange: (e) => { d.pack_on_sale = e.target.checked; } }),
+      " On sale (players buy it on their Account page; one per person, never expires)"),
     h("div", { class: "grid2" }, fld("Olympic Club price ($)", "olympic_club", "number", { min: 0, step: "0.5" }), h("div", { class: "grid2" }, fld("Field spots", "field_cap", "number", { min: 0 }), fld("Goalie spots", "goalie_cap", "number", { min: 0 }))),
     h("h3", { text: "Waitlist" }),
     h("div", { class: "grid2" }, fld("Time to claim an open spot (minutes)", "promo_hold_minutes", "number", { min: 10 }),
@@ -2529,6 +2797,8 @@ function settingsPanel() {
           default_title: d.default_title.trim(), default_address: d.default_address.trim(),
           olympic_club_cents: Math.round(Math.max(0, +d.olympic_club || 0) * 100), auto_promote_hours: n(d.auto_promote_hours, 0),
           quiet_start: d.quiet_start || null, quiet_end: d.quiet_end || null,
+          late_booking_hours: Math.min(336, n(d.late_booking_hours, 0)),
+          pack_price_cents: Math.max(100, Math.round((+d.pack_price || 0) * 100)), pack_sessions: Math.min(50, n(d.pack_sessions, 1)), pack_on_sale: !!d.pack_on_sale,
         }).eq("id", 1));
         S.draft = null;
       }, "Saved.") })));
@@ -2789,9 +3059,16 @@ function route() {
 async function afterCheckout() {
   const u = new URL(location.href);
   const paid = u.searchParams.get("paid"), member = u.searchParams.get("member"), cancelled = u.searchParams.get("checkout");
-  if (!paid && !member && !cancelled) return;
-  ["paid", "member", "checkout"].forEach((k) => u.searchParams.delete(k));
+  const pack = u.searchParams.get("pack");
+  if (!paid && !member && !cancelled && !pack) return;
+  ["paid", "member", "checkout", "pack"].forEach((k) => u.searchParams.delete(k));
   history.replaceState(null, "", u.pathname + u.search + u.hash);
+  if (pack) {
+    // 031: the webhook grants the sessions a few seconds after Stripe sends them back.
+    toast("Thanks! Your bootcamp sessions will show on your Account page in a moment.");
+    for (let i = 0; i < 10 && !(S.pack && S.pack.paid_at); i++) { await new Promise((r) => setTimeout(r, 2000)); await refresh(); }
+    return;
+  }
   if (cancelled) { toast("Checkout cancelled. Your spot stays held for a little while if you want to pay."); return; }
   S.confirming = { id: paid, kind: member ? "member" : "practice" };
   render();
