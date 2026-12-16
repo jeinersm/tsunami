@@ -1,7 +1,10 @@
-// POST /functions/v1/create-checkout   body: {signup_id} for a practice, or {plan_id} for a membership. Returns {url}.
+// POST /functions/v1/create-checkout   body: {signup_id} for a practice, {plan_id} for a membership, or {pack: true} for the
+// bootcamp pack. Returns {url}, or {paid: true} when account credit covered a practice or the pack.
 // The database already decided the price and held the spot (claim_spot / promote_waitlist); this only opens Stripe Checkout.
 import type Stripe from "npm:stripe@17.7.0";
 import { admin, ensureCustomer, fail, json, pacificDate, preflight, profileOf, returnUrlFor, rpc, SITE_URL, stripe, stripeNotReady, userFromRequest } from "../_shared/lib.ts";
+import { applyAccountCredit } from "../_shared/account_credit.ts";
+import { packCheckout } from "../_shared/pack.ts";
 
 const MIN_SESSION_SECONDS = 31 * 60;       // Stripe's minimum is 30 minutes
 const MAX_SESSION_SECONDS = 23 * 60 * 60;  // Stripe's maximum is 24 hours
@@ -17,13 +20,17 @@ Deno.serve(async (req) => {
   if (!user) return fail("Sign in first.", 401);
   const profile = await profileOf(user.id);
   if (!profile) return fail("No profile for this account.", 400);
-  const body = await req.json().catch(() => ({})) as { signup_id?: string; plan_id?: string };
+  const body = await req.json().catch(() => ({})) as { signup_id?: string; plan_id?: string; pack?: boolean };
 
   try {
     const base = returnUrlFor(req);
     if (body.signup_id) return await practiceCheckout(body.signup_id, profile, base);
     if (body.plan_id) return await membershipCheckout(body.plan_id, profile, base);
-    return fail("Send signup_id or plan_id.");
+    if (body.pack) {
+      const r = await packCheckout({ rpc, stripe, customer: () => ensureCustomer(profile) }, profile, base);
+      return r.problem ? fail(r.problem, 409) : json(r);
+    }
+    return fail("Send signup_id, plan_id or pack.");
   } catch (e) {
     console.error("create-checkout failed", e);
     return fail("Could not start checkout. Try again.", 502);
@@ -42,6 +49,17 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
   if (s.status !== "pending" && !owed) return fail("This spot is not waiting for payment.", 409);
   const holdEnd = owed ? Date.now() + MAX_SESSION_SECONDS * 1000 : s.hold_expires_at ? new Date(s.hold_expires_at).getTime() : 0;
   if (holdEnd <= Date.now()) return fail("Your hold on this spot expired. Tap the practice again.", 409);
+
+  // Account credit first (029). Credit that covers the rest pays for the spot here, with no Checkout; any Checkout
+  // already open for it is closed so it cannot be paid as well.
+  const credit = await applyAccountCredit(rpc, s.id);
+  if (credit.paid) {
+    if (s.stripe_session_id) {
+      try { await stripe.checkout.sessions.expire(s.stripe_session_id); } catch (_e) { /* already closed */ }
+    }
+    return json({ paid: true, credit_cents: credit.credit_cents });
+  }
+  s.amount_cents = credit.amount_cents;
   if (!(s.amount_cents > 0)) return fail("Nothing to pay for this spot.", 409);
 
   // One Checkout per hold: reuse an open session so two tabs cannot take two payments. If the price changed since

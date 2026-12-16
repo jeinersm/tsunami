@@ -516,4 +516,38 @@ Deno.test("an annual plan bought with a code records one use", opts, async () =>
   assertEquals(pay.amount_cents, 30000);
 });
 
+
+Deno.test("a bootcamp pack paid through Checkout grants its sessions once; a second pack paid by mistake is refunded", opts, async () => {
+  const { stripe, send } = setup();
+  const bo = await player(sql, "Bo");
+  const [{ r: start }] = await sql`select public.start_pack_purchase(${bo}) as r`;
+  const pi = uniq("pi_pack");
+  stripe.amounts.set(pi, 6500);
+  const session = {
+    id: uniq("cs_test"), object: "checkout.session", mode: "payment", payment_status: "paid", status: "complete",
+    client_reference_id: start.id, metadata: { kind: "pack", purchase_id: start.id, user_id: bo },
+    payment_intent: pi, amount_total: 6500, customer: "cus_bo",
+  };
+  const res = await send(event("checkout.session.completed", session));
+  assertEquals(res.body.pack.ok, true);
+  await send(event("checkout.session.completed", session));
+  const credits = await sql`select granted, kinds from public.credits where user_id = ${bo} and source = 'pack'`;
+  assertEquals(credits.map((c) => [c.granted, c.kinds]), [[4, ["bootcamp"]]]);
+  const pays = await sql`select kind, amount_cents from public.payments where stripe_id = ${pi}`;
+  assertEquals(pays.map((r) => [r.kind, r.amount_cents]), [["pack", 6500]]);
+  assertEquals(stripe.refundsMade.length, 0);
+
+  // An old Checkout tab for a second pack, paid after the first: refused, and the money goes back.
+  const [second] = await sql`insert into public.pack_purchases (user_id, price_cents, amount_cents, hold_expires_at)
+    values (${bo}, 6500, 6500, now() + interval '30 minutes') returning id`;
+  const pi2 = uniq("pi_pack");
+  stripe.amounts.set(pi2, 6500);
+  const res2 = await send(event("checkout.session.completed", {
+    ...session, id: uniq("cs_test"), client_reference_id: second.id, metadata: { kind: "pack", purchase_id: second.id, user_id: bo }, payment_intent: pi2,
+  }));
+  assertEquals(res2.body.refunded, pi2);
+  assertEquals(stripe.refundsMade.map((r) => r.params.payment_intent), [pi2]);
+  assertEquals((await sql`select 1 from public.credits where user_id = ${bo} and source = 'pack'`).length, 1);
+});
+
 Deno.test({ name: "close database", ...opts, fn: async () => { await sql.end(); } });
