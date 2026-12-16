@@ -133,7 +133,7 @@ const normPractice = (r) => ({
   latePct: r.late_refund_pct == null ? 0 : r.late_refund_pct, refundPolicy: r.refund_policy || "standard",
   eligibility: r.eligibility || "everyone", eligibleTiers: r.eligible_tiers || [], opensByTier: r.opens_by_tier !== false, raw: r,
 });
-const KIND = { practice: "practice", event: "event", olympic_club: "Olympic Club session", bootcamp: "bootcamp" };
+const KIND = { practice: "practice", event: "event", olympic_club: "Olympic Club tournament", bootcamp: "bootcamp" };
 const isEvent = (p) => p.kind === "event";
 const named = (p) => p.kind !== "practice";              // events, Olympic Club and bootcamps can have their own name
 const label = (p) => (named(p) && p.name ? p.name : p.title);
@@ -1844,7 +1844,7 @@ function practiceForm(p, newKind) {
         }
         close();
         act(() => q(p ? sb.from("practices").update(row).eq("id", p.id) : sb.from("practices").insert(row)),
-          (p ? "Saved." : ({ event: "Event added.", olympic_club: "Olympic Club session added.", bootcamp: "Bootcamp added." })[kind] || "Practice added."));
+          (p ? "Saved." : ({ event: "Event added.", olympic_club: "Olympic Club tournament added.", bootcamp: "Bootcamp added." })[kind] || "Practice added."));
       } }))]);
 }
 // "2026-12-08" + "18:45" in Pacific time -> epoch ms, whatever the viewer's own time zone.
