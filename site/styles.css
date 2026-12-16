@@ -59,6 +59,8 @@ main{max-width:680px;margin:0 auto;padding:16px 16px 64px;display:flex;flex-dire
 .card.short .head h3{font-size:16px}
 .card.short .head .t{font-size:14px}
 .card.short .head .a{font-size:13px}
+/* On a phone the badge goes under the text, so the text gets the whole width instead of wrapping over five lines. */
+@media (max-width:560px){.card.short .head{grid-template-columns:auto 1fr;row-gap:6px;align-items:start}.card.short .head>.chip{grid-column:2;justify-self:start}}
 #schedule{max-width:560px;margin:8px auto 0;width:100%}
 #schedule .list{gap:8px}
 .head{display:grid;grid-template-columns:auto 1fr auto;gap:14px;padding:16px;align-items:start}
