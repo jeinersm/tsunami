@@ -235,10 +235,12 @@ async function done(t) {
 
     // 2d. 031: the bootcamp pack on the Account page, while it is on sale and they have not had one.
     {
-      const pack = { price_cents: 6500, sessions: 4, on_sale: true, problem: null, paid_at: null };
+      const pack = { price_cents: 6500, sessions: 4, on_sale: true, bootcamp: "Spring 2027", problem: null, paid_at: null };
       t = await page(browser, base, fixtures({ pack }), "#account");
       await t.p.locator("#bootcamp-pack").waitFor();
-      ok(/4 bootcamp sessions for \$65\. They never expire\. One per person\./.test(await t.p.locator("#bootcamp-pack").innerText()), "031: the Account page offers the bootcamp pack");
+      ok(/Spring 2027 bootcamp pack/.test(await t.p.locator("#bootcamp-pack h2").innerText())
+        && /4 bootcamp sessions for \$65\. They never expire\. One pack per person per bootcamp\./.test(await t.p.locator("#bootcamp-pack").innerText()),
+        "031: the Account page offers the pack for the bootcamp on sale");
       await t.p.locator("#bootcamp-pack").getByRole("button", { name: "Buy the pack" }).click();
       await t.p.waitForURL(/checkout\.stripe\.test\/pay\/pack/);
       ok(t.calls.some((c) => c.type === "function" && c.name === "create-checkout" && c.body.pack === true), "031: buying it opens Checkout for the pack");
@@ -250,9 +252,9 @@ async function done(t) {
       await t.p.getByText("Paid from your account credit. Your 4 bootcamp sessions are on your account.").waitFor();
       ok(!/checkout\.stripe\.test/.test(t.p.url()), "031: credit that covers the pack buys it without Checkout");
       await done(t);
-      t = await page(browser, base, fixtures({ pack: { ...pack, problem: "You already bought the bootcamp 4-pack. It is one per person.", paid_at: "2026-12-01T18:00:00Z" } }), "#account");
+      t = await page(browser, base, fixtures({ pack: { ...pack, problem: "You already have the pack for Spring 2027. It is one per person per bootcamp.", paid_at: "2026-12-01T18:00:00Z" } }), "#account");
       await t.p.locator("#membership").waitFor();
-      ok(!(await t.p.locator("#bootcamp-pack").count()), "031: no pack card once they have had one");
+      ok(!(await t.p.locator("#bootcamp-pack").count()), "031: no pack card once they have this bootcamp's pack");
       await done(t);
       t = await page(browser, base, fixtures({ pack }), "#account", "?pack=paid");
       await t.p.getByText(/Thanks! Your bootcamp sessions/).waitFor();
@@ -751,13 +753,16 @@ async function done(t) {
     await t.p.locator("#c_late_booking_hours").fill("48");
     ok((await t.p.locator("#c_pack_price").inputValue()) === "65" && (await t.p.locator("#c_pack_sessions").inputValue()) === "4" && await t.p.locator("#c_pack_on_sale").isChecked(),
       "031: setup shows the bootcamp pack's price, sessions and that it is on sale");
+    ok((await t.p.locator("#c_pack_bootcamp").inputValue()) === "", "031: setup has a name for the bootcamp the pack is sold for");
     await t.p.locator("#c_pack_price").fill("70");
+    await t.p.locator("#c_pack_bootcamp").fill("  Spring 2027 ");
     await t.p.locator("#c_pack_on_sale").uncheck();
     await t.p.getByRole("button", { name: "Save", exact: true }).click();
     await t.p.getByText("Saved.").waitFor();
     ok((await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].late_booking_hours)) === 48, "028: admins change the late-booking window");
     ok(await t.p.evaluate(() => { const st = window.__FIXTURES.tables.settings[0]; return st.pack_price_cents === 7000 && st.pack_sessions === 4 && st.pack_on_sale === false; }),
       "031: admins change the pack price and take it off sale");
+    ok((await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].pack_bootcamp)) === "Spring 2027", "031: admins name the next bootcamp, so everyone may buy its pack");
     ok((await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].late_refund_pct)) === 40, "coach changes the late refund percentage");
     const st2 = await t.p.evaluate(() => window.__FIXTURES.tables.settings[0]);
     ok(st2.promo_hold_minutes === 30 && st2.olympic_club_cents === 2000 && st2.auto_promote_hours === 3 && st2.quiet_start === "20:00" && st2.quiet_end === "09:00", "saving keeps the Olympic Club price, automatic promotion and quiet hours");

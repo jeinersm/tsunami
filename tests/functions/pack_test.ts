@@ -18,18 +18,21 @@ const who = async (first: string) => ({ id: await player(sql, first), email: `${
 
 Deno.test("with no credit, the pack opens Checkout for its price; asking again reuses the same Checkout", opts, async () => {
   const stripe = new FakeStripe();
+  await sql`update public.settings set pack_bootcamp = 'Spring 2027'`;
   const p = await who("Penny");
   const r = await packCheckout(deps(stripe), p, base);
   assert(r.url?.startsWith("https://checkout.stripe.com/"), JSON.stringify(r));
   assertEquals(stripe.sessionsMade.length, 1);
   const made = stripe.sessionsMade[0] as {
     mode: string; customer: string; metadata: Record<string, string>; payment_method_types: string[];
-    line_items: { price_data: { unit_amount: number } }[]; success_url: string;
+    line_items: { price_data: { unit_amount: number; product_data: { name: string } } }[]; success_url: string;
   };
   const [pp] = await sql`select id, stripe_session_id, amount_cents from public.pack_purchases where user_id = ${p.id}`;
   assertEquals([made.mode, made.customer, made.metadata.kind, made.metadata.purchase_id, made.metadata.user_id],
     ["payment", "cus_pack", "pack", pp.id, p.id]);
   assertEquals([made.line_items[0].price_data.unit_amount, made.payment_method_types], [6500, ["card"]]);
+  assertEquals(made.line_items[0].price_data.product_data.name,
+    "SF Tsunami bootcamp pack for Spring 2027: 4 sessions, never expires");
   assert(made.success_url.startsWith(base + "/"));
   assert(pp.stripe_session_id, "the session is kept on the purchase");
   const again = await packCheckout(deps(stripe), p, base);
@@ -55,13 +58,14 @@ Deno.test("partial credit lowers the Checkout amount", opts, async () => {
   assertEquals(made.line_items[0].price_data.unit_amount, 4500);
 });
 
-Deno.test("someone who already has a pack is told why, and no Checkout opens", opts, async () => {
+Deno.test("someone who already has this bootcamp's pack is told why, and no Checkout opens", opts, async () => {
   const stripe = new FakeStripe();
+  await sql`update public.settings set pack_bootcamp = 'Spring 2027'`;
   const p = await who("Hank");
-  await sql`insert into public.credits (user_id, kinds, granted, note, source, teamup_pack)
-            values (${p.id}, '{bootcamp}', 4, 'TeamUp Bootcamp 4-Pack', 'teamup', 'Bootcamp 4-Pack')`;
+  await sql`insert into public.pack_purchases (user_id, bootcamp, price_cents, amount_cents, status, paid_at)
+            values (${p.id}, 'Spring 2027', 6500, 6500, 'paid', now())`;
   const r = await packCheckout(deps(stripe), p, base);
-  assert(r.problem?.includes("in TeamUp"), JSON.stringify(r));
+  assertEquals(r.problem, "You already have the pack for Spring 2027. It is one per person per bootcamp.");
   assertEquals(stripe.sessionsMade.length, 0);
 });
 

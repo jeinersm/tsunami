@@ -15,6 +15,7 @@ export interface PackDeps {
 
 type Purchase = {
   problem: string | null; id: string; status: string; amount_cents: number; credit_cents: number; sessions: number;
+  bootcamp: string;
   stripe_session_id: string | null; hold_expires_at: string | null;
 };
 
@@ -51,7 +52,7 @@ export async function packCheckout(deps: PackDeps, user: { id: string; email: st
         currency: "usd",
         unit_amount: p.amount_cents,
         product_data: {
-          name: `SF Tsunami bootcamp pack: ${p.sessions} sessions, never expires` +
+          name: `SF Tsunami bootcamp pack${p.bootcamp ? ` for ${p.bootcamp}` : ""}: ${p.sessions} sessions, never expires` +
             (p.credit_cents > 0 ? ` ($${(p.credit_cents / 100).toFixed(2)} paid with account credit)` : ""),
         },
       },
