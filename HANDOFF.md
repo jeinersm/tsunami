@@ -95,6 +95,14 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
   merges a no-email row into a record that already has that email; it suggests the pair instead. Connecting an
   account that already has a TeamUp record merges them after a confirm. `close_account` also blocks the aliases.
   The duplicate finder takes about 1 s on 480 people (Supabase's limit is 8 s). 591 database checks pass.
+- TeamUp's new report layouts (Dec 16). James's uploads failed: TeamUp renamed columns in Customer Memberships and All
+  Attendances, and the site refused both files, so nothing was imported. `031_teamup_new_exports.sql` (applied) reads
+  both layouts; the site recognises both and keeps the first of two same-named columns (the Customer List has two
+  "Gender" columns: gender, then TeamUp's binary field). Payment and refund times are Pacific (they were read as UTC).
+  Sessions of people TeamUp had without an email follow the emails file when exactly one no-email person has the name.
+  Dry run with the real files on a local copy: every 500-row batch under 1.5 s; 11,985 of 11,998 sessions kept (13 for
+  people still without an email). The December attendance export stops at the last past session, so for the January
+  re-import, export All Attendances through a date in the future so upcoming bookings carry over. 604 database checks.
 - Hosting hardening: the GitHub Actions deployment now targets Cloudflare Pages; `site/_headers` adds clickjacking and
   other browser security headers. The Pages project `sf-tsunami-signup` exists on production branch `main`. Both
   GitHub Actions secrets are configured. Workflow run 16 succeeded at commit `58bb277` after updating the GitHub Actions secret; the `pages.dev` signup page

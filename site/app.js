@@ -2366,17 +2366,23 @@ function parseCsv(text) {
     else f += c;
   }
   if (f !== "" || row.length) { row.push(f); rows.push(row); }
-  const head = (rows.shift() || []).map((x) => x.trim());
+  // A repeated column name keeps its first column; later ones become "Name (2)", "Name (3)". TeamUp's Customer List has
+  // two "Gender" columns: the person's gender first, then its binary field.
+  const seen = {};
+  const head = (rows.shift() || []).map((x) => x.trim()).map((x) => (seen[x] = (seen[x] || 0) + 1) > 1 ? x + " (" + seen[x] + ")" : x);
   return { head, rows: rows.filter((r) => r.some((x) => x.trim() !== "")).map((r) => Object.fromEntries(head.map((k, i) => [k, r[i] == null ? "" : r[i]]))) };
 }
 // Which TeamUp report a file is, from its column names. The order is the order they are imported in.
 const TU_KINDS = [
   ["customer_list", "Customer List", (hs) => hs.includes("Full Name") && hs.includes("Email")],
-  ["memberships", "Customer Memberships", (hs) => ["Membership", "Type", "Start Date"].every((k) => hs.includes(k))],
-  ["attendances", "All Attendances", (hs) => ["Date", "Time", "Class Type"].every((k) => hs.includes(k))],
+  // Straight after the Customer List, so sessions of people TeamUp had without an email land under the email given here.
+  ["emails", "Emails for people TeamUp had without one", (hs) => hs.includes("Name") && hs.includes("Email") && hs.length <= 4],
+  // TeamUp renamed columns in Dec 2026 ("Membership Name", "Event Starts At", "Offering Type Name"); both layouts work.
+  ["memberships", "Customer Memberships", (hs) => (hs.includes("Membership") || hs.includes("Membership Name")) && ["Type", "Start Date"].every((k) => hs.includes(k))],
+  ["attendances", "All Attendances", (hs) => ["Date", "Time", "Class Type"].every((k) => hs.includes(k))
+    || ["Event Starts At", "Offering Type Name"].every((k) => hs.includes(k))],
   ["invoices", "Invoices", (hs) => ["Invoice date", "Total"].every((k) => hs.includes(k))],
   ["account_credits", "Account Credits", (hs) => ["Balance", "Email"].every((k) => hs.includes(k)) && !hs.includes("Invoice date")],
-  ["emails", "Emails for people TeamUp had without one", (hs) => hs.includes("Name") && hs.includes("Email") && hs.length <= 4],
 ];
 const tuKind = (hs) => { const k = TU_KINDS.find(([, , test]) => test(hs)); return k ? k[0] : null; };
 const tuName = (k) => (TU_KINDS.find((x) => x[0] === k) || [k, k])[1];
@@ -2395,11 +2401,11 @@ async function teamupUpload(files) {
   setBusy(true);
   try {
     for (const { file, kind, rows } of parsed) {
-      let done = 0, out = { matched: 0, unmatched: [], ambiguous: [], review: [] };
+      let done = 0, out = { matched: 0, unmatched: [], ambiguous: [], review: [], held: 0 };
       for (let i = 0; i < rows.length || i === 0; i += 500) {
         say("Importing " + tuName(kind) + ": " + done + " of " + rows.length + " rows…");
         const r = await rpc("coach_teamup_import", { p_kind: kind, p_rows: rows.slice(i, i + 500), p_replace: i === 0, p_file: file.name });
-        done += r.rows || 0; out.matched += r.matched || 0; out.unmatched.push(...(r.unmatched || [])); out.ambiguous.push(...(r.ambiguous || [])); out.review.push(...(r.review || []));
+        done += r.rows || 0; out.matched += r.matched || 0; out.unmatched.push(...(r.unmatched || [])); out.ambiguous.push(...(r.ambiguous || [])); out.review.push(...(r.review || [])); out.held += r.no_email_left_out || 0;
         if (!rows.length) break;
       }
       report.push({ kind, file: file.name, rows: done, ...out });
@@ -2462,7 +2468,8 @@ function teamupTab() {
       h("p", { class: "muted", text: "The files stay private: only coaches can see what is imported. TeamUp's billing has to be cancelled on switch-over day, or members are charged twice." }),
       rep ? h("div", { class: "banner ok" },
         h("b", { text: "Import finished" }),
-        rep.files.map((r) => h("span", { text: tuName(r.kind) + ": " + r.rows.toLocaleString("en-US") + (r.rows === 1 ? " row" : " rows") + (r.kind === "emails" ? " · " + r.matched + " matched" + (r.unmatched.length ? ", " + r.unmatched.length + " not found" : "") + (r.ambiguous.length ? ", " + r.ambiguous.length + " match more than one person" : "") + ((r.review || []).length ? ", " + r.review.length + " already used by another TeamUp person (see Possible duplicates)" : "") : "") })),
+        rep.files.map((r) => h("span", { text: tuName(r.kind) + ": " + r.rows.toLocaleString("en-US") + (r.rows === 1 ? " row" : " rows") + (r.kind === "emails" ? " · " + r.matched + " matched" + (r.unmatched.length ? ", " + r.unmatched.length + " not found" : "") + (r.ambiguous.length ? ", " + r.ambiguous.length + " match more than one person" : "") + ((r.review || []).length ? ", " + r.review.length + " already used by another TeamUp person (see Possible duplicates)" : "") : "")
+          + (r.held ? " · " + plural(r.held, "row") + " for people with no email left out: give them an email below, then upload " + tuName(r.kind) + " again" : "") })),
         rep.sync ? h("span", { text: plural(rep.sync.registrations_matched, "future booking") + " matched to sessions · " + plural(rep.sync.newly_connected, "account") + " newly connected · " + rep.sync.brought_up_to_date + " connected people brought up to date." }) : null,
         rep.files.filter((r) => r.unmatched.length || r.ambiguous.length).map((r) => h("details", {}, h("summary", { text: "Emails that did not match anyone" }),
           h("div", { class: "list" }, [...r.unmatched.map((u) => h("small", { text: u.name + " · " + u.email + " · no one by that name without an email" })),
