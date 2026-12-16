@@ -702,7 +702,7 @@ function multiField(title, hint, m, known, id) {
   return box;
 }
 const PROFILE_KEYS = ["first_name", "last_name", "phone", "birthday", "address_line1", "address_line2", "city", "region", "postcode", "country",
-  "emergency_name", "emergency_relationship", "emergency_phone", "usaw_number", "usaw_expires", "marketing_preference", "medical_notes"];
+  "emergency_name", "emergency_relationship", "emergency_phone", "usaw_number", "usaw_expires", "medical_notes"];
 function detailsPanel() {
   const p = S.me || {};
   if (p.profile_confirmed_at && !S.editDetails) return detailsSummary(p);
@@ -741,7 +741,6 @@ function detailsPanel() {
       sel("Relationship", "emergency_relationship", ["Spouse / partner", "Chosen family", "Parent", "Child", "Sibling", "Friend", "Other"].map((x) => [x, x]))),
     field("Emergency contact phone", d, "emergency_phone", "tel"),
     h("div", { class: "grid2" }, field("USA Water Polo member number", d, "usaw_number", "text", { inputmode: "numeric" }), field("USA Water Polo membership expires", d, "usaw_expires", "date")),
-    sel("Team news by email", "marketing_preference", [["Yes", "Yes, send me team news and events"], ["No", "No, only practice and account emails"]]),
     h("label", { class: "f" }, "Medical notes for coaches (optional)", h("textarea", { rows: 2, id: "a_medical_notes", maxLength: 1000, oninput: (e) => { d.medical_notes = e.target.value; } }, d.medical_notes || "")),
     h("div", { class: "row end" },
       confirmed ? h("button", { class: "btn ghost", text: "Cancel", onclick: () => { S.editDetails = false; S.draft = null; render(); } }) : null,
@@ -889,8 +888,11 @@ function membershipPanel() {
 // A person's whole history (020): every session booked here and, before the switch, in TeamUp, and every payment in
 // both. Players see their own on the Account page; coaches see anyone's in Members. One block, so both read the same.
 const HSTATUS = { came: "good", booked: "blue", "no-show": "warn", "late cancel": "warn", "awaiting payment": "warn" };
+// What each status code reads as. The codes stay the database's own; "came" reads as "Attended" (035).
+const HLABEL = { came: "Attended", booked: "Booked", "no-show": "No-show", "late cancel": "Late cancel", cancelled: "Cancelled",
+  "awaiting payment": "Awaiting payment", waitlist: "Waitlist" };
 const PAID_WITH = { membership: "Membership", stripe: "Card", manual: "Paid a coach", free: "Free", comp: "Complimentary", credit: "Credit", teamup: "Booked in TeamUp" };
-const HFILTERS = [["all", "All"], ["came", "Came"], ["cancels", "Cancels"], ["no-show", "No-shows"], ["booked", "Upcoming"]];
+const HFILTERS = [["all", "All"], ["came", "Attended"], ["cancels", "Cancels"], ["no-show", "No-shows"], ["booked", "Upcoming"]];
 const hdt = (msv) => F(msv, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) + " · " + tm(msv);
 const histMatch = (f, x) => f === "all" || (f === "cancels" ? x.status === "cancelled" || x.status === "late cancel" : x.status === f);
 function sessionsBlock(hist, st, redraw) {
@@ -898,14 +900,14 @@ function sessionsBlock(hist, st, redraw) {
   const rows = (hist.sessions || []).filter((x) => histMatch(st.filter, x));
   const stat = (n, label) => h("div", {}, h("b", { text: n }), h("span", { text: label }));
   return [
-    h("div", { class: "stat four" }, stat(String(t.came || 0), "Came"), stat(t.first_came ? F(ms(t.first_came), { month: "short", year: "numeric" }) : "—", "Since"),
+    h("div", { class: "stat four" }, stat(String(t.came || 0), "Attended"), stat(t.first_came ? F(ms(t.first_came), { month: "short", year: "numeric" }) : "—", "Since"),
       stat(String(t.late_cancels || 0), "Late cancels"), stat(String(t.no_shows || 0), "No-shows")),
     h("div", { class: "seg", role: "group", "aria-label": "Filter sessions" }, HFILTERS.map(([k, l]) => h("button", { text: l, "aria-pressed": st.filter === k,
       onclick: () => { st.filter = k; st.shown = 25; redraw(); } }))),
     rows.length ? h("div", { class: "list" }, rows.slice(0, st.shown).map((x) => h("div", { class: "li" },
       h("div", {}, h("b", { text: x.what }), h("small", { text: [hdt(ms(x.starts_at)), x.venue, x.role === "goalie" ? "Goalie" : null, PAID_WITH[x.paid_with] || x.paid_with].filter(Boolean).join(" · ") })),
       h("span", { class: "row" }, x.source === "teamup" ? h("span", { class: "chip", text: "TeamUp" }) : null,
-        h("span", { class: "chip " + (HSTATUS[x.status] || ""), text: x.status }))))) : h("div", { class: "empty", text: "Nothing here." }),
+        h("span", { class: "chip " + (HSTATUS[x.status] || ""), text: HLABEL[x.status] || x.status }))))) : h("div", { class: "empty", text: "Nothing here." }),
     rows.length > st.shown ? h("button", { class: "link", text: "Show more (" + (rows.length - st.shown) + " more)", onclick: () => { st.shown += 50; redraw(); } }) : null,
   ].filter(Boolean);
 }
@@ -1044,7 +1046,7 @@ function cardChargePanel() {
   return h("section", { class: "panel", id: "card-charges" }, h("h2", { text: "Coach charges" }),
     h("label", { class: "check" }, h("input", { type: "checkbox", id: "card_ok", checked: on,
       onchange: (e) => { const on = e.target.checked; e.target.blur(); act(() => rpc("set_card_charge_ok", { p_ok: on }), on ? "Coaches can charge your saved card now." : "Coaches can no longer charge your card."); } }),
-      h("span", { text: "Let coaches charge my saved card for a session they add me to because I came without signing up. I get an email receipt each time." })),
+      h("span", { text: "Let coaches charge my saved card for a session they add me to because I showed up without signing up. I get an email receipt each time." })),
     h("small", { class: "muted", text: on
       ? "On since " + F(ms(S.me.card_charge_ok_at), { month: "short", day: "numeric", year: "numeric" }) + ". The card you pay with in the app is saved for this. Turn it off any time."
       : "Off. If a coach adds you, you pay from the app instead." }));
@@ -1141,7 +1143,7 @@ function manageBlock(p) {
           : !isPast(p) ? h("button", { class: "btn sm", text: "Cancel " + what(p), onclick: () => cancelPractice(p) }) : null,
         !hasAny ? h("button", { class: "btn sm", text: "Delete", onclick: () => deletePractice(p) }) : null)),
     p.cancelled ? h("div", { class: "msg warn" }, h("b", { text: "Cancelled" }), p.fee > 0 ? "Everyone who paid by card was refunded in full." : "Everyone was taken off the list.") : null,
-    isPast(p) && rows.length ? h("small", { class: "muted", text: "Attendance: " + came + " came · " + missed + " no-show" + (missed === 1 ? "" : "s") + ". Tap No-show for anyone who did not come." }) : null,
+    isPast(p) && rows.length ? h("small", { class: "muted", text: "Attendance: " + came + " attended · " + missed + " no-show" + (missed === 1 ? "" : "s") + ". Tap No-show for anyone who wasn't there." }) : null,
     invited.length ? h("div", { class: "row wrap" }, h("small", { text: "Invited:" }), invited.map((i) => h("span", { class: "chip" }, pname(i.user_id) + " ",
       h("button", { class: "x", "aria-label": "Remove invite for " + pname(i.user_id), text: "×", onclick: () => act(() => q(sb.from("invites").delete().eq("practice_id", p.id).eq("user_id", i.user_id)), "Invite removed.") })))) : null,
     rows.length ? rows.map((s) => {
@@ -1173,7 +1175,7 @@ function staffBlock(p) {
   const nm = (s) => ((s.first_name || "") + " " + (s.last_name || "")).trim() || "Someone";
   return h("div", { class: "manage" },
     h("div", { class: "row between" }, h("span", { class: "eyebrow", text: "Roster and attendance" }), h("small", { class: "muted", text: plural(going.length, "player") })),
-    isPast(p) && going.length ? h("small", { class: "muted", text: "Attendance: " + (going.length - missed) + " came · " + plural(missed, "no-show") + ". Tap No-show for anyone who did not come." }) : null,
+    isPast(p) && going.length ? h("small", { class: "muted", text: "Attendance: " + (going.length - missed) + " attended · " + plural(missed, "no-show") + ". Tap No-show for anyone who wasn't there." }) : null,
     rows.length ? rows.map((s) => {
       const chip = s.owes_cents ? ["Owes " + money(s.owes_cents), "bad"] : s.status === "waitlist" ? ["Waitlist" + (s.place ? " #" + s.place : ""), "warn"] : s.status === "pending" ? ["Paying (held)", "warn"]
         : ({ stripe: ["Paid", "good"], membership: ["Member", "blue"], manual: ["Marked paid", "good"], comp: ["Complimentary", "blue"], credit: ["Credit", "blue"], teamup: ["Booked in TeamUp", "blue"] })[s.paid_via] || ["Free", "blue"];
@@ -1539,7 +1541,7 @@ function teamsPanel(p, c, going) {
 }
 function wrapView(p, c, going, here) {
   const missing = going.filter((s) => !s.checked_in_at), walkIns = going.filter((s) => s.walk_in).length, owed = going.filter((s) => s.owes_cents);
-  const keep = c.keep || (c.keep = {});   // unticked: they came, they just weren't checked in
+  const keep = c.keep || (c.keep = {});   // unticked: they were there, they just weren't checked in
   const ticked = missing.filter((s) => !keep[s.signup_id]);
   const save = () => act(async () => {
     for (const s of missing) {
@@ -1549,10 +1551,10 @@ function wrapView(p, c, going, here) {
     c.wrap = false;
   }, ticked.length ? "Marked " + plural(ticked.length, "no-show") + "." : "Saved. No no-shows.");
   return [
-    h("div", { class: "ci-stats" }, [[here.length, "came"], [missing.length, "didn't check in"], [walkIns, walkIns === 1 ? "walk-in" : "walk-ins"]].map(([v, t]) => h("div", {}, h("b", { text: String(v) }), h("span", { text: t })))),
+    h("div", { class: "ci-stats" }, [[here.length, "checked in"], [missing.length, "didn't check in"], [walkIns, walkIns === 1 ? "walk-in" : "walk-ins"]].map(([v, t]) => h("div", {}, h("b", { text: String(v) }), h("span", { text: t })))),
     h("section", { class: "panel" },
       h("h2", { text: "Didn't check in" }),
-      h("p", { class: "sub", text: missing.length ? "Untick anyone who came but wasn't checked in. The rest are marked as no-shows." : "Everyone on the list was checked in." }),
+      h("p", { class: "sub", text: missing.length ? "Untick anyone who was there but didn't check in. The rest are marked as no-shows." : "Everyone on the list was checked in." }),
       missing.map((s) => h("label", { class: "check ci-ns" },
         h("input", { type: "checkbox", "data-k": "ns:" + s.signup_id, checked: !keep[s.signup_id], onchange: (e) => {
           keep[s.signup_id] = !e.target.checked;
@@ -1640,7 +1642,7 @@ function inviteForm(p) {
 }
 const isOwed = (s) => s.status === "confirmed" && !!s.owed_since && !s.paid_via;
 const payLink = (id) => ((S.settings && S.settings.site_url) || location.origin).replace(/\/$/, "") + "/?pay=" + id;
-// Someone came without signing up: once the session has started, a coach adds them. Their membership, Complimentary
+// Someone showed up without signing up: once the session has started, a coach adds them. Their membership, Complimentary
 // plan or a credit covers it as usual; otherwise the coach says how they pay.
 function addPlayerForm(p) {
   const v = { query: "", user: null, role: "field", how: "owe" };
@@ -1664,7 +1666,7 @@ function addPlayerForm(p) {
   };
   const owe = h("input", { type: "radio", name: "ap_how", value: "owe", checked: true, onchange: () => { v.how = "owe"; } });
   const close = modal([h("h3", { text: "Add someone to " + label(p) }),
-    h("p", { class: "muted", text: "For someone who came without signing up. Their membership, Complimentary plan or a credit covers it as usual." }),
+    h("p", { class: "muted", text: "For someone who showed up without signing up. Their membership, Complimentary plan or a credit covers it as usual." }),
     h("label", { class: "f" }, "Player", h("input", { type: "search", id: "ap_search", autocomplete: "off", oninput: (e) => { v.query = e.target.value; draw(); } })),
     results, picked,
     p.goalieCap > 0 ? h("label", { class: "f" }, "Played as", h("select", { id: "ap_role", onchange: (e) => { v.role = e.target.value; } },
@@ -2012,7 +2014,7 @@ function memberDetail(m) {
       line("Signs in with", m.sign_in === "google" ? "Google" : m.sign_in === "email" ? "Email and password" : m.sign_in),
       line("Pronouns", m.pronouns), line("Gender", m.gender),
       line("Address", [m.address_line1, m.address_line2, m.city, [m.region, m.postcode].filter(Boolean).join(" "), m.country && m.country !== "United States" ? m.country : ""].filter(Boolean).join(", ")),
-      line("Medical notes", m.medical_notes), line("Team news by email", m.marketing_preference),
+      line("Medical notes", m.medical_notes),
       line("Details", m.profile_confirmed_at ? "Confirmed " + shortDate(ms(m.profile_confirmed_at)) : "Not confirmed yet"),
       line("Joined", shortDate(ms(m.created_at))), line("Membership", plan ? plan + (m.membership_source ? " · " + (SOURCE[m.membership_source] || m.membership_source) : "") : "None"),
       line("Agreements", m.agreements_ok ? "Up to date" : "Not accepted yet"),
@@ -2223,7 +2225,7 @@ function moneyReport() {
   const months = [...new Set(rows.map((r) => r.month))].sort().reverse();
   const unknown = sum("fees_unknown");
   return [h("section", { class: "panel" }, h("h2", { text: "Money" }),
-    h("p", { class: "sub", text: "What came in through the app, by month and by what it paid for. Net is what the club keeps after refunds and Stripe's fees." }),
+    h("p", { class: "sub", text: "Money taken in through the app, by month and by what it paid for. Net is what the club keeps after refunds and Stripe's fees." }),
     h("div", { class: "seg", role: "group", "aria-label": "Period" }, PERIODS.map(([k, t]) => h("button", { text: t, "aria-pressed": S.moneyPeriod === k,
       onclick: () => { S.moneyPeriod = k; S.rep = null; render(); loadCoachTab().then(render); } }))),
     h("div", { class: "stat four" },
@@ -2275,7 +2277,7 @@ async function downloadMoneyLines() {
 
 const SOURCES = { app: ["the app"], teamup: ["TeamUp"], both: ["the app", "TeamUp"] };
 function attendanceReport() {
-  // One bar per week: how many came, to sessions in the app or (before the switch) in TeamUp. The database counts a
+  // One bar per week: how many attended, sessions in the app or (before the switch) in TeamUp. The database counts a
   // session once, goalies included (TeamUp booked goalies as a class of their own), from migration 034.
   const weeks = S.rep.weeks.map((r) => ({ week: r.week, attended: r.attended || 0, sessions: r.sessions || 0, no_shows: r.no_shows || 0,
     late_cancels: r.late_cancels || 0, players: r.players || 0, spots: r.spots || 0, ofSpots: r.attended_of_spots || 0,
@@ -2286,14 +2288,14 @@ function attendanceReport() {
   const fill = spots4 ? Math.round(100 * sum((w) => w.ofSpots) / spots4) : null;
   const wk = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
   return [h("section", { class: "panel" }, h("h2", { text: "Attendance" }),
-    h("p", { class: "sub", text: "How many came each week, over the last 26 weeks, counting goalies and field players together. Sessions before the switch come from TeamUp's history." }),
+    h("p", { class: "sub", text: "How many players attended each week, over the last 26 weeks, counting goalies and field players together. Sessions before the switch come from TeamUp's history." }),
     h("div", { class: "stat" },
-      h("div", {}, h("b", { text: last4.length ? String(Math.round(sum((w) => w.attended) / last4.length)) : "—" }), h("span", { text: "Came a week (last 4 weeks)" })),
-      h("div", {}, h("b", { text: last4.length ? (sum((w) => w.attended) / sum((w) => w.sessions)).toFixed(1) : "—" }), h("span", { text: "Per session" })),
+      h("div", {}, h("b", { text: last4.length ? String(Math.round(sum((w) => w.attended) / last4.length)) : "—" }), h("span", { text: "Attended per week (last 4 weeks)" })),
+      h("div", {}, h("b", { text: last4.length ? (sum((w) => w.attended) / sum((w) => w.sessions)).toFixed(1) : "—" }), h("span", { text: "Average per session" })),
       h("div", {}, h("b", { text: fill == null ? "—" : fill + "%" }), h("span", { text: "Of spots filled" }))),
     weekChart(weeks, wk),
     h("details", {}, h("summary", { text: "Week by week" }),
-      h("div", { class: "scrollx", tabindex: "0", role: "region", "aria-label": "Weeks, as a table" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ["Week of", "Sessions", "Came", "No-shows", "Late cancels", "Waitlisted", "From"].map((t) => h("th", { scope: "col", text: t })))),
+      h("div", { class: "scrollx", tabindex: "0", role: "region", "aria-label": "Weeks, as a table" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ["Week of", "Sessions", "Attended", "No-shows", "Late cancels", "Waitlisted", "From"].map((t) => h("th", { scope: "col", text: t })))),
         h("tbody", {}, weeks.slice().reverse().map((w) => h("tr", {}, h("th", { scope: "row", text: wk(w.week) }),
           [w.sessions, w.attended, w.no_shows, w.late_cancels, w.waitlisted == null ? "—" : w.waitlisted, w.sources.join(" and ") || "—"].map((v) => h("td", { text: String(v) })))))))),
     sessionTable()),
@@ -2301,7 +2303,7 @@ function attendanceReport() {
     h("p", { class: "sub", text: "Each weekly session over the last 90 days (TeamUp's history before the switch): how many come, how full it runs, and how many were left on the waitlist. Use it to plan pool time." }),
     S.rep.slots.length ? h("div", { class: "list" }, S.rep.slots.map((x) => h("div", { class: "li" },
       h("div", {}, h("b", { text: x.day_name + " " + x.start_time + " · " + x.place + (x.kind !== "practice" ? " (" + (KIND[x.kind] || x.kind) + ")" : "") }),
-        h("small", { text: plural(x.sessions, "session") + " · " + x.avg_attended + " came on average" + (x.avg_spots != null ? ", of " + x.avg_spots + " spots" : "") + (+x.avg_waitlisted ? " · " + x.avg_waitlisted + " left waiting" : "") + (x.no_shows ? " · " + plural(x.no_shows, "no-show") : "") })),
+        h("small", { text: plural(x.sessions, "session") + " · " + x.avg_attended + " attended on average" + (x.avg_spots != null ? ", of " + x.avg_spots + " spots" : "") + (+x.avg_waitlisted ? " · " + x.avg_waitlisted + " left waiting" : "") + (x.no_shows ? " · " + plural(x.no_shows, "no-show") : "") })),
       x.fill_pct == null ? null : h("span", { class: "chip " + (x.fill_pct >= 90 ? "warn" : x.fill_pct >= 60 ? "good" : ""), text: x.fill_pct + "% full" })))) : h("div", { class: "empty", text: "No sessions in the last 90 days." }))];
 }
 // Every session in the last 26 weeks, newest first, goalies counted with the field players.
@@ -2310,7 +2312,7 @@ function sessionTable() {
   if (!rows.length) return null;
   return h("details", {}, h("summary", { text: "Session by session (" + rows.length + ")" }),
     h("div", { class: "scrollx", tabindex: "0", role: "region", "aria-label": "Sessions, as a table" }, h("table", { class: "mini" },
-      h("thead", {}, h("tr", {}, ["Session", "Where", "Came", "Goalies", "No-shows", "Late cancels", "Spots", "From"].map((t) => h("th", { scope: "col", text: t })))),
+      h("thead", {}, h("tr", {}, ["Session", "Where", "Attended", "Goalies", "No-shows", "Late cancels", "Spots", "From"].map((t) => h("th", { scope: "col", text: t })))),
       h("tbody", {}, rows.map((x) => h("tr", {},
         h("th", { scope: "row", text: F(ms(x.starts_at), { weekday: "short", month: "short", day: "numeric" }) + " · " + tm(ms(x.starts_at)) + (x.kind !== "practice" ? " (" + (KIND[x.kind] || x.kind) + ")" : "") }),
         [x.place || "—", x.came, x.goalies, x.no_shows, x.late_cancels, x.spots == null ? "—" : x.spots, (SOURCES[x.source] || []).join(" and ") || "—"].map((v) => h("td", { text: String(v) }))))))));
@@ -2323,16 +2325,16 @@ function weekChart(weeks, wk) {
   const ticks = []; for (let v = 0; v <= top; v += step) ticks.push(v);
   const tip = h("div", { class: "tip", role: "status", hidden: true });
   const say = (w, col) => {
-    tip.textContent = "Week of " + wk(w.week) + ": " + (w.sessions ? w.attended + " came to " + plural(w.sessions, "session") + (w.sources.length ? " (" + w.sources.join(" and ") + ")" : "") : "no sessions");
+    tip.textContent = "Week of " + wk(w.week) + ": " + (w.sessions ? plural(w.attended, "player") + " over " + plural(w.sessions, "session") + (w.sources.length ? " (" + w.sources.join(" and ") + ")" : "") : "no sessions");
     tip.hidden = false;
     const plot = col.parentNode, x = plot.offsetLeft + col.offsetLeft + col.offsetWidth / 2;
     tip.style.left = Math.min(Math.max(x, 115), plot.offsetLeft + plot.offsetWidth - 115) + "px";
   };
   const lastIdx = weeks.map((w) => !!w.sessions).lastIndexOf(true);
-  const plot = h("div", { class: "plot", role: "group", "aria-label": "Players who came each week" },
+  const plot = h("div", { class: "plot", role: "group", "aria-label": "Players who attended each week" },
     ticks.map((v) => h("div", { class: "grid", style: "bottom:" + (100 * v / top) + "%", "aria-hidden": "true" }, h("span", { class: "ytick", text: String(v) }))),
     weeks.map((w, i) => {
-      const col = h("div", { class: "col", tabindex: "0", role: "img", "aria-label": "Week of " + wk(w.week) + ": " + (w.sessions ? w.attended + " came to " + plural(w.sessions, "session") : "no sessions"),
+      const col = h("div", { class: "col", tabindex: "0", role: "img", "aria-label": "Week of " + wk(w.week) + ": " + (w.sessions ? plural(w.attended, "player") + " over " + plural(w.sessions, "session") : "no sessions"),
         onmouseenter: () => say(w, col), onfocus: () => say(w, col), onmouseleave: () => { tip.hidden = true; }, onblur: () => { tip.hidden = true; } },
         i === lastIdx ? h("span", { class: "cap", style: "bottom:calc(" + (100 * w.attended / top) + "% + 2px)", text: String(w.attended), "aria-hidden": "true" }) : null,
         h("div", { class: "bar", style: "height:" + (100 * w.attended / top) + "%" }));
