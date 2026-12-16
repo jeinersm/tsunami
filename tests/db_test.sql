@@ -33,6 +33,7 @@
 \i supabase/migrations/029_public_schedule.sql
 \i supabase/migrations/030_teamup_merge.sql
 \i supabase/migrations/031_teamup_new_exports.sql
+\i supabase/migrations/032_teamup_bad_emails.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -2905,10 +2906,10 @@ select pg_temp.chk('031: a TeamUp time without a zone is Pacific time; one with 
   and teamup.ts('2026-12-16T02:45:00Z') = '2026-12-16 02:45:00+00'
   and teamup.ts('') is null and teamup.ts('soon') is null);
 select pg_temp.chk('031: the new layout''s column names are mapped to the older ones; a value under the older name wins',
-  teamup.normalize_row('attendances', '{"Customer Name":"N","Customer Email":"n@x","Offering Type Name":"Olympic Club","Venue Name":"V"}')
-    @> '{"Customer":"N","Email":"n@x","Class Type":"Olympic Club","Venue":"V"}'
-  and teamup.normalize_row('memberships', '{"Email":"old@x","Customer Email":"new@x","Membership Name":"Annual","Payment Processor":"Stripe","Other Active":"Bootcamp"}')
-    @> '{"Email":"old@x","Membership":"Annual","Processor":"Stripe","Other Active Memberships":"Bootcamp"}'
+  teamup.normalize_row('attendances', '{"Customer Name":"N","Customer Email":"n@x.com","Offering Type Name":"Olympic Club","Venue Name":"V"}')
+    @> '{"Customer":"N","Email":"n@x.com","Class Type":"Olympic Club","Venue":"V"}'
+  and teamup.normalize_row('memberships', '{"Email":"old@x.com","Customer Email":"new@x.com","Membership Name":"Annual","Payment Processor":"Stripe","Other Active":"Bootcamp"}')
+    @> '{"Email":"old@x.com","Membership":"Annual","Processor":"Stripe","Other Active Memberships":"Bootcamp"}'
   and not teamup.normalize_row('customer_list', '{"Full Name":"N","Gender":"Male"}') ? 'Gender'
   and teamup.normalize_row('customer_list', '{"Full Name":"N","Gender":"Transgender"}') ->> 'Gender' = 'Transgender');
 select pg_temp.as_user(:'D');
@@ -3004,5 +3005,32 @@ select pg_temp.chk('...but when two no-email people share the name, the session 
   (select (r ->> 'no_email_left_out')::int = 1 from imp31c)
   and not exists (select 1 from teamup.attendances where email = 'twin.one@example.com'));
 reset role;
+
+-- ---- 032: an email column holding something that is not an email address -------------------------------------
+reset role;
+select pg_temp.chk('032: an email column holding something that is not an email address ("none", "n/a") counts as no email',
+  teamup.normalize_row('invoices', '{"Email":"none","Customer":"N"}') ->> 'Email' = ''
+  and teamup.normalize_row('attendances', '{"Customer Email":"n/a","Customer Name":"N"}') ->> 'Email' = ''
+  and teamup.normalize_row('invoices', '{"Email":" Real@Example.com "}') ->> 'Email' = ' Real@Example.com ');
+select pg_temp.as_user(:'D');
+create temp table imp32 as select public.coach_teamup_import('invoices', jsonb_build_array(
+  jsonb_build_object('Status', 'Paid', 'Invoice date', '2026-10-01', 'Total', '$15.00', 'Customer', 'Gil Ghost', 'Email', 'none',
+                     'Description', 'Class Registration: Water Polo Practice'),
+  jsonb_build_object('Status', 'Paid', 'Invoice date', '2026-10-01', 'Total', '$15.00', 'Customer', 'Hana Ghost', 'Email', 'none',
+                     'Description', 'Class Registration: Water Polo Practice')), false, 'invoices.csv') r;
+grant select on imp32 to public;
+select pg_temp.chk('...so payments of different people marked "none" are not lumped into one TeamUp person: they are left out and counted',
+  (select (r ->> 'no_email_left_out')::int = 2 from imp32)
+  and not exists (select 1 from teamup.customers where email = 'none' or name in ('Gil Ghost', 'Hana Ghost'))
+  and not exists (select 1 from teamup.invoices where email = 'none'));
+reset role;
+insert into teamup.customers (email, name, other_names) values ('none', 'Gil Ghost', array['Hana Ghost']);
+insert into teamup.invoices (email, customer_name, status, invoice_date, total_cents) values ('none', 'Gil Ghost', 'paid', '2026-10-01', 1500);
+create temp table drop32 as select teamup.drop_bad_emails() n;
+select pg_temp.chk('032: a record already filed under "none", and its rows, are removed; real records stay',
+  (select n = 1 from drop32)
+  and not exists (select 1 from teamup.customers where email = 'none')
+  and not exists (select 1 from teamup.invoices where email = 'none')
+  and exists (select 1 from teamup.customers where email = 'nia.new@example.com'));
 
 \echo ALL DB TESTS PASSED
