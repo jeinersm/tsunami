@@ -185,9 +185,23 @@ async function done(t) {
       && /<link rel="apple-touch-icon" href="icons\/icon-180.png">/.test(html) && fs.existsSync(path.join(SITE, "icons/icon-180.png")), "home-screen icon: manifest, icons and Apple touch icon are in place");
 
     // 1. Signed out: sign-in screen, then email sign-in shows practices in Pacific time.
-    let t = await page(browser, base, fixtures({ session: null }));
+    const pubRow = (id, days, extra) => ({ ...practice(id, days), fee_cents: 1500, field_taken: 0, goalie_taken: 0, waiting: 0, ...extra });
+    let t = await page(browser, base, fixtures({ session: null, publicSchedule: [
+      pubRow("pub-open", 2, { field_taken: 27, goalie_taken: 1, waiting: 0 }),
+      pubRow("pub-full", 3, { field_cap: 13, goalie_cap: 0, field_taken: 13, waiting: 2, kind: "olympic_club", name: "Olympic Club", fee_cents: 2000 }),
+      pubRow("pub-later", 20), pubRow("pub-off", 9, { cancelled: true })] }));
     await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
     ok(await t.p.getByRole("button", { name: "Continue with Google" }).isVisible(), "sign-in screen offers Google and email");
+    // Before signing in: the next four weeks, how full each is, the price and when signups open, and never who.
+    await t.p.getByRole("heading", { name: "Coming up" }).waitFor();
+    const sched = (id) => t.p.locator("#schedule #p-" + id).innerText().then((x) => x.replace(/\s+/g, " "));
+    ok(/27\/28 field · 1\/4 goalies/.test(await sched("pub-open")) && /\$15 drop-in/.test(await sched("pub-open")) && /Open/.test(await sched("pub-open")),
+      "signed out: a practice shows field and goalie spots taken, the drop-in price and Open: " + await sched("pub-open"));
+    ok(/Olympic Club/.test(await sched("pub-full")) && /13\/13 spots taken · 2 waiting/.test(await sched("pub-full")) && /Full/.test(await sched("pub-full")),
+      "signed out: a full Olympic Club session shows Full and how many wait: " + await sched("pub-full"));
+    ok(/Opens in/.test(await sched("pub-later")) && /Cancelled/.test(await sched("pub-off")), "signed out: later practices say when signups open; a cancelled one says so");
+    ok((await t.p.evaluate(() => window.__FIXTURES.log.filter(([k]) => k === "public_schedule").length)) >= 1 && !(await t.p.getByText("Alex P.").count()),
+      "signed out: the schedule comes from public_schedule, with no names");
     await t.p.getByLabel("Email").fill("me@example.test");
     await t.p.getByLabel("Password").fill("secret123");
     await t.p.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -195,6 +209,8 @@ async function done(t) {
     ok(await t.p.locator("#p-p-open").getByText("6:45–8:30 PM").isVisible(), "times shown in Pacific even for a viewer in New York");
     ok(await t.p.locator("#p-p-open").getByText("$15 · pay now").first().isVisible(), "tile shows the database's price before tapping");
     ok(await t.p.locator("#p-p-later").getByText(/Signups open/).isVisible(), "practice outside the 2-week window shows when signups open");
+    ok(await t.p.locator("#p-p-later.short").count() === 1 && !(await t.p.locator("#p-p-later .tile").count()) && !(await t.p.locator("#p-p-open.short").count()),
+      "a practice that hasn't opened is one short row; an open one is a full card");
     await done(t);
 
     // 2. Tap Field: spot is held and the player goes straight to Stripe Checkout.
@@ -245,6 +261,7 @@ async function done(t) {
     await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).click();
     await t.p.getByText(/You are on the field waitlist/).waitFor();
     ok(await t.p.locator("#p-p-open").getByText("You are #1 on the field waitlist").isVisible(), "waitlist place shown on the card");
+    ok(/your membership, Complimentary or a credit covers it/.test(await t.p.locator("#p-p-open").innerText()), "the waitlist rules name Complimentary");
     await t.p.locator("#p-p-member").getByRole("button", { name: "Reserve a goalie spot" }).click();
     await t.p.locator(".toast.err").getByText("Accept the code of conduct on your Account page first.").waitFor();
     ok(true, "database error messages are shown to the player as written");
@@ -285,9 +302,14 @@ async function done(t) {
     await t.p.getByText("3 of 8 practices used this month").waitFor();
     ok(await t.p.getByRole("button", { name: "Manage billing" }).isVisible(), "active member sees allowance and Manage billing");
     ok(!(await t.p.locator("#membership").getByRole("button", { name: "Renew" }).count()), "a self-renewing membership offers no Renew");
+    ok(!(await t.p.getByLabel("Phone", { exact: true }).count()) && /USA Water Polo/.test(await t.p.locator("#details").innerText()),
+      "confirmed details show as a short summary, not the whole form");
+    await t.p.locator("#details").getByRole("button", { name: "Edit my details" }).click();
     await t.p.getByLabel("Phone", { exact: true }).fill("415-555-0100");
     await t.p.getByRole("button", { name: "Save and confirm" }).click();
     await t.p.getByText("Thanks, your details are confirmed.").waitFor();
+    await t.p.locator("#details").getByRole("button", { name: "Edit my details" }).waitFor();
+    ok(true, "after saving, the details go back to the summary");
     ok(t.calls.some((c) => c.type === "rpc" && c.name === "confirm_my_profile") && (await t.p.evaluate(() => window.__FIXTURES.saved.phone)) === "415-555-0100", "details save through confirm_my_profile");
     await done(t);
 
@@ -325,13 +347,17 @@ async function done(t) {
       fx.tables.profiles[0].role = "admin";
       fx.tables.profiles.push({ id: OTHER, email: "alex@example.test", first_name: "Alex", last_name: "Park", phone: "415-555-0199", usaw_number: "123456", usaw_expires: "2027-06-30", birthday: null,
         emergency_name: "Sam Park", emergency_relationship: "spouse", emergency_phone: "415-555-0111", code_of_conduct_at: null, role: "player", stripe_customer_id: null, created_at: "2026-02-01T00:00:00Z" });
-      fx.tables.signups = [signup("s-c1", "p-open", { user_id: OTHER, status: "confirmed", paid_via: "stripe", stripe_payment_intent: "pi_x" }), ...(over.coachSignups || [])];
+      fx.tables.signups = [signup("s-c1", "p-open", { user_id: OTHER, status: "confirmed", paid_via: "stripe", stripe_payment_intent: "pi_x" }),
+        signup("s-c2", "p-open", { user_id: "u-pay", status: "pending" }), signup("s-c3", "p-open", { user_id: "u-wait", status: "waitlist", hold_expires_at: null }),
+        ...(over.coachSignups || [])];
       return fx;
     };
     t = await page(browser, base, coachFixtures(), "#coach");
     await t.p.getByRole("heading", { name: "Needs attention" }).waitFor();
     for (const name of ["Practices", "Members", "Payments", "TeamUp", "Setup"]) ok(await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole("link", { name, exact: true }).isVisible(), "coach tab: " + name);
     ok(await t.p.getByRole("heading", { name: "Practices and events" }).isVisible(), "Practices tab lists practices and events");
+    const openRow = (await t.p.locator(".li").filter({ hasText: "1 player" }).first().innerText()).replace(/\s+/g, " ");
+    ok(/1 player · 1 paying · 1 waiting/.test(openRow), "the coaches' list counts players, those paying and those waiting: " + openRow);
     await t.p.getByRole("button", { name: "Add practice" }).click();
     await t.p.locator("#p_date").fill(new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10));
     await t.p.getByRole("button", { name: "Add practice" }).last().click();
@@ -1487,6 +1513,8 @@ async function done(t) {
       console.log(`AXE  ${v.impact}  ${v.id}: ${v.help} (on ${v.screens} screen${v.screens === 1 ? "" : "s"})`);
       [...v.nodes].slice(0, 6).forEach((n) => console.log("       " + n));
     }
+    // A finding fails the run, so a new problem can't slip through as a line in the log.
+    ok(axeFound.size === 0, "axe-core finds no WCAG 2.1 A or AA problems on any screen" + (axeFound.size ? ": " + [...axeFound.keys()].join(", ") : ""));
   }
   console.log(failures ? `\n${failures} SITE CHECK(S) FAILED` : "\nALL SITE CHECKS PASSED");
   process.exit(failures ? 1 : 0);

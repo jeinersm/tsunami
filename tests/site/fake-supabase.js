@@ -114,6 +114,7 @@
     coach_discount_codes: () => F.codes || [],
     coach_save_discount_code: (a) => { (F.log = F.log || []).push(["save_code", a]); return "code-new"; },
     my_owed: () => F.owed || [],
+    public_schedule: (a) => { (F.log = F.log || []).push(["public_schedule", a]); return F.publicSchedule || []; },
     my_data: () => ({ about: "Everything", profile: F.tables.profiles.find((x) => x.id === F.signInAs), signups: [], teamup_history: F.teamup || [] }),
     my_account_closing: () => F.closing || { closed: false, blockers: [], warnings: [] },
     coach_problems: () => F.problems || [],
