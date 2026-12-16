@@ -124,6 +124,7 @@
     coach_money_lines: () => F.moneyLines || [],
     coach_attendance_weeks: () => F.attWeeks || [],
     coach_attendance_slots: () => F.attSlots || [],
+    coach_attendance_sessions: () => F.attSessions || [],
     coach_activity: (a) => { (F.log = F.log || []).push(["activity", a]); return (F.activity || []).filter((r) => !a.p_user || r.subject_user === a.p_user).filter((r) => !a.p_before || r.id < a.p_before).slice(0, a.p_limit || 200); },
     coach_owed: () => F.coachOwed || [],
     coach_add_player: (a) => { (F.log = F.log || []).push(["add_player", a]); return F.addResult || { signup_id: "s-added", via: "owe", amount: 1500, name: "Alex Park", card_ok: false }; },
