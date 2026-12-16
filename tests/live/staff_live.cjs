@@ -63,7 +63,7 @@ async function signIn(browser, base, who, name) {
   await p.getByLabel("Email").fill(who.email);
   await p.getByLabel("Password").fill(who.password);
   await p.getByRole("button", { name: "Sign in", exact: true }).click();
-  await p.locator("#p-" + P2).waitFor({ timeout: 20000 });
+  await p.locator(`#p-${P2}:not(#schedule *)`).waitFor({ timeout: 20000 });   // not the signed-out schedule's row
   await finishTwoStep(p, base, who);   // staff only
   const t = { p, ctx, errors, name };
   pages.push(t);

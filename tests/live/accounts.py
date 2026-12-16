@@ -107,7 +107,7 @@ def main():
                 call("DELETE", f"{base}/rest/v1/{table}?user_id=eq.{u['id']}", service)
             call("DELETE", f"{base}/auth/v1/admin/users/{u['id']}", service)
             print("deleted test account", u["email"])
-    # Events the live check added (nobody else signs up for them, so they can be deleted).
+    # Events and practice copies the live checks added (nobody else signs up for them, so they can be deleted).
     for pr in call("GET", f"{base}/rest/v1/practices?select=id,name&name=like.{PREFIX}*", service):
         call("DELETE", f"{base}/rest/v1/signups?practice_id=eq.{pr['id']}", service)
         call("DELETE", f"{base}/rest/v1/practices?id=eq.{pr['id']}", service)
@@ -162,10 +162,32 @@ def main():
             out[who]["totp_secret"] = factor["totp"]["secret"]
         print("created test", who, email)
 
-    now = datetime.datetime.now(datetime.timezone.utc).isoformat()
-    practices = call("GET", f"{base}/rest/v1/practices?select=id,starts_at&cancelled=eq.false"
-                     f"&opens_at=lte.{urllib.parse.quote(now)}&starts_at=gt.{urllib.parse.quote(now)}&order=starts_at&limit=2", service)
-    assert len(practices) == 2, "need two practices open for signup"
+    # The two practices the live checks sign up for. They must start more than 26 hours from now: the payment check
+    # cancels one expecting a full refund, which only applies that far ahead, and a practice starting during the run
+    # turns that into a late cancel (this failed once, on a run that began 20 minutes before a real practice).
+    now = datetime.datetime.now(datetime.timezone.utc)
+    later = (now + datetime.timedelta(hours=26)).isoformat()
+    practices = call("GET", f"{base}/rest/v1/practices?select=id,starts_at&cancelled=eq.false&kind=eq.practice"
+                     f"&eligibility=eq.everyone&opens_at=lte.{urllib.parse.quote(now.isoformat())}"
+                     f"&starts_at=gt.{urllib.parse.quote(later)}&order=starts_at&limit=2", service)
+    if len(practices) < 2:
+        # Not two real ones (the evening before a practice, or a holiday week): copy the next real practice's pool,
+        # price, caps, refund rules and time of day onto the first days more than 26 hours away, open now. They are
+        # named tsunami-e2e-copy-*, so cleanup removes them.
+        made = sql(ref, f"""
+            with t as (select * from public.practices where kind = 'practice' and not cancelled and starts_at > now()
+                         and coalesce(eligibility, 'everyone') = 'everyone' order by starts_at limit 1),
+                 k as (select greatest(1, ceil(extract(epoch from (now() + interval '26 hours' - t.starts_at)) / 86400))::int k0 from t)
+            insert into public.practices (name, title, address, starts_at, ends_at, field_cap, goalie_cap, fee_cents, opens_at,
+                cancel_by, note, kind, full_refund_by, late_refund_pct, refund_policy, eligibility, eligible_tiers, opens_by_tier)
+            select '{PREFIX}copy-' || i, t.title, t.address, t.starts_at + d, t.ends_at + d, t.field_cap, t.goalie_cap, t.fee_cents,
+                now() - interval '1 hour', t.cancel_by + d, '', t.kind, t.full_refund_by + d, t.late_refund_pct, t.refund_policy,
+                t.eligibility, t.eligible_tiers, t.opens_by_tier
+            from t, k, generate_series(0, 1) i, lateral (select make_interval(days => k.k0 + i) d) x
+            returning id, starts_at""")
+        assert len(made) == 2, "could not copy a practice for the live checks"
+        practices = sorted(made, key=lambda r: r["starts_at"])
+        print("copied the next practice twice, more than 26 hours ahead, for the live checks")
     out["practices"] = [p["id"] for p in practices]
     with open(sys.argv[3], "w") as f:
         json.dump(out, f)

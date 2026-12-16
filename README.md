@@ -145,6 +145,11 @@ live check: each leaves memberships and signups behind, and the payment check re
 Setup gives the test admin and coach an authenticator and writes their secrets to the JSON file (mode 600), so the tests can type
 the coach's code (`tests/live/totp.cjs`).
 
+Setup also picks the two practices the checks sign up for: the next two open ones starting more than 26 hours from now,
+because the payment check expects a full refund when it cancels. If there aren't two (the evening before a practice,
+or a holiday week), it copies the next real practice's pool, price, caps, refund rules and time of day onto later days,
+named `tsunami-e2e-copy-*`, which cleanup removes.
+
 ```bash
 export SUPABASE_ACCESS_TOKEN=sbp_...
 python3 tests/live/accounts.py setup vpmfdpfyziyjyicebbcc /tmp/live.json
