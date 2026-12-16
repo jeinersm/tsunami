@@ -599,7 +599,7 @@ function shortCard(p, chip, line) {
   return h("article", { class: "card short", id: "p-" + p.id },
     h("div", { class: "head" }, dateBox(p),
       h("div", {}, h("h3", { text: label(p) }), h("div", { class: "t", text: whenText(p) }),
-        named(p) && p.name ? h("div", { class: "a", text: p.title }) : null, line ? h("div", { class: "a", text: line }) : null),
+        named(p) && p.name ? h("div", { class: "a", text: p.title }) : null, ...[].concat(line || []).map((l) => h("div", { class: "a", text: l }))),
       h("span", { class: "chip " + chip[1], text: chip[0] })));
 }
 function laterRow(p) {
@@ -2780,7 +2780,7 @@ function publicSchedule() {
     const c = p.counts, isFull = c.field_taken >= p.fieldCap && c.goalie_taken >= p.goalieCap;
     const chip = p.cancelled ? ["Cancelled", "bad"] : S.now < p.opensAt ? ["Opens in " + rel(p.opensAt), ""] : isFull ? ["Full", "warn"] : ["Open", "blue"];
     const price = p.fee ? money(p.fee) + " drop-in" : "Free";
-    return shortCard(p, chip, p.cancelled ? "Cancelled." : [p.address, spots(p), price].filter(Boolean).join(" · "));
+    return shortCard(p, chip, p.cancelled ? null : [p.address, spots(p) + " · " + price].filter(Boolean));
   };
   return h("section", { class: "panel", id: "schedule" }, h("h2", { text: "Coming up" }),
     h("p", { class: "sub", text: "The next four weeks. Sign in or create an account to sign up. Members get 8 practices a month; anyone can drop in." }),

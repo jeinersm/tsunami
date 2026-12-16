@@ -199,7 +199,17 @@ async function done(t) {
       "signed out: a practice shows field and goalie spots taken, the drop-in price and Open: " + await sched("pub-open"));
     ok(/Olympic Club/.test(await sched("pub-full")) && /13\/13 spots taken · 2 waiting/.test(await sched("pub-full")) && /Full/.test(await sched("pub-full")),
       "signed out: a full Olympic Club session shows Full and how many wait: " + await sched("pub-full"));
-    ok(/Opens in/.test(await sched("pub-later")) && /Cancelled/.test(await sched("pub-off")), "signed out: later practices say when signups open; a cancelled one says so");
+    ok(/Opens in/.test(await sched("pub-later")) && (await sched("pub-off")).split("Cancelled").length === 2, "signed out: later practices say when signups open; a cancelled one says so, once");
+    // On a phone the badge sits under the text (it squeezed the address onto five lines); on a computer, to its right.
+    const geo = () => t.p.locator("#schedule #p-pub-open").evaluate((el) => {
+      const c = el.querySelector(".chip").getBoundingClientRect(), t3 = el.querySelector("h3").getBoundingClientRect();
+      return { below: c.top >= t3.bottom, right: c.left >= t3.right };
+    });
+    const vp = t.p.viewportSize();
+    ok((await geo()).below, "signed out: on a phone the badge is under the text");
+    await t.p.setViewportSize({ width: 1100, height: 900 });
+    ok((await geo()).right, "signed out: on a computer the badge is to the right of the text");
+    await t.p.setViewportSize(vp);
     ok((await t.p.evaluate(() => window.__FIXTURES.log.filter(([k]) => k === "public_schedule").length)) >= 1 && !(await t.p.getByText("Alex P.").count()),
       "signed out: the schedule comes from public_schedule, with no names");
     await t.p.getByLabel("Email").fill("me@example.test");
