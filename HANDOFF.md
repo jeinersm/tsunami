@@ -139,6 +139,15 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
   is null). The "who's going" initials took their colour from the account ID and threw, so one leftover TeamUp booking
   on the Dec 15 practice left every signed-in player on "Loading practices…". `hue()` now falls back to the name and
   can't throw; a site check covers TeamUp rows on cards. Found by the live site test before inviting testers.
+- `038_teamup_people_speed.sql` (applied Dec 16): the TeamUp tab took 3.5 s with the real import (470 people), long
+  enough for the live test to time out. Nearly all of it was the "same name as someone else" flag: comparing every
+  person with every other called `teamup.norm_name` about 220,000 times, and its fixed `search_path` (012) stops Postgres
+  inlining it. The shared names are now worked out once per call (0.15 s). A check confirms the flag goes to exactly
+  the people the old rule found; on the real data both find nobody since the merges. 627 database checks.
+- Live site test: the money-check step now checks in the database that the nightly run happened in the last 26 hours
+  (Reports lists only the latest 5 checks, and a day of test runs pushes the nightly one off it). On a failure the
+  test prints the page, the first practice card and the last message. One run timed out once at the player's
+  "Complimentary · free" step and passed on the rerun; the cause is unknown.
 - Hosting hardening: the GitHub Actions deployment now targets Cloudflare Pages; `site/_headers` adds clickjacking and
   other browser security headers. The Pages project `sf-tsunami-signup` exists on production branch `main`. Both
   GitHub Actions secrets are configured. Workflow run 16 succeeded at commit `58bb277` after updating the GitHub Actions secret; the `pages.dev` signup page
