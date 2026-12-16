@@ -898,12 +898,12 @@ function creditPanel() {
     c.teamup_cents ? h("p", { class: "muted", text: money(c.teamup_cents) + " carried over from TeamUp." }) : null,
     c.entries.length ? creditEntries(c) : null);
 }
-// 031: the bootcamp pack, while it is on sale and they have never had one (here or in TeamUp). Account credit pays first.
+// 031: the bootcamp pack, while it is on sale and they don't have this bootcamp's pack yet. Account credit pays first.
 function packPanel() {
   const k = S.pack;
   if (!k || !k.on_sale || k.problem) return null;
-  return h("section", { class: "panel", id: "bootcamp-pack" }, h("h2", { text: "Bootcamp pack" }),
-    h("p", { text: k.sessions + " bootcamp sessions for " + money(k.price_cents) + ". They never expire. One per person." }),
+  return h("section", { class: "panel", id: "bootcamp-pack" }, h("h2", { text: k.bootcamp ? k.bootcamp + " bootcamp pack" : "Bootcamp pack" }),
+    h("p", { text: k.sessions + " bootcamp sessions for " + money(k.price_cents) + ". They never expire. One pack per person per bootcamp." }),
     S.credit && S.credit.balance > 0 ? h("p", { class: "muted", text: "Your account credit pays first." }) : null,
     h("button", { class: "btn primary", disabled: busy, text: "Buy the pack", onclick: () => act(async () => {
       const r = await fn("create-checkout", { pack: true });
@@ -2764,6 +2764,7 @@ function settingsPanel() {
     quiet_start: (st.quiet_start || "").slice(0, 5), quiet_end: (st.quiet_end || "").slice(0, 5),
     late_booking_hours: st.late_booking_hours ?? 72,
     pack_price: String((st.pack_price_cents ?? 6500) / 100), pack_sessions: st.pack_sessions ?? 4, pack_on_sale: st.pack_on_sale !== false,
+    pack_bootcamp: st.pack_bootcamp || "",
   });
   const fld = (lab, key, type, extra) => h("label", { class: "f" }, lab, h("input", { type: type || "text", value: d[key] == null ? "" : d[key], id: "c_" + key, oninput: (e) => { d[key] = e.target.value; }, ...(extra || {}) }));
   return h("section", { class: "panel" }, h("h2", { text: "Prices and rules" }),
@@ -2775,8 +2776,10 @@ function settingsPanel() {
       h("p", { class: "muted", text: "For someone who came without booking. TeamUp allowed 3 days (72 hours)." })),
     h("h3", { text: "Bootcamp pack" }),
     h("div", { class: "grid2" }, fld("Pack price ($)", "pack_price", "number", { min: 1, step: "0.5" }), fld("Bootcamp sessions in a pack", "pack_sessions", "number", { min: 1, max: 50 })),
+    h("div", { class: "grid2" }, fld("Bootcamp the pack is for", "pack_bootcamp", "text", { maxLength: 60, placeholder: "Spring 2027" }),
+      h("p", { class: "muted", text: "One pack per person per bootcamp. When you name the next bootcamp, everyone can buy one more." })),
     h("label", { class: "check" }, h("input", { type: "checkbox", id: "c_pack_on_sale", checked: d.pack_on_sale, onchange: (e) => { d.pack_on_sale = e.target.checked; } }),
-      " On sale (players buy it on their Account page; one per person, never expires)"),
+      " On sale (players buy it on their Account page; the sessions never expire)"),
     h("div", { class: "grid2" }, fld("Olympic Club price ($)", "olympic_club", "number", { min: 0, step: "0.5" }), h("div", { class: "grid2" }, fld("Field spots", "field_cap", "number", { min: 0 }), fld("Goalie spots", "goalie_cap", "number", { min: 0 }))),
     h("h3", { text: "Waitlist" }),
     h("div", { class: "grid2" }, fld("Time to claim an open spot (minutes)", "promo_hold_minutes", "number", { min: 10 }),
@@ -2798,7 +2801,7 @@ function settingsPanel() {
           olympic_club_cents: Math.round(Math.max(0, +d.olympic_club || 0) * 100), auto_promote_hours: n(d.auto_promote_hours, 0),
           quiet_start: d.quiet_start || null, quiet_end: d.quiet_end || null,
           late_booking_hours: Math.min(336, n(d.late_booking_hours, 0)),
-          pack_price_cents: Math.max(100, Math.round((+d.pack_price || 0) * 100)), pack_sessions: Math.min(50, n(d.pack_sessions, 1)), pack_on_sale: !!d.pack_on_sale,
+          pack_price_cents: Math.max(100, Math.round((+d.pack_price || 0) * 100)), pack_sessions: Math.min(50, n(d.pack_sessions, 1)), pack_on_sale: !!d.pack_on_sale, pack_bootcamp: d.pack_bootcamp.trim().slice(0, 60),
         }).eq("id", 1));
         S.draft = null;
       }, "Saved.") })));

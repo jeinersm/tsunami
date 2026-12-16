@@ -2835,7 +2835,7 @@ select pg_temp.as_user(:'PZ');
 select pg_temp.fails('030: players cannot read the list', format('select public.coach_pauses(%L)', :'PZ_A'), 'Admins only');
 select pg_temp.as_user(null);
 
--- ---- 031: the bootcamp 4-pack, sold here: $65 for 4 bootcamp sessions, never expires, one per person ------------
+-- ---- 031: the bootcamp 4-pack, sold here: $65 for 4 bootcamp sessions, never expires, one per person per bootcamp
 \set BP 20310000-0000-0000-0000-0000000000a1
 \set BP_T 20310000-0000-0000-0000-0000000000a2
 \set BP_C 20310000-0000-0000-0000-0000000000a3
@@ -2846,6 +2846,7 @@ insert into auth.users (id, email, raw_user_meta_data) values
   (:'BP_C', 'cal.credit@x.com', '{"full_name":"Cal Credit"}'), (:'BP_H', 'hal.hold@x.com', '{"full_name":"Hal Hold"}');
 select pg_temp.chk('031: on sale by default at $65 for 4 sessions',
   (select pack_on_sale and pack_price_cents = 6500 and pack_sessions = 4 from public.settings));
+update public.settings set pack_bootcamp = 'Spring 2027';
 select pg_temp.as_user(:'BP');
 select pg_temp.chk('031: a player who never bought one may', (public.my_pack() ->> 'problem') is null
   and (public.my_pack() ->> 'price_cents')::int = 6500);
@@ -2865,13 +2866,19 @@ select pg_temp.chk('031: paying grants 4 bootcamp credits that never expire, and
 select pg_temp.chk('...once, however often Stripe tells us',
   public.complete_pack_purchase((:'bp1'::jsonb ->> 'id')::uuid, 'pi_pack_1', 'cs_pack_1', 6500, 'https://r/1') ->> 'ok' = 'true'
   and (select count(*) = 1 from public.credits where user_id = :'BP' and source = 'pack'));
-select pg_temp.chk('031: one per person', public.start_pack_purchase(:'BP') ->> 'problem' like 'You already bought the bootcamp 4-pack%');
+select pg_temp.chk('031: one pack per person per bootcamp',
+  public.start_pack_purchase(:'BP') ->> 'problem' = 'You already have the pack for Spring 2027. It is one per person per bootcamp.');
+select pg_temp.chk('...and the pack is named for its bootcamp',
+  (select note = 'Bootcamp 4-pack: Spring 2027' from public.credits where user_id = :'BP' and source = 'pack')
+  and (select description = 'Bootcamp 4-pack: Spring 2027' from public.payments where stripe_id = 'pi_pack_1'));
+select pg_temp.as_user(:'BP');
+select pg_temp.chk('...which their Account page shows', public.my_pack() ->> 'bootcamp' = 'Spring 2027'
+  and public.my_pack() ->> 'problem' like 'You already have the pack for Spring 2027%');
+select pg_temp.as_user(null);
 insert into public.credits (user_id, kinds, granted, note, source, teamup_pack) values (:'BP_T', '{bootcamp}', 4, 'TeamUp Bootcamp 4-Pack', 'teamup', 'Bootcamp 4-Pack');
-select pg_temp.chk('...a pack bought in TeamUp counts', public.start_pack_purchase(:'BP_T') ->> 'problem' like '%in TeamUp%');
-insert into teamup.customers (email, name, linked_user) values ('hist.pack@x.com', 'Hist Pack', :'BP_H');
-insert into teamup.memberships (email, membership, status) values ('hist.pack@x.com', 'Bootcamp 4-Pack', 'Expired');
-select pg_temp.chk('...so does one used up in TeamUp before the move', public.start_pack_purchase(:'BP_H') ->> 'problem' like '%in TeamUp%');
-delete from teamup.memberships where email = 'hist.pack@x.com';
+select pg_temp.chk('031: a pack bought in TeamUp was for an earlier bootcamp, so it does not stop one now',
+  public.start_pack_purchase(:'BP_T') ->> 'problem' is null);
+update public.pack_purchases set status = 'cancelled' where user_id = :'BP_T';
 
 -- Account credit pays first; a pack it covers needs no Stripe at all.
 insert into public.account_credit (user_id, cents, reason, note) values (:'BP_C', 7000, 'added', 'test'), (:'BP_H', 1500, 'added', 'test');
@@ -2892,9 +2899,9 @@ select public.complete_pack_purchase((:'bp_h'::jsonb ->> 'id')::uuid, 'pi_pack_h
 select pg_temp.chk('031: a payment that arrives after the hold expired still buys it, taking the rest from credit again',
   :'bp_h_late'::jsonb ->> 'ok' = 'true' and public.account_balance(:'BP_H') = 0
   and (select status = 'paid' and credit_cents = 1500 and amount_cents = 5000 from public.pack_purchases where id = (:'bp_h'::jsonb ->> 'id')::uuid));
-insert into public.pack_purchases (id, user_id, price_cents, amount_cents, status, hold_expires_at)
-  values ('20310000-0000-0000-0000-0000000000f1', :'BP', 6500, 6500, 'pending', now() + interval '30 minutes');
-select pg_temp.chk('031: a second pack paid by mistake (an old Checkout tab) is refused, so the webhook refunds it',
+insert into public.pack_purchases (id, user_id, bootcamp, price_cents, amount_cents, status, hold_expires_at)
+  values ('20310000-0000-0000-0000-0000000000f1', :'BP', 'Spring 2027', 6500, 6500, 'pending', now() + interval '30 minutes');
+select pg_temp.chk('031: a second pack for the same bootcamp paid by mistake (an old Checkout tab) is refused, so the webhook refunds it',
   public.complete_pack_purchase('20310000-0000-0000-0000-0000000000f1', 'pi_pack_x', 'cs_x', 6500, null) ->> 'ok' = 'false'
   and (select count(*) = 1 from public.credits where user_id = :'BP' and source = 'pack'));
 update public.settings set pack_on_sale = false;
@@ -2905,6 +2912,9 @@ select pg_temp.as_user(:'D');
 select pg_temp.chk('031: money reports file pack payments under Bootcamps',
   (select category = 'Bootcamps' from public.coach_money_lines(current_date - 1, current_date + 1) where receipt_no = :'bp_receipt'));
 select pg_temp.as_user(null);
+update public.settings set pack_bootcamp = 'Fall 2027';
+select pg_temp.chk('031: once admins name the next bootcamp, everyone may buy its pack', public.pack_problem(:'BP') is null);
+update public.settings set pack_bootcamp = 'Spring 2027';
 
 -- ---- 032: more reports for admins: renewals coming up, birthdays, account credit balances ------------------------
 \set RP_A 20320000-0000-0000-0000-0000000000a1

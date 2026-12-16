@@ -77,3 +77,21 @@ The goal is still to match how TeamUp works today, so moving off it changes as l
 
 Table and function names, the CSV columns, the wording on screens, how the reports look, and the split into
 migrations.
+
+## Change, Dec 15: bootcamp packs
+
+James, after the first build: "people will likely buy more than one pack but not more than one per bootcamp (we will
+likely run 1-2 per year)" and "for packs we should refund pro-rata".
+
+- **One pack per person per bootcamp.** A bootcamp is not a record of its own (sessions are marked as bootcamps, with
+  no grouping), so Setup gets a name for the bootcamp the pack is sold for ("Spring 2027"). A purchase keeps that name.
+  A person can have one paid pack per name; when admins set the next bootcamp's name, everyone may buy one more.
+  Sessions still never expire. TeamUp packs no longer block a purchase: they were for earlier bootcamps.
+- **Refunds are pro-rata.** An admin refunds a pack, not an amount. The refund is the unused sessions' share of what was
+  paid: unused / sessions × the card part back to the card (or all of it as account credit), and the same share of any
+  account credit used goes back as account credit. Unused means not used or booked; a booked session stays. Those
+  unused sessions come off their account. A pack is refunded once; a refunded pack no longer counts against the
+  one-per-bootcamp limit. Paying by amount (the Payments screen's ordinary Refund) is refused for pack payments.
+- Approaches considered for "which bootcamp": a name in Setup (chosen: one field, admins already set up each bootcamp);
+  tying packs to bootcamp sessions by name (needs every session named the same, and the pack would stop working at
+  other bootcamps, which breaks "never expires"); a time limit such as one pack per 4 months (guesses at the calendar).
