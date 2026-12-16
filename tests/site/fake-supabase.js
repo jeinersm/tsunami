@@ -135,7 +135,7 @@
     coach_teamup_summary: () => F.tuSummary || { imports: [], people: 0, connected: 0, without_email: 0, future_registrations: 0, unmatched_registrations: [] },
     coach_teamup_people: () => F.tuPeople || [],
     coach_teamup_import: (a) => { (F.imports = F.imports || []).push({ kind: a.p_kind, n: a.p_rows.length, replace: a.p_replace, file: a.p_file, first: a.p_rows[0] || null });
-      return a.p_kind === "emails" ? { kind: a.p_kind, rows: a.p_rows.length, matched: 1, unmatched: [{ name: "Nobody Here", email: "x@example.test" }], ambiguous: [], review: [{ name: "Jamie Rivera", email: "jamie.r@example.test" }] } : { kind: a.p_kind, rows: a.p_rows.length, matched: 0, unmatched: [], ambiguous: [] }; },
+      return a.p_kind === "emails" ? { kind: a.p_kind, rows: a.p_rows.length, matched: 1, unmatched: [{ name: "Nobody Here", email: "x@example.test" }], ambiguous: [], review: [{ name: "Jamie Rivera", email: "jamie.r@example.test" }] } : { kind: a.p_kind, rows: a.p_rows.length, matched: 0, unmatched: [], ambiguous: [], no_email_left_out: a.p_kind === "attendances" && a.p_replace ? 2 : 0 }; },
     coach_teamup_sync: () => ({ registrations_matched: 3, newly_connected: 2, brought_up_to_date: 5 }),
     coach_teamup_set_email: (a) => { (F.log = F.log || []).push(["set_email", a]); return null; },
     coach_teamup_link: (a) => { (F.log = F.log || []).push(["link", a]); return {}; },

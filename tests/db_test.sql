@@ -32,6 +32,7 @@
 \i supabase/migrations/028_member_lock.sql
 \i supabase/migrations/029_public_schedule.sql
 \i supabase/migrations/030_teamup_merge.sql
+\i supabase/migrations/031_teamup_new_exports.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -2893,6 +2894,115 @@ select pg_temp.chk('030: after Cleo closes her account, none of her emails or he
   not exists (select 1 from teamup.customers where name = 'Cleo Close')
   and not exists (select 1 from teamup.attendances where customer_name = 'Cleo Close')
   and not exists (select 1 from teamup.aliases where key like '%cleo%'));
+reset role;
+
+-- ---- 031: TeamUp's newer report layouts, and Pacific times ---------------------------------------------------
+reset role;
+select pg_temp.chk('031: a TeamUp time without a zone is Pacific time; one with an offset or Z stays as written',
+  teamup.ts('2026-11-02T00:30:00') = '2026-11-02 08:30:00+00'
+  and teamup.ts('2026-07-02T18:45:00') = '2026-07-03 01:45:00+00'
+  and teamup.ts('2026-12-15T18:45:00-08:00') = '2026-12-16 02:45:00+00'
+  and teamup.ts('2026-12-16T02:45:00Z') = '2026-12-16 02:45:00+00'
+  and teamup.ts('') is null and teamup.ts('soon') is null);
+select pg_temp.chk('031: the new layout''s column names are mapped to the older ones; a value under the older name wins',
+  teamup.normalize_row('attendances', '{"Customer Name":"N","Customer Email":"n@x","Offering Type Name":"Olympic Club","Venue Name":"V"}')
+    @> '{"Customer":"N","Email":"n@x","Class Type":"Olympic Club","Venue":"V"}'
+  and teamup.normalize_row('memberships', '{"Email":"old@x","Customer Email":"new@x","Membership Name":"Annual","Payment Processor":"Stripe","Other Active":"Bootcamp"}')
+    @> '{"Email":"old@x","Membership":"Annual","Processor":"Stripe","Other Active Memberships":"Bootcamp"}'
+  and not teamup.normalize_row('customer_list', '{"Full Name":"N","Gender":"Male"}') ? 'Gender'
+  and teamup.normalize_row('customer_list', '{"Full Name":"N","Gender":"Transgender"}') ->> 'Gender' = 'Transgender');
+select pg_temp.as_user(:'D');
+select public.coach_teamup_import('customer_list', jsonb_build_array(
+  jsonb_build_object('Full Name', 'Nia New', 'Email', 'Nia.New@Example.com', 'Gender', 'Non-binary/non-conforming',
+                     'Gender (2)', 'Male', 'Pronouns', 'they/them', 'Phone Number', '4155558001'),
+  jsonb_build_object('Full Name', 'Bo Binary', 'Email', 'bo.binary@example.com', 'Gender', 'Male', 'Phone Number', '4155558002')),
+  false, 'customer_list.csv');
+select pg_temp.chk('031: the Customer List''s gender is kept; TeamUp''s binary "Male" is not taken as someone''s gender',
+  (select gender = 'Non-binary/non-conforming' and pronouns = 'they/them' from teamup.customers where email = 'nia.new@example.com')
+  and (select gender is null from teamup.customers where email = 'bo.binary@example.com'));
+select public.coach_teamup_import('memberships', jsonb_build_array(jsonb_build_object(
+  'Customer Name', 'Nia New', 'Customer Email', 'NIA.NEW@example.com', 'Other Active', '', 'Membership Name', 'Quarterly Membership - Recurring',
+  'Type', 'recurring', 'Status', 'active', 'Payment Processor', 'Stripe', 'Purchase Date', pg_temp.d(-20), 'Start Date', pg_temp.d(-20),
+  'Expiration Date', '', 'Cancelled Date', '', 'Is First Membership', 'Yes', 'Completed At', '', 'Gender', 'Non-binary/non-conforming')),
+  false, 'customer_memberships.csv');
+select public.coach_teamup_import('attendances', jsonb_build_array(jsonb_build_object(
+  'Customer Name', 'Nia New', 'Customer Email', 'nia.new@example.com', 'Event Starts At', '2026-11-17T18:45:00-08:00',
+  'Offering Type Name', 'Goalie - Water Polo Practice', 'Venue Name', 'Martin Luther King Jr. Pool', 'Instructors', 'Coach Example,',
+  'Booking Method', 'Membership', 'Customer Membership ID', '1000001', 'Membership ID', '100001',
+  'Membership Name', 'Quarterly Membership - Recurring', 'Booking Source', 'TeamUp Members App', 'Status', 'Attended', 'Checkin Timestamp', '')),
+  false, 'all_attendances.csv');
+select public.coach_teamup_import('invoices', jsonb_build_array(jsonb_build_object(
+  'Status', 'Paid', 'Invoice date', '2026-11-02', 'Total', '$125.00', 'Payment date', '2026-11-02T00:30:00', 'Customer', 'Nia New',
+  'Email', 'nia.new@example.com', 'Customer Membership', 'Quarterly Membership - Recurring',
+  'Description', 'Membership Purchase: Quarterly Membership - Recurring', 'Discounts', '$0.00', 'Subtotal', '$125.00', 'Refunds', '$0.00')),
+  false, 'invoices.csv');
+select pg_temp.chk('031: memberships in TeamUp''s new layout are read: plan, type, status, processor, start date',
+  exists (select 1 from teamup.memberships where email = 'nia.new@example.com' and membership = 'Quarterly Membership - Recurring'
+          and type = 'recurring' and status = 'active' and processor = 'Stripe' and start_date = pg_temp.d(-20)::date));
+select pg_temp.chk('031: attendances in the new layout keep the exact start time (with its offset), session type, pool, membership used',
+  exists (select 1 from teamup.attendances where email = 'nia.new@example.com' and starts_at = '2026-11-18 02:45:00+00'
+          and class_type = 'Goalie - Water Polo Practice' and venue = 'Martin Luther King Jr. Pool' and instructors = 'Coach Example'
+          and membership = 'Quarterly Membership - Recurring' and status = 'attended' and customer_name = 'Nia New'));
+select pg_temp.chk('031: a payment just after midnight is on its own (Pacific) day, as TeamUp shows it',
+  (select payment_at = '2026-11-02 08:30:00+00'
+          and (payment_at at time zone 'America/Los_Angeles')::date = invoice_date
+   from teamup.invoices where email = 'nia.new@example.com'));
+select pg_temp.chk('031: a quarterly membership from the new layout carries over until the day before its next billing date',
+  (select e -> 'membership' ->> 'plan' = 'Quarterly'
+          and (e -> 'membership' ->> 'ends')::timestamptz
+              = ((pg_temp.d(-20)::date + interval '3 months')::date::timestamp at time zone 'America/Los_Angeles')
+   from (select teamup.entitlements(id) e from teamup.customers where email = 'nia.new@example.com') x));
+select pg_temp.fails('031: an attendances file with no start time is refused',
+  $q$select public.coach_teamup_import('attendances', '[{"Customer Email":"nia.new@example.com","Offering Type Name":"Water Polo Practice","Status":"Attended"}]', false, 'x.csv')$q$,
+  'no "Event Starts At" column');
+select pg_temp.fails('031: a memberships file with neither column name for the membership is refused',
+  $q$select public.coach_teamup_import('memberships', '[{"Customer Email":"nia.new@example.com","Type":"pack","Status":"active","Start Date":"2026-01-01"}]', false, 'x.csv')$q$,
+  'no "Membership" column');
+reset role;
+
+-- 031: sessions of people TeamUp had without an email.
+select pg_temp.as_user(:'D');
+select public.coach_teamup_import('customer_list', jsonb_build_array(
+  jsonb_build_object('Full Name', 'Ola Only', 'Email', ''),
+  jsonb_build_object('Full Name', 'Ola Only', 'Email', 'ola.namesake@example.com'),
+  jsonb_build_object('Full Name', 'Pat Pending', 'Email', '')), false, 'customer_list.csv');
+select public.coach_teamup_import('emails', '[{"Name":"Ola Only","Email":"ola.real@example.com"}]', false, 'emails.csv');
+create temp table imp31 as select public.coach_teamup_import('attendances', jsonb_build_array(
+  jsonb_build_object('Customer Name', 'Ola Only', 'Customer Email', '', 'Event Starts At', '2026-10-06T18:45:00-07:00',
+                     'Offering Type Name', 'Water Polo Practice', 'Venue Name', 'CCSF', 'Status', 'Attended'),
+  jsonb_build_object('Customer Name', 'Pat Pending', 'Customer Email', '', 'Event Starts At', '2026-10-06T18:45:00-07:00',
+                     'Offering Type Name', 'Water Polo Practice', 'Venue Name', 'CCSF', 'Status', 'Attended'),
+  jsonb_build_object('Customer Name', 'Nobody Known', 'Customer Email', '', 'Event Starts At', '2026-10-06T18:45:00-07:00',
+                     'Offering Type Name', 'Water Polo Practice', 'Venue Name', 'CCSF', 'Status', 'Attended')),
+  false, 'all_attendances.csv') r;
+grant select on imp31 to public;
+select pg_temp.chk('031: a session with no email goes to the one no-email TeamUp person with that name, under the email they were given',
+  exists (select 1 from teamup.attendances where email = 'ola.real@example.com' and customer_name = 'Ola Only' and venue = 'CCSF')
+  and not exists (select 1 from teamup.attendances where email = 'ola.namesake@example.com'));
+select pg_temp.chk('...one for someone still without an email, or for nobody known, is left out and counted for the coach',
+  (select (r ->> 'rows')::int = 1 and (r ->> 'no_email_left_out')::int = 2 from imp31)
+  and not exists (select 1 from teamup.attendances where customer_name in ('Pat Pending', 'Nobody Known')));
+select public.coach_teamup_set_email((select id from teamup.customers where name = 'Pat Pending'), 'pat.pending@example.com');
+create temp table imp31b as select public.coach_teamup_import('attendances', jsonb_build_array(
+  jsonb_build_object('Customer Name', 'Pat Pending', 'Customer Email', '', 'Event Starts At', '2026-10-06T18:45:00-07:00',
+                     'Offering Type Name', 'Water Polo Practice', 'Venue Name', 'CCSF', 'Status', 'Attended')),
+  false, 'all_attendances.csv') r;
+grant select on imp31b to public;
+select pg_temp.chk('...and arrives once a coach gives them an email and All Attendances is uploaded again',
+  (select (r ->> 'no_email_left_out')::int = 0 from imp31b)
+  and exists (select 1 from teamup.attendances where email = 'pat.pending@example.com'));
+select public.coach_teamup_import('customer_list', jsonb_build_array(
+  jsonb_build_object('Full Name', 'Twin Name', 'Email', '', 'Phone Number', '4155558101'),
+  jsonb_build_object('Full Name', 'Twin Name', 'Email', '', 'Phone Number', '4155558102')), false, 'customer_list.csv');
+select public.coach_teamup_set_email((select id from teamup.customers where name = 'Twin Name' and phone = '4155558101'), 'twin.one@example.com');
+create temp table imp31c as select public.coach_teamup_import('attendances', jsonb_build_array(
+  jsonb_build_object('Customer Name', 'Twin Name', 'Customer Email', '', 'Event Starts At', '2026-10-06T18:45:00-07:00',
+                     'Offering Type Name', 'Water Polo Practice', 'Venue Name', 'CCSF', 'Status', 'Attended')),
+  false, 'all_attendances.csv') r;
+grant select on imp31c to public;
+select pg_temp.chk('...but when two no-email people share the name, the session is left out rather than guessed',
+  (select (r ->> 'no_email_left_out')::int = 1 from imp31c)
+  and not exists (select 1 from teamup.attendances where email = 'twin.one@example.com'));
 reset role;
 
 \echo ALL DB TESTS PASSED

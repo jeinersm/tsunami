@@ -905,7 +905,10 @@ async function done(t) {
 
     // 26. TeamUp upload: files read in the browser, imported in order and in chunks, then Finish import.
     const BOM = "﻿";
-    const custCsv = BOM + 'Full Name,Email,Phone Number,Customer Issues\r\n"Rivera, Jamie",Jamie@Example.test ,4155550100,"line one\nline two"\r\nNo Email Person,,,\r\n';
+    const custCsv = BOM + 'Full Name,Email,Gender,Phone Number,Customer Issues,Gender\r\n"Rivera, Jamie",Jamie@Example.test ,Woman,4155550100,"line one\nline two",Male\r\nNo Email Person,,,,,\r\n';
+    // TeamUp's Dec 2026 layout for Customer Memberships ("Customer Name", "Customer Email", "Membership Name").
+    const memCsv = BOM + "Customer Name,Customer Email,Other Active,Membership Name,Type,Status,Payment Processor,Purchase Date,Start Date,Expiration Date\r\n"
+      + "Jamie Rivera,jamie@example.test,,Monthly Membership - Recurring,recurring,active,Stripe,2026-11-20,2026-11-20,\r\n";
     const attRows = Array.from({ length: 1201 }, (_, i) => `Pat Doe,pat@example.test,2026-11-${String(1 + (i % 28)).padStart(2, "0")},6:45 p.m.,Water Polo Practice,MLK Pool,"Coach A, Coach B",Drop in,,Attended`);
     const attCsv = BOM + "Customer,Email,Date,Time,Class Type,Venue,Instructors,Booking Method,Membership,Status\n" + attRows.join("\n") + "\n";
     const emailsCsv = "Name,Email\nNo Email Person,nep@example.test\n";
@@ -940,14 +943,21 @@ async function done(t) {
     await t.p.locator("#tu_files").setInputFiles([
       { name: "attendances.csv", mimeType: "text/csv", buffer: Buffer.from(attCsv) },
       { name: "missing_emails.csv", mimeType: "text/csv", buffer: Buffer.from(emailsCsv) },
-      { name: "customer_list.csv", mimeType: "text/csv", buffer: Buffer.from(custCsv) }]);
+      { name: "customer_list.csv", mimeType: "text/csv", buffer: Buffer.from(custCsv) },
+      { name: "customer_memberships.csv", mimeType: "text/csv", buffer: Buffer.from(memCsv) }]);
     await t.p.getByText("Import finished").waitFor({ timeout: 20000 });
     const imps = await t.p.evaluate(() => window.__FIXTURES.imports);
-    ok(imps.map((i) => i.kind).join(",") === "customer_list,attendances,attendances,attendances,emails", "files are imported Customer List first, the emails file last: " + imps.map((i) => i.kind).join(","));
+    ok(imps.map((i) => i.kind).join(",") === "customer_list,emails,memberships,attendances,attendances,attendances",
+      "files are imported Customer List first, then the emails file (so sessions without an email land under it), then the rest: " + imps.map((i) => i.kind).join(","));
+    const m0 = imps.find((i) => i.kind === "memberships").first;
+    ok(m0["Customer Email"] === "jamie@example.test" && m0["Membership Name"] === "Monthly Membership - Recurring", "TeamUp's newer Customer Memberships layout is recognised and sent as it is");
     ok(imps.filter((i) => i.kind === "attendances").map((i) => i.n + ":" + i.replace).join(",") === "500:true,500:false,201:false", "1,201 rows go in chunks of 500, replacing only on the first");
     const c0 = imps[0].first;
+    ok(c0["Gender"] === "Woman" && c0["Gender (2)"] === "Male", "a repeated column name keeps its first column (the Customer List's gender), the second becomes \"Gender (2)\"");
     ok(c0["Full Name"] === "Rivera, Jamie" && c0["Email"] === "Jamie@Example.test " && c0["Customer Issues"] === "line one\nline two" && !Object.keys(c0).some((k) => k.startsWith("﻿")), "CSV parsing: byte-order mark, quoted commas and line breaks");
-    ok(imps[1].first.Instructors === "Coach A, Coach B", "quoted commas inside a row");
+    ok(imps.find((i) => i.kind === "attendances").first.Instructors === "Coach A, Coach B", "quoted commas inside a row");
+    ok(await t.p.getByText(/All Attendances: 1,201 rows · 2 rows for people with no email left out: give them an email below, then upload All Attendances again/).isVisible(),
+      "sessions left out for people with no email are counted, with what to do");
     ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_sync") && await t.p.getByText(/3 future bookings matched to sessions · 2 accounts newly connected/).isVisible(), "Finish import runs after the upload and reports what it did");
     ok(await t.p.getByText(/Emails that did not match anyone/).isVisible() && await t.p.getByText("All Attendances: 1,201 rows").isVisible(), "emails that matched nobody are listed; counts read 1,201");
     ok(await t.p.getByText(/1 already used by another TeamUp person \(see Possible duplicates\)/).isVisible(), "an email another TeamUp person already has is sent to Possible duplicates, not merged");
