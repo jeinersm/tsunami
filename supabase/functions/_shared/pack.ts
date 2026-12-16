@@ -64,3 +64,29 @@ export async function packCheckout(deps: PackDeps, user: { id: string; email: st
   await deps.rpc("pack_checkout_opened", { p_purchase: p.id, p_session: session.id });
   return { url: session.url ?? undefined };
 }
+
+// An admin refunds a pack (refund-payment {pack_purchase_id}). The database works out the pro-rata share and keeps the
+// plan, with its Stripe idempotency key, for an hour, so a retry after a failure sends Stripe the same refund and gets
+// the same one back. With no card part (paid with account credit), nothing goes to Stripe.
+export type PackRefundResult = { already?: boolean; card_cents: number; credit_cents: number; sessions: number };
+export async function packRefund(
+  deps: { rpc: Rpc; stripe: { refunds: Pick<Stripe["refunds"], "create"> } },
+  args: { purchaseId: string; actor: string },
+): Promise<PackRefundResult> {
+  const plan = await deps.rpc<{ card_cents: number; payment_intent: string | null; idempotency_key: string }>(
+    "pack_refund_plan", { p_purchase: args.purchaseId, p_actor: args.actor });
+  let refundId: string | null = null, card = 0;
+  if (plan.card_cents > 0 && plan.payment_intent) {
+    const refund = await deps.stripe.refunds.create(
+      {
+        payment_intent: plan.payment_intent, amount: plan.card_cents,
+        metadata: { kind: "pack", pack_purchase_id: args.purchaseId, refunded_by: args.actor },
+      },
+      { idempotencyKey: plan.idempotency_key },
+    );
+    refundId = refund.id;
+    card = refund.amount;
+  }
+  return await deps.rpc<PackRefundResult>("record_pack_refund",
+    { p_purchase: args.purchaseId, p_actor: args.actor, p_refund: refundId, p_card: card });
+}

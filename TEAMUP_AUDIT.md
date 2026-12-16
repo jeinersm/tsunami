@@ -39,7 +39,7 @@ file: only counts and setting values. Discount code strings are left out because
 | Memberships | Quarterly | $125 every 3 months, same terms | Covered | Decided: $165 |
 | Memberships | Annual | $460 once, valid 365 days, 8 a month, no pro-rating | Covered | Decided: $600 |
 | Memberships | Complimentary | $0/month, hidden, unlimited, covers every type | Covered | TeamUp lets a player buy it with the direct link; in the new app only staff set it |
-| Memberships | Bootcamp 4-pack | $65, never expires, one purchase per customer, 4 uses | Built (027–033, not live yet) | Sold on the Account page, one per person ever, a TeamUp pack counts (031). |
+| Memberships | Bootcamp 4-pack | $65, never expires, one purchase per customer, 4 uses | Built (027–033, not live yet) | Sold on the Account page, one per person per bootcamp; refunds are pro-rata (031). |
 | Memberships | "Tsunami Member" and "Tsunami Waitlist" | Hidden $0 status markers with special prices | Not needed | Decided: not migrated |
 | Memberships | Joining fee | None | Not needed | |
 | Memberships | Pause (hold) and extend | Bulk tools; 38 holds in total, mostly 2022–2023, about 1 active now | Built (027–033, not live yet) | Admins pause a member between two dates; those days aren't covered and the renewal moves later (030). |

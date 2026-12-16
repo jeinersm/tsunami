@@ -77,8 +77,12 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
     as drop-ins, and the renewal moves later by as many days (Stripe's next charge through `pause-membership`; the
     end date of one-payment, TeamUp and Complimentary memberships in the database). A pause must start before the next
     renewal.
-  - `031_bootcamp_pack.sql`: the bootcamp pack sold on the Account page ($65 for 4 sessions, never expires, one per
-    person, a TeamUp pack counts). Price, sessions and on-sale in Setup. Account credit pays first.
+  - `031_bootcamp_pack.sql`: the bootcamp pack sold on the Account page ($65 for 4 sessions, never expires). One per
+    person per bootcamp (James: "not more than one per bootcamp"): admins name the bootcamp in Setup, and a new name lets
+    everyone buy one more. Price, sessions, bootcamp and on-sale in Setup. Account credit pays first. Refunds are
+    pro-rata (James: "for packs we should refund pro-rata"): an admin refunds the pack from its payment or the member's
+    credits, the unused sessions come off and their share of what was paid goes back (card or account credit).
+    Refund packs in the app, not the Stripe dashboard: a dashboard refund doesn't take the sessions back.
   - `032_reports_more.sql`: Reports > Members: renewals and endings in the next 30 days (with the amount), birthdays
     in the next 14 days (no year), account credit balances, pauses.
   - `033_push_alerts.sql`: phone alerts (Web Push) when a spot opens, a practice is cancelled or moved, a payment is

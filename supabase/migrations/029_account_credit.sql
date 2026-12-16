@@ -248,6 +248,9 @@ begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
   select * into pay from public.payments where id = p_payment for update;
   if not found or pay.kind = 'refund' then raise exception 'Payment not found.'; end if;
+  if pay.kind = 'pack' then   -- 031: a pack is refunded pro-rata, with its sessions
+    raise exception 'Refund a bootcamp pack with its own Refund, so its unused sessions come off too.';
+  end if;
   if pay.user_id is null then raise exception 'This payment has no account to credit.'; end if;
   if coalesce(p_cents, 0) <= 0 then raise exception 'Enter an amount to refund.'; end if;
   lft := pay.amount_cents - public.refunded_so_far(pay.stripe_id);
@@ -497,6 +500,9 @@ begin
   if not exists (select 1 from public.profiles where id = p_actor and role = 'admin') then raise exception 'Coaches only.'; end if;
   select * into pay from public.payments where id = p_payment for update;
   if not found or pay.kind = 'refund' then raise exception 'Payment not found.'; end if;
+  if pay.kind = 'pack' then   -- 031: a pack is refunded pro-rata, with its sessions
+    raise exception 'Refund a bootcamp pack with its own Refund, so its unused sessions come off too.';
+  end if;
   if pay.stripe_id is null then raise exception 'This payment was not made through Stripe.'; end if;
   refunded := public.refunded_so_far(pay.stripe_id);   -- 029: card refunds and refunds as credit
   if p_amount is null or p_amount <= 0 then raise exception 'Enter an amount to refund.'; end if;

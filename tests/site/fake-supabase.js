@@ -124,6 +124,8 @@
     coach_account_credit: (a) => (F.memberCredit && F.memberCredit[a.p_user]) || { balance: 0, teamup_cents: 0, entries: [] },
     coach_change_account_credit: (a) => { (F.log = F.log || []).push(["account_credit", a]); return 2000 + a.p_cents; },
     coach_refund_as_credit: (a) => { (F.log = F.log || []).push(["refund_as_credit", a]); return a.p_cents; },
+    coach_pack_refund_quote: () => F.packQuote || { problem: "That is not a bootcamp pack bought here." },
+    coach_refund_pack_as_credit: (a) => { (F.log = F.log || []).push(["pack_refund_as_credit", a]); return { already: false, card_cents: 0, credit_cents: 4875, sessions: 3 }; },
     my_data: () => ({ about: "Everything", profile: F.tables.profiles.find((x) => x.id === F.signInAs), signups: [], teamup_history: F.teamup || [] }),
     my_account_closing: () => F.closing || { closed: false, blockers: [], warnings: [] },
     coach_problems: () => F.problems || [],
