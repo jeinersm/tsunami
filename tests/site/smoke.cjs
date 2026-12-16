@@ -200,7 +200,7 @@ async function done(t) {
     ok(/27\/28 field · 1\/4 goalies/.test(await sched("pub-open")) && /\$15 drop-in/.test(await sched("pub-open")) && /Open/.test(await sched("pub-open")),
       "signed out: a practice shows field and goalie spots taken, the drop-in price and Open: " + await sched("pub-open"));
     ok(/Olympic Club/.test(await sched("pub-full")) && /13\/13 spots taken · 2 waiting/.test(await sched("pub-full")) && /Full/.test(await sched("pub-full")),
-      "signed out: a full Olympic Club tournament shows Full and how many wait: " + await sched("pub-full"));
+      "signed out: a full Olympic Club session shows Full and how many wait: " + await sched("pub-full"));
     ok(/Opens in/.test(await sched("pub-later")) && (await sched("pub-off")).split("Cancelled").length === 2, "signed out: later practices say when signups open; a cancelled one says so, once");
     // On a phone the badge sits under the text (it squeezed the address onto five lines); on a computer, to its right.
     const geo = () => t.p.locator("#schedule #p-pub-open").evaluate((el) => {
@@ -879,9 +879,9 @@ async function done(t) {
     await t.p.locator("#p_title").fill("The Olympic Club");
     await t.p.locator("#p_date").fill(new Date(Date.now() + 12 * 864e5).toISOString().slice(0, 10));
     await t.p.getByRole("button", { name: "Add session" }).click();
-    await t.p.getByText("Olympic Club tournament added.").waitFor();
+    await t.p.getByText("Olympic Club session added.").waitFor();
     added = await t.p.evaluate(() => window.__FIXTURES.tables.practices.at(-1));
-    ok(added.kind === "olympic_club" && added.field_cap === 13 && added.goalie_cap === 0 && added.fee_cents === 2000, "Olympic Club tournament saved with 13 spots and $20");
+    ok(added.kind === "olympic_club" && added.field_cap === 13 && added.goalie_cap === 0 && added.fee_cents === 2000, "Olympic Club session saved with 13 spots and $20");
     await t.p.getByRole("button", { name: "Add bootcamp" }).click();
     await t.p.locator("#p_name").fill("Beginner Bootcamp");
     await t.p.locator("#p_date").fill(new Date(Date.now() + 15 * 864e5).toISOString().slice(0, 10));

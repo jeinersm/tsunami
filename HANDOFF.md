@@ -132,7 +132,9 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
   isn't useful: those are practices, and Olympic Club is a tournament. History screens now show "Practice at ...",
   "Olympic Club tournament ..." and membership names without "Membership Purchase:" or "(SF Tsunami Water Polo)";
   a payment for two items is cleaned part by part. Stored TeamUp rows are unchanged. On live data no payment
-  description keeps that wording. The app calls its own Olympic Club sessions tournaments too. 625 database checks.
+  description keeps that wording. 625 database checks.
+- `037_olympic_club_name.sql` (applied Dec 16): James then asked to drop "tournament". History says "Olympic Club";
+  sentences in the app say "Olympic Club session" again, as before 036.
 - Hosting hardening: the GitHub Actions deployment now targets Cloudflare Pages; `site/_headers` adds clickjacking and
   other browser security headers. The Pages project `sf-tsunami-signup` exists on production branch `main`. Both
   GitHub Actions secrets are configured. Workflow run 16 succeeded at commit `58bb277` after updating the GitHub Actions secret; the `pages.dev` signup page

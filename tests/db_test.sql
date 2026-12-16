@@ -38,6 +38,7 @@
 \i supabase/migrations/034_attendance_sessions.sql
 \i supabase/migrations/035_no_marketing_question.sql
 \i supabase/migrations/036_teamup_names.sql
+\i supabase/migrations/037_olympic_club_name.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -2246,16 +2247,16 @@ select pg_temp.chk('...and TeamUp payments drop "Class Registration:" and "Membe
 select pg_temp.chk('...while what was imported stays exactly as TeamUp wrote it',
   (select count(*) = 2 from teamup.invoices where email = 'hist@x.com' and description like 'Membership Purchase: %')
   and (select count(*) = 1 from teamup.invoices where email = 'hist@x.com' and description = 'Class Registration: Water Polo Practice'));
-select pg_temp.chk('036: TeamUp names: practices, goalie practices, Olympic Club as a tournament, bootcamps and memberships',
+select pg_temp.chk('036/037: TeamUp names: practices, goalie practices, Olympic Club, bootcamps and memberships',
   teamup.nice_item('Class Registration: Water Polo Practice at Martin Luther King Jr. Pool on Tuesday, Aug. 18, 2026, 6:45 p.m.')
     = 'Practice at Martin Luther King Jr. Pool on Tuesday, Aug. 18, 2026, 6:45 p.m.'
   and teamup.nice_item('Class Registration: Goalie - Water Polo Practice at CCSF on Thursday, May 4, 2023, 7 p.m.')
     = 'Practice (goalie) at CCSF on Thursday, May 4, 2023, 7 p.m.'
   and teamup.nice_item('Class Registration: Olympic Club at Olympic Club on Sunday, Jan. 18, 2026, 1:30 p.m.')
-    = 'Olympic Club tournament on Sunday, Jan. 18, 2026, 1:30 p.m.'
+    = 'Olympic Club on Sunday, Jan. 18, 2026, 1:30 p.m.'
   and teamup.nice_item('Class Registration: Goalie - Olympic Club at Olympic Club on Sunday, Feb. 15, 2026, 12 p.m.')
-    = 'Olympic Club tournament (goalie) on Sunday, Feb. 15, 2026, 12 p.m.'
-  and teamup.nice_item('Course Registration: Olympic Club') = 'Olympic Club tournament'
+    = 'Olympic Club (goalie) on Sunday, Feb. 15, 2026, 12 p.m.'
+  and teamup.nice_item('Course Registration: Olympic Club') = 'Olympic Club'
   and teamup.nice_item('Course Registration: Taster Practice (Bootcamp)') = 'Taster Practice (Bootcamp)'
   and teamup.nice_item('Membership Purchase: Monthly Membership - Recurring') = 'Monthly Membership - Recurring'
   and teamup.nice_item('Membership Purchase: Annual Membership - Bills Once (SF Tsunami Water Polo)') = 'Annual Membership - Bills Once'
@@ -2265,13 +2266,13 @@ select pg_temp.chk('036: TeamUp names: practices, goalie practices, Olympic Club
   and teamup.nice_item('Quarterly Membership - Recurring') = 'Quarterly Membership - Recurring'
   and teamup.nice_item(null) is null
   and teamup.session_name('Goalie - Water Polo Practice') = 'Practice'
-  and teamup.session_name('Goalie - Olympic Club') = 'Olympic Club tournament'
+  and teamup.session_name('Goalie - Olympic Club') = 'Olympic Club'
   and teamup.session_name('Water Polo Bootcamp!') = 'Water Polo Bootcamp!' and teamup.session_name('') = 'Session');
 select s.user_id as oc_user from public.signups s
   where s.practice_id = :'OC' and coalesce(s.cancel_reason, '') <> 'expired' order by s.created_at limit 1 \gset
-select pg_temp.chk('036: this app''s own Olympic Club sessions read "Olympic Club tournament" in history too',
+select pg_temp.chk('037: this app''s own Olympic Club sessions read "Olympic Club" in history',
   exists (select 1 from jsonb_array_elements(public.history_for(:'oc_user') -> 'sessions') x
-          where x ->> 'source' = 'app' and x ->> 'what' = 'Olympic Club tournament'));
+          where x ->> 'source' = 'app' and x ->> 'what' = 'Olympic Club'));
 select pg_temp.as_user('f2000000-0000-0000-0000-0000000000a2', 'aal1');
 select pg_temp.chk('020: another player sees only their own history',
   (select jsonb_array_length(public.my_history() -> 'sessions') = 1 and (public.my_history() -> 'totals' ->> 'paid_cents')::int = 1500));
