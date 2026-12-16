@@ -368,3 +368,11 @@ ul.plain li{margin:.3rem 0}
 .ci-ns{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;min-height:48px;align-items:center}
 .ci-ns input{margin-top:0}
 .myci{justify-content:flex-start;align-items:center}
+/* 027: the staff-only note on rosters (keeps its line breaks), and the roster's download and copy buttons */
+.mrow small.staff-note,.ci-more .staff-note{white-space:pre-line;color:var(--muted)}
+.ci-more .staff-note{background:var(--foam);color:var(--text);border-radius:8px;padding:8px 10px}
+.roster-tools{margin:6px 0}
+/* 029: account credit */
+.credit-bal b{font-size:1.4em;margin-right:4px}
+.li b.pos{color:var(--good,#2f7a4f)} .li b.neg{color:var(--muted)}
+#member-credit{margin-top:12px}

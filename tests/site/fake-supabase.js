@@ -58,7 +58,7 @@
     range(from, to) { this.from = from; this.to = to; return this; }
     then(ok, bad) { return Promise.resolve(this.run()).then(ok, bad); }
     run() {
-      record({ type: "rpc", name: this.name, args: Object.keys(this.args) });
+      record({ type: "rpc", name: this.name, args: Object.keys(this.args), values: this.args });
       const r = rpcs[this.name] ? rpcs[this.name](this.args) : null;
       if (r && r.error) return { data: null, error: r.error };
       return { data: Array.isArray(r) ? page(r, this.from, this.to) : r, error: null };
@@ -93,6 +93,8 @@
     switch_role: () => ({}), coach_mark_paid: () => null, coach_set_no_show: () => null, coach_set_role: () => null,
     coach_usaw_warnings: () => F.usawWarnings || [],
     staff_roster: () => F.staffRoster || [],
+    coach_member_note: (a) => (F.memberNotes && F.memberNotes[a.p_user]) || { note: null, teamup_note: null, allergies: null },
+    coach_set_staff_note: (a) => { (F.log = F.log || []).push(["staff_note", a]); return null; },
     staff_check_in: (a) => { (F.log = F.log || []).push(["check_in", a]); const r = (F.staffRoster || []).find((x) => x.signup_id === a.p_signup);
       const t = a.p_here ? (r && r.checked_in_at) || new Date().toISOString() : null; if (r) r.checked_in_at = t; return t; },
     staff_checkin_code: () => F.checkinCode || "4821",
@@ -112,6 +114,16 @@
     coach_discount_codes: () => F.codes || [],
     coach_save_discount_code: (a) => { (F.log = F.log || []).push(["save_code", a]); return "code-new"; },
     my_owed: () => F.owed || [],
+    my_account_credit: () => F.credit || { balance: 0, teamup_cents: 0, entries: [] },
+    my_pack: () => F.pack || null,
+    save_push_subscription: () => null,
+    remove_push_subscription: () => null,
+    coach_pauses: (a) => (F.pauses || []).filter((z) => !a.p_user || z.user_id === a.p_user),
+    coach_save_pause: (a) => { (F.log = F.log || []).push(["pause_save", a]); return { id: "pz-new", shift_days: 7, stripe_subscription_id: "sub_x" }; },
+    coach_end_pause: (a) => { (F.log = F.log || []).push(["pause_end", a]); return { id: a.p_pause, shift_days: 0, stripe_subscription_id: "sub_x" }; },
+    coach_account_credit: (a) => (F.memberCredit && F.memberCredit[a.p_user]) || { balance: 0, teamup_cents: 0, entries: [] },
+    coach_change_account_credit: (a) => { (F.log = F.log || []).push(["account_credit", a]); return 2000 + a.p_cents; },
+    coach_refund_as_credit: (a) => { (F.log = F.log || []).push(["refund_as_credit", a]); return a.p_cents; },
     my_data: () => ({ about: "Everything", profile: F.tables.profiles.find((x) => x.id === F.signInAs), signups: [], teamup_history: F.teamup || [] }),
     my_account_closing: () => F.closing || { closed: false, blockers: [], warnings: [] },
     coach_problems: () => F.problems || [],
@@ -120,6 +132,9 @@
     coach_money_report: (a) => { (F.log = F.log || []).push(["money_report", a]); return F.moneyReport || []; },
     coach_money_lines: () => F.moneyLines || [],
     coach_attendance_weeks: () => F.attWeeks || [],
+    coach_renewals: (a) => (F.renewals || []),
+    coach_birthdays: (a) => (F.birthdays || []),
+    coach_credit_balances: () => (F.balances || []),
     coach_attendance_slots: () => F.attSlots || [],
     coach_activity: (a) => { (F.log = F.log || []).push(["activity", a]); return (F.activity || []).filter((r) => !a.p_user || r.subject_user === a.p_user).filter((r) => !a.p_before || r.id < a.p_before).slice(0, a.p_limit || 200); },
     coach_owed: () => F.coachOwed || [],
@@ -153,7 +168,8 @@
             record({ type: "function", name, body });
             const r = (F.functions || {})[name];
             if (r && r.status) return { data: null, error: { context: new Response(JSON.stringify(r.body), { status: r.status }) } };
-            if (name === "create-checkout") return { data: { url: "https://checkout.stripe.test/pay/" + (body.signup_id || body.plan_id) }, error: null };
+            if (name === "create-checkout" && r && r.paid) return { data: r, error: null };
+            if (name === "create-checkout") return { data: { url: "https://checkout.stripe.test/pay/" + (body.signup_id || body.plan_id || (body.pack ? "pack" : "")) }, error: null };
             if (name === "billing-portal") return { data: { url: "https://billing.stripe.test/session" }, error: null };
             return { data: r || { ok: true, refunded: true }, error: null };
           },
