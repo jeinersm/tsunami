@@ -123,6 +123,11 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
   counted twice (per-session average halved); TeamUp bookings matched to the app's Dec 15 practice were dropped; and
   empty practices on the app's schedule counted. Sessions now come from one list (`public.attendance_sessions`), and the
   Attendance page adds a "Session by session" table. 618 database checks.
+- `035_no_marketing_question.sql` (applied Dec 16): James asked to drop the marketing preference question (team news
+  goes out through the Google Groups). It is no longer required, asked or shown to coaches; the column stays. He also
+  didn't like "came": the app now says "Attended" (TeamUp's word) for counts and statuses, and plain phrases in
+  sentences ("showed up without signing up", "was there but didn't check in"). Database status codes are unchanged;
+  the site maps them to words (`HLABEL` in `site/app.js`). 620 database checks, 364 site checks.
 - Hosting hardening: the GitHub Actions deployment now targets Cloudflare Pages; `site/_headers` adds clickjacking and
   other browser security headers. The Pages project `sf-tsunami-signup` exists on production branch `main`. Both
   GitHub Actions secrets are configured. Workflow run 16 succeeded at commit `58bb277` after updating the GitHub Actions secret; the `pages.dev` signup page

@@ -78,7 +78,7 @@ DETAILS = {
     "phone": "4155550100", "birthday": "1990-01-01", "gender": "Non-binary", "pronouns": "they/them",
     "address_line1": "1 Test St", "address_line2": "", "city": "San Francisco", "region": "CA", "postcode": "94110",
     "country": "United States", "emergency_name": "Sam Test", "emergency_relationship": "Chosen family",
-    "emergency_phone": "4155550111", "usaw_number": "123456", "usaw_expires": "2099-12-31", "marketing_preference": "No",
+    "emergency_phone": "4155550111", "usaw_number": "123456", "usaw_expires": "2099-12-31",
     "medical_notes": "",
 }
 

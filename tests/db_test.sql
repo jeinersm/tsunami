@@ -36,6 +36,7 @@
 \i supabase/migrations/032_teamup_bad_emails.sql
 \i supabase/migrations/033_teamup_counts.sql
 \i supabase/migrations/034_attendance_sessions.sql
+\i supabase/migrations/035_no_marketing_question.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -54,7 +55,7 @@ begin
     address_line1 = coalesce(address_line1, '1 Test St'), city = coalesce(city, 'San Francisco'),
     region = coalesce(region, 'CA'), postcode = coalesce(postcode, '94124'), country = coalesce(country, 'United States'),
     emergency_name = coalesce(emergency_name, 'Pat Test'), emergency_relationship = coalesce(emergency_relationship, 'Friend'),
-    emergency_phone = coalesce(emergency_phone, '4155550101'), marketing_preference = coalesce(marketing_preference, 'No'),
+    emergency_phone = coalesce(emergency_phone, '4155550101'),
     usaw_number = coalesce(usaw_number, '123456'), usaw_expires = coalesce(usaw_expires, date '2099-12-31'),
     profile_confirmed_at = coalesce(profile_confirmed_at, now())
   where id = new.id;
@@ -806,6 +807,11 @@ update public.profiles set pronouns = null, profile_confirmed_at = null where id
 select pg_temp.chk('005: signups stay blocked while a required field is missing', (public.my_price(:'Q1') ->> 'problem') like '%missing: pronouns%');
 select pg_temp.fails('005: confirming details with a field missing is refused', 'select public.confirm_my_profile(''{"phone": "415 555"}''::jsonb)', 'Please fill in: phone number, pronouns');
 select pg_temp.fails('...an odd USA Water Polo number is refused', 'select public.confirm_my_profile(''{"pronouns": "they/them", "usaw_number": "-12"}''::jsonb)', 'USA Water Polo number (6 or 7 digits)');
+select pg_temp.chk('035: the marketing question is not required (every test profile leaves it blank)',
+  (select marketing_preference is null from public.profiles where id = :'U1')
+  and not ('marketing preference' = any (public.profile_missing(:'U1'))));
+select pg_temp.fails('...but a tab opened before the change can still send it (refused only for the missing field)',
+  'select public.confirm_my_profile(''{"marketing_preference": "No"}''::jsonb)', 'Please fill in: pronouns.');
 select pg_temp.fails('...and unknown fields are refused', 'select public.confirm_my_profile(''{"role": "coach"}''::jsonb)', 'Unknown profile field');
 update public.profiles set pronouns = 'they/them', usaw_number = '1234567', phone = '4155550100' where id = :'U1';
 select pg_temp.chk('...a complete profile still has to be confirmed', (public.my_price(:'Q1') ->> 'problem') like 'Confirm your details%');
@@ -1880,7 +1886,7 @@ reset role;
 select pg_temp.chk('015: closing is blocked by an upcoming signup and money owed, and warns about the membership and credits',
   (:'zed_check'::jsonb -> 'blockers') = jsonb_build_array(
      'You''re signed up for 1 upcoming session. Cancel it first, so any refund comes back to you.',
-     'You owe $15 for 1 session you came to. Pay it first.')
+     'You owe $15 for 1 session you attended. Pay it first.')
   and (:'zed_check'::jsonb #>> '{warnings,0}') like 'Your Monthly membership ends now (it would have run through %), with no refund for the time left. It won''t renew.'
   and (:'zed_check'::jsonb #>> '{warnings,1}') = 'Your 2 unused credits will be lost.');
 select pg_temp.fails('015: players cannot close an account directly (only the close-account function can)',

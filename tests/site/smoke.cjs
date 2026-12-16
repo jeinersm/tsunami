@@ -636,7 +636,7 @@ async function done(t) {
     await t.p.getByRole("dialog").locator("summary", { hasText: "Practice and payment history" }).click();
     await t.p.getByRole("dialog").getByText("Summer Social").first().waitFor();
     const mh = (await t.p.getByRole("dialog").locator(".mhist").innerText()).replace(/\s*\n\s*/g, "\n");
-    ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_member_history") && /\nTeamUp\n/.test(mh) && /no-show/.test(mh) && /\$60 paid · \$15 refunded \(here and in TeamUp\)/.test(mh)
+    ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_member_history") && /\nTeamUp\n/.test(mh) && /\nNo-show\n/.test(mh) && /\$60 paid · \$15 refunded \(here and in TeamUp\)/.test(mh)
       && /Monthly Membership - Recurring/.test(mh), "coaches open a member's whole history: sessions, payments and TeamUp memberships, here and in TeamUp" + (process.env.DEBUG ? JSON.stringify(mh) : ""));
     await t.p.getByRole("dialog").locator(".mhist").getByRole("button", { name: "No-shows", exact: true }).click();
     ok((await t.p.getByRole("dialog").locator(".mhist .list").first().locator(".li").count()) === 1, "...and can filter it, for example to no-shows");
@@ -801,9 +801,12 @@ async function done(t) {
     await t.p.evaluate(() => { window.__FIXTURES.slowReads = 0; });
     const saved = await t.p.evaluate(() => window.__FIXTURES.saved);
     ok(saved.gender === "Woman, Genderqueer, butch" && saved.pronouns === "Prefer not to answer" && saved.usaw_expires === "2027-08-31", "several genders, own words and Prefer not to answer are saved: " + saved.gender + " / " + saved.pronouns);
+    ok(!("marketing_preference" in saved) && !(await t.p.getByText(/team news/i).count()), "the details form no longer asks about team news by email");
     const tp = (await t.p.locator("#history").innerText()).replace(/\s*\n\s*/g, "\n");
-    ok(/Practice history/.test(tp) && /here and in TeamUp/.test(tp) && /\n3\nCame\n/.test(tp) && /Feb 2025\nSince/.test(tp) && /\nTeamUp\n/.test(tp) && /late cancel/.test(tp),
-      "practice history shows sessions here and in TeamUp together, with how many they came to and since when" + (process.env.DEBUG ? JSON.stringify(tp) : ""));
+    ok(await t.p.locator("#history .chip", { hasText: /^Attended$/ }).count() === 3 && !(await t.p.locator("#history .chip", { hasText: /^came$/ }).count()),
+      "each session they attended says Attended, not the database's code");
+    ok(/Practice history/.test(tp) && /here and in TeamUp/.test(tp) && /\n3\nAttended\n/.test(tp) && /Feb 2025\nSince/.test(tp) && /\nTeamUp\n/.test(tp) && /\nLate cancel\n/.test(tp),
+      "practice history shows sessions here and in TeamUp together, with how many they attended and since when" + (process.env.DEBUG ? JSON.stringify(tp) : ""));
     const pp = await t.p.locator("section.panel").filter({ has: t.p.getByRole("heading", { name: "Payment history" }) }).innerText();
     ok(/\$45/.test(pp) && /TeamUp/.test(pp) && /in TeamUp/.test(pp), "payment history includes TeamUp payments, marked TeamUp");
     await done(t);
@@ -969,7 +972,7 @@ async function done(t) {
     await t.p.getByRole("dialog").locator("summary", { hasText: "TeamUp history" }).click();
     const tuBox = t.p.getByRole("dialog").locator(".mhist");
     await tuBox.getByRole("button", { name: "Show more (45 more)" }).waitFor();
-    ok((await tuBox.locator(".list").first().locator(".li").count()) === 25 && /69\s*Came/.test(await tuBox.innerText()), "a TeamUp person's history opens with the 25 most recent of all 70 sessions and their totals");
+    ok((await tuBox.locator(".list").first().locator(".li").count()) === 25 && /69\s*Attended/.test(await tuBox.innerText()), "a TeamUp person's history opens with the 25 most recent of all 70 sessions and their totals");
     await tuBox.getByRole("button", { name: "Show more (45 more)" }).click();
     ok((await tuBox.locator(".list").first().locator(".li").count()) === 70 && t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_history"), "...and Show more shows every one: no limit per person");;
     await t.p.locator("#tu_email").fill("nep@example.test");
@@ -1277,19 +1280,19 @@ async function done(t) {
       { kind: "practice", weekday: 6, day_name: "Saturday", start_time: "10:00 AM", place: "CCSF", sessions: 4, avg_attended: 17.4, avg_spots: null, fill_pct: null, avg_waitlisted: null, no_shows: 0, late_cancels: 1 },{ kind: "practice", weekday: 2, day_name: "Tuesday", start_time: "6:45 PM", place: "MLK Pool", sessions: 12, avg_attended: 12.4, avg_spots: 13, fill_pct: 95, avg_waitlisted: 2.5, no_shows: 3, late_cancels: 1 }] }), "#coach/reports");
     await t.p.getByRole("button", { name: "Attendance", exact: true }).click();
     await t.p.getByRole("heading", { name: "By time slot" }).waitFor();
-    ok(await t.p.locator(".chart .col").count() === 26 && /36\s+Came a week/.test(await t.p.locator(".stat").first().innerText()) && /12\.0\s+Per session/.test(await t.p.locator(".stat").first().innerText()) && /92%\s+Of spots filled/.test(await t.p.locator(".stat").first().innerText()),
+    ok(await t.p.locator(".chart .col").count() === 26 && /36\s+Attended per week/.test(await t.p.locator(".stat").first().innerText()) && /12\.0\s+Average per session/.test(await t.p.locator(".stat").first().innerText()) && /92%\s+Of spots filled/.test(await t.p.locator(".stat").first().innerText()),
       "attendance shows 26 weekly columns and the last 4 weeks' averages");
     await t.p.locator(".chart .col").nth(3).hover();
-    ok((await t.p.locator(".chart .tip").innerText()) === "Week of Jul 6: 33 came to 3 sessions (TeamUp)", "hovering a week says how many came and where the numbers come from");
+    ok((await t.p.locator(".chart .tip").innerText()) === "Week of Jul 6: 33 players over 3 sessions (TeamUp)", "hovering a week says how many attended and where the numbers come from");
     await t.p.locator(".chart .col").nth(3).focus();
     ok(await t.p.locator(".chart .tip").isVisible(), "...and so does moving to it with the keyboard");
-    ok(await t.p.getByText("12 sessions · 12.4 came on average, of 13 spots · 2.5 left waiting · 3 no-shows").isVisible() && await t.p.getByText("95% full").isVisible(), "each time slot shows how full it runs");
-    ok(await t.p.getByText("4 sessions · 17.4 came on average", { exact: true }).isVisible() && !(await t.p.getByText(/null/).count()),
-      "a time slot from TeamUp's history, which has no spots, says how many came without a fill rate");
+    ok(await t.p.getByText("12 sessions · 12.4 attended on average, of 13 spots · 2.5 left waiting · 3 no-shows").isVisible() && await t.p.getByText("95% full").isVisible(), "each time slot shows how full it runs");
+    ok(await t.p.getByText("4 sessions · 17.4 attended on average", { exact: true }).isVisible() && !(await t.p.getByText(/null/).count()),
+      "a time slot from TeamUp's history, which has no spots, says how many attended without a fill rate");
     await t.p.locator("summary", { hasText: "Session by session (2)" }).click();
     const sesRows = await t.p.locator("details", { hasText: "Session by session" }).locator("tbody tr").allInnerTexts();
     ok(sesRows.length === 2 && /MLK Pool\s+20\s+2\s+1\s+0\s+22\s+the app/.test(sesRows[0]) && /CCSF\s+15\s+3\s+0\s+1\s+—\s+TeamUp/.test(sesRows[1]),
-      "every session is listed, newest first, with goalies counted among those who came");
+      "every session is listed, newest first, with goalies counted among those who attended");
     await t.p.locator("summary", { hasText: "Week by week" }).click();
     const weekBox = t.p.locator("details", { hasText: "Week by week" });
     ok(await weekBox.locator("tbody tr").count() === 26, "the chart's numbers are also in a table");
@@ -1506,7 +1509,7 @@ async function done(t) {
     await hp.getByRole("button", { name: "Show more (35 more)" }).click();
     ok((await hp.locator(".li").count()) === 60 && !(await hp.getByRole("button", { name: /Show more/ }).count()), "...and Show more shows the rest");
     await hp.getByRole("button", { name: "No-shows", exact: true }).click();
-    ok((await hp.locator(".li").count()) === 1 && await hp.getByText("no-show", { exact: true }).isVisible(), "filtering to no-shows shows only no-shows");
+    ok((await hp.locator(".li").count()) === 1 && await hp.getByText("No-show", { exact: true }).isVisible(), "filtering to no-shows shows only no-shows");
     await hp.getByRole("button", { name: "Cancels", exact: true }).click();
     ok((await hp.locator(".li").count()) === 2, "...and Cancels shows cancels and late cancels");
     ok(await hp.getByRole("button", { name: "Cancels", exact: true }).getAttribute("aria-pressed") === "true", "...with the chosen filter marked as pressed");
