@@ -103,6 +103,11 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
   Dry run with the real files on a local copy: every 500-row batch under 1.5 s; 11,985 of 11,998 sessions kept (13 for
   people still without an email). The December attendance export stops at the last past session, so for the January
   re-import, export All Attendances through a date in the future so upcoming bookings carry over. 604 database checks.
+- Real TeamUp import (Dec 16), run through James's admin account: 479 people, 11,985 sessions, 5,146 payments,
+  261 memberships, 61 account credits. James's account connected on its own. `032_teamup_bad_emails.sql` (applied):
+  TeamUp's Invoices had "none" as the email on 3 rows, which made one fake person holding three people's names; a value
+  that isn't an email address now counts as no email, and the fake record and its 3 rows were removed. Nothing is
+  merged yet: James confirms each duplicate pair first. 607 database checks.
 - Hosting hardening: the GitHub Actions deployment now targets Cloudflare Pages; `site/_headers` adds clickjacking and
   other browser security headers. The Pages project `sf-tsunami-signup` exists on production branch `main`. Both
   GitHub Actions secrets are configured. Workflow run 16 succeeded at commit `58bb277` after updating the GitHub Actions secret; the `pages.dev` signup page
