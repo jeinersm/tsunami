@@ -320,15 +320,12 @@ paste one into a chat: secrets go only in the Supabase dashboard.
 4b. **Nightly backup (needed on the Free plan).** Add the two GitHub secrets in "Backups" below, then run the
    workflow once by hand. James decided Dec 15 to stay on the Free plan: it keeps no backups, pauses a project after a
    quiet week, and has no leaked-password check (the minimum password length of 10 stays on).
-4c. **Phone alerts.** Alerts go out only once the club has its own Web Push (VAPID) keys. Run
-   `npx web-push generate-vapid-keys` on a laptop. In Supabase (Edge Functions, Secrets) set `VAPID_PUBLIC_KEY`,
-   `VAPID_PRIVATE_KEY` (keep it private, like any secret) and `VAPID_SUBJECT=https://signup.tsunamipolo.org`. Put the
-   public key, and only the public key, in `site/config.js` as `vapidPublicKey`; until then the Account page shows no
-   alerts section. `send-push` uses the money check's token and Vault entries (`project_url`, `money_check_token`), and
-   The migration schedules it every minute (`push-alerts`). It only does anything when an alert is waiting. Deploy `send-push`
-   and `pause-membership` with the other functions. On iPhone, players first add the site to the Home Screen
-   (iOS 16.4 or later) and turn alerts on from there. After deploying, turn alerts on with your own phone and cancel a
-   test practice you signed up for, to check one arrives.
+4c. **Phone alerts.** Web Push is enabled on the signup site. Players opt in under **Account and receipts → Phone alerts**.
+   On iPhone or iPad, open the app from the Home Screen before turning on alerts (iOS or iPadOS 16.4 or later).
+   The public VAPID key is in `site/config.js`. The private key, public key and subject are in Supabase Edge Function
+   secrets as `VAPID_PRIVATE_KEY`, `VAPID_PUBLIC_KEY`, and `VAPID_SUBJECT`. Keep the current pair for existing subscriptions.
+   The `push-alerts` cron job calls `send-push` once a minute when alerts are waiting, using the existing Vault entries
+   `project_url` and `money_check_token`.
 5. **First coach. Done Dec 12: James.** For a fresh project: create your account on the site, then in the SQL editor:
    `update public.profiles set role = 'coach' where email = 'you@example.com';`
    Sign out and in again, open Coach tools and set up two-step sign-in. After that, coaches promote others from Coach
@@ -363,7 +360,7 @@ other two jobs themselves). Make a long random token and store it twice: as the 
 and in Vault with `select vault.create_secret('<token>', 'money_check_token');` and
 `select vault.create_secret('https://<ref>.supabase.co', 'project_url');`. Then `supabase functions deploy`
 (`supabase/config.toml` turns off the JWT check for `stripe-webhook`, `money-check` and `send-push` only), and set the
-public anon key in `site/config.js`. For phone alerts, see "Phone alerts" under Remaining setup.
+public anon key in `site/config.js`. For phone alerts, see the Web Push configuration above.
 
 ## Backups
 

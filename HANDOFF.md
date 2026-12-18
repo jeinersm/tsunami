@@ -190,14 +190,17 @@ Practice scheduling and TeamUp payment updates (Dec 17, 2026, Pacific): Supabase
 `20261218022106_practice_scheduling.sql` and `20261218022245_reconcile_teamup_scheduling_payments.sql` after
 001–038. The release includes bulk and recurring scheduling, late booking, account credit, membership pauses, and
 pro-rata bootcamp pack refunds, plus roster notes and updated member reports. Checkout and the Stripe webhook run
-in test mode. Phone alert code is deployed and requires the club's VAPID keys before players can subscribe.
+in test mode. Phone alerts are enabled using the club's VAPID keys. The private key is in Supabase secrets and the
+public key is in the site's configuration. A disposable player opted in on the live site in Chrome with a phone
+viewport. Cancelling a free test practice through the live coach endpoint produced one notification in that browser,
+and the scheduled sender recorded it as sent. The test accounts and practice were removed.
 
 Left before launch: preserve the private DNS backup and do an end-to-end Google Workspace send/receive check (DNS MX
 is still pointed at Google; the check here did not send email); configure the two secrets for the nightly backup workflow while
 staying on Supabase Free (no automatic daily backups; the project can pause after a low-activity week);
 review and approve `PRIVACY_POLICY_DRAFT.md` before publishing it in Coach Setup; email (custom SMTP and sending the
 outbox, about a week before launch, needs Google Workspace access), a legal review of the liability waiver draft
-(`docs/waiver-draft.md`), making the phone alert keys, the Olympic Club
+(`docs/waiver-draft.md`), the Olympic Club
 schedule, the final TeamUp upload and switch-over, and Stripe live mode when
 James says so. Testers are invited from Dec 18 and were told test bookings and payments are cleared before launch while
 their accounts and details stay: before switching Stripe to live, remove test-mode signups, payments, held spots,
