@@ -59,7 +59,7 @@
     range(from, to) { this.from = from; this.to = to; return this; }
     then(ok, bad) { return Promise.resolve(this.run()).then(ok, bad); }
     run() {
-      record({ type: "rpc", name: this.name, args: Object.keys(this.args) });
+      record({ type: "rpc", name: this.name, args: Object.keys(this.args), values: this.args });
       const r = rpcs[this.name] ? rpcs[this.name](this.args) : null;
       if (r && r.error) return { data: null, error: r.error };
       return { data: Array.isArray(r) ? page(r, this.from, this.to) : r, error: null };
@@ -118,6 +118,8 @@
     my_data: () => ({ about: "Everything", profile: F.tables.profiles.find((x) => x.id === F.signInAs), signups: [], teamup_history: F.teamup || [] }),
     my_account_closing: () => F.closing || { closed: false, blockers: [], warnings: [] },
     coach_problems: () => F.problems || [],
+    coach_edit_practices: (a) => a.p_token ? { count: 1 } : F.scheduleEdit,
+    coach_add_practices: (a) => a.p_token ? { count: 1 } : F.scheduleAdd,
     coach_money_checks: () => F.moneyChecks || [],
     coach_review_money_problem: (a) => { (F.log = F.log || []).push(["review", a]); F.problems = (F.problems || []).filter((x) => x.stripe_id !== a.p_stripe_id); return null; },
     coach_money_report: (a) => { (F.log = F.log || []).push(["money_report", a]); return F.moneyReport || []; },

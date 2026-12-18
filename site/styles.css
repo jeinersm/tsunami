@@ -153,6 +153,15 @@ label.f textarea{min-height:80px;resize:vertical}
 .sheet>*{flex-shrink:0}
 @media (min-width:600px){.sheet{border-radius:20px}}
 .sheet h3{font:400 26px/1.15 var(--display)}
+.schedule-fields{display:grid;gap:12px;min-inline-size:0;margin:0;padding:0;border:0}
+.schedule-fields [hidden]{display:none}
+.schedule-fields h4{margin:0}
+.schedule-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.schedule-calendar span{font-size:12px;color:var(--muted)}
+.schedule-calendar .btn{padding:0;min-height:36px}
+.schedule-calendar .btn[aria-pressed=true]{background:var(--buoy);color:var(--buoy-ink);border-color:var(--wave)}
+.schedule-preview{max-height:32vh;overflow:auto;margin:0;padding:0;list-style:none}
+.schedule-preview-row{display:grid;gap:4px;padding:8px 0;border-bottom:1px solid var(--line)}
 .list{display:flex;flex-direction:column}
 .li{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);align-items:center;flex-wrap:wrap}
 .li:last-child{border-bottom:0}
