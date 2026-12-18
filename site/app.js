@@ -3179,6 +3179,9 @@ function settingsPanel() {
       h("p", { class: "muted", text: "One pack per person per bootcamp. When you name the next bootcamp, everyone can buy one more." })),
     h("label", { class: "check" }, h("input", { type: "checkbox", id: "c_pack_on_sale", checked: d.pack_on_sale, onchange: (e) => { d.pack_on_sale = e.target.checked; } }),
       " On sale (players buy it on their Account page; the sessions never expire)"),
+    h("p", { class: "muted", id: "pack-schedule-note", text: S.pack && S.pack.bootcamp_scheduled === false
+      ? "No bootcamp is on the schedule, so players don't see the pack. It appears once you add a bootcamp."
+      : "Players only see the pack while a bootcamp is on the schedule." }),
     h("div", { class: "grid2" }, fld("Olympic Club price ($)", "olympic_club", "number", { min: 0, step: "0.5" }), h("div", { class: "grid2" }, fld("Field spots", "field_cap", "number", { min: 0 }), fld("Goalie spots", "goalie_cap", "number", { min: 0 }))),
     h("h3", { text: "Waitlist" }),
     h("div", { class: "grid2" }, fld("Time to claim an open spot (minutes)", "promo_hold_minutes", "number", { min: 10 }),

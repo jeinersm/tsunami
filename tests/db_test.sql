@@ -43,6 +43,7 @@
 \i supabase/migrations/20261218022106_practice_scheduling.sql
 \i supabase/migrations/20261218022245_reconcile_teamup_scheduling_payments.sql
 \i supabase/migrations/20261218022434_staff_invites.sql
+\i supabase/migrations/20261218023554_pack_needs_bootcamp.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -3475,6 +3476,9 @@ insert into auth.users (id, email, raw_user_meta_data) values
 select pg_temp.chk('031: on sale by default at $65 for 4 sessions',
   (select pack_on_sale and pack_price_cents = 6500 and pack_sessions = 4 from public.settings));
 update public.settings set pack_bootcamp = 'Spring 2027';
+-- The pack is for sale only while a bootcamp is on the schedule (Dec 18): one for these checks.
+insert into public.practices (id, kind, name, title, starts_at, ends_at, fee_cents, field_cap, goalie_cap) values
+  ('20310000-0000-0000-0000-0000000000c9', 'bootcamp', 'Spring bootcamp', 'MLK Pool', now() + interval '40 days', now() + interval '40 days 2 hours', 2000, 20, 0);
 select pg_temp.as_user(:'BP');
 select pg_temp.chk('031: a player who never bought one may', (public.my_pack() ->> 'problem') is null
   and (public.my_pack() ->> 'price_cents')::int = 6500);
@@ -3543,6 +3547,28 @@ select pg_temp.as_user(null);
 update public.settings set pack_bootcamp = 'Fall 2027';
 select pg_temp.chk('031: once admins name the next bootcamp, everyone may buy its pack', public.pack_problem(:'BP') is null);
 update public.settings set pack_bootcamp = 'Spring 2027';
+
+-- With no bootcamp scheduled, nobody sees the pack or can start buying one (James, Dec 18). Only cancelled bootcamps and
+-- ones that have already started are left here; the rollback puts the schedule back.
+begin;
+update public.practices set cancelled = true where kind = 'bootcamp' and not cancelled and starts_at > now();
+insert into public.practices (id, kind, name, title, starts_at, ends_at, fee_cents, field_cap, goalie_cap) values
+  ('20310000-0000-0000-0000-0000000000ca', 'bootcamp', 'Bootcamp under way', 'MLK Pool', now() - interval '30 minutes', now() + interval '90 minutes', 2000, 20, 0);
+select pg_temp.as_user(:'BP_H');
+select pg_temp.chk('pack: with no bootcamp scheduled (only cancelled or already started ones), the Account page does not offer the pack',
+  not (public.my_pack() ->> 'on_sale')::boolean and not (public.my_pack() ->> 'bootcamp_scheduled')::boolean
+  and public.my_pack() ->> 'problem' = 'The bootcamp pack goes on sale when a bootcamp is scheduled.');
+select pg_temp.as_user(null);
+select pg_temp.chk('...and the checkout function cannot start a purchase',
+  public.start_pack_purchase(:'BP_H') ->> 'problem' = 'The bootcamp pack goes on sale when a bootcamp is scheduled.'
+  and not exists (select 1 from public.pack_purchases where user_id = :'BP_H' and status = 'pending'));
+rollback;
+select pg_temp.as_user(:'BP_H');
+select pg_temp.chk('pack: with a bootcamp on the schedule it is on sale again (this player already has it; someone new may buy one)',
+  (public.my_pack() ->> 'on_sale')::boolean and (public.my_pack() ->> 'bootcamp_scheduled')::boolean
+  and public.my_pack() ->> 'problem' like 'You already have the pack%'
+  and public.pack_problem('20310000-0000-0000-0000-0000000000ff') is null);
+select pg_temp.as_user(null);
 
 -- Refunds are pro-rata (James, Dec 15): the unused sessions' share of what they paid, and those sessions come off.
 \set BPP 20310000-0000-0000-0000-0000000000b1

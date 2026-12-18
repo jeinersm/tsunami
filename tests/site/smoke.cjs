@@ -358,6 +358,10 @@ async function done(t) {
       await t.p.locator("#membership").waitFor();
       ok(!(await t.p.locator("#bootcamp-pack").count()), "031: no pack card once they have this bootcamp's pack");
       await done(t);
+      t = await page(browser, base, fixtures({ pack: { ...pack, on_sale: false, bootcamp_scheduled: false, problem: "The bootcamp pack goes on sale when a bootcamp is scheduled." } }), "#account");
+      await t.p.locator("#membership").waitFor();
+      ok(!(await t.p.locator("#bootcamp-pack").count()), "pack: no pack card while no bootcamp is on the schedule");
+      await done(t);
       t = await page(browser, base, fixtures({ pack }), "#account", "?pack=paid");
       await t.p.getByText(/Thanks! Your bootcamp sessions/).waitFor();
       ok(!/pack=paid/.test(t.p.url()), "031: back from Checkout, the page thanks them and tidies the address");
@@ -1125,6 +1129,7 @@ async function done(t) {
     ok((await t.p.locator("#c_pack_price").inputValue()) === "65" && (await t.p.locator("#c_pack_sessions").inputValue()) === "4" && await t.p.locator("#c_pack_on_sale").isChecked(),
       "031: setup shows the bootcamp pack's price, sessions and that it is on sale");
     ok((await t.p.locator("#c_pack_bootcamp").inputValue()) === "", "031: setup has a name for the bootcamp the pack is sold for");
+    ok(/Players only see the pack while a bootcamp is on the schedule/.test(await t.p.locator("#pack-schedule-note").innerText()), "pack: setup says players only see the pack while a bootcamp is scheduled");
     await t.p.locator("#c_pack_price").fill("70");
     await t.p.locator("#c_pack_bootcamp").fill("  Spring 2027 ");
     await t.p.locator("#c_pack_on_sale").uncheck();
