@@ -26,13 +26,7 @@ jobs:
       - uses: actions/checkout@v5
       # The app compares its own stamp with version.txt and offers a reload when a newer version is published.
       - name: Stamp the version
-        run: |
-          BUILD="${GITHUB_SHA::12}"
-          sed -i "s/__BUILD__/$BUILD/g" site/index.html site/app.js
-          echo "$BUILD" > site/version.txt
-          grep -q "const BUILD = \"$BUILD\"" site/app.js
-          grep -q "app.js?v=$BUILD" site/index.html
-          ! grep -q "__BUILD__" site/index.html site/app.js
+        run: node scripts/stamp-site.cjs site "${GITHUB_SHA::12}"
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
