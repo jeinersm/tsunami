@@ -81,6 +81,14 @@ export async function practice(sql: Sql, opts: { fieldCap?: number; goalieCap?: 
   return p.id as string;
 }
 
+export async function bootcamp(sql: Sql) {
+  const [p] = await sql`
+    insert into public.practices (kind, name, title, starts_at, ends_at, fee_cents, field_cap, goalie_cap)
+    values ('bootcamp', 'Spring bootcamp', 'MLK Pool', now() + interval '5 days', now() + interval '5 days 2 hours', 3000, 10, 0)
+    returning id`;
+  return p.id as string;
+}
+
 // claim_spot exactly as the browser calls it, as that user.
 export async function claim(sql: Sql, userId: string, practiceId: string, role: "field" | "goalie" = "field") {
   return await sql.begin(async (tx) => {

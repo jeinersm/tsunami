@@ -111,8 +111,9 @@ Email to players is not built in: Copy emails gives a list to paste into a Googl
 
 ## Testing
 
-Everything below runs on a laptop with Postgres 16, Deno 2 and Node with Playwright. The four suites also run in [GitHub Actions](.github/workflows/tests.yml) with a disposable Postgres database and fake Stripe.
-Cloudflare Pages waits for the same test workflow before deploying. Changes to workflow files alone do not trigger a site publish.
+The local suites use Postgres 16, Deno 2 and Node with Playwright.
+[GitHub Actions](.github/workflows/tests.yml) runs them with disposable Postgres and fake Stripe.
+Automatic Pages publishes start when site files change. Both automatic and manual deploys wait for the same test workflow.
 
 After adding a migration, run `python3 tests/check_migrations.py` to verify that the SQL test includes it in order.
 
