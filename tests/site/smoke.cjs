@@ -417,6 +417,30 @@ async function done(t) {
         ...(over.coachSignups || [])];
       return fx;
     };
+    const scheduled = [practice("p-open", 2), practice("p-past", -4),
+      practice("p-cancelled-upcoming", 3, { title: "Holiday practice", cancelled: true }),
+      practice("p-cancelled-past", -1, { cancelled: true })];
+    t = await page(browser, base, fixtures({ tables: { practices: scheduled,
+      signups: scheduled.map((p) => signup("s-" + p.id, p.id, { status: "confirmed", paid_via: "membership" })) } }));
+    await t.p.locator("#p-p-open").waitFor();
+    for (const tab of ["All", "Mine"]) {
+      await t.p.getByRole("tab", { name: tab, exact: true }).click();
+      ok(await t.p.locator("#p-p-open").isVisible() && await t.p.locator("#p-p-past").isVisible()
+        && !(await t.p.locator("#p-p-cancelled-upcoming, #p-p-cancelled-past").count()),
+      `the player's ${tab} tab shows scheduled practices and hides upcoming and past cancellations`);
+    }
+    await done(t);
+
+    t = await page(browser, base, coachFixtures({ tables: { practices: scheduled } }), "#coach");
+    const cancelledRow = t.p.locator(".li").filter({ hasText: "Holiday practice" });
+    await cancelledRow.waitFor();
+    ok(await cancelledRow.getByText(/cancelled/).isVisible(), "Coach tools still lists cancelled practices");
+    await cancelledRow.getByRole("link", { name: "Roster" }).click();
+    const reopen = t.p.locator("#p-p-cancelled-upcoming").getByRole("button", { name: "Reopen" });
+    await reopen.waitFor();
+    ok(await reopen.isEnabled(), "an admin can still reach the Reopen action for a cancelled practice");
+    await done(t);
+
     t = await page(browser, base, coachFixtures(), "#coach");
     await t.p.getByRole("heading", { name: "Needs attention" }).waitFor();
     for (const name of ["Practices", "Members", "Payments", "TeamUp", "Setup"]) ok(await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole("link", { name, exact: true }).isVisible(), "coach tab: " + name);

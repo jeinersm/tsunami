@@ -687,7 +687,8 @@ function setupTodo() {
   return todo;
 }
 function practicesView() {
-  const up = S.practices.filter((p) => !isPast(p)), past = S.practices.filter(isPast).reverse();
+  const practices = isStaff() ? S.practices : S.practices.filter((p) => !p.cancelled);
+  const up = practices.filter((p) => !isPast(p)), past = practices.filter(isPast).reverse();
   const mineOf = (p) => !!S.mine[p.id] || S.myHistory.some((s) => s.practice_id === p.id && s.status === "confirmed");
   // Supabase signs out a user who has an authenticator app but does not enter its code within 15 minutes of signing in
   // (Authentication, Multi-Factor, "Limit duration of AAL1 sessions"), so say so.
