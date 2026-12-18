@@ -182,7 +182,10 @@ staying on Supabase Free (no automatic daily backups; the project can pause afte
 review and approve `PRIVACY_POLICY_DRAFT.md` before publishing it in Coach Setup; email (custom SMTP and sending the
 outbox, about a week before launch, needs Google Workspace access), the liability waiver text, the Olympic Club
 schedule, the final TeamUp upload and switch-over, and Stripe live mode when
-James says so. Stripe is connected in test mode. Other DNS caches may still retain the old CNAME briefly. README.md
+James says so. Testers are invited from Dec 18 and were told test bookings and payments are cleared before launch while
+their accounts and details stay: before switching Stripe to live, remove test-mode signups, payments, held spots,
+memberships bought in the app (Complimentary and TeamUp carry-overs stay), owed sessions and money checks, and clear
+`profiles.stripe_customer_id` and saved-card flags, since test-mode Stripe customers and cards don't exist in live mode. Stripe is connected in test mode. Other DNS caches may still retain the old CNAME briefly. README.md
 has what is deployed, the remaining setup, and what has and has not been verified.
 
 | Piece | State |
