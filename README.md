@@ -37,8 +37,10 @@ Open **Tsunami** from your Home Screen and sign in. Practice signup and payment 
 | `036_teamup_names.sql` | TeamUp's names as people read them, in every history screen: "Class Registration: Water Polo Practice at ..." reads "Practice at ...", Olympic Club reads "Olympic Club tournament", and "Course Registration:", "Membership Purchase:" and "(SF Tsunami Water Polo)" are dropped (`teamup.nice_item`, `teamup.session_name`). What was imported is unchanged. The app's own Olympic Club sessions read "Olympic Club tournament" too. |
 | `037_olympic_club_name.sql` | Olympic Club reads just "Olympic Club" in history (TeamUp's and the app's own), not "Olympic Club tournament" as 036 had it. In sentences the app says "Olympic Club session". |
 | `038_teamup_people_speed.sql` | The TeamUp tab loads in about 0.15 s instead of 3.5 s with the real import: the "same name as someone else" flag works out the shared names once instead of comparing every person with every other. Same columns and flags as 030. |
+| `20261218022106_practice_scheduling.sql` | Admins preview bulk edits and recurring or selected practice dates. Rescheduling keeps existing bookings and payments attached. |
+| `20261218022245_reconcile_teamup_scheduling_payments.sql` | TeamUp feature updates. Staff roster notes and allergies, late booking, account credit, membership pauses, pro-rata bootcamp pack refunds, member reports, and optional Web Push. |
 | `supabase/seed.sql` | Launch prices, pools, membership plans, and Tue/Thu practices at MLK Jr. Pool for the next 12 weeks. |
-| `supabase/functions/` | `create-checkout`, `stripe-webhook`, `cancel-signup`, `cancel-practice`, `billing-portal`, `refund-payment`, `discount-sync`, `charge-saved-card`, `close-account`, `money-check`. They move facts between Stripe and the database functions; they decide nothing themselves. |
+| `supabase/functions/` | `create-checkout`, `stripe-webhook`, `cancel-signup`, `cancel-practice`, `billing-portal`, `refund-payment`, `discount-sync`, `charge-saved-card`, `close-account`, `money-check`, and (not deployed yet) `pause-membership` and `send-push`. They move facts between Stripe and the database functions; they decide nothing themselves. |
 | `site/` | The app: `index.html`, `app.js`, `styles.css`, `config.js`, and a pinned copy of supabase-js in `vendor/`. |
 | `PRIVACY_POLICY_DRAFT.md` | Review-only draft matching the current data and account-closure behavior. It is not published in the app; confirm the listed open items before publishing through Coach tools, Setup. |
 | `tests/` | Database tests, function tests, browser checks, a rush test, and live checks against the real project (see Testing). |
@@ -66,6 +68,12 @@ signs up):
   someone who came without signing up: their membership, Complimentary plan or a credit covers it as usual; otherwise
   they owe it (a Pay button in their app and a Pay link to send), paid another way, no charge, or **Charge card** if
   they turned on Coach charges on their Account page.
+- **Bulk edit practices**: admins pick a start date and can narrow by end date, weekday, pool, or current start time.
+  Preview the dates before changing pools, hours, or field and goalie limits. Existing bookings stay attached, and
+  saving is blocked if a lower limit would displace a booked or held spot.
+- **Add multiple practices**: repeat on selected weekdays through the pool permit end date, or pick any dates on
+  the calendar for one-off sessions. Both options preview the dates and skip practices already on the calendar
+  at the same pool and start time. All dates and times are Pacific.
 - **Events and tournaments**: a name, an optional end day for multi-day events, their own price, who can sign up
   (everyone, certain tiers, or invite only), signups open right away or by tier, and the usual refund rules or none.
   Memberships and Comp do not cover events; everyone pays the event price.
@@ -113,7 +121,7 @@ Ends with `ALL DB TESTS PASSED` (run it with `-v ON_ERROR_STOP=1`). Uses `tests/
 deno task check
 ```
 
-Type-checks all ten Edge Functions and the tests.
+Type-checks all twelve Edge Functions and the tests.
 
 ```bash
 deno task test:functions
@@ -132,7 +140,7 @@ node tests/site/smoke.cjs
 
 Drives the site in Chromium with a recording fake of supabase-js, then checks every table, column, filter, database
 function and argument the site uses against the real schema. Uses `PGHOST`/`PGUSER`/`PGPASSWORD` (defaults
-127.0.0.1 / postgres / postgres). 258 checks, and every screen is checked for sideways scrolling. Options:
+127.0.0.1 / postgres / postgres). 367 checks, and every screen is checked for sideways scrolling. Options:
 `DEVICE="iPhone 13"` (or any Playwright device, such as `"Pixel 7"` or `"iPhone SE"`) runs it as that phone; `DARK=1`
 in dark mode; `AXE=/path/to/axe.min.js` (from the `axe-core` npm package) also runs axe-core's WCAG 2.1 A and AA
 checks on every screen; `SITE_TEST_DB=name` picks the scratch database, for runs side by side; `SHOTS=/some/dir`
@@ -310,6 +318,15 @@ paste one into a chat: secrets go only in the Supabase dashboard.
 4b. **Nightly backup (needed on the Free plan).** Add the two GitHub secrets in "Backups" below, then run the
    workflow once by hand. James decided Dec 15 to stay on the Free plan: it keeps no backups, pauses a project after a
    quiet week, and has no leaked-password check (the minimum password length of 10 stays on).
+4c. **Phone alerts.** Alerts go out only once the club has its own Web Push (VAPID) keys. Run
+   `npx web-push generate-vapid-keys` on a laptop. In Supabase (Edge Functions, Secrets) set `VAPID_PUBLIC_KEY`,
+   `VAPID_PRIVATE_KEY` (keep it private, like any secret) and `VAPID_SUBJECT=https://signup.tsunamipolo.org`. Put the
+   public key, and only the public key, in `site/config.js` as `vapidPublicKey`; until then the Account page shows no
+   alerts section. `send-push` uses the money check's token and Vault entries (`project_url`, `money_check_token`), and
+   The migration schedules it every minute (`push-alerts`). It only does anything when an alert is waiting. Deploy `send-push`
+   and `pause-membership` with the other functions. On iPhone, players first add the site to the Home Screen
+   (iOS 16.4 or later) and turn alerts on from there. After deploying, turn alerts on with your own phone and cancel a
+   test practice you signed up for, to check one arrives.
 5. **First coach. Done Dec 12: James.** For a fresh project: create your account on the site, then in the SQL editor:
    `update public.profiles set role = 'coach' where email = 'you@example.com';`
    Sign out and in again, open Coach tools and set up two-step sign-in. After that, coaches promote others from Coach
@@ -338,13 +355,13 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    and `stripeMode: "live"` in `site/config.js`.
 
 Setting up a fresh Supabase project instead: enable `pg_cron` and `pg_net`, run every file in `supabase/migrations/`
-in order (001 through 026) and then `seed.sql` in the SQL editor (or `supabase link` then `supabase db push`), and run
+in order (001 through 033) and then `seed.sql` in the SQL editor (or `supabase link` then `supabase db push`), and run
 `select cron.schedule('expire-holds','*/5 * * * *','select public.expire_holds()');` (`005` and `014` schedule the
 other two jobs themselves). Make a long random token and store it twice: as the `MONEY_CHECK_TOKEN` function secret,
 and in Vault with `select vault.create_secret('<token>', 'money_check_token');` and
 `select vault.create_secret('https://<ref>.supabase.co', 'project_url');`. Then `supabase functions deploy`
-(`supabase/config.toml` turns off the JWT check for `stripe-webhook` and `money-check` only), and set the public anon
-key in `site/config.js`.
+(`supabase/config.toml` turns off the JWT check for `stripe-webhook`, `money-check` and `send-push` only), and set the
+public anon key in `site/config.js`. For phone alerts, see "Phone alerts" under Remaining setup.
 
 ## Backups
 
@@ -416,9 +433,9 @@ Verified locally (Postgres 16, Deno 2.9, Chromium):
   payment for one spot is refunded; a failed refund returns 500 so Stripe retries; forged signatures are rejected;
   memberships, membership invoices and dashboard refunds are recorded; a cancel in the late window refunds 50%; a
   coach's partial refund can be retried without refunding twice and cannot refund more than was paid.
-- All functions type-check; 53 function tests pass, including a coach charging a saved card (declined, needs the
+- All functions type-check; 80 function tests pass (Dec 15, with 027–033), including a coach charging a saved card (declined, needs the
   player's bank, already charged before a timeout, settled meanwhile and refunded), the money check and closing an
-  account. The site's flows in a browser (247 checks), and that every call it makes matches the schema and is allowed
+  account, pausing a membership, buying the bootcamp pack and sending phone alerts. The site's flows in a browser (367 checks), and that every call it makes matches the schema and is allowed
   for signed-in users. Also run as an iPhone 13, a Pixel 7 and an iPhone SE, and in dark mode, with axe-core's WCAG 2.1
   A and AA checks on every screen (no problems) and no screen wider than the phone. Opening a roster or Coach tools
   keeps the page where it was, and the 15-second refresh keeps open sections, table scrolling and focus.

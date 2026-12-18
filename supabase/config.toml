@@ -37,3 +37,10 @@ verify_jwt = false
 
 [functions.close-account]
 verify_jwt = true
+
+[functions.pause-membership]
+verify_jwt = true
+
+# Called by pg_cron with x-cron-token (no user token), or by an admin.
+[functions.send-push]
+verify_jwt = false

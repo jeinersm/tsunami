@@ -180,7 +180,8 @@ Left before launch: preserve the private DNS backup and do an end-to-end Google 
 is still pointed at Google; the check here did not send email); configure the two secrets for the nightly backup workflow while
 staying on Supabase Free (no automatic daily backups; the project can pause after a low-activity week);
 review and approve `PRIVACY_POLICY_DRAFT.md` before publishing it in Coach Setup; email (custom SMTP and sending the
-outbox, about a week before launch, needs Google Workspace access), the liability waiver text, the Olympic Club
+outbox, about a week before launch, needs Google Workspace access), a legal review of the liability waiver draft
+(`docs/waiver-draft.md`), making the phone alert keys, the Olympic Club
 schedule, the final TeamUp upload and switch-over, and Stripe live mode when
 James says so. Testers are invited from Dec 18 and were told test bookings and payments are cleared before launch while
 their accounts and details stay: before switching Stripe to live, remove test-mode signups, payments, held spots,

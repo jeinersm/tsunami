@@ -229,6 +229,34 @@ export class FakeStripe {
     }),
   };
 
+  // Stripe Checkout: sessions made (their params), and their state.
+  sessionsMade: Record<string, unknown>[] = [];
+  private sessionById = new Map<string, Record<string, unknown>>();
+  checkout = {
+    sessions: {
+      create: async (params: Record<string, unknown>) => {
+        const id = uniq("cs_test");
+        const items = params.line_items as { price_data: { unit_amount: number } }[];
+        const s = { id, object: "checkout.session", status: "open", url: `https://checkout.stripe.com/c/pay/${id}`,
+                    amount_total: items.reduce((a, i) => a + i.price_data.unit_amount, 0), metadata: params.metadata ?? {} };
+        this.sessionsMade.push(params);
+        this.sessionById.set(id, s);
+        return s;
+      },
+      retrieve: async (id: string) => {
+        const s = this.sessionById.get(id);
+        if (!s) throw Object.assign(new Error("No such checkout session"), { code: "resource_missing" });
+        return s;
+      },
+      expire: async (id: string) => {
+        const s = this.sessionById.get(id);
+        if (!s) throw Object.assign(new Error("No such checkout session"), { code: "resource_missing" });
+        Object.assign(s, { status: "expired", url: null });
+        return s;
+      },
+    },
+  };
+
   subUpdates: { id: string; params: Record<string, unknown> }[] = [];
   subscriptions = {
     retrieve: async (id: string) => {

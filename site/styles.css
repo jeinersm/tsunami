@@ -153,6 +153,15 @@ label.f textarea{min-height:80px;resize:vertical}
 .sheet>*{flex-shrink:0}
 @media (min-width:600px){.sheet{border-radius:20px}}
 .sheet h3{font:400 26px/1.15 var(--display)}
+.schedule-fields{display:grid;gap:12px;min-inline-size:0;margin:0;padding:0;border:0}
+.schedule-fields [hidden]{display:none}
+.schedule-fields h4{margin:0}
+.schedule-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.schedule-calendar span{font-size:12px;color:var(--muted)}
+.schedule-calendar .btn{padding:0;min-height:36px}
+.schedule-calendar .btn[aria-pressed=true]{background:var(--buoy);color:var(--buoy-ink);border-color:var(--wave)}
+.schedule-preview{max-height:32vh;overflow:auto;margin:0;padding:0;list-style:none}
+.schedule-preview-row{display:grid;gap:4px;padding:8px 0;border-bottom:1px solid var(--line)}
 .list{display:flex;flex-direction:column}
 .li{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);align-items:center;flex-wrap:wrap}
 .li:last-child{border-bottom:0}
@@ -388,3 +397,11 @@ ul.plain li{margin:.3rem 0}
 .dpair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .dside{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
 @media (max-width:560px){.dpair{grid-template-columns:1fr}}
+/* 027: the staff-only note on rosters (keeps its line breaks), and the roster's download and copy buttons */
+.mrow small.staff-note,.ci-more .staff-note{white-space:pre-line;color:var(--muted)}
+.ci-more .staff-note{background:var(--foam);color:var(--text);border-radius:8px;padding:8px 10px}
+.roster-tools{margin:6px 0}
+/* 029: account credit */
+.credit-bal b{font-size:1.4em;margin-right:4px}
+.li b.pos{color:var(--good,#2f7a4f)} .li b.neg{color:var(--muted)}
+#member-credit{margin-top:12px}

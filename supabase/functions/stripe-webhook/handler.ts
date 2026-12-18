@@ -65,6 +65,7 @@ export async function handleEvent(event: Stripe.Event, deps: Deps): Promise<Reco
 async function checkoutCompleted(session: Stripe.Checkout.Session, deps: Deps) {
   if (session.mode !== "payment") return { ignored: "not a one-time payment" };
   if (session.metadata?.kind === "membership_once") return await membershipOnce(session, deps);
+  if (session.metadata?.kind === "pack") return await packPaid(session, deps);
   const signupId = session.metadata?.signup_id ?? session.client_reference_id;
   const intent = idOf(session.payment_intent);
   if (!signupId || !intent) return { ignored: "no signup or payment intent" };
@@ -116,6 +117,25 @@ async function membershipOnce(session: Stripe.Checkout.Session, deps: Deps) {
   }
   const refund = await refundIntent(intent, deps, { kind: "membership_once", reason: res.reason ?? "refused" });
   deps.log?.(`one-time membership ${intent} refunded: ${res.reason}`);
+  return { refunded: intent, reason: res.reason, refund: refund.id };
+}
+
+// The bootcamp pack (031_bootcamp_pack.sql). The database grants its sessions once; if it can't be honoured (they
+// already have a pack, say from an old Checkout tab), the money goes back.
+async function packPaid(session: Stripe.Checkout.Session, deps: Deps) {
+  const intent = idOf(session.payment_intent);
+  const purchase = session.metadata?.purchase_id ?? session.client_reference_id;
+  if (!intent || !purchase) return { ignored: "no purchase or payment intent" };
+  if (session.payment_status !== "paid") return { waiting: session.payment_status };
+  const pi = await deps.stripe.paymentIntents.retrieve(intent, { expand: ["latest_charge"] });
+  const charge = pi.latest_charge && typeof pi.latest_charge === "object" ? pi.latest_charge : null;
+  const res = await deps.rpc<{ ok: boolean; already?: boolean; reason?: string }>("complete_pack_purchase", {
+    p_purchase: purchase, p_intent: intent, p_session: session.id,
+    p_amount: session.amount_total ?? pi.amount_received ?? pi.amount, p_receipt: charge?.receipt_url ?? null,
+  });
+  if (res.ok) return { pack: res };
+  const refund = await refundIntent(intent, deps, { kind: "pack", reason: res.reason ?? "refused" });
+  deps.log?.(`bootcamp pack ${intent} refunded: ${res.reason}`);
   return { refunded: intent, reason: res.reason, refund: refund.id };
 }
 
