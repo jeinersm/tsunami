@@ -114,6 +114,10 @@
       if (r && r.ok) F.myCode = r.code; return r || { ok: false, message: "That code isn't valid." }; },
     clear_my_discount_code: () => { (F.log = F.log || []).push(["clear_code"]); F.myCode = null; return null; },
     coach_discount_codes: () => F.codes || [],
+    coach_staff_invites: () => F.staffInvites || [],
+    coach_invite_staff: (a) => { F.staffInvites = (F.staffInvites || []).filter((x) => x.email !== a.p_email)
+      .concat([{ email: a.p_email, role: a.p_role, invited_by_name: "Jamie Rivera", created_at: new Date().toISOString() }]); return "waiting"; },
+    coach_cancel_staff_invite: (a) => { F.staffInvites = (F.staffInvites || []).filter((x) => x.email !== a.p_email); return null; },
     coach_save_discount_code: (a) => { (F.log = F.log || []).push(["save_code", a]); return "code-new"; },
     my_owed: () => F.owed || [],
     public_schedule: (a) => { (F.log = F.log || []).push(["public_schedule", a]); return F.publicSchedule || []; },

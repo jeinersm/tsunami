@@ -42,6 +42,7 @@
 \i supabase/migrations/038_teamup_people_speed.sql
 \i supabase/migrations/20261218022106_practice_scheduling.sql
 \i supabase/migrations/20261218022245_reconcile_teamup_scheduling_payments.sql
+\i supabase/migrations/20261218022434_staff_invites.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -2037,14 +2038,14 @@ select pg_temp.chk('017/024/026/029/030/034: signed-in users can run exactly the
   = array[
     'accept_agreement', 'claim_held_spot', 'claim_spot', 'clear_my_discount_code', 'coach_account_credit',
     'coach_activity', 'coach_add_player', 'coach_add_practices', 'coach_attendance_sessions', 'coach_attendance_slots',
-    'coach_attendance_weeks', 'coach_birthdays', 'coach_change_account_credit', 'coach_credit_balances', 'coach_discount_codes',
+    'coach_attendance_weeks', 'coach_birthdays', 'coach_cancel_staff_invite', 'coach_change_account_credit', 'coach_credit_balances', 'coach_discount_codes',
     'coach_edit_agreement', 'coach_edit_practices', 'coach_end_pause', 'coach_failed_payments', 'coach_grant_credits',
-    'coach_invite', 'coach_mark_paid', 'coach_member_credits', 'coach_member_history', 'coach_member_note',
+    'coach_invite', 'coach_invite_staff', 'coach_mark_paid', 'coach_member_credits', 'coach_member_history', 'coach_member_note',
     'coach_members', 'coach_money_checks', 'coach_money_lines', 'coach_money_report', 'coach_owed',
     'coach_pack_refund_quote', 'coach_pauses', 'coach_problems', 'coach_publish_agreement', 'coach_refund_as_credit',
     'coach_refund_pack_as_credit', 'coach_renewals', 'coach_review_money_problem', 'coach_revoke_credits', 'coach_save_discount_code',
     'coach_save_pause', 'coach_set_blocked', 'coach_set_complimentary', 'coach_set_no_show', 'coach_set_role',
-    'coach_set_staff_note', 'coach_set_tier', 'coach_teamup_duplicates', 'coach_teamup_history', 'coach_teamup_import',
+    'coach_set_staff_note', 'coach_set_tier', 'coach_staff_invites', 'coach_teamup_duplicates', 'coach_teamup_history', 'coach_teamup_import',
     'coach_teamup_link', 'coach_teamup_match_registrations', 'coach_teamup_merge', 'coach_teamup_not_same', 'coach_teamup_people',
     'coach_teamup_set_email', 'coach_teamup_summary', 'coach_teamup_sync', 'coach_teamup_unlink', 'coach_usaw_warnings',
     'coach_waive_owed', 'confirm_my_profile', 'is_admin', 'is_coach', 'is_staff',
@@ -3845,5 +3846,67 @@ select pg_temp.chk('034: paid, held and waitlisted bookings stay attached with t
   (select count(*) = 3 and count(*) filter (where status = 'confirmed' and stripe_payment_intent = 'pi_scheduling_test') = 1
     and count(*) filter (where status = 'pending' and hold_expires_at > now()) = 1
     and count(*) filter (where status = 'waitlist') = 1 from public.signups where practice_id = :'sc_booked'));
+
+-- ---- staff added by email before they sign up ------------------------------------
+\set SI_NEW 0a500000-0000-0000-0000-000000000001
+\set SI_COACH 0a500000-0000-0000-0000-000000000002
+\set SI_HAS 0a500000-0000-0000-0000-000000000003
+\set SI_UP 0a500000-0000-0000-0000-000000000004
+reset role;
+insert into auth.users (id, email, raw_user_meta_data) values (:'SI_HAS', 'has.account@example.com', '{"full_name":"Hana Hasaccount"}');
+set role authenticated;
+select pg_temp.as_user(:'A1');
+select pg_temp.fails('staff by email: players cannot add staff', 'select public.coach_invite_staff(''new.admin@example.com'', ''admin'')', 'Admins only');
+select pg_temp.fails('...or see who is waiting', 'select count(*) from public.coach_staff_invites()', 'Admins only');
+select pg_temp.fails('...or read the list directly', 'select count(*) from public.staff_invites', 'permission denied');
+select pg_temp.as_user(:'L_CO');
+select pg_temp.fails('...attendance-only coaches cannot add staff either', 'select public.coach_invite_staff(''new.admin@example.com'', ''coach'')', 'Admins only');
+select pg_temp.as_user(:'SC_ADMIN', 'aal1');
+select pg_temp.fails('...and admins need two-step sign-in', 'select public.coach_invite_staff(''new.admin@example.com'', ''admin'')', 'Admins only');
+select pg_temp.as_user(:'SC_ADMIN');
+select pg_temp.fails('...the level is admin or coach', 'select public.coach_invite_staff(''someone@example.com'', ''player'')', 'Choose admin or coach');
+select pg_temp.fails('...and it needs an email address', 'select public.coach_invite_staff(''not an email'', ''coach'')', 'Enter an email address');
+select public.coach_invite_staff('  New.Admin@Example.com ', 'admin') as si_a, public.coach_invite_staff('new.coach@example.com', 'admin') as si_b \gset
+select public.coach_invite_staff('new.coach@example.com', 'coach') as si_c, public.coach_invite_staff('Has.Account@example.com', 'coach') as si_d \gset
+select pg_temp.chk('staff by email: an email nobody has signed up with waits, kept in lower case; adding it again changes the level',
+  :'si_a' = 'waiting' and :'si_b' = 'waiting' and :'si_c' = 'waiting'
+  and (select count(*) = 2 from public.coach_staff_invites() where email in ('new.admin@example.com', 'new.coach@example.com'))
+  and (select role = 'coach' from public.coach_staff_invites() where email = 'new.coach@example.com'));
+select pg_temp.chk('...an existing confirmed account gets the level straight away',
+  :'si_d' = 'applied' and not exists (select 1 from public.coach_staff_invites() where email = 'has.account@example.com'));
+select pg_temp.fails('...and adding them again at the same level or lower says to use the Members tab',
+  'select public.coach_invite_staff(''has.account@example.com'', ''coach'')', 'already have this access');
+select public.coach_invite_staff('cancel.me@example.com', 'admin');
+select public.coach_cancel_staff_invite('Cancel.Me@example.com');
+select pg_temp.chk('...an admin can cancel one that is waiting',
+  not exists (select 1 from public.coach_staff_invites() where email = 'cancel.me@example.com'));
+reset role;
+select pg_temp.chk('...and adding or cancelling is in the activity log',
+  exists (select 1 from public.activity_log where actor = :'SC_ADMIN' and summary = 'Added new.admin@example.com as an admin once they sign up')
+  and exists (select 1 from public.activity_log where actor = :'SC_ADMIN' and summary = 'Cancelled staff access waiting for cancel.me@example.com')
+  and (select role = 'coach' from public.profiles where id = :'SI_HAS'));
+
+-- Sign-up and confirmation run with nobody signed in, as Supabase Auth runs them.
+select pg_temp.as_user(null);
+insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values
+  (:'SI_NEW', 'new.admin@example.com', '{"full_name":"Nia Newadmin"}', null),
+  (:'SI_COACH', 'New.Coach@Example.com', '{"full_name":"Cole Newcoach"}', null);
+select pg_temp.chk('staff by email: signing up with that email gives nothing until the email is confirmed',
+  (select count(*) = 2 from public.profiles where id in (:'SI_NEW', :'SI_COACH') and role = 'player')
+  and (select count(*) = 2 from public.staff_invites where email in ('new.admin@example.com', 'new.coach@example.com')));
+update auth.users set email_confirmed_at = now() where id in (:'SI_NEW', :'SI_COACH');
+select pg_temp.chk('...confirming it gives the level, whatever the capitals, and uses the entry up',
+  (select role = 'admin' from public.profiles where id = :'SI_NEW') and (select role = 'coach' from public.profiles where id = :'SI_COACH')
+  and not exists (select 1 from public.staff_invites where email in ('new.admin@example.com', 'new.coach@example.com')));
+select pg_temp.chk('...and the activity log names the admin who added the email as the one who gave the access',
+  exists (select 1 from public.activity_log where action = 'role' and subject_user = :'SI_NEW' and actor = :'SC_ADMIN' and summary like 'Made % an admin')
+  and exists (select 1 from public.activity_log where action = 'role' and subject_user = :'SI_COACH' and actor = :'SC_ADMIN' and summary like 'Made % a coach%'));
+insert into public.staff_invites (email, role, invited_by) values ('already.up@example.com', 'coach', :'SC_ADMIN');
+insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values (:'SI_UP', 'already.up@example.com', '{"full_name":"Uma Up"}', null);
+update public.profiles set role = 'admin' where id = :'SI_UP';
+update auth.users set email_confirmed_at = now() where id = :'SI_UP';
+select pg_temp.chk('...a waiting coach level never lowers someone who is already an admin',
+  (select role = 'admin' from public.profiles where id = :'SI_UP') and not exists (select 1 from public.staff_invites where email = 'already.up@example.com'));
+select pg_temp.as_user(:'SC_ADMIN');
 
 \echo ALL DB TESTS PASSED
