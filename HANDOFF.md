@@ -185,7 +185,13 @@ schedule, the final TeamUp upload and switch-over, and Stripe live mode when
 James says so. Testers are invited from Dec 18 and were told test bookings and payments are cleared before launch while
 their accounts and details stay: before switching Stripe to live, remove test-mode signups, payments, held spots,
 memberships bought in the app (Complimentary and TeamUp carry-overs stay), owed sessions and money checks, and clear
-`profiles.stripe_customer_id` and saved-card flags, since test-mode Stripe customers and cards don't exist in live mode. Stripe is connected in test mode. Other DNS caches may still retain the old CNAME briefly. README.md
+`profiles.stripe_customer_id` and saved-card flags, since test-mode Stripe customers and cards don't exist in live mode.
+Stripe API version: the functions set no `apiVersion`, so they use the one built into stripe-node 17.7.0 (2025-02-24).
+Stripe's 2026-09-30 version (Endive) removes `payment_method_types` from Checkout Sessions, which `create-checkout`
+uses (cards for practices and events, ACH and cards for memberships). Before moving to a stripe-node release pinned to
+that version, switch those calls to `allowed_payment_method_types`. Link shows on card sessions unless
+`wallet_options.link.display` is `never` (Stripe's "Link with Checkout" page); it's on by James's choice, and Link's
+bank payments settle on the card timeline, so the 35-minute hold is unaffected. Stripe is connected in test mode. Other DNS caches may still retain the old CNAME briefly. README.md
 has what is deployed, the remaining setup, and what has and has not been verified.
 
 | Piece | State |
