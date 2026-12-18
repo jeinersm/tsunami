@@ -176,6 +176,12 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
 - The TeamUp import was timed at TeamUp's real volumes on the real project (`tests/live/teamup_volume.py`): slowest
   request 3.2 seconds against Supabase's 8-second limit.
 
+Practice scheduling and TeamUp payment updates (Dec 17, 2026, Pacific): Supabase applied
+`20261218022106_practice_scheduling.sql` and `20261218022245_reconcile_teamup_scheduling_payments.sql` after
+001–038. The release includes bulk and recurring scheduling, late booking, account credit, membership pauses, and
+pro-rata bootcamp pack refunds, plus roster notes and updated member reports. Checkout and the Stripe webhook run
+in test mode. Phone alert code is deployed and requires the club's VAPID keys before players can subscribe.
+
 Left before launch: preserve the private DNS backup and do an end-to-end Google Workspace send/receive check (DNS MX
 is still pointed at Google; the check here did not send email); configure the two secrets for the nightly backup workflow while
 staying on Supabase Free (no automatic daily backups; the project can pause after a low-activity week);
