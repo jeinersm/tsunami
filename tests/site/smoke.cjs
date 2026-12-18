@@ -1142,6 +1142,27 @@ async function done(t) {
     await t.p.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
     await t.p.getByText(/Published\. Players are asked/).waitFor();
     ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_publish_agreement"), "coach publishes a privacy policy");
+    // Staff added by email before they have an account: waits until they sign up and confirm that email.
+    const coachesBox = t.p.locator("section").filter({ has: t.p.getByRole("heading", { name: "Coaches", exact: true }) });
+    await coachesBox.getByRole("button", { name: "Add staff by email" }).click();
+    await t.p.getByRole("dialog").getByLabel("Email").fill("not an email");
+    await t.p.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
+    await t.p.getByText("Enter an email address.").waitFor();
+    ok(!t.calls.some((c) => c.type === "rpc" && c.name === "coach_invite_staff"), "adding staff by email needs an email address before anything is saved");
+    await t.p.getByRole("dialog").getByLabel("Email").fill(" New.Admin@Example.com ");
+    await t.p.getByRole("dialog").getByLabel("Access").selectOption("admin");
+    await t.p.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
+    await t.p.getByText("Added. new.admin@example.com becomes an admin after signing up and confirming that email.").waitFor();
+    const inv = t.calls.find((c) => c.type === "rpc" && c.name === "coach_invite_staff");
+    ok(inv && inv.values.p_email === "new.admin@example.com" && inv.values.p_role === "admin", "an admin adds staff by email: the email in lower case and the level go to the database");
+    const waitRow = coachesBox.locator(".li").filter({ hasText: "new.admin@example.com" });
+    await waitRow.waitFor();
+    ok(await coachesBox.getByRole("heading", { name: "Waiting to sign up" }).isVisible()
+      && /Admin once they sign up and confirm this email · added by Jamie Rivera/.test(await waitRow.innerText()), "the Coaches panel lists who is waiting to sign up, with their level and who added them");
+    await coachesBox.getByRole("button", { name: "Cancel staff access waiting for new.admin@example.com" }).click();
+    await t.p.getByText("Cancelled.").waitFor();
+    await waitRow.waitFor({ state: "detached" });
+    ok(!(await coachesBox.getByRole("heading", { name: "Waiting to sign up" }).count()), "an admin cancels staff access that is waiting, and the list empties");
     await done(t);
 
     // 19. Brought over from TeamUp, not confirmed yet: banner, prefilled details, inclusive gender and pronouns, TeamUp history.

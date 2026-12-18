@@ -2048,7 +2048,10 @@ async function loadCoachTab(auto) {
       ]);
       S.paymentsList = list; S.failedPayments = failed || []; S.coachOwed = owed || [];
     }
-    else if (S.coachTab === "setup") S.codes = await rpc("coach_discount_codes").catch(() => []);
+    else if (S.coachTab === "setup") {
+      const [codes, invites] = await Promise.all([rpc("coach_discount_codes").catch(() => []), rpc("coach_staff_invites").catch(() => [])]);
+      S.codes = codes; S.staffInvites = invites || [];
+    }
     else if (S.coachTab === "teamup") {
       const [summary, people, dupes] = await Promise.all([rpc("coach_teamup_summary"), allRows(() => sb.rpc("coach_teamup_people").order("name").order("id")),
         rpc("coach_teamup_duplicates").catch(() => [])]);
@@ -3272,10 +3275,36 @@ function agreementsAdminPanel() {
 function coachesPanel() {
   const staff = Object.values(S.profiles).filter((p) => p.role === "admin" || p.role === "coach")
     .sort((a, b) => (a.role === b.role ? pname(a.id).localeCompare(pname(b.id)) : a.role === "admin" ? -1 : 1));
+  const waiting = S.staffInvites || [];
+  const level = (r) => (r === "admin" ? "Admin" : "Coach");
+  // Staff added by email before they have an account: the database applies the level once they confirm that email.
+  const add = () => {
+    const v = { email: "", role: "coach" };
+    const close = modal([h("h3", { text: "Add staff by email" }),
+      h("p", { class: "muted", text: "Use the email they'll sign up with. They get this access once they sign up and confirm that email. If they already have an account, they get it now." }),
+      h("label", { class: "f" }, "Email", h("input", { type: "email", autocomplete: "off", oninput: (e) => { v.email = e.target.value; } })),
+      h("label", { class: "f" }, "Access", h("select", { onchange: (e) => { v.role = e.target.value; } },
+        h("option", { value: "coach", text: "Coach: rosters, check-in and attendance", selected: true }),
+        h("option", { value: "admin", text: "Admin: everything, including payments and settings" }))),
+      h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Close", onclick: () => close() }), h("button", { class: "btn primary", text: "Add", onclick: () => {
+        const email = v.email.trim().toLowerCase();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast("Enter an email address.", true); return; }
+        close();
+        act(() => rpc("coach_invite_staff", { p_email: email, p_role: v.role }), (r) => r === "applied"
+          ? "Done. They see their tools after a refresh and two-step sign-in."
+          : "Added. " + email + " becomes " + (v.role === "admin" ? "an admin" : "a coach") + " after signing up and confirming that email.");
+      } }))]);
+  };
   return h("section", { class: "panel" }, h("h2", { text: "Coaches" }),
     staff.length ? h("div", { class: "list" }, staff.map((c) => h("div", { class: "li" }, h("div", {}, h("b", { text: pname(c.id) }), h("small", { text: c.email })),
-      h("span", { class: "chip blue", text: c.role === "admin" ? "Admin" : "Coach" })))) : null,
-    h("p", { class: "sub", text: "Admins can do everything. Coaches see rosters (with phone, emergency contact and medical notes), mark no-shows and see attendance; they can't see payments or change practices. To change someone's access, open them on the Members tab." }));
+      h("span", { class: "chip blue", text: level(c.role) })))) : null,
+    waiting.length ? h("h3", { text: "Waiting to sign up" }) : null,
+    waiting.length ? h("div", { class: "list" }, waiting.map((w) => h("div", { class: "li" },
+      h("div", {}, h("b", { text: w.email }), h("small", { text: level(w.role) + " once they sign up and confirm this email" + (w.invited_by_name ? " · added by " + w.invited_by_name : "") })),
+      h("button", { class: "btn sm", text: "Cancel", "aria-label": "Cancel staff access waiting for " + w.email,
+        onclick: () => act(() => rpc("coach_cancel_staff_invite", { p_email: w.email }), "Cancelled.") })))) : null,
+    h("p", { class: "sub", text: "Admins can do everything. Coaches see rosters (with phone, emergency contact and medical notes), mark no-shows and see attendance; they can't see payments or change practices. To change someone's access, open them on the Members tab. To add someone before they have an account, add them by email." }),
+    h("div", { class: "row" }, h("button", { class: "btn", text: "Add staff by email", onclick: add })));
 }
 function plansPanel() {
   const edit = (pl) => {

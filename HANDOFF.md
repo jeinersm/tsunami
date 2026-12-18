@@ -139,6 +139,12 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
   is null). The "who's going" initials took their colour from the account ID and threw, so one leftover TeamUp booking
   on the Dec 15 practice left every signed-in player on "Loading practices…". `hue()` now falls back to the name and
   can't throw; a site check covers TeamUp rows on cards. Found by the live site test before inviting testers.
+- `20261218022434_staff_invites.sql` (applied Dec 18): admins add staff by email before they have an account
+  (Setup → Coaches → Add staff by email). `zzz_staff_invite` on `auth.users` applies the level once that email is
+  confirmed (named to run after the TeamUp connection, so the log shows the name), uses the entry up, never lowers
+  anyone, and logs the admin who added it as the actor. Three people James named (two admins, one coach) are waiting
+  on the live project; their emails are in `public.staff_invites`, not in the repo. Tested locally (16 checks) and
+  through real Supabase Auth sign-ups on the live project (confirmed at sign-up, and confirmed later).
 - `038_teamup_people_speed.sql` (applied Dec 16): the TeamUp tab took 3.5 s with the real import (470 people), long
   enough for the live test to time out. Nearly all of it was the "same name as someone else" flag: comparing every
   person with every other called `teamup.norm_name` about 220,000 times, and its fixed `search_path` (012) stops Postgres
