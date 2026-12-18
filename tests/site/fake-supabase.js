@@ -7,6 +7,12 @@
   // Report each call to the test process too, so calls made just before a redirect to Stripe are not lost.
   const record = (c) => { calls.push(c); if (window.__record) window.__record(c); };
   const reads = {};
+  const heldRpcs = window.__heldRpcs = {};
+  window.__releaseRpc = (name) => {
+    const callbacks = heldRpcs[name] || [];
+    delete heldRpcs[name];
+    callbacks.forEach((release) => release());
+  };
   const listeners = [];
   let session = F.session || null;
 
@@ -41,6 +47,7 @@
       if (this.kind === "insert") { data.push({ id: "new-" + data.length, ...this.row }); return { data: null, error: null }; }
       if (this.kind === "update") { data.filter((r) => this.filters.every((f) => matches(r, f))).forEach((r) => Object.assign(r, this.row)); return { data: null, error: null }; }
       if (this.kind === "delete") { F.tables[this.t] = data.filter((r) => !this.filters.every((f) => matches(r, f))); return { data: null, error: null }; }
+      if (F.readErrors?.[this.t]) return { data: null, error: { message: F.readErrors[this.t] } };
       reads[this.t] = (reads[this.t] || 0) + 1;
       if (F.flip && F.flip.table === this.t && reads[this.t] > F.flip.afterReads) {
         const r = data.find((x) => x.id === F.flip.id);
@@ -57,7 +64,12 @@
     constructor(name, args) { this.name = name; this.args = args || {}; }
     order() { return this; }
     range(from, to) { this.from = from; this.to = to; return this; }
-    then(ok, bad) { return Promise.resolve(this.run()).then(ok, bad); }
+    then(ok, bad) {
+      const result = this.run();
+      const pending = F.holdRpc === this.name
+        ? new Promise((resolve) => (heldRpcs[this.name] ||= []).push(() => resolve(result))) : Promise.resolve(result);
+      return pending.then(ok, bad);
+    }
     run() {
       record({ type: "rpc", name: this.name, args: Object.keys(this.args), values: this.args });
       const r = rpcs[this.name] ? rpcs[this.name](this.args) : null;

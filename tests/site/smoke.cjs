@@ -180,6 +180,90 @@ async function done(t) {
     ok(colours.length >= 4 && !weak.length, "every initials colour has 4.5:1 contrast with white letters" + (weak.length ? ": " + weak.join(", ") : ""));
   }
   try {
+    // Screen data is loaded on demand. Keep the checks in the real browser and record the Supabase call shapes.
+    const refreshVisible = (p) => p.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    const dashboardOnly = (calls) => !calls.some((c) => c.name === "my_history" || c.name === "my_teamup_history"
+      || c.name === "my_membership_terms" || c.name === "staff_roster" || c.table === "payment_list"
+      || c.table === "payments" || c.table === "plans" || (c.table === "profiles" && c.cols !== "*"));
+    {
+      for (const role of ["player", "admin"]) {
+        const fx = fixtures();
+        fx.tables.profiles[0].role = role;
+        const dashboard = await page(browser, base, fx, "#practices");
+        await dashboard.p.locator("#p-p-open").waitFor();
+        const initial = await dashboard.p.evaluate(() => window.__CALLS);
+        ok(dashboardOnly(initial), role + " Practices defers account history, payment lists and staff data");
+        await refreshVisible(dashboard.p);
+        await dashboard.p.waitForFunction((n) => window.__CALLS.filter((c) => c.name === "my_prices").length > n,
+          initial.filter((c) => c.name === "my_prices").length);
+        const idle = await dashboard.p.evaluate((n) => window.__CALLS.slice(n), initial.length);
+        ok(dashboardOnly(idle) && idle.some((c) => c.table === "practice_roster"),
+          role + " Practices refresh only reloads its own schedule data");
+        if (role === "admin") {
+          await dashboard.p.locator("#p-p-open").getByRole("button", { name: /Coach tools/ }).click();
+          await dashboard.p.locator("#p-p-open").getByRole("button", { name: "Edit", exact: true }).waitFor();
+          const opened = await dashboard.p.evaluate(() => window.__CALLS.filter((c) => c.name === "staff_roster"));
+          ok(opened.length === 1 && opened[0].values.p_practices.join() === "p-open", "staff data loads only for the opened practice tools");
+        }
+        const from = await dashboard.p.evaluate(() => window.__CALLS.length);
+        await dashboard.p.evaluate(() => { location.hash = "account"; });
+        await dashboard.p.locator("#your-data").waitFor();
+        const account = await dashboard.p.evaluate((n) => window.__CALLS.slice(n), from);
+        ok(account.some((c) => c.name === "my_history") && !account.some((c) => c.table === "practice_roster" || c.name === "staff_roster"),
+          role + " Account loads history on entry without practice or staff rosters");
+        await done(dashboard);
+      }
+
+      const broken = await page(browser, base, fixtures({ readErrors: { plans: "Plans temporarily unavailable" } }), "#account");
+      await broken.p.getByText(/Could not load this page.*Plans temporarily unavailable/).waitFor();
+      await broken.p.evaluate(() => { location.hash = "practices"; });
+      await broken.p.locator("#p-p-open").waitFor();
+      ok(!(await broken.p.getByText(/Could not load this page/).count()), "an Account error leaves Practices usable");
+      await done(broken);
+
+      const delayed = await page(browser, base, fixtures({ holdRpc: "my_history" }), "#account");
+      await delayed.p.waitForFunction(() => window.__heldRpcs.my_history?.length === 1);
+      await refreshVisible(delayed.p);
+      await refreshVisible(delayed.p);
+      ok(await delayed.p.evaluate(() => window.__CALLS.filter((c) => c.name === "my_history").length === 1),
+        "matching Account refreshes share the same request");
+      await delayed.p.evaluate(() => { location.hash = "practices"; });
+      await delayed.p.locator("#p-p-open").waitFor();
+      await delayed.p.evaluate(() => window.__releaseRpc("my_history"));
+      ok(await delayed.p.locator("#p-p-open").isVisible() && !(await delayed.p.locator("#your-data").count()),
+        "an Account response that arrives after navigation stays off the Practices screen");
+      await done(delayed);
+
+      const history = (name) => ({
+        sessions: [{ source: "teamup", starts_at: "2026-11-20T02:45:00Z", what: name, venue: "MLK Pool", role: "field", status: "came" }],
+        payments: [], totals: { came: 1 },
+      });
+      const fx = fixtures({ hist: history("First account fixture") });
+      fx.tables.profiles.push({ ...fx.tables.profiles[0], id: OTHER, first_name: "Blair", email: "other@example.test" });
+      const switched = await page(browser, base, fx, "#account");
+      await switched.p.getByText("First account fixture", { exact: true }).waitFor();
+      await switched.p.evaluate(() => { window.__FIXTURES.holdRpc = "my_history"; });
+      await refreshVisible(switched.p);
+      await switched.p.waitForFunction(() => window.__heldRpcs.my_history?.length === 1);
+      await switched.p.getByRole("button", { name: "Sign out" }).click();
+      await switched.p.getByRole("heading", { name: "Sign in" }).waitFor();
+      await switched.p.evaluate(({ uid, hist }) => {
+        Object.assign(window.__FIXTURES, { holdRpc: null, signInAs: uid, hist });
+      }, { uid: OTHER, hist: history("Second account fixture") });
+      await switched.p.getByLabel("Email").fill("other@example.test");
+      await switched.p.getByLabel("Password", { exact: true }).fill("fixture-password");
+      await switched.p.getByRole("button", { name: "Sign in", exact: true }).click();
+      await switched.p.getByText("Second account fixture", { exact: true }).waitFor();
+      await switched.p.evaluate(() => window.__releaseRpc("my_history"));
+      ok(await switched.p.getByText("Second account fixture", { exact: true }).isVisible() &&
+        !(await switched.p.getByText("First account fixture", { exact: true }).count()),
+        "a response from a signed-out account cannot overwrite the next account's history");
+      await done(switched);
+    }
+
     // 0. The page can be added to a phone's home screen: a manifest with icons, and an Apple touch icon.
     const manifest = JSON.parse(fs.readFileSync(path.join(SITE, "manifest.webmanifest"), "utf8"));
     const html = fs.readFileSync(path.join(SITE, "index.html"), "utf8");

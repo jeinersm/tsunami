@@ -116,6 +116,7 @@ The local suites use Postgres 16, Deno 2 and Node with Playwright.
 Automatic Pages publishes start when site files change. Both automatic and manual deploys wait for the same test workflow.
 
 After adding a migration, run `python3 tests/check_migrations.py` to verify that the SQL test includes it in order.
+Follow the [maintenance and CI checklist](docs/maintenance-and-ci-checklist.md) for the frontend rollout.
 
 ```bash
 createdb t1 && psql -v ON_ERROR_STOP=1 -q t1 -f tests/db_test.sql

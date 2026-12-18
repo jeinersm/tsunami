@@ -1,0 +1,38 @@
+# SF Tsunami maintenance and CI checklist
+
+## CI
+
+- [x] Pin test dependencies and run Database, Edge Functions, Browser, and Concurrency in GitHub Actions.
+- [x] Check that the test schema includes every migration in order.
+- [x] Verify an intentional SQL failure turns the Database check red, then remove the probe.
+- [x] Require all four checks for normal merges to `main`.
+- [x] Run the same four checks before automatic or manual Pages publishes. [Passing CI rollout](https://github.com/jeinersm/tsunami/actions/runs/50247969670)
+- [ ] Expand browser CI with a phone and accessibility job using pinned tools.
+- [ ] Before a payment release, separately run the end-to-end checkout and refund checks against a Stripe test project.
+
+## Frontend
+
+- [x] Record baseline request counts for player and admin sessions using synthetic schedule and history fixtures.
+- [x] Load data for the current screen. Keep the public schedule, practice availability, account data, coach tabs, and staff check-in separate.
+- [x] Keep practice counts and waitlists current. Refresh affected data after saves and use focused lookups while confirming a payment.
+- [x] Coalesce matching refreshes and discard stale responses after navigation or sign-out. Cover loading, retries, focus, and scrolling in Chromium.
+- [x] Compare the request footprint against the baseline.
+- [ ] Review and publish this first frontend slice after its four required CI jobs pass.
+- [ ] Extract the Supabase client and request helpers into a native JavaScript module. Cover module imports in the browser harness and Pages version stamping.
+- [ ] Extract practice scheduling, then Account and Coach tools, one workflow at a time.
+- [ ] Update frequently changing counts, timers, and rows in place while preserving keyboard focus and scroll position.
+
+### First frontend slice measurements
+
+Recorded in local Chromium with a fake Supabase client, 180 historical sessions, 70 payments, and a populated schedule and staff directory. Bytes are uncompressed fixture JSON, so they measure payload shape rather than production transfer speed.
+
+| Screen | Requests before → after | Payload before → after |
+| --- | ---: | ---: |
+| Player Practices, initial or idle refresh | 21 → 12 | 56.0 → 20.4 kB |
+| Admin Practices, initial or idle refresh | 27 → 12 | 180.2 → 20.4 kB |
+| Account, first visit from Practices | 0 → 11 | 0 → 37.9 kB |
+| Admin Coach payments, first visit | 4 → 6 | <0.1 → 0.8 kB |
+
+Account history is fetched on entry. Practice returns from Stripe look up the relevant signup and payment instead of loading Account history.
+
+Keep signup, capacity, membership, and refund rules in SQL. Use Stripe test mode for payment verification.
