@@ -4,7 +4,7 @@ import { assert, assertEquals } from "jsr:@std/assert@1";
 import { makeWebhookHandler } from "../../supabase/functions/stripe-webhook/handler.ts";
 import { syncCodeSubscriptions } from "../../supabase/functions/_shared/discounts.ts";
 import {
-  checkoutSession, claim, cryptoProvider, event, FakeStripe, freshDatabase, player, practice, rpcFor, signup, type Sql, uniq,
+  bootcamp, checkoutSession, claim, cryptoProvider, event, FakeStripe, freshDatabase, player, practice, rpcFor, signup, type Sql, uniq,
   WEBHOOK_SECRET,
 } from "./harness.ts";
 
@@ -520,7 +520,9 @@ Deno.test("an annual plan bought with a code records one use", opts, async () =>
 Deno.test("a bootcamp pack paid through Checkout grants its sessions once; a second pack paid by mistake is refunded", opts, async () => {
   const { stripe, send } = setup();
   const bo = await player(sql, "Bo");
+  await bootcamp(sql);
   const [{ r: start }] = await sql`select public.start_pack_purchase(${bo}) as r`;
+  assertEquals(start.problem, null);
   const pi = uniq("pi_pack");
   stripe.amounts.set(pi, 6500);
   const session = {
