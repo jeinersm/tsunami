@@ -111,7 +111,11 @@ Email to players is not built in: Copy emails gives a list to paste into a Googl
 
 ## Testing
 
-Everything below runs on a laptop with Postgres 16, Deno 2 and Node with Playwright. No Supabase or Stripe account is used.
+The local suites use Postgres 16, Deno 2 and Node with Playwright.
+[GitHub Actions](.github/workflows/tests.yml) runs them with disposable Postgres and fake Stripe.
+Automatic Pages publishes start when site files change. Both automatic and manual deploys wait for the same test workflow.
+
+After adding a migration, run `python3 tests/check_migrations.py` to verify that the SQL test includes it in order.
 
 ```bash
 createdb t1 && psql -v ON_ERROR_STOP=1 -q t1 -f tests/db_test.sql
@@ -123,13 +127,13 @@ Ends with `ALL DB TESTS PASSED` (run it with `-v ON_ERROR_STOP=1`). Uses `tests/
 deno task check
 ```
 
-Type-checks all twelve Edge Functions and the tests.
+Type-checks the Edge Functions and their tests.
 
 ```bash
 deno task test:functions
 ```
 
-58 tests against a real local Postgres with all migrations: the webhook, refunds, coach charges to a saved card, the
+Tests against a real local Postgres with all migrations cover the webhook, refunds, coach charges to a saved card, the
 money check, closing an account, and where Stripe sends payers back and how the functions read a coach's two-step sign-in
 from the token. Only Stripe's API is faked, and
 webhook signatures are made and verified with Stripe's own library. Connects to
@@ -137,12 +141,14 @@ webhook signatures are made and verified with Stripe's own library. Connects to
 `tsunami_fn_test` and `tsunami_fn_refunds`.
 
 ```bash
+npm ci --prefix tests/site
+(cd tests/site && npx playwright install chromium)
 node tests/site/smoke.cjs
 ```
 
 Drives the site in Chromium with a recording fake of supabase-js, then checks every table, column, filter, database
 function and argument the site uses against the real schema. Uses `PGHOST`/`PGUSER`/`PGPASSWORD` (defaults
-127.0.0.1 / postgres / postgres). 367 checks, and every screen is checked for sideways scrolling. Options:
+127.0.0.1 / postgres / postgres). Every screen is checked for sideways scrolling. Options:
 `DEVICE="iPhone 13"` (or any Playwright device, such as `"Pixel 7"` or `"iPhone SE"`) runs it as that phone; `DARK=1`
 in dark mode; `AXE=/path/to/axe.min.js` (from the `axe-core` npm package) also runs axe-core's WCAG 2.1 A and AA
 checks on every screen; `SITE_TEST_DB=name` picks the scratch database, for runs side by side; `SHOTS=/some/dir`
@@ -156,12 +162,13 @@ Checks the header at nine widths from 320px phones to desktop, in light and dark
 (on a phone it wraps to "Tsunami / Water Polo") and the page never scrolls sideways.
 
 ```bash
-pip install "psycopg[binary]" && python3 tests/rush/rush_test.py
+python3 -m pip install -r tests/rush/requirements.txt
+python3 tests/rush/rush_test.py
 ```
 
 Rush test: dozens of players tap at the same instant against a local database. It checks a practice never holds more
 people than it has spots, the waitlist keeps the order people tapped, and nobody gets a deadlock. Never point it at
-the real project.
+the real project. Set Postgres `max_connections` above 100 to cover the largest scenario and its coordinator.
 
 **Post-deploy check against the real project** (needs a Supabase personal access token; creates four throwaway
 `tsunami-e2e-*@example.com` accounts, a player, an admin ("coach" in the file), a coach at the attendance-only level

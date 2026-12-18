@@ -3,9 +3,10 @@
 // Run: deno task test:functions
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { packCheckout, packRefund } from "../../supabase/functions/_shared/pack.ts";
-import { FakeStripe, freshDatabase, player, rpcFor, type Sql } from "./harness.ts";
+import { bootcamp, FakeStripe, freshDatabase, player, rpcFor, type Sql } from "./harness.ts";
 
 const sql: Sql = await freshDatabase("tsunami_fn_pack");
+await bootcamp(sql);
 const rpc = rpcFor(sql);
 const opts = { sanitizeResources: false, sanitizeOps: false };
 const base = "https://signup.example.test";
@@ -74,16 +75,15 @@ async function paidPack(first: string, opt: { credit?: number } = {}) {
   const p = await who(first);
   if (opt.credit) await sql`insert into public.account_credit (user_id, cents, reason, note) values (${p.id}, ${opt.credit}, 'added', 'test')`;
   const [{ start_pack_purchase: started }] = await sql`select public.start_pack_purchase(${p.id})`;
+  assertEquals(started.problem, null);
   const intent = `pi_${first.toLowerCase()}`;
   if (started.status !== "paid") {
     await sql`select public.complete_pack_purchase(${started.id}, ${intent}, ${"cs_" + first}, ${started.amount_cents}, null)`;
   }
   const [pp] = await sql`select id, credit_id from public.pack_purchases where id = ${started.id}`;
-  const [pr] = await sql`insert into public.practices (kind, name, title, starts_at, ends_at, fee_cents, field_cap, goalie_cap)
-    values ('bootcamp', 'Spring bootcamp', 'MLK Pool', now() + interval '5 days', now() + interval '5 days 2 hours', 3000, 10, 0)
-    returning id`;
+  const practiceId = await bootcamp(sql);
   await sql`insert into public.signups (practice_id, user_id, role, status, paid_via, credit_id)
-            values (${pr.id}, ${p.id}, 'field', 'confirmed', 'credit', ${pp.credit_id})`;
+            values (${practiceId}, ${p.id}, 'field', 'confirmed', 'credit', ${pp.credit_id})`;
   return { player: p, purchase: pp.id as string, credit: pp.credit_id as string, intent };
 }
 async function anAdmin(first: string) {
