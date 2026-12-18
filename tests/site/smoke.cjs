@@ -184,9 +184,50 @@ async function done(t) {
       && manifest.icons.every((i) => fs.existsSync(path.join(SITE, i.src))) && /<link rel="manifest" href="manifest.webmanifest">/.test(html)
       && /<link rel="apple-touch-icon" href="icons\/icon-180.png">/.test(html) && fs.existsSync(path.join(SITE, "icons/icon-180.png")), "home-screen icon: manifest, icons and Apple touch icon are in place");
 
+    const iosInstall = (standalone) => (p) => p.addInitScript((standalone) => {
+      Object.defineProperty(navigator, "userAgent", { value: "iPhone" });
+      Object.defineProperty(navigator, "standalone", { value: standalone });
+    }, standalone);
+    let t = await page(browser, base, fixtures({ session: null }), "", "", iosInstall(false));
+    const install = t.p.getByRole("button", { name: "Install Tsunami" });
+    await install.click();
+    const installHelp = t.p.getByRole("dialog", { name: "Install Tsunami" });
+    ok(await installHelp.getByText(/Safari.+Add to Home Screen.+Open as Web App/).isVisible(), "iPhone install instructions are available before sign-in");
+    await t.p.keyboard.press("Escape");
+    ok(!await installHelp.isVisible() && await install.evaluate((button) => button === document.activeElement), "closing install instructions returns focus to the button");
+    await done(t);
+
+    t = await page(browser, base, fixtures(), "", "", iosInstall(true));
+    await t.p.locator("#p-p-open").waitFor();
+    ok(!await t.p.getByRole("button", { name: "Install Tsunami" }).count(), "the installed home-screen app hides the install button");
+    await done(t);
+
+    t = await page(browser, base, fixtures(), "", "", (p) => p.addInitScript(() => {
+      Object.defineProperty(navigator, "userAgent", { value: "Android" });
+    }));
+    const androidInstall = t.p.getByRole("button", { name: "Install Tsunami" });
+    await androidInstall.click();
+    ok(await t.p.getByRole("dialog").getByText(/Chrome.+Install and create shortcut/).isVisible(), "Android shows browser menu instructions before a native prompt is available");
+    await t.p.getByRole("button", { name: "Close", exact: true }).click();
+    for (const outcome of ["dismissed", "accepted"]) {
+      await t.p.evaluate((outcome) => {
+        const event = new Event("beforeinstallprompt", { cancelable: true });
+        event.prompt = async () => {
+          await window.__record({ type: "install", outcome });
+          return { outcome };
+        };
+        window.dispatchEvent(event);
+      }, outcome);
+      await androidInstall.click();
+    }
+    await androidInstall.waitFor({ state: "hidden" });
+    ok(t.calls.filter((call) => call.type === "install").map((call) => call.outcome).join(",") === "dismissed,accepted",
+      "the Android install button launches the browser prompt and hides after acceptance");
+    await done(t);
+
     // 1. Signed out: sign-in screen, then email sign-in shows practices in Pacific time.
     const pubRow = (id, days, extra) => ({ ...practice(id, days), fee_cents: 1500, field_taken: 0, goalie_taken: 0, waiting: 0, ...extra });
-    let t = await page(browser, base, fixtures({ session: null, publicSchedule: [
+    t = await page(browser, base, fixtures({ session: null, publicSchedule: [
       pubRow("pub-open", 2, { field_taken: 27, goalie_taken: 1, waiting: 0 }),
       pubRow("pub-full", 3, { field_cap: 13, goalie_cap: 0, field_taken: 13, waiting: 2, kind: "olympic_club", name: "Olympic Club", fee_cents: 2000 }),
       pubRow("pub-later", 20), pubRow("pub-off", 9, { cancelled: true })] }));
