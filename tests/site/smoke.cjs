@@ -372,15 +372,27 @@ async function done(t) {
         if (ua) { Object.defineProperty(navigator, "userAgent", { get: () => ua }); delete window.PushManager; return; }
         window.PushManager = function () {};
         window.Notification = { permission: "default", requestPermission: async () => (window.Notification.permission = "granted") };
+        let activate;
+        const ready = new Promise((resolve) => { activate = resolve; });
         const pushManager = {
           getSubscription: async () => saved.sub,
-          subscribe: async (o) => (saved.sub = { endpoint: "https://fcm.googleapis.com/fcm/send/test-device", key: o.applicationServerKey,
-            toJSON() { return { endpoint: this.endpoint, keys: { p256dh: "p256-test", auth: "auth-test" } }; },
-            unsubscribe: async () => { saved.sub = null; return true; } }),
+          subscribe: async (o) => {
+            if (!saved.active) throw new Error("No active service worker");
+            return (saved.sub = { endpoint: "https://fcm.googleapis.com/fcm/send/test-device", key: o.applicationServerKey,
+              toJSON() { return { endpoint: this.endpoint, keys: { p256dh: "p256-test", auth: "auth-test" } }; },
+              unsubscribe: async () => { saved.sub = null; return true; } });
+          },
         };
         const reg = { pushManager };
-        Object.defineProperty(navigator, "serviceWorker", { configurable: true,
-          value: { register: async (u) => { saved.registered = u; return reg; }, getRegistration: async () => reg, ready: Promise.resolve(reg) } });
+        Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: {
+          register: async (u) => {
+            saved.registered = u;
+            setTimeout(() => { saved.active = true; activate(reg); }, 25);
+            return reg;
+          },
+          getRegistration: async () => reg,
+          ready,
+        } });
       }, ua);
       t = await page(browser, base, fixtures({ vapid: "BPAJtestkey" }), "#account", "", stubPush(null));
       await t.p.locator("#phone-alerts").waitFor();
@@ -389,7 +401,7 @@ async function done(t) {
       await t.p.getByText("Alerts are on for this device.").waitFor();
       ok(t.calls.some((c) => c.type === "rpc" && c.name === "save_push_subscription" && c.values.p_endpoint === "https://fcm.googleapis.com/fcm/send/test-device"
         && c.values.p_p256dh === "p256-test" && c.values.p_auth === "auth-test") && (await t.p.evaluate(() => window.__push.registered)) === "sw.js",
-        "033: turning alerts on registers the service worker and saves this device");
+        "033: turning alerts on waits for the service worker to activate and saves this device");
       await t.p.locator("#push_on").uncheck();
       await t.p.getByText("Alerts are off for this device.").waitFor();
       ok(t.calls.some((c) => c.type === "rpc" && c.name === "remove_push_subscription" && c.values.p_endpoint === "https://fcm.googleapis.com/fcm/send/test-device")

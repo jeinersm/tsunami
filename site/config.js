@@ -13,5 +13,5 @@ window.TSUNAMI_CONFIG = {
   // Stripe dashboard links in Coach tools: "test" until you switch to live keys.
   stripeMode: "test",
   // Phone alerts: the public VAPID key (the private one is the send-push secret VAPID_PRIVATE_KEY). Empty hides alerts.
-  vapidPublicKey: "",
+  vapidPublicKey: "BP-daWOH_aTRaEfIIkbRtGsG0ewoefFOlmPY9D7Ix0crniPtjsmk1DX38ZbKJhHzPvknD8iUGotNMerrqAgRnl0",
 };

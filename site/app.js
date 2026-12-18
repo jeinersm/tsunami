@@ -1031,7 +1031,8 @@ async function pushSub() {
 async function alertsOn() {
   const perm = await Notification.requestPermission();   // first, while the tap still counts as the player's
   if (perm !== "granted") throw new Error("Alerts weren't allowed. To turn them on, allow notifications for this site in your browser's settings.");
-  const reg = await navigator.serviceWorker.register("sw.js");
+  await navigator.serviceWorker.register("sw.js");
+  const reg = await navigator.serviceWorker.ready;
   const sub = (await reg.pushManager.getSubscription())
     || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(cfg.vapidPublicKey) });
   const j = sub.toJSON();
