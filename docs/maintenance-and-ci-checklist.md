@@ -17,8 +17,8 @@
 - [x] Keep practice counts and waitlists current. Refresh affected data after saves and use focused lookups while confirming a payment.
 - [x] Coalesce matching refreshes and discard stale responses after navigation or sign-out. Cover loading, retries, focus, and scrolling in Chromium.
 - [x] Compare the request footprint against the baseline.
-- [ ] Review and publish this first frontend slice after its four required CI jobs pass.
-- [ ] Extract the Supabase client and request helpers into a native JavaScript module. Cover module imports in the browser harness and Pages version stamping.
+- [x] Review and publish the screen loading changes. [Pages run for PR #8](https://github.com/jeinersm/tsunami/actions/runs/50250490631)
+- [x] Extract the Supabase client and request helpers into a native JavaScript module. Cover module imports in the browser harness and Pages version stamping.
 - [ ] Extract practice scheduling, then Account and Coach tools, one workflow at a time.
 - [ ] Update frequently changing counts, timers, and rows in place while preserving keyboard focus and scroll position.
 
