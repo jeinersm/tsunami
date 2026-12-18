@@ -43,7 +43,7 @@ Open **Tsunami** from your Home Screen and sign in. Practice signup and payment 
 | `20261218023554_pack_needs_bootcamp.sql` | The bootcamp pack is only offered while a bootcamp is on the schedule (not cancelled, not started yet), as well as being on sale in Setup. Without one, the Account page hides it and Checkout refuses to start a purchase. |
 | `supabase/seed.sql` | Launch prices, pools, membership plans, and Tue/Thu practices at MLK Jr. Pool for the next 12 weeks. |
 | `supabase/functions/` | `create-checkout`, `stripe-webhook`, `cancel-signup`, `cancel-practice`, `billing-portal`, `refund-payment`, `discount-sync`, `charge-saved-card`, `close-account`, `money-check`, and (not deployed yet) `pause-membership` and `send-push`. They move facts between Stripe and the database functions; they decide nothing themselves. |
-| `site/` | The app shell and views in `app.js`, client setup and request handling in `supabase-client.js`, and a pinned copy of supabase-js in `vendor/`. |
+| `site/` | The app shell and views in `app.js`, client setup and requests in `supabase-client.js`, and staff scheduling in `practice-scheduling.js`. The pinned Supabase SDK is in `vendor/`. |
 | `PRIVACY_POLICY_DRAFT.md` | Review-only draft matching the current data and account-closure behavior. It is not published in the app; confirm the listed open items before publishing through Coach tools, Setup. |
 | `tests/` | Database tests, function tests, browser checks, a rush test, and live checks against the real project (see Testing). |
 | `prototype/artifact-index.html` | The earlier claude.ai prototype the site was ported from. Reference only. |
@@ -151,9 +151,9 @@ Drives the site in Chromium with a recording fake of supabase-js, then checks ev
 function and argument the site uses against the real schema. Uses `PGHOST`/`PGUSER`/`PGPASSWORD` (defaults
 127.0.0.1 / postgres / postgres). Every screen is checked for sideways scrolling. Options:
 `DEVICE="iPhone 13"` (or any Playwright device, such as `"Pixel 7"` or `"iPhone SE"`) runs it as that phone; `DARK=1`
-in dark mode; `AXE=/path/to/axe.min.js` (from the `axe-core` npm package) also runs axe-core's WCAG 2.1 A and AA
+in dark mode; `AXE=tests/site/node_modules/axe-core/axe.min.js` (installed by the browser test setup) also runs axe-core's WCAG 2.1 A and AA
 checks on every screen; `SITE_TEST_DB=name` picks the scratch database, for runs side by side; `SHOTS=/some/dir`
-saves screenshots.
+saves screenshots. GitHub Actions runs the phone and axe-core checks together in the Browser on phone workflow.
 
 ```bash
 node tests/site/header_fit.cjs

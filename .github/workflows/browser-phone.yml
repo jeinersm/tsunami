@@ -1,0 +1,73 @@
+name: Browser on phone
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  phone:
+    name: Phone and accessibility
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+
+    services:
+      postgres:
+        image: postgres:16-bookworm
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGCONNECT_TIMEOUT: 5
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tests/site/package-lock.json
+
+      - name: Install test tools
+        working-directory: tests/site
+        run: |
+          if ! command -v psql || ! command -v createdb; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Test phone layout and accessibility
+        env:
+          DEVICE: 'iPhone 13'
+          AXE: ${{ github.workspace }}/tests/site/node_modules/axe-core/axe.min.js
+        run: node tests/site/smoke.cjs 2>&1 | tee "$RUNNER_TEMP/tsunami-phone.log"
+
+      - uses: actions/upload-artifact@v7.0.2
+        if: failure()
+        with:
+          name: phone-logs-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tsunami-phone.log
+          if-no-files-found: ignore
+          retention-days: 7
