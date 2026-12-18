@@ -2,6 +2,7 @@
   "name": "tsunami-browser-tests",
   "private": true,
   "devDependencies": {
+    "axe-core": "4.10.3",
     "playwright": "1.66.0"
   }
 }

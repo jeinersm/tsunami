@@ -151,9 +151,9 @@ Drives the site in Chromium with a recording fake of supabase-js, then checks ev
 function and argument the site uses against the real schema. Uses `PGHOST`/`PGUSER`/`PGPASSWORD` (defaults
 127.0.0.1 / postgres / postgres). Every screen is checked for sideways scrolling. Options:
 `DEVICE="iPhone 13"` (or any Playwright device, such as `"Pixel 7"` or `"iPhone SE"`) runs it as that phone; `DARK=1`
-in dark mode; `AXE=/path/to/axe.min.js` (from the `axe-core` npm package) also runs axe-core's WCAG 2.1 A and AA
+in dark mode; `AXE=tests/site/node_modules/axe-core/axe.min.js` (installed by the browser test setup) also runs axe-core's WCAG 2.1 A and AA
 checks on every screen; `SITE_TEST_DB=name` picks the scratch database, for runs side by side; `SHOTS=/some/dir`
-saves screenshots.
+saves screenshots. GitHub Actions runs the phone and axe-core checks together in the Browser on phone workflow.
 
 ```bash
 node tests/site/header_fit.cjs

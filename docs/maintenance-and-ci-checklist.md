@@ -7,7 +7,7 @@
 - [x] Verify an intentional SQL failure turns the Database check red, then remove the probe.
 - [x] Require all four checks for normal merges to `main`.
 - [x] Run the same four checks before automatic or manual Pages publishes. [Passing CI rollout](https://github.com/jeinersm/tsunami/actions/runs/50247969670)
-- [ ] Expand browser CI with a phone and accessibility job using pinned tools.
+- [x] Run the browser smoke suite with iPhone 13 emulation and axe-core in a separate CI workflow. Playwright and axe-core are pinned in the browser test lockfile.
 - [ ] Before a payment release, separately run the end-to-end checkout and refund checks against a Stripe test project.
 
 ## Frontend
