@@ -653,10 +653,15 @@ async function done(t) {
     await cancelledRow.getByRole("link", { name: "Roster" }).click();
     const reopen = t.p.locator("#p-p-cancelled-upcoming").getByRole("button", { name: "Reopen" });
     await reopen.waitFor();
-    ok(await reopen.isEnabled(), "an admin can still reach the Reopen action for a cancelled practice");
+    await reopen.click();
+    await t.p.getByText("Reopened. Signups stay cancelled.").waitFor();
+    ok(!(await t.p.evaluate(() => window.__FIXTURES.tables.practices.find((p) => p.id === "p-cancelled-upcoming").cancelled)),
+      "reopening a cancelled practice from its roster saves the change");
     await done(t);
 
-    t = await page(browser, base, coachFixtures(), "#coach");
+    const booked = coachFixtures();
+    booked.tables.practices.find((p) => p.id === "p-open").fee_cents = 1700;
+    t = await page(browser, base, booked, "#coach");
     await t.p.getByRole("heading", { name: "Needs attention" }).waitFor();
     for (const name of ["Practices", "Members", "Payments", "TeamUp", "Setup"]) ok(await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole("link", { name, exact: true }).isVisible(), "coach tab: " + name);
     ok(await t.p.getByRole("heading", { name: "Practices and events" }).isVisible(), "Practices tab lists practices and events");
@@ -669,6 +674,17 @@ async function done(t) {
     let added = await t.p.evaluate(() => window.__FIXTURES.tables.practices.at(-1));
     ok(added.kind === "practice" && added.fee_cents === 1500 && added.late_refund_pct === 50 && Date.parse(added.starts_at) - Date.parse(added.full_refund_by) === 24 * 36e5 && Date.parse(added.starts_at) - Date.parse(added.cancel_by) === 3 * 36e5,
       "new practice gets the drop-in price, full refund until 24 h, 50% until 3 h");
+    ok(new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .format(new Date(added.starts_at)) === "18:45", "the editor saves Pacific time even in a browser in another time zone");
+    await t.p.locator(".li").filter({ hasText: "1 player · 1 paying · 1 waiting" }).getByRole("button", { name: "Edit" }).click();
+    const editor = t.p.getByRole("dialog", { name: "Edit practice" });
+    ok(await editor.getByLabel("Price ($, 0 = free)").isDisabled()
+      && await editor.getByLabel("Refund between those two (%)").isDisabled(), "the editor still locks price and refunds when bookings exist");
+    await editor.getByLabel("Coach note").fill("Use the side entrance");
+    await editor.getByRole("button", { name: "Save changes" }).click();
+    await t.p.getByText("Saved.", { exact: true }).waitFor();
+    const edited = await t.p.evaluate(() => window.__FIXTURES.tables.practices.find((p) => p.id === "p-open"));
+    ok(edited.note === "Use the side entrance" && edited.fee_cents === 1700, "a booked practice can save its note while preserving its price");
     await done(t);
 
     const initial = practice("p-schedule", 12);
@@ -1979,13 +1995,13 @@ async function done(t) {
       const stampedBase = "http://127.0.0.1:" + stampedServer.address().port;
       const hasVersion = (p, build) => p.evaluate((v) => {
         const resources = performance.getEntriesByType("resource").map(({ name }) => new URL(name));
-        return ["app.js", "supabase-client.js"].every((file) =>
+        return ["app.js", "practice-scheduling.js", "supabase-client.js", "view-helpers.js"].every((file) =>
           resources.some((url) => url.pathname === "/" + file && url.searchParams.get("v") === v));
       }, build);
 
       t = await page(browser, stampedBase, fixtures(), "#practices");
       await t.p.locator("article.card").first().waitFor();
-      ok(await hasVersion(t.p, first), "the Pages stamp loads the app and its Supabase module at the same version");
+      ok(await hasVersion(t.p, first), "the Pages stamp loads the app and all its modules at the same version");
       const clients = await t.p.evaluate(() => window.__CALLS.filter((c) => c.type === "client"));
       ok(clients.length === 1 && clients[0].opts.auth.flowType === "pkce" && clients[0].opts.auth.persistSession
         && clients[0].opts.auth.autoRefreshToken && clients[0].opts.auth.detectSessionInUrl,
@@ -2001,11 +2017,11 @@ async function done(t) {
       ok(await bar.getAttribute("role") === "status" && await bar.getByRole("button", { name: "Reload" }).isVisible(),
         "a newer published version shows the notice with a Reload button");
 
-      for (const file of ["index.html", "app.js"]) fs.copyFileSync(path.join(SITE, file), path.join(stampedSite, file));
+      for (const file of ["index.html", "app.js", "practice-scheduling.js"]) fs.copyFileSync(path.join(SITE, file), path.join(stampedSite, file));
       stamp(next);
       await Promise.all([t.p.waitForEvent("load"), bar.getByRole("button", { name: "Reload" }).click()]);
       await t.p.locator("article.card").first().waitFor();
-      ok(await hasVersion(t.p, next), "Reload loads the new version of both the app and its Supabase module");
+      ok(await hasVersion(t.p, next), "Reload loads the new version of the app and all its modules");
       await done(t);
     } finally {
       if (stampedServer) await new Promise((resolve) => stampedServer.close(resolve));
@@ -2095,8 +2111,9 @@ async function done(t) {
   }
   const granted = new Set(psql(["-d", DB, "-c", "select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')"]).trim().split("\n"));
   const edge = new Set(fs.readdirSync(path.join(ROOT, "supabase/functions")).filter((d) => !d.startsWith("_")));
-  // Also read app.js itself, so calls on paths the scenarios above did not click through are checked too.
-  const src = fs.readFileSync(path.join(SITE, "app.js"), "utf8");
+  // Scan browser scripts too, so we check calls on paths the scenarios above did not click through.
+  const src = fs.readdirSync(SITE).filter((file) => file.endsWith(".js"))
+    .map((file) => fs.readFileSync(path.join(SITE, file), "utf8")).join("\n");
   for (const m of src.matchAll(/\brpc\("(\w+)"(?:,\s*\{([^}]*)\})?/g)) calls.push({ type: "rpc", name: m[1], args: m[2] ? [...m[2].matchAll(/(p_\w+)\s*:/g)].map((x) => x[1]) : [] });
   for (const m of src.matchAll(/\bfn\("([\w-]+)"/g)) calls.push({ type: "function", name: m[1] });
   for (const m of src.matchAll(/sb\.from\("(\w+)"\)/g)) calls.push({ type: "table", table: m[1], cols: "*", filters: [], row: [] });

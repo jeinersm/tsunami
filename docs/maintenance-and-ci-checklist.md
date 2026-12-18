@@ -7,7 +7,7 @@
 - [x] Verify an intentional SQL failure turns the Database check red, then remove the probe.
 - [x] Require all four checks for normal merges to `main`.
 - [x] Run the same four checks before automatic or manual Pages publishes. [Passing CI rollout](https://github.com/jeinersm/tsunami/actions/runs/50247969670)
-- [ ] Expand browser CI with a phone and accessibility job using pinned tools.
+- [x] Run the browser smoke suite with iPhone 13 emulation and axe-core in a separate CI workflow. Playwright and axe-core are pinned in the browser test lockfile.
 - [ ] Before a payment release, separately run the end-to-end checkout and refund checks against a Stripe test project.
 
 ## Frontend
@@ -19,7 +19,9 @@
 - [x] Compare the request footprint against the baseline.
 - [x] Review and publish the screen loading changes. [Pages run for PR #8](https://github.com/jeinersm/tsunami/actions/runs/50250490631)
 - [x] Extract the Supabase client and request helpers into a native JavaScript module. Cover module imports in the browser harness and Pages version stamping.
-- [ ] Extract practice scheduling, then Account and Coach tools, one workflow at a time.
+- [x] Extract practice scheduling, including single edits, recurring and calendar previews, and cancellation controls.
+- [ ] Extract Account into its own module.
+- [ ] Extract Coach tools one workflow at a time.
 - [ ] Update frequently changing counts, timers, and rows in place while preserving keyboard focus and scroll position.
 
 ### First frontend slice measurements

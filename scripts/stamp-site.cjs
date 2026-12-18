@@ -1,4 +1,4 @@
-// Stamp the app entry point and its module import with the same version for Pages.
+// Stamp the app entry point and its module imports with the same version for Pages.
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -7,17 +7,26 @@ if (!site || !/^[0-9a-f]{12}$/.test(build || "")) {
   throw new Error("Usage: node scripts/stamp-site.cjs <site directory> <12-character commit>");
 }
 
-const indexPath = path.join(site, "index.html");
-const appPath = path.join(site, "app.js");
-const index = fs.readFileSync(indexPath, "utf8").replaceAll("__BUILD__", build);
-const app = fs.readFileSync(appPath, "utf8").replaceAll("__BUILD__", build);
+const imports = {
+  "app.js": ["practice-scheduling.js", "supabase-client.js", "view-helpers.js"],
+  "practice-scheduling.js": ["supabase-client.js", "view-helpers.js"],
+};
+const files = ["index.html", ...Object.keys(imports)];
+const source = Object.fromEntries(files.map((file) =>
+  [file, fs.readFileSync(path.join(site, file), "utf8").replaceAll("__BUILD__", build)]));
 
-if (!index.includes(`<script type="module" src="app.js?v=${build}">`)
-    || !app.includes(`const BUILD = "${build}";`)
-    || !app.includes(`from "./supabase-client.js?v=${build}";`)) {
-  throw new Error("The site entry point or Supabase module is missing its build version.");
+if (!source["index.html"].includes(`<script type="module" src="app.js?v=${build}">`)
+    || !source["app.js"].includes(`const BUILD = "${build}";`)) {
+  throw new Error("The site entry point is missing its build version.");
 }
-fs.accessSync(path.join(site, "supabase-client.js"), fs.constants.R_OK);
-fs.writeFileSync(indexPath, index);
-fs.writeFileSync(appPath, app);
+for (const [file, dependencies] of Object.entries(imports)) {
+  for (const dependency of dependencies) {
+    if (!source[file].includes(`from "./${dependency}?v=${build}";`)) {
+      throw new Error(`${file} must import ${dependency} with the build version.`);
+    }
+    fs.accessSync(path.join(site, dependency), fs.constants.R_OK);
+  }
+}
+
+for (const file of files) fs.writeFileSync(path.join(site, file), source[file]);
 fs.writeFileSync(path.join(site, "version.txt"), `${build}\n`);
