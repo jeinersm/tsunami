@@ -66,6 +66,12 @@ signs up):
   someone who came without signing up: their membership, Complimentary plan or a credit covers it as usual; otherwise
   they owe it (a Pay button in their app and a Pay link to send), paid another way, no charge, or **Charge card** if
   they turned on Coach charges on their Account page.
+- **Bulk edit practices**: admins pick a start date and can narrow by end date, weekday, pool, or current start time.
+  Preview the dates before changing pools, hours, or field and goalie limits. Existing bookings stay attached, and
+  saving is blocked if a lower limit would displace a booked or held spot.
+- **Add multiple practices**: repeat on selected weekdays through the pool permit end date, or pick any dates on
+  the calendar for one-off sessions. Both options preview the dates and skip practices already on the calendar
+  at the same pool and start time. All dates and times are Pacific.
 - **Events and tournaments**: a name, an optional end day for multi-day events, their own price, who can sign up
   (everyone, certain tiers, or invite only), signups open right away or by tier, and the usual refund rules or none.
   Memberships and Comp do not cover events; everyone pays the event price.

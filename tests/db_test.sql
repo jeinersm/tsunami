@@ -40,6 +40,7 @@
 \i supabase/migrations/036_teamup_names.sql
 \i supabase/migrations/037_olympic_club_name.sql
 \i supabase/migrations/038_teamup_people_speed.sql
+\i supabase/migrations/20261218022106_practice_scheduling.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -2029,13 +2030,13 @@ select pg_temp.fails('...or attendance trends', 'select * from public.coach_atte
 -- ---- 017: security hardening ------------------------------------------------
 reset role;
 -- New functions start closed, and players can run exactly the functions meant for them.
-select pg_temp.chk('017/024/026/029/030/034: signed-in users can run exactly these 70 database functions (add one here only on purpose)',
+select pg_temp.chk('017: signed-in users can run exactly these database functions (add one here only on purpose)',
   (select array_agg(p.proname::text order by p.proname collate "C") from pg_proc p
     where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute'))
   = array[
     'accept_agreement', 'claim_held_spot', 'claim_spot', 'clear_my_discount_code', 'coach_activity',
-    'coach_add_player', 'coach_attendance_sessions', 'coach_attendance_slots', 'coach_attendance_weeks', 'coach_discount_codes',
-    'coach_edit_agreement', 'coach_failed_payments', 'coach_grant_credits', 'coach_invite', 'coach_mark_paid',
+    'coach_add_player', 'coach_add_practices', 'coach_attendance_sessions', 'coach_attendance_slots', 'coach_attendance_weeks', 'coach_discount_codes',
+    'coach_edit_agreement', 'coach_edit_practices', 'coach_failed_payments', 'coach_grant_credits', 'coach_invite', 'coach_mark_paid',
     'coach_member_credits', 'coach_member_history', 'coach_members', 'coach_money_checks', 'coach_money_lines', 'coach_money_report',
     'coach_owed', 'coach_problems', 'coach_publish_agreement', 'coach_review_money_problem', 'coach_revoke_credits',
     'coach_save_discount_code', 'coach_set_blocked', 'coach_set_complimentary', 'coach_set_no_show',
@@ -3181,5 +3182,96 @@ select pg_temp.chk('...the session builder is not callable from the browser',
   and not has_function_privilege('anon', 'public.attendance_sessions(timestamptz)', 'execute'));
 delete from teamup.attendances where email in ('f1@x.com', 'g1@x.com', 'f2@x.com', 'f3@x.com', 'g2@x.com');
 delete from public.practices where id in ('ef340000-0000-0000-0000-0000000000a1', 'ef340000-0000-0000-0000-0000000000a2');
+
+-- ---- scheduling: previewed practice scheduling ----------------------------------
+\set SC_POOL 03400000-0000-0000-0000-000000000001
+\set SC_NEW_POOL 03400000-0000-0000-0000-000000000002
+\set SC_ADMIN d0000000-0000-0000-0000-00000000000d
+insert into public.venues (id, name, address) values
+  (:'SC_POOL', 'Schedule Test Pool', '1 Test Ave'), (:'SC_NEW_POOL', 'Second Schedule Pool', '2 Test Ave');
+\set SC_REPEAT 'select public.coach_add_practices(''03400000-0000-0000-0000-000000000001'', ''18:45'', ''20:30'', 3, 2, ''2099-03-03'', ''2099-03-17'', array[2], null)'
+\set SC_EDIT 'select public.coach_edit_practices(''2099-03-08'', null, array[2], ''Schedule Test Pool'', ''18:45'', ''03400000-0000-0000-0000-000000000002'', ''19:00'', ''20:30'', 2, null)'
+select pg_temp.as_user(:'A1');
+select pg_temp.fails('scheduling: players cannot preview recurring practices', :'SC_REPEAT', 'Admins only');
+select pg_temp.fails('scheduling: players cannot preview a bulk edit', :'SC_EDIT', 'Admins only');
+select pg_temp.as_user(:'L_CO');
+select pg_temp.fails('scheduling: attendance-only coaches cannot edit the schedule', :'SC_EDIT', 'Admins only');
+select pg_temp.as_user(:'SC_ADMIN', 'aal1');
+select pg_temp.fails('scheduling: practice scheduling requires two-step sign-in', :'SC_REPEAT', 'Admins only');
+select pg_temp.as_user(:'SC_ADMIN');
+
+set role authenticated;
+select public.coach_add_practices(:'SC_POOL', '18:45', '20:30', 3, 2, '2099-03-03', '2099-03-17', array[2], null) as weekly \gset
+select pg_temp.chk('scheduling: weekly preview includes the permit end date and writes nothing',
+  jsonb_array_length(:'weekly'::jsonb -> 'rows') = 3
+  and (:'weekly'::jsonb #>> '{rows,2,day}') = '2099-03-17'
+  and not exists (select 1 from public.practices where title = 'Schedule Test Pool'));
+select pg_temp.chk('scheduling: Tuesday practices stay at 6:45 Pacific across daylight saving',
+  (:'weekly'::jsonb #>> '{rows,0,starts_at}')::timestamptz = '2099-03-03 18:45-08'
+  and (:'weekly'::jsonb #>> '{rows,1,starts_at}')::timestamptz = '2099-03-10 18:45-07');
+select pg_temp.chk('scheduling: applying the weekly preview creates three practices',
+  (public.coach_add_practices(:'SC_POOL', '18:45', '20:30', 3, 2, '2099-03-03', '2099-03-17', array[2], null,
+    :'weekly'::jsonb ->> 'token') ->> 'count')::int = 3);
+select pg_temp.fails('scheduling: retrying the original preview cannot duplicate the weekly practices',
+  format('select public.coach_add_practices(%L, ''18:45'', ''20:30'', 3, 2, ''2099-03-03'', ''2099-03-17'', array[2], null, %L)',
+    :'SC_POOL', :'weekly'::jsonb ->> 'token'), 'Preview the dates again');
+
+select public.coach_add_practices(:'SC_POOL', '18:45', '20:30', 3, 2, null, null, null,
+  array[date '2099-03-07', date '2099-03-09', date '2099-03-03', date '2099-03-09']) as picked \gset
+select pg_temp.chk('scheduling: picked dates include Saturdays and other weekdays, and skip existing dates',
+  jsonb_array_length(:'picked'::jsonb -> 'rows') = 3
+  and (:'picked'::jsonb #>> '{rows,0,existing}')::boolean
+  and (:'picked'::jsonb #>> '{rows,1,day}') = '2099-03-07'
+  and (:'picked'::jsonb #>> '{rows,2,day}') = '2099-03-09');
+select pg_temp.chk('scheduling: saving picked dates adds two practices with the normal signup rules',
+  (public.coach_add_practices(:'SC_POOL', '18:45', '20:30', 3, 2, null, null, null,
+    array[date '2099-03-07', date '2099-03-09', date '2099-03-03', date '2099-03-09'],
+    :'picked'::jsonb ->> 'token') ->> 'count')::int = 2);
+select pg_temp.chk('scheduling: created practices use settings for price and opening',
+  (select count(*) = 5 and bool_and(pr.fee_cents = st.drop_in_cents
+       and pr.opens_at = pr.starts_at - make_interval(hours => st.opens_hours))
+   from public.practices pr cross join public.settings st where pr.title = 'Schedule Test Pool'));
+select public.coach_edit_practices('2099-03-08', null, array[2], 'Schedule Test Pool', '18:45', :'SC_NEW_POOL', '19:00', '20:30', 2, null) as edit_before \gset
+reset role;
+
+select id as sc_booked, opens_at as sc_old_opens from public.practices where title = 'Schedule Test Pool'
+  and starts_at = '2099-03-10 18:45-07' \gset
+insert into public.signups (id, practice_id, user_id, status, role, stripe_payment_intent, amount_cents, paid_via, hold_expires_at) values
+  ('03400000-0000-0000-0000-000000000011', :'sc_booked', :'A1', 'confirmed', 'field', 'pi_scheduling_test', 1500, 'stripe', null),
+  ('03400000-0000-0000-0000-000000000012', :'sc_booked', 'b0000000-0000-0000-0000-00000000000b', 'pending', 'field', null, 1500, null, now() + interval '1 hour'),
+  ('03400000-0000-0000-0000-000000000013', :'sc_booked', 'c0000000-0000-0000-0000-00000000000c', 'waitlist', 'goalie', null, 0, null, null);
+insert into public.practices (title, starts_at, ends_at, field_cap, cancelled)
+values ('Schedule Test Pool', '2099-03-24 18:45-07', '2099-03-24 20:30-07', 3, true);
+insert into public.practices (kind, name, title, starts_at, ends_at, fee_cents)
+values ('event', 'Schedule Test Event', 'Schedule Test Pool', '2099-03-24 18:45-07', '2099-03-24 20:30-07', 3000);
+
+select pg_temp.fails('scheduling: bookings made after preview require a fresh preview before any edits are saved',
+  format('select public.coach_edit_practices(''2099-03-08'', null, array[2], ''Schedule Test Pool'', ''18:45'', %L, ''19:00'', ''20:30'', 2, null, %L)',
+    :'SC_NEW_POOL', :'edit_before'::jsonb ->> 'token'), 'Preview the changes again');
+set role authenticated;
+select public.coach_edit_practices('2099-03-08', null, array[2], 'Schedule Test Pool', '18:45', :'SC_NEW_POOL', '19:00', '20:30', 1, null) as overbook \gset
+select pg_temp.chk('scheduling: lowering a cap under confirmed and held spots is identified in preview',
+  not (:'overbook'::jsonb ->> 'ready')::boolean and (:'overbook'::jsonb #>> '{rows,0,problem}') like '%booked or held%');
+select pg_temp.fails('scheduling: a capacity conflict blocks the entire batch',
+  format('select public.coach_edit_practices(''2099-03-08'', null, array[2], ''Schedule Test Pool'', ''18:45'', %L, ''19:00'', ''20:30'', 1, null, %L)',
+    :'SC_NEW_POOL', :'overbook'::jsonb ->> 'token'), 'Resolve the issues');
+
+select public.coach_edit_practices('2099-03-08', null, array[2], 'Schedule Test Pool', '18:45', :'SC_NEW_POOL', '19:00', '20:30', 2, null) as edit_ready \gset
+select pg_temp.chk('scheduling: bulk preview shows only future, matching, active regular practices',
+  (:'edit_ready'::jsonb ->> 'ready')::boolean and jsonb_array_length(:'edit_ready'::jsonb -> 'rows') = 2
+  and (:'edit_ready'::jsonb #>> '{rows,0,field_taken}')::int = 2
+  and (select starts_at = '2099-03-10 18:45-07' from public.practices where id = :'sc_booked'));
+select pg_temp.chk('scheduling: bulk save preserves the IDs and applies the confirmed preview as one batch',
+  (public.coach_edit_practices('2099-03-08', null, array[2], 'Schedule Test Pool', '18:45', :'SC_NEW_POOL', '19:00', '20:30', 2, null,
+    :'edit_ready'::jsonb ->> 'token') ->> 'count')::int = 2);
+reset role;
+select pg_temp.chk('scheduling: new venue, start, end, opening time and cap match the approved change',
+  (select title = 'Second Schedule Pool' and address = '2 Test Ave' and starts_at = '2099-03-10 19:00-07'
+    and ends_at = '2099-03-10 20:30-07' and opens_at = :'sc_old_opens'::timestamptz + interval '15 minutes'
+    and field_cap = 2 and goalie_cap = 2 from public.practices where id = :'sc_booked'));
+select pg_temp.chk('scheduling: paid, held and waitlisted bookings stay attached with their original status',
+  (select count(*) = 3 and count(*) filter (where status = 'confirmed' and stripe_payment_intent = 'pi_scheduling_test') = 1
+    and count(*) filter (where status = 'pending' and hold_expires_at > now()) = 1
+    and count(*) filter (where status = 'waitlist') = 1 from public.signups where practice_id = :'sc_booked'));
 
 \echo ALL DB TESTS PASSED

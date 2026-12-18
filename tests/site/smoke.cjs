@@ -456,6 +456,60 @@ async function done(t) {
       "new practice gets the drop-in price, full refund until 24 h, 50% until 3 h");
     await done(t);
 
+    const initial = practice("p-schedule", 12);
+    const proposed = { title: initial.title, starts_at: initial.starts_at, ends_at: initial.ends_at,
+      field_cap: 28, goalie_cap: 4, existing: false, problem: null };
+    const scheduleEdit = { rows: [{ ...proposed, old_title: proposed.title, old_start: initial.starts_at, old_end: initial.ends_at,
+      old_field_cap: 28, old_goalie_cap: 4, field_cap: 24, field_taken: 3, goalie_taken: 1 }], token: "edit-token", ready: true };
+    t = await page(browser, base, coachFixtures({ scheduleEdit, scheduleAdd: { rows: [proposed], token: "add-token", ready: true } }), "#coach");
+    await t.p.getByRole("button", { name: "Bulk edit practices" }).click();
+    let scheduler = t.p.getByRole("dialog", { name: "Bulk edit practices" });
+    await scheduler.getByRole("checkbox", { name: "Thursday" }).check();
+    await scheduler.getByLabel("Field spots").fill("24");
+    await scheduler.getByRole("button", { name: "Preview" }).click();
+    await scheduler.getByText("3 field / 1 goalie spots booked or held").waitFor();
+    ok(await scheduler.getByText("Existing bookings stay with their practices.").isVisible(), "bulk preview shows the bookings affected");
+    await scheduler.getByLabel("Field spots").fill("25");
+    ok(await scheduler.getByRole("button", { name: "Update 1 practice" }).count() === 0, "changing the form invalidates the preview");
+    await scheduler.getByLabel("Field spots").fill("24");
+    await scheduler.getByRole("button", { name: "Preview" }).click();
+    await scheduler.getByRole("button", { name: "Update 1 practice" }).click();
+    await t.p.getByText("1 practice updated.").waitFor();
+    ok(t.calls.some((c) => c.name === "coach_edit_practices" && c.values.p_token === "edit-token"
+      && c.values.p_weekdays[0] === 4 && c.values.p_field_cap === 24), "bulk save sends the reviewed date filters and changes");
+
+    const scheduleToday = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", dateStyle: "short" }).format(new Date());
+    const permitEnd = new Date(Date.now() + 35 * 864e5).toISOString().slice(0, 10);
+    await t.p.getByRole("button", { name: "Add multiple practices" }).click();
+    scheduler = t.p.getByRole("dialog", { name: "Add multiple practices" });
+    await scheduler.getByLabel("Pool permit end date").fill(permitEnd);
+    await scheduler.getByRole("checkbox", { name: "Tuesday" }).check();
+    await scheduler.getByRole("checkbox", { name: "Thursday" }).check();
+    await scheduler.getByRole("button", { name: "Preview" }).click();
+    await scheduler.getByRole("button", { name: "Add 1 practice", exact: true }).click();
+    await t.p.getByText("1 practice added.").waitFor();
+    ok(t.calls.some((c) => c.name === "coach_add_practices" && c.values.p_token === "add-token"
+      && c.values.p_from === scheduleToday && c.values.p_through === permitEnd && c.values.p_weekdays.join() === "2,4"
+      && c.values.p_dates === null), "weekly scheduling uses the selected weekdays and permit end date");
+
+    await t.p.getByRole("button", { name: "Add multiple practices" }).click();
+    await scheduler.getByLabel("Choose dates").selectOption("calendar");
+    await scheduler.getByRole("button", { name: "Next month" }).click();
+    const saturday = scheduler.getByRole("button", { name: /^Saturday,/ }).first();
+    await saturday.click();
+    ok(await saturday.getAttribute("aria-pressed") === "true", "the calendar indicates which dates are selected");
+    await scheduler.getByRole("button", { name: "Next month" }).click();
+    await scheduler.getByRole("button", { name: /^Monday,/ }).first().click();
+    ok(await scheduler.getByText("2 dates selected").isVisible(), "calendar keeps selections across months and supports any weekday");
+    await scheduler.getByRole("button", { name: "Preview" }).click();
+    await scheduler.getByRole("heading", { name: "1 practice to add" }).waitFor();
+    ok(!await scheduler.getByLabel("Pool permit end date").isVisible(), "picked dates do not require a permit end date");
+    await done(t);
+    const calendarRequest = t.calls.find((c) => c.name === "coach_add_practices" && c.values.p_dates?.length === 2);
+    ok(calendarRequest && calendarRequest.values.p_from === null && calendarRequest.values.p_weekdays === null
+      && calendarRequest.values.p_dates.map((day) => new Date(day).getUTCDay()).join() === "6,1",
+      "calendar preview sends the exact Saturday and Monday dates");
+
     // 10b. A coach (attendance only, migration 024): rosters with pool details and no-shows, the attendance report,
     // and none of the admin tools.
     const coachOnly = () => {
