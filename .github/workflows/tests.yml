@@ -1,0 +1,130 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  suite:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: database
+            name: Database
+          - suite: edge
+            name: Edge Functions
+          - suite: browser
+            name: Browser
+          - suite: concurrency
+            name: Concurrency
+
+    services:
+      postgres:
+        image: postgres:16-bookworm
+        env:
+          POSTGRES_PASSWORD: postgres
+          # The rush test opens 100 concurrent connections plus a coordinator.
+          POSTGRES_INITDB_ARGS: -c max_connections=160
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGCONNECT_TIMEOUT: 5
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Prepare test tools
+        run: |
+          mkdir -p "$RUNNER_TEMP/tsunami-test"
+          if ! command -v psql || ! command -v createdb; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+
+      - uses: actions/setup-python@v6
+        if: matrix.suite == 'database' || matrix.suite == 'concurrency'
+        with:
+          python-version: '3.12'
+
+      - name: Check migration inventory
+        if: matrix.suite == 'database'
+        run: python3 tests/check_migrations.py 2>&1 | tee "$RUNNER_TEMP/tsunami-test/migrations.log"
+
+      - name: Test database
+        if: matrix.suite == 'database'
+        run: |
+          createdb tsunami_sql_test
+          psql -v ON_ERROR_STOP=1 -q tsunami_sql_test -f tests/db_test.sql 2>&1 | tee "$RUNNER_TEMP/tsunami-test/database.log"
+
+      - uses: denoland/setup-deno@v2
+        if: matrix.suite == 'edge'
+        with:
+          deno-version: v2.9.9
+
+      - name: Test Edge Functions
+        if: matrix.suite == 'edge'
+        env:
+          TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+        run: |
+          deno task check 2>&1 | tee "$RUNNER_TEMP/tsunami-test/deno-check.log"
+          deno task test:functions 2>&1 | tee "$RUNNER_TEMP/tsunami-test/edge.log"
+          git diff --exit-code -- deno.lock
+
+      - uses: actions/setup-node@v6
+        if: matrix.suite == 'browser'
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tests/site/package-lock.json
+
+      - name: Install Chromium
+        if: matrix.suite == 'browser'
+        working-directory: tests/site
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Test site in Chromium
+        if: matrix.suite == 'browser'
+        run: |
+          node tests/site/smoke.cjs 2>&1 | tee "$RUNNER_TEMP/tsunami-test/browser.log"
+          node tests/site/header_fit.cjs 2>&1 | tee "$RUNNER_TEMP/tsunami-test/header.log"
+
+      - name: Test concurrent signups
+        if: matrix.suite == 'concurrency'
+        run: |
+          python3 -m pip install -r tests/rush/requirements.txt
+          python3 -u tests/rush/rush_test.py 2>&1 | tee "$RUNNER_TEMP/tsunami-test/concurrency.log"
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ${{ matrix.suite }}-logs-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tsunami-test/*.log
+          if-no-files-found: ignore
+          retention-days: 7
