@@ -2,11 +2,11 @@
 // Rendering is ported from prototype/artifact-index.html. Every signup, capacity, waitlist, membership and refund
 // decision is made by the database (claim_spot, switch_role, cancel_signup_db, ...) or by the Edge Functions;
 // this file only shows data and calls them.
-(() => {
-"use strict";
+import { allRows, client as sb, fn, initializeSupabase, q, rpc, signOut } from "./supabase-client.js?v=__BUILD__";
+
 // Which published version this is. When Cloudflare Pages publishes the site, .github/workflows/pages.yml stamps the
-// commit into BUILD, into the file addresses in index.html and into version.txt. A copy run locally is not stamped
-// and never checks for a newer version.
+// commit into BUILD, the file addresses in index.html and imports, and version.txt. Local copies keep the placeholder
+// and skip the version check.
 const BUILD = "__BUILD__";
 const STAMPED = /^[0-9a-f]{7,40}$/.test(BUILD);
 // ?debug=1 in the address adds a diagnostic log (site/debug.js) for problems we can't reproduce. Nothing extra loads otherwise.
@@ -43,7 +43,6 @@ const S = {
 };
 // Tiers stay off until the team decides what they are (Dec 12). The database keeps them; the screens hide them.
 const TIERS_ON = false;
-let sb = null;
 let busy = false;
 // While something is saving, buttons are off. That shows through a class on #app, switched on and off directly, not
 // through each button's disabled attribute: the page doesn't redraw while someone is typing (so their text stays put),
@@ -71,42 +70,10 @@ const ms = (iso) => (iso ? Date.parse(iso) : 0);
 const roleName = (r, p) => (r === "goalie" ? "Goalie" : p && p.goalieCap === 0 ? "Spot" : "Field"); // one list (e.g. Olympic Club): no field/goalie split
 
 /* ---------- Supabase calls ---------- */
-// The project returns at most 1,000 rows per request, so lists that can grow past that are read 1,000 at a time.
-// make() builds the query, sorted on something unique so that pages don't overlap.
-async function allRows(make, cap = 100000) {
-  const out = [];
-  for (let from = 0; from < cap; from += 1000) {
-    const rows = await q(make().range(from, from + 999));
-    out.push(...rows);
-    if (rows.length < 1000) break;
-  }
-  return out;
-}
 const coachMembers = () => allRows(() => sb.rpc("coach_members", { p_days: S.membersDays || null }).order("last_name").order("first_name").order("id"));
-// Sign out, and always end up signed out on this device. supabase-js 2.49 keeps the session if the server says it no
-// longer exists (a closed account, or a password reset elsewhere), which would leave the page stuck signed in.
 async function signOutHere(scope) {
   await alertsOff().catch(() => {});   // 033: a shared device stops getting this person's alerts
-  const { error } = await sb.auth.signOut({ scope });
-  if (!error) return;
-  if (typeof sb.auth._removeSession === "function") await sb.auth._removeSession();   // also tells the page: SIGNED_OUT
-  else { try { localStorage.removeItem(sb.auth.storageKey); } catch (_) { /* private mode */ } location.reload(); }
-}
-async function q(promise) {
-  const { data, error } = await promise;
-  if (error) throw new Error(error.message || "Request failed");
-  return data;
-}
-// Database functions raise plain-English messages ("Signups have not opened yet."), shown to the player as is.
-const rpc = (name, args) => q(sb.rpc(name, args || {}));
-async function fn(name, body) {
-  const { data, error } = await sb.functions.invoke(name, { body });
-  if (error) {
-    let msg = "Something went wrong. Try again.", extra = {};
-    try { extra = await error.context.json(); if (extra && extra.error) msg = extra.error; } catch (_) { /* not JSON */ }
-    throw Object.assign(new Error(msg), { extra });
-  }
-  return data;
+  await signOut(scope);
 }
 
 function toast(t, err) {
@@ -3703,9 +3670,7 @@ async function main() {
   // Make the client before the first draw. The first draw used to come first, when the page could only say "This site is
   // not set up yet" (meant for a missing config.js), so every visit showed that for a second or more (found walking
   // back from Stripe as a new player). Until the sign-in is known, the page says "Loading practices…".
-  if (cfg.supabaseUrl && cfg.supabaseAnonKey && !/PASTE/.test(cfg.supabaseAnonKey) && window.supabase) {
-    sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { flowType: "pkce", persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
-  }
+  initializeSupabase(cfg);
   route();
   if (!sb) return;
   const { data } = await sb.auth.getSession();
@@ -3752,4 +3717,3 @@ async function main() {
   });
 }
 main();
-})();

@@ -13,6 +13,7 @@ const { chromium, devices } = require("playwright");
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const os = require("node:os");
 const { execFileSync } = require("child_process");
 
 const ROOT = path.resolve(__dirname, "../..");
@@ -23,12 +24,12 @@ let failures = 0;
 const ok = (cond, label) => { if (cond) console.log("PASS  " + label); else { failures++; console.log("FAIL  " + label); } };
 
 // ---- static server for site/ ----
-function serve() {
+function serve(directory = SITE) {
   const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, "http://x");
-    const file = path.join(SITE, u.pathname === "/" ? "index.html" : decodeURIComponent(u.pathname));
-    if (!file.startsWith(SITE) || !fs.existsSync(file)) { res.writeHead(404); res.end(); return; }
+    const file = path.join(directory, u.pathname === "/" ? "index.html" : decodeURIComponent(u.pathname));
+    if (!file.startsWith(directory) || !fs.existsSync(file)) { res.writeHead(404); res.end(); return; }
     res.writeHead(200, { "Content-Type": types[path.extname(file)] || "application/octet-stream" });
     fs.createReadStream(file).pipe(res);
   });
@@ -1967,23 +1968,49 @@ async function done(t) {
     // 36. A newer published version: the app offers a reload. Unstamped copies (local, tests) never check.
     ok(!await t.p.evaluate(() => performance.getEntriesByType("resource").some((r) => /version\.txt/.test(r.name))), "an unstamped copy never asks which version is published");
     await done(t);
-    const stamped = (published) => async (p) => {
-      await p.route(/\/app\.js(\?|$)/, (r) => r.fulfill({ contentType: "text/javascript", body: fs.readFileSync(path.join(SITE, "app.js"), "utf8").replace(/__BUILD__/g, "aaaaaaaaaaaa") }));
-      await p.route(/\/version\.txt/, (r) => r.fulfill({ contentType: "text/plain", body: published + "\n" }));
-    };
-    t = await page(browser, base, fixtures(), "#practices", "", stamped("aaaaaaaaaaaa"));
-    await t.p.locator("article.card").first().waitFor();
-    await t.p.waitForTimeout(800);
-    ok(await t.p.evaluate(() => performance.getEntriesByType("resource").some((r) => /version\.txt\?t=/.test(r.name))) && await t.p.locator("#update").isHidden(),
-      "a stamped copy asks which version is published, and says nothing when it is the same");
-    await done(t);
-    t = await page(browser, base, fixtures(), "#practices", "", stamped("bbbbbbbbbbbb"));
-    const bar = t.p.locator("#update");
-    await bar.getByText("A new version of the app is available.").waitFor();
-    ok(await bar.getAttribute("role") === "status" && await bar.getByRole("button", { name: "Reload" }).isVisible(), "a newer published version shows the notice with a Reload button");
-    await Promise.all([t.p.waitForEvent("load"), bar.getByRole("button", { name: "Reload" }).click()]);
-    ok(true, "...and Reload reloads the page");
-    await done(t);
+    const stampedSite = fs.mkdtempSync(path.join(os.tmpdir(), "tsunami-stamped-site-"));
+    let stampedServer;
+    try {
+      fs.cpSync(SITE, stampedSite, { recursive: true });
+      const stamp = (build) => execFileSync(process.execPath, [path.join(ROOT, "scripts/stamp-site.cjs"), stampedSite, build]);
+      const first = "aaaaaaaaaaaa", next = "bbbbbbbbbbbb";
+      stamp(first);
+      stampedServer = await serve(stampedSite);
+      const stampedBase = "http://127.0.0.1:" + stampedServer.address().port;
+      const hasVersion = (p, build) => p.evaluate((v) => {
+        const resources = performance.getEntriesByType("resource").map(({ name }) => new URL(name));
+        return ["app.js", "supabase-client.js"].every((file) =>
+          resources.some((url) => url.pathname === "/" + file && url.searchParams.get("v") === v));
+      }, build);
+
+      t = await page(browser, stampedBase, fixtures(), "#practices");
+      await t.p.locator("article.card").first().waitFor();
+      ok(await hasVersion(t.p, first), "the Pages stamp loads the app and its Supabase module at the same version");
+      const clients = await t.p.evaluate(() => window.__CALLS.filter((c) => c.type === "client"));
+      ok(clients.length === 1 && clients[0].opts.auth.flowType === "pkce" && clients[0].opts.auth.persistSession
+        && clients[0].opts.auth.autoRefreshToken && clients[0].opts.auth.detectSessionInUrl,
+        "the browser module initializes one Supabase client with the existing auth options");
+      await t.p.waitForFunction(() => performance.getEntriesByType("resource").some((r) => /version\.txt\?t=/.test(r.name)));
+      ok(await t.p.locator("#update").isHidden(), "a stamped copy says nothing when the published version matches");
+      await done(t);
+
+      fs.writeFileSync(path.join(stampedSite, "version.txt"), next + "\n");
+      t = await page(browser, stampedBase, fixtures(), "#practices");
+      const bar = t.p.locator("#update");
+      await bar.getByText("A new version of the app is available.").waitFor();
+      ok(await bar.getAttribute("role") === "status" && await bar.getByRole("button", { name: "Reload" }).isVisible(),
+        "a newer published version shows the notice with a Reload button");
+
+      for (const file of ["index.html", "app.js"]) fs.copyFileSync(path.join(SITE, file), path.join(stampedSite, file));
+      stamp(next);
+      await Promise.all([t.p.waitForEvent("load"), bar.getByRole("button", { name: "Reload" }).click()]);
+      await t.p.locator("article.card").first().waitFor();
+      ok(await hasVersion(t.p, next), "Reload loads the new version of both the app and its Supabase module");
+      await done(t);
+    } finally {
+      if (stampedServer) await new Promise((resolve) => stampedServer.close(resolve));
+      fs.rmSync(stampedSite, { recursive: true, force: true });
+    }
 
     // 35. Two-step sign-in: a coach signed in with only a password sets up an authenticator app before coach tools open.
     t = await page(browser, base, { ...coachFixtures(), aal: "aal1", factors: [] }, "#practices");
