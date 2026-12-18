@@ -393,6 +393,34 @@ function ask(title, body, ok, danger) {
   });
 }
 
+/* ---------- home-screen install ---------- */
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+let installPrompt = null;
+let installedHere = false;
+
+function installButton() {
+  if (installedHere || isStandalone() || (!installPrompt && !isIOS() && !/Android/.test(navigator.userAgent))) return null;
+  return h("button", { type: "button", class: "btn", text: "Install Tsunami", onclick: async () => {
+    if (installPrompt) {
+      const prompt = installPrompt;
+      installPrompt = null;
+      try {
+        if ((await prompt.prompt()).outcome === "accepted") installedHere = true;
+        render();
+        return;
+      } catch (_) { /* use the browser menu if the prompt is no longer available */ }
+    }
+    const steps = isIOS()
+      ? "Open this page in Safari. Tap Share, then Add to Home Screen. If you see Open as Web App, turn it on. Tap Add."
+      : /Android/.test(navigator.userAgent)
+        ? "Open this page in Chrome. Open the ⋮ menu, choose Install and create shortcut or Add to Home screen, then tap Install."
+        : "Open your browser’s menu and look for the option to install this site as an app.";
+    const close = modal([h("h3", { text: "Install Tsunami" }), h("p", { text: steps }),
+      h("div", { class: "row end" }, h("button", { class: "btn", text: "Close", onclick: () => close() }))]);
+  } });
+}
+
 /* ---------- practices view ---------- */
 function openState(p, b) {
   if (p.cancelled) return ["Cancelled", "bad"];
@@ -666,8 +694,10 @@ function practicesView() {
   const lock = isStaffRole() && !isStaff() ? h("div", { class: "banner" }, h("span", { text: S.aalNext === "aal2"
     ? "Enter your two-step code to open coach tools. Do it within 15 minutes of signing in, or you will be signed out. "
     : "Coach tools are locked until you finish two-step sign-in. " }), h("a", { href: "#coach", text: "Open coach tools" })) : null;
-  const out = [lock, ...heldBanners(), h("div", { class: "tabs", role: "tablist" },
-    ["all", "mine"].map((t) => h("button", { role: "tab", "aria-selected": S.tab === t, text: t === "all" ? "All" : "Mine", onclick: () => { S.tab = t; render(); } })))];
+  const tabs = h("div", { class: "tabs", role: "tablist" },
+    ["all", "mine"].map((t) => h("button", { role: "tab", "aria-selected": S.tab === t, text: t === "all" ? "All" : "Mine", onclick: () => { S.tab = t; render(); } })));
+  const install = installButton();
+  const out = [lock, ...heldBanners(), install ? h("div", { class: "practice-tabs" }, tabs, install) : tabs];
   const list = S.tab === "all" ? up : up.filter(mineOf);
   out.push(h("div", { class: "eyebrow", text: S.tab === "all" ? "Upcoming" : "You're signed up for" }));
   if (list.length) out.push(...list.map((p) => (notOpenYet(p) ? laterRow(p) : card(p))));
@@ -2831,7 +2861,8 @@ function authView() {
     h("button", { class: "btn primary block", text: creating ? "Create account" : "Sign in", onclick: submit }),
     h("div", { class: "row between" },
       h("button", { class: "linkish", text: creating ? "I already have an account" : "Create an account", onclick: () => { S.authMode = creating ? "signin" : "signup"; render(); } }),
-      !creating ? h("button", { class: "linkish", text: "Forgot password?", onclick: () => act(async () => { if (!d.email.trim()) throw new Error("Enter your email first."); await q(sb.auth.resetPasswordForEmail(d.email.trim(), { redirectTo: cfg.siteUrl })); }, "Check your email for a reset link.") }) : null)), publicSchedule()];
+      !creating ? h("button", { class: "linkish", text: "Forgot password?", onclick: () => act(async () => { if (!d.email.trim()) throw new Error("Enter your email first."); await q(sb.auth.resetPasswordForEmail(d.email.trim(), { redirectTo: cfg.siteUrl })); }, "Check your email for a reset link.") }) : null),
+    installButton()), publicSchedule()];
 }
 // What's coming up, for someone who hasn't signed in: no names, just when, where, the price and how full it is.
 async function loadPublic() {
@@ -3005,6 +3036,17 @@ async function afterCheckout() {
 }
 
 async function main() {
+  addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    if (installedHere || isStandalone()) return;
+    installPrompt = event;
+    render();
+  });
+  addEventListener("appinstalled", () => {
+    installedHere = true;
+    installPrompt = null;
+    render();
+  });
   addEventListener("hashchange", route);
   addEventListener("click", () => { if (S.menu) { S.menu = false; drawMe(); } });
   document.addEventListener("focusin", (e) => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.closest("#app")) S.editing = true; });
