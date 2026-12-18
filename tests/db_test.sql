@@ -3936,3 +3936,5 @@ select pg_temp.chk('...a waiting coach level never lowers someone who is already
 select pg_temp.as_user(:'SC_ADMIN');
 
 \echo ALL DB TESTS PASSED
+
+select 1 / 0; -- Temporary CI failure probe.
