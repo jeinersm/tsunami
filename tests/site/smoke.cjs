@@ -908,11 +908,60 @@ async function done(t) {
 
     t = await page(browser, base, checkinFx(20), "#checkin/p-now");
     await t.p.getByRole("tab", { name: "Teams" }).click();
-    await t.p.locator('[data-player="r-now"]').click();
-    await t.p.getByRole("button", { name: "Move Alex Park to Blue" }).click();
+    const alexTeam = t.p.locator('[data-player="r-now"]');
+    await alexTeam.evaluate((button) => {
+      window.__teamNodes = { button, board: button.closest(".team-board") };
+    });
+    await alexTeam.press("Enter");
+    await t.p.getByRole("button", { name: "Move Alex Park to Blue" }).press("Enter");
     await t.p.locator('[data-team="blue"] [data-player="r-now"]').waitFor();
-    ok((await logOf(t, "teams")).some((a) => a.p_teams && a.p_teams["r-now"] === "blue"), "teams: tap a name, then a colour, saves it with staff_set_teams");
+    ok((await logOf(t, "teams")).some((a) => a.p_teams?.["r-now"] === "blue")
+      && await t.p.evaluate(() => document.activeElement === window.__teamNodes.button
+        && window.__teamNodes.board === document.querySelector(".team-board")),
+      "teams: a keyboard move reuses the player button and restores focus");
+    await t.p.evaluate(() => { window.__FIXTURES.staffRoster.find((row) => row.signup_id === "r-now").team = "white"; });
+    await refreshVisible(t.p);
+    await t.p.locator('[data-team="white"] [data-player="r-now"]').waitFor();
+    const dropTarget = t.p.locator('[data-team="blue"] .team-band');
+    await alexTeam.scrollIntoViewIfNeeded();
+    const source = await alexTeam.boundingBox(), target = await dropTarget.boundingBox();
+    await t.p.mouse.move(source.x + source.width / 2, source.y + source.height / 2);
+    await t.p.mouse.down();
+    await t.p.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 8 });
+    await t.p.locator(".team-ghost").waitFor();
+    const readsDuringDrag = await t.p.evaluate(() => window.__CALLS.filter((c) => c.name === "staff_roster").length);
+    await refreshVisible(t.p);
+    ok(await t.p.locator(".team-ghost").isVisible()
+      && await t.p.evaluate((n) => window.__CALLS.filter((c) => c.name === "staff_roster").length === n, readsDuringDrag),
+      "teams: refreshing during an active drag keeps pointer capture and defers the roster request");
+    await t.p.mouse.up();
+    await t.p.locator('[data-team="blue"] [data-player="r-now"]').waitFor();
+    ok((await logOf(t, "teams")).some((a) => a.p_teams?.["r-now"] === "blue" && a.p_expected?.["r-now"] === "white"),
+      "teams: drag-and-drop still works on the refreshed board and saves against the latest assignment");
     ok(await t.p.getByText("Goalies · Gale Rivera").isVisible(), "teams: goalies are listed apart, with no team");
+    await done(t);
+
+    const manyTeams = checkinFx(20);
+    const teamSeed = manyTeams.staffRoster.find((row) => row.signup_id === "r-now");
+    manyTeams.staffRoster.push(...Array.from({ length: 26 }, (_, i) => ({
+      ...teamSeed, signup_id: "team-refresh-" + i, user_id: "u-team-refresh-" + i,
+      first_name: "Player " + String(i).padStart(2, "0"), last_name: "Fixture", team: "blue",
+    })));
+    t = await page(browser, base, manyTeams, "#checkin/p-now");
+    await t.p.getByRole("tab", { name: "Teams" }).click();
+    await t.p.locator('[data-player="team-refresh-19"]').evaluate((button) => {
+      button.scrollIntoView({ block: "center" });
+      button.focus({ preventScroll: true });
+      window.__boardRefresh = { button, y: scrollY, count: document.querySelector('[data-team="blue"] .team-band strong') };
+      window.__FIXTURES.staffRoster.find((row) => row.signup_id === "team-refresh-0").team = "white";
+    });
+    await refreshVisible(t.p);
+    await t.p.locator('[data-team="white"] [data-player="team-refresh-0"]').waitFor();
+    ok(await t.p.evaluate(() => {
+      const before = window.__boardRefresh;
+      return before.y > 0 && Math.abs(scrollY - before.y) <= 1 && document.activeElement === before.button
+        && before.count === document.querySelector('[data-team="blue"] .team-band strong') && before.count.textContent === "25";
+    }), "teams: a background update keeps focus, scroll position, and the original count node");
     await done(t);
 
     // Before check-in opens: the coach can pick teams but not check anyone in.
