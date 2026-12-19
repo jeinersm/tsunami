@@ -1233,6 +1233,18 @@ async function done(t) {
       ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "pack_refund_as_credit" && a.p_purchase === "pp-1"),
         "031: Refund as credit calls coach_refund_pack_as_credit");
       await done(t);
+      t = await page(browser, base, coachFixtures({ tables: { payment_list: [packPay] },
+        packQuote: { ...PACK_QUOTE, pending: true },
+        functions: { "refund-payment": { ok: true, card_cents: 4875, credit_cents: 0, sessions: 3 } } }), "#coach/payments");
+      await t.p.locator("#paylist .li").filter({ hasText: "#1010" }).getByRole("button", { name: "Refund" }).click();
+      const pending = t.p.getByRole("dialog");
+      await pending.getByText(/card refund is in progress/).waitFor();
+      ok(!await pending.getByRole("button", { name: "Refund as credit" }).count(), "pack refund: a pending card refund cannot switch to account credit");
+      await pending.getByRole("button", { name: "Retry refund" }).click();
+      await t.p.getByText("Refunded $48.75 to their card. 3 unused sessions taken back.").waitFor();
+      ok(t.calls.some((c) => c.type === "function" && c.name === "refund-payment" && c.body.pack_purchase_id === PACK_QUOTE.purchase_id),
+        "pack refund: retrying a pending one asks for the same purchase");
+      await done(t);
       t = await page(browser, base, coachFixtures({ tables: { payment_list: [packPay] }, packQuote: { ...PACK_QUOTE, unused: 0, card_cents: 0, problem: "Every session of this pack is used or booked, so there is nothing to refund." } }), "#coach/payments");
       await t.p.locator("#paylist .li").filter({ hasText: "#1010" }).getByRole("button", { name: "Refund" }).click();
       await t.p.getByRole("dialog").getByText("Every session of this pack is used or booked, so there is nothing to refund.").waitFor();

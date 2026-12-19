@@ -46,6 +46,7 @@
 \i supabase/migrations/20261218023554_pack_needs_bootcamp.sql
 \i supabase/migrations/20261219011511_practice_limits.sql
 \i supabase/migrations/20261219011538_refunds_owed.sql
+\i supabase/migrations/20261219021304_recurring_checkout_and_pack_refunds.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -2722,11 +2723,19 @@ select pg_temp.as_user(null);
 -- ---------------------------------------------------------------------------
 \set LK1 ed400000-0000-0000-0000-000000000001
 insert into auth.users (id, email, raw_user_meta_data) values (:'LK1', 'lk1@example.com', '{"full_name":"Lena Lock"}');
+-- Does this transaction hold the advisory lock made from this text?
+create function pg_temp.holds_lock(p_key text) returns boolean language sql as $$
+  select exists (select 1 from pg_locks where locktype = 'advisory' and pid = pg_backend_pid() and granted and objsubid = 1
+                   and (classid::bigint << 32 | objid::bigint) = hashtextextended(p_key, 0)) $$;
 begin;
 select public.apply_subscription(:'LK1', null, null, 'sub_lock_lk1', 'active', now() + interval '30 days', false);
 select pg_temp.chk('028: saving a subscription takes the member''s lock until the save is committed',
-  exists (select 1 from pg_locks where locktype = 'advisory' and pid = pg_backend_pid() and granted));
+  pg_temp.holds_lock('tsunami.member:' || :'LK1'));
+select pg_temp.chk('...and the one a recurring Checkout is reserved under', pg_temp.holds_lock('recurring_checkout:' || :'LK1'));
 commit;
+select pg_temp.chk('028: the member''s lock comes first, so two changes can never wait on each other',
+  strpos(f.def, 'perform public.lock_member(uid)') between 1 and strpos(f.def, 'perform public.lock_recurring_checkout(uid)'))
+  from pg_get_functiondef('public.apply_subscription(uuid, text, uuid, text, text, timestamptz, boolean)'::regprocedure) f(def);
 select pg_temp.chk('...and still saves it', (select status = 'active' and stripe_subscription_id = 'sub_lock_lk1'
   from public.memberships where user_id = :'LK1'));
 select pg_temp.chk('...and a repeat of the same event changes nothing and doesn''t fail',
@@ -3991,5 +4000,158 @@ set role authenticated;
 select pg_temp.chk('...and once it is recorded it leaves both lists',
   not exists (select 1 from public.coach_refunds_due()) and not public.coach_problems() @> '[{"kind": "refund_failed"}]');
 reset role;
+
+-- ---- one recurring Checkout per player (20261219021304_recurring_checkout_and_pack_refunds.sql) ----------------
+reset role;
+\set RC 0f600000-0000-0000-0000-000000000001
+\set RC_PLAN 0f600000-0000-0000-0000-000000000002
+\set RC_OTHER 0f600000-0000-0000-0000-000000000003
+insert into auth.users (id, email, raw_user_meta_data)
+values (:'RC', 'recurring@example.com', '{"full_name":"Recurring Checkout"}');
+insert into public.plans (id, name, amount_cents, interval, interval_count, practices_per_month, billing)
+values (:'RC_PLAN', 'Monthly RC', 6000, 'month', 1, 8, 'subscription'),
+       (:'RC_OTHER', 'Quarterly RC', 16500, 'month', 3, 8, 'subscription');
+select pg_temp.fails('recurring checkout: players cannot reserve one themselves',
+  format('select public.reserve_recurring_checkout(%L, %L, null, %L)', :'RC', :'RC_PLAN', '{}'), 'permission denied');
+select public.membership_purchase_terms(:'RC', :'RC_PLAN') as rc_terms \gset
+select public.reserve_recurring_checkout(:'RC', :'RC_PLAN', :'rc_terms', '{"customer":"cus_rc"}') as rc_first \gset
+select pg_temp.chk('recurring checkout: a competing plan gets the first reservation and frozen Stripe request',
+  public.reserve_recurring_checkout(:'RC', :'RC_OTHER', null, '{"customer":"cus_changed"}') = :'rc_first'::jsonb);
+select public.save_recurring_checkout(:'RC', (:'rc_first'::jsonb ->> 'id')::uuid, 'cs_rc');
+select public.finish_recurring_checkout(:'RC', gen_random_uuid());
+select pg_temp.chk('...and a webhook for another checkout cannot release the active reservation',
+  (select stripe_session_id = 'cs_rc' from public.recurring_checkouts where user_id = :'RC'));
+select public.apply_subscription(:'RC', null, :'RC_PLAN', 'sub_rc_first', 'active', now() + interval '30 days', false);
+select public.finish_recurring_checkout(:'RC', (:'rc_first'::jsonb ->> 'id')::uuid);
+select pg_temp.chk('recurring checkout: once its subscription is saved, a fresh checkout is blocked',
+  (public.reserve_recurring_checkout(:'RC', :'RC_PLAN', :'rc_terms', '{"customer":"cus_rc"}') ->> 'problem') like '%renews by itself%');
+select pg_temp.chk('recurring checkout: a second active subscription cannot replace the current renewing subscription',
+  (public.apply_subscription(:'RC', null, :'RC_OTHER', 'sub_rc_second', 'active', now() + interval '90 days', false)
+    ->> 'reason') = 'other_recurring_subscription' and
+  (select stripe_subscription_id = 'sub_rc_first' from public.memberships where user_id = :'RC'));
+select public.apply_subscription(:'RC', null, :'RC_PLAN', 'sub_rc_first', 'active', now() + interval '30 days', true);
+select pg_temp.chk('recurring checkout: a scheduled switch from a subscription that is set to end can still go through',
+  (public.apply_subscription(:'RC', null, :'RC_OTHER', 'sub_rc_replacement', 'trialing', now() + interval '30 days', false)
+    ->> 'ok')::boolean);
+
+select pg_temp.chk('...and the subscription it replaced can no longer change the membership',
+  (public.apply_subscription(:'RC', null, :'RC_PLAN', 'sub_rc_first', 'canceled', now(), false) ->> 'reason') = 'superseded'
+  and (select stripe_subscription_id = 'sub_rc_replacement' from public.memberships where user_id = :'RC'));
+select pg_temp.chk('recurring checkout: only the server functions can touch a reservation',
+  bool_and(not has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute')
+           and has_function_privilege('service_role', f, 'execute')))
+  from unnest(array['public.reserve_recurring_checkout(uuid, uuid, jsonb, jsonb, uuid)', 'public.save_recurring_checkout(uuid, uuid, text)',
+                    'public.finish_recurring_checkout(uuid, uuid)']) f;
+select pg_temp.as_user(:'RC');
+select pg_temp.fails('...or read one', 'select * from public.recurring_checkouts', 'permission denied');
+select pg_temp.as_user(null);
+insert into public.recurring_checkouts (user_id, plan_id, params) values (:'RC', :'RC_PLAN', '{"customer":"cus_rc"}');
+select public.close_account(:'RC');
+select pg_temp.chk('recurring checkout: closing the account forgets the saved request, which names the Stripe customer',
+  not exists (select 1 from public.recurring_checkouts where user_id = :'RC'));
+
+-- ---- pack refunds keep their quote until Stripe is done (same migration) --------------------------------------
+\set RB 0f600000-0000-0000-0000-000000000004
+insert into auth.users (id, email, raw_user_meta_data)
+values (:'RB', 'packrefund@example.com', '{"full_name":"Pack Refund"}');
+insert into public.agreement_acceptances (user_id, agreement_id)
+select :'RB', id from public.current_agreements on conflict do nothing;
+update public.settings set pack_on_sale = true, pack_price_cents = 6500, pack_sessions = 4, pack_bootcamp = 'Refund test';
+insert into public.account_credit (user_id, cents, reason, note) values (:'RB', 1500, 'added', 'test');
+insert into public.practices (kind, name, title, starts_at, ends_at, opens_at, fee_cents)
+values ('bootcamp', 'First refund bootcamp', 'MLK Pool', now() + interval '2 days', now() + interval '2 days 2 hours', now(), 3000)
+returning id as rb_first \gset
+insert into public.practices (kind, name, title, starts_at, ends_at, opens_at, fee_cents)
+values ('bootcamp', 'Second refund bootcamp', 'MLK Pool', now() + interval '3 days', now() + interval '3 days 2 hours', now(), 3000)
+returning id as rb_second \gset
+select public.start_pack_purchase(:'RB') ->> 'id' as rb_pack \gset
+select public.complete_pack_purchase(:'rb_pack', 'pi_pack_rb', 'cs_pack_rb', 5000, null);
+select credit_id as rb_credit from public.pack_purchases where id = :'rb_pack' \gset
+select pg_temp.as_user(:'RB');
+set role authenticated;
+select id as rb_booking, paid_via as rb_via from public.claim_spot(:'rb_first', 'field') \gset
+reset role;
+select pg_temp.chk('pack refund: the first booking used a session from the pack', :'rb_via' = 'credit');
+select public.pack_refund_plan(:'rb_pack', :'SC_ADMIN') as rb_plan \gset
+select pg_temp.chk('pack refund: the plan reserves the unused sessions and both parts of the payment',
+  :'rb_plan'::jsonb ->> 'unused' = '3' and :'rb_plan'::jsonb ->> 'card_cents' = '3750'
+  and :'rb_plan'::jsonb ->> 'credit_cents' = '1125');
+select pg_temp.fails('pack refund: a booking that selected credit before the refund cannot spend it afterward',
+  format('insert into public.signups(practice_id, user_id, role, status, paid_via, credit_id)
+          values (%L, %L, ''field'', ''confirmed'', ''credit'', %L)', :'rb_second', :'RB', :'rb_credit'),
+  'bootcamp credits are no longer available', 'postgres');
+set role authenticated;
+select paid_via is null as rb_second_unpaid, status as rb_second_status from public.claim_spot(:'rb_second', 'field') \gset
+reset role;
+select pg_temp.chk('...and normal bookings cannot spend the credits reserved for a refund',
+  :'rb_second_unpaid'::boolean and :'rb_second_status' = 'pending');
+select public.cancel_signup_db(:'rb_booking', :'RB');
+select public.pack_refund_plan(:'rb_pack', :'SC_ADMIN') as rb_retry \gset
+select pg_temp.chk('pack refund: a cancellation does not change the refund quote or idempotency key',
+  :'rb_retry'::jsonb ->> 'unused' = '3' and :'rb_retry'::jsonb ->> 'card_cents' = '3750'
+  and :'rb_retry'::jsonb ->> 'credit_cents' = '1125'
+  and :'rb_retry'::jsonb ->> 'idempotency_key' = :'rb_plan'::jsonb ->> 'idempotency_key');
+select pg_temp.as_user(:'SC_ADMIN');
+select pg_temp.fails('pack refund: while the card refund is open it cannot be switched to account credit',
+  format('select public.coach_refund_pack_as_credit(%L)', :'rb_pack'), 'already in progress');
+select pg_temp.fails('...and a pack''s sessions are never just taken back, without the money',
+  format('select public.coach_revoke_credits(%L)', :'rb_credit'), 'Use the pack refund');
+select pg_temp.chk('...and the admin sees it is under way, with the reserved amounts',
+  (select (q ->> 'pending')::boolean and q ->> 'card_cents' = '3750' and q ->> 'credit_cents' = '1125' and q ->> 'unused' = '3'
+   from public.coach_pack_refund_quote(:'rb_credit', null) q));
+select pg_temp.as_user(null);
+select pg_temp.fails('pack refund: a card refund of another amount is not recorded as this one',
+  format('select public.record_pack_refund(%L, %L, ''re_pack_rb'', 3000)', :'rb_pack', :'SC_ADMIN'), 'does not match', 'postgres');
+
+-- Stripe's notice records the refund while it is still pending; then Stripe says it failed.
+select public.record_refund_for_intent('pi_pack_rb', 're_pack_failed', 3750);
+select public.release_failed_pack_refund(:'rb_pack', 'pack-refund-' || :'rb_pack' || '-1', 're_pack_failed');
+select pg_temp.chk('pack refund: a late reply about an earlier refund releases nothing',
+  (select refund_plan_sessions = 3 from public.pack_purchases where id = :'rb_pack')
+  and exists (select 1 from public.payments where stripe_id = 're_pack_failed'));
+begin;
+select public.release_failed_pack_refund(:'rb_pack', (:'rb_plan'::jsonb ->> 'idempotency_key'), 're_pack_failed');
+select pg_temp.chk('pack refund: when Stripe says the refund failed, the sessions can be booked again',
+  public.credit_for(:'RB', 'bootcamp', now() + interval '3 days') = :'rb_credit');
+select pg_temp.chk('...the ledger no longer says that money went back, so a new refund offers the full share',
+  not exists (select 1 from public.payments where stripe_id = 're_pack_failed')
+  and (select q ->> 'unused' = '4' and q ->> 'card_cents' = '5000' and q ->> 'credit_cents' = '1500' and not (q ->> 'pending')::boolean
+       from public.pack_refund_quote(:'rb_pack') q));
+select pg_temp.chk('...and it is a new request to Stripe',
+  public.pack_refund_plan(:'rb_pack', :'SC_ADMIN') ->> 'idempotency_key' <> :'rb_plan'::jsonb ->> 'idempotency_key');
+create temp table rb_keys (key text);
+do $$
+declare pack uuid := (select id from public.pack_purchases where payment_intent = 'pi_pack_rb');
+  admin uuid := (select id from public.profiles where role = 'admin' limit 1); k text;
+begin
+  for i in 1..50 loop
+    k := public.pack_refund_plan(pack, admin) ->> 'idempotency_key';
+    perform public.release_failed_pack_refund(pack, k);
+    insert into rb_keys values (k);
+  end loop;
+end $$;
+select pg_temp.chk('...every time, however quickly the admin tries again', (select count(distinct key) = 50 from rb_keys));
+rollback;
+delete from public.payments where stripe_id = 're_pack_failed';
+begin;
+update public.pack_purchases set refund_plan_sessions = null, refund_plan_credit_cents = null where id = :'rb_pack';
+select pg_temp.fails('pack refund: one planned before this migration is matched with Stripe by hand, not refunded again',
+  format('select public.pack_refund_plan(%L, %L)', :'rb_pack', :'SC_ADMIN'), 'older card refund is unresolved', 'postgres');
+rollback;
+select pg_temp.chk('pack refund: only the server functions can release one',
+  not has_function_privilege('authenticated', 'public.release_failed_pack_refund(uuid, text, text)', 'execute')
+  and has_function_privilege('service_role', 'public.release_failed_pack_refund(uuid, text, text)', 'execute'));
+
+select public.record_pack_refund(:'rb_pack', :'SC_ADMIN', 're_pack_rb', 3750) as rb_refunded \gset
+select pg_temp.chk('pack refund: finishing removes exactly the reserved sessions and leaves the separately cancelled session',
+  :'rb_refunded'::jsonb ->> 'sessions' = '3' and public.credits_left(:'rb_credit') = 1);
+select public.complete_pack_purchase(:'rb_pack', 'pi_pack_rb', 'cs_pack_rb', 5000, null) as rb_replay \gset
+select pg_temp.chk('pack refund: replaying the original payment after refund cannot restore the pack or grant sessions',
+  :'rb_replay'::jsonb ->> 'already' = 'true'
+  and (select status = 'refunded' and credit_id = :'rb_credit' from public.pack_purchases where id = :'rb_pack')
+  and (select count(*) = 1 from public.credits where user_id = :'RB' and source = 'pack')
+  and public.credits_left(:'rb_credit') = 1);
+select pg_temp.chk('...and a different payment for a refunded pack is refused',
+  public.complete_pack_purchase(:'rb_pack', 'pi_pack_rb_duplicate', 'cs_pack_rb_duplicate', 5000, null) ->> 'ok' = 'false');
 
 \echo ALL DB TESTS PASSED
