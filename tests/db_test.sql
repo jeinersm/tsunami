@@ -44,8 +44,8 @@
 \i supabase/migrations/20261218022245_reconcile_teamup_scheduling_payments.sql
 \i supabase/migrations/20261218022434_staff_invites.sql
 \i supabase/migrations/20261218023554_pack_needs_bootcamp.sql
-\i supabase/migrations/20261219010000_practice_limits.sql
-\i supabase/migrations/20261219010100_refunds_owed.sql
+\i supabase/migrations/20261219011511_practice_limits.sql
+\i supabase/migrations/20261219011538_refunds_owed.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -3937,7 +3937,7 @@ select pg_temp.chk('...a waiting coach level never lowers someone who is already
   (select role = 'admin' from public.profiles where id = :'SI_UP') and not exists (select 1 from public.staff_invites where email = 'already.up@example.com'));
 select pg_temp.as_user(:'SC_ADMIN');
 
--- ---- refunds owed (20261219010100_refunds_owed.sql; sending them is tested in tests/functions/refunds_test.ts) ----
+-- ---- refunds owed (20261219011538_refunds_owed.sql; sending them is tested in tests/functions/refunds_test.ts) ----
 reset role;
 \set RF_P 0f500000-0000-0000-0000-000000000001
 \set RF_S 0f500000-0000-0000-0000-000000000002

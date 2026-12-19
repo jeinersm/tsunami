@@ -1,4 +1,4 @@
-// The practice table's own rules (20261219010000_practice_limits.sql): the spot limit never drops below the spots
+// The practice table's own rules (20261219011511_practice_limits.sql): the spot limit never drops below the spots
 // booked or held, and one pool has one practice per start time, whichever screen or script makes the change.
 // Run: deno task test:functions
 import { assertEquals, assertRejects } from "jsr:@std/assert@1";

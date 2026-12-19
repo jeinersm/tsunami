@@ -23,7 +23,7 @@ const refused = (e: unknown) => {
 };
 
 // Sends what a cancelled signup is still owed, if anything. Safe to repeat at any time, after any interruption:
-// refunds_due (20261219010100_refunds_owed.sql) says what is left, and anything Stripe already sent is recorded first.
+// refunds_due (20261219011538_refunds_owed.sql) says what is left, and anything Stripe already sent is recorded first.
 export async function refundSignupWith(deps: RefundDeps, signupId: string): Promise<{ ok: boolean }> {
   const due = async () => (await deps.rpc<RefundDue[]>("refunds_due", { p_signup: signupId }))[0];
   let attempt: number | null = null;   // set once the refund is being asked for

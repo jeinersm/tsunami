@@ -149,17 +149,16 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
   bootcamp is scheduled. `bootcamp_scheduled()` (any bootcamp not cancelled and not started) is now part of
   `pack_problem` and of `my_pack().on_sale`, so the Account page hides the pack and `start_pack_purchase` refuses it
   when none is scheduled. Setup says so under "On sale". Live: no bootcamp is scheduled, so the pack is hidden.
-- **Not applied or deployed yet** (written and tested Dec 18): `20261219010000_practice_limits.sql` and
-  `20261219010100_refunds_owed.sql`, from a review of the app.
+- Refunds and practice limits (applied and deployed Dec 18, after a review of the app): `20261219011511_practice_limits.sql` and
+  `20261219011538_refunds_owed.sql`.
   - Refunds: cancelling commits in the database, then refunds in Stripe. A crash between the two used to leave the
     player without the spot or the money, with nothing retrying it. `signups.refund_owed_cents` now records what is
     owed in the same transaction, `refunds_due()` is that minus what has been refunded, and `refundSignupWith` records
     anything already in Stripe before it sends the rest. The `refund-retry` cron job calls `send-refunds` hourly.
   - Practices: the limit and one-per-slot rules were only in the bulk editor; the one-practice editor and Reopen
     skipped them. They are now a trigger (`practice_limits`) and a unique index on the table.
-  - Order: apply both migrations; deploy `send-refunds`, `cancel-signup`, `cancel-practice` and `stripe-webhook`; then
-    the site. Merging to `main` deploys the site, so do the first two before merging. The unique index can't be made
-    while two active practices share a pool and start time (there were none on Dec 18).
+  - `send-refunds` is new; `cancel-signup`, `cancel-practice` and `stripe-webhook` were redeployed with it. The unique
+    index can't be made while two active practices share a pool and start time.
 - `038_teamup_people_speed.sql` (applied Dec 16): the TeamUp tab took 3.5 s with the real import (470 people), long
   enough for the live test to time out. Nearly all of it was the "same name as someone else" flag: comparing every
   person with every other called `teamup.norm_name` about 220,000 times, and its fixed `search_path` (012) stops Postgres
