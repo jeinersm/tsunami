@@ -18,6 +18,7 @@ import sys
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import psycopg
 
@@ -429,18 +430,60 @@ def scenario_pack_refund_race(c, rounds=12):
     check(f"{label}: no session is both booked and refunded", not wrong, "; ".join(wrong)[:300])
 
 
+def cancelled_stripe_signup(c, uid, suffix, hours_away):
+    pid = practice(c, hours_away=hours_away)
+    pi, re_id = f"pi_rush_{suffix}", f"re_rush_{suffix}"
+    sid = c.execute("insert into public.signups (practice_id, user_id, role, status, paid_via, amount_cents, stripe_payment_intent) "
+                    "values (%s, %s, 'field', 'confirmed', 'stripe', 1500, %s) returning id::text", (pid, uid, pi)).fetchone()[0]
+    c.execute("insert into public.payments (user_id, signup_id, kind, description, amount_cents, stripe_id) "
+              "values (%s, %s, 'drop_in', 'Practice', 1500, %s)", (uid, sid, pi))
+    c.execute("update public.signups set status = 'cancelled', cancelled_at = now(), refund_pct = 100 where id = %s", (sid,))
+    return sid, pi, re_id
+
+
+def scenario_failed_refund_blocks_late_recording(c):
+    label = "a late success recorder waits for an in-progress refund failure"
+    uid = players(c, 1, 0, "refundwaiting")[0]
+    for i, (name, sql) in enumerate((
+        ("signup reply", "select public.record_refund(%s, %s, 1500, true)"),
+        ("webhook", "select public.record_refund_for_intent(%s, %s, 1500)"),
+    )):
+        sid, pi, re_id = cancelled_stripe_signup(c, uid, f"waiting{i}", 144 + i * 3)
+        c.execute("select public.record_refund(%s, %s, 1500, true)", (sid, re_id))
+        with psycopg.connect(DSN, autocommit=True, connect_timeout=5,
+                             options="-c statement_timeout=10000") as recorder, ThreadPoolExecutor(max_workers=1) as worker:
+            recorder_pid = recorder.info.backend_pid
+            with c.transaction():
+                # Without the fix the recorder reaches the signup lock after deciding the refund succeeded.
+                # With the fix it waits on the payment lock before making that decision.
+                c.execute("select id from public.payments where stripe_id = %s for no key update", (pi,))
+                c.execute("select id from public.signups where id = %s for no key update", (sid,))
+                result = worker.submit(recorder.execute, sql, (sid if name == "signup reply" else pi, re_id))
+                deadline = time.monotonic() + 5
+                blocked = False
+                while not result.done() and time.monotonic() < deadline:
+                    blocked = c.execute("select %s = any(pg_blocking_pids(%s))",
+                                        (c.info.backend_pid, recorder_pid)).fetchone()[0]
+                    if blocked:
+                        break
+                    time.sleep(0.01)
+                check(f"{label}: {name} was blocked", blocked)
+                c.execute("select public.record_refund_failed(%s, %s, 1500, 'declined', '{}')", (re_id, pi))
+            result.result()
+        state = c.execute(
+            "select s.refunded_at is null and s.refund_id is null and s.refund_status = 'failed', "
+            "public.refunded_so_far(%s), (select count(*) from public.refunds_due(s.id)) "
+            "from public.signups s where s.id = %s", (pi, sid)).fetchone()
+        check(f"{label}: {name} leaves the reversal in place", state == (True, 0, 0), str(state))
+
+
 def scenario_refund_fails_while_recorded(c, rounds=25):
     """Stripe says a refund failed, twice, while two other calls are still recording it."""
     label = f"a refund fails while it is being recorded ({rounds} rounds)"
     uid = players(c, 1, 0, "refundfail")[0]
     errors, wrong = [], []
     for r in range(rounds):
-        pid, pi, re_id = practice(c, hours_away=48 + r * 3), f"pi_rush_fail{r}", f"re_rush_fail{r}"
-        sid = c.execute("insert into public.signups (practice_id, user_id, role, status, paid_via, amount_cents, stripe_payment_intent) "
-                        "values (%s, %s, 'field', 'confirmed', 'stripe', 1500, %s) returning id::text", (pid, uid, pi)).fetchone()[0]
-        c.execute("insert into public.payments (user_id, signup_id, kind, description, amount_cents, stripe_id) "
-                  "values (%s, %s, 'drop_in', 'Practice', 1500, %s)", (uid, sid, pi))
-        c.execute("update public.signups set status = 'cancelled', cancelled_at = now(), refund_pct = 100 where id = %s", (sid,))
+        sid, pi, re_id = cancelled_stripe_signup(c, uid, f"fail{r}", 48 + r * 3)
         failed = as_server("select public.record_refund_failed(%s, %s, 1500, 'declined', '{}')", (re_id, pi))
         jobs = [failed, failed,
                 as_server("select public.record_refund(%s, %s, 1500, true)", (sid, re_id)),
@@ -504,6 +547,7 @@ if __name__ == "__main__":
         scenario_once_duplicate(conn)
         scenario_recurring_checkout_race(conn)
         scenario_pack_refund_race(conn)
+        scenario_failed_refund_blocks_late_recording(conn)
         scenario_refund_fails_while_recorded(conn)
         scenario_pack_refund_fails(conn)
         scenario_big(conn)

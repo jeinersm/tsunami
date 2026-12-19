@@ -48,6 +48,7 @@
 \i supabase/migrations/20261219011538_refunds_owed.sql
 \i supabase/migrations/20261219021304_recurring_checkout_and_pack_refunds.sql
 \i supabase/migrations/20261219024344_late_refund_failures.sql
+\i supabase/migrations/20261219170817_serialize_refund_recording.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -4224,7 +4225,9 @@ select pg_temp.chk('late refund failure: Stripe repeating the event changes noth
 select public.record_refund(:'LF_S', 're_late', 750, true);
 select public.record_refund_for_intent('pi_late', 're_late', 750);
 select pg_temp.chk('...and a late reply or notice about that refund cannot count it again',
-  public.refunded_so_far('pi_late') = 0 and (select refunded_at is null from public.signups where id = :'LF_S'));
+  public.refunded_so_far('pi_late') = 0
+  and (select count(*) = 2 from public.payments where refund_for = 'pi_late')
+  and (select refunded_at is null and refund_id is null and refund_status = 'failed' from public.signups where id = :'LF_S'));
 select pg_temp.fails('...nor be reported to an admin as a refund that worked',
   format('select public.record_payment_refund(%L, ''re_late'', 750)', :'lf_pay'), 'This refund failed', 'postgres');
 select pg_temp.chk('late refund failure: it is not sent to the same card again, by the hourly job or Send refunds now',
