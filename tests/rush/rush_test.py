@@ -113,6 +113,14 @@ def as_player(uid, sql, args=()):
     return job
 
 
+def as_admin(uid, sql, args=()):
+    """Admin actions need two-step sign-in (aal2)."""
+    def job(c):
+        c.execute("select set_config('request.jwt.claims', '{\"aal\": \"aal2\"}', false)")
+        return as_player(uid, sql, args)(c)
+    return job
+
+
 def as_server(sql, args=()):
     def job(c):
         row = c.execute(sql, args).fetchone()
@@ -421,6 +429,62 @@ def scenario_pack_refund_race(c, rounds=12):
     check(f"{label}: no session is both booked and refunded", not wrong, "; ".join(wrong)[:300])
 
 
+def scenario_refund_fails_while_recorded(c, rounds=25):
+    """Stripe says a refund failed, twice, while two other calls are still recording it."""
+    label = f"a refund fails while it is being recorded ({rounds} rounds)"
+    uid = players(c, 1, 0, "refundfail")[0]
+    errors, wrong = [], []
+    for r in range(rounds):
+        pid, pi, re_id = practice(c, hours_away=48 + r * 3), f"pi_rush_fail{r}", f"re_rush_fail{r}"
+        sid = c.execute("insert into public.signups (practice_id, user_id, role, status, paid_via, amount_cents, stripe_payment_intent) "
+                        "values (%s, %s, 'field', 'confirmed', 'stripe', 1500, %s) returning id::text", (pid, uid, pi)).fetchone()[0]
+        c.execute("insert into public.payments (user_id, signup_id, kind, description, amount_cents, stripe_id) "
+                  "values (%s, %s, 'drop_in', 'Practice', 1500, %s)", (uid, sid, pi))
+        c.execute("update public.signups set status = 'cancelled', cancelled_at = now(), refund_pct = 100 where id = %s", (sid,))
+        failed = as_server("select public.record_refund_failed(%s, %s, 1500, 'declined', '{}')", (re_id, pi))
+        jobs = [failed, failed,
+                as_server("select public.record_refund(%s, %s, 1500, true)", (sid, re_id)),
+                as_server("select public.record_refund_for_intent(%s, %s, 1500)", (pi, re_id))]
+        random.shuffle(jobs)
+        errors += [x[1] for x in all_at_once(jobs) if x[0] == "error"]
+        back, lines, marked, due = c.execute(
+            "select public.refunded_so_far(%s), (select count(*) from public.payments where refund_for = %s), "
+            "(select refunded_at is not null from public.signups where id = %s), (select count(*) from public.refunds_due(%s))",
+            (pi, pi, sid, sid)).fetchone()
+        if (back, lines, marked, due) != (0, 2, False, 0):
+            wrong.append(f"round {r}: {back} back in {lines} lines, marked {marked}, {due} due")
+    check(f"{label}: no deadlocks or errors", not errors, "; ".join(sorted(set(errors)))[:300])
+    check(f"{label}: it is undone exactly once, and not due again", not wrong, "; ".join(wrong)[:300])
+
+
+def scenario_pack_refund_fails(c, rounds=25):
+    """Stripe says a pack's refunds failed while an admin is giving the pack back another way."""
+    label = f"a pack's card refunds fail while it is refunded again ({rounds} rounds)"
+    admin = players(c, 1, 0, "failadmin")[0]
+    c.execute("update public.profiles set role = 'admin' where id = %s", (admin,))
+    # The pack is only on sale while a bootcamp is scheduled.
+    c.execute("insert into public.practices (kind, name, title, starts_at, ends_at, fee_cents, field_cap, goalie_cap) values "
+              "('bootcamp', 'Rush bootcamp', 'Rush test', now() + interval '20 days', now() + interval '20 days 2 hours', 3000, 100, 0)")
+    errors, wrong = [], []
+    for r in range(rounds):
+        uid, pi = players(c, 1, 0, f"failpack{r}")[0], f"pi_rush_failpack{r}"
+        pack = c.execute("select public.start_pack_purchase(%s) ->> 'id'", (uid,)).fetchone()[0]
+        c.execute("select public.complete_pack_purchase(%s, %s, null, 6500, null)", (pack, pi))
+        # Two earlier card refunds, made by hand in Stripe, that fail now.
+        jobs = [as_server("select public.record_refund_failed(%s, %s, 500, 'declined', '{}')", (f"re_rush_failpack{r}_{i}", pi))
+                for i in (0, 1, 0, 1)]
+        jobs.append(as_admin(admin, "select public.coach_refund_pack_as_credit(%s)", (pack,)))
+        random.shuffle(jobs)
+        errors += [x[1] for x in all_at_once(jobs) if x[0] == "error"]
+        status, lines, total = c.execute(
+            "select (select status from public.pack_purchases where id = %s), count(*), coalesce(sum(amount_cents), 0) "
+            "from public.payments where refund_for = %s", (pack, pi)).fetchone()
+        if (status, lines, total) != ("refunded", 4, 0):
+            wrong.append(f"round {r}: {status}, {lines} lines adding up to {total}")
+    check(f"{label}: no deadlocks or errors", not errors, "; ".join(sorted(set(errors)))[:300])
+    check(f"{label}: each failure is undone exactly once", not wrong, "; ".join(wrong)[:300])
+
+
 def scenario_big(c):
     scenario_rush(c, 100, 30)
 
@@ -440,6 +504,8 @@ if __name__ == "__main__":
         scenario_once_duplicate(conn)
         scenario_recurring_checkout_race(conn)
         scenario_pack_refund_race(conn)
+        scenario_refund_fails_while_recorded(conn)
+        scenario_pack_refund_fails(conn)
         scenario_big(conn)
     print()
     if failures:

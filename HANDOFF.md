@@ -184,6 +184,35 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
        the old function doesn't label its refunds, so the new one couldn't find them.
     4. Deploy `stripe-webhook`, then `refund-payment`, then `create-checkout`.
     5. Merge last, because merging publishes the site.
+- Refunds that fail after Stripe accepted them (Dec 18, **not applied or deployed yet**; needs the entry above first):
+  `20261219024344_late_refund_failures.sql`. Stripe can report a refund as sent and take it back up to 30 days later, for
+  example when the card is closed. The app used to keep saying the money went back.
+  - Events: `refund.failed`, and `refund.updated` for a refund cancelled in the dashboard. Both call
+    `record_refund_failed`, only when the refund's status is `failed` or `canceled`. Other updates change nothing.
+  - Ledger: the failed refund keeps its line and gets a second one that takes it back (`<refund id>-failed`), dated when
+    it failed, so a closed month's totals don't change. `refund_failures` has one row per failed refund, so a repeated
+    event changes nothing. A refund of a payment this app didn't take is ignored (TeamUp shares the Stripe account).
+  - Signups: a failure after the cancellation is **not** sent again by `refund-retry`, which would repeat to the same dead
+    card. `refunds_due()` leaves it out; an admin refunds it from Payments, as credit or to the card. If a partial refund
+    failed before the player cancelled, the cancellation's own refund is still sent.
+  - Memberships: what came back can be refunded again from Payments.
+  - Packs already refunded: the sessions stay off. Payments offers only the amount that came back, as credit or to the card.
+  - Packs still being refunded: the refund is called off and the sessions come back. An admin starts it again.
+  - Reports, Problems lists each one with the reason until it is refunded again or marked as looked at. If the customer
+    has disputed the payment, it says to settle the dispute first, because refunding again could pay them twice.
+  - Limits: refunds that failed before this is live are not picked up. If someone refunds again in the Stripe dashboard
+    before a late event for the first refund is processed, the entry stays until it is marked as looked at.
+  - Rollout, in this order:
+    1. Finish the rollout of `20261219021304` above.
+    2. Apply the migration. The functions live by then keep working on it.
+    3. Deploy `stripe-webhook`, `refund-payment` and `money-check`. Other functions import the same shared files, but
+       nothing they do changes.
+    4. In Stripe (test mode), add `refund.failed` and `refund.updated` to the webhook endpoint. Not before step 3: the old
+       function accepts and ignores them, so a failure in between would be lost.
+    5. Merge, which publishes the site.
+    6. Check it with Stripe's test card `4000 0000 0000 5126`, whose refund succeeds and then fails within minutes: pay for
+       a practice, cancel it, and wait for the entry under Reports, Problems. Then run the money check. Stripe's docs don't
+       say whether a charge's refunded total drops when its refund fails; if it doesn't, the check lists a difference there.
 - `038_teamup_people_speed.sql` (applied Dec 16): the TeamUp tab took 3.5 s with the real import (470 people), long
   enough for the live test to time out. Nearly all of it was the "same name as someone else" flag: comparing every
   person with every other called `teamup.norm_name` about 220,000 times, and its fixed `search_path` (012) stops Postgres
@@ -456,7 +485,7 @@ columns and pass types.
 
 1. Create a Supabase project. Run `001_schema.sql` (SQL editor or `supabase db push`). Enable the `pg_cron` extension and schedule `expire_holds()`.
 2. Auth: enable email + (optional) Google. Set the site URL and redirect URLs.
-3. Stripe: create an account, stay in **test mode** first. Enable receipts (Settings, Emails). Configure the **Billing Portal** (Settings, Billing, Customer portal). Add a webhook endpoint pointing at `https://<project>.supabase.co/functions/v1/stripe-webhook` for `checkout.session.completed`, `customer.subscription.created|updated|deleted`, `invoice.paid`, `charge.refunded`.
+3. Stripe: create an account, stay in **test mode** first. Enable receipts (Settings, Emails). Configure the **Billing Portal** (Settings, Billing, Customer portal). Add a webhook endpoint pointing at `https://<project>.supabase.co/functions/v1/stripe-webhook` for `checkout.session.completed`, `customer.subscription.created|updated|deleted`, `invoice.paid`, `charge.refunded`, `refund.failed`, `refund.updated` (README, Remaining setup, has the full list).
 4. `supabase secrets set STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=... SITE_URL=https://...` then `supabase functions deploy`.
 5. Sign up, make yourself a coach, then in Coach tools add the plans and set the drop-in price.
 6. Run a test-card payment ($ test card 4242 4242 4242 4242), a refund, a waitlist promotion and a membership purchase before going live.

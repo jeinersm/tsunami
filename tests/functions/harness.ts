@@ -238,7 +238,9 @@ export class FakeStripe {
   };
 
   // Like Stripe: a refund defaults to what is left of the payment, and refunding more than is left is an error.
-  refundedSoFar = (intent: string) => this.refundList.filter((r) => r.payment_intent === intent).reduce((a, r) => a + r.amount, 0);
+  // One that failed or was cancelled no longer counts.
+  refundedSoFar = (intent: string) =>
+    this.refundList.filter((r) => r.payment_intent === intent && r.status !== "failed" && r.status !== "canceled").reduce((a, r) => a + r.amount, 0);
 
   refunds = {
     create: async (params: { payment_intent: string; amount?: number; metadata?: Record<string, string> }, opts?: { idempotencyKey?: string }) => {
@@ -372,6 +374,13 @@ export class FakeStripe {
     const r: Refund = { id: uniq("re_dash"), amount, payment_intent: intent, status: "succeeded" };
     this.refundList.push(r);
     return r;
+  }
+
+  // Stripe accepted this payment's latest refund, and it fails later (or someone cancels it): the event Stripe sends.
+  refundFails(intent: string, reason = "expired_or_canceled_card", status = "failed") {
+    const r = this.refundList.findLast((x) => x.payment_intent === intent)!;
+    Object.assign(r, { status, failure_reason: reason, failure_balance_transaction: uniq("txn") });
+    return event(status === "failed" ? "refund.failed" : "refund.updated", { object: "refund", ...r });
   }
 
   asStripe() {

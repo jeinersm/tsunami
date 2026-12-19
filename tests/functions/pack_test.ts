@@ -3,7 +3,9 @@
 // Run: deno task test:functions
 import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
 import { packCheckout, packRefund, PackRefundOpen } from "../../supabase/functions/_shared/pack.ts";
-import { bootcamp, claim, FakeStripe, freshDatabase, openTransaction, player, rpcFor, someoneWaits, type Sql } from "./harness.ts";
+import { coachRefund, recordRefundFailed } from "../../supabase/functions/_shared/refund_core.ts";
+import { makeWebhookHandler } from "../../supabase/functions/stripe-webhook/handler.ts";
+import { bootcamp, claim, cryptoProvider, FakeStripe, freshDatabase, openTransaction, player, rpcFor, someoneWaits, type Sql, WEBHOOK_SECRET } from "./harness.ts";
 
 const sql: Sql = await freshDatabase("tsunami_fn_pack");
 await bootcamp(sql);
@@ -178,14 +180,40 @@ Deno.test("a card refund that fails after Stripe's notice was recorded lets the 
   await sql`select public.record_refund_for_intent(${pack.intent}, ${refund.id}, 4875)`;
 
   refund.status = "failed";
-  refund.amount = 0;   // Stripe has the money again, so the fake's payment can be refunded in full
   await assertRejects(() => packRefund(deps(stripe), { purchaseId: pack.purchase, actor: admin }), PackRefundOpen, "did not complete");
   assertEquals(await planOf(pack.purchase), { status: "paid", held: null });
   stripe.refunds.create = create;
   const again = await packRefund(deps(stripe), { purchaseId: pack.purchase, actor: admin });
   assertEquals([again.card_cents, again.sessions, stripe.refundsMade.length], [4875, 3, 2]);
-  const rows = await sql`select amount_cents from public.payments where kind = 'refund' and refund_for = ${pack.intent}`;
-  assertEquals(rows.map((x) => x.amount_cents), [-4875]);
+  const rows = await sql`select amount_cents from public.payments where kind = 'refund' and refund_for = ${pack.intent} order by receipt_no`;
+  assertEquals(rows.map((x) => x.amount_cents), [-4875, 4875, -4875]);
+  // Stripe's event about the first refund comes only now. Nothing is owed any more, so it must not look as if it were.
+  await recordRefundFailed(rpc, refund as never);
+  assertEquals(await owedFor(pack.purchase), 0);
+});
+
+// What an admin may still give back for a pack whose card refund failed.
+const owedFor = async (purchase: string) =>
+  (await sql`select public.refund_failed_left(p.id) as n from public.payments p join public.pack_purchases pp on pp.payment_intent = p.stripe_id
+             where pp.id = ${purchase}`)[0].n as number;
+
+Deno.test("a finished pack refund that fails later leaves its card share to give back, and only once", opts, async () => {
+  const stripe = new FakeStripe();
+  const admin = await anAdmin("Ash");
+  const pack = await paidPack("Lena");
+  stripe.amounts.set(pack.intent, 6500);
+  await packRefund(deps(stripe), { purchaseId: pack.purchase, actor: admin });
+  const handle = makeWebhookHandler({ stripe: stripe.asStripe(), rpc, webhookSecret: WEBHOOK_SECRET, cryptoProvider });
+  const failed = stripe.refundFails(pack.intent);
+  assertEquals((await handle(await stripe.signedRequest(failed))).status, 200);
+  assertEquals((await handle(await stripe.signedRequest(failed))).status, 200);
+  assertEquals([(await planOf(pack.purchase)).status, await owedFor(pack.purchase)], ["refunded", 4875]);
+  // Refunding the pack again is refused (its sessions are gone), so the admin refunds the amount.
+  await assertRejects(() => packRefund(deps(stripe), { purchaseId: pack.purchase, actor: admin }), Error, "already refunded");
+  const [pay] = await sql`select id from public.payments where stripe_id = ${pack.intent}`;
+  const again = await coachRefund(deps(stripe), { paymentId: pay.id, amount: 4875, requestId: "req-pack-again", actor: admin });
+  assertEquals([again.amount, await owedFor(pack.purchase)], [4875, 0]);
+  await assertRejects(() => coachRefund(deps(stripe), { paymentId: pay.id, amount: 100, requestId: "req-pack-more", actor: admin }), Error, "its own Refund");
 });
 
 Deno.test("when Stripe refuses the refund the next try is a new request, since Stripe would repeat the refusal", opts, async () => {

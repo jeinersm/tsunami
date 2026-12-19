@@ -5,6 +5,7 @@ import type Stripe from "npm:stripe@17.7.0";
 import { fail, json } from "../_shared/http.ts";
 import { idOf, type Rpc } from "../_shared/types.ts";
 import { applyCodeAction } from "../_shared/discounts.ts";
+import { recordRefundFailed, refundFailed } from "../_shared/refund_core.ts";
 
 export type { Rpc };
 export type StripeLike = Pick<Stripe, "webhooks" | "paymentIntents" | "refunds" | "subscriptions">;
@@ -56,6 +57,9 @@ export async function handleEvent(event: Stripe.Event, deps: Deps): Promise<Reco
       return await invoiceFailed(event.data.object as Stripe.Invoice, deps);
     case "charge.refunded":
       return await chargeRefunded(event.data.object as Stripe.Charge, deps);
+    case "refund.failed":
+    case "refund.updated":
+      return await refundChanged(event.data.object as Stripe.Refund, deps);
     default:
       // checkout.session.expired is ignored on purpose: holds expire in the database and the cron releases them.
       return { ignored: event.type };
@@ -285,4 +289,11 @@ async function chargeRefunded(charge: Stripe.Charge, deps: Deps) {
     n++;
   }
   return { refunds_recorded: n };
+}
+
+// Stripe can take back a refund it accepted, days later: the card is gone, or someone cancelled it in the dashboard.
+// Both are final, so the event is enough. refund.updated also comes for refunds that are fine, which need nothing here.
+async function refundChanged(refund: Stripe.Refund, deps: Deps) {
+  if (!refundFailed(refund)) return { ignored: `refund ${refund.status}` };
+  return { refund_failed: await recordRefundFailed(deps.rpc, refund) };
 }

@@ -237,4 +237,101 @@ Deno.test("a refused payment whose refund wasn't recorded settles when Stripe se
   assertEquals(await listed(pi), { status: "refunded", refunded_cents: 1500 });
 });
 
+// ---- refunds Stripe accepted that fail later ---------------------------------------------------------------------
+const problem = async (refund: string) => {
+  const [r] = await sql`select set_config('request.jwt.claims', jsonb_build_object('sub', ${await coach()}::text, 'aal', 'aal2')::text, false),
+    set_config('request.jwt.claim.sub', ${await coach()}, false)`;
+  assert(r);
+  const [{ coach_problems: all }] = await sql`select public.coach_problems()`;
+  return (all as { stripe_id?: string; message: string }[]).filter((x) => x.stripe_id === refund).map((x) => x.message);
+};
+const refundId = async (stripe: FakeStripe, pi: string) => (await stripe.refunds.list({ payment_intent: pi })).data.at(-1)!.id;
+
+Deno.test("a cancellation's refund that fails days later is undone once and shown to coaches, not sent to the card again", opts, async () => {
+  const { stripe, send, deps } = setup();
+  const { who, signup, pi } = await paidSpot(send, 10);
+  await cancel(signup, who);
+  await sendOwedRefunds(deps, 50);
+  assertEquals(await listed(pi), { status: "partly_refunded", refunded_cents: 750 });
+
+  const failed = stripe.refundFails(pi);
+  assertEquals(await send(failed), 200);
+  assertEquals(await send(failed), 200);                                           // Stripe repeats it
+  assertEquals(await send(event("refund.updated", failed.data.object)), 200);      // ...and reports it as an update too
+  assertEquals(await listed(pi), { status: "paid", refunded_cents: 0 });
+  const lines = await sql`select amount_cents from public.payments where refund_for = ${pi} order by receipt_no`;
+  assertEquals(lines.map((x) => x.amount_cents), [-750, 750]);
+  const [message] = await problem(await refundId(stripe, pi));
+  assert(message.includes("did not get a $7.50 refund") && message.includes("the card has expired or was canceled"), message);
+  stripe.forgetKeys();
+  assertEquals(await sendOwedRefunds(deps, 50), { done: 0, failed: 0 });
+  assertEquals(stripe.refundsMade.length, 1);
+
+  // The admin tries the card again from Payments.
+  const [pay] = await sql`select id from public.payments where stripe_id = ${pi}`;
+  await coachRefund(deps, { paymentId: pay.id, amount: 750, requestId: uniq("req-again"), actor: await coach() });
+  assertEquals(await listed(pi), { status: "partly_refunded", refunded_cents: 750 });
+  assertEquals(await problem(failed.data.object.id as string), []);
+});
+
+Deno.test("a refund cancelled in the Stripe dashboard is undone the same way", opts, async () => {
+  const { stripe, send } = setup();
+  const { pi } = await paidSpot(send, 72);
+  stripe.dashboardRefund(pi, 1500);
+  await send(event("charge.refunded", { id: "ch_x", object: "charge", payment_intent: pi }));
+  assertEquals((await listed(pi)).status, "refunded");
+  assertEquals(await send(stripe.refundFails(pi, "merchant_request", "canceled")), 200);
+  assertEquals((await listed(pi)).status, "paid");
+  const [message] = await problem(await refundId(stripe, pi));
+  assert(message.includes("it was canceled in Stripe"), message);
+});
+
+Deno.test("the updates Stripe sends about refunds that are fine change nothing", opts, async () => {
+  const { stripe, send } = setup();
+  const { pi } = await paidSpot(send, 72);
+  const r = stripe.dashboardRefund(pi, 1500);
+  await send(event("charge.refunded", { id: "ch_y", object: "charge", payment_intent: pi }));
+  for (const status of ["pending", "succeeded"]) assertEquals(await send(event("refund.updated", { object: "refund", ...r, status })), 200);
+  assertEquals(await listed(pi), { status: "refunded", refunded_cents: 1500 });
+  assertEquals(await problem(r.id), []);
+});
+
+Deno.test("a failed refund of a payment the app never took is accepted and changes nothing", opts, async () => {
+  const { stripe, send } = setup();
+  const before = (await sql`select count(*)::int as n from public.payments`)[0].n;
+  const r = stripe.dashboardRefund("pi_teamup_sale", 4500);
+  assertEquals(await send(stripe.refundFails("pi_teamup_sale")), 200);
+  assertEquals((await sql`select count(*)::int as n from public.payments`)[0].n, before);
+  assertEquals(await problem(r.id), []);
+});
+
+Deno.test("a membership refund that fails can be refunded again", opts, async () => {
+  const { stripe, send, deps } = setup();
+  const mo = await player(sql, "Moe"), boss = await coach(), pi = uniq("pi_inv");
+  const inv = { id: uniq("in"), object: "invoice", amount_paid: 6000, customer: "cus_moe", payment_intent: pi,
+    subscription_details: { metadata: { user_id: mo } }, lines: { data: [] } };
+  await send(event("invoice.paid", inv));
+  stripe.amounts.set(pi, 6000);
+  const [pay] = await sql`select id from public.payments where stripe_id = ${inv.id}`;
+  await coachRefund(deps, { paymentId: pay.id, amount: 6000, requestId: uniq("req-mem"), actor: boss });
+  assertEquals((await listed(inv.id)).status, "refunded");
+  assertEquals(await send(stripe.refundFails(pi, "lost_or_stolen_card")), 200);
+  assertEquals(await listed(inv.id), { status: "paid", refunded_cents: 0 });
+  const again = await coachRefund(deps, { paymentId: pay.id, amount: 6000, requestId: uniq("req-mem"), actor: boss });
+  assertEquals([again.amount, (await listed(inv.id)).status], [6000, "refunded"]);
+});
+
+Deno.test("when a payment the app turned down can't be returned, coaches are told, though the app never recorded it", opts, async () => {
+  const { stripe, send } = setup();
+  const pi = uniq("pi_annual");
+  stripe.amounts.set(pi, 40000);
+  // No such plan, so the app turns the payment down and sends the money back.
+  await send(event("checkout.session.completed", { id: uniq("cs"), object: "checkout.session", mode: "payment", payment_status: "paid",
+    amount_total: 40000, customer: "cus_x", payment_intent: pi, metadata: { kind: "membership_once", user_id: await player(sql, "Ann") } }));
+  assertEquals(stripe.refundedSoFar(pi), 40000);
+  assertEquals(await send(stripe.refundFails(pi, "declined")), 200);
+  const [message] = await problem(await refundId(stripe, pi));
+  assert(message.startsWith("A $400 refund did not go through"), message);
+});
+
 Deno.test({ name: "close database", ...opts, fn: async () => { await sql.end(); } });
