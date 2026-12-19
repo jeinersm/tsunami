@@ -41,10 +41,11 @@ Deno.serve(async (req) => {
   }
   if (!res.refund || !res.payment_intent) return json({ ok: true, refunded: false, late: res.late, pct: res.pct });
 
-  // amount is what the database says is owed: all of it, or the late-cancel share.
-  const outcome = await refundSignup(body.signup_id, res.payment_intent, res.amount);
+  // amount is what the database says is owed: all of it, or the late-cancel share. If this stops here, send-refunds
+  // finishes it within the hour.
+  const outcome = await refundSignup(body.signup_id);
   return json({
     ok: true, late: res.late, refunded: outcome.ok, refunded_cents: outcome.ok ? res.amount : 0, pct: res.pct,
-    message: outcome.ok ? undefined : "Your spot is cancelled, but the refund did not go through. A coach will refund you by hand.",
+    message: outcome.ok ? undefined : "Your spot is cancelled, but the refund has not gone through yet. It will be tried again every hour, and the coaches can see it.",
   });
 });

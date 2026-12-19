@@ -44,3 +44,7 @@ verify_jwt = true
 # Called by pg_cron with x-cron-token (no user token), or by an admin.
 [functions.send-push]
 verify_jwt = false
+
+# Called by pg_cron with x-cron-token (no user token), or by an admin.
+[functions.send-refunds]
+verify_jwt = false

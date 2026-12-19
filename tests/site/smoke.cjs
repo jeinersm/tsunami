@@ -348,6 +348,13 @@ async function done(t) {
     ok((await t.p.evaluate(() => window.__FIXTURES.log.filter(([k]) => k === "public_schedule").length)) >= 1 && !(await t.p.getByText("Alex P.").count()),
       "signed out: the schedule comes from public_schedule, with no names");
     await t.p.getByLabel("Email").fill("me@example.test");
+    await t.p.evaluate(() => { window.__FIXTURES.wrongPassword = "my-teamup-pw"; });
+    await t.p.getByLabel("Password").fill("my-teamup-pw");
+    await t.p.getByRole("button", { name: "Sign in", exact: true }).click();
+    await t.p.getByText(/That email and password don't match\. New here\? Your TeamUp password doesn't work in this app/).waitFor();
+    ok(await t.p.getByText(/choose "Create an account" first\. Already signed up\? Use "Forgot password\?"/).isVisible()
+      && await t.p.getByRole("heading", { name: "Sign in" }).isVisible(),
+      "a wrong password tells newcomers to create an account, since TeamUp passwords don't carry over");
     await t.p.getByLabel("Password").fill("secret123");
     await t.p.getByRole("button", { name: "Sign in", exact: true }).click();
     await t.p.locator("#p-p-open").waitFor();
@@ -663,6 +670,25 @@ async function done(t) {
       "reopening a cancelled practice from its roster saves the change");
     await done(t);
 
+    // Refunds that have not gone through, from the database's own list (including ones for practices long past).
+    t = await page(browser, base, coachFixtures({
+      refundsDue: [{ signup_id: "s-owed", player: "Alex Park", amount_cents: 1500, failed: true, payment_intent: "pi_owed", starts_at: "2026-10-06T01:45:00Z", title: "MLK Pool" },
+        { signup_id: "s-new", player: "Sam Lee", amount_cents: 750, failed: false, payment_intent: "pi_new", starts_at: "2026-10-06T01:45:00Z", title: "MLK Pool" }],
+      functions: { "send-refunds": { done: 1, failed: 1 } },
+    }), "#coach");
+    await t.p.getByRole("heading", { name: "Needs attention" }).waitFor();
+    const refundRow = t.p.locator(".li").filter({ hasText: "Alex Park" });
+    await refundRow.waitFor({ timeout: 5000 }).catch(() => {});
+    const refundRows = (await t.p.locator(".li").filter({ hasText: /Refund / }).allInnerTexts()).map((x) => x.replace(/\s+/g, " ")).join(" | ");
+    ok(/Alex Park Refund failed · \$15 · Oct 5 MLK Pool/.test(refundRows) && /Sam Lee Refund not sent yet · \$7\.50 · Oct 5 MLK Pool/.test(refundRows),
+      "Needs attention lists each refund that has not gone through: " + refundRows);
+    const sendNow = t.p.getByRole("button", { name: "Send refunds now" });
+    if (await sendNow.count()) await sendNow.click();
+    await t.p.getByText("1 refund sent. 1 did not go through; it will be tried again.").waitFor({ timeout: 5000 }).catch(() => {});
+    ok(t.calls.some((c) => c.type === "function" && c.name === "send-refunds")
+      && await t.p.getByText("1 refund sent. 1 did not go through; it will be tried again.").isVisible(), "an admin can send them again and sees the result");
+    await done(t);
+
     const booked = coachFixtures();
     booked.tables.practices.find((p) => p.id === "p-open").fee_cents = 1700;
     t = await page(browser, base, booked, "#coach");
@@ -788,6 +814,14 @@ async function done(t) {
     await t.p.getByRole("heading", { name: "Attendance", exact: true }).first().waitFor();
     ok(!(await t.p.getByRole("navigation", { name: "Coach tools" }).count()) && !t.calls.some((c) => c.name === "coach_members"),
       "an attendance-only coach opening the Members URL gets attendance without requesting the directory");
+    await done(t);
+
+    t = await page(browser, base, coachOnly(), "#coach/reports");
+    await t.p.getByRole("heading", { name: "By time slot" }).waitFor();
+    ok(!await t.p.getByRole("group", { name: "Report" }).count()
+      && t.calls.filter((c) => c.type === "rpc" && c.name.startsWith("coach_")).map((c) => c.name).sort().join() ===
+        "coach_attendance_sessions,coach_attendance_slots,coach_attendance_weeks",
+      "an attendance-only coach opening Reports requests attendance without admin report data");
     await done(t);
 
     // 10c. Check-in, teams, walk-ins and the end of practice (026), as an attendance-level coach. Each screen ends a
@@ -1833,7 +1867,12 @@ async function done(t) {
     ok(fs.readFileSync(await (await bigDl).path(), "utf8").trim().split("\r\n").length === 1235, "the payment spreadsheet has every payment when there are more than 1,000");
     await t.p.getByRole("button", { name: "Last year" }).click();
     await t.p.getByRole("heading", { name: "December 2026" }).waitFor();
-    ok((await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "money_report").pop()[1].p_to.endsWith("-12-31"), "switching to last year reloads the report for that year");
+    const [, lastYear] = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "money_report").at(-1);
+    ok(lastYear.p_to.endsWith("-12-31"), "switching to last year reloads the report for that year");
+    const [monthly] = await Promise.all([t.p.waitForEvent("download"), t.p.getByRole("button", { name: "Monthly totals (CSV)" }).click()]);
+    ok(monthly.suggestedFilename() === "sf-tsunami-money-by-month-" + lastYear.p_from + "-to-" + lastYear.p_to + ".csv"
+      && fs.readFileSync(await monthly.path(), "utf8").includes("2026-12,Memberships,2,90.00,0.00,3.22,86.78"),
+      "the monthly CSV uses the selected report range and exports the same amounts");
     await done(t);
 
     const weeksFx = [];
@@ -1900,7 +1939,8 @@ async function done(t) {
       { id: 9, at: "2026-12-12T20:00:00Z", actor_name: "Jamie Rivera", action: "blocked", subject_user: OTHER, subject_name: "Alex Park", practice_id: null, summary: "Blocked Alex Park: Missed payments" },
       { id: 8, at: "2026-12-11T20:00:00Z", actor_name: "Jamie Rivera", action: "settings", subject_user: null, subject_name: "", practice_id: null, summary: "Changed settings: cancel cut-off (hours before) 2 → 3" },
     ];
-    t = await page(browser, base, coachFixtures({ activity: acts, members: [member(OTHER, "Alex", "Park", {})] }), "#coach/members");
+    const olderActivity = Array.from({ length: 99 }, (_, i) => ({ ...acts[1], id: 7 - i, summary: "Older staff change " + i }));
+    t = await page(browser, base, coachFixtures({ activity: [...acts, ...olderActivity], members: [member(OTHER, "Alex", "Park", {})] }), "#coach/members");
     await t.p.locator("#memberlist").getByText("Alex Park").click();
     await t.p.getByRole("link", { name: "What coaches changed for Alex" }).click();
     await t.p.getByRole("heading", { name: "What coaches changed" }).waitFor();
@@ -1909,6 +1949,15 @@ async function done(t) {
     await t.p.getByRole("button", { name: "Show everyone" }).click();
     await t.p.getByText("Changed settings: cancel cut-off (hours before) 2 → 3").waitFor();
     ok(true, "...and Show everyone lists all changes, newest first");
+    await t.p.evaluate(() => { window.__FIXTURES.holdRpc = "coach_activity"; });
+    await t.p.getByRole("button", { name: "Show older" }).click();
+    await t.p.waitForFunction(() => window.__heldRpcs.coach_activity?.length === 1);
+    await t.p.evaluate(() => { window.__FIXTURES.holdRpc = null; });
+    await t.p.getByRole("button", { name: "Only Alex" }).click();
+    await t.p.getByText("Only changes for Alex Park.").waitFor();
+    await t.p.evaluate(async () => { window.__releaseRpc("coach_activity"); await new Promise(requestAnimationFrame); });
+    ok(await t.p.getByText("Blocked Alex Park: Missed payments").isVisible() && !(await t.p.getByText(/Older staff change/).count()),
+      "a delayed older activity page cannot overwrite the newly selected member's activity");
     await done(t);
 
     // Your data: download it, and close the account (blocked first, then with warnings and a typed confirmation).
@@ -2117,7 +2166,7 @@ async function done(t) {
       const stampedBase = "http://127.0.0.1:" + stampedServer.address().port;
       const hasVersion = (p, build) => p.evaluate((v) => {
         const resources = performance.getEntriesByType("resource").map(({ name }) => new URL(name));
-        return ["account.js", "app.js", "coach-members.js", "coach-payments.js", "coach-teamup.js", "history-view.js", "practice-scheduling.js", "supabase-client.js", "view-helpers.js"].every((file) =>
+        return ["account.js", "app.js", "coach-members.js", "coach-payments.js", "coach-reports.js", "coach-teamup.js", "history-view.js", "practice-scheduling.js", "supabase-client.js", "view-helpers.js"].every((file) =>
           resources.some((url) => url.pathname === "/" + file && url.searchParams.get("v") === v));
       }, build);
 
@@ -2151,6 +2200,10 @@ async function done(t) {
       await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole("link", { name: "TeamUp" }).click();
       await t.p.getByRole("heading", { name: "Bring over TeamUp" }).waitFor();
       ok(await t.p.locator("#tu_files").isVisible(), "the stamped release can open the extracted TeamUp workflow");
+      await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole("link", { name: "Reports" }).click();
+      await t.p.getByRole("heading", { name: "Money check" }).waitFor();
+      ok(await t.p.getByRole("group", { name: "Report" }).getByRole("button", { name: "Problems" }).isVisible(),
+        "the stamped release can open the extracted Reports workflow");
       await done(t);
     } finally {
       if (stampedServer) await new Promise((resolve) => stampedServer.close(resolve));

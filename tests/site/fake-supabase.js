@@ -148,6 +148,7 @@
     my_data: () => ({ about: "Everything", profile: F.tables.profiles.find((x) => x.id === F.signInAs), signups: [], teamup_history: F.teamup || [] }),
     my_account_closing: () => F.closing || { closed: false, blockers: [], warnings: [] },
     coach_problems: () => F.problems || [],
+    coach_refunds_due: () => F.refundsDue || [],
     coach_edit_practices: (a) => a.p_token ? { count: 1 } : F.scheduleEdit,
     coach_add_practices: (a) => a.p_token ? { count: 1 } : F.scheduleAdd,
     coach_money_checks: () => F.moneyChecks || [],
@@ -204,8 +205,10 @@
         auth: {
           getSession: async () => ({ data: { session } }),
           onAuthStateChange: (cb) => { listeners.push(cb); return { data: { subscription: { unsubscribe() {} } } }; },
-          signInWithPassword: async ({ email }) => {
+          signInWithPassword: async ({ email, password }) => {
             record({ type: "auth", name: "signInWithPassword" });
+            // F.wrongPassword: what Supabase answers for an unknown email or a wrong password.
+            if (F.wrongPassword && password === F.wrongPassword) return { data: { session: null }, error: { message: "Invalid login credentials" } };
             session = { access_token: "t", user: { id: F.signInAs, email } };
             listeners.forEach((cb) => cb("SIGNED_IN", session));
             return { data: { session }, error: null };
