@@ -32,17 +32,22 @@ begin
   if s.paid_via in ('credit', 'credit_account') then
     if pr.refund_policy = 'none' or now() > pr.cancel_by then
       return jsonb_build_object('pct', 0, 'amount_cents', 0, 'text',
-        case pr.refund_policy
-          when 'none' then 'This event keeps its practice credit when you cancel.'
+        case
+          when s.paid_via = 'credit_account' then 'No account credit is returned. Cancelling still frees your spot.'
+          when pr.refund_policy = 'none' then 'This event keeps its practice credit when you cancel.'
           else 'This cancellation is after the no-refund cutoff, so the practice credit is used.'
         end);
     end if;
-    if s.paid_via = 'credit' or now() <= pr.full_refund_by then
+    if s.paid_via = 'credit' then
       return jsonb_build_object('pct', 100, 'amount_cents', 0,
         'text', 'Your used practice credit is returned when you cancel.');
     end if;
-    return jsonb_build_object('pct', pr.late_refund_pct, 'amount_cents', 0,
-      'text', 'You get ' || pr.late_refund_pct || '% of the practice credit back.');
+    pct := case when now() <= pr.full_refund_by then 100 else pr.late_refund_pct end;
+    left_cents := (s.credit_cents * pct) / 100;
+    return jsonb_build_object('pct', pct, 'amount_cents', left_cents, 'text',
+      case when left_cents > 0 then to_char(left_cents / 100.0, 'FM$999999990.00')
+        || ' is returned to your account balance.'
+        else 'No account credit is returned. Cancelling still frees your spot.' end);
   end if;
   if s.paid_via is distinct from 'stripe' then
     return jsonb_build_object('pct', 0, 'amount_cents', 0,
