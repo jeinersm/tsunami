@@ -117,7 +117,7 @@ export async function recurringCheckout(
       const metadata = { ...params.metadata, membership_checkout_id: attempt.id };
       session = await createMembershipSession(sessions, {
         ...params,
-        success_url: params.success_url.replace(/\?member=[^#]*/, `?member=${attempt.id}`),
+        success_url: params.success_url.replace("?member={CHECKOUT_SESSION_ID}", `?member=${attempt.id}`),
         metadata,
         ...(params.mode === "subscription"
           ? { subscription_data: { ...params.subscription_data, metadata } }
