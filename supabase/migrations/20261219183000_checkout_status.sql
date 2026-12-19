@@ -111,16 +111,18 @@ begin
   if p_kind = 'practice' then
     select * into s from public.signups where id::text = p_ref and user_id = uid;
     if s.id is null then return jsonb_build_object('status', 'unknown'); end if;
-    if exists (select 1 from public.payments p
-               where p.signup_id = s.id and p.kind = 'refund') then
-      select coalesce(sum(abs(p.amount_cents)), 0) into refunded_cents
-        from public.payments p where p.signup_id = s.id and p.kind = 'refund';
-      return jsonb_build_object('status', 'refunded', 'refunded_cents', refunded_cents,
-        'full', refunded_cents >= s.amount_cents);
-    end if;
     if s.status = 'confirmed' then
       return jsonb_build_object('status', 'confirmed', 'owed',
         s.owed_since is not null or s.added_by is not null);
+    end if;
+    if exists (select 1 from public.payments p
+               where p.signup_id = s.id and p.kind = 'refund'
+                 and (s.stripe_payment_intent is null or p.refund_for = s.stripe_payment_intent)) then
+      select coalesce(sum(abs(p.amount_cents)), 0) into refunded_cents
+        from public.payments p where p.signup_id = s.id and p.kind = 'refund'
+          and (s.stripe_payment_intent is null or p.refund_for = s.stripe_payment_intent);
+      return jsonb_build_object('status', 'refunded', 'refunded_cents', refunded_cents,
+        'full', refunded_cents >= s.amount_cents);
     end if;
     if s.status = 'cancelled' then
       return jsonb_build_object('status', 'failed');
