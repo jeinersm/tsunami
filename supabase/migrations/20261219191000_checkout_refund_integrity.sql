@@ -244,7 +244,7 @@ begin
       end if;
       return jsonb_build_object('status', 'refunded');
     end if;
-    if pp.status = 'cancelled' then return jsonb_build_object('status', 'failed'); end if;
+    -- An expired hold can still be honored when its Stripe payment arrives.
     return jsonb_build_object('status', 'processing');
   elsif p_kind = 'membership' then
     select * into a from public.membership_checkout_attempts where user_id = uid
