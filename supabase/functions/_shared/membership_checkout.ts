@@ -45,28 +45,16 @@ async function closeSession(sessions: Checkout, id: string): Promise<Stripe.Chec
 // Closes the membership Checkouts a player still has open, except the attempt to keep. The ones for practices and packs
 // have no plan_id and stay open. False when one was just paid, so they must not be sold another.
 async function closeOthers(sessions: Checkout, customer: string | undefined, keep?: string): Promise<boolean> {
-  const { data } = await sessions.list({ customer, status: "open", limit: 100 });
-  for (const { id, metadata } of data) {
-    if (!metadata?.plan_id || (keep && metadata.membership_checkout_id === keep)) continue;
-    if ((await closeSession(sessions, id)).status === "complete") return false;
-  }
+  let cursor: string | undefined;
+  do {
+    const page = await sessions.list({ customer, status: "open", limit: 100, starting_after: cursor });
+    for (const { id, metadata } of page.data) {
+      if (!metadata?.plan_id || (keep && metadata.membership_checkout_id === keep)) continue;
+      if ((await closeSession(sessions, id)).status === "complete") return false;
+    }
+    cursor = page.has_more ? page.data.at(-1)?.id : undefined;
+  } while (cursor);
   return true;
-}
-
-// A plan paid once (Annual).
-export async function oneTimeCheckout(
-  deps: { rpc: Rpc; sessions: Checkout },
-  params: Stripe.Checkout.SessionCreateParams,
-): Promise<Result> {
-  const { rpc, sessions } = deps;
-  if (!await closeOthers(sessions, params.customer)) return { problem: FINISHED };
-  const session = await createMembershipSession(sessions, params);
-  if (session.id) await rpc("save_membership_checkout_attempt", {
-    p_user: params.metadata?.user_id as string,
-    p_plan: params.metadata?.plan_id as string,
-    p_session: session.id,
-  });
-  return { url: session.url ?? undefined };
 }
 
 type Attempt = {
@@ -131,13 +119,19 @@ export async function recurringCheckout(
         ...params,
         success_url: params.success_url.replace(/\?member=[^#]*/, `?member=${attempt.id}`),
         metadata,
-        subscription_data: { ...params.subscription_data, metadata },
+        ...(params.mode === "subscription"
+          ? { subscription_data: { ...params.subscription_data, metadata } }
+          : { payment_intent_data: { ...params.payment_intent_data, metadata } }),
         expires_at: attempt.expires_at,
       }, "membership-checkout-" + attempt.id).catch(async (e) => {
         // Refused outright: Stripe repeats that answer to the same request, so let the next tap start a new one.
         if (refused(e) && e.statusCode < 500) await rpc("finish_recurring_checkout", { p_user: args.userId, p_attempt: attempt.id });
         throw e;
       });
+      if (!await rpc<boolean>("checkout_attempt_current", { p_user: args.userId, p_attempt: attempt.id })) {
+        if (session.status === "open") session = await closeSession(sessions, session.id);
+        return { problem: session.status === "complete" ? FINISHED : "Your checkout changed. Try again." };
+      }
     }
 
     if (session?.status === "open" && !attempt.current) session = await closeSession(sessions, session.id);
@@ -148,12 +142,19 @@ export async function recurringCheckout(
       replace = attempt.id;
       continue;
     }
-    if (session?.status === "complete") return { problem: FINISHED };
-    if (!session?.url) return { problem: "Your last checkout is closing. Try again shortly." };
-    if (!attempt.stripe_session_id) {
+    if (session?.status === "complete") {
       await rpc("save_recurring_checkout", { p_user: args.userId, p_attempt: attempt.id, p_session: session.id });
+      return { problem: FINISHED };
     }
+    if (!session?.url) return { problem: "Your last checkout is closing. Try again shortly." };
+    await rpc("save_recurring_checkout", { p_user: args.userId, p_attempt: attempt.id, p_session: session.id });
+    await rpc("save_membership_checkout_attempt", {
+      p_user: args.userId, p_plan: attempt.params.metadata?.plan_id, p_session: session.id,
+    });
     return { url: session.url };
   }
+
   return { problem: "Your checkout changed. Try again." };
 }
+
+export const oneTimeCheckout = recurringCheckout;

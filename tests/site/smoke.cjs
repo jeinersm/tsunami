@@ -377,6 +377,20 @@ async function done(t) {
       "TeamUp bookings with no account yet show in who's going, and the schedule still draws");
     await done(t);
 
+    // Aggregate counts can include bookings not present in the roster rows returned for this screen.
+    t = await page(browser, base, fixtures({
+      tables: {
+        practice_roster: [{ practice_id: "p-open", user_id: OTHER, role: "field", status: "confirmed", display_name: "Alex P.", place: null, created_at: new Date().toISOString() }],
+        practice_signup_counts: [{ practice_id: "p-open", field_taken: 3, goalie_taken: 1, field_waitlist: 2, goalie_waitlist: 0 }],
+      },
+    }));
+    const aggregateCard = t.p.locator("#p-p-open");
+    await aggregateCard.getByText("4 going").waitFor();
+    ok(await aggregateCard.getByText("3/28", { exact: true }).isVisible()
+      && await aggregateCard.locator(".av").count() === 1,
+      "aggregate occupancy drives total and availability while roster rows still supply names");
+    await done(t);
+
     // 2. Tap Field: spot is held and the player goes straight to Stripe Checkout.
     t = await page(browser, base, fixtures());
     await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).click();
@@ -578,6 +592,16 @@ async function done(t) {
     ok(!t.p.url().includes("paid="), "removes ?paid from the address after confirming");
     await done(t);
 
+    for (const [status, message] of [
+      ["failed", "Membership payment didn't go through. Check your Account for membership status and try again."],
+      ["refunded", "Your membership payment was refunded. Check your Account for details."],
+    ]) {
+      t = await page(browser, base, fixtures({ checkoutStatuses: { [`membership:cs-${status}`]: { status } } }), "", `?member=cs-${status}`);
+      await t.p.getByText(message).waitFor();
+      ok(!t.p.url().includes("member="), `terminal membership Checkout status (${status}) is reported instead of left pending`);
+      await done(t);
+    }
+
     // 8. Membership panel: plans for sale, then an active membership with its allowance.
     t = await page(browser, base, fixtures(), "#account");
     await t.p.locator("#membership").getByText("Quarterly").waitFor();
@@ -630,6 +654,17 @@ async function done(t) {
     await t.p.getByRole("dialog").getByRole("button", { name: "Cancel spot" }).click();
     await t.p.getByText("Spot cancelled. Your refund is on its way.").waitFor();
     ok(t.calls.some((c) => c.type === "function" && c.name === "cancel-signup" && c.body.signup_id === "s-paid"), "cancel goes through the cancel-signup Edge Function");
+    await done(t);
+
+    t = await page(browser, base, fixtures({
+      cancellationQuoteError: "offline",
+      tables: { signups: [signup("s-quote-error", "p-open", { status: "confirmed", paid_via: "stripe", hold_expires_at: null })] },
+    }));
+    await t.p.locator("#p-p-open").getByRole("button", { name: "Cancel spot" }).click();
+    await t.p.getByText("Could not check the cancellation details. Please try again.").waitFor();
+    ok(!(await t.p.getByRole("dialog").count())
+      && !t.calls.some((c) => c.type === "function" && c.name === "cancel-signup"),
+      "a failed authoritative cancellation quote prevents an inaccurate prompt or cancellation");
     await done(t);
 
     // 10. Coach tools: four tabs; the Practices tab adds a practice.
@@ -772,11 +807,23 @@ async function done(t) {
     await scheduler.getByRole("button", { name: "Preview" }).click();
     await scheduler.getByRole("heading", { name: "1 practice to add" }).waitFor();
     ok(!await scheduler.getByLabel("Pool permit end date").isVisible(), "picked dates do not require a permit end date");
-    await done(t);
     const calendarRequest = t.calls.find((c) => c.name === "coach_add_practices" && c.values.p_dates?.length === 2);
     ok(calendarRequest && calendarRequest.values.p_from === null && calendarRequest.values.p_weekdays === null
       && calendarRequest.values.p_dates.map((day) => new Date(day).getUTCDay()).join() === "6,1",
       "calendar preview sends the exact Saturday and Monday dates");
+
+    await scheduler.getByRole("button", { name: "Close" }).click();
+    await t.p.getByRole("button", { name: "Add practice", exact: true }).click();
+    const dstEditor = t.p.getByRole("dialog", { name: "Add practice" });
+    await dstEditor.getByLabel("Date").fill("2027-11-07");
+    await dstEditor.getByLabel("Start").fill("01:30");
+    await dstEditor.getByLabel("End").fill("02:30");
+    await dstEditor.getByRole("button", { name: "Add practice", exact: true }).click();
+    await t.p.getByText("Practice added.").waitFor();
+    const dstPractice = await t.p.evaluate(() => window.__FIXTURES.tables.practices.at(-1));
+    ok(dstPractice.starts_at === "2027-11-07T09:30:00.000Z" && dstPractice.ends_at === "2027-11-07T10:30:00.000Z",
+      "ambiguous Pacific fall-back time uses standard time, matching PostgreSQL scheduling");
+    await done(t);
 
     // 10b. A coach (attendance only, migration 024): rosters with pool details and no-shows, the attendance report,
     // and none of the admin tools.
@@ -1758,12 +1805,30 @@ async function done(t) {
     await t.p.getByText("unrecognized.csv does not look like a TeamUp export. Nothing was imported.").waitFor();
     ok(!t.calls.some((c) => c.name === "coach_teamup_import" || c.name === "coach_teamup_sync"),
       "a batch with an unrecognized file is rejected before importing any file");
+    const beginBeforePreflight = t.calls.filter((c) => c.name === "coach_teamup_import_begin").length;
+    await t.p.locator("#tu_files").setInputFiles([
+      { name: "customer_list_a.csv", mimeType: "text/csv", buffer: Buffer.from(custCsv) },
+      { name: "customer_list_b.csv", mimeType: "text/csv", buffer: Buffer.from(custCsv) }]);
+    await t.p.getByText("Choose only one Customer List report at a time. Nothing was imported.").waitFor();
+    await t.p.locator("#tu_files").setInputFiles([
+      { name: "broken.csv", mimeType: "text/csv", buffer: Buffer.from('Full Name,Email\n"Broken,b@example.test') }]);
+    await t.p.getByText("The CSV ends inside a quoted field. Nothing was imported.").waitFor();
+    ok(t.calls.filter((c) => c.name === "coach_teamup_import_begin").length === beginBeforePreflight,
+      "duplicate reports and malformed CSV are rejected before creating a staged run");
+    await t.p.locator("#tu_files").setInputFiles([
+      { name: "empty_credits.csv", mimeType: "text/csv", buffer: Buffer.from("Balance,Email\n") }]);
+    await t.p.getByText("Account Credits: 0 rows").waitFor();
+    const emptyManifest = await t.p.evaluate(() => window.__FIXTURES.teamupManifest[0]);
+    ok(emptyManifest.row_count === 0 && emptyManifest.chunk_count === 0
+      && emptyManifest.columns.join(",") === "Balance,Email"
+      && !t.calls.some((c) => c.name === "coach_teamup_import_chunk"),
+      "header-only reports send their headers for server validation and publish without fake chunks");
     await t.p.locator("#tu_files").setInputFiles([
       { name: "attendances.csv", mimeType: "text/csv", buffer: Buffer.from(attCsv) },
       { name: "missing_emails.csv", mimeType: "text/csv", buffer: Buffer.from(emailsCsv) },
       { name: "customer_list.csv", mimeType: "text/csv", buffer: Buffer.from(custCsv) },
       { name: "customer_memberships.csv", mimeType: "text/csv", buffer: Buffer.from(memCsv) }]);
-    await t.p.getByText("Import finished").waitFor({ timeout: 20000 });
+    await t.p.getByText(/All Attendances: 1,201 rows/).waitFor({ timeout: 20000 });
     const imps = await t.p.evaluate(() => window.__FIXTURES.imports);
     ok(imps.map((i) => i.kind).join(",") === "customer_list,emails,memberships,attendances,attendances,attendances",
       "files are imported Customer List first, then the emails file (so sessions without an email land under it), then the rest: " + imps.map((i) => i.kind).join(","));
@@ -1776,7 +1841,11 @@ async function done(t) {
     ok(imps.find((i) => i.kind === "attendances").first.Instructors === "Coach A, Coach B", "quoted commas inside a row");
     ok(await t.p.getByText(/All Attendances: 1,201 rows · 2 rows for people with no email left out: give them an email below, then upload All Attendances again/).isVisible(),
       "sessions left out for people with no email are counted, with what to do");
-    ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_import_publish") && await t.p.getByText(/3 future bookings matched to sessions · 2 accounts newly connected/).isVisible(), "the staged upload publishes atomically and reports what it did");
+    ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_import_publish")
+      && t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_import_status")
+      && !t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_import")
+      && await t.p.getByText(/3 future bookings matched to sessions · 2 accounts newly connected/).isVisible(),
+      "the staged upload queues an atomic publication, polls its status, and never calls the old import RPC");
     ok(await t.p.getByText(/Emails that did not match anyone/).isVisible() && await t.p.getByText("All Attendances: 1,201 rows").isVisible(), "emails that matched nobody are listed; counts read 1,201");
     ok(await t.p.getByText(/1 already used by another TeamUp person \(see Possible duplicates\)/).isVisible(), "an email another TeamUp person already has is sent to Possible duplicates, not merged");
     ok(!(await t.p.locator("#tulist").innerText()).includes("null"), "no stray text under the people list");

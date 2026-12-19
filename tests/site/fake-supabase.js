@@ -194,7 +194,7 @@
       if (a.p_kind === "membership") return F.membership?.active ? { status: "confirmed" } : { status: "processing" };
       return { status: "confirmed" };
     },
-    my_cancellation_quote: (a) => F.cancellationQuotes?.[a.p_signup] || {
+    my_cancellation_quote: (a) => F.cancellationQuoteError ? { error: { message: F.cancellationQuoteError } } : F.cancellationQuotes?.[a.p_signup] || {
       pct: 100, amount_cents: 1500,
       text: (() => {
         const s = (F.tables?.signups || []).find((x) => x.id === a.p_signup);
@@ -218,7 +218,8 @@
       file: a.p_file, first: a.p_rows[0] || null,
     }); return { run_id: a.p_run, kind: a.p_kind, chunk: a.p_chunk, rows: a.p_rows.length }; },
     coach_teamup_import_fail: () => null,
-    coach_teamup_import_publish: (a) => {
+    coach_teamup_import_publish: () => ({ status: "queued", published: false }),
+    coach_teamup_import_status: () => {
       const report = (F.teamupManifest || []).map((m) => ({
         kind: m.kind, file: m.file, rows: m.row_count,
         matched: m.kind === "emails" ? 1 : 0,
@@ -227,7 +228,7 @@
         review: m.kind === "emails" ? [{ name: "Jamie Rivera", email: "jamie.r@example.test" }] : [],
         held: m.kind === "attendances" ? 2 : 0,
       }));
-      return { published: true, already: false, files: report, sync: { registrations_matched: 3, newly_connected: 2, brought_up_to_date: 5 } };
+      return { status: "published", published: true, files: report, sync: { registrations_matched: 3, newly_connected: 2, brought_up_to_date: 5 } };
     },
     coach_teamup_import: (a) => { (F.imports = F.imports || []).push({ kind: a.p_kind, n: a.p_rows.length, replace: a.p_replace, file: a.p_file, first: a.p_rows[0] || null });
       return a.p_kind === "emails" ? { kind: a.p_kind, rows: a.p_rows.length, matched: 1, unmatched: [{ name: "Nobody Here", email: "x@example.test" }], ambiguous: [], review: [{ name: "Jamie Rivera", email: "jamie.r@example.test" }] } : { kind: a.p_kind, rows: a.p_rows.length, matched: 0, unmatched: [], ambiguous: [], no_email_left_out: a.p_kind === "attendances" && a.p_replace ? 2 : 0 }; },

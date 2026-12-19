@@ -25,12 +25,16 @@ function parseCsv(text) {
     else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(f); rows.push(row); row = []; f = ""; }
     else f += c;
   }
+  if (q) throw new Error("The CSV ends inside a quoted field.");
   if (f !== "" || row.length) { row.push(f); rows.push(row); }
   // A repeated column name keeps its first column; later ones become "Name (2)", "Name (3)". TeamUp's Customer List has
   // two "Gender" columns: the person's gender first, then its binary field.
   const seen = {};
   const head = (rows.shift() || []).map((x) => x.trim()).map((x) => (seen[x] = (seen[x] || 0) + 1) > 1 ? x + " (" + seen[x] + ")" : x);
-  return { head, rows: rows.filter((r) => r.some((x) => x.trim() !== "")).map((r) => Object.fromEntries(head.map((k, i) => [k, r[i] == null ? "" : r[i]]))) };
+  const data = rows.filter((r) => r.some((x) => x.trim() !== ""));
+  const invalid = data.findIndex((r) => r.length > head.length);
+  if (invalid >= 0) throw new Error("CSV row " + (invalid + 2) + " has more fields than its header.");
+  return { head, rows: data.map((r) => Object.fromEntries(head.map((k, i) => [k, r[i] == null ? "" : r[i]]))) };
 }
 // Which TeamUp report a file is, from its column names. The order is the order they are imported in.
 const TU_KINDS = [
@@ -70,18 +74,50 @@ export function createCoachTeamUp({
     const status = document.getElementById("tu_status");
     const say = (t) => { if (status) status.textContent = t; };
     const parsed = [];
-    for (const file of files) {
-      const { head, rows } = parseCsv(await file.text());
-      const kind = tuKind(head);
-      if (!kind) { toast(file.name + " does not look like a TeamUp export. Nothing was imported.", true); return; }
-      parsed.push({ file, kind, rows });
+    try {
+      for (const file of files) {
+        const { head, rows } = parseCsv(await file.text());
+        const kind = tuKind(head);
+        if (!kind) { toast(file.name + " does not look like a TeamUp export. Nothing was imported.", true); return; }
+        if (parsed.some((p) => p.kind === kind)) {
+          toast("Choose only one " + tuName(kind) + " report at a time. Nothing was imported.", true);
+          return;
+        }
+        parsed.push({ file, kind, rows, columns: head });
+      }
+    } catch (e) {
+      toast((e.message || "The CSV could not be read.") + " Nothing was imported.", true);
+      return;
     }
     parsed.sort((a, b) => TU_KINDS.findIndex((x) => x[0] === a.kind) - TU_KINDS.findIndex((x) => x[0] === b.kind));
     setBusy(true);
     let runId = null;
+    let publishStarted = false;
+    const reportResult = (published) => {
+      const report = (published.files || []).map((r) => ({ kind: r.kind, file: r.file, rows: r.rows,
+        matched: r.matched || 0, unmatched: r.unmatched || [], ambiguous: r.ambiguous || [],
+        review: r.review || [], held: r.held || 0 }));
+      state.report = { files: report, sync: published.sync };
+      say("");
+      toast("Published " + report.map((r) => r.rows + " " + tuName(r.kind)).join(", ") + ".");
+    };
+    const awaitPublication = async () => {
+      const first = await rpc("coach_teamup_import_publish", { p_run: runId });
+      if (first.published) return first;
+      const deadline = Date.now() + 120000;
+      say("Publication is queued. Your current TeamUp data stays in place until all reports are ready…");
+      while (Date.now() < deadline) {
+        const progress = await rpc("coach_teamup_import_status", { p_run: runId });
+        if (progress.status === "published") return progress;
+        if (progress.status === "failed") throw new Error(progress.failure || "TeamUp publication failed.");
+        say("Waiting for atomic publication. Your current TeamUp data is unchanged…");
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+      }
+      throw new Error("Publication is still queued. Check the TeamUp import status before trying again.");
+    };
     try {
-      const manifest = parsed.map(({ file, kind, rows }) => ({
-        kind, file: file.name, row_count: rows.length, chunk_count: Math.ceil(rows.length / 500),
+      const manifest = parsed.map(({ file, kind, rows, columns }) => ({
+        kind, file: file.name, columns, row_count: rows.length, chunk_count: Math.ceil(rows.length / 500),
       }));
       runId = await rpc("coach_teamup_import_begin", { p_files: manifest });
       for (const { file, kind, rows } of parsed) {
@@ -93,24 +129,26 @@ export function createCoachTeamUp({
         }
       }
       say("Validating and publishing all staged reports…");
-      const published = await rpc("coach_teamup_import_publish", { p_run: runId });
-      const report = (published.files || []).map((r) => ({ kind: r.kind, file: r.file, rows: r.rows,
-        matched: r.matched || 0, unmatched: r.unmatched || [], ambiguous: r.ambiguous || [],
-        review: r.review || [], held: r.held || 0 }));
-      state.report = { files: report, sync: published.sync };
-      say("");
-      toast("Published " + report.map((r) => r.rows + " " + tuName(r.kind)).join(", ") + ".");
+      publishStarted = true;
+      reportResult(await awaitPublication());
     } catch (e) {
       if (runId) {
+        if (!publishStarted) {
+          await rpc("coach_teamup_import_fail", { p_run: runId, p_error: e.message || "Import failed." }).catch(() => {});
+          say("");
+          toast((e.message || "Import failed.") + " The live import was not changed.", true);
+          return;
+        }
         try {
-          const published = await rpc("coach_teamup_import_publish", { p_run: runId });
-          if (published.published) {
-            const report = (published.files || []).map((r) => ({ kind: r.kind, file: r.file, rows: r.rows,
-              matched: r.matched || 0, unmatched: r.unmatched || [], ambiguous: r.ambiguous || [],
-              review: r.review || [], held: r.held || 0 }));
-            state.report = { files: report, sync: published.sync };
+          const progress = await rpc("coach_teamup_import_status", { p_run: runId });
+          if (progress.status === "published") {
+            reportResult(progress);
+          } else if (progress.status === "queued" || progress.status === "publishing") {
             say("");
-            toast("Published " + report.map((r) => r.rows + " " + tuName(r.kind)).join(", ") + ".");
+            toast("The import is still queued for atomic publication. Check TeamUp before trying again.", true);
+          } else if (progress.status === "failed") {
+            say("");
+            toast(progress.failure || e.message || "TeamUp publication failed.", true);
           } else {
             await rpc("coach_teamup_import_fail", { p_run: runId, p_error: e.message || "Import failed." }).catch(() => {});
             say("");

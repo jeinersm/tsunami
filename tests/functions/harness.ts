@@ -181,6 +181,13 @@ export class FakeStripe {
     list: async (params: { customer: string }) => ({
       object: "list", data: this.intentsMade.filter((pi) => pi.customer === params.customer).reverse(), has_more: false,
     }),
+    search: async (params: { query: string }) => {
+      const attempt = params.query.match(/^metadata\['coach_attempt'\]:'([^']+)'$/)?.[1];
+      return {
+        object: "search_result", has_more: false,
+        data: this.intentsMade.filter((pi) => (pi.metadata as Record<string, string>)?.coach_attempt === attempt),
+      };
+    },
     create: async (params: Record<string, unknown>, opts?: { idempotencyKey?: string }) => {
       const key = opts?.idempotencyKey ?? uniq("nokey");
       this.intentKeys.push(key);
@@ -201,7 +208,7 @@ export class FakeStripe {
         const amount = params.amount as number;
         this.amounts.set(id, amount);
         const pi = {
-          id, object: "payment_intent", status: "succeeded", amount, amount_received: amount, customer: params.customer,
+          id, object: "payment_intent", status: "succeeded", amount, amount_received: amount, currency: params.currency ?? "usd", customer: params.customer,
           payment_method: pm, metadata: params.metadata ?? {}, off_session: params.off_session,
           latest_charge: { id: `ch_${id}`, object: "charge", receipt_url: `https://pay.stripe.com/receipts/${id}` },
         };

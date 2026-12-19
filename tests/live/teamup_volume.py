@@ -1,7 +1,7 @@
-"""Times the TeamUp import on the real project at TeamUp's real volumes, with made-up people.
+"""Times the staged TeamUp import on the real project at TeamUp's real volumes, with made-up people.
 
-Signed-in requests stop after 8 seconds on Supabase, so this checks that each 500-row import batch and the final
-"Finish import" step (coach_teamup_sync) stay well inside that, the way Coach tools > TeamUp sends them.
+Each chunk is sent in one request. Atomic publication has a 90-second function timeout so the complete
+multi-report update can commit as one transaction rather than exposing partial replacements.
 
   SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py setup <ref> /tmp/live.json
   SUPABASE_ACCESS_TOKEN=... python3 tests/live/teamup_volume.py /tmp/live.json <ref>
@@ -21,8 +21,9 @@ import time
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-LIMIT_S = 8.0          # Supabase's statement_timeout for signed-in users
-CHUNK = 500            # what site/app.js sends per request
+CHUNK = 500
+CHUNK_LIMIT_S = 4.0
+PUBLISH_LIMIT_S = 180.0
 
 CUSTOMER = ["Customer", "Email", "USAWP #", "Gender", "Pronouns", "Address Line 1", "Address Line 2", "City", "Region",
             "Postcode", "Country", "Marketing Preference", "Phone", "Gender (binary)", "Date of birth",
@@ -37,7 +38,7 @@ def sql(ref, query):
 
 def post(url, body, headers):
     req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json", **headers})
-    with urllib.request.urlopen(req, timeout=60) as r:
+    with urllib.request.urlopen(req, timeout=120) as r:
         return json.loads(r.read() or b"null")
 
 
@@ -127,32 +128,63 @@ def main():
     tok = post(f"{url}/auth/v1/token?grant_type=password", {"email": live["coach"]["email"], "password": live["coach"]["password"]}, {"apikey": anon})["access_token"]
     hdr = {"apikey": anon, "Authorization": f"Bearer {tok}"}
 
-    slowest, failures = 0.0, 0
+    rpc_url = f"{url}/rest/v1/rpc/"
+    slowest_chunk, publish_time, failures, run_id = 0.0, 0.0, 0, None
     try:
-        for kind, rows in made_up(random.Random(7)):
+        reports = made_up(random.Random(7))
+        manifest = [{"kind": kind, "file": f"{kind}.csv", "columns": list(rows[0].keys()), "row_count": len(rows),
+                     "chunk_count": (len(rows) + CHUNK - 1) // CHUNK} for kind, rows in reports]
+        run_id = post(rpc_url + "coach_teamup_import_begin", {"p_files": manifest}, hdr)
+        for kind, rows in reports:
             times = []
             for i in range(0, len(rows), CHUNK):
                 t0 = time.time()
                 try:
-                    post(f"{url}/rest/v1/rpc/coach_teamup_import", {"p_kind": kind, "p_rows": rows[i:i + CHUNK], "p_replace": i == 0, "p_file": f"{kind}.csv"}, hdr)
+                    post(rpc_url + "coach_teamup_import_chunk", {
+                        "p_run": run_id, "p_kind": kind, "p_chunk": i // CHUNK,
+                        "p_rows": rows[i:i + CHUNK], "p_file": f"{kind}.csv",
+                    }, hdr)
                 except urllib.error.HTTPError as e:
                     failures += 1
                     print(f"FAIL  {kind} rows {i}-{i + CHUNK}: HTTP {e.code} {e.read()[:200]!r}")
+                    raise
                 times.append(time.time() - t0)
-            slowest = max(slowest, *times)
-            print(f"{kind:16s} {len(rows):6d} rows in {len(times):3d} requests: slowest {max(times):.2f}s, total {sum(times):.1f}s")
+            if times:
+                slowest_chunk = max(slowest_chunk, *times)
+            print(f"{kind:16s} {len(rows):6d} rows in {len(times):3d} requests: slowest {max(times, default=0.0):.2f}s, total {sum(times):.1f}s")
         t0 = time.time()
         try:
-            r = post(f"{url}/rest/v1/rpc/coach_teamup_sync", {}, hdr)
-            took = time.time() - t0
-            print(f"Finish import (coach_teamup_sync): {took:.2f}s -> {json.dumps(r)[:300]}")
-            slowest = max(slowest, took)
+            queued = post(rpc_url + "coach_teamup_import_publish", {"p_run": run_id}, hdr)
+            if queued.get("status") != "queued":
+                raise RuntimeError(f"Unexpected publication response: {queued}")
+            # The worker is invoked by pg_cron outside PostgREST's request timeout. Poll only its small status RPC.
+            deadline = time.time() + 180
+            while time.time() < deadline:
+                time.sleep(2)
+                r = post(rpc_url + "coach_teamup_import_status", {"p_run": run_id}, hdr)
+                if r.get("status") == "published":
+                    break
+                if r.get("status") == "failed":
+                    raise RuntimeError(f"Atomic publication failed: {r.get('failure')}")
+            else:
+                raise TimeoutError("The TeamUp publication worker did not finish within three minutes.")
+            publish_time = time.time() - t0
+            print(f"Atomic background publication: {publish_time:.2f}s -> {json.dumps(r)[:300]}")
         except urllib.error.HTTPError as e:
             failures += 1
             print(f"FAIL  Finish import: HTTP {e.code} after {time.time() - t0:.1f}s {e.read()[:300]!r}")
+            raise
         counts = sql(ref, "select (select count(*) from teamup.customers)::int customers, (select count(*) from teamup.attendances)::int attendances, "
                           "(select count(*) from teamup.invoices)::int invoices, (select count(*) from teamup.memberships)::int memberships")[0]
         print("Stored:", counts)
+    except Exception:
+        if run_id:
+            try:
+                post(rpc_url + "coach_teamup_import_fail",
+                     {"p_run": run_id, "p_error": "Volume test did not complete."}, hdr)
+            except Exception:
+                pass
+        raise
     finally:
         sql(ref, "delete from teamup.attendances where email like '%@example.invalid'; delete from teamup.invoices where email like '%@example.invalid'; "
                  "delete from teamup.memberships where email like '%@example.invalid'; delete from teamup.account_credits where email like '%@example.invalid'; "
@@ -160,8 +192,9 @@ def main():
                  "delete from teamup.imports where imported_by = '" + live["coach"]["id"] + "';")
         left = sql(ref, "select (select count(*) from teamup.customers)::int + (select count(*) from teamup.attendances)::int n")[0]["n"]
         print("Cleaned up; TeamUp rows left:", left)
-    verdict = failures == 0 and slowest < LIMIT_S / 2
-    print(("PASS" if verdict else "FAIL") + f"  slowest request {slowest:.2f}s against Supabase's {LIMIT_S:.0f}s limit (aiming for under half)")
+    verdict = failures == 0 and slowest_chunk < CHUNK_LIMIT_S and publish_time < PUBLISH_LIMIT_S
+    print(("PASS" if verdict else "FAIL") + f"  slowest chunk {slowest_chunk:.2f}s (<{CHUNK_LIMIT_S:.0f}s), "
+          f"atomic publication {publish_time:.2f}s (<{PUBLISH_LIMIT_S:.0f}s)")
     sys.exit(0 if verdict else 1)
 
 

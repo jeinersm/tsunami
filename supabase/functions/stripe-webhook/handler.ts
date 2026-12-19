@@ -47,6 +47,18 @@ export async function handleEvent(event: Stripe.Event, deps: Deps): Promise<Reco
     case "checkout.session.completed":
     case "checkout.session.async_payment_succeeded":
       return await checkoutCompleted(event.data.object as Stripe.Checkout.Session, deps);
+    case "checkout.session.async_payment_failed": {
+      const session = event.data.object as Stripe.Checkout.Session;
+      if (session.metadata?.kind !== "membership_once") return { ignored: "not an annual membership" };
+      await saveMembershipAttempt(session, deps);
+      await deps.rpc("finish_membership_checkout_attempt", { p_session: session.id, p_status: "failed" });
+      if (session.metadata.user_id && session.metadata.membership_checkout_id) {
+        await deps.rpc("finish_recurring_checkout", {
+          p_user: session.metadata.user_id, p_attempt: session.metadata.membership_checkout_id,
+        });
+      }
+      return { failed: session.id };
+    }
     case "customer.subscription.created":
     case "customer.subscription.updated":
     case "customer.subscription.deleted":
@@ -82,6 +94,7 @@ async function checkoutCompleted(session: Stripe.Checkout.Session, deps: Deps) {
   const res = await deps.rpc<ConfirmResult>("confirm_paid", {
     p_signup: signupId, p_intent: intent, p_session: session.id, p_amount: amount, p_receipt: charge?.receipt_url ?? null,
   });
+  await deps.rpc("save_signup_checkout", { p_signup: signupId, p_session: session.id, p_intent: intent });
   if (res.ok) return { confirmed: signupId, already: !!res.already };
 
   // The database refused the payment (spot gone, practice closed, already paid): give the money back.
@@ -94,6 +107,7 @@ async function checkoutCompleted(session: Stripe.Checkout.Session, deps: Deps) {
 // checkout.session.async_payment_succeeded. The database decides when it starts (now, or when the current membership
 // ends); if it cannot be honoured (for example a subscription that renews by itself), the money goes back.
 async function membershipOnce(session: Stripe.Checkout.Session, deps: Deps) {
+  await saveMembershipAttempt(session, deps);
   const intent = idOf(session.payment_intent);
   if (!intent) return { ignored: "no payment intent" };
   if (session.payment_status !== "paid") return { waiting: session.payment_status };
@@ -118,12 +132,33 @@ async function membershipOnce(session: Stripe.Checkout.Session, deps: Deps) {
       });
     }
     await deps.rpc("finish_membership_checkout_attempt", { p_session: session.id, p_status: "confirmed" });
+    if (session.metadata?.user_id && session.metadata.membership_checkout_id) {
+      await deps.rpc("finish_recurring_checkout", {
+        p_user: session.metadata.user_id, p_attempt: session.metadata.membership_checkout_id,
+      });
+    }
     return { membership_once: res };
   }
   const refund = await refundIntent(intent, deps, { kind: "membership_once" });
-  await deps.rpc("finish_membership_checkout_attempt", { p_session: session.id, p_status: "refunded" });
+  await deps.rpc("record_membership_checkout_refund", { p_session: session.id, p_refund: refund.id });
+  if (session.metadata?.user_id && session.metadata.membership_checkout_id) {
+    await deps.rpc("finish_recurring_checkout", {
+      p_user: session.metadata.user_id, p_attempt: session.metadata.membership_checkout_id,
+    });
+  }
   deps.log?.(`one-time membership ${intent} refunded: ${res.reason}`);
   return { refunded: intent, reason: res.reason, refund: refund.id };
+}
+
+async function saveMembershipAttempt(session: Stripe.Checkout.Session, deps: Deps) {
+  const meta = session.metadata;
+  if (!meta?.user_id || !meta.plan_id) return;
+  if (meta.membership_checkout_id) {
+    await deps.rpc("save_recurring_checkout", {
+      p_user: meta.user_id, p_attempt: meta.membership_checkout_id, p_session: session.id,
+    });
+  }
+  await deps.rpc("save_membership_checkout_attempt", { p_user: meta.user_id, p_plan: meta.plan_id, p_session: session.id });
 }
 
 // The bootcamp pack (031_bootcamp_pack.sql). The database grants its sessions once; if it can't be honoured (they
@@ -141,6 +176,7 @@ async function packPaid(session: Stripe.Checkout.Session, deps: Deps) {
   });
   if (res.ok) return { pack: res };
   const refund = await refundIntent(intent, deps, { kind: "pack" });
+  await deps.rpc("record_rejected_pack_checkout", { p_purchase: purchase, p_intent: intent, p_refund: refund.id });
   deps.log?.(`bootcamp pack ${intent} refunded: ${res.reason}`);
   return { refunded: intent, reason: res.reason, refund: refund.id };
 }
@@ -189,7 +225,10 @@ async function subscriptionChanged(eventSub: Stripe.Subscription, deps: Deps) {
   if (!res.ok) deps.log?.(`subscription ${sub.id} not applied: ${res.reason}`);
   // Saved, or over without being used: the Checkout it came from is done, so they may open another one later.
   const checkout = sub.metadata?.membership_checkout_id;
-  if (checkout && (res.ok || sub.status === "canceled" || sub.status === "incomplete_expired")) {
+  if (checkout && res.ok && res.active && res.user_id) {
+    await deps.rpc("link_subscription_checkout", { p_user: res.user_id, p_attempt: checkout, p_sub: sub.id });
+  }
+  if (checkout && ((res.ok && res.active) || sub.status === "canceled" || sub.status === "incomplete_expired")) {
     await deps.rpc("finish_recurring_checkout", { p_user: res.user_id ?? sub.metadata.user_id, p_attempt: checkout });
   }
   // A discount code: the database counts the use, and says whether the subscription must stop renewing because the code

@@ -4385,3 +4385,230 @@ select pg_temp.chk('...until an admin marks it as looked at', pg_temp.late_probl
 select pg_temp.as_user(null);
 
 \echo ALL DB TESTS PASSED
+
+-- Checkout and refund outcomes (apply after the historical rule tests above).
+\i supabase/migrations/20261219185000_coach_charge_attempts.sql
+\i supabase/migrations/20261219190000_teamup_import_review_fixes.sql
+\i supabase/migrations/20261219191000_checkout_refund_integrity.sql
+
+insert into public.practices(title, starts_at, ends_at, opens_at, cancel_by)
+  values ('Checkout outcome test', now() + interval '40 days 37 minutes', now() + interval '40 days 2 hours 37 minutes',
+          now(), now() + interval '39 days') returning id as co_practice \gset
+insert into public.signups(practice_id, user_id, role, status, paid_via, amount_cents, owed_since)
+  values (:'co_practice', :'LF', 'field', 'confirmed', null, 1500, now()) returning id as co_signup \gset
+select pg_temp.as_user(:'LF');
+select pg_temp.chk('unpaid coach-added signup has no card refund quote',
+  public.my_cancellation_quote(:'co_signup') ->> 'pct' = '0'
+  and public.my_cancellation_quote(:'co_signup') ->> 'amount_cents' = '0'
+  and public.my_cancellation_quote(:'co_signup') ->> 'text' like 'This spot has no card refund%');
+select pg_temp.as_user(null);
+select public.save_signup_checkout(:'co_signup', 'cs_exact_old', null);
+select public.save_signup_checkout(:'co_signup', 'cs_exact_new', null);
+insert into public.payments(user_id, signup_id, kind, description, amount_cents, stripe_id, checkout_session_id)
+  values (:'LF', :'co_signup', 'drop_in', 'Exact checkout', 1500, 'pi_exact_new', 'cs_exact_new');
+update public.signups set paid_via = 'stripe', owed_since = null, stripe_payment_intent = 'pi_exact_new'
+  where id = :'co_signup';
+select pg_temp.as_user(:'LF');
+select pg_temp.chk('a different checkout for the same signup is not reported confirmed',
+  public.checkout_status('practice', 'cs_exact_old') ->> 'status' = 'processing'
+  and public.checkout_status('practice', 'cs_exact_new') ->> 'status' = 'confirmed');
+select pg_temp.as_user(null);
+insert into public.payments(user_id, signup_id, kind, description, amount_cents, stripe_id, refund_for)
+  values (:'LF', :'co_signup', 'refund', 'refund', -1500, 're_exact', 'pi_exact_new'),
+         (:'LF', :'co_signup', 'refund', 'failed refund', 1500, 're_exact-failed', 'pi_exact_new');
+update public.signups set status = 'cancelled' where id = :'co_signup';
+select pg_temp.as_user(:'LF');
+select pg_temp.chk('a failed refund reversal is netted for both exact and legacy signup URLs',
+  public.checkout_status('practice', 'cs_exact_new') ->> 'status' = 'failed'
+  and public.checkout_status('practice', :'co_signup') ->> 'status' = 'failed');
+select pg_temp.as_user(null);
+insert into public.membership_checkout_attempts(session_id, user_id, status)
+  values ('cs_annual_outcome', :'LF', 'confirmed');
+insert into public.payments(user_id, kind, description, amount_cents, stripe_id, checkout_session_id)
+  values (:'LF', 'membership', 'Annual', 60000, 'pi_annual_outcome', 'cs_annual_outcome');
+insert into public.payments(user_id, kind, description, amount_cents, stripe_id, refund_for)
+  values (:'LF', 'refund', 'Annual refund', -60000, 're_annual_outcome', 'pi_annual_outcome');
+select pg_temp.as_user(:'LF');
+select pg_temp.chk('refunded annual checkout is not confirmed',
+  public.checkout_status('membership', 'cs_annual_outcome') ->> 'status' = 'refunded');
+select pg_temp.as_user(null);
+insert into public.payments(user_id, kind, description, amount_cents, stripe_id, refund_for)
+  values (:'LF', 'refund', 'Annual refund failed', 60000, 're_annual_outcome-failed', 'pi_annual_outcome');
+select pg_temp.as_user(:'LF');
+select pg_temp.chk('failed annual refund does not appear refunded',
+  public.checkout_status('membership', 'cs_annual_outcome') ->> 'status' = 'confirmed');
+select pg_temp.as_user(null);
+
+\echo CHECKOUT REFUND DB TESTS PASSED
+
+-- A saved-card attempt pins its Stripe request until a definitive failure or completion.
+insert into auth.users(id, email, raw_user_meta_data)
+values ('d332c77a-92e4-4a43-92f0-04be23890001', 'attempt@example.test', '{"full_name":"Attempt Test"}');
+update public.profiles set stripe_customer_id = 'cus_attempt', card_charge_ok_at = now()
+where id = 'd332c77a-92e4-4a43-92f0-04be23890001';
+insert into public.practices(title, starts_at, ends_at, opens_at, cancel_by)
+values ('Attempt test', now() - interval '100 days', now() - interval '100 days' + interval '1 hour', now() - interval '101 days', now() - interval '100 days')
+returning id as cc_practice \gset
+insert into public.signups(practice_id, user_id, role, status, paid_via, amount_cents, owed_since)
+values (:'cc_practice', 'd332c77a-92e4-4a43-92f0-04be23890001', 'field', 'confirmed', null, 1500, now())
+returning id as cc_signup \gset
+select pg_temp.fails('saved-card reservation is service only',
+  format('select public.reserve_coach_charge(%L, %L, ''cus_attempt'', ''pm_one'', ''visa 4242'')', :'cc_signup', :'SC_ADMIN'),
+  'permission denied');
+select public.reserve_coach_charge(:'cc_signup', :'SC_ADMIN', 'cus_attempt', 'pm_one', 'visa 4242') -> 'attempt' ->> 'id' as cc_attempt \gset
+select pg_temp.chk('saved-card reservation persists its parameters and key',
+  (select params->>'payment_method' = 'pm_one' and params->>'amount' = '1500' and actor = :'SC_ADMIN'
+          and idempotency_key like 'coach-charge-%' from public.coach_charge_attempts where id = :'cc_attempt'));
+select pg_temp.chk('a competing reservation cannot change the pending request',
+  public.reserve_coach_charge(:'cc_signup', :'SC_ADMIN', 'cus_changed', 'pm_two', 'amex 0005') -> 'attempt' ->> 'id' = :'cc_attempt'
+  and (select params->>'payment_method' = 'pm_one' from public.coach_charge_attempts where id = :'cc_attempt'));
+select public.close_coach_charge(:'cc_attempt', 'failed');
+select public.reserve_coach_charge(:'cc_signup', :'SC_ADMIN', 'cus_attempt', 'pm_two', 'amex 0005') -> 'attempt' ->> 'id' as cc_retry \gset
+select pg_temp.chk('a definitive failure permits a new key',
+  :'cc_retry' <> :'cc_attempt' and
+  (select a.idempotency_key <> b.idempotency_key from public.coach_charge_attempts a, public.coach_charge_attempts b
+   where a.id = :'cc_attempt' and b.id = :'cc_retry'));
+select public.finish_coach_charge(:'cc_retry', 'pi_attempt_test', 1500, null);
+select public.finish_coach_charge(:'cc_retry', 'pi_attempt_test', 1500, null);
+select pg_temp.chk('completion and its original coach activity are recorded once',
+  (select state = 'completed' from public.coach_charge_attempts where id = :'cc_retry')
+  and (select count(*) = 1 and min(actor::text) = :'SC_ADMIN' from public.activity_log
+       where action = 'card_charged' and details->>'signup_id' = :'cc_signup'));
+\echo COACH CHARGE DB TESTS PASSED
+
+-- TeamUp staged import review fixes.
+select pg_temp.chk('TeamUp legacy import RPC is unavailable to authenticated callers',
+  not has_function_privilege('authenticated',
+    'public.coach_teamup_import(text,jsonb,boolean,text)', 'execute'));
+select pg_temp.as_user(:'D');
+select pg_temp.fails('TeamUp legacy import RPC cannot bypass staged publication',
+  'select public.coach_teamup_import(''customer_list'', ''[]''::jsonb)', 'permission denied');
+select pg_temp.fails('TeamUp manifest rejects a fractional row count',
+  $q$select public.coach_teamup_import_begin('[{"kind":"customer_list","columns":["Full Name","Email"],"row_count":1.5,"chunk_count":1}]'::jsonb)$q$,
+  'invalid row or chunk counts');
+select pg_temp.fails('TeamUp manifest rejects an inconsistent chunk count',
+  $q$select public.coach_teamup_import_begin('[{"kind":"customer_list","columns":["Full Name","Email"],"row_count":501,"chunk_count":1}]'::jsonb)$q$,
+  'invalid chunk count');
+select pg_temp.fails('TeamUp manifest rejects duplicate report kinds',
+  $q$select public.coach_teamup_import_begin('[{"kind":"customer_list","columns":["Full Name","Email"],"row_count":0,"chunk_count":0},{"kind":"customer_list","columns":["Full Name","Email"],"row_count":0,"chunk_count":0}]'::jsonb)$q$,
+  'Only one customer_list');
+select pg_temp.fails('TeamUp validates header-only reports on the server',
+  $q$select public.coach_teamup_import_begin('[{"kind":"customer_list","columns":["Wrong Name","Wrong Email"],"row_count":0,"chunk_count":0}]'::jsonb)$q$,
+  'there is no "Full Name" column');
+
+update teamup.import_worker_config set available = false where singleton;
+select public.coach_teamup_import_begin(
+  '[{"kind":"customer_list","file":"customers.csv","columns":["Full Name","Email"],"row_count":0,"chunk_count":0}]'::jsonb) as tu_unavailable_run \gset
+select pg_temp.fails('TeamUp refuses to queue when its background worker is unavailable',
+  format('select public.coach_teamup_import_publish(%L)', :'tu_unavailable_run'),
+  'publication worker is unavailable');
+select pg_temp.chk('unavailable TeamUp worker leaves the staged run unchanged',
+  (select status = 'staging' from teamup.import_runs where id = :'tu_unavailable_run'));
+select public.coach_teamup_import_fail(:'tu_unavailable_run', 'worker unavailable test');
+update teamup.import_worker_config set available = true where singleton;
+
+insert into teamup.account_credits(email, customer_name, created, amount_cents, balance_cents, memo)
+values ('zero-report@example.test', 'Zero Report', '2026-12-19', 1500, 0, 'replace check');
+select public.coach_teamup_import_begin(
+  '[{"kind":"account_credits","file":"credits.csv","columns":["Balance","Email"],"row_count":0,"chunk_count":0}]'::jsonb) as tu_empty_run \gset
+select public.coach_teamup_import_publish(:'tu_empty_run') as tu_empty_publish \gset
+select pg_temp.chk('an empty account-credit report queues without replacing data in the request',
+  (:'tu_empty_publish'::jsonb ->> 'status') = 'queued'
+  and (select count(*) = 1 from teamup.account_credits where email = 'zero-report@example.test'));
+select public.process_teamup_import_queue();
+select public.coach_teamup_import_status(:'tu_empty_run') as tu_empty_status \gset
+select pg_temp.chk('the atomic worker replaces an empty report and records zero rows',
+  (select count(*) = 0 from teamup.account_credits where email = 'zero-report@example.test')
+  and (:'tu_empty_status'::jsonb -> 'files' -> 0 ->> 'rows')::int = 0
+  and (:'tu_empty_status'::jsonb ->> 'status') = 'published'
+  and (select status = 'published' from teamup.import_runs where id = :'tu_empty_run'));
+select pg_temp.chk('published TeamUp reports discard their staged chunks',
+  not exists (select 1 from teamup.import_chunks where run_id = :'tu_empty_run'));
+
+select public.coach_teamup_import_begin(
+  '[{"kind":"customer_list","file":"customers.csv","columns":["Full Name","Email"],"row_count":1,"chunk_count":1}]'::jsonb) as tu_invalid_run \gset
+select pg_temp.fails('TeamUp chunk validation reports a missing required column',
+  format('select public.coach_teamup_import_chunk(%L, ''customer_list'', 0, ''[{"Full Name":"Missing Email"}]''::jsonb, ''customers.csv'')',
+    :'tu_invalid_run'), 'there is no "Email" column');
+select pg_temp.fails('TeamUp chunk validation reports a row-count mismatch',
+  format('select public.coach_teamup_import_chunk(%L, ''customer_list'', 0, ''[{"Full Name":"First","Email":"first@example.test"},{"Full Name":"Second","Email":"second@example.test"}]''::jsonb, ''customers.csv'')',
+    :'tu_invalid_run'), 'has 2 rows; expected 1');
+select public.coach_teamup_import_chunk(:'tu_invalid_run', 'customer_list', 0,
+  '[{"Full Name":"Failed Staging","Email":"failed-staging@example.test"}]'::jsonb, 'customers.csv');
+select public.coach_teamup_import_fail(:'tu_invalid_run', 'test failure');
+select pg_temp.chk('failed TeamUp imports immediately discard staged personal data',
+  (select status = 'failed' from teamup.import_runs where id = :'tu_invalid_run')
+  and not exists (select 1 from teamup.import_chunks where run_id = :'tu_invalid_run'));
+
+select public.coach_teamup_import_begin(
+  '[{"kind":"customer_list","file":"customers.csv","columns":["Full Name","Email"],"row_count":1,"chunk_count":1},{"kind":"account_credits","file":"credits.csv","columns":["Email","Balance"],"row_count":1,"chunk_count":1}]'::jsonb) as tu_atomic_run \gset
+select public.coach_teamup_import_chunk(:'tu_atomic_run', 'customer_list', 0,
+  '[{"Full Name":"Atomic Rollback","Email":"atomic-rollback@example.test"}]'::jsonb, 'customers.csv');
+select public.coach_teamup_import_chunk(:'tu_atomic_run', 'account_credits', 0,
+  '[{"Email":"atomic-rollback@example.test","Balance":"$15.00"}]'::jsonb, 'credits.csv');
+update teamup.import_chunks set
+  rows = '[{"Email":"atomic-rollback@example.test","Wrong":"$15.00"}]'::jsonb,
+  digest = md5('[{"Email":"atomic-rollback@example.test","Wrong":"$15.00"}]'::jsonb::text)
+where run_id = :'tu_atomic_run' and kind = 'account_credits';
+select public.coach_teamup_import_publish(:'tu_atomic_run');
+select public.process_teamup_import_queue();
+select public.coach_teamup_import_status(:'tu_atomic_run') as tu_atomic_status \gset
+select pg_temp.chk('a failed TeamUp report rolls back earlier reports and clears all staged chunks',
+  (:'tu_atomic_status'::jsonb ->> 'status') = 'failed'
+  and not exists (select 1 from teamup.customers where email = 'atomic-rollback@example.test')
+  and not exists (select 1 from teamup.import_chunks where run_id = :'tu_atomic_run'));
+
+create function testkit.cancel_teamup_customer() returns trigger language plpgsql as $$
+begin
+  if new.email = 'query-cancel@example.test' then
+    raise exception 'test query cancellation' using errcode = '57014';
+  end if;
+  return new;
+end $$;
+create trigger test_cancel_teamup_customer before insert on teamup.customers
+  for each row execute function testkit.cancel_teamup_customer();
+select public.coach_teamup_import_begin(
+  '[{"kind":"customer_list","file":"customers.csv","columns":["Full Name","Email"],"row_count":1,"chunk_count":1}]'::jsonb) as tu_cancel_run \gset
+select public.coach_teamup_import_chunk(:'tu_cancel_run', 'customer_list', 0,
+  '[{"Full Name":"Cancelled Publish","Email":"query-cancel@example.test"}]'::jsonb, 'customers.csv');
+select public.coach_teamup_import_publish(:'tu_cancel_run');
+select public.process_teamup_import_queue();
+drop trigger test_cancel_teamup_customer on teamup.customers;
+select public.coach_teamup_import_status(:'tu_cancel_run') as tu_cancel_status \gset
+select pg_temp.chk('a query-cancelled TeamUp publication is failed safely, not left queued for endless retries',
+  (:'tu_cancel_status'::jsonb ->> 'status') = 'failed'
+  and :'tu_cancel_status'::jsonb ->> 'failure' like 'The database cancelled publication%'
+  and not exists (select 1 from teamup.customers where email = 'query-cancel@example.test')
+  and not exists (select 1 from teamup.import_chunks where run_id = :'tu_cancel_run'));
+
+select public.coach_teamup_import_begin(
+  '[{"kind":"customer_list","file":"customers.csv","columns":["Full Name","Email"],"row_count":1,"chunk_count":1}]'::jsonb) as tu_stale_run \gset
+select public.coach_teamup_import_chunk(:'tu_stale_run', 'customer_list', 0,
+  '[{"Full Name":"Stale Staging","Email":"stale-staging@example.test"}]'::jsonb, 'customers.csv');
+update teamup.import_runs set created_at = now() - interval '2 days' where id = :'tu_stale_run';
+select public.prune_teamup_imports();
+select pg_temp.chk('abandoned TeamUp imports and their chunks expire after one day',
+  not exists (select 1 from teamup.import_runs where id = :'tu_stale_run')
+  and not exists (select 1 from teamup.import_chunks where run_id = :'tu_stale_run'));
+select pg_temp.chk('TeamUp atomic publication has an extended statement timeout',
+  (select coalesce(array_to_string(proconfig, ','), '') like '%statement_timeout=0%'
+   from pg_proc where oid = 'teamup.publish_import(uuid)'::regprocedure));
+select pg_temp.as_user(null);
+\echo TEAMUP IMPORT DB TESTS PASSED
+
+-- A pending saved-card attempt can be recovered, but must not authorize a new charge.
+update public.signups set paid_via = null, owed_since = now(), stripe_payment_intent = null where id = :'cc_signup';
+update public.profiles set card_charge_ok_at = now() where id = 'd332c77a-92e4-4a43-92f0-04be23890001';
+select public.reserve_coach_charge(:'cc_signup', :'SC_ADMIN', 'cus_attempt', 'pm_safety', 'visa 4242') -> 'attempt' ->> 'id'
+  as cc_safety_attempt \gset
+update public.profiles set card_charge_ok_at = null where id = 'd332c77a-92e4-4a43-92f0-04be23890001';
+select pg_temp.chk('pending coach attempt reports revoked consent without discarding the attempt',
+  (select public.coach_charge_terms(:'cc_signup', :'SC_ADMIN') ->> 'eligibility_problem' like 'They have not allowed%')
+  and (select state = 'pending' from public.coach_charge_attempts where id = :'cc_safety_attempt'));
+select pg_temp.chk('non-admin cannot inspect a pending coach attempt',
+  public.coach_charge_terms(:'cc_signup', :'LF') = '{"problem":"Coaches only."}'::jsonb);
+update public.signups set paid_via = 'manual', owed_since = null where id = :'cc_signup';
+select pg_temp.chk('pending coach attempt reports an already settled signup',
+  public.coach_charge_terms(:'cc_signup', :'SC_ADMIN') ->> 'eligibility_problem' = 'Nothing is owed for that spot.'
+  and (select state = 'pending' from public.coach_charge_attempts where id = :'cc_safety_attempt'));
+\echo COACH CHARGE SAFETY DB TESTS PASSED

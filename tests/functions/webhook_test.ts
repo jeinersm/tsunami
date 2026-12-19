@@ -331,11 +331,14 @@ Deno.test("an annual payment that cannot be honoured (a subscription that renews
   });
   const res = await send(e);
   assertEquals([res.body.refunded, res.body.reason], [pi, "conflict"]);
-  await send(e);
+  await sql`update public.memberships set status = 'canceled' where user_id = ${dee}`;
+  const retry = await send(e);
+  assertEquals([retry.body.refunded, retry.body.reason], [pi, "already_refused"]);
   assertEquals(stripe.refundsMade.length, 2);                       // the retry asks again with the same key...
   assertEquals(new Set(stripe.refundsMade.map((r) => r.idempotencyKey)).size, 1);   // ...so Stripe refunds once
-  const [m] = await sql`select source from public.memberships where user_id = ${dee}`;
-  assertEquals(m.source, "stripe");
+  const [m] = await sql`select source, status from public.memberships where user_id = ${dee}`;
+  assertEquals([m.source, m.status], ["stripe", "canceled"]);
+  assertEquals((await sql`select 1 from public.payments where stripe_id = ${pi}`).length, 0);
 });
 
 Deno.test("a failed renewal is recorded once and emails once; the retry that succeeds marks it paid", opts, async () => {
@@ -550,6 +553,11 @@ Deno.test("a bootcamp pack paid through Checkout grants its sessions once; a sec
   assertEquals(res2.body.refunded, pi2);
   assertEquals(stripe.refundsMade.map((r) => r.params.payment_intent), [pi2]);
   assertEquals((await sql`select 1 from public.credits where user_id = ${bo} and source = 'pack'`).length, 1);
+  const [outcome] = await sql.begin(async (tx) => {
+    await tx`select set_config('request.jwt.claim.sub', ${bo}, true)`;
+    return await tx`select public.checkout_status('pack', ${second.id as string}) as status`;
+  });
+  assertEquals(outcome.status.status, "refunded");
 });
 
 Deno.test({ name: "close database", ...opts, fn: async () => { await sql.end(); } });

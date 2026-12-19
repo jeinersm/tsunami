@@ -300,9 +300,11 @@ function build(p) {
     const listedWait = rows.filter((x) => x.role === r && x.status === "waitlist").sort((a, b) => a.place - b.place);
     const taken = r === "goalie" ? count?.goalie_taken : count?.field_taken;
     const waiting = r === "goalie" ? count?.goalie_waitlist : count?.field_waitlist;
-    const going = listedGoing.length ? listedGoing : Array.from({ length: taken || 0 }, () => ({ role: r, status: "confirmed", display_name: "" }));
-    const wait = listedWait.length ? listedWait : Array.from({ length: waiting || 0 }, (_, i) => ({ role: r, status: "waitlist", place: i + 1, display_name: "" }));
-    o[r] = { going, wait, cap: r === "goalie" ? p.goalieCap : p.fieldCap };
+    o[r] = {
+      going: listedGoing, wait: listedWait,
+      taken: Math.max(listedGoing.length, taken || 0), waiting: Math.max(listedWait.length, waiting || 0),
+      cap: r === "goalie" ? p.goalieCap : p.fieldCap,
+    };
   }
   const me = S.mine[p.id] || null;
   let mine = null, place = 0;
@@ -311,9 +313,9 @@ function build(p) {
     const r = rows.find((x) => x.user_id === me.user_id && x.status === "waitlist");
     place = r ? r.place : 0;
   }
-  return { ...o, me, mine, place, total: o.field.going.length + o.goalie.going.length };
+  return { ...o, me, mine, place, total: o.field.taken + o.goalie.taken };
 }
-const full = (b, r) => b[r].going.length >= b[r].cap;
+const full = (b, r) => b[r].taken >= b[r].cap;
 
 /* ---------- player actions ---------- */
 async function startCheckout(signupId) {
@@ -339,43 +341,17 @@ const until = (msv) => upcomingTime(msv, S.now);
 const pay = (s) => act(() => startCheckout(s.id), (m) => m);
 const switchRole = (s) => act(() => rpc("switch_role", { p_signup: s.id }), "Switched to " + (s.role === "goalie" ? "field" : "goalie") + ".");
 
-// What cancelling now means for this signup. The database decides the actual refund (cancel_signup_db);
-// this mirrors its rules so the player knows before they tap.
-function refundNow(p, s) {
-  if (s.status !== "confirmed") return { pct: null };
-  if (s.paid_via === "stripe") {
-    if (p.refundPolicy === "none") return { pct: 0, text: "This " + what(p) + " has no refunds, so your payment is not refunded. It still frees your spot." };
-    if (S.now <= p.fullRefundBy) return { pct: 100, text: "Your " + money(s.amount_cents) + " is refunded to your card." };
-    if (S.now <= p.cancelBy && p.latePct > 0) {
-      const amt = Math.floor(s.amount_cents * p.latePct / 100);
-      return { pct: p.latePct, text: "Full refunds ended " + dt(p.fullRefundBy) + ". You get " + p.latePct + "% back (" + money(amt) + ")." };
-    }
-    return { pct: 0, text: "Refunds ended " + dt(p.cancelBy) + ", so your payment is not refunded. It still frees your spot." };
-  }
-  if (s.paid_via === "credit" || s.paid_via === "credit_account") {
-    if (p.refundPolicy === "none") return { pct: 0, text: "This event keeps its practice credit. Cancelling still frees your spot." };
-    if (S.now > p.cancelBy) return { pct: 0, text: "It is too close to the start to get the credit back. Cancelling still frees your spot." };
-    if (s.paid_via === "credit" || S.now <= p.fullRefundBy) return { pct: 100, text: "Your credit comes back to you." }
-    return { pct: p.latePct, text: "You get " + p.latePct + "% of the practice credit back." };
-  }
-  if (s.paid_via === "teamup") {
-    return { pct: null, text: "You booked this in TeamUp. Cancelling frees your spot" + (S.now > p.cancelBy ? " (it counts as a late cancel)" : "") + ". If you paid in TeamUp, ask a coach about a refund." };
-  }
-  if (s.paid_via === "membership") {
-    if (p.refundPolicy === "none") return { pct: 0, text: "This event keeps the membership practice. Cancelling still frees your spot." };
-    return S.now <= p.cancelBy ? { pct: 100, text: "The practice goes back into your monthly allowance." }
-      : { pct: 0, text: "It is less than " + Math.round((p.start - p.cancelBy) / 36e5) + " hours to the start, so this still counts toward your monthly practices. It still frees your spot." };
-  }
-  return { pct: null, text: S.now > p.fullRefundBy ? "It counts as a late cancel, but it frees your spot." : "Your spot goes to the next person in line." };
-}
 async function cancelMine(p, b) {
   const s = b.me, wait = s.status === "waitlist", held = s.status === "pending";
-  const quote = !wait && !held
-    ? await rpc("my_cancellation_quote", { p_signup: s.id }).catch(() => refundNow(p, s))
-    : null;
+  let quote = null;
+  if (!wait && !held) {
+    try { quote = await rpc("my_cancellation_quote", { p_signup: s.id }); }
+    catch (_) { toast("Could not check the cancellation details. Please try again.", true); return; }
+    if (!quote?.text) { toast("Could not check the cancellation details. Please try again.", true); return; }
+  }
   const body = wait ? "You will lose your place in line."
     : held ? "You have not paid yet, so nothing is charged. Your spot goes to the next person."
-    : (quote?.text || refundNow(p, s).text);
+    : quote.text;
   const ok = await ask(wait ? "Leave the waitlist?" : held ? "Give up this spot?" : "Cancel your spot?", body, wait ? "Leave waitlist" : "Cancel spot", true);
   if (!ok) return;
   act(() => fn("cancel-signup", { signup_id: s.id }), (r) => r.message || (r.refunded
@@ -521,7 +497,7 @@ function priceLine(p, role, b) {
 // A member past their practices for the month pays the drop-in price; say why, or it looks like the membership stopped.
 const usedUp = (pr) => pr && pr.via === "stripe" && pr.allowance != null && pr.used >= pr.allowance;
 function tile(p, b, role) {
-  const x = b[role], n = x.going.length, isFull = n >= x.cap;
+  const x = b[role], n = x.taken, isFull = n >= x.cap;
   const mineHere = b.me && b.me.role === role;
   const canTap = (S.now >= opensFor(p) || isAdmin()) && (!isPast(p) || lateOpen(p)) && !p.cancelled && !b.mine && !busy && !problemOf(p)
     && !(p.start <= S.now && isFull);   // 028: no waitlist once it has started
@@ -529,7 +505,7 @@ function tile(p, b, role) {
   const inner = [
     h("span", { class: "l" },
       h("span", {}, role === "goalie" ? "Goalies" : p.goalieCap === 0 ? "Spots" : "Field", mineHere ? h("span", { class: "you-tag", text: b.mine === "wait" ? "WAITLIST" : b.mine === "held" ? "HELD" : "YOU" }) : null),
-      h("span", {}, h("b", { text: n + "/" + x.cap }), h("em", { text: isFull ? (x.wait.length ? " · " + x.wait.length + " waiting" : " · full") : " · " + (x.cap - n) + " left" }))),
+      h("span", {}, h("b", { text: n + "/" + x.cap }), h("em", { text: isFull ? (x.waiting ? " · " + x.waiting + " waiting" : " · full") : " · " + (x.cap - n) + " left" }))),
     h("span", { class: "bar" }, h("i", { class: isFull ? "full" : "", style: "width:" + (x.cap ? Math.min(100, n / x.cap * 100) : 0) + "%" })),
     price ? h("span", { class: "price", text: price }) : null,
   ];
@@ -552,7 +528,7 @@ function paidLine(s) {
   return h("div", { class: "msg info" }, h("b", { text: "Free " + what(S.practices.find((x) => x.id === s.practice_id) || {}) }));
 }
 function spotPanel(p, b) {
-  const noGoalies = p.goalieCap === 0 && !b.goalie.going.length && !b.goalie.wait.length;
+  const noGoalies = p.goalieCap === 0 && !b.goalie.taken && !b.goalie.waiting;
   const kids = [h("div", { class: "eyebrow", text: b.mine ? "Your spot" : "Signups" }), h("div", { class: "tiles" + (noGoalies ? " one" : "") }, tile(p, b, "field"), noGoalies ? null : tile(p, b, "goalie"))];
   const pill = (t) => kids.push(h("div", { class: "pill", text: t }));
   if (p.cancelled) { pill(p.fee > 0 ? "Cancelled · everyone who paid is refunded" : "This " + what(p) + " is cancelled"); return h("div", { class: "spot" }, kids); }
@@ -689,7 +665,7 @@ function card(p) {
     p.note ? h("div", { class: "note" }, h("b", { text: "Coach note" }), p.note) : null,
     h("div", { class: "going" },
       going.length ? h("span", { class: "avs" }, going.slice(0, 3).map((x) => h("span", { class: "av", style: "background:" + hue(x.user_id || x.display_name), text: initials(x.display_name) }))) : null,
-      h("span", { text: going.length ? going.length + " going" : "No one yet" }),
+      h("span", { text: b.total ? b.total + " going" : "No one yet" }),
       h("button", { class: "link", "data-k": "roster:" + p.id, text: S.open[p.id] ? "Hide roster ⌃" : "See roster ⌄", "aria-expanded": String(!!S.open[p.id]), onclick: () => { S.open[p.id] = !S.open[p.id]; render(); } })),
   ];
   if (S.open[p.id]) kids.push(rosterBlock(p, b));
@@ -1569,6 +1545,8 @@ async function afterCheckout() {
   else if (result === "member") toast("Membership active. Welcome!");
   else if (result === "owed") toast("Payment received. Thank you!");
   else if (result === "confirmed") toast("Payment confirmed. You're in!");
+  else if (member && result === "failed") toast("Membership payment didn't go through. Check your Account for membership status and try again.", true);
+  else if (member && result === "refunded") toast("Your membership payment was refunded. Check your Account for details.", true);
   else if (result === "refunded") toast("This spot was no longer available when your payment arrived, so it was refunded in full.", true);
   else if (result === "partially_refunded") toast("This spot was no longer available. The payment was only partially refunded.", true);
   else if (result === "not_confirmed") toast("This spot could not be confirmed. Check your Account for payment and signup status.", true);

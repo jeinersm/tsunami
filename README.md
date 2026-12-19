@@ -278,9 +278,9 @@ paste one into a chat: secrets go only in the Supabase dashboard.
 1. **Stripe (test mode).** In the Stripe dashboard with Test mode on:
    - Developers, API keys: copy the secret key (`sk_test_...`).
    - Developers, Webhooks: add an endpoint `https://vpmfdpfyziyjyicebbcc.supabase.co/functions/v1/stripe-webhook` for
-     `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.created`,
+     `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `customer.subscription.created`,
      `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`,
-     `charge.refunded`, `refund.failed`, `refund.updated` (10 events; `invoice.payment_failed` was added Dec 13 for failed
+     `charge.refunded`, `refund.failed`, `refund.updated` (11 events; `invoice.payment_failed` was added Dec 13 for failed
      renewals, and the two `refund.` events on Dec 18 for refunds that fail after Stripe accepted them. The test endpoint
      has all 10).
      Copy its signing secret (`whsec_...`).

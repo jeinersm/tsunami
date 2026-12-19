@@ -118,10 +118,11 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
       },
     }],
     expires_at: expiresAt,
-    success_url: `${base}/?paid=${s.id}&attempt=${s.id}`,
+    success_url: `${base}/?paid={CHECKOUT_SESSION_ID}`,
     cancel_url: `${base}/?checkout=cancelled`,
   });
 
+  await rpc("save_signup_checkout", { p_signup: s.id, p_session: session.id, p_intent: null });
   await admin.from("signups").update({ stripe_session_id: session.id }).eq("id", s.id).in("status", ["pending", "confirmed"]);
   return json({ url: session.url });
 }
@@ -202,7 +203,7 @@ async function membershipCheckout(planId: string, profile: Profile, base: string
   }
 
   const { sessions } = stripe.checkout;
-  const result = plan.billing === "once" ? await oneTimeCheckout({ rpc, sessions }, params)
+  const result = plan.billing === "once" ? await oneTimeCheckout({ rpc, sessions }, { userId: profile.id, planId: plan.id, terms: t, params })
     : await recurringCheckout({ rpc, sessions }, { userId: profile.id, planId: plan.id, terms: t, params });
   return result.problem ? fail(result.problem, 409) : json(result);
 }

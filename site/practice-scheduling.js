@@ -23,7 +23,8 @@ function pacificToUtc(date, time) {
     if (matches(utc)) candidates.add(utc);
   }
   if (!candidates.size) return 0;
-  return Math.min(...candidates);
+  // Match PostgreSQL's AT TIME ZONE choice for repeated wall times: the later (standard-time) instant.
+  return Math.max(...candidates);
 }
 
 const scheduleDays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
