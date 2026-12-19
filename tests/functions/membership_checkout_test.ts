@@ -148,7 +148,9 @@ Deno.test("a second tap never closes the Checkout the first tap is just opening"
 Deno.test("choosing the annual plan closes an open Checkout for one that renews, and the other way round", opts, async () => {
   const stripe = new FakeStripe();
   const monthly = await fixture("Monthly or annual");
-  const annual = crypto.randomUUID();
+  const [annualPlan] = await sql`insert into public.plans (name, amount_cents, interval, billing, duration_days)
+    values ('Annual or monthly', 60000, 'year', 'once', 365) returning id`;
+  const annual = annualPlan.id as string;
   const { customer } = monthly.params;
   // A practice Checkout is not a membership, so it stays.
   await stripe.checkout.sessions.create({ customer, metadata: { signup_id: "s" }, line_items: [{ price_data: { unit_amount: 1500 } }] });
