@@ -847,10 +847,20 @@ async function done(t) {
       return fx;
     };
     const norm = (s) => s.replace(/\s+/g, " ").trim();
+    const playerCheckin = checkinFx(20);
+    playerCheckin.tables.profiles[0].role = "player";
+    t = await page(browser, base, playerCheckin, "#checkin/p-now");
+    await t.p.getByText("Check-in is for coaches.").waitFor();
+    ok(!t.calls.some((c) => c.name === "staff_roster" || c.name === "staff_checkin_code"),
+      "a player following a Coach Check-in link cannot load its roster or code");
+    await done(t);
+
     t = await page(browser, base, checkinFx(20), "#practices");
     await t.p.locator("#p-p-now").getByRole("link", { name: "Open check-in" }).click();
     await t.p.getByRole("heading", { name: "Check-in" }).waitFor();
     ok((await t.p.locator(".ci-code strong").innerText()).trim() === "4821", "check-in: the coach sees the pool code for players");
+    ok(t.calls.filter((c) => c.name === "staff_roster").every((c) => c.values.p_practices.join() === "p-now")
+      && t.calls.some((c) => c.name === "staff_roster"), "Coach Check-in loads only the selected session's roster");
     ok(norm(await t.p.locator(".ci-count").innerText()) === "0 of 2 here" && /Field 0\/1/.test(await t.p.locator(".ci-sub").innerText()),
       "check-in: counts who's here, with field and goalies apart");
     await t.p.getByRole("button", { name: "Check in Alex Park" }).click();
@@ -2232,7 +2242,7 @@ async function done(t) {
       const stampedBase = "http://127.0.0.1:" + stampedServer.address().port;
       const hasVersion = (p, build) => p.evaluate((v) => {
         const resources = performance.getEntriesByType("resource").map(({ name }) => new URL(name));
-        return ["account.js", "app.js", "coach-members.js", "coach-payments.js", "coach-reports.js", "coach-setup.js", "coach-teamup.js", "history-view.js", "practice-scheduling.js", "supabase-client.js", "view-helpers.js"].every((file) =>
+        return ["account.js", "app.js", "coach-checkin.js", "coach-members.js", "coach-payments.js", "coach-reports.js", "coach-setup.js", "coach-teamup.js", "history-view.js", "practice-scheduling.js", "supabase-client.js", "view-helpers.js"].every((file) =>
           resources.some((url) => url.pathname === "/" + file && url.searchParams.get("v") === v));
       }, build);
 
