@@ -934,6 +934,9 @@ async function done(t) {
     ok(await t.p.locator(".team-ghost").isVisible()
       && await t.p.evaluate((n) => window.__CALLS.filter((c) => c.name === "staff_roster").length === n, readsDuringDrag),
       "teams: refreshing during an active drag keeps pointer capture and defers the roster request");
+    // The previously empty Unassigned tray opens during a drag, shifting the drop targets.
+    const drop = await dropTarget.boundingBox();
+    await t.p.mouse.move(drop.x + drop.width / 2, drop.y + drop.height / 2, { steps: 4 });
     await t.p.mouse.up();
     await t.p.locator('[data-team="blue"] [data-player="r-now"]').waitFor();
     ok((await logOf(t, "teams")).some((a) => a.p_teams?.["r-now"] === "blue" && a.p_expected?.["r-now"] === "white"),
