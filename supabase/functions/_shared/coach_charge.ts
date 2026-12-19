@@ -84,6 +84,9 @@ export async function chargeOwed(deps: ChargeDeps, signupId: string, actor: stri
     }
     throw e;
   }
+  if (pi.status === "processing") {
+    pi = await deps.stripe.paymentIntents.retrieve(pi.id, { expand: ["latest_charge"] });
+  }
   if (pi.status !== "succeeded") {
     if (pi.status === "canceled") {
       await deps.rpc("close_coach_charge", { p_attempt: attempt.id, p_state: "failed" });
