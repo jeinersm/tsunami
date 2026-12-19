@@ -216,6 +216,9 @@ begin
       if s.status = 'cancelled' and s.stripe_payment_intent = pay.stripe_id then
         return jsonb_build_object('status', 'failed');
       end if;
+      if exists (select 1 from public.refund_failures where payment_id = pay.id or payment_intent = pay.stripe_id) then
+        return jsonb_build_object('status', 'failed');
+      end if;
       return jsonb_build_object('status', 'processing');
     end if;
     if s.status = 'confirmed' and s.owed_since is null
