@@ -304,7 +304,7 @@ async function step(name, p, fn) {
       await row.waitFor({ timeout: 30000 });
       await row.getByRole("button", { name: "Refund" }).click();
       await coach.locator("#r_amount").fill("5");
-      await coach.getByRole("dialog").getByRole("button", { name: "Refund" }).click();
+      await coach.getByRole("dialog").getByRole("button", { name: "Refund", exact: true }).click();
       await toast(coach, "Refunded $5.");
       const s = lastSignup(P2);
       ok(refundRows(pi2).length === 1 && payment(pi2).status === "partly_refunded" && s.status === "confirmed" && !s.refunded, "coach refunded $5 in Stripe; the spot stays and is not marked refunded");
@@ -574,8 +574,9 @@ async function step(name, p, fn) {
         (select count(*) from public.signups s where s.discount_code_id = c.id and s.status = 'confirmed')::int as drop_in_uses,
         (select count(*) from public.discount_uses u where u.code_id = c.id)::int as membership_uses) x where c.code = '${name}'`);
       ok(uses.uses === 2 && uses.drop_in_uses === 1 && uses.membership_uses === 1, "the code counts 2 uses: 1 drop-in, 1 membership");
-      // The coach turns the code off: the membership must stop renewing at the end of its paid period.
-      await coach.goto(BASE + "/#coach/setup");
+      // Reload Setup so it reads the usage from the player's completed payments.
+      // Turning off the code must stop the membership from renewing at the end of its paid period.
+      await coach.reload();
       await coach.locator("#codes .li").filter({ hasText: name }).getByRole("button", { name: "Edit" }).click();
       ok(await coach.locator("#cd_pct").isDisabled(), "the used code's discount is fixed");
       await coach.locator("#cd_active").uncheck();
