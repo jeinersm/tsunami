@@ -6,7 +6,7 @@ const fullName = (s) => ((s.first_name || "") + " " + (s.last_name || "")).trim(
 const pronounsOf = (s) => (s.pronouns && s.pronouns !== "Prefer not to answer" ? "(" + s.pronouns + ")" : "");
 
 export function createCoachCheckin({
-  act, ask, modal, render, renderRows, toast, setBusy, isBusy, now, isCurrent, renderAtTop, renderWhileEditing, dropInCents,
+  act, ask, modal, render, renderRows, toast, setBusy, isBusy, now, isCurrent, renderAtTop, dropInCents,
   isStaff, isStaffRole, isAdmin, twoStepPanel, label, what, roleName, hue, initials, addedMessage,
   checkinOpen, checkinOpens, checkinMinutes, hasTeams, teamOf, teamChip, birthdayText,
 }) {
@@ -358,23 +358,19 @@ export function createCoachCheckin({
     }, ticked.length ? "Marked " + plural(ticked.length, "no-show") + "." : "Saved. No no-shows.");
     return [
       h("div", { class: "ci-stats" }, [[here.length, "checked in"], [missing.length, "didn't check in"], [walkIns, walkIns === 1 ? "walk-in" : "walk-ins"]].map(([v, t]) => h("div", {}, h("b", { text: String(v) }), h("span", { text: t })))),
-      h("section", { class: "panel" },
+      h("section", { class: "panel", id: "ci-wrap" },
         h("h2", { text: "Didn't check in" }),
         h("p", { class: "sub", text: missing.length ? "Untick anyone who was there but didn't check in. The rest are marked as no-shows." : "Everyone on the list was checked in." }),
-        missing.map((s) => h("label", { class: "check ci-ns" },
+        missing.map((s) => h("label", { class: "check ci-ns", "data-k": "ns-row:" + s.signup_id },
           h("input", { type: "checkbox", "data-k": "ns:" + s.signup_id, checked: !keep[s.signup_id], onchange: (e) => {
             keep[s.signup_id] = !e.target.checked;
-            // A focused field pauses redrawing (so typing isn't interrupted), which left the button saying the old count
-            // until the coach tapped elsewhere. Redraw now, then stay on this box.
-            renderWhileEditing();
-            const box = document.querySelector('[data-k="ns:' + s.signup_id + '"]');
-            if (box) box.focus();
+            renderRows();
           } }),
           h("span", {}, h("b", { text: fullName(s) }), h("small", { class: "muted", text: " " + roleName(s.role, p) + " · " + payChip(s)[0] + (s.no_shows ? " · " + plural(s.no_shows, "no-show") + " before" : "") })))),
         owed.length ? h("div", { class: "banner" }, h("b", { text: "Still owed" }), owed.map((s) => h("span", { text: fullName(s) + " owes " + money(s.owes_cents) + ". They have a Pay link in the app." }))) : null,
         h("div", { class: "row end" },
           h("button", { class: "btn ghost", text: "Back to check-in", onclick: () => { c.wrap = false; render(); } }),
-          h("button", { class: "btn primary", text: ticked.length ? "Mark " + plural(ticked.length, "no-show") : "Done", onclick: save }))),
+          h("button", { class: "btn primary", id: "ci-wrap-save", text: ticked.length ? "Mark " + plural(ticked.length, "no-show") : "Done", onclick: save }))),
     ];
   }
   // Walk-ins: anyone with an account. Coaches add them as owing (026): their membership, Complimentary plan or a credit

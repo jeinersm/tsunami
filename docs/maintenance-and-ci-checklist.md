@@ -33,6 +33,7 @@
   - [x] Refresh Practices countdowns and spot counts in place. Keep the focused action and scroll position as availability changes.
   - [x] Update practice roster rows in place and keep the attendance action focused when a no-show is marked.
   - [x] Update live Coach Check-in rows and attendance counts in place during refreshes and check-in taps, preserving focus and scroll.
+  - [x] Update end-of-practice no-show rows and counts in place, preserving checkbox focus, scroll, and unsaved selections.
 
 ### First frontend slice measurements
 
