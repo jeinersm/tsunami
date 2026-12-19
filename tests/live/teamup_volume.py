@@ -193,15 +193,12 @@ def main():
         counts = sql(ref, "select (select count(*) from teamup.customers)::int customers, (select count(*) from teamup.attendances)::int attendances, "
                           "(select count(*) from teamup.invoices)::int invoices, (select count(*) from teamup.memberships)::int memberships")[0]
         print("Stored:", counts)
-    except Exception:
-        if run_id:
-            try:
-                post(rpc_url + "coach_teamup_import_fail",
-                     {"p_run": run_id, "p_error": "Volume test did not complete."}, hdr)
-            except Exception:
-                pass
-        raise
     finally:
+        if run_id:
+            from uuid import UUID
+
+            # Delete before cleaning the live tables: this waits if the publisher already locked the run.
+            sql(ref, f"delete from teamup.import_runs where id = '{UUID(run_id)}';")
         sql(ref, "delete from teamup.attendances where email like '%@example.invalid'; delete from teamup.invoices where email like '%@example.invalid'; "
                  "delete from teamup.memberships where email like '%@example.invalid'; delete from teamup.account_credits where email like '%@example.invalid'; "
                  "delete from teamup.customers where email like '%@example.invalid' or name like 'Volume Person%'; "
