@@ -31,6 +31,7 @@
   - [x] Extract Coach Check-in, including team assignments, walk-ins, and end-of-practice attendance.
 - [ ] Update frequently changing counts, timers, and rows in place while preserving keyboard focus and scroll position.
   - [x] Refresh Practices countdowns and spot counts in place. Keep the focused action and scroll position as availability changes.
+  - [x] Update practice roster rows in place and keep the attendance action focused when a no-show is marked.
 
 ### First frontend slice measurements
 

@@ -103,7 +103,15 @@
       roster.push({ practice_id: a.p_practice, user_id: s.user_id, role: s.role, status: s.status, display_name: "Jamie R.", place, created_at: s.created_at });
       return s;
     },
-    switch_role: () => ({}), coach_mark_paid: () => null, coach_set_no_show: (a) => { (F.log = F.log || []).push(["no_show", a]); return null; }, coach_set_role: () => null,
+    switch_role: () => ({}), coach_mark_paid: () => null,
+    coach_set_no_show: (a) => {
+      (F.log = F.log || []).push(["no_show", a]);
+      const signup = F.tables.signups?.find((s) => s.id === a.p_signup);
+      const rosterRow = F.staffRoster?.find((s) => s.signup_id === a.p_signup);
+      for (const row of [signup, rosterRow]) if (row) row.no_show = a.p_value;
+      return null;
+    },
+    coach_set_role: () => null,
     coach_usaw_warnings: () => F.usawWarnings || [],
     // Like the database: only the sessions asked for.
     staff_roster: (a) => (F.staffRoster || []).filter((r) => !a.p_practices || a.p_practices.includes(r.practice_id)),
