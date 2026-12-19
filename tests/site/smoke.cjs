@@ -348,6 +348,13 @@ async function done(t) {
     ok((await t.p.evaluate(() => window.__FIXTURES.log.filter(([k]) => k === "public_schedule").length)) >= 1 && !(await t.p.getByText("Alex P.").count()),
       "signed out: the schedule comes from public_schedule, with no names");
     await t.p.getByLabel("Email").fill("me@example.test");
+    await t.p.evaluate(() => { window.__FIXTURES.wrongPassword = "my-teamup-pw"; });
+    await t.p.getByLabel("Password").fill("my-teamup-pw");
+    await t.p.getByRole("button", { name: "Sign in", exact: true }).click();
+    await t.p.getByText(/That email and password don't match\. New here\? Your TeamUp password doesn't work in this app/).waitFor();
+    ok(await t.p.getByText(/choose "Create an account" first\. Already signed up\? Use "Forgot password\?"/).isVisible()
+      && await t.p.getByRole("heading", { name: "Sign in" }).isVisible(),
+      "a wrong password tells newcomers to create an account, since TeamUp passwords don't carry over");
     await t.p.getByLabel("Password").fill("secret123");
     await t.p.getByRole("button", { name: "Sign in", exact: true }).click();
     await t.p.locator("#p-p-open").waitFor();
