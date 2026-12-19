@@ -32,3 +32,16 @@ export function liveList(id, draw) { const box = h("div", { id }); box.replaceCh
 export function redrawList(id, draw) { const box = document.getElementById(id); if (box) box.replaceChildren(...[draw()].flat()); }
 export const reportDayText = (d) => F(Date.parse(d + "T12:00:00Z"), { weekday: "short", month: "short", day: "numeric" }).replace(",", "");
 export const kindsText = (k) => (k || []).map((x) => ({ practice: "practices", bootcamp: "bootcamps", olympic_club: "Olympic Club", event: "events" }[x] || x)).join(", ");
+
+export function downloadCsv(name, head, rows) {
+  const cell = (v) => {
+    let t = v == null ? "" : String(v);
+    if (/^[=+\-@]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = "'" + t;   // a spreadsheet would otherwise run it as a formula
+    return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+  };
+  const text = "﻿" + [head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+  const a = h("a", { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
