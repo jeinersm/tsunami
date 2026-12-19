@@ -1326,8 +1326,16 @@ async function done(t) {
     await done(t);
 
     // 18. Setup: rules with who changed them last, tiers, agreements, memberships, pools, coaches.
-    t = await page(browser, base, coachFixtures(), "#coach/setup");
+    const setupFixtures = coachFixtures();
+    setupFixtures.tables.settings[0].updated_by = OTHER;
+    t = await page(browser, base, setupFixtures, "#coach");
+    await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
+    ok(!t.calls.some((c) => c.name === "coach_staff_invites" || c.name === "coach_discount_codes"),
+      "Coach Practices defers Setup-only requests");
+    await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole("link", { name: "Setup" }).click();
     await t.p.getByRole("heading", { name: "Prices and rules" }).waitFor();
+    ok(t.calls.some((c) => c.name === "coach_staff_invites") && t.calls.some((c) => c.name === "coach_discount_codes"),
+      "opening Setup loads the staff invitations and discount codes");
     for (const name of ["Agreements", "Memberships", "Pools", "Coaches"]) ok(await t.p.getByRole("heading", { name, exact: true }).isVisible(), "setup: " + name);
     ok(!(await t.p.getByRole("heading", { name: "Tiers", exact: true }).count()), "setup: tiers hidden while they are off");
     // Complimentary is given on the Members tab and never sold: no price, no "null practices", and no Edit that can't save.
@@ -1336,9 +1344,16 @@ async function done(t) {
     const compText = await compRow.innerText();
     ok(/never for sale/.test(compText) && !/null/.test(await plansBox.innerText()) && !(await compRow.getByRole("button", { name: "Edit" }).count()),
       "setup lists Complimentary as given by a coach, with no Edit and no \"null practices\": " + compText.replace(/\s+/g, " "));
-    ok(await t.p.getByText(/Last changed .* by Jamie Rivera/).isVisible(), "settings show who changed them last");
+    ok(await t.p.getByText(/Last changed .* by Alex Park/).isVisible(), "settings show the last editor even after they leave staff");
     ok((await t.p.locator("#c_full_refund_hours").inputValue()) === "24" && (await t.p.locator("#c_cancel_hours").inputValue()) === "3" && (await t.p.locator("#c_late_refund_pct").inputValue()) === "50", "refund rules: full until 24 h, 50% until 3 h");
     await t.p.locator("#c_late_refund_pct").fill("40");
+    await t.p.locator("#c_full_refund_hours").fill("2");
+    await t.p.getByRole("button", { name: "Save", exact: true }).click();
+    await t.p.getByText("Full refunds must end before (or when) refunds end.").waitFor();
+    ok((await t.p.locator("#c_late_refund_pct").inputValue()) === "40"
+      && !t.calls.some((c) => c.type === "table" && c.table === "settings" && c.kind === "update"),
+      "a rejected Setup save preserves the draft and sends no update");
+    await t.p.locator("#c_full_refund_hours").fill("24");
     ok((await t.p.locator("#c_late_booking_hours").inputValue()) === "72", "028: setup shows how long after the start people can still book (72 hours)");
     await t.p.locator("#c_late_booking_hours").fill("48");
     ok((await t.p.locator("#c_pack_price").inputValue()) === "65" && (await t.p.locator("#c_pack_sessions").inputValue()) === "4" && await t.p.locator("#c_pack_on_sale").isChecked(),
@@ -2217,7 +2232,7 @@ async function done(t) {
       const stampedBase = "http://127.0.0.1:" + stampedServer.address().port;
       const hasVersion = (p, build) => p.evaluate((v) => {
         const resources = performance.getEntriesByType("resource").map(({ name }) => new URL(name));
-        return ["account.js", "app.js", "coach-members.js", "coach-payments.js", "coach-reports.js", "coach-teamup.js", "history-view.js", "practice-scheduling.js", "supabase-client.js", "view-helpers.js"].every((file) =>
+        return ["account.js", "app.js", "coach-members.js", "coach-payments.js", "coach-reports.js", "coach-setup.js", "coach-teamup.js", "history-view.js", "practice-scheduling.js", "supabase-client.js", "view-helpers.js"].every((file) =>
           resources.some((url) => url.pathname === "/" + file && url.searchParams.get("v") === v));
       }, build);
 
@@ -2259,6 +2274,9 @@ async function done(t) {
       await t.p.getByRole("heading", { name: "Money check" }).waitFor();
       ok(await t.p.getByRole("group", { name: "Report" }).getByRole("button", { name: "Problems" }).isVisible(),
         "the stamped release can open the extracted Reports workflow");
+      await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole("link", { name: "Setup" }).click();
+      await t.p.getByRole("heading", { name: "Prices and rules" }).waitFor();
+      ok(await t.p.locator("#c_drop_in").isVisible(), "the stamped release can open the extracted Setup workflow");
       await done(t);
     } finally {
       if (stampedServer) await new Promise((resolve) => stampedServer.close(resolve));

@@ -27,6 +27,7 @@
   - [x] Extract Payments, including failed renewals, outstanding charges, and refund dialogs.
   - [x] Extract TeamUp, including CSV imports, account linking, and duplicate review.
   - [x] Extract Reports, including attendance, member summaries, activity, reconciliation, and money exports.
+  - [x] Extract Setup, including pricing and rules, agreements, memberships, pools, discount codes, and staff invitations.
 - [ ] Update frequently changing counts, timers, and rows in place while preserving keyboard focus and scroll position.
   - [x] Refresh Practices countdowns and spot counts in place. Keep the focused action and scroll position as availability changes.
 
