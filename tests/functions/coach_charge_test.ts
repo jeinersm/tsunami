@@ -127,6 +127,28 @@ Deno.test("a bank that wants the player to confirm: no charge, send the Pay link
   assert((await row(p.signupId)).owed_since);
 });
 
+Deno.test("parallel coach charges use one fixed idempotency key and create one PaymentIntent", opts, async () => {
+  const stripe = new FakeStripe();
+  const p = await owing("Parallel charge");
+  stripe.cards.set(p.customer, [{ id: "pm_parallel", card: { brand: "visa", last4: "4242" } }]);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  stripe.beforeCharge = () => gate;
+
+  const calls = Promise.all([
+    chargeOwed(depsOf(stripe), p.signupId, coach),
+    chargeOwed(depsOf(stripe), p.signupId, coach),
+  ]);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  release();
+  const [a, b] = await calls;
+  assertEquals(a.payment_intent, b.payment_intent);
+  assertEquals(stripe.intentsMade.length, 1);
+  assertEquals(stripe.intentKeys.length, 2);
+  assertEquals(stripe.intentKeys[0], stripe.intentKeys[1]);
+  assert(stripe.intentKeys[0]?.startsWith(`coach-charge-${p.signupId}-pm_parallel-1500`));
+});
+
 Deno.test("settled another way while the card was being charged: the charge is refunded", opts, async () => {
   const stripe = new FakeStripe();
   const p = await owing("Race");

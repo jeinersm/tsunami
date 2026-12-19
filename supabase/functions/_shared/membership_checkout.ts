@@ -54,9 +54,18 @@ async function closeOthers(sessions: Checkout, customer: string | undefined, kee
 }
 
 // A plan paid once (Annual).
-export async function oneTimeCheckout(sessions: Checkout, params: Stripe.Checkout.SessionCreateParams): Promise<Result> {
+export async function oneTimeCheckout(
+  deps: { rpc: Rpc; sessions: Checkout },
+  params: Stripe.Checkout.SessionCreateParams,
+): Promise<Result> {
+  const { rpc, sessions } = deps;
   if (!await closeOthers(sessions, params.customer)) return { problem: FINISHED };
   const session = await createMembershipSession(sessions, params);
+  if (session.id) await rpc("save_membership_checkout_attempt", {
+    p_user: params.metadata?.user_id as string,
+    p_plan: params.metadata?.plan_id as string,
+    p_session: session.id,
+  });
   return { url: session.url ?? undefined };
 }
 
@@ -119,6 +128,7 @@ export async function recurringCheckout(
       const metadata = { ...params.metadata, membership_checkout_id: attempt.id };
       session = await createMembershipSession(sessions, {
         ...params,
+        success_url: params.success_url.replace(/\?member=[^#]*/, `?member=${attempt.id}`),
         metadata,
         subscription_data: { ...params.subscription_data, metadata },
         expires_at: attempt.expires_at,

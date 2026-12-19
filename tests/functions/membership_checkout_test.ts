@@ -154,7 +154,7 @@ Deno.test("choosing the annual plan closes an open Checkout for one that renews,
   await stripe.checkout.sessions.create({ customer, metadata: { signup_id: "s" }, line_items: [{ price_data: { unit_amount: 1500 } }] });
   const { sessions } = dependencies(stripe);
   assert((await recurringCheckout(dependencies(stripe), monthly)).url);
-  assert((await oneTimeCheckout(sessions, once(monthly, annual))).url);
+  assert((await oneTimeCheckout(dependencies(stripe), once(monthly, annual))).url);
   assertEquals(await openPlans(stripe, customer), [undefined, annual]);
   assert((await recurringCheckout(dependencies(stripe), monthly)).url);
   assertEquals(await openPlans(stripe, customer), [undefined, monthly.planId]);
@@ -169,7 +169,7 @@ Deno.test("the annual plan is not offered while a membership Checkout was just p
     Object.assign(await stripe.checkout.sessions.retrieve(id), { status: "complete", url: null });
     return await expire(id);
   };
-  const r = await oneTimeCheckout(dependencies(stripe).sessions, once(monthly, crypto.randomUUID()));
+  const r = await oneTimeCheckout(dependencies(stripe), once(monthly, crypto.randomUUID()));
   assert(r.problem?.includes("checkout finished"), r.url);
   assertEquals(stripe.sessionsMade.length, 1);
 });

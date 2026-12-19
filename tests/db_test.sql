@@ -49,6 +49,7 @@
 \i supabase/migrations/20261219021304_recurring_checkout_and_pack_refunds.sql
 \i supabase/migrations/20261219024344_late_refund_failures.sql
 \i supabase/migrations/20261219170817_serialize_refund_recording.sql
+\i supabase/migrations/20261219183000_checkout_status.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -1067,6 +1068,7 @@ select pg_temp.chk('006 setup: FP is the only practice on its day, so the import
 
 select pg_temp.as_user(:'K');
 select pg_temp.fails('006: players cannot import TeamUp data', 'select public.coach_teamup_import(''customer_list'', ''[]''::jsonb)', 'Coaches only');
+select pg_temp.as_user(:'D');
 select pg_temp.fails('006: players cannot read the TeamUp tables', 'select count(*) from teamup.customers', 'permission denied');
 select pg_temp.as_user(:'D');
 select pg_temp.fails('006: a file with the wrong columns is refused',
@@ -2038,11 +2040,11 @@ select pg_temp.fails('...or attendance trends', 'select * from public.coach_atte
 -- ---- 017: security hardening ------------------------------------------------
 reset role;
 -- New functions start closed, and players can run exactly the functions meant for them.
-select pg_temp.chk('017/024/026/029/030/034: signed-in users can run exactly these 90 database functions (add one here only on purpose)',
+select pg_temp.chk('017/024/026/029/030/034: signed-in users can run exactly these TeamUp and app database functions',
   (select array_agg(p.proname::text order by p.proname collate "C") from pg_proc p
     where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute'))
   = array[
-    'accept_agreement', 'claim_held_spot', 'claim_spot', 'clear_my_discount_code', 'coach_account_credit',
+    'accept_agreement', 'checkout_status', 'claim_held_spot', 'claim_spot', 'clear_my_discount_code', 'coach_account_credit',
     'coach_activity', 'coach_add_player', 'coach_add_practices', 'coach_attendance_sessions', 'coach_attendance_slots',
     'coach_attendance_weeks', 'coach_birthdays', 'coach_cancel_staff_invite', 'coach_change_account_credit', 'coach_credit_balances', 'coach_discount_codes',
     'coach_edit_agreement', 'coach_edit_practices', 'coach_end_pause', 'coach_failed_payments', 'coach_grant_credits',

@@ -154,7 +154,9 @@ export class FakeStripe {
   cardNeedsAuth = new Set<string>();
   beforeCharge: (() => Promise<void>) | null = null;
   intentsMade: Record<string, unknown>[] = [];
+  intentKeys: (string | undefined)[] = [];
   private intentByKey = new Map<string, Record<string, unknown>>();
+  private intentInFlight = new Map<string, Promise<Record<string, unknown>>>();
   cancelled: string[] = [];
   paymentMethods = {
     list: async (params: { customer: string; type: string }) => ({ object: "list", data: this.cards.get(params.customer) ?? [], has_more: false }),
@@ -181,27 +183,38 @@ export class FakeStripe {
     }),
     create: async (params: Record<string, unknown>, opts?: { idempotencyKey?: string }) => {
       const key = opts?.idempotencyKey ?? uniq("nokey");
+      this.intentKeys.push(key);
       const existing = this.intentByKey.get(key);
       if (existing) return existing;
-      const pm = params.payment_method as string;
-      if (this.cardDeclines.has(pm)) {
-        throw Object.assign(new Error("Your card was declined."), { type: "StripeCardError", code: "card_declined" });
+      const inFlight = this.intentInFlight.get(key);
+      if (inFlight) return await inFlight;
+      const charge = (async () => {
+        const pm = params.payment_method as string;
+        if (this.cardDeclines.has(pm)) {
+          throw Object.assign(new Error("Your card was declined."), { type: "StripeCardError", code: "card_declined" });
+        }
+        if (this.cardNeedsAuth.has(pm)) {
+          throw Object.assign(new Error("This payment requires authentication."), { type: "StripeCardError", code: "authentication_required" });
+        }
+        if (this.beforeCharge) await this.beforeCharge();
+        const id = uniq("pi_coach");
+        const amount = params.amount as number;
+        this.amounts.set(id, amount);
+        const pi = {
+          id, object: "payment_intent", status: "succeeded", amount, amount_received: amount, customer: params.customer,
+          payment_method: pm, metadata: params.metadata ?? {}, off_session: params.off_session,
+          latest_charge: { id: `ch_${id}`, object: "charge", receipt_url: `https://pay.stripe.com/receipts/${id}` },
+        };
+        this.intentByKey.set(key, pi);
+        this.intentsMade.push(pi);
+        return pi;
+      })();
+      this.intentInFlight.set(key, charge);
+      try {
+        return await charge;
+      } finally {
+        this.intentInFlight.delete(key);
       }
-      if (this.cardNeedsAuth.has(pm)) {
-        throw Object.assign(new Error("This payment requires authentication."), { type: "StripeCardError", code: "authentication_required" });
-      }
-      if (this.beforeCharge) await this.beforeCharge();
-      const id = uniq("pi_coach");
-      const amount = params.amount as number;
-      this.amounts.set(id, amount);
-      const pi = {
-        id, object: "payment_intent", status: "succeeded", amount, amount_received: amount, customer: params.customer,
-        payment_method: pm, metadata: params.metadata ?? {}, off_session: params.off_session,
-        latest_charge: { id: `ch_${id}`, object: "charge", receipt_url: `https://pay.stripe.com/receipts/${id}` },
-      };
-      this.intentByKey.set(key, pi);
-      this.intentsMade.push(pi);
-      return pi;
     },
     cancel: async (id: string) => {
       this.cancelled.push(id);

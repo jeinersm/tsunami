@@ -117,9 +117,11 @@ async function membershipOnce(session: Stripe.Checkout.Session, deps: Deps) {
         p_plan: session.metadata?.plan_id || null,
       });
     }
+    await deps.rpc("finish_membership_checkout_attempt", { p_session: session.id, p_status: "confirmed" });
     return { membership_once: res };
   }
   const refund = await refundIntent(intent, deps, { kind: "membership_once" });
+  await deps.rpc("finish_membership_checkout_attempt", { p_session: session.id, p_status: "refunded" });
   deps.log?.(`one-time membership ${intent} refunded: ${res.reason}`);
   return { refunded: intent, reason: res.reason, refund: refund.id };
 }

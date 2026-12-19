@@ -54,7 +54,7 @@ export async function chargeOwed(deps: ChargeDeps, signupId: string, actor: stri
       receipt_email: t.email || undefined,
       metadata: { signup_id: signupId, user_id: t.user_id, charged_by: actor },
       expand: ["latest_charge"],
-    }, { idempotencyKey: `coach-charge-${signupId}-${card.id}-${Math.floor(Date.now() / 60_000)}` });
+    }, { idempotencyKey: `coach-charge-${signupId}-${card.id}-${t.amount}` });
   } catch (e) {
     const err = e as { type?: string; code?: string; message?: string };
     if (err.type === "StripeCardError" || err.code === "card_declined" || err.code === "authentication_required") {
