@@ -2,6 +2,7 @@
 // while they pay, and puts their account credit toward it first; this only opens Stripe Checkout for what is left.
 // The webhook completes it (complete_pack_purchase).
 import type Stripe from "npm:stripe@17.7.0";
+import { refused } from "./refund_core.ts";
 import type { Rpc } from "./types.ts";
 
 const MIN_SESSION_SECONDS = 31 * 60;       // Stripe's minimum is 30 minutes
@@ -65,25 +66,52 @@ export async function packCheckout(deps: PackDeps, user: { id: string; email: st
   return { url: session.url ?? undefined };
 }
 
-// An admin refunds a pack (refund-payment {pack_purchase_id}). The database works out the pro-rata share and keeps the
-// plan, with its Stripe idempotency key, for an hour, so a retry after a failure sends Stripe the same refund and gets
-// the same one back. With no card part (paid with account credit), nothing goes to Stripe.
+// An admin refunds a pack (refund-payment {pack_purchase_id}). The database works out the pro-rata share and reserves it
+// (the sessions, the card part and the credit part) until the refund is recorded here or Stripe says it failed, so a
+// retry at any time is the same refund. With no card part (paid with account credit), nothing goes to Stripe.
 export type PackRefundResult = { already?: boolean; card_cents: number; credit_cents: number; sessions: number };
+// Stripe has the refund but it is not through, or it failed: the message is for the admin.
+export class PackRefundOpen extends Error {}
+
+type PackRefundPlan = { card_cents: number; payment_intent: string | null; idempotency_key: string };
+
 export async function packRefund(
-  deps: { rpc: Rpc; stripe: { refunds: Pick<Stripe["refunds"], "create"> } },
+  deps: { rpc: Rpc; stripe: { refunds: Pick<Stripe["refunds"], "create" | "list" | "retrieve"> } },
   args: { purchaseId: string; actor: string },
 ): Promise<PackRefundResult> {
-  const plan = await deps.rpc<{ card_cents: number; payment_intent: string | null; idempotency_key: string }>(
-    "pack_refund_plan", { p_purchase: args.purchaseId, p_actor: args.actor });
+  const { refunds } = deps.stripe;
+  const plan = await deps.rpc<PackRefundPlan>("pack_refund_plan", { p_purchase: args.purchaseId, p_actor: args.actor });
+  const release = (refund: string | null) =>
+    deps.rpc("release_failed_pack_refund", { p_purchase: args.purchaseId, p_key: plan.idempotency_key, p_refund: refund });
   let refundId: string | null = null, card = 0;
   if (plan.card_cents > 0 && plan.payment_intent) {
-    const refund = await deps.stripe.refunds.create(
-      {
-        payment_intent: plan.payment_intent, amount: plan.card_cents,
-        metadata: { kind: "pack", pack_purchase_id: args.purchaseId, refunded_by: args.actor },
-      },
-      { idempotencyKey: plan.idempotency_key },
-    );
+    // Stripe forgets idempotency keys after a day, so its own list is what finds a refund whose reply was lost.
+    let refund: Stripe.Refund | undefined;
+    let cursor: string | undefined;
+    do {
+      const page = await refunds.list({ payment_intent: plan.payment_intent, limit: 100, starting_after: cursor });
+      refund = page.data.find((item) => item.metadata?.pack_refund_key === plan.idempotency_key);
+      cursor = page.has_more ? page.data.at(-1)?.id : undefined;
+    } while (!refund && cursor);
+    if (!refund) {
+      try {
+        refund = await refunds.create({
+          payment_intent: plan.payment_intent, amount: plan.card_cents,
+          metadata: { kind: "pack", pack_purchase_id: args.purchaseId, pack_refund_key: plan.idempotency_key },
+        }, { idempotencyKey: plan.idempotency_key });
+      } catch (e) {
+        // Refused outright (say, too little in the Stripe balance), so no refund was made. Stripe repeats a saved answer
+        // for a day: let the plan go, so the next try is a new request. Anything less certain keeps the plan.
+        if (refused(e) && (e as { statusCode: number }).statusCode < 500) await release(null);
+        throw e;
+      }
+    }
+    if (refund.status !== "succeeded") refund = await refunds.retrieve(refund.id);
+    if (refund.status === "failed" || refund.status === "canceled") {
+      await release(refund.id);
+      throw new PackRefundOpen("Stripe did not complete the card refund. Start a new refund from the member's credits.");
+    }
+    if (refund.status !== "succeeded") throw new PackRefundOpen("Stripe is still processing the card refund. Try again later.");
     refundId = refund.id;
     card = refund.amount;
   }

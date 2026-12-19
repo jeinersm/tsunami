@@ -103,9 +103,34 @@ export async function signup(sql: Sql, id: string) {
   return s;
 }
 
+// Resolves once another connection is waiting for a lock, so a race is tested at the moment it matters.
+export async function someoneWaits(sql: Sql) {
+  for (let i = 0; i < 200; i++) {
+    const [r] = await sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`;
+    if (r.n > 0) return;
+    await new Promise((res) => setTimeout(res, 10));
+  }
+  throw new Error("Nothing waited for a lock.");
+}
+// Runs `work` in a transaction that stays open until `finish` is called.
+export async function openTransaction(sql: Sql, work: (tx: Sql) => Promise<unknown>) {
+  let finish!: () => void, ready!: () => void;
+  const gate = new Promise<void>((r) => finish = r), started = new Promise<void>((r) => ready = r);
+  const done = sql.begin(async (tx) => {
+    await work(tx as unknown as Sql);
+    ready();
+    await gate;
+  });
+  await Promise.race([started, done]);
+  return async () => {
+    finish();
+    await done;
+  };
+}
+
 // ---- Fake Stripe -------------------------------------------------------------
 
-type Refund = { id: string; amount: number; payment_intent: string; status: string };
+type Refund = { id: string; amount: number; payment_intent: string; status: string; metadata?: Record<string, string> };
 
 export class FakeStripe {
   private real = new Stripe("sk_test_fake_key_for_signing_only", { httpClient: Stripe.createFetchHttpClient() });
@@ -243,7 +268,7 @@ export class FakeStripe {
       if (left <= 0) throw Object.assign(new Error("Charge has already been refunded."), { code: "charge_already_refunded" });
       const amount = params.amount ?? left;
       if (amount > left) throw Object.assign(new Error(`Refund amount is greater than unrefunded amount on charge`), { type: "StripeInvalidRequestError" });
-      const r: Refund = { id: uniq("re"), amount, payment_intent: params.payment_intent, status: "succeeded" };
+      const r: Refund = { id: uniq("re"), amount, payment_intent: params.payment_intent, status: "succeeded", metadata: params.metadata };
       this.refundByKey.set(key, { refund: r, params: JSON.stringify(params) });
       this.refundList.push(r);
       return r;
@@ -251,22 +276,56 @@ export class FakeStripe {
     list: async (params: { payment_intent: string }) => ({
       object: "list", data: this.refundList.filter((r) => r.payment_intent === params.payment_intent), has_more: false,
     }),
+    retrieve: async (id: string) => this.refundList.find((r) => r.id === id),
   };
 
   // Stripe Checkout: sessions made (their params), and their state.
   sessionsMade: Record<string, unknown>[] = [];
+  noAch = false;           // this Stripe account can't take bank (ACH) payments
+  refuseSessions = 0;      // the next Checkouts are answered with an error
+  sessionKeys: (string | undefined)[] = [];
   private sessionById = new Map<string, Record<string, unknown>>();
+  private sessionByKey = new Map<string, { params: string; session?: Record<string, unknown>; error?: Error }>();
   checkout = {
     sessions: {
-      create: async (params: Record<string, unknown>) => {
+      // Like Stripe: the same key gets the first answer again, an error included, but only for the same request.
+      create: async (params: Record<string, unknown>, opts?: { idempotencyKey?: string }) => {
+        const key = opts?.idempotencyKey;
+        this.sessionKeys.push(key);
+        const before = key ? this.sessionByKey.get(key) : undefined;
+        if (before && before.params !== JSON.stringify(params)) {
+          throw Object.assign(new Error("Keys for idempotent requests can only be used with the same parameters they were first used with."),
+            { type: "StripeIdempotencyError", statusCode: 400 });
+        }
+        if (before?.error) throw before.error;
+        if (before?.session) return before.session;
+        const refuse = (message: string, param?: string) => {
+          const error = Object.assign(new Error(message), { type: "StripeInvalidRequestError", statusCode: 400, param });
+          if (key) this.sessionByKey.set(key, { params: JSON.stringify(params), error });
+          return error;
+        };
+        if (this.noAch && (params.payment_method_types as string[] | undefined)?.includes("us_bank_account")) {
+          throw refuse("The payment method type provided: us_bank_account is invalid.", "payment_method_types");
+        }
+        if (this.refuseSessions > 0) {
+          this.refuseSessions--;
+          throw refuse("The trial_end date has to be at least 2 days in the future.");
+        }
         const id = uniq("cs_test");
         const items = params.line_items as { price_data: { unit_amount: number } }[];
         const s = { id, object: "checkout.session", status: "open", url: `https://checkout.stripe.com/c/pay/${id}`,
-                    amount_total: items.reduce((a, i) => a + i.price_data.unit_amount, 0), metadata: params.metadata ?? {} };
+                    amount_total: items.reduce((a, i) => a + i.price_data.unit_amount, 0), metadata: params.metadata ?? {},
+                    customer: params.customer, created: Math.floor(Date.now() / 1000) };
         this.sessionsMade.push(params);
         this.sessionById.set(id, s);
+        if (key) this.sessionByKey.set(key, { params: JSON.stringify(params), session: s });
         return s;
       },
+      list: async (params: { customer: string; created?: { gte: number }; status?: string }) => ({
+        object: "list", has_more: false,
+        data: [...this.sessionById.values()].filter((s) => s.customer === params.customer &&
+          Number(s.created) >= (params.created?.gte ?? 0) && (!params.status || s.status === params.status)),
+      }),
       retrieve: async (id: string) => {
         const s = this.sessionById.get(id);
         if (!s) throw Object.assign(new Error("No such checkout session"), { code: "resource_missing" });
@@ -275,6 +334,10 @@ export class FakeStripe {
       expire: async (id: string) => {
         const s = this.sessionById.get(id);
         if (!s) throw Object.assign(new Error("No such checkout session"), { code: "resource_missing" });
+        if (s.status !== "open") {
+          throw Object.assign(new Error(`Only Checkout Sessions with a status in ["open"] can be expired. This Checkout Session has a status of ${s.status}.`),
+            { type: "StripeInvalidRequestError", statusCode: 400 });
+        }
         Object.assign(s, { status: "expired", url: null });
         return s;
       },
@@ -300,6 +363,7 @@ export class FakeStripe {
   // Stripe drops idempotency keys once they are at least 24 hours old.
   forgetKeys() {
     this.refundByKey.clear();
+    this.sessionByKey.clear();
     this.refusedKeys.clear();
   }
 

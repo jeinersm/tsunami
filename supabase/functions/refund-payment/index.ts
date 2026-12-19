@@ -2,7 +2,7 @@
 // Refunds some or all of a payment from Coach tools, Payments. coach_refund_plan checks the amount against what is left.
 // body: {pack_purchase_id} refunds a bootcamp pack pro-rata instead (031): the database works out the amount.
 import { callerFromRequest, fail, json, preflight, rpc, stripe, stripeNotReady, TWO_STEP_NEEDED } from "../_shared/lib.ts";
-import { packRefund } from "../_shared/pack.ts";
+import { packRefund, PackRefundOpen } from "../_shared/pack.ts";
 import { coachRefund } from "../_shared/refund_core.ts";
 
 Deno.serve(async (req) => {
@@ -26,6 +26,7 @@ Deno.serve(async (req) => {
       const msg = (e as Error).message ?? "";
       // The plan's reasons (already refunded, nothing unused) are for the admin. Anything after it is retried.
       if (msg.startsWith("pack_refund_plan: ")) return fail(msg.slice("pack_refund_plan: ".length), 400);
+      if (e instanceof PackRefundOpen) return fail(msg, 409);
       console.error("pack refund failed", e);
       const stripeMsg = (e as { type?: string }).type?.startsWith("Stripe") ? ` Stripe said: ${msg}` : "";
       return fail(`The refund did not go through.${stripeMsg} Try again; it will not refund twice.`, 502);

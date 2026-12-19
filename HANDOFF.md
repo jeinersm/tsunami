@@ -159,6 +159,31 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
     skipped them. They are now a trigger (`practice_limits`) and a unique index on the table.
   - `send-refunds` is new; `cancel-signup`, `cancel-practice` and `stripe-webhook` were redeployed with it. The unique
     index can't be made while two active practices share a pool and start time.
+- One membership Checkout per player, and reserved pack refunds (Dec 18, **not applied or deployed yet**):
+  `20261219021304_recurring_checkout_and_pack_refunds.sql`, from James's uncommitted `035_booking_payment_integrity.sql`
+  draft. The draft's practice limit trigger is left out: `practice_limits` already does that.
+  - Memberships: `create-checkout` reserves one attempt per player in `recurring_checkouts` and reopens the same Checkout on
+    the next tap. `stripe-webhook` clears the attempt once the subscription is saved or is over. `apply_subscription`
+    still takes `lock_member` first (028), then the new lock, and keeps the subscription already in use.
+  - Packs: `pack_refund_plan` saves the sessions, card part and credit part. Until the refund finishes, those sessions
+    can't be booked and the rest of the pack can. A retry finds the refund in Stripe by `metadata.pack_refund_key`, because Stripe
+    may forget idempotency keys after a day. `release_failed_pack_refund` undoes the plan when Stripe fails, cancels or refuses it.
+  - Fixed while bringing the draft over: the card-only retry reused the refused request's idempotency key; a refused
+    pack refund kept repeating the refusal; a failed refund stayed in the ledger and lowered the next quote; a refused
+    or test-mode membership attempt could block the player.
+  - Switching (James, Dec 18): choosing another plan, or the same one after its price, discount or start date changed,
+    closes the open Checkout in Stripe and opens a new one. This includes Annual, which is paid once and has no
+    reservation: its open Checkouts are found in Stripe by `metadata.plan_id`. One paid a moment earlier can't be closed,
+    so the player is told it finished instead of being sold another. The draft refused the switch for up to 2 hours.
+  - Rollout, in this order:
+    1. Look for refunds planned under the old rules:
+       `select id, refund_planned_at from pack_purchases where status = 'paid' and refund_planned_at is not null`.
+       Check each one in Stripe and settle it first; the new code refuses to refund those again.
+    2. Expire membership Checkouts still open in Stripe (or wait a day), since they were never reserved.
+    3. Apply the migration. The functions live today keep working on it, but don't refund a pack until step 4 is done:
+       the old function doesn't label its refunds, so the new one couldn't find them.
+    4. Deploy `stripe-webhook`, then `refund-payment`, then `create-checkout`.
+    5. Merge last, because merging publishes the site.
 - `038_teamup_people_speed.sql` (applied Dec 16): the TeamUp tab took 3.5 s with the real import (470 people), long
   enough for the live test to time out. Nearly all of it was the "same name as someone else" flag: comparing every
   person with every other called `teamup.norm_name` about 220,000 times, and its fixed `search_path` (012) stops Postgres
@@ -215,7 +240,7 @@ schedule, the final TeamUp upload and switch-over, and Stripe live mode when
 James says so. Testers are invited from Dec 18 and were told test bookings and payments are cleared before launch while
 their accounts and details stay: before switching Stripe to live, remove test-mode signups, payments, held spots,
 memberships bought in the app (Complimentary and TeamUp carry-overs stay), owed sessions and money checks, and clear
-`profiles.stripe_customer_id` and saved-card flags, since test-mode Stripe customers and cards don't exist in live mode.
+`recurring_checkouts`, `profiles.stripe_customer_id` and saved-card flags, since test-mode Stripe customers and cards don't exist in live mode.
 Stripe API version: the functions set no `apiVersion`, so they use the one built into stripe-node 17.7.0 (2025-02-24).
 Stripe's 2026-09-30 version (Endive) removes `payment_method_types` from Checkout Sessions, which `create-checkout`
 uses (cards for practices and events, ACH and cards for memberships). Before moving to a stripe-node release pinned to

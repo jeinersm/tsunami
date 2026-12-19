@@ -181,6 +181,11 @@ async function subscriptionChanged(eventSub: Stripe.Subscription, deps: Deps) {
     p_cancel_at_end: !!(sub.cancel_at_period_end || sub.cancel_at),
   });
   if (!res.ok) deps.log?.(`subscription ${sub.id} not applied: ${res.reason}`);
+  // Saved, or over without being used: the Checkout it came from is done, so they may open another one later.
+  const checkout = sub.metadata?.membership_checkout_id;
+  if (checkout && (res.ok || sub.status === "canceled" || sub.status === "incomplete_expired")) {
+    await deps.rpc("finish_recurring_checkout", { p_user: res.user_id ?? sub.metadata.user_id, p_attempt: checkout });
+  }
   // A discount code: the database counts the use, and says whether the subscription must stop renewing because the code
   // will not be live on the renewal date (or may renew again because a coach brought the code back).
   const code = await deps.rpc<{ action: string | null }>("membership_code_check", {

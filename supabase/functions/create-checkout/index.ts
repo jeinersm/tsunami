@@ -4,6 +4,7 @@
 import type Stripe from "npm:stripe@17.7.0";
 import { admin, ensureCustomer, fail, json, pacificDate, preflight, profileOf, returnUrlFor, rpc, SITE_URL, stripe, stripeNotReady, userFromRequest } from "../_shared/lib.ts";
 import { applyAccountCredit } from "../_shared/account_credit.ts";
+import { oneTimeCheckout, recurringCheckout } from "../_shared/membership_checkout.ts";
 import { packCheckout } from "../_shared/pack.ts";
 
 const MIN_SESSION_SECONDS = 31 * 60;       // Stripe's minimum is 30 minutes
@@ -125,12 +126,6 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
   return json({ url: session.url });
 }
 
-function isRefusedParam(e: unknown, param: string) {
-  const err = e as { type?: string; param?: string; message?: string };
-  return err?.type === "StripeInvalidRequestError" &&
-    ((err.param ?? "").startsWith(param) || (err.message ?? "").includes(param));
-}
-
 async function membershipCheckout(planId: string, profile: Profile, base: string) {
   const { data: plan } = await admin.from("plans").select("*").eq("id", planId).eq("active", true).neq("billing", "coach")
     .maybeSingle();
@@ -206,15 +201,8 @@ async function membershipCheckout(planId: string, profile: Profile, base: string
     };
   }
 
-  let session: Stripe.Checkout.Session;
-  try {
-    session = await stripe.checkout.sessions.create(params);
-  } catch (e) {
-    // An account without ACH activated (for example a new live account) refuses us_bank_account: sell by card instead
-    // of failing the purchase.
-    if (!isRefusedParam(e, "payment_method_types")) throw e;
-    console.warn("ACH not available on this Stripe account; membership Checkout falls back to cards");
-    session = await stripe.checkout.sessions.create({ ...params, payment_method_types: ["card"] });
-  }
-  return json({ url: session.url });
+  const { sessions } = stripe.checkout;
+  const result = plan.billing === "once" ? await oneTimeCheckout(sessions, params)
+    : await recurringCheckout({ rpc, sessions }, { userId: profile.id, planId: plan.id, terms: t, params });
+  return result.problem ? fail(result.problem, 409) : json(result);
 }

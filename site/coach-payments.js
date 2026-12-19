@@ -121,12 +121,13 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
       q.problem ? h("p", { text: q.problem }) : [
         h("p", { text: q.name + " has " + q.unused + " of " + q.sessions + " sessions unused (not used or booked). A refund gives back that share of what they paid, and those sessions come off their account." }),
         h("p", { text: "Refund: " + what(q.card_cents, q.credit_cents, " back") + "." }),
-        q.card_cents ? h("p", { class: "muted", text: "Or refund all " + money(q.card_cents + q.credit_cents) + " as account credit." }) : null],
+        q.pending ? h("p", { class: "muted", text: "A card refund is in progress. Retry to check its status." })
+        : q.card_cents ? h("p", { class: "muted", text: "Or refund all " + money(q.card_cents + q.credit_cents) + " as account credit." }) : null],
       h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
-        q.problem ? null : h("button", { class: q.card_cents ? "btn" : "btn primary", text: "Refund as credit", onclick: () => {
+        q.problem || q.pending ? null : h("button", { class: q.card_cents ? "btn" : "btn primary", text: "Refund as credit", onclick: () => {
           close(); act(async () => gone(await rpc("coach_refund_pack_as_credit", { p_purchase: q.purchase_id })), done);
         } }),
-        q.problem || !q.card_cents ? null : h("button", { class: "btn primary", text: "Refund", onclick: () => {
+        q.problem || (!q.pending && !q.card_cents) ? null : h("button", { class: "btn primary", text: q.pending ? "Retry refund" : "Refund", onclick: () => {
           close(); act(async () => gone(await fn("refund-payment", { pack_purchase_id: q.purchase_id })), done);
         } }))]);
   }

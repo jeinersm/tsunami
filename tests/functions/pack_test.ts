@@ -1,9 +1,9 @@
 // Buying the bootcamp pack (supabase/functions/_shared/pack.ts, 031_bootcamp_pack.sql), against a real local Postgres
 // with all migrations. Only Stripe is faked.
 // Run: deno task test:functions
-import { assert, assertEquals } from "jsr:@std/assert@1";
-import { packCheckout, packRefund } from "../../supabase/functions/_shared/pack.ts";
-import { bootcamp, FakeStripe, freshDatabase, player, rpcFor, type Sql } from "./harness.ts";
+import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
+import { packCheckout, packRefund, PackRefundOpen } from "../../supabase/functions/_shared/pack.ts";
+import { bootcamp, claim, FakeStripe, freshDatabase, openTransaction, player, rpcFor, someoneWaits, type Sql } from "./harness.ts";
 
 const sql: Sql = await freshDatabase("tsunami_fn_pack");
 await bootcamp(sql);
@@ -145,6 +145,103 @@ Deno.test("a pack paid with account credit is refunded to account credit, with n
   assertEquals([r.card_cents, r.credit_cents, r.sessions, stripe.refundsMade.length], [0, 4875, 3, 0]);
   const [{ account_balance: bal }] = await sql`select public.account_balance(${k.player.id})`;
   assertEquals(bal, 4875);
+});
+
+const planOf = async (id: string) =>
+  (await sql`select status, refund_plan_sessions as held from public.pack_purchases where id = ${id}`)[0] as { status: string; held: number | null };
+
+Deno.test("a pending card refund keeps its reservation and a later retry records it without another Stripe refund", opts, async () => {
+  const stripe = new FakeStripe();
+  const admin = await anAdmin("Ami");
+  const pack = await paidPack("Fin");
+  stripe.amounts.set(pack.intent, 6500);
+  const create = stripe.refunds.create;
+  stripe.refunds.create = async (params, options) => Object.assign(await create(params, options), { status: "pending" });
+
+  await assertRejects(() => packRefund(deps(stripe), { purchaseId: pack.purchase, actor: admin }), PackRefundOpen, "still processing");
+  assertEquals(await planOf(pack.purchase), { status: "paid", held: 3 });
+  const [refund] = (await stripe.refunds.list({ payment_intent: pack.intent })).data;
+  refund.status = "succeeded";
+  const completed = await packRefund(deps(stripe), { purchaseId: pack.purchase, actor: admin });
+  assertEquals([completed.card_cents, completed.sessions, stripe.refundsMade.length], [4875, 3, 1]);
+});
+
+Deno.test("a card refund that fails after Stripe's notice was recorded lets the sessions go, and a new one gives the full share", opts, async () => {
+  const stripe = new FakeStripe();
+  const admin = await anAdmin("Ada");
+  const pack = await paidPack("Fay");
+  stripe.amounts.set(pack.intent, 6500);
+  const create = stripe.refunds.create;
+  stripe.refunds.create = async (params, options) => Object.assign(await create(params, options), { status: "pending" });
+  await assertRejects(() => packRefund(deps(stripe), { purchaseId: pack.purchase, actor: admin }), PackRefundOpen, "still processing");
+  const [refund] = (await stripe.refunds.list({ payment_intent: pack.intent })).data;
+  await sql`select public.record_refund_for_intent(${pack.intent}, ${refund.id}, 4875)`;
+
+  refund.status = "failed";
+  refund.amount = 0;   // Stripe has the money again, so the fake's payment can be refunded in full
+  await assertRejects(() => packRefund(deps(stripe), { purchaseId: pack.purchase, actor: admin }), PackRefundOpen, "did not complete");
+  assertEquals(await planOf(pack.purchase), { status: "paid", held: null });
+  stripe.refunds.create = create;
+  const again = await packRefund(deps(stripe), { purchaseId: pack.purchase, actor: admin });
+  assertEquals([again.card_cents, again.sessions, stripe.refundsMade.length], [4875, 3, 2]);
+  const rows = await sql`select amount_cents from public.payments where kind = 'refund' and refund_for = ${pack.intent}`;
+  assertEquals(rows.map((x) => x.amount_cents), [-4875]);
+});
+
+Deno.test("when Stripe refuses the refund the next try is a new request, since Stripe would repeat the refusal", opts, async () => {
+  const stripe = new FakeStripe();
+  const admin = await anAdmin("Ava");
+  const pack = await paidPack("Rue");
+  stripe.amounts.set(pack.intent, 6500);
+  stripe.refuseRefunds = 1;
+  await assertRejects(() => packRefund(deps(stripe), { purchaseId: pack.purchase, actor: admin }), Error, "Insufficient funds");
+  assertEquals(await planOf(pack.purchase), { status: "paid", held: null });
+  const r = await packRefund(deps(stripe), { purchaseId: pack.purchase, actor: admin });
+  assertEquals([r.card_cents, r.sessions, new Set(stripe.refundsMade.map((x) => x.idempotencyKey)).size], [4875, 3, 2]);
+});
+
+Deno.test("with no answer from Stripe the reservation stays, and a retry days later still refunds once", opts, async () => {
+  const stripe = new FakeStripe();
+  const admin = await anAdmin("Amy");
+  const pack = await paidPack("Lou");
+  stripe.amounts.set(pack.intent, 6500);
+  // Stripe makes the refund, but its reply never arrives.
+  const create = stripe.refunds.create;
+  stripe.refunds.create = async (params, options) => {
+    await create(params, options);
+    throw Object.assign(new Error("connection reset"), { type: "StripeConnectionError" });
+  };
+  await assertRejects(() => packRefund(deps(stripe), { purchaseId: pack.purchase, actor: admin }), Error, "connection reset");
+  assertEquals(await planOf(pack.purchase), { status: "paid", held: 3 });
+  stripe.refunds.create = create;
+  stripe.forgetKeys();
+  const r = await packRefund(deps(stripe), { purchaseId: pack.purchase, actor: admin });
+  assertEquals([r.card_cents, r.sessions, stripe.refundedSoFar(pack.intent)], [4875, 3, 4875]);
+});
+
+Deno.test("a refund waits for a booking in progress, and leaves the session it uses", opts, async () => {
+  const admin = await anAdmin("Ana");
+  const pack = await paidPack("Wes");
+  const camp = await bootcamp(sql);
+  const finish = await openTransaction(sql, async (tx) => {
+    await tx`select set_config('request.jwt.claim.sub', ${pack.player.id}, true)`;
+    await tx`select public.claim_spot(${camp}, 'field')`;
+  });
+  const plan = rpc<{ unused: number; card_cents: number }>("pack_refund_plan", { p_purchase: pack.purchase, p_actor: admin });
+  await someoneWaits(sql).finally(finish);
+  const { unused, card_cents } = await plan;
+  assertEquals([unused, card_cents], [2, 3250]);
+});
+
+Deno.test("a booking that picked the pack just before its refund is turned away, not given a refunded session", opts, async () => {
+  const admin = await anAdmin("Ash");
+  const pack = await paidPack("Zed");
+  const camp = await bootcamp(sql);
+  const finish = await openTransaction(sql, (tx) => tx`select public.pack_refund_plan(${pack.purchase}, ${admin})`);
+  const booking = claim(sql, pack.player.id, camp).then(() => "booked", (e: Error) => e.message);
+  await someoneWaits(sql).finally(finish);
+  assertEquals(await booking, "These bootcamp credits are no longer available. Please try booking again.");
+  assertEquals((await claim(sql, pack.player.id, camp)).status, "pending", "the next try is a normal unpaid hold");
 });
 
 Deno.test({ name: "close database", ...opts, fn: async () => { await sql.end(); } });

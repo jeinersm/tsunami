@@ -17,7 +17,7 @@ interface RefundDue {
 
 // Stripe answered, and that answer is final for this request. Not so for no answer at all, or for "this request is
 // already running": the refund may still be on its way, so the next attempt must repeat the same request.
-const refused = (e: unknown) => {
+export const refused = (e: unknown) => {
   const { type, statusCode } = e as { type?: string; statusCode?: number };
   return !!statusCode && statusCode !== 409 && statusCode !== 429 && type !== "StripeIdempotencyError";
 };

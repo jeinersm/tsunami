@@ -2,7 +2,7 @@
 // booked or held, and one pool has one practice per start time, whichever screen or script makes the change.
 // Run: deno task test:functions
 import { assertEquals, assertRejects } from "jsr:@std/assert@1";
-import { bootcamp, claim, freshDatabase, player, practice, rpcFor, type Sql, uniq } from "./harness.ts";
+import { bootcamp, claim, freshDatabase, openTransaction, player, practice, rpcFor, someoneWaits, type Sql, uniq } from "./harness.ts";
 
 const sql: Sql = await freshDatabase("tsunami_fn_limits");
 const rpc = rpcFor(sql);
@@ -15,31 +15,6 @@ const pay = (signup: string) =>
   rpc<{ ok: boolean }>("confirm_paid", { p_signup: signup, p_intent: uniq("pi"), p_session: null, p_amount: 1500, p_receipt: null });
 const confirmed = async (id: string) =>
   (await sql`select count(*)::int as n from public.signups where practice_id = ${id} and status = 'confirmed'`)[0].n;
-
-// Resolves once another connection is waiting for a lock, so a race is tested at the moment it matters.
-async function someoneWaits() {
-  for (let i = 0; i < 200; i++) {
-    const [r] = await sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`;
-    if (r.n > 0) return;
-    await new Promise((res) => setTimeout(res, 10));
-  }
-  throw new Error("Nothing waited for a lock.");
-}
-// Runs `work` in a transaction that stays open until `finish` is called.
-async function openTransaction(work: (tx: Sql) => Promise<unknown>) {
-  let finish!: () => void, ready!: () => void;
-  const gate = new Promise<void>((r) => finish = r), started = new Promise<void>((r) => ready = r);
-  const done = sql.begin(async (tx) => {
-    await work(tx as unknown as Sql);
-    ready();
-    await gate;
-  });
-  await Promise.race([started, done]);
-  return async () => {
-    finish();
-    await done;
-  };
-}
 
 Deno.test("the limit can't go below booked and held spots, so a held player who pays never overfills it", opts, async () => {
   const id = await practice(sql, { fieldCap: 3 });
@@ -78,12 +53,12 @@ Deno.test("lowering the limit waits for a signup in progress and counts it", opt
   const id = await practice(sql, { fieldCap: 2 });
   await claim(sql, await player(sql, "Gus"), id);
   const hal = await player(sql, "Hal");
-  const finish = await openTransaction(async (tx) => {
+  const finish = await openTransaction(sql, async (tx) => {
     await tx`select set_config('request.jwt.claim.sub', ${hal}, true)`;
     await tx`select public.claim_spot(${id}, 'field')`;
   });
   const lowering = setCap(id, 1).catch((e: Error) => e.message);
-  await someoneWaits().finally(finish);
+  await someoneWaits(sql).finally(finish);
   assertEquals(await lowering, FIELD_LOW);
 });
 
@@ -113,10 +88,10 @@ Deno.test("another pool, or an event or bootcamp at the same pool, can share the
 });
 
 Deno.test("two admins adding the same practice at the same moment end up with one", opts, async () => {
-  const finish = await openTransaction((tx) =>
+  const finish = await openTransaction(sql, (tx) =>
     tx`insert into public.practices (title, starts_at, ends_at) values ('Race Pool', ${at(4)}, ${at(5)})`);
   const second = add("Race Pool", at(4)).then(() => "added", () => "refused");
-  await someoneWaits().finally(finish);
+  await someoneWaits(sql).finally(finish);
   assertEquals(await second, "refused");
   assertEquals((await sql`select count(*)::int as n from public.practices where title = 'Race Pool'`)[0].n, 1);
 });
