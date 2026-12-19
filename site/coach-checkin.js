@@ -96,7 +96,6 @@ export function createCoachCheckin({
     setBusy(true);
     try {
       if (Object.keys(changes).length) {
-        render();
         await rpc("staff_set_teams", { p_teams: changes, p_expected: before });
         for (const s of c.rows) if (Object.hasOwn(changes, s.signup_id)) s.team = changes[s.signup_id];
       }
@@ -109,56 +108,58 @@ export function createCoachCheckin({
       await loadCheckin(c, p, () => isCurrent(c));
     } finally {
       setBusy(false);
-      render();
+      renderRows();
     }
   }
 
-  // Pointer capture keeps a drag active when the finger leaves the name.
-  // Tapping a player then a destination works with keyboards and touch too.
-  function teamDrag(root, c, move) {
+  // While a pointer is captured, keep the board and its handlers intact.
+  function teamDragHandlers(c, move) {
     let drag = null, over = null, ghost = null;
     function target(e) {
       const box = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-team]");
-      return box && root.contains(box) ? box : null;
+      return box && e.currentTarget.contains(box) ? box : null;
     }
-    root.addEventListener("pointerdown", (e) => {
-      const button = e.target.closest("[data-player]");
-      if (!button || !e.isPrimary || e.button !== 0 || button.disabled) return;
-      drag = { id: e.pointerId, player: button.dataset.player, name: button.title, x: e.clientX, y: e.clientY };
-      button.setPointerCapture(e.pointerId);
-    });
-    root.addEventListener("pointermove", (e) => {
-      if (!drag || drag.id !== e.pointerId) return;
-      if (!ghost) {
-        if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
-        c.dragging = true;
-        ghost = h("span", { class: "team-ghost", "aria-hidden": "true", text: drag.name });
-        root.append(ghost);
-        root.classList.add("dragging");
-      }
-      ghost.style.left = e.clientX + "px";
-      ghost.style.top = e.clientY + "px";
-      over?.classList.remove("over");
-      over = target(e);
-      over?.classList.add("over");
-    });
     function finish(e) {
       if (!drag || drag.id !== e.pointerId) return;
       const id = drag.player;
       drag = null;
-      if (!ghost) return;
+      c.dragging = false;
+      if (!ghost) { renderRows(); return; }
       const box = e.type === "pointerup" && target(e);
       ghost.remove();
       ghost = null;
-      c.dragging = false;
-      root.classList.remove("dragging");
+      e.currentTarget.classList.remove("dragging");
       over?.classList.remove("over");
+      over = null;
       // Ignore the click following a pointer drop.
       c.droppedAt = Date.now();
       if (box) move(id, box.dataset.team || null);
-      else render();
+      else renderRows();
     }
-    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) root.addEventListener(type, finish);
+    return {
+      onpointerdown: (e) => {
+        const button = e.target.closest("[data-player]");
+        if (!button || !e.isPrimary || e.button !== 0 || button.disabled || isBusy()) return;
+        button.setPointerCapture(e.pointerId);
+        drag = { id: e.pointerId, player: button.dataset.player, name: button.title, x: e.clientX, y: e.clientY };
+        c.dragging = true;
+      },
+      onpointermove: (e) => {
+        if (!drag || drag.id !== e.pointerId) return;
+        if (!ghost) {
+          if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
+          ghost = h("span", { class: "team-ghost", "aria-hidden": "true", text: drag.name });
+          e.currentTarget.append(ghost);
+          e.currentTarget.classList.add("dragging");
+        }
+        ghost.style.left = e.clientX + "px";
+        ghost.style.top = e.clientY + "px";
+        over?.classList.remove("over");
+        over = target(e);
+        over?.classList.add("over");
+      },
+      onpointerup: finish, onpointercancel: finish, onlostpointercapture: finish,
+    };
   }
   function view(c, p) {
     const back = h("a", { href: p ? "#practice-" + p.id : "#practices", class: "link", text: "← Practices" });
@@ -268,24 +269,26 @@ export function createCoachCheckin({
     const undo = c.undo;
     function move(id, key) {
       const s = field.find((x) => x.signup_id === id);
-      if (!s || locked || s.team === key) { c.selected = null; render(); return; }
+      if (!s || locked || s.team === key) { c.selected = null; renderRows(); return; }
       saveTeams(p, c, { [id]: key }, snapshot([s]), c.count, c.pairs);
     }
     async function chooseCount(n) {
-      if (n === c.count) return;
+      if (isBusy() || n === c.count) return;
       const displaced = field.filter((s) => s.team && pool.indexOf(s.team) >= n);
       if (displaced.length && !(await ask("Switch to " + n + " teams?",
         "Move " + plural(displaced.length, "player") + " from the removed teams to Unassigned?", "Switch"))) return;
       saveTeams(p, c, Object.fromEntries(displaced.map((s) => [s.signup_id, null])), snapshot(displaced), n, false);
     }
     async function balance() {
+      if (isBusy()) return;
       const before = snapshot(field), pairs = c.pairs;
       if (field.some((s) => s.team) && !(await ask("Balance " + colors.length + " teams?",
         "This replaces current assignments and includes everyone in Unassigned.", "Auto-balance"))) return;
       saveTeams(p, c, teamPlan(field, colors, pairs), before, colors.length, pairs);
     }
     function undoMove() {
-      if (selected) { c.selected = null; render(); }
+      if (isBusy()) return;
+      if (selected) { c.selected = null; renderRows(); }
       else if (undo) saveTeams(p, c, undo.changes, undo.before, undo.count, undo.pairs, true);
     }
     const short = (s) => s.first_name && s.last_name ? s.first_name + " " + s.last_name[0] + "." : fullName(s);
@@ -303,9 +306,9 @@ export function createCoachCheckin({
       const [, name, bg, ink] = teamOf(key);
       const rows = field.filter((s) => s.team === key);
       const pair = c.pairs ? (index < 2 ? " · A/B" : " · B/C") : "";
-      return h("section", { class: "team-box", "data-team": key, "aria-label": name + " team" },
+      return h("section", { class: "team-box", "data-team": key, "data-k": "team-box:" + key, "aria-label": name + " team" },
         // The spoken name is what's on the button plus hidden words, so voice control matches what people see.
-        h("button", { class: "team-band", disabled: !selected || locked, style: "background:" + bg + ";color:" + ink },
+        h("button", { class: "team-band", "data-k": "team-band", "data-move-player": selected?.signup_id, disabled: !selected || locked, style: "background:" + bg + ";color:" + ink },
           selected ? h("span", { class: "sr", text: "Move " + fullName(selected) + " to " }) : null,
           h("b", { text: name + pair }), h("span", { class: "sr", text: ", " }), h("strong", { text: String(rows.length) }),
           h("span", { class: "sr", text: rows.length === 1 ? " player" : " players" })),
@@ -313,24 +316,24 @@ export function createCoachCheckin({
           h("span", { title: COHORTS[k] }, k + " ", h("b", { text: String(rows.filter((s) => s.cohort === k).length) })))),
         rows.map(person));
     }
-    const board = h("div", { class: "team-board" + (selected ? " choosing" : ""), "data-count": c.count,
+    const board = h("div", { class: "team-board" + (selected ? " choosing" : ""), "data-k": "team-board", "data-count": c.count,
+      ...teamDragHandlers(c, move),
       onclick: (e) => {
-        if (locked || (e.detail && Date.now() - c.droppedAt < 250)) return;
+        if (locked || isBusy() || (e.detail && Date.now() - c.droppedAt < 250)) return;
         const target = e.target.closest("[data-team]"), player = e.target.closest("[data-player]");
         if (!target) return;
         const key = target.dataset.team || null;
         if (selected && selected.team !== key) move(c.selected, key);
         else if (player) {
           c.selected = player.dataset.player === c.selected ? null : player.dataset.player;
-          render();
+          renderRows();
         }
       } },
-      h("section", { class: "team-tray" + (pending.length ? "" : " empty-tray"), "data-team": "" },
-        h("button", { class: "team-wait", disabled: !selected || locked, text: "Unassigned · " + pending.length }),
+      h("section", { class: "team-tray" + (pending.length ? "" : " empty-tray"), "data-team": "", "data-k": "team-tray" },
+        h("button", { class: "team-wait", "data-k": "team-wait", "data-move-player": selected?.signup_id, disabled: !selected || locked, text: "Unassigned · " + pending.length }),
         h("div", { class: "team-free" }, pending.map(person))),
       h("div", { class: "team-grid" }, colors.map(card)));
-    teamDrag(board, c, move);
-    return [h("div", { class: "team-panel" },
+    return [h("div", { class: "team-panel", id: "ci-teams" },
       h("div", { class: "team-toolbar" }, h("b", { text: "Teams" }),
         h("div", { class: "seg", role: "group", "aria-label": "Number of teams" },
           [2, 3, 4].filter((n) => n <= pool.length).map((n) => h("button", { text: String(n), disabled: locked,
@@ -338,10 +341,10 @@ export function createCoachCheckin({
         h("button", { class: "btn primary sm", disabled: locked || !field.length, text: "Auto-balance", onclick: balance })),
       c.count === 4 ? h("div", { class: "seg", role: "group", "aria-label": "Auto-balance format" },
         ["Mix A / B / C", "2 A/B + 2 B/C"].map((text, i) => h("button", { text, disabled: locked,
-          "aria-pressed": String(c.pairs === !!i), onclick: () => { c.pairs = !!i; render(); } }))) : null,
+          "aria-pressed": String(c.pairs === !!i), onclick: () => { c.pairs = !!i; renderRows(); } }))) : null,
       h("div", { class: "row between" },
         h("small", { class: "muted", role: "status", text: selected ? "Move " + fullName(selected) + " · Tap a team" : "Drag a name or tap a name, then a team." }),
-        h("button", { class: "link", text: selected ? "Cancel" : "Undo", disabled: locked || (!selected && !undo), onclick: undoMove })),
+        h("button", { class: "link", "data-k": "team-undo", text: selected ? "Cancel" : "Undo", disabled: locked || (!selected && !undo), onclick: undoMove })),
       field.length ? board : h("p", { class: "muted", text: "No field players signed up yet." }),
       goalies.length ? h("small", { class: "muted", text: "Goalies · " + goalies.map(fullName).join(", ") }) : null)];
   }

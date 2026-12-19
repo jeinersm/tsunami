@@ -1341,10 +1341,11 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   if (S.editing || (S.view === "checkin" && S.ci?.dragging)) { S.pending = true; return; }
   S.pending = false;
   const app = $("#app");
-  // Team boards bind pointer handlers to their own nodes.
-  const checkinRows = S.ci?.wrap ? "#ci-wrap .ci-ns" : "#ci_list .ci-row";
+  const teams = !S.ci?.wrap && S.ci?.mode === "teams";
+  const checkinList = S.ci?.wrap ? "#ci-wrap" : teams ? "#ci-teams" : "#ci_list";
+  const checkinRows = checkinList + (S.ci?.wrap ? " .ci-ns" : teams ? " [data-player]" : " .ci-row");
   const checkinInPlace = updateCheckin && S.view === "checkin" && S.readyScreen === screenKey() && isStaff()
-    && (S.ci?.wrap ? app.querySelector("#ci-wrap") : S.ci?.mode === "checkin" && app.querySelector("#ci_list"));
+    && app.querySelector(checkinList);
   const inPlace = !!S.session && !S.me?.closed_at && !S.toTop
     && (checkinInPlace || (updatePractices && S.readyScreen === "practices" && !S.focus));
   drawMe(inPlace);
@@ -1367,7 +1368,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     staffRole: isStaffRole(), staff: isStaff(), admin: isAdmin(),
   }, S.accountData) : S.view === "coach" ? coachView() : S.view === "checkin" ? coachCheckin.view(S.ci, S.practices.find((p) => p.id === S.ci?.id)) : practicesView();
   const content = [testNotice(), loadError, ...v].filter(Boolean);
-  if (inPlace) { updateRosterView(app, content, checkinInPlace ? checkinRows : null); return; }
+  if (inPlace) { updateRosterView(app, content, checkinInPlace ? checkinRows : null, Boolean(checkinInPlace && teams)); return; }
   // For full redraws, preserve focus, open sections and both scroll positions unless navigation reset them.
   const y = scrollY, keep = S.toTop ? null : remember(app);
   app.replaceChildren(...content);
@@ -1387,7 +1388,7 @@ function practiceNodeKey(node) {
     action ? node.getAttribute("aria-label") || node.textContent : null]);
 }
 
-function updatePracticeChildren(parent, content) {
+function updatePracticeChildren(parent, content, teamPlayers) {
   const previous = Array.from(parent.childNodes);
   const available = new Map();
   for (const node of previous) {
@@ -1395,19 +1396,29 @@ function updatePracticeChildren(parent, content) {
     if (!available.has(key)) available.set(key, []);
     available.get(key).push(node);
   }
-  const matches = content.map((next) => available.get(practiceNodeKey(next))?.shift());
+  const matches = content.map((next) => available.get(practiceNodeKey(next))?.shift() || teamPlayers?.get(next.dataset?.player));
   const retained = new Set(matches);
   for (const node of previous) if (!retained.has(node)) node.remove();
   let position = parent.firstChild;
   for (let i = 0; i < content.length; i++) {
     const next = content[i], node = matches[i] || next;
+    if (node === next && teamPlayers && next.nodeType === Node.ELEMENT_NODE) {
+      // New team columns can contain players that already have a button on the board.
+      for (const player of next.querySelectorAll("[data-player]")) {
+        const existing = teamPlayers.get(player.dataset.player);
+        if (existing) {
+          updatePracticeNode(existing, player);
+          player.replaceWith(existing);
+        }
+      }
+    }
     if (node !== position) parent.insertBefore(node, position);
-    if (node !== next) updatePracticeNode(node, next);
+    if (node !== next) updatePracticeNode(node, next, teamPlayers);
     position = node.nextSibling;
   }
 }
 
-function updatePracticeNode(node, next) {
+function updatePracticeNode(node, next, teamPlayers) {
   if (node.nodeType !== Node.ELEMENT_NODE) {
     if (node.nodeValue !== next.nodeValue) node.nodeValue = next.nodeValue;
     return;
@@ -1416,12 +1427,14 @@ function updatePracticeNode(node, next) {
   for (const attr of next.attributes) if (node.getAttribute(attr.name) !== attr.value) node.setAttribute(attr.name, attr.value);
   if (node.matches('#ci-wrap input[type="checkbox"]') && node.checked !== next.checked) node.checked = next.checked;
   refreshViewHandlers(node, next);
-  updatePracticeChildren(node, Array.from(next.childNodes));
+  if (node.matches(".team-board")) teamPlayers = new Map([...node.querySelectorAll("[data-player]")].map((player) => [player.dataset.player, player]));
+  updatePracticeChildren(node, Array.from(next.childNodes), teamPlayers);
 }
 
-function updateRosterView(app, content, checkinRows) {
+function updateRosterView(app, content, checkinRows, teams) {
   const active = app.contains(document.activeElement) ? document.activeElement : null;
   const activeCard = active?.closest("article.card");
+  const movingPlayer = teams && active?.dataset.movePlayer;
   const rows = checkinRows ? [...app.querySelectorAll(checkinRows)] : [];
   const index = checkinRows ? rows.indexOf(active?.closest(checkinRows)) : -1;
   const neighbors = index < 0 ? [] : [...rows.slice(index + 1), ...rows.slice(0, index).reverse()];
@@ -1430,15 +1443,17 @@ function updateRosterView(app, content, checkinRows) {
     return box.top < innerHeight && box.bottom > 0;
   };
   const landmarks = checkinRows ? rows : [...app.querySelectorAll("article.card")];
-  const anchors = [active, ...landmarks].filter((el) => el && visible(el))
+  const anchors = (teams ? [] : [active, ...landmarks]).filter((el) => el && visible(el))
     .map((el) => [el, el.getBoundingClientRect().top]);
   const y = scrollY;
 
   updatePracticeChildren(app, content);
-  if (active && active !== document.activeElement) {
+  if (active && (active !== document.activeElement || active.disabled)) {
     const roster = activeCard?.isConnected && activeCard.querySelector(".going button");
-    const fallback = checkinRows
-      ? neighbors.find((row) => row.isConnected)?.querySelector(".ci-name, input") || app.querySelector('#ci-wrap-save, .ci-filter[aria-pressed="true"]')
+    const nextRow = neighbors.find((row) => row.isConnected && !row.disabled);
+    const selectedPlayer = movingPlayer && [...app.querySelectorAll("[data-player]")].find((player) => player.dataset.player === movingPlayer && !player.disabled);
+    const fallback = teams ? selectedPlayer || nextRow || app.querySelector('.team-person:not(:disabled), [role="tab"][aria-selected="true"]')
+      : checkinRows ? nextRow?.querySelector(".ci-name, input") || app.querySelector('#ci-wrap-save, .ci-filter[aria-pressed="true"]')
       : roster || app.querySelector('[role="tab"][aria-selected="true"]');
     (active.isConnected && !active.disabled ? active : fallback)?.focus({ preventScroll: true });
   }
