@@ -149,9 +149,17 @@ async function record(deps: ChargeDeps, signupId: string, pi: Stripe.PaymentInte
     : await deps.rpc<Confirm>("confirm_paid", { p_signup: signupId, p_intent: pi.id, p_session: null, p_amount: amount, p_receipt: charge?.receipt_url ?? null });
   if (res.ok) return { ok: true, payment_intent: pi.id };
   // Settled some other way meanwhile (marked paid, waived, removed): give the money back.
-  const refund = await deps.stripe.refunds.create({ payment_intent: pi.id, metadata: { signup_id: signupId, reason: res.reason ?? "refused" } },
-    { idempotencyKey: `refund-${pi.id}` });
-  await deps.rpc("record_refund_for_intent", { p_intent: pi.id, p_refund: refund.id, p_amount: refund.amount });
+  const refunds = await deps.stripe.refunds.create({ payment_intent: pi.id, metadata: { signup_id: signupId } },
+    { idempotencyKey: `refund-${pi.id}` }).then((refund) => [refund]).catch(async (e: unknown) => {
+    if ((e as { code?: string }).code !== "charge_already_refunded") throw e;
+    const page = await deps.stripe.refunds.list({ payment_intent: pi.id, limit: 100 });
+    const existing = page.data.filter((r) => r.status !== "failed" && r.status !== "canceled");
+    if (page.has_more || existing.reduce((total, r) => total + r.amount, 0) !== amount) throw e;
+    return existing;
+  });
+  for (const refund of refunds) {
+    await deps.rpc("record_refund_for_intent", { p_intent: pi.id, p_refund: refund.id, p_amount: refund.amount });
+  }
   if (attemptId) await deps.rpc("close_coach_charge", { p_attempt: attemptId, p_state: "completed" });
   throw new ChargeProblem("That spot was already settled, so the charge was refunded straight away.", 409);
 }
