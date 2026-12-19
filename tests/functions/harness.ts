@@ -275,9 +275,10 @@ export class FakeStripe {
       this.refundList.push(r);
       return r;
     },
-    list: async (params: { payment_intent: string }) => ({
-      object: "list", data: this.refundList.filter((r) => r.payment_intent === params.payment_intent), has_more: false,
-    }),
+    list: async (params: { payment_intent?: string; charge?: string }) => {
+      const intent = params.payment_intent ?? this.chargeList.find((c) => c.id === params.charge)?.payment_intent;
+      return { object: "list", data: this.refundList.filter((r) => r.payment_intent === intent), has_more: false };
+    },
     retrieve: async (id: string) => this.refundList.find((r) => r.id === id),
   };
 
