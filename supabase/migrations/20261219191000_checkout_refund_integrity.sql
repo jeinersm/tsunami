@@ -43,8 +43,9 @@ begin
   update public.recurring_checkouts set stripe_session_id = p_session
     where user_id = p_user and id = p_attempt and stripe_session_id is null;
   insert into public.membership_checkout_attempts(session_id, user_id, plan_id, attempt_id, status)
-    select p_session, user_id, plan_id, id, 'processing' from public.recurring_checkouts
-    where user_id = p_user and id = p_attempt and stripe_session_id = p_session
+    select p_session, rc.user_id, (select p.id from public.plans p where p.id = rc.plan_id for key share), rc.id, 'processing'
+    from public.recurring_checkouts rc
+    where rc.user_id = p_user and rc.id = p_attempt and rc.stripe_session_id = p_session
     on conflict (session_id) do update set attempt_id = excluded.attempt_id;
 end;
 $$;
@@ -53,7 +54,8 @@ $$;
 create or replace function public.save_membership_checkout_attempt(p_user uuid, p_plan uuid, p_session text)
 returns void language sql security definer set search_path = public as $$
   insert into public.membership_checkout_attempts(session_id, user_id, plan_id, status)
-    values (p_session, p_user, p_plan, 'processing') on conflict (session_id) do nothing;
+    values (p_session, p_user, (select p.id from public.plans p where p.id = p_plan for key share), 'processing')
+    on conflict (session_id) do nothing;
 $$;
 
 create or replace function public.finish_membership_checkout_attempt(p_session text, p_status text)
