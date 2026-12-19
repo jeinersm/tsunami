@@ -4389,7 +4389,13 @@ select pg_temp.as_user(null);
 -- Checkout and refund outcomes (apply after the historical rule tests above).
 \i supabase/migrations/20261219185000_coach_charge_attempts.sql
 \i supabase/migrations/20261219190000_teamup_import_review_fixes.sql
+select pg_temp.chk('cancellation quote is already null-safe before the checkout integrity migration',
+  strpos(pg_get_functiondef('public.my_cancellation_quote(uuid)'::regprocedure),
+    's.paid_via is distinct from ''stripe''') > 0);
 \i supabase/migrations/20261219191000_checkout_refund_integrity.sql
+select pg_temp.chk('checkout integrity migration preserves the null-safe cancellation quote',
+  strpos(pg_get_functiondef('public.my_cancellation_quote(uuid)'::regprocedure),
+    's.paid_via is distinct from ''stripe''') > 0);
 
 insert into public.practices(title, starts_at, ends_at, opens_at, cancel_by)
   values ('Checkout outcome test', now() + interval '40 days 37 minutes', now() + interval '40 days 2 hours 37 minutes',

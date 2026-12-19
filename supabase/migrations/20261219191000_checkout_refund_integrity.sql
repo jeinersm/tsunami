@@ -278,9 +278,10 @@ do $$
 declare definition text;
 begin
   select pg_get_functiondef('public.my_cancellation_quote(uuid)'::regprocedure) into definition;
-  if strpos(definition, 's.paid_via <> ''stripe''') = 0 then
+  if strpos(definition, 's.paid_via <> ''stripe''') > 0 then
+    execute replace(definition, 's.paid_via <> ''stripe''', 's.paid_via is distinct from ''stripe''');
+  elsif strpos(definition, 's.paid_via is distinct from ''stripe''') = 0 then
     raise exception 'Unexpected my_cancellation_quote definition';
   end if;
-  execute replace(definition, 's.paid_via <> ''stripe''', 's.paid_via is distinct from ''stripe''');
 end;
 $$;
