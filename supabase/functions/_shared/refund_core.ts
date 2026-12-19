@@ -1,5 +1,5 @@
 // Refund logic with Stripe and the database passed in, so tests can run it with a fake Stripe and a real database.
-// The database decides what is owed (cancel_signup_db, coach_refund_plan); this only carries it out and records it.
+// The database decides what is owed (refunds_due, coach_refund_plan); this only carries it out and records it.
 import type Stripe from "npm:stripe@17.7.0";
 import { idOf, type Rpc } from "./types.ts";
 
@@ -8,21 +8,61 @@ export interface RefundDeps {
   rpc: Rpc;
 }
 
-// Refund `amount` of a signup's payment (all of it, or the late-cancel share). The idempotency key makes a retry
-// (double click, function restart) return the same refund instead of making a second one.
-export async function refundSignupWith(deps: RefundDeps, signupId: string, paymentIntent: string, amount: number): Promise<{ ok: boolean }> {
+interface RefundDue {
+  signup_id: string;
+  payment_intent: string;
+  amount_cents: number;
+  tries: number;
+}
+
+// Stripe answered, and that answer is final for this request. Not so for no answer at all, or for "this request is
+// already running": the refund may still be on its way, so the next attempt must repeat the same request.
+const refused = (e: unknown) => {
+  const { type, statusCode } = e as { type?: string; statusCode?: number };
+  return !!statusCode && statusCode !== 409 && statusCode !== 429 && type !== "StripeIdempotencyError";
+};
+
+// Sends what a cancelled signup is still owed, if anything. Safe to repeat at any time, after any interruption:
+// refunds_due (20261219010100_refunds_owed.sql) says what is left, and anything Stripe already sent is recorded first.
+export async function refundSignupWith(deps: RefundDeps, signupId: string): Promise<{ ok: boolean }> {
+  const due = async () => (await deps.rpc<RefundDue[]>("refunds_due", { p_signup: signupId }))[0];
+  let attempt: number | null = null;   // set once the refund is being asked for
   try {
+    const owed = await due();
+    if (!owed) return { ok: true };
+    // A refund whose reply was lost, or one made by hand in Stripe, may not be recorded here yet. Stripe forgets
+    // idempotency keys after a day, so its own list is what stops a second refund.
+    const { data: inStripe } = await deps.stripe.refunds.list({ payment_intent: owed.payment_intent, limit: 100 });
+    for (const r of inStripe.filter((r) => r.status !== "failed" && r.status !== "canceled")) {
+      await deps.rpc("record_refund_for_intent", { p_intent: owed.payment_intent, p_refund: r.id, p_amount: r.amount });
+    }
+    const left = await due();
+    if (!left) return { ok: true };
+    // Two attempts at the same moment see the same list and tries, so they share a key and Stripe makes one refund.
+    attempt = left.tries;
     const refund = await deps.stripe.refunds.create(
-      { payment_intent: paymentIntent, amount, metadata: { signup_id: signupId } },
-      { idempotencyKey: `refund-${signupId}` },
+      { payment_intent: left.payment_intent, amount: left.amount_cents, metadata: { signup_id: signupId } },
+      { idempotencyKey: `refund-${signupId}-${inStripe.length}-${attempt}` },
     );
     await deps.rpc("record_refund", { p_signup: signupId, p_refund: refund.id, p_amount: refund.amount, p_ok: true });
     return { ok: true };
   } catch (e) {
     console.error(`refund for signup ${signupId} failed`, e);
-    await deps.rpc("record_refund", { p_signup: signupId, p_refund: null, p_amount: amount, p_ok: false }).catch(() => {});
+    await (attempt !== null && refused(e)
+      ? deps.rpc("record_refund_refused", { p_signup: signupId, p_try: attempt })
+      : deps.rpc("record_refund", { p_signup: signupId, p_refund: null, p_amount: 0, p_ok: false })).catch(() => {});
     return { ok: false };
   }
+}
+
+// Every refund still owed, up to `limit` a run (send-refunds: hourly, or an admin's click).
+export async function sendOwedRefunds(deps: RefundDeps, limit: number): Promise<{ done: number; failed: number }> {
+  const out = { done: 0, failed: 0 };
+  for (const r of (await deps.rpc<RefundDue[]>("refunds_due", {})).slice(0, limit)) {
+    if ((await refundSignupWith(deps, r.signup_id)).ok) out.done++;
+    else out.failed++;
+  }
+  return out;
 }
 
 // A coach refunds some or all of any payment from the Payments screen. request_id comes from the browser, one per

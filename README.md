@@ -41,8 +41,10 @@ Open **Tsunami** from your Home Screen and sign in. Practice signup and payment 
 | `20261218022245_reconcile_teamup_scheduling_payments.sql` | TeamUp feature updates. Staff roster notes and allergies, late booking, account credit, membership pauses, pro-rata bootcamp pack refunds, member reports, and optional Web Push. |
 | `20261218022434_staff_invites.sql` | Staff added by email before they have an account (Coach tools → Setup → Coaches → Add staff by email). The admin or coach level is applied when someone signs up with that email and confirms it, never before; an existing confirmed account gets it at once. It never lowers anyone, and the activity log names the admin who added the email. |
 | `20261218023554_pack_needs_bootcamp.sql` | The bootcamp pack is only offered while a bootcamp is on the schedule (not cancelled, not started yet), as well as being on sale in Setup. Without one, the Account page hides it and Checkout refuses to start a purchase. |
+| `20261219010000_practice_limits.sql` | Two rules on the practice table itself, so every screen and script follows them: a spot limit can't go below the spots booked or held, and a pool has one practice per start time (events, bootcamps, Olympic Club and cancelled practices don't count). |
+| `20261219010100_refunds_owed.sql` | A cancellation saves what it owes (`signups.refund_owed_cents`) as it cancels, so a refund interrupted before or after Stripe is finished by an hourly job (`refund-retry`, which calls `send-refunds`) and never sent twice. `coach_refunds_due()` lists what has not gone through, however old. |
 | `supabase/seed.sql` | Launch prices, pools, membership plans, and Tue/Thu practices at MLK Jr. Pool for the next 12 weeks. |
-| `supabase/functions/` | `create-checkout`, `stripe-webhook`, `cancel-signup`, `cancel-practice`, `billing-portal`, `refund-payment`, `discount-sync`, `charge-saved-card`, `close-account`, `money-check`, and (not deployed yet) `pause-membership` and `send-push`. They move facts between Stripe and the database functions; they decide nothing themselves. |
+| `supabase/functions/` | `create-checkout`, `stripe-webhook`, `cancel-signup`, `cancel-practice`, `billing-portal`, `refund-payment`, `discount-sync`, `charge-saved-card`, `close-account`, `money-check`, and (not deployed yet) `pause-membership`, `send-push` and `send-refunds`. They move facts between Stripe and the database functions; they decide nothing themselves. |
 | `site/` | The app shell and views in `app.js`, client setup and requests in `supabase-client.js`, staff scheduling in `practice-scheduling.js`, the player account in `account.js`, and the Coach tools Members, Payments, and TeamUp workflows in `coach-members.js`, `coach-payments.js`, and `coach-teamup.js`. The pinned Supabase SDK is in `vendor/`. |
 | `PRIVACY_POLICY_DRAFT.md` | Review-only draft matching the current data and account-closure behavior. It is not published in the app; confirm the listed open items before publishing through Coach tools, Setup. |
 | `tests/` | Database tests, function tests, browser checks, a rush test, and live checks against the real project (see Testing). |
@@ -61,11 +63,13 @@ signs up):
 - **2 hours** or more before: full refund. Members get the practice back.
 - Later: a late cancel with no refund. For members it counts against their 8 practices that month.
 - A coach removing someone, or cancelling the practice, always refunds in full. Events can be set to "No refunds".
+- A refund that doesn't go through is tried again every hour, without refunding twice. Until then it is listed under
+  Coach tools, Practices, Needs attention.
 
 ## Coach tools
 
-- **Practices**: add practices and events or tournaments, edit them, see what needs attention (failed refunds, open
-  holds). On each card: the roster with phone, emergency contact and USAWP number, Mark paid, No-show (after it ends),
+- **Practices**: add practices and events or tournaments, edit them, see what needs attention (refunds that
+  have not gone through, with **Send refunds now**, and open holds). On each card: the roster with phone, emergency contact and USAWP number, Mark paid, No-show (after it ends),
   Remove, Invite, Copy emails (for a Google Group or Bcc), and Cancel. Once a session has started, **Add player** adds
   someone who came without signing up: their membership, Complimentary plan or a credit covers it as usual; otherwise
   they owe it (a Pay button in their app and a Pay link to send), paid another way, no charge, or **Charge card** if
@@ -183,8 +187,8 @@ the coach's code (`tests/live/totp.cjs`).
 
 Setup also picks the two practices the checks sign up for: the next two open ones starting more than 26 hours from now,
 because the payment check expects a full refund when it cancels. If there aren't two (the evening before a practice,
-or a holiday week), it copies the next real practice's pool, price, caps, refund rules and time of day onto later days,
-named `tsunami-e2e-copy-*`, which cleanup removes.
+or a holiday week), it copies the next real practice's pool, price, caps, refund rules and time of day onto later days
+when that pool is free at that time, named `tsunami-e2e-copy-*`, which cleanup removes.
 
 ```bash
 export SUPABASE_ACCESS_TOKEN=sbp_...
@@ -363,11 +367,12 @@ paste one into a chat: secrets go only in the Supabase dashboard.
 
 Setting up a fresh Supabase project instead: enable `pg_cron` and `pg_net`, run every file in `supabase/migrations/`
 in order (001 through 033) and then `seed.sql` in the SQL editor (or `supabase link` then `supabase db push`), and run
-`select cron.schedule('expire-holds','*/5 * * * *','select public.expire_holds()');` (`005` and `014` schedule the
-other two jobs themselves). Make a long random token and store it twice: as the `MONEY_CHECK_TOKEN` function secret,
+`select cron.schedule('expire-holds','*/5 * * * *','select public.expire_holds()');` (the migrations
+schedule every other job themselves). Make a long random token and store it twice: as the `MONEY_CHECK_TOKEN` function secret,
 and in Vault with `select vault.create_secret('<token>', 'money_check_token');` and
 `select vault.create_secret('https://<ref>.supabase.co', 'project_url');`. Then `supabase functions deploy`
-(`supabase/config.toml` turns off the JWT check for `stripe-webhook`, `money-check` and `send-push` only), and set the
+(`supabase/config.toml` turns off the JWT check for `stripe-webhook`, `money-check`, `send-push` and
+`send-refunds` only), and set the
 public anon key in `site/config.js`. For phone alerts, see the Web Push configuration above.
 
 ## Backups
@@ -439,8 +444,9 @@ Verified locally (Postgres 16, Deno 2.9, Chromium):
   a late payment on a full practice is refunded automatically (with and without the cron having run); a second
   payment for one spot is refunded; a failed refund returns 500 so Stripe retries; forged signatures are rejected;
   memberships, membership invoices and dashboard refunds are recorded; a cancel in the late window refunds 50%; a
-  coach's partial refund can be retried without refunding twice and cannot refund more than was paid.
-- All functions type-check; 80 function tests pass (Dec 15, with 027–033), including a coach charging a saved card (declined, needs the
+  coach's partial refund can be retried without refunding twice and cannot refund more than was paid; a refund
+  interrupted before Stripe, after Stripe or partway through a cancelled practice is finished once by the retry.
+- All functions type-check; 98 function tests pass (Dec 18), including a coach charging a saved card (declined, needs the
   player's bank, already charged before a timeout, settled meanwhile and refunded), the money check and closing an
   account, pausing a membership, buying the bootcamp pack and sending phone alerts. The site's flows in a browser (367 checks), and that every call it makes matches the schema and is allowed
   for signed-in users. Also run as an iPhone 13, a Pixel 7 and an iPhone SE, and in dark mode, with axe-core's WCAG 2.1

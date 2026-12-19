@@ -44,6 +44,8 @@
 \i supabase/migrations/20261218022245_reconcile_teamup_scheduling_payments.sql
 \i supabase/migrations/20261218022434_staff_invites.sql
 \i supabase/migrations/20261218023554_pack_needs_bootcamp.sql
+\i supabase/migrations/20261219010000_practice_limits.sql
+\i supabase/migrations/20261219010100_refunds_owed.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -2033,7 +2035,7 @@ select pg_temp.fails('...or attendance trends', 'select * from public.coach_atte
 -- ---- 017: security hardening ------------------------------------------------
 reset role;
 -- New functions start closed, and players can run exactly the functions meant for them.
-select pg_temp.chk('017/024/026/029/030/034: signed-in users can run exactly these 89 database functions (add one here only on purpose)',
+select pg_temp.chk('017/024/026/029/030/034: signed-in users can run exactly these 90 database functions (add one here only on purpose)',
   (select array_agg(p.proname::text order by p.proname collate "C") from pg_proc p
     where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute'))
   = array[
@@ -2044,7 +2046,7 @@ select pg_temp.chk('017/024/026/029/030/034: signed-in users can run exactly the
     'coach_invite', 'coach_invite_staff', 'coach_mark_paid', 'coach_member_credits', 'coach_member_history', 'coach_member_note',
     'coach_members', 'coach_money_checks', 'coach_money_lines', 'coach_money_report', 'coach_owed',
     'coach_pack_refund_quote', 'coach_pauses', 'coach_problems', 'coach_publish_agreement', 'coach_refund_as_credit',
-    'coach_refund_pack_as_credit', 'coach_renewals', 'coach_review_money_problem', 'coach_revoke_credits', 'coach_save_discount_code',
+    'coach_refund_pack_as_credit', 'coach_refunds_due', 'coach_renewals', 'coach_review_money_problem', 'coach_revoke_credits', 'coach_save_discount_code',
     'coach_save_pause', 'coach_set_blocked', 'coach_set_complimentary', 'coach_set_no_show', 'coach_set_role',
     'coach_set_staff_note', 'coach_set_tier', 'coach_staff_invites', 'coach_teamup_duplicates', 'coach_teamup_history', 'coach_teamup_import',
     'coach_teamup_link', 'coach_teamup_match_registrations', 'coach_teamup_merge', 'coach_teamup_not_same', 'coach_teamup_people',
@@ -3934,5 +3936,60 @@ update auth.users set email_confirmed_at = now() where id = :'SI_UP';
 select pg_temp.chk('...a waiting coach level never lowers someone who is already an admin',
   (select role = 'admin' from public.profiles where id = :'SI_UP') and not exists (select 1 from public.staff_invites where email = 'already.up@example.com'));
 select pg_temp.as_user(:'SC_ADMIN');
+
+-- ---- refunds owed (20261219010100_refunds_owed.sql; sending them is tested in tests/functions/refunds_test.ts) ----
+reset role;
+\set RF_P 0f500000-0000-0000-0000-000000000001
+\set RF_S 0f500000-0000-0000-0000-000000000002
+update public.signups set refunded_at = now() where status = 'cancelled' and refunded_at is null;   -- start with none owed
+-- Stand-ins for Supabase Vault and pg_net: what the hourly job would send.
+create schema vault;
+create table vault.decrypted_secrets (name text, decrypted_secret text);
+insert into vault.decrypted_secrets values ('project_url', 'https://project.test/'), ('money_check_token', 'cron-token');
+create schema net;
+create table net.sent (url text, headers jsonb);
+create function net.http_post(url text, headers jsonb, body jsonb, timeout_milliseconds int) returns bigint language sql as $$
+  insert into net.sent values (url, headers); select 1::bigint $$;
+
+insert into public.practices (id, title, starts_at, ends_at) values (:'RF_P', 'Refund Pool', now() + interval '20 days', now() + interval '20 days 2 hours');
+insert into public.signups (id, practice_id, user_id, role, status, paid_via, amount_cents, stripe_payment_intent) values
+  (:'RF_S', :'RF_P', :'A1', 'field', 'confirmed', 'stripe', 1500, 'pi_refund_owed');
+insert into public.payments (user_id, signup_id, kind, description, amount_cents, stripe_id) values
+  (:'A1', :'RF_S', 'drop_in', 'Practice', 1500, 'pi_refund_owed');
+select pg_temp.chk('refunds owed: the hourly job has nothing to do while none are owed', public.request_refund_send() is null);
+select public.cancel_practice_db(:'RF_P', :'SC_ADMIN');
+select public.record_refund_refused(:'RF_S', 0), public.record_refund_refused(:'RF_S', 0);
+select pg_temp.chk('refunds owed: one refused attempt is counted once, even if two callers report it',
+  (select failed and tries = 1 from public.refunds_due(:'RF_S')));
+update public.signups set refund_status = null, refund_tries = 0 where id = :'RF_S';
+
+select pg_temp.as_user(:'A1');
+select pg_temp.fails('refunds owed: players cannot read the list', 'select * from public.coach_refunds_due()', 'Admins only');
+select pg_temp.fails('...or the one the retry uses', 'select * from public.refunds_due()', 'permission denied');
+select pg_temp.fails('...or mark one as refused', format('select public.record_refund_refused(%L, 0)', :'RF_S'), 'permission denied');
+select pg_temp.fails('...or start the hourly job', 'select public.request_refund_send()', 'permission denied');
+select pg_temp.as_user(:'SC_ADMIN');
+set role authenticated;
+select pg_temp.chk('refunds owed: an admin sees who is owed what, and for which practice',
+  (select count(*) = 1 and bool_and(signup_id = :'RF_S' and amount_cents = 1500 and not failed and payment_intent = 'pi_refund_owed'
+     and title = 'Refund Pool' and player <> '') from public.coach_refunds_due()));
+select pg_temp.chk('...and a refund still on its way is not a problem yet',
+  not public.coach_problems() @> '[{"kind": "refund_failed"}]');
+reset role;
+select pg_temp.chk('...nor retried while the cancellation may still be sending it', public.request_refund_send() is null);
+update public.signups set cancelled_at = now() - interval '10 minutes' where id = :'RF_S';
+select pg_temp.chk('refunds owed: after that the hourly job asks for them to be sent', public.request_refund_send() = 1);
+select pg_temp.chk('...by calling send-refunds once, with the cron token',
+  (select count(*) = 1 and bool_and(url = 'https://project.test/functions/v1/send-refunds' and headers ->> 'x-cron-token' = 'cron-token') from net.sent));
+update public.signups set cancelled_at = now() - interval '3 hours' where id = :'RF_S';
+set role authenticated;
+select pg_temp.chk('refunds owed: one the retry has not fixed after 2 hours is on the problems list',
+  public.coach_problems() @> '[{"kind": "refund_failed", "count": 1}]');
+reset role;
+select public.record_refund(:'RF_S', 're_refund_owed', 1500, true);
+set role authenticated;
+select pg_temp.chk('...and once it is recorded it leaves both lists',
+  not exists (select 1 from public.coach_refunds_due()) and not public.coach_problems() @> '[{"kind": "refund_failed"}]');
+reset role;
 
 \echo ALL DB TESTS PASSED
