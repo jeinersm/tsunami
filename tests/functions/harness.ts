@@ -321,9 +321,10 @@ export class FakeStripe {
         if (key) this.sessionByKey.set(key, { params: JSON.stringify(params), session: s });
         return s;
       },
-      list: async (params: { customer: string; created: { gte: number } }) => ({
+      list: async (params: { customer: string; created?: { gte: number }; status?: string }) => ({
         object: "list", has_more: false,
-        data: [...this.sessionById.values()].filter((s) => s.customer === params.customer && Number(s.created) >= params.created.gte),
+        data: [...this.sessionById.values()].filter((s) => s.customer === params.customer &&
+          Number(s.created) >= (params.created?.gte ?? 0) && (!params.status || s.status === params.status)),
       }),
       retrieve: async (id: string) => {
         const s = this.sessionById.get(id);
@@ -333,6 +334,10 @@ export class FakeStripe {
       expire: async (id: string) => {
         const s = this.sessionById.get(id);
         if (!s) throw Object.assign(new Error("No such checkout session"), { code: "resource_missing" });
+        if (s.status !== "open") {
+          throw Object.assign(new Error(`Only Checkout Sessions with a status in ["open"] can be expired. This Checkout Session has a status of ${s.status}.`),
+            { type: "StripeInvalidRequestError", statusCode: 400 });
+        }
         Object.assign(s, { status: "expired", url: null });
         return s;
       },

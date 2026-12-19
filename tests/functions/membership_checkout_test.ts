@@ -2,7 +2,7 @@
 // local Postgres with all migrations. Only Stripe is faked.
 // Run: deno task test:functions
 import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
-import { recurringCheckout } from "../../supabase/functions/_shared/membership_checkout.ts";
+import { oneTimeCheckout, recurringCheckout } from "../../supabase/functions/_shared/membership_checkout.ts";
 import { makeWebhookHandler } from "../../supabase/functions/stripe-webhook/handler.ts";
 import { cryptoProvider, event, FakeStripe, freshDatabase, player, rpcFor, WEBHOOK_SECRET } from "./harness.ts";
 
@@ -44,21 +44,134 @@ Deno.test("parallel requests for the same recurring plan create just one Stripe 
   assertEquals(stripe.sessionsMade.length, 1);
 });
 
-Deno.test("a different plan waits for the old checkout to expire before a replacement can open", opts, async () => {
+// What the player could still pay: the plan of every Checkout left open.
+async function openPlans(stripe: FakeStripe, customer: string) {
+  const { data } = await stripe.checkout.sessions.list({ customer, status: "open" });
+  return data.map((s) => (s.metadata as { plan_id?: string }).plan_id);
+}
+
+// The same request as fixture(), for a plan paid once (Annual).
+function once(args: Awaited<ReturnType<typeof fixture>>, planId: string) {
+  return { ...args.params, mode: "payment" as const, metadata: { user_id: args.userId, plan_id: planId, kind: "membership_once" } };
+}
+
+Deno.test("choosing another plan closes the open Checkout and opens one for the new plan", opts, async () => {
   const stripe = new FakeStripe();
   const first = await fixture("Monthly before switch");
-  const other = await fixture("Quarterly after expiry", 3, first.userId);
-  const deps = dependencies(stripe);
-  const started = await recurringCheckout(deps, first);
-  assert(started.url);
-  const blocked = await recurringCheckout(deps, other);
-  assert(blocked.problem?.includes("another plan"));
+  const other = await fixture("Quarterly after switch", 3, first.userId);
+  const started = await recurringCheckout(dependencies(stripe), first);
+  const switched = await recurringCheckout(dependencies(stripe), other);
+  assert(switched.url && switched.url !== started.url, switched.problem);
+  assertEquals(await openPlans(stripe, first.params.customer), [other.planId]);
+  assertEquals((await recurringCheckout(dependencies(stripe), other)).url, switched.url, "a second tap finds the new one");
+});
+
+Deno.test("a price or discount that changed closes the open Checkout and opens one at the new price", opts, async () => {
+  const stripe = new FakeStripe();
+  const args = await fixture("Monthly new price");
+  assert((await recurringCheckout(dependencies(stripe), args)).url);
+  await sql`update public.plans set amount_cents = 4500 where id = ${args.planId}`;
+  const now = {
+    ...args, terms: await rpc("membership_purchase_terms", { p_user: args.userId, p_plan: args.planId }),
+    params: { ...args.params, line_items: [{ quantity: 1, price_data: { currency: "usd", unit_amount: 4500 } }] },
+  };
+  assert((await recurringCheckout(dependencies(stripe), now)).url);
+  const { data } = await stripe.checkout.sessions.list({ customer: args.params.customer, status: "open" });
+  assertEquals(data.map((s) => s.amount_total), [4500]);
+});
+
+Deno.test("a Checkout paid just as they choose another plan is not replaced by a second one", opts, async () => {
+  const stripe = new FakeStripe();
+  const first = await fixture("Monthly paid meanwhile");
+  const other = await fixture("Quarterly not needed", 3, first.userId);
+  assert((await recurringCheckout(dependencies(stripe), first)).url);
+  const retrieve = stripe.checkout.sessions.retrieve;
+  stripe.checkout.sessions.retrieve = async (id) => {
+    stripe.checkout.sessions.retrieve = retrieve;
+    const seen = { ...await retrieve(id) };
+    Object.assign(await retrieve(id), { status: "complete", url: null });
+    return seen;
+  };
+  const r = await recurringCheckout(dependencies(stripe), other);
+  assert(r.problem?.includes("checkout finished"), r.problem ?? r.url);
   assertEquals(stripe.sessionsMade.length, 1);
-  const [attempt] = await sql`select stripe_session_id from public.recurring_checkouts where user_id = ${first.userId}`;
-  await stripe.checkout.sessions.expire(attempt.stripe_session_id);
-  const swapped = await recurringCheckout(deps, other);
-  assert(swapped.url && swapped.url !== started.url);
-  assertEquals(stripe.sessionsMade.length, 2);
+});
+
+Deno.test("when two tabs switch at once, the Checkout one of them just opened stays open", opts, async () => {
+  const stripe = new FakeStripe();
+  const first = await fixture("Monthly two tabs");
+  const second = await fixture("Quarterly two tabs", 3, first.userId);
+  const third = await fixture("Half-year two tabs", 6, first.userId);
+  assert((await recurringCheckout(dependencies(stripe), first)).url);
+  let winner: { url?: string } = {};
+  const beaten: typeof rpc = async (name, params) => {
+    if (name === "reserve_recurring_checkout" && params.p_replace) winner = await recurringCheckout(dependencies(stripe), third);
+    return await rpc(name, params);
+  };
+  const loser = await recurringCheckout(dependencies(stripe, beaten), second);
+  assert(winner.url);
+  assert(loser.problem?.includes("Try again"), loser.url);
+  assertEquals(await openPlans(stripe, first.params.customer), [third.planId]);
+});
+
+Deno.test("switching while the first Checkout is still being made leaves only the new one open", opts, async () => {
+  const stripe = new FakeStripe();
+  const first = await fixture("Monthly in flight");
+  const other = await fixture("Quarterly meanwhile", 3, first.userId);
+  const deps = dependencies(stripe);
+  const slow = { ...deps, sessions: { ...deps.sessions, create: async (...request: unknown[]) => {
+    assert((await recurringCheckout(dependencies(stripe), other)).url);
+    return await (stripe.checkout.sessions.create as (...r: unknown[]) => unknown)(...request);
+  } } } as typeof deps;
+  await recurringCheckout(slow, first);
+  assertEquals(await openPlans(stripe, first.params.customer), [other.planId]);
+});
+
+Deno.test("a second tap never closes the Checkout the first tap is just opening", opts, async () => {
+  const stripe = new FakeStripe();
+  const args = await fixture("Monthly overlapping taps");
+  const list = stripe.checkout.sessions.list;
+  let first: { url?: string } = {};
+  // The second tap looks for a Checkout and finds none; then the first tap opens it.
+  stripe.checkout.sessions.list = async (params) => {
+    stripe.checkout.sessions.list = list;
+    const none = await list(params);
+    first = await recurringCheckout(dependencies(stripe), args);
+    return none;
+  };
+  const second = await recurringCheckout(dependencies(stripe), args);
+  assert(first.url);
+  assertEquals(second.url, first.url);
+  assertEquals(await openPlans(stripe, args.params.customer), [args.planId]);
+});
+
+Deno.test("choosing the annual plan closes an open Checkout for one that renews, and the other way round", opts, async () => {
+  const stripe = new FakeStripe();
+  const monthly = await fixture("Monthly or annual");
+  const annual = crypto.randomUUID();
+  const { customer } = monthly.params;
+  // A practice Checkout is not a membership, so it stays.
+  await stripe.checkout.sessions.create({ customer, metadata: { signup_id: "s" }, line_items: [{ price_data: { unit_amount: 1500 } }] });
+  const { sessions } = dependencies(stripe);
+  assert((await recurringCheckout(dependencies(stripe), monthly)).url);
+  assert((await oneTimeCheckout(sessions, once(monthly, annual))).url);
+  assertEquals(await openPlans(stripe, customer), [undefined, annual]);
+  assert((await recurringCheckout(dependencies(stripe), monthly)).url);
+  assertEquals(await openPlans(stripe, customer), [undefined, monthly.planId]);
+});
+
+Deno.test("the annual plan is not offered while a membership Checkout was just paid", opts, async () => {
+  const stripe = new FakeStripe();
+  const monthly = await fixture("Monthly paid before annual");
+  assert((await recurringCheckout(dependencies(stripe), monthly)).url);
+  const expire = stripe.checkout.sessions.expire;
+  stripe.checkout.sessions.expire = async (id) => {
+    Object.assign(await stripe.checkout.sessions.retrieve(id), { status: "complete", url: null });
+    return await expire(id);
+  };
+  const r = await oneTimeCheckout(dependencies(stripe).sessions, once(monthly, crypto.randomUUID()));
+  assert(r.problem?.includes("checkout finished"), r.url);
+  assertEquals(stripe.sessionsMade.length, 1);
 });
 
 Deno.test("a retry after losing the save reuses the same Stripe request even when the return URL changes", opts, async () => {

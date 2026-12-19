@@ -1,18 +1,20 @@
 -- One recurring Checkout per player, and pack refunds that keep their quote until Stripe is done.
 --
 -- 1. Recurring Checkouts. Two taps, two tabs or a retry after a lost reply could open two Checkouts for a membership that
---    renews, and paying both meant two subscriptions. create-checkout now reserves the player's one attempt here first.
+--    renews, and paying both meant two subscriptions. create-checkout now reserves the player's one attempt here first,
+--    and closes its Checkout before opening one for another plan or price.
 --    If two subscriptions turn up anyway, apply_subscription keeps the one already in use.
 -- 2. Pack refunds. The plan only fixed the card amount, for an hour. A booking or a cancellation while Stripe worked could
 --    change how many sessions came off, and a retry after the hour could refund the card twice. The plan now reserves
 --    the sessions and both amounts until the refund is recorded, or Stripe says it failed.
 
 -- Reserve one recurring Checkout per player. The frozen Stripe request lets a second tap or a retry after a
--- dropped response use the same idempotency key and request, even if a price or return URL has since changed.
+-- dropped response use the same idempotency key and request, even from another page. terms are what they were offered.
 create table public.recurring_checkouts (
   user_id uuid primary key references public.profiles(id) on delete cascade,
   id uuid not null unique default gen_random_uuid(),
   plan_id uuid not null,
+  terms jsonb not null,
   params jsonb not null,
   created_at bigint not null default floor(extract(epoch from now()))::bigint,
   expires_at bigint not null default (floor(extract(epoch from now()))::bigint + 7200),
@@ -26,6 +28,8 @@ language sql volatile set search_path = '' as $$
   select pg_advisory_xact_lock(hashtextextended('recurring_checkout:' || p_user::text, 0));
 $$;
 
+-- The player's attempt: the one they have, or a new one in place of p_replace. current is false when theirs is for another
+-- plan, price, discount or start date than they chose now, so its Checkout must be closed in Stripe and then replaced.
 create function public.reserve_recurring_checkout(
   p_user uuid, p_plan uuid, p_terms jsonb, p_params jsonb, p_replace uuid default null
 ) returns jsonb
@@ -34,7 +38,10 @@ declare checkout public.recurring_checkouts; terms jsonb;
 begin
   perform public.lock_recurring_checkout(p_user);
   select * into checkout from public.recurring_checkouts where user_id = p_user;
-  if found and checkout.id is distinct from p_replace then return to_jsonb(checkout); end if;
+  if found and checkout.id is distinct from p_replace then
+    return to_jsonb(checkout) || jsonb_build_object('current',
+      checkout.plan_id = p_plan and checkout.terms is not distinct from p_terms);
+  end if;
 
   terms := public.membership_purchase_terms(p_user, p_plan);
   if terms ->> 'problem' is not null then return terms; end if;
@@ -46,9 +53,9 @@ begin
   end if;
 
   delete from public.recurring_checkouts where user_id = p_user;
-  insert into public.recurring_checkouts (user_id, plan_id, params) values (p_user, p_plan, p_params)
+  insert into public.recurring_checkouts (user_id, plan_id, terms, params) values (p_user, p_plan, p_terms, p_params)
     returning * into checkout;
-  return to_jsonb(checkout);
+  return to_jsonb(checkout) || '{"current": true}';
 end;
 $$;
 

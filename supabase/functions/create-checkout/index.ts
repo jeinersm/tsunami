@@ -4,7 +4,7 @@
 import type Stripe from "npm:stripe@17.7.0";
 import { admin, ensureCustomer, fail, json, pacificDate, preflight, profileOf, returnUrlFor, rpc, SITE_URL, stripe, stripeNotReady, userFromRequest } from "../_shared/lib.ts";
 import { applyAccountCredit } from "../_shared/account_credit.ts";
-import { createMembershipSession, recurringCheckout } from "../_shared/membership_checkout.ts";
+import { oneTimeCheckout, recurringCheckout } from "../_shared/membership_checkout.ts";
 import { packCheckout } from "../_shared/pack.ts";
 
 const MIN_SESSION_SECONDS = 31 * 60;       // Stripe's minimum is 30 minutes
@@ -201,11 +201,8 @@ async function membershipCheckout(planId: string, profile: Profile, base: string
     };
   }
 
-  if (plan.billing === "subscription") {
-    const result = await recurringCheckout({ rpc, sessions: stripe.checkout.sessions },
-      { userId: profile.id, planId: plan.id, terms: t, params });
-    return result.problem ? fail(result.problem, 409) : json(result);
-  }
-  const session = await createMembershipSession(stripe.checkout.sessions, params);
-  return json({ url: session.url });
+  const { sessions } = stripe.checkout;
+  const result = plan.billing === "once" ? await oneTimeCheckout(sessions, params)
+    : await recurringCheckout({ rpc, sessions }, { userId: profile.id, planId: plan.id, terms: t, params });
+  return result.problem ? fail(result.problem, 409) : json(result);
 }

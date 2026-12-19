@@ -171,8 +171,10 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
   - Fixed while bringing the draft over: the card-only retry reused the refused request's idempotency key; a refused
     pack refund kept repeating the refusal; a failed refund stayed in the ledger and lowered the next quote; a refused
     or test-mode membership attempt could block the player.
-  - While a membership Checkout is open (up to 2 hours), another plan is refused, and a discount or price change made
-    after it was opened does not apply to it.
+  - Switching (James, Dec 18): choosing another plan, or the same one after its price, discount or start date changed,
+    closes the open Checkout in Stripe and opens a new one. This includes Annual, which is paid once and has no
+    reservation: its open Checkouts are found in Stripe by `metadata.plan_id`. One paid a moment earlier can't be closed,
+    so the player is told it finished instead of being sold another. The draft refused the switch for up to 2 hours.
   - Rollout, in this order:
     1. Look for refunds planned under the old rules:
        `select id, refund_planned_at from pack_purchases where status = 'paid' and refund_planned_at is not null`.

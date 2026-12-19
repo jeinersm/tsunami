@@ -4015,8 +4015,15 @@ select pg_temp.fails('recurring checkout: players cannot reserve one themselves'
   format('select public.reserve_recurring_checkout(%L, %L, null, %L)', :'RC', :'RC_PLAN', '{}'), 'permission denied');
 select public.membership_purchase_terms(:'RC', :'RC_PLAN') as rc_terms \gset
 select public.reserve_recurring_checkout(:'RC', :'RC_PLAN', :'rc_terms', '{"customer":"cus_rc"}') as rc_first \gset
-select pg_temp.chk('recurring checkout: a competing plan gets the first reservation and frozen Stripe request',
-  public.reserve_recurring_checkout(:'RC', :'RC_OTHER', null, '{"customer":"cus_changed"}') = :'rc_first'::jsonb);
+select pg_temp.chk('recurring checkout: the same choice again gets the first reservation and its frozen Stripe request',
+  public.reserve_recurring_checkout(:'RC', :'RC_PLAN', :'rc_terms', '{"customer":"cus_changed"}') = :'rc_first'::jsonb
+  and (:'rc_first'::jsonb ->> 'current')::boolean);
+select pg_temp.chk('...another plan gets it marked as out of date, so its Checkout is closed first',
+  public.reserve_recurring_checkout(:'RC', :'RC_OTHER', :'rc_terms', '{"customer":"cus_changed"}')
+    = jsonb_set(:'rc_first'::jsonb, '{current}', 'false'));
+select pg_temp.chk('...and so does a changed price or discount',
+  public.reserve_recurring_checkout(:'RC', :'RC_PLAN', :'rc_terms'::jsonb || '{"amount_cents": 4500}', '{"customer":"cus_changed"}')
+    = jsonb_set(:'rc_first'::jsonb, '{current}', 'false'));
 select public.save_recurring_checkout(:'RC', (:'rc_first'::jsonb ->> 'id')::uuid, 'cs_rc');
 select public.finish_recurring_checkout(:'RC', gen_random_uuid());
 select pg_temp.chk('...and a webhook for another checkout cannot release the active reservation',
@@ -4045,7 +4052,7 @@ select pg_temp.chk('recurring checkout: only the server functions can touch a re
 select pg_temp.as_user(:'RC');
 select pg_temp.fails('...or read one', 'select * from public.recurring_checkouts', 'permission denied');
 select pg_temp.as_user(null);
-insert into public.recurring_checkouts (user_id, plan_id, params) values (:'RC', :'RC_PLAN', '{"customer":"cus_rc"}');
+insert into public.recurring_checkouts (user_id, plan_id, terms, params) values (:'RC', :'RC_PLAN', '{}', '{"customer":"cus_rc"}');
 select public.close_account(:'RC');
 select pg_temp.chk('recurring checkout: closing the account forgets the saved request, which names the Stripe customer',
   not exists (select 1 from public.recurring_checkouts where user_id = :'RC'));
