@@ -159,7 +159,7 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
     skipped them. They are now a trigger (`practice_limits`) and a unique index on the table.
   - `send-refunds` is new; `cancel-signup`, `cancel-practice` and `stripe-webhook` were redeployed with it. The unique
     index can't be made while two active practices share a pool and start time.
-- One membership Checkout per player, and reserved pack refunds (Dec 18, **not applied or deployed yet**):
+- One membership Checkout per player, and reserved pack refunds (applied and deployed Dec 18):
   `20261219021304_recurring_checkout_and_pack_refunds.sql`, from James's uncommitted `035_booking_payment_integrity.sql`
   draft. The draft's practice limit trigger is left out: `practice_limits` already does that.
   - Memberships: `create-checkout` reserves one attempt per player in `recurring_checkouts` and reopens the same Checkout on
@@ -175,16 +175,9 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
     closes the open Checkout in Stripe and opens a new one. This includes Annual, which is paid once and has no
     reservation: its open Checkouts are found in Stripe by `metadata.plan_id`. One paid a moment earlier can't be closed,
     so the player is told it finished instead of being sold another. The draft refused the switch for up to 2 hours.
-  - Rollout, in this order:
-    1. Look for refunds planned under the old rules:
-       `select id, refund_planned_at from pack_purchases where status = 'paid' and refund_planned_at is not null`.
-       Check each one in Stripe and settle it first; the new code refuses to refund those again.
-    2. Expire membership Checkouts still open in Stripe (or wait a day), since they were never reserved.
-    3. Apply the migration. The functions live today keep working on it, but don't refund a pack until step 4 is done:
-       the old function doesn't label its refunds, so the new one couldn't find them.
-    4. Deploy `stripe-webhook`, then `refund-payment`, then `create-checkout`.
-    5. Merge last, because merging publishes the site.
-- Refunds that fail after Stripe accepted them (Dec 18, **not applied or deployed yet**; needs the entry above first):
+  - Rolled out together with the entry below. There were no pack refunds planned under the old rules and no membership
+    Checkouts open in Stripe, so nothing had to be settled first.
+- Refunds that fail after Stripe accepted them (applied and deployed Dec 18, **not yet tried with Stripe itself**):
   `20261219024344_late_refund_failures.sql`. Stripe can report a refund as sent and take it back up to 30 days later, for
   example when the card is closed. The app used to keep saying the money went back.
   - Events: `refund.failed`, and `refund.updated` for a refund cancelled in the dashboard. Both call
@@ -202,17 +195,14 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
     has disputed the payment, it says to settle the dispute first, because refunding again could pay them twice.
   - Limits: refunds that failed before this is live are not picked up. If someone refunds again in the Stripe dashboard
     before a late event for the first refund is processed, the entry stays until it is marked as looked at.
-  - Rollout, in this order:
-    1. Finish the rollout of `20261219021304` above.
-    2. Apply the migration. The functions live by then keep working on it.
-    3. Deploy `stripe-webhook`, `refund-payment` and `money-check`. Other functions import the same shared files, but
-       nothing they do changes.
-    4. In Stripe (test mode), add `refund.failed` and `refund.updated` to the webhook endpoint. Not before step 3: the old
-       function accepts and ignores them, so a failure in between would be lost.
-    5. Merge, which publishes the site.
-    6. Check it with Stripe's test card `4000 0000 0000 5126`, whose refund succeeds and then fails within minutes: pay for
-       a practice, cancel it, and wait for the entry under Reports, Problems. Then run the money check. Stripe's docs don't
-       say whether a charge's refunded total drops when its refund fails; if it doesn't, the check lists a difference there.
+  - Rolled out Dec 18: both migrations, then `stripe-webhook`, `refund-payment`, `create-checkout` and `money-check`, then
+    `refund.failed` and `refund.updated` on the test webhook endpoint. Other functions import the same shared files, but
+    nothing they do changes. For the live endpoint, keep that order: an older `stripe-webhook` accepts and ignores the two
+    events, so a failure in between would be lost.
+  - Still to do, once the site is published from `main`: check it with Stripe's test card `4000 0000 0000 5126`, whose
+    refund succeeds and then fails within minutes. Pay for a practice, cancel it, and wait for the entry under Reports,
+    Problems. Then run the money check. Stripe's docs don't say whether a charge's refunded total drops when its refund
+    fails; if it doesn't, the check lists a difference there.
 - `038_teamup_people_speed.sql` (applied Dec 16): the TeamUp tab took 3.5 s with the real import (470 people), long
   enough for the live test to time out. Nearly all of it was the "same name as someone else" flag: comparing every
   person with every other called `teamup.norm_name` about 220,000 times, and its fixed `search_path` (012) stops Postgres
