@@ -527,6 +527,11 @@ function paidLine(s) {
   if (s.paid_via === "teamup") return h("div", { class: "msg" }, h("b", { text: "Booked in TeamUp ✓" }), "Carried over when the team moved here.");
   return h("div", { class: "msg info" }, h("b", { text: "Free " + what(S.practices.find((x) => x.id === s.practice_id) || {}) }));
 }
+function paymentConfirming(signup) {
+  return S.confirming?.kind === "practice" &&
+    (S.confirming.id === signup.id || S.confirming.id === signup.stripe_session_id);
+}
+
 function spotPanel(p, b) {
   const noGoalies = p.goalieCap === 0 && !b.goalie.taken && !b.goalie.waiting;
   const kids = [h("div", { class: "eyebrow", text: b.mine ? "Your spot" : "Signups" }), h("div", { class: "tiles" + (noGoalies ? " one" : "") }, tile(p, b, "field"), noGoalies ? null : tile(p, b, "goalie"))];
@@ -547,6 +552,8 @@ function spotPanel(p, b) {
     kids.push(h("div", { class: "cal" }, h("span", { text: "Add to calendar: " }),
       h("button", { class: "linkish", text: "Apple or Outlook", onclick: () => downloadIcs(p, s) }), " · ",
       h("a", { href: googleCalUrl(p, s), target: "_blank", rel: "noopener", text: "Google" })));
+  } else if (b.mine === "held" && paymentConfirming(s)) {
+    kids.push(h("div", { class: "msg info", text: "Waiting for Stripe to confirm this spot’s payment." }));
   } else if (b.mine === "held") {
     const payIt = heldNeedsPay(s), spot = p.goalieCap === 0 ? "spot" : roleName(s.role).toLowerCase() + " spot";
     // 027: while they owe for a session, the database won't let them claim or pay for it: pay what they owe first.
@@ -711,7 +718,7 @@ function heldBanners() {
   for (const p of S.practices) {
     const s = S.mine[p.id];
     if (!s || s.status !== "pending" || p.cancelled || isPast(p)) continue;
-    if (S.confirming && (S.confirming.id === s.id || S.confirming.id === s.stripe_session_id)) continue;
+    if (paymentConfirming(s)) continue;
     const payIt = heldNeedsPay(s), owes = (S.owed || []).length > 0;
     out.push(h("div", { class: "banner", "data-k": "held:" + s.id },
       h("span", {}, h("b", { text: owes ? (s.promoted_at ? "A spot opened. " : "Your spot is held. ") + "Pay what you owe first, then " + (payIt ? "pay for" : "claim") + " it. "

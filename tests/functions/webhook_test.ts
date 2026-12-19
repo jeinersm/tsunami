@@ -250,6 +250,55 @@ Deno.test("invoice.paid records the membership payment once, for old and new Str
   ]);
 });
 
+Deno.test("a deferred membership Checkout follows its first paid invoice, even if a renewal arrives first", opts, async () => {
+  const { send, stripe } = setup();
+  const uid = await player(sql, "Deferred");
+  const session = uniq("cs");
+  const sub = uniq("sub");
+  const trialEnd = Math.floor(Date.now() / 1000) + 7 * 86400;
+  const meta = { user_id: uid, membership_checkout_id: "attempt_deferred", checkout_trial_end: String(trialEnd) };
+  await sql`insert into public.membership_checkout_attempts(session_id,user_id,status,subscription_id)
+    values (${session},${uid},'confirmed',${sub})`;
+  const status = async () => {
+    const [row] = await sql.begin(async (tx) => {
+      await tx`select set_config('request.jwt.claim.sub', ${uid}, true)`;
+      return await tx`select public.checkout_status('membership', ${session})->>'status' as state`;
+    });
+    return row.state;
+  };
+
+  const firstIntent = uniq("pi");
+  const renewalIntent = uniq("pi");
+  const invoice = (intent: string, reason: string, amount: number, start: number) => ({
+    id: uniq("in"), object: "invoice", amount_paid: amount, customer: "cus_deferred", billing_reason: reason,
+    parent: { subscription_details: { subscription: sub, metadata: meta } },
+    payments: { data: [{ payment: { payment_intent: intent } }] },
+    lines: { data: [{ amount, period: { start } }] },
+  });
+  const refunded = async (intent: string, amount: number) => {
+    stripe.dashboardRefund(intent, amount);
+    const reply = await send(event("charge.refunded", {
+      id: "ch_" + intent, object: "charge", payment_intent: intent, amount_refunded: amount,
+    }));
+    assertEquals(reply.status, 200);
+  };
+
+  const opening = invoice(uniq("pi"), "subscription_create", 0, trialEnd - 7 * 86400);
+  const renewal = invoice(renewalIntent, "subscription_cycle", 6000, trialEnd + 31 * 86400);
+  const first = invoice(firstIntent, "subscription_cycle", 6000, trialEnd);
+  assertEquals((await send(event("invoice.paid", opening))).status, 200);
+  assertEquals((await send(event("invoice.paid", renewal))).status, 200);
+  await refunded(renewalIntent, 6000);
+  assertEquals(await status(), "confirmed");
+
+  assertEquals((await send(event("invoice.paid", first))).status, 200);
+  assertEquals((await send(event("invoice.paid", first))).status, 200);
+  await refunded(firstIntent, 6000);
+  assertEquals(await status(), "refunded");
+  const linked = await sql`select stripe_id from public.payments where checkout_subscription_id=${sub}`;
+  assertEquals(linked.map((row) => row.stripe_id), [first.id]);
+});
+
 Deno.test("a refund made in the Stripe dashboard is recorded on the signup, once", opts, async () => {
   const { stripe, send } = setup();
   const ned = await player(sql, "Ned");

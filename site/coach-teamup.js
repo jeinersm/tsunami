@@ -69,6 +69,7 @@ export function createCoachTeamUp({
   const initialView = () => ({ filter: "look", query: "", report: null });
   let ui = initialView();
 
+  const stalled = "The TeamUp publication worker is stalled. Your import is still queued. Contact an administrator before retrying.";
   const uploadKey = () => "tsunami-teamup-run:" + currentUser();
   const latestRun = () => { try { return localStorage.getItem(uploadKey()); } catch (_) { return null; } };
   const keepRun = (id) => { try { localStorage.setItem(uploadKey(), id); } catch (_) { /* storage is optional */ } };
@@ -82,7 +83,8 @@ export function createCoachTeamUp({
         state.report = { files: result.files, sync: result.sync };
         invalidateTeamUp();
       }
-      toast(result.failure || "TeamUp import status: " + result.status, result.status === "failed");
+      toast(result.worker_stalled ? stalled : result.failure || "TeamUp import status: " + result.status,
+        result.worker_stalled || result.status === "failed");
     });
   }
 
@@ -127,6 +129,7 @@ export function createCoachTeamUp({
         const progress = await rpc("coach_teamup_import_status", { p_run: runId });
         if (progress.status === "published") return progress;
         if (progress.status === "failed") throw new Error(progress.failure || "TeamUp publication failed.");
+        if (progress.worker_stalled) throw new Error(stalled);
         say("Waiting for atomic publication. Your current TeamUp data is unchanged…");
         await new Promise((resolve) => setTimeout(resolve, 2000));
       }
@@ -174,7 +177,7 @@ export function createCoachTeamUp({
             reportResult(progress);
           } else if (progress.status === "queued" || progress.status === "publishing") {
             say("");
-            toast("The import is still queued for atomic publication. Check TeamUp before trying again.", true);
+            toast(progress.worker_stalled ? stalled : "The import is still queued for atomic publication. Check TeamUp before trying again.", true);
           } else if (progress.status === "failed") {
             say("");
             toast(progress.failure || e.message || "TeamUp publication failed.", true);

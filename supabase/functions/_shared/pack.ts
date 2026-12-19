@@ -1,4 +1,4 @@
-import { bookingCheckout } from "./booking_checkout.ts";
+import { bookingCheckout, type BookingCheckoutSessions } from "./booking_checkout.ts";
 // Buying the bootcamp pack (031_bootcamp_pack.sql). The database decides whether they can buy it, holds the purchase
 // while they pay, and puts their account credit toward it first; this only opens Stripe Checkout for what is left.
 // The webhook completes it (complete_pack_purchase).
@@ -11,7 +11,7 @@ const MAX_SESSION_SECONDS = 23 * 60 * 60;  // Stripe's maximum is 24 hours
 
 export interface PackDeps {
   rpc: Rpc;
-  stripe: { checkout: { sessions: Pick<Stripe["checkout"]["sessions"], "create" | "retrieve" | "expire"> } };
+  stripe: { checkout: { sessions: BookingCheckoutSessions } };
   customer: () => Promise<string>;         // the player's Stripe customer (made on first use)
 }
 

@@ -181,7 +181,7 @@
     checkout_status: (a) => {
       if (F.checkoutStatuses?.[`${a.p_kind}:${a.p_ref}`]) return F.checkoutStatuses[`${a.p_kind}:${a.p_ref}`];
       if (a.p_kind === "practice") {
-        if (F.flip?.table === "signups" && F.flip.id === a.p_ref) {
+        if (F.flip?.table === "signups" && (F.flip.checkout || F.flip.id) === a.p_ref) {
           F.checkoutStatusReads = (F.checkoutStatusReads || 0) + 1;
           if (F.checkoutStatusReads >= (F.flip.afterReads || 1)) return { status: "confirmed" };
         }
@@ -222,6 +222,7 @@
     coach_teamup_import_fail: () => null,
     coach_teamup_import_publish: () => ({ status: "queued", published: false }),
     coach_teamup_import_status: () => {
+      if (F.teamupWorkerStalled) return { status: "queued", published: false, worker_stalled: true };
       const report = (F.teamupManifest || []).map((m) => ({
         kind: m.kind, file: m.file, rows: m.row_count,
         matched: m.kind === "emails" ? 1 : 0,

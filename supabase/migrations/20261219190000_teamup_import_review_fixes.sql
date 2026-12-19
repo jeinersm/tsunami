@@ -9,10 +9,20 @@ alter table teamup.import_runs add constraint import_runs_status_check
 
 create table teamup.import_worker_config (
   singleton boolean primary key default true check (singleton),
-  available boolean not null default false
+  available boolean not null default false,
+  last_worker_run_at timestamptz
 );
 insert into teamup.import_worker_config(singleton, available) values (true, false) on conflict (singleton) do nothing;
 revoke all on teamup.import_worker_config from public, anon, authenticated;
+
+-- The publication budget is five minutes. Give a running worker time to finish and
+-- commit its heartbeat before treating the scheduler as stalled.
+create function teamup.import_worker_healthy() returns boolean
+language sql volatile set search_path = '' as $$
+  select exists (select 1 from teamup.import_worker_config
+    where singleton and available and last_worker_run_at >= clock_timestamp() - interval '7 minutes');
+$$;
+revoke all on function teamup.import_worker_healthy() from public, anon, authenticated;
 
 create or replace function public.prune_teamup_imports()
 returns integer language plpgsql security definer set search_path = public, teamup as $$
@@ -263,9 +273,6 @@ returns jsonb language plpgsql security definer set search_path = public, teamup
 declare run teamup.import_runs; f jsonb; report_kind text; chunk_count int; actual_rows int; i int;
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
-  if not exists (select 1 from teamup.import_worker_config where singleton and available) then
-    raise exception 'The TeamUp publication worker is unavailable. No reports were changed; contact an administrator.';
-  end if;
   select * into run from teamup.import_runs where id = p_run for update;
   if run.id is null then raise exception 'Import run not found.'; end if;
   if run.imported_by is distinct from auth.uid() then raise exception 'You cannot publish someone else''s import.'; end if;
@@ -277,6 +284,9 @@ begin
     return jsonb_build_object('status', run.status, 'published', false);
   end if;
   if run.status <> 'staging' then raise exception 'That import run is closed.'; end if;
+  if not teamup.import_worker_healthy() then
+    raise exception 'The TeamUp publication worker is unavailable. No reports were changed; contact an administrator.';
+  end if;
 
   for f in select value from jsonb_array_elements(run.files) loop
     report_kind := f ->> 'kind';
@@ -306,6 +316,7 @@ begin
   select * into run from teamup.import_runs where id = p_run;
   if run.id is null or run.imported_by is distinct from auth.uid() then raise exception 'Import run not found.'; end if;
   return jsonb_build_object('status', run.status, 'published', run.status = 'published',
+    'worker_stalled', run.status in ('queued', 'publishing') and not teamup.import_worker_healthy(),
     'failure', run.failure, 'sync', coalesce(run.sync_result, '{}'::jsonb),
     'files', coalesce(run.published_files, '[]'::jsonb));
 end;
@@ -316,6 +327,7 @@ returns void language plpgsql security definer set search_path = public, teamup 
 declare target_id uuid; actor uuid; err_msg text;
 begin
   if not pg_try_advisory_xact_lock(hashtextextended('teamup-import-worker', 0)) then return; end if;
+  update teamup.import_worker_config set last_worker_run_at = clock_timestamp() where singleton;
   select id, imported_by into target_id, actor from teamup.import_runs
     where status = 'queued' order by created_at for update skip locked limit 1;
   if target_id is null then return; end if;
@@ -361,7 +373,7 @@ begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
     perform cron.schedule('teamup-import-retention', '23 * * * *', 'select public.prune_teamup_imports()');
     perform cron.schedule('teamup-import-publish', '* * * * *', 'set statement_timeout = ''5min''; select public.process_teamup_import_queue()');
-    update teamup.import_worker_config set available = true where singleton;
+    update teamup.import_worker_config set available = true, last_worker_run_at = clock_timestamp() where singleton;
   else
     update teamup.import_worker_config set available = false where singleton;
   end if;

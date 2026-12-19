@@ -4517,7 +4517,7 @@ select pg_temp.fails('TeamUp refuses to queue when its background worker is unav
 select pg_temp.chk('unavailable TeamUp worker leaves the staged run unchanged',
   (select status = 'staging' from teamup.import_runs where id = :'tu_unavailable_run'));
 select public.coach_teamup_import_fail(:'tu_unavailable_run', 'worker unavailable test');
-update teamup.import_worker_config set available = true where singleton;
+update teamup.import_worker_config set available = true, last_worker_run_at = clock_timestamp() where singleton;
 
 insert into teamup.account_credits(email, customer_name, created, amount_cents, balance_cents, memo)
 values ('zero-report@example.test', 'Zero Report', '2026-12-19', 1500, 0, 'replace check');
@@ -4527,12 +4527,23 @@ select public.coach_teamup_import_publish(:'tu_empty_run') as tu_empty_publish \
 select pg_temp.chk('an empty account-credit report queues without replacing data in the request',
   (:'tu_empty_publish'::jsonb ->> 'status') = 'queued'
   and (select count(*) = 1 from teamup.account_credits where email = 'zero-report@example.test'));
+update teamup.import_worker_config set last_worker_run_at=clock_timestamp() - interval '8 minutes' where singleton;
+select pg_temp.chk('a queued import exposes a stale TeamUp worker heartbeat',
+  (public.coach_teamup_import_status(:'tu_empty_run')->>'worker_stalled')::boolean);
+select public.coach_teamup_import_begin(
+  '[{"kind":"account_credits","columns":["Balance","Email"],"row_count":0,"chunk_count":0}]') as tu_stalled_run \gset
+select pg_temp.fails('a stalled worker refuses new TeamUp publication requests',
+  format('select public.coach_teamup_import_publish(%L)', :'tu_stalled_run'), 'worker is unavailable');
+select pg_temp.chk('an already queued import can still be queried without changing it',
+  public.coach_teamup_import_publish(:'tu_empty_run')->>'status' = 'queued');
+select public.coach_teamup_import_fail(:'tu_stalled_run','worker stale test');
 select public.process_teamup_import_queue();
 select public.coach_teamup_import_status(:'tu_empty_run') as tu_empty_status \gset
 select pg_temp.chk('the atomic worker replaces an empty report and records zero rows',
   (select count(*) = 0 from teamup.account_credits where email = 'zero-report@example.test')
   and (:'tu_empty_status'::jsonb -> 'files' -> 0 ->> 'rows')::int = 0
   and (:'tu_empty_status'::jsonb ->> 'status') = 'published'
+  and teamup.import_worker_healthy()
   and (select status = 'published' from teamup.import_runs where id = :'tu_empty_run'));
 select pg_temp.chk('published TeamUp reports discard their staged chunks',
   not exists (select 1 from teamup.import_chunks where run_id = :'tu_empty_run'));
@@ -4641,5 +4652,31 @@ select pg_temp.chk('pending coach attempt reports an already settled signup',
   public.coach_charge_terms(:'cc_signup', :'SC_ADMIN') ->> 'eligibility_problem' = 'Nothing is owed for that spot.'
   and (select state = 'pending' from public.coach_charge_attempts where id = :'cc_safety_attempt'));
 \echo COACH CHARGE SAFETY DB TESTS PASSED
+
+-- Checkout retry data is removed on account closure and from aged reservations.
+insert into auth.users (id,email,raw_user_meta_data)
+values ('1bf00000-0000-0000-0000-000000000001','booking-privacy@example.test','{"full_name":"Booking Privacy"}');
+insert into public.pack_purchases(user_id,bootcamp,price_cents,amount_cents,status)
+values ('1bf00000-0000-0000-0000-000000000001','Retention Test',6500,6500,'pending')
+returning id as bp_private \gset
+select public.reserve_booking_checkout('pack', :'bp_private',
+  '{"customer":"cus_private","payment_intent_data":{"receipt_email":"booking-privacy@example.test"}}') ->> 'id' as bp_private_res \gset
+select pg_temp.chk('a pending unresolved request has the data necessary for a Stripe retry',
+  (select params#>>'{payment_intent_data,receipt_email}'='booking-privacy@example.test'
+   from public.booking_checkout_reservations where booking_id=:'bp_private'));
+select public.close_account('1bf00000-0000-0000-0000-000000000001');
+select pg_temp.chk('closing the account removes its pending Checkout request and blocks stale recreation',
+  not exists (select 1 from public.booking_checkout_reservations where booking_id=:'bp_private')
+  and public.reserve_booking_checkout('pack', :'bp_private','{"customer":"cus_private"}')->>'problem' is not null
+  and not public.save_booking_checkout('pack', :'bp_private', :'bp_private_res', 'cs_closed'));
+
+select public.reserve_booking_checkout('practice', :'co_signup', '{"customer":"cus_old_reservation"}')
+  ->> 'id' as bp_aged \gset
+update public.booking_checkout_reservations set created_at=clock_timestamp() - interval '25 hours'
+ where booking_id=:'co_signup';
+select public.prune_booking_checkout_requests();
+select pg_temp.chk('aged booking requests retain reconciliation references without Stripe request data',
+  (select params is null and id=:'bp_aged' and stripe_customer_id='cus_old_reservation'
+   from public.booking_checkout_reservations where booking_id=:'co_signup'));
 
 \echo ALL DB TESTS PASSED

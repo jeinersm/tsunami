@@ -367,26 +367,44 @@ begin
 end;
 $$;
 
--- Freeze Stripe's complete request before sending it. A replacement must name the expired session.
+-- Freeze Stripe's request while creation is uncertain. Once the session ID is known,
+-- only keep the references needed to retrieve it. A new attempt must replace the
+-- same expired session or the same reservation Stripe definitively did not create.
 create table public.booking_checkout_reservations (
   kind text not null check (kind in ('practice','pack')),
   booking_id uuid not null,
+  user_id uuid not null references public.profiles(id) on delete cascade,
   id uuid not null default gen_random_uuid(),
-  params jsonb not null,
+  params jsonb,
+  stripe_customer_id text not null,
+  created_at timestamptz not null default clock_timestamp(),
   session_id text,
   primary key (kind,booking_id)
 );
+create index booking_checkout_reservations_user_idx on public.booking_checkout_reservations(user_id);
 alter table public.booking_checkout_reservations enable row level security;
 revoke all on public.booking_checkout_reservations from public, anon, authenticated;
 
-create function public.reserve_booking_checkout(p_kind text, p_booking uuid, p_params jsonb, p_expired text default null)
+create function public.reserve_booking_checkout(p_kind text, p_booking uuid, p_params jsonb, p_expired text default null,
+  p_uncreated uuid default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare r public.booking_checkout_reservations;
+declare r public.booking_checkout_reservations; owner_id uuid;
 begin
-  insert into public.booking_checkout_reservations as existing(kind,booking_id,params)
-    values (p_kind,p_booking,p_params)
-    on conflict (kind,booking_id) do update set id=gen_random_uuid(), params=excluded.params, session_id=null
-    where p_expired is not null and existing.session_id=p_expired;
+  if p_kind = 'practice' then
+    select user_id into owner_id from public.signups where id=p_booking;
+  elsif p_kind = 'pack' then
+    select user_id into owner_id from public.pack_purchases where id=p_booking;
+  end if;
+  -- Serialize against the closed_at update and its cleanup trigger.
+  perform 1 from public.profiles where id=owner_id and closed_at is null for share;
+  if not found then return jsonb_build_object('problem','This booking is no longer available.'); end if;
+
+  insert into public.booking_checkout_reservations as existing(kind,booking_id,user_id,params,stripe_customer_id)
+    values (p_kind,p_booking,owner_id,p_params,p_params->>'customer')
+    on conflict (kind,booking_id) do update
+      set id=gen_random_uuid(), params=excluded.params, session_id=null,
+        stripe_customer_id=excluded.stripe_customer_id, created_at=clock_timestamp()
+    where existing.session_id=p_expired or (existing.session_id is null and existing.id=p_uncreated);
   select * into r from public.booking_checkout_reservations where kind=p_kind and booking_id=p_booking;
   return to_jsonb(r);
 end;
@@ -395,7 +413,11 @@ $$;
 create function public.save_booking_checkout(p_kind text, p_booking uuid, p_reservation uuid, p_session text)
 returns boolean language plpgsql security definer set search_path = '' as $$
 begin
-  update public.booking_checkout_reservations set session_id=p_session
+  perform 1 from public.profiles where closed_at is null and id=(
+    select user_id from public.booking_checkout_reservations where kind=p_kind and booking_id=p_booking
+  ) for share;
+  if not found then return false; end if;
+  update public.booking_checkout_reservations set session_id=p_session, params=null
     where kind=p_kind and booking_id=p_booking and id=p_reservation
       and (session_id is null or session_id=p_session);
   if not found then return false; end if;
@@ -410,7 +432,34 @@ begin
   return true;
 end;
 $$;
-revoke all on function public.reserve_booking_checkout(text,uuid,jsonb,text), public.save_booking_checkout(text,uuid,uuid,text)
+revoke all on function public.reserve_booking_checkout(text,uuid,jsonb,text,uuid), public.save_booking_checkout(text,uuid,uuid,text)
   from public, anon, authenticated;
-grant execute on function public.reserve_booking_checkout(text,uuid,jsonb,text), public.save_booking_checkout(text,uuid,uuid,text)
+grant execute on function public.reserve_booking_checkout(text,uuid,jsonb,text,uuid), public.save_booking_checkout(text,uuid,uuid,text)
   to service_role;
+
+create function public.forget_closed_booking_checkouts() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.booking_checkout_reservations where user_id=new.id;
+  return new;
+end;
+$$;
+create trigger profiles_closed_booking_checkouts before update of closed_at on public.profiles
+for each row when (old.closed_at is null and new.closed_at is not null)
+execute function public.forget_closed_booking_checkouts();
+
+create function public.prune_booking_checkout_requests() returns void
+language sql security definer set search_path = '' as $$
+  update public.booking_checkout_reservations set params=null
+    where params is not null and created_at <= clock_timestamp() - interval '24 hours';
+$$;
+revoke all on function public.forget_closed_booking_checkouts(), public.prune_booking_checkout_requests()
+  from public, anon, authenticated;
+
+do $$
+begin
+  if exists (select 1 from pg_extension where extname='pg_cron') then
+    perform cron.schedule('booking-checkout-retention','17 * * * *','select public.prune_booking_checkout_requests()');
+  end if;
+end;
+$$;

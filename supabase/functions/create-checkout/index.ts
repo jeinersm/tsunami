@@ -174,11 +174,12 @@ async function membershipCheckout(planId: string, profile: Profile, base: string
     // Monthly and Quarterly renew by themselves. Bought while another membership still covers them, nothing is charged
     // until it ends (a Stripe trial; Stripe needs it to end at least 2 days from now).
     const trialEnd = from && startsAt ? Math.max(Math.floor(startsAt.getTime() / 1000), Math.floor(Date.now() / 1000) + 2 * 86400 + 600) : null;
+    const subscriptionMeta = { ...meta, checkout_trial_end: String(trialEnd ?? 0) };
     params = {
       ...common,
       mode: "subscription",
       metadata: meta,
-      subscription_data: { metadata: meta, ...(trialEnd ? { trial_end: trialEnd } : {}) },
+      subscription_data: { metadata: subscriptionMeta, ...(trialEnd ? { trial_end: trialEnd } : {}) },
       line_items: [{
         quantity: 1,
         price_data: {

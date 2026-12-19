@@ -583,11 +583,15 @@ async function done(t) {
 
     // 7. Back from Stripe: "Confirming payment…" until the webhook has confirmed it.
     t = await page(browser, base, fixtures({
-      tables: { signups: [signup("s-pay", "p-open")] },
-      flip: { table: "signups", id: "s-pay", afterReads: 2, set: { status: "confirmed", paid_via: "stripe", stripe_payment_intent: "pi_1", hold_expires_at: null } },
-    }), "", "?paid=s-pay");
+      tables: { signups: [signup("s-pay", "p-open", { stripe_session_id: "cs-delayed" })] },
+      holdRpc: "checkout_status",
+      flip: { table: "signups", id: "s-pay", checkout: "cs-delayed", afterReads: 2, set: { status: "confirmed", paid_via: "stripe", stripe_payment_intent: "pi_1", hold_expires_at: null } },
+    }), "", "?paid=cs-delayed");
     await t.p.getByText("Confirming payment…").waitFor();
-    ok(true, "shows Confirming payment… on return from Stripe");
+    await t.p.locator("#p-p-open").getByText("Waiting for Stripe to confirm this spot’s payment.").waitFor();
+    ok(!(await t.p.getByRole("button", { name: "Pay $15", exact: true }).count()),
+      "the payment banner and practice card offer no second Pay action while Stripe confirmation is delayed");
+    await t.p.evaluate(() => { window.__FIXTURES.holdRpc = null; window.__releaseRpc("checkout_status"); });
     await t.p.getByText("Payment confirmed. You're in!").waitFor({ timeout: 15000 });
     ok(!t.p.url().includes("paid="), "removes ?paid from the address after confirming");
     await done(t);
@@ -1851,6 +1855,10 @@ async function done(t) {
       && !t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_import")
       && await t.p.getByText(/3 future bookings matched to sessions · 2 accounts newly connected/).isVisible(),
       "the staged upload queues an atomic publication, polls its status, and never calls the old import RPC");
+    await t.p.evaluate(() => { window.__FIXTURES.teamupWorkerStalled = true; });
+    await t.p.getByRole("button", { name: "Check import status" }).click();
+    await t.p.getByText(/The TeamUp publication worker is stalled/).waitFor();
+    ok(true, "the TeamUp status check distinguishes a stalled worker from a healthy queued run");
     ok(await t.p.getByText(/Emails that did not match anyone/).isVisible() && await t.p.getByText("All Attendances: 1,201 rows").isVisible(), "emails that matched nobody are listed; counts read 1,201");
     ok(await t.p.getByText(/1 already used by another TeamUp person \(see Possible duplicates\)/).isVisible(), "an email another TeamUp person already has is sent to Possible duplicates, not merged");
     ok(!(await t.p.locator("#tulist").innerText()).includes("null"), "no stray text under the people list");

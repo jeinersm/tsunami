@@ -270,23 +270,34 @@ async function invoicePaid(inv: Stripe.Invoice, deps: Deps) {
     p_description: inv.lines?.data?.[0]?.description ?? "Membership",
     p_intent: invoiceIntent(inv),
   });
-  const { sub } = invoiceSubscription(inv);
-  if (inv.billing_reason === "subscription_create" && sub) {
+  const { sub, meta } = invoiceSubscription(inv);
+  // A deferred Checkout creates a zero-dollar opening invoice. Its first charge
+  // covers the period starting at the original trial end, even if delivery is late.
+  let initial = inv.billing_reason === "subscription_create";
+  if (sub && inv.billing_reason === "subscription_cycle" && meta?.membership_checkout_id) {
+    const trialEnd = meta.checkout_trial_end
+      ? Number(meta.checkout_trial_end)
+      : (await deps.stripe.subscriptions.retrieve(sub)).trial_end;
+    initial = Boolean(trialEnd && inv.lines?.data.some((line) => line.amount > 0 && line.period?.start === trialEnd));
+  }
+  if (initial && sub) {
     await deps.rpc("link_checkout_invoice", { p_invoice: inv.id, p_subscription: sub });
   }
   return { invoice: res };
 }
 
 // The subscription an invoice is for, and its plan. Both moved under invoice.parent in API version 2025-03-31.
-function invoiceSubscription(inv: Stripe.Invoice): { sub: string | null; plan: string | null } {
+function invoiceSubscription(inv: Stripe.Invoice) {
   const x = inv as unknown as {
     subscription?: string | { id: string } | null;
     subscription_details?: { metadata?: Record<string, string> };
     parent?: { subscription_details?: { subscription?: string | { id: string }; metadata?: Record<string, string> } };
   };
+  const meta = x.parent?.subscription_details?.metadata ?? x.subscription_details?.metadata;
   return {
     sub: idOf(x.subscription) ?? idOf(x.parent?.subscription_details?.subscription) ?? null,
-    plan: x.subscription_details?.metadata?.plan_id ?? x.parent?.subscription_details?.metadata?.plan_id ?? null,
+    plan: meta?.plan_id ?? null,
+    meta,
   };
 }
 

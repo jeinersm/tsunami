@@ -57,6 +57,56 @@ Deno.test("two pack checkout requests share one Stripe session and a completed s
   assertEquals(stripe.sessionsMade.length, 1);
 });
 
+Deno.test("a rejected Checkout request can recover at the updated price", opts, async () => {
+  const stripe = new FakeStripe();
+  const p = await who("Checkout Reprice");
+  const create = stripe.checkout.sessions.create;
+  let firstKey: string | undefined;
+  stripe.checkout.sessions.create = async (params, options) => {
+    firstKey ??= options?.idempotencyKey;
+    if (options?.idempotencyKey === firstKey) {
+      throw Object.assign(new Error("Expiry is too close"), {
+        type: "StripeInvalidRequestError", statusCode: 400, param: "expires_at",
+      });
+    }
+    return await create(params, options);
+  };
+  // Lose the provider response on the first call, before Stripe can open a session.
+  const rejected = stripe.checkout.sessions.create;
+  stripe.checkout.sessions.create = (_, options) => {
+    firstKey = options?.idempotencyKey;
+    return Promise.reject(new Error("Connection lost"));
+  };
+  await assertRejects(() => packCheckout(deps(stripe), p, base), Error, "Connection lost");
+  stripe.checkout.sessions.create = rejected;
+  await sql`update public.pack_purchases set price_cents=4500,amount_cents=4500 where user_id=${p.id}`;
+  assert((await packCheckout(deps(stripe), p, base)).url);
+  const made = stripe.sessionsMade[0] as { line_items: { price_data: { unit_amount: number } }[] };
+  assertEquals([stripe.sessionsMade.length, made.line_items[0].price_data.unit_amount], [1, 4500]);
+  const [saved] = await sql`select params,session_id from public.booking_checkout_reservations where user_id=${p.id}`;
+  assertEquals(saved.params, null);
+  assert(saved.session_id);
+});
+
+Deno.test("an aged Checkout with an unknown response finds its completed session without creating another", opts, async () => {
+  const stripe = new FakeStripe();
+  const p = await who("Checkout Reconcile");
+  const original = deps(stripe);
+  const lostSave: typeof rpc = (name, args) => name === "save_booking_checkout"
+    ? Promise.reject(new Error("Connection lost after Stripe accepted Checkout")) : rpc(name, args);
+  await assertRejects(() => packCheckout({ ...original, rpc: lostSave }, p, base), Error, "Connection lost");
+  const [session] = (await stripe.checkout.sessions.list({ customer: "cus_pack" })).data;
+  session.status = "complete";
+  stripe.forgetKeys();
+  await sql`update public.booking_checkout_reservations set created_at=now() - interval '25 hours' where user_id=${p.id}`;
+  await sql`select public.prune_booking_checkout_requests()`;
+  const retry = await packCheckout(original, p, base);
+  assert(retry.problem?.includes("already completed"));
+  assertEquals(stripe.sessionsMade.length, 1);
+  const [saved] = await sql`select session_id from public.booking_checkout_reservations where user_id=${p.id}`;
+  assertEquals(saved.session_id, session.id);
+});
+
 Deno.test("account credit that covers the pack buys it with no Checkout", opts, async () => {
   const stripe = new FakeStripe();
   const p = await who("Carl");
