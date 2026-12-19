@@ -62,7 +62,7 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
     }
     return json({ paid: true, credit_cents: credit.credit_cents });
   }
-  s.amount_cents = credit.amount_cents;
+  if (!credit.checkout_in_flight) s.amount_cents = credit.amount_cents;
   if (!(s.amount_cents > 0)) return fail("Nothing to pay for this spot.", 409);
   // The database decides whether a held spot can be paid for now (027: not while the player owes for a session).
   const problem = await rpc<string | null>("pay_problem", { p_signup: s.id });
