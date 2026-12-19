@@ -72,6 +72,7 @@ Deno.test("a different amount, or a refund the app didn't record, is reported", 
   const a = await recorded(1500);
   const b = await recorded(1500);
   stripe.chargeList.push(charge(a, 1200), charge(b, 1500, { amount_refunded: 1500 }));
+  stripe.dashboardRefund(b);
   const r = await check(stripe);
   assertEquals(kinds(r), ["amount_differs", "refund_differs"]);
   // Once the app has the refund, that one goes away.
@@ -80,6 +81,35 @@ Deno.test("a different amount, or a refund the app didn't record, is reported", 
   assertEquals(kinds(await check(stripe)), ["amount_differs"]);
   await sql`delete from public.payments where stripe_id in (${a}, ${b}) or refund_for = ${b}`;
 });
+
+// Stripe doesn't say whether a charge's amount_refunded drops when a refund fails later, so both must give the same answer.
+for (const total of ["keeps", "drops"]) {
+  Deno.test(`a refund that failed or was cancelled later is not counted, if the charge ${total} it in its total`, opts, async () => {
+    const stripe = new FakeStripe();
+    const [failed, cancelled, again] = [await recorded(), await recorded(), await recorded()];
+    const refunded = (cents: number) => ({ amount_refunded: total === "keeps" ? cents : 0 });
+    stripe.chargeList.push(charge(failed, 1500, refunded(1500)), charge(cancelled, 1500, refunded(1500)),
+      charge(again, 1500, { amount_refunded: total === "keeps" ? 2000 : 500 }));
+    for (const pi of [failed, cancelled, again]) stripe.dashboardRefund(pi);
+    stripe.refundFails(failed);
+    stripe.refundFails(cancelled, "", "canceled");
+    stripe.refundFails(again);
+    const second = stripe.dashboardRefund(again, 500);   // an admin refunded part of it again, and that one went through
+    const line = (pi: string, cents: number, id: string) =>
+      sql`insert into public.payments (user_id, kind, description, amount_cents, stripe_id, refund_for)
+          values (${payer}, 'refund', 'Refund', ${cents}, ${id}, ${pi})`;
+    await line(again, -500, second.id);
+    assertEquals(kinds(await check(stripe)), []);
+
+    // The app missed the failure and still says the player has the money: that is a real difference.
+    const missed = uniq("re");
+    await line(failed, -1500, missed);
+    const r = await check(stripe);
+    assertEquals(kinds(r), ["refund_differs"]);
+    assert(/^Stripe has refunded \$0 of .* but the app shows \$15 refunded/.test(r.problems[0].message), r.problems[0].message);
+    await sql`delete from public.payments where stripe_id in ${sql([failed, cancelled, again])} or refund_for in ${sql([failed, again])}`;
+  });
+}
 
 Deno.test("charges made through another app (TeamUp) are counted, not compared", opts, async () => {
   const stripe = new FakeStripe();
@@ -103,7 +133,7 @@ Deno.test("updates Stripe could not deliver to the webhook are reported; other e
   assert(/could not deliver 4 updates to the app \(checkout.session.completed, invoice.paid, refund.failed, refund.updated\)/.test(r.problems[0].message), r.problems[0].message);
 });
 
-Deno.test("money check follows every Stripe page for charges and undelivered events", async () => {
+Deno.test("money check follows every Stripe page for charges, refunds and undelivered events", async () => {
   const paymentIntents = [uniq("pi_page"), uniq("pi_page")];
   const allCharges = [charge(paymentIntents[0], 1500), charge(paymentIntents[1], 2000)];
   const allEvents = [
@@ -112,7 +142,17 @@ Deno.test("money check follows every Stripe page for charges and undelivered eve
   ];
   const chargeCursors: (string | undefined)[] = [];
   const eventCursors: (string | undefined)[] = [];
+  Object.assign(allCharges[1], { amount_refunded: 2000 });
+  const allRefunds = [{ id: uniq("re_page"), amount: 700, status: "succeeded" }, { id: uniq("re_page"), amount: 1300, status: "succeeded" }];
+  const refundCalls: (string | undefined)[][] = [];
   const stripe = {
+    refunds: {
+      list: async ({ charge, starting_after }: { charge?: string; starting_after?: string }) => {
+        refundCalls.push([charge, starting_after]);
+        const index = starting_after ? allRefunds.findIndex((r) => r.id === starting_after) + 1 : 0;
+        return { data: allRefunds.slice(index, index + 1), has_more: index + 1 < allRefunds.length };
+      },
+    },
     charges: {
       list: async ({ starting_after }: { starting_after?: string }) => {
         chargeCursors.push(starting_after);
@@ -143,6 +183,9 @@ Deno.test("money check follows every Stripe page for charges and undelivered eve
 
   assertEquals(chargeCursors, [undefined, allCharges[0].id]);
   assertEquals(eventCursors, [undefined, allEvents[0].id]);
+  // Only the charge with something refunded is looked up.
+  assertEquals(refundCalls, [[allCharges[1].id, undefined], [allCharges[1].id, allRefunds[0].id]]);
+  assertEquals((recorded.p_charges as { refunded: number }[]).map((c) => c.refunded), [0, 2000]);
   assertEquals((recorded.p_charges as { payment_intent: string }[]).map((c) => c.payment_intent), paymentIntents);
   assertEquals((recorded.p_undelivered as { id: string }[]).map((e) => e.id), allEvents.map((e) => e.id));
 });

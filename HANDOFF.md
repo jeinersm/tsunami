@@ -201,8 +201,11 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
     events, so a failure in between would be lost.
   - Still to do, once the site is published from `main`: check it with Stripe's test card `4000 0000 0000 5126`, whose
     refund succeeds and then fails within minutes. Pay for a practice, cancel it, and wait for the entry under Reports,
-    Problems. Then run the money check. Stripe's docs don't say whether a charge's refunded total drops when its refund
-    fails; if it doesn't, the check lists a difference there.
+    Problems. Then run the money check, which should list nothing for that charge.
+  - Money check (deployed Dec 18): Stripe confirmed that its docs don't say whether a
+    charge's `amount_refunded` drops when a refund fails later. The check now adds up the charge's refunds, leaving out
+    failed and cancelled ones, so it is right either way. Before, it could say the player had money that came back.
+    It asks Stripe once more per refunded charge: a run by hand after the deploy took 9 seconds for 87 charges.
 - `038_teamup_people_speed.sql` (applied Dec 16): the TeamUp tab took 3.5 s with the real import (470 people), long
   enough for the live test to time out. Nearly all of it was the "same name as someone else" flag: comparing every
   person with every other called `teamup.norm_name` about 220,000 times, and its fixed `search_path` (012) stops Postgres
