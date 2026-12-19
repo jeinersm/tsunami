@@ -74,15 +74,18 @@ export async function chargeOwed(deps: ChargeDeps, signupId: string, actor: stri
   try {
     pi = await deps.stripe.paymentIntents.create(params, { idempotencyKey: attempt.idempotency_key });
   } catch (e) {
-    const err = e as { type?: string; code?: string; message?: string };
-    if (err.type === "StripeCardError") {
+    const err = e as { type?: string; code?: string; message?: string; payment_intent?: Stripe.PaymentIntent };
+    if (err.type === "StripeCardError" && err.payment_intent) {
+      pi = err.payment_intent;
+    } else if (err.type === "StripeCardError") {
       await deps.rpc("close_coach_charge", { p_attempt: attempt.id, p_state: "failed" });
       const why = err.code === "authentication_required"
         ? "Their bank wants them to confirm this payment themselves."
         : `The card was declined${err.message ? ` (${err.message.replace(/\.$/, "")})` : ""}.`;
       throw new ChargeProblem(`${why} ${PAY_LINK}`, 402);
+    } else {
+      throw e;
     }
-    throw e;
   }
   if (pi.status === "processing") {
     pi = await deps.stripe.paymentIntents.retrieve(pi.id, { expand: ["latest_charge"] });

@@ -9,7 +9,7 @@ Deno.serve(async (req) => {
   if (early) return early;
   const caller = await callerFromRequest(req);
   if (!caller) return fail("Sign in first.", 401);
-  const body = await req.json().catch(() => ({})) as { signup_id?: string; force_refund?: boolean };
+  const body = await req.json().catch(() => ({})) as { signup_id?: string; force_refund?: boolean; quote?: Record<string, unknown> };
   if (!body.signup_id) return fail("Send signup_id.");
 
   // Only the player who holds the signup, or a coach signed in with two-step verification, may change it. Checked
@@ -35,9 +35,11 @@ Deno.serve(async (req) => {
 
   let res: { refund: boolean; payment_intent: string | null; amount: number; pct: number | null; late: boolean; user_id: string };
   try {
-    res = await rpc("cancel_signup_db", { p_signup: body.signup_id, p_actor: caller.user.id, p_force_refund: forceRefund });
+    res = body.quote && s.user_id === caller.user.id && !forceRefund
+      ? await rpc("cancel_signup_with_quote", { p_signup: body.signup_id, p_actor: caller.user.id, p_quote: body.quote })
+      : await rpc("cancel_signup_db", { p_signup: body.signup_id, p_actor: caller.user.id, p_force_refund: forceRefund });
   } catch (e) {
-    return fail((e as Error).message.replace(/^cancel_signup_db: /, ""), 400);
+    return fail((e as Error).message.replace(/^cancel_signup_(?:db|with_quote): /, ""), 400);
   }
   if (!res.refund || !res.payment_intent) return json({ ok: true, refunded: false, late: res.late, pct: res.pct });
 

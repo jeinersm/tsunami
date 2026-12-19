@@ -341,20 +341,20 @@ const until = (msv) => upcomingTime(msv, S.now);
 const pay = (s) => act(() => startCheckout(s.id), (m) => m);
 const switchRole = (s) => act(() => rpc("switch_role", { p_signup: s.id }), "Switched to " + (s.role === "goalie" ? "field" : "goalie") + ".");
 
-async function cancelMine(p, b) {
-  const s = b.me, wait = s.status === "waitlist", held = s.status === "pending";
-  let quote = null;
-  if (!wait && !held) {
-    try { quote = await rpc("my_cancellation_quote", { p_signup: s.id }); }
-    catch (_) { toast("Could not check the cancellation details. Please try again.", true); return; }
-    if (!quote?.text) { toast("Could not check the cancellation details. Please try again.", true); return; }
+async function cancelMine(s) {
+  const revision = sessionRevision;
+  let quote;
+  try { quote = await rpc("my_cancellation_quote", { p_signup: s.id }); }
+  catch (_) { toast("Could not check the cancellation details. Please try again.", true); return; }
+  if (revision !== sessionRevision) return;
+  if (!quote?.text || !quote.status || quote.status === "cancelled") {
+    toast(quote?.text || "Could not check the cancellation details. Please try again.", true);
+    return;
   }
-  const body = wait ? "You will lose your place in line."
-    : held ? "You have not paid yet, so nothing is charged. Your spot goes to the next person."
-    : quote.text;
-  const ok = await ask(wait ? "Leave the waitlist?" : held ? "Give up this spot?" : "Cancel your spot?", body, wait ? "Leave waitlist" : "Cancel spot", true);
-  if (!ok) return;
-  act(() => fn("cancel-signup", { signup_id: s.id }), (r) => r.message || (r.refunded
+  const wait = quote.status === "waitlist", held = quote.status === "pending";
+  const ok = await ask(wait ? "Leave the waitlist?" : held ? "Give up this spot?" : "Cancel your spot?", quote.text, wait ? "Leave waitlist" : "Cancel spot", true);
+  if (!ok || revision !== sessionRevision) return;
+  act(() => fn("cancel-signup", { signup_id: s.id, quote }), (r) => r.message || (r.refunded
     ? (r.refunded_cents ? "Spot cancelled. " + money(r.refunded_cents) + " is on its way back to your card." : "Spot cancelled. Your refund is on its way.")
     : "Spot cancelled."));
 }
@@ -540,7 +540,7 @@ function spotPanel(p, b) {
     const other = s.role === "goalie" ? "field" : "goalie";
     kids.push(h("div", { class: "acts" },
       !full(b, other) ? h("button", { class: "btn sm", text: "Switch to " + roleName(other) + " · Free", onclick: () => switchRole(s) }) : null,
-      h("button", { class: "btn sm out", text: "Cancel spot", onclick: () => cancelMine(p, b) })));
+      h("button", { class: "btn sm out", text: "Cancel spot", onclick: () => cancelMine(b.me) })));
     kids.push(myCheckinLine(p, s));
     kids.push(paidLine(s));
     kids.push(refundLine(p, s));
@@ -556,7 +556,7 @@ function spotPanel(p, b) {
       h("small", { text: "Your " + spot + " is held until " + until(ms(s.hold_expires_at)) + ". "
         + (owes ? "Pay what you owe, then " + (payIt ? "pay for" : "claim") + " it before then." : (payIt ? "Pay" : "Claim it") + " before then to keep it.") }),
       h("div", { class: "acts" },
-        h("button", { class: "btn sm out", text: "Give up spot", onclick: () => cancelMine(p, b) }),
+        h("button", { class: "btn sm out", text: "Give up spot", onclick: () => cancelMine(b.me) }),
         owes ? payOwedButton()
           : payIt ? h("button", { class: "btn sm primary", text: "Pay " + money(s.amount_cents), onclick: () => pay(s) })
           : h("button", { class: "btn sm primary", text: "Claim spot", onclick: () => claimHeld(s) }))));
@@ -564,7 +564,7 @@ function spotPanel(p, b) {
     kids.push(h("div", { class: "msg warn" }, h("b", { text: (b.place ? "You are #" + b.place + " on the " : "You are on the ") + (p.goalieCap === 0 ? "" : roleName(s.role).toLowerCase() + " ") + "waitlist" }),
       waitlistRules(),
       (S.owed || []).length ? h("p", { class: "owed-note", text: "While you owe for a session, open spots go to the next person. Pay what you owe to keep your turn." }) : null),
-      h("div", { class: "acts" }, h("button", { class: "btn sm out", text: "Leave waitlist", onclick: () => cancelMine(p, b) }),
+      h("div", { class: "acts" }, h("button", { class: "btn sm out", text: "Leave waitlist", onclick: () => cancelMine(b.me) }),
         (S.owed || []).length ? payOwedButton() : null));
   } else if (problemOf(p)) {
     // The database names the first thing missing. A new player usually has several, listed in the banner at the top,
@@ -711,7 +711,7 @@ function heldBanners() {
   for (const p of S.practices) {
     const s = S.mine[p.id];
     if (!s || s.status !== "pending" || p.cancelled || isPast(p)) continue;
-    if (S.confirming && S.confirming.id === s.id) continue;
+    if (S.confirming && (S.confirming.id === s.id || S.confirming.id === s.stripe_session_id)) continue;
     const payIt = heldNeedsPay(s), owes = (S.owed || []).length > 0;
     out.push(h("div", { class: "banner", "data-k": "held:" + s.id },
       h("span", {}, h("b", { text: owes ? (s.promoted_at ? "A spot opened. " : "Your spot is held. ") + "Pay what you owe first, then " + (payIt ? "pay for" : "claim") + " it. "
@@ -722,7 +722,7 @@ function heldBanners() {
           : payIt ? h("button", { class: "btn sm primary", text: "Pay " + money(s.amount_cents), onclick: () => pay(s) })
           : h("button", { class: "btn sm primary", text: "Claim spot", onclick: () => claimHeld(s) }),
         payIt && !owes && !S.myCode ? h("button", { class: "btn sm ghost", text: "Have a code?", onclick: account.codeDialog }) : null,
-        h("button", { class: "btn sm ghost", text: "Give it up", onclick: () => cancelMine(p, build(p)) }))));
+        h("button", { class: "btn sm ghost", text: "Give it up", onclick: () => cancelMine(s) }))));
   }
   for (const o of S.owed || []) {
     out.push(h("div", { class: "banner bad owed", "data-k": "owed:" + o.signup_id }, h("span", {}, h("b", { text: "You owe " + money(o.amount) + ". " }), "A coach added you to " + o.label + ". Pay it to sign up for more."),
@@ -1173,6 +1173,7 @@ const setupTab = () => coachSetup.view({
 }, S.setupData);
 
 const coachTeamUp = createCoachTeamUp({
+  currentUser: () => S.session?.user.id,
   act, ask, modal, render, toast, setBusy, isBusy: () => busy,
   invalidateTeamUp: () => { S.tu = null; },
   finishUpload: () => {
@@ -1506,9 +1507,12 @@ async function afterCheckout() {
   const uid = S.session?.user.id, revision = sessionRevision;
   const current = () => revision === sessionRevision;
   if (!uid || (!paid && !member && !cancelled && !pack)) return;
-  ["paid", "member", "checkout", "pack"].forEach((k) => u.searchParams.delete(k));
-  history.replaceState(null, "", u.pathname + u.search + u.hash);
-  if (cancelled && !pack) { toast("Checkout cancelled. Your spot stays held for a little while if you want to pay."); return; }
+  if (cancelled && !pack) {
+    u.searchParams.delete("checkout");
+    history.replaceState(null, "", u.pathname + u.search + u.hash);
+    toast("Checkout cancelled. Your spot stays held for a little while if you want to pay.");
+    return;
+  }
 
   if (pack) { S.confirming = { id: pack, kind: "pack" }; render(); }
   else { S.confirming = { id: member || paid, kind: member ? "member" : "practice" }; render(); }
@@ -1522,7 +1526,7 @@ async function afterCheckout() {
     } else if (member) {
       const status = await rpc("checkout_status", { p_kind: "membership", p_ref: member }).catch(() => null);
       if (status?.status === "confirmed") { result = "member"; break; }
-      if (status?.status === "refunded" || status?.status === "failed") { result = status.status; break; }
+      if (["refunded", "partially_refunded", "failed"].includes(status?.status)) { result = status.status; break; }
     } else {
       const status = await rpc("checkout_status", { p_kind: "practice", p_ref: paid }).catch(() => null);
       if (status?.status === "confirmed") {
@@ -1535,6 +1539,13 @@ async function afterCheckout() {
     await new Promise((resolve) => setTimeout(resolve, pack ? 2000 : i < 5 ? 1500 : 3000));
   }
   if (!current()) return;
+  if (result) {
+    const next = new URL(location.href);
+    for (const name of ["paid", "member", "pack"]) {
+      if (next.searchParams.get(name) === u.searchParams.get(name)) next.searchParams.delete(name);
+    }
+    history.replaceState(null, "", next.pathname + next.search + next.hash);
+  }
   S.confirming = null;
   await refresh({ replace: true });
   if (!current()) return;
@@ -1547,6 +1558,7 @@ async function afterCheckout() {
   else if (result === "confirmed") toast("Payment confirmed. You're in!");
   else if (member && result === "failed") toast("Membership payment didn't go through. Check your Account for membership status and try again.", true);
   else if (member && result === "refunded") toast("Your membership payment was refunded. Check your Account for details.", true);
+  else if (member && result === "partially_refunded") toast("Your membership payment was partially refunded. Check your Account for details.", true);
   else if (result === "refunded") toast("This spot was no longer available when your payment arrived, so it was refunded in full.", true);
   else if (result === "partially_refunded") toast("This spot was no longer available. The payment was only partially refunded.", true);
   else if (result === "not_confirmed") toast("This spot could not be confirmed. Check your Account for payment and signup status.", true);

@@ -1,6 +1,8 @@
 -- Validate staged TeamUp imports, keep empty replacement reports meaningful, and publish atomically in the database
 -- worker rather than holding a PostgREST request open for a large import.
 
+alter table teamup.import_runs alter column created_at set default clock_timestamp();
+
 alter table teamup.import_runs drop constraint if exists import_runs_status_check;
 alter table teamup.import_runs add constraint import_runs_status_check
   check (status in ('staging', 'queued', 'publishing', 'published', 'failed'));
@@ -182,7 +184,7 @@ $$;
 
 create or replace function teamup.publish_import(p_run uuid)
 returns jsonb language plpgsql security definer set search_path = public, teamup
-  set statement_timeout = '0' as $$
+  set statement_timeout = '5min' set lock_timeout = '5s' as $$
 declare run teamup.import_runs; f jsonb; ch teamup.import_chunks; i int; chunk_count int;
   actual_rows int; sync jsonb; report_files jsonb := '[]';
   kind_order text[] := array['customer_list','emails','memberships','attendances','invoices','account_credits'];
@@ -198,6 +200,11 @@ begin
   if run.status <> 'publishing' then raise exception 'That import run is not queued for publication.'; end if;
 
   perform pg_advisory_xact_lock(hashtextextended('teamup-import-publish', 0));
+  if exists (select 1 from teamup.import_runs newer
+    where newer.status = 'published' and newer.id <> run.id and newer.published_at >= run.created_at
+      and exists (select 1 from jsonb_array_elements(newer.files) n
+        join jsonb_array_elements(run.files) incoming on n->>'kind' = incoming->>'kind'))
+  then raise exception 'These reports changed after this upload began. Review the current data and stage a fresh export.'; end if;
 
   for f in select value from jsonb_array_elements(run.files) loop
     requested_kind := f ->> 'kind';
@@ -244,7 +251,7 @@ begin
   end loop;
 
   sync := public.coach_teamup_sync();
-  update teamup.import_runs set status = 'published', published_at = now(), sync_result = sync,
+  update teamup.import_runs set status = 'published', published_at = clock_timestamp(), sync_result = sync,
     published_files = report_files where id = p_run;
   delete from teamup.import_chunks where run_id = p_run;
   return jsonb_build_object('published', true, 'already', false, 'sync', sync, 'files', report_files);
@@ -305,7 +312,7 @@ end;
 $$;
 
 create or replace function public.process_teamup_import_queue()
-returns void language plpgsql security definer set search_path = public, teamup set statement_timeout = '0' as $$
+returns void language plpgsql security definer set search_path = public, teamup set statement_timeout = '5min' set lock_timeout = '5s' as $$
 declare target_id uuid; actor uuid; err_msg text;
 begin
   if not pg_try_advisory_xact_lock(hashtextextended('teamup-import-worker', 0)) then return; end if;
@@ -353,7 +360,7 @@ do $$
 begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
     perform cron.schedule('teamup-import-retention', '23 * * * *', 'select public.prune_teamup_imports()');
-    perform cron.schedule('teamup-import-publish', '* * * * *', 'select public.process_teamup_import_queue()');
+    perform cron.schedule('teamup-import-publish', '* * * * *', 'set statement_timeout = ''5min''; select public.process_teamup_import_queue()');
     update teamup.import_worker_config set available = true where singleton;
   else
     update teamup.import_worker_config set available = false where singleton;

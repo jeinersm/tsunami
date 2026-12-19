@@ -64,10 +64,27 @@ function tuCarry(e) {
 }
 
 export function createCoachTeamUp({
-  act, ask, modal, render, toast, setBusy, isBusy, invalidateTeamUp, finishUpload, readMembers,
+  act, ask, modal, render, toast, setBusy, isBusy, invalidateTeamUp, finishUpload, readMembers, currentUser,
 }) {
   const initialView = () => ({ filter: "look", query: "", report: null });
   let ui = initialView();
+
+  const uploadKey = () => "tsunami-teamup-run:" + currentUser();
+  const latestRun = () => { try { return localStorage.getItem(uploadKey()); } catch (_) { return null; } };
+  const keepRun = (id) => { try { localStorage.setItem(uploadKey(), id); } catch (_) { /* storage is optional */ } };
+  function checkImport() {
+    const state = ui, id = latestRun();
+    if (!id) return;
+    act(async () => {
+      const result = await rpc("coach_teamup_import_status", { p_run: id });
+      if (state !== ui) return;
+      if (result.published) {
+        state.report = { files: result.files, sync: result.sync };
+        invalidateTeamUp();
+      }
+      toast(result.failure || "TeamUp import status: " + result.status, result.status === "failed");
+    });
+  }
 
   async function teamupUpload(files) {
     const state = ui;
@@ -120,6 +137,8 @@ export function createCoachTeamUp({
         kind, file: file.name, columns, row_count: rows.length, chunk_count: Math.ceil(rows.length / 500),
       }));
       runId = await rpc("coach_teamup_import_begin", { p_files: manifest });
+      if (state !== ui) return;
+      keepRun(runId);
       for (const { file, kind, rows } of parsed) {
         for (let i = 0, chunk = 0; i < rows.length; i += 500, chunk++) {
           say("Staging " + tuName(kind) + ": " + i + " of " + rows.length + " rows…");
@@ -127,6 +146,16 @@ export function createCoachTeamUp({
             p_run: runId, p_kind: kind, p_chunk: chunk, p_rows: rows.slice(i, i + 500), p_file: file.name,
           });
         }
+      }
+      const summary = manifest.map((file) => tuName(file.kind) + " (" + file.row_count + " rows)").join(", ");
+      const empty = manifest.some((file) => file.row_count === 0);
+      const confirmed = await ask("Publish TeamUp reports?", summary + ". "
+        + (empty ? "An empty replacement report will clear its existing rows. " : "")
+        + "Publish these reports together?", "Publish reports", true);
+      if (state !== ui) return;
+      if (!confirmed) {
+        await rpc("coach_teamup_import_fail", { p_run: runId, p_error: "Publication cancelled before any reports changed." });
+        return;
       }
       say("Validating and publishing all staged reports…");
       publishStarted = true;
@@ -199,6 +228,7 @@ export function createCoachTeamUp({
         h("label", { class: "btn primary upload" + (isBusy() ? " disabled" : "") }, "Choose TeamUp files…",
           h("input", { type: "file", id: "tu_files", accept: ".csv,text/csv", multiple: true, onchange: (e) => { const fs = [...e.target.files]; e.target.blur(); if (fs.length) teamupUpload(fs); } })),
         h("p", { class: "muted", id: "tu_status", "aria-live": "polite" }),
+        latestRun() ? h("button", { class: "btn sm", text: "Check import status", disabled: isBusy(), onclick: checkImport }) : null,
         h("p", { class: "muted", text: "The files stay private: only coaches can see what is imported. TeamUp's billing has to be cancelled on switch-over day, or members are charged twice." }),
         rep ? h("div", { class: "banner ok" },
           h("b", { text: "Import finished" }),

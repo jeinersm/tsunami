@@ -195,9 +195,11 @@
       return { status: "confirmed" };
     },
     my_cancellation_quote: (a) => F.cancellationQuoteError ? { error: { message: F.cancellationQuoteError } } : F.cancellationQuotes?.[a.p_signup] || {
-      pct: 100, amount_cents: 1500,
+      status: F.tables.signups.find((s) => s.id === a.p_signup)?.status || "confirmed", pct: 100, amount_cents: 1500,
       text: (() => {
         const s = (F.tables?.signups || []).find((x) => x.id === a.p_signup);
+        if (s?.status === "waitlist") return "You will lose your place in line.";
+        if (s?.status === "pending") return "You have not paid yet, so nothing is charged. Your spot goes to the next person.";
         const p = s ? (F.tables?.practices || []).find((x) => x.id === s.practice_id) : null;
         if (s?.paid_via === "stripe" && p) {
           const now = Date.now();

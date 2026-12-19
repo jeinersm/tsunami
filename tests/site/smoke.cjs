@@ -1817,6 +1817,10 @@ async function done(t) {
       "duplicate reports and malformed CSV are rejected before creating a staged run");
     await t.p.locator("#tu_files").setInputFiles([
       { name: "empty_credits.csv", mimeType: "text/csv", buffer: Buffer.from("Balance,Email\n") }]);
+    const beforePublish = t.calls.filter((c) => c.name === "coach_teamup_import_publish").length;
+    await t.p.getByRole("dialog").getByText(/An empty replacement report will clear/).waitFor();
+    ok(t.calls.filter((c) => c.name === "coach_teamup_import_publish").length === beforePublish, "empty files wait for explicit approval");
+    await t.p.getByRole("dialog").getByRole("button", { name: "Publish reports" }).click();
     await t.p.getByText("Account Credits: 0 rows").waitFor();
     const emptyManifest = await t.p.evaluate(() => window.__FIXTURES.teamupManifest[0]);
     ok(emptyManifest.row_count === 0 && emptyManifest.chunk_count === 0
@@ -1828,6 +1832,7 @@ async function done(t) {
       { name: "missing_emails.csv", mimeType: "text/csv", buffer: Buffer.from(emailsCsv) },
       { name: "customer_list.csv", mimeType: "text/csv", buffer: Buffer.from(custCsv) },
       { name: "customer_memberships.csv", mimeType: "text/csv", buffer: Buffer.from(memCsv) }]);
+    await t.p.getByRole("dialog").getByRole("button", { name: "Publish reports" }).click();
     await t.p.getByText(/All Attendances: 1,201 rows/).waitFor({ timeout: 20000 });
     const imps = await t.p.evaluate(() => window.__FIXTURES.imports);
     ok(imps.map((i) => i.kind).join(",") === "customer_list,emails,memberships,attendances,attendances,attendances",

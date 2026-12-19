@@ -547,17 +547,21 @@ Deno.test("a bootcamp pack paid through Checkout grants its sessions once; a sec
     values (${bo}, 6500, 6500, now() + interval '30 minutes') returning id`;
   const pi2 = uniq("pi_pack");
   stripe.amounts.set(pi2, 6500);
-  const res2 = await send(event("checkout.session.completed", {
-    ...session, id: uniq("cs_test"), client_reference_id: second.id, metadata: { kind: "pack", purchase_id: second.id, user_id: bo }, payment_intent: pi2,
-  }));
+  const secondSession = { ...session, id: uniq("cs_test"), client_reference_id: second.id,
+    metadata: { kind: "pack", purchase_id: second.id, user_id: bo }, payment_intent: pi2 };
+  const res2 = await send(event("checkout.session.completed", secondSession));
   assertEquals(res2.body.refunded, pi2);
   assertEquals(stripe.refundsMade.map((r) => r.params.payment_intent), [pi2]);
   assertEquals((await sql`select 1 from public.credits where user_id = ${bo} and source = 'pack'`).length, 1);
   const [outcome] = await sql.begin(async (tx) => {
     await tx`select set_config('request.jwt.claim.sub', ${bo}, true)`;
-    return await tx`select public.checkout_status('pack', ${second.id as string}) as status`;
+    return await tx`select public.checkout_status('pack', ${secondSession.id}) as status`;
   });
   assertEquals(outcome.status.status, "refunded");
+  await sql`update public.pack_purchases set status = 'refunded' where id = ${start.id}`;
+  const replay = await send(event("checkout.session.completed", secondSession));
+  assertEquals(replay.body.refunded, pi2);
+  assertEquals((await sql`select status from public.pack_purchases where id = ${second.id}`)[0].status, "cancelled");
 });
 
 Deno.test({ name: "close database", ...opts, fn: async () => { await sql.end(); } });

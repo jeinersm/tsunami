@@ -140,7 +140,7 @@ async function membershipOnce(session: Stripe.Checkout.Session, deps: Deps) {
     return { membership_once: res };
   }
   const refund = await refundIntent(intent, deps, { kind: "membership_once" });
-  await deps.rpc("record_membership_checkout_refund", { p_session: session.id, p_refund: refund.id });
+  await deps.rpc("record_membership_checkout_refund", { p_session: session.id, p_refund: refund.id, p_state: refund.status });
   if (session.metadata?.user_id && session.metadata.membership_checkout_id) {
     await deps.rpc("finish_recurring_checkout", {
       p_user: session.metadata.user_id, p_attempt: session.metadata.membership_checkout_id,
@@ -176,7 +176,7 @@ async function packPaid(session: Stripe.Checkout.Session, deps: Deps) {
   });
   if (res.ok) return { pack: res };
   const refund = await refundIntent(intent, deps, { kind: "pack" });
-  await deps.rpc("record_rejected_pack_checkout", { p_purchase: purchase, p_intent: intent, p_refund: refund.id });
+  await deps.rpc("record_rejected_pack_checkout", { p_purchase: purchase, p_intent: intent, p_refund: refund.id, p_state: refund.status });
   deps.log?.(`bootcamp pack ${intent} refunded: ${res.reason}`);
   return { refunded: intent, reason: res.reason, refund: refund.id };
 }
@@ -184,16 +184,16 @@ async function packPaid(session: Stripe.Checkout.Session, deps: Deps) {
 // Idempotent: the same key always returns the same refund, and an already refunded charge is not an error. Stripe
 // refuses a key reused with different details, so metadata must not change between deliveries of one event (the reason
 // for refusing does, so it stays out).
-async function refundIntent(intent: string, deps: Deps, metadata: Record<string, string>): Promise<{ id: string; amount: number }> {
+async function refundIntent(intent: string, deps: Deps, metadata: Record<string, string>): Promise<{ id: string; amount: number; status: string }> {
   try {
     const r = await deps.stripe.refunds.create({ payment_intent: intent, metadata }, { idempotencyKey: `refund-${intent}` });
-    return { id: r.id, amount: r.amount };
+    return { id: r.id, amount: r.amount, status: r.status ?? "pending" };
   } catch (e) {
     if ((e as { code?: string }).code !== "charge_already_refunded") throw e;
     const list = await deps.stripe.refunds.list({ payment_intent: intent, limit: 10 });
     const r = list.data.find((x) => x.status !== "failed" && x.status !== "canceled");
     if (!r) throw e;
-    return { id: r.id, amount: r.amount };
+    return { id: r.id, amount: r.amount, status: r.status ?? "pending" };
   }
 }
 
@@ -270,6 +270,10 @@ async function invoicePaid(inv: Stripe.Invoice, deps: Deps) {
     p_description: inv.lines?.data?.[0]?.description ?? "Membership",
     p_intent: invoiceIntent(inv),
   });
+  const { sub } = invoiceSubscription(inv);
+  if (inv.billing_reason === "subscription_create" && sub) {
+    await deps.rpc("link_checkout_invoice", { p_invoice: inv.id, p_subscription: sub });
+  }
   return { invoice: res };
 }
 
@@ -333,8 +337,12 @@ async function chargeRefunded(charge: Stripe.Charge, deps: Deps) {
 }
 
 // Stripe can take back a refund it accepted, days later: the card is gone, or someone cancelled it in the dashboard.
-// Both are final, so the event is enough. refund.updated also comes for refunds that are fine, which need nothing here.
+// Track auto-refunds through their final state, and record failed refunds in the payment ledger.
 async function refundChanged(refund: Stripe.Refund, deps: Deps) {
+  const kind = refund.metadata?.kind;
+  if ((kind === "membership_once" || kind === "pack") && refund.status) {
+    await deps.rpc("update_checkout_refund_state", { p_refund: refund.id, p_state: refund.status });
+  }
   if (!refundFailed(refund)) return { ignored: `refund ${refund.status}` };
   return { refund_failed: await recordRefundFailed(deps.rpc, refund) };
 }

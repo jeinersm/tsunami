@@ -148,7 +148,9 @@ export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnable
       h("label", { class: "f" }, "Coach note", h("textarea", { id: "p_note", oninput: (e) => { v.note = e.target.value; }, text: v.note })), err,
       h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
         h("button", { class: "btn primary", text: p ? "Save changes" : ({ event: "Add event", olympic_club: "Add session", bootcamp: "Add bootcamp" })[kind] || "Add practice", onclick: () => {
-          const start = pacificToUtc(v.date, v.from), end = pacificToUtc(ev && v.endDate ? v.endDate : v.date, v.to);
+          const endDate = ev && v.endDate ? v.endDate : v.date;
+          const start = p && v.date === init.date && v.from === init.from ? p.start : pacificToUtc(v.date, v.from);
+          const end = p && endDate === init.endDate && v.to === init.to ? p.end : pacificToUtc(endDate, v.to);
           const bad = (t) => { err.textContent = t; err.style.display = "block"; };
           if (ev && !String(v.name).trim()) return bad("Give the event a name.");
           if (!String(v.title).trim() || !start || !end || end <= start) return bad("Add a place, a date, and a start before the end.");

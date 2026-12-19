@@ -26,7 +26,7 @@ end;
 $$;
 
 alter table public.membership_checkout_attempts add column attempt_id uuid,
-  add column refund_id text, add column rejected boolean not null default false;
+  add column refund_id text, add column refund_state text, add column subscription_id text, add column rejected boolean not null default false;
 create unique index membership_checkout_attempts_attempt_idx on public.membership_checkout_attempts(attempt_id)
   where attempt_id is not null;
 
@@ -67,13 +67,37 @@ begin
 end;
 $$;
 
-create function public.record_membership_checkout_refund(p_session text, p_refund text) returns void
-language sql security definer set search_path = '' as $$
-  update public.membership_checkout_attempts set status = 'refunded', refund_id = p_refund, updated_at = now()
-    where session_id = p_session and status <> 'confirmed';
+-- A refund event can arrive before the Checkout worker stores its refund ID.
+create table public.checkout_refund_states (
+  refund_id text primary key,
+  state text not null
+);
+alter table public.checkout_refund_states enable row level security;
+revoke all on public.checkout_refund_states from public, anon, authenticated;
+
+create function public.merge_checkout_refund_state(p_refund text, p_state text) returns text
+language sql set search_path = '' as $$
+  insert into public.checkout_refund_states as existing(refund_id,state) values (p_refund,p_state)
+  on conflict (refund_id) do update set state=case
+    when existing.state in ('failed','canceled') then existing.state
+    when excluded.state in ('failed','canceled','succeeded') then excluded.state
+    else existing.state end
+  returning state;
 $$;
-revoke all on function public.record_membership_checkout_refund(text,text) from public, anon, authenticated;
-grant execute on function public.record_membership_checkout_refund(text,text) to service_role;
+revoke all on function public.merge_checkout_refund_state(text,text) from public, anon, authenticated;
+
+create function public.record_membership_checkout_refund(p_session text, p_refund text, p_state text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare state text := public.merge_checkout_refund_state(p_refund,p_state);
+begin
+  update public.membership_checkout_attempts
+    set status = case when state='succeeded' then 'refunded' when state in ('failed','canceled') then 'failed' else 'processing' end,
+      refund_id=p_refund, refund_state=state, updated_at=now()
+    where session_id=p_session and status <> 'confirmed';
+end;
+$$;
+revoke all on function public.record_membership_checkout_refund(text,text,text) from public, anon, authenticated;
+grant execute on function public.record_membership_checkout_refund(text,text,text) to service_role;
 
 -- A refused annual payment must remain refused on every webhook retry, even if eligibility later changes.
 create or replace function public.record_membership_once(p_user uuid, p_customer text, p_plan uuid, p_session text,
@@ -132,7 +156,7 @@ create or replace function public.finish_recurring_checkout(p_user uuid, p_attem
 language plpgsql security definer set search_path = public as $$
 begin
   update public.membership_checkout_attempts set status = 'failed', updated_at = now()
-    where user_id = p_user and attempt_id = p_attempt and status = 'processing';
+    where user_id = p_user and attempt_id = p_attempt and status = 'processing' and refund_id is null;
   delete from public.recurring_checkouts where user_id = p_user and id = p_attempt;
 end;
 $$;
@@ -148,7 +172,7 @@ begin
       select stripe_session_id, user_id, plan_id, id, 'confirmed' from public.recurring_checkouts
       where user_id = p_user and id = p_attempt and stripe_session_id is not null
       on conflict (session_id) do update set attempt_id = excluded.attempt_id;
-    update public.membership_checkout_attempts set status = 'confirmed', updated_at = now()
+    update public.membership_checkout_attempts set status = 'confirmed', subscription_id = p_sub, updated_at = now()
       where user_id = p_user and attempt_id = p_attempt;
   end if;
 end;
@@ -177,18 +201,85 @@ revoke all on function public.save_signup_checkout(uuid,text,text) from public, 
 grant execute on function public.save_signup_checkout(uuid,text,text) to service_role;
 
 create table public.rejected_pack_checkouts (
-  purchase_id uuid primary key references public.pack_purchases(id) on delete cascade,
-  payment_intent text not null, refund_id text not null
+  payment_intent text primary key,
+  purchase_id uuid not null references public.pack_purchases(id) on delete cascade,
+  session_id text unique,
+  refund_id text,
+  refund_state text
 );
+alter table public.rejected_pack_checkouts enable row level security;
 revoke all on public.rejected_pack_checkouts from public, anon, authenticated;
-create function public.record_rejected_pack_checkout(p_purchase uuid, p_intent text, p_refund text)
-returns void language sql security definer set search_path = '' as $$
-  insert into public.rejected_pack_checkouts(purchase_id, payment_intent, refund_id)
-    select id, p_intent, p_refund from public.pack_purchases where id = p_purchase
-    on conflict (purchase_id) do nothing;
+create function public.record_rejected_pack_checkout(p_purchase uuid, p_intent text, p_refund text, p_state text default 'succeeded')
+returns void language plpgsql security definer set search_path = '' as $$
+declare state text := public.merge_checkout_refund_state(p_refund,p_state);
+begin
+  update public.rejected_pack_checkouts set refund_id=p_refund, refund_state=state
+    where purchase_id=p_purchase and payment_intent=p_intent;
+end;
 $$;
-revoke all on function public.record_rejected_pack_checkout(uuid,text,text) from public, anon, authenticated;
-grant execute on function public.record_rejected_pack_checkout(uuid,text,text) to service_role;
+revoke all on function public.record_rejected_pack_checkout(uuid,text,text,text) from public, anon, authenticated;
+grant execute on function public.record_rejected_pack_checkout(uuid,text,text,text) to service_role;
+
+alter table public.payments add column checkout_subscription_id text;
+create function public.link_checkout_invoice(p_invoice text, p_subscription text) returns void
+language sql security definer set search_path = '' as $$
+  update public.payments set checkout_subscription_id=p_subscription
+    where stripe_id=p_invoice and kind='membership';
+$$;
+create function public.update_checkout_refund_state(p_refund text, p_state text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_state not in ('succeeded','failed','canceled') then return; end if;
+  p_state := public.merge_checkout_refund_state(p_refund,p_state);
+  update public.membership_checkout_attempts set refund_state=p_state,
+    status=case when p_state='succeeded' then 'refunded' else 'failed' end, updated_at=now()
+    where refund_id=p_refund and coalesce(refund_state,'') not in ('failed','canceled');
+  update public.rejected_pack_checkouts set refund_state=p_state
+    where refund_id=p_refund and coalesce(refund_state,'') not in ('failed','canceled');
+end;
+$$;
+revoke all on function public.link_checkout_invoice(text,text), public.update_checkout_refund_state(text,text) from public, anon, authenticated;
+grant execute on function public.link_checkout_invoice(text,text), public.update_checkout_refund_state(text,text) to service_role;
+
+create or replace function public.complete_pack_purchase(p_purchase uuid, p_intent text, p_session text, p_amount int,
+  p_receipt text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare pp public.pack_purchases; owned text; uid uuid;
+begin
+  select user_id into uid from public.pack_purchases where id = p_purchase;
+  if uid is null then return jsonb_build_object('ok', false, 'reason', 'Purchase not found.'); end if;
+  perform public.lock_account_credit(uid);      -- same order as start_pack_purchase: this lock, then the row
+  select * into pp from public.pack_purchases where id = p_purchase for update;
+  if exists (select 1 from public.rejected_pack_checkouts where payment_intent=p_intent) then
+    return jsonb_build_object('ok',false,'reason','This payment was already refused.');
+  end if;
+  if pp.status in ('paid', 'refunded') then
+    if pp.payment_intent is not distinct from p_intent then return jsonb_build_object('ok', true, 'already', true); end if;
+    insert into public.rejected_pack_checkouts(purchase_id,payment_intent,session_id) values (p_purchase,p_intent,p_session) on conflict (payment_intent) do nothing;
+    return jsonb_build_object('ok', false, 'reason', 'This pack was already paid.');
+  end if;
+  owned := public.pack_owned(pp.user_id, pp.bootcamp);
+  if owned is not null then
+    update public.pack_purchases set status = 'cancelled', hold_expires_at = null where id = pp.id and status = 'pending';
+    insert into public.rejected_pack_checkouts(purchase_id,payment_intent,session_id) values (p_purchase,p_intent,p_session) on conflict (payment_intent) do nothing;
+    return jsonb_build_object('ok', false, 'reason', owned);
+  end if;
+  if pp.status = 'cancelled' then
+    -- The hold ran out (its credit went back) before the payment arrived. They paid: honour it.
+    update public.pack_purchases set status = 'pending' where id = pp.id;
+  end if;
+  perform public.pack_true_up(pp.id, p_amount);
+  update public.pack_purchases set amount_cents = coalesce(p_amount, 0), payment_intent = p_intent,
+    stripe_session_id = coalesce(p_session, stripe_session_id) where id = pp.id;
+  perform public.pack_paid(pp.id);
+  if coalesce(p_amount, 0) > 0 then
+    insert into public.payments (user_id, kind, description, amount_cents, stripe_id, payment_intent, receipt_url)
+      values (pp.user_id, 'pack', public.pack_label(pp.sessions, pp.bootcamp), p_amount, p_intent, p_intent, p_receipt)
+      on conflict (stripe_id) do nothing;
+  end if;
+  return jsonb_build_object('ok', true, 'already', false);
+end;
+$$;
 
 create or replace function public.checkout_status(p_kind text, p_ref text)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
@@ -201,7 +292,7 @@ begin
   if p_kind = 'practice' then
     select s0.* into s from public.signups s0
       left join public.signup_checkout_attempts ca on ca.signup_id = s0.id and ca.session_id = p_ref
-      where s0.user_id = uid and (s0.id::text = p_ref or ca.session_id is not null) limit 1;
+      where s0.user_id = uid and (s0.id::text = p_ref or s0.stripe_session_id = p_ref or ca.session_id is not null) limit 1;
     if s.id is null then return jsonb_build_object('status', 'unknown'); end if;
     if s.id::text <> p_ref then
       select * into pay from public.payments where signup_id = s.id and checkout_session_id = p_ref and kind = 'drop_in'
@@ -233,26 +324,29 @@ begin
     if s.status = 'cancelled' then return jsonb_build_object('status', 'failed'); end if;
     return jsonb_build_object('status', 'processing');
   elsif p_kind = 'pack' then
-    select * into pp from public.pack_purchases where id::text = p_ref and user_id = uid;
-    if pp.id is null then return jsonb_build_object('status', 'unknown'); end if;
-    if pp.status = 'paid' then return jsonb_build_object('status', 'confirmed'); end if;
-    if pp.status = 'refunded' then return jsonb_build_object('status', 'refunded'); end if;
-    select * into rejected from public.rejected_pack_checkouts where purchase_id = pp.id;
-    if rejected.purchase_id is not null then
-      if exists (select 1 from public.refund_failures where refund_id = rejected.refund_id) then
-        return jsonb_build_object('status', 'failed');
-      end if;
-      return jsonb_build_object('status', 'refunded');
+    select r.* into rejected from public.rejected_pack_checkouts r join public.pack_purchases p on p.id=r.purchase_id
+      where p.user_id=uid and r.session_id=p_ref;
+    if found then
+      if rejected.refund_state in ('failed','canceled') or exists
+        (select 1 from public.refund_failures where refund_id=rejected.refund_id)
+      then return jsonb_build_object('status','failed'); end if;
+      return jsonb_build_object('status',case when rejected.refund_state='succeeded' then 'refunded' else 'processing' end);
     end if;
-    -- An expired hold can still be honored when its Stripe payment arrives.
-    return jsonb_build_object('status', 'processing');
+    select * into pp from public.pack_purchases where user_id=uid and (stripe_session_id=p_ref or id::text=p_ref);
+    if pp.id is null then return jsonb_build_object('status','unknown'); end if;
+    -- A legacy purchase-only link cannot identify which session paid or was refunded.
+    if pp.id::text=p_ref then return jsonb_build_object('status','unknown'); end if;
+    if pp.status='paid' then return jsonb_build_object('status','confirmed'); end if;
+    if pp.status='refunded' then return jsonb_build_object('status','refunded'); end if;
+    return jsonb_build_object('status','processing');
   elsif p_kind = 'membership' then
     select * into a from public.membership_checkout_attempts where user_id = uid
       and (session_id = p_ref or attempt_id::text = p_ref) limit 1;
     select * into pay from public.payments where kind = 'membership' and user_id = uid
-      and checkout_session_id = coalesce(a.session_id, p_ref) order by created_at desc limit 1;
+      and (checkout_session_id = coalesce(a.session_id, p_ref) or checkout_subscription_id = a.subscription_id) order by created_at limit 1;
     if pay.id is not null then
-      if public.refunded_so_far(pay.stripe_id) > 0 then return jsonb_build_object('status', 'refunded'); end if;
+      refunded_cents := public.refunded_so_far(pay.stripe_id);
+      if refunded_cents > 0 then return jsonb_build_object('status',case when refunded_cents>=pay.amount_cents then 'refunded' else 'partially_refunded' end); end if;
       return jsonb_build_object('status', 'confirmed');
     end if;
     if a.session_id is not null then
@@ -273,15 +367,50 @@ begin
 end;
 $$;
 
--- NULL means an unpaid or coach-settled signup, not a Stripe payment.
-do $$
-declare definition text;
+-- Freeze Stripe's complete request before sending it. A replacement must name the expired session.
+create table public.booking_checkout_reservations (
+  kind text not null check (kind in ('practice','pack')),
+  booking_id uuid not null,
+  id uuid not null default gen_random_uuid(),
+  params jsonb not null,
+  session_id text,
+  primary key (kind,booking_id)
+);
+alter table public.booking_checkout_reservations enable row level security;
+revoke all on public.booking_checkout_reservations from public, anon, authenticated;
+
+create function public.reserve_booking_checkout(p_kind text, p_booking uuid, p_params jsonb, p_expired text default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare r public.booking_checkout_reservations;
 begin
-  select pg_get_functiondef('public.my_cancellation_quote(uuid)'::regprocedure) into definition;
-  if strpos(definition, 's.paid_via <> ''stripe''') > 0 then
-    execute replace(definition, 's.paid_via <> ''stripe''', 's.paid_via is distinct from ''stripe''');
-  elsif strpos(definition, 's.paid_via is distinct from ''stripe''') = 0 then
-    raise exception 'Unexpected my_cancellation_quote definition';
-  end if;
+  insert into public.booking_checkout_reservations as existing(kind,booking_id,params)
+    values (p_kind,p_booking,p_params)
+    on conflict (kind,booking_id) do update set id=gen_random_uuid(), params=excluded.params, session_id=null
+    where p_expired is not null and existing.session_id=p_expired;
+  select * into r from public.booking_checkout_reservations where kind=p_kind and booking_id=p_booking;
+  return to_jsonb(r);
 end;
 $$;
+
+create function public.save_booking_checkout(p_kind text, p_booking uuid, p_reservation uuid, p_session text)
+returns boolean language plpgsql security definer set search_path = '' as $$
+begin
+  update public.booking_checkout_reservations set session_id=p_session
+    where kind=p_kind and booking_id=p_booking and id=p_reservation
+      and (session_id is null or session_id=p_session);
+  if not found then return false; end if;
+  if p_kind='practice' then
+    perform public.save_signup_checkout(p_booking,p_session);
+    update public.signups set stripe_session_id=p_session
+      where id=p_booking and status in ('pending','confirmed')
+        and stripe_payment_intent is null;
+  else
+    perform public.pack_checkout_opened(p_booking,p_session);
+  end if;
+  return true;
+end;
+$$;
+revoke all on function public.reserve_booking_checkout(text,uuid,jsonb,text), public.save_booking_checkout(text,uuid,uuid,text)
+  from public, anon, authenticated;
+grant execute on function public.reserve_booking_checkout(text,uuid,jsonb,text), public.save_booking_checkout(text,uuid,uuid,text)
+  to service_role;

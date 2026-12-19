@@ -36,10 +36,25 @@ Deno.test("with no credit, the pack opens Checkout for its price; asking again r
   assertEquals([made.line_items[0].price_data.unit_amount, made.payment_method_types], [6500, ["card"]]);
   assertEquals(made.line_items[0].price_data.product_data.name,
     "SF Tsunami bootcamp pack for Spring 2027: 4 sessions, never expires");
-  assert(made.success_url.startsWith(base + "/"));
+  assertEquals(made.success_url, base + "/?pack={CHECKOUT_SESSION_ID}#account");
   assert(pp.stripe_session_id, "the session is kept on the purchase");
   const again = await packCheckout(deps(stripe), p, base);
   assertEquals([again.url, again.reused, stripe.sessionsMade.length], [r.url, true, 1]);
+});
+
+Deno.test("two pack checkout requests share one Stripe session and a completed session blocks another", opts, async () => {
+  const stripe = new FakeStripe();
+  const p = await who("TwoTabs");
+  const [a, b] = await Promise.all([packCheckout(deps(stripe), p, base), packCheckout(deps(stripe), p, base)]);
+  assert(a.url);
+  assertEquals(b.url, a.url);
+  assertEquals(stripe.sessionsMade.length, 1);
+  const [purchase] = await sql`select stripe_session_id from public.pack_purchases where user_id = ${p.id}`;
+  const session = await stripe.checkout.sessions.retrieve(purchase.stripe_session_id);
+  session.status = "complete";
+  const retry = await packCheckout(deps(stripe), p, base);
+  assert(retry.problem?.includes("already completed"));
+  assertEquals(stripe.sessionsMade.length, 1);
 });
 
 Deno.test("account credit that covers the pack buys it with no Checkout", opts, async () => {
