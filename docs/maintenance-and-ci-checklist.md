@@ -23,6 +23,7 @@
 - [x] Extract Account into its own module. Keep data loading on entry and share history rendering with Coach tools.
 - [ ] Extract Coach tools one workflow at a time.
   - [x] Extract Members, including the directory, member details, and member actions.
+  - [x] Extract Payments, including failed renewals, outstanding charges, and refund dialogs.
 - [ ] Update frequently changing counts, timers, and rows in place while preserving keyboard focus and scroll position.
 
 ### First frontend slice measurements

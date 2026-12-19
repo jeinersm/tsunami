@@ -4,6 +4,7 @@
 // this file only shows data and calls them.
 import { agreementName, createAccount, planCovers, planEvery, readAccount } from "./account.js?v=__BUILD__";
 import { createCoachMembers, readCoachMembers } from "./coach-members.js?v=__BUILD__";
+import { createCoachPayments, readCoachPayments } from "./coach-payments.js?v=__BUILD__";
 import { historyInto } from "./history-view.js?v=__BUILD__";
 import { createPracticeScheduling } from "./practice-scheduling.js?v=__BUILD__";
 import { allRows, client as sb, fn, initializeSupabase, q, rpc, signOut } from "./supabase-client.js?v=__BUILD__";
@@ -23,7 +24,7 @@ const S = {
   session: null, me: null, settings: null, practices: [], roster: {}, mine: {}, myHistory: [], prices: {}, membership: null,
   accountData: null, allPlans: [], venues: [], coachSignups: [], refundIssues: [], profiles: {},
   tiers: [], agreements: [], accepted: {}, invites: {}, coachInvites: [], members: null, membersDays: 90,
-  paymentsList: null, payFilter: "all", payQuery: "", payDate: "", coachTab: "practices",
+  paymentsList: null, coachTab: "practices",
   view: "practices", tab: "all", open: {}, manage: {}, menu: false, now: Date.now(),
   readyScreen: null, err: null, confirming: null, teamupLinked: null, practicePayments: [], managedPractices: [], authMode: "signin", draft: null, recovery: false,
   aal: null, aalNext: null, mfa: { factors: null, enrolling: null },
@@ -236,14 +237,9 @@ async function readCoachScreen(tab, background, current) {
       data = { members, tiers };
       break;
     }
-    case "payments": {
-      const [paymentsList, failedPayments, coachOwed] = await Promise.all([
-        allRows(() => sb.from("payment_list").select("*").order("created_at", { ascending: false }).order("id", { ascending: false })),
-        rpc("coach_failed_payments", { p_days: 90 }).catch(() => []), rpc("coach_owed").catch(() => []),
-      ]);
-      data = { paymentsList, failedPayments: failedPayments || [], coachOwed: coachOwed || [] };
+    case "payments":
+      data = await readCoachPayments();
       break;
-    }
     case "setup":
       data = await readCoachSetup(current);
       break;
@@ -1566,6 +1562,12 @@ const practiceScheduleDialog = (edit) => scheduling.practiceScheduleDialog(edit,
   practices: S.practices, settings: S.settings, venues: S.venues, now: S.now,
 });
 
+const coachPayments = createCoachPayments({
+  act, modal, render, toast, owedButtons,
+  invalidatePayments: () => { S.paymentsList = null; },
+  invalidateMembers: () => { S.members = null; },
+});
+
 const coachMembers = createCoachMembers({
   act, ask, modal, render, toast, copyEmails, isAdmin, tiersEnabled: TIERS_ON,
   invalidateMembers: () => { S.members = null; },
@@ -1575,7 +1577,7 @@ const coachMembers = createCoachMembers({
     render();
     refresh();
   },
-  openPackRefund: packRefundDialog,
+  openPackRefund: coachPayments.packRefundDialog,
   openActivity: (id, name) => {
     S.repView = "activity";
     S.actUser = id;
@@ -1597,7 +1599,9 @@ function coachView() {
     ...(S.rep && S.rep.weeks ? attendanceReport() : [h("div", { class: "empty", text: "Loading…" })])];
   const body = S.coachTab === "members" ? coachMembers.view({
     members: S.members, days: S.membersDays, now: S.now, tiers: S.tiers,
-  }) : S.coachTab === "payments" ? paymentsTab() : S.coachTab === "reports" ? reportsTab() : S.coachTab === "teamup" ? teamupTab() : S.coachTab === "setup" ? setupTab() : practicesTab();
+  }) : S.coachTab === "payments" ? coachPayments.view({
+    paymentsList: S.paymentsList, failedPayments: S.failedPayments, coachOwed: S.coachOwed, now: S.now,
+  }) : S.coachTab === "reports" ? reportsTab() : S.coachTab === "teamup" ? teamupTab() : S.coachTab === "setup" ? setupTab() : practicesTab();
   const bad = S.problems.filter((x) => x.level === "bad").length;
   const banner = bad && S.coachTab !== "reports" ? h("div", { class: "banner bad", role: "status" }, h("span", { text: plural(bad, "problem") + " " + (bad === 1 ? "needs" : "need") + " a look. " }), h("a", { href: "#coach/reports", text: "Open Reports", onclick: () => { S.repView = "problems"; S.rep = null; } })) : null;
   return [h("a", { href: "#practices", class: "link", text: "← Practices" }), coachNav(), banner, ...body].filter(Boolean);
@@ -1633,122 +1637,6 @@ function practicesTab() {
       up.length ? h("div", { class: "list" }, up.map(row)) : h("div", { class: "empty", text: "Nothing scheduled." }),
       past.length ? h("details", {}, h("summary", { text: "Last 3 weeks (" + past.length + ")" }), h("div", { class: "list" }, past.map(row))) : null),
   ];
-}
-
-/* ----- payments ----- */
-const PAY_STATUS = [["all", "All"], ["paid", "Paid"], ["partly_refunded", "Partly refunded"], ["refunded", "Refunded"]];
-const payKind = (x) => (x.kind === "membership" ? "Membership" : x.practice_id ? "Signup" : x.kind);
-function payMatches(x) {
-  const qy = S.payQuery.trim().toLowerCase().replace(/^#/, "");
-  return (S.payFilter === "all" || x.status === S.payFilter)
-    && (!S.payDate || (x.practice_starts_at && pacificDate(ms(x.practice_starts_at)) === S.payDate))
-    && (!qy || [x.name, x.email, x.description, x.practice_title, String(x.receipt_no)].some((v) => v && String(v).toLowerCase().includes(qy)));
-}
-function payRows() {
-  if (S.paymentsList === null) return h("div", { class: "empty", text: "Loading payments…" });
-  const list = S.paymentsList.filter(payMatches);
-  const got = list.reduce((a, x) => a + x.amount_cents, 0), back = list.reduce((a, x) => a + x.refunded_cents, 0);
-  return [h("div", { class: "totals" }, h("span", {}, "Collected ", h("b", { text: money(got) })), h("span", {}, "Refunded ", h("b", { text: money(back) })), h("span", {}, "Net ", h("b", { text: money(got - back) })), h("small", { class: "muted", text: plural(list.length, "payment") })),
-    list.length ? h("div", { class: "list" }, list.map((x) => {
-      const back = x.refunded_cents + (x.credit_refunded_cents || 0), left = x.amount_cents - back;
-      const chip = x.status === "refunded" ? ["Refunded", "bad"] : x.status === "partly_refunded" ? ["Refunded " + money(back), "warn"] : ["Paid", "good"];
-      return h("div", { class: "li" },
-        h("div", {}, h("b", { text: "#" + x.receipt_no + " · " + (x.name || x.email) + " · " + money(x.amount_cents) }),
-          h("small", { text: [shortDate(ms(x.created_at)), payKind(x), x.practice_starts_at ? (x.practice_title || "") + " " + F(ms(x.practice_starts_at), { month: "short", day: "numeric" }) : x.description].filter(Boolean).join(" · ") })),
-        h("span", { class: "row" }, h("span", { class: "chip " + chip[1], text: chip[0] }),
-          x.receipt_url ? h("a", { class: "btn sm", href: x.receipt_url, target: "_blank", rel: "noopener", text: "Receipt" }) : null,
-          left > 0 ? h("button", { class: "btn sm", text: "Refund", onclick: () => x.kind === "pack" ? packRefundDialog({ payment: x.id }) : refundDialog(x) }) : null));
-    })) : h("div", { class: "empty", text: S.paymentsList.length ? "No payments match." : "No payments yet." })];
-}
-// Membership renewals that failed: Stripe retries them for a week or two, then cancels the membership.
-function failedPaymentsPanel() {
-  const rows = S.failedPayments || [];
-  if (!rows.length) return null;
-  const date = (x) => F(ms(x), { month: "short", day: "numeric" });
-  const state = (f) => f.status === "paid" ? h("span", { class: "chip good", text: "Paid " + date(f.resolved_at) })
-    : f.status === "gave_up" ? h("span", { class: "chip bad", text: "Stripe gave up " + date(f.resolved_at) + " · membership ended" })
-    : h("span", { class: "chip warn", text: f.next_attempt_at ? "Retrying · next try " + date(f.next_attempt_at) : "Not retrying · they need to pay in Manage billing" });
-  const retrying = rows.filter((f) => f.status === "retrying").length;
-  return h("section", { class: "panel", id: "failed-payments" }, h("h2", { text: "Failed membership payments" }),
-    h("p", { class: "sub", text: (retrying ? plural(retrying, "membership") + " still being retried. " : "") + "Stripe retries a failed renewal for a week or two, then cancels the membership. A membership stops covering practices a day after a payment fails and covers them again once one goes through. The member is emailed a link to update their card." }),
-    h("div", { class: "list" }, rows.map((f) => h("div", { class: "li" },
-      h("div", {}, h("b", { text: (f.name || f.email || "Unknown member") + " · " + (f.plan || "Membership") + " · " + money(f.amount_cents) }),
-        h("small", { text: "Failed " + date(f.first_failed_at) + (f.attempts > 1 ? " · " + plural(f.attempts, "attempt") + ", last " + date(f.last_failed_at) : "")
-          + (f.status === "retrying" ? (f.covered_until && ms(f.covered_until) > S.now ? " · covered until " + until(ms(f.covered_until)) : " · not covering practices") : "")
-          + (f.reason ? " · " + f.reason : "") + (f.email && f.name ? " · " + f.email : "") })),
-      state(f)))));
-}
-function owedPanel() {
-  const rows = S.coachOwed || [];
-  if (!rows.length) return null;
-  const total = rows.reduce((a, o) => a + o.amount_cents, 0);
-  return h("section", { class: "panel", id: "owed" }, h("h2", { text: "Still owed" }),
-    h("p", { class: "sub", text: plural(rows.length, "player") + " a coach added after a session still owe" + (rows.length === 1 ? "s " : " ") + money(total) + ". They see a Pay button in the app, and can't sign up for more until it's paid or waived." }),
-    h("div", { class: "list" }, rows.map((o) => h("div", { class: "li" },
-      h("div", {}, h("b", { text: (o.name || o.email) + " · " + money(o.amount_cents) }),
-        h("small", { text: o.label + (o.added_by_name ? " · added by " + o.added_by_name : "") + " · " + F(ms(o.owed_since), { month: "short", day: "numeric" }) + (o.card_ok ? " · card on file" : "") })),
-      h("div", { class: "btns" }, owedButtons(o.signup_id, o.card_ok, o.name || o.email))))));
-}
-function paymentsTab() {
-  return [owedPanel(), failedPaymentsPanel(), h("section", { class: "panel" }, h("h2", { text: "Payments" }),
-    h("div", { class: "grid2" },
-      h("label", { class: "f" }, "Search", h("input", { type: "search", id: "pay_search", value: S.payQuery, placeholder: "Name, email or receipt #", oninput: (e) => { S.payQuery = e.target.value; redrawList("paylist", payRows); } })),
-      h("label", { class: "f" }, "Practice date", h("input", { type: "date", id: "pay_date", value: S.payDate, onchange: (e) => { S.payDate = e.target.value; redrawList("paylist", payRows); } }))),
-    h("div", { class: "filters", role: "group", "aria-label": "Status" }, PAY_STATUS.map(([k, t]) => h("button", { class: "fchip", "aria-pressed": S.payFilter === k, text: t, onclick: () => { S.payFilter = k; render(); } })),
-      S.payDate ? h("button", { class: "fchip", text: "Clear date", onclick: () => { S.payDate = ""; render(); } }) : null),
-    liveList("paylist", payRows),
-    h("p", { class: "muted", text: "Refunds made in the Stripe dashboard show up here too." }))];
-}
-function refundDialog(x) {
-  const left = x.amount_cents - x.refunded_cents - (x.credit_refunded_cents || 0);
-  const v = { amount: String(left / 100), note: "" };
-  const requestId = crypto.randomUUID(); // the same id on a retry, so a double click cannot refund twice
-  const close = modal([h("h3", { text: "Refund #" + x.receipt_no }),
-    h("p", { text: (x.name || x.email) + " paid " + money(x.amount_cents) + (x.refunded_cents ? ", " + money(x.refunded_cents) + " already refunded" : "")
-      + (x.credit_refunded_cents ? ", " + money(x.credit_refunded_cents) + " refunded as account credit" : "") + "." }),
-    h("label", { class: "f" }, "Amount to refund ($, up to " + money(left) + ")", h("input", { type: "number", id: "r_amount", min: "0.5", step: "0.01", max: String(left / 100), value: v.amount, oninput: (e) => { v.amount = e.target.value; } })),
-    h("label", { class: "f" }, "Note for refunds as credit (optional; they see it)", h("input", { id: "r_note", maxLength: 500, oninput: (e) => { v.note = e.target.value; } })),
-    x.practice_id ? h("p", { class: "muted", text: "This only refunds money. To take them off the list too, use Remove on the practice; that refunds by your refund rules." }) : null,
-    x.kind === "membership" ? h("p", { class: "muted", text: "This does not cancel the membership. They can cancel it under Manage billing." }) : null,
-    h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
-      h("button", { class: "btn", text: "Refund as credit", onclick: () => {
-        // 029: account credit instead of the card. Nothing goes to Stripe; it pays for their next bookings.
-        const cents = Math.round(+v.amount * 100);
-        if (!(cents > 0) || cents > left) { toast("Enter an amount up to " + money(left) + ".", true); return; }
-        close();
-        act(async () => { const r = await rpc("coach_refund_as_credit", { p_payment: x.id, p_cents: cents, p_note: v.note.trim() }); S.paymentsList = null; return r; },
-          () => "Refunded " + money(cents) + " as account credit.");
-      } }),
-      h("button", { class: "btn primary", text: "Refund", onclick: () => {
-        const cents = Math.round(+v.amount * 100);
-        if (!(cents > 0) || cents > left) { toast("Enter an amount up to " + money(left) + ".", true); return; }
-        close();
-        act(async () => { const r = await fn("refund-payment", { payment_id: x.id, amount_cents: cents, request_id: requestId }); S.paymentsList = null; return r; },
-          (r) => "Refunded " + money((r && r.amount) || cents) + ". Stripe emails the receipt.");
-      } }))]);
-}
-// 031: a bootcamp pack is refunded pro-rata. The database works out the unused sessions' share of what they paid, and
-// those sessions come off their account; the admin only picks card or account credit.
-async function packRefundDialog(ref) {
-  let q;
-  try { q = await rpc("coach_pack_refund_quote", { p_credit: ref.credit || null, p_payment: ref.payment || null }); }
-  catch (e) { toast(e.message, true); return; }
-  const gone = (r) => { S.paymentsList = null; S.members = null; return r; };
-  const what = (card, credit, back) => [card ? money(card) + back + " to their card" : "", credit ? money(credit) + back + " as account credit" : ""]
-    .filter(Boolean).join(" and ");
-  const done = (r) => "Refunded " + what(r.card_cents, r.credit_cents, "") + ". " + plural(r.sessions, "unused session") + " taken back.";
-  const close = modal([h("h3", { text: "Refund " + (q.label || "the bootcamp pack") }),
-    q.problem ? h("p", { text: q.problem }) : [
-      h("p", { text: q.name + " has " + q.unused + " of " + q.sessions + " sessions unused (not used or booked). A refund gives back that share of what they paid, and those sessions come off their account." }),
-      h("p", { text: "Refund: " + what(q.card_cents, q.credit_cents, " back") + "." }),
-      q.card_cents ? h("p", { class: "muted", text: "Or refund all " + money(q.card_cents + q.credit_cents) + " as account credit." }) : null],
-    h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
-      q.problem ? null : h("button", { class: q.card_cents ? "btn" : "btn primary", text: "Refund as credit", onclick: () => {
-        close(); act(async () => gone(await rpc("coach_refund_pack_as_credit", { p_purchase: q.purchase_id })), done);
-      } }),
-      q.problem || !q.card_cents ? null : h("button", { class: "btn primary", text: "Refund", onclick: () => {
-        close(); act(async () => gone(await fn("refund-payment", { pack_purchase_id: q.purchase_id })), done);
-      } }))]);
 }
 
 /* ----- Reports: problems, money, attendance, and what coaches changed ----- */
@@ -2720,12 +2608,13 @@ async function main() {
       sessionRevision++;
       account.reset();
       coachMembers.reset();
+      coachPayments.reset();
       activeRefresh = null;
       Object.assign(S, {
         readyScreen: null, err: null, me: null, membership: null, aal: null, aalNext: null, mfa: { factors: null, enrolling: null },
         accountData: null, teamupLinked: null, pack: null, myCode: null, owed: [],
         profiles: {}, staffRows: [], coachSignups: [], coachInvites: [], refundIssues: [], usawWarn: {}, managedPractices: [],
-        members: null, paymentsList: null, tu: null, rep: null, problems: [], confirming: null,
+        members: null, paymentsList: null, failedPayments: [], coachOwed: [], tu: null, rep: null, problems: [], confirming: null,
         mine: {}, myHistory: [], practicePayments: [], manage: {}, open: {}, menu: false, draft: null, editing: false,
       });
       if (S.ci) { S.ci.rows = null; S.ci.code = null; S.ci.err = null; S.ci.undo = null; }
