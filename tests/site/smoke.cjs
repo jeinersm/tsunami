@@ -1132,18 +1132,37 @@ async function done(t) {
     // 17. Payments: status filter, search, and a partial refund through refund-payment.
     const pay = (id, no, extra) => ({ id, receipt_no: no, created_at: new Date(Date.now() - no * 1000).toISOString(), kind: "signup", description: "Practice", amount_cents: 1500, stripe_id: "pi_" + no, receipt_url: "https://pay.stripe.test/r/" + no,
       user_id: OTHER, name: "Alex Park", email: "alex@example.test", practice_id: "p-open", practice_starts_at: practice("p-open", 2).starts_at, practice_title: "Martin Luther King Jr. Pool", refunded_cents: 0, status: "paid", ...extra });
-    const payments = [pay("pay1", 1001), pay("pay2", 1002, { refunded_cents: 750, credit_refunded_cents: 250, status: "partly_refunded" }),
+    const payments = [pay("pay1", 1001, { practice_starts_at: "2026-12-10T06:30:00Z" }), pay("pay2", 1002, { refunded_cents: 750, credit_refunded_cents: 250, status: "partly_refunded" }),
       pay("pay3", 1003, { kind: "membership", description: "Monthly membership", amount_cents: 6000, practice_id: null, practice_starts_at: null, practice_title: null, name: "Blair Chen", email: "blair@example.test" })];
-    t = await page(browser, base, coachFixtures({ tables: { payment_list: payments }, functions: { "refund-payment": { refund: "re_1", amount: 750, remaining: 750 } } }), "#coach/payments");
+    t = await page(browser, base, coachFixtures({ tables: { payment_list: payments }, functions: { "refund-payment": { refund: "re_1", amount: 750, remaining: 750 } } }), "#coach");
+    await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
+    ok(!t.calls.some((c) => c.table === "payment_list" || c.name === "coach_failed_payments" || c.name === "coach_owed"),
+      "Coach Practices defers all Payments reads");
+    await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole("link", { name: "Payments" }).click();
     await t.p.locator("#paylist").getByText("#1001 · Alex Park · $15").waitFor();
+    const paymentReads = t.calls.filter((c) => c.table === "payment_list").length;
+    ok(paymentReads === 1 && t.calls.some((c) => c.name === "coach_failed_payments") && t.calls.some((c) => c.name === "coach_owed"),
+      "opening Payments loads the directory, failed renewals, and outstanding charges");
     ok(/Collected\s*\$90[\s\S]*Refunded\s*\$7\.50[\s\S]*Net\s*\$82\.50/.test(await t.p.locator("#paylist .totals").innerText()), "totals add up collected, refunded and net");
     await t.p.getByRole("button", { name: "Partly refunded" }).click();
     ok((await t.p.locator("#paylist .li").count()) === 1 && (await t.p.locator("#paylist .chip").getByText("Refunded $10").isVisible()), "status filter shows partly refunded payments (card and credit refunds together)");
     await t.p.getByRole("button", { name: "All", exact: true }).click();
-    await t.p.locator("#pay_search").fill("1003");
+    await t.p.locator("#pay_search").fill("#1003");
     ok((await t.p.locator("#paylist .li").count()) === 1 && (await t.p.locator("#paylist").getByText(/Membership/).isVisible()), "search by receipt number");
+    ok(await t.p.locator("#pay_search").evaluate((el) => el === document.activeElement)
+      && t.calls.filter((c) => c.table === "payment_list").length === paymentReads,
+      "payment search keeps focus and uses the loaded list");
     await t.p.locator("#pay_search").fill("");
+    await t.p.locator("#pay_date").fill("2026-12-09");
+    ok(await t.p.locator("#paylist .li").count() === 1 && await t.p.locator("#paylist").getByText("#1001 · Alex Park · $15").isVisible(),
+      "the practice date filter uses Pacific time");
+    await t.p.locator("#pay_date").fill("");
     await t.p.locator("#paylist .li").filter({ hasText: "#1001" }).getByRole("button", { name: "Refund" }).click();
+    await t.p.locator("#r_amount").fill("15.01");
+    await t.p.getByRole("dialog").getByRole("button", { name: "Refund", exact: true }).click();
+    await t.p.getByText("Enter an amount up to $15.").waitFor();
+    ok(!t.calls.some((c) => c.type === "function" && c.name === "refund-payment"),
+      "the refund dialog rejects amounts above the remaining balance before making a request");
     await t.p.locator("#r_amount").fill("7.50");
     await t.p.getByRole("dialog").getByRole("button", { name: "Refund", exact: true }).click();
     await t.p.getByText("Refunded $7.50. Stripe emails the receipt.").waitFor();
@@ -2014,7 +2033,7 @@ async function done(t) {
       const stampedBase = "http://127.0.0.1:" + stampedServer.address().port;
       const hasVersion = (p, build) => p.evaluate((v) => {
         const resources = performance.getEntriesByType("resource").map(({ name }) => new URL(name));
-        return ["account.js", "app.js", "coach-members.js", "history-view.js", "practice-scheduling.js", "supabase-client.js", "view-helpers.js"].every((file) =>
+        return ["account.js", "app.js", "coach-members.js", "coach-payments.js", "history-view.js", "practice-scheduling.js", "supabase-client.js", "view-helpers.js"].every((file) =>
           resources.some((url) => url.pathname === "/" + file && url.searchParams.get("v") === v));
       }, build);
 
