@@ -1,6 +1,6 @@
 """Rehearse the staged TeamUp import at club volume on an empty, disposable Supabase project.
 
-  SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py setup <staging-ref> /tmp/live.json
+  SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py setup-teamup <staging-ref> /tmp/live.json
   SUPABASE_ACCESS_TOKEN=... python3 tests/live/teamup_volume.py /tmp/live.json <staging-ref>
   SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py cleanup <staging-ref>
 """

@@ -2032,6 +2032,9 @@ async function done(t) {
     await t.p.getByText("Added Alex Park. They owe $15 and see a Pay button in the app.", { exact: false }).waitFor();
     let addArgs = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "add_player").pop()[1];
     ok(addArgs.p_practice === "p-past" && addArgs.p_user === OTHER && addArgs.p_role === "field" && addArgs.p_how === "owe", "a coach adds someone to a past session; by default they owe it");
+    ok(t.calls.some((c) => c.name === "coach_find_walk_in_players" && c.values.p_practice === "p-past")
+      && t.calls.filter((c) => c.table === "profiles" && c.cols?.includes("medical_notes")).every((c) => c.filters.includes("id")),
+      "Coach tools scopes medical details to the opened roster and searches for walk-ins separately");
     await done(t);
     t = await page(browser, base, pastCoach({}, false), "#practices");
     await t.p.locator("#p-p-past").getByRole("button", { name: "Coach tools ⌄" }).click();

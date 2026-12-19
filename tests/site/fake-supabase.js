@@ -136,6 +136,13 @@
     staff_set_teams: (a) => { (F.log = F.log || []).push(["teams", a]);
       for (const [k, v] of Object.entries(a.p_teams || {})) { const r = (F.staffRoster || []).find((x) => x.signup_id === k); if (r) r.team = v; }
       return Object.keys(a.p_teams || {}).length; },
+    coach_find_walk_in_players: (a) => (F.tables.profiles || []).filter((x) => !x.closed_at
+      && ((x.first_name + " " + x.last_name).toLowerCase().includes(a.p_query.toLowerCase())
+        || (x.email || "").toLowerCase().includes(a.p_query.toLowerCase()))
+      && !(F.tables.signups || []).some((s) => s.practice_id === a.p_practice && s.user_id === x.id && s.status === "confirmed"))
+      .slice(0, 8).map(({ id, first_name, last_name, email, card_charge_ok_at }) => ({
+        id, first_name, last_name, email, card_charge_ok: !!card_charge_ok_at,
+      })),
     staff_find_players: (a) => (F.findPlayers || []).filter((x) => (x.first_name + " " + x.last_name).toLowerCase().includes(String(a.p_query || "").toLowerCase())),
     self_check_in: (a) => { (F.log = F.log || []).push(["self_check_in", a]); return new Date().toISOString(); },
     coach_set_complimentary: (a) => { (F.log = F.log || []).push(["comp", a]); return null; },

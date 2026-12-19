@@ -130,7 +130,13 @@ const readPayments = (uid) => sb.from("payments").select("*").eq("user_id", uid)
 const byId = (rows) => Object.fromEntries(rows.map((row) => [row.id, row]));
 const DIRECTORY_COLUMNS = "id, email, first_name, last_name, role";
 const ROSTER_PROFILE_COLUMNS = DIRECTORY_COLUMNS + ", phone, usaw_number, usaw_expires, emergency_name, emergency_relationship, emergency_phone, pronouns, medical_notes, allergies, card_charge_ok_at";
-const readDirectory = (columns) => allRows(() => sb.from("profiles").select(columns).order("id"));
+async function readRosterProfiles(ids) {
+  const batches = [];
+  for (let start = 0; start < ids.length; start += 100) {
+    batches.push(q(sb.from("profiles").select(ROSTER_PROFILE_COLUMNS).in("id", ids.slice(start, start + 100))));
+  }
+  return (await Promise.all(batches)).flat();
+}
 const readCoachSignups = (ids, columns = "*") => ids.length
   ? q(sb.from("signups").select(columns).in("practice_id", ids).in("status", ["pending", "confirmed", "waitlist"])) : [];
 
@@ -154,16 +160,22 @@ const readTeamupLink = () => S.me && !S.me.profile_confirmed_at && S.teamupLinke
 
 const accountQueries = { readPlans, readTiers, readAgreements, readAccepted, readTeamupLink, readPayments };
 
-async function readManagedPractices(ids, managed) {
-  if (!managed.length) return { managedPractices: [] };
+async function readManagedPractices(managed) {
+  if (!managed.length) return { managedPractices: [], staffRows: [], profiles: {}, coachSignups: [], coachInvites: [], usawWarn: {} };
   const roster = rpc("staff_roster", { p_practices: managed });
   if (!isAdmin()) return { staffRows: await roster || [], managedPractices: managed };
-  const [staffRows, coachSignups, profiles, coachInvites, warnings, venues] = await Promise.all([
-    roster, readCoachSignups(ids), readDirectory(ROSTER_PROFILE_COLUMNS),
+  const [staffRows, coachSignups, coachInvites, warnings, venues] = await Promise.all([
+    roster, readCoachSignups(managed),
     q(sb.from("invites").select("*").in("practice_id", managed)),
     rpc("coach_usaw_warnings", { p_practices: managed }).catch(() => []), readVenues(),
   ]);
-  return { staffRows: staffRows || [], coachSignups, profiles: byId(profiles), coachInvites, venues,
+  const rosterIds = new Set(coachSignups.map((s) => s.user_id));
+  const inviteIds = [...new Set(coachInvites.map((i) => i.user_id))].filter((id) => !rosterIds.has(id));
+  const [profiles, inviteNames] = await Promise.all([
+    readRosterProfiles([...rosterIds]),
+    inviteIds.length ? allRows(() => sb.from("profiles").select(DIRECTORY_COLUMNS).in("id", inviteIds).order("id")) : [],
+  ]);
+  return { staffRows: staffRows || [], coachSignups, profiles: byId([...profiles, ...inviteNames]), coachInvites, venues,
     usawWarn: Object.fromEntries((warnings || []).map((w) => [w.signup_id, w.warning])), managedPractices: managed };
 }
 
@@ -181,7 +193,7 @@ async function readPracticeScreen(uid, managed, opened, current) {
       .order("practice_id").order("role").order("created_at").order("user_id").order("display_name")).catch(() => null) : [],
     ids.length ? q(sb.from("signups").select("*").eq("user_id", uid).in("practice_id", ids)) : [],
     priceable.length ? rpc("my_prices", { p_practices: priceable }).catch(() => null) : {},
-    readManagedPractices(ids, isStaff() ? managed.filter((id) => ids.includes(id)) : []),
+    readManagedPractices(isStaff() ? managed.filter((id) => ids.includes(id)) : []),
     ids.length ? allRows(() => sb.rpc("practice_card_summaries", { p_practices: ids }).order("practice_id")).catch(() => null) : [],
   ]);
   if (!current()) return {};
@@ -884,7 +896,7 @@ const pname = (id) => { const p = S.profiles[id]; return p ? ((p.first_name + " 
 
 function manageBlock(p) {
   const rows = S.coachSignups.filter((s) => s.practice_id === p.id).sort((a, b) => (a.role > b.role ? 1 : a.role < b.role ? -1 : ms(a.created_at) - ms(b.created_at)));
-  const noShows = (uid) => S.coachSignups.filter((s) => s.user_id === uid && s.no_show).length;
+  const rosterBySignup = Object.fromEntries((S.staffRows || []).map((row) => [row.signup_id, row]));
   const hasAny = rows.length > 0;
   const invited = S.coachInvites.filter((i) => i.practice_id === p.id);
   const came = rows.filter((s) => s.status === "confirmed" && !s.no_show).length, missed = rows.filter((s) => s.status === "confirmed" && s.no_show).length;
@@ -907,13 +919,13 @@ function manageBlock(p) {
       const pr = S.profiles[s.user_id] || {};
       const chip = isOwed(s) ? ["Owes " + money(s.amount_cents), "bad"] : s.status === "waitlist" ? ["Waitlist", "warn"] : s.status === "pending" ? [(s.amount_cents ? "Paying" : "Claiming") + " (held)", "warn"] : s.paid_via === "stripe" ? ["Paid " + money(s.amount_cents), "good"]
         : ({ membership: ["Member", "blue"], manual: ["Marked paid", "good"], comp: ["Complimentary", "blue"], credit: ["Credit", "blue"], credit_account: ["Account credit", "good"], teamup: ["Booked in TeamUp", "blue"] })[s.paid_via] || ["Free", "blue"];
-      const ns = noShows(s.user_id), pro = pr.pronouns && pr.pronouns !== "Prefer not to answer" ? " (" + pr.pronouns + ")" : "";
+      const ns = rosterBySignup[s.id]?.no_shows ?? (s.no_show ? 1 : 0), pro = pr.pronouns && pr.pronouns !== "Prefer not to answer" ? " (" + pr.pronouns + ")" : "";
       const warn = S.usawWarn[s.id];
       return h("div", { class: "mrow", "data-k": "signup:" + s.id },
         h("div", { class: "who" }, h("b", { text: pname(s.user_id) + pro }), h("span", {}, h("span", { class: "chip " + chip[1], text: chip[0] }), " ", h("span", { class: "chip", text: roleName(s.role) }), s.no_show ? [" ", h("span", { class: "chip bad", text: "No-show" })] : null)),
         h("small", { text: [pr.phone, pr.emergency_name ? "Emergency: " + pr.emergency_name + (pr.emergency_relationship ? " (" + pr.emergency_relationship + ")" : "") + (pr.emergency_phone ? " " + pr.emergency_phone : "") : "", pr.usaw_number ? "USAWP " + pr.usaw_number + (pr.usaw_expires ? " exp " + pr.usaw_expires : "") : "", ns ? ns + " no-show" + (ns > 1 ? "s" : "") : ""].filter(Boolean).join(" · ") || pr.email || "" }),
         pr.medical_notes ? h("small", { class: "medical", text: "Medical: " + pr.medical_notes }) : null,
-        notesBits({ allergies: pr.allergies, staff_note: ((S.staffRows || []).find((r) => r.signup_id === s.id) || {}).staff_note }),
+        notesBits({ allergies: pr.allergies, staff_note: rosterBySignup[s.id]?.staff_note }),
         warn ? h("small", { class: "usaw-warn", text: "USA Water Polo expires " + (pr.usaw_expires || "?") + ", before this " + what(p) + ". Follow up with them." }) : null,
         h("div", { class: "btns" },
           s.status !== "confirmed" ? h("button", { class: "btn sm primary", text: "Mark paid", onclick: () => act(() => rpc("coach_mark_paid", { p_signup: s.id }), "Marked paid.", { updateRoster: true }) }) : null,
@@ -1030,29 +1042,49 @@ const payLink = (id) => ((S.settings && S.settings.site_url) || location.origin)
 // Someone showed up without signing up: once the session has started, a coach adds them. Their membership, Complimentary
 // plan or a credit covers it as usual; otherwise the coach says how they pay.
 function addPlayerForm(p) {
-  const v = { query: "", user: null, role: "field", how: "owe" };
-  const people = Object.values(S.profiles);
-  const taken = new Set(S.coachSignups.filter((s) => s.practice_id === p.id && s.status === "confirmed").map((s) => s.user_id));
-  const results = h("div", { class: "list picks", id: "ap_results" });
+  const v = { user: null, role: "field", how: "owe" };
+  const revision = sessionRevision;
+  let timer, searchVersion = 0;
+  const results = h("div", { class: "list picks", id: "ap_results", "aria-live": "polite" });
   const picked = h("div", { id: "ap_picked" });
   const cardOpt = h("input", { type: "radio", name: "ap_how", value: "card", onchange: () => { v.how = "card"; } });
   const cardNote = h("small", { class: "muted" });
-  const draw = () => {
-    const ql = v.query.trim().toLowerCase();
-    const hits = ql.length < 2 ? [] : people.filter((x) => !taken.has(x.id) && ((x.first_name + " " + x.last_name).toLowerCase().includes(ql) || (x.email || "").toLowerCase().includes(ql))).slice(0, 8);
-    results.replaceChildren(...hits.map((x) => h("button", { class: "li pick", type: "button", onclick: () => { v.user = x; v.query = ""; draw(); } },
-      h("b", { text: (x.first_name + " " + x.last_name).trim() || x.email }), h("small", { text: " " + (x.email || "") }))));
-    if (ql.length >= 2 && !hits.length) results.replaceChildren(h("small", { class: "muted", text: "Nobody matches. They need an account first." }));
-    picked.replaceChildren(v.user ? h("div", { class: "msg" }, h("b", { text: pname(v.user.id) }), " " + (v.user.email || "")) : h("small", { class: "muted", text: "Search for the player by name or email." }));
-    const card = !!(v.user && v.user.card_charge_ok_at);
+  const name = (x) => (x.first_name + " " + x.last_name).trim() || x.email;
+  const drawPicked = () => {
+    picked.replaceChildren(v.user ? h("div", { class: "msg" }, h("b", { text: name(v.user) }), " " + v.user.email)
+      : h("small", { class: "muted", text: "Search for the player by name or email." }));
+    const card = !!v.user?.card_charge_ok;
     cardOpt.disabled = !card;
     if (!card && v.how === "card") { v.how = "owe"; owe.checked = true; }
     cardNote.textContent = v.user && !card ? " (they haven't allowed coach charges)" : "";
   };
+  const search = (input) => {
+    clearTimeout(timer);
+    const version = ++searchVersion, query = input.value.trim();
+    v.user = null;
+    drawPicked();
+    results.replaceChildren();
+    if (query.length < 2) return;
+    results.append(h("small", { class: "muted", text: "Searching…" }));
+    timer = setTimeout(async () => {
+      const found = await rpc("coach_find_walk_in_players", { p_practice: p.id, p_query: query }).catch(() => null);
+      if (!results.isConnected || revision !== sessionRevision || version !== searchVersion || !isAdmin()) return;
+      if (!found?.length) {
+        results.replaceChildren(h("small", { class: "muted", text: found
+          ? "Nobody matches. They need an account first." : "Could not search for players. Try again." }));
+        return;
+      }
+      results.replaceChildren(...found.map((person) => h("button", { class: "li pick", type: "button", onclick: () => {
+        v.user = person;
+        results.replaceChildren();
+        drawPicked();
+      } }, h("b", { text: name(person) }), h("small", { text: " " + person.email }))));
+    }, 180);
+  };
   const owe = h("input", { type: "radio", name: "ap_how", value: "owe", checked: true, onchange: () => { v.how = "owe"; } });
   const close = modal([h("h3", { text: "Add someone to " + label(p) }),
     h("p", { class: "muted", text: "For someone who showed up without signing up. Their membership, Complimentary plan or a credit covers it as usual." }),
-    h("label", { class: "f" }, "Player", h("input", { type: "search", id: "ap_search", autocomplete: "off", oninput: (e) => { v.query = e.target.value; draw(); } })),
+    h("label", { class: "f" }, "Player", h("input", { type: "search", id: "ap_search", autocomplete: "off", maxlength: 254, oninput: (e) => search(e.target) })),
     results, picked,
     p.goalieCap > 0 ? h("label", { class: "f" }, "Played as", h("select", { id: "ap_role", onchange: (e) => { v.role = e.target.value; } },
       h("option", { value: "field", text: "Field" }), h("option", { value: "goalie", text: "Goalie" }))) : null,
@@ -1075,7 +1107,7 @@ function addPlayerForm(p) {
           return r;
         }, (r) => addedMessage(r));
       } }))]);
-  draw();
+  drawPicked();
 }
 function addedMessage(r) {
   const who = "Added " + (r.name || "them");

@@ -242,6 +242,7 @@ is published. The database revokes the legacy import function when the staged pu
 500-row upload and the scheduled atomic publication. Use a disposable staging project with empty TeamUp tables and a coach fixture created there. The script checks, imports, and cleans up against that same project.
 
 ```bash
+python3 tests/live/accounts.py setup-teamup <staging-ref> /tmp/staging-live.json
 python3 tests/live/teamup_volume.py /tmp/staging-live.json <staging-ref>
 ```
 
@@ -371,6 +372,15 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    - After a practice has started: in Coach tools, Add player. Choose "They owe it" and pay from the player's Pay link;
      then, with a player who turned on Coach charges on their Account page and has paid once by card, choose "Charge
      their saved card now".
+   Before any test-data cleanup, run the read-only inventory against staging and compare its counts with the
+   intended launch dataset. It counts pending charges and refunds, and separates carried-over and staff-granted
+   entitlements from records that need review. Confirm payment mode in Stripe before selecting payment records.
+
+   ```bash
+   PGOPTIONS='-c default_transaction_read_only=on' psql -v ON_ERROR_STOP=1 \
+     --file scripts/launch_test_data_inventory.sql --dbname "STAGING_SESSION_POOLER_URI"
+   ```
+
 7. **Go live** only when James says so: live secret key and a live-mode webhook secret, `STRIPE_ALLOW_LIVE=true`,
    and `stripeMode: "live"` in `site/config.js`.
 

@@ -85,44 +85,56 @@ DETAILS = {
 
 def main():
     action, ref = sys.argv[1], sys.argv[2]
-    base = f"https://{ref}.supabase.co"
+    if action not in {"setup", "setup-teamup", "cleanup"}:
+        sys.exit("Expected setup, setup-teamup, or cleanup.")
+    if action == "setup-teamup":
+        from teamup_volume import require_empty_project, staging_url
+
+        base = staging_url(ref)
+        require_empty_project(ref)
+    else:
+        base = f"https://{ref}.supabase.co"
     keys = call("GET", f"https://api.supabase.com/v1/projects/{ref}/api-keys", TOKEN)
     service = next(k["api_key"] for k in keys if k["name"] == "service_role")
 
-    # Their Stripe test charges stay in Stripe after the accounts go, so tell the nightly money check they were
-    # looked at; otherwise coaches would see them as "Stripe took $15 ... but the app has no record of it".
-    sql(ref, f"insert into public.money_check_reviewed (stripe_id, note) select distinct x, 'Test-mode payment from an automated "
-             f"live check; the test account was deleted afterwards.' from public.payments p join auth.users u on u.id = p.user_id "
-             f"cross join lateral (values (p.stripe_id), (p.payment_intent)) v(x) where u.email like '{PREFIX}%' and x is not null "
-             f"on conflict (stripe_id) do nothing; "
-             f"insert into public.money_check_reviewed (stripe_id, note) select distinct s.stripe_payment_intent, 'Test-mode payment from an "
-             f"automated live check; the test account was deleted afterwards.' from public.signups s join auth.users u on u.id = s.user_id "
-             f"where u.email like '{PREFIX}%' and s.stripe_payment_intent is not null on conflict (stripe_id) do nothing;")
-    users = call("GET", f"{base}/auth/v1/admin/users?per_page=1000", service)["users"]
-    for u in users:
-        if (u.get("email") or "").startswith(PREFIX):
-            # Migration 017 keeps payment and agreement records when an account is deleted. These are throwaway test
-            # accounts, so their records go first.
-            for table in ("payments", "agreement_acceptances"):
-                call("DELETE", f"{base}/rest/v1/{table}?user_id=eq.{u['id']}", service)
-            call("DELETE", f"{base}/auth/v1/admin/users/{u['id']}", service)
-            print("deleted test account", u["email"])
-    # Events and practice copies the live checks added (nobody else signs up for them, so they can be deleted).
-    for pr in call("GET", f"{base}/rest/v1/practices?select=id,name&name=like.{PREFIX}*", service):
-        call("DELETE", f"{base}/rest/v1/signups?practice_id=eq.{pr['id']}", service)
-        call("DELETE", f"{base}/rest/v1/practices?id=eq.{pr['id']}", service)
-        print("deleted test event", pr["name"])
-    sql(ref, f"delete from teamup.attendances where email like '{PREFIX}%'; delete from teamup.customers where email like '{PREFIX}%';")
-    # Discount codes the live check made (E2E-...).
-    sql(ref, "delete from public.discount_codes where code like 'E2E-%';")
-    if action == "cleanup":
-        return
+    if action != "setup-teamup":
+        # Their Stripe test charges stay in Stripe after the accounts go, so tell the nightly money check they were
+        # looked at; otherwise coaches would see them as "Stripe took $15 ... but the app has no record of it".
+        sql(ref, f"insert into public.money_check_reviewed (stripe_id, note) select distinct x, 'Test-mode payment from an automated "
+                 f"live check; the test account was deleted afterwards.' from public.payments p join auth.users u on u.id = p.user_id "
+                 f"cross join lateral (values (p.stripe_id), (p.payment_intent)) v(x) where u.email like '{PREFIX}%' and x is not null "
+                 f"on conflict (stripe_id) do nothing; "
+                 f"insert into public.money_check_reviewed (stripe_id, note) select distinct s.stripe_payment_intent, 'Test-mode payment from an "
+                 f"automated live check; the test account was deleted afterwards.' from public.signups s join auth.users u on u.id = s.user_id "
+                 f"where u.email like '{PREFIX}%' and s.stripe_payment_intent is not null on conflict (stripe_id) do nothing;")
+        users = call("GET", f"{base}/auth/v1/admin/users?per_page=1000", service)["users"]
+        for u in users:
+            if (u.get("email") or "").startswith(PREFIX):
+                # Migration 017 keeps payment and agreement records when an account is deleted. These are throwaway test
+                # accounts, so their records go first.
+                for table in ("payments", "agreement_acceptances"):
+                    call("DELETE", f"{base}/rest/v1/{table}?user_id=eq.{u['id']}", service)
+                call("DELETE", f"{base}/auth/v1/admin/users/{u['id']}", service)
+                print("deleted test account", u["email"])
+        # Events and practice copies the live checks added (nobody else signs up for them, so they can be deleted).
+        for pr in call("GET", f"{base}/rest/v1/practices?select=id,name&name=like.{PREFIX}*", service):
+            call("DELETE", f"{base}/rest/v1/signups?practice_id=eq.{pr['id']}", service)
+            call("DELETE", f"{base}/rest/v1/practices?id=eq.{pr['id']}", service)
+            print("deleted test event", pr["name"])
+        sql(ref, f"delete from teamup.attendances where email like '{PREFIX}%'; delete from teamup.customers where email like '{PREFIX}%';")
+        # Discount codes the live check made (E2E-...).
+        sql(ref, "delete from public.discount_codes where code like 'E2E-%';")
+        if action == "cleanup":
+            return
 
     out = {"url": base}
     # "leaver" closes their own account in site_live.cjs, through the real close-account function. stripe_live.cjs
     # uses the same account as a second player who pays (steps M and N), after Pat has bought memberships.
     # "staff" is a coach at the attendance-only level (024), for tests/live/roles_live.py and staff_live.cjs.
-    for who, first, role in (("player", "Pat", "player"), ("coach", "Casey", "admin"), ("leaver", "Lee", "player"), ("staff", "Cora", "coach")):
+    roles = (("coach", "Casey", "admin"),) if action == "setup-teamup" else (
+        ("player", "Pat", "player"), ("coach", "Casey", "admin"), ("leaver", "Lee", "player"), ("staff", "Cora", "coach"),
+    )
+    for who, first, role in roles:
         email = f"{PREFIX}{who}-{secrets.token_hex(3)}@example.com"
         password = secrets.token_urlsafe(18)
         if who == "player":   # made-up TeamUp history with the same email, connected automatically on sign-up
@@ -162,38 +174,40 @@ def main():
             out[who]["totp_secret"] = factor["totp"]["secret"]
         print("created test", who, email)
 
-    # The two practices the live checks sign up for. They must start more than 26 hours from now: the payment check
-    # cancels one expecting a full refund, which only applies that far ahead, and a practice starting during the run
-    # turns that into a late cancel (this failed once, on a run that began 20 minutes before a real practice).
-    now = datetime.datetime.now(datetime.timezone.utc)
-    later = (now + datetime.timedelta(hours=26)).isoformat()
-    practices = call("GET", f"{base}/rest/v1/practices?select=id,starts_at&cancelled=eq.false&kind=eq.practice"
-                     f"&eligibility=eq.everyone&opens_at=lte.{urllib.parse.quote(now.isoformat())}"
-                     f"&starts_at=gt.{urllib.parse.quote(later)}&order=starts_at&limit=2", service)
-    if len(practices) < 2:
-        # Not two real ones (the evening before a practice, or a holiday week): copy the next real practice's pool,
-        # price, caps, refund rules and time of day onto the first free days more than 26 hours away (a pool has one
-        # practice per start time), open now. They are named tsunami-e2e-copy-*, so cleanup removes them.
-        made = sql(ref, f"""
-            with t as (select * from public.practices where kind = 'practice' and not cancelled and starts_at > now()
-                         and coalesce(eligibility, 'everyone') = 'everyone' order by starts_at limit 1),
-                 k as (select greatest(1, ceil(extract(epoch from (now() + interval '26 hours' - t.starts_at)) / 86400))::int k0 from t)
-            insert into public.practices (name, title, address, starts_at, ends_at, field_cap, goalie_cap, fee_cents, opens_at,
-                cancel_by, note, kind, full_refund_by, late_refund_pct, refund_policy, eligibility, eligible_tiers, opens_by_tier)
-            select '{PREFIX}copy-' || i, t.title, t.address, t.starts_at + d, t.ends_at + d, t.field_cap, t.goalie_cap, t.fee_cents,
-                now() - interval '1 hour', t.cancel_by + d, '', t.kind, t.full_refund_by + d, t.late_refund_pct, t.refund_policy,
-                t.eligibility, t.eligible_tiers, t.opens_by_tier
-            from t, k, lateral (select i, make_interval(days => k.k0 + i) d from generate_series(0, 27) i
-                where not exists (select 1 from public.practices o where o.kind = 'practice' and not o.cancelled
-                  and o.title = t.title and o.starts_at = t.starts_at + make_interval(days => k.k0 + i)) order by i limit 2) x
-            returning id, starts_at""")
-        assert len(made) == 2, "could not copy a practice for the live checks"
-        practices = sorted(made, key=lambda r: r["starts_at"])
-        print("copied the next practice twice, more than 26 hours ahead, for the live checks")
-    out["practices"] = [p["id"] for p in practices]
-    with open(sys.argv[3], "w") as f:
+    if action == "setup":
+        # The two practices the live checks sign up for. They must start more than 26 hours from now: the payment check
+        # cancels one expecting a full refund, which only applies that far ahead, and a practice starting during the run
+        # turns that into a late cancel (this failed once, on a run that began 20 minutes before a real practice).
+        now = datetime.datetime.now(datetime.timezone.utc)
+        later = (now + datetime.timedelta(hours=26)).isoformat()
+        practices = call("GET", f"{base}/rest/v1/practices?select=id,starts_at&cancelled=eq.false&kind=eq.practice"
+                         f"&eligibility=eq.everyone&opens_at=lte.{urllib.parse.quote(now.isoformat())}"
+                         f"&starts_at=gt.{urllib.parse.quote(later)}&order=starts_at&limit=2", service)
+        if len(practices) < 2:
+            # Not two real ones (the evening before a practice, or a holiday week): copy the next real practice's pool,
+            # price, caps, refund rules and time of day onto the first free days more than 26 hours away (a pool has one
+            # practice per start time), open now. They are named tsunami-e2e-copy-*, so cleanup removes them.
+            made = sql(ref, f"""
+                with t as (select * from public.practices where kind = 'practice' and not cancelled and starts_at > now()
+                             and coalesce(eligibility, 'everyone') = 'everyone' order by starts_at limit 1),
+                     k as (select greatest(1, ceil(extract(epoch from (now() + interval '26 hours' - t.starts_at)) / 86400))::int k0 from t)
+                insert into public.practices (name, title, address, starts_at, ends_at, field_cap, goalie_cap, fee_cents, opens_at,
+                    cancel_by, note, kind, full_refund_by, late_refund_pct, refund_policy, eligibility, eligible_tiers, opens_by_tier)
+                select '{PREFIX}copy-' || i, t.title, t.address, t.starts_at + d, t.ends_at + d, t.field_cap, t.goalie_cap, t.fee_cents,
+                    now() - interval '1 hour', t.cancel_by + d, '', t.kind, t.full_refund_by + d, t.late_refund_pct, t.refund_policy,
+                    t.eligibility, t.eligible_tiers, t.opens_by_tier
+                from t, k, lateral (select i, make_interval(days => k.k0 + i) d from generate_series(0, 27) i
+                    where not exists (select 1 from public.practices o where o.kind = 'practice' and not o.cancelled
+                      and o.title = t.title and o.starts_at = t.starts_at + make_interval(days => k.k0 + i)) order by i limit 2) x
+                returning id, starts_at""")
+            assert len(made) == 2, "could not copy a practice for the live checks"
+            practices = sorted(made, key=lambda r: r["starts_at"])
+            print("copied the next practice twice, more than 26 hours ahead, for the live checks")
+        out["practices"] = [p["id"] for p in practices]
+    fd = os.open(sys.argv[3], os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        os.fchmod(f.fileno(), 0o600)
         json.dump(out, f)
-    os.chmod(sys.argv[3], 0o600)
 
 
 if __name__ == "__main__":

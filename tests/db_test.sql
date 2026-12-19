@@ -4712,4 +4712,19 @@ select pg_temp.chk('a compact practice summary preserves authoritative counts an
   and not has_function_privilege('anon','public.practice_card_summaries(uuid[])','execute'));
 select pg_temp.as_user(null);
 
+\i supabase/migrations/20261219230157_scope_walk_in_player_lookup.sql
+select pg_temp.as_user(:'SC_ADMIN');
+select pg_temp.chk('the walk-in search returns only bounded identity and card consent fields',
+  (select count(*) > 0 and count(*) <= 8 and bool_and(to_jsonb(p) ? 'card_charge_ok' and not to_jsonb(p) ? 'medical_notes')
+   from public.coach_find_walk_in_players(:'ff_practice', 'example') p));
+select pg_temp.chk('closed accounts are omitted from walk-in search',
+  not exists (select 1 from public.coach_find_walk_in_players(:'ff_practice', 'booking-privacy')));
+select pg_temp.as_user(:'SC_ADMIN','aal1');
+select pg_temp.fails('an admin still needs two-step sign-in to search for a walk-in',
+  format('select public.coach_find_walk_in_players(%L,%L)', :'ff_practice', 'example'), 'Admins only.');
+select pg_temp.as_user(:'LF');
+select pg_temp.fails('a player cannot use admin walk-in search',
+  format('select public.coach_find_walk_in_players(%L,%L)', :'ff_practice', 'example'), 'Admins only.');
+select pg_temp.as_user(null);
+
 \echo ALL DB TESTS PASSED
