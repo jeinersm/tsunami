@@ -32,7 +32,8 @@ header.top{position:sticky;top:0;z-index:5;background:var(--head);border-bottom:
 .brand b{display:block;font:600 16.8px/1.2 var(--title)}
 .brand .nw{white-space:nowrap}
 .brand small{display:block;font:500 13px/1.2 var(--body);color:var(--muted);margin-top:2px}
-@media (max-width:560px){.brand .sf{display:none}.brand b{font-size:15px;line-height:1.15}.mebtn{max-width:46vw}}
+/* On phones the header scrolls away so it cannot cover tap targets. */
+@media (max-width:560px){header.top{position:static}.brand .sf{display:none}.brand b{font-size:15px;line-height:1.15}.mebtn{max-width:46vw}}
 .me{position:relative;flex:none}
 .mebtn{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:7px 10px;font-weight:600;max-width:210px}
 .mebtn span.n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -375,8 +376,6 @@ ul.plain li{margin:.3rem 0}
 .team-board.choosing [data-team],.team-board [data-team].over{outline:2px dashed var(--wave);outline-offset:0}
 .team-board [data-team].over{background:var(--foam);outline-style:solid}
 .team-ghost{pointer-events:none;position:fixed;transform:translate(-50%,-120%);z-index:40;background:var(--panel);color:var(--panel-text);border-radius:9px;padding:8px 12px;box-shadow:0 5px 14px #0003;font-weight:700}
-/* Let the header scroll away so it cannot cover team controls on a phone. */
-@media (max-width:560px){body:has(#ci-teams) header.top{position:static}}
 @media(max-width:380px){
   .team-toolbar{gap:4px;font-size:13px}
   .team-toolbar .seg button{min-width:28px}
