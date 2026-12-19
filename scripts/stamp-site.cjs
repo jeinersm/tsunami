@@ -15,9 +15,11 @@ const imports = {
   "coach-reports.js": ["supabase-client.js", "view-helpers.js"],
   "coach-setup.js": ["account.js", "supabase-client.js", "view-helpers.js"],
   "coach-teamup.js": ["history-view.js", "supabase-client.js", "view-helpers.js"],
+  "coach-practices.js": ["supabase-client.js", "view-helpers.js"],
   "history-view.js": ["view-helpers.js"],
   "practice-scheduling.js": ["supabase-client.js", "view-helpers.js"],
 };
+imports["app.js"].push("coach-practices.js");
 const files = ["index.html", ...Object.keys(imports)];
 const source = Object.fromEntries(files.map((file) =>
   [file, fs.readFileSync(path.join(site, file), "utf8").replaceAll("__BUILD__", build)]));

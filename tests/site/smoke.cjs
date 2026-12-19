@@ -675,13 +675,20 @@ async function done(t) {
       refundsDue: [{ signup_id: "s-owed", player: "Alex Park", amount_cents: 1500, failed: true, payment_intent: "pi_owed", starts_at: "2026-10-06T01:45:00Z", title: "MLK Pool" },
         { signup_id: "s-new", player: "Sam Lee", amount_cents: 750, failed: false, payment_intent: "pi_new", starts_at: "2026-10-06T01:45:00Z", title: "MLK Pool" }],
       functions: { "send-refunds": { done: 1, failed: 1 } },
-    }), "#coach");
+    }), "#coach/members");
+    await t.p.getByRole("heading", { name: "Members", exact: true }).waitFor();
+    const refundReads = () => t.p.evaluate(() => window.__CALLS.filter((c) => c.name === "coach_refunds_due").length);
+    ok(await refundReads() === 0, "the Members tab does not request the Coach Practices refund queue");
+    await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole("link", { name: "Practices", exact: true }).click();
     await t.p.getByRole("heading", { name: "Needs attention" }).waitFor();
+    ok(await refundReads() === 1, "the Coach Practices tab requests its refund queue on entry");
     const refundRow = t.p.locator(".li").filter({ hasText: "Alex Park" });
     await refundRow.waitFor({ timeout: 5000 }).catch(() => {});
     const refundRows = (await t.p.locator(".li").filter({ hasText: /Refund / }).allInnerTexts()).map((x) => x.replace(/\s+/g, " ")).join(" | ");
     ok(/Alex Park Refund failed · \$15 · Oct 5 MLK Pool/.test(refundRows) && /Sam Lee Refund not sent yet · \$7\.50 · Oct 5 MLK Pool/.test(refundRows),
       "Needs attention lists each refund that has not gone through: " + refundRows);
+    ok(await refundRow.getByRole("link", { name: "See in Stripe" }).getAttribute("href") === "https://dashboard.stripe.com/test/payments/pi_owed",
+      "Coach Practices links the outstanding refund to the Stripe test dashboard");
     const sendNow = t.p.getByRole("button", { name: "Send refunds now" });
     if (await sendNow.count()) await sendNow.click();
     await t.p.getByText("1 refund sent. 1 did not go through; it will be tried again.").waitFor({ timeout: 5000 }).catch(() => {});
@@ -2232,6 +2239,10 @@ async function done(t) {
       t = await page(browser, stampedBase, fixtures(), "#practices");
       await t.p.locator("article.card").first().waitFor();
       ok(await hasVersion(t.p, first), "the Pages stamp loads the app and all its modules at the same version");
+      ok(await t.p.evaluate((build) => performance.getEntriesByType("resource").some(({ name }) => {
+        const url = new URL(name);
+        return url.pathname === "/coach-practices.js" && url.searchParams.get("v") === build;
+      }), first), "the Coach Practices overview is served with the same version as the app");
       const clients = await t.p.evaluate(() => window.__CALLS.filter((c) => c.type === "client"));
       ok(clients.length === 1 && clients[0].opts.auth.flowType === "pkce" && clients[0].opts.auth.persistSession
         && clients[0].opts.auth.autoRefreshToken && clients[0].opts.auth.detectSessionInUrl,
