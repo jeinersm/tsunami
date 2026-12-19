@@ -95,7 +95,7 @@ export function createCoachReports({ act, modal, render, refresh, toast, stripeM
       ps.length ? h("div", { class: "list" }, ps.map((x) => h("div", { class: "li problem" },
         h("div", {}, h("span", { class: "chip " + (x.level === "bad" ? "bad" : "warn"), text: x.level === "bad" ? "Needs a look" : "Heads up" }), h("p", { text: x.message })),
         x.stripe_id ? h("div", { class: "row" },
-          h("a", { class: "btn sm ghost", href: stripeObjUrl(x.stripe_id), target: "_blank", rel: "noopener", text: "Open in Stripe" }),
+          h("a", { class: "btn sm ghost", href: stripeObjUrl(x.payment_intent || x.stripe_id), target: "_blank", rel: "noopener", text: "Open in Stripe" }),
           h("button", { class: "btn sm", text: "Mark as looked at", onclick: () => reviewProblem(x) })) : null))) : h("div", { class: "empty", text: "Nothing needs a look." })),
     h("section", { class: "panel" }, h("h2", { text: "Money check" }),
       h("p", { class: "sub", text: "Every night the app compares the last 3 days of Stripe charges and refunds with the payments it recorded, and saves Stripe's fees for the treasurer." }),
@@ -149,7 +149,7 @@ export function createCoachReports({ act, modal, render, refresh, toast, stripeM
         h("div", { class: "list" }, mr.map((r) => h("div", { class: "li fixed" },
           h("div", {}, h("b", { text: r.category }), h("small", { text: r.category === "Paid to a coach"
             ? plural(r.payments, "session") + " marked paid"
-            : [plural(r.payments, "payment") + " · " + money(r.gross_cents) + " paid", r.refunds_cents ? money(r.refunds_cents) + " refunded" : "", r.fees_cents ? money(r.fees_cents) + " fees" : ""].filter(Boolean).join(" · ") })),
+            : [plural(r.payments, "payment") + " · " + money(r.gross_cents) + " paid", r.refunds_cents > 0 ? money(r.refunds_cents) + " refunded" : r.refunds_cents ? money(-r.refunds_cents) + " back from failed refunds" : "", r.fees_cents ? money(r.fees_cents) + " fees" : ""].filter(Boolean).join(" · ") })),
           h("b", { class: "num", text: money(r.net_cents) })))),
         h("div", { class: "kv total" }, h("span", { text: "Net through the app" }), h("b", { text: money(mr.filter(stripe).reduce((a, r) => a + r.net_cents, 0)) })));
     }) : [h("div", { class: "empty", text: "No payments in this period." })])];
