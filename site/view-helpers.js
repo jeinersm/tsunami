@@ -26,3 +26,9 @@ export const shortDate = (msv) => F(msv, { month: "short", day: "numeric", year:
 export const isoDay = (msv) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(msv));
 export const dt = (ms) => F(ms, { weekday: "short", month: "short", day: "numeric" }) + " at " + tm(ms);
 export const upcomingTime = (msv, now) => (F(msv, { weekday: "short" }) === F(now, { weekday: "short" }) && msv - now < 864e5 ? tm(msv) : dt(msv));
+
+// A search box that redraws only its list, because the page does not redraw while someone is typing.
+export function liveList(id, draw) { const box = h("div", { id }); box.replaceChildren(...[draw()].flat()); return box; }
+export function redrawList(id, draw) { const box = document.getElementById(id); if (box) box.replaceChildren(...[draw()].flat()); }
+export const reportDayText = (d) => F(Date.parse(d + "T12:00:00Z"), { weekday: "short", month: "short", day: "numeric" }).replace(",", "");
+export const kindsText = (k) => (k || []).map((x) => ({ practice: "practices", bootcamp: "bootcamps", olympic_club: "Olympic Club", event: "events" }[x] || x)).join(", ");
