@@ -246,6 +246,8 @@ async function done(t) {
       fx.tables.profiles.push({ ...fx.tables.profiles[0], id: OTHER, first_name: "Blair", email: "other@example.test" });
       const switched = await page(browser, base, fx, "#account");
       await switched.p.getByText("First account fixture", { exact: true }).waitFor();
+      const sessions = switched.p.getByRole("group", { name: "Filter sessions" });
+      await sessions.getByRole("button", { name: "No-shows" }).click();
       await switched.p.evaluate(() => { window.__FIXTURES.holdRpc = "my_history"; });
       await refreshVisible(switched.p);
       await switched.p.waitForFunction(() => window.__heldRpcs.my_history?.length === 1);
@@ -258,6 +260,8 @@ async function done(t) {
       await switched.p.getByLabel("Password", { exact: true }).fill("fixture-password");
       await switched.p.getByRole("button", { name: "Sign in", exact: true }).click();
       await switched.p.getByText("Second account fixture", { exact: true }).waitFor();
+      ok(await sessions.getByRole("button", { name: "All", exact: true }).getAttribute("aria-pressed") === "true",
+        "the next sign-in starts with its own default Account history filters");
       await switched.p.evaluate(() => window.__releaseRpc("my_history"));
       ok(await switched.p.getByText("Second account fixture", { exact: true }).isVisible() &&
         !(await switched.p.getByText("First account fixture", { exact: true }).count()),
@@ -1987,7 +1991,8 @@ async function done(t) {
     const stampedSite = fs.mkdtempSync(path.join(os.tmpdir(), "tsunami-stamped-site-"));
     let stampedServer;
     try {
-      fs.cpSync(SITE, stampedSite, { recursive: true });
+      const copySite = () => fs.cpSync(SITE, stampedSite, { recursive: true });
+      copySite();
       const stamp = (build) => execFileSync(process.execPath, [path.join(ROOT, "scripts/stamp-site.cjs"), stampedSite, build]);
       const first = "aaaaaaaaaaaa", next = "bbbbbbbbbbbb";
       stamp(first);
@@ -1995,7 +2000,7 @@ async function done(t) {
       const stampedBase = "http://127.0.0.1:" + stampedServer.address().port;
       const hasVersion = (p, build) => p.evaluate((v) => {
         const resources = performance.getEntriesByType("resource").map(({ name }) => new URL(name));
-        return ["app.js", "practice-scheduling.js", "supabase-client.js", "view-helpers.js"].every((file) =>
+        return ["account.js", "app.js", "history-view.js", "practice-scheduling.js", "supabase-client.js", "view-helpers.js"].every((file) =>
           resources.some((url) => url.pathname === "/" + file && url.searchParams.get("v") === v));
       }, build);
 
@@ -2011,17 +2016,18 @@ async function done(t) {
       await done(t);
 
       fs.writeFileSync(path.join(stampedSite, "version.txt"), next + "\n");
-      t = await page(browser, stampedBase, fixtures(), "#practices");
+      t = await page(browser, stampedBase, fixtures(), "#account");
+      await t.p.getByRole("heading", { name: "Payment history" }).waitFor();
       const bar = t.p.locator("#update");
       await bar.getByText("A new version of the app is available.").waitFor();
       ok(await bar.getAttribute("role") === "status" && await bar.getByRole("button", { name: "Reload" }).isVisible(),
         "a newer published version shows the notice with a Reload button");
 
-      for (const file of ["index.html", "app.js", "practice-scheduling.js"]) fs.copyFileSync(path.join(SITE, file), path.join(stampedSite, file));
+      copySite();
       stamp(next);
       await Promise.all([t.p.waitForEvent("load"), bar.getByRole("button", { name: "Reload" }).click()]);
-      await t.p.locator("article.card").first().waitFor();
-      ok(await hasVersion(t.p, next), "Reload loads the new version of the app and all its modules");
+      await t.p.getByRole("heading", { name: "Payment history" }).waitFor();
+      ok(await hasVersion(t.p, next), "Reload keeps Account open and loads the new version of every module");
       await done(t);
     } finally {
       if (stampedServer) await new Promise((resolve) => stampedServer.close(resolve));
