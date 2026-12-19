@@ -128,6 +128,22 @@ def main():
     tok = post(f"{url}/auth/v1/token?grant_type=password", {"email": live["coach"]["email"], "password": live["coach"]["password"]}, {"apikey": anon})["access_token"]
     hdr = {"apikey": anon, "Authorization": f"Bearer {tok}"}
 
+    from accounts import call, totp
+
+    user = call("GET", f"{url}/auth/v1/user", anon, bearer=tok)
+    factor = next(f for f in user.get("factors") or [] if f.get("factor_type") == "totp" and f.get("status") == "verified")
+    factor_url = f"{url}/auth/v1/factors/{factor['id']}"
+    for _ in range(5):
+        challenge = call("POST", f"{factor_url}/challenge", anon, {}, bearer=tok)
+        status, verified = call("POST", f"{factor_url}/verify", anon,
+                                {"challenge_id": challenge["id"], "code": totp(live["coach"]["totp_secret"])},
+                                bearer=tok, allow=("mfa_ip_address_mismatch",))
+        if status == 200:
+            hdr["Authorization"] = f"Bearer {verified['access_token']}"
+            break
+    else:
+        sys.exit("Could not complete two-step sign-in for the volume-test coach.")
+
     rpc_url = f"{url}/rest/v1/rpc/"
     slowest_chunk, publish_time, failures, run_id = 0.0, 0.0, 0, None
     try:
