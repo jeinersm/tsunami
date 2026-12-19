@@ -784,9 +784,10 @@ async function done(t) {
       ok(await t.p.evaluate(() => window.__copied) === "alex@example.test", "027 coach: Copy emails copies the emails of people on the list");
     }
     await done(t);
-    t = await page(browser, base, coachOnly(), "#coach");
+    t = await page(browser, base, coachOnly(), "#coach/members");
     await t.p.getByRole("heading", { name: "Attendance", exact: true }).first().waitFor();
-    ok(!(await t.p.getByRole("navigation", { name: "Coach tools" }).count()), "coach: Coach tools shows attendance only, no admin tabs");
+    ok(!(await t.p.getByRole("navigation", { name: "Coach tools" }).count()) && !t.calls.some((c) => c.name === "coach_members"),
+      "an attendance-only coach opening the Members URL gets attendance without requesting the directory");
     await done(t);
 
     // 10c. Check-in, teams, walk-ins and the end of practice (026), as an attendance-level coach. Each screen ends a
@@ -1003,11 +1004,23 @@ async function done(t) {
     t = await page(browser, base, coachFixtures({ members, memberHist, memberNotes: { "22222222-0000-0000-0000-000000000002": { note: "Prefers goalie", teamup_note: "Bad shoulder", allergies: "Peanuts" } },
       memberCredit: { "22222222-0000-0000-0000-000000000002": { balance: 2000, teamup_cents: 0, entries: [{ id: 1, cents: 2000, reason: "added", note: "Makeup for the cancelled clinic", created_at: "2026-12-10T18:00:00Z" }] } }, memberCredits: [{ id: "cr-1", kinds: ["bootcamp"], granted: 4, left_count: 2, expires_on: null, note: "TeamUp 4-Pack", source: "teamup", created_at: "2026-12-01T00:00:00Z" },
         { id: "cr-pack", kinds: ["bootcamp"], granted: 4, left_count: 3, expires_on: null, note: "Bootcamp 4-pack: Spring 2027", source: "pack", created_at: "2026-12-05T00:00:00Z" }],
-      packQuote: PACK_QUOTE }), "#coach/members");
+      packQuote: PACK_QUOTE }), "#coach");
+    await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
+    ok(!t.calls.some((c) => c.name === "coach_members"), "Coach Practices defers the Members directory");
+    await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole("link", { name: "Members", exact: true }).click();
     await t.p.locator("#memberlist").getByText("Alex Park").waitFor();
+    const firstDirectoryRead = t.calls.filter((c) => c.name === "coach_members");
+    ok(firstDirectoryRead.length === 1 && firstDirectoryRead[0].values.p_days === 90, "entering Members requests the 90-day directory once");
     ok(await t.p.locator("#memberlist").getByText("9 practices · 2 cancels (1 late) · 1 no-show").isVisible(), "member list shows practices, cancels, late cancels and no-shows");
     await t.p.locator("#m_search").fill("blair");
     ok(!(await t.p.locator("#memberlist").getByText("Alex Park").count()) && (await t.p.locator("#memberlist").getByText("Blair Chen").isVisible()), "search filters as you type");
+    ok(await t.p.locator("#m_search").evaluate((el) => el === document.activeElement)
+      && t.calls.filter((c) => c.name === "coach_members").length === firstDirectoryRead.length,
+      "member search keeps focus and uses the loaded directory");
+    await t.p.evaluate(() => { navigator.clipboard.writeText = async (text) => { window.__copied = text; }; });
+    await t.p.getByRole("button", { name: "Copy emails" }).click();
+    await t.p.getByText("Copied 1 email. Paste them into Bcc.").waitFor();
+    ok(await t.p.evaluate(() => window.__copied) === "blair@example.test", "Copy emails uses the filtered directory");
     await t.p.locator("#m_search").fill("");
     await t.p.getByRole("button", { name: "Pending", exact: true }).click();
     ok((await t.p.locator("#memberlist").innerText()).includes("Blair Chen") && !(await t.p.locator("#memberlist").innerText()).includes("Alex Park"), "Pending filter shows people who have not accepted the agreements");
@@ -1070,7 +1083,8 @@ async function done(t) {
     await t.p.getByRole("button", { name: "Last 90 days" }).waitFor();
     await t.p.getByRole("button", { name: "All time" }).click();
     await t.p.locator("#memberlist").getByText("Alex Park").waitFor();
-    ok(t.calls.filter((c) => c.type === "rpc" && c.name === "coach_members").length >= 2, "90 days / all time reloads the counts");
+    const directoryReads = t.calls.filter((c) => c.name === "coach_members");
+    ok(directoryReads.at(-1).values.p_days === null, "All time reloads the directory without a date cutoff");
     // 031: a pack bought here is refunded pro-rata from the member's credits; a TeamUp pack can only be taken back.
     await t.p.locator("#memberlist").getByText("Alex Park").click();
     const packRow = t.p.getByRole("dialog").locator(".li").filter({ hasText: "3 of 4 left" });
@@ -2000,7 +2014,7 @@ async function done(t) {
       const stampedBase = "http://127.0.0.1:" + stampedServer.address().port;
       const hasVersion = (p, build) => p.evaluate((v) => {
         const resources = performance.getEntriesByType("resource").map(({ name }) => new URL(name));
-        return ["account.js", "app.js", "history-view.js", "practice-scheduling.js", "supabase-client.js", "view-helpers.js"].every((file) =>
+        return ["account.js", "app.js", "coach-members.js", "history-view.js", "practice-scheduling.js", "supabase-client.js", "view-helpers.js"].every((file) =>
           resources.some((url) => url.pathname === "/" + file && url.searchParams.get("v") === v));
       }, build);
 
@@ -2016,7 +2030,7 @@ async function done(t) {
       await done(t);
 
       fs.writeFileSync(path.join(stampedSite, "version.txt"), next + "\n");
-      t = await page(browser, stampedBase, fixtures(), "#account");
+      t = await page(browser, stampedBase, coachFixtures({ members }), "#account");
       await t.p.getByRole("heading", { name: "Payment history" }).waitFor();
       const bar = t.p.locator("#update");
       await bar.getByText("A new version of the app is available.").waitFor();
@@ -2028,6 +2042,9 @@ async function done(t) {
       await Promise.all([t.p.waitForEvent("load"), bar.getByRole("button", { name: "Reload" }).click()]);
       await t.p.getByRole("heading", { name: "Payment history" }).waitFor();
       ok(await hasVersion(t.p, next), "Reload keeps Account open and loads the new version of every module");
+      await t.p.evaluate(() => { location.hash = "coach/members"; });
+      await t.p.locator("#memberlist").getByText("Alex Park").waitFor();
+      ok(await t.p.getByRole("heading", { name: "Members", exact: true }).isVisible(), "the stamped release can open the extracted Members workflow");
       await done(t);
     } finally {
       if (stampedServer) await new Promise((resolve) => stampedServer.close(resolve));
