@@ -57,9 +57,9 @@ begin
       raise exception 'The % report has invalid CSV headers.', kind;
     end if;
     select array_agg(value) into headers from jsonb_array_elements_text(f -> 'columns') value;
-    if 'Customer Email' = any(headers) and not ('Email' = any(headers)) then headers := headers || 'Email'; end if;
-    if 'Membership Name' = any(headers) and not ('Membership' = any(headers)) then headers := headers || 'Membership'; end if;
-    if 'Offering Type Name' = any(headers) and not ('Class Type' = any(headers)) then headers := headers || 'Class Type'; end if;
+    if 'Customer Email' = any(headers) and not ('Email' = any(headers)) then headers := array_append(headers, 'Email'); end if;
+    if 'Membership Name' = any(headers) and not ('Membership' = any(headers)) then headers := array_append(headers, 'Membership'); end if;
+    if 'Offering Type Name' = any(headers) and not ('Class Type' = any(headers)) then headers := array_append(headers, 'Class Type'); end if;
     need := case kind
       when 'customer_list' then array['Full Name', 'Email']
       when 'emails' then array['Name', 'Email']
