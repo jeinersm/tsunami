@@ -115,12 +115,10 @@ begin
       return jsonb_build_object('status', 'confirmed', 'owed',
         s.owed_since is not null or s.added_by is not null);
     end if;
-    if exists (select 1 from public.payments p
-               where p.signup_id = s.id and p.kind = 'refund'
-                 and (s.stripe_payment_intent is null or p.refund_for = s.stripe_payment_intent)) then
-      select coalesce(sum(abs(p.amount_cents)), 0) into refunded_cents
-        from public.payments p where p.signup_id = s.id and p.kind = 'refund'
-          and (s.stripe_payment_intent is null or p.refund_for = s.stripe_payment_intent);
+    select coalesce(-sum(p.amount_cents), 0) into refunded_cents
+      from public.payments p where p.signup_id = s.id and p.kind = 'refund'
+        and (s.stripe_payment_intent is null or p.refund_for = s.stripe_payment_intent);
+    if refunded_cents > 0 then
       return jsonb_build_object('status', 'refunded', 'refunded_cents', refunded_cents,
         'full', refunded_cents >= s.amount_cents);
     end if;
