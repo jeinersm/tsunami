@@ -8,7 +8,7 @@
 - [x] Require all four checks for normal merges to `main`.
 - [x] Run the same four checks before automatic or manual Pages publishes. [Passing CI rollout](https://github.com/jeinersm/tsunami/actions/runs/50247969670)
 - [x] Run the browser smoke suite with iPhone 13 emulation and axe-core in a separate CI workflow. Playwright and axe-core are pinned in the browser test lockfile.
-- [ ] Before a payment release, separately run the end-to-end checkout and refund checks against a Stripe test project.
+- [x] Verify end-to-end checkout and refunds in Stripe test mode. On 2026-12-19, the run from [`main` at `5880c1f`](https://github.com/jeinersm/tsunami/commit/5880c1f9cc84bb5a9aafa690265047da9e8a697a) verified hosted checkout, payment receipts, full and partial refunds, coach and automatic refunds, and cancellation for a no-refund event. Repeat these checks before each payment release.
 
 ## Frontend
 
