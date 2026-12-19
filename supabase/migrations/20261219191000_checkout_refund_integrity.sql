@@ -140,13 +140,14 @@ $$;
 create function public.link_subscription_checkout(p_user uuid, p_attempt uuid, p_sub text) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  if exists (select 1 from public.recurring_checkouts where user_id = p_user and id = p_attempt)
-     and exists (select 1 from public.memberships where user_id = p_user and stripe_subscription_id = p_sub) then
+  if exists (select 1 from public.recurring_checkouts where user_id = p_user and id = p_attempt) then
+    update public.memberships set checkout_attempt_id = p_attempt::text
+      where user_id = p_user and stripe_subscription_id = p_sub and status in ('active', 'trialing');
+    if not found then return; end if;
     insert into public.membership_checkout_attempts(session_id, user_id, plan_id, attempt_id, status)
       select stripe_session_id, user_id, plan_id, id, 'confirmed' from public.recurring_checkouts
       where user_id = p_user and id = p_attempt and stripe_session_id is not null
       on conflict (session_id) do update set attempt_id = excluded.attempt_id;
-    update public.memberships set checkout_attempt_id = p_attempt::text where user_id = p_user;
     update public.membership_checkout_attempts set status = 'confirmed', updated_at = now()
       where user_id = p_user and attempt_id = p_attempt;
   end if;
