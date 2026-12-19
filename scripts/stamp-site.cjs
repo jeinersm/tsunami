@@ -8,7 +8,7 @@ if (!site || !/^[0-9a-f]{12}$/.test(build || "")) {
 }
 
 const imports = {
-  "app.js": ["account.js", "coach-members.js", "coach-payments.js", "coach-teamup.js", "history-view.js", "practice-scheduling.js", "supabase-client.js", "view-helpers.js"],
+  "app.js": ["account.js", "coach-members.js", "coach-payments.js", "coach-teamup.js", "practice-scheduling.js", "supabase-client.js", "view-helpers.js"],
   "account.js": ["history-view.js", "supabase-client.js", "view-helpers.js"],
   "coach-members.js": ["history-view.js", "supabase-client.js", "view-helpers.js"],
   "coach-payments.js": ["supabase-client.js", "view-helpers.js"],
