@@ -147,7 +147,11 @@ begin
     select * into pay from public.payments
       where kind = 'membership' and checkout_session_id = p_ref and user_id = uid
       order by created_at desc limit 1;
-    if pay.id is not null then return jsonb_build_object('status', 'confirmed');
+    if pay.id is not null then
+      if pay.amount_cents > 0 and public.refunded_so_far(pay.stripe_id) >= pay.amount_cents then
+        return jsonb_build_object('status', 'refunded');
+      end if;
+      return jsonb_build_object('status', 'confirmed');
     end if;
     select * into attempt_status from public.membership_checkout_attempts
       where session_id = p_ref and user_id = uid;
