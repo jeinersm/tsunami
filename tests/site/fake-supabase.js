@@ -178,7 +178,57 @@
     coach_revoke_credits: (a) => { (F.log = F.log || []).push(["revoke", a]); return null; },
     coach_set_blocked: (a) => { (F.log = F.log || []).push(["block", a]); return null; },
     coach_teamup_summary: () => F.tuSummary || { imports: [], people: 0, connected: 0, without_email: 0, future_registrations: 0, unmatched_registrations: [] },
+    checkout_status: (a) => {
+      if (F.checkoutStatuses?.[`${a.p_kind}:${a.p_ref}`]) return F.checkoutStatuses[`${a.p_kind}:${a.p_ref}`];
+      if (a.p_kind === "practice") {
+        if (F.flip?.table === "signups" && F.flip.id === a.p_ref) {
+          F.checkoutStatusReads = (F.checkoutStatusReads || 0) + 1;
+          if (F.checkoutStatusReads >= (F.flip.afterReads || 1)) return { status: "confirmed" };
+        }
+        const s = (F.tables?.signups || []).find((x) => x.id === a.p_ref);
+        return s?.status === "confirmed"
+          ? { status: "confirmed", owed: !!(s.owed_since || s.added_by || F.owed?.some((o) => o.signup_id === a.p_ref)) }
+          : { status: "processing" };
+      }
+      if (a.p_kind === "pack") return F.pack?.paid_at ? { status: "confirmed" } : { status: "processing" };
+      if (a.p_kind === "membership") return F.membership?.active ? { status: "confirmed" } : { status: "processing" };
+      return { status: "confirmed" };
+    },
+    my_cancellation_quote: (a) => F.cancellationQuotes?.[a.p_signup] || {
+      pct: 100, amount_cents: 1500,
+      text: (() => {
+        const s = (F.tables?.signups || []).find((x) => x.id === a.p_signup);
+        const p = s ? (F.tables?.practices || []).find((x) => x.id === s.practice_id) : null;
+        if (s?.paid_via === "stripe" && p) {
+          const now = Date.now();
+          if (p.full_refund_by && now <= Date.parse(p.full_refund_by)) {
+            return "Your $15 is refunded to your card.";
+          }
+          if (p.cancel_by && now <= Date.parse(p.cancel_by) && p.late_refund_pct > 0) {
+            return `You get 50% back ($7.50).`;
+          }
+        }
+        return "Your $15 is refunded to your card.";
+      })(),
+    },
     coach_teamup_people: () => F.tuPeople || [],
+    coach_teamup_import_begin: (a) => { F.teamupRun = "tu-run-1"; F.teamupManifest = a.p_files; return F.teamupRun; },
+    coach_teamup_import_chunk: (a) => { (F.imports = F.imports || []).push({
+      kind: a.p_kind, n: a.p_rows.length, replace: a.p_chunk === 0,
+      file: a.p_file, first: a.p_rows[0] || null,
+    }); return { run_id: a.p_run, kind: a.p_kind, chunk: a.p_chunk, rows: a.p_rows.length }; },
+    coach_teamup_import_fail: () => null,
+    coach_teamup_import_publish: (a) => {
+      const report = (F.teamupManifest || []).map((m) => ({
+        kind: m.kind, file: m.file, rows: m.row_count,
+        matched: m.kind === "emails" ? 1 : 0,
+        unmatched: m.kind === "emails" ? [{ name: "Nobody Here", email: "x@example.test" }] : [],
+        ambiguous: [],
+        review: m.kind === "emails" ? [{ name: "Jamie Rivera", email: "jamie.r@example.test" }] : [],
+        held: m.kind === "attendances" ? 2 : 0,
+      }));
+      return { published: true, already: false, files: report, sync: { registrations_matched: 3, newly_connected: 2, brought_up_to_date: 5 } };
+    },
     coach_teamup_import: (a) => { (F.imports = F.imports || []).push({ kind: a.p_kind, n: a.p_rows.length, replace: a.p_replace, file: a.p_file, first: a.p_rows[0] || null });
       return a.p_kind === "emails" ? { kind: a.p_kind, rows: a.p_rows.length, matched: 1, unmatched: [{ name: "Nobody Here", email: "x@example.test" }], ambiguous: [], review: [{ name: "Jamie Rivera", email: "jamie.r@example.test" }] } : { kind: a.p_kind, rows: a.p_rows.length, matched: 0, unmatched: [], ambiguous: [], no_email_left_out: a.p_kind === "attendances" && a.p_replace ? 2 : 0 }; },
     coach_teamup_sync: () => ({ registrations_matched: 3, newly_connected: 2, brought_up_to_date: 5 }),

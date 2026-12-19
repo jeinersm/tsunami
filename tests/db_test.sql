@@ -49,6 +49,7 @@
 \i supabase/migrations/20261219021304_recurring_checkout_and_pack_refunds.sql
 \i supabase/migrations/20261219024344_late_refund_failures.sql
 \i supabase/migrations/20261219170817_serialize_refund_recording.sql
+\i supabase/migrations/20261219182000_teamup_staged_import.sql
 \i supabase/migrations/20261219183000_checkout_status.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
@@ -1069,6 +1070,23 @@ select pg_temp.chk('006 setup: FP is the only practice on its day, so the import
 select pg_temp.as_user(:'K');
 select pg_temp.fails('006: players cannot import TeamUp data', 'select public.coach_teamup_import(''customer_list'', ''[]''::jsonb)', 'Coaches only');
 select pg_temp.as_user(:'D');
+select public.coach_teamup_import_begin('[{"kind":"customer_list","file":"customer-list.csv","row_count":1,"chunk_count":1}]'::jsonb) as staged_run \gset
+select pg_temp.chk('006: staged TeamUp customer row is not published before publication',
+  (select count(*) = 0 from teamup.customers where email = 'staged-teamup@example.test'));
+select public.coach_teamup_import_chunk(:'staged_run', 'customer_list', 0,
+  '[{"Full Name":"Staged Person","Email":"staged-teamup@example.test"}]'::jsonb, 'customer-list.csv') as staged_chunk;
+select pg_temp.fails('006: replayed TeamUp chunk with different rows is refused',
+  'select public.coach_teamup_import_chunk(' || quote_literal(:'staged_run') || ', ''customer_list'', 0, ''[{"Full Name":"Changed Person","Email":"staged-teamup@example.test"}]''::jsonb, ''customer-list.csv'')',
+  'has different rows');
+select pg_temp.chk('006: staged TeamUp replay leaves the live customer out',
+  (select count(*) = 0 from teamup.customers where email = 'staged-teamup@example.test'));
+select public.coach_teamup_import_publish(:'staged_run') as staged_publish \gset
+select pg_temp.chk('006: staged TeamUp publish adds the customer in one transaction',
+  (select count(*) = 1 from teamup.customers where email = 'staged-teamup@example.test'));
+select pg_temp.chk('006: replaying TeamUp publication is acknowledged',
+  ((select public.coach_teamup_import_publish(:'staged_run') ->> 'already') = 'true'));
+delete from teamup.customers where email = 'staged-teamup@example.test';
+select pg_temp.as_user(:'D');
 select pg_temp.fails('006: players cannot read the TeamUp tables', 'select count(*) from teamup.customers', 'permission denied');
 select pg_temp.as_user(:'D');
 select pg_temp.fails('006: a file with the wrong columns is refused',
@@ -2054,6 +2072,7 @@ select pg_temp.chk('017/024/026/029/030/034: signed-in users can run exactly the
     'coach_refund_pack_as_credit', 'coach_refunds_due', 'coach_renewals', 'coach_review_money_problem', 'coach_revoke_credits', 'coach_save_discount_code',
     'coach_save_pause', 'coach_set_blocked', 'coach_set_complimentary', 'coach_set_no_show', 'coach_set_role',
     'coach_set_staff_note', 'coach_set_tier', 'coach_staff_invites', 'coach_teamup_duplicates', 'coach_teamup_history', 'coach_teamup_import',
+    'coach_teamup_import_begin', 'coach_teamup_import_chunk', 'coach_teamup_import_fail', 'coach_teamup_import_publish',
     'coach_teamup_link', 'coach_teamup_match_registrations', 'coach_teamup_merge', 'coach_teamup_not_same', 'coach_teamup_people',
     'coach_teamup_set_email', 'coach_teamup_summary', 'coach_teamup_sync', 'coach_teamup_unlink', 'coach_usaw_warnings',
     'coach_waive_owed', 'confirm_my_profile', 'is_admin', 'is_coach', 'is_staff',

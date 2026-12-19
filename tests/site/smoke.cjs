@@ -155,7 +155,7 @@ async function done(t) {
   if (process.env.SHOTS && !t.p.url().includes("stripe.test")) await t.p.screenshot({ path: path.join(process.env.SHOTS, `${++shot}.png`), fullPage: true });
   if (process.env.AXE && !t.p.url().includes("stripe.test")) {
     await t.p.addScriptTag({ path: process.env.AXE });
-    const found = await t.p.evaluate(async () => (await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] })).violations
+    const found = await t.p.evaluate(async () => (await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] })).violations
       .map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.map((n) => n.target.join(" ") + "  ::  " + (n.failureSummary || "").replace(/\s+/g, " ").slice(0, 220)) })));
     for (const v of found) {
       const seen = axeFound.get(v.id) || { ...v, nodes: new Set(), screens: 0 };
@@ -458,9 +458,9 @@ async function done(t) {
       await t.p.locator("#membership").waitFor();
       ok(!(await t.p.locator("#bootcamp-pack").count()), "pack: no pack card while no bootcamp is on the schedule");
       await done(t);
-      t = await page(browser, base, fixtures({ pack }), "#account", "?pack=paid");
-      await t.p.getByText(/Thanks! Your bootcamp sessions/).waitFor();
-      ok(!/pack=paid/.test(t.p.url()), "031: back from Checkout, the page thanks them and tidies the address");
+      t = await page(browser, base, fixtures({ pack: { ...pack, paid_at: "2026-12-01T18:00:00Z" } }), "#account", "?pack=pp-1");
+      await t.p.getByText(/Bootcamp pack purchase confirmed/).waitFor();
+      ok(!/pack=pp-1/.test(t.p.url()), "031: back from Checkout, the page confirms the exact purchase and tidies the address");
       await done(t);
     }
 
@@ -1776,7 +1776,7 @@ async function done(t) {
     ok(imps.find((i) => i.kind === "attendances").first.Instructors === "Coach A, Coach B", "quoted commas inside a row");
     ok(await t.p.getByText(/All Attendances: 1,201 rows · 2 rows for people with no email left out: give them an email below, then upload All Attendances again/).isVisible(),
       "sessions left out for people with no email are counted, with what to do");
-    ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_sync") && await t.p.getByText(/3 future bookings matched to sessions · 2 accounts newly connected/).isVisible(), "Finish import runs after the upload and reports what it did");
+    ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_import_publish") && await t.p.getByText(/3 future bookings matched to sessions · 2 accounts newly connected/).isVisible(), "the staged upload publishes atomically and reports what it did");
     ok(await t.p.getByText(/Emails that did not match anyone/).isVisible() && await t.p.getByText("All Attendances: 1,201 rows").isVisible(), "emails that matched nobody are listed; counts read 1,201");
     ok(await t.p.getByText(/1 already used by another TeamUp person \(see Possible duplicates\)/).isVisible(), "an email another TeamUp person already has is sent to Possible duplicates, not merged");
     ok(!(await t.p.locator("#tulist").innerText()).includes("null"), "no stray text under the people list");

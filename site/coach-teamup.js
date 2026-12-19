@@ -77,27 +77,54 @@ export function createCoachTeamUp({
       parsed.push({ file, kind, rows });
     }
     parsed.sort((a, b) => TU_KINDS.findIndex((x) => x[0] === a.kind) - TU_KINDS.findIndex((x) => x[0] === b.kind));
-    const report = [];
     setBusy(true);
+    let runId = null;
     try {
+      const manifest = parsed.map(({ file, kind, rows }) => ({
+        kind, file: file.name, row_count: rows.length, chunk_count: Math.ceil(rows.length / 500),
+      }));
+      runId = await rpc("coach_teamup_import_begin", { p_files: manifest });
       for (const { file, kind, rows } of parsed) {
-        let done = 0, out = { matched: 0, unmatched: [], ambiguous: [], review: [], held: 0 };
-        for (let i = 0; i < rows.length || i === 0; i += 500) {
-          say("Importing " + tuName(kind) + ": " + done + " of " + rows.length + " rows…");
-          const r = await rpc("coach_teamup_import", { p_kind: kind, p_rows: rows.slice(i, i + 500), p_replace: i === 0, p_file: file.name });
-          done += r.rows || 0; out.matched += r.matched || 0; out.unmatched.push(...(r.unmatched || [])); out.ambiguous.push(...(r.ambiguous || [])); out.review.push(...(r.review || [])); out.held += r.no_email_left_out || 0;
-          if (!rows.length) break;
+        for (let i = 0, chunk = 0; i < rows.length; i += 500, chunk++) {
+          say("Staging " + tuName(kind) + ": " + i + " of " + rows.length + " rows…");
+          await rpc("coach_teamup_import_chunk", {
+            p_run: runId, p_kind: kind, p_chunk: chunk, p_rows: rows.slice(i, i + 500), p_file: file.name,
+          });
         }
-        report.push({ kind, file: file.name, rows: done, ...out });
       }
-      say("Finishing: matching bookings to sessions and bringing everyone up to date…");
-      const sync = await rpc("coach_teamup_sync");
-      state.report = { files: report, sync };
+      say("Validating and publishing all staged reports…");
+      const published = await rpc("coach_teamup_import_publish", { p_run: runId });
+      const report = (published.files || []).map((r) => ({ kind: r.kind, file: r.file, rows: r.rows,
+        matched: r.matched || 0, unmatched: r.unmatched || [], ambiguous: r.ambiguous || [],
+        review: r.review || [], held: r.held || 0 }));
+      state.report = { files: report, sync: published.sync };
       say("");
-      toast("Imported " + report.map((r) => r.rows + " " + tuName(r.kind)).join(", ") + ".");
+      toast("Published " + report.map((r) => r.rows + " " + tuName(r.kind)).join(", ") + ".");
     } catch (e) {
+      if (runId) {
+        try {
+          const published = await rpc("coach_teamup_import_publish", { p_run: runId });
+          if (published.published) {
+            const report = (published.files || []).map((r) => ({ kind: r.kind, file: r.file, rows: r.rows,
+              matched: r.matched || 0, unmatched: r.unmatched || [], ambiguous: r.ambiguous || [],
+              review: r.review || [], held: r.held || 0 }));
+            state.report = { files: report, sync: published.sync };
+            say("");
+            toast("Published " + report.map((r) => r.rows + " " + tuName(r.kind)).join(", ") + ".");
+          } else {
+            await rpc("coach_teamup_import_fail", { p_run: runId, p_error: e.message || "Import failed." }).catch(() => {});
+            say("");
+            toast((e.message || "Import failed.") + " The live import was not changed.", true);
+          }
+        } catch (_) {
+          await rpc("coach_teamup_import_fail", { p_run: runId, p_error: e.message || "Import failed." }).catch(() => {});
+          say("");
+          toast("The import status could not be confirmed. Check the TeamUp summary before retrying.", true);
+        }
+        return;
+      }
       say("");
-      toast((e.message || "Import failed.") + " Fix the file and upload it again; nothing else changed.", true);
+      toast((e.message || "Import failed.") + " Fix the files and upload again.", true);
     } finally {
       await finishUpload();
     }
