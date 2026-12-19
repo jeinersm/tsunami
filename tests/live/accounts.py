@@ -172,8 +172,8 @@ def main():
                      f"&starts_at=gt.{urllib.parse.quote(later)}&order=starts_at&limit=2", service)
     if len(practices) < 2:
         # Not two real ones (the evening before a practice, or a holiday week): copy the next real practice's pool,
-        # price, caps, refund rules and time of day onto the first days more than 26 hours away, open now. They are
-        # named tsunami-e2e-copy-*, so cleanup removes them.
+        # price, caps, refund rules and time of day onto the first free days more than 26 hours away (a pool has one
+        # practice per start time), open now. They are named tsunami-e2e-copy-*, so cleanup removes them.
         made = sql(ref, f"""
             with t as (select * from public.practices where kind = 'practice' and not cancelled and starts_at > now()
                          and coalesce(eligibility, 'everyone') = 'everyone' order by starts_at limit 1),
@@ -183,7 +183,9 @@ def main():
             select '{PREFIX}copy-' || i, t.title, t.address, t.starts_at + d, t.ends_at + d, t.field_cap, t.goalie_cap, t.fee_cents,
                 now() - interval '1 hour', t.cancel_by + d, '', t.kind, t.full_refund_by + d, t.late_refund_pct, t.refund_policy,
                 t.eligibility, t.eligible_tiers, t.opens_by_tier
-            from t, k, generate_series(0, 1) i, lateral (select make_interval(days => k.k0 + i) d) x
+            from t, k, lateral (select i, make_interval(days => k.k0 + i) d from generate_series(0, 27) i
+                where not exists (select 1 from public.practices o where o.kind = 'practice' and not o.cancelled
+                  and o.title = t.title and o.starts_at = t.starts_at + make_interval(days => k.k0 + i)) order by i limit 2) x
             returning id, starts_at""")
         assert len(made) == 2, "could not copy a practice for the live checks"
         practices = sorted(made, key=lambda r: r["starts_at"])

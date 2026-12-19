@@ -126,7 +126,7 @@ Deno.test("if recording fails after Stripe refunded, a retry gets that same refu
   assert(err.includes("connection lost"), err);
   // Stripe's refund notice reaches the webhook first and records the refund.
   assertEquals(stripe.refundsMade.length, 1);
-  const re = await stripe.refunds.create({ payment_intent: k.intent, amount: 4875 }, { idempotencyKey: stripe.refundsMade[0].idempotencyKey });
+  const [re] = (await stripe.refunds.list({ payment_intent: k.intent })).data;
   await sql`select public.record_refund_for_intent(${k.intent}, ${re.id}, 4875)`;
   const r = await packRefund(d, { purchaseId: k.purchase, actor: admin });
   assertEquals([r.card_cents, r.sessions], [4875, 3]);
