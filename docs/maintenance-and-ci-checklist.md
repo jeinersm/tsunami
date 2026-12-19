@@ -22,6 +22,7 @@
 - [x] Extract practice scheduling, including single edits, recurring and calendar previews, and cancellation controls.
 - [x] Extract Account into its own module. Keep data loading on entry and share history rendering with Coach tools.
 - [ ] Extract Coach tools one workflow at a time.
+  - [x] Extract the Coach Practices overview, including booking counts, refunds needing attention, and roster links.
   - [x] Extract Members, including the directory, member details, and member actions.
   - [x] Extract Payments, including failed renewals, outstanding charges, and refund dialogs.
   - [x] Extract TeamUp, including CSV imports, account linking, and duplicate review.

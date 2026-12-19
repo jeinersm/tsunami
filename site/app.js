@@ -8,6 +8,7 @@ import { createCoachMembers, readCoachMembers } from "./coach-members.js?v=__BUI
 import { createCoachPayments, readCoachPayments } from "./coach-payments.js?v=__BUILD__";
 import { createCoachReports } from "./coach-reports.js?v=__BUILD__";
 import { createCoachTeamUp, readCoachTeamUp } from "./coach-teamup.js?v=__BUILD__";
+import { loadCoachPractices, renderCoachPractices } from "./coach-practices.js?v=__BUILD__";
 import { createPracticeScheduling } from "./practice-scheduling.js?v=__BUILD__";
 import { allRows, client as sb, fn, initializeSupabase, q, rpc, signOut } from "./supabase-client.js?v=__BUILD__";
 import { downloadCsv, dt, F, h, money, ms, pacificDate, plural, range, redrawList, shortDate, tm, TZ, upcomingTime } from "./view-helpers.js?v=__BUILD__";
@@ -191,13 +192,9 @@ async function readPracticeScreen(uid, managed, current) {
     roster, myHistory, mine, prices: prices || {}, practicePayments, myCode, ...staff };
 }
 
-async function readCoachPractices(current) {
-  const [practices, settings, venues, tiers] = await Promise.all([readPractices(), readSettings(), readVenues(), readTiers()]);
-  if (!current()) return {};
-  const ids = practices.map((p) => p.id);
-  const [coachSignups, refundIssues] = await Promise.all([readCoachSignups(ids, "practice_id, status"), rpc("coach_refunds_due")]);
-  return { practices, settings, venues, tiers, coachSignups, refundIssues };
-}
+const readCoachPractices = (current) => loadCoachPractices(current, {
+  readPractices, readSettings, readVenues, readTiers, readCoachSignups,
+});
 
 async function readCoachSetup(current) {
   const [settings, venues, allPlans, tiers, agreements, pack, codes, staffInvites] = await Promise.all([
@@ -1616,37 +1613,17 @@ function coachView() {
   return [h("a", { href: "#practices", class: "link", text: "← Practices" }), coachNav(), banner, ...body].filter(Boolean);
 }
 
-function sendRefundsNow() {
-  act(() => fn("send-refunds", {}), (r) => plural(r.done, "refund") + " sent." + (r.failed ? " " + r.failed + " did not go through; " + (r.failed === 1 ? "it" : "they") + " will be tried again." : ""));
-}
 function practicesTab() {
-  const issues = S.refundIssues.map((r) => h("div", { class: "li" },
-    h("div", {}, h("b", { text: r.player }), h("small", { text: (r.failed ? "Refund failed" : "Refund not sent yet") + " · " + money(r.amount_cents) + " · " + F(new Date(r.starts_at), { month: "short", day: "numeric" }) + " " + r.title })),
-    h("a", { class: "btn sm", href: stripeUrl(r.payment_intent), target: "_blank", rel: "noopener", text: "See in Stripe" })));
-  const holds = S.coachSignups.filter((s) => s.status === "pending");
-  const up = S.practices.filter((p) => !isPast(p)), past = S.practices.filter(isPast).reverse();
-  const count = (p, st = "confirmed") => S.coachSignups.filter((s) => s.practice_id === p.id && s.status === st).length;
-  const row = (p) => h("div", { class: "li" },
-    h("div", {}, h("b", { text: (named(p) ? (p.name || (p.kind === "olympic_club" ? "Olympic Club" : p.kind === "bootcamp" ? "Bootcamp" : label(p))) + " · " : "") + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + range(p) }),
-      h("small", { text: [p.title, p.fee ? money(p.fee) : "free", plural(count(p), "player"), count(p, "pending") ? count(p, "pending") + " paying" : "", count(p, "waitlist") ? count(p, "waitlist") + " waiting" : "", p.cancelled ? "cancelled" : "", isEvent(p) && p.eligibility !== "everyone" ? (p.eligibility === "invite" ? "invite only" : "tiers only") : ""].filter(Boolean).join(" · ") })),
-    h("span", { class: "row" }, h("a", { class: "btn sm", href: "#practices", text: "Roster", onclick: () => { S.open[p.id] = true; S.manage[p.id] = true; S.tab = "all"; S.focus = p.id; } }),
-      h("button", { class: "btn sm", text: "Edit", onclick: () => practiceForm(p) })));
-  return [
-    h("section", { class: "panel" }, h("h2", { text: "Needs attention" }),
-      issues.length ? h("div", { class: "list" }, issues) : h("div", { class: "empty", text: "Nothing waiting. Refunds that have not gone through show up here." }),
-      holds.length ? h("p", { class: "muted", text: plural(holds.length, "spot") + (holds.length === 1 ? " is" : " are") + " held while players pay. Unpaid holds are released automatically." }) : null,
-      issues.length ? h("p", { class: "muted", text: "These are tried again every hour. Refunding in Stripe records it here too." }) : null,
-      issues.length ? h("div", { class: "row end" }, h("button", { class: "btn primary", text: "Send refunds now", onclick: sendRefundsNow })) : null),
-    h("section", { class: "panel" }, h("h2", { text: "Practices and events" }),
-      h("div", { class: "row wrap" }, h("button", { class: "btn primary", text: "Add practice", onclick: () => practiceForm(null, "practice") }),
-        h("button", { class: "btn", text: "Add multiple practices", onclick: () => practiceScheduleDialog(false) }),
-        h("button", { class: "btn", text: "Bulk edit practices", onclick: () => practiceScheduleDialog(true) }),
-        h("button", { class: "btn", text: "Add Olympic Club", onclick: () => practiceForm(null, "olympic_club") }),
-        h("button", { class: "btn", text: "Add bootcamp", onclick: () => practiceForm(null, "bootcamp") }),
-        h("button", { class: "btn", text: "Add event or tournament", onclick: () => practiceForm(null, "event") })),
-      up.length ? h("div", { class: "list" }, up.map(row)) : h("div", { class: "empty", text: "Nothing scheduled." }),
-      past.length ? h("details", {}, h("summary", { text: "Last 3 weeks (" + past.length + ")" }), h("div", { class: "list" }, past.map(row))) : null),
-  ];
+  const { practices, coachSignups, refundIssues, now } = S;
+  return renderCoachPractices({ practices, coachSignups, refundIssues, now }, {
+    act, stripeUrl, practiceForm, practiceScheduleDialog,
+    openRoster: (id) => {
+      S.open[id] = true;
+      S.manage[id] = true;
+      S.tab = "all";
+      S.focus = id;
+    },
+  });
 }
 
 /* ----- setup ----- */
