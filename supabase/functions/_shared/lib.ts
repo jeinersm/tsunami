@@ -75,9 +75,13 @@ export async function ensureCustomer(profile: NonNullable<Awaited<ReturnType<typ
     email: profile.email,
     name: `${profile.first_name} ${profile.last_name}`.trim() || undefined,
     metadata: { user_id: profile.id },
-  });
-  await admin.from("profiles").update({ stripe_customer_id: customer.id }).eq("id", profile.id);
-  return customer.id;
+  }, { idempotencyKey: `tsunami-customer-${profile.id}` });
+  const { data, error } = await admin.from("profiles").update({ stripe_customer_id: customer.id })
+    .eq("id", profile.id).is("stripe_customer_id", null).select("stripe_customer_id").maybeSingle();
+  if (error) throw error;
+  const saved = data?.stripe_customer_id ?? (await profileOf(profile.id))?.stripe_customer_id;
+  if (!saved) throw new Error("Could not save the Stripe customer.");
+  return saved;
 }
 
 export const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;

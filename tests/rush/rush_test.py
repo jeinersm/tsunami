@@ -365,6 +365,62 @@ def scenario_once_duplicate(c, rounds=8):
     check(f"{label}: one year and one payment, never two", not wrong, "; ".join(wrong)[:300])
 
 
+def scenario_recurring_checkout_race(c, rounds=8):
+    """One player taps two renewing memberships in several tabs at once."""
+    label = f"one player opens six membership Checkouts at once ({rounds} rounds)"
+    monthly = "11111111-1111-1111-1111-111111111111"
+    quarterly = "33333333-3333-3333-3333-333333333333"
+    c.execute("insert into public.plans (id, name, amount_cents, interval, interval_count, practices_per_month) "
+              "values (%s, 'Quarterly', 12500, 'month', 3, 8) on conflict (id) do nothing", (quarterly,))
+    errors, wrong = [], []
+    for r in range(rounds):
+        uid = players(c, 1, 0, f"rc{r}")[0]
+        jobs = []
+        for plan in (monthly, quarterly) * 3:
+            terms = c.execute("select public.membership_purchase_terms(%s, %s)::text", (uid, plan)).fetchone()[0]
+            jobs.append(as_server("select public.reserve_recurring_checkout(%s, %s, %s, '{}') ->> 'id'", (uid, plan, terms)))
+        results = all_at_once(jobs)
+        errors += [x[1] for x in results if x[0] == "error"]
+        ids = {x[1] for x in results if x[0] == "ok"}
+        if len(ids) != 1 or None in ids:
+            wrong.append(f"round {r}: {ids}")
+    check(f"{label}: no errors", not errors, "; ".join(sorted(set(errors)))[:300])
+    check(f"{label}: every tab gets the same one", not wrong, "; ".join(wrong)[:300])
+
+
+def scenario_pack_refund_race(c, rounds=12):
+    """An admin refunds a bootcamp pack while its owner books bootcamps with it."""
+    label = f"a pack is refunded while its owner books with it ({rounds} rounds)"
+    admin = players(c, 1, 0, "packadmin")[0]
+    c.execute("update public.profiles set role = 'admin' where id = %s", (admin,))
+    camps = [c.execute("insert into public.practices (kind, name, title, starts_at, ends_at, fee_cents, field_cap, goalie_cap) "
+                       "values ('bootcamp', %s, 'Rush test', now() + make_interval(days => %s), "
+                       "now() + make_interval(days => %s, hours => 2), 3000, 100, 0) returning id::text",
+                       (f"Rush bootcamp {i}", 3 + i, 3 + i)).fetchone()[0] for i in range(5)]
+    allowed = ("These bootcamp credits are no longer available. Please try booking again.",
+               "Every session of this pack is used or booked, so there is nothing to refund.")
+    errors, wrong = [], []
+    for r in range(rounds):
+        uid = players(c, 1, 0, f"pack{r}")[0]
+        pack = c.execute("select public.start_pack_purchase(%s) ->> 'id'", (uid,)).fetchone()[0]
+        c.execute("select public.complete_pack_purchase(%s, %s, null, 6500, null)", (pack, f"pi_rush_pack{r}"))
+        jobs = [tap(uid, camp) for camp in camps]
+        jobs.append(as_server("select public.pack_refund_plan(%s, %s)::text", (pack, admin)))
+        random.shuffle(jobs)
+        errors += [x[1] for x in all_at_once(jobs) if x[0] == "error" and x[1] not in allowed]
+        spent, held, cents = c.execute(
+            "select (select count(*) from public.signups s where s.credit_id = p.credit_id and s.status = 'confirmed'), "
+            "coalesce(p.refund_plan_sessions, 0), p.refund_plan_cents from public.pack_purchases p where p.id = %s", (pack,)).fetchone()
+        if (held and spent + held != 4) or spent > 4:
+            wrong.append(f"round {r}: {spent} booked and {held} refunded of 4")
+        if held:
+            done = c.execute("select public.record_pack_refund(%s, %s, %s, %s)", (pack, admin, f"re_rush_pack{r}", cents)).fetchone()[0]
+            if done["sessions"] != held:
+                wrong.append(f"round {r}: planned {held}, took back {done['sessions']}")
+    check(f"{label}: no deadlocks or unexpected errors", not errors, "; ".join(sorted(set(errors)))[:300])
+    check(f"{label}: no session is both booked and refunded", not wrong, "; ".join(wrong)[:300])
+
+
 def scenario_big(c):
     scenario_rush(c, 100, 30)
 
@@ -382,6 +438,8 @@ if __name__ == "__main__":
         scenario_membership_race(conn)
         scenario_subscription_race(conn)
         scenario_once_duplicate(conn)
+        scenario_recurring_checkout_race(conn)
+        scenario_pack_refund_race(conn)
         scenario_big(conn)
     print()
     if failures:

@@ -43,6 +43,7 @@ Open **Tsunami** from your Home Screen and sign in. Practice signup and payment 
 | `20261218023554_pack_needs_bootcamp.sql` | The bootcamp pack is only offered while a bootcamp is on the schedule (not cancelled, not started yet), as well as being on sale in Setup. Without one, the Account page hides it and Checkout refuses to start a purchase. |
 | `20261219011511_practice_limits.sql` | Two rules on the practice table itself, so every screen and script follows them: a spot limit can't go below the spots booked or held, and a pool has one practice per start time (events, bootcamps, Olympic Club and cancelled practices don't count). |
 | `20261219011538_refunds_owed.sql` | A cancellation saves what it owes (`signups.refund_owed_cents`) as it cancels, so a refund interrupted before or after Stripe is finished by an hourly job (`refund-retry`, which calls `send-refunds`) and never sent twice. `coach_refunds_due()` lists what has not gone through, however old. |
+| `20261219021304_recurring_checkout_and_pack_refunds.sql` | **Not applied yet.** A player has one membership Checkout open at a time (`recurring_checkouts`), so two tabs or a double tap can't start two subscriptions, and a second subscription never replaces the one in use. Choosing another plan, or the same one at a new price, closes the open Checkout first. A pack refund reserves its sessions and amounts when it starts, so bookings and cancellations can't change it, and a failed or refused refund puts them back. |
 | `supabase/seed.sql` | Launch prices, pools, membership plans, and Tue/Thu practices at MLK Jr. Pool for the next 12 weeks. |
 | `supabase/functions/` | `create-checkout`, `stripe-webhook`, `cancel-signup`, `cancel-practice`, `billing-portal`, `refund-payment`, `discount-sync`, `charge-saved-card`, `close-account`, `money-check`, `pause-membership`, `send-push` and `send-refunds`. They move facts between Stripe and the database functions; they decide nothing themselves. |
 | `site/` | The app shell and views in `app.js`, client setup and requests in `supabase-client.js`, staff scheduling in `practice-scheduling.js`, the player account in `account.js`, and the Coach tools Members, Payments, Reports, and TeamUp workflows in `coach-members.js`, `coach-payments.js`, `coach-reports.js`, and `coach-teamup.js`. The pinned Supabase SDK is in `vendor/`. |
@@ -430,7 +431,8 @@ Verified locally (Postgres 16, Deno 2.9, Chromium):
   comp and blocked players, early access,
   invites, events, the three refund windows, price lock, agreements and versions, receipts and payment statuses,
   coach refunds and member stats. Four rules were broken on purpose and the tests caught each one.
-- Players acting at the same moment (`tests/rush/rush_test.py`, 55 checks): includes Stripe's "subscription created" and
+- Players acting at the same moment (`tests/rush/rush_test.py`, 59 checks): includes one player opening several
+  membership Checkouts at once, a pack refund racing bookings with the same credits, and Stripe's "subscription created" and
   "updated" arriving together for a new member, and the same annual payment delivered twice at once (028; both failed
   before it).
 - The site with a fake database (`tests/site/smoke.cjs`, 366 checks, also as an iPhone and in dark mode; an axe-core
@@ -446,7 +448,8 @@ Verified locally (Postgres 16, Deno 2.9, Chromium):
   memberships, membership invoices and dashboard refunds are recorded; a cancel in the late window refunds 50%; a
   coach's partial refund can be retried without refunding twice and cannot refund more than was paid; a refund
   interrupted before Stripe, after Stripe or partway through a cancelled practice is finished once by the retry.
-- All functions type-check; 98 function tests pass (Dec 18), including a coach charging a saved card (declined, needs the
+- All functions type-check; 123 function tests pass (Dec 18), including one membership Checkout per player (double taps,
+  switching plans, a changed price, no bank debit, a refused request, a second subscription), a pack refund that is pending, failed, refused or unanswered, a coach charging a saved card (declined, needs the
   player's bank, already charged before a timeout, settled meanwhile and refunded), the money check and closing an
   account, pausing a membership, buying the bootcamp pack and sending phone alerts. The site's flows in a browser (367 checks), and that every call it makes matches the schema and is allowed
   for signed-in users. Also run as an iPhone 13, a Pixel 7 and an iPhone SE, and in dark mode, with axe-core's WCAG 2.1
