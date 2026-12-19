@@ -81,6 +81,18 @@
   const rpcs = {
     my_membership: () => F.membership,
     my_price: (a) => (F.prices && F.prices[a.p_practice]) || { via: "stripe", amount: 1500 },
+    practice_card_summaries: (a) => a.p_practices.map((id) => {
+      const rows = (F.tables.practice_roster || []).filter((r) => r.practice_id === id);
+      const counts = F.tables.practice_signup_counts?.find((r) => r.practice_id === id);
+      const count = (role, waitlist) => rows.filter((r) => r.role === role && (r.status === "waitlist") === waitlist).length;
+      return {
+        practice_id: id,
+        field_taken: count("field", false), goalie_taken: count("goalie", false),
+        field_waitlist: count("field", true), goalie_waitlist: count("goalie", true), ...counts,
+        preview: rows.filter((r) => r.status !== "waitlist").slice(0, 3).map(({ user_id, display_name }) => ({ user_id, display_name })),
+        my_waitlist_place: rows.find((r) => r.status === "waitlist" && r.user_id === F.signInAs)?.place,
+      };
+    }),
     my_prices: (a) => Object.fromEntries(a.p_practices.map((id) => [id, (F.prices && F.prices[id]) || { via: "stripe", amount: 1500 }])),
     accept_agreement: (a) => { F.checked = a.p_checked; F.tables.agreement_acceptances.push({ user_id: F.signInAs, agreement_id: a.p_agreement, accepted_at: new Date().toISOString() }); return null; },
     confirm_my_profile: (a) => { if (!a.p.usaw_expires) return { error: { message: "Please fill in: USA Water Polo membership expiry date." } }; F.saved = a.p; const me = F.tables.profiles.find((x) => x.id === F.signInAs); Object.assign(me, a.p, { profile_confirmed_at: new Date().toISOString() }); return me; },

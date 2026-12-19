@@ -235,6 +235,9 @@ SITE=https://signup.tsunamipolo.org node tests/live/staff_live.cjs /tmp/live.jso
 python3 tests/live/accounts.py cleanup vpmfdpfyziyjyicebbcc
 ```
 
+During rollout of the staged TeamUp importer, pause coach imports from the database migration until the new site
+is published. The database revokes the legacy import function when the staged publisher takes over.
+
 **TeamUp import at real volumes** (made-up people at TeamUp's real row counts, all `@example.invalid`): times each
 500-row upload and the scheduled atomic publication. Use a disposable staging project with empty TeamUp tables and a coach fixture created there. The script checks, imports, and cleans up against that same project.
 

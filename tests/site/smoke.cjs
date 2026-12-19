@@ -201,8 +201,9 @@ async function done(t) {
         await dashboard.p.waitForFunction((n) => window.__CALLS.filter((c) => c.name === "my_prices").length > n,
           initial.filter((c) => c.name === "my_prices").length);
         const idle = await dashboard.p.evaluate((n) => window.__CALLS.slice(n), initial.length);
-        ok(dashboardOnly(idle) && idle.some((c) => c.table === "practice_roster"),
-          role + " Practices refresh only reloads its own schedule data");
+        ok(dashboardOnly(idle) && idle.some((c) => c.name === "practice_card_summaries")
+          && ![...initial, ...idle].some((c) => c.table === "practice_roster"),
+          role + " Practices uses summaries and skips full rosters while all are closed");
         if (role === "admin") {
           await dashboard.p.locator("#p-p-open").getByRole("button", { name: /Coach tools/ }).click();
           await dashboard.p.locator("#p-p-open").getByRole("button", { name: "Edit", exact: true }).waitFor();
@@ -677,8 +678,7 @@ async function done(t) {
     await done(t);
 
     t = await page(browser, base, fixtures({
-      rpcErrors: { my_owed: "offline", my_prices: "offline" },
-      readErrors: { practice_signup_counts: "offline" },
+      rpcErrors: { my_owed: "offline", my_prices: "offline", practice_card_summaries: "offline" },
     }));
     await t.p.getByText("Could not load outstanding payments, prices, availability.").waitFor();
     const unavailableCard = t.p.locator("#p-p-open");
@@ -2417,6 +2417,9 @@ async function done(t) {
     const publicRoster = t.p.locator("#p-p-open .roster");
     const rosterToggle = t.p.locator("#p-p-open").getByRole("button", { name: "See roster" });
     await rosterToggle.click();
+    await t.p.waitForFunction(() => window.__CALLS.some((c) => c.table === "practice_roster"));
+    ok(t.calls.some((c) => c.table === "practice_roster" && c.filters.includes("practice_id")),
+      "an expanded roster fetches only practice-filtered detail");
     const blairRow = publicRoster.locator(".r").filter({ hasText: "Blair C." });
     await blairRow.evaluate((el) => {
       window.__blairRosterRow = el;

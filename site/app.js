@@ -167,20 +167,22 @@ async function readManagedPractices(ids, managed) {
     usawWarn: Object.fromEntries((warnings || []).map((w) => [w.signup_id, w.warning])), managedPractices: managed };
 }
 
-async function readPracticeScreen(uid, managed, current) {
+async function readPracticeScreen(uid, managed, opened, current) {
   const [settings, practices, tiers, agreements, accepted, invites, owed, teamupLinked] = await Promise.all([
     readSettings(), readPractices(), readTiers(), readAgreements(), readAccepted(uid),
     q(sb.from("invites").select("practice_id").eq("user_id", uid)), rpc("my_owed").catch(() => null), readTeamupLink(),
   ]);
   if (!current()) return {};
   const ids = practices.map((p) => p.id);
+  const rosterIds = opened.filter((id) => ids.includes(id));
   const priceable = practices.filter((p) => !p.cancelled && (!isPast(p) || lateOpen(p, settings))).map((p) => p.id);
   const [rows, myHistory, prices, staff, counts] = await Promise.all([
-    ids.length ? q(sb.from("practice_roster").select("*").in("practice_id", ids)) : [],
+    rosterIds.length ? allRows(() => sb.from("practice_roster").select("*").in("practice_id", rosterIds)
+      .order("practice_id").order("role").order("created_at").order("user_id").order("display_name")).catch(() => null) : [],
     ids.length ? q(sb.from("signups").select("*").eq("user_id", uid).in("practice_id", ids)) : [],
     priceable.length ? rpc("my_prices", { p_practices: priceable }).catch(() => null) : {},
     readManagedPractices(ids, isStaff() ? managed.filter((id) => ids.includes(id)) : []),
-    ids.length ? q(sb.from("practice_signup_counts").select("*").in("practice_id", ids)).catch(() => null) : [],
+    ids.length ? allRows(() => sb.rpc("practice_card_summaries", { p_practices: ids }).order("practice_id")).catch(() => null) : [],
   ]);
   if (!current()) return {};
   const mine = Object.fromEntries(myHistory.filter(isActive).map((s) => [s.practice_id, s]));
@@ -189,11 +191,11 @@ async function readPracticeScreen(uid, managed, current) {
     paidIds.length ? q(readPayments(uid).in("stripe_id", paidIds)).catch(() => []) : [],
     Object.values(mine).some((s) => s.status === "pending" && heldNeedsPay(s)) ? rpc("my_discount_code").catch(() => null) : null,
   ]);
-  const roster = {};
-  for (const row of rows) (roster[row.practice_id] ||= []).push(row);
+  const roster = rows ? Object.fromEntries(rosterIds.map((id) => [id, []])) : {};
+  for (const row of rows || []) roster[row.practice_id].push(row);
   return { settings, practices, tiers, agreements, accepted, teamupLinked, owed: owed || [], invites: Object.fromEntries(invites.map((i) => [i.practice_id, true])),
     roster, counts: Object.fromEntries((counts || []).map((c) => [c.practice_id, c])), myHistory, mine, prices: prices || {}, practicePayments, myCode, ...staff,
-    bookingErrors: { owed: owed === null, prices: prices === null, counts: counts === null },
+    bookingErrors: { owed: owed === null, prices: prices === null, counts: counts === null, rosters: rows === null },
   };
 }
 
@@ -254,8 +256,9 @@ function refresh({ background = false, replace = false, updateRoster = false } =
   const screen = screenKey();
   const { view, coachTab, ci } = S;
   const managed = Object.keys(S.manage).filter((id) => S.manage[id]).sort();
+  const opened = Object.keys(S.open).filter((id) => S.open[id]).sort();
   // Two entry points can ask for the same refresh. Match their screen and options, including any expanded tools.
-  const key = JSON.stringify([revision, screen, view === "practices" ? managed : [],
+  const key = JSON.stringify([revision, screen, view === "practices" ? [managed, opened] : [],
     view === "coach" ? [...coachReports.requestKey(), S.membersDays] : []]);
   if (!replace && activeRefresh?.key === key) return activeRefresh.promise;
   const request = { key };
@@ -276,7 +279,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         if (view === "account") data = await readAccount(uid, current, accountQueries);
         else if (view === "coach") data = await readCoachScreen(coachTab, background, current);
         else if (view === "checkin") data = await coachCheckin.readScreen(ci, current, checkinQueries);
-        else data = await readPracticeScreen(uid, managed, current);
+        else data = await readPracticeScreen(uid, managed, opened, current);
       }
       if (!current()) return;
       Object.assign(S, data, { readyScreen: screen, err: null });
@@ -309,13 +312,11 @@ function build(p) {
     };
   }
   const me = S.mine[p.id] || null;
-  let mine = null, place = 0;
+  let mine = null;
   if (me) {
     mine = me.status === "waitlist" ? "wait" : me.status === "pending" ? "held" : "going";
-    const r = rows.find((x) => x.user_id === me.user_id && x.status === "waitlist");
-    place = r ? r.place : 0;
   }
-  return { ...o, me, mine, place, total: o.field.taken + o.goalie.taken };
+  return { ...o, me, mine, place: count?.my_waitlist_place || 0, total: o.field.taken + o.goalie.taken };
 }
 const full = (b, r) => b[r].taken >= b[r].cap;
 
@@ -672,7 +673,7 @@ function toggleManage(p) {
 }
 
 function card(p) {
-  const b = build(p), [lab, tone] = openState(p, b), going = [...b.field.going, ...b.goalie.going];
+  const b = build(p), [lab, tone] = openState(p, b), going = S.counts[p.id]?.preview || [];
   const kids = [
     h("div", { class: "head" },
       dateBox(p),
@@ -684,9 +685,15 @@ function card(p) {
     h("div", { class: "going" },
       going.length ? h("span", { class: "avs" }, going.slice(0, 3).map((x) => h("span", { class: "av", style: "background:" + hue(x.user_id || x.display_name), text: initials(x.display_name) }))) : null,
       h("span", { text: S.bookingErrors?.counts ? "Count unavailable" : b.total ? b.total + " going" : "No one yet" }),
-      h("button", { class: "link", "data-k": "roster:" + p.id, text: S.open[p.id] ? "Hide roster ⌃" : "See roster ⌄", "aria-expanded": String(!!S.open[p.id]), onclick: () => { S.open[p.id] = !S.open[p.id]; render(); } })),
+      h("button", { class: "link", "data-k": "roster:" + p.id, text: S.open[p.id] ? "Hide roster ⌃" : "See roster ⌄", "aria-expanded": String(!!S.open[p.id]), onclick: () => { S.open[p.id] = !S.open[p.id]; render();
+        if (S.open[p.id]) refresh({ updateRoster: true });
+      } })),
   ];
-  if (S.open[p.id]) kids.push(rosterBlock(p, b));
+  if (S.open[p.id]) {
+    kids.push(Object.hasOwn(S.roster, p.id) ? rosterBlock(p, b) : h("div", { class: "roster", role: "status" },
+      S.bookingErrors?.rosters ? "Could not load the roster." : "Loading the roster…",
+      S.bookingErrors?.rosters ? h("button", { class: "btn sm", text: "Retry roster", onclick: () => refresh({ updateRoster: true }) }) : null));
+  }
   kids.push(spotPanel(p, b));
   if (isStaff() && checkinShown(p)) {
     kids.push(h("div", { class: "going ci-open" }, h("a", { class: "btn sm dark", href: "#checkin/" + p.id, text: checkinOpen(p) ? "Open check-in" : "Teams and check-in" }),
@@ -704,7 +711,8 @@ function card(p) {
 
 // A practice that hasn't opened for signups, with nothing on it for this player: one short row, not a full card, so the
 // next week isn't buried under twelve weeks of cards. Coaches keep full cards (they add players and edit).
-const notOpenYet = (p) => !isStaff() && !isPast(p) && S.now < opensFor(p) && !S.mine[p.id] && !S.invites[p.id] && !(S.roster[p.id] || []).length;
+const notOpenYet = (p) => !isStaff() && !isPast(p) && S.now < opensFor(p) && !S.mine[p.id] && !S.invites[p.id] && !(S.counts[p.id]?.preview || []).length
+  && !(S.counts[p.id]?.field_waitlist || S.counts[p.id]?.goalie_waitlist);
 const dateBox = (p) => h("div", { class: "date" }, h("span", { class: "d", text: F(p.start, { weekday: "short" }) }),
   h("span", { class: "n", text: F(p.start, { day: "numeric" }) }), h("span", { class: "d", text: F(p.start, { month: "short" }) }));
 // The short row: date, name, time, and one line under it. Also used for the schedule people see before signing in.

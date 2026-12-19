@@ -4702,4 +4702,14 @@ select pg_temp.chk('failure before the refund record is shown to the player with
   and (select count(*)=2 from public.payments where refund_for='pi_failure_first')
   and not exists (select 1 from public.refunds_due() where signup_id=:'ff_signup' and not failed));
 
+\i supabase/migrations/20261219223959_practice_card_summaries.sql
+insert into public.signups(practice_id,user_id,role,status,created_at)
+values (:'ff_practice',:'LF','field','waitlist',now()-interval '1 minute'), (:'ff_practice',:'SC_ADMIN','field','waitlist',now());
+select pg_temp.as_user(:'SC_ADMIN');
+select pg_temp.chk('a compact practice summary preserves authoritative counts and only the caller’s waitlist position',
+  (select practice_id=:'ff_practice' and field_taken=0 and field_waitlist=2
+    and preview='[]'::jsonb and my_waitlist_place=2 from public.practice_card_summaries(array[:'ff_practice'::uuid]))
+  and not has_function_privilege('anon','public.practice_card_summaries(uuid[])','execute'));
+select pg_temp.as_user(null);
+
 \echo ALL DB TESTS PASSED
