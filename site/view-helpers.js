@@ -1,11 +1,28 @@
 // DOM construction and display helpers shared by the browser views.
+const handlers = new WeakMap();
+
+function rememberHandler(element, type, listener) {
+  element.addEventListener(type, listener);
+  if (!handlers.has(element)) handlers.set(element, new Map());
+  handlers.get(element).set(type, listener);
+}
+
+// Kept elements need the handlers from the latest render, including callbacks that close over roster data.
+export function refreshViewHandlers(element, next) {
+  for (const [type, listener] of handlers.get(element) || []) element.removeEventListener(type, listener);
+  const nextHandlers = handlers.get(next);
+  if (!nextHandlers) { handlers.delete(element); return; }
+  for (const [type, listener] of nextHandlers) element.addEventListener(type, listener);
+  handlers.set(element, nextHandlers);
+}
+
 export function h(tag, props, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
     if (v == null || v === false) continue;
     if (k === "class") e.className = v;
     else if (k === "text") e.textContent = v;
-    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k.startsWith("on")) rememberHandler(e, k.slice(2), v);
     else if (k === "style") e.setAttribute("style", v);
     else if (k in e && k !== "list") { try { e[k] = v; } catch (_) { e.setAttribute(k, v); } }
     else e.setAttribute(k, v);
