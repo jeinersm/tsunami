@@ -21,3 +21,8 @@ export function range(p) { const a = tm(p.start), b = tm(p.end); return (a.slice
 export const ms = (iso) => (iso ? Date.parse(iso) : 0);
 export const pacificDate = (msv) => F(msv, { year: "numeric", month: "2-digit", day: "2-digit" }).replace(/(\d+)\/(\d+)\/(\d+)/, "$3-$1-$2");
 export const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
+export const money = (cents) => "$" + (cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 });
+export const shortDate = (msv) => F(msv, { month: "short", day: "numeric", year: "numeric" });
+export const isoDay = (msv) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(msv));
+export const dt = (ms) => F(ms, { weekday: "short", month: "short", day: "numeric" }) + " at " + tm(ms);
+export const upcomingTime = (msv, now) => (F(msv, { weekday: "short" }) === F(now, { weekday: "short" }) && msv - now < 864e5 ? tm(msv) : dt(msv));

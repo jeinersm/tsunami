@@ -8,7 +8,9 @@ if (!site || !/^[0-9a-f]{12}$/.test(build || "")) {
 }
 
 const imports = {
-  "app.js": ["practice-scheduling.js", "supabase-client.js", "view-helpers.js"],
+  "app.js": ["account.js", "history-view.js", "practice-scheduling.js", "supabase-client.js", "view-helpers.js"],
+  "account.js": ["history-view.js", "supabase-client.js", "view-helpers.js"],
+  "history-view.js": ["view-helpers.js"],
   "practice-scheduling.js": ["supabase-client.js", "view-helpers.js"],
 };
 const files = ["index.html", ...Object.keys(imports)];
