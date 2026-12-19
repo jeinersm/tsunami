@@ -75,7 +75,7 @@ jobs:
       - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
-          name: phone-logs-${{ github.run_attempt }}
+          name: phone-logs-${{ matrix.device }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/tsunami-phone.log
           if-no-files-found: ignore
           retention-days: 7
