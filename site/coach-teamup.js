@@ -31,10 +31,10 @@ function parseCsv(text) {
   // two "Gender" columns: the person's gender first, then its binary field.
   const seen = {};
   const head = (rows.shift() || []).map((x) => x.trim()).map((x) => (seen[x] = (seen[x] || 0) + 1) > 1 ? x + " (" + seen[x] + ")" : x);
-  const data = rows.filter((r) => r.some((x) => x.trim() !== ""));
-  const invalid = data.findIndex((r) => r.length > head.length);
-  if (invalid >= 0) throw new Error("CSV row " + (invalid + 2) + " has more fields than its header.");
-  return { head, rows: data.map((r) => Object.fromEntries(head.map((k, i) => [k, r[i] == null ? "" : r[i]]))) };
+  const hasData = (r) => r.some((x) => x.trim() !== "");
+  const invalid = rows.findIndex((r) => hasData(r) && r.length !== head.length);
+  if (invalid >= 0) throw new Error("CSV record " + (invalid + 2) + " has a different number of fields than its header.");
+  return { head, rows: rows.filter(hasData).map((r) => Object.fromEntries(head.map((k, i) => [k, r[i]]))) };
 }
 // Which TeamUp report a file is, from its column names. The order is the order they are imported in.
 const TU_KINDS = [
