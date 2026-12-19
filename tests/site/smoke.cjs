@@ -2016,6 +2016,73 @@ async function done(t) {
     ok(!await t.p.locator("#debug-panel").count() && !await t.p.evaluate(() => performance.getEntriesByType("resource").some((r) => /debug\.js/.test(r.name))),
       "the debug log is not loaded on a normal visit");
     await done(t);
+    // 34b. The background refresh keeps the actual card and action nodes when counts and countdowns change.
+    const clock = Date.now();
+    const opening = practice("clock", 1, { opens_at: new Date(clock + 155000).toISOString() });
+    const practiceUpdates = fixtures();
+    practiceUpdates.tables.practices.unshift(opening);
+    practiceUpdates.tables.practices.find((p) => p.id === "p-open").field_cap = 2;
+    t = await page(browser, base, practiceUpdates, "#practices", "", (p) => p.clock.setFixedTime(new Date(clock)));
+    const changing = t.p.locator("#p-p-open");
+    const countdown = t.p.locator("#p-clock .chip");
+    await t.p.getByText("Opens in 2m", { exact: true }).waitFor();
+    const field = changing.getByRole("button", { name: /Reserve a field spot/ });
+    await field.evaluate((el) => {
+      el.scrollIntoView({ block: "center" });
+      el.focus({ preventScroll: true });
+      window.__practiceAction = el;
+      window.__practiceCard = el.closest("article");
+      window.__practiceTop = el.getBoundingClientRect().top;
+      window.__practiceY = scrollY;
+      window.__practiceCountdown = document.querySelector("#p-clock .chip");
+      window.__practiceOpening = document.querySelector("#p-clock");
+    });
+    await t.p.clock.setFixedTime(new Date(clock + 75000));
+    await t.p.evaluate(() => {
+      const roster = window.__FIXTURES.tables.practice_roster;
+      roster.push({ ...roster[0], user_id: "live-field", display_name: "New P.", created_at: new Date().toISOString() });
+      roster.push({ ...roster[0], user_id: "live-wait", display_name: "Waiting P.", status: "waitlist", place: 1 });
+    });
+    await refreshVisible(t.p);
+    const waitlist = changing.getByRole("button", { name: /Join the field waitlist/ });
+    await waitlist.getByText("2/2", { exact: true }).waitFor();
+    await t.p.getByText("Opens in 1m", { exact: true }).waitFor();
+    ok((await waitlist.innerText()).includes("1 waiting") && (await changing.getByText("2 going").count()) === 1,
+      "a Practices refresh updates availability, waitlist and roster counts together");
+    ok(await waitlist.evaluate((el) => el === window.__practiceAction && el.closest("article") === window.__practiceCard
+      && document.activeElement === el && window.__practiceY > 0 && Math.abs(scrollY - window.__practiceY) < 2),
+      "spot counts change in the original focused action without moving the page");
+    ok(await countdown.evaluate((el) => el === window.__practiceCountdown), "the countdown changes on its original chip");
+
+    await t.p.clock.setFixedTime(new Date(clock + 156000));
+    await refreshVisible(t.p);
+    const newlyOpen = t.p.locator("#p-clock").getByRole("button", { name: /Reserve a field spot/ });
+    await newlyOpen.waitFor();
+    ok(await newlyOpen.evaluate((el) => el.closest("article") === window.__practiceOpening &&
+      window.__practiceCountdown.textContent === "Open"), "crossing signup time expands the same card and enables its booking action");
+    ok(await waitlist.evaluate((el) => el === window.__practiceAction && document.activeElement === el &&
+      Math.abs(el.getBoundingClientRect().top - window.__practiceTop) < 2),
+      "expanding an earlier card keeps the current keyboard action at the same place on screen");
+    await done(t);
+
+    // Identically labeled payment actions still belong to specific signups when an earlier banner goes away.
+    const due = [{ signup_id: "s-first-due", practice_id: "p-open", label: "the first session", amount: 1500 },
+      { signup_id: "s-second-due", practice_id: "p-member", label: "the second session", amount: 1500 }];
+    t = await page(browser, base, fixtures({ owed: due }), "#practices");
+    const secondDue = t.p.locator(".banner.owed").filter({ hasText: "the second session" }).getByRole("button", { name: "Pay $15" });
+    await secondDue.evaluate((el) => { el.focus(); window.__paymentAction = el; });
+    await t.p.evaluate(() => window.__FIXTURES.owed.shift());
+    await refreshVisible(t.p);
+    await t.p.locator(".banner.owed").filter({ hasText: "the first session" }).waitFor({ state: "detached" });
+    ok(await secondDue.evaluate((el) => el === window.__paymentAction && el === document.activeElement),
+      "removing a payment banner keeps focus on the same remaining signup");
+    await t.p.evaluate(() => window.__FIXTURES.owed.pop());
+    await refreshVisible(t.p);
+    await secondDue.waitFor({ state: "detached" });
+    ok(await t.p.getByRole("tab", { name: "All" }).evaluate((el) => el === document.activeElement),
+      "when its signup disappears, a focused payment action returns focus to the Practices tab");
+    await done(t);
+
     // 35. ?debug=1: a diagnostic log for problems seen in someone's own browser. It records taps and scrolls, and a
     //     roster tap mid-page logs no jump.
     t = await page(browser, base, coachFixtures(), "#practices", "?debug=1");

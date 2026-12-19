@@ -2,6 +2,7 @@
 // Rendering is ported from prototype/artifact-index.html. Every signup, capacity, waitlist, membership and refund
 // decision is made by the database (claim_spot, switch_role, cancel_signup_db, ...) or by the Edge Functions;
 // this file only shows data and calls them.
+import { refreshViewHandlers } from "./view-helpers.js?v=__BUILD__";
 import { agreementName, createAccount, planCovers, planEvery, readAccount } from "./account.js?v=__BUILD__";
 import { createCoachMembers, readCoachMembers } from "./coach-members.js?v=__BUILD__";
 import { createCoachPayments, readCoachPayments } from "./coach-payments.js?v=__BUILD__";
@@ -303,7 +304,7 @@ function refresh({ background = false, replace = false } = {}) {
     } catch (e) {
       if (current()) S.err = { screen, message: e.message || "Request failed." };
     } finally {
-      if (current()) { activeRefresh = null; render(); }
+      if (current()) { activeRefresh = null; render({ updatePractices: background && view === "practices" && !!uid }); }
     }
   })();
   return request.promise;
@@ -543,7 +544,7 @@ function tile(p, b, role) {
   ];
   // The button's name starts with what it does, then reads what's on it, so screen readers and voice control both match.
   if (canTap) inner.unshift(h("span", { class: "sr", text: (isFull ? "Join the " + role + " waitlist" : "Reserve a " + role + " spot") + ": " }));
-  return h(canTap ? "button" : "div", { class: "tile" + (mineHere ? " you" : ""), onclick: canTap ? () => claim(p, role) : null }, inner);
+  return h(canTap ? "button" : "div", { class: "tile" + (mineHere ? " you" : ""), "data-k": "spot:" + p.id + ":" + role, onclick: canTap ? () => claim(p, role) : null }, inner);
 }
 function paidLine(s) {
   if (s.paid_via === "stripe") {
@@ -687,7 +688,7 @@ function card(p) {
       dateBox(p),
       h("div", {}, h("h3", { text: label(p) }), h("div", { class: "t", text: whenText(p) }),
         named(p) && p.name ? h("div", { class: "a", text: p.title }) : null, p.address ? h("div", { class: "a", text: p.address }) : null),
-      h("span", { class: "chip " + tone, text: lab })),
+      h("span", { class: "chip " + tone, "data-k": "status:" + p.id, text: lab })),
     tagsLine(p),
     p.note ? h("div", { class: "note" }, h("b", { text: "Coach note" }), p.note) : null,
     h("div", { class: "going" },
@@ -722,7 +723,7 @@ function shortCard(p, chip, line) {
     h("div", { class: "head" }, dateBox(p),
       h("div", {}, h("h3", { text: label(p) }), h("div", { class: "t", text: whenText(p) }),
         named(p) && p.name ? h("div", { class: "a", text: p.title }) : null, ...[].concat(line || []).map((l) => h("div", { class: "a", text: l }))),
-      h("span", { class: "chip " + chip[1], text: chip[0] })));
+      h("span", { class: "chip " + chip[1], "data-k": "status:" + p.id, text: chip[0] })));
 }
 function laterRow(p) {
   return shortCard(p, p.cancelled ? ["Cancelled", "bad"] : ["Opens in " + rel(opensFor(p)), ""],
@@ -732,7 +733,7 @@ function laterRow(p) {
 function heldBanners() {
   const out = [];
   if (S.confirming) {
-    out.push(h("div", { class: "banner info" }, h("b", { text: S.confirming.kind === "member" ? "Confirming your membership…" : "Confirming payment…" }),
+    out.push(h("div", { class: "banner info", "data-k": "confirming:" + S.confirming.kind + ":" + S.confirming.id }, h("b", { text: S.confirming.kind === "member" ? "Confirming your membership…" : "Confirming payment…" }),
       "Stripe is telling us about your payment. This usually takes a few seconds."));
   }
   for (const p of S.practices) {
@@ -740,7 +741,7 @@ function heldBanners() {
     if (!s || s.status !== "pending" || p.cancelled || isPast(p)) continue;
     if (S.confirming && S.confirming.id === s.id) continue;
     const payIt = heldNeedsPay(s), owes = (S.owed || []).length > 0;
-    out.push(h("div", { class: "banner" },
+    out.push(h("div", { class: "banner", "data-k": "held:" + s.id },
       h("span", {}, h("b", { text: owes ? (s.promoted_at ? "A spot opened. " : "Your spot is held. ") + "Pay what you owe first, then " + (payIt ? "pay for" : "claim") + " it. "
         : s.promoted_at ? (payIt ? "A spot opened, pay to claim it. " : "A spot opened, claim it. ") : "Finish paying to keep your spot. " }),
         (p.goalieCap === 0 ? "Spot" : roleName(s.role) + " spot") + " at " + label(p) + ", " + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + ". Held until " + until(ms(s.hold_expires_at)) + "."),
@@ -752,12 +753,12 @@ function heldBanners() {
         h("button", { class: "btn sm ghost", text: "Give it up", onclick: () => cancelMine(p, build(p)) }))));
   }
   for (const o of S.owed || []) {
-    out.push(h("div", { class: "banner bad owed" }, h("span", {}, h("b", { text: "You owe " + money(o.amount) + ". " }), "A coach added you to " + o.label + ". Pay it to sign up for more."),
+    out.push(h("div", { class: "banner bad owed", "data-k": "owed:" + o.signup_id }, h("span", {}, h("b", { text: "You owe " + money(o.amount) + ". " }), "A coach added you to " + o.label + ". Pay it to sign up for more."),
       h("button", { class: "btn sm primary", text: "Pay " + money(o.amount), onclick: () => act(() => startCheckout(o.signup_id), (r) => r) })));
   }
   for (const p of S.practices) {
     if (!S.invites[p.id] || S.mine[p.id] || p.cancelled || isPast(p)) continue;
-    out.push(h("div", { class: "banner info" }, h("span", {}, h("b", { text: "You're invited: " }), label(p) + ", " + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + ". "),
+    out.push(h("div", { class: "banner info", "data-k": "invite:" + p.id }, h("span", {}, h("b", { text: "You're invited: " }), label(p) + ", " + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + ". "),
       h("button", { class: "btn sm", text: "See it", onclick: () => { S.tab = "all"; render(); const el = document.getElementById("p-" + p.id); if (el) el.scrollIntoView({ behavior: "smooth" }); } })));
   }
   const m = S.membership || {};
@@ -788,7 +789,7 @@ function practicesView() {
     ? "Enter your two-step code to open coach tools. Do it within 15 minutes of signing in, or you will be signed out. "
     : "Coach tools are locked until you finish two-step sign-in. " }), h("a", { href: "#coach", text: "Open coach tools" })) : null;
   const tabs = h("div", { class: "tabs", role: "tablist" },
-    ["all", "mine"].map((t) => h("button", { role: "tab", "aria-selected": S.tab === t, text: t === "all" ? "All" : "Mine", onclick: () => { S.tab = t; render(); } })));
+    ["all", "mine"].map((t) => h("button", { role: "tab", "data-k": "practice-tab:" + t, "aria-selected": S.tab === t, text: t === "all" ? "All" : "Mine", onclick: () => { S.tab = t; render(); } })));
   const install = installButton();
   const out = [lock, ...heldBanners(), install ? h("div", { class: "practice-tabs" }, tabs, install) : tabs];
   const list = S.tab === "all" ? up : up.filter(mineOf);
@@ -905,7 +906,7 @@ function manageBlock(p) {
         : ({ membership: ["Member", "blue"], manual: ["Marked paid", "good"], comp: ["Complimentary", "blue"], credit: ["Credit", "blue"], credit_account: ["Account credit", "good"], teamup: ["Booked in TeamUp", "blue"] })[s.paid_via] || ["Free", "blue"];
       const ns = noShows(s.user_id), pro = pr.pronouns && pr.pronouns !== "Prefer not to answer" ? " (" + pr.pronouns + ")" : "";
       const warn = S.usawWarn[s.id];
-      return h("div", { class: "mrow" },
+      return h("div", { class: "mrow", "data-k": "signup:" + s.id },
         h("div", { class: "who" }, h("b", { text: pname(s.user_id) + pro }), h("span", {}, h("span", { class: "chip " + chip[1], text: chip[0] }), " ", h("span", { class: "chip", text: roleName(s.role) }), s.no_show ? [" ", h("span", { class: "chip bad", text: "No-show" })] : null)),
         h("small", { text: [pr.phone, pr.emergency_name ? "Emergency: " + pr.emergency_name + (pr.emergency_relationship ? " (" + pr.emergency_relationship + ")" : "") + (pr.emergency_phone ? " " + pr.emergency_phone : "") : "", pr.usaw_number ? "USAWP " + pr.usaw_number + (pr.usaw_expires ? " exp " + pr.usaw_expires : "") : "", ns ? ns + " no-show" + (ns > 1 ? "s" : "") : ""].filter(Boolean).join(" · ") || pr.email || "" }),
         pr.medical_notes ? h("small", { class: "medical", text: "Medical: " + pr.medical_notes }) : null,
@@ -956,7 +957,7 @@ function staffBlock(p) {
       const chip = s.owes_cents ? ["Owes " + money(s.owes_cents), "bad"] : s.status === "waitlist" ? ["Waitlist" + (s.place ? " #" + s.place : ""), "warn"] : s.status === "pending" ? ["Paying (held)", "warn"]
         : ({ stripe: ["Paid", "good"], membership: ["Member", "blue"], manual: ["Marked paid", "good"], comp: ["Complimentary", "blue"], credit: ["Credit", "blue"], credit_account: ["Account credit", "good"], teamup: ["Booked in TeamUp", "blue"] })[s.paid_via] || ["Free", "blue"];
       const pro = s.pronouns && s.pronouns !== "Prefer not to answer" ? " (" + s.pronouns + ")" : "";
-      return h("div", { class: "mrow" },
+      return h("div", { class: "mrow", "data-k": "signup:" + s.signup_id },
         h("div", { class: "who" }, h("b", { text: nm(s) + pro }), h("span", {}, h("span", { class: "chip " + chip[1], text: chip[0] }), " ", h("span", { class: "chip", text: roleName(s.role) }),
           s.team ? [" ", teamChip(s.team)] : null, birthdayText(s, p) ? [" ", h("span", { class: "chip bday", text: birthdayText(s, p) })] : null,
           s.checked_in_at ? [" ", h("span", { class: "chip good", text: "Checked in" })] : null, s.no_show ? [" ", h("span", { class: "chip bad", text: "No-show" })] : null)),
@@ -2198,16 +2199,18 @@ function recoveryDialog() {
 }
 
 /* ---------- shell ---------- */
-function drawMe() {
+function drawMe(updateInPlace = false) {
   const me = $("#me");
   if (!S.session) { me.replaceChildren(); return; }
   const name = S.me ? ((S.me.first_name + " " + (S.me.last_name ? S.me.last_name[0] + "." : "")).trim() || "Menu") : "Menu";
   const member = S.membership && S.membership.active;
   const link = (href, t) => h("a", { href, text: t, onclick: () => { S.menu = false; S.draft = null; account.clearDraft(); setTimeout(drawMe, 0); } });
-  me.replaceChildren(
-    h("button", { class: "mebtn", "aria-haspopup": "true", "aria-expanded": S.menu, onclick: (e) => { e.stopPropagation(); S.menu = !S.menu; drawMe(); } },
+  const content = [
+    h("button", { class: "mebtn", "data-k": "account-menu", "aria-haspopup": "true", "aria-expanded": S.menu, onclick: (e) => { e.stopPropagation(); S.menu = !S.menu; drawMe(); } },
       h("span", { class: "n", text: name }), h("span", { class: "tag" + (isStaffRole() ? " coach" : ""), text: isStaffRole() ? (S.me.role === "admin" ? "Admin" : "Coach") : (S.membership && S.membership.tier) || (member ? "Member" : "Drop In") }), "▾"),
-    h("div", { class: "menu" + (S.menu ? " open" : "") }, link("#practices", "Practices"), link("#account", "Account and receipts"), isStaffRole() ? link("#coach", "Coach tools") : null));
+    h("div", { class: "menu" + (S.menu ? " open" : "") }, link("#practices", "Practices"), link("#account", "Account and receipts"), isStaffRole() ? link("#coach", "Coach tools") : null)];
+  if (updateInPlace) updatePracticeChildren(me, content);
+  else me.replaceChildren(...content);
 }
 // A page left open (a tab for days, or the app on a phone's home screen) keeps running the version it loaded. Every
 // few minutes, and on coming back to it, ask which version is published; if it's newer, offer a reload. The stamped
@@ -2232,10 +2235,11 @@ async function checkVersion(minAgeMs) {
 const testNotice = () => cfg.stripeMode !== "test" ? null : h("div", { class: "banner info", id: "test-notice" },
   h("span", {}, h("b", { text: "Test version: no real money is taken. " }),
     "To pay at Stripe's checkout, use card 4242 4242 4242 4242 with any future expiry date and any 3-digit security code."));
-function render() {
+function render({ updatePractices = false } = {}) {
   if (S.editing || (S.view === "checkin" && S.ci?.dragging)) { S.pending = true; return; }
   S.pending = false;
-  drawMe();
+  const inPlace = updatePractices && !!S.session && !S.me?.closed_at && S.readyScreen === "practices" && !S.toTop && !S.focus;
+  drawMe(inPlace);
   const app = $("#app");
   if (!sb) { app.replaceChildren(h("div", { class: "banner bad", text: "This site is not set up yet: add the Supabase URL and anon key to config.js." })); return; }
   if (!S.authKnown) { app.replaceChildren(h("div", { class: "empty", text: "Loading practices…" })); return; }
@@ -2255,16 +2259,79 @@ function render() {
     membership: S.membership, tiers: S.tiers, myCode: S.myCode, email: S.session.user.email,
     staffRole: isStaffRole(), staff: isStaff(), admin: isAdmin(),
   }, S.accountData) : S.view === "coach" ? coachView() : S.view === "checkin" ? checkinView() : practicesView();
-  // Redrawing replaces the whole page (after every tap, and every 15 seconds to pick up other people's signups), so
-  // put back what the person had: where they were scrolled to, the button they were on, the sections they opened,
-  // and how far they had scrolled a wide table sideways.
+  const content = [testNotice(), loadError, ...v].filter(Boolean);
+  if (inPlace) { updatePracticesView(app, content); return; }
+  // For full redraws, preserve focus, open sections and both scroll positions unless navigation reset them.
   const y = scrollY, keep = S.toTop ? null : remember(app);
-  app.replaceChildren(...[testNotice(), loadError, ...v].filter(Boolean));
+  app.replaceChildren(...content);
   if (keep) restore(app, keep);
   if (S.view === "practices" && S.focus) { const el = document.getElementById("p-" + S.focus); if (el) { S.focus = null; el.scrollIntoView({ block: "start" }); } }
   else scrollTo(0, S.toTop ? 0 : y);
   S.toTop = false;
 }
+// Only a background Practices refresh uses this patch. Match cards and controls by their stable keys; unkeyed
+// controls match their visible target so a different action cannot inherit keyboard focus.
+function practiceNodeKey(node) {
+  if (node.nodeType !== Node.ELEMENT_NODE) return node.nodeType;
+  const { localName, id, dataset } = node;
+  if (id || dataset.k) return JSON.stringify([localName, id || dataset.k]);
+  const action = ["a", "button", "summary"].includes(localName);
+  return JSON.stringify([localName, node.className, action ? node.getAttribute("href") : null,
+    action ? node.getAttribute("aria-label") || node.textContent : null]);
+}
+
+function updatePracticeChildren(parent, content) {
+  const previous = Array.from(parent.childNodes);
+  const available = new Map();
+  for (const node of previous) {
+    const key = practiceNodeKey(node);
+    if (!available.has(key)) available.set(key, []);
+    available.get(key).push(node);
+  }
+  const matches = content.map((next) => available.get(practiceNodeKey(next))?.shift());
+  const retained = new Set(matches);
+  for (const node of previous) if (!retained.has(node)) node.remove();
+  let position = parent.firstChild;
+  for (let i = 0; i < content.length; i++) {
+    const next = content[i], node = matches[i] || next;
+    if (node !== position) parent.insertBefore(node, position);
+    if (node !== next) updatePracticeNode(node, next);
+    position = node.nextSibling;
+  }
+}
+
+function updatePracticeNode(node, next) {
+  if (node.nodeType !== Node.ELEMENT_NODE) {
+    if (node.nodeValue !== next.nodeValue) node.nodeValue = next.nodeValue;
+    return;
+  }
+  for (const attr of Array.from(node.attributes)) if (!next.hasAttribute(attr.name) && attr.name !== "open") node.removeAttribute(attr.name);
+  for (const attr of next.attributes) if (node.getAttribute(attr.name) !== attr.value) node.setAttribute(attr.name, attr.value);
+  refreshViewHandlers(node, next);
+  updatePracticeChildren(node, Array.from(next.childNodes));
+}
+
+function updatePracticesView(app, content) {
+  const active = app.contains(document.activeElement) ? document.activeElement : null;
+  const activeCard = active?.closest("article.card");
+  const visible = (el) => {
+    const box = el.getBoundingClientRect();
+    return box.top < innerHeight && box.bottom > 0;
+  };
+  const anchor = active && visible(active) ? active : Array.from(app.querySelectorAll("article.card")).find(visible);
+  const top = anchor?.getBoundingClientRect().top;
+  const y = scrollY;
+
+  updatePracticeChildren(app, content);
+  if (active && active !== document.activeElement) {
+    const roster = activeCard?.isConnected && activeCard.querySelector(".going button");
+    const fallback = roster || app.querySelector('[role="tab"][aria-selected="true"]');
+    (active.isConnected ? active : fallback)?.focus({ preventScroll: true });
+  }
+  const target = anchor?.isConnected ? scrollY + anchor.getBoundingClientRect().top - top : y;
+  if (Math.abs(scrollY - target) >= 1) scrollTo(0, target);
+}
+
 // Elements are matched across a redraw by their data-k or id if they have one, otherwise by kind and text, and by
 // position among elements that look the same.
 function fingerprint(el) {
