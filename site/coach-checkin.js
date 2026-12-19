@@ -6,7 +6,7 @@ const fullName = (s) => ((s.first_name || "") + " " + (s.last_name || "")).trim(
 const pronounsOf = (s) => (s.pronouns && s.pronouns !== "Prefer not to answer" ? "(" + s.pronouns + ")" : "");
 
 export function createCoachCheckin({
-  act, ask, modal, render, toast, setBusy, isBusy, now, isCurrent, renderAtTop, renderWhileEditing, dropInCents,
+  act, ask, modal, render, renderRows, toast, setBusy, isBusy, now, isCurrent, renderAtTop, renderWhileEditing, dropInCents,
   isStaff, isStaffRole, isAdmin, twoStepPanel, label, what, roleName, hue, initials, addedMessage,
   checkinOpen, checkinOpens, checkinMinutes, hasTeams, teamOf, teamChip, birthdayText,
 }) {
@@ -41,23 +41,23 @@ export function createCoachCheckin({
   async function ciToggle(s) {
     const was = s.checked_in_at;
     s.checked_in_at = was ? null : new Date().toISOString();
-    render();
+    renderRows();
     try {
       s.checked_in_at = await rpc("staff_check_in", { p_signup: s.signup_id, p_here: !was });
       if (!was) s.no_show = false;
     } catch (e) { s.checked_in_at = was; toast(e.message, true); }
-    render();
+    renderRows();
   }
   // A cohort describes skill, independent of membership and signup eligibility.
   const COHORTS = { A: "Nauti Nymphs", B: "Merthems", C: "Otters" };
   function cohortEditor(s) {
     if (!isAdmin()) return null;
-    const select = h("select", { "aria-label": "Practice cohort for " + fullName(s) },
+    const select = h("select", { "data-k": "cohort:" + (s.cohort || ""), "aria-label": "Practice cohort for " + fullName(s) },
       h("option", { value: "", text: "Not set" }),
       Object.entries(COHORTS).map(([key, name]) => h("option", { value: key, text: key + " · " + name, selected: key === s.cohort })));
     return h("div", { class: "row wrap" }, h("label", { class: "f" }, "Practice cohort", select),
-      h("button", { class: "btn sm", text: "Save cohort", onclick: () => {
-        const cohort = select.value || null;
+      h("button", { class: "btn sm", text: "Save cohort", onclick: (event) => {
+        const cohort = event.currentTarget.parentElement.querySelector("select").value || null;
         act(() => q(sb.from("player_cohorts").upsert({ user_id: s.user_id, cohort })), "Practice cohort saved.");
       } }));
   }
@@ -202,11 +202,11 @@ export function createCoachCheckin({
     list.replaceChildren(...draw());
     out.push(h("label", { class: "f" }, "Find a player", h("input", { type: "search", id: "ci_search", value: c.q || "", autocomplete: "off", placeholder: "Name", oninput: (e) => { c.q = e.target.value; redrawList("ci_list", draw); } })),
       h("div", { class: "seg", role: "group", "aria-label": "Show" }, [["todo", "Not here"], ["here", "Here"], ["all", "All"]].map(([k, t]) =>
-        h("button", { "aria-pressed": String(c.filter === k), text: t + " (" + counts[k] + ")", onclick: () => { c.filter = k; render(); } }))),
+        h("button", { class: "ci-filter", "data-k": "ci-filter:" + k, "aria-pressed": String(c.filter === k), text: t + " (" + counts[k] + ")", onclick: () => { c.filter = k; renderRows(); } }))),
       list);
     if (others.length) {
-      out.push(h("details", { class: "ci-others" }, h("summary", { text: "Waitlist and unpaid holds (" + others.length + ")" }),
-        others.map((s) => h("div", { class: "ci-row" },
+      out.push(h("details", { class: "ci-others" }, h("summary", { "data-k": "ci-others-summary", text: "Waitlist and unpaid holds (" + others.length + ")" }),
+        others.map((s) => h("div", { class: "ci-row", "data-k": "ci-other:" + s.signup_id },
           h("span", { class: "ci-av", style: "background:" + hue(s.user_id || fullName(s)), text: initials(fullName(s)) }),
           h("div", { class: "ci-who" }, h("b", { text: fullName(s) }), h("div", { class: "ci-chips" }, h("span", { class: "chip " + payChip(s)[1], text: payChip(s)[0] }), h("span", { class: "chip", text: roleName(s.role, p) }))),
           open ? h("button", { class: "btn sm", text: "Add", "aria-label": "Add " + fullName(s) + " as a walk-in", onclick: () => ciAdd(p, { id: s.user_id, name: fullName(s) }, s.role) }) : null))));
@@ -228,14 +228,14 @@ export function createCoachCheckin({
       bday ? h("span", { class: "chip bday", text: bday }) : null,
     ];
     const btn = s.checked_in_at
-      ? h("button", { class: "ci-btn in", onclick: () => ciToggle(s) }, h("span", { class: "sr", text: nm + ": " }), h("span", { text: "✓ Here" }),
+      ? h("button", { class: "ci-btn in", "data-k": "ci-toggle", onclick: () => ciToggle(s) }, h("span", { class: "sr", text: nm + ": " }), h("span", { text: "✓ Here" }),
         h("small", { text: tm(ms(s.checked_in_at)) }), h("span", { class: "sr", text: ". Tap to undo." }))
-      : h("button", { class: "ci-btn", disabled: !open, "aria-label": "Check in " + nm, text: "Check in", onclick: () => ciToggle(s) });
+      : h("button", { class: "ci-btn", "data-k": "ci-toggle", disabled: !open, "aria-label": "Check in " + nm, text: "Check in", onclick: () => ciToggle(s) });
     const tel = (n) => h("a", { href: "tel:" + n.replace(/[^\d+]/g, ""), text: n });
     return h("div", { class: "ci-row" + (s.checked_in_at ? " in" : ""), "data-k": "ci:" + s.signup_id },
       h("span", { class: "ci-av", style: "background:" + hue(s.user_id || nm), text: initials(nm) }),
       h("div", { class: "ci-who" },
-        h("button", { class: "ci-name", "aria-expanded": String(more), onclick: () => { c.open[s.signup_id] = !more; render(); } }, h("b", { text: nm }), pronounsOf(s) ? h("span", { text: " " + pronounsOf(s) }) : null),
+        h("button", { class: "ci-name", "aria-expanded": String(more), onclick: () => { c.open[s.signup_id] = !more; renderRows(); } }, h("b", { text: nm }), pronounsOf(s) ? h("span", { text: " " + pronounsOf(s) }) : null),
         h("div", { class: "ci-chips" }, chips)),
       btn,
       more ? h("div", { class: "ci-more" },

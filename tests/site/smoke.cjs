@@ -875,8 +875,19 @@ async function done(t) {
       && t.calls.some((c) => c.name === "staff_roster"), "Coach Check-in loads only the selected session's roster");
     ok(norm(await t.p.locator(".ci-count").innerText()) === "0 of 2 here" && /Field 0\/1/.test(await t.p.locator(".ci-sub").innerText()),
       "check-in: counts who's here, with field and goalies apart");
-    await t.p.getByRole("button", { name: "Check in Alex Park" }).click();
+    await t.p.getByRole("button", { name: /^All \(/ }).click();
+    const alexCheckin = t.p.getByRole("button", { name: "Check in Alex Park" });
+    await alexCheckin.evaluate((button) => {
+      window.__checkinButton = button;
+      window.__checkinRow = button.closest(".ci-row");
+      window.__checkinCount = document.querySelector(".ci-count b");
+    });
+    await alexCheckin.click();
     await t.p.locator(".ci-count b").getByText("1", { exact: true }).waitFor();
+    ok(await t.p.evaluate(() => document.activeElement === window.__checkinButton
+      && window.__checkinButton.closest(".ci-row") === window.__checkinRow
+      && document.querySelector(".ci-count b") === window.__checkinCount),
+    "a check-in tap updates the same row and count while keeping its action focused");
     ok((await logOf(t, "check_in")).some((a) => a.p_signup === "r-now" && a.p_here === true), "check-in: Check in calls staff_check_in for that signup");
     await t.p.getByRole("button", { name: /^All \(/ }).click();
     await t.p.getByRole("button", { name: /^Alex Park:.*Here.*Tap to undo/ }).click();
@@ -905,6 +916,30 @@ async function done(t) {
     await done(t);
 
     // Before check-in opens: the coach can pick teams but not check anyone in.
+    const refreshCheckin = checkinFx(20);
+    const firstCheckin = refreshCheckin.staffRoster.find((row) => row.signup_id === "r-now");
+    refreshCheckin.staffRoster.push(...Array.from({ length: 24 }, (_, i) => ({
+      ...firstCheckin, signup_id: "ci-refresh-" + i, user_id: "u-ci-refresh-" + i,
+      first_name: "Player " + String(i).padStart(2, "0"), last_name: "Fixture",
+    })));
+    t = await page(browser, base, refreshCheckin, "#checkin/p-now");
+    const focusedCheckin = t.p.getByRole("button", { name: "Check in Player 12 Fixture" });
+    await focusedCheckin.waitFor();
+    await focusedCheckin.evaluate((button) => {
+      button.scrollIntoView({ block: "center" });
+      button.focus({ preventScroll: true });
+      window.__checkinRefresh = { button, row: button.closest(".ci-row"), y: scrollY, top: button.getBoundingClientRect().top };
+      window.__FIXTURES.staffRoster.find((row) => row.signup_id === "r-now").checked_in_at = new Date().toISOString();
+    });
+    await refreshVisible(t.p);
+    await t.p.locator(".ci-count b").getByText("1", { exact: true }).waitFor();
+    ok(await t.p.evaluate(() => {
+      const before = window.__checkinRefresh;
+      return before.y > 0 && document.activeElement === before.button && before.row.isConnected
+        && Math.abs(before.button.getBoundingClientRect().top - before.top) <= 1;
+    }), "a background check-in update keeps the focused row at the same place on screen");
+    await done(t);
+
     t = await page(browser, base, checkinFx(90), "#checkin/p-now");
     await t.p.getByText(/^Check-in opens at /).waitFor();
     ok(await t.p.getByRole("button", { name: "Check in Alex Park" }).isDisabled() && await t.p.getByRole("button", { name: "Add walk-in" }).isDisabled(),

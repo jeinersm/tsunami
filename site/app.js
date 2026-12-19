@@ -71,7 +71,7 @@ function toast(t, err) {
 }
 async function act(work, ok, { updateRoster = false } = {}) {
   if (busy) return;
-  setBusy(true); render({ updatePractices: updateRoster });
+  setBusy(true); render({ updatePractices: updateRoster, updateCheckin: true });
   try {
     const r = await work();
     const t = ok ? (typeof ok === "function" ? ok(r) : ok) : null;
@@ -281,7 +281,10 @@ function refresh({ background = false, replace = false, updateRoster = false } =
     } catch (e) {
       if (current()) S.err = { screen, message: e.message || "Request failed." };
     } finally {
-      if (current()) { activeRefresh = null; render({ updatePractices: (background || updateRoster) && view === "practices" && !!uid }); }
+      if (current()) {
+        activeRefresh = null;
+        render({ updatePractices: (background || updateRoster) && view === "practices" && !!uid, updateCheckin: view === "checkin" });
+      }
     }
   })();
   return request.promise;
@@ -1169,7 +1172,7 @@ const coachMembers = createCoachMembers({
 });
 
 const coachCheckin = createCoachCheckin({
-  act, ask, modal, render, toast, setBusy, isBusy: () => busy, now: () => S.now,
+  act, ask, modal, render, renderRows: () => render({ updateCheckin: true }), toast, setBusy, isBusy: () => busy, now: () => S.now,
   isCurrent: (c) => S.view === "checkin" && S.ci === c && isStaff(),
   renderAtTop: () => { S.toTop = true; render(); },
   renderWhileEditing: () => { S.editing = false; render(); },
@@ -1335,12 +1338,16 @@ async function checkVersion(minAgeMs) {
 const testNotice = () => cfg.stripeMode !== "test" ? null : h("div", { class: "banner info", id: "test-notice" },
   h("span", {}, h("b", { text: "Test version: no real money is taken. " }),
     "To pay at Stripe's checkout, use card 4242 4242 4242 4242 with any future expiry date and any 3-digit security code."));
-function render({ updatePractices = false } = {}) {
+function render({ updatePractices = false, updateCheckin = false } = {}) {
   if (S.editing || (S.view === "checkin" && S.ci?.dragging)) { S.pending = true; return; }
   S.pending = false;
-  const inPlace = updatePractices && !!S.session && !S.me?.closed_at && S.readyScreen === "practices" && !S.toTop && !S.focus;
-  drawMe(inPlace);
   const app = $("#app");
+  // Only patch the live list. Team boards bind pointer handlers to their own nodes.
+  const liveCheckin = updateCheckin && S.view === "checkin" && S.readyScreen === screenKey() && isStaff()
+    && S.ci?.mode === "checkin" && !S.ci.wrap && app.querySelector("#ci_list");
+  const inPlace = !!S.session && !S.me?.closed_at && !S.toTop
+    && (liveCheckin || (updatePractices && S.readyScreen === "practices" && !S.focus));
+  drawMe(inPlace);
   if (!sb) { app.replaceChildren(h("div", { class: "banner bad", text: "This site is not set up yet: add the Supabase URL and anon key to config.js." })); return; }
   if (!S.authKnown) { app.replaceChildren(h("div", { class: "empty", text: "Loading practices…" })); return; }
   if (!S.session) { app.replaceChildren(...[testNotice(), ...authView()].filter(Boolean)); return; }
@@ -1360,7 +1367,7 @@ function render({ updatePractices = false } = {}) {
     staffRole: isStaffRole(), staff: isStaff(), admin: isAdmin(),
   }, S.accountData) : S.view === "coach" ? coachView() : S.view === "checkin" ? coachCheckin.view(S.ci, S.practices.find((p) => p.id === S.ci?.id)) : practicesView();
   const content = [testNotice(), loadError, ...v].filter(Boolean);
-  if (inPlace) { updatePracticesView(app, content); return; }
+  if (inPlace) { updateRosterView(app, content, Boolean(liveCheckin)); return; }
   // For full redraws, preserve focus, open sections and both scroll positions unless navigation reset them.
   const y = scrollY, keep = S.toTop ? null : remember(app);
   app.replaceChildren(...content);
@@ -1369,7 +1376,7 @@ function render({ updatePractices = false } = {}) {
   else scrollTo(0, S.toTop ? 0 : y);
   S.toTop = false;
 }
-// Background Practices refreshes and roster actions use this patch. Match cards and controls by their stable keys; unkeyed
+// Practices and live Check-in refreshes use this patch. Match cards and controls by their stable keys; unkeyed
 // controls match their visible target so a different action cannot inherit keyboard focus.
 function practiceNodeKey(node) {
   if (node.nodeType !== Node.ELEMENT_NODE) return node.nodeType;
@@ -1411,24 +1418,31 @@ function updatePracticeNode(node, next) {
   updatePracticeChildren(node, Array.from(next.childNodes));
 }
 
-function updatePracticesView(app, content) {
+function updateRosterView(app, content, checkin) {
   const active = app.contains(document.activeElement) ? document.activeElement : null;
   const activeCard = active?.closest("article.card");
+  const rows = checkin ? [...app.querySelectorAll("#ci_list .ci-row")] : [];
+  const index = rows.indexOf(active?.closest(".ci-row"));
+  const neighbors = index < 0 ? [] : [...rows.slice(index + 1), ...rows.slice(0, index).reverse()];
   const visible = (el) => {
     const box = el.getBoundingClientRect();
     return box.top < innerHeight && box.bottom > 0;
   };
-  const anchor = active && visible(active) ? active : Array.from(app.querySelectorAll("article.card")).find(visible);
-  const top = anchor?.getBoundingClientRect().top;
+  const landmarks = checkin ? rows : [...app.querySelectorAll("article.card")];
+  const anchors = [active, ...landmarks].filter((el) => el && visible(el))
+    .map((el) => [el, el.getBoundingClientRect().top]);
   const y = scrollY;
 
   updatePracticeChildren(app, content);
   if (active && active !== document.activeElement) {
     const roster = activeCard?.isConnected && activeCard.querySelector(".going button");
-    const fallback = roster || app.querySelector('[role="tab"][aria-selected="true"]');
-    (active.isConnected ? active : fallback)?.focus({ preventScroll: true });
+    const fallback = checkin
+      ? neighbors.find((row) => row.isConnected)?.querySelector(".ci-name") || app.querySelector('.ci-filter[aria-pressed="true"]')
+      : roster || app.querySelector('[role="tab"][aria-selected="true"]');
+    (active.isConnected && !active.disabled ? active : fallback)?.focus({ preventScroll: true });
   }
-  const target = anchor?.isConnected ? scrollY + anchor.getBoundingClientRect().top - top : y;
+  const [anchor, top] = anchors.find(([el]) => el.isConnected) || [];
+  const target = anchor ? scrollY + anchor.getBoundingClientRect().top - top : y;
   if (Math.abs(scrollY - target) >= 1) scrollTo(0, target);
 }
 
