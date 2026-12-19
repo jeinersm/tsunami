@@ -139,9 +139,13 @@ Deno.test("parallel coach charges use one fixed idempotency key and create one P
     chargeOwed(depsOf(stripe), p.signupId, coach),
     chargeOwed(depsOf(stripe), p.signupId, coach),
   ]);
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  for (let i = 0; i < 500 && stripe.intentKeys.length < 2; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  const overlapped = stripe.intentKeys.length === 2;
   release();
   const [a, b] = await calls;
+  assert(overlapped, "The second create call did not reach Stripe while the first was pending.");
   assertEquals(a.payment_intent, b.payment_intent);
   assertEquals(stripe.intentsMade.length, 1);
   assertEquals(stripe.intentKeys.length, 2);
