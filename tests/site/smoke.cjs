@@ -952,7 +952,8 @@ async function done(t) {
     })));
     t = await page(browser, base, manyTeams, "#checkin/p-now");
     await t.p.getByRole("tab", { name: "Teams" }).click();
-    await t.p.locator('[data-player="team-refresh-19"]').evaluate((button) => {
+    // Use a middle row so shortening the board does not clamp the page at its new bottom.
+    await t.p.locator('[data-player="team-refresh-11"]').evaluate((button) => {
       button.scrollIntoView({ block: "center" });
       button.focus({ preventScroll: true });
       window.__boardRefresh = { button, y: scrollY, count: document.querySelector('[data-team="blue"] .team-band strong') };
