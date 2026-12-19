@@ -1496,6 +1496,23 @@ async function done(t) {
       unmatched_registrations: [{ name: "Pat Doe", email: "pat@example.test", starts_at: "2026-12-20T02:45:00Z", class_type: "Water Polo Practice", venue: "MLK Pool" }] } }), "#coach/teamup");
     await t.p.getByRole("heading", { name: "Bring over TeamUp" }).waitFor();
     ok(await t.p.getByText(/1 future TeamUp booking with no matching session here/).isVisible(), "lists future TeamUp bookings with no session here");
+    ok(!t.calls.some((c) => c.name === "coach_members" || c.name === "coach_teamup_history"),
+      "the TeamUp overview defers the member directory and individual history");
+    await t.p.evaluate(() => { window.__FIXTURES.holdRpc = "coach_members"; });
+    await t.p.locator("#tulist").getByText("No Email Person").click();
+    await t.p.waitForFunction(() => window.__heldRpcs.coach_members?.length === 1);
+    await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole("link", { name: "Practices" }).click();
+    await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
+    await t.p.evaluate(() => { window.__FIXTURES.holdRpc = null; window.__releaseRpc("coach_members"); });
+    ok(!(await t.p.getByRole("dialog").count()), "a delayed TeamUp lookup cannot reopen the person dialog after navigation");
+    await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole("link", { name: "TeamUp" }).click();
+    await t.p.getByRole("heading", { name: "Bring over TeamUp" }).waitFor();
+    await t.p.locator("#tu_files").setInputFiles([
+      { name: "customer_list.csv", mimeType: "text/csv", buffer: Buffer.from(custCsv) },
+      { name: "unrecognized.csv", mimeType: "text/csv", buffer: Buffer.from("Not a TeamUp export\n") }]);
+    await t.p.getByText("unrecognized.csv does not look like a TeamUp export. Nothing was imported.").waitFor();
+    ok(!t.calls.some((c) => c.name === "coach_teamup_import" || c.name === "coach_teamup_sync"),
+      "a batch with an unrecognized file is rejected before importing any file");
     await t.p.locator("#tu_files").setInputFiles([
       { name: "attendances.csv", mimeType: "text/csv", buffer: Buffer.from(attCsv) },
       { name: "missing_emails.csv", mimeType: "text/csv", buffer: Buffer.from(emailsCsv) },
@@ -2033,7 +2050,7 @@ async function done(t) {
       const stampedBase = "http://127.0.0.1:" + stampedServer.address().port;
       const hasVersion = (p, build) => p.evaluate((v) => {
         const resources = performance.getEntriesByType("resource").map(({ name }) => new URL(name));
-        return ["account.js", "app.js", "coach-members.js", "coach-payments.js", "history-view.js", "practice-scheduling.js", "supabase-client.js", "view-helpers.js"].every((file) =>
+        return ["account.js", "app.js", "coach-members.js", "coach-payments.js", "coach-teamup.js", "history-view.js", "practice-scheduling.js", "supabase-client.js", "view-helpers.js"].every((file) =>
           resources.some((url) => url.pathname === "/" + file && url.searchParams.get("v") === v));
       }, build);
 
@@ -2064,6 +2081,9 @@ async function done(t) {
       await t.p.evaluate(() => { location.hash = "coach/members"; });
       await t.p.locator("#memberlist").getByText("Alex Park").waitFor();
       ok(await t.p.getByRole("heading", { name: "Members", exact: true }).isVisible(), "the stamped release can open the extracted Members workflow");
+      await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole("link", { name: "TeamUp" }).click();
+      await t.p.getByRole("heading", { name: "Bring over TeamUp" }).waitFor();
+      ok(await t.p.locator("#tu_files").isVisible(), "the stamped release can open the extracted TeamUp workflow");
       await done(t);
     } finally {
       if (stampedServer) await new Promise((resolve) => stampedServer.close(resolve));

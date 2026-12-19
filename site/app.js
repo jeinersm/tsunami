@@ -5,10 +5,10 @@
 import { agreementName, createAccount, planCovers, planEvery, readAccount } from "./account.js?v=__BUILD__";
 import { createCoachMembers, readCoachMembers } from "./coach-members.js?v=__BUILD__";
 import { createCoachPayments, readCoachPayments } from "./coach-payments.js?v=__BUILD__";
-import { historyInto } from "./history-view.js?v=__BUILD__";
+import { createCoachTeamUp, readCoachTeamUp } from "./coach-teamup.js?v=__BUILD__";
 import { createPracticeScheduling } from "./practice-scheduling.js?v=__BUILD__";
 import { allRows, client as sb, fn, initializeSupabase, q, rpc, signOut } from "./supabase-client.js?v=__BUILD__";
-import { dt, F, h, isoDay, kindsText, liveList, money, ms, pacificDate, plural, range, redrawList, reportDayText, shortDate, tm, TZ, upcomingTime } from "./view-helpers.js?v=__BUILD__";
+import { dt, F, h, isoDay, money, ms, pacificDate, plural, range, redrawList, reportDayText, shortDate, tm, TZ, upcomingTime } from "./view-helpers.js?v=__BUILD__";
 
 // Which published version this is. When Cloudflare Pages publishes the site, .github/workflows/pages.yml stamps the
 // commit into BUILD, the file addresses in index.html and imports, and version.txt. Local copies keep the placeholder
@@ -28,7 +28,7 @@ const S = {
   view: "practices", tab: "all", open: {}, manage: {}, menu: false, now: Date.now(),
   readyScreen: null, err: null, confirming: null, teamupLinked: null, practicePayments: [], managedPractices: [], authMode: "signin", draft: null, recovery: false,
   aal: null, aalNext: null, mfa: { factors: null, enrolling: null },
-  tu: null, tuQuery: "", tuFilter: "look", usawWarn: {},
+  tu: null, usawWarn: {},
   rep: null, repView: "problems", problems: [], moneyPeriod: "this_year", actUser: null, actUserName: "",
 };
 // Tiers stay off until the team decides what they are (Dec 12). The database keeps them; the screens hide them.
@@ -243,14 +243,9 @@ async function readCoachScreen(tab, background, current) {
     case "setup":
       data = await readCoachSetup(current);
       break;
-    case "teamup": {
-      const [summary, people, dupes] = await Promise.all([
-        rpc("coach_teamup_summary"), allRows(() => sb.rpc("coach_teamup_people").order("name").order("id")),
-        rpc("coach_teamup_duplicates").catch(() => []),
-      ]);
-      data = { tu: { summary: summary || {}, people: people || [], dupes: dupes || [] } };
+    case "teamup":
+      data = { tu: await readCoachTeamUp() };
       break;
-    }
     default:
       data = await readCoachPractices(current);
   }
@@ -1586,6 +1581,24 @@ const coachMembers = createCoachMembers({
   },
 });
 
+const coachTeamUp = createCoachTeamUp({
+  act, ask, modal, render, toast, setBusy, isBusy: () => busy,
+  invalidateTeamUp: () => { S.tu = null; },
+  finishUpload: () => {
+    setBusy(false);
+    S.tu = null;
+    S.editing = false;
+    return refresh({ replace: true });
+  },
+  readMembers: async () => {
+    if (S.members !== null) return S.members;
+    const revision = sessionRevision;
+    const members = await readCoachMembers(S.membersDays).catch(() => []);
+    if (revision !== sessionRevision || screenKey() !== "coach/teamup") return null;
+    return S.members ??= members;
+  },
+});
+
 function coachNav() {
   return h("nav", { class: "tabs six", "aria-label": "Coach tools" }, COACH_TABS.map(([k, t]) =>
     h("a", { href: "#coach" + (k === "practices" ? "" : "/" + k), "aria-current": S.coachTab === k ? "page" : null, text: t })));
@@ -1601,7 +1614,7 @@ function coachView() {
     members: S.members, days: S.membersDays, now: S.now, tiers: S.tiers,
   }) : S.coachTab === "payments" ? coachPayments.view({
     paymentsList: S.paymentsList, failedPayments: S.failedPayments, coachOwed: S.coachOwed, now: S.now,
-  }) : S.coachTab === "reports" ? reportsTab() : S.coachTab === "teamup" ? teamupTab() : S.coachTab === "setup" ? setupTab() : practicesTab();
+  }) : S.coachTab === "reports" ? reportsTab() : S.coachTab === "teamup" ? coachTeamUp.view(S.tu) : S.coachTab === "setup" ? setupTab() : practicesTab();
   const bad = S.problems.filter((x) => x.level === "bad").length;
   const banner = bad && S.coachTab !== "reports" ? h("div", { class: "banner bad", role: "status" }, h("span", { text: plural(bad, "problem") + " " + (bad === 1 ? "needs" : "need") + " a look. " }), h("a", { href: "#coach/reports", text: "Open Reports", onclick: () => { S.repView = "problems"; S.rep = null; } })) : null;
   return [h("a", { href: "#practices", class: "link", text: "← Practices" }), coachNav(), banner, ...body].filter(Boolean);
@@ -1870,236 +1883,6 @@ function activityReport() {
         S.rep.rows = rows.concat(more); S.rep.more = more.length === 100; render();
       } catch (e) { toast(e.message || "Could not load more.", true); }
     } })) : null)];
-}
-
-/* ----- TeamUp: bring the old system's people, memberships, packs and bookings over ----- */
-// RFC 4180 CSV: quoted fields, doubled quotes, commas and line breaks inside quotes, a leading byte-order mark.
-function parseCsv(text) {
-  const rows = []; let row = [], f = "", q = false;
-  text = text.replace(/^﻿/, "");
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (q) {
-      if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; }
-      else f += c;
-    } else if (c === '"') q = true;
-    else if (c === ",") { row.push(f); f = ""; }
-    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(f); rows.push(row); row = []; f = ""; }
-    else f += c;
-  }
-  if (f !== "" || row.length) { row.push(f); rows.push(row); }
-  // A repeated column name keeps its first column; later ones become "Name (2)", "Name (3)". TeamUp's Customer List has
-  // two "Gender" columns: the person's gender first, then its binary field.
-  const seen = {};
-  const head = (rows.shift() || []).map((x) => x.trim()).map((x) => (seen[x] = (seen[x] || 0) + 1) > 1 ? x + " (" + seen[x] + ")" : x);
-  return { head, rows: rows.filter((r) => r.some((x) => x.trim() !== "")).map((r) => Object.fromEntries(head.map((k, i) => [k, r[i] == null ? "" : r[i]]))) };
-}
-// Which TeamUp report a file is, from its column names. The order is the order they are imported in.
-const TU_KINDS = [
-  ["customer_list", "Customer List", (hs) => hs.includes("Full Name") && hs.includes("Email")],
-  // Straight after the Customer List, so sessions of people TeamUp had without an email land under the email given here.
-  ["emails", "Emails for people TeamUp had without one", (hs) => hs.includes("Name") && hs.includes("Email") && hs.length <= 4],
-  // TeamUp renamed columns in Dec 2026 ("Membership Name", "Event Starts At", "Offering Type Name"); both layouts work.
-  ["memberships", "Customer Memberships", (hs) => (hs.includes("Membership") || hs.includes("Membership Name")) && ["Type", "Start Date"].every((k) => hs.includes(k))],
-  ["attendances", "All Attendances", (hs) => ["Date", "Time", "Class Type"].every((k) => hs.includes(k))
-    || ["Event Starts At", "Offering Type Name"].every((k) => hs.includes(k))],
-  ["invoices", "Invoices", (hs) => ["Invoice date", "Total"].every((k) => hs.includes(k))],
-  ["account_credits", "Account Credits", (hs) => ["Balance", "Email"].every((k) => hs.includes(k)) && !hs.includes("Invoice date")],
-];
-const tuKind = (hs) => { const k = TU_KINDS.find(([, , test]) => test(hs)); return k ? k[0] : null; };
-const tuName = (k) => (TU_KINDS.find((x) => x[0] === k) || [k, k])[1];
-async function teamupUpload(files) {
-  const status = document.getElementById("tu_status");
-  const say = (t) => { if (status) status.textContent = t; };
-  const parsed = [];
-  for (const file of files) {
-    const { head, rows } = parseCsv(await file.text());
-    const kind = tuKind(head);
-    if (!kind) { toast(file.name + " does not look like a TeamUp export. Nothing was imported.", true); return; }
-    parsed.push({ file, kind, rows });
-  }
-  parsed.sort((a, b) => TU_KINDS.findIndex((x) => x[0] === a.kind) - TU_KINDS.findIndex((x) => x[0] === b.kind));
-  const report = [];
-  setBusy(true);
-  try {
-    for (const { file, kind, rows } of parsed) {
-      let done = 0, out = { matched: 0, unmatched: [], ambiguous: [], review: [], held: 0 };
-      for (let i = 0; i < rows.length || i === 0; i += 500) {
-        say("Importing " + tuName(kind) + ": " + done + " of " + rows.length + " rows…");
-        const r = await rpc("coach_teamup_import", { p_kind: kind, p_rows: rows.slice(i, i + 500), p_replace: i === 0, p_file: file.name });
-        done += r.rows || 0; out.matched += r.matched || 0; out.unmatched.push(...(r.unmatched || [])); out.ambiguous.push(...(r.ambiguous || [])); out.review.push(...(r.review || [])); out.held += r.no_email_left_out || 0;
-        if (!rows.length) break;
-      }
-      report.push({ kind, file: file.name, rows: done, ...out });
-    }
-    say("Finishing: matching bookings to sessions and bringing everyone up to date…");
-    const sync = await rpc("coach_teamup_sync");
-    S.tuReport = { files: report, sync };
-    say("");
-    toast("Imported " + report.map((r) => r.rows + " " + tuName(r.kind)).join(", ") + ".");
-  } catch (e) {
-    say("");
-    toast((e.message || "Import failed.") + " Fix the file and upload it again; nothing else changed.", true);
-  } finally {
-    setBusy(false); S.tu = null; S.editing = false;
-    await refresh({ replace: true });
-  }
-}
-function tuFinish() {
-  act(async () => { const r = await rpc("coach_teamup_sync"); S.tuReport = { files: [], sync: r }; S.tu = null; return r; },
-    (r) => "Done. " + plural(r.newly_connected, "person") .replace("persons", "people") + " newly connected, " + plural(r.registrations_matched, "booking") + " matched to sessions.");
-}
-const TU_FILTERS = [["look", "Needs a look", (x) => x.flags.length > 0], ["all", "Everyone", () => true], ["connected", "Connected", (x) => !!x.linked_user],
-  ["waiting", "Not connected yet", (x) => !x.linked_user && !!x.email], ["noemail", "No email", (x) => !x.email],
-  ["owed", "Carrying something over", (x) => !!(x.entitlements && (x.entitlements.membership || (x.entitlements.credits || []).length))]];
-function tuCarry(e) {
-  if (!e) return "";
-  const parts = [];
-  if (e.membership) parts.push(e.membership.complimentary ? "Complimentary" : e.membership.plan + (e.membership.ends ? " until " + shortDate(ms(e.membership.ends)) : ""));
-  for (const c of e.credits || []) parts.push(plural(c.count, "credit") + " for " + kindsText(c.kinds));
-  if (e.credit_balance_cents) parts.push(money(e.credit_balance_cents) + " account credit");
-  return parts.join(" · ");
-}
-function tuRows() {
-  if (!S.tu) return h("div", { class: "empty", text: "Loading…" });
-  const f = (TU_FILTERS.find((x) => x[0] === S.tuFilter) || TU_FILTERS[0])[2];
-  const qy = S.tuQuery.trim().toLowerCase();
-  const list = S.tu.people.filter((x) => f(x) && (!qy || [x.name, x.email, x.phone, x.linked_name, x.linked_email, ...(x.other_names || []), ...(x.also_emails || [])].some((v) => v && String(v).toLowerCase().includes(qy))));
-  if (!list.length) return h("div", { class: "empty", text: S.tu.people.length ? "Nobody matches." : "Nothing imported yet." });
-  return [h("small", { class: "muted", text: plural(list.length, "person").replace("persons", "people") }),
-    h("div", { class: "list" }, list.slice(0, 300).map((x) => h("button", { class: "li member", onclick: () => tuPerson(x) },
-      h("div", {}, h("b", { text: x.name || "(no name)" }), h("small", { text: [x.email || "no email", tuCarry(x.entitlements)].filter(Boolean).join(" · ") })),
-      h("div", { class: "stats" },
-        x.linked_user ? h("span", { class: "chip good", text: "Connected" }) : h("span", { class: "chip", text: "Not connected" }),
-        x.flags.map((fl) => h("span", { class: "chip warn", text: fl })))))),
-    list.length > 300 ? h("small", { class: "muted", text: "Showing the first 300. Search to narrow it down." }) : null].filter(Boolean);
-}
-function teamupTab() {
-  if (!S.tu) return [h("div", { class: "empty", text: "Loading TeamUp import…" })];
-  const sm = S.tu.summary || {}, imports = sm.imports || [], rep = S.tuReport;
-  const unmatched = sm.unmatched_registrations || [];
-  return [
-    h("section", { class: "panel" }, h("h2", { text: "Bring over TeamUp" }),
-      h("ol", { class: "steps" },
-        h("li", { text: "In TeamUp, download these reports as CSV: Customer List, Customer Memberships, All Attendances, Invoices and Account Credits. Add the list of emails for people TeamUp had without one, if you have it." }),
-        h("li", { text: "Choose them all here at once. Each file replaces the earlier upload of the same report, so uploading again before switch-over day is safe." }),
-        h("li", { text: "That's it. Anyone who signs up with the same email is connected to their history automatically, with their membership, packs and future bookings." })),
-      h("label", { class: "btn primary upload" + (busy ? " disabled" : "") }, "Choose TeamUp files…",
-        h("input", { type: "file", id: "tu_files", accept: ".csv,text/csv", multiple: true, onchange: (e) => { const fs = [...e.target.files]; e.target.blur(); if (fs.length) teamupUpload(fs); } })),
-      h("p", { class: "muted", id: "tu_status", "aria-live": "polite" }),
-      h("p", { class: "muted", text: "The files stay private: only coaches can see what is imported. TeamUp's billing has to be cancelled on switch-over day, or members are charged twice." }),
-      rep ? h("div", { class: "banner ok" },
-        h("b", { text: "Import finished" }),
-        rep.files.map((r) => h("span", { text: tuName(r.kind) + ": " + r.rows.toLocaleString("en-US") + (r.rows === 1 ? " row" : " rows") + (r.kind === "emails" ? " · " + r.matched + " matched" + (r.unmatched.length ? ", " + r.unmatched.length + " not found" : "") + (r.ambiguous.length ? ", " + r.ambiguous.length + " match more than one person" : "") + ((r.review || []).length ? ", " + r.review.length + " already used by another TeamUp person (see Possible duplicates)" : "") : "")
-          + (r.held ? " · " + plural(r.held, "row") + " for people with no email left out: give them an email below, then upload " + tuName(r.kind) + " again" : "") })),
-        rep.sync ? h("span", { text: plural(rep.sync.registrations_matched, "future booking") + " matched to sessions · " + plural(rep.sync.newly_connected, "account") + " newly connected · " + rep.sync.brought_up_to_date + " connected people brought up to date." }) : null,
-        rep.files.filter((r) => r.unmatched.length || r.ambiguous.length).map((r) => h("details", {}, h("summary", { text: "Emails that did not match anyone" }),
-          h("div", { class: "list" }, [...r.unmatched.map((u) => h("small", { text: u.name + " · " + u.email + " · no one by that name without an email" })),
-            ...r.ambiguous.map((u) => h("small", { text: u.name + " · " + u.email + " · " + u.people + " people have that name; set it by hand below" }))])))) : null,
-      h("div", { class: "stat" },
-        h("div", {}, h("b", { text: String(sm.people || 0) }), h("span", { text: "People" })),
-        h("div", {}, h("b", { text: String(sm.connected || 0) }), h("span", { text: "Connected" })),
-        h("div", {}, h("b", { text: String(sm.without_email || 0) }), h("span", { text: "No email" })),
-        h("div", {}, h("b", { text: String(sm.future_registrations || 0) }), h("span", { text: "Future bookings" }))),
-      imports.length ? h("table", { class: "mini" }, h("tr", {}, h("th", { text: "Report" }), h("th", { text: "Rows" }), h("th", { text: "Uploaded" })),
-        imports.map((i) => h("tr", {}, h("td", { text: tuName(i.kind) + (i.file ? " (" + i.file + ")" : "") }), h("td", { text: Number(i.rows).toLocaleString("en-US") }), h("td", { text: i.at ? dt(ms(i.at)) : "" })))) : null,
-      unmatched.length ? h("div", { class: "msg warn" }, h("b", { text: plural(unmatched.length, "future TeamUp booking") + " with no matching session here" }),
-        "Add the session (same day and start time), then tap Finish import again.",
-        h("details", {}, h("summary", { text: "Show them" }), h("div", { class: "list" }, unmatched.map((u) => h("small", { text: dt(ms(u.starts_at)) + " · " + (u.class_type || "") + (u.venue ? " · " + u.venue : "") + " · " + u.name }))))) : null,
-      h("div", { class: "row end" }, h("button", { class: "btn", disabled: !imports.length, text: "Finish import again", onclick: tuFinish }))),
-    tuDupesPanel(),
-    h("section", { class: "panel" }, h("h2", { text: "People from TeamUp" }),
-      h("label", { class: "f" }, "Search", h("input", { type: "search", id: "tu_search", value: S.tuQuery, placeholder: "Name, email or phone", oninput: (e) => { S.tuQuery = e.target.value; redrawList("tulist", tuRows); } })),
-      h("div", { class: "filters", role: "group", "aria-label": "Show" }, TU_FILTERS.map(([k, t]) => h("button", { class: "fchip", "aria-pressed": S.tuFilter === k, text: t, onclick: () => { S.tuFilter = k; render(); } }))),
-      liveList("tulist", tuRows)),
-  ];
-}
-// Two TeamUp records that may be one person. Nothing is merged until a coach presses Merge (James, Dec 16).
-const tuWho = (x) => (x.name || "(no name)") + (x.email ? " (" + x.email + ")" : " (no email)");
-function tuMerge(a, b) {
-  return ask("Merge these two TeamUp records?",
-    tuWho(a) + " and " + tuWho(b) + " become one record with both sets of sessions, payments and memberships. Later uploads, and signing up with either email, go to that record. This can't be undone here.", "Merge")
-    .then((yes) => { if (!yes) return; S.tu = null;
-      act(() => rpc("coach_teamup_merge", { p_a: a.id, p_b: b.id }), (r) => "Merged into one record: " + (r.name || "") + (r.email ? " (" + r.email + ")" : "") + "."); });
-}
-function tuDupesPanel() {
-  const d = (S.tu && S.tu.dupes) || [];
-  if (!d.length) return null;
-  const range = (x) => x.first_session && x.last_session ? shortDate(ms(x.first_session)) + " to " + shortDate(ms(x.last_session))
-    : x.last_session ? "last " + shortDate(ms(x.last_session)) : "";
-  const side = (x) => h("div", { class: "dside" },
-    h("b", { text: x.name || "(no name)" }),
-    h("small", { text: [x.email || "no email", ...(x.also_emails || [])].join(", ") }),
-    h("small", { text: [plural(x.sessions || 0, "session"), range(x)].filter(Boolean).join(" · ") }),
-    (x.active_memberships || []).length ? h("small", { text: "Active in TeamUp: " + x.active_memberships.join(", ") }) : null,
-    x.linked ? h("small", { text: "Connected to " + (x.linked_name || "an account") }) : null);
-  return h("section", { class: "panel", id: "tu_dupes" }, h("h2", { text: "Possible duplicates" }),
-    h("p", { class: "sub", text: "Pairs of TeamUp records that may be one person. Merge combines their sessions, payments and memberships into one record; later uploads and sign-ups with either email go to it. Nothing is merged until you press Merge." }),
-    h("div", { class: "list" }, d.slice(0, 100).map((p) => h("div", { class: "li dupe" },
-      h("div", { class: "dpair" }, side(p.a), side(p.b)),
-      h("div", { class: "stats" }, (p.matches || []).map((m) => h("span", { class: "chip good", text: m })),
-        (p.differences || []).map((m) => h("span", { class: "chip warn", text: m }))),
-      h("div", { class: "row end" },
-        h("button", { class: "btn sm ghost", text: "Not the same person", onclick: () => { S.tu = null;
-          act(() => rpc("coach_teamup_not_same", { p_a: p.a.id, p_b: p.b.id }), "Noted. They won't be suggested again."); } }),
-        p.can_merge ? h("button", { class: "btn sm primary", text: "Merge", onclick: () => tuMerge(p.a, p.b) })
-          : h("small", { class: "muted", text: "Connected to two different accounts. Disconnect one first." }))))),
-    d.length > 100 ? h("small", { class: "muted", text: "Showing the first 100 of " + d.length + "." }) : null);
-}
-async function tuPerson(x) {
-  if (S.members === null) S.members = await readCoachMembers(S.membersDays).catch(() => []);
-  const e = x.entitlements || {};
-  const v = { email: x.email || "", account: x.linked_email || "", other: "" };
-  const line = (k, val) => h("div", { class: "kv" }, h("span", { text: k }), h("b", { text: val || "—" }));
-  const hist = h("div", {});
-  const close = modal([h("h3", { text: x.name || "TeamUp person" }),
-    x.flags.length ? h("div", { class: "banner" }, x.flags.map((fl) => h("span", { text: "• " + fl }))) : null,
-    h("div", { class: "kvs" },
-      line("Email in TeamUp", x.email), line("Other emails (merged)", (x.also_emails || []).join(", ")),
-      line("Other names", (x.other_names || []).join(", ")), line("Phone", x.phone),
-      line("Birthday", x.birthday_left_out ? "Left out (TeamUp had them under 18)" : x.birthday), line("USA Water Polo", x.usaw_number + (x.odd_usaw ? " (looks wrong; they fix it when confirming)" : "")),
-      line("Sessions in TeamUp", String(x.events_count || 0)), line("Last seen", x.last_seen ? shortDate(ms(x.last_seen)) : ""),
-      line("Carries over", tuCarry(e) || "Nothing"),
-      line("Notes", [...(e.notes || []), ...(e.skipped || []).map((k) => k.membership + ": not carried over, " + k.reason), x.notes].filter(Boolean).join("; ")),
-      line("Connected to", x.linked_user ? (x.linked_name || "") + " · " + (x.linked_email || "") + (x.linked_by_coach ? " (by a coach)" : " (automatically)") : x.no_auto_link ? "Nobody (a coach disconnected them)" : "Nobody yet")),
-    h("details", { class: "mhist", ontoggle: (ev) => { if (ev.target.open && !hist.childNodes.length) historyInto(hist, () => rpc("coach_teamup_history", { p_customer: x.id })); } },
-      h("summary", { text: "TeamUp history" }), hist),
-    !x.linked_user ? h("div", {},
-      h("h4", { text: x.email ? "Connect by hand" : "Give them an email" }),
-      h("p", { class: "muted", text: x.email ? "Use this when they signed up with a different email. Their details fill in any blanks on their account, and what they are owed carries over." : "TeamUp had no email for them. Add the email they use, and they are connected as soon as they sign up with it (or now, if they already have)." }),
-      x.email ? h("label", { class: "f" }, "Their account's email", h("input", { type: "email", id: "tu_account", list: "tu_accounts", oninput: (ev) => { v.account = ev.target.value; } }))
-        : h("label", { class: "f" }, "Email", h("input", { type: "email", id: "tu_email", oninput: (ev) => { v.email = ev.target.value; } })),
-      h("datalist", { id: "tu_accounts" }, (S.members || []).map((m) => h("option", { value: m.email, text: (m.first_name + " " + m.last_name).trim() }))),
-      h("div", { class: "row end" }, h("button", { class: "btn primary", text: x.email ? "Connect" : "Save email", onclick: () => {
-        if (x.email) {
-          const m = (S.members || []).find((mm) => (mm.email || "").toLowerCase() === v.account.trim().toLowerCase());
-          if (!m) { toast("No account with that email yet. They need to sign up first.", true); return; }
-          const has = (S.tu ? S.tu.people : []).find((o) => o.linked_user === m.id && o.id !== x.id);
-          const go = () => { close(); S.tu = null; act(() => rpc("coach_teamup_link", { p_customer: x.id, p_user: m.id }), "Connected. They confirm their details next time they open the app."); };
-          if (!has) { go(); return; }
-          ask("Combine with their other TeamUp record?", "That account already has TeamUp history from " + tuWho(has) + ". Connecting " + tuWho(x) + " too merges the two records into one. Only do this if they are the same person.", "Merge and connect")
-            .then((yes) => { if (yes) go(); });
-        } else {
-          if (!/^\S+@\S+\.\S+$/.test(v.email.trim())) { toast("Enter an email.", true); return; }
-          close(); S.tu = null; act(() => rpc("coach_teamup_set_email", { p_customer: x.id, p_email: v.email.trim() }), "Email saved.");
-        }
-      } }))) : null,
-    h("details", { class: "tu-merge" }, h("summary", { text: "Same person as another TeamUp record?" }),
-      h("p", { class: "muted", text: "Pick the other record to merge them. Suggested pairs are under Possible duplicates." }),
-      h("label", { class: "f" }, "Other record (name or email)", h("input", { type: "search", id: "tu_merge_with", list: "tu_people_list", oninput: (ev) => { v.other = ev.target.value; } })),
-      h("datalist", { id: "tu_people_list" }, (S.tu ? S.tu.people : []).filter((o) => o.id !== x.id).map((o) => h("option", { value: tuWho(o) }))),
-      h("div", { class: "row end" }, h("button", { class: "btn sm", text: "Merge…", onclick: () => {
-        const o = (S.tu ? S.tu.people : []).find((p) => p.id !== x.id && tuWho(p) === (v.other || "").trim());
-        if (!o) { toast("Choose a record from the list.", true); return; }
-        if (o.linked_user && x.linked_user && o.linked_user !== x.linked_user) { toast("They are connected to two different accounts. Disconnect one first.", true); return; }
-        close(); tuMerge(x, o);
-      } }))),
-    h("div", { class: "row between" },
-      x.linked_user ? h("button", { class: "btn sm ghost", text: "Disconnect", onclick: async () => {
-        if (!(await ask("Disconnect " + (x.name || "them") + "?", "Their TeamUp history no longer shows on that account and they are not connected again automatically. The membership, unused credits and future bookings that came from TeamUp are taken back from that account.", "Disconnect", true))) return;
-        close(); S.tu = null; act(() => rpc("coach_teamup_unlink", { p_customer: x.id }), "Disconnected.");
-      } }) : h("span"),
-      h("button", { class: "btn ghost", text: "Close", onclick: () => close() }))]);
 }
 
 /* ----- setup ----- */
@@ -2609,6 +2392,7 @@ async function main() {
       account.reset();
       coachMembers.reset();
       coachPayments.reset();
+      coachTeamUp.reset();
       activeRefresh = null;
       Object.assign(S, {
         readyScreen: null, err: null, me: null, membership: null, aal: null, aalNext: null, mfa: { factors: null, enrolling: null },

@@ -24,6 +24,7 @@
 - [ ] Extract Coach tools one workflow at a time.
   - [x] Extract Members, including the directory, member details, and member actions.
   - [x] Extract Payments, including failed renewals, outstanding charges, and refund dialogs.
+  - [x] Extract TeamUp, including CSV imports, account linking, and duplicate review.
 - [ ] Update frequently changing counts, timers, and rows in place while preserving keyboard focus and scroll position.
 
 ### First frontend slice measurements
