@@ -951,12 +951,55 @@ async function done(t) {
     await t.p.getByRole("button", { name: "End practice" }).click();
     await t.p.getByRole("heading", { name: "Didn't check in" }).waitFor();
     ok(await t.p.getByRole("button", { name: "Mark 2 no-shows" }).isVisible(), "end of practice: everyone who didn't check in is ticked as a no-show");
-    await t.p.getByRole("checkbox", { name: /Gale Rivera/ }).uncheck();
-    // The count changes at once, while the box still has focus (Dec 15: it waited for a tap elsewhere).
+    const gale = t.p.getByRole("checkbox", { name: /Gale Rivera/ });
+    await gale.evaluate((box) => {
+      window.__wrapNodes = { box, row: box.closest("label"), save: document.querySelector("#ci-wrap-save") };
+    });
+    await gale.uncheck();
     await t.p.getByRole("button", { name: "Mark 1 no-show" }).waitFor({ timeout: 3000 });
-    ok(await t.p.evaluate(() => document.activeElement && document.activeElement.type === "checkbox" && /Gale Rivera/.test(document.activeElement.closest("label").innerText)),
-      "end of practice: unticking someone updates the count at once and keeps focus on their box");
+    ok(await t.p.evaluate(() => {
+      const { box, row, save } = window.__wrapNodes;
+      return document.activeElement === box && !box.checked && box.closest("label") === row
+        && save === document.querySelector("#ci-wrap-save");
+    }), "unticking a no-show changes the count on the original button and keeps the original checkbox focused");
     await done(t);
+
+    const wrapRefresh = checkinFx(-30);
+    const originalWrapRow = wrapRefresh.staffRoster.find((row) => row.signup_id === "r-now");
+    wrapRefresh.staffRoster.push(...Array.from({ length: 24 }, (_, i) => ({
+      ...originalWrapRow, signup_id: "wrap-refresh-" + i, user_id: "u-wrap-refresh-" + i,
+      first_name: "Player " + String(i).padStart(2, "0"), last_name: "Fixture",
+    })));
+    t = await page(browser, base, wrapRefresh, "#checkin/p-now");
+    await t.p.getByRole("button", { name: "End practice" }).click();
+    const wrapBox = t.p.getByRole("checkbox", { name: /Player 12 Fixture/ });
+    await wrapBox.uncheck();
+    await wrapBox.evaluate((box) => {
+      box.scrollIntoView({ block: "center" });
+      box.focus({ preventScroll: true });
+      const signup = window.__FIXTURES.staffRoster.find((row) => row.signup_id === "r-now");
+      window.__wrapRefresh = { box, row: box.closest("label"), y: scrollY, top: box.getBoundingClientRect().top,
+        stats: document.querySelector(".ci-stats") };
+      signup.checked_in_at = new Date().toISOString();
+    });
+    await refreshVisible(t.p);
+    await t.p.getByRole("button", { name: "Mark 24 no-shows" }).waitFor();
+    ok(await t.p.evaluate(() => {
+      const before = window.__wrapRefresh;
+      return before.y > 0 && before.box === document.activeElement && !before.box.checked && before.row.isConnected
+        && before.stats === document.querySelector(".ci-stats") && /1\s*checked in/.test(before.stats.innerText)
+        && Math.abs(before.box.getBoundingClientRect().top - before.top) <= 1;
+    }), "end-of-practice refresh patches the totals and rows while preserving scroll, focus and unsaved choices");
+    await t.p.evaluate(() => {
+      window.__FIXTURES.staffRoster.find((row) => row.signup_id === "wrap-refresh-12").checked_in_at = new Date().toISOString();
+    });
+    await refreshVisible(t.p);
+    const nextWrapBox = t.p.getByRole("checkbox", { name: /Player 13 Fixture/ });
+    await wrapBox.waitFor({ state: "detached" });
+    ok(await nextWrapBox.evaluate((box) => box === document.activeElement),
+      "end-of-practice refresh moves focus to the next checkbox when the focused row disappears");
+    await done(t);
+
     t = await page(browser, base, checkinFx(-30), "#checkin/p-now");
     await t.p.getByRole("button", { name: "End practice" }).click();
     await t.p.getByRole("checkbox", { name: /Gale Rivera/ }).uncheck();
