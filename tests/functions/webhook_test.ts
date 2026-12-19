@@ -71,6 +71,30 @@ Deno.test("a retried webhook is idempotent", opts, async () => {
   assertEquals(stripe.refundsMade.length, 0);
 });
 
+Deno.test("refund status webhooks settle or reopen a coach charge attempt", opts, async () => {
+  const { send } = setup();
+  const playerId = await player(sql, "Refund status");
+  const p = await practice(sql);
+  const s = await claim(sql, playerId, p);
+  const attempt = crypto.randomUUID();
+  const refund = uniq("re");
+  const intent = uniq("pi");
+  await sql`insert into public.coach_charge_attempts
+    (id, signup_id, actor, idempotency_key, params, card, stripe_refund_id, stripe_refund_status)
+    values (${attempt}, ${s.id}, ${playerId}, ${uniq("key")}, '{}', 'visa 4242', ${refund}, 'pending')`;
+
+  const notice = (status: string) => event("refund.updated", {
+    id: refund, object: "refund", payment_intent: intent, amount: 1500, status, metadata: { signup_id: s.id },
+  });
+  await send(notice("succeeded"));
+  let [row] = await sql`select state, stripe_refund_status from public.coach_charge_attempts where id = ${attempt}`;
+  assertEquals([row.state, row.stripe_refund_status], ["completed", "succeeded"]);
+
+  await send(notice("failed"));
+  [row] = await sql`select state, stripe_refund_status from public.coach_charge_attempts where id = ${attempt}`;
+  assertEquals([row.state, row.stripe_refund_status], ["pending", "failed"]);
+});
+
 Deno.test("a retried webhook after the player cancelled and was refunded does not re-book them", opts, async () => {
   const { send } = setup();
   const cara = await player(sql, "Cara");

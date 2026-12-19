@@ -4713,6 +4713,7 @@ select pg_temp.chk('a compact practice summary preserves authoritative counts an
 select pg_temp.as_user(null);
 
 \i supabase/migrations/20261219230157_scope_walk_in_player_lookup.sql
+\i supabase/migrations/20261219233500_coach_charge_refund_status.sql
 select pg_temp.as_user(:'SC_ADMIN');
 select pg_temp.chk('the walk-in search returns only bounded identity and card consent fields',
   (select count(*) > 0 and count(*) <= 8 and bool_and(to_jsonb(p) ? 'card_charge_ok' and not to_jsonb(p) ? 'medical_notes')

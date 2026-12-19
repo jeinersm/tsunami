@@ -2,6 +2,7 @@
 // The database decides whether that is allowed and how much (owed_charge: owed, and the player has allowed coach
 // charges); this only finds the card, charges it and records the payment with confirm_paid.
 import type Stripe from "npm:stripe@17.7.0";
+import { recordRefundFailed, refundFailed } from "./refund_core.ts";
 import type { Rpc } from "./types.ts";
 
 export interface ChargeDeps {
@@ -160,12 +161,35 @@ async function record(deps: ChargeDeps, signupId: string, pi: Stripe.PaymentInte
     if ((e as { code?: string }).code !== "charge_already_refunded") throw e;
     const page = await deps.stripe.refunds.list({ payment_intent: pi.id, limit: 100 });
     const existing = page.data.filter((r) => r.status !== "failed" && r.status !== "canceled");
-    if (page.has_more || existing.reduce((total, r) => total + r.amount, 0) !== amount) throw e;
+    if (page.has_more || existing.length !== 1 || existing[0].amount !== amount) throw e;
     return existing;
   });
-  for (const refund of refunds) {
-    await deps.rpc("record_refund_for_intent", { p_intent: pi.id, p_refund: refund.id, p_amount: refund.amount });
+  let refund = refunds[0];
+  if (attemptId) {
+    await deps.rpc("save_coach_charge_refund", {
+      p_attempt: attemptId, p_refund: refund.id, p_status: refund.status,
+    });
   }
-  if (attemptId) await deps.rpc("close_coach_charge", { p_attempt: attemptId, p_state: "completed" });
+  if (refund.status !== "succeeded" && !refundFailed(refund)) {
+    refund = await deps.stripe.refunds.retrieve(refund.id);
+    if (attemptId) {
+      await deps.rpc("save_coach_charge_refund", {
+        p_attempt: attemptId, p_refund: refund.id, p_status: refund.status,
+      });
+    }
+  }
+  if (refundFailed(refund)) {
+    await recordRefundFailed(deps.rpc, refund);
+    throw new ChargeProblem("That spot was already settled, but the refund failed. Contact the club before retrying.", 409);
+  }
+  if (refund.status !== "succeeded") {
+    throw new ChargeProblem("That spot was already settled, but Stripe is still processing the refund. Contact the club before retrying.", 409);
+  }
+  await deps.rpc("record_refund_for_intent", { p_intent: pi.id, p_refund: refund.id, p_amount: refund.amount });
+  if (attemptId) {
+    await deps.rpc("save_coach_charge_refund", {
+      p_attempt: attemptId, p_refund: refund.id, p_status: refund.status,
+    });
+  }
   throw new ChargeProblem("That spot was already settled, so the charge was refunded straight away.", 409);
 }

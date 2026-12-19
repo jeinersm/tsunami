@@ -341,7 +341,9 @@ async function chargeRefunded(charge: Stripe.Charge, deps: Deps) {
   let n = 0;
   for (const r of list.data) {
     if (r.status === "failed" || r.status === "canceled") continue;
+    if (r.status !== "succeeded") continue;
     await deps.rpc("record_refund_for_intent", { p_intent: intent, p_refund: r.id, p_amount: r.amount });
+    await deps.rpc("update_coach_charge_refund_status", { p_refund: r.id, p_status: r.status });
     n++;
   }
   return { refunds_recorded: n };
@@ -354,6 +356,18 @@ async function refundChanged(refund: Stripe.Refund, deps: Deps) {
   if ((kind === "membership_once" || kind === "pack") && refund.status) {
     await deps.rpc("update_checkout_refund_state", { p_refund: refund.id, p_state: refund.status });
   }
-  if (!refundFailed(refund)) return { ignored: `refund ${refund.status}` };
-  return { refund_failed: await recordRefundFailed(deps.rpc, refund) };
+  if (refund.status === "succeeded" && idOf(refund.payment_intent)) {
+    await deps.rpc("record_refund_for_intent", {
+      p_intent: idOf(refund.payment_intent), p_refund: refund.id, p_amount: refund.amount,
+    });
+  }
+  if (refundFailed(refund)) {
+    const result = await recordRefundFailed(deps.rpc, refund);
+    await deps.rpc("update_coach_charge_refund_status", { p_refund: refund.id, p_status: refund.status });
+    return { refund_failed: result };
+  }
+  if (refund.status) {
+    await deps.rpc("update_coach_charge_refund_status", { p_refund: refund.id, p_status: refund.status });
+  }
+  return { ignored: `refund ${refund.status}` };
 }
