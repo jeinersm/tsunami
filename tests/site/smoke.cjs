@@ -348,6 +348,13 @@ async function done(t) {
     ok((await t.p.evaluate(() => window.__FIXTURES.log.filter(([k]) => k === "public_schedule").length)) >= 1 && !(await t.p.getByText("Alex P.").count()),
       "signed out: the schedule comes from public_schedule, with no names");
     await t.p.getByLabel("Email").fill("me@example.test");
+    await t.p.evaluate(() => { window.__FIXTURES.wrongPassword = "my-teamup-pw"; });
+    await t.p.getByLabel("Password").fill("my-teamup-pw");
+    await t.p.getByRole("button", { name: "Sign in", exact: true }).click();
+    await t.p.getByText(/That email and password don't match\. New here\? Your TeamUp password doesn't work in this app/).waitFor();
+    ok(await t.p.getByText(/choose "Create an account" first\. Already signed up\? Use "Forgot password\?"/).isVisible()
+      && await t.p.getByRole("heading", { name: "Sign in" }).isVisible(),
+      "a wrong password tells newcomers to create an account, since TeamUp passwords don't carry over");
     await t.p.getByLabel("Password").fill("secret123");
     await t.p.getByRole("button", { name: "Sign in", exact: true }).click();
     await t.p.locator("#p-p-open").waitFor();
@@ -661,6 +668,25 @@ async function done(t) {
     await t.p.getByText("Reopened. Signups stay cancelled.").waitFor();
     ok(!(await t.p.evaluate(() => window.__FIXTURES.tables.practices.find((p) => p.id === "p-cancelled-upcoming").cancelled)),
       "reopening a cancelled practice from its roster saves the change");
+    await done(t);
+
+    // Refunds that have not gone through, from the database's own list (including ones for practices long past).
+    t = await page(browser, base, coachFixtures({
+      refundsDue: [{ signup_id: "s-owed", player: "Alex Park", amount_cents: 1500, failed: true, payment_intent: "pi_owed", starts_at: "2026-10-06T01:45:00Z", title: "MLK Pool" },
+        { signup_id: "s-new", player: "Sam Lee", amount_cents: 750, failed: false, payment_intent: "pi_new", starts_at: "2026-10-06T01:45:00Z", title: "MLK Pool" }],
+      functions: { "send-refunds": { done: 1, failed: 1 } },
+    }), "#coach");
+    await t.p.getByRole("heading", { name: "Needs attention" }).waitFor();
+    const refundRow = t.p.locator(".li").filter({ hasText: "Alex Park" });
+    await refundRow.waitFor({ timeout: 5000 }).catch(() => {});
+    const refundRows = (await t.p.locator(".li").filter({ hasText: /Refund / }).allInnerTexts()).map((x) => x.replace(/\s+/g, " ")).join(" | ");
+    ok(/Alex Park Refund failed · \$15 · Oct 5 MLK Pool/.test(refundRows) && /Sam Lee Refund not sent yet · \$7\.50 · Oct 5 MLK Pool/.test(refundRows),
+      "Needs attention lists each refund that has not gone through: " + refundRows);
+    const sendNow = t.p.getByRole("button", { name: "Send refunds now" });
+    if (await sendNow.count()) await sendNow.click();
+    await t.p.getByText("1 refund sent. 1 did not go through; it will be tried again.").waitFor({ timeout: 5000 }).catch(() => {});
+    ok(t.calls.some((c) => c.type === "function" && c.name === "send-refunds")
+      && await t.p.getByText("1 refund sent. 1 did not go through; it will be tried again.").isVisible(), "an admin can send them again and sees the result");
     await done(t);
 
     const booked = coachFixtures();

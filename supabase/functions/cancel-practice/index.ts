@@ -1,5 +1,6 @@
 // POST /functions/v1/cancel-practice   body: {practice_id}   (coaches only)
-// cancel_practice_db cancels the practice and every signup, and returns the Stripe payments to refund.
+// cancel_practice_db cancels the practice and every signup, and returns the Stripe payments to refund. If this stops
+// partway, send-refunds finishes the rest within the hour.
 import { callerFromRequest, fail, json, preflight, rpc, TWO_STEP_NEEDED } from "../_shared/lib.ts";
 import { refundSignup } from "../_shared/refunds.ts";
 
@@ -14,7 +15,7 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => ({})) as { practice_id?: string };
   if (!body.practice_id) return fail("Send practice_id.");
 
-  let res: { refunds: { signup_id: string; payment_intent: string; amount: number }[] };
+  let res: { refunds: { signup_id: string }[] };
   try {
     res = await rpc("cancel_practice_db", { p_practice: body.practice_id, p_actor: user.id });
   } catch (e) {
@@ -23,7 +24,7 @@ Deno.serve(async (req) => {
 
   const failed: string[] = [];
   for (const r of res.refunds) {
-    const outcome = await refundSignup(r.signup_id, r.payment_intent, r.amount);
+    const outcome = await refundSignup(r.signup_id);
     if (!outcome.ok) failed.push(r.signup_id);
   }
   return json({ ok: true, refunded: res.refunds.length - failed.length, failed });
