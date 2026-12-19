@@ -21,7 +21,7 @@
 - [x] Extract the Supabase client and request helpers into a native JavaScript module. Cover module imports in the browser harness and Pages version stamping.
 - [x] Extract practice scheduling, including single edits, recurring and calendar previews, and cancellation controls.
 - [x] Extract Account into its own module. Keep data loading on entry and share history rendering with Coach tools.
-- [ ] Extract Coach tools one workflow at a time.
+- [x] Extract Coach tools one workflow at a time.
   - [x] Extract the Coach Practices overview, including booking counts, refunds needing attention, and roster links.
   - [x] Extract Members, including the directory, member details, and member actions.
   - [x] Extract Payments, including failed renewals, outstanding charges, and refund dialogs.
@@ -29,7 +29,7 @@
   - [x] Extract Reports, including attendance, member summaries, activity, reconciliation, and money exports.
   - [x] Extract Setup, including pricing and rules, agreements, memberships, pools, discount codes, and staff invitations.
   - [x] Extract Coach Check-in, including team assignments, walk-ins, and end-of-practice attendance.
-- [ ] Update frequently changing counts, timers, and rows in place while preserving keyboard focus and scroll position.
+- [x] Update frequently changing counts, timers, and rows in place while preserving keyboard focus and scroll position.
   - [x] Refresh Practices countdowns and spot counts in place. Keep the focused action and scroll position as availability changes.
   - [x] Update practice roster rows in place and keep the attendance action focused when a no-show is marked.
   - [x] Update live Coach Check-in rows and attendance counts in place during refreshes and check-in taps, preserving focus and scroll.
