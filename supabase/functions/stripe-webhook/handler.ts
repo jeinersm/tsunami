@@ -81,7 +81,7 @@ async function checkoutCompleted(session: Stripe.Checkout.Session, deps: Deps) {
   if (res.ok) return { confirmed: signupId, already: !!res.already };
 
   // The database refused the payment (spot gone, practice closed, already paid): give the money back.
-  const refund = await refundIntent(intent, deps, { signup_id: signupId, reason: res.reason ?? "refused" });
+  const refund = await refundIntent(intent, deps, { signup_id: signupId });
   await deps.rpc("record_refund_for_intent", { p_intent: intent, p_refund: refund.id, p_amount: refund.amount });
   return { refunded: intent, reason: res.reason, refund: refund.id };
 }
@@ -115,7 +115,7 @@ async function membershipOnce(session: Stripe.Checkout.Session, deps: Deps) {
     }
     return { membership_once: res };
   }
-  const refund = await refundIntent(intent, deps, { kind: "membership_once", reason: res.reason ?? "refused" });
+  const refund = await refundIntent(intent, deps, { kind: "membership_once" });
   deps.log?.(`one-time membership ${intent} refunded: ${res.reason}`);
   return { refunded: intent, reason: res.reason, refund: refund.id };
 }
@@ -134,12 +134,14 @@ async function packPaid(session: Stripe.Checkout.Session, deps: Deps) {
     p_amount: session.amount_total ?? pi.amount_received ?? pi.amount, p_receipt: charge?.receipt_url ?? null,
   });
   if (res.ok) return { pack: res };
-  const refund = await refundIntent(intent, deps, { kind: "pack", reason: res.reason ?? "refused" });
+  const refund = await refundIntent(intent, deps, { kind: "pack" });
   deps.log?.(`bootcamp pack ${intent} refunded: ${res.reason}`);
   return { refunded: intent, reason: res.reason, refund: refund.id };
 }
 
-// Idempotent: the same key always returns the same refund, and an already refunded charge is not an error.
+// Idempotent: the same key always returns the same refund, and an already refunded charge is not an error. Stripe
+// refuses a key reused with different details, so metadata must not change between deliveries of one event (the reason
+// for refusing does, so it stays out).
 async function refundIntent(intent: string, deps: Deps, metadata: Record<string, string>): Promise<{ id: string; amount: number }> {
   try {
     const r = await deps.stripe.refunds.create({ payment_intent: intent, metadata }, { idempotencyKey: `refund-${intent}` });

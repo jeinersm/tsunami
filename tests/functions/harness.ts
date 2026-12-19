@@ -111,11 +111,13 @@ export class FakeStripe {
   private real = new Stripe("sk_test_fake_key_for_signing_only", { httpClient: Stripe.createFetchHttpClient() });
   webhooks = this.real.webhooks;
   refundsMade: { params: Record<string, unknown>; idempotencyKey?: string }[] = [];
-  private refundByKey = new Map<string, Refund>();
+  private refundByKey = new Map<string, { refund: Refund; params: string }>();
   private refundList: Refund[] = [];
   amounts = new Map<string, number>();
   subs = new Map<string, Record<string, unknown>>();
-  failRefunds = 0;
+  failRefunds = 0;      // the next refunds get no answer from Stripe
+  refuseRefunds = 0;    // the next refunds are answered with an error
+  private refusedKeys = new Set<string>();
 
   // Why a payment intent's last attempt failed (a declined renewal), keyed by payment intent.
   declines = new Map<string, string>();
@@ -211,7 +213,7 @@ export class FakeStripe {
   };
 
   // Like Stripe: a refund defaults to what is left of the payment, and refunding more than is left is an error.
-  private refundedSoFar = (intent: string) => this.refundList.filter((r) => r.payment_intent === intent).reduce((a, r) => a + r.amount, 0);
+  refundedSoFar = (intent: string) => this.refundList.filter((r) => r.payment_intent === intent).reduce((a, r) => a + r.amount, 0);
 
   refunds = {
     create: async (params: { payment_intent: string; amount?: number; metadata?: Record<string, string> }, opts?: { idempotencyKey?: string }) => {
@@ -221,14 +223,28 @@ export class FakeStripe {
         throw Object.assign(new Error("Stripe is unreachable"), { type: "StripeConnectionError" });
       }
       const key = opts?.idempotencyKey ?? uniq("nokey");
+      // Like Stripe: an error it answered with is saved, and the same key gets it again.
+      if (this.refuseRefunds > 0) {
+        this.refuseRefunds--;
+        this.refusedKeys.add(key);
+      }
+      if (this.refusedKeys.has(key)) {
+        throw Object.assign(new Error("Insufficient funds in your Stripe balance to refund this amount."),
+          { type: "StripeInvalidRequestError", statusCode: 400 });
+      }
       const existing = this.refundByKey.get(key);
-      if (existing) return existing;
+      // Like Stripe: the same key returns the first answer, but only for the same request.
+      if (existing && existing.params !== JSON.stringify(params)) {
+        throw Object.assign(new Error("Keys for idempotent requests can only be used with the same parameters they were first used with."),
+          { type: "StripeIdempotencyError" });
+      }
+      if (existing) return existing.refund;
       const left = (this.amounts.get(params.payment_intent) ?? 1500) - this.refundedSoFar(params.payment_intent);
       if (left <= 0) throw Object.assign(new Error("Charge has already been refunded."), { code: "charge_already_refunded" });
       const amount = params.amount ?? left;
       if (amount > left) throw Object.assign(new Error(`Refund amount is greater than unrefunded amount on charge`), { type: "StripeInvalidRequestError" });
       const r: Refund = { id: uniq("re"), amount, payment_intent: params.payment_intent, status: "succeeded" };
-      this.refundByKey.set(key, r);
+      this.refundByKey.set(key, { refund: r, params: JSON.stringify(params) });
       this.refundList.push(r);
       return r;
     },
@@ -280,6 +296,12 @@ export class FakeStripe {
       return s;
     },
   };
+
+  // Stripe drops idempotency keys once they are at least 24 hours old.
+  forgetKeys() {
+    this.refundByKey.clear();
+    this.refusedKeys.clear();
+  }
 
   // A refund made in the Stripe dashboard, outside the app.
   dashboardRefund(intent: string, amount = 1500) {

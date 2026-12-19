@@ -670,6 +670,25 @@ async function done(t) {
       "reopening a cancelled practice from its roster saves the change");
     await done(t);
 
+    // Refunds that have not gone through, from the database's own list (including ones for practices long past).
+    t = await page(browser, base, coachFixtures({
+      refundsDue: [{ signup_id: "s-owed", player: "Alex Park", amount_cents: 1500, failed: true, payment_intent: "pi_owed", starts_at: "2026-10-06T01:45:00Z", title: "MLK Pool" },
+        { signup_id: "s-new", player: "Sam Lee", amount_cents: 750, failed: false, payment_intent: "pi_new", starts_at: "2026-10-06T01:45:00Z", title: "MLK Pool" }],
+      functions: { "send-refunds": { done: 1, failed: 1 } },
+    }), "#coach");
+    await t.p.getByRole("heading", { name: "Needs attention" }).waitFor();
+    const refundRow = t.p.locator(".li").filter({ hasText: "Alex Park" });
+    await refundRow.waitFor({ timeout: 5000 }).catch(() => {});
+    const refundRows = (await t.p.locator(".li").filter({ hasText: /Refund / }).allInnerTexts()).map((x) => x.replace(/\s+/g, " ")).join(" | ");
+    ok(/Alex Park Refund failed · \$15 · Oct 5 MLK Pool/.test(refundRows) && /Sam Lee Refund not sent yet · \$7\.50 · Oct 5 MLK Pool/.test(refundRows),
+      "Needs attention lists each refund that has not gone through: " + refundRows);
+    const sendNow = t.p.getByRole("button", { name: "Send refunds now" });
+    if (await sendNow.count()) await sendNow.click();
+    await t.p.getByText("1 refund sent. 1 did not go through; it will be tried again.").waitFor({ timeout: 5000 }).catch(() => {});
+    ok(t.calls.some((c) => c.type === "function" && c.name === "send-refunds")
+      && await t.p.getByText("1 refund sent. 1 did not go through; it will be tried again.").isVisible(), "an admin can send them again and sees the result");
+    await done(t);
+
     const booked = coachFixtures();
     booked.tables.practices.find((p) => p.id === "p-open").fee_cents = 1700;
     t = await page(browser, base, booked, "#coach");

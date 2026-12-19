@@ -1,6 +1,6 @@
 // Production wiring for the refund logic in refund_core.ts.
 import { rpc, stripe } from "./lib.ts";
-import { refundSignupWith } from "./refund_core.ts";
+import { refundSignupWith, sendOwedRefunds } from "./refund_core.ts";
 
-export const refundSignup = (signupId: string, paymentIntent: string, amount: number) =>
-  refundSignupWith({ stripe, rpc }, signupId, paymentIntent, amount);
+export const refundSignup = (signupId: string) => refundSignupWith({ stripe, rpc }, signupId);
+export const sendRefunds = (limit: number) => sendOwedRefunds({ stripe, rpc }, limit);
