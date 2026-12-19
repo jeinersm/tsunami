@@ -1,0 +1,424 @@
+// Staff check-in, team assignments, walk-ins, and end-of-practice attendance.
+import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
+import { F, h, money, ms, plural, range, redrawList, tm } from "./view-helpers.js?v=__BUILD__";
+
+const fullName = (s) => ((s.first_name || "") + " " + (s.last_name || "")).trim() || "Someone";
+const pronounsOf = (s) => (s.pronouns && s.pronouns !== "Prefer not to answer" ? "(" + s.pronouns + ")" : "");
+
+export function createCoachCheckin({
+  act, ask, modal, render, toast, setBusy, isBusy, now, isCurrent, renderAtTop, renderWhileEditing, dropInCents,
+  isStaff, isStaffRole, isAdmin, twoStepPanel, label, what, roleName, hue, initials, addedMessage,
+  checkinOpen, checkinOpens, checkinMinutes, hasTeams, teamOf, teamChip, birthdayText,
+}) {
+  async function readScreen(c, current, { readPractice, readSettings, normPractice }) {
+    if (!isStaff() || !c?.id) return {};
+    const [row, settings] = await Promise.all([
+      readPractice(c.id), readSettings(),
+    ]);
+    if (!current()) return {};
+    const p = row && normPractice(row);
+    if (p) await loadCheckin(c, p, current);
+    return { practices: p ? [p] : [], settings };
+  }
+
+  function payChip(s) {
+    if (s.owes_cents) return ["Owes " + money(s.owes_cents), "bad"];
+    if (s.status === "waitlist") return ["Waitlist" + (s.place ? " #" + s.place : ""), "warn"];
+    if (s.status === "pending") return ["Paying (held)", "warn"];
+    return ({ stripe: ["Paid", "good"], membership: ["Member", "blue"], manual: ["Paid", "good"], comp: ["Complimentary", "blue"], credit: ["Credit", "blue"], credit_account: ["Account credit", "good"], teamup: ["Booked in TeamUp", "blue"] })[s.paid_via] || ["Free", "blue"];
+  }
+  async function loadCheckin(c, p, current) {
+    if (!c || !p || !isStaff()) return;
+    try {
+      const rows = (await rpc("staff_roster", { p_practices: [c.id] })) || [];
+      if (!current()) return;
+      const code = !c.code && now() >= checkinOpens(p) && now() <= p.end
+        ? await rpc("staff_checkin_code", { p_practice: c.id }).catch(() => null) : c.code;
+      if (current()) Object.assign(c, { rows, code, err: null });
+    } catch (e) { if (current()) c.err = e.message; }
+  }
+  // Tapping people in has to be quick at the pool: change the row at once, then tell the database (no full reload).
+  async function ciToggle(s) {
+    const was = s.checked_in_at;
+    s.checked_in_at = was ? null : new Date().toISOString();
+    render();
+    try {
+      s.checked_in_at = await rpc("staff_check_in", { p_signup: s.signup_id, p_here: !was });
+      if (!was) s.no_show = false;
+    } catch (e) { s.checked_in_at = was; toast(e.message, true); }
+    render();
+  }
+  // A cohort describes skill, independent of membership and signup eligibility.
+  const COHORTS = { A: "Nauti Nymphs", B: "Merthems", C: "Otters" };
+  function cohortEditor(s) {
+    if (!isAdmin()) return null;
+    const select = h("select", { "aria-label": "Practice cohort for " + fullName(s) },
+      h("option", { value: "", text: "Not set" }),
+      Object.entries(COHORTS).map(([key, name]) => h("option", { value: key, text: key + " · " + name, selected: key === s.cohort })));
+    return h("div", { class: "row wrap" }, h("label", { class: "f" }, "Practice cohort", select),
+      h("button", { class: "btn sm", text: "Save cohort", onclick: () => {
+        const cohort = select.value || null;
+        act(() => q(sb.from("player_cohorts").upsert({ user_id: s.user_id, cohort })), "Practice cohort saved.");
+      } }));
+  }
+
+  // Shuffle within each cohort, dealing to the smallest eligible teams first.
+  // In paired splits, place A and C before B so B can fill the smaller pair.
+  // Players without a cohort still participate, without assuming their skill.
+  function teamPlan(field, colors, pairs) {
+    const plan = {}, totals = Object.fromEntries(colors.map((k) => [k, 0]));
+    for (const cohort of ["A", "C", "B", null]) {
+      const rows = field.filter((s) => (s.cohort || null) === cohort);
+      for (let i = rows.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [rows[i], rows[j]] = [rows[j], rows[i]];
+      }
+      const allowed = pairs && cohort === "A" ? colors.slice(0, 2)
+        : pairs && cohort === "C" ? colors.slice(2) : colors.slice();
+      const counts = Object.fromEntries(allowed.map((k) => [k, 0]));
+      for (const s of rows) {
+        allowed.sort((a, b) => totals[a] - totals[b] || counts[a] - counts[b]);
+        const key = allowed[0];
+        plan[s.signup_id] = key;
+        totals[key]++;
+        counts[key]++;
+      }
+    }
+    return plan;
+  }
+
+  // Send moves and splits atomically. A stale screen or undo must not silently
+  // overwrite a newer assignment by a second coach.
+  async function saveTeams(p, c, changes, before, count, pairs, undo = false) {
+    if (isBusy() || !isCurrent(c)) return;
+    c.selected = null;
+    const previous = { changes: before, before: changes, count: c.count, pairs: c.pairs };
+    setBusy(true);
+    try {
+      if (Object.keys(changes).length) {
+        render();
+        await rpc("staff_set_teams", { p_teams: changes, p_expected: before });
+        for (const s of c.rows) if (Object.hasOwn(changes, s.signup_id)) s.team = changes[s.signup_id];
+      }
+      c.undo = undo ? null : previous;
+      c.count = count;
+      c.pairs = pairs;
+    } catch (e) {
+      c.undo = null;
+      toast(e.message || "Could not save the teams.", true);
+      await loadCheckin(c, p, () => isCurrent(c));
+    } finally {
+      setBusy(false);
+      render();
+    }
+  }
+
+  // Pointer capture keeps a drag active when the finger leaves the name.
+  // Tapping a player then a destination works with keyboards and touch too.
+  function teamDrag(root, c, move) {
+    let drag = null, over = null, ghost = null;
+    function target(e) {
+      const box = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-team]");
+      return box && root.contains(box) ? box : null;
+    }
+    root.addEventListener("pointerdown", (e) => {
+      const button = e.target.closest("[data-player]");
+      if (!button || !e.isPrimary || e.button !== 0 || button.disabled) return;
+      drag = { id: e.pointerId, player: button.dataset.player, name: button.title, x: e.clientX, y: e.clientY };
+      button.setPointerCapture(e.pointerId);
+    });
+    root.addEventListener("pointermove", (e) => {
+      if (!drag || drag.id !== e.pointerId) return;
+      if (!ghost) {
+        if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
+        c.dragging = true;
+        ghost = h("span", { class: "team-ghost", "aria-hidden": "true", text: drag.name });
+        root.append(ghost);
+        root.classList.add("dragging");
+      }
+      ghost.style.left = e.clientX + "px";
+      ghost.style.top = e.clientY + "px";
+      over?.classList.remove("over");
+      over = target(e);
+      over?.classList.add("over");
+    });
+    function finish(e) {
+      if (!drag || drag.id !== e.pointerId) return;
+      const id = drag.player;
+      drag = null;
+      if (!ghost) return;
+      const box = e.type === "pointerup" && target(e);
+      ghost.remove();
+      ghost = null;
+      c.dragging = false;
+      root.classList.remove("dragging");
+      over?.classList.remove("over");
+      // Ignore the click following a pointer drop.
+      c.droppedAt = Date.now();
+      if (box) move(id, box.dataset.team || null);
+      else render();
+    }
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) root.addEventListener(type, finish);
+  }
+  function view(c, p) {
+    const back = h("a", { href: p ? "#practice-" + p.id : "#practices", class: "link", text: "← Practices" });
+    if (isStaffRole() && !isStaff()) return [back, twoStepPanel()];
+    if (!isStaff()) return [back, h("div", { class: "empty", text: "Check-in is for coaches." })];
+    if (!p) return [back, h("div", { class: "empty", text: "That session isn't in the list any more." })];
+    if (!c.rows) return [back, h("div", { class: "empty", text: c.err ? "Could not load the roster (" + c.err + "). Check your connection." : "Loading the roster…" })];
+    const byName = (a, b) => fullName(a).localeCompare(fullName(b));
+    const going = c.rows.filter((s) => s.status === "confirmed").sort(byName);
+    const others = c.rows.filter((s) => s.status !== "confirmed").sort((a, b) => (a.status === "pending" ? -1 : 0) - (b.status === "pending" ? -1 : 0) || a.role.localeCompare(b.role) || (a.place || 0) - (b.place || 0));
+    const here = going.filter((s) => s.checked_in_at), field = going.filter((s) => s.role !== "goalie"), goalies = going.filter((s) => s.role === "goalie");
+    const open = checkinOpen(p), started = now() >= p.start;
+    if (!hasTeams(p)) c.mode = "checkin";
+    const head = h("section", { class: "ci-head" },
+      h("h2", { text: c.wrap ? "End of practice" : "Check-in" }),
+      h("div", { class: "t", text: label(p) + " · " + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + range(p) }),
+      c.wrap ? null : h("div", { class: "ci-count" }, h("b", { text: String(here.length) }), h("span", { text: "of " + going.length + " here" })),
+      c.wrap ? null : h("div", { class: "ci-bar", role: "progressbar", "aria-label": "Checked in", "aria-valuemin": "0", "aria-valuemax": String(going.length), "aria-valuenow": String(here.length) },
+        h("span", { style: "width:" + (going.length ? Math.round(100 * here.length / going.length) : 0) + "%" })),
+      c.wrap ? null : h("div", { class: "ci-sub" },
+        p.goalieCap > 0 ? [h("span", { text: "Field " + field.filter((s) => s.checked_in_at).length + "/" + field.length }), h("span", { text: "Goalies " + goalies.filter((s) => s.checked_in_at).length + "/" + goalies.length })] : null,
+        others.filter((s) => s.status === "waitlist").length ? h("span", { text: others.filter((s) => s.status === "waitlist").length + " on the waitlist" }) : null));
+    if (c.wrap) return [back, head, ...wrapView(p, c, going, here)];
+    const compact = h("section", { class: "ci-head team-summary" },
+      h("b", { text: p.title + " · " + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + tm(p.start) }),
+      h("small", { text: field.length + " field · " + goalies.length + " goalies" }));
+    const out = [back, c.mode === "teams" ? compact : head];
+    if (!open && c.mode !== "teams") out.push(h("div", { class: "banner info", text: now() < checkinOpens(p) ? "Check-in opens at " + tm(checkinOpens(p)) + " (" + checkinMinutes + " minutes before)." + (hasTeams(p) ? " You can pick teams now." : "") : "Check-in for this has closed." }));
+    if (hasTeams(p)) out.push(h("div", { class: "tabs", role: "tablist" }, [["checkin", "Check-in"], ["teams", "Teams"]].map(([k, t]) =>
+      h("button", { role: "tab", "aria-selected": c.mode === k, text: t, onclick: () => { c.mode = k; render(); } }))));
+    if (c.mode === "teams") { out.push(...teamsPanel(p, c, going)); return out; }
+    if (c.code && now() <= p.end) out.push(h("div", { class: "ci-code" }, h("span", {}, h("b", { text: "Self check-in code" }), h("small", { text: "Players can tap I'm here in the app and enter it." })), h("strong", { text: c.code })));
+    const counts = { todo: going.length - here.length, here: here.length, all: going.length };
+    const list = h("div", { class: "ci-list", id: "ci_list" });
+    const draw = () => {
+      const qy = (c.q || "").trim().toLowerCase();
+      const rows = going.filter((s) => (c.filter === "all" || (c.filter === "here") === !!s.checked_in_at) && (!qy || fullName(s).toLowerCase().includes(qy)));
+      return rows.length ? rows.map((s) => ciRow(s, p, c, open))
+        : [h("p", { class: "muted ci-none", text: qy ? "Nobody by that name is on the list. Use Add walk-in." : c.filter === "todo" ? (going.length ? "Everyone is here." : "Nobody is signed up.") : c.filter === "here" ? "Nobody checked in yet." : "Nobody is signed up." })];
+    };
+    list.replaceChildren(...draw());
+    out.push(h("label", { class: "f" }, "Find a player", h("input", { type: "search", id: "ci_search", value: c.q || "", autocomplete: "off", placeholder: "Name", oninput: (e) => { c.q = e.target.value; redrawList("ci_list", draw); } })),
+      h("div", { class: "seg", role: "group", "aria-label": "Show" }, [["todo", "Not here"], ["here", "Here"], ["all", "All"]].map(([k, t]) =>
+        h("button", { "aria-pressed": String(c.filter === k), text: t + " (" + counts[k] + ")", onclick: () => { c.filter = k; render(); } }))),
+      list);
+    if (others.length) {
+      out.push(h("details", { class: "ci-others" }, h("summary", { text: "Waitlist and unpaid holds (" + others.length + ")" }),
+        others.map((s) => h("div", { class: "ci-row" },
+          h("span", { class: "ci-av", style: "background:" + hue(s.user_id || fullName(s)), text: initials(fullName(s)) }),
+          h("div", { class: "ci-who" }, h("b", { text: fullName(s) }), h("div", { class: "ci-chips" }, h("span", { class: "chip " + payChip(s)[1], text: payChip(s)[0] }), h("span", { class: "chip", text: roleName(s.role, p) }))),
+          open ? h("button", { class: "btn sm", text: "Add", "aria-label": "Add " + fullName(s) + " as a walk-in", onclick: () => ciAdd(p, { id: s.user_id, name: fullName(s) }, s.role) }) : null))));
+    }
+    out.push(h("div", { class: "ci-foot" },
+      h("button", { class: "btn", disabled: !open, text: "Add walk-in", onclick: () => walkInForm(p, c) }),
+      h("button", { class: "btn dark", disabled: !started, title: started ? null : "After the start", text: "End practice", onclick: () => { c.wrap = true; renderAtTop(); } })));
+    return out;
+  }
+  function ciRow(s, p, c, open) {
+    const nm = fullName(s), more = !!c.open[s.signup_id], bday = birthdayText(s, p);
+    const chips = [
+      h("span", { class: "chip", text: roleName(s.role, p) }),
+      h("span", { class: "chip " + payChip(s)[1], text: payChip(s)[0] }),
+      teamChip(s.team),
+      s.walk_in ? h("span", { class: "chip", text: "Walk-in" }) : null,
+      s.medical_notes ? h("span", { class: "chip bad", text: "Medical note" }) : null,
+      s.warning ? h("span", { class: "chip warn", text: "USA Water Polo" }) : null,
+      bday ? h("span", { class: "chip bday", text: bday }) : null,
+    ];
+    const btn = s.checked_in_at
+      ? h("button", { class: "ci-btn in", onclick: () => ciToggle(s) }, h("span", { class: "sr", text: nm + ": " }), h("span", { text: "✓ Here" }),
+        h("small", { text: tm(ms(s.checked_in_at)) }), h("span", { class: "sr", text: ". Tap to undo." }))
+      : h("button", { class: "ci-btn", disabled: !open, "aria-label": "Check in " + nm, text: "Check in", onclick: () => ciToggle(s) });
+    const tel = (n) => h("a", { href: "tel:" + n.replace(/[^\d+]/g, ""), text: n });
+    return h("div", { class: "ci-row" + (s.checked_in_at ? " in" : ""), "data-k": "ci:" + s.signup_id },
+      h("span", { class: "ci-av", style: "background:" + hue(s.user_id || nm), text: initials(nm) }),
+      h("div", { class: "ci-who" },
+        h("button", { class: "ci-name", "aria-expanded": String(more), onclick: () => { c.open[s.signup_id] = !more; render(); } }, h("b", { text: nm }), pronounsOf(s) ? h("span", { text: " " + pronounsOf(s) }) : null),
+        h("div", { class: "ci-chips" }, chips)),
+      btn,
+      more ? h("div", { class: "ci-more" },
+        hasTeams(p) && s.role !== "goalie" ? cohortEditor(s) : null,
+        s.medical_notes ? h("div", { class: "medical" }, h("b", { text: "Medical note: " }), s.medical_notes) : null,
+        s.allergies ? h("div", { class: "medical" }, h("b", { text: "Allergies: " }), s.allergies) : null,
+        s.staff_note ? h("div", { class: "staff-note" }, h("b", { text: "Staff note: " }), s.staff_note) : null,
+        s.warning ? h("div", { class: "usaw-warn", text: "USA Water Polo expires " + (s.usaw_expires || "?") + ", before this " + what(p) + "." }) : null,
+        h("div", {}, h("b", { text: "Phone: " }), s.phone ? tel(s.phone) : "none"),
+        s.emergency_name || s.emergency_phone ? h("div", {}, h("b", { text: "Emergency: " }), (s.emergency_name || "") + (s.emergency_relationship ? " (" + s.emergency_relationship + ")" : "") + " ", s.emergency_phone ? tel(s.emergency_phone) : null) : null,
+        h("div", { class: "muted", text: (s.no_shows ? plural(s.no_shows, "no-show") + " in all" : "No no-shows") + (s.checked_in_at ? " · checked in " + tm(ms(s.checked_in_at)) : "") })) : null);
+  }
+  function teamsPanel(p, c, going) {
+    const field = going.filter((s) => s.role !== "goalie"), goalies = going.filter((s) => s.role === "goalie");
+    const pool = p.raw.team_colors;
+    const locked = isBusy() || p.cancelled || now() > p.end + 864e5;
+    const highest = Math.max(0, ...field.map((s) => pool.indexOf(s.team) + 1));
+    if (c.pool !== pool.join()) {
+      c.pool = pool.join();
+      c.count = highest ? Math.max(2, highest) : pool.length;
+      c.pairs = false;
+      c.selected = c.undo = null;
+    }
+    // Another coach may have added a colour since the last refresh.
+    c.count = Math.max(c.count, highest);
+    const colors = pool.slice(0, c.count);
+    const selected = field.find((s) => s.signup_id === c.selected);
+    const pending = field.filter((s) => !s.team);
+    const snapshot = (rows) => Object.fromEntries(rows.map((s) => [s.signup_id, s.team || null]));
+    const undo = c.undo;
+    function move(id, key) {
+      const s = field.find((x) => x.signup_id === id);
+      if (!s || locked || s.team === key) { c.selected = null; render(); return; }
+      saveTeams(p, c, { [id]: key }, snapshot([s]), c.count, c.pairs);
+    }
+    async function chooseCount(n) {
+      if (n === c.count) return;
+      const displaced = field.filter((s) => s.team && pool.indexOf(s.team) >= n);
+      if (displaced.length && !(await ask("Switch to " + n + " teams?",
+        "Move " + plural(displaced.length, "player") + " from the removed teams to Unassigned?", "Switch"))) return;
+      saveTeams(p, c, Object.fromEntries(displaced.map((s) => [s.signup_id, null])), snapshot(displaced), n, false);
+    }
+    async function balance() {
+      const before = snapshot(field), pairs = c.pairs;
+      if (field.some((s) => s.team) && !(await ask("Balance " + colors.length + " teams?",
+        "This replaces current assignments and includes everyone in Unassigned.", "Auto-balance"))) return;
+      saveTeams(p, c, teamPlan(field, colors, pairs), before, colors.length, pairs);
+    }
+    function undoMove() {
+      if (selected) { c.selected = null; render(); }
+      else if (undo) saveTeams(p, c, undo.changes, undo.before, undo.count, undo.pairs, true);
+    }
+    const short = (s) => s.first_name && s.last_name ? s.first_name + " " + s.last_name[0] + "." : fullName(s);
+    const duplicates = new Set(field.filter((s, i) => field.findIndex((x) => short(s) === short(x)) !== i).map(short));
+    function person(s) {
+      const name = fullName(s), compact = (c.count === 3 || !s.team) && !duplicates.has(short(s));
+      return h("button", { class: "team-person", "data-player": s.signup_id, "data-k": "team-" + s.signup_id,
+        disabled: locked, title: name, "aria-pressed": String(s === selected),
+        "aria-label": [name, pronounsOf(s), s.cohort && "Cohort " + s.cohort, teamOf(s.team)?.[1] || "Unassigned"].filter(Boolean).join(", ") },
+        h("span", { class: "team-level", text: s.cohort || "–" }),
+        h("span", { class: "team-name", text: compact ? short(s) : name }),
+        h("span", { class: "team-grip", "aria-hidden": "true" }));
+    }
+    function card(key, index) {
+      const [, name, bg, ink] = teamOf(key);
+      const rows = field.filter((s) => s.team === key);
+      const pair = c.pairs ? (index < 2 ? " · A/B" : " · B/C") : "";
+      return h("section", { class: "team-box", "data-team": key, "aria-label": name + " team" },
+        // The spoken name is what's on the button plus hidden words, so voice control matches what people see.
+        h("button", { class: "team-band", disabled: !selected || locked, style: "background:" + bg + ";color:" + ink },
+          selected ? h("span", { class: "sr", text: "Move " + fullName(selected) + " to " }) : null,
+          h("b", { text: name + pair }), h("span", { class: "sr", text: ", " }), h("strong", { text: String(rows.length) }),
+          h("span", { class: "sr", text: rows.length === 1 ? " player" : " players" })),
+        h("div", { class: "team-mix" }, Object.keys(COHORTS).map((k) =>
+          h("span", { title: COHORTS[k] }, k + " ", h("b", { text: String(rows.filter((s) => s.cohort === k).length) })))),
+        rows.map(person));
+    }
+    const board = h("div", { class: "team-board" + (selected ? " choosing" : ""), "data-count": c.count,
+      onclick: (e) => {
+        if (locked || (e.detail && Date.now() - c.droppedAt < 250)) return;
+        const target = e.target.closest("[data-team]"), player = e.target.closest("[data-player]");
+        if (!target) return;
+        const key = target.dataset.team || null;
+        if (selected && selected.team !== key) move(c.selected, key);
+        else if (player) {
+          c.selected = player.dataset.player === c.selected ? null : player.dataset.player;
+          render();
+        }
+      } },
+      h("section", { class: "team-tray" + (pending.length ? "" : " empty-tray"), "data-team": "" },
+        h("button", { class: "team-wait", disabled: !selected || locked, text: "Unassigned · " + pending.length }),
+        h("div", { class: "team-free" }, pending.map(person))),
+      h("div", { class: "team-grid" }, colors.map(card)));
+    teamDrag(board, c, move);
+    return [h("div", { class: "team-panel" },
+      h("div", { class: "team-toolbar" }, h("b", { text: "Teams" }),
+        h("div", { class: "seg", role: "group", "aria-label": "Number of teams" },
+          [2, 3, 4].filter((n) => n <= pool.length).map((n) => h("button", { text: String(n), disabled: locked,
+            "aria-pressed": String(n === c.count), onclick: () => chooseCount(n) }))),
+        h("button", { class: "btn primary sm", disabled: locked || !field.length, text: "Auto-balance", onclick: balance })),
+      c.count === 4 ? h("div", { class: "seg", role: "group", "aria-label": "Auto-balance format" },
+        ["Mix A / B / C", "2 A/B + 2 B/C"].map((text, i) => h("button", { text, disabled: locked,
+          "aria-pressed": String(c.pairs === !!i), onclick: () => { c.pairs = !!i; render(); } }))) : null,
+      h("div", { class: "row between" },
+        h("small", { class: "muted", role: "status", text: selected ? "Move " + fullName(selected) + " · Tap a team" : "Drag a name or tap a name, then a team." }),
+        h("button", { class: "link", text: selected ? "Cancel" : "Undo", disabled: locked || (!selected && !undo), onclick: undoMove })),
+      field.length ? board : h("p", { class: "muted", text: "No field players signed up yet." }),
+      goalies.length ? h("small", { class: "muted", text: "Goalies · " + goalies.map(fullName).join(", ") }) : null)];
+  }
+  function wrapView(p, c, going, here) {
+    const missing = going.filter((s) => !s.checked_in_at), walkIns = going.filter((s) => s.walk_in).length, owed = going.filter((s) => s.owes_cents);
+    const keep = c.keep || (c.keep = {});   // unticked: they were there, they just weren't checked in
+    const ticked = missing.filter((s) => !keep[s.signup_id]);
+    const save = () => act(async () => {
+      for (const s of missing) {
+        const want = !keep[s.signup_id];
+        if (want !== !!s.no_show) await rpc("coach_set_no_show", { p_signup: s.signup_id, p_value: want });
+      }
+      c.wrap = false;
+    }, ticked.length ? "Marked " + plural(ticked.length, "no-show") + "." : "Saved. No no-shows.");
+    return [
+      h("div", { class: "ci-stats" }, [[here.length, "checked in"], [missing.length, "didn't check in"], [walkIns, walkIns === 1 ? "walk-in" : "walk-ins"]].map(([v, t]) => h("div", {}, h("b", { text: String(v) }), h("span", { text: t })))),
+      h("section", { class: "panel" },
+        h("h2", { text: "Didn't check in" }),
+        h("p", { class: "sub", text: missing.length ? "Untick anyone who was there but didn't check in. The rest are marked as no-shows." : "Everyone on the list was checked in." }),
+        missing.map((s) => h("label", { class: "check ci-ns" },
+          h("input", { type: "checkbox", "data-k": "ns:" + s.signup_id, checked: !keep[s.signup_id], onchange: (e) => {
+            keep[s.signup_id] = !e.target.checked;
+            // A focused field pauses redrawing (so typing isn't interrupted), which left the button saying the old count
+            // until the coach tapped elsewhere. Redraw now, then stay on this box.
+            renderWhileEditing();
+            const box = document.querySelector('[data-k="ns:' + s.signup_id + '"]');
+            if (box) box.focus();
+          } }),
+          h("span", {}, h("b", { text: fullName(s) }), h("small", { class: "muted", text: " " + roleName(s.role, p) + " · " + payChip(s)[0] + (s.no_shows ? " · " + plural(s.no_shows, "no-show") + " before" : "") })))),
+        owed.length ? h("div", { class: "banner" }, h("b", { text: "Still owed" }), owed.map((s) => h("span", { text: fullName(s) + " owes " + money(s.owes_cents) + ". They have a Pay link in the app." }))) : null,
+        h("div", { class: "row end" },
+          h("button", { class: "btn ghost", text: "Back to check-in", onclick: () => { c.wrap = false; render(); } }),
+          h("button", { class: "btn primary", text: ticked.length ? "Mark " + plural(ticked.length, "no-show") : "Done", onclick: save }))),
+    ];
+  }
+  // Walk-ins: anyone with an account. Coaches add them as owing (026): their membership, Complimentary plan or a credit
+  // covers it as usual, otherwise they get a Pay link. Admins can also mark it paid or free.
+  async function ciAdd(p, who, role, how) {
+    await act(async () => {
+      const r = await rpc("coach_add_player", { p_practice: p.id, p_user: who.id, p_role: role, p_how: how || "owe" });
+      await rpc("staff_check_in", { p_signup: r.signup_id, p_here: true }).catch(() => null);
+      return r;
+    }, (r) => { const m = addedMessage(r); return typeof m === "string" ? m.replace(/ Copy Pay link sends it to them directly\.$/, "") + " Checked in." : m; });
+  }
+  function walkInForm(p, c) {
+    const v = { query: "", user: null, role: "field", how: "owe", seq: 0 };
+    const taken = new Set((c.rows || []).filter((s) => s.status === "confirmed").map((s) => s.user_id));
+    const results = h("div", { class: "list picks", id: "wi_results" }), picked = h("div", { id: "wi_picked" });
+    const show = () => picked.replaceChildren(v.user ? h("div", { class: "msg" }, h("b", { text: v.user.name })) : h("small", { class: "muted", text: "Type at least two letters of their name." }));
+    const search = async () => {
+      const n = ++v.seq, ql = v.query.trim();
+      if (ql.length < 2) { results.replaceChildren(); return; }
+      let hits = [];
+      try { hits = (await rpc("staff_find_players", { p_query: ql })) || []; } catch (e) { results.replaceChildren(h("small", { class: "muted", text: e.message })); return; }
+      if (n !== v.seq) return;   // a newer search is on its way
+      hits = hits.filter((x) => !taken.has(x.id));
+      results.replaceChildren(...(hits.length ? hits.map((x) => h("button", { class: "li pick", type: "button",
+        onclick: () => { v.user = { id: x.id, name: fullName(x) }; results.replaceChildren(); show(); } }, h("b", { text: fullName(x) }), pronounsOf(x) ? h("small", { text: " " + pronounsOf(x) }) : null))
+        : [h("small", { class: "muted", text: "Nobody matches. They need an account first: they can make one on this site." })]));
+    };
+    const how = isAdmin() ? h("fieldset", { class: "f" }, h("legend", { text: "If they have to pay " + money(p.fee == null ? (dropInCents()) : p.fee) }),
+      [["owe", "They owe it: they get a Pay link in the app"], ["manual", "They paid another way (cash, Venmo)"], ["waive", "No charge"]].map(([k, t]) =>
+        h("label", { class: "check" }, h("input", { type: "radio", name: "wi_how", value: k, checked: k === "owe", onchange: () => { v.how = k; } }), h("span", { text: t }))))
+      : h("p", { class: "muted", text: "Their membership, Complimentary plan or a credit covers it as usual. Otherwise they owe " + money(p.fee == null ? (dropInCents()) : p.fee) + " and get a Pay link in the app." });
+    const close = modal([h("h3", { text: "Add a walk-in" }),
+      h("label", { class: "f" }, "Player", h("input", { type: "search", id: "wi_search", autocomplete: "off", oninput: (e) => { v.query = e.target.value; search(); } })),
+      results, picked,
+      p.goalieCap > 0 ? h("label", { class: "f" }, "Playing as", h("select", { id: "wi_role", onchange: (e) => { v.role = e.target.value; } },
+        h("option", { value: "field", text: "Field" }), h("option", { value: "goalie", text: "Goalie" }))) : null,
+      how,
+      h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
+        h("button", { class: "btn primary", text: "Add and check in", onclick: () => {
+          if (!v.user) { toast("Pick the player first.", true); return; }
+          close(); ciAdd(p, v.user, v.role, v.how);
+        } }))]);
+    show();
+  }
+
+  return { readScreen, view };
+}
