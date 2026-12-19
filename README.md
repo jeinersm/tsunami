@@ -420,7 +420,8 @@ or the database password changed (update `SUPABASE_DB_URL`). GitHub also stops s
    ```
 3. Run `scripts/restore_extras.sql` on it (SQL editor, or `psql --file`). A dump leaves out Supabase's own schemas, so
    this puts back the two triggers on `auth.users` (a profile for each new account, and linking TeamUp history) and
-   the three scheduled jobs.
+   the scheduled jobs that exist in the restored schema. Verify `cron.job` includes the refund retry, push dispatcher,
+   and TeamUp jobs when those features are present.
 4. Add the Vault secrets `project_url` and `money_check_token`, redeploy the Edge Functions and set their secrets, and
    point `site/config.js`, Stripe's webhook and Supabase's Authentication settings at the new project (see "Remaining
    setup"). Payments are also kept by Stripe, so its dashboard can confirm anything recent.

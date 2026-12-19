@@ -1,7 +1,9 @@
 // Persistent saved-card attempts: use a real database and a fake Stripe.
 import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
 import { ChargeProblem, chargeOwed } from "../../supabase/functions/_shared/coach_charge.ts";
-import { FakeStripe, freshDatabase, player, rpcFor, someoneWaits, type Sql, uniq } from "./harness.ts";
+import { makeWebhookHandler } from "../../supabase/functions/stripe-webhook/handler.ts";
+import { checkoutSession, cryptoProvider, event, FakeStripe, freshDatabase, player, rpcFor, someoneWaits, type Sql, uniq,
+  WEBHOOK_SECRET } from "./harness.ts";
 
 const sql: Sql = await freshDatabase("tsunami_fn_charge_attempt");
 const rpc = rpcFor(sql);
@@ -52,6 +54,43 @@ Deno.test("uncertain charge reuses saved parameters and original coach even if d
   assertEquals((s.intentsMade[0].metadata as Record<string, string>).charged_by, undefined);
   const logs = await sql`select actor from public.activity_log where action = 'card_charged' and details->>'signup_id' = ${p.signupId}`;
   assertEquals(logs.map((l) => l.actor), [coach]);
+});
+
+Deno.test("a player Pay link competing with a saved-card charge keeps one payment and refunds the other", opts, async () => {
+  for (const playerFirst of [true, false]) {
+    const stripe = new FakeStripe();
+    const p = await owing();
+    stripe.cards.set(p.customer, [{ id: "pm_competing", card: { brand: "visa", last4: "4242" } }]);
+    const handler = makeWebhookHandler({ stripe: stripe.asStripe(), rpc, webhookSecret: WEBHOOK_SECRET, cryptoProvider });
+    const playerIntent = uniq("pi");
+    const playerPaid = async () => {
+      const message = event("checkout.session.completed", checkoutSession(p.signupId, p.id, playerIntent));
+      const reply = await handler(await stripe.signedRequest(message));
+      assertEquals(reply.status, 200);
+    };
+    const create = stripe.paymentIntents.create;
+    let coachIntent = "";
+    stripe.paymentIntents.create = async (params, options) => {
+      const pi = await create(params, options);
+      assert(typeof pi.id === "string");
+      coachIntent = pi.id;
+      if (playerFirst) await playerPaid();
+      return pi;
+    };
+
+    if (playerFirst) {
+      await assertRejects(() => chargeOwed(deps(stripe), p.signupId, coach), ChargeProblem, "was refunded");
+    } else {
+      assert((await chargeOwed(deps(stripe), p.signupId, coach)).ok);
+      await playerPaid();
+    }
+    const [signup] = await sql`select stripe_payment_intent, owed_since from public.signups where id=${p.signupId}`;
+    const [balance] = await sql`select sum(amount_cents)::int as net from public.payments where signup_id=${p.signupId}`;
+    assertEquals(signup.stripe_payment_intent, playerFirst ? playerIntent : coachIntent);
+    assertEquals(signup.owed_since, null);
+    assertEquals(balance.net, 1500);
+    assertEquals(stripe.refundsMade.map((refund) => refund.params.payment_intent), [playerFirst ? coachIntent : playerIntent]);
+  }
 });
 
 Deno.test("a definitive decline permits a fresh attempt, an uncertain error does not", opts, async () => {

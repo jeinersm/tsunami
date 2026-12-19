@@ -170,7 +170,7 @@ async function readManagedPractices(ids, managed) {
 async function readPracticeScreen(uid, managed, current) {
   const [settings, practices, tiers, agreements, accepted, invites, owed, teamupLinked] = await Promise.all([
     readSettings(), readPractices(), readTiers(), readAgreements(), readAccepted(uid),
-    q(sb.from("invites").select("practice_id").eq("user_id", uid)), rpc("my_owed").catch(() => []), readTeamupLink(),
+    q(sb.from("invites").select("practice_id").eq("user_id", uid)), rpc("my_owed").catch(() => null), readTeamupLink(),
   ]);
   if (!current()) return {};
   const ids = practices.map((p) => p.id);
@@ -178,9 +178,9 @@ async function readPracticeScreen(uid, managed, current) {
   const [rows, myHistory, prices, staff, counts] = await Promise.all([
     ids.length ? q(sb.from("practice_roster").select("*").in("practice_id", ids)) : [],
     ids.length ? q(sb.from("signups").select("*").eq("user_id", uid).in("practice_id", ids)) : [],
-    priceable.length ? rpc("my_prices", { p_practices: priceable }).catch(() => ({})) : {},
+    priceable.length ? rpc("my_prices", { p_practices: priceable }).catch(() => null) : {},
     readManagedPractices(ids, isStaff() ? managed.filter((id) => ids.includes(id)) : []),
-    ids.length ? q(sb.from("practice_signup_counts").select("*").in("practice_id", ids)).catch(() => []) : [],
+    ids.length ? q(sb.from("practice_signup_counts").select("*").in("practice_id", ids)).catch(() => null) : [],
   ]);
   if (!current()) return {};
   const mine = Object.fromEntries(myHistory.filter(isActive).map((s) => [s.practice_id, s]));
@@ -192,7 +192,9 @@ async function readPracticeScreen(uid, managed, current) {
   const roster = {};
   for (const row of rows) (roster[row.practice_id] ||= []).push(row);
   return { settings, practices, tiers, agreements, accepted, teamupLinked, owed: owed || [], invites: Object.fromEntries(invites.map((i) => [i.practice_id, true])),
-    roster, counts: Object.fromEntries((counts || []).map((c) => [c.practice_id, c])), myHistory, mine, prices: prices || {}, practicePayments, myCode, ...staff };
+    roster, counts: Object.fromEntries((counts || []).map((c) => [c.practice_id, c])), myHistory, mine, prices: prices || {}, practicePayments, myCode, ...staff,
+    bookingErrors: { owed: owed === null, prices: prices === null, counts: counts === null },
+  };
 }
 
 const readCoachPractices = (current) => loadCoachPractices(current, {
@@ -477,6 +479,7 @@ function openState(p, b) {
   if (b.mine === "going") return ["✓ You're in", "good"];
   if (b.mine === "held") return ["Pay to confirm", "warn"];
   if (b.mine === "wait") return [b.place ? "Waitlist #" + b.place : "Waitlist", "warn"];
+  if (S.bookingErrors?.counts) return ["Availability unavailable", "warn"];
   if (S.now < opensFor(p)) return ["Opens in " + rel(opensFor(p)), ""];
   if (full(b, "field") && full(b, "goalie")) return ["Full", "warn"];
   return ["Open", "blue"];
@@ -501,14 +504,16 @@ const usedUp = (pr) => pr && pr.via === "stripe" && pr.allowance != null && pr.u
 function tile(p, b, role) {
   const x = b[role], n = x.taken, isFull = n >= x.cap;
   const mineHere = b.me && b.me.role === role;
-  const canTap = (S.now >= opensFor(p) || isAdmin()) && (!isPast(p) || lateOpen(p)) && !p.cancelled && !b.mine && !busy && !problemOf(p)
+  const bookingUnavailable = S.bookingErrors?.counts || S.bookingErrors?.owed || S.bookingErrors?.prices;
+  const canTap = !bookingUnavailable && (S.now >= opensFor(p) || isAdmin()) && (!isPast(p) || lateOpen(p)) && !p.cancelled && !b.mine && !busy && !problemOf(p)
     && !(p.start <= S.now && isFull);   // 028: no waitlist once it has started
   const price = canTap ? priceLine(p, role, b) : null;
   const inner = [
     h("span", { class: "l" },
       h("span", {}, role === "goalie" ? "Goalies" : p.goalieCap === 0 ? "Spots" : "Field", mineHere ? h("span", { class: "you-tag", text: b.mine === "wait" ? "WAITLIST" : b.mine === "held" ? "HELD" : "YOU" }) : null),
-      h("span", {}, h("b", { text: n + "/" + x.cap }), h("em", { text: isFull ? (x.waiting ? " · " + x.waiting + " waiting" : " · full") : " · " + (x.cap - n) + " left" }))),
-    h("span", { class: "bar" }, h("i", { class: isFull ? "full" : "", style: "width:" + (x.cap ? Math.min(100, n / x.cap * 100) : 0) + "%" })),
+      S.bookingErrors?.counts ? h("span", { text: "Availability unavailable" })
+        : h("span", {}, h("b", { text: n + "/" + x.cap }), h("em", { text: isFull ? (x.waiting ? " · " + x.waiting + " waiting" : " · full") : " · " + (x.cap - n) + " left" }))),
+    S.bookingErrors?.counts ? null : h("span", { class: "bar" }, h("i", { class: isFull ? "full" : "", style: "width:" + (x.cap ? Math.min(100, n / x.cap * 100) : 0) + "%" })),
     price ? h("span", { class: "price", text: price }) : null,
   ];
   // The button's name starts with what it does, then reads what's on it, so screen readers and voice control both match.
@@ -546,7 +551,7 @@ function spotPanel(p, b) {
   if (b.mine === "going") {
     const other = s.role === "goalie" ? "field" : "goalie";
     kids.push(h("div", { class: "acts" },
-      !full(b, other) ? h("button", { class: "btn sm", text: "Switch to " + roleName(other) + " · Free", onclick: () => switchRole(s) }) : null,
+      !S.bookingErrors?.counts && !full(b, other) ? h("button", { class: "btn sm", text: "Switch to " + roleName(other) + " · Free", onclick: () => switchRole(s) }) : null,
       h("button", { class: "btn sm out", text: "Cancel spot", onclick: () => cancelMine(b.me) })));
     kids.push(myCheckinLine(p, s));
     kids.push(paidLine(s));
@@ -554,6 +559,8 @@ function spotPanel(p, b) {
     kids.push(h("div", { class: "cal" }, h("span", { text: "Add to calendar: " }),
       h("button", { class: "linkish", text: "Apple or Outlook", onclick: () => downloadIcs(p, s) }), " · ",
       h("a", { href: googleCalUrl(p, s), target: "_blank", rel: "noopener", text: "Google" })));
+  } else if (b.mine === "held" && S.bookingErrors?.owed && !paymentConfirming(s)) {
+    kids.push(h("button", { class: "btn sm out", text: "Give up spot", onclick: () => cancelMine(s) }));
   } else if (b.mine === "held" && paymentConfirming(s)) {
     kids.push(h("div", { class: "msg info", text: "Waiting for Stripe to confirm this spot’s payment." }));
   } else if (b.mine === "held") {
@@ -575,6 +582,8 @@ function spotPanel(p, b) {
       (S.owed || []).length ? h("p", { class: "owed-note", text: "While you owe for a session, open spots go to the next person. Pay what you owe to keep your turn." }) : null),
       h("div", { class: "acts" }, h("button", { class: "btn sm out", text: "Leave waitlist", onclick: () => cancelMine(b.me) }),
         (S.owed || []).length ? payOwedButton() : null));
+  } else if (S.bookingErrors?.owed || S.bookingErrors?.prices || S.bookingErrors?.counts) {
+    pill("Booking details are unavailable. Try reloading them above.");
   } else if (problemOf(p)) {
     // The database names the first thing missing. A new player usually has several, listed in the banner at the top,
     // so say that here rather than naming one ("Accept the code of conduct" when their details are missing too).
@@ -674,7 +683,7 @@ function card(p) {
     p.note ? h("div", { class: "note" }, h("b", { text: "Coach note" }), p.note) : null,
     h("div", { class: "going" },
       going.length ? h("span", { class: "avs" }, going.slice(0, 3).map((x) => h("span", { class: "av", style: "background:" + hue(x.user_id || x.display_name), text: initials(x.display_name) }))) : null,
-      h("span", { text: b.total ? b.total + " going" : "No one yet" }),
+      h("span", { text: S.bookingErrors?.counts ? "Count unavailable" : b.total ? b.total + " going" : "No one yet" }),
       h("button", { class: "link", "data-k": "roster:" + p.id, text: S.open[p.id] ? "Hide roster ⌃" : "See roster ⌄", "aria-expanded": String(!!S.open[p.id]), onclick: () => { S.open[p.id] = !S.open[p.id]; render(); } })),
   ];
   if (S.open[p.id]) kids.push(rosterBlock(p, b));
@@ -719,7 +728,7 @@ function heldBanners() {
   }
   for (const p of S.practices) {
     const s = S.mine[p.id];
-    if (!s || s.status !== "pending" || p.cancelled || isPast(p)) continue;
+    if (!s || s.status !== "pending" || p.cancelled || isPast(p) || S.bookingErrors?.owed) continue;
     if (paymentConfirming(s)) continue;
     const payIt = heldNeedsPay(s), owes = (S.owed || []).length > 0;
     out.push(h("div", { class: "banner", "data-k": "held:" + s.id },
@@ -772,7 +781,12 @@ function practicesView() {
   const tabs = h("div", { class: "tabs", role: "tablist" },
     ["all", "mine"].map((t) => h("button", { role: "tab", "data-k": "practice-tab:" + t, "aria-selected": S.tab === t, text: t === "all" ? "All" : "Mine", onclick: () => { S.tab = t; render(); } })));
   const install = installButton();
-  const out = [lock, ...heldBanners(), install ? h("div", { class: "practice-tabs" }, tabs, install) : tabs];
+  const missingDetails = Object.entries({ owed: "outstanding payments", prices: "prices", counts: "availability" })
+    .filter(([key]) => S.bookingErrors?.[key]).map(([, label]) => label);
+  const bookingWarning = missingDetails.length ? h("div", { class: "banner warn", "data-k": "booking-load-error" },
+    h("span", { text: "Could not load " + missingDetails.join(", ") + "." }),
+    h("button", { class: "btn sm", text: "Reload booking details", onclick: () => refresh({ replace: true }) })) : null;
+  const out = [lock, bookingWarning, ...heldBanners(), install ? h("div", { class: "practice-tabs" }, tabs, install) : tabs];
   const list = S.tab === "all" ? up : up.filter(mineOf);
   out.push(h("div", { class: "eyebrow", text: S.tab === "all" ? "Upcoming" : "You're signed up for" }));
   if (list.length) out.push(...list.map((p) => (notOpenYet(p) ? laterRow(p) : card(p))));

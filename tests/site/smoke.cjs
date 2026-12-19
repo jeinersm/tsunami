@@ -676,6 +676,22 @@ async function done(t) {
       "an explicitly confirmed unquoted cancellation delegates the refund calculation to the server");
     await done(t);
 
+    t = await page(browser, base, fixtures({
+      rpcErrors: { my_owed: "offline", my_prices: "offline" },
+      readErrors: { practice_signup_counts: "offline" },
+    }));
+    await t.p.getByText("Could not load outstanding payments, prices, availability.").waitFor();
+    const unavailableCard = t.p.locator("#p-p-open");
+    ok(!await unavailableCard.getByRole("button", { name: /Reserve|Join the .* waitlist/ }).count()
+      && await unavailableCard.getByText("Count unavailable").isVisible(),
+      "a partial booking load never presents roster fallbacks as availability or gives an unpriced booking action");
+    await t.p.evaluate(() => { window.__FIXTURES.rpcErrors = {}; window.__FIXTURES.readErrors = {}; });
+    await t.p.getByRole("button", { name: "Reload booking details" }).click();
+    await unavailableCard.getByRole("button", { name: "Reserve a field spot" }).waitFor();
+    ok(!await t.p.getByText("Could not load outstanding payments, prices, availability.").count(),
+      "a successful retry restores availability, prices and booking actions");
+    await done(t);
+
     // 10. Coach tools: four tabs; the Practices tab adds a practice.
     const coachFixtures = (over = {}) => {
       const fx = fixtures(over);

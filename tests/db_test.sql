@@ -4679,4 +4679,27 @@ select pg_temp.chk('aged booking requests retain reconciliation references witho
   (select params is null and id=:'bp_aged' and stripe_customer_id='cus_old_reservation'
    from public.booking_checkout_reservations where booking_id=:'co_signup'));
 
+\i supabase/migrations/20261219223518_mark_failure_first_signup_refunds.sql
+insert into public.practices(title,starts_at,ends_at,opens_at,full_refund_by,cancel_by)
+values ('Failure-first refund',now()+interval '61 days',now()+interval '61 days 1 hour',now()-interval '1 day',
+        now()+interval '60 days',now()+interval '60 days')
+returning id as ff_practice \gset
+insert into public.signups(practice_id,user_id,role,status,paid_via,amount_cents,stripe_payment_intent)
+values (:'ff_practice', :'LF', 'field','confirmed','stripe',1500,'pi_failure_first')
+returning id as ff_signup \gset
+insert into public.payments(user_id,signup_id,kind,description,amount_cents,stripe_id)
+values (:'LF',:'ff_signup','drop_in','Failure-first refund',1500,'pi_failure_first');
+select public.cancel_signup_db(:'ff_signup',:'LF');
+select pg_temp.chk('failure-first starts as a refund obligation', (select refunded_at is null
+  and refund_status is null and refund_owed_cents=1500 from public.signups where id=:'ff_signup'));
+select public.record_refund_failed('re_failure_first','pi_failure_first',1500,'declined','{}');
+select public.record_refund(:'ff_signup','re_failure_first',1500,true);
+select public.record_refund_failed('re_failure_first','pi_failure_first',1500,'declined','{}');
+select pg_temp.chk('failure before the refund record is shown to the player without scheduling another attempt',
+  (select status='cancelled' and refunded_at is null and refund_status='failed' and refund_tries=0
+   from public.signups where id=:'ff_signup')
+  and public.refunded_so_far('pi_failure_first')=0
+  and (select count(*)=2 from public.payments where refund_for='pi_failure_first')
+  and not exists (select 1 from public.refunds_due() where signup_id=:'ff_signup' and not failed));
+
 \echo ALL DB TESTS PASSED

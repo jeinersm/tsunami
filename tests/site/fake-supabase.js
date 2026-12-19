@@ -72,6 +72,7 @@
     }
     run() {
       record({ type: "rpc", name: this.name, args: Object.keys(this.args), values: this.args });
+      if (F.rpcErrors?.[this.name]) return { data: null, error: { message: F.rpcErrors[this.name] } };
       const r = rpcs[this.name] ? rpcs[this.name](this.args) : null;
       if (r && r.error) return { data: null, error: r.error };
       return { data: Array.isArray(r) ? page(r, this.from, this.to) : r, error: null };
