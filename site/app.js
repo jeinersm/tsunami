@@ -1175,7 +1175,6 @@ const coachCheckin = createCoachCheckin({
   act, ask, modal, render, renderRows: () => render({ updateCheckin: true }), toast, setBusy, isBusy: () => busy, now: () => S.now,
   isCurrent: (c) => S.view === "checkin" && S.ci === c && isStaff(),
   renderAtTop: () => { S.toTop = true; render(); },
-  renderWhileEditing: () => { S.editing = false; render(); },
   dropInCents: () => S.settings?.drop_in_cents || 0,
   isStaff, isStaffRole, isAdmin, twoStepPanel, label, what, roleName, hue, initials, addedMessage,
   checkinOpen, checkinOpens, checkinMinutes: CHECKIN_MIN, hasTeams, teamOf, teamChip, birthdayText,
@@ -1342,11 +1341,12 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   if (S.editing || (S.view === "checkin" && S.ci?.dragging)) { S.pending = true; return; }
   S.pending = false;
   const app = $("#app");
-  // Only patch the live list. Team boards bind pointer handlers to their own nodes.
-  const liveCheckin = updateCheckin && S.view === "checkin" && S.readyScreen === screenKey() && isStaff()
-    && S.ci?.mode === "checkin" && !S.ci.wrap && app.querySelector("#ci_list");
+  // Team boards bind pointer handlers to their own nodes.
+  const checkinRows = S.ci?.wrap ? "#ci-wrap .ci-ns" : "#ci_list .ci-row";
+  const checkinInPlace = updateCheckin && S.view === "checkin" && S.readyScreen === screenKey() && isStaff()
+    && (S.ci?.wrap ? app.querySelector("#ci-wrap") : S.ci?.mode === "checkin" && app.querySelector("#ci_list"));
   const inPlace = !!S.session && !S.me?.closed_at && !S.toTop
-    && (liveCheckin || (updatePractices && S.readyScreen === "practices" && !S.focus));
+    && (checkinInPlace || (updatePractices && S.readyScreen === "practices" && !S.focus));
   drawMe(inPlace);
   if (!sb) { app.replaceChildren(h("div", { class: "banner bad", text: "This site is not set up yet: add the Supabase URL and anon key to config.js." })); return; }
   if (!S.authKnown) { app.replaceChildren(h("div", { class: "empty", text: "Loading practices…" })); return; }
@@ -1367,7 +1367,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     staffRole: isStaffRole(), staff: isStaff(), admin: isAdmin(),
   }, S.accountData) : S.view === "coach" ? coachView() : S.view === "checkin" ? coachCheckin.view(S.ci, S.practices.find((p) => p.id === S.ci?.id)) : practicesView();
   const content = [testNotice(), loadError, ...v].filter(Boolean);
-  if (inPlace) { updateRosterView(app, content, Boolean(liveCheckin)); return; }
+  if (inPlace) { updateRosterView(app, content, checkinInPlace ? checkinRows : null); return; }
   // For full redraws, preserve focus, open sections and both scroll positions unless navigation reset them.
   const y = scrollY, keep = S.toTop ? null : remember(app);
   app.replaceChildren(...content);
@@ -1414,21 +1414,22 @@ function updatePracticeNode(node, next) {
   }
   for (const attr of Array.from(node.attributes)) if (!next.hasAttribute(attr.name) && attr.name !== "open") node.removeAttribute(attr.name);
   for (const attr of next.attributes) if (node.getAttribute(attr.name) !== attr.value) node.setAttribute(attr.name, attr.value);
+  if (node.matches('#ci-wrap input[type="checkbox"]') && node.checked !== next.checked) node.checked = next.checked;
   refreshViewHandlers(node, next);
   updatePracticeChildren(node, Array.from(next.childNodes));
 }
 
-function updateRosterView(app, content, checkin) {
+function updateRosterView(app, content, checkinRows) {
   const active = app.contains(document.activeElement) ? document.activeElement : null;
   const activeCard = active?.closest("article.card");
-  const rows = checkin ? [...app.querySelectorAll("#ci_list .ci-row")] : [];
-  const index = rows.indexOf(active?.closest(".ci-row"));
+  const rows = checkinRows ? [...app.querySelectorAll(checkinRows)] : [];
+  const index = checkinRows ? rows.indexOf(active?.closest(checkinRows)) : -1;
   const neighbors = index < 0 ? [] : [...rows.slice(index + 1), ...rows.slice(0, index).reverse()];
   const visible = (el) => {
     const box = el.getBoundingClientRect();
     return box.top < innerHeight && box.bottom > 0;
   };
-  const landmarks = checkin ? rows : [...app.querySelectorAll("article.card")];
+  const landmarks = checkinRows ? rows : [...app.querySelectorAll("article.card")];
   const anchors = [active, ...landmarks].filter((el) => el && visible(el))
     .map((el) => [el, el.getBoundingClientRect().top]);
   const y = scrollY;
@@ -1436,8 +1437,8 @@ function updateRosterView(app, content, checkin) {
   updatePracticeChildren(app, content);
   if (active && active !== document.activeElement) {
     const roster = activeCard?.isConnected && activeCard.querySelector(".going button");
-    const fallback = checkin
-      ? neighbors.find((row) => row.isConnected)?.querySelector(".ci-name") || app.querySelector('.ci-filter[aria-pressed="true"]')
+    const fallback = checkinRows
+      ? neighbors.find((row) => row.isConnected)?.querySelector(".ci-name, input") || app.querySelector('#ci-wrap-save, .ci-filter[aria-pressed="true"]')
       : roster || app.querySelector('[role="tab"][aria-selected="true"]');
     (active.isConnected && !active.disabled ? active : fallback)?.focus({ preventScroll: true });
   }
@@ -1554,7 +1555,8 @@ async function main() {
   });
   addEventListener("hashchange", route);
   addEventListener("click", () => { if (S.menu) { S.menu = false; drawMe(); } });
-  document.addEventListener("focusin", (e) => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.closest("#app")) S.editing = true; });
+  const editingField = (el) => el?.matches('input, textarea, select') && !el.matches('#ci-wrap input[type="checkbox"]');
+  document.addEventListener("focusin", (e) => { if (editingField(e.target) && e.target.closest("#app")) S.editing = true; });
   document.addEventListener("focusout", (e) => { if (e.target.closest && e.target.closest("#app")) { S.editing = false; if (S.pending) setTimeout(render, 300); } });
   // Make the client before the first draw. The first draw used to come first, when the page could only say "This site is
   // not set up yet" (meant for a missing config.js), so every visit showed that for a second or more (found walking
@@ -1596,7 +1598,7 @@ async function main() {
   // Refetch every 15 seconds (no realtime needed), but not while someone is typing or a dialog is open. Also right
   // away when the page comes back into view: opened from the home screen, Stripe Checkout runs in a separate browser
   // sheet, and closing it returns here without reloading the page.
-  const quiet = () => busy || S.ci?.dragging || document.querySelector("#modal .back") || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
+  const quiet = () => busy || S.ci?.dragging || document.querySelector("#modal .back") || editingField(document.activeElement);
   setInterval(() => {
     S.now = Date.now();
     if (document.visibilityState === "hidden") return;
