@@ -93,12 +93,14 @@ Deno.test("updates Stripe could not deliver to the webhook are reported; other e
   stripe.eventList.push(
     { id: uniq("evt"), type: "checkout.session.completed", created: now() - 600, undelivered: true },
     { id: uniq("evt"), type: "invoice.paid", created: now() - 600, undelivered: true },
+    { id: uniq("evt"), type: "refund.failed", created: now() - 600, undelivered: true },
+    { id: uniq("evt"), type: "refund.updated", created: now() - 600, undelivered: true },
     { id: uniq("evt"), type: "customer.created", created: now() - 600, undelivered: true },
     { id: uniq("evt"), type: "charge.refunded", created: now() - 600, undelivered: false },
   );
   const r = await check(stripe);
   assertEquals(kinds(r), ["undelivered"]);
-  assert(r.problems[0].message.startsWith("Stripe could not deliver 2 updates"), r.problems[0].message);
+  assert(/could not deliver 4 updates to the app \(checkout.session.completed, invoice.paid, refund.failed, refund.updated\)/.test(r.problems[0].message), r.problems[0].message);
 });
 
 Deno.test("money check follows every Stripe page for charges and undelivered events", async () => {

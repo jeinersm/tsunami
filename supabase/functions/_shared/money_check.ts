@@ -12,6 +12,7 @@ export type MoneyResult = { id: number; checked: number; other_apps: number; fee
 export const WEBHOOK_EVENTS = [
   "checkout.session.completed", "checkout.session.async_payment_succeeded", "customer.subscription.created",
   "customer.subscription.updated", "customer.subscription.deleted", "invoice.paid", "invoice.payment_failed", "charge.refunded",
+  "refund.failed", "refund.updated",
 ];
 
 const idOf = (x: unknown): string | null => typeof x === "string" ? x : x && typeof x === "object" && "id" in x ? String((x as { id: string }).id) : null;

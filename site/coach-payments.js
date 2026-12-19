@@ -38,7 +38,7 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
             h("small", { text: [shortDate(ms(x.created_at)), payKind(x), x.practice_starts_at ? (x.practice_title || "") + " " + F(ms(x.practice_starts_at), { month: "short", day: "numeric" }) : x.description].filter(Boolean).join(" · ") })),
           h("span", { class: "row" }, h("span", { class: "chip " + chip[1], text: chip[0] }),
             x.receipt_url ? h("a", { class: "btn sm", href: x.receipt_url, target: "_blank", rel: "noopener", text: "Receipt" }) : null,
-            left > 0 ? h("button", { class: "btn sm", text: "Refund", onclick: () => x.kind === "pack" ? packRefundDialog({ payment: x.id }) : refundDialog(x) }) : null));
+            left > 0 ? h("button", { class: "btn sm", text: "Refund", onclick: () => x.kind === "pack" ? packRefundDialog({ payment: x.id, row: x }) : refundDialog(x) }) : null));
       })) : h("div", { class: "empty", text: paymentsList.length ? "No payments match." : "No payments yet." })];
   }
   // Membership renewals that failed: Stripe retries them for a week or two, then cancels the membership.
@@ -79,8 +79,7 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
       liveList("paylist", draw),
       h("p", { class: "muted", text: "Refunds made in the Stripe dashboard show up here too." }))];
   }
-  function refundDialog(x) {
-    const left = x.amount_cents - x.refunded_cents - (x.credit_refunded_cents || 0);
+  function refundDialog(x, left = x.amount_cents - x.refunded_cents - (x.credit_refunded_cents || 0)) {
     const v = { amount: String(left / 100), note: "" };
     const requestId = crypto.randomUUID(); // the same id on a retry, so a double click cannot refund twice
     const close = modal([h("h3", { text: "Refund #" + x.receipt_no }),
@@ -89,6 +88,7 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
       h("label", { class: "f" }, "Amount to refund ($, up to " + money(left) + ")", h("input", { type: "number", id: "r_amount", min: "0.5", step: "0.01", max: String(left / 100), value: v.amount, oninput: (e) => { v.amount = e.target.value; } })),
       h("label", { class: "f" }, "Note for refunds as credit (optional; they see it)", h("input", { id: "r_note", maxLength: 500, oninput: (e) => { v.note = e.target.value; } })),
       x.practice_id ? h("p", { class: "muted", text: "This only refunds money. To take them off the list too, use Remove on the practice; that refunds by your refund rules." }) : null,
+      x.kind === "pack" ? h("p", { class: "muted", text: "The card refund for this pack failed, so " + money(left) + " is still owed. The sessions are already off their account." }) : null,
       x.kind === "membership" ? h("p", { class: "muted", text: "This does not cancel the membership. They can cancel it under Manage billing." }) : null,
       h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
         h("button", { class: "btn", text: "Refund as credit", onclick: () => {
@@ -113,6 +113,8 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
     let q;
     try { q = await rpc("coach_pack_refund_quote", { p_credit: ref.credit || null, p_payment: ref.payment || null }); }
     catch (e) { toast(e.message, true); return; }
+    // Already refunded, but Stripe could not get the card's share to them: what is left is an amount, not sessions.
+    if (ref.row && q.failed_cents > 0) { refundDialog(ref.row, q.failed_cents); return; }
     const gone = (r) => { invalidatePayments(); invalidateMembers(); return r; };
     const what = (card, credit, back) => [card ? money(card) + back + " to their card" : "", credit ? money(credit) + back + " as account credit" : ""]
       .filter(Boolean).join(" and ");

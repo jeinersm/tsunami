@@ -1,5 +1,6 @@
 // POST /functions/v1/stripe-webhook  (verify_jwt = false in supabase/config.toml; Stripe signs the request instead)
-// Stripe events: checkout.session.completed, customer.subscription.created|updated|deleted, invoice.paid, charge.refunded.
+// Stripe events: checkout.session.completed, customer.subscription.created|updated|deleted, invoice.paid, charge.refunded,
+// refund.failed, refund.updated.
 import Stripe from "npm:stripe@17.7.0";
 import { fail, rpc, stripe, stripeProblem } from "../_shared/lib.ts";
 import { makeWebhookHandler } from "./handler.ts";

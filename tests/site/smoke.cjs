@@ -1032,6 +1032,8 @@ async function done(t) {
         { source: "teamup", starts_at: "2025-06-01T02:45:00Z", what: "Water Polo Practice", venue: "CCSF", role: null, status: "came", paid_with: "Drop in", amount_cents: null }],
       payments: [
         { source: "app", at: "2026-12-01T00:00:00Z", description: "Summer Social", kind: "drop_in", amount_cents: 2500, refunded_cents: 0, status: "paid", receipt_url: "https://pay.stripe.com/receipts/x" },
+        { source: "app", at: "2026-11-20T00:00:00Z", description: "Refund failed: Practice", kind: "refund", amount_cents: 750, refunded_cents: 0, status: "paid", receipt_url: null },
+        { source: "app", at: "2026-11-02T00:00:00Z", description: "Refund: Practice", kind: "refund", amount_cents: -750, refunded_cents: 0, status: "paid", receipt_url: null },
         { source: "teamup", at: "2025-06-01T00:00:00Z", description: "Membership Purchase: Monthly Membership - Recurring", kind: "teamup", amount_cents: 3500, refunded_cents: 1500, status: "paid", receipt_url: null }],
       teamup_memberships: [{ membership: "Monthly Membership - Recurring", type: "recurring plan", status: "cancelled", start_date: "2025-02-01", expiration_date: null }],
       totals: { came: 2, booked: 0, cancelled: 0, late_cancels: 0, no_shows: 1, first_came: "2025-06-01T02:45:00Z", from_teamup: 1, paid_cents: 6000, refunded_cents: 1500 } } };
@@ -1069,6 +1071,8 @@ async function done(t) {
     const mh = (await t.p.getByRole("dialog").locator(".mhist").innerText()).replace(/\s*\n\s*/g, "\n");
     ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_member_history") && /\nTeamUp\n/.test(mh) && /\nNo-show\n/.test(mh) && /\$60 paid · \$15 refunded \(here and in TeamUp\)/.test(mh)
       && /Monthly Membership - Recurring/.test(mh), "coaches open a member's whole history: sessions, payments and TeamUp memberships, here and in TeamUp" + (process.env.DEBUG ? JSON.stringify(mh) : ""));
+    ok(/\nRefund failed: Practice\nNov \d+[^\n]*\n\$7\.50\nRefund failed\n/.test(mh) && /\nRefund: Practice\nNov \d+[^\n]*\n−\$7\.50\nRefunded\n/.test(mh),
+      "a refund that failed later is not shown as refunded: " + JSON.stringify(mh.slice(-420)));
     await t.p.getByRole("dialog").locator(".mhist").getByRole("button", { name: "No-shows", exact: true }).click();
     ok((await t.p.getByRole("dialog").locator(".mhist .list").first().locator(".li").count()) === 1, "...and can filter it, for example to no-shows");
     await t.p.getByRole("dialog").getByText("2 of 4 left · bootcamps").waitFor();
@@ -1249,6 +1253,26 @@ async function done(t) {
       await t.p.locator("#paylist .li").filter({ hasText: "#1010" }).getByRole("button", { name: "Refund" }).click();
       await t.p.getByRole("dialog").getByText("Every session of this pack is used or booked, so there is nothing to refund.").waitFor();
       ok(!(await t.p.getByRole("dialog").getByRole("button", { name: /^Refund/ }).count()), "031: with nothing unused, the dialog says why and offers no refund");
+      await done(t);
+      // Its card refund failed days later: the sessions are gone, so only the amount that came back can be refunded.
+      t = await page(browser, base, coachFixtures({ tables: { payment_list: [packPay] }, packQuote: { ...PACK_QUOTE, unused: 0, card_cents: 0, problem: "This pack was already refunded.", failed_cents: 4875 },
+        functions: { "refund-payment": { refund: "re_2", amount: 4875, remaining: 0 } } }), "#coach/payments");
+      await t.p.locator("#paylist .li").filter({ hasText: "#1010" }).getByRole("button", { name: "Refund" }).click();
+      const failedPack = t.p.getByRole("dialog");
+      await failedPack.getByText(/The card refund for this pack failed/).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(await failedPack.getByText(/The card refund for this pack failed, so \$48\.75 is still owed\. The sessions are already off their account\./).count() === 1
+        && await t.p.locator("#r_amount").inputValue().catch(() => "") === "48.75", "a refunded pack whose card refund failed offers that amount again");
+      if (await t.p.locator("#r_amount").count()) {
+        await t.p.locator("#r_amount").fill("65");
+        await failedPack.getByRole("button", { name: "Refund", exact: true }).click();
+        await t.p.getByText("Enter an amount up to $48.75.").waitFor();
+        await t.p.locator("#r_amount").fill("48.75");
+        await failedPack.getByRole("button", { name: "Refund", exact: true }).click();
+        await t.p.getByText("Refunded $48.75. Stripe emails the receipt.").waitFor();
+        const again = t.calls.filter((c) => c.type === "function" && c.name === "refund-payment");
+        ok(again.length === 1 && again[0].body.payment_id === "pay-pack" && again[0].body.amount_cents === 4875 && again[0].body.pack_purchase_id === undefined,
+          "...and no more than that, as an amount of the payment");
+      } else ok(false, "...and no more than that, as an amount of the payment");
       await done(t);
     }
 
@@ -1828,17 +1852,22 @@ async function done(t) {
 
     // Reports: problems (with a banner on the other coach tabs), money, attendance, and what coaches changed.
     const problem = { level: "bad", kind: "missing_in_app", stripe_id: "pi_lost", message: "Stripe took $20 from someone@example.test on Dec 10, but the app has no record of it." };
-    t = await page(browser, base, coachFixtures({ problems: [problem, { level: "warn", kind: "emails_waiting", message: "3 emails are waiting to be sent." }],
+    const returnedRefund = { level: "bad", kind: "refund_returned", stripe_id: "re_returned", payment_intent: "pi_returned",
+      message: 'Alex Park did not get a $7.50 refund for "Practice Tue Dec 2": the card has expired or was canceled. It is not sent again by itself. Refund it from Payments, as account credit or to the card again.' };
+    t = await page(browser, base, coachFixtures({ problems: [problem, returnedRefund, { level: "warn", kind: "emails_waiting", message: "3 emails are waiting to be sent." }],
       moneyChecks: [{ id: 1, ran_at: "2026-12-12T11:23:00Z", ran_by_name: "nightly", days: 3, charges_checked: 14, other_apps: 2, fees_updated: 12, problems: 1 }],
       functions: { "money-check": { id: 2, checked: 31, other_apps: 2, fees_updated: 3, problems: [] } } }), "#coach");
-    await t.p.getByText("1 problem needs a look.").waitFor();
+    await t.p.getByText("2 problems need a look.").waitFor();
     await t.p.getByRole("link", { name: "Open Reports" }).click();
     await t.p.getByRole("heading", { name: "Problems" }).waitFor();
     ok(await t.p.getByText(/Stripe took \$20 from someone@example.test/).isVisible() && await t.p.getByText("3 emails are waiting to be sent.").isVisible()
-      && !(await t.p.getByText("1 problem needs a look.").count()), "Reports lists the problems (and the banner is not repeated there)");
-    ok((await t.p.getByRole("link", { name: "Open in Stripe" }).getAttribute("href")) === "https://dashboard.stripe.com/test/payments/pi_lost", "a money problem links to the payment in Stripe (test mode)");
+      && !(await t.p.getByText("2 problems need a look.").count()), "Reports lists the problems (and the banner is not repeated there)");
+    ok((await t.p.locator(".problem").filter({ hasText: "Stripe took $20" }).getByRole("link", { name: "Open in Stripe" }).getAttribute("href")) === "https://dashboard.stripe.com/test/payments/pi_lost", "a money problem links to the payment in Stripe (test mode)");
     ok(await t.p.getByText("Nightly · 14 charges over 3 days · 2 from other apps, like TeamUp").isVisible(), "the last money checks are listed");
-    await t.p.getByRole("button", { name: "Mark as looked at" }).click();
+    const returned = t.p.locator(".problem").filter({ hasText: "Alex Park did not get a $7.50 refund" });
+    ok(await returned.getByRole("link", { name: "Open in Stripe" }).getAttribute("href") === "https://dashboard.stripe.com/test/payments/pi_returned"
+      && await returned.getByRole("button", { name: "Mark as looked at" }).isVisible(), "a refund that failed later links to its payment in Stripe, and can be marked as looked at");
+    await t.p.locator(".problem").filter({ hasText: "Stripe took $20" }).getByRole("button", { name: "Mark as looked at" }).click();
     await t.p.locator("#review_note").fill("Charge from before the switch");
     await t.p.getByRole("dialog").getByRole("button", { name: "Mark as looked at" }).click();
     await t.p.getByText("Marked. It won't be listed again.").waitFor();
@@ -1850,7 +1879,8 @@ async function done(t) {
     await done(t);
 
     const moneyReport = [
-      { month: "2026-11-01", category: "Practices", payments: 20, gross_cents: 30000, refunds_cents: 1500, fees_cents: 1480, net_cents: 27020, fees_unknown: 0 },
+      { month: "2026-10-01", category: "Practices", payments: 0, gross_cents: 0, refunds_cents: -750, fees_cents: 0, net_cents: 750, fees_unknown: 0 },
+      { month: "2026-11-01", category: "Practices", payments: 20, gross_cents: 30000, refunds_cents: 2250, fees_cents: 1480, net_cents: 26270, fees_unknown: 0 },
       { month: "2026-12-01", category: "Practices", payments: 10, gross_cents: 15000, refunds_cents: 750, fees_cents: 740, net_cents: 13510, fees_unknown: 0 },
       { month: "2026-12-01", category: "Memberships", payments: 2, gross_cents: 9000, refunds_cents: 0, fees_cents: 322, net_cents: 8678, fees_unknown: 1 },
       { month: "2026-12-01", category: "Paid to a coach", payments: 1, gross_cents: 1500, refunds_cents: 0, fees_cents: 0, net_cents: 1500, fees_unknown: 0 },
@@ -1864,6 +1894,8 @@ async function done(t) {
     ok(/\$540\s+Paid in the app/.test(stat) && /\$22.50\s+Refunded/.test(stat) && /\$25.42\s+Stripe fees/.test(stat) && /\$492.08\s+Net/.test(stat), "money totals for the period: paid, refunded, Stripe fees and net (coach-collected money kept apart)");
     ok(await t.p.getByText("Plus $15 that coaches marked as paid to them (cash, Venmo), not through the app.").isVisible(), "money paid to a coach is shown separately");
     ok(await t.p.getByText(/1 payment doesn't have Stripe's fee yet, so the fees shown are a little low/).isVisible(), "says when some Stripe fees are not known yet");
+    const oct = await t.p.locator("section", { has: t.p.getByRole("heading", { name: "October 2026" }) }).innerText();
+    ok(/0 payments · \$0 paid · \$7\.50 back from failed refunds[\s\S]*\$7\.50/.test(oct), "a month where an earlier refund failed says the money came back: " + JSON.stringify(oct));
     const dec = t.p.locator("section", { has: t.p.getByRole("heading", { name: "December 2026" }) });
     ok(/Memberships[\s\S]*2 payments · \$90 paid · \$3.22 fees[\s\S]*\$86.78/.test(await dec.innerText()) && /Net through the app\s+\$221.88/.test(await dec.innerText()), "each month lists what the money paid for, newest month first, with its net");
     ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "money_report" && /^\d{4}-01-01$/.test(a.p_from)), "This year runs from January 1");

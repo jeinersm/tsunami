@@ -43,7 +43,8 @@ Open **Tsunami** from your Home Screen and sign in. Practice signup and payment 
 | `20261218023554_pack_needs_bootcamp.sql` | The bootcamp pack is only offered while a bootcamp is on the schedule (not cancelled, not started yet), as well as being on sale in Setup. Without one, the Account page hides it and Checkout refuses to start a purchase. |
 | `20261219011511_practice_limits.sql` | Two rules on the practice table itself, so every screen and script follows them: a spot limit can't go below the spots booked or held, and a pool has one practice per start time (events, bootcamps, Olympic Club and cancelled practices don't count). |
 | `20261219011538_refunds_owed.sql` | A cancellation saves what it owes (`signups.refund_owed_cents`) as it cancels, so a refund interrupted before or after Stripe is finished by an hourly job (`refund-retry`, which calls `send-refunds`) and never sent twice. `coach_refunds_due()` lists what has not gone through, however old. |
-| `20261219021304_recurring_checkout_and_pack_refunds.sql` | **Not applied yet.** A player has one membership Checkout open at a time (`recurring_checkouts`), so two tabs or a double tap can't start two subscriptions, and a second subscription never replaces the one in use. Choosing another plan, or the same one at a new price, closes the open Checkout first. A pack refund reserves its sessions and amounts when it starts, so bookings and cancellations can't change it, and a failed or refused refund puts them back. |
+| `20261219021304_recurring_checkout_and_pack_refunds.sql` | A player has one membership Checkout open at a time (`recurring_checkouts`), so two tabs or a double tap can't start two subscriptions, and a second subscription never replaces the one in use. Choosing another plan, or the same one at a new price, closes the open Checkout first. A pack refund reserves its sessions and amounts when it starts, so bookings and cancellations can't change it, and a failed or refused refund puts them back. |
+| `20261219024344_late_refund_failures.sql` | Stripe can accept a refund and take it back days later. `record_refund_failed` undoes that refund once, with its own line in the payment history, and Reports lists it until the money is refunded again or the entry is marked as looked at. A cancelled signup's failed refund is not sent again by itself. |
 | `supabase/seed.sql` | Launch prices, pools, membership plans, and Tue/Thu practices at MLK Jr. Pool for the next 12 weeks. |
 | `supabase/functions/` | `create-checkout`, `stripe-webhook`, `cancel-signup`, `cancel-practice`, `billing-portal`, `refund-payment`, `discount-sync`, `charge-saved-card`, `close-account`, `money-check`, `pause-membership`, `send-push` and `send-refunds`. They move facts between Stripe and the database functions; they decide nothing themselves. |
 | `site/` | The app shell and views in `app.js`, client setup and requests in `supabase-client.js`, staff scheduling in `practice-scheduling.js`, the player account in `account.js`, and the Coach tools Members, Payments, Reports, and TeamUp workflows in `coach-members.js`, `coach-payments.js`, `coach-reports.js`, and `coach-teamup.js`. The pinned Supabase SDK is in `vendor/`. |
@@ -66,6 +67,9 @@ signs up):
 - A coach removing someone, or cancelling the practice, always refunds in full. Events can be set to "No refunds".
 - A refund that doesn't go through is tried again every hour, without refunding twice. Until then it is listed under
   Coach tools, Practices, Needs attention.
+- Stripe can also take back a refund it accepted, up to 30 days later (a closed card, for example). The app then stops
+  showing it as refunded and lists it under Reports, Problems. It isn't sent to the same card again by itself: an admin
+  refunds it from Payments, as account credit or to the card.
 
 ## Coach tools
 
@@ -249,11 +253,11 @@ database into an empty one: every table's row count, every function, policy and 
 (with where in the code), and any jump in the scroll position they didn't make themselves, with its likely cause.
 It records no names or contact details, and keeps the log in the tab until it is closed.
 
-## What is deployed (project `vpmfdpfyziyjyicebbcc`, Dec 17 2026)
+## What is deployed (project `vpmfdpfyziyjyicebbcc`, Dec 18 2026)
 
 | Piece | State |
 |---|---|
-| Database | Supabase has applied the scheduling and TeamUp payment updates listed above, staff added by email (20261218022434, applied Dec 18), and the pack only while a bootcamp is scheduled (20261218023554, applied Dec 18). Practice limits (20261219011511) and refunds owed (20261219011538) were applied on Dec 18, Pacific. The prior migration ledger covers 001–038 (038, faster TeamUp tab, applied Dec 16; 037, Olympic Club name, applied Dec 16; 036, TeamUp names, applied Dec 16; 035, no marketing question, applied Dec 16; 034, attendance by session, applied Dec 16; 033, TeamUp sessions in the Members counts, applied Dec 16; 032, TeamUp emails that aren't addresses, applied Dec 16; 031, TeamUp's new report layouts, applied Dec 16; 030, merging TeamUp records, applied Dec 16; 029, the public schedule, applied Dec 16; 028, the per-member lock, applied Dec 15 after the bug audit; PR #6's 023–026 and the held-spot fix 027 applied Dec 15 2026, with all ten Edge Functions redeployed and the site published from the same commit; every function and access rule on the project matches the tested build). The supported CLI repair recorded `005`–`016` and the previously applied `018` after their schema effects were checked; a dry run identified only `017_security.sql`, which was then applied to production using `db push --include-all`. Live checks confirm `is_coach()` requires JWT `aal2`; coach promotion requires confirmed email and preserves the last coach; payment and agreement records are protected from account deletion; practice/TeamUp deletion and cancellation guards are installed; and agreement URLs require HTTPS. Authenticated users still cannot update `profiles.code_of_conduct_at` (`has_column_privilege` is false). 24 practices, Tue Dec 15 2026 to Thu Mar 4 2027; Dec 24 and Dec 31 are cancelled for the holidays. |
+| Database | Supabase has applied the scheduling and TeamUp payment updates listed above, staff added by email (20261218022434, applied Dec 18), and the pack only while a bootcamp is scheduled (20261218023554, applied Dec 18). Practice limits (20261219011511), refunds owed (20261219011538), one membership Checkout with reserved pack refunds (20261219021304) and late refund failures (20261219024344) were applied on Dec 18, Pacific. The prior migration ledger covers 001–038 (038, faster TeamUp tab, applied Dec 16; 037, Olympic Club name, applied Dec 16; 036, TeamUp names, applied Dec 16; 035, no marketing question, applied Dec 16; 034, attendance by session, applied Dec 16; 033, TeamUp sessions in the Members counts, applied Dec 16; 032, TeamUp emails that aren't addresses, applied Dec 16; 031, TeamUp's new report layouts, applied Dec 16; 030, merging TeamUp records, applied Dec 16; 029, the public schedule, applied Dec 16; 028, the per-member lock, applied Dec 15 after the bug audit; PR #6's 023–026 and the held-spot fix 027 applied Dec 15 2026, with all ten Edge Functions redeployed and the site published from the same commit; every function and access rule on the project matches the tested build). The supported CLI repair recorded `005`–`016` and the previously applied `018` after their schema effects were checked; a dry run identified only `017_security.sql`, which was then applied to production using `db push --include-all`. Live checks confirm `is_coach()` requires JWT `aal2`; coach promotion requires confirmed email and preserves the last coach; payment and agreement records are protected from account deletion; practice/TeamUp deletion and cancellation guards are installed; and agreement URLs require HTTPS. Authenticated users still cannot update `profiles.code_of_conduct_at` (`has_column_privilege` is false). 24 practices, Tue Dec 15 2026 to Thu Mar 4 2027; Dec 24 and Dec 31 are cancelled for the holidays. |
 | Settings | Drop-in $15, Olympic Club $20. Signups open 7 days ahead. Full refund until 2 hours before, none after. Unpaid holds last 35 minutes, waitlist claims 30. A member is promoted automatically more than 3 hours before. Quiet hours 8 PM to 9 AM. 28 field and 4 goalie spots. Plans: Monthly $60, Quarterly $165 and Annual $600 (one payment), each 8 practices a month, practices only; Complimentary, which only coaches assign (unlimited practices, Olympic Club and bootcamps). Agreements: code of conduct and USA Water Polo, version 1 each. |
 | Cron | `expire-holds` every 5 minutes; `push-alerts` every minute; `refund-retry` hourly at :41; `membership-reminders` daily at 17:17 UTC; `money-check` daily at 11:23 UTC (3:23 AM PST), through `pg_net`, with the project address and token in Vault (`project_url`, `money_check_token`). |
 | Edge Functions | All thirteen are deployed (two-step sign-in is checked in `_shared/claims.ts`). `stripe-webhook` (Stripe signs it) and `money-check`, `send-push` and `send-refunds` (the cron token or an admin) have Supabase's JWT check off; the other nine require a signed-in user. |
@@ -276,7 +280,9 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    - Developers, Webhooks: add an endpoint `https://vpmfdpfyziyjyicebbcc.supabase.co/functions/v1/stripe-webhook` for
      `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.created`,
      `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`,
-     `charge.refunded` (8 events; `invoice.payment_failed` was added Dec 13 for failed renewals).
+     `charge.refunded`, `refund.failed`, `refund.updated` (10 events; `invoice.payment_failed` was added Dec 13 for failed
+     renewals, and the two `refund.` events on Dec 18 for refunds that fail after Stripe accepted them. The test endpoint
+     has all 10).
      Copy its signing secret (`whsec_...`).
    - Settings, Billing, Customer portal: turn it on and allow cancelling subscriptions.
    - Settings, Customer emails: turn on receipts for successful payments and refunds.
@@ -431,11 +437,11 @@ Verified locally (Postgres 16, Deno 2.9, Chromium):
   comp and blocked players, early access,
   invites, events, the three refund windows, price lock, agreements and versions, receipts and payment statuses,
   coach refunds and member stats. Four rules were broken on purpose and the tests caught each one.
-- Players acting at the same moment (`tests/rush/rush_test.py`, 59 checks): includes one player opening several
-  membership Checkouts at once, a pack refund racing bookings with the same credits, and Stripe's "subscription created" and
-  "updated" arriving together for a new member, and the same annual payment delivered twice at once (028; both failed
-  before it).
-- The site with a fake database (`tests/site/smoke.cjs`, 366 checks, also as an iPhone and in dark mode; an axe-core
+- Players acting at the same moment (`tests/rush/rush_test.py`, 63 checks): includes one player opening several
+  membership Checkouts at once, a pack refund racing bookings with the same credits, a refund failing while it is still
+  being recorded or while its pack is refunded again, and Stripe's "subscription created" and "updated" arriving
+  together for a new member, and the same annual payment delivered twice at once (028; both failed before it).
+- The site with a fake database (`tests/site/smoke.cjs`, 520 checks, also as an iPhone and in dark mode; an axe-core
   finding now fails the run instead of only being printed),
   including slow page reloads (as on a phone) for the bugs found in the Dec 15 audit: a Confirm or I agree button that
   stayed greyed out after a failed save, "This site is not set up yet" flashing on every page load, and a new player's
@@ -447,11 +453,13 @@ Verified locally (Postgres 16, Deno 2.9, Chromium):
   payment for one spot is refunded; a failed refund returns 500 so Stripe retries; forged signatures are rejected;
   memberships, membership invoices and dashboard refunds are recorded; a cancel in the late window refunds 50%; a
   coach's partial refund can be retried without refunding twice and cannot refund more than was paid; a refund
-  interrupted before Stripe, after Stripe or partway through a cancelled practice is finished once by the retry.
-- All functions type-check; 123 function tests pass (Dec 18), including one membership Checkout per player (double taps,
-  switching plans, a changed price, no bank debit, a refused request, a second subscription), a pack refund that is pending, failed, refused or unanswered, a coach charging a saved card (declined, needs the
+  interrupted before Stripe, after Stripe or partway through a cancelled practice is finished once by the retry; a refund
+  that fails after Stripe accepted it is undone once, however often Stripe says so, and is not sent again by itself. Not
+  seen with Stripe itself yet: the rollout steps in HANDOFF.md end with a test card that does this.
+- All functions type-check; 130 function tests pass (Dec 18), including one membership Checkout per player (double taps,
+  switching plans, a changed price, no bank debit, a refused request, a second subscription), a pack refund that is pending, failed (at once or days later), refused or unanswered, a coach charging a saved card (declined, needs the
   player's bank, already charged before a timeout, settled meanwhile and refunded), the money check and closing an
-  account, pausing a membership, buying the bootcamp pack and sending phone alerts. The site's flows in a browser (367 checks), and that every call it makes matches the schema and is allowed
+  account, pausing a membership, buying the bootcamp pack and sending phone alerts. The site's flows in a browser (520 checks), and that every call it makes matches the schema and is allowed
   for signed-in users. Also run as an iPhone 13, a Pixel 7 and an iPhone SE, and in dark mode, with axe-core's WCAG 2.1
   A and AA checks on every screen (no problems) and no screen wider than the phone. Opening a roster or Coach tools
   keeps the page where it was, and the 15-second refresh keeps open sections, table scrolling and focus.

@@ -27,12 +27,13 @@ export function sessionsBlock(hist, st, redraw) {
   ].filter(Boolean);
 }
 export function payRow(x) {
-  const refund = x.kind === "refund", failed = x.status === "failed";
+  // A refund that failed after Stripe accepted it has a second line, which takes the first one back.
+  const refund = x.kind === "refund", failed = x.status === "failed", undone = refund && x.amount_cents > 0;
   return h("div", { class: "li" },
     h("div", {}, h("b", { text: x.description || (x.kind === "membership" ? "Membership" : refund ? "Refund" : "Practice") }), h("small", { text: x.at ? shortDate(ms(x.at)) : "" })),
     h("div", { class: "row wrap" }, x.source === "teamup" ? h("span", { class: "chip", text: "TeamUp" }) : null,
       h("b", { text: (x.amount_cents < 0 ? "−" : "") + money(Math.abs(x.amount_cents)) }),
-      h("span", { class: "chip " + (refund ? "blue" : failed ? "warn" : "good"), text: refund ? "Refunded" : failed ? "Failed" : "Paid" }),
+      h("span", { class: "chip " + (undone || (failed && !refund) ? "warn" : refund ? "blue" : "good"), text: undone ? "Refund failed" : refund ? "Refunded" : failed ? "Failed" : "Paid" }),
       x.refunded_cents > 0 ? h("span", { class: "chip blue", text: money(x.refunded_cents) + " refunded" }) : null,
       x.receipt_url ? h("a", { href: x.receipt_url, target: "_blank", rel: "noopener", text: "Receipt" }) : null));
 }

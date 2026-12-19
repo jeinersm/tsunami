@@ -47,6 +47,7 @@
 \i supabase/migrations/20261219011511_practice_limits.sql
 \i supabase/migrations/20261219011538_refunds_owed.sql
 \i supabase/migrations/20261219021304_recurring_checkout_and_pack_refunds.sql
+\i supabase/migrations/20261219024344_late_refund_failures.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -4160,5 +4161,202 @@ select pg_temp.chk('pack refund: replaying the original payment after refund can
   and public.credits_left(:'rb_credit') = 1);
 select pg_temp.chk('...and a different payment for a refunded pack is refused',
   public.complete_pack_purchase(:'rb_pack', 'pi_pack_rb_duplicate', 'cs_pack_rb_duplicate', 5000, null) ->> 'ok' = 'false');
+
+-- ---- refunds that Stripe accepts and that fail later (20261219024344_late_refund_failures.sql) -----------------
+reset role;
+select pg_temp.as_user(null);
+\set LF 0f700000-0000-0000-0000-000000000001
+\set LF_P 0f700000-0000-0000-0000-000000000002
+\set LF_S 0f700000-0000-0000-0000-000000000003
+\set LF_S2 0f700000-0000-0000-0000-000000000004
+insert into auth.users (id, email, raw_user_meta_data) values (:'LF', 'laterefund@example.com', '{"full_name":"Lou Late"}');
+update public.signups set refunded_at = now() where status = 'cancelled' and refunded_at is null;   -- start with none owed
+insert into public.practices (id, title, starts_at, ends_at) values (:'LF_P', 'Late Pool', now() + interval '20 days', now() + interval '20 days 2 hours');
+insert into public.signups (id, practice_id, user_id, role, status, paid_via, amount_cents, stripe_payment_intent) values
+  (:'LF_S', :'LF_P', :'LF', 'field', 'confirmed', 'stripe', 1500, 'pi_late');
+insert into public.payments (user_id, signup_id, kind, description, amount_cents, stripe_id) values
+  (:'LF', :'LF_S', 'drop_in', 'Practice at Late Pool', 1500, 'pi_late');
+select id as lf_pay from public.payments where stripe_id = 'pi_late' \gset
+-- What the problems list says to an admin about one refund.
+select set_config('test.admin', :'SC_ADMIN', false);
+create function pg_temp.late_problem(p_refund text) returns jsonb language plpgsql as $$
+declare p jsonb;
+begin
+  perform pg_temp.as_user(current_setting('test.admin'));
+  select x into p from jsonb_array_elements(public.coach_problems()) x where x ->> 'stripe_id' = p_refund;
+  perform pg_temp.as_user(null);
+  return p;
+end $$;
+
+-- Lou cancels late, is owed half, and Stripe takes the refund.
+update public.signups set status = 'cancelled', cancelled_at = now() - interval '3 hours', refund_pct = 50 where id = :'LF_S';
+select public.record_refund(:'LF_S', 're_late', 750, true);
+update public.payments set created_at = now() - interval '40 days' where stripe_id = 're_late';
+select pg_temp.chk('late refund failure: until Stripe says so, the app counts the refund as back with the player',
+  (select refunded_at is not null from public.signups where id = :'LF_S') and public.refunded_so_far('pi_late') = 750);
+select pg_temp.as_user(:'LF');
+select pg_temp.fails('late refund failure: players cannot report one',
+  $q$select public.record_refund_failed('re_late', 'pi_late', 750, 'declined', '{}')$q$, 'permission denied');
+select pg_temp.fails('...or read the list', 'select * from public.refund_failures', 'permission denied');
+select pg_temp.as_user(null);
+
+select count(*) as lf_rows from public.payments \gset
+select pg_temp.chk('late refund failure: one for a payment the app never took (TeamUp shares the Stripe account) changes nothing',
+  public.record_refund_failed('re_teamup', 'pi_teamup', 4500, 'declined', '{}') = '{"known": false}'
+  and (select count(*) = :lf_rows from public.payments) and not exists (select 1 from public.refund_failures)
+  and pg_temp.late_problem('re_teamup') is null);
+
+select public.record_refund_failed('re_late', 'pi_late', 750, 'expired_or_canceled_card', '{}') as lf_first \gset
+select pg_temp.chk('late refund failure: the payment is no longer counted as refunded, so it can be refunded again',
+  :'lf_first'::jsonb = '{"known": true, "already": false}' and public.refunded_so_far('pi_late') = 0
+  and (select status = 'paid' and refunded_cents = 0 from public.payment_list where stripe_id = 'pi_late'));
+select pg_temp.chk('...by a line dated when it failed, as in Stripe''s balance, so the month that was refunded keeps its total',
+  (select array_agg(amount_cents order by created_at) = '{-750,750}' and max(created_at) > now() - interval '1 minute'
+     and min(created_at) < now() - interval '39 days' from public.payments where refund_for = 'pi_late')
+  and exists (select 1 from public.payments where refund_for = 'pi_late' and amount_cents = 750 and kind = 'refund'
+              and description = 'Refund failed: Practice at Late Pool' and user_id = :'LF' and signup_id = :'LF_S'));
+select pg_temp.chk('...and the signup no longer says it was refunded',
+  (select refunded_at is null and refund_id is null and refund_status = 'failed' from public.signups where id = :'LF_S'));
+select pg_temp.chk('late refund failure: Stripe repeating the event changes nothing',
+  public.record_refund_failed('re_late', 'pi_late', 750, 'expired_or_canceled_card', '{}') = '{"known": true, "already": true}'
+  and public.refunded_so_far('pi_late') = 0 and (select count(*) = 2 from public.payments where refund_for = 'pi_late')
+  and (select count(*) = 1 from public.activity_log where action = 'refund_failed' and subject_user = :'LF'));
+select public.record_refund(:'LF_S', 're_late', 750, true);
+select public.record_refund_for_intent('pi_late', 're_late', 750);
+select pg_temp.chk('...and a late reply or notice about that refund cannot count it again',
+  public.refunded_so_far('pi_late') = 0 and (select refunded_at is null from public.signups where id = :'LF_S'));
+select pg_temp.fails('...nor be reported to an admin as a refund that worked',
+  format('select public.record_payment_refund(%L, ''re_late'', 750)', :'lf_pay'), 'This refund failed', 'postgres');
+select pg_temp.chk('late refund failure: it is not sent to the same card again, by the hourly job or Send refunds now',
+  not exists (select 1 from public.refunds_due()) and public.request_refund_send() is null);
+select pg_temp.late_problem('re_late') as lf_problem \gset
+select pg_temp.chk('late refund failure: the problems list says who is owed what, why, and what to do',
+  :'lf_problem'::jsonb ->> 'level' = 'bad' and :'lf_problem'::jsonb ->> 'kind' = 'refund_returned'
+  and :'lf_problem'::jsonb ->> 'payment_intent' = 'pi_late'
+  and :'lf_problem'::jsonb ->> 'message' = 'Lou Late did not get a $7.50 refund for "Practice at Late Pool": the card has expired or was canceled. '
+    || 'It is not sent again by itself. Refund it from Payments, as account credit or to the card again.');
+select pg_temp.as_user(:'SC_ADMIN');
+select pg_temp.chk('...and not as one the app is still trying',
+  not public.coach_problems() @> '[{"kind": "refund_failed"}]' and not exists (select 1 from public.coach_refunds_due()));
+select public.coach_refund_as_credit(:'lf_pay', 500, '');
+select pg_temp.chk('late refund failure: after part of it is given as credit, the rest is still listed',
+  pg_temp.late_problem('re_late') ->> 'message' like 'Lou Late did not get a $2.50 refund%');
+select pg_temp.as_user(:'SC_ADMIN');
+select public.coach_refund_as_credit(:'lf_pay', 250, '');
+select pg_temp.chk('...and once it is all given back, it leaves the list and nothing more is due',
+  pg_temp.late_problem('re_late') is null and not exists (select 1 from public.refunds_due()));
+
+-- A coach's part refund fails, then the player cancels in time: the cancellation's own refund is still sent, once.
+insert into public.practices (title, starts_at, ends_at) values ('Second Late Pool', now() + interval '21 days', now() + interval '21 days 2 hours') returning id as lf_p2 \gset
+insert into public.signups (id, practice_id, user_id, role, status, paid_via, amount_cents, stripe_payment_intent) values
+  (:'LF_S2', :'lf_p2', :'LF', 'field', 'confirmed', 'stripe', 1500, 'pi_late2');
+insert into public.payments (user_id, signup_id, kind, description, amount_cents, stripe_id) values
+  (:'LF', :'LF_S2', 'drop_in', 'Practice at Second Late Pool', 1500, 'pi_late2');
+select id as lf_pay2 from public.payments where stripe_id = 'pi_late2' \gset
+select public.record_payment_refund(:'lf_pay2', 're_part', 500);
+select public.record_refund_failed('re_part', 'pi_late2', 500, 'declined', '{}');
+select pg_temp.chk('late refund failure: a failed part refund leaves the spot alone',
+  (select status = 'confirmed' and refunded_at is null and refund_status is null from public.signups where id = :'LF_S2')
+  and pg_temp.late_problem('re_part') ->> 'message' like '%did not get a $5 refund%: the bank declined it.%');
+update public.signups set status = 'cancelled', cancelled_at = clock_timestamp(), refund_pct = 100 where id = :'LF_S2';
+select pg_temp.chk('...and if they then cancel in time, the whole price is due and is sent',
+  (select amount_cents = 1500 from public.refunds_due(:'LF_S2')));
+select public.record_refund(:'LF_S2', 're_full', 1500, true);
+select pg_temp.chk('...which settles the failed part refund too', pg_temp.late_problem('re_part') is null);
+select public.record_refund_failed('re_full', 'pi_late2', 1500, 'lost_or_stolen_card', '{}');
+select pg_temp.chk('...but if that one fails, it is not sent again', not exists (select 1 from public.refunds_due(:'LF_S2')));
+-- An admin tries the card again and that fails as well.
+select public.record_payment_refund(:'lf_pay2', 're_again', 1500);
+select pg_temp.chk('late refund failure: refunding the card again settles it', pg_temp.late_problem('re_full') is null
+  and (select refunded_at is not null from public.signups where id = :'LF_S2'));
+select public.record_refund_failed('re_again', 'pi_late2', 1500, 'lost_or_stolen_card', '{}');
+select pg_temp.chk('...and if that fails too, the $15 is listed once, not once per attempt',
+  pg_temp.late_problem('re_again') ->> 'message' like 'Lou Late did not get a $15 refund%: the card was lost or stolen.%'
+  and pg_temp.late_problem('re_full') is null and pg_temp.late_problem('re_part') is null);
+select pg_temp.as_user(:'SC_ADMIN');
+select public.coach_review_money_problem('re_again', 'Paid them back in cash');
+select pg_temp.chk('late refund failure: an admin who paid them back another way marks it as looked at, and it stays off the list',
+  pg_temp.late_problem('re_again') is null and pg_temp.late_problem('re_full') is null and not exists (select 1 from public.refunds_due(:'LF_S2')));
+
+-- Stripe's event can come before the app recorded the refund (its reply was lost).
+insert into public.practices (title, starts_at, ends_at) values ('Third Late Pool', now() + interval '22 days', now() + interval '22 days 2 hours') returning id as lf_p3 \gset
+insert into public.signups (practice_id, user_id, role, status, paid_via, amount_cents, stripe_payment_intent) values
+  (:'lf_p3', :'LF', 'field', 'confirmed', 'stripe', 1500, 'pi_late3') returning id as lf_s3 \gset
+insert into public.payments (user_id, signup_id, kind, description, amount_cents, stripe_id) values
+  (:'LF', :'lf_s3', 'drop_in', 'Practice at Third Late Pool', 1500, 'pi_late3');
+update public.signups set status = 'cancelled', cancelled_at = now() - interval '1 hour', refund_pct = 100 where id = :'lf_s3';
+select public.record_refund_failed('re_unrecorded', 'pi_late3', 1500, 'charge_for_pending_refund_disputed', '{}');
+select pg_temp.chk('late refund failure: one the app had not recorded yet is listed, and not sent again',
+  public.refunded_so_far('pi_late3') = 0 and not exists (select 1 from public.refunds_due(:'lf_s3')));
+select pg_temp.chk('...and when the player disputed the payment, the admin is told not to pay them twice',
+  pg_temp.late_problem('re_unrecorded') ->> 'message' = 'Lou Late did not get a $15 refund for "Practice at Third Late Pool": they disputed the payment with their bank. '
+    || 'Settle the dispute in Stripe before refunding it, or they could get the money twice.');
+
+-- Memberships: an invoice, whose refunds are matched by its payment intent.
+insert into public.payments (user_id, kind, description, amount_cents, stripe_id, payment_intent) values
+  (:'LF', 'membership', 'Monthly membership', 6000, 'in_late', 'pi_in_late') returning id as lf_mem \gset
+select public.record_refund_for_intent('pi_in_late', 're_mem', 6000);
+select pg_temp.fails('late refund failure: a refunded membership payment has nothing left to refund',
+  format('select public.coach_refund_plan(%L, %L, 6000)', :'lf_mem', :'SC_ADMIN'), 'left to refund', 'postgres');
+select public.record_refund_failed('re_mem', 'pi_in_late', 6000, 'canceled', '{}');
+select pg_temp.chk('...until Stripe says the refund was canceled: then all of it can be refunded again',
+  public.coach_refund_plan(:'lf_mem', :'SC_ADMIN', 6000) ->> 'payment_intent' = 'pi_in_late'
+  and pg_temp.late_problem('re_mem') ->> 'message' like 'Lou Late did not get a $60 refund for "Monthly membership": it was canceled in Stripe.%');
+
+-- A pack already refunded: its sessions are gone, so only the card share is still owed.
+select id as lf_rb_pay from public.payments where stripe_id = 'pi_pack_rb' \gset
+select public.record_refund_failed('re_pack_rb', 'pi_pack_rb', 3750, 'unknown', '{}');
+select pg_temp.chk('late refund failure: a refunded pack stays refunded, without the sessions, but no longer says the card got its share',
+  (select status = 'refunded' and refund_cents = 0 and refund_credit_cents = 1125 and stripe_refund_id is null from public.pack_purchases where id = :'rb_pack')
+  and public.credits_left(:'rb_credit') = 1 and public.refunded_so_far('pi_pack_rb') = 0);
+select pg_temp.chk('...and is on the problems list', pg_temp.late_problem('re_pack_rb') ->> 'message'
+  like 'Pack Refund did not get a $37.50 refund for "Bootcamp 4-pack: Refund test": the bank did not say why. It is not sent again by itself. Refund it from Payments%');
+select pg_temp.fails('late refund failure: an admin can give back what failed and no more, although the pack cost $50',
+  format('select public.coach_refund_plan(%L, %L, 3751)', :'lf_rb_pay', :'SC_ADMIN'), 'Only $37.50', 'postgres');
+select pg_temp.chk('...to the card again', public.coach_refund_plan(:'lf_rb_pay', :'SC_ADMIN', 3750) ->> 'payment_intent' = 'pi_pack_rb');
+select pg_temp.as_user(:'SC_ADMIN');
+select pg_temp.chk('...with the amount for the refund dialog', public.coach_pack_refund_quote(null, :'lf_rb_pay') ->> 'failed_cents' = '3750');
+select pg_temp.fails('...or as account credit', format('select public.coach_refund_as_credit(%L, 3751, '''')', :'lf_rb_pay'), 'Only $37.50');
+select public.coach_refund_as_credit(:'lf_rb_pay', 3750, '');
+select pg_temp.chk('...after which it is settled', pg_temp.late_problem('re_pack_rb') is null);
+select pg_temp.as_user(:'SC_ADMIN');
+select pg_temp.chk('...with nothing more to give back', public.coach_pack_refund_quote(null, :'lf_rb_pay') ->> 'failed_cents' = '0');
+select pg_temp.fails('...this way', format('select public.coach_refund_as_credit(%L, 1, '''')', :'lf_rb_pay'), 'Refund a bootcamp pack with its own Refund');
+select pg_temp.as_user(null);
+
+-- A pack whose refund fails before it is finished: the sessions were only set aside, so they are the player's again.
+update public.settings set pack_bootcamp = 'Late test';
+select public.start_pack_purchase(:'LF') ->> 'id' as lf_pack \gset
+select amount_cents as lf_pack_paid from public.pack_purchases where id = :'lf_pack' \gset
+select public.complete_pack_purchase(:'lf_pack', 'pi_pack_late', 'cs_pack_late', :lf_pack_paid, null);
+select public.pack_refund_plan(:'lf_pack', :'SC_ADMIN') ->> 'idempotency_key' as lf_key \gset
+select public.record_refund_for_intent('pi_pack_late', 're_pack_late', :lf_pack_paid);
+select public.record_refund_failed('re_pack_late', 'pi_pack_late', :lf_pack_paid, 'declined', jsonb_build_object('kind', 'pack', 'pack_refund_key', :'lf_key'));
+select pg_temp.chk('late refund failure: a pack refund still in progress is called off, and the sessions can be booked',
+  (select status = 'paid' and refund_planned_at is null from public.pack_purchases where id = :'lf_pack')
+  and public.credit_for(:'LF', 'bootcamp', now() + interval '3 days') is not null and public.refunded_so_far('pi_pack_late') = 0);
+select pg_temp.chk('...and the admin is told to start it again', pg_temp.late_problem('re_pack_late') ->> 'message'
+  = 'Lou Late did not get a ' || public.fmt_money(:lf_pack_paid) || ' refund for "Bootcamp 4-pack: Late test": the bank declined it. '
+    || 'They still have the pack and its unused sessions. To refund it, start again from Payments.');
+select pg_temp.fails('...by refunding the pack, not an amount', format('select public.coach_refund_plan(%L, %L, 100)',
+  (select id from public.payments where stripe_id = 'pi_pack_late'), :'SC_ADMIN'), 'Refund a bootcamp pack with its own Refund', 'postgres');
+select public.pack_refund_plan(:'lf_pack', :'SC_ADMIN');
+select pg_temp.fails('...and a late reply about the failed refund cannot finish the new one',
+  format('select public.record_pack_refund(%L, %L, ''re_pack_late'', %s)', :'lf_pack', :'SC_ADMIN', :lf_pack_paid), 'This refund failed', 'postgres');
+select public.record_pack_refund(:'lf_pack', :'SC_ADMIN', 're_pack_late2', :lf_pack_paid);
+select pg_temp.chk('...and refunding it again settles it', pg_temp.late_problem('re_pack_late') is null
+  and (select status = 'refunded' from public.pack_purchases where id = :'lf_pack') and public.refunded_so_far('pi_pack_late') = :lf_pack_paid);
+
+-- A membership or pack payment the app turned down was refunded without being recorded, so nothing here says who paid.
+select public.record_refund_failed('re_refused', 'pi_refused', 13500, 'declined', '{"kind": "membership_once"}');
+select pg_temp.chk('late refund failure: the refund of a payment the app turned down is listed, to look up in Stripe',
+  pg_temp.late_problem('re_refused') ->> 'message' = 'A $135 refund did not go through: the bank declined it. '
+    || 'The app has no record of that payment, so open it in Stripe to see who it was for and refund it there.'
+  and pg_temp.late_problem('re_refused') ->> 'payment_intent' = 'pi_refused'
+  and public.record_refund_failed('re_refused', 'pi_refused', 13500, 'declined', '{"kind": "membership_once"}') = '{"known": true, "already": true}');
+select pg_temp.as_user(:'SC_ADMIN');
+select public.coach_review_money_problem('re_refused', 'Refunded in Stripe');
+select pg_temp.chk('...until an admin marks it as looked at', pg_temp.late_problem('re_refused') is null);
+select pg_temp.as_user(null);
 
 \echo ALL DB TESTS PASSED

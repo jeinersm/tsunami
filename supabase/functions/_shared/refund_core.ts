@@ -22,6 +22,17 @@ export const refused = (e: unknown) => {
   return !!statusCode && statusCode !== 409 && statusCode !== 429 && type !== "StripeIdempotencyError";
 };
 
+// Stripe accepted this refund and has taken it back since: it failed, or someone cancelled it in the dashboard.
+export const refundFailed = (r: Pick<Stripe.Refund, "status">) => r.status === "failed" || r.status === "canceled";
+
+// The database undoes the refund once, however often it is told, and lists it for the coaches
+// (20261219024344_late_refund_failures.sql). known is false when the payment was not taken by this app.
+export const recordRefundFailed = (rpc: Rpc, r: Stripe.Refund) =>
+  rpc<{ known: boolean; already?: boolean }>("record_refund_failed", {
+    p_refund: r.id, p_intent: idOf(r.payment_intent), p_amount: r.amount,
+    p_reason: r.failure_reason ?? r.status, p_meta: r.metadata ?? {},
+  });
+
 // Sends what a cancelled signup is still owed, if anything. Safe to repeat at any time, after any interruption:
 // refunds_due (20261219011538_refunds_owed.sql) says what is left, and anything Stripe already sent is recorded first.
 export async function refundSignupWith(deps: RefundDeps, signupId: string): Promise<{ ok: boolean }> {
