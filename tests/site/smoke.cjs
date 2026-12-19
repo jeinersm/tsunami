@@ -665,10 +665,15 @@ async function done(t) {
       tables: { signups: [signup("s-quote-error", "p-open", { status: "confirmed", paid_via: "stripe", hold_expires_at: null })] },
     }));
     await t.p.locator("#p-p-open").getByRole("button", { name: "Cancel spot" }).click();
-    await t.p.getByText("Could not check the cancellation details. Please try again.").waitFor();
-    ok(!(await t.p.getByRole("dialog").count())
-      && !t.calls.some((c) => c.type === "function" && c.name === "cancel-signup"),
-      "a failed authoritative cancellation quote prevents an inaccurate prompt or cancellation");
+    const unquoted = t.p.getByRole("dialog");
+    await unquoted.getByText(/The refund amount is unavailable/).waitFor();
+    ok(!t.calls.some((c) => c.type === "function" && c.name === "cancel-signup"),
+      "a failed quote offers cancellation without promising a refund or cancelling before confirmation");
+    await unquoted.getByRole("button", { name: "Cancel spot" }).click();
+    await t.p.getByText("Spot cancelled. Your refund is on its way.").waitFor();
+    ok(t.calls.some((c) => c.type === "function" && c.name === "cancel-signup"
+      && c.body.signup_id === "s-quote-error" && !Object.hasOwn(c.body, "quote")),
+      "an explicitly confirmed unquoted cancellation delegates the refund calculation to the server");
     await done(t);
 
     // 10. Coach tools: four tabs; the Practices tab adds a practice.
@@ -1821,6 +1826,20 @@ async function done(t) {
       "duplicate reports and malformed CSV are rejected before creating a staged run");
     await t.p.locator("#tu_files").setInputFiles([
       { name: "empty_credits.csv", mimeType: "text/csv", buffer: Buffer.from("Balance,Email\n") }]);
+    await t.p.getByRole("dialog").waitFor();
+    await t.p.evaluate(() => {
+      window.__FIXTURES.teamupPublishError = { code: "P0001", message: "A staged report is missing a chunk." };
+      window.__FIXTURES.teamupStatusError = { message: "Network request failed." };
+    });
+    await t.p.getByRole("dialog").getByRole("button", { name: "Publish reports" }).click();
+    await t.p.locator(".toast").getByText("A staged report is missing a chunk.").waitFor();
+    ok(true, "a rejected publication shows the database error even when its status lookup fails");
+    await t.p.evaluate(() => {
+      window.__FIXTURES.teamupPublishError = null;
+      window.__FIXTURES.teamupStatusError = null;
+    });
+    await t.p.locator("#tu_files").setInputFiles([
+      { name: "empty_credits.csv", mimeType: "text/csv", buffer: Buffer.from("Balance,Email\n") }]);
     const beforePublish = t.calls.filter((c) => c.name === "coach_teamup_import_publish").length;
     await t.p.getByRole("dialog").getByText(/An empty replacement report will clear/).waitFor();
     ok(t.calls.filter((c) => c.name === "coach_teamup_import_publish").length === beforePublish, "empty files wait for explicit approval");
@@ -1857,7 +1876,7 @@ async function done(t) {
       "the staged upload queues an atomic publication, polls its status, and never calls the old import RPC");
     await t.p.evaluate(() => { window.__FIXTURES.teamupWorkerStalled = true; });
     await t.p.getByRole("button", { name: "Check import status" }).click();
-    await t.p.getByText(/The TeamUp publication worker is stalled/).waitFor();
+    await t.p.locator("#tu_status").getByText(/The TeamUp publication worker is stalled/).waitFor();
     ok(true, "the TeamUp status check distinguishes a stalled worker from a healthy queued run");
     ok(await t.p.getByText(/Emails that did not match anyone/).isVisible() && await t.p.getByText("All Attendances: 1,201 rows").isVisible(), "emails that matched nobody are listed; counts read 1,201");
     ok(await t.p.getByText(/1 already used by another TeamUp person \(see Possible duplicates\)/).isVisible(), "an email another TeamUp person already has is sent to Possible duplicates, not merged");
@@ -1906,6 +1925,12 @@ async function done(t) {
     await t.p.getByRole("dialog").getByRole("button", { name: "Merge" }).click();
     await t.p.getByText(/Merged into one record/).waitFor();
     ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "merge" && a.p_a === "tu2" && a.p_b === "tu3"), "a coach can merge a person with any other TeamUp record from their details");
+    const coachNav = t.p.getByRole("navigation", { name: "Coach tools" });
+    await coachNav.getByRole("link", { name: "Practices" }).click();
+    await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
+    await coachNav.getByRole("link", { name: "TeamUp" }).click();
+    await t.p.locator("#tu_status").getByText(/The TeamUp publication worker is stalled/).waitFor();
+    ok(true, "reopening TeamUp automatically shows the saved run’s stalled status");
     await done(t);
 
     // 28. Discount codes: players add one (no list of codes anywhere), prices show it; coaches make and change codes.

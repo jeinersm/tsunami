@@ -1,14 +1,8 @@
-"""Times the staged TeamUp import on the real project at TeamUp's real volumes, with made-up people.
+"""Rehearse the staged TeamUp import at club volume on an empty, disposable Supabase project.
 
-Each chunk is sent in one request. Atomic publication has a 90-second function timeout so the complete
-multi-report update can commit as one transaction rather than exposing partial replacements.
-
-  SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py setup <ref> /tmp/live.json
-  SUPABASE_ACCESS_TOKEN=... python3 tests/live/teamup_volume.py /tmp/live.json <ref>
-  SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py cleanup <ref>
-
-It refuses to run if the project already holds TeamUp data (an import replaces it), and deletes its own rows after.
-Every email is @example.invalid, so nothing links to a real account.
+  SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py setup <staging-ref> /tmp/live.json
+  SUPABASE_ACCESS_TOKEN=... python3 tests/live/teamup_volume.py /tmp/live.json <staging-ref>
+  SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py cleanup <staging-ref>
 """
 import datetime
 import json
@@ -19,11 +13,14 @@ import subprocess
 import sys
 import time
 import urllib.request
+from uuid import UUID, uuid4
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CHUNK = 500
 CHUNK_LIMIT_S = 4.0
 PUBLISH_LIMIT_S = 180.0
+PRODUCTION_REF = "vpmfdpfyziyjyicebbcc"
+REPORT_TABLES = ("customers", "memberships", "attendances", "invoices", "account_credits")
 
 CUSTOMER = ["Customer", "Email", "USAWP #", "Gender", "Pronouns", "Address Line 1", "Address Line 2", "City", "Region",
             "Postcode", "Country", "Marketing Preference", "Phone", "Gender (binary)", "Date of birth",
@@ -115,22 +112,43 @@ def made_up(rng):
             ("invoices", invoices), ("account_credits", credits), ("emails", emails)]
 
 
+def staging_url(ref):
+    if not re.fullmatch(r"[a-z0-9]{20}", ref):
+        raise ValueError("Pass a Supabase project reference.")
+    if ref == PRODUCTION_REF:
+        raise ValueError("Use a disposable staging project. The configured site project is protected.")
+    return f"https://{ref}.supabase.co"
+
+
+def require_empty_project(ref):
+    tables = (*REPORT_TABLES, "imports", "import_runs")
+    counts = sql(ref, "select " + ", ".join(f"(select count(*) from teamup.{t})::int as {t}" for t in tables))[0]
+    if any(counts.values()):
+        raise RuntimeError(f"TeamUp rehearsal requires an empty staging project ({counts}).")
+
+
 def main():
-    live, ref = json.load(open(sys.argv[1])), sys.argv[2]
-    # Rows from tests/live/accounts.py (tsunami-e2e-...) are test data; anything else is a real import, so stop.
-    have = sql(ref, "select (select count(*) from teamup.customers where coalesce(email, '') not like 'tsunami-e2e-%')::int customers, "
-                    "(select count(*) from teamup.attendances where email not like 'tsunami-e2e-%')::int attendances")[0]
-    if have["customers"] or have["attendances"]:
-        sys.exit(f"Refusing: the project already has TeamUp data ({have}). An import would replace it.")
-    cfg = open(os.path.join(ROOT, "site/config.js")).read()
-    url = re.search(r'supabaseUrl\s*:\s*"([^"]+)"', cfg).group(1)
-    anon = re.search(r'supabaseAnonKey\s*:\s*"([^"]+)"', cfg).group(1)
-    tok = post(f"{url}/auth/v1/token?grant_type=password", {"email": live["coach"]["email"], "password": live["coach"]["password"]}, {"apikey": anon})["access_token"]
+    ref = sys.argv[2]
+    url = staging_url(ref)
+    with open(sys.argv[1]) as file:
+        live = json.load(file)
+    require_empty_project(ref)
+
+    from accounts import TOKEN, call, totp
+
+    keys = call("GET", f"https://api.supabase.com/v1/projects/{ref}/api-keys", TOKEN)
+    anon = next(k["api_key"] for k in keys if k["name"] == "anon")
+    coach = live["coach"]
+    coach_id = UUID(coach["id"])
+    if not coach["email"].startswith("tsunami-e2e-"):
+        sys.exit("Use a coach fixture from tests/live/accounts.py.")
+    tok = post(f"{url}/auth/v1/token?grant_type=password",
+               {"email": coach["email"], "password": coach["password"]}, {"apikey": anon})["access_token"]
     hdr = {"apikey": anon, "Authorization": f"Bearer {tok}"}
 
-    from accounts import call, totp
-
     user = call("GET", f"{url}/auth/v1/user", anon, bearer=tok)
+    if UUID(user["id"]) != coach_id:
+        sys.exit("The coach fixture does not match the staging project.")
     factor = next(f for f in user.get("factors") or [] if f.get("factor_type") == "totp" and f.get("status") == "verified")
     factor_url = f"{url}/auth/v1/factors/{factor['id']}"
     for _ in range(5):
@@ -146,9 +164,10 @@ def main():
 
     rpc_url = f"{url}/rest/v1/rpc/"
     slowest_chunk, publish_time, failures, run_id = 0.0, 0.0, 0, None
+    file_prefix = "tsunami-volume-" + uuid4().hex + "-"
     try:
         reports = made_up(random.Random(7))
-        manifest = [{"kind": kind, "file": f"{kind}.csv", "columns": list(rows[0].keys()), "row_count": len(rows),
+        manifest = [{"kind": kind, "file": f"{file_prefix}{kind}.csv", "columns": list(rows[0].keys()), "row_count": len(rows),
                      "chunk_count": (len(rows) + CHUNK - 1) // CHUNK} for kind, rows in reports]
         run_id = post(rpc_url + "coach_teamup_import_begin", {"p_files": manifest}, hdr)
         for kind, rows in reports:
@@ -158,7 +177,7 @@ def main():
                 try:
                     post(rpc_url + "coach_teamup_import_chunk", {
                         "p_run": run_id, "p_kind": kind, "p_chunk": i // CHUNK,
-                        "p_rows": rows[i:i + CHUNK], "p_file": f"{kind}.csv",
+                        "p_rows": rows[i:i + CHUNK], "p_file": f"{file_prefix}{kind}.csv",
                     }, hdr)
                 except urllib.error.HTTPError as e:
                     failures += 1
@@ -180,6 +199,8 @@ def main():
                 r = post(rpc_url + "coach_teamup_import_status", {"p_run": run_id}, hdr)
                 if r.get("status") == "published":
                     break
+                if r.get("worker_stalled"):
+                    raise RuntimeError("The staging publication worker is stalled.")
                 if r.get("status") == "failed":
                     raise RuntimeError(f"Atomic publication failed: {r.get('failure')}")
             else:
@@ -195,16 +216,14 @@ def main():
         print("Stored:", counts)
     finally:
         if run_id:
-            from uuid import UUID
-
-            # Delete before cleaning the live tables: this waits if the publisher already locked the run.
+            # Lock or remove this exact run before touching its reports. If the worker
+            # already started, the row lock waits and resumes after its commit.
             sql(ref, f"delete from teamup.import_runs where id = '{UUID(run_id)}';")
-        sql(ref, "delete from teamup.attendances where email like '%@example.invalid'; delete from teamup.invoices where email like '%@example.invalid'; "
-                 "delete from teamup.memberships where email like '%@example.invalid'; delete from teamup.account_credits where email like '%@example.invalid'; "
-                 "delete from teamup.customers where email like '%@example.invalid' or name like 'Volume Person%'; "
-                 "delete from teamup.imports where imported_by = '" + live["coach"]["id"] + "';")
-        left = sql(ref, "select (select count(*) from teamup.customers)::int + (select count(*) from teamup.attendances)::int n")[0]["n"]
-        print("Cleaned up; TeamUp rows left:", left)
+            if sql(ref, f"select exists(select 1 from teamup.imports where file_name like '{file_prefix}%') as published")[0]["published"]:
+                sql(ref, "".join(f"delete from teamup.{t} where email like 'tu-volume-%@example.invalid';"
+                                 for t in REPORT_TABLES)
+                    + "delete from teamup.customers where email is null and name like 'Volume Person%';"
+                    + f"delete from teamup.imports where file_name like '{file_prefix}%';")
     verdict = failures == 0 and slowest_chunk < CHUNK_LIMIT_S and publish_time < PUBLISH_LIMIT_S
     print(("PASS" if verdict else "FAIL") + f"  slowest chunk {slowest_chunk:.2f}s (<{CHUNK_LIMIT_S:.0f}s), "
           f"atomic publication {publish_time:.2f}s (<{PUBLISH_LIMIT_S:.0f}s)")

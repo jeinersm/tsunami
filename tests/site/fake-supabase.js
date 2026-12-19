@@ -220,8 +220,9 @@
       file: a.p_file, first: a.p_rows[0] || null,
     }); return { run_id: a.p_run, kind: a.p_kind, chunk: a.p_chunk, rows: a.p_rows.length }; },
     coach_teamup_import_fail: () => null,
-    coach_teamup_import_publish: () => ({ status: "queued", published: false }),
+    coach_teamup_import_publish: () => F.teamupPublishError ? { error: F.teamupPublishError } : { status: "queued", published: false },
     coach_teamup_import_status: () => {
+      if (F.teamupStatusError) return { error: F.teamupStatusError };
       if (F.teamupWorkerStalled) return { status: "queued", published: false, worker_stalled: true };
       const report = (F.teamupManifest || []).map((m) => ({
         kind: m.kind, file: m.file, rows: m.row_count,

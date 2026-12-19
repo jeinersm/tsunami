@@ -3,12 +3,13 @@ import { historyInto } from "./history-view.js?v=__BUILD__";
 import { allRows, client as sb, rpc } from "./supabase-client.js?v=__BUILD__";
 import { dt, h, kindsText, liveList, money, ms, plural, redrawList, shortDate } from "./view-helpers.js?v=__BUILD__";
 
-export async function readCoachTeamUp() {
-  const [summary, people, dupes] = await Promise.all([
+export async function readCoachTeamUp(runId) {
+  const [summary, people, dupes, lastImport] = await Promise.all([
     rpc("coach_teamup_summary"), allRows(() => sb.rpc("coach_teamup_people").order("name").order("id")),
     rpc("coach_teamup_duplicates").catch(() => []),
+    runId ? rpc("coach_teamup_import_status", { p_run: runId }).catch(() => ({ status: "unavailable" })) : null,
   ]);
-  return { summary: summary || {}, people: people || [], dupes: dupes || [] };
+  return { summary: summary || {}, people: people || [], dupes: dupes || [], lastImport };
 }
 
 // RFC 4180 CSV: quoted fields, doubled quotes, commas and line breaks inside quotes, a leading byte-order mark.
@@ -70,6 +71,8 @@ export function createCoachTeamUp({
   let ui = initialView();
 
   const stalled = "The TeamUp publication worker is stalled. Your import is still queued. Contact an administrator before retrying.";
+  const importMessage = (result) => result.worker_stalled ? stalled : result.failure ||
+    (result.status === "unavailable" ? "Could not check the last TeamUp import." : "TeamUp import status: " + result.status);
   const uploadKey = () => "tsunami-teamup-run:" + currentUser();
   const latestRun = () => { try { return localStorage.getItem(uploadKey()); } catch (_) { return null; } };
   const keepRun = (id) => { try { localStorage.setItem(uploadKey(), id); } catch (_) { /* storage is optional */ } };
@@ -83,7 +86,7 @@ export function createCoachTeamUp({
         state.report = { files: result.files, sync: result.sync };
         invalidateTeamUp();
       }
-      toast(result.worker_stalled ? stalled : result.failure || "TeamUp import status: " + result.status,
+      toast(importMessage(result),
         result.worker_stalled || result.status === "failed");
     });
   }
@@ -121,14 +124,18 @@ export function createCoachTeamUp({
       toast("Published " + report.map((r) => r.rows + " " + tuName(r.kind)).join(", ") + ".");
     };
     const awaitPublication = async () => {
-      const first = await rpc("coach_teamup_import_publish", { p_run: runId });
+      const first = await rpc("coach_teamup_import_publish", { p_run: runId }).catch((error) => {
+        if (error.code === "P0001") return { status: "rejected", failure: error.message };
+        throw error;
+      });
+      if (first.status === "rejected") return first;
       if (first.published) return first;
       const deadline = Date.now() + 120000;
       say("Publication is queued. Your current TeamUp data stays in place until all reports are ready…");
       while (Date.now() < deadline) {
         const progress = await rpc("coach_teamup_import_status", { p_run: runId });
         if (progress.status === "published") return progress;
-        if (progress.status === "failed") throw new Error(progress.failure || "TeamUp publication failed.");
+        if (progress.status === "failed") return progress;
         if (progress.worker_stalled) throw new Error(stalled);
         say("Waiting for atomic publication. Your current TeamUp data is unchanged…");
         await new Promise((resolve) => setTimeout(resolve, 2000));
@@ -162,7 +169,15 @@ export function createCoachTeamUp({
       }
       say("Validating and publishing all staged reports…");
       publishStarted = true;
-      reportResult(await awaitPublication());
+      const result = await awaitPublication();
+      if (result.published || result.status === "published") reportResult(result);
+      else {
+        if (result.status === "rejected") {
+          await rpc("coach_teamup_import_fail", { p_run: runId, p_error: result.failure }).catch(() => {});
+        }
+        say("");
+        toast(result.failure || "TeamUp publication failed.", true);
+      }
     } catch (e) {
       if (runId) {
         if (!publishStarted) {
@@ -187,7 +202,6 @@ export function createCoachTeamUp({
             toast((e.message || "Import failed.") + " The live import was not changed.", true);
           }
         } catch (_) {
-          await rpc("coach_teamup_import_fail", { p_run: runId, p_error: e.message || "Import failed." }).catch(() => {});
           say("");
           toast("The import status could not be confirmed. Check the TeamUp summary before retrying.", true);
         }
@@ -219,7 +233,8 @@ export function createCoachTeamUp({
   }
   function view(data) {
     if (!data) return [h("div", { class: "empty", text: "Loading TeamUp import…" })];
-    const sm = data.summary, imports = sm.imports || [], rep = ui.report;
+    const sm = data.summary, imports = sm.imports || [];
+    const rep = data.lastImport?.published ? data.lastImport : ui.report;
     const draw = () => tuRows(data.people);
     const unmatched = sm.unmatched_registrations || [];
     return [
@@ -230,7 +245,7 @@ export function createCoachTeamUp({
           h("li", { text: "That's it. Anyone who signs up with the same email is connected to their history automatically, with their membership, packs and future bookings." })),
         h("label", { class: "btn primary upload" + (isBusy() ? " disabled" : "") }, "Choose TeamUp files…",
           h("input", { type: "file", id: "tu_files", accept: ".csv,text/csv", multiple: true, onchange: (e) => { const fs = [...e.target.files]; e.target.blur(); if (fs.length) teamupUpload(fs); } })),
-        h("p", { class: "muted", id: "tu_status", "aria-live": "polite" }),
+        h("p", { class: "muted", id: "tu_status", "aria-live": "polite", text: data.lastImport ? importMessage(data.lastImport) : "" }),
         latestRun() ? h("button", { class: "btn sm", text: "Check import status", disabled: isBusy(), onclick: checkImport }) : null,
         h("p", { class: "muted", text: "The files stay private: only coaches can see what is imported. TeamUp's billing has to be cancelled on switch-over day, or members are charged twice." }),
         rep ? h("div", { class: "banner ok" },
@@ -347,5 +362,5 @@ export function createCoachTeamUp({
         h("button", { class: "btn ghost", text: "Close", onclick: () => close() }))]);
   }
 
-  return { view, reset: () => { ui = initialView(); } };
+  return { view, latestRun, reset: () => { ui = initialView(); } };
 }

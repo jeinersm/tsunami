@@ -236,11 +236,10 @@ python3 tests/live/accounts.py cleanup vpmfdpfyziyjyicebbcc
 ```
 
 **TeamUp import at real volumes** (made-up people at TeamUp's real row counts, all `@example.invalid`): times each
-500-row upload and Finish import against Supabase's 8-second limit for signed-in requests, then deletes its rows. It
-refuses to run once real TeamUp data has been imported, because an import replaces it.
+500-row upload and the scheduled atomic publication. Use a disposable staging project with empty TeamUp tables and a coach fixture created there. The script checks, imports, and cleans up against that same project.
 
 ```bash
-python3 tests/live/teamup_volume.py /tmp/live.json vpmfdpfyziyjyicebbcc
+python3 tests/live/teamup_volume.py /tmp/staging-live.json <staging-ref>
 ```
 
 `scripts/supabase_sql.py <ref> file.sql` (or `-c "sql"`) runs SQL on the project through the Management API.

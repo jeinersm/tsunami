@@ -229,7 +229,7 @@ async function readCoachScreen(tab, background, current) {
       data = await readCoachSetup(current, setupQueries);
       break;
     case "teamup":
-      data = { tu: await readCoachTeamUp() };
+      data = { tu: await readCoachTeamUp(coachTeamUp.latestRun()) };
       break;
     default:
       data = await readCoachPractices(current);
@@ -345,16 +345,18 @@ async function cancelMine(s) {
   const revision = sessionRevision;
   let quote;
   try { quote = await rpc("my_cancellation_quote", { p_signup: s.id }); }
-  catch (_) { toast("Could not check the cancellation details. Please try again.", true); return; }
+  catch (_) { quote = null; }
   if (revision !== sessionRevision) return;
-  if (!quote?.text || !quote.status || quote.status === "cancelled") {
+  if (quote && (!quote.text || !quote.status || quote.status === "cancelled")) {
     toast(quote?.text || "Could not check the cancellation details. Please try again.", true);
     return;
   }
-  const wait = quote.status === "waitlist", held = quote.status === "pending";
-  const ok = await ask(wait ? "Leave the waitlist?" : held ? "Give up this spot?" : "Cancel your spot?", quote.text, wait ? "Leave waitlist" : "Cancel spot", true);
+  const wait = quote?.status === "waitlist", held = quote?.status === "pending";
+  const details = quote?.text || "The refund amount is unavailable. If you cancel, the club’s cancellation rules will still apply.";
+  const ok = await ask(wait ? "Leave the waitlist?" : held ? "Give up this spot?" : "Cancel your spot?", details,
+    wait ? "Leave waitlist" : "Cancel spot", true);
   if (!ok || revision !== sessionRevision) return;
-  act(() => fn("cancel-signup", { signup_id: s.id, quote }), (r) => r.message || (r.refunded
+  act(() => fn("cancel-signup", { signup_id: s.id, ...(quote ? { quote } : {}) }), (r) => r.message || (r.refunded
     ? (r.refunded_cents ? "Spot cancelled. " + money(r.refunded_cents) + " is on its way back to your card." : "Spot cancelled. Your refund is on its way.")
     : "Spot cancelled."));
 }

@@ -75,6 +75,10 @@ jobs:
         if: matrix.suite == 'database'
         run: python3 tests/check_migrations.py 2>&1 | tee "$RUNNER_TEMP/tsunami-test/migrations.log"
 
+      - name: Test TeamUp rehearsal safeguards
+        if: matrix.suite == 'database'
+        run: python3 -m unittest discover -s tests/live -p test_teamup_volume.py
+
       - name: Test database
         if: matrix.suite == 'database'
         run: |
