@@ -124,6 +124,7 @@ export async function recurringCheckout(
     // so it can be closed below.
     if (!session && attempt.expires_at - now >= 31 * 60) {
       const { params } = attempt;
+      if (!params.success_url) throw new Error("Membership checkout requires a success URL");
       if (!await closeOthers(sessions, params.customer, attempt.id)) return { problem: FINISHED };
       const metadata = { ...params.metadata, membership_checkout_id: attempt.id };
       session = await createMembershipSession(sessions, {

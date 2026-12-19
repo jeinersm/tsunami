@@ -180,11 +180,12 @@ Deno.test("a retry after losing the save reuses the same Stripe request even whe
   const failSave: typeof rpc = (name, params) =>
     name === "save_recurring_checkout" ? Promise.reject(new Error("lost database connection")) : rpc(name, params);
   await assertRejects(() => recurringCheckout(dependencies(stripe, failSave), args), Error, "lost database connection");
+  const [attempt] = await sql`select id from public.recurring_checkouts where user_id = ${args.userId}`;
   const retry = await recurringCheckout(dependencies(stripe),
     { ...args, params: { ...args.params, success_url: "https://different.example.test/" } });
   assert(retry.url);
   assertEquals(stripe.sessionsMade.length, 1);
-  assertEquals(stripe.sessionsMade[0].success_url, args.params.success_url);
+  assertEquals(stripe.sessionsMade[0].success_url, args.params.success_url.replace("?member=1", `?member=${attempt.id}`));
 });
 
 Deno.test("without ACH the membership is sold by card, and a retry finds that Checkout even once ACH works", opts, async () => {
