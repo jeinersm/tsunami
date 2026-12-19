@@ -5,10 +5,11 @@
 import { agreementName, createAccount, planCovers, planEvery, readAccount } from "./account.js?v=__BUILD__";
 import { createCoachMembers, readCoachMembers } from "./coach-members.js?v=__BUILD__";
 import { createCoachPayments, readCoachPayments } from "./coach-payments.js?v=__BUILD__";
+import { createCoachReports } from "./coach-reports.js?v=__BUILD__";
 import { createCoachTeamUp, readCoachTeamUp } from "./coach-teamup.js?v=__BUILD__";
 import { createPracticeScheduling } from "./practice-scheduling.js?v=__BUILD__";
 import { allRows, client as sb, fn, initializeSupabase, q, rpc, signOut } from "./supabase-client.js?v=__BUILD__";
-import { dt, F, h, isoDay, money, ms, pacificDate, plural, range, redrawList, reportDayText, shortDate, tm, TZ, upcomingTime } from "./view-helpers.js?v=__BUILD__";
+import { downloadCsv, dt, F, h, money, ms, pacificDate, plural, range, redrawList, shortDate, tm, TZ, upcomingTime } from "./view-helpers.js?v=__BUILD__";
 
 // Which published version this is. When Cloudflare Pages publishes the site, .github/workflows/pages.yml stamps the
 // commit into BUILD, the file addresses in index.html and imports, and version.txt. Local copies keep the placeholder
@@ -29,7 +30,7 @@ const S = {
   readyScreen: null, err: null, confirming: null, teamupLinked: null, practicePayments: [], managedPractices: [], authMode: "signin", draft: null, recovery: false,
   aal: null, aalNext: null, mfa: { factors: null, enrolling: null },
   tu: null, usawWarn: {},
-  rep: null, repView: "problems", problems: [], moneyPeriod: "this_year", actUser: null, actUserName: "",
+  rep: null, problems: [],
 };
 // Tiers stay off until the team decides what they are (Dec 12). The database keeps them; the screens hide them.
 const TIERS_ON = false;
@@ -214,7 +215,7 @@ async function readCoachSetup(current) {
 
 async function readCoachScreen(tab, background, current) {
   if (isCoachOnly()) {
-    return { repView: "attendance", rep: background && S.rep?.weeks ? S.rep : await loadReport("attendance") };
+    return { rep: background && S.rep?.weeks ? S.rep : await coachReports.read(S.now, "attendance") };
   }
   if (!isAdmin()) return {};
 
@@ -222,7 +223,7 @@ async function readCoachScreen(tab, background, current) {
   let data;
   switch (tab) {
     case "reports":
-      data = { rep: background && S.rep ? S.rep : await loadReport() };
+      data = { rep: background && S.rep ? S.rep : await coachReports.read(S.now) };
       break;
     case "members": {
       const [members, tiers] = await Promise.all([readCoachMembers(S.membersDays), readTiers()]);
@@ -267,7 +268,7 @@ function refresh({ background = false, replace = false } = {}) {
   const managed = Object.keys(S.manage).filter((id) => S.manage[id]).sort();
   // Two entry points can ask for the same refresh. Match their screen and options, including any expanded tools.
   const key = JSON.stringify([revision, screen, view === "practices" ? managed : [],
-    view === "coach" ? [S.repView, S.moneyPeriod, S.actUser, S.membersDays] : []]);
+    view === "coach" ? [...coachReports.requestKey(), S.membersDays] : []]);
   if (!replace && activeRefresh?.key === key) return activeRefresh.promise;
   const request = { key };
   activeRefresh = request;
@@ -1555,6 +1556,13 @@ const coachPayments = createCoachPayments({
   invalidateMembers: () => { S.members = null; },
 });
 
+const coachReports = createCoachReports({
+  act, modal, render, refresh, toast, stripeMode: cfg.stripeMode,
+  kindName: (kind) => KIND[kind] || kind,
+  invalidate: () => { S.rep = null; },
+  isCurrent: (report) => isAdmin() && screenKey() === "coach/reports" && S.rep === report,
+});
+
 const coachMembers = createCoachMembers({
   act, ask, modal, render, toast, copyEmails, isAdmin, tiersEnabled: TIERS_ON,
   invalidateMembers: () => { S.members = null; },
@@ -1565,12 +1573,7 @@ const coachMembers = createCoachMembers({
     refresh();
   },
   openPackRefund: coachPayments.packRefundDialog,
-  openActivity: (id, name) => {
-    S.repView = "activity";
-    S.actUser = id;
-    S.actUserName = name;
-    S.rep = null;
-  },
+  openActivity: coachReports.showActivity,
 });
 
 const coachTeamUp = createCoachTeamUp({
@@ -1601,14 +1604,14 @@ function coachView() {
   if (!isStaff()) return [h("a", { href: "#practices", class: "link", text: "← Practices" }), h("div", { class: "empty", text: "Coach tools are for coaches." })];
   if (isCoachOnly()) return [h("a", { href: "#practices", class: "link", text: "← Practices" }),
     h("p", { class: "muted", text: "Rosters, with no-show marking, are under each practice (Roster and attendance)." }),
-    ...(S.rep && S.rep.weeks ? attendanceReport() : [h("div", { class: "empty", text: "Loading…" })])];
+    ...(S.rep && S.rep.weeks ? coachReports.attendanceView(S.rep) : [h("div", { class: "empty", text: "Loading…" })])];
   const body = S.coachTab === "members" ? coachMembers.view({
     members: S.members, days: S.membersDays, now: S.now, tiers: S.tiers,
   }) : S.coachTab === "payments" ? coachPayments.view({
     paymentsList: S.paymentsList, failedPayments: S.failedPayments, coachOwed: S.coachOwed, now: S.now,
-  }) : S.coachTab === "reports" ? reportsTab() : S.coachTab === "teamup" ? coachTeamUp.view(S.tu) : S.coachTab === "setup" ? setupTab() : practicesTab();
+  }) : S.coachTab === "reports" ? coachReports.view(S.rep) : S.coachTab === "teamup" ? coachTeamUp.view(S.tu) : S.coachTab === "setup" ? setupTab() : practicesTab();
   const bad = S.problems.filter((x) => x.level === "bad").length;
-  const banner = bad && S.coachTab !== "reports" ? h("div", { class: "banner bad", role: "status" }, h("span", { text: plural(bad, "problem") + " " + (bad === 1 ? "needs" : "need") + " a look. " }), h("a", { href: "#coach/reports", text: "Open Reports", onclick: () => { S.repView = "problems"; S.rep = null; } })) : null;
+  const banner = bad && S.coachTab !== "reports" ? h("div", { class: "banner bad", role: "status" }, h("span", { text: plural(bad, "problem") + " " + (bad === 1 ? "needs" : "need") + " a look. " }), h("a", { href: "#coach/reports", text: "Open Reports", onclick: coachReports.showProblems })) : null;
   return [h("a", { href: "#practices", class: "link", text: "← Practices" }), coachNav(), banner, ...body].filter(Boolean);
 }
 
@@ -1643,239 +1646,6 @@ function practicesTab() {
       up.length ? h("div", { class: "list" }, up.map(row)) : h("div", { class: "empty", text: "Nothing scheduled." }),
       past.length ? h("details", {}, h("summary", { text: "Last 3 weeks (" + past.length + ")" }), h("div", { class: "list" }, past.map(row))) : null),
   ];
-}
-
-/* ----- Reports: problems, money, attendance, and what coaches changed ----- */
-const REPORTS = [["problems", "Problems"], ["money", "Money"], ["attendance", "Attendance"], ["members", "Members"], ["activity", "Activity"]];
-const stripeObjUrl = (id) => "https://dashboard.stripe.com/" + (cfg.stripeMode === "live" ? "" : "test/")
-  + (/^evt_/.test(id) ? "events/" : /^in_/.test(id) ? "invoices/" : /^cus_/.test(id) ? "customers/" : "payments/") + id;
-function moneyRange() {
-  const today = isoDay(S.now), y = +today.slice(0, 4), m = +today.slice(5, 7);
-  if (S.moneyPeriod === "last_year") return [(y - 1) + "-01-01", (y - 1) + "-12-31"];
-  if (S.moneyPeriod === "last_12") { const back = m - 11, yy = back < 1 ? y - 1 : y, mm = back < 1 ? back + 12 : back; return [yy + "-" + String(mm).padStart(2, "0") + "-01", today]; }
-  return [y + "-01-01", today];
-}
-async function loadReport(view = S.repView) {
-  if (view === "money") { const [from, to] = moneyRange(); return { from, to, report: await rpc("coach_money_report", { p_from: from, p_to: to }) }; }
-  if (view === "attendance") {
-    const [weeks, slots, sessions] = await Promise.all([rpc("coach_attendance_weeks", { p_weeks: 26 }), rpc("coach_attendance_slots", { p_days: 90 }),
-      rpc("coach_attendance_sessions", { p_weeks: 26 })]);
-    return { weeks: weeks || [], slots: slots || [], sessions: sessions || [] };
-  }
-  if (view === "members") {
-    const [renewals, birthdays, balances, pauses] = await Promise.all([rpc("coach_renewals", { p_days: 30 }), rpc("coach_birthdays", { p_days: 14 }),
-      rpc("coach_credit_balances"), rpc("coach_pauses", { p_user: null })]);
-    return { renewals: renewals || [], birthdays: birthdays || [], balances: balances || [], pauses: pauses || [] };
-  }
-  if (view === "activity") { const rows = await rpc("coach_activity", { p_user: S.actUser, p_before: null, p_limit: 100 }); return { rows, more: rows.length === 100 }; }
-  const [problems, checks] = await Promise.all([rpc("coach_problems"), rpc("coach_money_checks", { p_limit: 5 })]);
-  return { problems: problems || [], checks: checks || [] };
-}
-function reportsTab() {
-  const seg = h("div", { class: "seg", role: "group", "aria-label": "Report" }, REPORTS.map(([k, t]) => h("button", { text: t, "aria-pressed": S.repView === k,
-    onclick: () => { if (S.repView === k) return; S.repView = k; S.rep = null; render(); refresh(); } })));
-  const body = !S.rep ? [h("div", { class: "empty", text: "Loading…" })] : S.repView === "money" ? moneyReport() : S.repView === "attendance" ? attendanceReport() : S.repView === "members" ? membersReport() : S.repView === "activity" ? activityReport() : problemsReport();
-  return [seg, ...body];
-}
-// 032: renewals and endings in the next 30 days, birthdays in the next 14 (never the year), account credit, pauses.
-function membersReport() {
-  const r = S.rep, li = (name, line, right) => h("div", { class: "li" }, h("div", {}, h("b", { text: name }), h("small", { text: line })), right || null);
-  const total = r.balances.reduce((a, b) => a + b.balance_cents, 0);
-  return [
-    h("section", { class: "panel" }, h("h2", { text: "Renewals coming up" }),
-      h("p", { class: "sub", text: "Memberships that renew or end in the next 30 days, and what each renewal will charge." }),
-      r.renewals.length ? h("div", { class: "list" }, r.renewals.map((x) => li(x.name,
-        (x.plan || "Membership") + " · " + (x.ends ? "ends " : "renews ") + reportDayText(x.renews_on) + (x.ends ? "" : " · " + money(x.amount_cents)))))
-        : h("div", { class: "empty", text: "None in the next 30 days." })),
-    h("section", { class: "panel" }, h("h2", { text: "Birthdays" }),
-      h("p", { class: "sub", text: "In the next 14 days." }),
-      r.birthdays.length ? h("div", { class: "list" }, r.birthdays.map((x) => li(x.name,
-        x.month_day + " · " + (x.days === 0 ? "Today" : x.days === 1 ? "Tomorrow" : "in " + plural(x.days, "day")))))
-        : h("div", { class: "empty", text: "None in the next 14 days." })),
-    h("section", { class: "panel" }, h("h2", { text: "Account credit" }),
-      h("p", { class: "sub", text: r.balances.length ? "Who has credit to spend. Total " + money(total) + "." : "Credit players can spend on practices." }),
-      r.balances.length ? h("div", { class: "list" }, r.balances.map((x) => li(x.name, "", h("b", { text: money(x.balance_cents) }))))
-        : h("div", { class: "empty", text: "Nobody has account credit." })),
-    h("section", { class: "panel" }, h("h2", { text: "Pauses" }),
-      h("p", { class: "sub", text: "Memberships paused now or soon, and pauses that ended in the last 60 days. Change them from the member's details." }),
-      r.pauses.length ? h("div", { class: "list" }, r.pauses.map((z) => li(z.name,
-        reportDayText(z.starts_on) + " – " + reportDayText(z.ends_on) + " · " + plural(z.shift_days, "day") + (z.note ? " · " + z.note : ""))))
-        : h("div", { class: "empty", text: "No pauses." })),
-  ];
-}
-function problemsReport() {
-  const ps = S.rep.problems, checks = S.rep.checks;
-  return [h("section", { class: "panel" }, h("h2", { text: "Problems" }),
-    h("p", { class: "sub", text: "Things a coach should look at: payments that don't match Stripe, refunds that failed, and background jobs that stopped." }),
-    ps.length ? h("div", { class: "list" }, ps.map((x) => h("div", { class: "li problem" },
-      h("div", {}, h("span", { class: "chip " + (x.level === "bad" ? "bad" : "warn"), text: x.level === "bad" ? "Needs a look" : "Heads up" }), h("p", { text: x.message })),
-      x.stripe_id ? h("div", { class: "row" },
-        h("a", { class: "btn sm ghost", href: stripeObjUrl(x.stripe_id), target: "_blank", rel: "noopener", text: "Open in Stripe" }),
-        h("button", { class: "btn sm", text: "Mark as looked at", onclick: () => reviewProblem(x) })) : null))) : h("div", { class: "empty", text: "Nothing needs a look." })),
-  h("section", { class: "panel" }, h("h2", { text: "Money check" }),
-    h("p", { class: "sub", text: "Every night the app compares the last 3 days of Stripe charges and refunds with the payments it recorded, and saves Stripe's fees for the treasurer." }),
-    checks.length ? h("div", { class: "list" }, checks.map((c) => h("div", { class: "li" },
-      h("div", {}, h("b", { text: dt(ms(c.ran_at)) }), h("small", { text: (c.ran_by_name === "nightly" ? "Nightly" : "Run by " + c.ran_by_name) + " · " + plural(c.charges_checked, "charge") + " over " + plural(c.days, "day") + (c.other_apps ? " · " + c.other_apps + " from other apps, like TeamUp" : "") })),
-      h("span", { class: "chip " + (c.problems ? "bad" : "good"), text: c.problems ? plural(c.problems, "problem") : "All matched" })))) : h("div", { class: "empty", text: "It hasn't run yet." }),
-    h("div", { class: "row end" }, h("button", { class: "btn primary", text: "Run the check now (last 30 days)", onclick: () => runMoneyCheck(30) })))];
-}
-function runMoneyCheck(days) {
-  act(async () => { const r = await fn("money-check", { days }); S.rep = null; return r; },
-    (r) => "Checked " + plural(r.checked, "charge") + (r.problems.length ? ": " + plural(r.problems.length, "problem") + " to look at." : ": everything matches.") + (r.fees_updated ? " Saved " + plural(r.fees_updated, "fee") + "." : ""));
-}
-function reviewProblem(x) {
-  const v = { note: "" };
-  const close = modal([h("h3", { text: "Mark as looked at" }), h("p", { text: x.message }),
-    h("label", { class: "f" }, "What you found (for other coaches)", h("input", { id: "review_note", placeholder: "For example: a TeamUp charge from before the switch", oninput: (e) => { v.note = e.target.value; } })),
-    h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Cancel", onclick: () => close() }),
-      h("button", { class: "btn primary", text: "Mark as looked at", onclick: () => { close(); act(async () => { await rpc("coach_review_money_problem", { p_stripe_id: x.stripe_id, p_note: v.note.trim() }); S.rep = null; }, "Marked. It won't be listed again."); } }))]);
-}
-
-const PERIODS = [["this_year", "This year"], ["last_12", "Last 12 months"], ["last_year", "Last year"]];
-const CATEGORIES = ["Practices", "Memberships", "Events", "Olympic Club", "Bootcamps", "Paid to a coach", "Other"];
-const monthName = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
-function moneyReport() {
-  const rows = S.rep.report || [];
-  const sum = (k, f = () => true) => rows.filter(f).reduce((a, r) => a + r[k], 0);
-  const stripe = (r) => r.category !== "Paid to a coach";
-  const months = [...new Set(rows.map((r) => r.month))].sort().reverse();
-  const unknown = sum("fees_unknown");
-  return [h("section", { class: "panel" }, h("h2", { text: "Money" }),
-    h("p", { class: "sub", text: "Money taken in through the app, by month and by what it paid for. Net is what the club keeps after refunds and Stripe's fees." }),
-    h("div", { class: "seg", role: "group", "aria-label": "Period" }, PERIODS.map(([k, t]) => h("button", { text: t, "aria-pressed": S.moneyPeriod === k,
-      onclick: () => { S.moneyPeriod = k; S.rep = null; render(); refresh(); } }))),
-    h("div", { class: "stat four" },
-      h("div", {}, h("b", { text: money(sum("gross_cents", stripe)) }), h("span", { text: "Paid in the app" })),
-      h("div", {}, h("b", { text: money(sum("refunds_cents")) }), h("span", { text: "Refunded" })),
-      h("div", {}, h("b", { text: money(sum("fees_cents")) }), h("span", { text: "Stripe fees" })),
-      h("div", {}, h("b", { text: money(sum("net_cents", stripe)) }), h("span", { text: "Net" }))),
-    sum("gross_cents", (r) => !stripe(r)) ? h("p", { class: "muted", text: "Plus " + money(sum("gross_cents", (r) => !stripe(r))) + " that coaches marked as paid to them (cash, Venmo), not through the app." }) : null,
-    unknown ? h("div", { class: "msg warn" }, h("span", { text: plural(unknown, "payment") + " " + (unknown === 1 ? "doesn't" : "don't") + " have Stripe's fee yet, so the fees shown are a little low and the net a little high. " }),
-      h("button", { class: "linkish", text: "Fill them in (checks the last 90 days)", onclick: () => runMoneyCheck(90) })) : null,
-    h("div", { class: "row wrap" },
-      h("button", { class: "btn sm", disabled: !rows.length, text: "Monthly totals (CSV)", onclick: () => downloadCsv("sf-tsunami-money-by-month-" + S.rep.from + "-to-" + S.rep.to + ".csv",
-        ["Month", "What for", "Payments", "Paid", "Refunded", "Stripe fees", "Net"],
-        rows.map((r) => [r.month.slice(0, 7), r.category, r.payments, dollars(r.gross_cents), dollars(r.refunds_cents), dollars(r.fees_cents), dollars(r.net_cents)])) }),
-      h("button", { class: "btn sm", disabled: !rows.length, text: "Every payment (CSV)", onclick: downloadMoneyLines }))),
-  ...(months.length ? months.map((mo) => {
-    const mr = rows.filter((r) => r.month === mo).sort((a, b) => CATEGORIES.indexOf(a.category) - CATEGORIES.indexOf(b.category));
-    return h("section", { class: "panel" }, h("h3", { text: monthName(mo) }),
-      h("div", { class: "list" }, mr.map((r) => h("div", { class: "li fixed" },
-        h("div", {}, h("b", { text: r.category }), h("small", { text: r.category === "Paid to a coach"
-          ? plural(r.payments, "session") + " marked paid"
-          : [plural(r.payments, "payment") + " · " + money(r.gross_cents) + " paid", r.refunds_cents ? money(r.refunds_cents) + " refunded" : "", r.fees_cents ? money(r.fees_cents) + " fees" : ""].filter(Boolean).join(" · ") })),
-        h("b", { class: "num", text: money(r.net_cents) })))),
-      h("div", { class: "kv total" }, h("span", { text: "Net through the app" }), h("b", { text: money(mr.filter(stripe).reduce((a, r) => a + r.net_cents, 0)) })));
-  }) : [h("div", { class: "empty", text: "No payments in this period." })])];
-}
-const dollars = (c) => (c / 100).toFixed(2);
-function downloadCsv(name, head, rows) {
-  const cell = (v) => {
-    let t = v == null ? "" : String(v);
-    if (/^[=+\-@]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = "'" + t;   // a spreadsheet would otherwise run it as a formula
-    return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
-  };
-  const text = "﻿" + [head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
-  const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
-  const a = h("a", { href: url, download: name });
-  document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
-}
-async function downloadMoneyLines() {
-  try {
-    const lines = await allRows(() => sb.rpc("coach_money_lines", { p_from: S.rep.from, p_to: S.rep.to }).order("paid_at").order("stripe_id"));
-    downloadCsv("sf-tsunami-payments-" + S.rep.from + "-to-" + S.rep.to + ".csv",
-      ["Date", "Receipt", "Name", "What for", "Type", "Description", "Amount", "Stripe fee", "Stripe id"],
-      lines.map((l) => [isoDay(ms(l.paid_at)), l.receipt_no, l.name, l.category, l.kind === "refund" ? "Refund" : l.kind === "membership" ? "Membership" : "Payment",
-        l.description, dollars(l.amount_cents), l.fee_cents == null ? "" : dollars(l.fee_cents), l.stripe_id]));
-  } catch (e) { toast(e.message || "Could not download. Try again.", true); }
-}
-
-const SOURCES = { app: ["the app"], teamup: ["TeamUp"], both: ["the app", "TeamUp"] };
-function attendanceReport() {
-  // One bar per week: how many attended, sessions in the app or (before the switch) in TeamUp. The database counts a
-  // session once, goalies included (TeamUp booked goalies as a class of their own), from migration 034.
-  const weeks = S.rep.weeks.map((r) => ({ week: r.week, attended: r.attended || 0, sessions: r.sessions || 0, no_shows: r.no_shows || 0,
-    late_cancels: r.late_cancels || 0, players: r.players || 0, spots: r.spots || 0, ofSpots: r.attended_of_spots || 0,
-    waitlisted: r.waitlisted, sources: SOURCES[r.source] || [] })).sort((a, b) => (a.week < b.week ? -1 : 1));
-  const last4 = weeks.slice(-5, -1).filter((w) => w.sessions);   // the last 4 full weeks
-  const sum = (f) => last4.reduce((a, w) => a + f(w), 0);
-  const spots4 = sum((w) => w.spots);
-  const fill = spots4 ? Math.round(100 * sum((w) => w.ofSpots) / spots4) : null;
-  const wk = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-  return [h("section", { class: "panel" }, h("h2", { text: "Attendance" }),
-    h("p", { class: "sub", text: "How many players attended each week, over the last 26 weeks, counting goalies and field players together. Sessions before the switch come from TeamUp's history." }),
-    h("div", { class: "stat" },
-      h("div", {}, h("b", { text: last4.length ? String(Math.round(sum((w) => w.attended) / last4.length)) : "—" }), h("span", { text: "Attended per week (last 4 weeks)" })),
-      h("div", {}, h("b", { text: last4.length ? (sum((w) => w.attended) / sum((w) => w.sessions)).toFixed(1) : "—" }), h("span", { text: "Average per session" })),
-      h("div", {}, h("b", { text: fill == null ? "—" : fill + "%" }), h("span", { text: "Of spots filled" }))),
-    weekChart(weeks, wk),
-    h("details", {}, h("summary", { text: "Week by week" }),
-      h("div", { class: "scrollx", tabindex: "0", role: "region", "aria-label": "Weeks, as a table" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ["Week of", "Sessions", "Attended", "No-shows", "Late cancels", "Waitlisted", "From"].map((t) => h("th", { scope: "col", text: t })))),
-        h("tbody", {}, weeks.slice().reverse().map((w) => h("tr", {}, h("th", { scope: "row", text: wk(w.week) }),
-          [w.sessions, w.attended, w.no_shows, w.late_cancels, w.waitlisted == null ? "—" : w.waitlisted, w.sources.join(" and ") || "—"].map((v) => h("td", { text: String(v) })))))))),
-    sessionTable()),
-  h("section", { class: "panel" }, h("h2", { text: "By time slot" }),
-    h("p", { class: "sub", text: "Each weekly session over the last 90 days (TeamUp's history before the switch): how many come, how full it runs, and how many were left on the waitlist. Use it to plan pool time." }),
-    S.rep.slots.length ? h("div", { class: "list" }, S.rep.slots.map((x) => h("div", { class: "li" },
-      h("div", {}, h("b", { text: x.day_name + " " + x.start_time + " · " + x.place + (x.kind !== "practice" ? " (" + (KIND[x.kind] || x.kind) + ")" : "") }),
-        h("small", { text: plural(x.sessions, "session") + " · " + x.avg_attended + " attended on average" + (x.avg_spots != null ? ", of " + x.avg_spots + " spots" : "") + (+x.avg_waitlisted ? " · " + x.avg_waitlisted + " left waiting" : "") + (x.no_shows ? " · " + plural(x.no_shows, "no-show") : "") })),
-      x.fill_pct == null ? null : h("span", { class: "chip " + (x.fill_pct >= 90 ? "warn" : x.fill_pct >= 60 ? "good" : ""), text: x.fill_pct + "% full" })))) : h("div", { class: "empty", text: "No sessions in the last 90 days." }))];
-}
-// Every session in the last 26 weeks, newest first, goalies counted with the field players.
-function sessionTable() {
-  const rows = S.rep.sessions || [];
-  if (!rows.length) return null;
-  return h("details", {}, h("summary", { text: "Session by session (" + rows.length + ")" }),
-    h("div", { class: "scrollx", tabindex: "0", role: "region", "aria-label": "Sessions, as a table" }, h("table", { class: "mini" },
-      h("thead", {}, h("tr", {}, ["Session", "Where", "Attended", "Goalies", "No-shows", "Late cancels", "Spots", "From"].map((t) => h("th", { scope: "col", text: t })))),
-      h("tbody", {}, rows.map((x) => h("tr", {},
-        h("th", { scope: "row", text: F(ms(x.starts_at), { weekday: "short", month: "short", day: "numeric" }) + " · " + tm(ms(x.starts_at)) + (x.kind !== "practice" ? " (" + (KIND[x.kind] || x.kind) + ")" : "") }),
-        [x.place || "—", x.came, x.goalies, x.no_shows, x.late_cancels, x.spots == null ? "—" : x.spots, (SOURCES[x.source] || []).join(" and ") || "—"].map((v) => h("td", { text: String(v) }))))))));
-}
-// A column chart in plain HTML, so its text stays readable at any width. Each week's column is the hover target.
-function weekChart(weeks, wk) {
-  const max = Math.max(1, ...weeks.map((w) => w.attended));
-  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500].find((s) => max / s <= 4) || 1000;
-  const top = Math.ceil(max / step) * step;
-  const ticks = []; for (let v = 0; v <= top; v += step) ticks.push(v);
-  const tip = h("div", { class: "tip", role: "status", hidden: true });
-  const say = (w, col) => {
-    tip.textContent = "Week of " + wk(w.week) + ": " + (w.sessions ? plural(w.attended, "player") + " over " + plural(w.sessions, "session") + (w.sources.length ? " (" + w.sources.join(" and ") + ")" : "") : "no sessions");
-    tip.hidden = false;
-    const plot = col.parentNode, x = plot.offsetLeft + col.offsetLeft + col.offsetWidth / 2;
-    tip.style.left = Math.min(Math.max(x, 115), plot.offsetLeft + plot.offsetWidth - 115) + "px";
-  };
-  const lastIdx = weeks.map((w) => !!w.sessions).lastIndexOf(true);
-  const plot = h("div", { class: "plot", role: "group", "aria-label": "Players who attended each week" },
-    ticks.map((v) => h("div", { class: "grid", style: "bottom:" + (100 * v / top) + "%", "aria-hidden": "true" }, h("span", { class: "ytick", text: String(v) }))),
-    weeks.map((w, i) => {
-      const col = h("div", { class: "col", tabindex: "0", role: "img", "aria-label": "Week of " + wk(w.week) + ": " + (w.sessions ? plural(w.attended, "player") + " over " + plural(w.sessions, "session") : "no sessions"),
-        onmouseenter: () => say(w, col), onfocus: () => say(w, col), onmouseleave: () => { tip.hidden = true; }, onblur: () => { tip.hidden = true; } },
-        i === lastIdx ? h("span", { class: "cap", style: "bottom:calc(" + (100 * w.attended / top) + "% + 2px)", text: String(w.attended), "aria-hidden": "true" }) : null,
-        h("div", { class: "bar", style: "height:" + (100 * w.attended / top) + "%" }));
-      return col;
-    }));
-  const xl = h("div", { class: "xl", "aria-hidden": "true" }, weeks.map((w, i) => h("span", { text: (weeks.length - 1 - i) % 4 === 0 ? wk(w.week) : "" })));
-  return h("div", { class: "chart" }, plot, xl, tip);
-}
-
-function activityReport() {
-  const rows = S.rep.rows || [];
-  const only = (r) => { S.actUser = r.subject_user; S.actUserName = r.subject_name; S.rep = null; render(); refresh(); };
-  return [h("section", { class: "panel" }, h("h2", { text: "What coaches changed" }),
-    h("p", { class: "sub", text: "Newest first: practices, players, refunds, credits, settings and TeamUp imports. Players' own signups and cancels are not listed here." }),
-    S.actUser ? h("div", { class: "row" }, h("span", { text: "Only changes for " + (S.actUserName || "one person") + "." }),
-      h("button", { class: "fchip", text: "Show everyone", onclick: () => { S.actUser = null; S.actUserName = ""; S.rep = null; render(); refresh(); } })) : null,
-    rows.length ? h("div", { class: "list" }, rows.map((r) => h("div", { class: "li" },
-      h("div", {}, h("b", { text: r.summary }), h("small", { text: dt(ms(r.at)) + " · " + (r.actor_name || "The app") })),
-      r.subject_user && !S.actUser ? h("button", { class: "btn sm ghost", text: "Only " + (r.subject_name || "them").split(" ")[0], onclick: () => only(r) }) : null))) : h("div", { class: "empty", text: "Nothing yet." }),
-    S.rep.more ? h("div", { class: "row end" }, h("button", { class: "btn sm", text: "Show older", onclick: async () => {
-      try {
-        const more = await rpc("coach_activity", { p_user: S.actUser, p_before: rows[rows.length - 1].id, p_limit: 100 });
-        S.rep.rows = rows.concat(more); S.rep.more = more.length === 100; render();
-      } catch (e) { toast(e.message || "Could not load more.", true); }
-    } })) : null)];
 }
 
 /* ----- setup ----- */
@@ -2385,6 +2155,7 @@ async function main() {
       account.reset();
       coachMembers.reset();
       coachPayments.reset();
+      coachReports.reset();
       coachTeamUp.reset();
       activeRefresh = null;
       Object.assign(S, {
