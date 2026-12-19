@@ -218,8 +218,10 @@ begin
       end if;
       return jsonb_build_object('status', 'processing');
     end if;
-    if s.status = 'confirmed' then return jsonb_build_object('status', 'confirmed',
-      'owed', s.owed_since is not null or s.added_by is not null); end if;
+    if s.status = 'confirmed' and s.owed_since is null
+        and (s.added_by is null or s.stripe_payment_intent is not null) then
+      return jsonb_build_object('status', 'confirmed', 'owed', s.added_by is not null);
+    end if;
     select greatest(-coalesce(sum(p.amount_cents), 0), 0) into refunded_cents from public.payments p
       where p.signup_id = s.id and p.kind = 'refund'
         and (s.stripe_payment_intent is null or p.refund_for = s.stripe_payment_intent);
