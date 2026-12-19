@@ -2150,7 +2150,7 @@ function authView() {
       return "Welcome to SF Tsunami.";
     }
     const { error } = await sb.auth.signInWithPassword({ email: d.email.trim(), password: d.password });
-    if (error) throw new Error(error.message === "Invalid login credentials" ? "That email and password do not match." : error.message);
+    if (error) throw new Error(error.message === "Invalid login credentials" ? "That email and password don't match. New here? Your TeamUp password doesn't work in this app, so choose \"Create an account\" first. Already signed up? Use \"Forgot password?\"." : error.message);
     return null;
   }, (m) => m);
   return [S.closedNotice ? h("div", { class: "banner", role: "status", text: "Your account is closed. Thanks for playing with SF Tsunami." }) : null,

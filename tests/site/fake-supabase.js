@@ -204,8 +204,10 @@
         auth: {
           getSession: async () => ({ data: { session } }),
           onAuthStateChange: (cb) => { listeners.push(cb); return { data: { subscription: { unsubscribe() {} } } }; },
-          signInWithPassword: async ({ email }) => {
+          signInWithPassword: async ({ email, password }) => {
             record({ type: "auth", name: "signInWithPassword" });
+            // F.wrongPassword: what Supabase answers for an unknown email or a wrong password.
+            if (F.wrongPassword && password === F.wrongPassword) return { data: { session: null }, error: { message: "Invalid login credentials" } };
             session = { access_token: "t", user: { id: F.signInAs, email } };
             listeners.forEach((cb) => cb("SIGNED_IN", session));
             return { data: { session }, error: null };
