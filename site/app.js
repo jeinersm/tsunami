@@ -68,16 +68,16 @@ function toast(t, err) {
   $("#toast").replaceChildren(n);
   setTimeout(() => n.remove(), 4200);
 }
-async function act(work, ok) {
+async function act(work, ok, { updateRoster = false } = {}) {
   if (busy) return;
-  setBusy(true); render();
+  setBusy(true); render({ updatePractices: updateRoster });
   try {
     const r = await work();
     const t = ok ? (typeof ok === "function" ? ok(r) : ok) : null;
     if (t) toast(t.text || t, !!t.err);
   }
   catch (e) { toast(e.message || "Could not save. Try again.", true); }
-  finally { setBusy(false); await refresh({ replace: true }); }
+  finally { setBusy(false); await refresh({ replace: true, updateRoster }); }
 }
 
 /* ---------- loading ---------- */
@@ -250,7 +250,7 @@ async function readCheckinScreen(c, current) {
 }
 
 let sessionRevision = 0, activeRefresh = null;
-function refresh({ background = false, replace = false } = {}) {
+function refresh({ background = false, replace = false, updateRoster = false } = {}) {
   if (!sb || !S.authKnown) { render(); return Promise.resolve(); }
   const uid = S.session?.user.id, revision = sessionRevision;
   const screen = screenKey();
@@ -286,7 +286,7 @@ function refresh({ background = false, replace = false } = {}) {
     } catch (e) {
       if (current()) S.err = { screen, message: e.message || "Request failed." };
     } finally {
-      if (current()) { activeRefresh = null; render({ updatePractices: background && view === "practices" && !!uid }); }
+      if (current()) { activeRefresh = null; render({ updatePractices: (background || updateRoster) && view === "practices" && !!uid }); }
     }
   })();
   return request.promise;
@@ -645,9 +645,14 @@ function whenText(p) {
 }
 function rosterBlock(p, b) {
   const rows = [];
-  const you = (r) => (S.session && r.user_id === S.session.user.id ? " (you)" : "");
-  for (const r of ["field", "goalie"]) for (const x of b[r].going) rows.push(h("div", { class: "r" }, h("span", { text: x.display_name + you(x) }), h("span", { text: roleName(r, p) + (x.status === "pending" ? " · paying" : "") })));
-  for (const r of ["field", "goalie"]) for (const x of b[r].wait) rows.push(h("div", { class: "r" }, h("span", { text: x.display_name + you(x) }), h("span", { text: roleName(r, p) + " waitlist #" + x.place })));
+  const row = (x, detail) => {
+    // Unlinked TeamUp bookings expose no account ID or private identifying details.
+    const key = x.user_id ? "player:" + x.user_id : JSON.stringify(["teamup", x.display_name, x.role, x.created_at]);
+    const you = S.session && x.user_id === S.session.user.id ? " (you)" : "";
+    return h("div", { class: "r", "data-k": key }, h("span", { text: x.display_name + you }), h("span", { text: detail }));
+  };
+  for (const r of ["field", "goalie"]) for (const x of b[r].going) rows.push(row(x, roleName(r, p) + (x.status === "pending" ? " · paying" : "")));
+  for (const r of ["field", "goalie"]) for (const x of b[r].wait) rows.push(row(x, roleName(r, p) + " waitlist #" + x.place));
   return h("div", { class: "roster" }, rows.length ? rows : h("span", { class: "eyebrow", text: "No one yet" }));
 }
 // Initials circles: each colour has at least 4.5:1 contrast with the white letters (WCAG AA).
@@ -895,9 +900,10 @@ function manageBlock(p) {
         notesBits({ allergies: pr.allergies, staff_note: ((S.staffRows || []).find((r) => r.signup_id === s.id) || {}).staff_note }),
         warn ? h("small", { class: "usaw-warn", text: "USA Water Polo expires " + (pr.usaw_expires || "?") + ", before this " + what(p) + ". Follow up with them." }) : null,
         h("div", { class: "btns" },
-          s.status !== "confirmed" ? h("button", { class: "btn sm primary", text: "Mark paid", onclick: () => act(() => rpc("coach_mark_paid", { p_signup: s.id }), "Marked paid.") }) : null,
+          s.status !== "confirmed" ? h("button", { class: "btn sm primary", text: "Mark paid", onclick: () => act(() => rpc("coach_mark_paid", { p_signup: s.id }), "Marked paid.", { updateRoster: true }) }) : null,
           isOwed(s) ? owedButtons(s.id, !!pr.card_charge_ok_at, pname(s.user_id)) : null,
-          isPast(p) && s.status === "confirmed" ? h("button", { class: "btn sm", text: s.no_show ? "Undo no-show" : "No-show", onclick: () => act(() => rpc("coach_set_no_show", { p_signup: s.id, p_value: !s.no_show })) }) : null,
+          isPast(p) && s.status === "confirmed" ? h("button", { class: "btn sm", "data-k": "no-show:" + s.id, text: s.no_show ? "Undo no-show" : "No-show",
+            onclick: () => act(() => rpc("coach_set_no_show", { p_signup: s.id, p_value: !s.no_show }), null, { updateRoster: true }) }) : null,
           s.stripe_payment_intent ? h("a", { class: "btn sm", href: stripeUrl(s.stripe_payment_intent), target: "_blank", rel: "noopener", text: "Stripe" }) : null,
           !isPast(p) || s.added_by ? h("button", { class: "btn sm", text: "Remove", onclick: () => removePlayer(s) }) : null));
     }) : h("small", { text: "No signups yet." }));
@@ -947,7 +953,8 @@ function staffBlock(p) {
         s.medical_notes ? h("small", { class: "medical", text: "Medical: " + s.medical_notes }) : null,
         notesBits(s),
         s.warning ? h("small", { class: "usaw-warn", text: "USA Water Polo expires " + (s.usaw_expires || "?") + ", before this " + what(p) + ". Follow up with them." }) : null,
-        isPast(p) && s.status === "confirmed" ? h("div", { class: "btns" }, h("button", { class: "btn sm", text: s.no_show ? "Undo no-show" : "No-show", onclick: () => act(() => rpc("coach_set_no_show", { p_signup: s.signup_id, p_value: !s.no_show })) })) : null);
+        isPast(p) && s.status === "confirmed" ? h("div", { class: "btns" }, h("button", { class: "btn sm", "data-k": "no-show:" + s.signup_id, text: s.no_show ? "Undo no-show" : "No-show",
+            onclick: () => act(() => rpc("coach_set_no_show", { p_signup: s.signup_id, p_value: !s.no_show }), null, { updateRoster: true }) })) : null);
     }) : h("small", { text: "No signups yet." }));
 }
 /* ---------- check-in at the pool (migration 026) ---------- */
@@ -1520,7 +1527,7 @@ async function copyEmails(list) {
 async function removePlayer(s) {
   const paid = s.status === "confirmed" && s.paid_via === "stripe";
   if (!(await ask("Remove " + pname(s.user_id) + "?", "They lose their spot and the next person in line moves up." + (paid ? " Their " + money(s.amount_cents) + " payment is refunded." : ""), "Remove", true))) return;
-  act(() => fn("cancel-signup", { signup_id: s.id, force_refund: true }), (r) => r.message || (r.refunded ? "Removed and refunded." : "Removed."));
+  act(() => fn("cancel-signup", { signup_id: s.id, force_refund: true }), (r) => r.message || (r.refunded ? "Removed and refunded." : "Removed."), { updateRoster: true });
 }
 /* ---------- coach tools: Practices, Members, Payments, Setup ---------- */
 const COACH_TABS = [["practices", "Practices"], ["members", "Members"], ["payments", "Payments"], ["reports", "Reports"], ["teamup", "TeamUp"], ["setup", "Setup"]];
@@ -1757,7 +1764,7 @@ function render({ updatePractices = false } = {}) {
   else scrollTo(0, S.toTop ? 0 : y);
   S.toTop = false;
 }
-// Only a background Practices refresh uses this patch. Match cards and controls by their stable keys; unkeyed
+// Background Practices refreshes and roster actions use this patch. Match cards and controls by their stable keys; unkeyed
 // controls match their visible target so a different action cannot inherit keyboard focus.
 function practiceNodeKey(node) {
   if (node.nodeType !== Node.ELEMENT_NODE) return node.nodeType;

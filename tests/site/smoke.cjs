@@ -796,8 +796,20 @@ async function done(t) {
     ok(await t.p.locator("#p-p-done").getByText("Medical: Asthma: inhaler in bag").isVisible(), "coach: roster shows medical notes");
     ok(await t.p.locator("#p-p-done").getByText("Emergency: Sam Park (spouse) 415-555-0111", { exact: false }).isVisible(), "coach: roster shows the emergency contact");
     ok(!(await t.p.getByRole("button", { name: "Coach tools ⌄" }).count()), "coach: no admin Coach tools on practices");
-    await t.p.locator("#p-p-done").getByRole("button", { name: "No-show" }).click();
-    await t.p.waitForTimeout(200);
+    const noShow = t.p.locator("#p-p-done").getByRole("button", { name: "No-show" });
+    await noShow.evaluate((el) => {
+      el.scrollIntoView({ block: "center" });
+      el.focus({ preventScroll: true });
+      window.__attendanceAction = el;
+      window.__attendanceRow = el.closest(".mrow");
+      window.__attendanceTop = el.getBoundingClientRect().top;
+    });
+    await t.p.keyboard.press("Enter");
+    const undo = t.p.locator("#p-p-done").getByRole("button", { name: "Undo no-show" });
+    await undo.waitFor();
+    ok(await undo.evaluate((el) => el === window.__attendanceAction && el.closest(".mrow") === window.__attendanceRow
+      && document.activeElement === el && Math.abs(el.getBoundingClientRect().top - window.__attendanceTop) < 2),
+      "marking a no-show updates the original practice roster row and keeps the focused action in place");
     ok(t.calls.some((c) => c.type === "rpc" && c.name === "staff_roster") && t.calls.some((c) => c.type === "rpc" && c.name === "coach_set_no_show"),
       "coach: roster comes from staff_roster, and No-show calls coach_set_no_show");
     ok(!t.calls.some((c) => c.type === "table" && c.table === "profiles" && String(c.cols || "").includes("medical_notes")),
@@ -2131,6 +2143,35 @@ async function done(t) {
     ok(!await t.p.locator("#debug-panel").count() && !await t.p.evaluate(() => performance.getEntriesByType("resource").some((r) => /debug\.js/.test(r.name))),
       "the debug log is not loaded on a normal visit");
     await done(t);
+    // The public practice roster keeps player rows when the list changes order.
+    const rosterFixture = fixtures();
+    const [firstRosterRow] = rosterFixture.tables.practice_roster;
+    rosterFixture.tables.practice_roster.push(
+      { ...firstRosterRow, user_id: "roster-player", display_name: "Blair C.", status: "waitlist", place: 1 },
+      { ...firstRosterRow, user_id: null, display_name: "Casey N. (TeamUp)" });
+    t = await page(browser, base, rosterFixture, "#practices");
+    const publicRoster = t.p.locator("#p-p-open .roster");
+    const rosterToggle = t.p.locator("#p-p-open").getByRole("button", { name: "See roster" });
+    await rosterToggle.click();
+    const blairRow = publicRoster.locator(".r").filter({ hasText: "Blair C." });
+    await blairRow.evaluate((el) => {
+      window.__blairRosterRow = el;
+      window.__teamupRosterRow = el.previousElementSibling;
+    });
+    await t.p.evaluate(() => {
+      const rows = window.__FIXTURES.tables.practice_roster;
+      rows.shift();
+      Object.assign(rows[0], { status: "pending", place: null });
+    });
+    await refreshVisible(t.p);
+    await blairRow.getByText("Field · paying", { exact: true }).waitFor();
+    ok(await blairRow.evaluate((el) => el === window.__blairRosterRow
+      && el.nextElementSibling === window.__teamupRosterRow
+      && el.parentElement.firstElementChild === el)
+      && await t.p.locator("#p-p-open").getByRole("button", { name: "Hide roster" }).evaluate((el) => el === document.activeElement),
+      "a reordered player roster keeps the same signup and TeamUp rows and keeps focus on the expanded roster");
+    await done(t);
+
     // 34b. The background refresh keeps the actual card and action nodes when counts and countdowns change.
     const clock = Date.now();
     const opening = practice("clock", 1, { opens_at: new Date(clock + 155000).toISOString() });
