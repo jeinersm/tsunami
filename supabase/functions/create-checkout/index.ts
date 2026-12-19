@@ -118,7 +118,7 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
       },
     }],
     expires_at: expiresAt,
-    success_url: `${base}/?paid=${s.id}`,
+    success_url: `${base}/?paid=${s.id}&attempt=${s.id}`,
     cancel_url: `${base}/?checkout=cancelled`,
   });
 
@@ -148,7 +148,7 @@ async function membershipCheckout(planId: string, profile: Profile, base: string
   const common = {
     customer,
     client_reference_id: profile.id,
-    success_url: `${base}/?member=1#account`,
+    success_url: `${base}/?member={CHECKOUT_SESSION_ID}#account`,
     cancel_url: `${base}/#account`,
     // ACH bank debit first: about 0.8% (capped at $5) instead of 2.9% + 30 cents for a card. A membership does not
     // hold a spot, so a few days to clear is fine. Cards stay available.
@@ -202,7 +202,7 @@ async function membershipCheckout(planId: string, profile: Profile, base: string
   }
 
   const { sessions } = stripe.checkout;
-  const result = plan.billing === "once" ? await oneTimeCheckout(sessions, params)
+  const result = plan.billing === "once" ? await oneTimeCheckout({ rpc, sessions }, params)
     : await recurringCheckout({ rpc, sessions }, { userId: profile.id, planId: plan.id, terms: t, params });
   return result.problem ? fail(result.problem, 409) : json(result);
 }

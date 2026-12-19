@@ -5,11 +5,25 @@ import { F, h, ms, pacificDate, plural, range, TZ } from "./view-helpers.js?v=__
 // "2026-12-08" + "18:45" in Pacific time -> epoch ms, whatever the viewer's own time zone.
 function pacificToUtc(date, time) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "") || !/^\d{2}:\d{2}$/.test(time || "")) return 0;
-  const guess = Date.parse(date + "T" + time + ":00Z");
-  const asPacific = (t) => { const x = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(t)).map((y) => [y.type, y.value])); return Date.parse(x.year + "-" + x.month + "-" + x.day + "T" + x.hour + ":" + x.minute + ":00Z"); };
-  let t = guess - (asPacific(guess) - guess);
-  t -= asPacific(t) - guess;    // second pass settles daylight-saving edges
-  return t;
+  const [year, month, day] = date.split("-").map(Number);
+  const [hour, minute] = time.split(":").map(Number);
+  if (hour > 23 || minute > 59) return 0;
+  const wall = Date.UTC(year, month - 1, day, hour, minute);
+  const partsAt = (utc) => Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+    timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date(utc)).map((p) => [p.type, p.value]));
+  const matches = (utc) => {
+    const p = partsAt(utc);
+    return +p.year === year && +p.month === month && +p.day === day && +p.hour === hour && +p.minute === minute;
+  };
+  // Sampling both sides of the requested local day covers both standard and daylight offsets.
+  const candidates = new Set();
+  for (let utc = wall - 36 * 36e5; utc <= wall + 36 * 36e5; utc += 15 * 60e3) {
+    if (matches(utc)) candidates.add(utc);
+  }
+  if (!candidates.size) return 0;
+  return Math.min(...candidates);
 }
 
 const scheduleDays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];

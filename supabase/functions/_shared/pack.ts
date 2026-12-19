@@ -59,7 +59,7 @@ export async function packCheckout(deps: PackDeps, user: { id: string; email: st
       },
     }],
     expires_at: Math.min(now + MAX_SESSION_SECONDS, Math.max(now + MIN_SESSION_SECONDS, holdEnd)),
-    success_url: `${base}/?pack=paid#account`,
+    success_url: `${base}/?pack=${p.id}#account`,
     cancel_url: `${base}/#account`,
   });
   await deps.rpc("pack_checkout_opened", { p_purchase: p.id, p_session: session.id });

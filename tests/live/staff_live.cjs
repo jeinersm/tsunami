@@ -83,7 +83,7 @@ async function scan(t, screen) {
   if (wide) sideways.push(screen + ": " + wide);
   if (!process.env.AXE) return;
   await t.p.addScriptTag({ path: process.env.AXE });
-  const found = await t.p.evaluate(async () => (await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] })).violations
+  const found = await t.p.evaluate(async () => (await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] })).violations
     .map((v) => ({ id: v.id, help: v.help, nodes: v.nodes.map((n) => n.target.join(" ") + " :: " + (n.failureSummary || "").replace(/\s+/g, " ").slice(0, 200)) })));
   for (const v of found) {
     const seen = axeFound.get(v.id) || { ...v, nodes: new Set(), screens: new Set() };

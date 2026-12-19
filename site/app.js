@@ -26,7 +26,7 @@ const cfg = window.TSUNAMI_CONFIG || {};
 const $ = (s) => document.querySelector(s);
 
 const S = {
-  session: null, me: null, settings: null, practices: [], roster: {}, mine: {}, myHistory: [], prices: {}, membership: null,
+  session: null, me: null, settings: null, practices: [], roster: {}, counts: {}, mine: {}, myHistory: [], prices: {}, membership: null,
   accountData: null, setupData: null, venues: [], coachSignups: [], refundIssues: [], profiles: {},
   tiers: [], agreements: [], accepted: {}, invites: {}, coachInvites: [], members: null, membersDays: 90,
   paymentsList: null, coachTab: "practices",
@@ -175,11 +175,12 @@ async function readPracticeScreen(uid, managed, current) {
   if (!current()) return {};
   const ids = practices.map((p) => p.id);
   const priceable = practices.filter((p) => !p.cancelled && (!isPast(p) || lateOpen(p, settings))).map((p) => p.id);
-  const [rows, myHistory, prices, staff] = await Promise.all([
+  const [rows, myHistory, prices, staff, counts] = await Promise.all([
     ids.length ? q(sb.from("practice_roster").select("*").in("practice_id", ids)) : [],
     ids.length ? q(sb.from("signups").select("*").eq("user_id", uid).in("practice_id", ids)) : [],
     priceable.length ? rpc("my_prices", { p_practices: priceable }).catch(() => ({})) : {},
     readManagedPractices(ids, isStaff() ? managed.filter((id) => ids.includes(id)) : []),
+    ids.length ? q(sb.from("practice_signup_counts").select("*").in("practice_id", ids)).catch(() => []) : [],
   ]);
   if (!current()) return {};
   const mine = Object.fromEntries(myHistory.filter(isActive).map((s) => [s.practice_id, s]));
@@ -191,7 +192,7 @@ async function readPracticeScreen(uid, managed, current) {
   const roster = {};
   for (const row of rows) (roster[row.practice_id] ||= []).push(row);
   return { settings, practices, tiers, agreements, accepted, teamupLinked, owed: owed || [], invites: Object.fromEntries(invites.map((i) => [i.practice_id, true])),
-    roster, myHistory, mine, prices: prices || {}, practicePayments, myCode, ...staff };
+    roster, counts: Object.fromEntries((counts || []).map((c) => [c.practice_id, c])), myHistory, mine, prices: prices || {}, practicePayments, myCode, ...staff };
 }
 
 const readCoachPractices = (current) => loadCoachPractices(current, {
@@ -293,10 +294,14 @@ const isActive = (s) => s.status === "confirmed" || s.status === "waitlist" || (
 
 /* ---------- derived state per practice ---------- */
 function build(p) {
-  const rows = S.roster[p.id] || [], o = {};
+  const rows = S.roster[p.id] || [], count = S.counts[p.id], o = {};
   for (const r of ["field", "goalie"]) {
-    const going = rows.filter((x) => x.role === r && x.status !== "waitlist").sort((a, b) => ms(a.created_at) - ms(b.created_at));
-    const wait = rows.filter((x) => x.role === r && x.status === "waitlist").sort((a, b) => a.place - b.place);
+    const listedGoing = rows.filter((x) => x.role === r && x.status !== "waitlist").sort((a, b) => ms(a.created_at) - ms(b.created_at));
+    const listedWait = rows.filter((x) => x.role === r && x.status === "waitlist").sort((a, b) => a.place - b.place);
+    const taken = r === "goalie" ? count?.goalie_taken : count?.field_taken;
+    const waiting = r === "goalie" ? count?.goalie_waitlist : count?.field_waitlist;
+    const going = listedGoing.length ? listedGoing : Array.from({ length: taken || 0 }, () => ({ role: r, status: "confirmed", display_name: "" }));
+    const wait = listedWait.length ? listedWait : Array.from({ length: waiting || 0 }, (_, i) => ({ role: r, status: "waitlist", place: i + 1, display_name: "" }));
     o[r] = { going, wait, cap: r === "goalie" ? p.goalieCap : p.fieldCap };
   }
   const me = S.mine[p.id] || null;
@@ -347,14 +352,17 @@ function refundNow(p, s) {
     }
     return { pct: 0, text: "Refunds ended " + dt(p.cancelBy) + ", so your payment is not refunded. It still frees your spot." };
   }
-  if (s.paid_via === "credit") {
-    return S.now <= p.cancelBy ? { pct: 100, text: "Your credit comes back to you." }
-      : { pct: 0, text: "It is too close to the start to get the credit back. Cancelling still frees your spot." };
+  if (s.paid_via === "credit" || s.paid_via === "credit_account") {
+    if (p.refundPolicy === "none") return { pct: 0, text: "This event keeps its practice credit. Cancelling still frees your spot." };
+    if (S.now > p.cancelBy) return { pct: 0, text: "It is too close to the start to get the credit back. Cancelling still frees your spot." };
+    if (s.paid_via === "credit" || S.now <= p.fullRefundBy) return { pct: 100, text: "Your credit comes back to you." }
+    return { pct: p.latePct, text: "You get " + p.latePct + "% of the practice credit back." };
   }
   if (s.paid_via === "teamup") {
     return { pct: null, text: "You booked this in TeamUp. Cancelling frees your spot" + (S.now > p.cancelBy ? " (it counts as a late cancel)" : "") + ". If you paid in TeamUp, ask a coach about a refund." };
   }
   if (s.paid_via === "membership") {
+    if (p.refundPolicy === "none") return { pct: 0, text: "This event keeps the membership practice. Cancelling still frees your spot." };
     return S.now <= p.cancelBy ? { pct: 100, text: "The practice goes back into your monthly allowance." }
       : { pct: 0, text: "It is less than " + Math.round((p.start - p.cancelBy) / 36e5) + " hours to the start, so this still counts toward your monthly practices. It still frees your spot." };
   }
@@ -362,9 +370,12 @@ function refundNow(p, s) {
 }
 async function cancelMine(p, b) {
   const s = b.me, wait = s.status === "waitlist", held = s.status === "pending";
+  const quote = !wait && !held
+    ? await rpc("my_cancellation_quote", { p_signup: s.id }).catch(() => refundNow(p, s))
+    : null;
   const body = wait ? "You will lose your place in line."
     : held ? "You have not paid yet, so nothing is charged. Your spot goes to the next person."
-    : refundNow(p, s).text;
+    : (quote?.text || refundNow(p, s).text);
   const ok = await ask(wait ? "Leave the waitlist?" : held ? "Give up this spot?" : "Cancel your spot?", body, wait ? "Leave waitlist" : "Cancel spot", true);
   if (!ok) return;
   act(() => fn("cancel-signup", { signup_id: s.id }), (r) => r.message || (r.refunded
@@ -1523,35 +1534,44 @@ async function afterCheckout() {
   history.replaceState(null, "", u.pathname + u.search + u.hash);
   if (cancelled && !pack) { toast("Checkout cancelled. Your spot stays held for a little while if you want to pay."); return; }
 
-  if (pack) toast("Thanks! Your bootcamp sessions will show on your Account page in a moment.");
-  else { S.confirming = { id: paid, kind: member ? "member" : "practice" }; render(); }
+  if (pack) { S.confirming = { id: pack, kind: "pack" }; render(); }
+  else { S.confirming = { id: member || paid, kind: member ? "member" : "practice" }; render(); }
 
   let result = null, wasOwed;
   for (let i = 0; i < (pack ? 10 : 20) && current(); i++) {
     if (pack) {
-      if ((await rpc("my_pack").catch(() => null))?.paid_at) { result = "pack"; break; }
+      const status = await rpc("checkout_status", { p_kind: "pack", p_ref: pack }).catch(() => null);
+      if (status?.status === "confirmed") { result = "pack"; break; }
+      if (status?.status === "refunded" || status?.status === "failed") { result = status.status; break; }
     } else if (member) {
-      if ((await rpc("my_membership").catch(() => null))?.active) { result = "member"; break; }
+      const status = await rpc("checkout_status", { p_kind: "membership", p_ref: member }).catch(() => null);
+      if (status?.status === "confirmed") { result = "member"; break; }
+      if (status?.status === "refunded" || status?.status === "failed") { result = status.status; break; }
     } else {
-      const [signup, payments] = await Promise.all([
-        q(sb.from("signups").select("*").eq("user_id", uid).eq("id", paid).maybeSingle()).catch(() => null),
-        q(readPayments(uid).eq("signup_id", paid)).catch(() => []),
-      ]);
-      if (signup) wasOwed = !!signup.added_by || (S.owed || []).some((o) => o.signup_id === paid);
-      if (wasOwed !== false && payments.some((x) => x.kind !== "refund")) { result = "owed"; break; }
-      if (wasOwed === false && signup?.status === "confirmed") { result = "confirmed"; break; }
-      if (wasOwed === false && payments.some((x) => x.kind === "refund")) { result = "refunded"; break; }
+      const status = await rpc("checkout_status", { p_kind: "practice", p_ref: paid }).catch(() => null);
+      if (status?.status === "confirmed") {
+        result = status.owed || (S.owed || []).some((o) => o.signup_id === paid) ? "owed" : "confirmed";
+        break;
+      }
+      if (status?.status === "refunded") { result = status.full ? "refunded" : "partially_refunded"; break; }
+      if (status?.status === "failed") { result = "not_confirmed"; break; }
     }
     await new Promise((resolve) => setTimeout(resolve, pack ? 2000 : i < 5 ? 1500 : 3000));
   }
   if (!current()) return;
   S.confirming = null;
   await refresh({ replace: true });
-  if (!current() || pack) return;
-  if (result === "member") toast("Membership active. Welcome!");
+  if (!current()) return;
+  if (pack && result === "pack") toast("Bootcamp pack purchase confirmed.");
+  else if (pack && result === "refunded") toast("This pack was no longer available when your payment arrived, so it was refunded.", true);
+  else if (pack && result === "failed") toast("The pack purchase did not finish.", true);
+  else if (pack) toast("Still confirming your pack purchase. Refresh in a minute.", true);
+  else if (result === "member") toast("Membership active. Welcome!");
   else if (result === "owed") toast("Payment received. Thank you!");
   else if (result === "confirmed") toast("Payment confirmed. You're in!");
   else if (result === "refunded") toast("This spot was no longer available when your payment arrived, so it was refunded in full.", true);
+  else if (result === "partially_refunded") toast("This spot was no longer available. The payment was only partially refunded.", true);
+  else if (result === "not_confirmed") toast("This spot could not be confirmed. Check your Account for payment and signup status.", true);
   else toast(member ? "Still confirming your membership. Refresh in a minute."
     : "Still confirming your payment. Refresh in a minute; you will not be charged twice.", true);
 }

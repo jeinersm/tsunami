@@ -51,6 +51,7 @@
 \i supabase/migrations/20261219170817_serialize_refund_recording.sql
 \i supabase/migrations/20261219182000_teamup_staged_import.sql
 \i supabase/migrations/20261219183000_checkout_status.sql
+\i supabase/migrations/20261219184000_browser_authority.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -2076,7 +2077,7 @@ select pg_temp.chk('017/024/026/029/030/034: signed-in users can run exactly the
     'coach_teamup_link', 'coach_teamup_match_registrations', 'coach_teamup_merge', 'coach_teamup_not_same', 'coach_teamup_people',
     'coach_teamup_set_email', 'coach_teamup_summary', 'coach_teamup_sync', 'coach_teamup_unlink', 'coach_usaw_warnings',
     'coach_waive_owed', 'confirm_my_profile', 'is_admin', 'is_coach', 'is_staff',
-    'my_account_closing', 'my_account_credit', 'my_data', 'my_discount_code', 'my_history',
+    'my_account_closing', 'my_account_credit', 'my_cancellation_quote', 'my_data', 'my_discount_code', 'my_history',
     'my_membership', 'my_membership_terms', 'my_owed', 'my_pack', 'my_price',
     'my_prices', 'my_teamup_history', 'public_schedule', 'remove_push_subscription', 'save_push_subscription',
     'self_check_in', 'set_card_charge_ok', 'set_my_discount_code', 'staff_check_in', 'staff_checkin_code',

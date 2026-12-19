@@ -10,9 +10,17 @@ permissions:
 
 jobs:
   phone:
-    name: Phone and accessibility
+    name: ${{ matrix.name }} and accessibility
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: iPhone 13
+            device: iPhone 13
+          - name: Pixel 7
+            device: Pixel 7
     defaults:
       run:
         shell: bash
@@ -60,7 +68,7 @@ jobs:
 
       - name: Test phone layout and accessibility
         env:
-          DEVICE: 'iPhone 13'
+          DEVICE: ${{ matrix.device }}
           AXE: ${{ github.workspace }}/tests/site/node_modules/axe-core/axe.min.js
         run: node tests/site/smoke.cjs 2>&1 | tee "$RUNNER_TEMP/tsunami-phone.log"
 
