@@ -44,7 +44,7 @@ begin
     return jsonb_build_object('pct', pr.late_refund_pct, 'amount_cents', 0,
       'text', 'You get ' || pr.late_refund_pct || '% of the practice credit back.');
   end if;
-  if s.paid_via <> 'stripe' then
+  if s.paid_via is distinct from 'stripe' then
     return jsonb_build_object('pct', 0, 'amount_cents', 0,
       'text', 'This spot has no card refund. It still frees your spot.');
   end if;
