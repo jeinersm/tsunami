@@ -155,7 +155,7 @@ async function done(t) {
   if (process.env.SHOTS && !t.p.url().includes("stripe.test")) await t.p.screenshot({ path: path.join(process.env.SHOTS, `${++shot}.png`), fullPage: true });
   if (process.env.AXE && !t.p.url().includes("stripe.test")) {
     await t.p.addScriptTag({ path: process.env.AXE });
-    const found = await t.p.evaluate(async () => (await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] })).violations
+    const found = await t.p.evaluate(async () => (await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] })).violations
       .map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.map((n) => n.target.join(" ") + "  ::  " + (n.failureSummary || "").replace(/\s+/g, " ").slice(0, 220)) })));
     for (const v of found) {
       const seen = axeFound.get(v.id) || { ...v, nodes: new Set(), screens: 0 };
@@ -201,8 +201,9 @@ async function done(t) {
         await dashboard.p.waitForFunction((n) => window.__CALLS.filter((c) => c.name === "my_prices").length > n,
           initial.filter((c) => c.name === "my_prices").length);
         const idle = await dashboard.p.evaluate((n) => window.__CALLS.slice(n), initial.length);
-        ok(dashboardOnly(idle) && idle.some((c) => c.table === "practice_roster"),
-          role + " Practices refresh only reloads its own schedule data");
+        ok(dashboardOnly(idle) && idle.some((c) => c.name === "practice_card_summaries")
+          && ![...initial, ...idle].some((c) => c.table === "practice_roster"),
+          role + " Practices uses summaries and skips full rosters while all are closed");
         if (role === "admin") {
           await dashboard.p.locator("#p-p-open").getByRole("button", { name: /Coach tools/ }).click();
           await dashboard.p.locator("#p-p-open").getByRole("button", { name: "Edit", exact: true }).waitFor();
@@ -377,6 +378,20 @@ async function done(t) {
       "TeamUp bookings with no account yet show in who's going, and the schedule still draws");
     await done(t);
 
+    // Aggregate counts can include bookings not present in the roster rows returned for this screen.
+    t = await page(browser, base, fixtures({
+      tables: {
+        practice_roster: [{ practice_id: "p-open", user_id: OTHER, role: "field", status: "confirmed", display_name: "Alex P.", place: null, created_at: new Date().toISOString() }],
+        practice_signup_counts: [{ practice_id: "p-open", field_taken: 3, goalie_taken: 1, field_waitlist: 2, goalie_waitlist: 0 }],
+      },
+    }));
+    const aggregateCard = t.p.locator("#p-p-open");
+    await aggregateCard.getByText("4 going").waitFor();
+    ok(await aggregateCard.getByText("3/28", { exact: true }).isVisible()
+      && await aggregateCard.locator(".av").count() === 1,
+      "aggregate occupancy drives total and availability while roster rows still supply names");
+    await done(t);
+
     // 2. Tap Field: spot is held and the player goes straight to Stripe Checkout.
     t = await page(browser, base, fixtures());
     await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).click();
@@ -458,9 +473,9 @@ async function done(t) {
       await t.p.locator("#membership").waitFor();
       ok(!(await t.p.locator("#bootcamp-pack").count()), "pack: no pack card while no bootcamp is on the schedule");
       await done(t);
-      t = await page(browser, base, fixtures({ pack }), "#account", "?pack=paid");
-      await t.p.getByText(/Thanks! Your bootcamp sessions/).waitFor();
-      ok(!/pack=paid/.test(t.p.url()), "031: back from Checkout, the page thanks them and tidies the address");
+      t = await page(browser, base, fixtures({ pack, checkoutStatuses: { "pack:cs_test_pack": { status: "confirmed" } } }), "#account", "?pack=cs_test_pack");
+      await t.p.getByText(/Bootcamp pack purchase confirmed/).waitFor();
+      ok(!/pack=cs_test_pack/.test(t.p.url()), "031: back from Checkout, the page confirms the exact purchase and tidies the address");
       await done(t);
     }
 
@@ -569,13 +584,55 @@ async function done(t) {
 
     // 7. Back from Stripe: "Confirming payment…" until the webhook has confirmed it.
     t = await page(browser, base, fixtures({
-      tables: { signups: [signup("s-pay", "p-open")] },
-      flip: { table: "signups", id: "s-pay", afterReads: 2, set: { status: "confirmed", paid_via: "stripe", stripe_payment_intent: "pi_1", hold_expires_at: null } },
-    }), "", "?paid=s-pay");
+      tables: { signups: [signup("s-pay", "p-open", { stripe_session_id: "cs-delayed" })] },
+      holdRpc: "checkout_status",
+      flip: { table: "signups", id: "s-pay", checkout: "cs-delayed", afterReads: 2, set: { status: "confirmed", paid_via: "stripe", stripe_payment_intent: "pi_1", hold_expires_at: null } },
+    }), "", "?paid=cs-delayed");
     await t.p.getByText("Confirming payment…").waitFor();
-    ok(true, "shows Confirming payment… on return from Stripe");
+    await t.p.locator("#p-p-open").getByText("Waiting for Stripe to confirm this spot’s payment.").waitFor();
+    ok(!(await t.p.getByRole("button", { name: "Pay $15", exact: true }).count()),
+      "the payment banner and practice card offer no second Pay action while Stripe confirmation is delayed");
+    await t.p.evaluate(() => { window.__FIXTURES.holdRpc = null; window.__releaseRpc("checkout_status"); });
     await t.p.getByText("Payment confirmed. You're in!").waitFor({ timeout: 15000 });
     ok(!t.p.url().includes("paid="), "removes ?paid from the address after confirming");
+    await done(t);
+
+    for (const [status, message] of [
+      ["failed", "Membership payment didn't go through. Check your Account for membership status and try again."],
+      ["refunded", "Your membership payment was refunded. Check your Account for details."],
+    ]) {
+      t = await page(browser, base, fixtures({ checkoutStatuses: { [`membership:cs-${status}`]: { status } } }), "", `?member=cs-${status}`);
+      await t.p.getByText(message).waitFor();
+      ok(!t.p.url().includes("member="), `terminal membership Checkout status (${status}) is reported instead of left pending`);
+      await done(t);
+    }
+
+    const activeMembership = { ...fixtures().membership, active: true, plan: "Monthly", status: "active" };
+    t = await page(browser, base, fixtures({
+      membership: activeMembership,
+      checkoutStatuses: { "membership:cs_test_refund_failed": { status: "refund_failed" } },
+    }), "#account", "?member=cs_test_refund_failed");
+    await t.p.getByText("Your payment was taken, but the refund failed. Contact the club before paying again.").waitFor();
+    ok(!t.p.url().includes("member=") && !(await t.p.getByText("Membership active. Welcome!").count()),
+      "the returned membership checkout's refund failure takes precedence over an older active membership");
+    await done(t);
+    for (const marker of ["member=1", "pack=paid"]) {
+      t = await page(browser, base, fixtures({ membership: activeMembership }), "#account", "?" + marker);
+      await t.p.getByText("This older checkout link can’t confirm a payment. Check your Account for payment status.").waitFor();
+      ok(!t.p.url().includes(marker) && !t.calls.some((c) => c.name === "checkout_status"),
+        "the legacy " + marker + " return is cleared without confirming an unrelated purchase");
+      await done(t);
+    }
+    const confirmingDebt = { signup_id: "old-owed", stripe_session_id: "cs_test_owed_delay", amount: 1500, label: "an earlier practice" };
+    t = await page(browser, base, fixtures({ owed: [confirmingDebt], holdRpc: "checkout_status",
+      checkoutStatuses: { "practice:cs_test_owed_delay": { status: "confirmed", owed: true } },
+      tables: { signups: [signup("s-held-with-debt", "p-open")] },
+    }), "", "?paid=cs_test_owed_delay");
+    await t.p.getByText("Confirming payment…").waitFor();
+    ok(!(await t.p.getByRole("button", { name: "Pay $15", exact: true }).count()),
+      "an owed Checkout outside the current practice list hides the Pay action while confirming");
+    await t.p.evaluate(() => { window.__FIXTURES.holdRpc = null; window.__releaseRpc("checkout_status"); });
+    await t.p.getByText("Payment received. Thank you!").waitFor();
     await done(t);
 
     // 8. Membership panel: plans for sale, then an active membership with its allowance.
@@ -630,6 +687,37 @@ async function done(t) {
     await t.p.getByRole("dialog").getByRole("button", { name: "Cancel spot" }).click();
     await t.p.getByText("Spot cancelled. Your refund is on its way.").waitFor();
     ok(t.calls.some((c) => c.type === "function" && c.name === "cancel-signup" && c.body.signup_id === "s-paid"), "cancel goes through the cancel-signup Edge Function");
+    await done(t);
+
+    t = await page(browser, base, fixtures({
+      cancellationQuoteError: "offline",
+      tables: { signups: [signup("s-quote-error", "p-open", { status: "confirmed", paid_via: "stripe", hold_expires_at: null })] },
+    }));
+    await t.p.locator("#p-p-open").getByRole("button", { name: "Cancel spot" }).click();
+    const unquoted = t.p.getByRole("dialog");
+    await unquoted.getByText(/The refund amount is unavailable/).waitFor();
+    ok(!t.calls.some((c) => c.type === "function" && c.name === "cancel-signup"),
+      "a failed quote offers cancellation without promising a refund or cancelling before confirmation");
+    await unquoted.getByRole("button", { name: "Cancel spot" }).click();
+    await t.p.getByText("Spot cancelled. Your refund is on its way.").waitFor();
+    ok(t.calls.some((c) => c.type === "function" && c.name === "cancel-signup"
+      && c.body.signup_id === "s-quote-error" && !Object.hasOwn(c.body, "quote")),
+      "an explicitly confirmed unquoted cancellation delegates the refund calculation to the server");
+    await done(t);
+
+    t = await page(browser, base, fixtures({
+      rpcErrors: { my_owed: "offline", my_prices: "offline", practice_card_summaries: "offline" },
+    }));
+    await t.p.getByText("Could not load outstanding payments, prices, availability.").waitFor();
+    const unavailableCard = t.p.locator("#p-p-open");
+    ok(!await unavailableCard.getByRole("button", { name: /Reserve|Join the .* waitlist/ }).count()
+      && await unavailableCard.getByText("Count unavailable").isVisible(),
+      "a partial booking load never presents roster fallbacks as availability or gives an unpriced booking action");
+    await t.p.evaluate(() => { window.__FIXTURES.rpcErrors = {}; window.__FIXTURES.readErrors = {}; });
+    await t.p.getByRole("button", { name: "Reload booking details" }).click();
+    await unavailableCard.getByRole("button", { name: "Reserve a field spot" }).waitFor();
+    ok(!await t.p.getByText("Could not load outstanding payments, prices, availability.").count(),
+      "a successful retry restores availability, prices and booking actions");
     await done(t);
 
     // 10. Coach tools: four tabs; the Practices tab adds a practice.
@@ -772,11 +860,23 @@ async function done(t) {
     await scheduler.getByRole("button", { name: "Preview" }).click();
     await scheduler.getByRole("heading", { name: "1 practice to add" }).waitFor();
     ok(!await scheduler.getByLabel("Pool permit end date").isVisible(), "picked dates do not require a permit end date");
-    await done(t);
     const calendarRequest = t.calls.find((c) => c.name === "coach_add_practices" && c.values.p_dates?.length === 2);
     ok(calendarRequest && calendarRequest.values.p_from === null && calendarRequest.values.p_weekdays === null
       && calendarRequest.values.p_dates.map((day) => new Date(day).getUTCDay()).join() === "6,1",
       "calendar preview sends the exact Saturday and Monday dates");
+
+    await scheduler.getByRole("button", { name: "Close" }).click();
+    await t.p.getByRole("button", { name: "Add practice", exact: true }).click();
+    const dstEditor = t.p.getByRole("dialog", { name: "Add practice" });
+    await dstEditor.getByLabel("Date").fill("2027-11-07");
+    await dstEditor.getByLabel("Start").fill("01:30");
+    await dstEditor.getByLabel("End").fill("02:30");
+    await dstEditor.getByRole("button", { name: "Add practice", exact: true }).click();
+    await t.p.getByText("Practice added.").waitFor();
+    const dstPractice = await t.p.evaluate(() => window.__FIXTURES.tables.practices.at(-1));
+    ok(dstPractice.starts_at === "2027-11-07T09:30:00.000Z" && dstPractice.ends_at === "2027-11-07T10:30:00.000Z",
+      "ambiguous Pacific fall-back time uses standard time, matching PostgreSQL scheduling");
+    await done(t);
 
     // 10b. A coach (attendance only, migration 024): rosters with pool details and no-shows, the attendance report,
     // and none of the admin tools.
@@ -1758,13 +1858,74 @@ async function done(t) {
     await t.p.getByText("unrecognized.csv does not look like a TeamUp export. Nothing was imported.").waitFor();
     ok(!t.calls.some((c) => c.name === "coach_teamup_import" || c.name === "coach_teamup_sync"),
       "a batch with an unrecognized file is rejected before importing any file");
+    await t.p.locator("#app:not(.busy) #tu_files").waitFor();
+    await t.p.evaluate(() => {
+      const read = File.prototype.text;
+      File.prototype.text = function () {
+        if (this.name !== "slow_customer_list.csv") return read.call(this);
+        return new Promise((resolve) => {
+          window.__resumeTeamUpRead = () => resolve(read.call(this));
+        });
+      };
+    });
+    const beforeOverlap = t.calls.filter((c) => c.name === "coach_teamup_import_begin").length;
+    await t.p.locator("#tu_files").setInputFiles([
+      { name: "slow_customer_list.csv", mimeType: "text/csv", buffer: Buffer.from(custCsv) }]);
+    await t.p.waitForFunction(() => window.__resumeTeamUpRead);
+    await t.p.locator("#tu_files").setInputFiles([
+      { name: "second_customer_list.csv", mimeType: "text/csv", buffer: Buffer.from(custCsv) }]);
+    await t.p.evaluate(() => window.__resumeTeamUpRead());
+    await t.p.getByRole("dialog").getByText(/Customer List/).waitFor();
+    ok(t.calls.filter((c) => c.name === "coach_teamup_import_begin").length === beforeOverlap + 1,
+      "a second file selection cannot start another import while the first file read is pending");
+    await t.p.getByRole("dialog").getByRole("button", { name: "Keep" }).click();
+    await t.p.locator("#app:not(.busy) #tu_files").waitFor();
+    const beginBeforePreflight = t.calls.filter((c) => c.name === "coach_teamup_import_begin").length;
+    await t.p.locator("#tu_files").setInputFiles([
+      { name: "customer_list_a.csv", mimeType: "text/csv", buffer: Buffer.from(custCsv) },
+      { name: "customer_list_b.csv", mimeType: "text/csv", buffer: Buffer.from(custCsv) }]);
+    await t.p.getByText("Choose only one Customer List report at a time. Nothing was imported.").waitFor();
+    await t.p.locator("#app:not(.busy) #tu_files").setInputFiles([
+      { name: "broken.csv", mimeType: "text/csv", buffer: Buffer.from('Full Name,Email\n"Broken,b@example.test') }]);
+    await t.p.getByText("The CSV ends inside a quoted field. Nothing was imported.").waitFor();
+    ok(t.calls.filter((c) => c.name === "coach_teamup_import_begin").length === beginBeforePreflight,
+      "duplicate reports and malformed CSV are rejected before creating a staged run");
+    await t.p.locator("#tu_files").setInputFiles([
+      { name: "empty_credits.csv", mimeType: "text/csv", buffer: Buffer.from("Balance,Email\n") }]);
+    await t.p.getByRole("dialog").waitFor();
+    await t.p.evaluate(() => {
+      window.__FIXTURES.teamupPublishError = { code: "P0001", message: "A staged report is missing a chunk." };
+      window.__FIXTURES.teamupStatusError = { message: "Network request failed." };
+    });
+    await t.p.getByRole("dialog").getByRole("button", { name: "Publish reports" }).click();
+    await t.p.locator(".toast").getByText("A staged report is missing a chunk.").waitFor();
+    ok(true, "a rejected publication shows the database error even when its status lookup fails");
+    await t.p.evaluate(() => {
+      window.__FIXTURES.teamupPublishError = null;
+      window.__FIXTURES.teamupStatusError = null;
+    });
+    const chunksBeforeEmpty = t.calls.filter((c) => c.name === "coach_teamup_import_chunk").length;
+    await t.p.locator("#tu_files").setInputFiles([
+      { name: "empty_credits.csv", mimeType: "text/csv", buffer: Buffer.from("Balance,Email\n") }]);
+    const beforePublish = t.calls.filter((c) => c.name === "coach_teamup_import_publish").length;
+    await t.p.getByRole("dialog").getByText(/An empty replacement report will clear/).waitFor();
+    ok(t.calls.filter((c) => c.name === "coach_teamup_import_publish").length === beforePublish, "empty files wait for explicit approval");
+    await t.p.getByRole("dialog").getByRole("button", { name: "Publish reports" }).click();
+    await t.p.getByText("Account Credits: 0 rows").waitFor();
+    const emptyManifest = await t.p.evaluate(() => window.__FIXTURES.teamupManifest[0]);
+    ok(emptyManifest.row_count === 0 && emptyManifest.chunk_count === 0
+      && emptyManifest.columns.join(",") === "Balance,Email"
+      && t.calls.filter((c) => c.name === "coach_teamup_import_chunk").length === chunksBeforeEmpty,
+      "header-only reports send their headers for server validation and publish without fake chunks");
+    const importsBeforeBatch = await t.p.evaluate(() => (window.__FIXTURES.imports || []).length);
     await t.p.locator("#tu_files").setInputFiles([
       { name: "attendances.csv", mimeType: "text/csv", buffer: Buffer.from(attCsv) },
       { name: "missing_emails.csv", mimeType: "text/csv", buffer: Buffer.from(emailsCsv) },
       { name: "customer_list.csv", mimeType: "text/csv", buffer: Buffer.from(custCsv) },
       { name: "customer_memberships.csv", mimeType: "text/csv", buffer: Buffer.from(memCsv) }]);
-    await t.p.getByText("Import finished").waitFor({ timeout: 20000 });
-    const imps = await t.p.evaluate(() => window.__FIXTURES.imports);
+    await t.p.getByRole("dialog").getByRole("button", { name: "Publish reports" }).click();
+    await t.p.getByText(/All Attendances: 1,201 rows/).waitFor({ timeout: 20000 });
+    const imps = await t.p.evaluate((start) => window.__FIXTURES.imports.slice(start), importsBeforeBatch);
     ok(imps.map((i) => i.kind).join(",") === "customer_list,emails,memberships,attendances,attendances,attendances",
       "files are imported Customer List first, then the emails file (so sessions without an email land under it), then the rest: " + imps.map((i) => i.kind).join(","));
     const m0 = imps.find((i) => i.kind === "memberships").first;
@@ -1776,7 +1937,15 @@ async function done(t) {
     ok(imps.find((i) => i.kind === "attendances").first.Instructors === "Coach A, Coach B", "quoted commas inside a row");
     ok(await t.p.getByText(/All Attendances: 1,201 rows · 2 rows for people with no email left out: give them an email below, then upload All Attendances again/).isVisible(),
       "sessions left out for people with no email are counted, with what to do");
-    ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_sync") && await t.p.getByText(/3 future bookings matched to sessions · 2 accounts newly connected/).isVisible(), "Finish import runs after the upload and reports what it did");
+    ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_import_publish")
+      && t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_import_status")
+      && !t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_import")
+      && await t.p.getByText(/3 future bookings matched to sessions · 2 accounts newly connected/).isVisible(),
+      "the staged upload queues an atomic publication, polls its status, and never calls the old import RPC");
+    await t.p.evaluate(() => { window.__FIXTURES.teamupWorkerStalled = true; });
+    await t.p.getByRole("button", { name: "Check import status" }).click();
+    await t.p.locator("#tu_status").getByText(/The TeamUp publication worker is stalled/).waitFor();
+    ok(true, "the TeamUp status check distinguishes a stalled worker from a healthy queued run");
     ok(await t.p.getByText(/Emails that did not match anyone/).isVisible() && await t.p.getByText("All Attendances: 1,201 rows").isVisible(), "emails that matched nobody are listed; counts read 1,201");
     ok(await t.p.getByText(/1 already used by another TeamUp person \(see Possible duplicates\)/).isVisible(), "an email another TeamUp person already has is sent to Possible duplicates, not merged");
     ok(!(await t.p.locator("#tulist").innerText()).includes("null"), "no stray text under the people list");
@@ -1824,6 +1993,12 @@ async function done(t) {
     await t.p.getByRole("dialog").getByRole("button", { name: "Merge" }).click();
     await t.p.getByText(/Merged into one record/).waitFor();
     ok((await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "merge" && a.p_a === "tu2" && a.p_b === "tu3"), "a coach can merge a person with any other TeamUp record from their details");
+    const coachNav = t.p.getByRole("navigation", { name: "Coach tools" });
+    await coachNav.getByRole("link", { name: "Practices" }).click();
+    await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
+    await coachNav.getByRole("link", { name: "TeamUp" }).click();
+    await t.p.locator("#tu_status").getByText(/The TeamUp publication worker is stalled/).waitFor();
+    ok(true, "reopening TeamUp automatically shows the saved run’s stalled status");
     await done(t);
 
     // 28. Discount codes: players add one (no list of codes anywhere), prices show it; coaches make and change codes.
@@ -1909,6 +2084,9 @@ async function done(t) {
     await t.p.getByText("Added Alex Park. They owe $15 and see a Pay button in the app.", { exact: false }).waitFor();
     let addArgs = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "add_player").pop()[1];
     ok(addArgs.p_practice === "p-past" && addArgs.p_user === OTHER && addArgs.p_role === "field" && addArgs.p_how === "owe", "a coach adds someone to a past session; by default they owe it");
+    ok(t.calls.some((c) => c.name === "coach_find_walk_in_players" && c.values.p_practice === "p-past")
+      && t.calls.filter((c) => c.table === "profiles" && c.cols?.includes("medical_notes")).every((c) => c.filters.includes("id")),
+      "Coach tools scopes medical details to the opened roster and searches for walk-ins separately");
     await done(t);
     t = await page(browser, base, pastCoach({}, false), "#practices");
     await t.p.locator("#p-p-past").getByRole("button", { name: "Coach tools ⌄" }).click();
@@ -2051,6 +2229,23 @@ async function done(t) {
     await t.p.getByRole("button", { name: "Run the check now (last 30 days)" }).click();
     await t.p.getByText("Checked 31 charges: everything matches. Saved 3 fees.").waitFor();
     ok(t.calls.some((c) => c.type === "function" && c.name === "money-check" && c.body.days === 30), "a coach can run the money check now");
+    await done(t);
+
+    const hold = { id: "pack-hold", name: "Alex Park", bootcamp: "Winter", credit_cents: 2000, held_since: "2026-12-12T11:23:00Z",
+      reservation_id: "pack-reservation", stripe_customer_id: "cus_pack", can_record_absence: true };
+    t = await page(browser, base, coachFixtures({ packCheckoutHolds: [hold] }), "#coach/reports");
+    await t.p.getByRole("button", { name: "Review checkout" }).click();
+    const holdReview = t.p.getByRole("dialog", { name: "Review bootcamp checkout" });
+    const confirmHold = holdReview.getByRole("button", { name: "Record confirmation and release" });
+    ok(await confirmHold.isDisabled()
+      && (await holdReview.getByRole("link", { name: "Open customer in Stripe" }).getAttribute("href")).endsWith("/test/customers/cus_pack"),
+      "pack recovery gives staff the Stripe customer and requires a support case before release by confirmation");
+    await holdReview.getByLabel("Stripe support case ID").fill("case_123456");
+    await confirmHold.click();
+    await t.p.getByText("Checkout hold released. The player can try again.").waitFor();
+    ok(t.calls.some((c) => c.type === "function" && c.name === "reconcile-pack-checkout" && c.body.purchase_id === hold.id
+      && c.body.reservation_id === hold.reservation_id && c.body.stripe_case === "case_123456"),
+      "pack recovery sends the case and the reviewed reservation snapshot");
     await done(t);
 
     const moneyReport = [
@@ -2294,6 +2489,9 @@ async function done(t) {
     const publicRoster = t.p.locator("#p-p-open .roster");
     const rosterToggle = t.p.locator("#p-p-open").getByRole("button", { name: "See roster" });
     await rosterToggle.click();
+    await t.p.waitForFunction(() => window.__CALLS.some((c) => c.table === "practice_roster"));
+    ok(t.calls.some((c) => c.table === "practice_roster" && c.filters.includes("practice_id")),
+      "an expanded roster fetches only practice-filtered detail");
     const blairRow = publicRoster.locator(".r").filter({ hasText: "Blair C." });
     await blairRow.evaluate((el) => {
       window.__blairRosterRow = el;

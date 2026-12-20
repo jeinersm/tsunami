@@ -49,6 +49,9 @@
 \i supabase/migrations/20261219021304_recurring_checkout_and_pack_refunds.sql
 \i supabase/migrations/20261219024344_late_refund_failures.sql
 \i supabase/migrations/20261219170817_serialize_refund_recording.sql
+\i supabase/migrations/20261219182000_teamup_staged_import.sql
+\i supabase/migrations/20261219183000_checkout_status.sql
+\i supabase/migrations/20261219184000_browser_authority.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -1067,6 +1070,24 @@ select pg_temp.chk('006 setup: FP is the only practice on its day, so the import
 
 select pg_temp.as_user(:'K');
 select pg_temp.fails('006: players cannot import TeamUp data', 'select public.coach_teamup_import(''customer_list'', ''[]''::jsonb)', 'Coaches only');
+select pg_temp.as_user(:'D');
+select public.coach_teamup_import_begin('[{"kind":"customer_list","file":"customer-list.csv","row_count":1,"chunk_count":1}]'::jsonb) as staged_run \gset
+select pg_temp.chk('006: staged TeamUp customer row is not published before publication',
+  (select count(*) = 0 from teamup.customers where email = 'staged-teamup@example.test'));
+select public.coach_teamup_import_chunk(:'staged_run', 'customer_list', 0,
+  '[{"Full Name":"Staged Person","Email":"staged-teamup@example.test"}]'::jsonb, 'customer-list.csv') as staged_chunk;
+select pg_temp.fails('006: replayed TeamUp chunk with different rows is refused',
+  'select public.coach_teamup_import_chunk(' || quote_literal(:'staged_run') || ', ''customer_list'', 0, ''[{"Full Name":"Changed Person","Email":"staged-teamup@example.test"}]''::jsonb, ''customer-list.csv'')',
+  'has different rows');
+select pg_temp.chk('006: staged TeamUp replay leaves the live customer out',
+  (select count(*) = 0 from teamup.customers where email = 'staged-teamup@example.test'));
+select public.coach_teamup_import_publish(:'staged_run') as staged_publish \gset
+select pg_temp.chk('006: staged TeamUp publish adds the customer in one transaction',
+  (select count(*) = 1 from teamup.customers where email = 'staged-teamup@example.test'));
+select pg_temp.chk('006: replaying TeamUp publication is acknowledged',
+  ((select public.coach_teamup_import_publish(:'staged_run') ->> 'already') = 'true'));
+delete from teamup.customers where email = 'staged-teamup@example.test';
+select pg_temp.as_user(:'D');
 select pg_temp.fails('006: players cannot read the TeamUp tables', 'select count(*) from teamup.customers', 'permission denied');
 select pg_temp.as_user(:'D');
 select pg_temp.fails('006: a file with the wrong columns is refused',
@@ -2038,11 +2059,11 @@ select pg_temp.fails('...or attendance trends', 'select * from public.coach_atte
 -- ---- 017: security hardening ------------------------------------------------
 reset role;
 -- New functions start closed, and players can run exactly the functions meant for them.
-select pg_temp.chk('017/024/026/029/030/034: signed-in users can run exactly these 90 database functions (add one here only on purpose)',
+select pg_temp.chk('017/024/026/029/030/034: signed-in users can run exactly these TeamUp and app database functions',
   (select array_agg(p.proname::text order by p.proname collate "C") from pg_proc p
     where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute'))
   = array[
-    'accept_agreement', 'claim_held_spot', 'claim_spot', 'clear_my_discount_code', 'coach_account_credit',
+    'accept_agreement', 'checkout_status', 'claim_held_spot', 'claim_spot', 'clear_my_discount_code', 'coach_account_credit',
     'coach_activity', 'coach_add_player', 'coach_add_practices', 'coach_attendance_sessions', 'coach_attendance_slots',
     'coach_attendance_weeks', 'coach_birthdays', 'coach_cancel_staff_invite', 'coach_change_account_credit', 'coach_credit_balances', 'coach_discount_codes',
     'coach_edit_agreement', 'coach_edit_practices', 'coach_end_pause', 'coach_failed_payments', 'coach_grant_credits',
@@ -2052,10 +2073,11 @@ select pg_temp.chk('017/024/026/029/030/034: signed-in users can run exactly the
     'coach_refund_pack_as_credit', 'coach_refunds_due', 'coach_renewals', 'coach_review_money_problem', 'coach_revoke_credits', 'coach_save_discount_code',
     'coach_save_pause', 'coach_set_blocked', 'coach_set_complimentary', 'coach_set_no_show', 'coach_set_role',
     'coach_set_staff_note', 'coach_set_tier', 'coach_staff_invites', 'coach_teamup_duplicates', 'coach_teamup_history', 'coach_teamup_import',
+    'coach_teamup_import_begin', 'coach_teamup_import_chunk', 'coach_teamup_import_fail', 'coach_teamup_import_publish',
     'coach_teamup_link', 'coach_teamup_match_registrations', 'coach_teamup_merge', 'coach_teamup_not_same', 'coach_teamup_people',
     'coach_teamup_set_email', 'coach_teamup_summary', 'coach_teamup_sync', 'coach_teamup_unlink', 'coach_usaw_warnings',
     'coach_waive_owed', 'confirm_my_profile', 'is_admin', 'is_coach', 'is_staff',
-    'my_account_closing', 'my_account_credit', 'my_data', 'my_discount_code', 'my_history',
+    'my_account_closing', 'my_account_credit', 'my_cancellation_quote', 'my_data', 'my_discount_code', 'my_history',
     'my_membership', 'my_membership_terms', 'my_owed', 'my_pack', 'my_price',
     'my_prices', 'my_teamup_history', 'public_schedule', 'remove_push_subscription', 'save_push_subscription',
     'self_check_in', 'set_card_charge_ok', 'set_my_discount_code', 'staff_check_in', 'staff_checkin_code',
@@ -4360,6 +4382,593 @@ select pg_temp.chk('late refund failure: the refund of a payment the app turned 
 select pg_temp.as_user(:'SC_ADMIN');
 select public.coach_review_money_problem('re_refused', 'Refunded in Stripe');
 select pg_temp.chk('...until an admin marks it as looked at', pg_temp.late_problem('re_refused') is null);
+select pg_temp.as_user(null);
+
+
+-- Checkout and refund outcomes (apply after the historical rule tests above).
+\i supabase/migrations/20261219185000_coach_charge_attempts.sql
+\i supabase/migrations/20261219190000_teamup_import_review_fixes.sql
+\i supabase/migrations/20261219191000_checkout_refund_integrity.sql
+
+insert into public.practices(title, starts_at, ends_at, opens_at, cancel_by)
+  values ('Checkout outcome test', now() + interval '40 days 37 minutes', now() + interval '40 days 2 hours 37 minutes',
+          now(), now() + interval '39 days') returning id as co_practice \gset
+insert into public.signups(practice_id, user_id, role, status, paid_via, amount_cents, owed_since)
+  values (:'co_practice', :'LF', 'field', 'confirmed', null, 1500, now()) returning id as co_signup \gset
+select pg_temp.as_user(:'LF');
+select pg_temp.chk('unpaid coach-added signup has no card refund quote',
+  public.my_cancellation_quote(:'co_signup') ->> 'pct' = '0'
+  and public.my_cancellation_quote(:'co_signup') ->> 'amount_cents' = '0'
+  and public.my_cancellation_quote(:'co_signup') ->> 'text' like 'This spot has no card refund%');
+select pg_temp.as_user(null);
+select pg_temp.fails('cancellation asks for a new quote if the signup changed',
+  format('select public.cancel_signup_with_quote(%L,%L,%L)', :'co_signup', :'LF', '{"status":"pending"}'),
+  'The cancellation details changed', 'postgres');
+select pg_temp.chk('a stale cancellation quote leaves the signup untouched',
+  (select status = 'confirmed' from public.signups where id = :'co_signup'));
+select public.save_signup_checkout(:'co_signup', 'cs_exact_old', null);
+select public.save_signup_checkout(:'co_signup', 'cs_exact_new', null);
+insert into public.payments(user_id, signup_id, kind, description, amount_cents, stripe_id, checkout_session_id)
+  values (:'LF', :'co_signup', 'drop_in', 'Exact checkout', 1500, 'pi_exact_new', 'cs_exact_new');
+update public.signups set paid_via = 'stripe', owed_since = null, stripe_payment_intent = 'pi_exact_new'
+  where id = :'co_signup';
+select pg_temp.as_user(:'LF');
+select pg_temp.chk('a different checkout for the same signup is not reported confirmed',
+  public.checkout_status('practice', 'cs_exact_old') ->> 'status' = 'processing'
+  and public.checkout_status('practice', 'cs_exact_new') ->> 'status' = 'confirmed');
+select pg_temp.as_user(null);
+insert into public.payments(user_id, signup_id, kind, description, amount_cents, stripe_id, refund_for)
+  values (:'LF', :'co_signup', 'refund', 'refund', -1500, 're_exact', 'pi_exact_new'),
+         (:'LF', :'co_signup', 'refund', 'failed refund', 1500, 're_exact-failed', 'pi_exact_new');
+update public.signups set status = 'cancelled' where id = :'co_signup';
+select pg_temp.as_user(:'LF');
+select pg_temp.chk('a failed refund reversal is netted for both exact and legacy signup URLs',
+  public.checkout_status('practice', 'cs_exact_new') ->> 'status' = 'failed'
+  and public.checkout_status('practice', :'co_signup') ->> 'status' = 'failed');
+select pg_temp.as_user(null);
+insert into public.membership_checkout_attempts(session_id, user_id, status)
+  values ('cs_annual_early_event', :'LF', 'processing');
+select public.update_checkout_refund_state('re_early_event', 'succeeded');
+select public.record_membership_checkout_refund('cs_annual_early_event', 're_early_event', 'pending');
+select pg_temp.as_user(:'LF');
+select pg_temp.chk('an early refund event survives a later pending Checkout response',
+  public.checkout_status('membership', 'cs_annual_early_event') ->> 'status' = 'refunded');
+select pg_temp.as_user(null);
+insert into public.membership_checkout_attempts(session_id, user_id, status)
+  values ('cs_annual_outcome', :'LF', 'confirmed');
+insert into public.payments(user_id, kind, description, amount_cents, stripe_id, checkout_session_id)
+  values (:'LF', 'membership', 'Annual', 60000, 'pi_annual_outcome', 'cs_annual_outcome');
+insert into public.payments(user_id, kind, description, amount_cents, stripe_id, refund_for)
+  values (:'LF', 'refund', 'Annual refund', -60000, 're_annual_outcome', 'pi_annual_outcome');
+select pg_temp.as_user(:'LF');
+select pg_temp.chk('refunded annual checkout is not confirmed',
+  public.checkout_status('membership', 'cs_annual_outcome') ->> 'status' = 'refunded');
+select pg_temp.as_user(null);
+insert into public.payments(user_id, kind, description, amount_cents, stripe_id, refund_for)
+  values (:'LF', 'refund', 'Annual refund failed', 60000, 're_annual_outcome-failed', 'pi_annual_outcome');
+select pg_temp.as_user(:'LF');
+select pg_temp.chk('failed annual refund does not appear refunded',
+  public.checkout_status('membership', 'cs_annual_outcome') ->> 'status' = 'confirmed');
+select pg_temp.as_user(null);
+
+\echo CHECKOUT REFUND DB TESTS PASSED
+
+-- A saved-card attempt pins its Stripe request until a definitive failure or completion.
+insert into auth.users(id, email, raw_user_meta_data)
+values ('d332c77a-92e4-4a43-92f0-04be23890001', 'attempt@example.test', '{"full_name":"Attempt Test"}');
+update public.profiles set stripe_customer_id = 'cus_attempt', card_charge_ok_at = now()
+where id = 'd332c77a-92e4-4a43-92f0-04be23890001';
+insert into public.practices(title, starts_at, ends_at, opens_at, cancel_by)
+values ('Attempt test', now() - interval '100 days', now() - interval '100 days' + interval '1 hour', now() - interval '101 days', now() - interval '100 days')
+returning id as cc_practice \gset
+insert into public.signups(practice_id, user_id, role, status, paid_via, amount_cents, owed_since)
+values (:'cc_practice', 'd332c77a-92e4-4a43-92f0-04be23890001', 'field', 'confirmed', null, 1500, now())
+returning id as cc_signup \gset
+select pg_temp.fails('saved-card reservation is service only',
+  format('select public.reserve_coach_charge(%L, %L, ''cus_attempt'', ''pm_one'', ''visa 4242'')', :'cc_signup', :'SC_ADMIN'),
+  'permission denied');
+select public.reserve_coach_charge(:'cc_signup', :'SC_ADMIN', 'cus_attempt', 'pm_one', 'visa 4242') -> 'attempt' ->> 'id' as cc_attempt \gset
+select pg_temp.chk('saved-card reservation persists its parameters and key',
+  (select params->>'payment_method' = 'pm_one' and params->>'amount' = '1500' and actor = :'SC_ADMIN'
+          and idempotency_key like 'coach-charge-%' from public.coach_charge_attempts where id = :'cc_attempt'));
+select pg_temp.chk('a competing reservation cannot change the pending request',
+  public.reserve_coach_charge(:'cc_signup', :'SC_ADMIN', 'cus_changed', 'pm_two', 'amex 0005') -> 'attempt' ->> 'id' = :'cc_attempt'
+  and (select params->>'payment_method' = 'pm_one' from public.coach_charge_attempts where id = :'cc_attempt'));
+select public.close_coach_charge(:'cc_attempt', 'failed');
+select public.reserve_coach_charge(:'cc_signup', :'SC_ADMIN', 'cus_attempt', 'pm_two', 'amex 0005') -> 'attempt' ->> 'id' as cc_retry \gset
+select pg_temp.chk('a definitive failure permits a new key',
+  :'cc_retry' <> :'cc_attempt' and
+  (select a.idempotency_key <> b.idempotency_key from public.coach_charge_attempts a, public.coach_charge_attempts b
+   where a.id = :'cc_attempt' and b.id = :'cc_retry'));
+select public.finish_coach_charge(:'cc_retry', 'pi_attempt_test', 1500, null);
+select public.finish_coach_charge(:'cc_retry', 'pi_attempt_test', 1500, null);
+select pg_temp.chk('completion and its original coach activity are recorded once',
+  (select state = 'completed' from public.coach_charge_attempts where id = :'cc_retry')
+  and (select count(*) = 1 and min(actor::text) = :'SC_ADMIN' from public.activity_log
+       where action = 'card_charged' and details->>'signup_id' = :'cc_signup'));
+\echo COACH CHARGE DB TESTS PASSED
+
+-- TeamUp staged import review fixes.
+select pg_temp.chk('TeamUp legacy import RPC is unavailable to authenticated callers',
+  not has_function_privilege('authenticated',
+    'public.coach_teamup_import(text,jsonb,boolean,text)', 'execute'));
+select pg_temp.as_user(:'D');
+select pg_temp.fails('TeamUp legacy import RPC cannot bypass staged publication',
+  'select public.coach_teamup_import(''customer_list'', ''[]''::jsonb)', 'permission denied');
+select pg_temp.fails('TeamUp manifest rejects a fractional row count',
+  $q$select public.coach_teamup_import_begin('[{"kind":"customer_list","columns":["Full Name","Email"],"row_count":1.5,"chunk_count":1}]'::jsonb)$q$,
+  'invalid row or chunk counts');
+select pg_temp.fails('TeamUp manifest rejects an inconsistent chunk count',
+  $q$select public.coach_teamup_import_begin('[{"kind":"customer_list","columns":["Full Name","Email"],"row_count":501,"chunk_count":1}]'::jsonb)$q$,
+  'invalid chunk count');
+select pg_temp.fails('TeamUp manifest rejects duplicate report kinds',
+  $q$select public.coach_teamup_import_begin('[{"kind":"customer_list","columns":["Full Name","Email"],"row_count":0,"chunk_count":0},{"kind":"customer_list","columns":["Full Name","Email"],"row_count":0,"chunk_count":0}]'::jsonb)$q$,
+  'Only one customer_list');
+select pg_temp.fails('TeamUp validates header-only reports on the server',
+  $q$select public.coach_teamup_import_begin('[{"kind":"customer_list","columns":["Wrong Name","Wrong Email"],"row_count":0,"chunk_count":0}]'::jsonb)$q$,
+  'there is no "Full Name" column');
+
+update teamup.import_worker_config set available = false where singleton;
+select public.coach_teamup_import_begin(
+  '[{"kind":"customer_list","file":"customers.csv","columns":["Full Name","Email"],"row_count":0,"chunk_count":0}]'::jsonb) as tu_unavailable_run \gset
+select pg_temp.fails('TeamUp refuses to queue when its background worker is unavailable',
+  format('select public.coach_teamup_import_publish(%L)', :'tu_unavailable_run'),
+  'publication worker is unavailable');
+select pg_temp.chk('unavailable TeamUp worker leaves the staged run unchanged',
+  (select status = 'staging' from teamup.import_runs where id = :'tu_unavailable_run'));
+select public.coach_teamup_import_fail(:'tu_unavailable_run', 'worker unavailable test');
+update teamup.import_worker_config set available = true, last_worker_run_at = clock_timestamp() where singleton;
+
+insert into teamup.account_credits(email, customer_name, created, amount_cents, balance_cents, memo)
+values ('zero-report@example.test', 'Zero Report', '2026-12-19', 1500, 0, 'replace check');
+select public.coach_teamup_import_begin(
+  '[{"kind":"account_credits","file":"credits.csv","columns":["Balance","Email"],"row_count":0,"chunk_count":0}]'::jsonb) as tu_empty_run \gset
+select public.coach_teamup_import_publish(:'tu_empty_run') as tu_empty_publish \gset
+select pg_temp.chk('an empty account-credit report queues without replacing data in the request',
+  (:'tu_empty_publish'::jsonb ->> 'status') = 'queued'
+  and (select count(*) = 1 from teamup.account_credits where email = 'zero-report@example.test'));
+update teamup.import_worker_config set last_worker_run_at=clock_timestamp() - interval '8 minutes' where singleton;
+select pg_temp.chk('a queued import exposes a stale TeamUp worker heartbeat',
+  (public.coach_teamup_import_status(:'tu_empty_run')->>'worker_stalled')::boolean);
+select public.coach_teamup_import_begin(
+  '[{"kind":"account_credits","columns":["Balance","Email"],"row_count":0,"chunk_count":0}]') as tu_stalled_run \gset
+select pg_temp.fails('a stalled worker refuses new TeamUp publication requests',
+  format('select public.coach_teamup_import_publish(%L)', :'tu_stalled_run'), 'worker is unavailable');
+select pg_temp.chk('an already queued import can still be queried without changing it',
+  public.coach_teamup_import_publish(:'tu_empty_run')->>'status' = 'queued');
+select public.coach_teamup_import_fail(:'tu_stalled_run','worker stale test');
+select public.process_teamup_import_queue();
+select public.coach_teamup_import_status(:'tu_empty_run') as tu_empty_status \gset
+select pg_temp.chk('the atomic worker replaces an empty report and records zero rows',
+  (select count(*) = 0 from teamup.account_credits where email = 'zero-report@example.test')
+  and (:'tu_empty_status'::jsonb -> 'files' -> 0 ->> 'rows')::int = 0
+  and (:'tu_empty_status'::jsonb ->> 'status') = 'published'
+  and teamup.import_worker_healthy()
+  and (select status = 'published' from teamup.import_runs where id = :'tu_empty_run'));
+select pg_temp.chk('published TeamUp reports discard their staged chunks',
+  not exists (select 1 from teamup.import_chunks where run_id = :'tu_empty_run'));
+
+select public.coach_teamup_import_begin(
+  '[{"kind":"customer_list","file":"customers.csv","columns":["Full Name","Email"],"row_count":1,"chunk_count":1}]'::jsonb) as tu_invalid_run \gset
+select pg_temp.fails('TeamUp chunk validation reports a missing required column',
+  format('select public.coach_teamup_import_chunk(%L, ''customer_list'', 0, ''[{"Full Name":"Missing Email"}]''::jsonb, ''customers.csv'')',
+    :'tu_invalid_run'), 'there is no "Email" column');
+select pg_temp.fails('TeamUp chunk validation reports a row-count mismatch',
+  format('select public.coach_teamup_import_chunk(%L, ''customer_list'', 0, ''[{"Full Name":"First","Email":"first@example.test"},{"Full Name":"Second","Email":"second@example.test"}]''::jsonb, ''customers.csv'')',
+    :'tu_invalid_run'), 'has 2 rows; expected 1');
+select public.coach_teamup_import_chunk(:'tu_invalid_run', 'customer_list', 0,
+  '[{"Full Name":"Failed Staging","Email":"failed-staging@example.test"}]'::jsonb, 'customers.csv');
+select public.coach_teamup_import_fail(:'tu_invalid_run', 'test failure');
+select pg_temp.chk('failed TeamUp imports immediately discard staged personal data',
+  (select status = 'failed' from teamup.import_runs where id = :'tu_invalid_run')
+  and not exists (select 1 from teamup.import_chunks where run_id = :'tu_invalid_run'));
+
+select public.coach_teamup_import_begin(
+  '[{"kind":"customer_list","file":"customers.csv","columns":["Full Name","Email"],"row_count":1,"chunk_count":1},{"kind":"account_credits","file":"credits.csv","columns":["Email","Balance"],"row_count":1,"chunk_count":1}]'::jsonb) as tu_atomic_run \gset
+select public.coach_teamup_import_chunk(:'tu_atomic_run', 'customer_list', 0,
+  '[{"Full Name":"Atomic Rollback","Email":"atomic-rollback@example.test"}]'::jsonb, 'customers.csv');
+select public.coach_teamup_import_chunk(:'tu_atomic_run', 'account_credits', 0,
+  '[{"Email":"atomic-rollback@example.test","Balance":"$15.00"}]'::jsonb, 'credits.csv');
+update teamup.import_chunks set
+  rows = '[{"Email":"atomic-rollback@example.test","Wrong":"$15.00"}]'::jsonb,
+  digest = md5('[{"Email":"atomic-rollback@example.test","Wrong":"$15.00"}]'::jsonb::text)
+where run_id = :'tu_atomic_run' and kind = 'account_credits';
+select public.coach_teamup_import_publish(:'tu_atomic_run');
+select public.process_teamup_import_queue();
+select public.coach_teamup_import_status(:'tu_atomic_run') as tu_atomic_status \gset
+select pg_temp.chk('a failed TeamUp report rolls back earlier reports and clears all staged chunks',
+  (:'tu_atomic_status'::jsonb ->> 'status') = 'failed'
+  and not exists (select 1 from teamup.customers where email = 'atomic-rollback@example.test')
+  and not exists (select 1 from teamup.import_chunks where run_id = :'tu_atomic_run'));
+
+create function testkit.cancel_teamup_customer() returns trigger language plpgsql as $$
+begin
+  if new.email = 'query-cancel@example.test' then
+    raise exception 'test query cancellation' using errcode = '57014';
+  end if;
+  return new;
+end $$;
+create trigger test_cancel_teamup_customer before insert on teamup.customers
+  for each row execute function testkit.cancel_teamup_customer();
+select public.coach_teamup_import_begin(
+  '[{"kind":"customer_list","file":"customers.csv","columns":["Full Name","Email"],"row_count":1,"chunk_count":1}]'::jsonb) as tu_cancel_run \gset
+select public.coach_teamup_import_chunk(:'tu_cancel_run', 'customer_list', 0,
+  '[{"Full Name":"Cancelled Publish","Email":"query-cancel@example.test"}]'::jsonb, 'customers.csv');
+select public.coach_teamup_import_publish(:'tu_cancel_run');
+select public.process_teamup_import_queue();
+drop trigger test_cancel_teamup_customer on teamup.customers;
+select public.coach_teamup_import_status(:'tu_cancel_run') as tu_cancel_status \gset
+select pg_temp.chk('a query-cancelled TeamUp publication is failed safely, not left queued for endless retries',
+  (:'tu_cancel_status'::jsonb ->> 'status') = 'failed'
+  and :'tu_cancel_status'::jsonb ->> 'failure' like 'The database cancelled publication%'
+  and not exists (select 1 from teamup.customers where email = 'query-cancel@example.test')
+  and not exists (select 1 from teamup.import_chunks where run_id = :'tu_cancel_run'));
+
+select public.coach_teamup_import_begin(
+  '[{"kind":"customer_list","file":"customers.csv","columns":["Full Name","Email"],"row_count":1,"chunk_count":1}]'::jsonb) as tu_stale_run \gset
+select public.coach_teamup_import_chunk(:'tu_stale_run', 'customer_list', 0,
+  '[{"Full Name":"Stale Staging","Email":"stale-staging@example.test"}]'::jsonb, 'customers.csv');
+update teamup.import_runs set created_at = now() - interval '2 days' where id = :'tu_stale_run';
+select public.prune_teamup_imports();
+select pg_temp.chk('abandoned TeamUp imports and their chunks expire after one day',
+  not exists (select 1 from teamup.import_runs where id = :'tu_stale_run')
+  and not exists (select 1 from teamup.import_chunks where run_id = :'tu_stale_run'));
+select public.coach_teamup_import_begin(
+  '[{"kind":"customer_list","file":"customers.csv","columns":["Full Name","Email"],"row_count":1,"chunk_count":1}]'::jsonb) as tu_older \gset
+select public.coach_teamup_import_chunk(:'tu_older', 'customer_list', 0,
+  '[{"Full Name":"Earlier Upload","Email":"earlier-upload@example.test"}]'::jsonb, 'customers.csv');
+select public.coach_teamup_import_begin(
+  '[{"kind":"customer_list","file":"customers.csv","columns":["Full Name","Email"],"row_count":1,"chunk_count":1}]'::jsonb) as tu_newer \gset
+select public.coach_teamup_import_chunk(:'tu_newer', 'customer_list', 0,
+  '[{"Full Name":"Latest Upload","Email":"latest-upload@example.test"}]'::jsonb, 'customers.csv');
+select public.coach_teamup_import_publish(:'tu_newer');
+select public.process_teamup_import_queue();
+select public.coach_teamup_import_publish(:'tu_older');
+select public.process_teamup_import_queue();
+select pg_temp.chk('a later-published report keeps an older staged report from replacing it',
+  (select status = 'published' from teamup.import_runs where id = :'tu_newer')
+  and (select status = 'failed' from teamup.import_runs where id = :'tu_older')
+  and exists (select 1 from teamup.customers where email = 'latest-upload@example.test')
+  and not exists (select 1 from teamup.customers where email = 'earlier-upload@example.test'));
+select pg_temp.chk('TeamUp atomic publication has an extended statement timeout',
+  (select coalesce(array_to_string(proconfig, ','), '') like '%statement_timeout=5min%'
+   from pg_proc where oid = 'teamup.publish_import(uuid)'::regprocedure));
+select pg_temp.as_user(null);
+\echo TEAMUP IMPORT DB TESTS PASSED
+
+-- A pending saved-card attempt can be recovered, but must not authorize a new charge.
+update public.signups set paid_via = null, owed_since = now(), stripe_payment_intent = null where id = :'cc_signup';
+update public.profiles set card_charge_ok_at = now() where id = 'd332c77a-92e4-4a43-92f0-04be23890001';
+select public.reserve_coach_charge(:'cc_signup', :'SC_ADMIN', 'cus_attempt', 'pm_safety', 'visa 4242') -> 'attempt' ->> 'id'
+  as cc_safety_attempt \gset
+update public.profiles set card_charge_ok_at = null where id = 'd332c77a-92e4-4a43-92f0-04be23890001';
+select pg_temp.chk('pending coach attempt reports revoked consent without discarding the attempt',
+  (select public.coach_charge_terms(:'cc_signup', :'SC_ADMIN') ->> 'eligibility_problem' like 'They have not allowed%')
+  and (select state = 'pending' from public.coach_charge_attempts where id = :'cc_safety_attempt'));
+select pg_temp.chk('non-admin cannot inspect a pending coach attempt',
+  public.coach_charge_terms(:'cc_signup', :'LF') = '{"problem":"Coaches only."}'::jsonb);
+update public.signups set paid_via = 'manual', owed_since = null where id = :'cc_signup';
+select pg_temp.chk('pending coach attempt reports an already settled signup',
+  public.coach_charge_terms(:'cc_signup', :'SC_ADMIN') ->> 'eligibility_problem' = 'Nothing is owed for that spot.'
+  and (select state = 'pending' from public.coach_charge_attempts where id = :'cc_safety_attempt'));
+\echo COACH CHARGE SAFETY DB TESTS PASSED
+
+-- Checkout retry data is removed on account closure and from aged reservations.
+insert into auth.users (id,email,raw_user_meta_data)
+values ('1bf00000-0000-0000-0000-000000000001','booking-privacy@example.test','{"full_name":"Booking Privacy"}');
+insert into public.pack_purchases(user_id,bootcamp,price_cents,amount_cents,status)
+values ('1bf00000-0000-0000-0000-000000000001','Retention Test',6500,6500,'pending')
+returning id as bp_private \gset
+select public.reserve_booking_checkout('pack', :'bp_private',
+  '{"customer":"cus_private","payment_intent_data":{"receipt_email":"booking-privacy@example.test"}}') ->> 'id' as bp_private_res \gset
+select pg_temp.chk('a pending unresolved request has the data necessary for a Stripe retry',
+  (select params#>>'{payment_intent_data,receipt_email}'='booking-privacy@example.test'
+   from public.booking_checkout_reservations where booking_id=:'bp_private'));
+select public.close_account('1bf00000-0000-0000-0000-000000000001');
+select pg_temp.chk('closing the account removes its pending Checkout request and blocks stale recreation',
+  not exists (select 1 from public.booking_checkout_reservations where booking_id=:'bp_private')
+  and public.reserve_booking_checkout('pack', :'bp_private','{"customer":"cus_private"}')->>'problem' is not null
+  and not public.save_booking_checkout('pack', :'bp_private', :'bp_private_res', 'cs_closed'));
+
+select public.reserve_booking_checkout('practice', :'co_signup', '{"customer":"cus_old_reservation"}')
+  ->> 'id' as bp_aged \gset
+update public.booking_checkout_reservations set created_at=clock_timestamp() - interval '25 hours'
+ where booking_id=:'co_signup';
+select public.prune_booking_checkout_requests();
+select pg_temp.chk('aged booking requests retain reconciliation references without Stripe request data',
+  (select params is null and id=:'bp_aged' and stripe_customer_id='cus_old_reservation'
+   from public.booking_checkout_reservations where booking_id=:'co_signup'));
+
+\i supabase/migrations/20261219223518_mark_failure_first_signup_refunds.sql
+insert into public.practices(title,starts_at,ends_at,opens_at,full_refund_by,cancel_by)
+values ('Failure-first refund',now()+interval '61 days',now()+interval '61 days 1 hour',now()-interval '1 day',
+        now()+interval '60 days',now()+interval '60 days')
+returning id as ff_practice \gset
+insert into public.signups(practice_id,user_id,role,status,paid_via,amount_cents,stripe_payment_intent)
+values (:'ff_practice', :'LF', 'field','confirmed','stripe',1500,'pi_failure_first')
+returning id as ff_signup \gset
+insert into public.payments(user_id,signup_id,kind,description,amount_cents,stripe_id)
+values (:'LF',:'ff_signup','drop_in','Failure-first refund',1500,'pi_failure_first');
+select public.cancel_signup_db(:'ff_signup',:'LF');
+select pg_temp.chk('failure-first starts as a refund obligation', (select refunded_at is null
+  and refund_status is null and refund_owed_cents=1500 from public.signups where id=:'ff_signup'));
+select public.record_refund_failed('re_failure_first','pi_failure_first',1500,'declined','{}');
+select public.record_refund(:'ff_signup','re_failure_first',1500,true);
+select public.record_refund_failed('re_failure_first','pi_failure_first',1500,'declined','{}');
+select pg_temp.chk('failure before the refund record is shown to the player without scheduling another attempt',
+  (select status='cancelled' and refunded_at is null and refund_status='failed' and refund_tries=0
+   from public.signups where id=:'ff_signup')
+  and public.refunded_so_far('pi_failure_first')=0
+  and (select count(*)=2 from public.payments where refund_for='pi_failure_first')
+  and not exists (select 1 from public.refunds_due() where signup_id=:'ff_signup' and not failed));
+
+\i supabase/migrations/20261219223959_practice_card_summaries.sql
+insert into public.signups(practice_id,user_id,role,status,created_at)
+values (:'ff_practice',:'LF','field','waitlist',now()-interval '1 minute'), (:'ff_practice',:'SC_ADMIN','field','waitlist',now());
+select pg_temp.as_user(:'SC_ADMIN');
+select pg_temp.chk('a compact practice summary preserves authoritative counts and only the caller’s waitlist position',
+  (select practice_id=:'ff_practice' and field_taken=0 and field_waitlist=2
+    and preview='[]'::jsonb and my_waitlist_place=2 from public.practice_card_summaries(array[:'ff_practice'::uuid]))
+  and not has_function_privilege('anon','public.practice_card_summaries(uuid[])','execute'));
+select pg_temp.as_user(null);
+
+\i supabase/migrations/20261219230157_scope_walk_in_player_lookup.sql
+\i supabase/migrations/20261219233500_coach_charge_refund_status.sql
+\i supabase/migrations/20261219234300_guard_checkout_credit.sql
+\i supabase/migrations/20261219235400_reconcile_expired_pack_checkouts.sql
+
+-- Expired pack Checkout reconciliation is tested only after its reservation and reconciliation migrations exist.
+\set BP_R 20310000-0000-0000-0000-0000000000a5
+\set BP_R2 20310000-0000-0000-0000-0000000000a6
+\set BP_R3 20310000-0000-0000-0000-0000000000a7
+\set BP_R4 20310000-0000-0000-0000-0000000000a8
+\set BP_R5 20310000-0000-0000-0000-0000000000a9
+insert into auth.users (id, email, raw_user_meta_data) values
+  (:'BP_R', 'rob.reconcile@x.com', '{"full_name":"Rob Reconcile"}'),
+  (:'BP_R2', 'rue.reconcile@x.com', '{"full_name":"Rue Reconcile"}'),
+  (:'BP_R3', 'ray.other-bootcamp@x.com', '{"full_name":"Ray Other Bootcamp"}'),
+  (:'BP_R4', 'ren.refunded@x.com', '{"full_name":"Ren Refunded"}'),
+  (:'BP_R5', 'ria.refund-failed@x.com', '{"full_name":"Ria Refund Failed"}');
+insert into public.account_credit (user_id, cents, reason, note) values (:'BP_R', 2000, 'added', 'reconcile test');
+select public.start_pack_purchase(:'BP_R') as bp_r \gset
+select (public.reserve_booking_checkout('pack', (:'bp_r'::jsonb ->> 'id')::uuid,
+  '{"customer":"cus_reconcile","line_items":[{"price_data":{"unit_amount":4500}}]}') ->> 'id') as bp_r_res \gset
+update public.pack_purchases set hold_expires_at = now() - interval '1 minute'
+  where id = (:'bp_r'::jsonb ->> 'id')::uuid;
+select public.expire_holds();
+select pg_temp.chk('expired pack hold with a reserved Checkout stays pending and keeps its credit reserved',
+  (select status = 'pending' and credit_cents = 2000 from public.pack_purchases where id = (:'bp_r'::jsonb ->> 'id')::uuid)
+  and public.account_balance(:'BP_R') = 0);
+select public.start_pack_purchase(:'BP_R') as bp_r_retry \gset
+select pg_temp.chk('an expired unresolved Checkout blocks a replacement purchase and credit-only checkout',
+  :'bp_r_retry'::jsonb ->> 'id' = :'bp_r'::jsonb ->> 'id'
+  and (:'bp_r_retry'::jsonb ->> 'reconcile_checkout')::boolean
+  and (select count(*) = 1 from public.pack_purchases where user_id = :'BP_R')
+  and public.account_balance(:'BP_R') = 0);
+select public.reserve_booking_checkout('pack', (:'bp_r'::jsonb ->> 'id')::uuid,
+  '{"customer":"cus_reconcile","line_items":[{"price_data":{"unit_amount":4500}}]}') as bp_r_blocked_reserve \gset
+select pg_temp.chk('reserve cannot create a fresh Checkout after the pack hold expires',
+  :'bp_r_blocked_reserve'::jsonb ->> 'problem' = 'This pack is no longer waiting for payment.');
+select public.finish_expired_pack_checkout((:'bp_r'::jsonb ->> 'id')::uuid, :'bp_r_res'::uuid, 'cs_recovered')
+  as bp_r_reconciled \gset
+select pg_temp.chk('an unsaved recovered Stripe session is retained as historical audit data after reconciliation',
+  :'bp_r_reconciled'::boolean
+  and (select status = 'cancelled' and credit_cents = 0 and stripe_session_id = 'cs_recovered'
+         and checkout_reconciled_at is not null
+       from public.pack_purchases where id = (:'bp_r'::jsonb ->> 'id')::uuid)
+  and public.account_balance(:'BP_R') = 2000
+  and not exists (select 1 from public.booking_checkout_reservations
+                  where kind = 'pack' and booking_id = (:'bp_r'::jsonb ->> 'id')::uuid));
+select public.start_pack_purchase(:'BP_R') as bp_r_replacement \gset
+select pg_temp.chk('after reconciliation the replacement uses the returned credit only once',
+  (:'bp_r_replacement'::jsonb ->> 'id') <> (:'bp_r'::jsonb ->> 'id')
+  and (:'bp_r_replacement'::jsonb ->> 'credit_cents')::int = 2000
+  and (:'bp_r_replacement'::jsonb ->> 'amount_cents')::int = 4500
+  and public.account_balance(:'BP_R') = 0);
+update public.pack_purchases set status = 'cancelled' where user_id = :'BP_R';
+
+-- A cron run before the fix may already have cancelled a purchase while its Checkout reservation remained.
+insert into public.account_credit (user_id, cents, reason, note) values (:'BP_R2', 1500, 'added', 'old cron test');
+select public.start_pack_purchase(:'BP_R2') as bp_r2 \gset
+select (public.reserve_booking_checkout('pack', (:'bp_r2'::jsonb ->> 'id')::uuid,
+  '{"customer":"cus_reconcile_old","line_items":[{"price_data":{"unit_amount":5000}}]}') ->> 'id') as bp_r2_res \gset
+update public.pack_purchases set status = 'cancelled', hold_expires_at = null
+  where id = (:'bp_r2'::jsonb ->> 'id')::uuid;
+update public.pack_purchases set stripe_session_id = 'cs_old_reconcile'
+  where id = (:'bp_r2'::jsonb ->> 'id')::uuid;
+select public.start_pack_purchase(:'BP_R2') as bp_r2_retry \gset
+select pg_temp.chk('a previously cron-cancelled purchase with an unresolved Checkout still blocks replacement',
+  :'bp_r2_retry'::jsonb ->> 'id' = :'bp_r2'::jsonb ->> 'id'
+  and (:'bp_r2_retry'::jsonb ->> 'reconcile_checkout')::boolean
+  and public.account_balance(:'BP_R2') = 1500
+  and (select count(*) = 1 from public.pack_purchases where user_id = :'BP_R2'));
+select pg_temp.chk('a new unsaved reservation is not mistaken for the purchase’s previous Checkout session',
+  public.pack_checkout_reconciliation((:'bp_r2'::jsonb ->> 'id')::uuid) ->> 'session_id' is null);
+select public.finish_expired_pack_checkout((:'bp_r2'::jsonb ->> 'id')::uuid, :'bp_r2_res'::uuid, 'cs_new_reconcile')
+  as bp_r2_reconciled \gset
+select public.start_pack_purchase(:'BP_R2') as bp_r2_replacement \gset
+select pg_temp.chk('reconciliation preserves the historical Checkout id and marks it resolved',
+  :'bp_r2_reconciled'::boolean
+  and (select stripe_session_id = 'cs_old_reconcile' and checkout_reconciled_at is not null
+       from public.pack_purchases where id = (:'bp_r2'::jsonb ->> 'id')::uuid)
+  and :'bp_r2_replacement'::jsonb ->> 'reconcile_checkout' is null
+  and (select count(*) = 2 from public.pack_purchases where user_id = :'BP_R2'));
+
+insert into public.pack_purchases(user_id, bootcamp, sessions, price_cents, amount_cents, status, stripe_session_id)
+select :'BP_R3', 'Earlier Bootcamp', 4, 6500, 6500, 'cancelled', 'cs_other_bootcamp';
+select public.start_pack_purchase(:'BP_R3') as bp_r3_new \gset
+select pg_temp.chk('a cancelled Checkout for another bootcamp does not block this bootcamp',
+  (:'bp_r3_new'::jsonb ->> 'reconcile_checkout') is null
+  and (:'bp_r3_new'::jsonb ->> 'bootcamp') = (select pack_bootcamp from public.settings)
+  and (select count(*) = 2 from public.pack_purchases where user_id = :'BP_R3'));
+update public.pack_purchases set status = 'cancelled' where id = (:'bp_r3_new'::jsonb ->> 'id')::uuid;
+
+insert into public.pack_purchases(user_id, bootcamp, sessions, price_cents, amount_cents, status, stripe_session_id)
+select :'BP_R4', pack_bootcamp, 4, 6500, 6500, 'cancelled', 'cs_rejected_refunded' from public.settings
+returning id as bp_r4_old \gset
+insert into public.rejected_pack_checkouts(payment_intent, purchase_id, session_id, refund_id, refund_state)
+values ('pi_rejected_refunded', :'bp_r4_old', 'cs_rejected_refunded', 're_rejected_succeeded', 'succeeded');
+select public.start_pack_purchase(:'BP_R4') as bp_r4_new \gset
+select pg_temp.chk('a rejected Checkout with a succeeded refund no longer blocks the same bootcamp',
+  (:'bp_r4_new'::jsonb ->> 'reconcile_checkout') is null
+  and (:'bp_r4_new'::jsonb ->> 'id')::uuid <> :'bp_r4_old'::uuid
+  and (select count(*) = 2 from public.pack_purchases where user_id = :'BP_R4'));
+update public.pack_purchases set status = 'cancelled' where id = (:'bp_r4_new'::jsonb ->> 'id')::uuid;
+
+insert into public.pack_purchases(user_id, bootcamp, sessions, price_cents, amount_cents, status, stripe_session_id)
+select :'BP_R5', pack_bootcamp, 4, 6500, 6500, 'cancelled', null from public.settings
+returning id as bp_r5_old \gset
+insert into public.rejected_pack_checkouts(payment_intent, purchase_id, session_id, refund_id, refund_state)
+values ('pi_rejected_success_first', :'bp_r5_old', 'cs_rejected_success_first', 're_rejected_success_first', 'succeeded'),
+       ('pi_rejected_refund_failed', :'bp_r5_old', 'cs_rejected_refund_failed', 're_rejected_failed', 'failed');
+select public.start_pack_purchase(:'BP_R5') as bp_r5_retry \gset
+select public.pack_checkout_reconciliation(:'bp_r5_old'::uuid) as bp_r5_reconciliation \gset
+select pg_temp.chk('an unsettled rejected payment remains a barrier despite another settled refund and no saved session',
+  (:'bp_r5_retry'::jsonb ->> 'id')::uuid = :'bp_r5_old'::uuid
+  and (:'bp_r5_retry'::jsonb ->> 'reconcile_checkout')::boolean
+  and (:'bp_r5_retry'::jsonb ->> 'stripe_session_id') is null
+  and :'bp_r5_reconciliation'::jsonb ->> 'problem' is not null
+  and not exists (select 1 from public.booking_checkout_reservations where kind = 'pack' and booking_id = :'bp_r5_old')
+  and (select count(*) = 1 from public.pack_purchases where user_id = :'BP_R5'));
+reset role;
+
+select pg_temp.as_user(:'SC_ADMIN');
+select pg_temp.chk('the walk-in search returns only bounded identity and card consent fields',
+  (select count(*) > 0 and count(*) <= 8 and bool_and(to_jsonb(p) ? 'card_charge_ok' and not to_jsonb(p) ? 'medical_notes')
+   from public.coach_find_walk_in_players(:'ff_practice', 'example') p));
+select pg_temp.chk('closed accounts are omitted from walk-in search',
+  not exists (select 1 from public.coach_find_walk_in_players(:'ff_practice', 'booking-privacy')));
+select pg_temp.as_user(:'SC_ADMIN','aal1');
+select pg_temp.fails('an admin still needs two-step sign-in to search for a walk-in',
+  format('select public.coach_find_walk_in_players(%L,%L)', :'ff_practice', 'example'), 'Admins only.');
+select pg_temp.as_user(:'LF');
+select pg_temp.fails('a player cannot use admin walk-in search',
+  format('select public.coach_find_walk_in_players(%L,%L)', :'ff_practice', 'example'), 'Admins only.');
+select pg_temp.as_user(null);
+
+
+\i supabase/migrations/20261220033342_staff_pack_checkout_recovery.sql
+
+\set BP_REVIEW 20310000-0000-0000-0000-0000000000aa
+insert into auth.users (id, email, raw_user_meta_data) values
+  (:'BP_REVIEW', 'pack-staff-review@example.invalid', '{"full_name":"Pack Staff Review"}');
+insert into public.account_credit (user_id, cents, reason, note)
+  values (:'BP_REVIEW', 2000, 'added', 'staff review test');
+select (public.start_pack_purchase(:'BP_REVIEW') ->> 'id') as bp_review_id \gset
+select (public.reserve_booking_checkout('pack', :'bp_review_id',
+  '{"customer":"cus_staff_review","line_items":[{"price_data":{"unit_amount":4500}}]}') ->> 'id') as bp_review_res \gset
+update public.pack_purchases set hold_expires_at = now() - interval '1 minute' where id = :'bp_review_id';
+
+set role authenticated;
+select pg_temp.as_user(:'SC_ADMIN');
+select pg_temp.chk('a two-step admin sees a recent unresolved pack hold while verified release is still unavailable',
+  public.coach_pack_checkout_holds() @> jsonb_build_array(jsonb_build_object('id', :'bp_review_id',
+    'reservation_id', :'bp_review_res', 'credit_cents', 2000, 'can_record_absence', false)));
+select pg_temp.fails('an admin browser cannot invoke the service-only release',
+  format('select public.release_uncreated_pack_checkout(%L,%L,%L,%L)',
+    :'bp_review_id', :'bp_review_res', :'SC_ADMIN', 'case_12345'), 'permission denied');
+select pg_temp.as_user(:'SC_ADMIN', 'aal1');
+select pg_temp.fails('a one-step admin cannot see pack checkout holds',
+  'select public.coach_pack_checkout_holds()', 'Admins only.');
+select pg_temp.as_user(:'LF');
+select pg_temp.fails('a player cannot see pack checkout holds',
+  'select public.coach_pack_checkout_holds()', 'Admins only.');
+reset role;
+select pg_temp.as_user(null);
+
+select pg_temp.chk('the service cannot release a fresh reservation even with a case reference',
+  not public.release_uncreated_pack_checkout(:'bp_review_id', :'bp_review_res', :'SC_ADMIN', 'case_12345'));
+update public.booking_checkout_reservations set created_at = now() - interval '26 hours', params = null
+  where id = :'bp_review_res';
+select pg_temp.chk('expired pack release rejects missing evidence, a non-admin actor, and a changed reservation',
+  not public.release_uncreated_pack_checkout(:'bp_review_id', :'bp_review_res', :'SC_ADMIN', null)
+  and not public.release_uncreated_pack_checkout(:'bp_review_id', :'bp_review_res', :'LF', 'case_12345')
+  and not public.release_uncreated_pack_checkout(:'bp_review_id', gen_random_uuid(), :'SC_ADMIN', 'case_12345'));
+update public.booking_checkout_reservations set session_id = 'cs_review_race' where id = :'bp_review_res';
+select pg_temp.chk('a saved session blocks an operator release based on absence',
+  not public.release_uncreated_pack_checkout(:'bp_review_id', :'bp_review_res', :'SC_ADMIN', 'case_12345')
+  and public.account_balance(:'BP_REVIEW') = 0);
+update public.booking_checkout_reservations set session_id = null where id = :'bp_review_res';
+
+select public.release_uncreated_pack_checkout(:'bp_review_id', :'bp_review_res', :'SC_ADMIN', 'case_12345') as bp_review_released \gset
+select pg_temp.chk('a verified release atomically returns credit and records who resolved it, once',
+  :'bp_review_released'::boolean
+  and not public.release_uncreated_pack_checkout(:'bp_review_id', :'bp_review_res', :'SC_ADMIN', 'case_12345')
+  and public.account_balance(:'BP_REVIEW') = 2000
+  and (select status = 'cancelled' and checkout_reconciled_at is not null from public.pack_purchases where id = :'bp_review_id')
+  and (select count(*) = 1 and bool_and(actor = :'SC_ADMIN'::uuid and details ->> 'stripe_case' = 'case_12345')
+    from public.activity_log where action = 'pack_checkout_reconciled' and details ->> 'purchase_id' = :'bp_review_id'));
+select pg_temp.as_user(:'SC_ADMIN');
+select pg_temp.chk('a resolved hold leaves the staff report',
+  not public.coach_pack_checkout_holds() @> jsonb_build_array(jsonb_build_object('id', :'bp_review_id')));
+select pg_temp.as_user(null);
+select public.start_pack_purchase(:'BP_REVIEW') as bp_review_replacement \gset
+select public.complete_pack_purchase(:'bp_review_id', 'pi_review_late', 'cs_review_late', 4500, null) as bp_review_late \gset
+select pg_temp.chk('a late payment for the released checkout goes to the refund path and keeps the replacement intact',
+  :'bp_review_replacement'::jsonb ->> 'id' <> :'bp_review_id'
+  and not (:'bp_review_late'::jsonb ->> 'ok')::boolean
+  and (select status = 'pending' and credit_cents = 2000 from public.pack_purchases
+    where id = (:'bp_review_replacement'::jsonb ->> 'id')::uuid)
+  and exists (select 1 from public.rejected_pack_checkouts where payment_intent = 'pi_review_late'));
+
+\i supabase/migrations/20261220060149_resolve_checkout_review_followups.sql
+
+
+-- Waitlist promotion and Checkout replacement must invalidate the exact cancellation snapshot.
+\set CS_REVIEW_USER 20310000-0000-0000-0000-0000000000ab
+insert into auth.users(id,email,raw_user_meta_data)
+values (:'CS_REVIEW_USER','checkout-review@example.invalid','{"full_name":"Checkout Review"}');
+insert into public.practices(title,starts_at,ends_at)
+values ('Checkout review pool', now()+interval '72 days', now()+interval '72 days 2 hours')
+returning id as cs_review_practice \gset
+insert into public.signups(practice_id,user_id,role,status)
+values (:'cs_review_practice',:'CS_REVIEW_USER','field','waitlist') returning id as cs_review_signup \gset
+select public.cancellation_quote_for(:'cs_review_signup', :'CS_REVIEW_USER') as cs_review_wait \gset
+update public.signups set status='pending',hold_expires_at=now()+interval '30 minutes',stripe_session_id='cs_new_waitlist'
+ where id=:'cs_review_signup';
+select pg_temp.chk('the stale waitlist quote fails before Stripe can expire the new Checkout',
+  not public.signup_cancellation_matches(:'cs_review_signup', :'CS_REVIEW_USER', :'cs_review_wait', 'cs_new_waitlist', 'pending'));
+select public.cancellation_quote_for(:'cs_review_signup', :'CS_REVIEW_USER') as cs_review_current \gset
+select pg_temp.fails('the final locked cancellation rejects a replaced Stripe session',
+  format('select public.cancel_signup_after_checkout_check(%L,%L,%L,%L,%L,false)',
+    :'cs_review_signup', :'CS_REVIEW_USER', :'cs_review_current', 'cs_stale_waitlist', 'pending'), 'details changed', 'postgres');
+select public.cancel_signup_after_checkout_check(:'cs_review_signup', :'CS_REVIEW_USER', :'cs_review_current',
+  'cs_new_waitlist', 'pending', false);
+select pg_temp.chk('the matching Checkout snapshot still cancels normally',
+  (select status='cancelled' from public.signups where id=:'cs_review_signup'));
+
+-- Simulate the activation webhook winning the race against the session save.
+select id as cs_review_plan from public.plans where billing='subscription' and active limit 1 \gset
+insert into public.recurring_checkouts(user_id,plan_id,terms,params)
+values (:'CS_REVIEW_USER', :'cs_review_plan', '{}', '{}') returning id as cs_review_attempt \gset
+insert into public.memberships(user_id,plan_id,stripe_subscription_id,status,current_period_end)
+values (:'CS_REVIEW_USER', :'cs_review_plan', 'sub_early_checkout', 'active', now()+interval '30 days');
+select public.link_subscription_checkout(:'CS_REVIEW_USER', :'cs_review_attempt', 'sub_early_checkout');
+select public.finish_recurring_checkout(:'CS_REVIEW_USER', :'cs_review_attempt');
+select pg_temp.chk('an active subscription keeps the reservation until its session ID can be saved',
+  exists (select 1 from public.recurring_checkouts where id=:'cs_review_attempt' and stripe_session_id is null));
+select public.save_recurring_checkout(:'CS_REVIEW_USER', :'cs_review_attempt', 'cs_early_subscription');
+select pg_temp.chk('saving the session links the early subscription and then releases the reservation',
+  exists (select 1 from public.membership_checkout_attempts where attempt_id=:'cs_review_attempt'
+    and session_id='cs_early_subscription' and subscription_id='sub_early_checkout' and status='confirmed')
+  and not exists (select 1 from public.recurring_checkouts where id=:'cs_review_attempt'));
+
+select pg_temp.as_user(:'CS_REVIEW_USER');
+select pg_temp.chk('the older paid membership is not used to confirm a different session',
+  public.checkout_status('membership','cs_unrelated') ->> 'status' = 'unknown');
+select pg_temp.as_user(null);
+
+
+-- The purchase remains refunded after its sessions are revoked, but its failed card refund is still due.
+select public.start_pack_purchase(:'CS_REVIEW_USER') ->> 'id' as cs_refund_pack \gset
+select amount_cents as cs_refund_pack_paid from public.pack_purchases where id=:'cs_refund_pack' \gset
+select public.complete_pack_purchase(:'cs_refund_pack','pi_review_pack','cs_review_pack',:cs_refund_pack_paid,null);
+select public.pack_refund_plan(:'cs_refund_pack',:'SC_ADMIN');
+select public.record_pack_refund(:'cs_refund_pack',:'SC_ADMIN','re_review_pack',:cs_refund_pack_paid);
+select public.record_refund_failed('re_review_pack','pi_review_pack',:cs_refund_pack_paid,'declined','{}');
+select pg_temp.as_user(:'CS_REVIEW_USER');
+select pg_temp.chk('the refunded pack return reports a failed card refund',
+  public.checkout_status('pack','cs_review_pack')->>'status'='refund_failed');
 select pg_temp.as_user(null);
 
 \echo ALL DB TESTS PASSED
