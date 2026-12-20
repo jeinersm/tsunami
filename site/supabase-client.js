@@ -22,7 +22,7 @@ export async function allRows(make, cap = 100000) {
 
 export async function q(promise) {
   const { data, error } = await promise;
-  if (error) throw new Error(error.message || "Request failed");
+  if (error) throw Object.assign(new Error(error.message || "Request failed"), { code: error.code });
   return data;
 }
 // Database functions raise plain-English messages ("Signups have not opened yet."), shown to the player as is.

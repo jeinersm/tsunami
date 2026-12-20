@@ -6,6 +6,13 @@ Stack decision: **Supabase** (Postgres, Auth, Edge Functions) + **Stripe Checkou
 
 ## Status (updated Dec 15, 2026)
 
+Pending deployment: `20261219185000_coach_charge_attempts.sql` persists each saved-card charge's Stripe parameters,
+idempotency key and initiating admin. A retry checks consent and the debt immediately before replaying the exact request.
+When eligibility has changed, it instead looks up the attempt in Stripe without creating a charge. Stripe Search can lag,
+so an absent or inconclusive result needs manual reconciliation and never releases the attempt. A definitive decline or
+cancellation allows a new attempt. The payment and original admin's activity entry are recorded together. An unresolved
+attempt also blocks closing the player's account; after resolution, account closure removes its saved receipt email.
+
 Steps 1 to 4 of the original list below are built **and deployed** to Supabase project `vpmfdpfyziyjyicebbcc`
 (database, seed, cron, all ten Edge Functions), and so is the coach admin side from James's review of Fog's admin
 (`003_admin.sql`). **James's Dec 12 decisions (below) are built and deployed too** (migrations `004` to `010`), in

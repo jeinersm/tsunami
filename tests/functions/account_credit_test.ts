@@ -4,6 +4,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { applyAccountCredit } from "../../supabase/functions/_shared/account_credit.ts";
 import { claim, freshDatabase, player, practice, rpcFor, type Sql, signup } from "./harness.ts";
+import type Stripe from "npm:stripe@17.7.0";
 
 const sql: Sql = await freshDatabase("tsunami_fn_credit");
 const rpc = rpcFor(sql);
@@ -46,4 +47,48 @@ Deno.test("an expired hold is left alone", opts, async () => {
   const r = await applyAccountCredit(rpc, s.id);
   assert(!r.paid);
   assertEquals((await signup(sql, s.id)).credit_cents, 0);
+});
+
+Deno.test("repeat Checkout cannot spend new credit after reserving a Stripe session", opts, async () => {
+  const p = await player(sql, "Reserved");
+  const s = await claim(sql, p, await practice(sql));
+  await give(p, 500);
+  const first = await applyAccountCredit(rpc, s.id);
+  assertEquals([first.amount_cents, first.credit_cents], [1000, 500]);
+  const params = {
+    customer: "cus_reserved",
+    line_items: [{ price_data: { unit_amount: first.amount_cents } }],
+  } as unknown as Stripe.Checkout.SessionCreateParams;
+  await rpc("reserve_booking_checkout", { p_kind: "practice", p_booking: s.id, p_params: params });
+
+  await give(p, 1000);
+  const repeat = await applyAccountCredit(rpc, s.id);
+  assertEquals([repeat.checkout_in_flight, repeat.used, repeat.amount_cents, repeat.credit_cents],
+    [true, 0, 1000, 500]);
+  const [balance] = await sql`select public.account_balance(${p}) as cents`;
+  assertEquals(balance.cents, 1000);
+  assertEquals((await signup(sql, s.id)).status, "pending");
+});
+
+Deno.test("practice reservation rejects a paid signup and stale checkout amount", opts, async () => {
+  const p = await player(sql, "Reservation terms");
+  const s = await claim(sql, p, await practice(sql));
+  await give(p, 1500);
+  const paid = await applyAccountCredit(rpc, s.id);
+  assert(paid.paid);
+  const stale = await rpc<{ problem: string }>("reserve_booking_checkout", {
+    p_kind: "practice", p_booking: s.id, p_params: {
+      customer: "cus_paid", line_items: [{ price_data: { unit_amount: 1500 } }],
+    },
+  });
+  assertEquals(stale.problem, "This spot is no longer waiting for payment.");
+
+  const held = await claim(sql, p, await practice(sql));
+  const changed = await rpc<{ problem: string }>("reserve_booking_checkout", {
+    p_kind: "practice", p_booking: held.id, p_params: {
+      customer: "cus_stale", line_items: [{ price_data: { unit_amount: 1 } }],
+    },
+  });
+  assertEquals(changed.problem, "Your payment details changed. Try checkout again.");
+  assertEquals((await sql`select count(*)::int as n from public.booking_checkout_reservations where booking_id=${held.id}`)[0].n, 0);
 });

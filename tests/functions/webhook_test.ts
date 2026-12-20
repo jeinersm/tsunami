@@ -52,6 +52,37 @@ Deno.test("payment confirms the held spot and saves the receipt", opts, async ()
   assertEquals(stripe.refundsMade.length, 0);
 });
 
+Deno.test("an automatically refused practice payment waits for the provider refund and reports a later failure", opts, async () => {
+  const { stripe, send } = setup();
+  const user = await player(sql, "Practice refund status");
+  const booking = await claim(sql, user, await practice(sql));
+  await sql`update public.practices set cancelled = true where id = (select practice_id from public.signups where id = ${booking.id})`;
+  const intent = uniq("pi");
+  const session = checkoutSession(booking.id, user, intent);
+  const create = stripe.refunds.create;
+  stripe.refunds.create = async (...args) => {
+    const refund = await create(...args);
+    refund.status = "pending";
+    return refund;
+  };
+  const status = async () => {
+    const [row] = await sql.begin(async (tx) => {
+      await tx`select set_config('request.jwt.claim.sub', ${user}, true)`;
+      return await tx`select public.checkout_status('practice', ${session.id})->>'status' as status`;
+    });
+    return row.status;
+  };
+  const paid = await send(event("checkout.session.completed", session));
+  assertEquals([paid.status, paid.body.refund_status, await status()], [200, "pending", "processing"]);
+  assertEquals((await sql`select 1 from public.payments where refund_for = ${intent}`).length, 0);
+  const [refund] = (await stripe.refunds.list({ payment_intent: intent })).data;
+  refund.status = "succeeded";
+  assertEquals((await send(event("refund.updated", refund))).status, 200);
+  assertEquals(await status(), "refunded");
+  assertEquals((await send(stripe.refundFails(intent))).status, 200);
+  assertEquals(await status(), "refund_failed");
+});
+
 Deno.test("a retried webhook is idempotent", opts, async () => {
   const { stripe, send } = setup();
   const bob = await player(sql, "Bob");
@@ -69,6 +100,30 @@ Deno.test("a retried webhook is idempotent", opts, async () => {
   assertEquals((await paymentsFor(pi)).length, 1);
   assertEquals((await signup(sql, s.id)).status, "confirmed");
   assertEquals(stripe.refundsMade.length, 0);
+});
+
+Deno.test("refund status webhooks settle or reopen a coach charge attempt", opts, async () => {
+  const { send } = setup();
+  const playerId = await player(sql, "Refund status");
+  const p = await practice(sql);
+  const s = await claim(sql, playerId, p);
+  const attempt = crypto.randomUUID();
+  const refund = uniq("re");
+  const intent = uniq("pi");
+  await sql`insert into public.coach_charge_attempts
+    (id, signup_id, actor, idempotency_key, params, card, stripe_refund_id, stripe_refund_status)
+    values (${attempt}, ${s.id}, ${playerId}, ${uniq("key")}, '{}', 'visa 4242', ${refund}, 'pending')`;
+
+  const notice = (status: string) => event("refund.updated", {
+    id: refund, object: "refund", payment_intent: intent, amount: 1500, status, metadata: { signup_id: s.id },
+  });
+  await send(notice("succeeded"));
+  let [row] = await sql`select state, stripe_refund_status from public.coach_charge_attempts where id = ${attempt}`;
+  assertEquals([row.state, row.stripe_refund_status], ["completed", "succeeded"]);
+
+  await send(notice("failed"));
+  [row] = await sql`select state, stripe_refund_status from public.coach_charge_attempts where id = ${attempt}`;
+  assertEquals([row.state, row.stripe_refund_status], ["pending", "failed"]);
 });
 
 Deno.test("a retried webhook after the player cancelled and was refunded does not re-book them", opts, async () => {
@@ -250,6 +305,195 @@ Deno.test("invoice.paid records the membership payment once, for old and new Str
   ]);
 });
 
+Deno.test("a deferred membership Checkout follows its first paid invoice, even if a renewal arrives first", opts, async () => {
+  const { send, stripe } = setup();
+  const uid = await player(sql, "Deferred");
+  const session = uniq("cs");
+  const sub = uniq("sub");
+  const trialEnd = Math.floor(Date.now() / 1000) + 7 * 86400;
+  const meta = { user_id: uid, membership_checkout_id: "attempt_deferred", checkout_trial_end: String(trialEnd) };
+  await sql`insert into public.membership_checkout_attempts(session_id,user_id,status,subscription_id)
+    values (${session},${uid},'confirmed',${sub})`;
+  const status = async () => {
+    const [row] = await sql.begin(async (tx) => {
+      await tx`select set_config('request.jwt.claim.sub', ${uid}, true)`;
+      return await tx`select public.checkout_status('membership', ${session})->>'status' as state`;
+    });
+    return row.state;
+  };
+
+  const firstIntent = uniq("pi");
+  const renewalIntent = uniq("pi");
+  const invoice = (intent: string, reason: string, amount: number, start: number) => ({
+    id: uniq("in"), object: "invoice", amount_paid: amount, customer: "cus_deferred", billing_reason: reason,
+    parent: { subscription_details: { subscription: sub, metadata: meta } },
+    payments: { data: [{ payment: { payment_intent: intent } }] },
+    lines: { data: [{ amount, period: { start } }] },
+  });
+  const refunded = async (intent: string, amount: number) => {
+    stripe.dashboardRefund(intent, amount);
+    const reply = await send(event("charge.refunded", {
+      id: "ch_" + intent, object: "charge", payment_intent: intent, amount_refunded: amount,
+    }));
+    assertEquals(reply.status, 200);
+  };
+
+  const opening = invoice(uniq("pi"), "subscription_create", 0, trialEnd - 7 * 86400);
+  const renewal = invoice(renewalIntent, "subscription_cycle", 6000, trialEnd + 31 * 86400);
+  const first = invoice(firstIntent, "subscription_cycle", 6000, trialEnd);
+  assertEquals((await send(event("invoice.paid", opening))).status, 200);
+  await refunded(renewalIntent, 6000);
+  assertEquals((await send(event("invoice.paid", renewal))).status, 200);
+  const renewalRefunds = await sql`select amount_cents, refund_for from public.payments
+    where refund_for = ${renewal.id} and kind = 'refund'`;
+  const renewalRefundRows = renewalRefunds.map((row) => [row.amount_cents, row.refund_for]);
+  const expectedRenewalRefundRows = [[-6000, renewal.id]];
+  assertEquals(renewalRefundRows, expectedRenewalRefundRows);
+  assertEquals(await status(), "confirmed");
+
+  assertEquals((await send(event("invoice.paid", first))).status, 200);
+  assertEquals((await send(event("invoice.paid", first))).status, 200);
+  await refunded(firstIntent, 6000);
+  assertEquals(await status(), "refunded");
+  const linked = await sql`select stripe_id from public.payments where checkout_subscription_id=${sub}`;
+  assertEquals(linked.map((row) => row.stripe_id), [first.id]);
+});
+
+Deno.test("refunds delivered before an initial membership invoice are reconciled after payment across pages", opts, async () => {
+  const { stripe, send } = setup();
+  const uid = await player(sql, "Refund before invoice");
+  const intent = uniq("pi");
+  const invoiceId = uniq("in");
+  const sub = uniq("sub");
+  const pageOne = [
+    { id: "re_pending", amount: 100, payment_intent: intent, status: "pending" },
+    { id: "re_paid_one", amount: 2500, payment_intent: intent, status: "succeeded" },
+  ];
+  const pageTwo = [
+    { id: "re_canceled", amount: 50, payment_intent: intent, status: "canceled" },
+    { id: "re_failed", amount: 200, payment_intent: intent, status: "failed" },
+    { id: "re_paid_two", amount: 3500, payment_intent: intent, status: "succeeded" },
+  ];
+  const listCalls: { payment_intent?: string; limit?: number; starting_after?: string }[] = [];
+  const refundApi = stripe.refunds as unknown as {
+    list: (params: { payment_intent?: string; limit?: number; starting_after?: string }) =>
+      Promise<{ data: typeof pageOne; has_more: boolean }>;
+  };
+  refundApi.list = async (params) => {
+    listCalls.push(params);
+    return listCalls.length % 2 === 1
+      ? { data: pageOne, has_more: true }
+      : { data: pageTwo, has_more: false };
+  };
+
+  const charge = { id: `ch_${intent}`, object: "charge", payment_intent: intent, amount_refunded: 6000 };
+  assertEquals((await send(event("charge.refunded", charge))).status, 200);
+  assertEquals((await sql`select count(*)::int as n from public.payments where kind = 'refund' and stripe_id in ('re_paid_one', 're_paid_two')`)[0].n, 0,
+    "a refund before its invoice has no payment row to update yet");
+
+  const invoice = {
+    id: invoiceId, object: "invoice", amount_paid: 6000, customer: "cus_refund_before_invoice",
+    billing_reason: "subscription_create",
+    parent: { subscription_details: { subscription: sub, metadata: { user_id: uid } } },
+    lines: { data: [{ description: "Monthly membership" }] },
+  };
+  const invoiceRetrieveCalls: { id: string; expand?: string[] }[] = [];
+  const invoiceApi = stripe.invoices as unknown as {
+    retrieve: (id: string, params?: { expand?: string[] }) => Promise<Record<string, unknown>>;
+  };
+  invoiceApi.retrieve = async (id, params) => {
+    invoiceRetrieveCalls.push({ id, expand: params?.expand });
+    return { ...invoice, payments: { data: [{ payment: { payment_intent: intent } }] } };
+  };
+  assertEquals((await send(event("invoice.paid", invoice))).status, 200);
+
+  assertEquals(invoiceRetrieveCalls, [{
+    id: invoiceId, expand: ["payments.data.payment.payment_intent"],
+  }]);
+  assertEquals(listCalls.map((params) => [params.limit, params.starting_after ?? null]), [
+    [100, null], [100, "re_paid_one"], [100, null], [100, "re_paid_one"],
+  ]);
+  const rows = await sql`select kind, amount_cents, stripe_id, refund_for, payment_intent, checkout_subscription_id from public.payments
+    where payment_intent = ${intent} or refund_for = ${invoiceId} order by kind, stripe_id`;
+  assertEquals(rows.filter((row) => row.kind === "membership").map((row) =>
+    [row.amount_cents, row.stripe_id, row.payment_intent, row.checkout_subscription_id]), [
+    [6000, invoiceId, intent, sub],
+  ]);
+  assertEquals(rows.filter((row) => row.kind === "refund").map((row) => [row.amount_cents, row.stripe_id, row.refund_for]), [
+    [-2500, "re_paid_one", invoiceId],
+    [-3500, "re_paid_two", invoiceId],
+  ]);
+});
+
+Deno.test("an initial paid invoice survives missing intent and Stripe retrieval failure, then reconciles on retry", opts, async () => {
+  const { stripe, send } = setup();
+  const uid = await player(sql, "Missing invoice intent");
+  const invoiceId = uniq("in");
+  const sub = uniq("sub");
+  const intent = uniq("pi");
+  const invoice = {
+    id: invoiceId, object: "invoice", amount_paid: 6000, customer: "cus_missing_invoice_intent",
+    billing_reason: "subscription_create",
+    parent: { subscription_details: { subscription: sub, metadata: { user_id: uid } } },
+    lines: { data: [{ description: "Monthly membership" }] },
+  };
+  const invoiceApi = stripe.invoices as unknown as {
+    retrieve: (id: string, params?: { expand?: string[] }) => Promise<Record<string, unknown>>;
+  };
+  let outage = false;
+  invoiceApi.retrieve = async () => {
+    if (outage) throw new Error("Stripe is unavailable");
+    return { ...invoice, payment_intent: null };
+  };
+
+  const invoiceEvent = event("invoice.paid", invoice);
+  assertEquals((await send(invoiceEvent)).status, 500);
+  let rows = await sql`select amount_cents, payment_intent, checkout_subscription_id from public.payments where stripe_id = ${invoiceId}`;
+  assertEquals(rows.map((row) => [row.amount_cents, row.payment_intent, row.checkout_subscription_id]), [[6000, null, null]]);
+  outage = true;
+  assertEquals((await send(invoiceEvent)).status, 500);
+  rows = await sql`select amount_cents, payment_intent, checkout_subscription_id from public.payments where stripe_id = ${invoiceId}`;
+  assertEquals(rows.map((row) => [row.amount_cents, row.payment_intent, row.checkout_subscription_id]), [[6000, null, null]]);
+
+  const refund = stripe.dashboardRefund(intent, 6000);
+  invoiceApi.retrieve = async () => ({ ...invoice, payment_intent: intent });
+  assertEquals((await send(invoiceEvent)).status, 200);
+  rows = await sql`select amount_cents, payment_intent, checkout_subscription_id from public.payments where stripe_id = ${invoiceId}`;
+  assertEquals(rows.map((row) => [row.amount_cents, row.payment_intent, row.checkout_subscription_id]), [[6000, intent, sub]]);
+  const refunds = await sql`select amount_cents, refund_for from public.payments where stripe_id = ${refund.id}`;
+  assertEquals(refunds.map((row) => [row.amount_cents, row.refund_for]), [[-6000, invoiceId]]);
+});
+
+Deno.test("an initial invoice stays unlinked until refund reconciliation succeeds", opts, async () => {
+  const { stripe, send } = setup();
+  const uid = await player(sql, "Retry initial refund reconciliation");
+  const intent = uniq("pi");
+  const invoiceId = uniq("in");
+  const sub = uniq("sub");
+  const invoice = {
+    id: invoiceId, object: "invoice", amount_paid: 6000, customer: "cus_retry_invoice_refund",
+    billing_reason: "subscription_create", payment_intent: intent,
+    parent: { subscription_details: { subscription: sub, metadata: { user_id: uid } } },
+    lines: { data: [{ description: "Monthly membership" }] },
+  };
+  const refundApi = stripe.refunds as unknown as {
+    list: (params: { payment_intent?: string; limit?: number; starting_after?: string }) =>
+      Promise<{ data: unknown[]; has_more: boolean }>;
+  };
+  refundApi.list = async () => {
+    throw new Error("Stripe refunds temporarily unavailable");
+  };
+  const invoiceEvent = event("invoice.paid", invoice);
+  assertEquals((await send(invoiceEvent)).status, 500);
+  let [payment] = await sql`select payment_intent, checkout_subscription_id from public.payments where stripe_id = ${invoiceId}`;
+  assertEquals([payment.payment_intent, payment.checkout_subscription_id], [intent, null]);
+
+  refundApi.list = async () => ({ data: [], has_more: false });
+  assertEquals((await send(invoiceEvent)).status, 200);
+  [payment] = await sql`select payment_intent, checkout_subscription_id from public.payments where stripe_id = ${invoiceId}`;
+  assertEquals([payment.payment_intent, payment.checkout_subscription_id], [intent, sub]);
+});
+
 Deno.test("a refund made in the Stripe dashboard is recorded on the signup, once", opts, async () => {
   const { stripe, send } = setup();
   const ned = await player(sql, "Ned");
@@ -331,11 +575,32 @@ Deno.test("an annual payment that cannot be honoured (a subscription that renews
   });
   const res = await send(e);
   assertEquals([res.body.refunded, res.body.reason], [pi, "conflict"]);
-  await send(e);
+  await sql`update public.memberships set status = 'canceled' where user_id = ${dee}`;
+  const retry = await send(e);
+  assertEquals([retry.body.refunded, retry.body.reason], [pi, "already_refused"]);
   assertEquals(stripe.refundsMade.length, 2);                       // the retry asks again with the same key...
   assertEquals(new Set(stripe.refundsMade.map((r) => r.idempotencyKey)).size, 1);   // ...so Stripe refunds once
-  const [m] = await sql`select source from public.memberships where user_id = ${dee}`;
-  assertEquals(m.source, "stripe");
+  const [m] = await sql`select source, status from public.memberships where user_id = ${dee}`;
+  assertEquals([m.source, m.status], ["stripe", "canceled"]);
+  assertEquals((await sql`select 1 from public.payments where stripe_id = ${pi}`).length, 0);
+});
+
+Deno.test("an annual payment after deletion reaches the Stripe refund instead of hitting a foreign key", opts, async () => {
+  const { stripe, send } = setup();
+  const uid = await player(sql, "Removed annual member");
+  const [plan] = await sql`select id from public.plans where billing = 'once' and active limit 1`;
+  await sql`delete from public.agreement_acceptances where user_id = ${uid}`;
+  await sql`delete from auth.users where id = ${uid}`;
+  const intent = uniq("pi");
+  stripe.amounts.set(intent, 60000);
+  const session = { ...checkoutSession(uid, uid, intent, 60000),
+    metadata: { kind: "membership_once", user_id: uid, plan_id: plan.id } };
+  for (let delivery = 0; delivery < 2; delivery++) {
+    const reply = await send(event("checkout.session.completed", session));
+    assertEquals([reply.status, reply.body.refunded, reply.body.reason], [200, intent, "unknown_user"]);
+  }
+  assertEquals((await stripe.refunds.list({ payment_intent: intent })).data.length, 1);
+  assertEquals((await sql`select 1 from public.membership_checkout_attempts where session_id = ${session.id}`).length, 0);
 });
 
 Deno.test("a failed renewal is recorded once and emails once; the retry that succeeds marks it paid", opts, async () => {
@@ -544,12 +809,21 @@ Deno.test("a bootcamp pack paid through Checkout grants its sessions once; a sec
     values (${bo}, 6500, 6500, now() + interval '30 minutes') returning id`;
   const pi2 = uniq("pi_pack");
   stripe.amounts.set(pi2, 6500);
-  const res2 = await send(event("checkout.session.completed", {
-    ...session, id: uniq("cs_test"), client_reference_id: second.id, metadata: { kind: "pack", purchase_id: second.id, user_id: bo }, payment_intent: pi2,
-  }));
+  const secondSession = { ...session, id: uniq("cs_test"), client_reference_id: second.id,
+    metadata: { kind: "pack", purchase_id: second.id, user_id: bo }, payment_intent: pi2 };
+  const res2 = await send(event("checkout.session.completed", secondSession));
   assertEquals(res2.body.refunded, pi2);
   assertEquals(stripe.refundsMade.map((r) => r.params.payment_intent), [pi2]);
   assertEquals((await sql`select 1 from public.credits where user_id = ${bo} and source = 'pack'`).length, 1);
+  const [outcome] = await sql.begin(async (tx) => {
+    await tx`select set_config('request.jwt.claim.sub', ${bo}, true)`;
+    return await tx`select public.checkout_status('pack', ${secondSession.id}) as status`;
+  });
+  assertEquals(outcome.status.status, "refunded");
+  await sql`update public.pack_purchases set status = 'refunded' where id = ${start.id}`;
+  const replay = await send(event("checkout.session.completed", secondSession));
+  assertEquals(replay.body.refunded, pi2);
+  assertEquals((await sql`select status from public.pack_purchases where id = ${second.id}`)[0].status, "cancelled");
 });
 
 Deno.test({ name: "close database", ...opts, fn: async () => { await sql.end(); } });

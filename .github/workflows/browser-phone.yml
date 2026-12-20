@@ -10,9 +10,17 @@ permissions:
 
 jobs:
   phone:
-    name: Phone and accessibility
+    name: ${{ matrix.name }} and accessibility
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: iPhone 13
+            device: iPhone 13
+          - name: Pixel 7
+            device: Pixel 7
     defaults:
       run:
         shell: bash
@@ -60,14 +68,14 @@ jobs:
 
       - name: Test phone layout and accessibility
         env:
-          DEVICE: 'iPhone 13'
+          DEVICE: ${{ matrix.device }}
           AXE: ${{ github.workspace }}/tests/site/node_modules/axe-core/axe.min.js
         run: node tests/site/smoke.cjs 2>&1 | tee "$RUNNER_TEMP/tsunami-phone.log"
 
       - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
-          name: phone-logs-${{ github.run_attempt }}
+          name: phone-logs-${{ matrix.device }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/tsunami-phone.log
           if-no-files-found: ignore
           retention-days: 7

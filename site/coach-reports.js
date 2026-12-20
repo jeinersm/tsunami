@@ -54,8 +54,11 @@ export function createCoachReports({ act, modal, render, refresh, toast, stripeM
       return { renewals: renewals || [], birthdays: birthdays || [], balances: balances || [], pauses: pauses || [] };
     }
     if (view === "activity") { const rows = await rpc("coach_activity", { p_user: subject, p_before: null, p_limit: 100 }); return { rows, more: rows.length === 100 }; }
-    const [problems, checks] = await Promise.all([rpc("coach_problems"), rpc("coach_money_checks", { p_limit: 5 })]);
-    return { problems: problems || [], checks: checks || [] };
+    const [problems, checks, packHolds] = await Promise.all([
+      rpc("coach_problems"), rpc("coach_money_checks", { p_limit: 5 }),
+      rpc("coach_pack_checkout_holds").catch(() => null),
+    ]);
+    return { problems: problems || [], checks: checks || [], packHolds };
   }
   function view(report) {
     const seg = h("div", { class: "seg", role: "group", "aria-label": "Report" }, REPORTS.map(([k, t]) => h("button", { text: t, "aria-pressed": selectedView === k,
@@ -89,14 +92,15 @@ export function createCoachReports({ act, modal, render, refresh, toast, stripeM
           : h("div", { class: "empty", text: "No pauses." })),
     ];
   }
-  function problemsReport({ problems: ps, checks }) {
+  function problemsReport({ problems: ps, checks, packHolds }) {
     return [h("section", { class: "panel" }, h("h2", { text: "Problems" }),
       h("p", { class: "sub", text: "Things a coach should look at: payments that don't match Stripe, refunds that failed, and background jobs that stopped." }),
       ps.length ? h("div", { class: "list" }, ps.map((x) => h("div", { class: "li problem" },
         h("div", {}, h("span", { class: "chip " + (x.level === "bad" ? "bad" : "warn"), text: x.level === "bad" ? "Needs a look" : "Heads up" }), h("p", { text: x.message })),
         x.stripe_id ? h("div", { class: "row" },
           h("a", { class: "btn sm ghost", href: stripeObjUrl(x.payment_intent || x.stripe_id), target: "_blank", rel: "noopener", text: "Open in Stripe" }),
-          h("button", { class: "btn sm", text: "Mark as looked at", onclick: () => reviewProblem(x) })) : null))) : h("div", { class: "empty", text: "Nothing needs a look." })),
+          h("button", { class: "btn sm", text: "Mark as looked at", onclick: () => reviewProblem(x) })) : null))) : packHolds?.length ? null : h("div", { class: "empty", text: "Nothing needs a look." })),
+    packHolds === null || packHolds?.length ? packCheckoutReport(packHolds) : null,
     h("section", { class: "panel" }, h("h2", { text: "Money check" }),
       h("p", { class: "sub", text: "Every night the app compares the last 3 days of Stripe charges and refunds with the payments it recorded, and saves Stripe's fees for the treasurer." }),
       checks.length ? h("div", { class: "list" }, checks.map((c) => h("div", { class: "li" },
@@ -104,6 +108,44 @@ export function createCoachReports({ act, modal, render, refresh, toast, stripeM
         h("span", { class: "chip " + (c.problems ? "bad" : "good"), text: c.problems ? plural(c.problems, "problem") : "All matched" })))) : h("div", { class: "empty", text: "It hasn't run yet." }),
       h("div", { class: "row end" }, h("button", { class: "btn primary", text: "Run the check now (last 30 days)", onclick: () => runMoneyCheck(30) })))];
   }
+  function packCheckoutReport(holds) {
+    const content = holds === null ? h("div", { class: "row" },
+      h("p", { text: "Could not load the bootcamp checkout holds." }),
+      h("button", { class: "btn sm", text: "Retry", onclick: reload }))
+      : h("div", { class: "list" }, holds.map((hold) => h("div", { class: "li" },
+        h("div", {}, h("b", { text: hold.name + " · " + hold.bootcamp }),
+          h("small", { text: dt(ms(hold.held_since)) + " · " + money(hold.credit_cents) + " credit held" })),
+        h("button", { class: "btn sm", text: "Review checkout", onclick: () => reviewPackHold(hold) }))));
+    return h("section", { class: "panel" }, h("h2", { text: "Bootcamp checkout holds" }), content);
+  }
+
+  function reviewPackHold(hold) {
+    const review = (stripeCase) => {
+      close();
+      const body = stripeCase ? { purchase_id: hold.id, reservation_id: hold.reservation_id, stripe_case: stripeCase }
+        : { purchase_id: hold.id };
+      act(async () => { await fn("reconcile-pack-checkout", body); invalidate(); }, "Checkout hold released. The player can try again.");
+    };
+    const release = h("button", { class: "btn", text: "Record confirmation and release", disabled: true,
+      onclick: () => review(caseInput.value.trim()) });
+    const caseInput = h("input", { maxlength: 100, oninput: (event) => {
+      release.disabled = !/^[A-Za-z0-9_-]{6,100}$/.test(event.target.value.trim());
+    } });
+    const close = modal([h("h3", { text: "Review bootcamp checkout" }),
+      h("p", { text: "Check Stripe for this purchase. If the checkout expired unpaid or can still be expired, the check releases the hold and returns reserved credit." }),
+      h("p", {}, "Purchase ID ", h("code", { text: hold.id })),
+      hold.reservation_id ? h("p", {}, "Stripe request key ", h("code", { text: "booking-checkout-" + hold.reservation_id })) : null,
+      hold.session_id ? h("p", {}, "Stripe session ", h("code", { text: hold.session_id })) : null,
+      hold.stripe_customer_id ? h("a", { href: stripeObjUrl(hold.stripe_customer_id), target: "_blank", rel: "noopener", text: "Open customer in Stripe" }) : null,
+      h("div", { class: "row end" },
+        h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
+        h("button", { class: "btn primary", text: "Check Stripe", onclick: () => review() })),
+      hold.can_record_absence ? h("div", {},
+        h("p", { text: "If Stripe support confirms that no session was created for this checkout reference, record their case ID to release the hold. An empty search is insufficient." }),
+        h("label", { class: "f" }, "Stripe support case ID", caseInput),
+        h("div", { class: "row end" }, release)) : null]);
+  }
+
   function runMoneyCheck(days) {
     act(async () => { const r = await fn("money-check", { days }); invalidate(); return r; },
       (r) => "Checked " + plural(r.checked, "charge") + (r.problems.length ? ": " + plural(r.problems.length, "problem") + " to look at." : ": everything matches.") + (r.fees_updated ? " Saved " + plural(r.fees_updated, "fee") + "." : ""));

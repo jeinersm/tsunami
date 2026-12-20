@@ -235,12 +235,16 @@ SITE=https://signup.tsunamipolo.org node tests/live/staff_live.cjs /tmp/live.jso
 python3 tests/live/accounts.py cleanup vpmfdpfyziyjyicebbcc
 ```
 
+During rollout of the staged TeamUp importer, pause coach imports from the database migration until the new site
+is published. The database revokes the legacy import function when the staged publisher takes over.
+
 **TeamUp import at real volumes** (made-up people at TeamUp's real row counts, all `@example.invalid`): times each
-500-row upload and Finish import against Supabase's 8-second limit for signed-in requests, then deletes its rows. It
-refuses to run once real TeamUp data has been imported, because an import replaces it.
+500-row upload and the scheduled atomic publication. Use a disposable staging project with empty TeamUp tables and a coach fixture created there. The script checks, imports, and cleans up against that same project.
 
 ```bash
-python3 tests/live/teamup_volume.py /tmp/live.json vpmfdpfyziyjyicebbcc
+python3 tests/live/accounts.py setup-teamup <staging-ref> /tmp/staging-live.json
+python3 tests/live/teamup_volume.py /tmp/staging-live.json <staging-ref> \
+  --confirm-disposable-project <staging-ref>
 ```
 
 `scripts/supabase_sql.py <ref> file.sql` (or `-c "sql"`) runs SQL on the project through the Management API.
@@ -278,11 +282,10 @@ paste one into a chat: secrets go only in the Supabase dashboard.
 1. **Stripe (test mode).** In the Stripe dashboard with Test mode on:
    - Developers, API keys: copy the secret key (`sk_test_...`).
    - Developers, Webhooks: add an endpoint `https://vpmfdpfyziyjyicebbcc.supabase.co/functions/v1/stripe-webhook` for
-     `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.created`,
+     `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `customer.subscription.created`,
      `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`,
-     `charge.refunded`, `refund.failed`, `refund.updated` (10 events; `invoice.payment_failed` was added Dec 13 for failed
-     renewals, and the two `refund.` events on Dec 18 for refunds that fail after Stripe accepted them. The test endpoint
-     has all 10).
+     `charge.refunded`, `refund.failed`, `refund.updated` (11 events). On an existing endpoint, add `checkout.session.async_payment_failed`
+     and verify that all 11 events are selected.
      Copy its signing secret (`whsec_...`).
    - Settings, Billing, Customer portal: turn it on and allow cancelling subscriptions.
    - Settings, Customer emails: turn on receipts for successful payments and refunds.
@@ -369,6 +372,17 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    - After a practice has started: in Coach tools, Add player. Choose "They owe it" and pay from the player's Pay link;
      then, with a player who turned on Coach charges on their Account page and has paid once by card, choose "Charge
      their saved card now".
+   Before any test-data cleanup, run the read-only inventory against staging and compare its counts with the
+   intended launch dataset. Reconcile pending saved-card attempts in Stripe before running fixture cleanup.
+   The cleanup removes terminal attempts for script-created player signups and stops if an unresolved attempt still
+   involves a fixture account. The inventory counts pending charges and refunds, and separates carried-over and staff-granted
+   entitlements from records that need review. Confirm payment mode in Stripe before selecting payment records.
+
+   ```bash
+   PGOPTIONS='-c default_transaction_read_only=on' psql -v ON_ERROR_STOP=1 \
+     --file scripts/launch_test_data_inventory.sql --dbname "STAGING_SESSION_POOLER_URI"
+   ```
+
 7. **Go live** only when James says so: live secret key and a live-mode webhook secret, `STRIPE_ALLOW_LIVE=true`,
    and `stripeMode: "live"` in `site/config.js`.
 
@@ -427,7 +441,8 @@ database recovery. A release still needs separate checks for Auth sign-in, exter
    ```
 3. Run `scripts/restore_extras.sql` on it (SQL editor, or `psql --file`). A dump leaves out Supabase's own schemas, so
    this puts back the two triggers on `auth.users` (a profile for each new account, and linking TeamUp history) and
-   the three scheduled jobs.
+   the scheduled jobs that exist in the restored schema. Verify `cron.job` includes the refund retry, push dispatcher,
+   and TeamUp jobs when those features are present.
 4. Add the Vault secrets `project_url` and `money_check_token`, redeploy the Edge Functions and set their secrets, and
    point `site/config.js`, Stripe's webhook and Supabase's Authentication settings at the new project (see "Remaining
    setup"). Payments are also kept by Stripe, so its dashboard can confirm anything recent.

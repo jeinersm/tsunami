@@ -1,15 +1,11 @@
-"""Times the TeamUp import on the real project at TeamUp's real volumes, with made-up people.
+"""Rehearse the staged TeamUp import at club volume on an empty, disposable Supabase project.
 
-Signed-in requests stop after 8 seconds on Supabase, so this checks that each 500-row import batch and the final
-"Finish import" step (coach_teamup_sync) stay well inside that, the way Coach tools > TeamUp sends them.
-
-  SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py setup <ref> /tmp/live.json
-  SUPABASE_ACCESS_TOKEN=... python3 tests/live/teamup_volume.py /tmp/live.json <ref>
-  SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py cleanup <ref>
-
-It refuses to run if the project already holds TeamUp data (an import replaces it), and deletes its own rows after.
-Every email is @example.invalid, so nothing links to a real account.
+  SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py setup-teamup <staging-ref> <credentials.json>
+  SUPABASE_ACCESS_TOKEN=... python3 tests/live/teamup_volume.py <credentials.json> <staging-ref> \\
+      --confirm-disposable-project <staging-ref>
+  SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py cleanup <staging-ref>
 """
+import argparse
 import datetime
 import json
 import os
@@ -19,10 +15,19 @@ import subprocess
 import sys
 import time
 import urllib.request
+from uuid import UUID, uuid4
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-LIMIT_S = 8.0          # Supabase's statement_timeout for signed-in users
-CHUNK = 500            # what site/app.js sends per request
+CHUNK = 500
+CHUNK_LIMIT_S = 4.0
+PUBLISH_LIMIT_S = 180.0
+PRODUCTION_REF = "vpmfdpfyziyjyicebbcc"
+REPORT_TABLES = ("customers", "memberships", "attendances", "invoices", "account_credits")
+EMPTY_PROJECT_TABLES = (
+    "teamup.customers", "teamup.memberships", "teamup.attendances", "teamup.invoices", "teamup.account_credits",
+    "teamup.imports", "teamup.import_runs", "teamup.import_chunks", "teamup.aliases", "teamup.not_same",
+    "teamup.dupe_hints", "teamup.closed_people", "public.signups", "public.memberships", "public.credits",
+)
 
 CUSTOMER = ["Customer", "Email", "USAWP #", "Gender", "Pronouns", "Address Line 1", "Address Line 2", "City", "Region",
             "Postcode", "Country", "Marketing Preference", "Phone", "Gender (binary)", "Date of birth",
@@ -30,14 +35,24 @@ CUSTOMER = ["Customer", "Email", "USAWP #", "Gender", "Pronouns", "Address Line 
 
 
 def sql(ref, query):
+    staging_url(ref)
     out = subprocess.run([sys.executable, os.path.join(ROOT, "scripts/supabase_sql.py"), ref, "-c", query],
                          capture_output=True, text=True, check=True).stdout
     return json.loads(out)["rows"]
 
 
+def supabase_api_url(ref, path):
+    return f"{staging_url(ref)}/{path.lstrip('/')}"
+
+
+def management_api_url(ref, path):
+    staging_url(ref)
+    return f"https://api.supabase.com/v1/projects/{ref}/{path.lstrip('/')}"
+
+
 def post(url, body, headers):
     req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json", **headers})
-    with urllib.request.urlopen(req, timeout=60) as r:
+    with urllib.request.urlopen(req, timeout=120) as r:
         return json.loads(r.read() or b"null")
 
 
@@ -114,54 +129,154 @@ def made_up(rng):
             ("invoices", invoices), ("account_credits", credits), ("emails", emails)]
 
 
+def staging_url(ref):
+    if not re.fullmatch(r"[a-z0-9]{20}", ref):
+        raise ValueError("Pass a Supabase project reference.")
+    if ref == PRODUCTION_REF:
+        raise ValueError("Use a disposable staging project. The configured site project is protected.")
+    return f"https://{ref}.supabase.co"
+
+
+def require_empty_project(ref):
+    staging_url(ref)
+    counts = sql(ref, "select " + ", ".join(
+        f"(select count(*) from {table})::int as {table.replace('.', '_')}" for table in EMPTY_PROJECT_TABLES
+    ))[0]
+    if any(counts.values()):
+        raise RuntimeError(f"TeamUp rehearsal requires a disposable project with empty import targets ({counts}).")
+
+
+def validate_saved_credentials(live, ref):
+    expected_url = staging_url(ref)
+    if not isinstance(live, dict) or live.get("url") != expected_url:
+        raise ValueError(f"Saved credentials must be from the disposable project {expected_url}.")
+    coach = live.get("coach")
+    if not isinstance(coach, dict) or not isinstance(coach.get("email"), str) \
+            or not coach["email"].startswith("tsunami-e2e-"):
+        raise ValueError("Use a coach fixture from tests/live/accounts.py.")
+    if not all(isinstance(coach.get(key), str) and coach[key] for key in ("id", "password", "totp_secret")):
+        raise ValueError("The saved disposable-project coach credentials are incomplete.")
+    try:
+        UUID(coach["id"])
+    except ValueError as e:
+        raise ValueError("The saved disposable-project coach ID is invalid.") from e
+    return coach
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description="Rehearse TeamUp import on a disposable Supabase project.")
+    parser.add_argument("credentials", help="Saved fixture credentials from accounts.py setup-teamup.")
+    parser.add_argument("project_ref", help="The disposable Supabase project reference.")
+    parser.add_argument(
+        "--confirm-disposable-project",
+        required=True,
+        metavar="PROJECT_REF",
+        help="Explicitly confirm the exact disposable project reference being modified.",
+    )
+    args = parser.parse_args(argv)
+    if args.confirm_disposable_project != args.project_ref:
+        parser.error("--confirm-disposable-project must exactly match project_ref.")
+    return args
+
+
 def main():
-    live, ref = json.load(open(sys.argv[1])), sys.argv[2]
-    # Rows from tests/live/accounts.py (tsunami-e2e-...) are test data; anything else is a real import, so stop.
-    have = sql(ref, "select (select count(*) from teamup.customers where coalesce(email, '') not like 'tsunami-e2e-%')::int customers, "
-                    "(select count(*) from teamup.attendances where email not like 'tsunami-e2e-%')::int attendances")[0]
-    if have["customers"] or have["attendances"]:
-        sys.exit(f"Refusing: the project already has TeamUp data ({have}). An import would replace it.")
-    cfg = open(os.path.join(ROOT, "site/config.js")).read()
-    url = re.search(r'supabaseUrl\s*:\s*"([^"]+)"', cfg).group(1)
-    anon = re.search(r'supabaseAnonKey\s*:\s*"([^"]+)"', cfg).group(1)
-    tok = post(f"{url}/auth/v1/token?grant_type=password", {"email": live["coach"]["email"], "password": live["coach"]["password"]}, {"apikey": anon})["access_token"]
+    args = parse_args()
+    ref = args.project_ref
+    with open(args.credentials) as file:
+        live = json.load(file)
+    coach = validate_saved_credentials(live, ref)
+
+    from accounts import TOKEN, call, totp
+
+    keys = call("GET", management_api_url(ref, "api-keys"), TOKEN)
+    anon = next(k["api_key"] for k in keys if k["name"] == "anon")
+    coach_id = UUID(coach["id"])
+    tok = post(supabase_api_url(ref, "auth/v1/token?grant_type=password"),
+               {"email": coach["email"], "password": coach["password"]}, {"apikey": anon})["access_token"]
     hdr = {"apikey": anon, "Authorization": f"Bearer {tok}"}
 
-    slowest, failures = 0.0, 0
+    user = call("GET", supabase_api_url(ref, "auth/v1/user"), anon, bearer=tok)
+    if UUID(user["id"]) != coach_id or (user.get("email") or "").casefold() != coach["email"].casefold():
+        sys.exit("The coach fixture does not match the staging project.")
+    factor = next(f for f in user.get("factors") or [] if f.get("factor_type") == "totp" and f.get("status") == "verified")
+    factor_url = supabase_api_url(ref, f"auth/v1/factors/{factor['id']}")
+    for _ in range(5):
+        challenge = call("POST", f"{factor_url}/challenge", anon, {}, bearer=tok)
+        status, verified = call("POST", f"{factor_url}/verify", anon,
+                                {"challenge_id": challenge["id"], "code": totp(coach["totp_secret"])},
+                                bearer=tok, allow=("mfa_ip_address_mismatch",))
+        if status == 200:
+            hdr["Authorization"] = f"Bearer {verified['access_token']}"
+            break
+    else:
+        sys.exit("Could not complete two-step sign-in for the volume-test coach.")
+
+    require_empty_project(ref)
+    rpc_url = supabase_api_url(ref, "rest/v1/rpc/")
+    slowest_chunk, publish_time, failures, run_id = 0.0, 0.0, 0, None
+    file_prefix = "tsunami-volume-" + uuid4().hex + "-"
     try:
-        for kind, rows in made_up(random.Random(7)):
+        reports = made_up(random.Random(7))
+        manifest = [{"kind": kind, "file": f"{file_prefix}{kind}.csv", "columns": list(rows[0].keys()), "row_count": len(rows),
+                     "chunk_count": (len(rows) + CHUNK - 1) // CHUNK} for kind, rows in reports]
+        run_id = post(rpc_url + "coach_teamup_import_begin", {"p_files": manifest}, hdr)
+        for kind, rows in reports:
             times = []
             for i in range(0, len(rows), CHUNK):
                 t0 = time.time()
                 try:
-                    post(f"{url}/rest/v1/rpc/coach_teamup_import", {"p_kind": kind, "p_rows": rows[i:i + CHUNK], "p_replace": i == 0, "p_file": f"{kind}.csv"}, hdr)
+                    post(rpc_url + "coach_teamup_import_chunk", {
+                        "p_run": run_id, "p_kind": kind, "p_chunk": i // CHUNK,
+                        "p_rows": rows[i:i + CHUNK], "p_file": f"{file_prefix}{kind}.csv",
+                    }, hdr)
                 except urllib.error.HTTPError as e:
                     failures += 1
                     print(f"FAIL  {kind} rows {i}-{i + CHUNK}: HTTP {e.code} {e.read()[:200]!r}")
+                    raise
                 times.append(time.time() - t0)
-            slowest = max(slowest, *times)
-            print(f"{kind:16s} {len(rows):6d} rows in {len(times):3d} requests: slowest {max(times):.2f}s, total {sum(times):.1f}s")
+            if times:
+                slowest_chunk = max(slowest_chunk, *times)
+            print(f"{kind:16s} {len(rows):6d} rows in {len(times):3d} requests: slowest {max(times, default=0.0):.2f}s, total {sum(times):.1f}s")
         t0 = time.time()
         try:
-            r = post(f"{url}/rest/v1/rpc/coach_teamup_sync", {}, hdr)
-            took = time.time() - t0
-            print(f"Finish import (coach_teamup_sync): {took:.2f}s -> {json.dumps(r)[:300]}")
-            slowest = max(slowest, took)
+            queued = post(rpc_url + "coach_teamup_import_publish", {"p_run": run_id}, hdr)
+            if queued.get("status") != "queued":
+                raise RuntimeError(f"Unexpected publication response: {queued}")
+            # The worker is invoked by pg_cron outside PostgREST's request timeout. Poll only its small status RPC.
+            deadline = time.time() + 180
+            while time.time() < deadline:
+                time.sleep(2)
+                r = post(rpc_url + "coach_teamup_import_status", {"p_run": run_id}, hdr)
+                if r.get("status") == "published":
+                    break
+                if r.get("worker_stalled"):
+                    raise RuntimeError("The staging publication worker is stalled.")
+                if r.get("status") == "failed":
+                    raise RuntimeError(f"Atomic publication failed: {r.get('failure')}")
+            else:
+                raise TimeoutError("The TeamUp publication worker did not finish within three minutes.")
+            publish_time = time.time() - t0
+            print(f"Atomic background publication: {publish_time:.2f}s -> {json.dumps(r)[:300]}")
         except urllib.error.HTTPError as e:
             failures += 1
             print(f"FAIL  Finish import: HTTP {e.code} after {time.time() - t0:.1f}s {e.read()[:300]!r}")
+            raise
         counts = sql(ref, "select (select count(*) from teamup.customers)::int customers, (select count(*) from teamup.attendances)::int attendances, "
                           "(select count(*) from teamup.invoices)::int invoices, (select count(*) from teamup.memberships)::int memberships")[0]
         print("Stored:", counts)
     finally:
-        sql(ref, "delete from teamup.attendances where email like '%@example.invalid'; delete from teamup.invoices where email like '%@example.invalid'; "
-                 "delete from teamup.memberships where email like '%@example.invalid'; delete from teamup.account_credits where email like '%@example.invalid'; "
-                 "delete from teamup.customers where email like '%@example.invalid' or name like 'Volume Person%'; "
-                 "delete from teamup.imports where imported_by = '" + live["coach"]["id"] + "';")
-        left = sql(ref, "select (select count(*) from teamup.customers)::int + (select count(*) from teamup.attendances)::int n")[0]["n"]
-        print("Cleaned up; TeamUp rows left:", left)
-    verdict = failures == 0 and slowest < LIMIT_S / 2
-    print(("PASS" if verdict else "FAIL") + f"  slowest request {slowest:.2f}s against Supabase's {LIMIT_S:.0f}s limit (aiming for under half)")
+        if run_id:
+            # Lock or remove this exact run before touching its reports. If the worker
+            # already started, the row lock waits and resumes after its commit.
+            sql(ref, f"delete from teamup.import_runs where id = '{UUID(run_id)}';")
+            if sql(ref, f"select exists(select 1 from teamup.imports where file_name like '{file_prefix}%') as published")[0]["published"]:
+                sql(ref, "".join(f"delete from teamup.{t} where email like 'tu-volume-%@example.invalid';"
+                                 for t in REPORT_TABLES)
+                    + "delete from teamup.customers where email is null and name like 'Volume Person%';"
+                    + f"delete from teamup.imports where file_name like '{file_prefix}%';")
+    verdict = failures == 0 and slowest_chunk < CHUNK_LIMIT_S and publish_time < PUBLISH_LIMIT_S
+    print(("PASS" if verdict else "FAIL") + f"  slowest chunk {slowest_chunk:.2f}s (<{CHUNK_LIMIT_S:.0f}s), "
+          f"atomic publication {publish_time:.2f}s (<{PUBLISH_LIMIT_S:.0f}s)")
     sys.exit(0 if verdict else 1)
 
 

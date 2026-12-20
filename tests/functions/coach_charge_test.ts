@@ -127,6 +127,32 @@ Deno.test("a bank that wants the player to confirm: no charge, send the Pay link
   assert((await row(p.signupId)).owed_since);
 });
 
+Deno.test("parallel coach charges use one fixed idempotency key and create one PaymentIntent", opts, async () => {
+  const stripe = new FakeStripe();
+  const p = await owing("Parallel charge");
+  stripe.cards.set(p.customer, [{ id: "pm_parallel", card: { brand: "visa", last4: "4242" } }]);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  stripe.beforeCharge = () => gate;
+
+  const calls = Promise.all([
+    chargeOwed(depsOf(stripe), p.signupId, coach),
+    chargeOwed(depsOf(stripe), p.signupId, coach),
+  ]);
+  for (let i = 0; i < 500 && stripe.intentKeys.length < 2; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  const overlapped = stripe.intentKeys.length === 2;
+  release();
+  const [a, b] = await calls;
+  assert(overlapped, "The second create call did not reach Stripe while the first was pending.");
+  assertEquals(a.payment_intent, b.payment_intent);
+  assertEquals(stripe.intentsMade.length, 1);
+  assertEquals(stripe.intentKeys.length, 2);
+  assertEquals(stripe.intentKeys[0], stripe.intentKeys[1]);
+  assert(stripe.intentKeys[0]?.startsWith(`coach-charge-${p.signupId}-pm_parallel-1500`));
+});
+
 Deno.test("settled another way while the card was being charged: the charge is refunded", opts, async () => {
   const stripe = new FakeStripe();
   const p = await owing("Race");
@@ -142,6 +168,53 @@ Deno.test("settled another way while the card was being charged: the charge is r
   const [refund] = await sql`select * from public.payments where kind = 'refund' and refund_for = ${pi}`;
   assertEquals(refund.amount_cents, -1500);
   assertEquals((await row(p.signupId)).paid_via, "manual");
+});
+
+Deno.test("a coach charge stays unresolved until Stripe confirms its refund succeeded", opts, async () => {
+  const stripe = new FakeStripe();
+  const p = await owing("Pending refund");
+  stripe.cards.set(p.customer, [{ id: "pm_1", card: { brand: "visa", last4: "4242" } }]);
+  stripe.beforeCharge = async () => {
+    await sql`update public.signups set paid_via = 'manual', owed_since = null where id = ${p.signupId}`;
+  };
+  const create = stripe.refunds.create;
+  stripe.refunds.create = async (params, options) => Object.assign(await create(params, options), { status: "pending" });
+
+  const pending = await assertRejects(() => chargeOwed(depsOf(stripe), p.signupId, coach), ChargeProblem);
+  assert(pending.message.includes("still processing") && pending.message.includes("Contact the club"), pending.message);
+  const [attempt] = await sql`select id, state, stripe_refund_id, stripe_refund_status from public.coach_charge_attempts
+                              where signup_id = ${p.signupId}`;
+  assertEquals([attempt.state, attempt.stripe_refund_id, attempt.stripe_refund_status],
+    ["pending", (await stripe.refunds.list({ payment_intent: stripe.intentsMade[0].id as string })).data[0].id, "pending"]);
+  const close = await assertRejects(() => sql`update public.profiles set closed_at = now() where id = ${p.id}`, Error);
+  assert(close.message.includes("An unresolved card charge must be checked"), close.message);
+
+  const [refund] = (await stripe.refunds.list({ payment_intent: stripe.intentsMade[0].id as string })).data;
+  refund.status = "succeeded";
+  stripe.refunds.create = create;
+  const settled = await assertRejects(() => chargeOwed(depsOf(stripe), p.signupId, coach), ChargeProblem);
+  assert(settled.message.includes("refunded straight away"), settled.message);
+  const [completed] = await sql`select state, stripe_refund_status from public.coach_charge_attempts where id = ${attempt.id}`;
+  assertEquals([completed.state, completed.stripe_refund_status], ["completed", "succeeded"]);
+  assertEquals(stripe.refundsMade.length, 2, "the retry reuses the same Stripe refund request");
+});
+
+Deno.test("a failed coach-charge refund remains unresolved and is reported as failed", opts, async () => {
+  const stripe = new FakeStripe();
+  const p = await owing("Failed refund");
+  stripe.cards.set(p.customer, [{ id: "pm_1", card: { brand: "visa", last4: "4242" } }]);
+  stripe.beforeCharge = async () => {
+    await sql`update public.signups set paid_via = 'manual', owed_since = null where id = ${p.signupId}`;
+  };
+  const create = stripe.refunds.create;
+  stripe.refunds.create = async (params, options) => Object.assign(await create(params, options), { status: "failed" });
+
+  const failure = await assertRejects(() => chargeOwed(depsOf(stripe), p.signupId, coach), ChargeProblem);
+  assert(failure.message.includes("refund failed") && failure.message.includes("Contact the club"), failure.message);
+  const [attempt] = await sql`select state, stripe_refund_id, stripe_refund_status from public.coach_charge_attempts
+                              where signup_id = ${p.signupId}`;
+  assertEquals([attempt.state, attempt.stripe_refund_status], ["pending", "failed"]);
+  assert(attempt.stripe_refund_id);
 });
 
 Deno.test("account credit goes first: the card is charged only the rest, and nothing when credit covers it", opts, async () => {

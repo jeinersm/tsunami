@@ -13,7 +13,7 @@ export type MoneyResult = { id: number; checked: number; other_apps: number; fee
 
 // The updates the webhook listens for. Undelivered events of other types are not this app's concern.
 export const WEBHOOK_EVENTS = [
-  "checkout.session.completed", "checkout.session.async_payment_succeeded", "customer.subscription.created",
+  "checkout.session.completed", "checkout.session.async_payment_succeeded", "checkout.session.async_payment_failed", "customer.subscription.created",
   "customer.subscription.updated", "customer.subscription.deleted", "invoice.paid", "invoice.payment_failed", "charge.refunded",
   "refund.failed", "refund.updated",
 ];

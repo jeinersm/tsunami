@@ -75,11 +75,21 @@ jobs:
         if: matrix.suite == 'database'
         run: python3 tests/check_migrations.py 2>&1 | tee "$RUNNER_TEMP/tsunami-test/migrations.log"
 
+      - name: Test TeamUp rehearsal safeguards
+        if: matrix.suite == 'database'
+        run: python3 -m unittest discover -s tests/live -p test_teamup_volume.py
+
       - name: Test database
         if: matrix.suite == 'database'
         run: |
           createdb tsunami_sql_test
           psql -v ON_ERROR_STOP=1 -q tsunami_sql_test -f tests/db_test.sql 2>&1 | tee "$RUNNER_TEMP/tsunami-test/database.log"
+
+      - name: Verify launch data inventory is read-only
+        if: matrix.suite == 'database'
+        env:
+          PGOPTIONS: -c default_transaction_read_only=on
+        run: psql -v ON_ERROR_STOP=1 -q tsunami_sql_test -f scripts/launch_test_data_inventory.sql
 
       - uses: denoland/setup-deno@v2
         if: matrix.suite == 'edge'

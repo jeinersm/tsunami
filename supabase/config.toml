@@ -48,3 +48,7 @@ verify_jwt = false
 # Called by pg_cron with x-cron-token (no user token), or by an admin.
 [functions.send-refunds]
 verify_jwt = false
+
+# Admin with two-step sign-in. Checks Stripe before resolving expired bootcamp checkouts.
+[functions.reconcile-pack-checkout]
+verify_jwt = true
