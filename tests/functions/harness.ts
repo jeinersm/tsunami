@@ -56,6 +56,17 @@ let n = 0;
 export const uuid = () => crypto.randomUUID();
 export const uniq = (p: string) => `${p}_${Date.now().toString(36)}${(n++).toString(36)}`;
 
+export function seededShuffle<T>(items: readonly T[], seed: number): T[] {
+  const shuffled = [...items];
+  let state = seed >>> 0;
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    const j = state % (i + 1);
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return shuffled;
+}
+
 export async function player(sql: Sql, first: string) {
   const id = uuid();
   await sql`insert into auth.users (id, email, raw_user_meta_data)
