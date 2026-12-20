@@ -70,7 +70,8 @@ Deno.test("an expired pack hold expires its old Checkout before returning credit
   const waiting = await sql`select status, credit_cents from public.pack_purchases where id=${old.id}`;
   assertEquals([waiting[0].status, waiting[0].credit_cents], ["pending", 2000],
     "the expiry job must not release credit while Checkout is unresolved");
-  assertEquals(await sql`select public.account_balance(${p.id}) as balance`, [{ balance: 0 }]);
+  const [reservedBalance] = await sql`select public.account_balance(${p.id}) as balance`;
+  assertEquals(reservedBalance.balance, 0);
 
   const replacement = await packCheckout(deps(stripe), p, base);
   assert(replacement.url);
@@ -81,8 +82,8 @@ Deno.test("an expired pack hold expires its old Checkout before returning credit
   assertEquals(purchases.map((row) => [row.status, row.credit_cents]), [["cancelled", 0], ["pending", 2000]]);
   assertEquals([purchases[0].stripe_session_id, Boolean(purchases[0].checkout_reconciled_at)],
     [oldSession.id, true], "the expired Checkout remains linked for audit");
-  assertEquals(await sql`select public.account_balance(${p.id}) as balance`, [{ balance: 0 }],
-    "credit is returned then reserved exactly once by the replacement");
+  const [replacementBalance] = await sql`select public.account_balance(${p.id}) as balance`;
+  assertEquals(replacementBalance.balance, 0, "credit is returned then reserved exactly once by the replacement");
 });
 
 Deno.test("a completed expired pack Checkout remains unresolved until its payment is recorded", opts, async () => {
@@ -124,7 +125,8 @@ Deno.test("a Stripe validation rejection and empty session search do not prove a
   const [row] = await sql`select status from public.pack_purchases where id=${started.id}`;
   const [saved] = await sql`select id from public.booking_checkout_reservations where kind='pack' and booking_id=${started.id}`;
   assertEquals([row.status, saved.id, stripe.sessionsMade.length], ["pending", reservationId, 0]);
-  assertEquals(await sql`select count(*) as count from public.pack_purchases where user_id=${p.id}`, [{ count: 1 }]);
+  const [purchaseCount] = await sql`select count(*) as count from public.pack_purchases where user_id=${p.id}`;
+  assertEquals(purchaseCount.count, 1);
 });
 
 Deno.test("an original in-flight Checkout creation survives hold expiry and is expired before a replacement", opts, async () => {
@@ -160,7 +162,9 @@ Deno.test("an original in-flight Checkout creation survives hold expiry and is e
   assert(original.problem);
   assertEquals(stripe.sessionsMade.length, 2);
   const sessions = await stripe.checkout.sessions.list({ customer: "cus_pack" });
-  const oldSession = sessions.data.find((session) => session.metadata.purchase_id === old.id);
+  const oldSession = sessions.data.find((session) =>
+    (session.metadata as { purchase_id?: string }).purchase_id === old.id
+  );
   assertEquals(oldSession?.status, "expired");
   const rows = await sql`select status from public.pack_purchases where user_id=${p.id} order by created_at`;
   assertEquals(rows.map((row) => row.status), ["cancelled", "pending"]);
