@@ -120,7 +120,7 @@ export async function recurringCheckout(
         success_url: params.success_url.replace("?member={CHECKOUT_SESSION_ID}", `?member=${attempt.id}`),
         metadata,
         ...(params.mode === "subscription"
-          ? { subscription_data: { ...params.subscription_data, metadata } }
+          ? { subscription_data: { ...params.subscription_data, metadata: { ...params.subscription_data?.metadata, ...metadata } } }
           : { payment_intent_data: { ...params.payment_intent_data, metadata } }),
         expires_at: attempt.expires_at,
       }, "membership-checkout-" + attempt.id).catch(async (e) => {

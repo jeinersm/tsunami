@@ -549,7 +549,7 @@ function paidLine(s) {
 }
 function paymentConfirming(signup) {
   return S.confirming?.kind === "practice" &&
-    (S.confirming.id === signup.id || S.confirming.id === signup.stripe_session_id);
+    (S.confirming.id === (signup.signup_id || signup.id) || S.confirming.id === signup.stripe_session_id);
 }
 
 function spotPanel(p, b) {
@@ -618,7 +618,8 @@ function spotPanel(p, b) {
 }
 // Pay what is owed from a practice card: one thing owed opens Checkout, several go to the list at the top.
 function payOwedButton() {
-  const owed = S.owed || [];
+  const owed = (S.owed || []).filter((item) => !paymentConfirming(item));
+  if (owed.length === 0) return null;
   if (owed.length === 1) return h("button", { class: "btn sm primary", text: "Pay " + money(owed[0].amount), onclick: () => act(() => startCheckout(owed[0].signup_id), (r) => r) });
   return h("button", { class: "btn sm primary", text: "See what you owe", onclick: () => { const el = document.querySelector(".banner.owed"); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); const b = el.querySelector("button"); if (b) b.focus({ preventScroll: true }); } } });
 }
@@ -632,7 +633,7 @@ function waitlistRules() {
   return auto + mins + " minutes to claim it" + " (and pay, if it is not covered)." + quiet + " Check back here.";
 }
 function refundLine(p, s) {
-  if (s.paid_via === "teamup") return h("div", { class: "msg" }, h("b", { text: "Can't make it?" }), "Cancel so someone else can play" + (S.now < p.cancelBy ? " (before " + dt(p.cancelBy) + " to avoid a late cancel)." : "."));
+  if (s.paid_via === "teamup") return h("div", { class: "msg" }, h("b", { text: "Can't make it?" }), "Cancel so someone else can play" + (S.now < p.fullRefundBy ? " (before " + dt(p.fullRefundBy) + " to avoid a late cancel)." : "."));
   const pay = s.paid_via === "stripe";
   if (pay && p.refundPolicy === "none") return h("div", { class: "msg warn" }, h("b", { text: "No refunds for this " + what(p) }), "Can't make it? Cancel anyway so someone else can play.");
   if (S.now < p.fullRefundBy) {
@@ -763,6 +764,7 @@ function heldBanners() {
         h("button", { class: "btn sm ghost", text: "Give it up", onclick: () => cancelMine(s) }))));
   }
   for (const o of S.owed || []) {
+    if (paymentConfirming(o)) continue;
     out.push(h("div", { class: "banner bad owed", "data-k": "owed:" + o.signup_id }, h("span", {}, h("b", { text: "You owe " + money(o.amount) + ". " }), "A coach added you to " + o.label + ". Pay it to sign up for more."),
       h("button", { class: "btn sm primary", text: "Pay " + money(o.amount), onclick: () => act(() => startCheckout(o.signup_id), (r) => r) })));
   }
@@ -1565,11 +1567,20 @@ function route() {
 // Back from Stripe: poll the purchase itself. A signup payment may be for an old session that is no longer on screen.
 async function afterCheckout() {
   const u = new URL(location.href);
-  const paid = u.searchParams.get("paid"), member = u.searchParams.get("member"), cancelled = u.searchParams.get("checkout");
-  const pack = u.searchParams.get("pack");
+  const paid = u.searchParams.get("paid"), cancelled = u.searchParams.get("checkout");
+  let member = u.searchParams.get("member"), pack = u.searchParams.get("pack");
   const uid = S.session?.user.id, revision = sessionRevision;
   const current = () => revision === sessionRevision;
   if (!uid || (!paid && !member && !cancelled && !pack)) return;
+  if (pack === "paid" || member === "1") {
+    if (pack === "paid") { u.searchParams.delete("pack"); pack = null; }
+    if (member === "1") { u.searchParams.delete("member"); member = null; }
+    history.replaceState(null, "", u.pathname + u.search + u.hash);
+    if (!pack && !member && !paid && !cancelled) {
+      toast("This older checkout link can’t confirm a payment. Check your Account for payment status.", true);
+      return;
+    }
+  }
   if (cancelled && !pack) {
     u.searchParams.delete("checkout");
     history.replaceState(null, "", u.pathname + u.search + u.hash);
@@ -1585,11 +1596,11 @@ async function afterCheckout() {
     if (pack) {
       const status = await rpc("checkout_status", { p_kind: "pack", p_ref: pack }).catch(() => null);
       if (status?.status === "confirmed") { result = "pack"; break; }
-      if (status?.status === "refunded" || status?.status === "failed") { result = status.status; break; }
+      if (["refunded", "failed", "refund_failed"].includes(status?.status)) { result = status.status; break; }
     } else if (member) {
       const status = await rpc("checkout_status", { p_kind: "membership", p_ref: member }).catch(() => null);
       if (status?.status === "confirmed") { result = "member"; break; }
-      if (["refunded", "partially_refunded", "failed"].includes(status?.status)) { result = status.status; break; }
+      if (["refunded", "partially_refunded", "failed", "refund_failed"].includes(status?.status)) { result = status.status; break; }
     } else {
       const status = await rpc("checkout_status", { p_kind: "practice", p_ref: paid }).catch(() => null);
       if (status?.status === "confirmed") {
@@ -1597,6 +1608,7 @@ async function afterCheckout() {
         break;
       }
       if (status?.status === "refunded") { result = status.full ? "refunded" : "partially_refunded"; break; }
+      if (status?.status === "refund_failed") { result = "refund_failed"; break; }
       if (status?.status === "failed") { result = "not_confirmed"; break; }
     }
     await new Promise((resolve) => setTimeout(resolve, pack ? 2000 : i < 5 ? 1500 : 3000));
@@ -1612,7 +1624,8 @@ async function afterCheckout() {
   S.confirming = null;
   await refresh({ replace: true });
   if (!current()) return;
-  if (pack && result === "pack") toast("Bootcamp pack purchase confirmed.");
+  if (result === "refund_failed") toast("Your payment was taken, but the refund failed. Contact the club before paying again.", true);
+  else if (pack && result === "pack") toast("Bootcamp pack purchase confirmed.");
   else if (pack && result === "refunded") toast("This pack was no longer available when your payment arrived, so it was refunded.", true);
   else if (pack && result === "failed") toast("The pack purchase did not finish.", true);
   else if (pack) toast("Still confirming your pack purchase. Refresh in a minute.", true);

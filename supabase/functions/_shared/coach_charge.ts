@@ -129,11 +129,16 @@ async function recoverAttempt(deps: ChargeDeps, signupId: string, attempt: Attem
     const customer = typeof pi.customer === "string" ? pi.customer : pi.customer?.id;
     const method = typeof pi.payment_method === "string" ? pi.payment_method : pi.payment_method?.id;
     const metadata = typeof attempt.params.metadata === "object" ? attempt.params.metadata : undefined;
-    if (pi.status === "succeeded" && pi.metadata?.coach_attempt === attempt.id &&
-        pi.metadata?.signup_id === signupId && pi.metadata?.user_id === metadata?.user_id &&
-        customer === attempt.params.customer && method === attempt.params.payment_method &&
-        pi.amount === attempt.params.amount && pi.amount_received === pi.amount && pi.currency === "usd") {
+    const matches = pi.metadata?.coach_attempt === attempt.id &&
+      pi.metadata?.signup_id === signupId && pi.metadata?.user_id === metadata?.user_id &&
+      customer === attempt.params.customer && method === attempt.params.payment_method &&
+      pi.amount === attempt.params.amount && pi.currency === "usd";
+    if (matches && pi.status === "succeeded" && pi.amount_received === pi.amount) {
       return { ...(await record(deps, signupId, pi, attempt.id)), amount: pi.amount, already: true, card: attempt.card };
+    }
+    if (matches && pi.status === "canceled" && pi.amount_received === 0) {
+      await deps.rpc("close_coach_charge", { p_attempt: attempt.id, p_state: "failed" });
+      throw new ChargeProblem(`The previous charge was canceled. ${PAY_LINK}`, 402);
     }
   }
   throw new ChargeProblem("This charge needs checking in Stripe before retrying or sending a Pay link. Do not charge again yet.");

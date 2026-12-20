@@ -92,27 +92,11 @@ export function createCoachTeamUp({
   }
 
   async function teamupUpload(files) {
+    if (isBusy()) return;
+    setBusy(true);
     const state = ui;
     const status = document.getElementById("tu_status");
     const say = (t) => { if (status) status.textContent = t; };
-    const parsed = [];
-    try {
-      for (const file of files) {
-        const { head, rows } = parseCsv(await file.text());
-        const kind = tuKind(head);
-        if (!kind) { toast(file.name + " does not look like a TeamUp export. Nothing was imported.", true); return; }
-        if (parsed.some((p) => p.kind === kind)) {
-          toast("Choose only one " + tuName(kind) + " report at a time. Nothing was imported.", true);
-          return;
-        }
-        parsed.push({ file, kind, rows, columns: head });
-      }
-    } catch (e) {
-      toast((e.message || "The CSV could not be read.") + " Nothing was imported.", true);
-      return;
-    }
-    parsed.sort((a, b) => TU_KINDS.findIndex((x) => x[0] === a.kind) - TU_KINDS.findIndex((x) => x[0] === b.kind));
-    setBusy(true);
     let runId = null;
     let publishStarted = false;
     const reportResult = (published) => {
@@ -143,6 +127,19 @@ export function createCoachTeamUp({
       throw new Error("Publication is still queued. Check the TeamUp import status before trying again.");
     };
     try {
+      const parsed = [];
+      for (const file of files) {
+        const { head, rows } = parseCsv(await file.text());
+        const kind = tuKind(head);
+        if (!kind) { toast(file.name + " does not look like a TeamUp export. Nothing was imported.", true); return; }
+        if (parsed.some((p) => p.kind === kind)) {
+          toast("Choose only one " + tuName(kind) + " report at a time. Nothing was imported.", true);
+          return;
+        }
+        parsed.push({ file, kind, rows, columns: head });
+      }
+      if (state !== ui) return;
+      parsed.sort((a, b) => TU_KINDS.findIndex((x) => x[0] === a.kind) - TU_KINDS.findIndex((x) => x[0] === b.kind));
       const manifest = parsed.map(({ file, kind, rows, columns }) => ({
         kind, file: file.name, columns, row_count: rows.length, chunk_count: Math.ceil(rows.length / 500),
       }));
@@ -208,7 +205,7 @@ export function createCoachTeamUp({
         return;
       }
       say("");
-      toast((e.message || "Import failed.") + " Fix the files and upload again.", true);
+      toast((e.message || "Import failed.") + " Nothing was imported.", true);
     } finally {
       await finishUpload();
     }

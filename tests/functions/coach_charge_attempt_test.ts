@@ -185,6 +185,22 @@ Deno.test("a charge made before consent was revoked is recovered without creatin
   assertEquals(logs.map((l) => l.actor), [coach]);
 });
 
+Deno.test("a matching canceled intent after revocation closes the attempt without another charge", opts, async () => {
+  const stripe = new FakeStripe(), player = await owing();
+  stripe.cards.set(player.customer, [{ id: "pm_recover_canceled", card: { brand: "visa", last4: "4242" } }]);
+  const create = stripe.paymentIntents.create;
+  stripe.paymentIntents.create = async (params, options) => {
+    const intent = await create(params, options);
+    Object.assign(intent, { status: "canceled", amount_received: 0 });
+    throw new Error("response lost");
+  };
+  await assertRejects(() => chargeOwed(deps(stripe), player.signupId, coach), Error, "response lost");
+  await sql`update public.profiles set card_charge_ok_at = null where id = ${player.id}`;
+  await assertRejects(() => chargeOwed(deps(stripe), player.signupId, coach), ChargeProblem, "charge was canceled");
+  const [attempt] = await sql`select state from public.coach_charge_attempts where signup_id = ${player.signupId}`;
+  assertEquals([attempt.state, stripe.intentKeys.length], ["failed", 1]);
+});
+
 Deno.test("a recovered charge is refunded if the spot was settled meanwhile", opts, async () => {
   const s = new FakeStripe(), p = await owing();
   s.cards.set(p.customer, [{ id: "pm_recover_paid", card: { brand: "visa", last4: "4242" } }]);

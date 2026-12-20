@@ -98,6 +98,24 @@ def main():
     service = next(k["api_key"] for k in keys if k["name"] == "service_role")
 
     if action != "setup-teamup":
+        # These records deliberately prevent deleting signups while a Stripe charge is unresolved.
+        sql(ref, f"""do $fixture_cleanup$
+        begin
+          if to_regclass('public.coach_charge_attempts') is null then return; end if;
+          if exists (
+            select 1 from public.coach_charge_attempts a join public.signups s on s.id = a.signup_id
+            left join auth.users player on player.id = s.user_id
+            left join auth.users staff on staff.id = a.actor
+            where (player.email like '{PREFIX}%' or staff.email like '{PREFIX}%')
+              and (a.state = 'pending' or coalesce(player.email, '') not like '{PREFIX}%')
+          ) then
+            raise exception 'Reconcile fixture saved-card charge attempts in Stripe before cleanup.';
+          end if;
+          delete from public.coach_charge_attempts a using public.signups s, auth.users u
+          where a.signup_id = s.id and s.user_id = u.id and u.email like '{PREFIX}%'
+            and a.state in ('failed', 'completed');
+        end
+        $fixture_cleanup$;""")
         # Their Stripe test charges stay in Stripe after the accounts go, so tell the nightly money check they were
         # looked at; otherwise coaches would see them as "Stripe took $15 ... but the app has no record of it".
         sql(ref, f"insert into public.money_check_reviewed (stripe_id, note) select distinct x, 'Test-mode payment from an automated "

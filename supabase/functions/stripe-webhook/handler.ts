@@ -99,8 +99,12 @@ async function checkoutCompleted(session: Stripe.Checkout.Session, deps: Deps) {
 
   // The database refused the payment (spot gone, practice closed, already paid): give the money back.
   const refund = await refundIntent(intent, deps, { signup_id: signupId });
-  await deps.rpc("record_refund_for_intent", { p_intent: intent, p_refund: refund.id, p_amount: refund.amount });
-  return { refunded: intent, reason: res.reason, refund: refund.id };
+  await deps.rpc("record_signup_checkout_refund", { p_session: session.id, p_refund: refund.id, p_state: refund.status });
+  if (refund.status === "succeeded") {
+    await deps.rpc("record_refund_for_intent", { p_intent: intent, p_refund: refund.id, p_amount: refund.amount });
+    return { refunded: intent, reason: res.reason, refund: refund.id };
+  }
+  return { refund: refund.id, refund_status: refund.status, reason: res.reason };
 }
 
 // The annual plan: a single payment. A bank (ACH) payment completes Checkout unpaid and arrives later as
@@ -365,6 +369,9 @@ async function recordSucceededRefunds(intent: string, deps: Deps) {
       await deps.rpc("record_refund_for_intent", {
         p_intent: intent, p_refund: refund.id, p_amount: refund.amount,
       });
+      if (refund.metadata?.signup_id || refund.metadata?.kind === "membership_once" || refund.metadata?.kind === "pack") {
+        await deps.rpc("update_checkout_refund_state", { p_refund: refund.id, p_state: refund.status });
+      }
       await deps.rpc("update_coach_charge_refund_status", { p_refund: refund.id, p_status: refund.status });
       n++;
     }
@@ -388,7 +395,7 @@ async function chargeRefunded(charge: Stripe.Charge, deps: Deps) {
 // Track auto-refunds through their final state, and record failed refunds in the payment ledger.
 async function refundChanged(refund: Stripe.Refund, deps: Deps) {
   const kind = refund.metadata?.kind;
-  if ((kind === "membership_once" || kind === "pack") && refund.status) {
+  if ((kind === "membership_once" || kind === "pack" || refund.metadata?.signup_id) && refund.status) {
     await deps.rpc("update_checkout_refund_state", { p_refund: refund.id, p_state: refund.status });
   }
   if (refund.status === "succeeded" && idOf(refund.payment_intent)) {

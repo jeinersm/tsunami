@@ -18,9 +18,15 @@ Deno.serve(async (req) => {
   if (!s) return fail("Signup not found.", 404);
   if (s.user_id !== caller.user.id && !caller.isAdmin) return fail(caller.needsTwoStep ? TWO_STEP_NEEDED : "Not allowed.", 403);
   const forceRefund = caller.isAdmin && !!body.force_refund;
-
+  const quote = s.user_id === caller.user.id && !forceRefund ? body.quote ?? null : null;
+  const cancellation = {
+    p_signup: body.signup_id, p_actor: caller.user.id, p_quote: quote,
+    p_session: s.stripe_session_id, p_status: s.status,
+  };
+  const changed = "The cancellation details changed. Review the new quote and try again.";
   // If the player is still on the Stripe page for this hold, close it so it cannot be paid after cancelling.
   if (s.status === "pending" && s.stripe_session_id) {
+    if (!await rpc<boolean>("signup_cancellation_matches", cancellation)) return fail(changed, 409);
     const notReady = stripeNotReady();
     if (notReady) return notReady;
     try {
@@ -35,9 +41,7 @@ Deno.serve(async (req) => {
 
   let res: { refund: boolean; payment_intent: string | null; amount: number; pct: number | null; late: boolean; user_id: string };
   try {
-    res = body.quote && s.user_id === caller.user.id && !forceRefund
-      ? await rpc("cancel_signup_with_quote", { p_signup: body.signup_id, p_actor: caller.user.id, p_quote: body.quote })
-      : await rpc("cancel_signup_db", { p_signup: body.signup_id, p_actor: caller.user.id, p_force_refund: forceRefund });
+    res = await rpc("cancel_signup_after_checkout_check", { ...cancellation, p_force_refund: forceRefund });
   } catch (e) {
     return fail((e as Error).message.replace(/^cancel_signup_(?:db|with_quote): /, ""), 400);
   }

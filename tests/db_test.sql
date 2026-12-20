@@ -4911,4 +4911,64 @@ select pg_temp.chk('a late payment for the released checkout goes to the refund 
     where id = (:'bp_review_replacement'::jsonb ->> 'id')::uuid)
   and exists (select 1 from public.rejected_pack_checkouts where payment_intent = 'pi_review_late'));
 
+\i supabase/migrations/20261220060149_resolve_checkout_review_followups.sql
+
+
+-- Waitlist promotion and Checkout replacement must invalidate the exact cancellation snapshot.
+\set CS_REVIEW_USER 20310000-0000-0000-0000-0000000000ab
+insert into auth.users(id,email,raw_user_meta_data)
+values (:'CS_REVIEW_USER','checkout-review@example.invalid','{"full_name":"Checkout Review"}');
+insert into public.practices(title,starts_at,ends_at)
+values ('Checkout review pool', now()+interval '72 days', now()+interval '72 days 2 hours')
+returning id as cs_review_practice \gset
+insert into public.signups(practice_id,user_id,role,status)
+values (:'cs_review_practice',:'CS_REVIEW_USER','field','waitlist') returning id as cs_review_signup \gset
+select public.cancellation_quote_for(:'cs_review_signup', :'CS_REVIEW_USER') as cs_review_wait \gset
+update public.signups set status='pending',hold_expires_at=now()+interval '30 minutes',stripe_session_id='cs_new_waitlist'
+ where id=:'cs_review_signup';
+select pg_temp.chk('the stale waitlist quote fails before Stripe can expire the new Checkout',
+  not public.signup_cancellation_matches(:'cs_review_signup', :'CS_REVIEW_USER', :'cs_review_wait', 'cs_new_waitlist', 'pending'));
+select public.cancellation_quote_for(:'cs_review_signup', :'CS_REVIEW_USER') as cs_review_current \gset
+select pg_temp.fails('the final locked cancellation rejects a replaced Stripe session',
+  format('select public.cancel_signup_after_checkout_check(%L,%L,%L,%L,%L,false)',
+    :'cs_review_signup', :'CS_REVIEW_USER', :'cs_review_current', 'cs_stale_waitlist', 'pending'), 'details changed', 'postgres');
+select public.cancel_signup_after_checkout_check(:'cs_review_signup', :'CS_REVIEW_USER', :'cs_review_current',
+  'cs_new_waitlist', 'pending', false);
+select pg_temp.chk('the matching Checkout snapshot still cancels normally',
+  (select status='cancelled' from public.signups where id=:'cs_review_signup'));
+
+-- Simulate the activation webhook winning the race against the session save.
+select id as cs_review_plan from public.plans where billing='subscription' and active limit 1 \gset
+insert into public.recurring_checkouts(user_id,plan_id,terms,params)
+values (:'CS_REVIEW_USER', :'cs_review_plan', '{}', '{}') returning id as cs_review_attempt \gset
+insert into public.memberships(user_id,plan_id,stripe_subscription_id,status,current_period_end)
+values (:'CS_REVIEW_USER', :'cs_review_plan', 'sub_early_checkout', 'active', now()+interval '30 days');
+select public.link_subscription_checkout(:'CS_REVIEW_USER', :'cs_review_attempt', 'sub_early_checkout');
+select public.finish_recurring_checkout(:'CS_REVIEW_USER', :'cs_review_attempt');
+select pg_temp.chk('an active subscription keeps the reservation until its session ID can be saved',
+  exists (select 1 from public.recurring_checkouts where id=:'cs_review_attempt' and stripe_session_id is null));
+select public.save_recurring_checkout(:'CS_REVIEW_USER', :'cs_review_attempt', 'cs_early_subscription');
+select pg_temp.chk('saving the session links the early subscription and then releases the reservation',
+  exists (select 1 from public.membership_checkout_attempts where attempt_id=:'cs_review_attempt'
+    and session_id='cs_early_subscription' and subscription_id='sub_early_checkout' and status='confirmed')
+  and not exists (select 1 from public.recurring_checkouts where id=:'cs_review_attempt'));
+
+select pg_temp.as_user(:'CS_REVIEW_USER');
+select pg_temp.chk('the older paid membership is not used to confirm a different session',
+  public.checkout_status('membership','cs_unrelated') ->> 'status' = 'unknown');
+select pg_temp.as_user(null);
+
+
+-- The purchase remains refunded after its sessions are revoked, but its failed card refund is still due.
+select public.start_pack_purchase(:'CS_REVIEW_USER') ->> 'id' as cs_refund_pack \gset
+select amount_cents as cs_refund_pack_paid from public.pack_purchases where id=:'cs_refund_pack' \gset
+select public.complete_pack_purchase(:'cs_refund_pack','pi_review_pack','cs_review_pack',:cs_refund_pack_paid,null);
+select public.pack_refund_plan(:'cs_refund_pack',:'SC_ADMIN');
+select public.record_pack_refund(:'cs_refund_pack',:'SC_ADMIN','re_review_pack',:cs_refund_pack_paid);
+select public.record_refund_failed('re_review_pack','pi_review_pack',:cs_refund_pack_paid,'declined','{}');
+select pg_temp.as_user(:'CS_REVIEW_USER');
+select pg_temp.chk('the refunded pack return reports a failed card refund',
+  public.checkout_status('pack','cs_review_pack')->>'status'='refund_failed');
+select pg_temp.as_user(null);
+
 \echo ALL DB TESTS PASSED

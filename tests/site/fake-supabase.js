@@ -211,9 +211,7 @@
           ? { status: "confirmed", owed: !!(s.owed_since || s.added_by || F.owed?.some((o) => o.signup_id === a.p_ref)) }
           : { status: "processing" };
       }
-      if (a.p_kind === "pack") return F.pack?.paid_at ? { status: "confirmed" } : { status: "processing" };
-      if (a.p_kind === "membership") return F.membership?.active ? { status: "confirmed" } : { status: "processing" };
-      return { status: "confirmed" };
+      return { status: "unknown" };
     },
     my_cancellation_quote: (a) => F.cancellationQuoteError ? { error: { message: F.cancellationQuoteError } } : F.cancellationQuotes?.[a.p_signup] || {
       status: F.tables.signups.find((s) => s.id === a.p_signup)?.status || "confirmed", pct: 100, amount_cents: 1500,

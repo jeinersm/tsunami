@@ -34,6 +34,20 @@ const dependencies = (stripe: FakeStripe, call = rpc) => ({
   sessions: stripe.checkout.sessions as unknown as Parameters<typeof recurringCheckout>[0]["sessions"],
 });
 
+Deno.test("recurring Checkout preserves the original trial-end metadata", opts, async () => {
+  const stripe = new FakeStripe();
+  const args = await fixture("Monthly trial metadata");
+  const trialEnd = String(Math.floor(Date.now() / 1000) + 7 * 86400);
+  const result = await recurringCheckout(dependencies(stripe), {
+    ...args, params: { ...args.params, subscription_data: { metadata: { checkout_trial_end: trialEnd } } },
+  });
+  assert(result.url);
+  const subscription = stripe.sessionsMade[0].subscription_data as { metadata: Record<string, string> };
+  assertEquals(subscription.metadata.checkout_trial_end, trialEnd);
+  assertEquals(subscription.metadata.user_id, args.userId);
+  assert(subscription.metadata.membership_checkout_id);
+});
+
 Deno.test("parallel requests for the same recurring plan create just one Stripe Checkout", opts, async () => {
   const stripe = new FakeStripe();
   const args = await fixture("Monthly double tap");

@@ -284,9 +284,8 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    - Developers, Webhooks: add an endpoint `https://vpmfdpfyziyjyicebbcc.supabase.co/functions/v1/stripe-webhook` for
      `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `customer.subscription.created`,
      `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`,
-     `charge.refunded`, `refund.failed`, `refund.updated` (11 events; `invoice.payment_failed` was added Dec 13 for failed
-     renewals, and the two `refund.` events on Dec 18 for refunds that fail after Stripe accepted them. The test endpoint
-     has all 10).
+     `charge.refunded`, `refund.failed`, `refund.updated` (11 events). On an existing endpoint, add `checkout.session.async_payment_failed`
+     and verify that all 11 events are selected.
      Copy its signing secret (`whsec_...`).
    - Settings, Billing, Customer portal: turn it on and allow cancelling subscriptions.
    - Settings, Customer emails: turn on receipts for successful payments and refunds.
@@ -374,7 +373,9 @@ paste one into a chat: secrets go only in the Supabase dashboard.
      then, with a player who turned on Coach charges on their Account page and has paid once by card, choose "Charge
      their saved card now".
    Before any test-data cleanup, run the read-only inventory against staging and compare its counts with the
-   intended launch dataset. It counts pending charges and refunds, and separates carried-over and staff-granted
+   intended launch dataset. Reconcile pending saved-card attempts in Stripe before running fixture cleanup.
+   The cleanup removes terminal attempts for script-created player signups and stops if an unresolved attempt still
+   involves a fixture account. The inventory counts pending charges and refunds, and separates carried-over and staff-granted
    entitlements from records that need review. Confirm payment mode in Stripe before selecting payment records.
 
    ```bash

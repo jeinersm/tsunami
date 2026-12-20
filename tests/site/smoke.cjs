@@ -473,9 +473,9 @@ async function done(t) {
       await t.p.locator("#membership").waitFor();
       ok(!(await t.p.locator("#bootcamp-pack").count()), "pack: no pack card while no bootcamp is on the schedule");
       await done(t);
-      t = await page(browser, base, fixtures({ pack: { ...pack, paid_at: "2026-12-01T18:00:00Z" } }), "#account", "?pack=pp-1");
+      t = await page(browser, base, fixtures({ pack, checkoutStatuses: { "pack:cs_test_pack": { status: "confirmed" } } }), "#account", "?pack=cs_test_pack");
       await t.p.getByText(/Bootcamp pack purchase confirmed/).waitFor();
-      ok(!/pack=pp-1/.test(t.p.url()), "031: back from Checkout, the page confirms the exact purchase and tidies the address");
+      ok(!/pack=cs_test_pack/.test(t.p.url()), "031: back from Checkout, the page confirms the exact purchase and tidies the address");
       await done(t);
     }
 
@@ -606,6 +606,34 @@ async function done(t) {
       ok(!t.p.url().includes("member="), `terminal membership Checkout status (${status}) is reported instead of left pending`);
       await done(t);
     }
+
+    const activeMembership = { ...fixtures().membership, active: true, plan: "Monthly", status: "active" };
+    t = await page(browser, base, fixtures({
+      membership: activeMembership,
+      checkoutStatuses: { "membership:cs_test_refund_failed": { status: "refund_failed" } },
+    }), "#account", "?member=cs_test_refund_failed");
+    await t.p.getByText("Your payment was taken, but the refund failed. Contact the club before paying again.").waitFor();
+    ok(!t.p.url().includes("member=") && !(await t.p.getByText("Membership active. Welcome!").count()),
+      "the returned membership checkout's refund failure takes precedence over an older active membership");
+    await done(t);
+    for (const marker of ["member=1", "pack=paid"]) {
+      t = await page(browser, base, fixtures({ membership: activeMembership }), "#account", "?" + marker);
+      await t.p.getByText("This older checkout link can’t confirm a payment. Check your Account for payment status.").waitFor();
+      ok(!t.p.url().includes(marker) && !t.calls.some((c) => c.name === "checkout_status"),
+        "the legacy " + marker + " return is cleared without confirming an unrelated purchase");
+      await done(t);
+    }
+    const confirmingDebt = { signup_id: "old-owed", stripe_session_id: "cs_test_owed_delay", amount: 1500, label: "an earlier practice" };
+    t = await page(browser, base, fixtures({ owed: [confirmingDebt], holdRpc: "checkout_status",
+      checkoutStatuses: { "practice:cs_test_owed_delay": { status: "confirmed", owed: true } },
+      tables: { signups: [signup("s-held-with-debt", "p-open")] },
+    }), "", "?paid=cs_test_owed_delay");
+    await t.p.getByText("Confirming payment…").waitFor();
+    ok(!(await t.p.getByRole("button", { name: "Pay $15", exact: true }).count()),
+      "an owed Checkout outside the current practice list hides the Pay action while confirming");
+    await t.p.evaluate(() => { window.__FIXTURES.holdRpc = null; window.__releaseRpc("checkout_status"); });
+    await t.p.getByText("Payment received. Thank you!").waitFor();
+    await done(t);
 
     // 8. Membership panel: plans for sale, then an active membership with its allowance.
     t = await page(browser, base, fixtures(), "#account");
@@ -1830,12 +1858,34 @@ async function done(t) {
     await t.p.getByText("unrecognized.csv does not look like a TeamUp export. Nothing was imported.").waitFor();
     ok(!t.calls.some((c) => c.name === "coach_teamup_import" || c.name === "coach_teamup_sync"),
       "a batch with an unrecognized file is rejected before importing any file");
+    await t.p.locator("#app:not(.busy) #tu_files").waitFor();
+    await t.p.evaluate(() => {
+      const read = File.prototype.text;
+      File.prototype.text = function () {
+        if (this.name !== "slow_customer_list.csv") return read.call(this);
+        return new Promise((resolve) => {
+          window.__resumeTeamUpRead = () => resolve(read.call(this));
+        });
+      };
+    });
+    const beforeOverlap = t.calls.filter((c) => c.name === "coach_teamup_import_begin").length;
+    await t.p.locator("#tu_files").setInputFiles([
+      { name: "slow_customer_list.csv", mimeType: "text/csv", buffer: Buffer.from(custCsv) }]);
+    await t.p.waitForFunction(() => window.__resumeTeamUpRead);
+    await t.p.locator("#tu_files").setInputFiles([
+      { name: "second_customer_list.csv", mimeType: "text/csv", buffer: Buffer.from(custCsv) }]);
+    await t.p.evaluate(() => window.__resumeTeamUpRead());
+    await t.p.getByRole("dialog").getByText(/Customer List/).waitFor();
+    ok(t.calls.filter((c) => c.name === "coach_teamup_import_begin").length === beforeOverlap + 1,
+      "a second file selection cannot start another import while the first file read is pending");
+    await t.p.getByRole("dialog").getByRole("button", { name: "Keep" }).click();
+    await t.p.locator("#app:not(.busy) #tu_files").waitFor();
     const beginBeforePreflight = t.calls.filter((c) => c.name === "coach_teamup_import_begin").length;
     await t.p.locator("#tu_files").setInputFiles([
       { name: "customer_list_a.csv", mimeType: "text/csv", buffer: Buffer.from(custCsv) },
       { name: "customer_list_b.csv", mimeType: "text/csv", buffer: Buffer.from(custCsv) }]);
     await t.p.getByText("Choose only one Customer List report at a time. Nothing was imported.").waitFor();
-    await t.p.locator("#tu_files").setInputFiles([
+    await t.p.locator("#app:not(.busy) #tu_files").setInputFiles([
       { name: "broken.csv", mimeType: "text/csv", buffer: Buffer.from('Full Name,Email\n"Broken,b@example.test') }]);
     await t.p.getByText("The CSV ends inside a quoted field. Nothing was imported.").waitFor();
     ok(t.calls.filter((c) => c.name === "coach_teamup_import_begin").length === beginBeforePreflight,

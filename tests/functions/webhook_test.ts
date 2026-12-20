@@ -52,6 +52,37 @@ Deno.test("payment confirms the held spot and saves the receipt", opts, async ()
   assertEquals(stripe.refundsMade.length, 0);
 });
 
+Deno.test("an automatically refused practice payment waits for the provider refund and reports a later failure", opts, async () => {
+  const { stripe, send } = setup();
+  const user = await player(sql, "Practice refund status");
+  const booking = await claim(sql, user, await practice(sql));
+  await sql`update public.practices set cancelled = true where id = (select practice_id from public.signups where id = ${booking.id})`;
+  const intent = uniq("pi");
+  const session = checkoutSession(booking.id, user, intent);
+  const create = stripe.refunds.create;
+  stripe.refunds.create = async (...args) => {
+    const refund = await create(...args);
+    refund.status = "pending";
+    return refund;
+  };
+  const status = async () => {
+    const [row] = await sql.begin(async (tx) => {
+      await tx`select set_config('request.jwt.claim.sub', ${user}, true)`;
+      return await tx`select public.checkout_status('practice', ${session.id})->>'status' as status`;
+    });
+    return row.status;
+  };
+  const paid = await send(event("checkout.session.completed", session));
+  assertEquals([paid.status, paid.body.refund_status, await status()], [200, "pending", "processing"]);
+  assertEquals((await sql`select 1 from public.payments where refund_for = ${intent}`).length, 0);
+  const [refund] = (await stripe.refunds.list({ payment_intent: intent })).data;
+  refund.status = "succeeded";
+  assertEquals((await send(event("refund.updated", refund))).status, 200);
+  assertEquals(await status(), "refunded");
+  assertEquals((await send(stripe.refundFails(intent))).status, 200);
+  assertEquals(await status(), "refund_failed");
+});
+
 Deno.test("a retried webhook is idempotent", opts, async () => {
   const { stripe, send } = setup();
   const bob = await player(sql, "Bob");
@@ -552,6 +583,24 @@ Deno.test("an annual payment that cannot be honoured (a subscription that renews
   const [m] = await sql`select source, status from public.memberships where user_id = ${dee}`;
   assertEquals([m.source, m.status], ["stripe", "canceled"]);
   assertEquals((await sql`select 1 from public.payments where stripe_id = ${pi}`).length, 0);
+});
+
+Deno.test("an annual payment after deletion reaches the Stripe refund instead of hitting a foreign key", opts, async () => {
+  const { stripe, send } = setup();
+  const uid = await player(sql, "Removed annual member");
+  const [plan] = await sql`select id from public.plans where billing = 'once' and active limit 1`;
+  await sql`delete from public.agreement_acceptances where user_id = ${uid}`;
+  await sql`delete from auth.users where id = ${uid}`;
+  const intent = uniq("pi");
+  stripe.amounts.set(intent, 60000);
+  const session = { ...checkoutSession(uid, uid, intent, 60000),
+    metadata: { kind: "membership_once", user_id: uid, plan_id: plan.id } };
+  for (let delivery = 0; delivery < 2; delivery++) {
+    const reply = await send(event("checkout.session.completed", session));
+    assertEquals([reply.status, reply.body.refunded, reply.body.reason], [200, intent, "unknown_user"]);
+  }
+  assertEquals((await stripe.refunds.list({ payment_intent: intent })).data.length, 1);
+  assertEquals((await sql`select 1 from public.membership_checkout_attempts where session_id = ${session.id}`).length, 0);
 });
 
 Deno.test("a failed renewal is recorded once and emails once; the retry that succeeds marks it paid", opts, async () => {
