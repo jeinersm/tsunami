@@ -1,0 +1,61 @@
+name: Backup restore rehearsal
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/backup-restore.yml
+      - scripts/rehearse_backup.sh
+      - scripts/restore_extras.sql
+      - tests/backup_fixture.sh
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  restore:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
+        with:
+          version: 2.76.8
+
+      - name: Rehearse with an encrypted synthetic fixture
+        if: github.event_name == 'pull_request'
+        env:
+          RESTORE_SYNTHETIC_FIXTURE: 1
+        run: |
+          export BACKUP_PASSPHRASE="$(openssl rand -hex 24)"
+          archive="$RUNNER_TEMP/tsunami-fixture.tar.gz.gpg"
+          bash tests/backup_fixture.sh "$archive"
+          scripts/rehearse_backup.sh "$archive"
+
+      - name: Download the latest successful main backup
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          backup_run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow backup.yml \
+            --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          [[ "$backup_run" =~ ^[0-9]+$ ]] || { echo 'No successful main backup was found.' >&2; exit 1; }
+          gh run download "$backup_run" --repo "$GITHUB_REPOSITORY" --pattern 'tsunami-db-*' \
+            --dir "$RUNNER_TEMP/tsunami-encrypted-backup"
+          printf 'Backup source run %s\n' "$backup_run" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Rehearse from the encrypted production backup
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          shopt -s nullglob
+          files=("$RUNNER_TEMP"/tsunami-encrypted-backup/tsunami-db-*/tsunami-db-*.tar.gz.gpg)
+          [[ "${#files[@]}" == 1 ]] || { echo 'Expected exactly one encrypted backup.' >&2; exit 1; }
+          scripts/rehearse_backup.sh "${files[0]}"
