@@ -91,11 +91,13 @@ fi
 if ! {
   printf '%s\n' '\echo restore_phase=roles'
   cat "$work/dump/roles.sql"
-  printf '\n%s\n' '\echo restore_phase=schema'
+  # The dump can contain role attributes that the local postgres role cannot replay.
+  # Use the local bootstrap administrator for roles, then restore app ownership as postgres.
+  printf '\n%s\n' '\echo restore_phase=schema' 'SET LOCAL ROLE postgres;'
   cat "$work/dump/schema.sql"
   printf '\n%s\n' '\echo restore_phase=data' 'SET session_replication_role = replica;'
   cat "$work/dump/data.sql"
-} | pg --set=VERBOSITY=sqlstate --single-transaction -f - >"$work/restore.log" 2>&1; then
+} | pg -U supabase_admin --set=VERBOSITY=sqlstate --single-transaction -f - >"$work/restore.log" 2>&1; then
   restore_failure
 fi
 restored_seconds=$SECONDS

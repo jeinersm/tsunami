@@ -7,8 +7,13 @@ archive=${1:?Pass the path for the encrypted fixture}
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/gpg"
-printf 'create role tsunami_restore_fixture;\n' > "$work/roles.sql"
+printf 'create role tsunami_restore_fixture nologin superuser;\n' > "$work/roles.sql"
 cat > "$work/schema.sql" <<'SQL'
+do $ownership$
+begin
+  if current_user <> 'postgres' then raise exception 'App schema must restore as postgres'; end if;
+end
+$ownership$;
 create schema teamup;
 create function public.handle_new_user() returns trigger language plpgsql as $$ begin return new; end $$;
 create function teamup.on_auth_user() returns trigger language plpgsql as $$ begin return new; end $$;
