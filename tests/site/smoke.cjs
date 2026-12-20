@@ -1904,6 +1904,7 @@ async function done(t) {
       window.__FIXTURES.teamupPublishError = null;
       window.__FIXTURES.teamupStatusError = null;
     });
+    const chunksBeforeEmpty = t.calls.filter((c) => c.name === "coach_teamup_import_chunk").length;
     await t.p.locator("#tu_files").setInputFiles([
       { name: "empty_credits.csv", mimeType: "text/csv", buffer: Buffer.from("Balance,Email\n") }]);
     const beforePublish = t.calls.filter((c) => c.name === "coach_teamup_import_publish").length;
@@ -1914,8 +1915,9 @@ async function done(t) {
     const emptyManifest = await t.p.evaluate(() => window.__FIXTURES.teamupManifest[0]);
     ok(emptyManifest.row_count === 0 && emptyManifest.chunk_count === 0
       && emptyManifest.columns.join(",") === "Balance,Email"
-      && !t.calls.some((c) => c.name === "coach_teamup_import_chunk"),
+      && t.calls.filter((c) => c.name === "coach_teamup_import_chunk").length === chunksBeforeEmpty,
       "header-only reports send their headers for server validation and publish without fake chunks");
+    const importsBeforeBatch = await t.p.evaluate(() => (window.__FIXTURES.imports || []).length);
     await t.p.locator("#tu_files").setInputFiles([
       { name: "attendances.csv", mimeType: "text/csv", buffer: Buffer.from(attCsv) },
       { name: "missing_emails.csv", mimeType: "text/csv", buffer: Buffer.from(emailsCsv) },
@@ -1923,7 +1925,7 @@ async function done(t) {
       { name: "customer_memberships.csv", mimeType: "text/csv", buffer: Buffer.from(memCsv) }]);
     await t.p.getByRole("dialog").getByRole("button", { name: "Publish reports" }).click();
     await t.p.getByText(/All Attendances: 1,201 rows/).waitFor({ timeout: 20000 });
-    const imps = await t.p.evaluate(() => window.__FIXTURES.imports);
+    const imps = await t.p.evaluate((start) => window.__FIXTURES.imports.slice(start), importsBeforeBatch);
     ok(imps.map((i) => i.kind).join(",") === "customer_list,emails,memberships,attendances,attendances,attendances",
       "files are imported Customer List first, then the emails file (so sessions without an email land under it), then the rest: " + imps.map((i) => i.kind).join(","));
     const m0 = imps.find((i) => i.kind === "memberships").first;
