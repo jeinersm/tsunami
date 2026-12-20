@@ -25,7 +25,7 @@ jobs:
 
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
         with:
-          version: 2.76.8
+          version: 3.7.0
 
       - name: Rehearse with an encrypted synthetic fixture
         if: github.event_name == 'pull_request'

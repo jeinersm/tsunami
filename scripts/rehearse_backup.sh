@@ -25,6 +25,15 @@ fail() {
   if [[ "${RESTORE_SYNTHETIC_FIXTURE:-0}" == 1 && -n "${2:-}" ]]; then cat "$2" >&2; fi
   exit 1
 }
+restore_failure() {
+  # Only report known phase labels and PostgreSQL's five-character error codes.
+  local phase code
+  phase=$(grep -E '^restore_phase=(roles|schema|data)$' "$work/restore.log" | tail -1 || true)
+  code=$(sed -nE 's/^psql:<stdin>:[0-9]+: ERROR:[[:space:]]+([0-9A-Z]{5})[[:space:]]*$/\1/p' "$work/restore.log" | head -1)
+  printf 'Restore phase %s. PostgreSQL code %s.\n' "${phase#restore_phase=}" "${code:-unavailable}" >&2
+  fail "loading roles, schema and data" "$work/restore.log"
+}
+
 pg() {
   docker exec -i "$container" psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d postgres "$@"
 }
@@ -80,11 +89,14 @@ fi
 
 # Match backup.sh: never log SQL, row values, or error context from a production dump.
 if ! {
-  cat "$work/dump/roles.sql" "$work/dump/schema.sql"
-  printf '\nSET session_replication_role = replica;\n'
+  printf '%s\n' '\echo restore_phase=roles'
+  cat "$work/dump/roles.sql"
+  printf '\n%s\n' '\echo restore_phase=schema'
+  cat "$work/dump/schema.sql"
+  printf '\n%s\n' '\echo restore_phase=data' 'SET session_replication_role = replica;'
   cat "$work/dump/data.sql"
-} | pg --single-transaction -f - >"$work/restore.log" 2>&1; then
-  fail "loading roles, schema and data" "$work/restore.log"
+} | pg --set=VERBOSITY=sqlstate --single-transaction -f - >"$work/restore.log" 2>&1; then
+  restore_failure
 fi
 restored_seconds=$SECONDS
 
