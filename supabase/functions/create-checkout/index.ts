@@ -1,3 +1,4 @@
+import { bookingCheckout } from "../_shared/booking_checkout.ts";
 // POST /functions/v1/create-checkout   body: {signup_id} for a practice, {plan_id} for a membership, or {pack: true} for the
 // bootcamp pack. Returns {url}, or {paid: true} when account credit covered a practice or the pack.
 // The database already decided the price and held the spot (claim_spot / promote_waitlist); this only opens Stripe Checkout.
@@ -61,21 +62,11 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
     }
     return json({ paid: true, credit_cents: credit.credit_cents });
   }
-  s.amount_cents = credit.amount_cents;
+  if (!credit.checkout_in_flight) s.amount_cents = credit.amount_cents;
   if (!(s.amount_cents > 0)) return fail("Nothing to pay for this spot.", 409);
   // The database decides whether a held spot can be paid for now (027: not while the player owes for a session).
   const problem = await rpc<string | null>("pay_problem", { p_signup: s.id });
   if (problem) return fail(problem, 409);
-
-  // One Checkout per hold: reuse an open session so two tabs cannot take two payments. If the price changed since
-  // (the player added or removed a discount code), close the old one so it cannot be paid at the old price.
-  if (s.stripe_session_id) {
-    try {
-      const open = await stripe.checkout.sessions.retrieve(s.stripe_session_id);
-      if (open.status === "open" && open.url && open.amount_total === s.amount_cents) return json({ url: open.url, reused: true });
-      if (open.status === "open") await stripe.checkout.sessions.expire(open.id);
-    } catch (_e) { /* expired or unknown: make a new one */ }
-  }
 
   const practice = (Array.isArray(s.practices) ? s.practices[0] : s.practices) as
     | { title: string; name: string; kind: string; starts_at: string }
@@ -91,7 +82,7 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
   // Save the card for coach charges only if the player has allowed that on their Account page.
   const saveCard = await rpc<boolean>("saves_card", { p_user: profile.id }).catch(() => false);
 
-  const session = await stripe.checkout.sessions.create({
+  const result = await bookingCheckout({ stripe, rpc }, "practice", s.id, s.stripe_session_id, {
     mode: "payment",
     // Cards (with Apple Pay and Google Pay) and Link, but no ACH bank debit, Cash App, Klarna or similar. A spot is held
     // for minutes, and a bank debit takes days to clear, so it could pay for a spot released long before the money
@@ -118,12 +109,12 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
       },
     }],
     expires_at: expiresAt,
-    success_url: `${base}/?paid=${s.id}`,
+    success_url: `${base}/?paid={CHECKOUT_SESSION_ID}`,
     cancel_url: `${base}/?checkout=cancelled`,
   });
 
-  await admin.from("signups").update({ stripe_session_id: session.id }).eq("id", s.id).in("status", ["pending", "confirmed"]);
-  return json({ url: session.url });
+  if (!result.session) return fail(result.problem || "Checkout could not open.", 409);
+  return json({ url: result.session.url, reused: result.reused });
 }
 
 async function membershipCheckout(planId: string, profile: Profile, base: string) {
@@ -148,7 +139,7 @@ async function membershipCheckout(planId: string, profile: Profile, base: string
   const common = {
     customer,
     client_reference_id: profile.id,
-    success_url: `${base}/?member=1#account`,
+    success_url: `${base}/?member={CHECKOUT_SESSION_ID}#account`,
     cancel_url: `${base}/#account`,
     // ACH bank debit first: about 0.8% (capped at $5) instead of 2.9% + 30 cents for a card. A membership does not
     // hold a spot, so a few days to clear is fine. Cards stay available.
@@ -183,11 +174,12 @@ async function membershipCheckout(planId: string, profile: Profile, base: string
     // Monthly and Quarterly renew by themselves. Bought while another membership still covers them, nothing is charged
     // until it ends (a Stripe trial; Stripe needs it to end at least 2 days from now).
     const trialEnd = from && startsAt ? Math.max(Math.floor(startsAt.getTime() / 1000), Math.floor(Date.now() / 1000) + 2 * 86400 + 600) : null;
+    const subscriptionMeta = { ...meta, checkout_trial_end: String(trialEnd ?? 0) };
     params = {
       ...common,
       mode: "subscription",
       metadata: meta,
-      subscription_data: { metadata: meta, ...(trialEnd ? { trial_end: trialEnd } : {}) },
+      subscription_data: { metadata: subscriptionMeta, ...(trialEnd ? { trial_end: trialEnd } : {}) },
       line_items: [{
         quantity: 1,
         price_data: {
@@ -202,7 +194,7 @@ async function membershipCheckout(planId: string, profile: Profile, base: string
   }
 
   const { sessions } = stripe.checkout;
-  const result = plan.billing === "once" ? await oneTimeCheckout(sessions, params)
+  const result = plan.billing === "once" ? await oneTimeCheckout({ rpc, sessions }, { userId: profile.id, planId: plan.id, terms: t, params })
     : await recurringCheckout({ rpc, sessions }, { userId: profile.id, planId: plan.id, terms: t, params });
   return result.problem ? fail(result.problem, 409) : json(result);
 }

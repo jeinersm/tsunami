@@ -3,12 +3,13 @@ import { historyInto } from "./history-view.js?v=__BUILD__";
 import { allRows, client as sb, rpc } from "./supabase-client.js?v=__BUILD__";
 import { dt, h, kindsText, liveList, money, ms, plural, redrawList, shortDate } from "./view-helpers.js?v=__BUILD__";
 
-export async function readCoachTeamUp() {
-  const [summary, people, dupes] = await Promise.all([
+export async function readCoachTeamUp(runId) {
+  const [summary, people, dupes, lastImport] = await Promise.all([
     rpc("coach_teamup_summary"), allRows(() => sb.rpc("coach_teamup_people").order("name").order("id")),
     rpc("coach_teamup_duplicates").catch(() => []),
+    runId ? rpc("coach_teamup_import_status", { p_run: runId }).catch(() => ({ status: "unavailable" })) : null,
   ]);
-  return { summary: summary || {}, people: people || [], dupes: dupes || [] };
+  return { summary: summary || {}, people: people || [], dupes: dupes || [], lastImport };
 }
 
 // RFC 4180 CSV: quoted fields, doubled quotes, commas and line breaks inside quotes, a leading byte-order mark.
@@ -25,12 +26,16 @@ function parseCsv(text) {
     else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(f); rows.push(row); row = []; f = ""; }
     else f += c;
   }
+  if (q) throw new Error("The CSV ends inside a quoted field.");
   if (f !== "" || row.length) { row.push(f); rows.push(row); }
   // A repeated column name keeps its first column; later ones become "Name (2)", "Name (3)". TeamUp's Customer List has
   // two "Gender" columns: the person's gender first, then its binary field.
   const seen = {};
   const head = (rows.shift() || []).map((x) => x.trim()).map((x) => (seen[x] = (seen[x] || 0) + 1) > 1 ? x + " (" + seen[x] + ")" : x);
-  return { head, rows: rows.filter((r) => r.some((x) => x.trim() !== "")).map((r) => Object.fromEntries(head.map((k, i) => [k, r[i] == null ? "" : r[i]]))) };
+  const hasData = (r) => r.some((x) => x.trim() !== "");
+  const invalid = rows.findIndex((r) => hasData(r) && r.length !== head.length);
+  if (invalid >= 0) throw new Error("CSV record " + (invalid + 2) + " has a different number of fields than its header.");
+  return { head, rows: rows.filter(hasData).map((r) => Object.fromEntries(head.map((k, i) => [k, r[i]]))) };
 }
 // Which TeamUp report a file is, from its column names. The order is the order they are imported in.
 const TU_KINDS = [
@@ -60,44 +65,147 @@ function tuCarry(e) {
 }
 
 export function createCoachTeamUp({
-  act, ask, modal, render, toast, setBusy, isBusy, invalidateTeamUp, finishUpload, readMembers,
+  act, ask, modal, render, toast, setBusy, isBusy, invalidateTeamUp, finishUpload, readMembers, currentUser,
 }) {
   const initialView = () => ({ filter: "look", query: "", report: null });
   let ui = initialView();
 
+  const stalled = "The TeamUp publication worker is stalled. Your import is still queued. Contact an administrator before retrying.";
+  const importMessage = (result) => result.worker_stalled ? stalled : result.failure ||
+    (result.status === "unavailable" ? "Could not check the last TeamUp import." : "TeamUp import status: " + result.status);
+  const uploadKey = () => "tsunami-teamup-run:" + currentUser();
+  const latestRun = () => { try { return localStorage.getItem(uploadKey()); } catch (_) { return null; } };
+  const keepRun = (id) => { try { localStorage.setItem(uploadKey(), id); } catch (_) { /* storage is optional */ } };
+  function checkImport() {
+    const state = ui, id = latestRun();
+    if (!id) return;
+    act(async () => {
+      const result = await rpc("coach_teamup_import_status", { p_run: id });
+      if (state !== ui) return;
+      if (result.published) {
+        state.report = { files: result.files, sync: result.sync };
+        invalidateTeamUp();
+      }
+      toast(importMessage(result),
+        result.worker_stalled || result.status === "failed");
+    });
+  }
+
   async function teamupUpload(files) {
+    if (isBusy()) return;
+    setBusy(true);
     const state = ui;
     const status = document.getElementById("tu_status");
     const say = (t) => { if (status) status.textContent = t; };
-    const parsed = [];
-    for (const file of files) {
-      const { head, rows } = parseCsv(await file.text());
-      const kind = tuKind(head);
-      if (!kind) { toast(file.name + " does not look like a TeamUp export. Nothing was imported.", true); return; }
-      parsed.push({ file, kind, rows });
-    }
-    parsed.sort((a, b) => TU_KINDS.findIndex((x) => x[0] === a.kind) - TU_KINDS.findIndex((x) => x[0] === b.kind));
-    const report = [];
-    setBusy(true);
-    try {
-      for (const { file, kind, rows } of parsed) {
-        let done = 0, out = { matched: 0, unmatched: [], ambiguous: [], review: [], held: 0 };
-        for (let i = 0; i < rows.length || i === 0; i += 500) {
-          say("Importing " + tuName(kind) + ": " + done + " of " + rows.length + " rows…");
-          const r = await rpc("coach_teamup_import", { p_kind: kind, p_rows: rows.slice(i, i + 500), p_replace: i === 0, p_file: file.name });
-          done += r.rows || 0; out.matched += r.matched || 0; out.unmatched.push(...(r.unmatched || [])); out.ambiguous.push(...(r.ambiguous || [])); out.review.push(...(r.review || [])); out.held += r.no_email_left_out || 0;
-          if (!rows.length) break;
-        }
-        report.push({ kind, file: file.name, rows: done, ...out });
+    let runId = null;
+    let publishStarted = false;
+    const reportResult = (published) => {
+      const report = (published.files || []).map((r) => ({ kind: r.kind, file: r.file, rows: r.rows,
+        matched: r.matched || 0, unmatched: r.unmatched || [], ambiguous: r.ambiguous || [],
+        review: r.review || [], held: r.held || 0 }));
+      state.report = { files: report, sync: published.sync };
+      say("");
+      toast("Published " + report.map((r) => r.rows + " " + tuName(r.kind)).join(", ") + ".");
+    };
+    const awaitPublication = async () => {
+      const first = await rpc("coach_teamup_import_publish", { p_run: runId }).catch((error) => {
+        if (error.code === "P0001") return { status: "rejected", failure: error.message };
+        throw error;
+      });
+      if (first.status === "rejected") return first;
+      if (first.published) return first;
+      const deadline = Date.now() + 120000;
+      say("Publication is queued. Your current TeamUp data stays in place until all reports are ready…");
+      while (Date.now() < deadline) {
+        const progress = await rpc("coach_teamup_import_status", { p_run: runId });
+        if (progress.status === "published") return progress;
+        if (progress.status === "failed") return progress;
+        if (progress.worker_stalled) throw new Error(stalled);
+        say("Waiting for atomic publication. Your current TeamUp data is unchanged…");
+        await new Promise((resolve) => setTimeout(resolve, 2000));
       }
-      say("Finishing: matching bookings to sessions and bringing everyone up to date…");
-      const sync = await rpc("coach_teamup_sync");
-      state.report = { files: report, sync };
-      say("");
-      toast("Imported " + report.map((r) => r.rows + " " + tuName(r.kind)).join(", ") + ".");
+      throw new Error("Publication is still queued. Check the TeamUp import status before trying again.");
+    };
+    try {
+      const parsed = [];
+      for (const file of files) {
+        const { head, rows } = parseCsv(await file.text());
+        const kind = tuKind(head);
+        if (!kind) { toast(file.name + " does not look like a TeamUp export. Nothing was imported.", true); return; }
+        if (parsed.some((p) => p.kind === kind)) {
+          toast("Choose only one " + tuName(kind) + " report at a time. Nothing was imported.", true);
+          return;
+        }
+        parsed.push({ file, kind, rows, columns: head });
+      }
+      if (state !== ui) return;
+      parsed.sort((a, b) => TU_KINDS.findIndex((x) => x[0] === a.kind) - TU_KINDS.findIndex((x) => x[0] === b.kind));
+      const manifest = parsed.map(({ file, kind, rows, columns }) => ({
+        kind, file: file.name, columns, row_count: rows.length, chunk_count: Math.ceil(rows.length / 500),
+      }));
+      runId = await rpc("coach_teamup_import_begin", { p_files: manifest });
+      if (state !== ui) return;
+      keepRun(runId);
+      for (const { file, kind, rows } of parsed) {
+        for (let i = 0, chunk = 0; i < rows.length; i += 500, chunk++) {
+          say("Staging " + tuName(kind) + ": " + i + " of " + rows.length + " rows…");
+          await rpc("coach_teamup_import_chunk", {
+            p_run: runId, p_kind: kind, p_chunk: chunk, p_rows: rows.slice(i, i + 500), p_file: file.name,
+          });
+        }
+      }
+      const summary = manifest.map((file) => tuName(file.kind) + " (" + file.row_count + " rows)").join(", ");
+      const empty = manifest.some((file) => file.row_count === 0);
+      const confirmed = await ask("Publish TeamUp reports?", summary + ". "
+        + (empty ? "An empty replacement report will clear its existing rows. " : "")
+        + "Publish these reports together?", "Publish reports", true);
+      if (state !== ui) return;
+      if (!confirmed) {
+        await rpc("coach_teamup_import_fail", { p_run: runId, p_error: "Publication cancelled before any reports changed." });
+        return;
+      }
+      say("Validating and publishing all staged reports…");
+      publishStarted = true;
+      const result = await awaitPublication();
+      if (result.published || result.status === "published") reportResult(result);
+      else {
+        if (result.status === "rejected") {
+          await rpc("coach_teamup_import_fail", { p_run: runId, p_error: result.failure }).catch(() => {});
+        }
+        say("");
+        toast(result.failure || "TeamUp publication failed.", true);
+      }
     } catch (e) {
+      if (runId) {
+        if (!publishStarted) {
+          await rpc("coach_teamup_import_fail", { p_run: runId, p_error: e.message || "Import failed." }).catch(() => {});
+          say("");
+          toast((e.message || "Import failed.") + " The live import was not changed.", true);
+          return;
+        }
+        try {
+          const progress = await rpc("coach_teamup_import_status", { p_run: runId });
+          if (progress.status === "published") {
+            reportResult(progress);
+          } else if (progress.status === "queued" || progress.status === "publishing") {
+            say("");
+            toast(progress.worker_stalled ? stalled : "The import is still queued for atomic publication. Check TeamUp before trying again.", true);
+          } else if (progress.status === "failed") {
+            say("");
+            toast(progress.failure || e.message || "TeamUp publication failed.", true);
+          } else {
+            await rpc("coach_teamup_import_fail", { p_run: runId, p_error: e.message || "Import failed." }).catch(() => {});
+            say("");
+            toast((e.message || "Import failed.") + " The live import was not changed.", true);
+          }
+        } catch (_) {
+          say("");
+          toast("The import status could not be confirmed. Check the TeamUp summary before retrying.", true);
+        }
+        return;
+      }
       say("");
-      toast((e.message || "Import failed.") + " Fix the file and upload it again; nothing else changed.", true);
+      toast((e.message || "Import failed.") + " Nothing was imported.", true);
     } finally {
       await finishUpload();
     }
@@ -122,7 +230,8 @@ export function createCoachTeamUp({
   }
   function view(data) {
     if (!data) return [h("div", { class: "empty", text: "Loading TeamUp import…" })];
-    const sm = data.summary, imports = sm.imports || [], rep = ui.report;
+    const sm = data.summary, imports = sm.imports || [];
+    const rep = data.lastImport?.published ? data.lastImport : ui.report;
     const draw = () => tuRows(data.people);
     const unmatched = sm.unmatched_registrations || [];
     return [
@@ -133,7 +242,8 @@ export function createCoachTeamUp({
           h("li", { text: "That's it. Anyone who signs up with the same email is connected to their history automatically, with their membership, packs and future bookings." })),
         h("label", { class: "btn primary upload" + (isBusy() ? " disabled" : "") }, "Choose TeamUp files…",
           h("input", { type: "file", id: "tu_files", accept: ".csv,text/csv", multiple: true, onchange: (e) => { const fs = [...e.target.files]; e.target.blur(); if (fs.length) teamupUpload(fs); } })),
-        h("p", { class: "muted", id: "tu_status", "aria-live": "polite" }),
+        h("p", { class: "muted", id: "tu_status", "aria-live": "polite", text: data.lastImport ? importMessage(data.lastImport) : "" }),
+        latestRun() ? h("button", { class: "btn sm", text: "Check import status", disabled: isBusy(), onclick: checkImport }) : null,
         h("p", { class: "muted", text: "The files stay private: only coaches can see what is imported. TeamUp's billing has to be cancelled on switch-over day, or members are charged twice." }),
         rep ? h("div", { class: "banner ok" },
           h("b", { text: "Import finished" }),
@@ -249,5 +359,5 @@ export function createCoachTeamUp({
         h("button", { class: "btn ghost", text: "Close", onclick: () => close() }))]);
   }
 
-  return { view, reset: () => { ui = initialView(); } };
+  return { view, latestRun, reset: () => { ui = initialView(); } };
 }

@@ -20,6 +20,6 @@ Deno.serve(async (req) => {
   } catch (e) {
     if (e instanceof ChargeProblem) return fail(e.message, e.status);
     console.error("charge-saved-card failed", e);
-    return fail("The charge did not go through. Try again, or send them the Pay link.", 502);
+    return fail("We couldn't confirm whether the charge went through. Try again to check, or review it in Stripe before sending a Pay link.", 502);
   }
 });

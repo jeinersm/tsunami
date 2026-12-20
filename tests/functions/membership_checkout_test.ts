@@ -34,6 +34,20 @@ const dependencies = (stripe: FakeStripe, call = rpc) => ({
   sessions: stripe.checkout.sessions as unknown as Parameters<typeof recurringCheckout>[0]["sessions"],
 });
 
+Deno.test("recurring Checkout preserves the original trial-end metadata", opts, async () => {
+  const stripe = new FakeStripe();
+  const args = await fixture("Monthly trial metadata");
+  const trialEnd = String(Math.floor(Date.now() / 1000) + 7 * 86400);
+  const result = await recurringCheckout(dependencies(stripe), {
+    ...args, params: { ...args.params, subscription_data: { metadata: { checkout_trial_end: trialEnd } } },
+  });
+  assert(result.url);
+  const subscription = stripe.sessionsMade[0].subscription_data as { metadata: Record<string, string> };
+  assertEquals(subscription.metadata.checkout_trial_end, trialEnd);
+  assertEquals(subscription.metadata.user_id, args.userId);
+  assert(subscription.metadata.membership_checkout_id);
+});
+
 Deno.test("parallel requests for the same recurring plan create just one Stripe Checkout", opts, async () => {
   const stripe = new FakeStripe();
   const args = await fixture("Monthly double tap");
@@ -51,8 +65,12 @@ async function openPlans(stripe: FakeStripe, customer: string) {
 }
 
 // The same request as fixture(), for a plan paid once (Annual).
-function once(args: Awaited<ReturnType<typeof fixture>>, planId: string) {
-  return { ...args.params, mode: "payment" as const, metadata: { user_id: args.userId, plan_id: planId, kind: "membership_once" } };
+async function once(args: Awaited<ReturnType<typeof fixture>>, planId: string) {
+  return {
+    userId: args.userId, planId,
+    terms: await rpc("membership_purchase_terms", { p_user: args.userId, p_plan: planId }),
+    params: { ...args.params, mode: "payment" as const, metadata: { user_id: args.userId, plan_id: planId, kind: "membership_once" } },
+  };
 }
 
 Deno.test("choosing another plan closes the open Checkout and opens one for the new plan", opts, async () => {
@@ -148,13 +166,15 @@ Deno.test("a second tap never closes the Checkout the first tap is just opening"
 Deno.test("choosing the annual plan closes an open Checkout for one that renews, and the other way round", opts, async () => {
   const stripe = new FakeStripe();
   const monthly = await fixture("Monthly or annual");
-  const annual = crypto.randomUUID();
+  const [annualPlan] = await sql`insert into public.plans (name, amount_cents, interval, billing, duration_days)
+    values ('Annual or monthly', 60000, 'year', 'once', 365) returning id`;
+  const annual = annualPlan.id as string;
   const { customer } = monthly.params;
   // A practice Checkout is not a membership, so it stays.
   await stripe.checkout.sessions.create({ customer, metadata: { signup_id: "s" }, line_items: [{ price_data: { unit_amount: 1500 } }] });
   const { sessions } = dependencies(stripe);
   assert((await recurringCheckout(dependencies(stripe), monthly)).url);
-  assert((await oneTimeCheckout(sessions, once(monthly, annual))).url);
+  assert((await oneTimeCheckout(dependencies(stripe), await once(monthly, annual))).url);
   assertEquals(await openPlans(stripe, customer), [undefined, annual]);
   assert((await recurringCheckout(dependencies(stripe), monthly)).url);
   assertEquals(await openPlans(stripe, customer), [undefined, monthly.planId]);
@@ -169,9 +189,42 @@ Deno.test("the annual plan is not offered while a membership Checkout was just p
     Object.assign(await stripe.checkout.sessions.retrieve(id), { status: "complete", url: null });
     return await expire(id);
   };
-  const r = await oneTimeCheckout(dependencies(stripe).sessions, once(monthly, crypto.randomUUID()));
+  const [annualPlan] = await sql`insert into public.plans (name, amount_cents, interval, billing, duration_days)
+    values ('Annual after paid monthly', 60000, 'year', 'once', 365) returning id`;
+  const r = await oneTimeCheckout(dependencies(stripe), await once(monthly, annualPlan.id));
   assert(r.problem?.includes("checkout finished"), r.url);
   assertEquals(stripe.sessionsMade.length, 1);
+});
+
+Deno.test("parallel annual requests reserve and reuse one Checkout", opts, async () => {
+  const stripe = new FakeStripe();
+  const monthly = await fixture("Annual parallel buyer");
+  const [plan] = await sql`insert into public.plans (name, amount_cents, interval, billing, duration_days)
+    values ('Annual parallel', 60000, 'year', 'once', 365) returning id`;
+  const args = await once(monthly, plan.id);
+  const [a, b] = await Promise.all([oneTimeCheckout(dependencies(stripe), args), oneTimeCheckout(dependencies(stripe), args)]);
+  assert(a.url);
+  assertEquals(b.url, a.url);
+  assertEquals(stripe.sessionsMade.length, 1);
+});
+
+Deno.test("a failed asynchronous annual payment releases its attempt and reports failure", opts, async () => {
+  const stripe = new FakeStripe();
+  const monthly = await fixture("Annual async buyer");
+  const [plan] = await sql`insert into public.plans (name, amount_cents, interval, billing, duration_days)
+    values ('Annual async', 60000, 'year', 'once', 365) returning id`;
+  const args = await once(monthly, plan.id);
+  assert((await oneTimeCheckout(dependencies(stripe), args)).url);
+  const made = stripe.sessionsMade[0];
+  const session = (await stripe.checkout.sessions.list({ customer: args.params.customer })).data[0];
+  const handler = makeWebhookHandler({ stripe: stripe.asStripe(), rpc, webhookSecret: WEBHOOK_SECRET, cryptoProvider });
+  const res = await handler(await stripe.signedRequest(event("checkout.session.async_payment_failed", {
+    ...session, mode: "payment", metadata: made.metadata,
+  })));
+  assertEquals(res.status, 200);
+  const [attempt] = await sql`select status from public.membership_checkout_attempts where session_id = ${session.id as string}`;
+  assertEquals(attempt.status, "failed");
+  assertEquals((await sql`select 1 from public.recurring_checkouts where user_id = ${monthly.userId}`).length, 0);
 });
 
 Deno.test("a retry after losing the save reuses the same Stripe request even when the return URL changes", opts, async () => {
@@ -185,6 +238,17 @@ Deno.test("a retry after losing the save reuses the same Stripe request even whe
   assert(retry.url);
   assertEquals(stripe.sessionsMade.length, 1);
   assertEquals(stripe.sessionsMade[0].success_url, args.params.success_url);
+});
+
+Deno.test("a new membership Checkout link contains the exact reserved attempt", opts, async () => {
+  const stripe = new FakeStripe();
+  const args = await fixture("Monthly return URL");
+  const url = "https://signup.example.test/?member={CHECKOUT_SESSION_ID}#account";
+  assert((await recurringCheckout(dependencies(stripe), {
+    ...args, params: { ...args.params, success_url: url },
+  })).url);
+  const [attempt] = await sql`select id from public.recurring_checkouts where user_id = ${args.userId}`;
+  assertEquals(stripe.sessionsMade[0].success_url, url.replace("{CHECKOUT_SESSION_ID}", attempt.id));
 });
 
 Deno.test("without ACH the membership is sold by card, and a retry finds that Checkout even once ACH works", opts, async () => {
@@ -255,6 +319,7 @@ Deno.test("a completed checkout with a lost session ID is held until the subscri
     metadata: (made.subscription_data as { metadata: Record<string, string> }).metadata,
     current_period_end: Math.floor(Date.now() / 1000) + 30 * 86400,
   };
+  await sql`delete from public.membership_checkout_attempts where user_id = ${args.userId}`;
   stripe.subs.set(sub.id, sub);
   const handler = makeWebhookHandler({ stripe: stripe.asStripe(), rpc, webhookSecret: WEBHOOK_SECRET, cryptoProvider });
   const response = await handler(await stripe.signedRequest(event("customer.subscription.created", sub)));
@@ -262,6 +327,11 @@ Deno.test("a completed checkout with a lost session ID is held until the subscri
   const [saved] = await sql`select stripe_subscription_id from public.memberships where user_id = ${args.userId}`;
   assertEquals(saved.stripe_subscription_id, sub.id);
   assertEquals((await sql`select 1 from public.recurring_checkouts where user_id = ${args.userId}`).length, 0);
+  const [legacy] = await sql.begin(async (tx) => {
+    await tx`select set_config('request.jwt.claim.sub', ${args.userId}, true)`;
+    return await tx`select public.checkout_status('membership', ${(made.metadata as { membership_checkout_id: string }).membership_checkout_id}) as status`;
+  });
+  assertEquals(legacy.status.status, "confirmed");
   const blocked = await recurringCheckout(dependencies(stripe), args);
   assert(blocked.problem?.includes("renews by itself"));
 });
@@ -273,6 +343,7 @@ Deno.test("a second subscription is not used, and once it is cancelled in Stripe
   // An older Checkout, from before attempts were reserved, is paid first.
   await rpc("apply_subscription", { p_user: args.userId, p_customer: null, p_plan: args.planId, p_sub: "sub_test_older", p_status: "active",
     p_period_end: new Date(Date.now() + 30 * 864e5).toISOString(), p_cancel_at_end: false });
+  await sql`update public.memberships set checkout_attempt_id = 'original-checkout' where user_id = ${args.userId}`;
   const sub: Record<string, unknown> = {
     id: "sub_test_second", customer: args.params.customer, status: "active",
     metadata: (stripe.sessionsMade[0].subscription_data as { metadata: Record<string, string> }).metadata,
@@ -291,6 +362,8 @@ Deno.test("a second subscription is not used, and once it is cancelled in Stripe
   sub.status = "canceled";
   await send("customer.subscription.deleted");
   assertEquals(await reserved(), 0);
+  const [after] = await sql`select checkout_attempt_id from public.memberships where user_id = ${args.userId}`;
+  assertEquals(after.checkout_attempt_id, "original-checkout");
 });
 
 Deno.test({ name: "close database", ...opts, fn: () => sql.end() });

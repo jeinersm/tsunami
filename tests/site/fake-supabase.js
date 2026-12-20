@@ -72,6 +72,7 @@
     }
     run() {
       record({ type: "rpc", name: this.name, args: Object.keys(this.args), values: this.args });
+      if (F.rpcErrors?.[this.name]) return { data: null, error: { message: F.rpcErrors[this.name] } };
       const r = rpcs[this.name] ? rpcs[this.name](this.args) : null;
       if (r && r.error) return { data: null, error: r.error };
       return { data: Array.isArray(r) ? page(r, this.from, this.to) : r, error: null };
@@ -80,6 +81,18 @@
   const rpcs = {
     my_membership: () => F.membership,
     my_price: (a) => (F.prices && F.prices[a.p_practice]) || { via: "stripe", amount: 1500 },
+    practice_card_summaries: (a) => a.p_practices.map((id) => {
+      const rows = (F.tables.practice_roster || []).filter((r) => r.practice_id === id);
+      const counts = F.tables.practice_signup_counts?.find((r) => r.practice_id === id);
+      const count = (role, waitlist) => rows.filter((r) => r.role === role && (r.status === "waitlist") === waitlist).length;
+      return {
+        practice_id: id,
+        field_taken: count("field", false), goalie_taken: count("goalie", false),
+        field_waitlist: count("field", true), goalie_waitlist: count("goalie", true), ...counts,
+        preview: rows.filter((r) => r.status !== "waitlist").slice(0, 3).map(({ user_id, display_name }) => ({ user_id, display_name })),
+        my_waitlist_place: rows.find((r) => r.status === "waitlist" && r.user_id === F.signInAs)?.place,
+      };
+    }),
     my_prices: (a) => Object.fromEntries(a.p_practices.map((id) => [id, (F.prices && F.prices[id]) || { via: "stripe", amount: 1500 }])),
     accept_agreement: (a) => { F.checked = a.p_checked; F.tables.agreement_acceptances.push({ user_id: F.signInAs, agreement_id: a.p_agreement, accepted_at: new Date().toISOString() }); return null; },
     confirm_my_profile: (a) => { if (!a.p.usaw_expires) return { error: { message: "Please fill in: USA Water Polo membership expiry date." } }; F.saved = a.p; const me = F.tables.profiles.find((x) => x.id === F.signInAs); Object.assign(me, a.p, { profile_confirmed_at: new Date().toISOString() }); return me; },
@@ -123,6 +136,13 @@
     staff_set_teams: (a) => { (F.log = F.log || []).push(["teams", a]);
       for (const [k, v] of Object.entries(a.p_teams || {})) { const r = (F.staffRoster || []).find((x) => x.signup_id === k); if (r) r.team = v; }
       return Object.keys(a.p_teams || {}).length; },
+    coach_find_walk_in_players: (a) => (F.tables.profiles || []).filter((x) => !x.closed_at
+      && ((x.first_name + " " + x.last_name).toLowerCase().includes(a.p_query.toLowerCase())
+        || (x.email || "").toLowerCase().includes(a.p_query.toLowerCase()))
+      && !(F.tables.signups || []).some((s) => s.practice_id === a.p_practice && s.user_id === x.id && s.status === "confirmed"))
+      .slice(0, 8).map(({ id, first_name, last_name, email, card_charge_ok_at }) => ({
+        id, first_name, last_name, email, card_charge_ok: !!card_charge_ok_at,
+      })),
     staff_find_players: (a) => (F.findPlayers || []).filter((x) => (x.first_name + " " + x.last_name).toLowerCase().includes(String(a.p_query || "").toLowerCase())),
     self_check_in: (a) => { (F.log = F.log || []).push(["self_check_in", a]); return new Date().toISOString(); },
     coach_set_complimentary: (a) => { (F.log = F.log || []).push(["comp", a]); return null; },
@@ -156,6 +176,7 @@
     my_data: () => ({ about: "Everything", profile: F.tables.profiles.find((x) => x.id === F.signInAs), signups: [], teamup_history: F.teamup || [] }),
     my_account_closing: () => F.closing || { closed: false, blockers: [], warnings: [] },
     coach_problems: () => F.problems || [],
+    coach_pack_checkout_holds: () => F.packCheckoutHolds || [],
     coach_refunds_due: () => F.refundsDue || [],
     coach_edit_practices: (a) => a.p_token ? { count: 1 } : F.scheduleEdit,
     coach_add_practices: (a) => a.p_token ? { count: 1 } : F.scheduleAdd,
@@ -178,7 +199,60 @@
     coach_revoke_credits: (a) => { (F.log = F.log || []).push(["revoke", a]); return null; },
     coach_set_blocked: (a) => { (F.log = F.log || []).push(["block", a]); return null; },
     coach_teamup_summary: () => F.tuSummary || { imports: [], people: 0, connected: 0, without_email: 0, future_registrations: 0, unmatched_registrations: [] },
+    checkout_status: (a) => {
+      if (F.checkoutStatuses?.[`${a.p_kind}:${a.p_ref}`]) return F.checkoutStatuses[`${a.p_kind}:${a.p_ref}`];
+      if (a.p_kind === "practice") {
+        if (F.flip?.table === "signups" && (F.flip.checkout || F.flip.id) === a.p_ref) {
+          F.checkoutStatusReads = (F.checkoutStatusReads || 0) + 1;
+          if (F.checkoutStatusReads >= (F.flip.afterReads || 1)) return { status: "confirmed" };
+        }
+        const s = (F.tables?.signups || []).find((x) => x.id === a.p_ref);
+        return s?.status === "confirmed"
+          ? { status: "confirmed", owed: !!(s.owed_since || s.added_by || F.owed?.some((o) => o.signup_id === a.p_ref)) }
+          : { status: "processing" };
+      }
+      return { status: "unknown" };
+    },
+    my_cancellation_quote: (a) => F.cancellationQuoteError ? { error: { message: F.cancellationQuoteError } } : F.cancellationQuotes?.[a.p_signup] || {
+      status: F.tables.signups.find((s) => s.id === a.p_signup)?.status || "confirmed", pct: 100, amount_cents: 1500,
+      text: (() => {
+        const s = (F.tables?.signups || []).find((x) => x.id === a.p_signup);
+        if (s?.status === "waitlist") return "You will lose your place in line.";
+        if (s?.status === "pending") return "You have not paid yet, so nothing is charged. Your spot goes to the next person.";
+        const p = s ? (F.tables?.practices || []).find((x) => x.id === s.practice_id) : null;
+        if (s?.paid_via === "stripe" && p) {
+          const now = Date.now();
+          if (p.full_refund_by && now <= Date.parse(p.full_refund_by)) {
+            return "Your $15 is refunded to your card.";
+          }
+          if (p.cancel_by && now <= Date.parse(p.cancel_by) && p.late_refund_pct > 0) {
+            return `You get 50% back ($7.50).`;
+          }
+        }
+        return "Your $15 is refunded to your card.";
+      })(),
+    },
     coach_teamup_people: () => F.tuPeople || [],
+    coach_teamup_import_begin: (a) => { F.teamupRun = "tu-run-1"; F.teamupManifest = a.p_files; return F.teamupRun; },
+    coach_teamup_import_chunk: (a) => { (F.imports = F.imports || []).push({
+      kind: a.p_kind, n: a.p_rows.length, replace: a.p_chunk === 0,
+      file: a.p_file, first: a.p_rows[0] || null,
+    }); return { run_id: a.p_run, kind: a.p_kind, chunk: a.p_chunk, rows: a.p_rows.length }; },
+    coach_teamup_import_fail: () => null,
+    coach_teamup_import_publish: () => F.teamupPublishError ? { error: F.teamupPublishError } : { status: "queued", published: false },
+    coach_teamup_import_status: () => {
+      if (F.teamupStatusError) return { error: F.teamupStatusError };
+      if (F.teamupWorkerStalled) return { status: "queued", published: false, worker_stalled: true };
+      const report = (F.teamupManifest || []).map((m) => ({
+        kind: m.kind, file: m.file, rows: m.row_count,
+        matched: m.kind === "emails" ? 1 : 0,
+        unmatched: m.kind === "emails" ? [{ name: "Nobody Here", email: "x@example.test" }] : [],
+        ambiguous: [],
+        review: m.kind === "emails" ? [{ name: "Jamie Rivera", email: "jamie.r@example.test" }] : [],
+        held: m.kind === "attendances" ? 2 : 0,
+      }));
+      return { status: "published", published: true, files: report, sync: { registrations_matched: 3, newly_connected: 2, brought_up_to_date: 5 } };
+    },
     coach_teamup_import: (a) => { (F.imports = F.imports || []).push({ kind: a.p_kind, n: a.p_rows.length, replace: a.p_replace, file: a.p_file, first: a.p_rows[0] || null });
       return a.p_kind === "emails" ? { kind: a.p_kind, rows: a.p_rows.length, matched: 1, unmatched: [{ name: "Nobody Here", email: "x@example.test" }], ambiguous: [], review: [{ name: "Jamie Rivera", email: "jamie.r@example.test" }] } : { kind: a.p_kind, rows: a.p_rows.length, matched: 0, unmatched: [], ambiguous: [], no_email_left_out: a.p_kind === "attendances" && a.p_replace ? 2 : 0 }; },
     coach_teamup_sync: () => ({ registrations_matched: 3, newly_connected: 2, brought_up_to_date: 5 }),
