@@ -4971,4 +4971,17 @@ select pg_temp.chk('the refunded pack return reports a failed card refund',
   public.checkout_status('pack','cs_review_pack')->>'status'='refund_failed');
 select pg_temp.as_user(null);
 
+\i supabase/migrations/20261220205045_grant_practice_availability_count.sql
+
+set role authenticated;
+select pg_temp.as_user(:'LF', 'aal1');
+select pg_temp.chk('an ordinary signed-in player can read card availability through the counts view',
+  exists (select 1 from public.practice_card_summaries(array[:'ff_practice'::uuid]) where practice_id=:'ff_practice'));
+reset role;
+select pg_temp.chk('the counts fix leaves TeamUp records private and grants nothing to anonymous users',
+  not has_schema_privilege('authenticated','teamup','usage')
+  and not has_table_privilege('authenticated','teamup.attendances','select')
+  and not has_function_privilege('anon','teamup.reserved(uuid,text)','execute'));
+select pg_temp.as_user(null);
+
 \echo ALL DB TESTS PASSED
