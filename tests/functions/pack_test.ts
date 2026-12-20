@@ -125,7 +125,7 @@ Deno.test("a Stripe validation rejection and empty session search do not prove a
   const [row] = await sql`select status from public.pack_purchases where id=${started.id}`;
   const [saved] = await sql`select id from public.booking_checkout_reservations where kind='pack' and booking_id=${started.id}`;
   assertEquals([row.status, saved.id, stripe.sessionsMade.length], ["pending", reservationId, 0]);
-  const [purchaseCount] = await sql`select count(*) as count from public.pack_purchases where user_id=${p.id}`;
+  const [purchaseCount] = await sql`select count(*)::int as count from public.pack_purchases where user_id=${p.id}`;
   assertEquals(purchaseCount.count, 1);
 });
 

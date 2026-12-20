@@ -314,8 +314,10 @@ Deno.test("a deferred membership Checkout follows its first paid invoice, even i
   await refunded(renewalIntent, 6000);
   assertEquals((await send(event("invoice.paid", renewal))).status, 200);
   const renewalRefunds = await sql`select amount_cents, refund_for from public.payments
-    where payment_intent = ${renewalIntent} and kind = 'refund'`;
-  assertEquals(renewalRefunds.map((row) => [row.amount_cents, row.refund_for]), [[-6000, renewal.id]]);
+    where refund_for = ${renewal.id} and kind = 'refund'`;
+  const renewalRefundRows = renewalRefunds.map((row) => [row.amount_cents, row.refund_for]);
+  const expectedRenewalRefundRows = [[-6000, renewal.id]];
+  assertEquals(renewalRefundRows, expectedRenewalRefundRows);
   assertEquals(await status(), "confirmed");
 
   assertEquals((await send(event("invoice.paid", first))).status, 200);
