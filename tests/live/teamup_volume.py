@@ -1,9 +1,11 @@
 """Rehearse the staged TeamUp import at club volume on an empty, disposable Supabase project.
 
-  SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py setup-teamup <staging-ref> /tmp/live.json
-  SUPABASE_ACCESS_TOKEN=... python3 tests/live/teamup_volume.py /tmp/live.json <staging-ref>
+  SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py setup-teamup <staging-ref> <credentials.json>
+  SUPABASE_ACCESS_TOKEN=... python3 tests/live/teamup_volume.py <credentials.json> <staging-ref> \\
+      --confirm-disposable-project <staging-ref>
   SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py cleanup <staging-ref>
 """
+import argparse
 import datetime
 import json
 import os
@@ -21,6 +23,11 @@ CHUNK_LIMIT_S = 4.0
 PUBLISH_LIMIT_S = 180.0
 PRODUCTION_REF = "vpmfdpfyziyjyicebbcc"
 REPORT_TABLES = ("customers", "memberships", "attendances", "invoices", "account_credits")
+EMPTY_PROJECT_TABLES = (
+    "teamup.customers", "teamup.memberships", "teamup.attendances", "teamup.invoices", "teamup.account_credits",
+    "teamup.imports", "teamup.import_runs", "teamup.import_chunks", "teamup.aliases", "teamup.not_same",
+    "teamup.dupe_hints", "teamup.closed_people", "public.signups", "public.memberships", "public.credits",
+)
 
 CUSTOMER = ["Customer", "Email", "USAWP #", "Gender", "Pronouns", "Address Line 1", "Address Line 2", "City", "Region",
             "Postcode", "Country", "Marketing Preference", "Phone", "Gender (binary)", "Date of birth",
@@ -28,9 +35,19 @@ CUSTOMER = ["Customer", "Email", "USAWP #", "Gender", "Pronouns", "Address Line 
 
 
 def sql(ref, query):
+    staging_url(ref)
     out = subprocess.run([sys.executable, os.path.join(ROOT, "scripts/supabase_sql.py"), ref, "-c", query],
                          capture_output=True, text=True, check=True).stdout
     return json.loads(out)["rows"]
+
+
+def supabase_api_url(ref, path):
+    return f"{staging_url(ref)}/{path.lstrip('/')}"
+
+
+def management_api_url(ref, path):
+    staging_url(ref)
+    return f"https://api.supabase.com/v1/projects/{ref}/{path.lstrip('/')}"
 
 
 def post(url, body, headers):
@@ -121,40 +138,72 @@ def staging_url(ref):
 
 
 def require_empty_project(ref):
-    tables = (*REPORT_TABLES, "imports", "import_runs")
-    counts = sql(ref, "select " + ", ".join(f"(select count(*) from teamup.{t})::int as {t}" for t in tables))[0]
+    staging_url(ref)
+    counts = sql(ref, "select " + ", ".join(
+        f"(select count(*) from {table})::int as {table.replace('.', '_')}" for table in EMPTY_PROJECT_TABLES
+    ))[0]
     if any(counts.values()):
-        raise RuntimeError(f"TeamUp rehearsal requires an empty staging project ({counts}).")
+        raise RuntimeError(f"TeamUp rehearsal requires a disposable project with empty import targets ({counts}).")
+
+
+def validate_saved_credentials(live, ref):
+    expected_url = staging_url(ref)
+    if not isinstance(live, dict) or live.get("url") != expected_url:
+        raise ValueError(f"Saved credentials must be from the disposable project {expected_url}.")
+    coach = live.get("coach")
+    if not isinstance(coach, dict) or not isinstance(coach.get("email"), str) \
+            or not coach["email"].startswith("tsunami-e2e-"):
+        raise ValueError("Use a coach fixture from tests/live/accounts.py.")
+    if not all(isinstance(coach.get(key), str) and coach[key] for key in ("id", "password", "totp_secret")):
+        raise ValueError("The saved disposable-project coach credentials are incomplete.")
+    try:
+        UUID(coach["id"])
+    except ValueError as e:
+        raise ValueError("The saved disposable-project coach ID is invalid.") from e
+    return coach
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description="Rehearse TeamUp import on a disposable Supabase project.")
+    parser.add_argument("credentials", help="Saved fixture credentials from accounts.py setup-teamup.")
+    parser.add_argument("project_ref", help="The disposable Supabase project reference.")
+    parser.add_argument(
+        "--confirm-disposable-project",
+        required=True,
+        metavar="PROJECT_REF",
+        help="Explicitly confirm the exact disposable project reference being modified.",
+    )
+    args = parser.parse_args(argv)
+    if args.confirm_disposable_project != args.project_ref:
+        parser.error("--confirm-disposable-project must exactly match project_ref.")
+    return args
 
 
 def main():
-    ref = sys.argv[2]
-    url = staging_url(ref)
-    with open(sys.argv[1]) as file:
+    args = parse_args()
+    ref = args.project_ref
+    with open(args.credentials) as file:
         live = json.load(file)
-    require_empty_project(ref)
+    coach = validate_saved_credentials(live, ref)
 
     from accounts import TOKEN, call, totp
 
-    keys = call("GET", f"https://api.supabase.com/v1/projects/{ref}/api-keys", TOKEN)
+    keys = call("GET", management_api_url(ref, "api-keys"), TOKEN)
     anon = next(k["api_key"] for k in keys if k["name"] == "anon")
-    coach = live["coach"]
     coach_id = UUID(coach["id"])
-    if not coach["email"].startswith("tsunami-e2e-"):
-        sys.exit("Use a coach fixture from tests/live/accounts.py.")
-    tok = post(f"{url}/auth/v1/token?grant_type=password",
+    tok = post(supabase_api_url(ref, "auth/v1/token?grant_type=password"),
                {"email": coach["email"], "password": coach["password"]}, {"apikey": anon})["access_token"]
     hdr = {"apikey": anon, "Authorization": f"Bearer {tok}"}
 
-    user = call("GET", f"{url}/auth/v1/user", anon, bearer=tok)
-    if UUID(user["id"]) != coach_id:
+    user = call("GET", supabase_api_url(ref, "auth/v1/user"), anon, bearer=tok)
+    if UUID(user["id"]) != coach_id or (user.get("email") or "").casefold() != coach["email"].casefold():
         sys.exit("The coach fixture does not match the staging project.")
     factor = next(f for f in user.get("factors") or [] if f.get("factor_type") == "totp" and f.get("status") == "verified")
-    factor_url = f"{url}/auth/v1/factors/{factor['id']}"
+    factor_url = supabase_api_url(ref, f"auth/v1/factors/{factor['id']}")
     for _ in range(5):
         challenge = call("POST", f"{factor_url}/challenge", anon, {}, bearer=tok)
         status, verified = call("POST", f"{factor_url}/verify", anon,
-                                {"challenge_id": challenge["id"], "code": totp(live["coach"]["totp_secret"])},
+                                {"challenge_id": challenge["id"], "code": totp(coach["totp_secret"])},
                                 bearer=tok, allow=("mfa_ip_address_mismatch",))
         if status == 200:
             hdr["Authorization"] = f"Bearer {verified['access_token']}"
@@ -162,7 +211,8 @@ def main():
     else:
         sys.exit("Could not complete two-step sign-in for the volume-test coach.")
 
-    rpc_url = f"{url}/rest/v1/rpc/"
+    require_empty_project(ref)
+    rpc_url = supabase_api_url(ref, "rest/v1/rpc/")
     slowest_chunk, publish_time, failures, run_id = 0.0, 0.0, 0, None
     file_prefix = "tsunami-volume-" + uuid4().hex + "-"
     try:

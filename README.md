@@ -243,7 +243,8 @@ is published. The database revokes the legacy import function when the staged pu
 
 ```bash
 python3 tests/live/accounts.py setup-teamup <staging-ref> /tmp/staging-live.json
-python3 tests/live/teamup_volume.py /tmp/staging-live.json <staging-ref>
+python3 tests/live/teamup_volume.py /tmp/staging-live.json <staging-ref> \
+  --confirm-disposable-project <staging-ref>
 ```
 
 `scripts/supabase_sql.py <ref> file.sql` (or `-c "sql"`) runs SQL on the project through the Management API.

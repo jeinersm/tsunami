@@ -4715,6 +4715,123 @@ select pg_temp.as_user(null);
 \i supabase/migrations/20261219230157_scope_walk_in_player_lookup.sql
 \i supabase/migrations/20261219233500_coach_charge_refund_status.sql
 \i supabase/migrations/20261219234300_guard_checkout_credit.sql
+\i supabase/migrations/20261219235400_reconcile_expired_pack_checkouts.sql
+
+-- Expired pack Checkout reconciliation is tested only after its reservation and reconciliation migrations exist.
+\set BP_R 20310000-0000-0000-0000-0000000000a5
+\set BP_R2 20310000-0000-0000-0000-0000000000a6
+\set BP_R3 20310000-0000-0000-0000-0000000000a7
+\set BP_R4 20310000-0000-0000-0000-0000000000a8
+\set BP_R5 20310000-0000-0000-0000-0000000000a9
+insert into auth.users (id, email, raw_user_meta_data) values
+  (:'BP_R', 'rob.reconcile@x.com', '{"full_name":"Rob Reconcile"}'),
+  (:'BP_R2', 'rue.reconcile@x.com', '{"full_name":"Rue Reconcile"}'),
+  (:'BP_R3', 'ray.other-bootcamp@x.com', '{"full_name":"Ray Other Bootcamp"}'),
+  (:'BP_R4', 'ren.refunded@x.com', '{"full_name":"Ren Refunded"}'),
+  (:'BP_R5', 'ria.refund-failed@x.com', '{"full_name":"Ria Refund Failed"}');
+insert into public.account_credit (user_id, cents, reason, note) values (:'BP_R', 2000, 'added', 'reconcile test');
+select public.start_pack_purchase(:'BP_R') as bp_r \gset
+select (public.reserve_booking_checkout('pack', (:'bp_r'::jsonb ->> 'id')::uuid,
+  '{"customer":"cus_reconcile","line_items":[{"price_data":{"unit_amount":4500}}]}') ->> 'id') as bp_r_res \gset
+update public.pack_purchases set hold_expires_at = now() - interval '1 minute'
+  where id = (:'bp_r'::jsonb ->> 'id')::uuid;
+select public.expire_holds();
+select pg_temp.chk('expired pack hold with a reserved Checkout stays pending and keeps its credit reserved',
+  (select status = 'pending' and credit_cents = 2000 from public.pack_purchases where id = (:'bp_r'::jsonb ->> 'id')::uuid)
+  and public.account_balance(:'BP_R') = 0);
+select public.start_pack_purchase(:'BP_R') as bp_r_retry \gset
+select pg_temp.chk('an expired unresolved Checkout blocks a replacement purchase and credit-only checkout',
+  :'bp_r_retry'::jsonb ->> 'id' = :'bp_r'::jsonb ->> 'id'
+  and (:'bp_r_retry'::jsonb ->> 'reconcile_checkout')::boolean
+  and (select count(*) = 1 from public.pack_purchases where user_id = :'BP_R')
+  and public.account_balance(:'BP_R') = 0);
+select public.reserve_booking_checkout('pack', (:'bp_r'::jsonb ->> 'id')::uuid,
+  '{"customer":"cus_reconcile","line_items":[{"price_data":{"unit_amount":4500}}]}') as bp_r_blocked_reserve \gset
+select pg_temp.chk('reserve cannot create a fresh Checkout after the pack hold expires',
+  :'bp_r_blocked_reserve'::jsonb ->> 'problem' = 'This pack is no longer waiting for payment.');
+select public.finish_expired_pack_checkout((:'bp_r'::jsonb ->> 'id')::uuid, :'bp_r_res'::uuid, 'cs_recovered')
+  as bp_r_reconciled \gset
+select pg_temp.chk('an unsaved recovered Stripe session is retained as historical audit data after reconciliation',
+  :'bp_r_reconciled'::boolean
+  and (select status = 'cancelled' and credit_cents = 0 and stripe_session_id = 'cs_recovered'
+         and checkout_reconciled_at is not null
+       from public.pack_purchases where id = (:'bp_r'::jsonb ->> 'id')::uuid)
+  and public.account_balance(:'BP_R') = 2000
+  and not exists (select 1 from public.booking_checkout_reservations
+                  where kind = 'pack' and booking_id = (:'bp_r'::jsonb ->> 'id')::uuid));
+select public.start_pack_purchase(:'BP_R') as bp_r_replacement \gset
+select pg_temp.chk('after reconciliation the replacement uses the returned credit only once',
+  (:'bp_r_replacement'::jsonb ->> 'id') <> (:'bp_r'::jsonb ->> 'id')
+  and (:'bp_r_replacement'::jsonb ->> 'credit_cents')::int = 2000
+  and (:'bp_r_replacement'::jsonb ->> 'amount_cents')::int = 4500
+  and public.account_balance(:'BP_R') = 0);
+update public.pack_purchases set status = 'cancelled' where user_id = :'BP_R';
+
+-- A cron run before the fix may already have cancelled a purchase while its Checkout reservation remained.
+insert into public.account_credit (user_id, cents, reason, note) values (:'BP_R2', 1500, 'added', 'old cron test');
+select public.start_pack_purchase(:'BP_R2') as bp_r2 \gset
+select (public.reserve_booking_checkout('pack', (:'bp_r2'::jsonb ->> 'id')::uuid,
+  '{"customer":"cus_reconcile_old","line_items":[{"price_data":{"unit_amount":5000}}]}') ->> 'id') as bp_r2_res \gset
+update public.pack_purchases set status = 'cancelled', hold_expires_at = null
+  where id = (:'bp_r2'::jsonb ->> 'id')::uuid;
+update public.pack_purchases set stripe_session_id = 'cs_old_reconcile'
+  where id = (:'bp_r2'::jsonb ->> 'id')::uuid;
+select public.start_pack_purchase(:'BP_R2') as bp_r2_retry \gset
+select pg_temp.chk('a previously cron-cancelled purchase with an unresolved Checkout still blocks replacement',
+  :'bp_r2_retry'::jsonb ->> 'id' = :'bp_r2'::jsonb ->> 'id'
+  and (:'bp_r2_retry'::jsonb ->> 'reconcile_checkout')::boolean
+  and public.account_balance(:'BP_R2') = 1500
+  and (select count(*) = 1 from public.pack_purchases where user_id = :'BP_R2'));
+select pg_temp.chk('a new unsaved reservation is not mistaken for the purchase’s previous Checkout session',
+  public.pack_checkout_reconciliation((:'bp_r2'::jsonb ->> 'id')::uuid) ->> 'session_id' is null);
+select public.finish_expired_pack_checkout((:'bp_r2'::jsonb ->> 'id')::uuid, :'bp_r2_res'::uuid, 'cs_new_reconcile')
+  as bp_r2_reconciled \gset
+select public.start_pack_purchase(:'BP_R2') as bp_r2_replacement \gset
+select pg_temp.chk('reconciliation preserves the historical Checkout id and marks it resolved',
+  :'bp_r2_reconciled'::boolean
+  and (select stripe_session_id = 'cs_old_reconcile' and checkout_reconciled_at is not null
+       from public.pack_purchases where id = (:'bp_r2'::jsonb ->> 'id')::uuid)
+  and :'bp_r2_replacement'::jsonb ->> 'reconcile_checkout' is null
+  and (select count(*) = 2 from public.pack_purchases where user_id = :'BP_R2'));
+
+insert into public.pack_purchases(user_id, bootcamp, sessions, price_cents, amount_cents, status, stripe_session_id)
+select :'BP_R3', 'Earlier Bootcamp', 4, 6500, 6500, 'cancelled', 'cs_other_bootcamp';
+select public.start_pack_purchase(:'BP_R3') as bp_r3_new \gset
+select pg_temp.chk('a cancelled Checkout for another bootcamp does not block this bootcamp',
+  (:'bp_r3_new'::jsonb ->> 'reconcile_checkout') is null
+  and (:'bp_r3_new'::jsonb ->> 'bootcamp') = (select pack_bootcamp from public.settings)
+  and (select count(*) = 2 from public.pack_purchases where user_id = :'BP_R3'));
+update public.pack_purchases set status = 'cancelled' where id = (:'bp_r3_new'::jsonb ->> 'id')::uuid;
+
+insert into public.pack_purchases(user_id, bootcamp, sessions, price_cents, amount_cents, status, stripe_session_id)
+select :'BP_R4', pack_bootcamp, 4, 6500, 6500, 'cancelled', 'cs_rejected_refunded' from public.settings
+returning id as bp_r4_old \gset
+insert into public.rejected_pack_checkouts(payment_intent, purchase_id, session_id, refund_id, refund_state)
+values ('pi_rejected_refunded', :'bp_r4_old', 'cs_rejected_refunded', 're_rejected_succeeded', 'succeeded');
+select public.start_pack_purchase(:'BP_R4') as bp_r4_new \gset
+select pg_temp.chk('a rejected Checkout with a succeeded refund no longer blocks the same bootcamp',
+  (:'bp_r4_new'::jsonb ->> 'reconcile_checkout') is null
+  and (:'bp_r4_new'::jsonb ->> 'id')::uuid <> :'bp_r4_old'::uuid
+  and (select count(*) = 2 from public.pack_purchases where user_id = :'BP_R4'));
+update public.pack_purchases set status = 'cancelled' where id = (:'bp_r4_new'::jsonb ->> 'id')::uuid;
+
+insert into public.pack_purchases(user_id, bootcamp, sessions, price_cents, amount_cents, status, stripe_session_id)
+select :'BP_R5', pack_bootcamp, 4, 6500, 6500, 'cancelled', null from public.settings
+returning id as bp_r5_old \gset
+insert into public.rejected_pack_checkouts(payment_intent, purchase_id, session_id, refund_id, refund_state)
+values ('pi_rejected_success_first', :'bp_r5_old', 'cs_rejected_success_first', 're_rejected_success_first', 'succeeded'),
+       ('pi_rejected_refund_failed', :'bp_r5_old', 'cs_rejected_refund_failed', 're_rejected_failed', 'failed');
+select public.start_pack_purchase(:'BP_R5') as bp_r5_retry \gset
+select public.pack_checkout_reconciliation(:'bp_r5_old'::uuid) as bp_r5_reconciliation \gset
+select pg_temp.chk('an unsettled rejected payment remains a barrier despite another settled refund and no saved session',
+  (:'bp_r5_retry'::jsonb ->> 'id')::uuid = :'bp_r5_old'::uuid
+  and (:'bp_r5_retry'::jsonb ->> 'reconcile_checkout')::boolean
+  and (:'bp_r5_retry'::jsonb ->> 'stripe_session_id') is null
+  and :'bp_r5_reconciliation'::jsonb ->> 'problem' is not null
+  and not exists (select 1 from public.booking_checkout_reservations where kind = 'pack' and booking_id = :'bp_r5_old')
+  and (select count(*) = 1 from public.pack_purchases where user_id = :'BP_R5'));
+reset role;
+
 select pg_temp.as_user(:'SC_ADMIN');
 select pg_temp.chk('the walk-in search returns only bounded identity and card consent fields',
   (select count(*) > 0 and count(*) <= 8 and bool_and(to_jsonb(p) ? 'card_charge_ok' and not to_jsonb(p) ? 'medical_notes')

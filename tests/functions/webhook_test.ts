@@ -323,6 +323,141 @@ Deno.test("a deferred membership Checkout follows its first paid invoice, even i
   assertEquals(linked.map((row) => row.stripe_id), [first.id]);
 });
 
+Deno.test("refunds delivered before an initial membership invoice are reconciled after payment across pages", opts, async () => {
+  const { stripe, send } = setup();
+  const uid = await player(sql, "Refund before invoice");
+  const intent = uniq("pi");
+  const invoiceId = uniq("in");
+  const sub = uniq("sub");
+  const pageOne = [
+    { id: "re_pending", amount: 100, payment_intent: intent, status: "pending" },
+    { id: "re_paid_one", amount: 2500, payment_intent: intent, status: "succeeded" },
+  ];
+  const pageTwo = [
+    { id: "re_canceled", amount: 50, payment_intent: intent, status: "canceled" },
+    { id: "re_failed", amount: 200, payment_intent: intent, status: "failed" },
+    { id: "re_paid_two", amount: 3500, payment_intent: intent, status: "succeeded" },
+  ];
+  const listCalls: { payment_intent?: string; limit?: number; starting_after?: string }[] = [];
+  const refundApi = stripe.refunds as unknown as {
+    list: (params: { payment_intent?: string; limit?: number; starting_after?: string }) =>
+      Promise<{ data: typeof pageOne; has_more: boolean }>;
+  };
+  refundApi.list = async (params) => {
+    listCalls.push(params);
+    return listCalls.length % 2 === 1
+      ? { data: pageOne, has_more: true }
+      : { data: pageTwo, has_more: false };
+  };
+
+  const charge = { id: `ch_${intent}`, object: "charge", payment_intent: intent, amount_refunded: 6000 };
+  assertEquals((await send(event("charge.refunded", charge))).status, 200);
+  assertEquals((await sql`select count(*)::int as n from public.payments where kind = 'refund' and stripe_id in ('re_paid_one', 're_paid_two')`)[0].n, 0,
+    "a refund before its invoice has no payment row to update yet");
+
+  const invoice = {
+    id: invoiceId, object: "invoice", amount_paid: 6000, customer: "cus_refund_before_invoice",
+    billing_reason: "subscription_create",
+    parent: { subscription_details: { subscription: sub, metadata: { user_id: uid } } },
+    lines: { data: [{ description: "Monthly membership" }] },
+  };
+  const invoiceRetrieveCalls: { id: string; expand?: string[] }[] = [];
+  const invoiceApi = stripe.invoices as unknown as {
+    retrieve: (id: string, params?: { expand?: string[] }) => Promise<Record<string, unknown>>;
+  };
+  invoiceApi.retrieve = async (id, params) => {
+    invoiceRetrieveCalls.push({ id, expand: params?.expand });
+    return { ...invoice, payments: { data: [{ payment: { payment_intent: intent } }] } };
+  };
+  assertEquals((await send(event("invoice.paid", invoice))).status, 200);
+
+  assertEquals(invoiceRetrieveCalls, [{
+    id: invoiceId, expand: ["payments.data.payment.payment_intent"],
+  }]);
+  assertEquals(listCalls.map((params) => [params.limit, params.starting_after ?? null]), [
+    [100, null], [100, "re_paid_one"], [100, null], [100, "re_paid_one"],
+  ]);
+  const rows = await sql`select kind, amount_cents, stripe_id, refund_for, payment_intent, checkout_subscription_id from public.payments
+    where payment_intent = ${intent} or refund_for = ${invoiceId} order by kind, stripe_id`;
+  assertEquals(rows.filter((row) => row.kind === "membership").map((row) =>
+    [row.amount_cents, row.stripe_id, row.payment_intent, row.checkout_subscription_id]), [
+    [6000, invoiceId, intent, sub],
+  ]);
+  assertEquals(rows.filter((row) => row.kind === "refund").map((row) => [row.amount_cents, row.stripe_id, row.refund_for]), [
+    [-2500, "re_paid_one", invoiceId],
+    [-3500, "re_paid_two", invoiceId],
+  ]);
+});
+
+Deno.test("an initial paid invoice survives missing intent and Stripe retrieval failure, then reconciles on retry", opts, async () => {
+  const { stripe, send } = setup();
+  const uid = await player(sql, "Missing invoice intent");
+  const invoiceId = uniq("in");
+  const sub = uniq("sub");
+  const intent = uniq("pi");
+  const invoice = {
+    id: invoiceId, object: "invoice", amount_paid: 6000, customer: "cus_missing_invoice_intent",
+    billing_reason: "subscription_create",
+    parent: { subscription_details: { subscription: sub, metadata: { user_id: uid } } },
+    lines: { data: [{ description: "Monthly membership" }] },
+  };
+  const invoiceApi = stripe.invoices as unknown as {
+    retrieve: (id: string, params?: { expand?: string[] }) => Promise<Record<string, unknown>>;
+  };
+  let outage = false;
+  invoiceApi.retrieve = async () => {
+    if (outage) throw new Error("Stripe is unavailable");
+    return { ...invoice, payment_intent: null };
+  };
+
+  const invoiceEvent = event("invoice.paid", invoice);
+  assertEquals((await send(invoiceEvent)).status, 500);
+  let rows = await sql`select amount_cents, payment_intent, checkout_subscription_id from public.payments where stripe_id = ${invoiceId}`;
+  assertEquals(rows.map((row) => [row.amount_cents, row.payment_intent, row.checkout_subscription_id]), [[6000, null, null]]);
+  outage = true;
+  assertEquals((await send(invoiceEvent)).status, 500);
+  rows = await sql`select amount_cents, payment_intent, checkout_subscription_id from public.payments where stripe_id = ${invoiceId}`;
+  assertEquals(rows.map((row) => [row.amount_cents, row.payment_intent, row.checkout_subscription_id]), [[6000, null, null]]);
+
+  const refund = stripe.dashboardRefund(intent, 6000);
+  invoiceApi.retrieve = async () => ({ ...invoice, payment_intent: intent });
+  assertEquals((await send(invoiceEvent)).status, 200);
+  rows = await sql`select amount_cents, payment_intent, checkout_subscription_id from public.payments where stripe_id = ${invoiceId}`;
+  assertEquals(rows.map((row) => [row.amount_cents, row.payment_intent, row.checkout_subscription_id]), [[6000, intent, sub]]);
+  const refunds = await sql`select amount_cents, refund_for from public.payments where stripe_id = ${refund.id}`;
+  assertEquals(refunds.map((row) => [row.amount_cents, row.refund_for]), [[-6000, invoiceId]]);
+});
+
+Deno.test("an initial invoice stays unlinked until refund reconciliation succeeds", opts, async () => {
+  const { stripe, send } = setup();
+  const uid = await player(sql, "Retry initial refund reconciliation");
+  const intent = uniq("pi");
+  const invoiceId = uniq("in");
+  const sub = uniq("sub");
+  const invoice = {
+    id: invoiceId, object: "invoice", amount_paid: 6000, customer: "cus_retry_invoice_refund",
+    billing_reason: "subscription_create", payment_intent: intent,
+    parent: { subscription_details: { subscription: sub, metadata: { user_id: uid } } },
+    lines: { data: [{ description: "Monthly membership" }] },
+  };
+  const refundApi = stripe.refunds as unknown as {
+    list: (params: { payment_intent?: string; limit?: number; starting_after?: string }) =>
+      Promise<{ data: unknown[]; has_more: boolean }>;
+  };
+  refundApi.list = async () => {
+    throw new Error("Stripe refunds temporarily unavailable");
+  };
+  const invoiceEvent = event("invoice.paid", invoice);
+  assertEquals((await send(invoiceEvent)).status, 500);
+  let [payment] = await sql`select payment_intent, checkout_subscription_id from public.payments where stripe_id = ${invoiceId}`;
+  assertEquals([payment.payment_intent, payment.checkout_subscription_id], [intent, null]);
+
+  refundApi.list = async () => ({ data: [], has_more: false });
+  assertEquals((await send(invoiceEvent)).status, 200);
+  [payment] = await sql`select payment_intent, checkout_subscription_id from public.payments where stripe_id = ${invoiceId}`;
+  assertEquals([payment.payment_intent, payment.checkout_subscription_id], [intent, sub]);
+});
+
 Deno.test("a refund made in the Stripe dashboard is recorded on the signup, once", opts, async () => {
   const { stripe, send } = setup();
   const ned = await player(sql, "Ned");

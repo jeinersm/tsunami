@@ -8,7 +8,7 @@ import { applyCodeAction } from "../_shared/discounts.ts";
 import { recordRefundFailed, refundFailed } from "../_shared/refund_core.ts";
 
 export type { Rpc };
-export type StripeLike = Pick<Stripe, "webhooks" | "paymentIntents" | "refunds" | "subscriptions">;
+export type StripeLike = Pick<Stripe, "webhooks" | "paymentIntents" | "refunds" | "subscriptions" | "invoices">;
 export interface Deps {
   stripe: StripeLike;
   rpc: Rpc;
@@ -259,16 +259,28 @@ function invoiceIntent(inv: Stripe.Invoice): string | null {
   return idOf(x.payment_intent) ?? idOf(x.payments?.data?.[0]?.payment?.payment_intent) ?? null;
 }
 
+async function invoiceIntentOrRetrieve(inv: Stripe.Invoice, deps: Deps): Promise<string | null> {
+  const fromEvent = invoiceIntent(inv);
+  if (fromEvent) return fromEvent;
+  const retrieved = await deps.stripe.invoices.retrieve(inv.id, {
+    expand: ["payments.data.payment.payment_intent"],
+  });
+  return invoiceIntent(retrieved);
+}
+
 async function invoicePaid(inv: Stripe.Invoice, deps: Deps) {
   if (!inv.amount_paid || inv.amount_paid <= 0) return { ignored: "nothing paid" };
-  const res = await deps.rpc("record_membership_invoice", {
+  const eventIntent = invoiceIntent(inv);
+  const invoiceArgs = {
     p_user: invoiceUser(inv),
     p_customer: idOf(inv.customer),
     p_invoice: inv.id,
     p_amount: inv.amount_paid,
     p_receipt: inv.hosted_invoice_url ?? null,
     p_description: inv.lines?.data?.[0]?.description ?? "Membership",
-    p_intent: invoiceIntent(inv),
+  };
+  const res = await deps.rpc<{ ok: boolean }>("record_membership_invoice", {
+    ...invoiceArgs, p_intent: eventIntent,
   });
   const { sub, meta } = invoiceSubscription(inv);
   // A deferred Checkout creates a zero-dollar opening invoice. Its first charge
@@ -280,8 +292,14 @@ async function invoicePaid(inv: Stripe.Invoice, deps: Deps) {
       : (await deps.stripe.subscriptions.retrieve(sub)).trial_end;
     initial = Boolean(trialEnd && inv.lines?.data.some((line) => line.amount > 0 && line.period?.start === trialEnd));
   }
-  if (initial && sub) {
-    await deps.rpc("link_checkout_invoice", { p_invoice: inv.id, p_subscription: sub });
+  if (initial && res.ok) {
+    const intent = eventIntent ?? await invoiceIntentOrRetrieve(inv, deps);
+    if (!intent) throw new Error(`Paid initial invoice ${inv.id} has no payment intent to reconcile.`);
+    if (!eventIntent) {
+      await deps.rpc("record_membership_invoice", { ...invoiceArgs, p_intent: intent });
+    }
+    await recordSucceededRefunds(intent, deps);
+    if (sub) await deps.rpc("link_checkout_invoice", { p_invoice: inv.id, p_subscription: sub });
   }
   return { invoice: res };
 }
@@ -333,20 +351,39 @@ async function invoiceFailed(inv: Stripe.Invoice, deps: Deps) {
   return { failed_invoice: res };
 }
 
+// Stripe's list endpoint is paginated. Only completed refunds belong in the payment ledger.
+async function recordSucceededRefunds(intent: string, deps: Deps) {
+  let n = 0;
+  let startingAfter: string | undefined;
+  const cursors = new Set<string>();
+  while (true) {
+    const page = await deps.stripe.refunds.list({
+      payment_intent: intent,
+      limit: 100,
+      ...(startingAfter ? { starting_after: startingAfter } : {}),
+    });
+    for (const refund of page.data) {
+      if (refund.status !== "succeeded") continue;
+      await deps.rpc("record_refund_for_intent", {
+        p_intent: intent, p_refund: refund.id, p_amount: refund.amount,
+      });
+      await deps.rpc("update_coach_charge_refund_status", { p_refund: refund.id, p_status: refund.status });
+      n++;
+    }
+    if (!page.has_more) break;
+    const next = page.data.at(-1)?.id;
+    if (!next || cursors.has(next)) throw new Error("Stripe returned an invalid refund pagination cursor.");
+    cursors.add(next);
+    startingAfter = next;
+  }
+  return { refunds_recorded: n };
+}
+
 // Covers refunds made in the Stripe dashboard. Refunds this app made are already recorded, and recording twice is a no-op.
 async function chargeRefunded(charge: Stripe.Charge, deps: Deps) {
   const intent = idOf(charge.payment_intent);
   if (!intent) return { ignored: "no payment intent" };
-  const list = await deps.stripe.refunds.list({ payment_intent: intent, limit: 100 });
-  let n = 0;
-  for (const r of list.data) {
-    if (r.status === "failed" || r.status === "canceled") continue;
-    if (r.status !== "succeeded") continue;
-    await deps.rpc("record_refund_for_intent", { p_intent: intent, p_refund: r.id, p_amount: r.amount });
-    await deps.rpc("update_coach_charge_refund_status", { p_refund: r.id, p_status: r.status });
-    n++;
-  }
-  return { refunds_recorded: n };
+  return await recordSucceededRefunds(intent, deps);
 }
 
 // Stripe can take back a refund it accepted, days later: the card is gone, or someone cancelled it in the dashboard.

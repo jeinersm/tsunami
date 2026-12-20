@@ -1,7 +1,7 @@
 import type Stripe from "npm:stripe@17.7.0";
 import type { Rpc } from "./types.ts";
 
-type Reservation = {
+export type Reservation = {
   id: string;
   session_id: string | null;
   params: Stripe.Checkout.SessionCreateParams | null;
@@ -11,7 +11,10 @@ type Reservation = {
 export type BookingCheckoutSessions = Pick<Stripe.Checkout.SessionsResource, "create" | "retrieve" | "expire" | "list">;
 const RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-async function findReservedSession(sessions: BookingCheckoutSessions, reservation: Reservation): Promise<Stripe.Checkout.Session | null> {
+export async function findReservedSession(
+  sessions: BookingCheckoutSessions,
+  reservation: Reservation,
+): Promise<Stripe.Checkout.Session | null> {
   let after: string | undefined;
   do {
     const page = await sessions.list({
@@ -28,7 +31,10 @@ async function findReservedSession(sessions: BookingCheckoutSessions, reservatio
   } while (true);
 }
 
-async function createOrRecoverSession(sessions: BookingCheckoutSessions, reservation: Reservation): Promise<Stripe.Checkout.Session | null> {
+export async function createOrRecoverSession(
+  sessions: BookingCheckoutSessions,
+  reservation: Reservation,
+): Promise<Stripe.Checkout.Session | null> {
   // The frozen expiry is less than 24 hours from creation. After that, the old request
   // can no longer open a session, even if Stripe has forgotten the idempotency key.
   if (reservation.params && Date.now() - Date.parse(reservation.created_at) < RETRY_WINDOW_MS) {
@@ -39,11 +45,12 @@ async function createOrRecoverSession(sessions: BookingCheckoutSessions, reserva
       }, { idempotencyKey: "booking-checkout-" + reservation.id });
     } catch (error) {
       const e = error as { type?: string; statusCode?: number; param?: string };
-      // Only a parameter validation rejection proves this request cannot create a session.
-      // Network failures and idempotency conflicts must leave the reservation in place.
+      // Only catch a request-validation rejection here. An empty search is still uncertain
+      // to callers that are deciding whether an expired hold can be released.
       if (e.type !== "StripeInvalidRequestError" || e.statusCode !== 400 || !e.param || e.param === "idempotency_key") {
         throw error;
       }
+      return await findReservedSession(sessions, reservation);
     }
   }
   return await findReservedSession(sessions, reservation);

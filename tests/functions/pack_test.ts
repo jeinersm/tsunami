@@ -57,6 +57,115 @@ Deno.test("two pack checkout requests share one Stripe session and a completed s
   assertEquals(stripe.sessionsMade.length, 1);
 });
 
+Deno.test("an expired pack hold expires its old Checkout before returning credit or opening a replacement", opts, async () => {
+  const stripe = new FakeStripe();
+  const p = await who("Pack Reconcile Expired");
+  await sql`insert into public.account_credit (user_id, cents, reason, note) values (${p.id}, 2000, 'added', 'test')`;
+  const first = await packCheckout(deps(stripe), p, base);
+  assert(first.url);
+  const [old] = await sql`select id, stripe_session_id from public.pack_purchases where user_id=${p.id}`;
+  const oldSession = await stripe.checkout.sessions.retrieve(old.stripe_session_id);
+  await sql`update public.pack_purchases set hold_expires_at=now()-interval '1 minute' where id=${old.id}`;
+  await sql`select public.expire_holds()`;
+  const waiting = await sql`select status, credit_cents from public.pack_purchases where id=${old.id}`;
+  assertEquals([waiting[0].status, waiting[0].credit_cents], ["pending", 2000],
+    "the expiry job must not release credit while Checkout is unresolved");
+  assertEquals(await sql`select public.account_balance(${p.id}) as balance`, [{ balance: 0 }]);
+
+  const replacement = await packCheckout(deps(stripe), p, base);
+  assert(replacement.url);
+  assertEquals(oldSession.status, "expired");
+  assertEquals(stripe.sessionsMade.length, 2);
+  const purchases = await sql`select status, credit_cents, stripe_session_id, checkout_reconciled_at from public.pack_purchases
+                              where user_id=${p.id} order by created_at`;
+  assertEquals(purchases.map((row) => [row.status, row.credit_cents]), [["cancelled", 0], ["pending", 2000]]);
+  assertEquals([purchases[0].stripe_session_id, Boolean(purchases[0].checkout_reconciled_at)],
+    [oldSession.id, true], "the expired Checkout remains linked for audit");
+  assertEquals(await sql`select public.account_balance(${p.id}) as balance`, [{ balance: 0 }],
+    "credit is returned then reserved exactly once by the replacement");
+});
+
+Deno.test("a completed expired pack Checkout remains unresolved until its payment is recorded", opts, async () => {
+  const stripe = new FakeStripe();
+  const p = await who("Pack Reconcile Paid");
+  const first = await packCheckout(deps(stripe), p, base);
+  assert(first.url);
+  const [purchase] = await sql`select id, stripe_session_id from public.pack_purchases where user_id=${p.id}`;
+  const completed = await stripe.checkout.sessions.retrieve(purchase.stripe_session_id);
+  completed.status = "complete";
+  completed.payment_status = "paid";
+  await sql`update public.pack_purchases set hold_expires_at=now()-interval '1 minute' where id=${purchase.id}`;
+  await sql`select public.expire_holds()`;
+
+  const result = await packCheckout(deps(stripe), p, base);
+  assert(result.problem?.includes("completed"));
+  assertEquals(stripe.sessionsMade.length, 1);
+  const rows = await sql`select status, stripe_session_id from public.pack_purchases where user_id=${p.id}`;
+  assertEquals([rows[0].status, rows[0].stripe_session_id], ["pending", purchase.stripe_session_id]);
+});
+
+Deno.test("a Stripe validation rejection and empty session search do not prove an expired pack Checkout was never created", opts, async () => {
+  const stripe = new FakeStripe();
+  const p = await who("Pack Reconcile Uncertain");
+  const [{ start_pack_purchase: started }] = await sql`select public.start_pack_purchase(${p.id})`;
+  const [reservation] = await sql`
+    select public.reserve_booking_checkout('pack', ${started.id},
+      '{"customer":"cus_pack","line_items":[{"price_data":{"unit_amount":6500}}]}') as value`;
+  const reservationId = reservation.value.id;
+  await sql`update public.pack_purchases set hold_expires_at=now()-interval '1 minute' where id=${started.id}`;
+  stripe.checkout.sessions.create = async () => {
+    throw Object.assign(new Error("Expiry is no longer valid"), {
+      type: "StripeInvalidRequestError", statusCode: 400, param: "expires_at",
+    });
+  };
+
+  const result = await packCheckout(deps(stripe), p, base);
+  assert(result.problem?.includes("still being confirmed"));
+  const [row] = await sql`select status from public.pack_purchases where id=${started.id}`;
+  const [saved] = await sql`select id from public.booking_checkout_reservations where kind='pack' and booking_id=${started.id}`;
+  assertEquals([row.status, saved.id, stripe.sessionsMade.length], ["pending", reservationId, 0]);
+  assertEquals(await sql`select count(*) as count from public.pack_purchases where user_id=${p.id}`, [{ count: 1 }]);
+});
+
+Deno.test("an original in-flight Checkout creation survives hold expiry and is expired before a replacement", opts, async () => {
+  const stripe = new FakeStripe();
+  const p = await who("Pack Reconcile In Flight");
+  let markEntered!: () => void;
+  let releaseCreate!: () => void;
+  const entered = new Promise<void>((resolve) => { markEntered = resolve; });
+  const gate = new Promise<void>((resolve) => { releaseCreate = resolve; });
+  const create = stripe.checkout.sessions.create;
+  let calls = 0;
+  stripe.checkout.sessions.create = async (params, options) => {
+    calls++;
+    if (calls === 1) {
+      markEntered();
+      await gate;
+    }
+    return await create(params, options);
+  };
+
+  const originalRequest = packCheckout(deps(stripe), p, base);
+  await entered;
+  const [old] = await sql`select id from public.pack_purchases where user_id=${p.id}`;
+  await sql`update public.pack_purchases set hold_expires_at=now()-interval '1 minute' where id=${old.id}`;
+  await sql`select public.expire_holds()`;
+  const afterCron = await sql`select status from public.pack_purchases where id=${old.id}`;
+  assertEquals(afterCron[0].status, "pending");
+
+  const replacement = await packCheckout(deps(stripe), p, base);
+  assert(replacement.url);
+  releaseCreate();
+  const original = await originalRequest;
+  assert(original.problem);
+  assertEquals(stripe.sessionsMade.length, 2);
+  const sessions = await stripe.checkout.sessions.list({ customer: "cus_pack" });
+  const oldSession = sessions.data.find((session) => session.metadata.purchase_id === old.id);
+  assertEquals(oldSession?.status, "expired");
+  const rows = await sql`select status from public.pack_purchases where user_id=${p.id} order by created_at`;
+  assertEquals(rows.map((row) => row.status), ["cancelled", "pending"]);
+});
+
 Deno.test("a rejected Checkout request can recover at the updated price", opts, async () => {
   const stripe = new FakeStripe();
   const p = await who("Checkout Reprice");
