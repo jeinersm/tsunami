@@ -292,14 +292,12 @@ async function invoicePaid(inv: Stripe.Invoice, deps: Deps) {
       : (await deps.stripe.subscriptions.retrieve(sub)).trial_end;
     initial = Boolean(trialEnd && inv.lines?.data.some((line) => line.amount > 0 && line.period?.start === trialEnd));
   }
-  if (initial && res.ok) {
+  if (res.ok) {
     const intent = eventIntent ?? await invoiceIntentOrRetrieve(inv, deps);
-    if (!intent) throw new Error(`Paid initial invoice ${inv.id} has no payment intent to reconcile.`);
-    if (!eventIntent) {
-      await deps.rpc("record_membership_invoice", { ...invoiceArgs, p_intent: intent });
-    }
-    await recordSucceededRefunds(intent, deps);
-    if (sub) await deps.rpc("link_checkout_invoice", { p_invoice: inv.id, p_subscription: sub });
+    if (!intent && initial) throw new Error(`Paid initial invoice ${inv.id} has no payment intent to reconcile.`);
+    if (intent && !eventIntent) await deps.rpc("record_membership_invoice", { ...invoiceArgs, p_intent: intent });
+    if (intent) await recordSucceededRefunds(intent, deps);
+    if (initial && sub) await deps.rpc("link_checkout_invoice", { p_invoice: inv.id, p_subscription: sub });
   }
   return { invoice: res };
 }
