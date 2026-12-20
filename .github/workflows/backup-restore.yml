@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/backup-restore.yml
       - scripts/rehearse_backup.sh
+      - scripts/check_restored_records.py
       - scripts/restore_extras.sql
       - tests/backup_fixture.sh
 

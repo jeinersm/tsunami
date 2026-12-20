@@ -154,5 +154,10 @@ for table in "${tables[@]}"; do
   report+=("$table: $actual rows")
 done
 
+if ! samples=$(python3 "$repo/scripts/check_restored_records.py" "$work/dump/data.sql" \
+    "$container" "${tables[@]}" 2>"$work/samples.log"); then
+  fail "comparing representative records" "$work/samples.log"
+fi
+
 summary=$(printf '\nRestore and verification finished in %ss (%ss through data load).\nAuth triggers and applicable Cron jobs verified.\n\n' "$SECONDS" "$restored_seconds")
-printf '%s\n%s\n' "$summary" "${report[@]}" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+printf '%s\n%s\n' "$summary" "$samples" "${report[@]}" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
