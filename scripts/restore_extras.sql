@@ -1,7 +1,7 @@
 -- Run once after restoring a nightly backup into a new Supabase project (README.md, "Backups").
 -- `supabase db dump` leaves out Supabase's own schemas, so two things the app adds there are not in a backup:
 --   * the two triggers on auth.users: one makes a profile for each new account, one links their TeamUp history;
---   * the scheduled jobs (pg_cron): hold expiry, membership reminders and the nightly money check.
+--   * the scheduled jobs (pg_cron), which must be registered again after restoring.
 -- The functions they call are in the backup. Safe to run more than once.
 
 drop trigger if exists on_auth_user_created on auth.users;
@@ -14,10 +14,33 @@ create trigger zz_teamup_auto_link after insert or update of email, email_confir
 
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
-select cron.unschedule(jobname) from cron.job where jobname in ('expire-holds', 'membership-reminders', 'money-check');
-select cron.schedule('expire-holds', '*/5 * * * *', 'select public.expire_holds()');
-select cron.schedule('membership-reminders', '17 17 * * *', 'select public.queue_membership_reminders()');
-select cron.schedule('money-check', '23 11 * * *', 'select public.request_money_check()');   -- 3:23 AM Pacific (PST)
+-- Restore the schedules defined by the restored schema. An older backup may not
+-- have the later workers yet. Scheduling by name also updates an existing job.
+do $$
+declare job record;
+begin
+  for job in select * from (values
+    ('expire-holds', '*/5 * * * *', 'public.expire_holds()', 'select public.expire_holds()'),
+    ('membership-reminders', '17 17 * * *', 'public.queue_membership_reminders()', 'select public.queue_membership_reminders()'),
+    ('money-check', '23 11 * * *', 'public.request_money_check()', 'select public.request_money_check()'),
+    ('push-alerts', '* * * * *', 'public.request_push_send()', 'select public.request_push_send()'),
+    ('refund-retry', '41 * * * *', 'public.request_refund_send()', 'select public.request_refund_send()'),
+    ('teamup-import-retention', '23 * * * *', 'public.prune_teamup_imports()', 'select public.prune_teamup_imports()'),
+    ('teamup-import-publish', '* * * * *', 'public.process_teamup_import_queue()',
+      'set statement_timeout = ''5min''; select public.process_teamup_import_queue()'),
+    ('booking-checkout-retention', '17 * * * *', 'public.prune_booking_checkout_requests()',
+      'select public.prune_booking_checkout_requests()')
+  ) as jobs(name,cadence,worker,command)
+  loop
+    if to_regprocedure(job.worker) is not null then
+      perform cron.schedule(job.name,job.cadence,job.command);
+    end if;
+  end loop;
+  if to_regprocedure('teamup.import_worker_healthy()') is not null then
+    update teamup.import_worker_config set available=true, last_worker_run_at=clock_timestamp() where singleton;
+  end if;
+end;
+$$;
 
--- Still to do by hand (README.md, "Backups"): add the two Vault secrets the money check uses (project_url and
--- money_check_token); they are not stored in backups.
+-- Set project_url and money_check_token in Vault after verifying the restored target.
+-- These are shared by the money check, push dispatcher, and refund retry worker.

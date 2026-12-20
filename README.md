@@ -406,6 +406,12 @@ row counts of the main tables in its summary (counts only, no names).
 or the database password changed (update `SUPABASE_DB_URL`). GitHub also stops scheduled runs in a public repo after
 60 days without commits; turn the workflow back on under Actions if it says so.
 
+**To rehearse a restore** open Actions, **Backup restore rehearsal**, and run it on `main`. It takes the latest successful
+nightly backup from `main`, decrypts it with the existing Actions secret, restores it into an isolated Postgres 17
+container, and checks that the core and TeamUp row counts match and the Auth triggers and applicable Cron jobs can be
+recreated. The workflow reports elapsed time and counts. The database and decrypted files are temporary. This rehearses
+database recovery. A release still needs separate checks for Auth sign-in, external integrations, and Stripe reconciliation.
+
 **To restore** (into a new Supabase project, or this one after a disaster):
 
 1. On a Mac, install the two tools once: `brew install gnupg libpq` (then `brew link --force libpq` for `psql`).
