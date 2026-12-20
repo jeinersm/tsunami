@@ -40,14 +40,20 @@ type PackCheckoutReconciliation = {
   created_at: string | null;
 };
 
-async function reconcileExpiredPackCheckout(
-  deps: PackDeps,
-  purchase: Purchase,
-): Promise<{ problem?: string } | null> {
+const PACK_CHECKOUT_REVIEW = "We could not confirm your previous bootcamp checkout. Contact the club before paying again.";
+
+export async function reconcileExpiredPackCheckout(
+  deps: Pick<PackDeps, "rpc" | "stripe">,
+  purchaseId: string,
+  review?: { actor: string; reservationId?: string; stripeCase?: string },
+): Promise<{ problem: string } | null> {
   const state = await deps.rpc<PackCheckoutReconciliation>("pack_checkout_reconciliation", {
-    p_purchase: purchase.id,
+    p_purchase: purchaseId,
   });
-  if (state.problem) return { problem: state.problem };
+  if (state.problem) return { problem: review ? state.problem : PACK_CHECKOUT_REVIEW };
+  if (review?.stripeCase && review.reservationId !== state.reservation_id) {
+    return { problem: "The checkout changed. Refresh the report before recording a resolution." };
+  }
 
   let session: Stripe.Checkout.Session | null = null;
   const sessions = deps.stripe.checkout.sessions;
@@ -61,7 +67,7 @@ async function reconcileExpiredPackCheckout(
       stripe_customer_id: state.stripe_customer_id,
       created_at: state.created_at,
     };
-    if (reservation.params) {
+    if (!review && reservation.params) {
       session = await createOrRecoverSession(sessions, reservation);
     } else {
       session = await findReservedSession(sessions, reservation);
@@ -69,30 +75,40 @@ async function reconcileExpiredPackCheckout(
   }
 
   if (!session) {
-    return { problem: "The previous bootcamp checkout is still being confirmed. Try again shortly." };
+    if (review?.stripeCase && state.reservation_id && state.stripe_customer_id && state.created_at) {
+      const released = await deps.rpc<boolean>("release_uncreated_pack_checkout", {
+        p_purchase: purchaseId,
+        p_reservation: state.reservation_id,
+        p_actor: review.actor,
+        p_stripe_case: review.stripeCase,
+      });
+      if (released) return null;
+      return { problem: "The checkout could not be released. Refresh the report and review its Stripe history." };
+    }
+    return { problem: review ? "Stripe returned no matching checkout. Keep the hold until Stripe confirms no session was created." : PACK_CHECKOUT_REVIEW };
   }
-  if (session) {
-    if (session.status === "complete" || session.payment_status === "paid") {
-      return { problem: "The previous bootcamp checkout completed. Wait for payment confirmation before trying again." };
-    }
-    if (session.status === "open") {
-      try {
-        await sessions.expire(session.id);
-      } catch (error) {
-        session = await sessions.retrieve(session.id);
-        if (session.status === "open") throw error;
-      }
+  if (session.status === "complete" || session.payment_status === "paid") {
+    return { problem: review ? "The checkout completed in Stripe. Check its payment and webhook delivery before resolving the hold."
+      : "The previous bootcamp checkout completed. Wait for payment confirmation before trying again." };
+  }
+  if (session.status === "open") {
+    try {
+      await sessions.expire(session.id);
+    } catch (error) {
       session = await sessions.retrieve(session.id);
+      if (session.status === "open") throw error;
     }
-    if (session.status !== "expired" || session.payment_status === "paid") {
-      return { problem: "The previous bootcamp checkout is still being confirmed. Try again shortly." };
-    }
+    session = await sessions.retrieve(session.id);
+  }
+  if (session.status !== "expired" || session.payment_status !== "unpaid") {
+    return { problem: review ? "Stripe has not confirmed that the checkout expired unpaid. Check its payment in Stripe."
+      : PACK_CHECKOUT_REVIEW };
   }
 
   const released = await deps.rpc<boolean>("finish_expired_pack_checkout", {
-    p_purchase: purchase.id,
+    p_purchase: purchaseId,
     p_reservation: state.reservation_id,
-    p_session: session?.id ?? null,
+    p_session: session.id,
   });
   if (!released) return { problem: "The previous bootcamp checkout changed while it was being confirmed. Try again." };
   return null;
@@ -105,7 +121,7 @@ export async function packCheckout(deps: PackDeps, user: { id: string; email: st
     if (p.problem) return { problem: p.problem };
     if (p.status === "paid") return { paid: true, credit_cents: p.credit_cents };
     if (!p.reconcile_checkout) break;
-    const reconciliation = await reconcileExpiredPackCheckout(deps, p);
+    const reconciliation = await reconcileExpiredPackCheckout(deps, p.id);
     if (reconciliation) return reconciliation;
   }
   if (!p || p.reconcile_checkout) {

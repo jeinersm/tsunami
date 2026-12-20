@@ -4846,4 +4846,69 @@ select pg_temp.fails('a player cannot use admin walk-in search',
   format('select public.coach_find_walk_in_players(%L,%L)', :'ff_practice', 'example'), 'Admins only.');
 select pg_temp.as_user(null);
 
+
+\i supabase/migrations/20261220033342_staff_pack_checkout_recovery.sql
+
+\set BP_REVIEW 20310000-0000-0000-0000-0000000000aa
+insert into auth.users (id, email, raw_user_meta_data) values
+  (:'BP_REVIEW', 'pack-staff-review@example.invalid', '{"full_name":"Pack Staff Review"}');
+insert into public.account_credit (user_id, cents, reason, note)
+  values (:'BP_REVIEW', 2000, 'added', 'staff review test');
+select (public.start_pack_purchase(:'BP_REVIEW') ->> 'id') as bp_review_id \gset
+select (public.reserve_booking_checkout('pack', :'bp_review_id',
+  '{"customer":"cus_staff_review","line_items":[{"price_data":{"unit_amount":4500}}]}') ->> 'id') as bp_review_res \gset
+update public.pack_purchases set hold_expires_at = now() - interval '1 minute' where id = :'bp_review_id';
+
+set role authenticated;
+select pg_temp.as_user(:'SC_ADMIN');
+select pg_temp.chk('a two-step admin sees a recent unresolved pack hold while verified release is still unavailable',
+  public.coach_pack_checkout_holds() @> jsonb_build_array(jsonb_build_object('id', :'bp_review_id',
+    'reservation_id', :'bp_review_res', 'credit_cents', 2000, 'can_record_absence', false)));
+select pg_temp.fails('an admin browser cannot invoke the service-only release',
+  format('select public.release_uncreated_pack_checkout(%L,%L,%L,%L)',
+    :'bp_review_id', :'bp_review_res', :'SC_ADMIN', 'case_12345'), 'permission denied');
+select pg_temp.as_user(:'SC_ADMIN', 'aal1');
+select pg_temp.fails('a one-step admin cannot see pack checkout holds',
+  'select public.coach_pack_checkout_holds()', 'Admins only.');
+select pg_temp.as_user(:'LF');
+select pg_temp.fails('a player cannot see pack checkout holds',
+  'select public.coach_pack_checkout_holds()', 'Admins only.');
+reset role;
+select pg_temp.as_user(null);
+
+select pg_temp.chk('the service cannot release a fresh reservation even with a case reference',
+  not public.release_uncreated_pack_checkout(:'bp_review_id', :'bp_review_res', :'SC_ADMIN', 'case_12345'));
+update public.booking_checkout_reservations set created_at = now() - interval '26 hours', params = null
+  where id = :'bp_review_res';
+select pg_temp.chk('expired pack release rejects missing evidence, a non-admin actor, and a changed reservation',
+  not public.release_uncreated_pack_checkout(:'bp_review_id', :'bp_review_res', :'SC_ADMIN', null)
+  and not public.release_uncreated_pack_checkout(:'bp_review_id', :'bp_review_res', :'LF', 'case_12345')
+  and not public.release_uncreated_pack_checkout(:'bp_review_id', gen_random_uuid(), :'SC_ADMIN', 'case_12345'));
+update public.booking_checkout_reservations set session_id = 'cs_review_race' where id = :'bp_review_res';
+select pg_temp.chk('a saved session blocks an operator release based on absence',
+  not public.release_uncreated_pack_checkout(:'bp_review_id', :'bp_review_res', :'SC_ADMIN', 'case_12345')
+  and public.account_balance(:'BP_REVIEW') = 0);
+update public.booking_checkout_reservations set session_id = null where id = :'bp_review_res';
+
+select public.release_uncreated_pack_checkout(:'bp_review_id', :'bp_review_res', :'SC_ADMIN', 'case_12345') as bp_review_released \gset
+select pg_temp.chk('a verified release atomically returns credit and records who resolved it, once',
+  :'bp_review_released'::boolean
+  and not public.release_uncreated_pack_checkout(:'bp_review_id', :'bp_review_res', :'SC_ADMIN', 'case_12345')
+  and public.account_balance(:'BP_REVIEW') = 2000
+  and (select status = 'cancelled' and checkout_reconciled_at is not null from public.pack_purchases where id = :'bp_review_id')
+  and (select count(*) = 1 and bool_and(actor = :'SC_ADMIN'::uuid and details ->> 'stripe_case' = 'case_12345')
+    from public.activity_log where action = 'pack_checkout_reconciled' and details ->> 'purchase_id' = :'bp_review_id'));
+select pg_temp.as_user(:'SC_ADMIN');
+select pg_temp.chk('a resolved hold leaves the staff report',
+  not public.coach_pack_checkout_holds() @> jsonb_build_array(jsonb_build_object('id', :'bp_review_id')));
+select pg_temp.as_user(null);
+select public.start_pack_purchase(:'BP_REVIEW') as bp_review_replacement \gset
+select public.complete_pack_purchase(:'bp_review_id', 'pi_review_late', 'cs_review_late', 4500, null) as bp_review_late \gset
+select pg_temp.chk('a late payment for the released checkout goes to the refund path and keeps the replacement intact',
+  :'bp_review_replacement'::jsonb ->> 'id' <> :'bp_review_id'
+  and not (:'bp_review_late'::jsonb ->> 'ok')::boolean
+  and (select status = 'pending' and credit_cents = 2000 from public.pack_purchases
+    where id = (:'bp_review_replacement'::jsonb ->> 'id')::uuid)
+  and exists (select 1 from public.rejected_pack_checkouts where payment_intent = 'pi_review_late'));
+
 \echo ALL DB TESTS PASSED

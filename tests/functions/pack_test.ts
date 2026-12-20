@@ -2,10 +2,10 @@
 // with all migrations. Only Stripe is faked.
 // Run: deno task test:functions
 import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
-import { packCheckout, packRefund, PackRefundOpen } from "../../supabase/functions/_shared/pack.ts";
+import { packCheckout, packRefund, PackRefundOpen, reconcileExpiredPackCheckout } from "../../supabase/functions/_shared/pack.ts";
 import { coachRefund, recordRefundFailed } from "../../supabase/functions/_shared/refund_core.ts";
 import { makeWebhookHandler } from "../../supabase/functions/stripe-webhook/handler.ts";
-import { bootcamp, claim, cryptoProvider, FakeStripe, freshDatabase, openTransaction, player, rpcFor, someoneWaits, type Sql, WEBHOOK_SECRET } from "./harness.ts";
+import { bootcamp, checkoutSession, claim, cryptoProvider, event, FakeStripe, freshDatabase, openTransaction, player, rpcFor, someoneWaits, type Sql, WEBHOOK_SECRET } from "./harness.ts";
 
 const sql: Sql = await freshDatabase("tsunami_fn_pack");
 await bootcamp(sql);
@@ -121,12 +121,47 @@ Deno.test("a Stripe validation rejection and empty session search do not prove a
   };
 
   const result = await packCheckout(deps(stripe), p, base);
-  assert(result.problem?.includes("still being confirmed"));
+  assert(result.problem?.includes("Contact the club before paying again"));
   const [row] = await sql`select status from public.pack_purchases where id=${started.id}`;
   const [saved] = await sql`select id from public.booking_checkout_reservations where kind='pack' and booking_id=${started.id}`;
   assertEquals([row.status, saved.id, stripe.sessionsMade.length], ["pending", reservationId, 0]);
   const [purchaseCount] = await sql`select count(*)::int as count from public.pack_purchases where user_id=${p.id}`;
   assertEquals(purchaseCount.count, 1);
+
+  const admin = await who("Pack Review Admin");
+  await sql`update public.profiles set role='admin' where id=${admin.id}`;
+  await sql`update public.booking_checkout_reservations set created_at=now()-interval '26 hours', params=null where id=${reservationId}`;
+  const review = { actor: admin.id, reservationId, stripeCase: "case_123456" };
+  const absent = await reconcileExpiredPackCheckout(deps(stripe), started.id, { actor: admin.id });
+  assert(absent?.problem.includes("Keep the hold"));
+
+  const list = stripe.checkout.sessions.list;
+  stripe.checkout.sessions.list = async () => { throw new Error("Stripe unavailable"); };
+  await assertRejects(() => reconcileExpiredPackCheckout(deps(stripe), started.id, review), Error, "Stripe unavailable");
+  const [pending] = await sql`select status from public.pack_purchases where id=${started.id}`;
+  assertEquals(pending.status, "pending");
+
+  stripe.checkout.sessions.list = list;
+  const resolved = await reconcileExpiredPackCheckout(deps(stripe), started.id, review);
+  assertEquals(resolved, null);
+  const [audit] = await sql`select details from public.activity_log where actor=${admin.id} and action='pack_checkout_reconciled'`;
+  assertEquals(audit.details.stripe_case, review.stripeCase);
+
+  const intent = "pi_pack_review_late";
+  stripe.amounts.set(intent, 6500);
+  const session = { ...checkoutSession(started.id, p.id, intent, 6500),
+    metadata: { kind: "pack", purchase_id: started.id, user_id: p.id } };
+  const handle = makeWebhookHandler({ stripe: stripe.asStripe(), rpc, webhookSecret: WEBHOOK_SECRET, cryptoProvider });
+  for (let delivery = 0; delivery < 2; delivery++) {
+    const paid = event("checkout.session.completed", session);
+    assertEquals((await handle(await stripe.signedRequest(paid))).status, 200);
+  }
+  const refunds = await stripe.refunds.list({ payment_intent: intent });
+  assertEquals(refunds.data.length, 1);
+  const [rejected] = await sql`select refund_state from public.rejected_pack_checkouts where payment_intent=${intent}`;
+  assertEquals(rejected.refund_state, "succeeded");
+  const [original] = await sql`select status, credit_id from public.pack_purchases where id=${started.id}`;
+  assertEquals([original.status, original.credit_id], ["cancelled", null]);
 });
 
 Deno.test("an original in-flight Checkout creation survives hold expiry and is expired before a replacement", opts, async () => {

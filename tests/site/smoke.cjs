@@ -2179,6 +2179,23 @@ async function done(t) {
     ok(t.calls.some((c) => c.type === "function" && c.name === "money-check" && c.body.days === 30), "a coach can run the money check now");
     await done(t);
 
+    const hold = { id: "pack-hold", name: "Alex Park", bootcamp: "Winter", credit_cents: 2000, held_since: "2026-12-12T11:23:00Z",
+      reservation_id: "pack-reservation", stripe_customer_id: "cus_pack", can_record_absence: true };
+    t = await page(browser, base, coachFixtures({ packCheckoutHolds: [hold] }), "#coach/reports");
+    await t.p.getByRole("button", { name: "Review checkout" }).click();
+    const holdReview = t.p.getByRole("dialog", { name: "Review bootcamp checkout" });
+    const confirmHold = holdReview.getByRole("button", { name: "Record confirmation and release" });
+    ok(await confirmHold.isDisabled()
+      && (await holdReview.getByRole("link", { name: "Open customer in Stripe" }).getAttribute("href")).endsWith("/test/customers/cus_pack"),
+      "pack recovery gives staff the Stripe customer and requires a support case before release by confirmation");
+    await holdReview.getByLabel("Stripe support case ID").fill("case_123456");
+    await confirmHold.click();
+    await t.p.getByText("Checkout hold released. The player can try again.").waitFor();
+    ok(t.calls.some((c) => c.type === "function" && c.name === "reconcile-pack-checkout" && c.body.purchase_id === hold.id
+      && c.body.reservation_id === hold.reservation_id && c.body.stripe_case === "case_123456"),
+      "pack recovery sends the case and the reviewed reservation snapshot");
+    await done(t);
+
     const moneyReport = [
       { month: "2026-10-01", category: "Practices", payments: 0, gross_cents: 0, refunds_cents: -750, fees_cents: 0, net_cents: 750, fees_unknown: 0 },
       { month: "2026-11-01", category: "Practices", payments: 20, gross_cents: 30000, refunds_cents: 2250, fees_cents: 1480, net_cents: 26270, fees_unknown: 0 },

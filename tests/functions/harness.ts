@@ -336,7 +336,7 @@ export class FakeStripe {
         }
         const id = uniq("cs_test");
         const items = params.line_items as { price_data: { unit_amount: number } }[];
-        const s = { id, object: "checkout.session", status: "open", url: `https://checkout.stripe.com/c/pay/${id}`,
+        const s = { id, object: "checkout.session", status: "open", payment_status: "unpaid", url: `https://checkout.stripe.com/c/pay/${id}`,
                     amount_total: items.reduce((a, i) => a + i.price_data.unit_amount, 0), metadata: params.metadata ?? {},
                     customer: params.customer, created: Math.floor(Date.now() / 1000) };
         this.sessionsMade.push(params);
