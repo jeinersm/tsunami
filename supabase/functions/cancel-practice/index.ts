@@ -23,9 +23,11 @@ Deno.serve(async (req) => {
   }
 
   const failed: string[] = [];
+  let pending = 0;
   for (const r of res.refunds) {
     const outcome = await refundSignup(r.signup_id);
-    if (!outcome.ok) failed.push(r.signup_id);
+    if (outcome.pending) pending++;
+    else if (!outcome.ok) failed.push(r.signup_id);
   }
-  return json({ ok: true, refunded: res.refunds.length - failed.length, failed });
+  return json({ ok: true, refunded: res.refunds.length - failed.length - pending, pending, failed });
 });

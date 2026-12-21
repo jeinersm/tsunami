@@ -4984,4 +4984,36 @@ select pg_temp.chk('the counts fix leaves TeamUp records private and grants noth
   and not has_function_privilege('anon','teamup.reserved(uuid,text)','execute'));
 select pg_temp.as_user(null);
 
+\i supabase/migrations/20261221033000_pending_cancellation_refunds.sql
+
+begin;
+insert into public.practices(title,starts_at,ends_at,opens_at,full_refund_by,cancel_by)
+values ('Pending cancellation refund',now()+interval '62 days',now()+interval '62 days 1 hour',
+        now()-interval '1 day',now()+interval '61 days',now()+interval '61 days')
+returning id as pending_refund_practice \gset
+insert into public.signups(practice_id,user_id,role,status,paid_via,amount_cents,stripe_payment_intent)
+values (:'pending_refund_practice', :'LF', 'field','confirmed','stripe',1500,'pi_db_pending_cancel')
+returning id as pending_refund_signup \gset
+insert into public.payments(user_id,signup_id,kind,description,amount_cents,stripe_id)
+values (:'LF',:'pending_refund_signup','drop_in','Pending cancellation refund',1500,'pi_db_pending_cancel');
+select public.cancel_signup_db(:'pending_refund_signup',:'LF');
+select public.record_cancellation_refund_pending(:'pending_refund_signup','pi_db_pending_cancel','re_db_pending_cancel');
+select pg_temp.chk('pending cancellation reserves no ledger money and remains eligible for reconciliation',
+  (select refund_status='pending' and refunded_at is null from public.signups where id=:'pending_refund_signup')
+  and not exists (select 1 from public.payments where refund_for='pi_db_pending_cancel')
+  and exists (select 1 from public.refunds_due(:'pending_refund_signup')));
+select public.record_refund_failed('re_db_pending_cancel','pi_db_pending_cancel',1500,'declined','{}');
+select public.record_refund_failed('re_db_pending_cancel','pi_db_pending_cancel',1500,'declined','{}');
+select public.record_cancellation_refund_pending(:'pending_refund_signup','pi_db_pending_cancel','re_db_pending_cancel');
+select public.record_refund_for_intent('pi_db_pending_cancel','re_db_pending_cancel',1500);
+select pg_temp.chk('a failed pending refund stays failed with no ledger activity or automatic retry',
+  (select refund_status='failed' and refunded_at is null from public.signups where id=:'pending_refund_signup')
+  and not exists (select 1 from public.payments where refund_for='pi_db_pending_cancel')
+  and (public.cancellation_refund_status(:'pending_refund_signup','re_db_pending_cancel')->>'failed')::boolean
+  and not exists (select 1 from public.refunds_due(:'pending_refund_signup')));
+select pg_temp.chk('pending refund writes and failure lookups are service-only',
+  not has_function_privilege('authenticated','public.record_cancellation_refund_pending(uuid,text,text)','execute')
+  and not has_function_privilege('anon','public.cancellation_refund_status(uuid,text)','execute'));
+rollback;
+
 \echo ALL DB TESTS PASSED

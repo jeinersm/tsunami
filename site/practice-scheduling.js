@@ -93,7 +93,8 @@ function practiceDatePicker(today, changed) {
 export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnabled, what }) {
   async function cancelPractice(p) {
     if (!(await ask("Cancel this " + what(p) + "?", "Everyone signed up is cancelled. Card payments are refunded in full and members get the practice back.", "Cancel " + what(p), true))) return;
-    act(() => fn("cancel-practice", { practice_id: p.id }), (r) => "Cancelled. " + r.refunded + " refund" + (r.refunded === 1 ? "" : "s") + " sent." + (r.failed && r.failed.length ? " " + r.failed.length + " failed; see Needs attention." : ""));
+    act(() => fn("cancel-practice", { practice_id: p.id }), (r) => "Cancelled. " + r.refunded + " refund" + (r.refunded === 1 ? "" : "s") + " sent."
+      + (r.pending ? " " + r.pending + " awaiting Stripe." : "") + (r.failed && r.failed.length ? " " + r.failed.length + " failed; check Practices or Reports." : ""));
   }
   async function deletePractice(p) {
     if (await ask("Delete this " + what(p) + "?", "Nobody has signed up, so it is simply removed.", "Delete", true)) act(() => q(sb.from("practices").delete().eq("id", p.id)), "Deleted.");
