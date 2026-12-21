@@ -88,7 +88,7 @@ signs up):
 - **Events and tournaments**: a name, an optional end day for multi-day events, their own price, who can sign up
   (everyone, certain tiers, or invite only), signups open right away or by tier, and the usual refund rules or none.
   Memberships and Comp do not cover events; everyone pays the event price.
-- **Members**: search, filters (Pending agreements, USAWP expired, Coaches, Paying members, each tier), practices,
+- **Members**: search, filters (Pending agreements, USAWP needs action, Coaches, Paying members, each tier), practices,
   cancels, late cancels and no-shows over 90 days or all time, and a detail view with contact, USAWP, birthday with age
   on Dec 31, emergency contact and sign-in method. Set a tier (optionally until a date) and make or remove coaches here.
 - **Tiers**: Drop In and Member are automatic (by membership). Comp (free practices) and Blocked (cannot sign up) are
