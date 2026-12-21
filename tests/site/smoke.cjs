@@ -1683,7 +1683,7 @@ async function done(t) {
     const gchoices = await t.p.locator("#a_gender .choice").allInnerTexts();
     ok(["Woman", "Man", "Non-binary", "Genderqueer", "Two-Spirit", "Trans", "Questioning", "Prefer not to answer"].every((x) => gchoices.includes(x)), "gender offers many identities and Prefer not to answer");
     const pchoices = await t.p.locator("#a_pronouns .choice").allInnerTexts();
-    ok(["she/her", "he/him", "they/them", "ze/zir", "Any pronouns", "Use my name", "Prefer not to answer"].every((x) => pchoices.includes(x)), "pronouns offer neopronouns, any, use my name and Prefer not to answer");
+    ok(["she/her", "he/him", "they/them", "she/they", "they/she", "he/they", "they/he", "Any pronouns", "Use my name", "Prefer not to answer"].every((x) => pchoices.includes(x)), "pronouns offer mixed sets, any, use my name and Prefer not to answer");
     await t.p.locator("#a_gender").getByText("Genderqueer", { exact: true }).click();
     await t.p.locator("#a_gender").getByLabel("Or in your own words").fill("butch");
     await t.p.locator("#a_pronouns").getByText("they/them", { exact: true }).click();
