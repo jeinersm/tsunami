@@ -12,8 +12,16 @@ export const stripeProblem: string | null = !stripeKey
   ? "STRIPE_SECRET_KEY is a live key but STRIPE_ALLOW_LIVE is not true."
   : null;
 
+// The Stripe API version every call uses, named here so a stripe-node upgrade can't change it quietly. Moving to
+// 2026-09-30 (Endive) or later is its own change: Checkout Sessions there refuse payment_method_types (create-checkout,
+// pack.ts and membership_checkout.ts use it) and take allowed_payment_method_types instead, which older versions don't
+// have. Webhook events arrive in the endpoint's own version (the test endpoint is 2020-08-27); handler.ts reads both
+// the old and the 2025-03-31 shapes of subscriptions and invoices, and refetches refunds rather than trusting the event.
+export const STRIPE_API_VERSION = "2025-02-24.acacia" as const;
+
 // With a problem, the client gets a dummy test key, so nothing can reach a live account by accident.
 export const stripe = new Stripe(stripeProblem ? "sk_test_not_configured" : stripeKey, {
+  apiVersion: STRIPE_API_VERSION,
   httpClient: Stripe.createFetchHttpClient(),
 });
 
