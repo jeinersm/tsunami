@@ -79,6 +79,10 @@ jobs:
         if: matrix.suite == 'database'
         run: python3 -m unittest discover -s tests/live -p test_teamup_volume.py
 
+      - name: Test hosted recovery smoke safeguards
+        if: matrix.suite == 'database'
+        run: python3 -m unittest discover -s tests -p test_hosted_recovery_smoke.py
+
       - name: Test database
         if: matrix.suite == 'database'
         run: |
