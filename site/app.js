@@ -1670,12 +1670,19 @@ async function main() {
   initializeSupabase(cfg);
   route();
   if (!sb) return;
-  const { data } = await sb.auth.getSession();
-  S.session = data.session; S.authKnown = true;
+  // Subscribe before awaiting initialization. The SDK can emit PASSWORD_RECOVERY during the code exchange.
+  let recoveryRequested = false, recoveryShown = false;
+  const showRecovery = () => {
+    if (!recoveryRequested || recoveryShown || !S.session) return;
+    recoveryShown = true;
+    recoveryDialog();
+  };
   sb.auth.onAuthStateChange((event, session) => {
+    if (event === "PASSWORD_RECOVERY") recoveryRequested = true;
+    if (!S.authKnown) return;
     const changed = (S.session && S.session.user.id) !== (session && session.user.id);
     S.session = session;
-    if (event === "PASSWORD_RECOVERY") recoveryDialog();
+    showRecovery();
     if (changed) {
       sessionRevision++;
       account.reset();
@@ -1698,6 +1705,9 @@ async function main() {
       setTimeout(async () => { await refresh(); afterCheckout(); }, 0);
     }
   });
+  const { data } = await sb.auth.getSession();
+  S.session = data.session; S.authKnown = true;
+  showRecovery();
   await refresh();
   afterCheckout();
   checkVersion(0);
