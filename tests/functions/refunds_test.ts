@@ -5,7 +5,7 @@ import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
 import { coachRefund, refundSignupWith, sendOwedRefunds } from "../../supabase/functions/_shared/refund_core.ts";
 import type { Rpc } from "../../supabase/functions/_shared/types.ts";
 import { makeWebhookHandler } from "../../supabase/functions/stripe-webhook/handler.ts";
-import { checkoutSession, claim, cryptoProvider, event, FakeStripe, freshDatabase, player, rpcFor, type Sql, uniq, WEBHOOK_SECRET } from "./harness.ts";
+import { checkoutSession, claim, cryptoProvider, event, FakeStripe, freshDatabase, player, rpcFor, seededShuffle, type Sql, uniq, WEBHOOK_SECRET } from "./harness.ts";
 
 const sql: Sql = await freshDatabase("tsunami_fn_refunds");
 // The refund-window rules coaches can choose (James's own settings are 2 hours, no late refund). Quiet hours off so the
@@ -42,6 +42,23 @@ async function paidSpot(send: (e: Record<string, unknown>) => Promise<number>, h
   return { who, signup: s.id, pi };
 }
 const listed = async (stripeId: string) => (await sql`select status, refunded_cents from public.payment_list where stripe_id = ${stripeId}`)[0];
+
+type RefundAction = "record-success" | "failure-event" | "duplicate-failure-event" | "retry";
+
+function permutations<T>(items: readonly T[]): T[][] {
+  const result: T[][] = [];
+  const visit = (prefix: T[], remaining: T[]) => {
+    if (remaining.length === 0) {
+      result.push(prefix);
+      return;
+    }
+    for (let i = 0; i < remaining.length; i++) {
+      visit([...prefix, remaining[i]], [...remaining.slice(0, i), ...remaining.slice(i + 1)]);
+    }
+  };
+  visit([], [...items]);
+  return result;
+}
 
 Deno.test("cancelling 10 hours before refunds 50% in Stripe and records it", opts, async () => {
   const { stripe, send, deps } = setup();
@@ -272,6 +289,52 @@ Deno.test("a cancellation's refund that fails days later is undone once and show
   await coachRefund(deps, { paymentId: pay.id, amount: 750, requestId: uniq("req-again"), actor: await coach() });
   assertEquals(await listed(pi), { status: "partly_refunded", refunded_cents: 750 });
   assertEquals(await problem(failed.data.object.id as string), []);
+});
+
+Deno.test("generated refund event orderings converge after duplicate late-failure delivery", opts, async () => {
+  const seed = 0x5453554e;
+  const sequences = seededShuffle(permutations<RefundAction>([
+    "record-success", "failure-event", "duplicate-failure-event", "retry",
+  ]).filter((sequence) => {
+    const firstDelivery = sequence.indexOf("failure-event");
+    return firstDelivery < sequence.indexOf("duplicate-failure-event") && firstDelivery < sequence.indexOf("retry");
+  }), seed);
+  assertEquals(sequences.length, 8, `seed ${seed}; distinct retry-after-failure sequences`);
+
+  for (const sequence of sequences) {
+    const trace = `seed ${seed}; ${sequence.join(" -> ")}`;
+    const { stripe, send, deps } = setup();
+    const { who, signup, pi } = await paidSpot(send, 10);
+    assertEquals((await cancel(signup, who)).amount, 750);
+    const refund = stripe.dashboardRefund(pi, 750);
+    let failureEvent: ReturnType<FakeStripe["refundFails"]> | undefined;
+
+    for (const action of sequence) {
+      if (action === "record-success") {
+        await rpc("record_refund", {
+          p_signup: signup, p_refund: refund.id, p_amount: refund.amount, p_ok: true,
+        });
+      } else if (action === "failure-event" || action === "duplicate-failure-event") {
+        failureEvent ??= stripe.refundFails(pi);
+        assertEquals(await send(failureEvent), 200, trace);
+      } else {
+        assertEquals(await sendOwedRefunds(deps, 50), { done: 0, failed: 0 }, trace);
+      }
+    }
+
+    const [state] = await sql`select status, refunded_at, refund_id, refund_status from public.signups where id = ${signup}`;
+    assertEquals(state, { status: "cancelled", refunded_at: null, refund_id: null, refund_status: "failed" }, trace);
+    const ledger = await sql`select stripe_id, amount_cents from public.payments
+      where refund_for = ${pi} order by amount_cents, stripe_id`;
+    assertEquals(ledger.map((line) => [line.stripe_id, line.amount_cents]), [
+      [refund.id, -750], [`${refund.id}-failed`, 750],
+    ], trace);
+    assertEquals((await sql`select count(*)::int as n from public.refund_failures where refund_id = ${refund.id}`)[0].n, 1, trace);
+    assertEquals(await listed(pi), { status: "paid", refunded_cents: 0 }, trace);
+    assertEquals(await rpc<{ signup_id: string }[]>("refunds_due", { p_signup: signup }), [], trace);
+    assertEquals(stripe.refundedSoFar(pi), 0, trace);
+    assertEquals(stripe.refundsMade.length, 0, trace);
+  }
 });
 
 Deno.test("a refund cancelled in the Stripe dashboard is undone the same way", opts, async () => {

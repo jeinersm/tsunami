@@ -150,6 +150,9 @@ webhook signatures are made and verified with Stripe's own library. Connects to
 `postgres://postgres:postgres@127.0.0.1:5432` unless `TEST_DATABASE_URL` is set, and creates scratch databases
 `tsunami_fn_test` and `tsunami_fn_refunds`.
 
+The [practice checkout and refund transitions](docs/payment-state-transitions.md) document the lifecycle invariants and
+the generated event-ordering and credit-conservation cases covered by the refund tests.
+
 ```bash
 npm ci --prefix tests/site
 (cd tests/site && npx playwright install chromium)
