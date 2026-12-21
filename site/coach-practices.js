@@ -14,7 +14,7 @@ function sendRefundsNow(act) {
   act(() => fn("send-refunds", {}), (r) => plural(r.done, "refund") + " sent."
     + (r.pending ? " " + r.pending + " awaiting Stripe." : "")
     + (r.needs_review ? " " + r.needs_review + " failed; check Reports." : "")
-    + (r.failed ? " " + r.failed + " did not go through and will be tried again." : ""));
+    + (r.failed ? " " + r.failed + " did not go through; " + (r.failed === 1 ? "it" : "they") + " will be tried again." : ""));
 }
 export function renderCoachPractices({ practices, coachSignups, refundIssues, now }, {
   act, stripeUrl, practiceForm, practiceScheduleDialog, openRoster,

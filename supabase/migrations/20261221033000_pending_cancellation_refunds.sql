@@ -289,4 +289,3 @@ begin
                             'amount', p_amount, 'remaining', lft - p_amount);
 end;
 $$;
-
