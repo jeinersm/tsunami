@@ -5236,7 +5236,6 @@ select pg_temp.fails('usawp: staging is coaches only',
   $q$select public.coach_usawp_stage('x.csv', '[]'::jsonb)$q$, 'Coaches only.');
 select pg_temp.as_user(:'D');
 select public.coach_usawp_stage('first.csv', '[{"First Name":"Zed","Last Name":"Nomber","Date of Birth":"1/2/1990","Individual Membership Memb No.":" ","Individual Membership Exp Date":""}]'::jsonb) as r0 \gset
-select pg_temp.chk('usawp: staging a new run supersedes the earlier staged one (setup)', true);
 select public.coach_usawp_stage('june.csv', $j$[
   {"First Name":"Zed","Last Name":"Nomber","Date of Birth":"1/2/1990","Gender":"Male","Individual Membership Memb No.":"","Individual Membership Exp Date":"","Individual Membership Status":""},
   {"First Name":"Ana","Last Name":"Fold","Date of Birth":"03/04/1995","Gender":"Female","Individual Membership Memb No.":" 111111 ","Individual Membership Exp Date":"12/31/2025","Individual Membership Status":"Lapsed"},
@@ -5253,7 +5252,8 @@ select pg_temp.chk('usawp: two rows for one person fold into one, keeping the la
    from usawp.run_people where run_id = :'run1'::uuid and last_name = 'Fold'));
 select pg_temp.chk('usawp: dates parse from MM/DD/YYYY, M/D/YYYY and YYYY-MM-DD',
   usawp.parse_date('01/24/2027') = date '2027-01-24' and usawp.parse_date('1/24/2027') = date '2027-01-24'
-  and usawp.parse_date('2027-01-24') = date '2027-01-24' and usawp.parse_date('') is null and usawp.parse_date(null) is null
+  and usawp.parse_date('2027-01-24') = date '2027-01-24' and usawp.parse_date('1/24/2027 0:00') = date '2027-01-24'
+  and usawp.parse_date('01/24/2027 12:30:00') = date '2027-01-24' and usawp.parse_date('') is null and usawp.parse_date(null) is null
   and (select birthday = date '1988-02-09' and expires = date '2027-01-24' from usawp.run_people where run_id = :'run1'::uuid and last_name = 'Dates')
   and (select birthday = date '1988-02-10' and expires = date '2027-01-24' from usawp.run_people where run_id = :'run1'::uuid and last_name = 'Iso'));
 select pg_temp.chk('usawp: member numbers are trimmed',
@@ -5267,6 +5267,154 @@ select pg_temp.chk('usawp: staging a new run supersedes the earlier staged one',
   (select status = 'superseded' from usawp.runs where id = (:'r0'::jsonb #>> '{run,id}')::uuid)
   and (select status = 'staged' from usawp.runs where id = :'run1'::uuid));
 select pg_temp.fails('usawp: the tables are closed to the browser', 'select * from usawp.run_people', 'permission denied');
+rollback;
+
+-- Players cannot change their own membership status.
+begin;
+select pg_temp.as_user(:'A');
+select pg_temp.fails('usawp: a player cannot update their own membership status',
+  $q$update public.profiles set usaw_status = 'Current' where id = auth.uid()$q$, 'permission denied');
+rollback;
+
+-- USA Water Polo import: matching. Made-up people only.
+begin;
+create function pg_temp.acct(p_id uuid, p_first text, p_last text, p_bday date, p_num text default null) returns void language plpgsql as $$
+begin
+  insert into auth.users (id, email, raw_user_meta_data) values (p_id, lower(p_first || p_last) || '@x.com', '{}');
+  update public.profiles set first_name = p_first, last_name = p_last, birthday = p_bday, usaw_number = p_num where id = p_id;
+end $$;
+create function pg_temp.tc(p_name text, p_bday date, p_num text default null, p_exp date default null, p_status text default null,
+                           p_pron text default null, p_other text[] default '{}', p_linked uuid default null) returns uuid language sql as $$
+  insert into teamup.customers (email, name, birthday, usaw_number, usaw_expires, usaw_status, pronouns, other_names, linked_user)
+  values (lower(replace(p_name, ' ', '')) || coalesce(p_num, '') || random()::text || '@x.com', p_name, p_bday, p_num, p_exp, p_status, p_pron, p_other, p_linked)
+  returning id $$;
+create function pg_temp.xr(p_first text, p_last text, p_dob text, p_num text, p_exp text default '', p_status text default 'Current', p_pron text default '')
+returns jsonb language sql as $$
+  select jsonb_build_object('First Name', p_first, 'Last Name', p_last, 'Date of Birth', p_dob, 'Individual Membership Memb No.', p_num,
+    'Individual Membership Exp Date', p_exp, 'Individual Membership Status', p_status, 'Gender Pronouns', p_pron) $$;
+create function pg_temp.mp(p_last text, out o text, out rsn text, out ncand int) language sql as $$
+  select outcome, reason, coalesce(jsonb_array_length(candidates), 0)
+  from usawp.run_people where run_id = (select id from usawp.runs where status = 'staged') and last_name = p_last $$;
+grant execute on function pg_temp.acct(uuid, text, text, date, text), pg_temp.tc(text, date, text, date, text, text, text[], uuid),
+  pg_temp.xr(text, text, text, text, text, text, text), pg_temp.mp(text) to public;
+
+select pg_temp.tc('Nicholas Numa', null, '111111');
+select pg_temp.tc('Ben Bday', date '1990-05-05');
+select pg_temp.tc('Cy Differ', date '1991-01-01', '999999');
+select pg_temp.tc('Christopher Fname', date '1992-07-08');
+select pg_temp.tc('Nora Nameonly', null);
+select pg_temp.tc('Bea Bdiff', date '1994-02-02');
+select pg_temp.tc('Sam Several', date '1995-04-04');
+select pg_temp.tc('Sam Several', date '1995-04-04');
+select pg_temp.tc('Shay Shared', date '1996-06-06');
+select pg_temp.acct('a1000000-0000-0000-0000-000000000001', 'Lin', 'Linked', date '1997-07-07');
+select pg_temp.tc('Lin Linked', date '1997-07-07', null, null, null, null, '{}', 'a1000000-0000-0000-0000-000000000001');
+select pg_temp.acct('a1000000-0000-0000-0000-000000000002', 'Cleo', 'Closed', date '1998-08-08');
+update public.profiles set closed_at = now() where id = 'a1000000-0000-0000-0000-000000000002';
+select pg_temp.tc('Una Unchanged', date '1999-09-09', '123123', date '2027-01-24', 'Current', 'she/her');
+select pg_temp.tc('Fay Folded', date '2002-02-02', '818181');
+select pg_temp.tc('Otto Othername', date '2003-03-03', null, null, null, null, array['Otis Alias']);
+-- remembered answers: a confirmation, a confirmation where the player typed another number, a rejection
+select pg_temp.tc('Remy Remembered', null) as remy \gset
+select pg_temp.tc('Con Confirmed', date '2000-01-01', '424242') as con \gset
+select pg_temp.tc('Rex Rejected', date '2001-01-01') as rex \gset
+insert into usawp.answers (customer_id, member_number, answer) values
+  (:'remy', '616161', 'same'), (:'con', '515151', 'same'), (:'rex', '626262', 'not_same');
+
+select pg_temp.as_user(:'D');
+select public.coach_usawp_stage('match.csv', jsonb_build_array(
+  pg_temp.xr('Nick', 'Numa', '2/2/1985', '111111', '1/24/2027', 'Unpaid'),
+  pg_temp.xr('Ben', 'Bday', '5/5/1990', '222222', '2027-02-01', 'Current', 'They/them/theirs/themselves'),
+  pg_temp.xr('Cy', 'Differ', '1/1/1991', '333333', '3/3/2027'),
+  pg_temp.xr('Chris', 'Fname', '07/08/1992', '444444'),
+  pg_temp.xr('Nora', 'Nameonly', '1/1/1993', '555555'),
+  pg_temp.xr('Bea', 'Bdiff', '3/3/1994', '666666'),
+  pg_temp.xr('Sam', 'Several', '4/4/1995', '777777'),
+  pg_temp.xr('Shay', 'Shared', '6/6/1996', '888881'),
+  pg_temp.xr('Shea', 'Shared', '6/6/1996', '888882'),
+  pg_temp.xr('Lin', 'Linked', '7/7/1997', '888888'),
+  pg_temp.xr('Cleo', 'Closed', '8/8/1998', '999991'),
+  pg_temp.xr('Nobody', 'Nowhere', '1/1/1980', '999992', '1/1/2027', 'Action Required'),
+  pg_temp.xr('Una', 'Unchanged', '9/9/1999', '123123', '1/24/2027', 'Current', 'She/her/hers/herself'),
+  pg_temp.xr('Fay', 'Folded', '2/2/2002', '818181', '1/1/2026'),
+  pg_temp.xr('Fay', 'Folded', '2/2/2002', '828282', '1/1/2027'),
+  pg_temp.xr('Otis', 'Alias', '3/3/2003', '838383'),
+  pg_temp.xr('Ray', 'Other', '1/1/1970', '616161', '', 'Invalid'),
+  pg_temp.xr('Con', 'Confirmed', '1/1/2000', '515151', '5/5/2027', 'Unpaid'),
+  pg_temp.xr('Rex', 'Rejected', '1/1/2001', '626262'),
+  pg_temp.xr('Bad', 'Dates', 'garbage', '848484', '13/45/2027'),
+  pg_temp.xr('Good', 'Dates', '', '858585', '1/24/2027 0:00'))) as _ \gset
+select id as mrun from usawp.runs where status = 'staged' \gset
+
+select pg_temp.chk('usawp: same member number is sure',
+  (select o = 'fill' and rsn = 'number' from pg_temp.mp('Numa')));
+select pg_temp.chk('usawp: same name and birthday is sure',
+  (select o = 'fill' and rsn = 'name_birthday' from pg_temp.mp('Bday')));
+select pg_temp.chk('usawp: same name and birthday but another valid number needs a check',
+  (select o = 'review' and rsn = 'number_differs' from pg_temp.mp('Differ')));
+select pg_temp.chk('usawp: different first name, same last name and birthday needs a check',
+  (select o = 'review' and rsn = 'first_name_differs' from pg_temp.mp('Fname')));
+select pg_temp.chk('usawp: name only when the record has no birthday needs a check',
+  (select o = 'review' and rsn = 'name_only' from pg_temp.mp('Nameonly')));
+select pg_temp.chk('usawp: same name, different birthday needs a check',
+  (select o = 'review' and rsn = 'birthday_differs' from pg_temp.mp('Bdiff')));
+select pg_temp.chk('usawp: two candidates needs a check listing both',
+  (select o = 'review' and rsn = 'several' and ncand = 2 from pg_temp.mp('Several')));
+select pg_temp.chk('usawp: one record wanted by two export people sends both to review',
+  (select count(*) = 2 and bool_and(outcome = 'review' and reason = 'shared_record')
+   from usawp.run_people where run_id = :'mrun' and last_name = 'Shared'));
+select pg_temp.chk('usawp: a TeamUp person linked to an account matches as the account',
+  (select o = 'fill' and rsn = 'name_birthday' and ncand = 1 from pg_temp.mp('Linked'))
+  and (select candidates -> 0 ->> 'kind' = 'account' and (candidates -> 0 ->> 'id')::uuid = 'a1000000-0000-0000-0000-000000000001'
+       from usawp.run_people where run_id = :'mrun' and last_name = 'Linked'));
+select pg_temp.chk('usawp: a closed account is never a candidate', (select o = 'none' from pg_temp.mp('Closed')));
+select pg_temp.chk('usawp: no candidate means no match', (select o = 'none' and ncand = 0 from pg_temp.mp('Nowhere')));
+select pg_temp.chk('usawp: an unchanged sure match is no_change',
+  (select o = 'no_change' and rsn = 'number' from pg_temp.mp('Unchanged')));
+select pg_temp.chk('usawp: a folded older number on the record matches and is replaced by the kept number',
+  (select o = 'fill' and rsn = 'number' from pg_temp.mp('Folded'))
+  and (select candidates -> 0 -> 'would_fill' ? 'usaw_number' from usawp.run_people where run_id = :'mrun' and last_name = 'Folded'));
+select pg_temp.chk('usawp: TeamUp other names are searched',
+  (select o = 'fill' and rsn = 'name_birthday' from pg_temp.mp('Alias')));
+select pg_temp.chk('usawp: a remembered confirmation is sure whatever the name',
+  (select o = 'fill' and rsn = 'remembered' and ncand = 1 from pg_temp.mp('Other'))
+  and (select candidates -> 0 ->> 'answer' = 'same' from usawp.run_people where run_id = :'mrun' and last_name = 'Other'));
+select pg_temp.chk('usawp: a confirmed match whose record holds another valid number changes nothing',
+  (select o = 'no_change' and rsn = 'number_differs' from pg_temp.mp('Confirmed'))
+  and (select candidates -> 0 -> 'would_fill' = '[]'::jsonb from usawp.run_people where run_id = :'mrun' and last_name = 'Confirmed'));
+select pg_temp.chk('usawp: a remembered rejection removes the candidate', (select o = 'none' from pg_temp.mp('Rejected')));
+select pg_temp.chk('usawp: would_fill lists the number, expiry, birthday, pronouns and status that would change',
+  (select candidates -> 0 -> 'would_fill' = '["usaw_number","usaw_expires","pronouns","usaw_status"]'::jsonb
+   from usawp.run_people where run_id = :'mrun' and last_name = 'Bday')
+  and (select candidates -> 0 -> 'would_fill' = '["usaw_expires","birthday","usaw_status"]'::jsonb
+   from usawp.run_people where run_id = :'mrun' and last_name = 'Numa'));
+select pg_temp.chk('usawp: pronouns map to the app options',
+  usawp.map_pronouns('He/him/his/himself') = 'he/him' and usawp.map_pronouns('She/her/hers/herself') = 'she/her'
+  and usawp.map_pronouns('They/them/theirs/themselves') = 'they/them'
+  and usawp.map_pronouns('Ze/Hir/Zir/Hirs/Zirs/Hirself/Zirself') = 'ze/zir'
+  and usawp.map_pronouns('Xe/xem') is null and usawp.map_pronouns('') is null);
+select pg_temp.chk('usawp: unparseable birthday or expiry is counted',
+  (select bad_dates = 2 from usawp.run_people where run_id = :'mrun' and last_name = 'Dates' and first_name = 'Bad')
+  and (select bad_dates = 0 from usawp.run_people where run_id = :'mrun' and last_name = 'Dates' and first_name = 'Good')
+  and (select expires = date '2027-01-24' from usawp.run_people where run_id = :'mrun' and last_name = 'Dates' and first_name = 'Good')
+  and (public.coach_usawp_preview(:'mrun'::uuid) -> 'counts' ->> 'bad_dates')::int = 1);
+select pg_temp.chk('usawp: the preview counts and lists each outcome',
+  (select (v -> 'counts' ->> 'fill')::int = (select count(*) from usawp.run_people where run_id = :'mrun' and outcome = 'fill')
+      and (v -> 'counts' ->> 'review')::int = (select count(*) from usawp.run_people where run_id = :'mrun' and outcome = 'review')
+      and (v -> 'counts' ->> 'none')::int = (select count(*) from usawp.run_people where run_id = :'mrun' and outcome = 'none')
+      and (v -> 'counts' ->> 'no_change')::int = 2
+      and jsonb_array_length(v -> 'review') = (v -> 'counts' ->> 'review')::int
+      and jsonb_array_length(v -> 'fill') = (v -> 'counts' ->> 'fill')::int
+      and jsonb_array_length(v -> 'none') = (v -> 'counts' ->> 'none')::int
+      and v -> 'review' -> 0 ? 'candidates' and v -> 'fill' -> 0 ? 'numbers'
+   from (select public.coach_usawp_preview(:'mrun'::uuid) as v) x));
+select pg_temp.chk('usawp: needs_action lists Action Required, Unpaid and Invalid players who have a sure match',
+  (select (v -> 'counts' ->> 'needs_action')::int = 2
+      and (select array_agg(e ->> 'last_name' order by e ->> 'last_name') = array['Numa', 'Other'] from jsonb_array_elements(v -> 'needs_action') e)
+   from (select public.coach_usawp_preview(:'mrun'::uuid) as v) x));
+select pg_temp.as_user(:'A');
+select pg_temp.fails('usawp: the preview is coaches only',
+  format($q$select public.coach_usawp_preview(%L::uuid)$q$, :'mrun'), 'Coaches only.');
 rollback;
 
 \echo ALL DB TESTS PASSED
