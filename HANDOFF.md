@@ -291,8 +291,9 @@ outbox, about a week before launch, needs Google Workspace access), a legal revi
 (`docs/waiver-draft.md`), the Olympic Club
 schedule, the final TeamUp upload and switch-over, and Stripe live mode when
 James says so. Testers are invited from Dec 18 and were told test bookings and payments are cleared before launch while
-their accounts and details stay: before switching Stripe to live, remove test-mode signups, payments, held spots,
-memberships bought in the app (Complimentary and TeamUp carry-overs stay), owed sessions and money checks, and clear
+their accounts and details stay: before switching Stripe to live, run `public.clear_test_mode_data()` (preview, then
+`'CLEAR TEST-MODE DATA'`; README, Remaining setup, step 7). It removes test-mode signups, payments, held spots,
+memberships bought in the app (Complimentary and TeamUp carry-overs stay), owed sessions and money checks, and clears
 `recurring_checkouts`, `profiles.stripe_customer_id` and saved-card flags, since test-mode Stripe customers and cards don't exist in live mode.
 Stripe API version: pinned in `_shared/lib.ts` as `STRIPE_API_VERSION` (2025-02-24.acacia, stripe-node 17.7.0), and a
 function test checks every request names it, so a library upgrade can't change it quietly. Stripe's 2026-09-30 version
