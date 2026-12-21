@@ -143,12 +143,13 @@ let shot = 0;
 // Speed and size budgets (scenario 39). Each screen is loaded fresh three times as on a mid-range phone on a weak
 // mobile connection; the middle time until it shows must stay under its budget. The site's own files it loads must stay
 // under the file count and size, measured gzipped from the files on disk (the real supabase-js and config, not the
-// test's stand-ins). Measured Dec 21, locally and in CI to within 50 ms: the booking screen 10 files, 94 KB, about 1.9 s
-// (coach tools' code loads only for coaches); coach tools 18 files, 146 KB, about 3.0 s. Raise a budget only on
-// purpose, and say why in the commit.
+// test's stand-ins). Measured Dec 21, locally and in CI to within 50 ms: the booking screen 10 files, 113 KB, about 1.9 s
+// (coach tools' code loads only for coaches); coach tools 18 files, 164 KB, about 3.0 s. Both sizes include supabase-js
+// 2.104.1 (48 KB; #51 raised it from 29 KB). The times use the test's stand-in for supabase-js, so a bigger library
+// shows in the size budget only. Raise a budget only on purpose, and say why in the commit.
 const BUDGETS = [
-  { name: "Booking screen", hash: "#practices", ready: "#p-p-open", files: 10, kb: 110, ms: 2400, playerOnly: true },
-  { name: "Coach tools", hash: "#coach", ready: "nav[aria-label='Coach tools']", coach: true, files: 18, kb: 165, ms: 3500 },
+  { name: "Booking screen", hash: "#practices", ready: "#p-p-open", files: 10, kb: 130, ms: 2400, playerOnly: true },
+  { name: "Coach tools", hash: "#coach", ready: "nav[aria-label='Coach tools']", coach: true, files: 18, kb: 185, ms: 3500 },
 ];
 const axeFound = new Map(), sideways = new Set();
 const setupSeen = new Set();
