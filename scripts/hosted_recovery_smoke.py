@@ -27,6 +27,22 @@ def guard(ref, confirmation, project):
         raise ValueError("Management API did not identify SF Tsunami Staging.")
 
 
+def canonical_uuid(value):
+    return UUID(str(value))
+
+
+def uuid_equal(left, right):
+    try:
+        return canonical_uuid(left) == canonical_uuid(right)
+    except (TypeError, ValueError, AttributeError):
+        return False
+
+
+def mfa_ip_address_mismatch(status, result):
+    return (status >= 400 and isinstance(result, dict)
+            and (result.get("error_code") or result.get("code")) == "mfa_ip_address_mismatch")
+
+
 def request(method, url, key, body=None, bearer=None):
     headers = {"Authorization": f"Bearer {bearer or key}", "User-Agent": "tsunami-recovery-smoke"}
     if url.startswith("https://") and ".supabase.co/" in url:
@@ -60,11 +76,13 @@ def load_fixture(path, ref):
         raise ValueError("Fixture belongs to another project.")
     for role in ("player", "staff"):
         user = fixture[role]
-        UUID(user["id"])
+        canonical_uuid(user["id"])
         if not user["email"].endswith("@example.invalid") or not user["password"]:
             raise ValueError("Use synthetic example.invalid accounts.")
     for name in ("booking_id", "practice_id", "plan_id", "credit_id"):
-        UUID(fixture["expected"][name])
+        canonical_uuid(fixture["expected"][name])
+    if uuid_equal(fixture["player"]["id"], fixture["staff"]["id"]):
+        raise ValueError("The player and staff fixtures must have distinct identities.")
     if type(fixture["expected"]["credit_left"]) is not int or fixture["expected"]["credit_left"] < 1:
         raise ValueError("The fixture must include an unused pass.")
     if type(fixture["expected"]["balance_cents"]) is not int or fixture["expected"]["balance_cents"] < 1:
@@ -98,7 +116,8 @@ def smoke(ref, fixture, http=request, checks=None):
         user = fixture[role]
         status, result = api("POST", "/auth/v1/token?grant_type=password",
                              {"email": user["email"], "password": user["password"]})
-        if status != 200 or not isinstance(result, dict) or result.get("user", {}).get("id") != user["id"]:
+        if status != 200 or not isinstance(result, dict) or not uuid_equal(
+                result.get("user", {}).get("id"), user["id"]):
             raise RuntimeError(f"{role} sign-in failed")
         return result["access_token"]
 
@@ -106,15 +125,18 @@ def smoke(ref, fixture, http=request, checks=None):
     check("restored player sign-in", True)
     status, rows = api("GET", f"/rest/v1/signups?select=id,user_id,practice_id,status&id=eq.{expected['booking_id']}",
                        token=player)
-    check("restored booking", status == 200 and rows == [{
-        "id": expected["booking_id"], "user_id": fixture["player"]["id"],
-        "practice_id": expected["practice_id"], "status": "confirmed",
-    }])
+    booking_ok = (status == 200 and isinstance(rows, list) and len(rows) == 1
+                  and uuid_equal(rows[0].get("id"), expected["booking_id"])
+                  and uuid_equal(rows[0].get("user_id"), fixture["player"]["id"])
+                  and uuid_equal(rows[0].get("practice_id"), expected["practice_id"])
+                  and rows[0].get("status") == "confirmed")
+    check("restored booking", booking_ok)
     status, membership = api("POST", "/rest/v1/rpc/my_membership", {}, player)
     check("restored membership", status == 200 and isinstance(membership, dict)
-          and membership.get("active") is True and membership.get("plan_id") == expected["plan_id"])
+          and membership.get("active") is True
+          and uuid_equal(membership.get("plan_id"), expected["plan_id"]))
     check("restored unused pass", status == 200 and isinstance(membership, dict)
-          and any(c.get("id") == expected["credit_id"] and c.get("left") == expected["credit_left"]
+          and any(uuid_equal(c.get("id"), expected["credit_id"]) and c.get("left") == expected["credit_left"]
                   for c in membership.get("credits", [])))
     status, credit = api("POST", "/rest/v1/rpc/my_account_credit", {}, player)
     check("restored account credit", status == 200 and isinstance(credit, dict)
@@ -122,9 +144,10 @@ def smoke(ref, fixture, http=request, checks=None):
     roster = {"p_practices": [expected["practice_id"]]}
     status, result = api("POST", "/rest/v1/rpc/staff_roster", roster, player)
     check("player denied staff roster", roster_denied(status, result))
-    status, rows = api("GET", "/rest/v1/profiles?select=id", token=player)
+    status, rows = api("GET", "/rest/v1/profiles?select=id,role", token=player)
     check("player cannot read staff profile", status == 200 and isinstance(rows, list)
-          and rows == [{"id": fixture["player"]["id"]}])
+          and len(rows) == 1 and uuid_equal(rows[0].get("id"), fixture["player"]["id"])
+          and rows[0].get("role") == "player")
 
     staff = sign_in("staff")
     status, result = api("POST", "/rest/v1/rpc/staff_roster", roster, staff)
@@ -135,17 +158,25 @@ def smoke(ref, fixture, http=request, checks=None):
     if len(factors) != 1:
         raise RuntimeError("expected exactly one verified staff MFA factor")
     factor = factors[0]["id"]
-    UUID(factor)
-    status, challenge = api("POST", f"/auth/v1/factors/{factor}/challenge", {}, staff)
-    if status != 200 or not isinstance(challenge, dict):
-        raise RuntimeError("staff MFA challenge failed")
-    status, verified = api("POST", f"/auth/v1/factors/{factor}/verify",
-                           {"challenge_id": challenge["id"], "code": totp(fixture["staff"]["totp_secret"])}, staff)
-    if status != 200 or not isinstance(verified, dict) or not verified.get("access_token"):
-        raise RuntimeError("staff MFA verification failed")
+    canonical_uuid(factor)
+    verified = None
+    for _attempt in range(5):
+        status, challenge = api("POST", f"/auth/v1/factors/{factor}/challenge", {}, staff)
+        if status != 200 or not isinstance(challenge, dict) or not challenge.get("id"):
+            raise RuntimeError("staff MFA challenge failed")
+        status, result = api("POST", f"/auth/v1/factors/{factor}/verify",
+                             {"challenge_id": challenge["id"], "code": totp(fixture["staff"]["totp_secret"])},
+                             staff)
+        if status == 200 and isinstance(result, dict) and result.get("access_token"):
+            verified = result
+            break
+        if not mfa_ip_address_mismatch(status, result):
+            raise RuntimeError("staff MFA verification failed")
+    else:
+        raise RuntimeError("staff MFA verification exhausted transient address mismatches")
     status, rows = api("POST", "/rest/v1/rpc/staff_roster", roster, verified["access_token"])
     check("staff access after MFA", status == 200 and isinstance(rows, list)
-          and any(row.get("user_id") == fixture["player"]["id"] for row in rows))
+          and any(uuid_equal(row.get("user_id"), fixture["player"]["id"]) for row in rows))
     return checks
 
 

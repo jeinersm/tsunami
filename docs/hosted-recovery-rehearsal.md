@@ -15,7 +15,11 @@ hosted Auth, integrations, or the app. Do not dispatch its production-backup pat
 - Use only synthetic accounts, data and a synthetic backup created for this drill. Never download or restore a
   production backup, member data, production secrets, live Stripe keys, real push subscriptions or production
   notification endpoints. Use a separate staging website with its own `site/config.js`; the checked-in config points
-  at production and must not be used. Confirm its browser network requests and Auth redirects stay on staging.
+  at production and must not be used. In the staging deployment's copies of `site/_headers` and `site/index.html`,
+  replace only the production Supabase origin in each `connect-src` with `https://<staging-ref>.supabase.co`; preserve
+  the other CSP directives and security headers, and do not change the checked-in production files for this drill.
+  Verify both the deployed response header and the HTML meta policy allow the staging origin. Confirm the website's
+  browser network requests and Auth redirects stay on staging.
 - **Human/test credentials:** Supabase access token with staging management access, an isolated Stripe **test-mode**
   account and webhook signing secret, a controlled test email inbox/SMTP sink, a staging site, and a disposable
   authenticator. Keep credentials, backup files, fixture manifest, screenshots and unredacted logs outside the repo.
@@ -27,11 +31,11 @@ hosted Auth, integrations, or the app. Do not dispatch its production-backup pat
 
 ## Prepare a synthetic backup
 
-1. **Human:** in a disposable staging source with this commit's migrations, create two confirmed accounts with
-   `@example.invalid` addresses: one player and one coach. Give the coach a verified TOTP factor and securely record its
-   seed for the automated check. Use only a synthetic authenticator. Create an upcoming confirmed booking for the
-   player, an active practice-covering membership, an unused practice pass, and a positive account credit. Record the
-   exact player, coach, signup, practice, plan and credit IDs, unused pass count and balance in cents. None of the
+1. **Human:** in a disposable staging source with this commit's migrations, create confirmed synthetic player, coach
+   and admin accounts with `@example.invalid` addresses. Give the coach and admin verified TOTP factors and securely
+   record their seeds; use only a synthetic authenticator. Create an upcoming confirmed booking for the player, an
+   active practice-covering membership, an unused practice pass, and a positive account credit. Record the exact
+   player, coach, admin, signup, practice, plan and credit IDs, unused pass count and balance in cents. None of the
    fixtures may refer to a real Stripe customer. Create a separate synthetic drop-in player for payments so membership
    or credit does not make the paid booking free. Keep a private inventory of every fixture ID, test Stripe object and
    temporary configuration change; use it for cleanup. Include the restored player's expected values from **before**
@@ -61,23 +65,40 @@ hosted Auth, integrations, or the app. Do not dispatch its production-backup pat
    load the archive, record failure; do not silently substitute migrations for restored data.
 3. Rebuild the omitted Auth triggers and jobs with `scripts/restore_extras.sql`, but **do not commit active schedules**:
    in the dashboard SQL editor for the independently verified staging target, execute the entire file inside one
-   transaction followed by `update cron.job set active = false;` and `commit;`. Ensure existing jobs were already
-   disabled before starting. If any statement fails, roll back. Verify every row in `cron.job` is inactive before
-   proceeding, including `expire-holds`, `membership-reminders`, `money-check`, `push-alerts`, `refund-retry`,
-   `teamup-import-retention`, `teamup-import-publish`, and `booking-checkout-retention` when present. The script sets
-   the TeamUp worker availability flag; with schedules off, leave it off for the drill if appropriate. Review any
+   transaction followed by `update cron.job set active = false;`. Ensure existing jobs were already
+   disabled before starting. If any statement fails, roll back. In that same transaction, when
+   `teamup.import_worker_config` exists, also run
+   `update teamup.import_worker_config set available = false where singleton;` before committing. Verify every row in
+   `cron.job` is inactive before proceeding, including `expire-holds`, `membership-reminders`, `money-check`,
+   `push-alerts`, `refund-retry`, `teamup-import-retention`, `teamup-import-publish`, and `booking-checkout-retention`
+   when present. When the worker config exists, verify its singleton row has `available = false`. Review any
    additional schedules from the restored schema as well. The existing restore script does not recreate
    `zzz_staff_invite`: when `public.on_auth_user_staff_invite()` exists, recreate the trigger in the same transaction:
    `drop trigger if exists zzz_staff_invite on auth.users; create trigger zzz_staff_invite after insert or update of email, email_confirmed_at on auth.users for each row execute function public.on_auth_user_staff_invite();`
-   Verify all three Auth triggers exist and test a synthetic staff invite after email confirmation. If the function is
-   absent in an older backup, mark staff invites not applicable rather than inventing it.
+   Commit only after these changes. Verify all applicable Auth triggers exist and test the staff invite in step 4. If
+   the function is absent in an older backup, mark staff invites not applicable rather than inventing it.
 4. **Human:** configure Authentication site URL and redirect allowlist for the staging site only; enable the required
    email provider, confirmations, reset template and controlled SMTP sink. Use a separate real, controlled test inbox
    for delivery checks; `example.invalid` accounts intentionally cannot receive mail. Configure Google sign-in only if
-   there is a separate staging OAuth client. Confirm no link leads to production. Recreate staff roles for synthetic
-   accounts and enroll/verify MFA in the restored Auth project. Do not promote a real user. If restored factors cannot
-   be used, re-enroll the synthetic coach and update the private manifest; explicitly record that as re-enrollment,
-   not proof that factors were restored.
+   there is a separate staging OAuth client. Confirm no link leads to production. Verify the restored synthetic player,
+   coach and admin roles, and enroll/verify MFA for the synthetic coach and admin in the restored Auth project. Do not
+   promote a real user. If restored factors cannot be used, re-enroll the synthetic coach/admin and update the private
+   manifest; explicitly record that as re-enrollment, not proof that factors were restored.
+
+   Also set `public.settings.site_url` to the staging website's HTTPS base URL (without a trailing slash) and verify
+   the stored value. Auth URL settings and the Edge Function `SITE_URL` do not change this database setting. Before
+   allowing any email delivery, privately inspect every unsent `public.email_outbox` entry (for example,
+   `select id, kind, body from public.email_outbox where sent_at is null;`) and verify every link points to staging.
+   If any pending entry contains a production or other non-staging link, keep delivery disabled until it is corrected
+   or removed after confirming it contains only drill data; do not include recipients or message bodies in the report.
+
+   If the staff-invite function exists, test its trigger: create a new unconfirmed synthetic Auth account using the
+   controlled test inbox, then sign in as the synthetic admin, complete MFA, and invite that account through the admin
+   flow. Verify the invite is waiting and the account remains a player. Confirm the account using the staging-only
+   confirmation flow and verify its `public.profiles.role` is the invited role and its
+   `public.staff_invites` entry is consumed. Add this account to the private fixture inventory for cleanup. Do not
+   use the already-confirmed coach fixture for this test: `coach_invite_staff` applies roles directly to confirmed
+   accounts, bypassing `zzz_staff_invite`.
 5. **Human:** create fresh staging Vault entries `project_url` and `money_check_token`; `project_url` must be the
    target URL and the token must match the new Edge Function `MONEY_CHECK_TOKEN`. Never copy production Vault values.
    Deploy the Edge Functions from the tested commit to the verified staging project and configure `SITE_URL`,
@@ -115,12 +136,13 @@ export STAGING_REF='<verified-20-character-staging-ref>'
 python3 scripts/hosted_recovery_smoke.py "$STAGING_REF" /private/recovery-fixture.json --confirm-staging "$STAGING_REF"
 ```
 
-The script signs in both restored synthetic accounts, checks the exact booking, active plan, unused pass and account
-balance, denies the player staff roster/profile access, denies staff before MFA, and requires a successful MFA
-challenge and roster access afterwards. It prints only redacted check statuses and its own phase duration; nonzero
-means failure. A sign-in or MFA failure may stop later checks: mark those **blocked**, not passed. If a synthetic TOTP
-challenge fails because the address changes, rerun from a stable network. Also sign in to the **staging website** and
-visually confirm those same values: API success alone is not proof the recovered app displays them.
+The script requires distinct player and staff identities, verifies the player's role, checks the exact booking, active
+plan, unused pass and account balance, denies the player staff roster/profile access, denies staff before MFA, and
+requires a successful MFA challenge and roster access afterwards. It retries an MFA address mismatch with a fresh
+challenge up to five attempts. It prints only redacted check statuses and its own phase duration; nonzero means
+failure. A sign-in or MFA failure may stop later checks: mark those **blocked**, not passed. If address mismatches
+persist, rerun from a stable network. Also sign in to the **staging website** and visually confirm those same values:
+API success alone is not proof the recovered app displays them.
 
 ## Human functional checks
 
