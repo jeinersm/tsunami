@@ -5276,8 +5276,7 @@ select pg_temp.fails('usawp: a player cannot update their own membership status'
   $q$update public.profiles set usaw_status = 'Current' where id = auth.uid()$q$, 'permission denied');
 rollback;
 
--- USA Water Polo import: matching. Made-up people only.
-begin;
+-- USA Water Polo import test helpers (session-wide, used by the matching and apply blocks).
 create function pg_temp.acct(p_id uuid, p_first text, p_last text, p_bday date, p_num text default null) returns void language plpgsql as $$
 begin
   insert into auth.users (id, email, raw_user_meta_data) values (p_id, lower(p_first || p_last) || '@x.com', '{}');
@@ -5298,6 +5297,8 @@ create function pg_temp.mp(p_last text, out o text, out rsn text, out ncand int)
 grant execute on function pg_temp.acct(uuid, text, text, date, text), pg_temp.tc(text, date, text, date, text, text, text[], uuid),
   pg_temp.xr(text, text, text, text, text, text, text), pg_temp.mp(text) to public;
 
+-- USA Water Polo import: matching. Made-up people only.
+begin;
 select pg_temp.tc('Nicholas Numa', null, '111111');
 select pg_temp.tc('Ben Bday', date '1990-05-05');
 select pg_temp.tc('Cy Differ', date '1991-01-01', '999999');
@@ -5446,6 +5447,251 @@ select pg_temp.chk('usawp: the latest answer wins, and a not_same card stays in 
 select pg_temp.as_user(:'A');
 select pg_temp.fails('usawp: the preview is coaches only',
   format($q$select public.coach_usawp_preview(%L::uuid)$q$, :'mrun'), 'Coaches only.');
+rollback;
+
+-- USA Water Polo import: answers and apply. Made-up people only.
+begin;
+create function pg_temp.pn(p_run uuid, p_last text) returns int language sql as $$
+  select person from usawp.run_people where run_id = p_run and last_name = p_last $$;
+create function pg_temp.cu(p_id uuid) returns teamup.customers language sql as $$ select * from teamup.customers where id = p_id $$;
+grant execute on function pg_temp.pn(uuid, text), pg_temp.cu(uuid) to public;
+\set F a3000000-0000-0000-0000-000000000001
+\set K a3000000-0000-0000-0000-000000000002
+select pg_temp.acct(:'F', 'Fia', 'Fill', null);
+select pg_temp.acct(:'K', 'Bea', 'Keep', date '1991-01-01', '700006');
+-- the test kit fills every new profile; blank what these players haven't given
+update public.profiles set usaw_expires = null, pronouns = null where id = :'F';
+update public.profiles set usaw_expires = null, pronouns = 'she/her', gender = 'woman', profile_confirmed_at = '2026-12-01 10:00+00' where id = :'K';
+select coalesce(profile_confirmed_at::text, '-') as fia_pc, coalesce(gender, '-') as fia_gender from public.profiles where id = :'F' \gset
+select pg_temp.tc('Una One', date '1990-01-01', '1') as una \gset
+select pg_temp.tc('Fay Folded', date '2002-02-02', '818181') as fay \gset
+select pg_temp.tc('Lou Later', date '1984-04-04', '700004', date '2027-01-01') as lou \gset
+select pg_temp.tc('Ed Earlier', date '1985-05-05', '700005', date '2027-12-31') as ed \gset
+select pg_temp.tc('Sid Same', date '1986-06-06', '700007', date '2027-01-24', 'Current', 'he/him') as sid \gset
+update teamup.customers set usaw_status_as_of = date '2026-11-01' where id = :'sid';
+select pg_temp.tc('Pat Pron', date '1987-07-07', '700008') as pat \gset
+select pg_temp.tc('Christopher Fname', date '1992-07-08') as chris \gset
+select pg_temp.tc('Nora Nameonly', null) as nora \gset
+select pg_temp.tc('Sam Several', date '1995-04-04') as sam1 \gset
+select pg_temp.tc('Sam Several', date '1995-04-04') as sam2 \gset
+select pg_temp.tc('Gilbert Gemini', date '1996-06-06') as gil \gset
+select pg_temp.tc('Bea Bdiff', date '1994-02-02') as bdiff \gset
+select pg_temp.tc('Con Confirmed', date '2000-01-01', '424242', date '2026-01-01', 'Unpaid') as con \gset
+select pg_temp.tc('Cy Differ', date '1991-01-01', '999999') as cy \gset
+select pg_temp.tc('Remy Remembered', null) as remy \gset
+select pg_temp.tc('Tim Trim', date '1975-05-05', ' 700020 ') as tim \gset
+select pg_temp.tc('Val Valid', date '1976-06-06', ' 700021 ') as val \gset
+insert into usawp.answers (profile_id, customer_id, member_number, answer) values
+  (:'F', null, '700001', 'same'), (null, :'con', '515151', 'same'), (null, :'remy', '616161', 'same');
+insert into usawp.roster (member_number, first_name) values ('900000', 'Old');
+
+select jsonb_build_array(
+  pg_temp.xr('Fia', 'Fill', '5/15/1985', '700001', '12/31/2027', '', 'She/her/hers/herself') || '{"Gender":"Female"}',
+  pg_temp.xr('Una', 'One', '1/1/1990', '700002', '1/24/2027', 'Lapsed'),
+  pg_temp.xr('Fay', 'Folded', '2/2/2002', '818181', '1/1/2026', 'Lapsed'),
+  pg_temp.xr('Fay', 'Folded', '2/2/2002', '828282', '1/1/2027', 'Current'),
+  pg_temp.xr('Lou', 'Later', '4/4/1984', '700004', '6/30/2027', 'Action Required'),
+  pg_temp.xr('Ed', 'Earlier', '5/5/1985', '700005', '1/31/2027', 'Unpaid'),
+  pg_temp.xr('Bea', 'Keep', '2/2/1992', '700006', '12/31/2027', 'Invalid', 'They/them/theirs/themselves') || '{"Gender":"Male"}',
+  pg_temp.xr('Sid', 'Same', '6/6/1986', '700007', '1/24/2027', 'Current', 'He/him/his/himself'),
+  pg_temp.xr('Pat', 'Pron', '7/7/1987', '700008', '', 'Current', 'Xe/xem'),
+  pg_temp.xr('Chris', 'Fname', '07/08/1992', '444444', '3/3/2027', 'Action Required'),
+  pg_temp.xr('Nora', 'Nameonly', '1/1/1993', '555555'),
+  pg_temp.xr('Sam', 'Several', '4/4/1995', '777777'),
+  pg_temp.xr('Gil', 'Gemini', '6/6/1996', '700011', '1/1/2026'),
+  pg_temp.xr('Gil', 'Gemini', '6/6/1996', '700012', '1/1/2027'),
+  pg_temp.xr('Bea', 'Bdiff', '3/3/1994', '666666'),
+  pg_temp.xr('Con', 'Confirmed', '1/1/2000', '515151', '5/5/2027', 'Current'),
+  pg_temp.xr('Cy', 'Differ', '1/1/1991', '333333', '3/3/2027'),
+  pg_temp.xr('Ray', 'Other', '1/1/1970', '616161', '', 'Invalid'),
+  pg_temp.xr('Remy', 'Remembered', '2/2/1972', '717171'),
+  pg_temp.xr('Timothy', 'Trimmed', '1/1/1960', '700020'),
+  pg_temp.xr('Val', 'Valid', '6/6/1976', '700099')) as xa \gset
+
+select pg_temp.as_user(:'D');
+select pg_temp.chk('usawp: no import has been applied yet', public.coach_usawp_last() is null);
+select public.coach_usawp_stage('a.csv', :'xa'::jsonb) as _ \gset
+select id as ra from usawp.runs where status = 'staged' \gset
+
+select pg_temp.chk('usawp: a remembered confirmation is never demoted to shared_record; only the other contender is',
+  (select o = 'fill' and rsn = 'remembered' from pg_temp.mp('Other'))
+  and (select o = 'review' and rsn = 'shared_record' from pg_temp.mp('Remembered')));
+select pg_temp.chk('usawp: record member numbers are trimmed before comparing',
+  (select o = 'fill' and rsn = 'number' from pg_temp.mp('Trimmed')));
+select pg_temp.chk('usawp: a record number with spaces around it is still a valid number',
+  (select o = 'review' and rsn = 'number_differs' from pg_temp.mp('Valid')));
+select pg_temp.chk('usawp: staging alone does not write the roster',
+  not exists (select 1 from usawp.roster where member_number in ('818181', '828282', '700002'))
+  and exists (select 1 from usawp.roster where member_number = '900000'));
+
+-- answers on cards
+select public.coach_usawp_answer(:'ra', pg_temp.pn(:'ra', 'Fname'), 'teamup', :'chris', 'same') as ans \gset
+select pg_temp.chk('usawp: answering returns the person''s updated preview entry',
+  (:'ans'::jsonb ->> 'answer') = 'same' and (:'ans'::jsonb ->> 'last_name') = 'Fname'
+  and (:'ans'::jsonb -> 'candidates' -> 0 ->> 'answer') = 'same' and (:'ans'::jsonb ->> 'outcome') = 'review');
+select public.coach_usawp_answer(:'ra', pg_temp.pn(:'ra', 'Several'), 'teamup', :'sam2', 'same') as _ \gset
+select public.coach_usawp_answer(:'ra', pg_temp.pn(:'ra', 'Gemini'), 'teamup', :'gil', 'same') as _ \gset
+select pg_temp.chk('usawp: an answer is remembered for each of the person''s numbers',
+  (select count(*) = 2 and bool_and(answer = 'same' and answered_by = :'D'::uuid)
+          and array_agg(member_number order by member_number) = array['700011', '700012']
+   from usawp.answers where customer_id = :'gil'));
+select public.coach_usawp_answer(:'ra', pg_temp.pn(:'ra', 'Gemini'), 'teamup', :'gil', 'not_same') as _ \gset
+select pg_temp.chk('usawp: answering again replaces the earlier answer',
+  (select count(*) = 2 and bool_and(answer = 'not_same') from usawp.answers where customer_id = :'gil'));
+select public.coach_usawp_answer(:'ra', pg_temp.pn(:'ra', 'Gemini'), 'teamup', :'gil', 'later') as ans \gset
+select pg_temp.chk('usawp: decide later removes this import''s answer and leaves the card open',
+  not exists (select 1 from usawp.answers where customer_id = :'gil') and (:'ans'::jsonb ->> 'answer') is null);
+select public.coach_usawp_answer(:'ra', pg_temp.pn(:'ra', 'Gemini'), 'teamup', :'gil', 'same') as _ \gset
+select public.coach_usawp_answer(:'ra', pg_temp.pn(:'ra', 'Bdiff'), 'teamup', :'bdiff', 'not_same') as _ \gset
+select public.coach_usawp_answer(:'ra', pg_temp.pn(:'ra', 'Differ'), 'teamup', :'cy', 'same') as _ \gset
+select pg_temp.fails('usawp: an answer must be about one of the person''s candidates',
+  format($q$select public.coach_usawp_answer(%L, %s, 'teamup', %L, 'same')$q$, :'ra', pg_temp.pn(:'ra', 'Fname'), :'nora'),
+  'not on this import');
+select pg_temp.fails('usawp: an answer is same, not_same or later',
+  format($q$select public.coach_usawp_answer(%L, %s, 'teamup', %L, 'maybe')$q$, :'ra', pg_temp.pn(:'ra', 'Fname'), :'chris'),
+  'Unknown answer');
+select pg_temp.chk('usawp: no conflict while each record has one export person',
+  (public.coach_usawp_preview(:'ra'::uuid) -> 'counts' ->> 'conflicts')::int = 0);
+select public.coach_usawp_answer(:'ra', pg_temp.pn(:'ra', 'Remembered'), 'teamup', :'remy', 'same') as _ \gset
+select pg_temp.chk('usawp: the preview flags two export people who would write into one record',
+  (select (v -> 'counts' ->> 'conflicts')::int = 2
+      and (select array_agg(e ->> 'last_name' order by e ->> 'last_name') from jsonb_array_elements(v -> 'conflicts') e) = array['Other', 'Remembered']
+   from (select public.coach_usawp_preview(:'ra'::uuid) as v) x));
+
+-- apply
+select public.coach_usawp_apply(:'ra') as sa \gset
+select export_date as xd from usawp.runs where id = :'ra' \gset
+select pg_temp.chk('usawp: apply fills an empty number, expiry, birthday and pronouns',
+  (select usaw_number = '700001' and usaw_expires = date '2027-12-31' and birthday = date '1985-05-15' and pronouns = 'she/her'
+   from public.profiles where id = :'F'));
+select pg_temp.chk('usawp: apply replaces a 1-digit number', (pg_temp.cu(:'una')).usaw_number = '700002');
+select pg_temp.chk('usawp: apply replaces a folded older number with the kept one',
+  (select usaw_number = '828282' and usaw_expires = date '2027-01-01' from pg_temp.cu(:'fay')));
+select pg_temp.chk('usawp: apply moves the expiry later, never earlier',
+  (pg_temp.cu(:'lou')).usaw_expires = date '2027-06-30' and (pg_temp.cu(:'ed')).usaw_expires = date '2027-12-31');
+select pg_temp.chk('usawp: apply never overwrites a birthday or pronouns, never touches gender or profile confirmation',
+  (select birthday = date '1991-01-01' and pronouns = 'she/her' and gender = 'woman' and profile_confirmed_at = '2026-12-01 10:00+00'
+          and usaw_expires = date '2027-12-31' from public.profiles where id = :'K')
+  and (select coalesce(profile_confirmed_at::text, '-') = :'fia_pc' and coalesce(gender, '-') = :'fia_gender' from public.profiles where id = :'F'));
+select pg_temp.chk('usawp: apply sets the status and its date for every status, Lapsed included',
+  (select usaw_status is null and usaw_status_as_of = :'xd'::date from public.profiles where id = :'F')
+  and (select usaw_status = 'Invalid' and usaw_status_as_of = :'xd'::date from public.profiles where id = :'K')
+  and (select usaw_status = 'Lapsed' and usaw_status_as_of = :'xd'::date from pg_temp.cu(:'una'))
+  and (select usaw_status = 'Current' and usaw_status_as_of = :'xd'::date from pg_temp.cu(:'fay'))
+  and (select usaw_status = 'Action Required' and usaw_status_as_of = :'xd'::date from pg_temp.cu(:'lou'))
+  and (select usaw_status = 'Unpaid' and usaw_status_as_of = :'xd'::date from pg_temp.cu(:'ed')));
+select pg_temp.chk('usawp: unmapped pronouns are not filled',
+  (select pronouns is null and usaw_status = 'Current' from pg_temp.cu(:'pat')));
+select pg_temp.chk('usawp: a review card answered same is applied to the chosen record; unanswered cards are not',
+  (select usaw_number = '444444' and usaw_expires = date '2027-03-03' and usaw_status = 'Action Required' from pg_temp.cu(:'chris'))
+  and (pg_temp.cu(:'sam2')).usaw_number = '777777' and (pg_temp.cu(:'sam1')).usaw_number is null
+  and (pg_temp.cu(:'gil')).usaw_number = '700012'
+  and (select usaw_number is null and usaw_status is null and usaw_status_as_of is null from pg_temp.cu(:'nora'))
+  and (pg_temp.cu(:'bdiff')).usaw_number is null and (pg_temp.cu(:'val')).usaw_number = ' 700021 '
+  and (:'sa'::jsonb ->> 'skipped_review')::int = 3);
+select pg_temp.chk('usawp: confirming a card whose record holds another valid number replaces it',
+  (pg_temp.cu(:'cy')).usaw_number = '333333');
+select pg_temp.chk('usawp: a confirmed person whose player changed their number is left alone, with no card',
+  (select o = 'no_change' and rsn = 'number_differs' from (select outcome as o, reason as rsn from usawp.run_people
+                                                          where run_id = :'ra' and last_name = 'Confirmed') x)
+  and (select usaw_number = '424242' and usaw_expires = date '2026-01-01' and usaw_status = 'Unpaid' and usaw_status_as_of is null
+       from pg_temp.cu(:'con')));
+select pg_temp.chk('usawp: two export people pointed at one record are both skipped and counted',
+  (select usaw_number is null and usaw_status is null and usaw_status_as_of is null from pg_temp.cu(:'remy'))
+  and (:'sa'::jsonb ->> 'conflicts')::int = 2);
+select pg_temp.chk('usawp: an unchanged match gets a fresh status date and no log line',
+  (pg_temp.cu(:'sid')).usaw_status_as_of = :'xd'::date
+  and not exists (select 1 from public.activity_log where action = 'usawp_fill' and subject_name = 'Sid Same'));
+select pg_temp.chk('usawp: one usawp_fill log line per changed record, listing fields and not values',
+  (select count(*) = 1 and bool_and(subject_user = :'F'::uuid and actor = :'D'::uuid and summary like '%member number%'
+                                    and summary not like '%700001%')
+   from public.activity_log where action = 'usawp_fill' and subject_name = 'Fia Fill')
+  and not exists (select 1 from public.activity_log where action = 'profile_edited' and subject_user = :'F'::uuid)
+  and (select count(*) = 1 and bool_and(subject_user is null) from public.activity_log where action = 'usawp_fill' and subject_name = 'Una One')
+  and (:'sa'::jsonb ->> 'filled')::int = (select count(*) from public.activity_log where action = 'usawp_fill' and details ->> 'run' = :'ra')
+  and (:'sa'::jsonb -> 'by_field' ->> 'usaw_number')::int = 7 and (:'sa'::jsonb -> 'by_field' ->> 'pronouns')::int = 1
+  and (:'sa'::jsonb -> 'by_field' ->> 'birthday')::int = 1);
+select pg_temp.chk('usawp: apply writes the roster, including folded numbers',
+  (select count(*) = 2 and bool_and(first_seen_run = :'ra'::uuid and last_seen_run = :'ra'::uuid and last_name = 'Folded')
+   from usawp.roster where member_number in ('818181', '828282'))
+  and (select count(*) from usawp.roster where last_seen_run = :'ra'::uuid)
+      = (select sum(cardinality(numbers)) from usawp.run_people where run_id = :'ra')
+  and exists (select 1 from usawp.roster where member_number = '900000'));
+select pg_temp.chk('usawp: apply marks the run applied with its summary',
+  (:'sa'::jsonb ->> 'confirmed')::int = 4
+  and (select status = 'applied' and applied_at is not null and applied_by = :'D'::uuid and (summary ->> 'filled')::int > 0
+          and (summary ->> 'rows')::int = 21 from usawp.runs where id = :'ra'));
+select pg_temp.fails('usawp: a run applies only once',
+  format($q$select public.coach_usawp_apply(%L)$q$, :'ra'), 'This import was already applied.');
+
+-- the same export again next month
+select md5(string_agg(to_jsonb(p)::text, '' order by p.id)) as before_p from public.profiles p \gset
+select md5(string_agg(to_jsonb(c)::text, '' order by c.id)) as before_c from teamup.customers c \gset
+select count(*) as before_log from public.activity_log \gset
+select public.coach_usawp_stage('a-again.csv', :'xa'::jsonb) as _ \gset
+select id as rb from usawp.runs where status = 'staged' \gset
+select pg_temp.chk('usawp: a same answer is remembered and the next run matches as remembered',
+  (select o = 'no_change' and rsn = 'remembered' from pg_temp.mp('Fname')));
+select pg_temp.chk('usawp: a not_same answer is remembered and the pair is never offered again',
+  (select o = 'none' and ncand = 0 from pg_temp.mp('Bdiff')));
+select public.coach_usawp_apply(:'rb') as sb \gset
+select pg_temp.chk('usawp: applying the same export twice changes nothing and logs nothing',
+  (select md5(string_agg(to_jsonb(p)::text, '' order by p.id)) = :'before_p' from public.profiles p)
+  and (select md5(string_agg(to_jsonb(c)::text, '' order by c.id)) = :'before_c' from teamup.customers c)
+  and (select count(*) = :'before_log' from public.activity_log)
+  and (:'sb'::jsonb ->> 'filled')::int = 0);
+select pg_temp.chk('usawp: a later import updates last_seen_run and keeps first_seen_run',
+  (select first_seen_run = :'ra'::uuid and last_seen_run = :'rb'::uuid from usawp.roster where member_number = '828282'));
+select pg_temp.chk('usawp: the last import shows its file, who and summary',
+  (select v ->> 'file_name' = 'a-again.csv' and v ->> 'applied_by' = 'Dave Diaz' and v ->> 'applied_at' is not null
+          and (v -> 'summary' ->> 'filled')::int = 0 and (v -> 'summary' ->> 'rows')::int = 21
+   from (select public.coach_usawp_last() as v) x));
+
+-- superseded and day-old runs
+select public.coach_usawp_stage('c.csv', :'xa'::jsonb) as _ \gset
+select id as rc from usawp.runs where status = 'staged' \gset
+select public.coach_usawp_answer(:'rc', pg_temp.pn(:'rc', 'Nameonly'), 'teamup', :'nora', 'same') as _ \gset
+select public.coach_usawp_stage('d.csv', :'xa'::jsonb) as _ \gset
+select id as rd from usawp.runs where status = 'staged' \gset
+select pg_temp.fails('usawp: a superseded run cannot be applied',
+  format($q$select public.coach_usawp_apply(%L)$q$, :'rc'), 'Upload the export again: a newer one was uploaded since.');
+select pg_temp.fails('usawp: a superseded run takes no more answers',
+  format($q$select public.coach_usawp_answer(%L, %s, 'teamup', %L, 'not_same')$q$, :'rc', pg_temp.pn(:'rc', 'Nameonly'), :'nora'),
+  'upload the export again');
+select pg_temp.chk('usawp: answers given on a superseded run are remembered',
+  exists (select 1 from usawp.answers where customer_id = :'nora' and member_number = '555555' and answer = 'same')
+  and (select outcome = 'fill' and reason = 'remembered' from usawp.run_people where run_id = :'rd' and last_name = 'Nameonly'));
+update usawp.runs set staged_at = now() - interval '25 hours' where id = :'rd';
+select pg_temp.fails('usawp: a day-old run cannot be applied',
+  format($q$select public.coach_usawp_apply(%L)$q$, :'rd'), 'Upload the export again: this one is more than a day old.');
+update usawp.runs set staged_at = now() where id = :'rd';
+select public.coach_usawp_stage('e.csv', :'xa'::jsonb) as _ \gset
+update usawp.runs set status = 'staged' where id = :'rd';   -- as if two admins staged at once
+select pg_temp.fails('usawp: an older run still marked staged cannot be applied once a newer one exists',
+  format($q$select public.coach_usawp_apply(%L)$q$, :'rd'), 'a newer one was uploaded since');
+
+-- remembered answers: list and undo
+select public.coach_usawp_answers() as al \gset
+select pg_temp.chk('usawp: remembered answers list the record, number, answer, who and when',
+  exists (select 1 from jsonb_array_elements(:'al'::jsonb) e
+          where e ->> 'name' = 'Bea Bdiff' and e ->> 'member_number' = '666666' and e ->> 'answer' = 'not_same'
+            and e ->> 'kind' = 'teamup' and e ->> 'answered_by' = 'Dave Diaz' and e ->> 'answered_at' is not null)
+  and exists (select 1 from jsonb_array_elements(:'al'::jsonb) e where e ->> 'name' = 'Fia Fill' and e ->> 'kind' = 'account'));
+select e ->> 'id' as bdans from jsonb_array_elements(:'al'::jsonb) e where e ->> 'member_number' = '666666' \gset
+select public.coach_usawp_undo(:'bdans') as _ \gset
+select public.coach_usawp_stage('f.csv', :'xa'::jsonb) as _ \gset
+select pg_temp.chk('usawp: an undone answer is asked again',
+  not exists (select 1 from usawp.answers where customer_id = :'bdiff')
+  and (select outcome = 'review' and reason = 'birthday_differs' from usawp.run_people
+       where run_id = (select id from usawp.runs order by staged_at desc limit 1) and last_name = 'Bdiff'));
+
+select pg_temp.as_user(:'A');
+select pg_temp.fails('usawp: answering is coaches only',
+  format($q$select public.coach_usawp_answer(%L, 1, 'teamup', %L, 'same')$q$, :'rd', :'nora'), 'Coaches only.');
+select pg_temp.fails('usawp: apply is coaches only', format($q$select public.coach_usawp_apply(%L)$q$, :'rd'), 'Coaches only.');
+select pg_temp.fails('usawp: undo is coaches only', format($q$select public.coach_usawp_undo(%L)$q$, :'bdans'), 'Coaches only.');
+select pg_temp.fails('usawp: the answers list is coaches only', 'select public.coach_usawp_answers()', 'Coaches only.');
+select pg_temp.fails('usawp: the last import is coaches only', 'select public.coach_usawp_last()', 'Coaches only.');
 rollback;
 
 \echo ALL DB TESTS PASSED

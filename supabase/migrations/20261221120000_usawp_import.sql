@@ -34,12 +34,14 @@ create table usawp.runs (
   staged_by uuid references public.profiles (id) on delete set null,
   file_name text,
   export_date date not null,
-  staged_at timestamptz not null default now(),
+  staged_at timestamptz not null default clock_timestamp(),   -- wall clock: two runs staged in one transaction still order
   status text not null default 'staged' check (status in ('staged', 'applied', 'superseded')),
   applied_at timestamptz,
+  applied_by uuid references public.profiles (id) on delete set null,
   summary jsonb
 );
 create index usawp_runs_staged_by_idx on usawp.runs (staged_by);
+create index usawp_runs_applied_by_idx on usawp.runs (applied_by);
 
 create table usawp.run_people (
   run_id uuid not null references usawp.runs (id) on delete cascade,
@@ -208,13 +210,14 @@ begin
     from usawp.run_people rp
     where rp.run_id = p_run and rp.outcome <> 'no_number'
   ), recs as (
+    -- record numbers are trimmed before they are compared or judged valid
     select 'account'::text as kind, pr.id, trim(pr.first_name || ' ' || pr.last_name) as name,
            array[teamup.norm_name(pr.first_name || ' ' || pr.last_name)] as names,
-           pr.birthday, pr.usaw_number as num, pr.usaw_expires as expires, pr.usaw_status as status, pr.pronouns
+           pr.birthday, nullif(btrim(pr.usaw_number), '') as num, pr.usaw_expires as expires, pr.usaw_status as status, pr.pronouns
     from public.profiles pr where pr.closed_at is null
     union all
     select 'teamup', c.id, c.name, array(select teamup.norm_name(x) from unnest(c.name || c.other_names) x),
-           c.birthday, c.usaw_number, c.usaw_expires, c.usaw_status, c.pronouns
+           c.birthday, nullif(btrim(c.usaw_number), ''), c.usaw_expires, c.usaw_status, c.pronouns
     from teamup.customers c where c.linked_user is null
   ), answers as (
     -- an answer about a TeamUp person who has since linked counts for their account
@@ -270,7 +273,8 @@ begin
   ), verdict as (
     select person,
            max(n) as n, max(rule) as rule, bool_and(confirmed_differs) as confirmed_differs,
-           bool_and(review_differs) as review_differs, bool_or(wanted_by > 1) as shared,
+           -- a remembered confirmation keeps its record; only the other contender goes to review
+           bool_and(review_differs) as review_differs, bool_or(wanted_by > 1 and rule <> 1) as shared,
            bool_and(cardinality(would_fill) = 0) as nothing,
            jsonb_agg(jsonb_build_object(
              'kind', kind, 'id', id, 'name', name, 'birthday', birthday, 'usaw_number', num, 'usaw_expires', expires,
@@ -301,17 +305,15 @@ begin
 end;
 $$;
 
--- What a staged run would do: counts and the people in each group.
-create or replace function public.coach_usawp_preview(p_run uuid) returns jsonb
-language plpgsql security definer set search_path = public, usawp as $$
-declare r usawp.runs; res jsonb;
-begin
-  if not public.is_coach() then raise exception 'Coaches only.'; end if;
-  select * into r from usawp.runs where id = p_run;
-  if not found then raise exception 'That import was not found.'; end if;
-
+-- Each staged person as the preview shows them, with answers read live from usawp.answers (never copied into the run).
+-- targets: the records Apply would write into (a sure match, or a candidate answered "same" on a card).
+-- conflict: another person in the run would write into one of the same records, so Apply skips both.
+create or replace function usawp.people_live(p_run uuid)
+returns table (person int, outcome text, bad_dates int, needs_action boolean, conflict boolean, targets jsonb, j jsonb)
+language sql stable set search_path = public, usawp, teamup as $$
   with live as (
-    -- candidates with the latest remembered answer for each (answers are read live, never copied into the run)
+    -- each candidate gets the latest answer about that record and any of the person's numbers; an answer about a
+    -- TeamUp person who has since linked counts for their account
     select rp.*,
       coalesce((select jsonb_agg(c.value || jsonb_build_object('answer', (
                   select a.answer from usawp.answers a left join teamup.customers tc on tc.id = a.customer_id
@@ -322,23 +324,46 @@ begin
                   order by a.answered_at desc, a.id limit 1)) order by c.ord)
                 from jsonb_array_elements(rp.candidates) with ordinality c(value, ord)), '[]'::jsonb) as cands
     from usawp.run_people rp where rp.run_id = p_run
-  ), pp as materialized (
-    select l.person, l.outcome, l.bad_dates, x.answer,
-           (l.status in ('Action Required', 'Unpaid', 'Invalid')
-            and ((l.outcome in ('fill', 'no_change') and l.reason is distinct from 'number_differs')
-                 or (l.outcome = 'review' and x.answer = 'same'))) as needs_action,
-           jsonb_build_object(
-             'person', l.person, 'numbers', to_jsonb(l.numbers), 'first_name', l.first_name, 'last_name', l.last_name,
-             'birthday', l.birthday, 'status', l.status, 'expires', l.expires, 'membership_type', l.membership_type,
-             'pronouns', l.pronouns, 'outcome', l.outcome, 'reason', l.reason,
-             'candidates', l.cands, 'answer', x.answer) as j
+  ), ans as (
+    select l.*, x.answer,
+      coalesce((select jsonb_agg(jsonb_build_object('kind', e ->> 'kind', 'id', e ->> 'id'))
+                from jsonb_array_elements(l.cands) e
+                where (l.outcome = 'review' and e ->> 'answer' = 'same')
+                   or (l.outcome in ('fill', 'no_change') and l.reason is distinct from 'number_differs'
+                       and e ->> 'answer' is distinct from 'not_same')), '[]'::jsonb) as targets
     from live l
     cross join lateral (select case
       when exists (select 1 from jsonb_array_elements(l.cands) e where e ->> 'answer' = 'same') then 'same'
       when jsonb_array_length(l.cands) > 0
            and not exists (select 1 from jsonb_array_elements(l.cands) e where e ->> 'answer' is distinct from 'not_same') then 'not_same'
       end as answer) x
+  ), hits as (
+    select a.person, t.value as rec from ans a, jsonb_array_elements(a.targets) t
+  ), clash as (
+    select distinct h.person from hits h join hits o on o.rec = h.rec and o.person <> h.person
   )
+  select a.person, a.outcome, a.bad_dates,
+    (a.status in ('Action Required', 'Unpaid', 'Invalid')
+     and ((a.outcome in ('fill', 'no_change') and a.reason is distinct from 'number_differs')
+          or (a.outcome = 'review' and a.answer = 'same'))),
+    k.person is not null, a.targets,
+    jsonb_build_object(
+      'person', a.person, 'numbers', to_jsonb(a.numbers), 'first_name', a.first_name, 'last_name', a.last_name,
+      'birthday', a.birthday, 'status', a.status, 'expires', a.expires, 'membership_type', a.membership_type,
+      'pronouns', a.pronouns, 'outcome', a.outcome, 'reason', a.reason,
+      'candidates', a.cands, 'answer', a.answer, 'conflict', k.person is not null)
+  from ans a left join clash k on k.person = a.person
+$$;
+
+-- What a staged run would do: counts and the people in each group.
+create or replace function public.coach_usawp_preview(p_run uuid) returns jsonb
+language plpgsql security definer set search_path = public, usawp as $$
+declare r usawp.runs; res jsonb;
+begin
+  if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  select * into r from usawp.runs where id = p_run;
+  if not found then raise exception 'That import was not found.'; end if;
+
   select jsonb_build_object(
     'counts', jsonb_build_object(
       'people', count(*),
@@ -348,16 +373,237 @@ begin
       'none', count(*) filter (where outcome = 'none'),
       'no_number', count(*) filter (where outcome = 'no_number'),
       'needs_action', count(*) filter (where needs_action),
+      'conflicts', count(*) filter (where conflict),
       'bad_dates', count(*) filter (where bad_dates > 0)),
     'fill', coalesce(jsonb_agg(j order by person) filter (where outcome = 'fill'), '[]'),
     'review', coalesce(jsonb_agg(j order by person) filter (where outcome = 'review'), '[]'),
     'no_change', coalesce(jsonb_agg(j order by person) filter (where outcome = 'no_change'), '[]'),
     'none', coalesce(jsonb_agg(j order by person) filter (where outcome = 'none'), '[]'),
-    'needs_action', coalesce(jsonb_agg(j order by person) filter (where needs_action), '[]'))
-  into res from pp;
+    'needs_action', coalesce(jsonb_agg(j order by person) filter (where needs_action), '[]'),
+    'conflicts', coalesce(jsonb_agg(j order by person) filter (where conflict), '[]'))
+  into res from usawp.people_live(p_run);
   return res || jsonb_build_object('run', to_jsonb(r));
 end;
 $$;
 
-revoke all on function public.coach_usawp_stage(text, jsonb), public.coach_usawp_preview(uuid) from public, anon;
-grant execute on function public.coach_usawp_stage(text, jsonb), public.coach_usawp_preview(uuid) to authenticated;
+-- Answer a card: 'same' / 'not_same' remember the answer for each of the person's numbers (replacing earlier answers
+-- about that record and those numbers); 'later' takes back what was answered since this run was staged.
+-- Matching is not re-run: the preview and Apply read answers live. Returns the person's updated preview entry.
+create or replace function public.coach_usawp_answer(p_run uuid, p_person int, p_kind text, p_id uuid, p_answer text)
+returns jsonb
+language plpgsql security definer set search_path = public, usawp, teamup as $$
+declare r usawp.runs; nums text[]; res jsonb;
+begin
+  if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  if p_answer is null or p_answer not in ('same', 'not_same', 'later') then raise exception 'Unknown answer.'; end if;
+  select * into r from usawp.runs where id = p_run;
+  if not found then raise exception 'That import was not found.'; end if;
+  if r.status <> 'staged' then raise exception 'This import can no longer be changed: upload the export again.'; end if;
+  select rp.numbers into nums from usawp.run_people rp
+  where rp.run_id = p_run and rp.person = p_person and cardinality(rp.numbers) > 0
+    and exists (select 1 from jsonb_array_elements(rp.candidates) c
+                where c ->> 'kind' = p_kind and (c ->> 'id')::uuid = p_id);
+  if not found then raise exception 'That match is not on this import.'; end if;
+
+  delete from usawp.answers a
+  where a.member_number = any (nums)
+    and ((p_kind = 'account' and (a.profile_id = p_id
+                                  or a.customer_id in (select c.id from teamup.customers c where c.linked_user = p_id)))
+      or (p_kind = 'teamup' and a.customer_id = p_id))
+    and (p_answer <> 'later' or a.answered_at >= r.staged_at);
+
+  if p_answer <> 'later' then
+    insert into usawp.answers (profile_id, customer_id, member_number, answer, answered_by, answered_at)
+    select case when p_kind = 'account' then p_id end, case when p_kind = 'teamup' then p_id end,
+           n, p_answer, auth.uid(), clock_timestamp()
+    from unnest(nums) n;
+  end if;
+
+  select l.j into res from usawp.people_live(p_run) l where l.person = p_person;
+  return res;
+end;
+$$;
+
+-- Forget a remembered answer. Details already filled in stay.
+create or replace function public.coach_usawp_undo(p_answer uuid) returns void
+language plpgsql security definer set search_path = public, usawp as $$
+begin
+  if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  delete from usawp.answers where id = p_answer;
+  if not found then raise exception 'That answer was not found.'; end if;
+end;
+$$;
+
+-- Remembered answers, newest first.
+create or replace function public.coach_usawp_answers() returns jsonb
+language plpgsql security definer set search_path = public, usawp, teamup as $$
+declare res jsonb;
+begin
+  if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', a.id,
+           'kind', case when a.profile_id is not null then 'account' else 'teamup' end,
+           'record_id', coalesce(a.profile_id, a.customer_id),
+           'name', coalesce(nullif(trim(p.first_name || ' ' || p.last_name), ''), c.name, ''),
+           'member_number', a.member_number, 'answer', a.answer,
+           'answered_by', case when a.answered_by is not null then public.person_name(a.answered_by) end,
+           'answered_at', a.answered_at) order by a.answered_at desc, a.id), '[]'::jsonb)
+  into res
+  from usawp.answers a
+  left join public.profiles p on p.id = a.profile_id
+  left join teamup.customers c on c.id = a.customer_id;
+  return res;
+end;
+$$;
+
+-- Apply a staged run: fill each sure match and each card answered "same" by the spec's fill rules, set the membership
+-- status and its date, write the roster, and mark the run applied. Answers are read live.
+create or replace function public.coach_usawp_apply(p_run uuid) returns jsonb
+language plpgsql security definer set search_path = public, usawp, teamup as $$
+declare
+  r usawp.runs;
+  actor uuid := public.current_actor();
+  prev_actor text := coalesce(current_setting('app.actor', true), '');
+  labels constant jsonb := '{"usaw_number": "member number", "usaw_expires": "expiry", "birthday": "birthday",
+                             "pronouns": "pronouns", "usaw_status": "membership status"}';
+  t record;
+  cur record;
+  ch text[];
+  filled int := 0;
+  by_field jsonb := '{"usaw_number": 0, "usaw_expires": 0, "birthday": 0, "pronouns": 0, "usaw_status": 0}';
+  confirmed int;
+  skipped_review int;
+  conflicts int;
+  f text;
+  ppl jsonb;
+  res jsonb;
+begin
+  if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  select * into r from usawp.runs where id = p_run for update;
+  if not found then raise exception 'That import was not found.'; end if;
+  if r.status = 'applied' then raise exception 'This import was already applied.'; end if;
+  if r.staged_at < now() - interval '1 day' then
+    raise exception 'Upload the export again: this one is more than a day old.';
+  end if;
+  -- any later run counts, whatever its status: two uploads at once can both be left 'staged'
+  if r.status = 'superseded' or exists (select 1 from usawp.runs o where o.id <> r.id and o.staged_at > r.staged_at) then
+    raise exception 'Upload the export again: a newer one was uploaded since.';
+  end if;
+
+  -- one read of the people, their live answers and conflicts, used for the counts and the fills
+  select coalesce(jsonb_agg(to_jsonb(l) - 'j'), '[]'::jsonb) into ppl from usawp.people_live(p_run) l;
+  select count(*) filter (where outcome = 'review' and targets <> '[]'::jsonb and not conflict),
+         count(*) filter (where outcome = 'review' and targets = '[]'::jsonb and not conflict),
+         count(*) filter (where conflict)
+  into confirmed, skipped_review, conflicts
+  from jsonb_to_recordset(ppl) as l(outcome text, targets jsonb, conflict boolean);
+
+  for t in
+    select l.person, l.outcome, x.value ->> 'kind' as kind, (x.value ->> 'id')::uuid as id,
+           rp.numbers, rp.birthday as pbd, rp.expires as pexp, rp.status as pstatus, usawp.map_pronouns(rp.pronouns) as ppron
+    from jsonb_to_recordset(ppl) as l(person int, outcome text, targets jsonb, conflict boolean)
+    join usawp.run_people rp on rp.run_id = p_run and rp.person = l.person
+    cross join lateral jsonb_array_elements(l.targets) x
+    where not l.conflict
+    order by l.person, x.value ->> 'id'
+  loop
+    if t.kind = 'account' then
+      select nullif(btrim(p.usaw_number), '') as num, p.usaw_expires as exp, p.birthday as bd, p.pronouns as pron,
+             p.usaw_status as st, p.usaw_status_as_of as asof, trim(p.first_name || ' ' || p.last_name) as name
+      into cur from public.profiles p where p.id = t.id and p.closed_at is null for update;
+    else
+      select nullif(btrim(c.usaw_number), '') as num, c.usaw_expires as exp, c.birthday as bd, c.pronouns as pron,
+             c.usaw_status as st, c.usaw_status_as_of as asof, c.name
+      into cur from teamup.customers c where c.id = t.id for update;
+    end if;
+    if not found then continue; end if;
+    -- a valid number that isn't one of the person's: only a card confirmed on this import replaces it; after an
+    -- earlier confirmation the player has typed another number since, so change nothing (status included)
+    if cur.num ~ '^\d{6,7}$' and not (cur.num = any (t.numbers)) and t.outcome <> 'review' then continue; end if;
+
+    ch := array_remove(array[
+      case when t.numbers[1] ~ '^\d{6,7}$' and cur.num is distinct from t.numbers[1] then 'usaw_number' end,
+      case when t.pexp is not null and (cur.exp is null or t.pexp > cur.exp) then 'usaw_expires' end,
+      case when cur.bd is null and t.pbd is not null then 'birthday' end,
+      case when btrim(coalesce(cur.pron, '')) = '' and t.ppron is not null then 'pronouns' end,
+      case when cur.st is distinct from t.pstatus then 'usaw_status' end], null);
+    if cardinality(ch) = 0 and cur.asof is not distinct from r.export_date then continue; end if;
+
+    if t.kind = 'account' then
+      -- the import writes its own log line below; acting as the player keeps the generic profile-edit line out
+      perform set_config('app.actor', t.id::text, true);
+      update public.profiles set
+        usaw_number = case when 'usaw_number' = any (ch) then t.numbers[1] else usaw_number end,
+        usaw_expires = case when 'usaw_expires' = any (ch) then t.pexp else usaw_expires end,
+        birthday = case when 'birthday' = any (ch) then t.pbd else birthday end,
+        pronouns = case when 'pronouns' = any (ch) then t.ppron else pronouns end,
+        usaw_status = t.pstatus, usaw_status_as_of = r.export_date
+      where id = t.id;
+      perform set_config('app.actor', prev_actor, true);
+    else
+      update teamup.customers set
+        usaw_number = case when 'usaw_number' = any (ch) then t.numbers[1] else usaw_number end,
+        usaw_expires = case when 'usaw_expires' = any (ch) then t.pexp else usaw_expires end,
+        birthday = case when 'birthday' = any (ch) then t.pbd else birthday end,
+        pronouns = case when 'pronouns' = any (ch) then t.ppron else pronouns end,
+        usaw_status = t.pstatus, usaw_status_as_of = r.export_date,
+        updated_at = case when cardinality(ch) > 0 then now() else updated_at end
+      where id = t.id;
+    end if;
+
+    if cardinality(ch) > 0 then
+      filled := filled + 1;
+      foreach f in array ch loop
+        by_field := jsonb_set(by_field, array[f], to_jsonb((by_field ->> f)::int + 1));
+      end loop;
+      -- which fields changed, never their values
+      insert into public.activity_log (actor, actor_name, action, subject_user, subject_name, summary, details)
+      values (actor, case when actor is null then '' else public.person_name(actor) end, 'usawp_fill',
+              case when t.kind = 'account' then t.id end, coalesce(cur.name, ''),
+              'Filled in ' || coalesce(nullif(cur.name, ''), 'someone') || '''s USA Water Polo details from the import: '
+                || (select string_agg(labels ->> x, ', ' order by o) from unnest(ch) with ordinality u(x, o)),
+              jsonb_build_object('run', p_run, 'kind', t.kind, 'record', t.id, 'fields', to_jsonb(ch)));
+    end if;
+  end loop;
+
+  -- the roster: every number of every person, folded numbers too; numbers absent from this export stay
+  insert into usawp.roster as ro (member_number, first_name, last_name, birthday, status, expires, membership_type, pronouns,
+                                  first_seen_run, last_seen_run, updated_at)
+  select n, rp.first_name, rp.last_name, rp.birthday, rp.status, rp.expires, rp.membership_type, rp.pronouns, p_run, p_run, now()
+  from usawp.run_people rp cross join unnest(rp.numbers) n
+  where rp.run_id = p_run
+  on conflict (member_number) do update set
+    first_name = excluded.first_name, last_name = excluded.last_name, birthday = excluded.birthday, status = excluded.status,
+    expires = excluded.expires, membership_type = excluded.membership_type, pronouns = excluded.pronouns,
+    first_seen_run = coalesce(ro.first_seen_run, excluded.first_seen_run), last_seen_run = excluded.last_seen_run,
+    updated_at = excluded.updated_at;
+
+  res := jsonb_build_object('filled', filled, 'by_field', by_field, 'confirmed', confirmed,
+                            'skipped_review', skipped_review, 'conflicts', conflicts);
+  update usawp.runs set status = 'applied', applied_at = now(), applied_by = actor, summary = coalesce(summary, '{}') || res
+  where id = p_run;
+  return res;
+end;
+$$;
+
+-- The last applied import, for the tab's header line; null if there is none.
+create or replace function public.coach_usawp_last() returns jsonb
+language plpgsql security definer set search_path = public, usawp as $$
+declare res jsonb;
+begin
+  if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  select jsonb_build_object('id', r.id, 'file_name', r.file_name, 'export_date', r.export_date, 'applied_at', r.applied_at,
+                            'applied_by', case when r.applied_by is not null then public.person_name(r.applied_by) end,
+                            'summary', r.summary)
+  into res
+  from usawp.runs r where r.status = 'applied' order by r.applied_at desc, r.staged_at desc limit 1;
+  return res;
+end;
+$$;
+
+revoke all on function public.coach_usawp_stage(text, jsonb), public.coach_usawp_preview(uuid),
+  public.coach_usawp_answer(uuid, int, text, uuid, text), public.coach_usawp_undo(uuid), public.coach_usawp_answers(),
+  public.coach_usawp_apply(uuid), public.coach_usawp_last() from public, anon;
+grant execute on function public.coach_usawp_stage(text, jsonb), public.coach_usawp_preview(uuid),
+  public.coach_usawp_answer(uuid, int, text, uuid, text), public.coach_usawp_undo(uuid), public.coach_usawp_answers(),
+  public.coach_usawp_apply(uuid), public.coach_usawp_last() to authenticated;
