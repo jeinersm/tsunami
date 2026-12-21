@@ -1372,6 +1372,28 @@ function publicSchedule() {
     h("p", { class: "sub", text: "The next four weeks. Sign in or create an account to sign up. Members get 8 practices a month; anyone can drop in." }),
     S.pub.length ? h("div", { class: "list" }, S.pub.map(row)) : h("div", { class: "empty", text: "Nothing posted for the next four weeks yet. Check back soon." }));
 }
+function recoveryCodeView() {
+  const email = h("input", { type: "email", autocomplete: "email", required: true });
+  const code = h("input", { type: "text", inputMode: "numeric", autocomplete: "one-time-code", required: true });
+  const submit = (event) => {
+    event.preventDefault();
+    const token = code.value.trim();
+    const address = email.value.trim();
+    act(async () => {
+      if (!/^\d{6,10}$/.test(token)) throw new Error("Enter the code from your newest reset email.");
+      await q(sb.auth.verifyOtp({ email: address, token, type: "recovery" }));
+      location.hash = "";
+    });
+  };
+  return h("form", { class: "panel auth", onsubmit: submit },
+    h("h2", { text: "Enter your reset code" }),
+    h("p", { class: "sub", text: "Use the email address on your account and the code from your newest reset email." }),
+    h("label", { class: "f" }, "Email", email),
+    h("label", { class: "f" }, "Reset code", code),
+    h("button", { class: "btn primary block", type: "submit", disabled: busy, text: "Verify code" }),
+    h("a", { class: "link", href: "#", text: "Back to sign in" }));
+}
+
 function recoveryDialog() {
   const v = { pw: "" };
   const close = modal([h("h3", { text: "Set a new password" }),
@@ -1430,6 +1452,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   drawMe(inPlace);
   if (!sb) { app.replaceChildren(h("div", { class: "banner bad", text: "This site is not set up yet: add the Supabase URL and anon key to config.js." })); return; }
   if (!S.authKnown) { app.replaceChildren(h("div", { class: "empty", text: "Loading practices…" })); return; }
+  if (location.hash === "#reset-password") { app.replaceChildren(recoveryCodeView()); return; }
   if (!S.session) { app.replaceChildren(...[testNotice(), ...authView()].filter(Boolean)); return; }
   if ((S.view === "coach" || S.view === "checkin") && !coachLoaded()) {
     app.replaceChildren(h("div", { class: "empty", text: "Loading…" }));
