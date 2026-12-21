@@ -6,8 +6,8 @@
 #   tests/clock/run_at.sh 2027-01-31T23:57:00-08:00
 #
 # Linux only (CI): libfaketime moves the clock for a fresh Postgres 16 cluster and for every test process by the same
-# offset, so the clock still runs and a suite started at 23:57 crosses midnight while it runs. The cluster runs in UTC,
-# as Supabase does.
+# offset (wall time only), so the clock still runs and a suite started at 23:57 crosses midnight while it runs. The
+# cluster runs in UTC, as Supabase does.
 set -euo pipefail
 
 moment=${1:?usage: run_at.sh <ISO time with offset>}
@@ -19,7 +19,7 @@ pgbin=$(ls -d /usr/lib/postgresql/16/bin 2>/dev/null || true)
 [ -n "$pgbin" ] || { echo "Postgres 16 server binaries not found." >&2; exit 2; }
 
 offset=$(( $(date -d "$moment" +%s) - $(date +%s) ))
-export LD_PRELOAD=$lib FAKETIME="$(printf '%+d' "$offset")" FAKETIME_NO_CACHE=1
+export LD_PRELOAD=$lib FAKETIME="$(printf '%+d' "$offset")" FAKETIME_DONT_FAKE_MONOTONIC=1 FAKETIME_NO_CACHE=1
 export PGHOST=127.0.0.1 PGPORT=54329 PGUSER=postgres PGPASSWORD=postgres PGCONNECT_TIMEOUT=5
 export TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:54329/postgres
 echo "Clock moved by ${FAKETIME}s. UTC now: $(date -u '+%F %T'). Pacific now: $(TZ=America/Los_Angeles date '+%F %T %Z')."
@@ -36,5 +36,7 @@ status=0
 run() { echo "::group::$1"; shift; if "$@"; then echo "::endgroup::"; else status=1; echo "::endgroup::"; echo "::error::$moment: failed: $*"; fi; }
 run "Database" bash -c 'createdb tsunami_sql_test && psql -v ON_ERROR_STOP=1 -q tsunami_sql_test -f tests/db_test.sql'
 run "Edge Functions" deno task test:functions
-run "Concurrency" python3 -u tests/rush/rush_test.py
+# Only the database's clock matters here: the test reads its own clock just to time waits, and Python's sleeps and
+# connection timeouts fail under libfaketime.
+run "Concurrency" env -u LD_PRELOAD python3 -u tests/rush/rush_test.py
 exit $status
