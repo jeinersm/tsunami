@@ -25,7 +25,7 @@ export function createCoachMembers({
   function memberFilters(tiers, now) {
     const today = pacificDate(now);
     const f = [["all", "All", () => true], ["pending", "Pending", (m) => !m.agreements_ok || !m.first_name],
-      ["expired", "USAWP expired", (m) => !m.usaw_expires || m.usaw_expires < today || usawPrompting(m.usaw_status)], ["staff", "Staff", (m) => m.role === "admin" || m.role === "coach"],
+      ["expired", "USAWP needs action", (m) => !m.usaw_expires || m.usaw_expires < today || usawPrompting(m.usaw_status)], ["staff", "Staff", (m) => m.role === "admin" || m.role === "coach"],
       ["stripe", "Members", (m) => m.membership_covers && !m.complimentary], ["comp", "Complimentary", (m) => m.complimentary],
       ["unconfirmed", "Details not confirmed", (m) => !m.profile_confirmed_at], ["blocked", "Blocked", (m) => !m.can_sign_up]];
     if (tiersEnabled) for (const t of tiers) f.push(["tier:" + t.id, t.name, (m) => m.tier_id === t.id]);

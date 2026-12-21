@@ -1880,9 +1880,9 @@ async function done(t) {
     const sdet = await t.p.getByRole("dialog").innerText();
     ok(/123456 · expires 2027-06-30 · Action Required \(as of Dec 15, 2026\)/.test(sdet), "Members: the status and its date follow the number");
     await t.p.keyboard.press("Escape");
-    await t.p.getByRole("button", { name: "USAWP expired", exact: true }).click();
+    await t.p.getByRole("button", { name: "USAWP needs action", exact: true }).click();
     const expiredList = await t.p.locator("#memberlist").innerText();
-    ok(expiredList.includes("Alex Park") && !expiredList.includes("Blair Chen"), "Members: the USAWP expired filter also finds a status that needs action");
+    ok(expiredList.includes("Alex Park") && !expiredList.includes("Blair Chen"), "Members: the USAWP needs action filter also finds a status that needs action");
     await done(t);
 
     // 26. TeamUp upload: files read in the browser, imported in order and in chunks, then Finish import.
@@ -2096,7 +2096,7 @@ async function done(t) {
       candidates: [uwCand("teamup", "tu-chris", "Christopher Example", { birthday: "1992-07-08", would_fill: ["usaw_number", "usaw_expires", "usaw_status"] })] })];
     const uwNone = [uwPerson(4, "Nobody", "Known", { numbers: ["999999"], outcome: "none", reason: null, status: "Lapsed" })];
     const uwPreview = { run: { id: "uw-run-1", file_name: "membership_status-2026-12-21.csv", export_date: "2026-12-21", status: "staged", staged_at: "2026-12-21T18:00:00Z" },
-      counts: { people: 5, fill: 2, review: 1, no_change: 0, none: 1, no_number: 1, needs_action: 1, conflicts: 0, bad_dates: 1 },
+      counts: { people: 5, fill: 2, review: 1, no_change: 0, none: 1, no_number: 1, no_name: 1, needs_action: 1, conflicts: 0, bad_dates: 1 },
       fill: uwFill, review: uwReview, no_change: [], none: uwNone, needs_action: [uwFill[1]], conflicts: [] };
     const uwHead = "First Name,Last Name,Date of Birth,Gender,Gender Pronouns,Individual Membership Status,Individual Membership Exp Date,"
       + "Individual Membership Memb No.,Individual Membership Membership Type,Individual Membership Primary Club";
@@ -2134,8 +2134,9 @@ async function done(t) {
     const uwText = await uwBox.innerText();
     ok(/Will fill in \(2\)/.test(uwText) && /Needs your check \(1\)/.test(uwText) && /No match \(1\)/.test(uwText) && /Nothing to change \(0\)/.test(uwText),
       "the preview shows Will fill in (2), Needs your check (1), Nothing to change (0) and No match (1)");
-    ok(/No member number \(skipped\): 1/.test(uwText) && /1 person has a date that couldn't be read/.test(uwText) && /Membership needs action \(1\)/.test(uwText),
-      "the preview counts rows with no member number, dates it couldn't read, and memberships that need action");
+    ok(/No member number \(skipped\): 1/.test(uwText) && /No name \(skipped\): 1/.test(uwText) && /1 person has a date that couldn't be read/.test(uwText)
+      && /Membership needs action \(1\)/.test(uwText),
+      "the preview counts rows with no member number, rows with no name, dates it couldn't read, and memberships that need action");
     ok(/Nothing changes until you press Apply/.test(uwText) && !/gender/i.test(uwText), "nothing changes before Apply, and gender is never shown");
     // The preview with every list open and its cards, on a small phone: nothing scrolls sideways.
     await uwBox.evaluate((box) => box.querySelectorAll("details").forEach((d) => { d.open = true; }));
@@ -2209,16 +2210,19 @@ async function done(t) {
     await done(t);
     // A card with two possible matches: Same person is asked per candidate; Not the same answers for both. An upload
     // this browser started earlier opens with its preview.
-    const uwSeveral = uwPerson(5, "Sam", "Same", { numbers: ["345678"], birthday: "1985-01-02", outcome: "review", reason: "several",
+    const uwSeveral = uwPerson(5, "Sam", "Same", { numbers: ["345678"], birthday: "1985-01-02", outcome: "review", reason: "several", conflict: true,
       candidates: [uwCand("account", OTHER, "Sam Same", { birthday: "1985-01-02", would_fill: ["usaw_number"] }),
         uwCand("teamup", "tu-sam", "Sam Same", { birthday: "1985-01-02", usaw_number: "345678", would_fill: ["usaw_status"] })] });
     t = await page(browser, base, coachFixtures({ usawp: { answers: [], preview: { ...uwPreview, run: { ...uwPreview.run, id: "uw-run-2" },
-      counts: { ...uwPreview.counts, review: 1, bad_dates: 0 }, review: [uwSeveral] } } }), "#coach/usawp", "",
+      counts: { ...uwPreview.counts, review: 1, bad_dates: 0, conflicts: 1 }, review: [uwSeveral], conflicts: [uwSeveral] } } }), "#coach/usawp", "",
     (p) => p.addInitScript((key) => localStorage.setItem(key, "uw-run-2"), "tsunami-usawp-run:" + ME));
     const several = t.p.locator("#uw_preview .uw-card").first();
     await several.getByText("More than one possible match").waitFor();
     ok(await several.getByRole("button", { name: "Same person as Sam Same (Account)" }).isVisible() && /Account: Sam Same/.test(await several.innerText())
       && /TeamUp: Sam Same · born Jan 2, 1985 · #345678/.test(await several.innerText()), "a card with two possible matches lists both, each with its own Same person");
+    ok(/point at the same player or share a member number, so neither is filled\. Fix the record by hand, or leave them for the next import\./.test(await several.innerText())
+      && /Skipped at Apply: 1 person in a clash with another row in the file \(the same player, or a shared member number\)\./.test(await t.p.locator("#uw_preview").innerText()),
+      "a card in a clash says neither row is filled and what to do; the preview counts it");
     await several.getByRole("button", { name: "Same person as Sam Same (TeamUp)" }).click();
     await several.locator("button[aria-pressed=true]").first().waitFor();
     const perCand = t.calls.filter((c) => c.name === "coach_usawp_answer").map((c) => c.values);

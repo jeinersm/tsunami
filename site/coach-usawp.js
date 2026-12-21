@@ -121,7 +121,7 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
         : "Not answered yet. It stays for the next import unless you answer.";
     return h("div", { class: "li dupe uw-card", "data-k": "uw-" + x.person },
       h("b", { text: REASONS[x.reason] || "Check this match" }),
-      x.conflict ? h("div", { class: "msg warn", text: "Another person in this file would fill in the same record. Neither is applied until only one of them is Same person." }) : null,
+      x.conflict ? h("div", { class: "msg warn", text: "This row and another in the file point at the same player or share a member number, so neither is filled. Fix the record by hand, or leave them for the next import." }) : null,
       h("div", { class: "dpair" }, exportSide(x), h("div", { class: "dside" }, cands.map((c) => recordSide(c, run, x, several)))),
       h("small", { class: "muted", text: status }),
       h("div", { class: "row end" },
@@ -139,7 +139,8 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
     return h("section", { class: "panel", id: "uw_preview" },
       h("h2", { text: "Preview of " + (run.file_name || "the export") }),
       h("p", { class: "muted", text: "Nothing changes until you press Apply." }),
-      group("Will fill in", p.fill, (x) => fullName(x) + " → " + target(x) + " · " + filling(x.candidates?.find((k) => k.answer !== "not_same")?.would_fill)),
+      group("Will fill in", p.fill, (x) => fullName(x) + " → " + target(x) + " · " + filling(x.candidates?.find((k) => k.answer !== "not_same")?.would_fill)
+        + (x.conflict ? " · skipped: clashes with another row" : "")),
       h("h3", { text: "Needs your check (" + p.review.length + ")" }),
       p.review.length ? h("div", { class: "list" }, p.review.map((x) => card(run, x)))
         : h("small", { class: "muted", text: "Nothing to check." }),
@@ -148,10 +149,11 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
       group("Membership needs action", p.needs_action, (x) => fullName(x) + " · " + x.status),
       h("div", { class: "list" },
         h("small", { text: "No member number (skipped): " + (c.no_number || 0) }),
+        c.no_name ? h("small", { text: "No name (skipped): " + c.no_name }) : null,
         c.bad_dates ? h("small", { text: people(c.bad_dates) + (c.bad_dates === 1 ? " has" : " have")
           + " a date that couldn't be read. That date is left out; check the file if it matters." }) : null,
-        c.conflicts ? h("div", { class: "msg warn", text: people(c.conflicts)
-          + " would fill in the same record as someone else. They are skipped at Apply until only one is Same person." }) : null),
+        c.conflicts ? h("div", { class: "msg warn", text: "Skipped at Apply: " + people(c.conflicts)
+          + " in a clash with another row in the file (the same player, or a shared member number)." }) : null),
       h("div", { class: "row end" }, h("button", { class: "btn primary", text: "Apply", disabled: isBusy(), onclick: () => apply(p) })),
       h("small", { class: "muted", text: "Apply fills in everything under Will fill in, plus every card marked Same person." }));
   }
@@ -168,7 +170,7 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
       h("b", { text: "Import applied" }),
       h("span", { text: "Filled in details for " + people(r.filled || 0) + (parts.length ? ": " + parts.join(", ") : "") + "." }),
       h("span", { text: [plural(r.confirmed || 0, "card") + " confirmed", r.skipped_review ? plural(r.skipped_review, "card") + " left for the next import" : null,
-        r.conflicts ? people(r.conflicts) + " skipped: same record as someone else" : null].filter(Boolean).join(" · ") + "." }));
+        r.conflicts ? people(r.conflicts) + " skipped: clashed with another row" : null].filter(Boolean).join(" · ") + "." }));
   }
 
   function lastLine(l) {
