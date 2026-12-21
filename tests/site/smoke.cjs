@@ -143,11 +143,13 @@ let shot = 0;
 // Speed and size budgets (scenario 39). Each screen is loaded fresh three times as on a mid-range phone on a weak
 // mobile connection; the middle time until it shows must stay under its budget. The site's own files it loads must stay
 // under the file count and size, measured gzipped from the files on disk (the real supabase-js and config, not the
-// test's stand-ins). Measured Dec 21: both screens 18 files, 145 KB, about 2.65 s, because the booking screen also
-// loads every coach module. Raise a budget only on purpose, and say why in the commit.
+// test's stand-ins). Measured Dec 21, locally and in CI to within 50 ms: the booking screen 10 files, 113 KB, about 1.9 s
+// (coach tools' code loads only for coaches); coach tools 18 files, 164 KB, about 3.0 s. Both sizes include supabase-js
+// 2.104.1 (48 KB; #51 raised it from 29 KB). The times use the test's stand-in for supabase-js, so a bigger library
+// shows in the size budget only. Raise a budget only on purpose, and say why in the commit.
 const BUDGETS = [
-  { name: "Booking screen", hash: "#practices", ready: "#p-p-open", files: 18, kb: 165, ms: 3500 },
-  { name: "Coach tools", hash: "#coach", ready: "nav[aria-label='Coach tools']", coach: true, files: 18, kb: 165, ms: 3500 },
+  { name: "Booking screen", hash: "#practices", ready: "#p-p-open", files: 10, kb: 130, ms: 2400, playerOnly: true },
+  { name: "Coach tools", hash: "#coach", ready: "nav[aria-label='Coach tools']", coach: true, files: 18, kb: 185, ms: 3500 },
 ];
 const axeFound = new Map(), sideways = new Set();
 const setupSeen = new Set();
@@ -2629,19 +2631,19 @@ async function done(t) {
       stamp(first);
       stampedServer = await serve(stampedSite);
       const stampedBase = "http://127.0.0.1:" + stampedServer.address().port;
-      const hasVersion = (p, build) => p.evaluate((v) => {
+      const PLAYER_MODULES = ["account.js", "app.js", "history-view.js", "supabase-client.js", "view-helpers.js"];
+      const COACH_MODULES = ["coach-checkin.js", "coach-members.js", "coach-payments.js", "coach-practices.js", "coach-reports.js", "coach-setup.js",
+        "coach-teamup.js", "practice-scheduling.js"];
+      const hasVersion = (p, build, modules = [...PLAYER_MODULES, ...COACH_MODULES]) => p.evaluate(([v, list]) => {
         const resources = performance.getEntriesByType("resource").map(({ name }) => new URL(name));
-        return ["account.js", "app.js", "coach-checkin.js", "coach-members.js", "coach-payments.js", "coach-reports.js", "coach-setup.js", "coach-teamup.js", "history-view.js", "practice-scheduling.js", "supabase-client.js", "view-helpers.js"].every((file) =>
-          resources.some((url) => url.pathname === "/" + file && url.searchParams.get("v") === v));
-      }, build);
+        return list.every((file) => resources.some((url) => url.pathname === "/" + file && url.searchParams.get("v") === v));
+      }, [build, modules]);
 
       t = await page(browser, stampedBase, fixtures(), "#practices");
       await t.p.locator("article.card").first().waitFor();
-      ok(await hasVersion(t.p, first), "the Pages stamp loads the app and all its modules at the same version");
-      ok(await t.p.evaluate((build) => performance.getEntriesByType("resource").some(({ name }) => {
-        const url = new URL(name);
-        return url.pathname === "/coach-practices.js" && url.searchParams.get("v") === build;
-      }), first), "the Coach Practices overview is served with the same version as the app");
+      ok(await hasVersion(t.p, first, PLAYER_MODULES), "the Pages stamp loads the app and a player's modules at the same version");
+      ok(!await t.p.evaluate((list) => performance.getEntriesByType("resource").some(({ name }) => list.includes(new URL(name).pathname.slice(1))), COACH_MODULES),
+        "...and none of the coach tools' code");
       const clients = await t.p.evaluate(() => window.__CALLS.filter((c) => c.type === "client"));
       ok(clients.length === 1 && clients[0].opts.auth.flowType === "pkce" && clients[0].opts.auth.persistSession
         && clients[0].opts.auth.autoRefreshToken && clients[0].opts.auth.detectSessionInUrl,
@@ -2774,6 +2776,10 @@ async function done(t) {
       }
       const ms = runs.map((r) => r.ms).sort((a, b) => a - b)[1], { files, kb } = runs[0];
       console.log(`BUDGET  ${screen.name}: ${files.length} files, ${kb.toFixed(0)} KB gzipped, shown in ${ms.toFixed(0)} ms (${runs.map((r) => r.ms.toFixed(0)).join(", ")}): ${files.join(" ")}`);
+      if (screen.playerOnly) {
+        const staff = files.filter((f) => /^\/(coach-|practice-scheduling)/.test(f));
+        ok(!staff.length, `${screen.name} loads none of the coach tools' code` + (staff.length ? `: ${staff.join(" ")}` : ""));
+      }
       ok(files.length <= screen.files, `${screen.name} loads at most ${screen.files} of the site's files (${files.length})`);
       ok(kb <= screen.kb, `${screen.name} loads at most ${screen.kb} KB gzipped (${kb.toFixed(0)})`);
       ok(ms <= screen.ms, `${screen.name} shows within ${screen.ms / 1000} s on a slow phone and connection (${ms.toFixed(0)} ms)`);
