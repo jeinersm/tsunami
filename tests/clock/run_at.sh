@@ -19,7 +19,7 @@ pgbin=$(ls -d /usr/lib/postgresql/16/bin 2>/dev/null || true)
 [ -n "$pgbin" ] || { echo "Postgres 16 server binaries not found." >&2; exit 2; }
 
 offset=$(( $(date -d "$moment" +%s) - $(date +%s) ))
-export LD_PRELOAD=$lib FAKETIME="$(printf '%+d' "$offset")" FAKETIME_DONT_FAKE_MONOTONIC=1 FAKETIME_NO_CACHE=1
+export LD_PRELOAD=$lib FAKETIME="$(printf '%+d' "$offset")" FAKETIME_NO_CACHE=1
 export PGHOST=127.0.0.1 PGPORT=54329 PGUSER=postgres PGPASSWORD=postgres PGCONNECT_TIMEOUT=5
 export TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:54329/postgres
 echo "Clock moved by ${FAKETIME}s. UTC now: $(date -u '+%F %T'). Pacific now: $(TZ=America/Los_Angeles date '+%F %T %Z')."

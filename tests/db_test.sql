@@ -211,7 +211,8 @@ insert into public.signups (practice_id, user_id, role, status, paid_via)
   values ('30000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-00000000000e', 'field', 'confirmed', 'membership');
 select public.cancel_signup_db((select id from public.signups where practice_id = '30000000-0000-0000-0000-000000000001' and user_id = 'e0000000-0000-0000-0000-00000000000e'), 'e0000000-0000-0000-0000-00000000000e') as r \gset
 select pg_temp.chk('late cancel is flagged with no refund', (:'r'::jsonb ->> 'late')::boolean and not (:'r'::jsonb ->> 'refund')::boolean);
-select pg_temp.chk('...and the late cancel still uses a credit this month', (public.my_membership() ->> 'used')::int = 1);
+-- Counted in the practice's own month: ten hours from now can already be next month.
+select pg_temp.chk('...and the late cancel still uses a credit in its month', (public.my_price('30000000-0000-0000-0000-000000000001') ->> 'used')::int = 1);
 -- A membership set to cancel before the practice does not cover it
 update public.memberships set cancel_at_period_end = true, current_period_end = timestamptz '2099-06-11' where user_id = 'e0000000-0000-0000-0000-00000000000e';
 select pg_temp.chk('membership ending before the practice does not cover it', (public.my_price('20000000-0000-0000-0000-000000000004') ->> 'via') = 'stripe');
