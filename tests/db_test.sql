@@ -5174,7 +5174,7 @@ select pg_temp.chk('a new claim does not take a lapsed hold''s spot ahead of the
   :'wl_new' = 'waitlist' and (select status='pending' from public.signups where id=:'wl_waiting2'));
 rollback;
 
-\i supabase/migrations/20261221090000_usaw_warning_no_trial.sql
+\i supabase/migrations/20261221095000_usaw_warning_no_trial.sql
 
 begin;
 insert into public.practices(title,starts_at,ends_at,opens_at,full_refund_by,cancel_by,field_cap,goalie_cap,fee_cents)
