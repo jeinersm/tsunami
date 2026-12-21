@@ -1,0 +1,64 @@
+name: Clock
+
+# The test suites, run as if it were each moment below. Each one is where a rule or a test can change its answer:
+# a new Pacific day or month, the UTC date running ahead of Pacific, the overnight quiet hours, and daylight saving.
+on:
+  push:
+    branches: [claude/clock-tests]
+  pull_request:
+    paths:
+      - supabase/**
+      - tests/**
+      - .github/workflows/clock.yml
+  schedule:
+    - cron: '17 11 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  at:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Last minutes of a month
+            moment: 2027-01-31T23:57:00-08:00
+          - name: First minutes of a month
+            moment: 2027-02-01T00:02:00-08:00
+          - name: UTC already tomorrow
+            moment: 2027-01-15T16:30:00-08:00
+          - name: Quiet hours begin
+            moment: 2027-01-15T19:58:00-08:00
+          - name: Quiet hours end
+            moment: 2027-01-16T08:58:00-08:00
+          - name: Clocks go forward
+            moment: 2027-03-14T01:57:00-08:00
+          - name: Clocks go back
+            moment: 2027-11-07T01:57:00-07:00
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.9
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y faketime postgresql-16 postgresql-client-16
+          python3 -m pip install -r tests/rush/requirements.txt
+          deno cache --frozen tests/functions/*.ts
+      - name: Run the suites at ${{ matrix.moment }}
+        run: tests/clock/run_at.sh '${{ matrix.moment }}'
