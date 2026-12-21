@@ -5174,4 +5174,53 @@ select pg_temp.chk('a new claim does not take a lapsed hold''s spot ahead of the
   :'wl_new' = 'waitlist' and (select status='pending' from public.signups where id=:'wl_waiting2'));
 rollback;
 
+\i supabase/migrations/20261221090000_credit_on_covered_holds_and_discounts.sql
+
+-- Found by the generated booking sequences: account credit on a hold that a new membership then covers, and a
+-- discount paid partly or wholly with account credit.
+begin;
+\set MA 2026c000-0000-0000-0000-0000000000a1
+\set DC 2026c000-0000-0000-0000-0000000000a2
+\set DCODE 2026c000-0000-0000-0000-0000000000c2
+insert into auth.users (id, email, raw_user_meta_data) values
+  (:'MA', 'mia.activate@x.com', '{"full_name":"Mia Activate"}'), (:'DC', 'dev.code@x.com', '{"full_name":"Dev Code"}');
+insert into public.practices(title,starts_at,ends_at,opens_at,full_refund_by,cancel_by,field_cap,goalie_cap,fee_cents)
+values ('Credit, then a membership',now()+interval '66 days',now()+interval '66 days 1 hour',
+        now()-interval '1 day',now()+interval '65 days',now()+interval '65 days',5,1,1500)
+returning id as ma_practice \gset
+insert into public.account_credit (user_id, cents, reason, note) values (:'MA', 500, 'added', 'test');
+insert into public.signups(practice_id,user_id,role,status,amount_cents,hold_expires_at)
+values (:'ma_practice',:'MA','field','pending',1500,now()+interval '30 minutes') returning id as ma_hold \gset
+select public.use_account_credit(:'ma_hold');
+insert into public.memberships (user_id, plan_id, status, current_period_end, source)
+values (:'MA', '11111111-1111-1111-1111-111111111111', 'active', now() + interval '90 days', 'stripe');
+select public.membership_activated(:'MA');
+select pg_temp.chk('a hold that a new membership covers gives back the account credit put toward it',
+  (select status='confirmed' and paid_via='membership' and amount_cents=0 and credit_cents=0
+   from public.signups where id=:'ma_hold')
+  and public.account_balance(:'MA')=500);
+
+insert into public.discount_codes (id, code, percent_off, for_practices, max_uses)
+values (:'DCODE', 'SEQTWENTY', 20, true, 5);
+update public.profiles set discount_code_id = :'DCODE' where id = :'DC';
+insert into public.account_credit (user_id, cents, reason, note) values (:'DC', 500, 'added', 'test');
+insert into public.signups(practice_id,user_id,role,status,amount_cents,hold_expires_at)
+values (:'ma_practice',:'DC','field','pending',1200,now()+interval '30 minutes') returning id as dc_part \gset
+select public.use_account_credit(:'dc_part');
+select pg_temp.chk('a discounted hold keeps its code when account credit pays part of it',
+  (select amount_cents=700 and credit_cents=500 and discount_code_id=:'DCODE' from public.signups where id=:'dc_part'));
+insert into public.practices(title,starts_at,ends_at,opens_at,full_refund_by,cancel_by,field_cap,goalie_cap,fee_cents)
+values ('A discount paid with credit',now()+interval '67 days',now()+interval '67 days 1 hour',
+        now()-interval '1 day',now()+interval '66 days',now()+interval '66 days',5,1,1500)
+returning id as dc_practice \gset
+insert into public.account_credit (user_id, cents, reason, note) values (:'DC', 1200, 'added', 'test');
+insert into public.signups(practice_id,user_id,role,status,amount_cents,hold_expires_at)
+values (:'dc_practice',:'DC','field','pending',1200,now()+interval '30 minutes') returning id as dc_whole \gset
+select public.use_account_credit(:'dc_whole');
+select pg_temp.chk('a discounted booking paid wholly with account credit keeps its code and counts as a use',
+  (select status='confirmed' and paid_via='credit_account' and credit_cents=1200 and discount_code_id=:'DCODE'
+   from public.signups where id=:'dc_whole')
+  and public.code_uses(:'DCODE')=2);
+rollback;
+
 \echo ALL DB TESTS PASSED

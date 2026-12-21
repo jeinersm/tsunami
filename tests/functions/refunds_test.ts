@@ -319,11 +319,15 @@ Deno.test("a refused payment whose refund wasn't recorded settles when Stripe se
 });
 
 // ---- refunds Stripe accepted that fail later ---------------------------------------------------------------------
+// As a coach with two-step sign-in. One transaction, so the sign-in and the query share a connection: the pool has
+// several, and a setting made on one is not seen by a query sent on another.
 const problem = async (refund: string) => {
-  const [r] = await sql`select set_config('request.jwt.claims', jsonb_build_object('sub', ${await coach()}::text, 'aal', 'aal2')::text, false),
-    set_config('request.jwt.claim.sub', ${await coach()}, false)`;
-  assert(r);
-  const [{ coach_problems: all }] = await sql`select public.coach_problems()`;
+  const admin = await coach();
+  const [{ coach_problems: all }] = await sql.begin(async (tx) => {
+    await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: admin, aal: "aal2" })}, true),
+      set_config('request.jwt.claim.sub', ${admin}, true)`;
+    return await tx`select public.coach_problems()`;
+  });
   return (all as { stripe_id?: string; message: string }[]).filter((x) => x.stripe_id === refund).map((x) => x.message);
 };
 const refundId = async (stripe: FakeStripe, pi: string) => (await stripe.refunds.list({ payment_intent: pi })).data.at(-1)!.id;
