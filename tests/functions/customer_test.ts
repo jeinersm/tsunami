@@ -9,6 +9,7 @@ const asked: { key: string | null; body: string }[] = [];
 const byKey = new Map<string, { id: string; body: string }>();
 const details = new Map<string, URLSearchParams>();   // what Stripe holds for each customer after an update
 let failSave = 0;
+const stripeVersions = new Set<string | null>();   // the Stripe-Version header on every request to Stripe
 
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
@@ -16,6 +17,7 @@ globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => 
   const url = new URL(req.url);
   const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
   if (url.hostname === "api.stripe.com") {
+    stripeVersions.add(req.headers.get("Stripe-Version"));
     const body = await req.text();
     const update = url.pathname.match(/^\/v1\/customers\/(cus_\w+)$/);
     if (update) {
@@ -49,7 +51,7 @@ globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => 
 Deno.env.set("SUPABASE_URL", "http://localhost:1");
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "test-only");
 Deno.env.set("STRIPE_SECRET_KEY", "sk_test_fake_key");
-const { ensureCustomer } = await import("../../supabase/functions/_shared/lib.ts");
+const { ensureCustomer, STRIPE_API_VERSION } = await import("../../supabase/functions/_shared/lib.ts");
 
 Deno.test("two first payments at once make and keep one Stripe customer", opts, async () => {
   const before = { ...row };
@@ -79,4 +81,11 @@ Deno.test("a customer saved meanwhile is used, not replaced", opts, async () => 
   assertEquals(await ensureCustomer({ ...row, stripe_customer_id: null }), "cus_saved");
   assertEquals(row.stripe_customer_id, "cus_saved");
   globalThis.fetch = realFetch;
+});
+
+Deno.test("every request to Stripe names the API version the code was written for, whatever stripe-node defaults to", opts, () => {
+  // Moving to a newer version is a deliberate change: Checkout's payment_method_types becomes
+  // allowed_payment_method_types in 2026-09-30 (see lib.ts). Change this test with it.
+  assertEquals(STRIPE_API_VERSION, "2025-02-24.acacia");
+  assertEquals([...stripeVersions], [STRIPE_API_VERSION]);
 });

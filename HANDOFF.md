@@ -294,10 +294,13 @@ James says so. Testers are invited from Dec 18 and were told test bookings and p
 their accounts and details stay: before switching Stripe to live, remove test-mode signups, payments, held spots,
 memberships bought in the app (Complimentary and TeamUp carry-overs stay), owed sessions and money checks, and clear
 `recurring_checkouts`, `profiles.stripe_customer_id` and saved-card flags, since test-mode Stripe customers and cards don't exist in live mode.
-Stripe API version: the functions set no `apiVersion`, so they use the one built into stripe-node 17.7.0 (2025-02-24).
-Stripe's 2026-09-30 version (Endive) removes `payment_method_types` from Checkout Sessions, which `create-checkout`
-uses (cards for practices and events, ACH and cards for memberships). Before moving to a stripe-node release pinned to
-that version, switch those calls to `allowed_payment_method_types`. Link shows on card sessions unless
+Stripe API version: pinned in `_shared/lib.ts` as `STRIPE_API_VERSION` (2025-02-24.acacia, stripe-node 17.7.0), and a
+function test checks every request names it, so a library upgrade can't change it quietly. Stripe's 2026-09-30 version
+(Endive) removes `payment_method_types` from Checkout Sessions, which `create-checkout`, `pack.ts` and
+`membership_checkout.ts` use (cards for practices, events and packs; ACH and cards for memberships), and adds
+`allowed_payment_method_types`, which older versions don't have: the two change together, in one upgrade. Webhook
+events come in the endpoint's own version: the test endpoint was created at 2020-08-27 (checked Dec 21), and
+`handler.ts` reads both that and the 2025-03-31 shapes. Link shows on card sessions unless
 `wallet_options.link.display` is `never` (Stripe's "Link with Checkout" page); it's on by James's choice, and Link's
 bank payments settle on the card timeline, so the 35-minute hold is unaffected. Stripe is connected in test mode. Other DNS caches may still retain the old CNAME briefly. README.md
 has what is deployed, the remaining setup, and what has and has not been verified.
