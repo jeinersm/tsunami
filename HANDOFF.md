@@ -30,6 +30,10 @@ yet keep what was matched, and it carries over when they sign up.
 - Prompts: a player whose USA Water Polo status is Action Required, Unpaid or Invalid sees "USA Water Polo shows your
   membership as <Status> (as of <date>). Sign in at USA Water Polo to finish it so you're covered at practice." Coaches
   see the status on the roster and at check-in. Editing the member number clears the status until the next import.
+- Privacy: a staged upload keeps its people (and the names, birthdays and numbers of their possible matches) only while
+  it can still be applied; Apply and the next upload delete them, and the run keeps a summary line. Answers and undos are
+  in Activity (`usawp_answer`, `usawp_undo`, names only). Closing an account drops it from any staged upload and scrubs
+  the import's log lines about it, including ones written while it was a TeamUp record under another name.
 - Scale (local Postgres, made-up data, 470 TeamUp customers and a 550-row export, run as an admin; `tests/scale/usawp_scale.sql`,
   not run in CI): stage 0.21 s, preview 0.01 s, one answer 0.01 s, apply 0.03 s, far inside Supabase's 8 s limit.
 

@@ -5626,7 +5626,9 @@ select pg_temp.chk('usawp: the preview flags two export people who would write i
           = array['Dupe', 'Dupe-Wed', 'Other', 'Remembered']
    from (select public.coach_usawp_preview(:'ra'::uuid) as v) x));
 
--- apply
+-- apply (Apply deletes the run's people, so note what the checks below need first)
+select outcome || '/' || reason as con_before from usawp.run_people where run_id = :'ra' and last_name = 'Confirmed' \gset
+select count(distinct n) as ra_numbers from usawp.run_people, unnest(numbers) n where run_id = :'ra' \gset
 select public.coach_usawp_apply(:'ra') as sa \gset
 select export_date as xd from usawp.runs where id = :'ra' \gset
 select pg_temp.chk('usawp: apply fills an empty number, expiry, birthday and pronouns',
@@ -5669,8 +5671,7 @@ select pg_temp.chk('usawp: a review card answered same is applied to the chosen 
 select pg_temp.chk('usawp: confirming a card whose record holds another valid number replaces it',
   (pg_temp.cu(:'cy')).usaw_number = '333333');
 select pg_temp.chk('usawp: a confirmed person whose player changed their number is left alone, with no card',
-  (select o = 'no_change' and rsn = 'number_differs' from (select outcome as o, reason as rsn from usawp.run_people
-                                                          where run_id = :'ra' and last_name = 'Confirmed') x)
+  :'con_before' = 'no_change/number_differs'
   and (select usaw_number = '424242' and usaw_expires = date '2026-01-01' and usaw_status = 'Unpaid' and usaw_status_as_of is null
        from pg_temp.cu(:'con')));
 select pg_temp.chk('usawp: two export people pointed at one record are both skipped and counted',
@@ -5691,8 +5692,7 @@ select pg_temp.chk('usawp: one usawp_fill log line per changed record, listing f
 select pg_temp.chk('usawp: apply writes the roster, including folded numbers',
   (select count(*) = 2 and bool_and(first_seen_run = :'ra'::uuid and last_seen_run = :'ra'::uuid and last_name = 'Folded')
    from usawp.roster where member_number in ('818181', '828282'))
-  and (select count(*) from usawp.roster where last_seen_run = :'ra'::uuid)
-      = (select count(distinct n) from usawp.run_people, unnest(numbers) n where run_id = :'ra')
+  and (select count(*) = :'ra_numbers' from usawp.roster where last_seen_run = :'ra'::uuid)
   and exists (select 1 from usawp.roster where member_number = '900000'));
 select pg_temp.chk('usawp: apply marks the run applied with its summary',
   (:'sa'::jsonb ->> 'confirmed')::int = 4
@@ -5727,13 +5727,14 @@ select pg_temp.chk('usawp: the last import shows its file, who and summary',
 -- superseded and day-old runs
 select public.coach_usawp_stage('c.csv', :'xa'::jsonb) as _ \gset
 select id as rc from usawp.runs where status = 'staged' \gset
-select public.coach_usawp_answer(:'rc', pg_temp.pn(:'rc', 'Nameonly'), 'teamup', :'nora', 'same') as _ \gset
+select pg_temp.pn(:'rc', 'Nameonly') as rc_nora \gset
+select public.coach_usawp_answer(:'rc', :'rc_nora', 'teamup', :'nora', 'same') as _ \gset
 select public.coach_usawp_stage('d.csv', :'xa'::jsonb) as _ \gset
 select id as rd from usawp.runs where status = 'staged' \gset
 select pg_temp.fails('usawp: a superseded run cannot be applied',
   format($q$select public.coach_usawp_apply(%L)$q$, :'rc'), 'Upload the export again: a newer one was uploaded since.');
 select pg_temp.fails('usawp: a superseded run takes no more answers',
-  format($q$select public.coach_usawp_answer(%L, %s, 'teamup', %L, 'not_same')$q$, :'rc', pg_temp.pn(:'rc', 'Nameonly'), :'nora'),
+  format($q$select public.coach_usawp_answer(%L, %s, 'teamup', %L, 'not_same')$q$, :'rc', :'rc_nora', :'nora'),
   'upload the export again');
 select pg_temp.chk('usawp: answers given on a superseded run are remembered',
   exists (select 1 from usawp.answers where customer_id = :'nora' and member_number = '555555' and answer = 'same')
@@ -5825,6 +5826,9 @@ select pg_temp.chk('usawp: Download my data includes USA Water Polo status and a
 select public.close_account(:'L') as _ \gset
 select pg_temp.chk('usawp: closing an account deletes its answers and keeps the roster',
   not exists (select 1 from usawp.answers where profile_id = :'L')
+  -- the line Apply wrote while they were a TeamUp person names them too
+  and not exists (select 1 from public.activity_log where action like 'usawp%' and (summary like '%Lena%' or subject_name like '%Lena%'))
+  and exists (select 1 from public.activity_log where action = 'usawp_fill' and subject_user = :'L'::uuid and subject_name = 'Closed account')
   and exists (select 1 from usawp.roster where member_number = '414141')
   and (select usaw_status is null and usaw_status_as_of is null and usaw_number is null from public.profiles where id = :'L'));
 
@@ -5994,6 +5998,184 @@ select pg_temp.chk('usawp: coaches see the status in Members and the roster',
 select pg_temp.chk('usawp: coach_usaw_warnings carries the status warning',
   (select warning like 'USA Water Polo shows your membership as Unpaid%' from public.coach_usaw_warnings(array[:'sw_pr'::uuid]) limit 1));
 select pg_temp.fails('usawp: players cannot read the roster or members', 'select * from public.staff_roster(array[' || quote_literal(:'sw_pr') || '::uuid])', 'denied', 'anon');
+rollback;
+
+-- USA Water Polo import: closing an account, run clean-up, shared numbers, typed numbers, folding, nameless rows,
+-- logging answers, grants. Made-up people only.
+begin;
+create function pg_temp.pn(p_run uuid, p_last text) returns int language sql as $$
+  select person from usawp.run_people where run_id = p_run and last_name = p_last $$;
+create function pg_temp.cu(p_id uuid) returns teamup.customers language sql as $$ select * from teamup.customers where id = p_id $$;
+grant execute on function pg_temp.pn(uuid, text), pg_temp.cu(uuid) to public;
+\set T1 a6000000-0000-0000-0000-000000000001
+\set T2 a6000000-0000-0000-0000-000000000002
+\set T3 a6000000-0000-0000-0000-000000000003
+\set T4 a6000000-0000-0000-0000-000000000004
+\set T5 a6000000-0000-0000-0000-000000000005
+\set T6 a6000000-0000-0000-0000-000000000006
+
+-- The import writes log lines about TeamUp people; they follow the person to their account, and closing it scrubs them.
+select pg_temp.tc('Teo Teamname', date '1980-01-01') as teo \gset
+select pg_temp.tc('Mae Mergedrop', date '1981-01-01') as maedrop \gset
+select pg_temp.tc('Ula Unsure', null) as ula \gset
+select pg_temp.as_user(:'D');
+select public.coach_usawp_stage('f1.csv', jsonb_build_array(
+  pg_temp.xr('Teo', 'Teamname', '1/1/1980', '740001', '1/1/2027'),
+  pg_temp.xr('Mae', 'Mergedrop', '1/1/1981', '740002', '1/1/2027'),
+  pg_temp.xr('Ula', 'Unsure', '2/2/1982', '740003'))) as _ \gset
+select id as f1 from usawp.runs where status = 'staged' \gset
+select public.coach_usawp_answer(:'f1', pg_temp.pn(:'f1', 'Unsure'), 'teamup', :'ula', 'same') as _ \gset
+select pg_temp.chk('usawp: answering a card writes a log line naming the record, never the number',
+  (select count(*) = 1 and bool_and(subject_user is null and subject_name = 'Ula Unsure' and actor = :'D'::uuid and actor_name = 'Dave Diaz'
+          and summary = 'Confirmed a USA Water Polo import match for Ula Unsure' and summary !~ '\d'
+          and details ->> 'record' = :'ula' and details ->> 'kind' = 'teamup' and not details::text ~ '740003')
+   from public.activity_log where action = 'usawp_answer'));
+select public.coach_usawp_apply(:'f1') as _ \gset
+select pg_temp.chk('usawp: an applied run keeps its summary but not its people',
+  not exists (select 1 from usawp.run_people where run_id = :'f1')
+  and (select (summary ->> 'people')::int = 3 and (summary ->> 'filled')::int = 3 from usawp.runs where id = :'f1'));
+select pg_temp.tc('Mae Mergekeep', date '1981-01-01') as maekeep \gset
+select teamup.merge(:'maekeep', :'maedrop') as _ \gset
+select pg_temp.chk('usawp: merging TeamUp people moves the import''s log lines to the combined record',
+  (select details ->> 'record' = :'maekeep' from public.activity_log where action = 'usawp_fill' and subject_name = 'Mae Mergedrop'));
+select pg_temp.acct(:'T1', 'Theo', 'Accountside', date '1980-01-01');
+select pg_temp.acct(:'T4', 'Mira', 'Accountside', date '1981-01-01');
+select pg_temp.acct(:'T5', 'Una', 'Accountside', null);
+select public.coach_teamup_link(:'teo', :'T1') as _ \gset
+select public.coach_teamup_link(:'maekeep', :'T4') as _ \gset
+select public.coach_teamup_link(:'ula', :'T5') as _ \gset
+select pg_temp.chk('usawp: linking a TeamUp person moves the import''s log lines about them to the account',
+  (select subject_user = :'T1'::uuid from public.activity_log where action = 'usawp_fill' and details ->> 'record' = :'teo')
+  and (select subject_user = :'T4'::uuid from public.activity_log where action = 'usawp_fill' and details ->> 'record' = :'maekeep')
+  and (select count(*) = 2 and bool_and(subject_user = :'T5'::uuid) from public.activity_log
+       where action in ('usawp_fill', 'usawp_answer') and details ->> 'record' = :'ula'));
+select public.close_account(:'T1') as _ \gset
+select public.close_account(:'T4') as _ \gset
+select public.close_account(:'T5') as _ \gset
+select pg_temp.chk('usawp: closing an account scrubs the TeamUp name from the import''s log lines, whatever the account''s name',
+  not exists (select 1 from public.activity_log where action like 'usawp%'
+              and (summary ~ 'Teo|Teamname|Mae|Merge|Ula|Unsure|Accountside' or subject_name ~ 'Teo|Teamname|Mae|Merge|Ula|Unsure|Accountside'))
+  and (select count(*) = 4 and bool_and(subject_name = 'Closed account' and summary like '%Closed account%')
+       from public.activity_log where action in ('usawp_fill', 'usawp_answer')));
+
+-- Closing an account while a staged import names it as a candidate.
+select pg_temp.acct(:'T3', 'Cora', 'Closer', date '1983-03-03');
+select pg_temp.tc('Kai Customer', date '1984-04-04') as kai \gset
+select public.coach_usawp_stage('f2.csv', jsonb_build_array(
+  pg_temp.xr('Cora', 'Closer', '3/3/1983', '740004'),
+  pg_temp.xr('Coralie', 'Closer', '3/3/1983', '740005'),
+  pg_temp.xr('Kai', 'Customer', '4/4/1984', '740006'),
+  pg_temp.xr('Zoe', 'Bystander', '5/5/1985', '740007'))) as _ \gset
+select id as f2 from usawp.runs where status = 'staged' \gset
+select person as coralie from usawp.run_people where run_id = :'f2' and first_name = 'Coralie' \gset
+select pg_temp.chk('usawp: (setup) the staged import lists the account and the TeamUp person as candidates',
+  (select count(*) = 3 from usawp.run_people where run_id = :'f2'
+   and (candidates::text like '%' || :'T3' || '%' or candidates::text like '%' || :'kai' || '%')));
+select pg_temp.acct(:'T6', 'Kai', 'Customer', date '1984-04-04');
+select public.coach_teamup_link(:'kai', :'T6') as _ \gset
+select public.close_account(:'T3') as _ \gset
+select public.close_account(:'T6') as _ \gset
+-- closing acts as the player for the rest of the transaction
+select set_config('app.actor', '', true) as _ \gset
+select pg_temp.chk('usawp: closing an account forgets staged people whose candidates name it or its TeamUp record',
+  not exists (select 1 from usawp.run_people where candidates::text like '%' || :'T3' || '%' or candidates::text like '%' || :'kai' || '%')
+  and not exists (select 1 from usawp.run_people where to_jsonb(run_people)::text ~ 'Cora|Kai')
+  and exists (select 1 from usawp.run_people where run_id = :'f2' and last_name = 'Bystander'));
+select pg_temp.fails('usawp: an answer about an account closed since the upload is refused',
+  format($q$select public.coach_usawp_answer(%L, %s, 'account', %L, 'same')$q$, :'f2', :'coralie', :'T3'), 'closed their account');
+
+-- Two export people with one member number, matched to two different records: neither is filled.
+select pg_temp.tc('Ann Alpha', date '1986-06-06') as ann \gset
+select pg_temp.tc('Bob Beta', date '1987-07-07') as bob \gset
+select public.coach_usawp_stage('f3.csv', jsonb_build_array(
+  pg_temp.xr('Ann', 'Alpha', '6/6/1986', '750001', '1/1/2027'),
+  pg_temp.xr('Bob', 'Beta', '7/7/1987', '750001', '1/1/2027'),
+  pg_temp.xr('Cal', 'Gamma', '8/8/1988', '750002'))) as _ \gset
+select id as f3 from usawp.runs where status = 'staged' \gset
+select pg_temp.chk('usawp: staging forgets the people of runs that can no longer be applied',
+  not exists (select 1 from usawp.run_people where run_id = :'f2')
+  and (select status = 'superseded' and (summary ->> 'people')::int = 4 from usawp.runs where id = :'f2'));
+select pg_temp.chk('usawp: two people sharing a member number but matched to different records are both conflicts',
+  (select o = 'fill' from pg_temp.mp('Alpha')) and (select o = 'fill' from pg_temp.mp('Beta'))
+  and (select (v -> 'counts' ->> 'conflicts')::int = 2
+          and (select array_agg(e ->> 'last_name' order by e ->> 'last_name') from jsonb_array_elements(v -> 'conflicts') e) = array['Alpha', 'Beta']
+       from (select public.coach_usawp_preview(:'f3'::uuid) as v) x));
+select public.coach_usawp_apply(:'f3') as s3 \gset
+select pg_temp.chk('usawp: Apply fills neither record when two people share a member number',
+  (select usaw_number is null and usaw_status_as_of is null from pg_temp.cu(:'ann'))
+  and (select usaw_number is null and usaw_status_as_of is null from pg_temp.cu(:'bob'))
+  and (:'s3'::jsonb ->> 'conflicts')::int = 2);
+
+-- A card answered "Same person" on two records, then the player types another number: next month leaves it alone.
+select pg_temp.acct(:'T2', 'Twin', 'Typed', date '1988-08-08');
+update public.profiles set usaw_expires = null where id = :'T2';
+select pg_temp.tc('Twin Typed', date '1988-08-08') as twin \gset
+select public.coach_usawp_stage('f4.csv', jsonb_build_array(pg_temp.xr('Twin', 'Typed', '8/8/1988', '760001', '1/1/2027', 'Current'))) as _ \gset
+select id as f4 from usawp.runs where status = 'staged' \gset
+select public.coach_usawp_answer(:'f4', pg_temp.pn(:'f4', 'Typed'), 'account', :'T2', 'same') as _ \gset
+select public.coach_usawp_answer(:'f4', pg_temp.pn(:'f4', 'Typed'), 'teamup', :'twin', 'same') as _ \gset
+select pg_temp.chk('usawp: an answer about an account is logged against the account',
+  (select count(*) = 1 from public.activity_log where action = 'usawp_answer' and subject_user = :'T2'::uuid and subject_name = 'Twin Typed'));
+select public.coach_usawp_apply(:'f4') as _ \gset
+select pg_temp.chk('usawp: (setup) both records answered same get the number',
+  (select usaw_number = '760001' from public.profiles where id = :'T2') and (pg_temp.cu(:'twin')).usaw_number = '760001');
+select pg_temp.as_user(:'T2');
+set role authenticated;
+update public.profiles set usaw_number = '760099' where id = :'T2';
+reset role;
+select pg_temp.as_user(:'D');
+select public.coach_usawp_stage('f5.csv', jsonb_build_array(pg_temp.xr('Twin', 'Typed', '8/8/1988', '760001', '6/6/2027', 'Lapsed'))) as _ \gset
+select id as f5 from usawp.runs where status = 'staged' \gset
+select pg_temp.chk('usawp: (setup) the two-record card comes back already answered',
+  (select o = 'review' and rsn = 'several' from pg_temp.mp('Typed'))
+  and (select r ->> 'answer' = 'same' from jsonb_array_elements(public.coach_usawp_preview(:'f5'::uuid) -> 'review') r));
+select public.coach_usawp_apply(:'f5') as _ \gset
+select pg_temp.chk('usawp: a number the player typed after a confirmation on two records is left alone, status included',
+  (select usaw_number = '760099' and usaw_status is null and usaw_expires = date '2027-01-01' from public.profiles where id = :'T2')
+  and (select usaw_number = '760001' and usaw_status = 'Lapsed' and usaw_expires = date '2027-06-06' from pg_temp.cu(:'twin')));
+
+-- Undo writes a log line too.
+select id as twin_ans from usawp.answers where customer_id = :'twin' \gset
+select public.coach_usawp_undo(:'twin_ans') as _ \gset
+select pg_temp.chk('usawp: forgetting an answer writes a log line naming the record',
+  (select count(*) = 1 and bool_and(subject_user is null and subject_name = 'Twin Typed' and actor = :'D'::uuid
+          and summary = 'Forgot a remembered USA Water Polo answer for Twin Typed' and details ->> 'record' = :'twin')
+   from public.activity_log where action = 'usawp_undo'));
+
+-- Folding needs a birthday; rows with no name are counted.
+select public.coach_usawp_stage('f6.csv', jsonb_build_array(
+  pg_temp.xr('Ned', 'Nobday', '', '770001'),
+  pg_temp.xr('Ned', 'Nobday', '', '770002'),
+  pg_temp.xr('Ona', 'Onebday', '1/1/1990', '770004', '1/1/2026'),
+  pg_temp.xr('Ona', 'Onebday', '1/1/1990', '770005', '1/1/2027'),
+  pg_temp.xr('', '', '1/1/1990', '770003'),
+  pg_temp.xr(' ', '', '', ''))) as f6 \gset
+select pg_temp.chk('usawp: rows with one name and no birthday are not folded together',
+  (select count(*) = 2 from usawp.run_people where run_id = (:'f6'::jsonb #>> '{run,id}')::uuid and last_name = 'Nobday')
+  and (select count(*) = 1 and bool_and(numbers = '{770005,770004}') from usawp.run_people
+       where run_id = (:'f6'::jsonb #>> '{run,id}')::uuid and last_name = 'Onebday'));
+select pg_temp.chk('usawp: rows with no name are counted in the preview and the run summary',
+  (:'f6'::jsonb -> 'counts' ->> 'no_name')::int = 2
+  and (select (summary ->> 'no_name')::int = 2 and (summary ->> 'rows')::int = 6 from usawp.runs where id = (:'f6'::jsonb #>> '{run,id}')::uuid));
+
+-- Security: helpers have a fixed search_path; the tables have row security; the browser can't reach any of it.
+select pg_temp.chk('usawp: every function in the usawp schema has a fixed search_path',
+  not exists (select 1 from pg_proc p where p.pronamespace = 'usawp'::regnamespace
+              and not coalesce(array_to_string(p.proconfig, ',') like '%search_path=%', false)));
+select pg_temp.chk('usawp: row level security is on for every usawp table',
+  (select count(*) = 4 and bool_and(c.relrowsecurity) from pg_class c where c.relnamespace = 'usawp'::regnamespace and c.relkind = 'r'));
+select pg_temp.chk('usawp: anon cannot run the coach_usawp functions; nobody signed in can use the usawp schema',
+  (select count(*) = 7 and bool_and(not has_function_privilege('anon', p.oid, 'execute') and has_function_privilege('authenticated', p.oid, 'execute'))
+   from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'coach\_usawp\_%')
+  and not has_schema_privilege('authenticated', 'usawp', 'usage') and not has_schema_privilege('anon', 'usawp', 'usage'));
+select pg_temp.fails('usawp: anon cannot run the import', 'select public.coach_usawp_last()', 'permission denied', 'anon');
+select pg_temp.as_user(:'A');
+select pg_temp.chk('usawp: every coach_usawp function refuses a player',
+  (select bool_and(pg_get_functiondef(p.oid) like '%if not public.is_coach() then raise exception ''Coaches only.''%')
+   from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'coach\_usawp\_%'));
+select pg_temp.fails('usawp: a player cannot read the remembered answers', 'select public.coach_usawp_answers()', 'Coaches only.');
+select pg_temp.fails('usawp: a player cannot stage an export',
+  $q$select public.coach_usawp_stage('x.csv', '[{"First Name":"A"}]'::jsonb)$q$, 'Coaches only.');
 rollback;
 
 \echo ALL DB TESTS PASSED
