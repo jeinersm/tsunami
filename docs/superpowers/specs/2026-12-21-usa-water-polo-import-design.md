@@ -56,7 +56,7 @@ warning can't work and players have to fill in the details by hand.
 
 Columns, as downloaded (`membership_status-<timestamp>.csv`): First Name, Last Name, Date of Birth (MM/DD/YYYY),
 Gender, Gender Pronouns, Individual Membership Status, Individual Membership Exp Date (MM/DD/YYYY), Individual
-Membership Memb. No., Individual Membership Membership Type, Individual Membership Primary Club.
+Membership Memb No., Individual Membership Membership Type, Individual Membership Primary Club.
 
 The 2026-12-21 export has 550 rows. Status is mostly Lapsed (436), then Current (67), Action Required (22), blank (22),
 Invalid (2), Unpaid (1). About 24 rows have no member number and no expiry. Pronouns appear on 21 rows, in USA Water
