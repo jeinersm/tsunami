@@ -35,6 +35,7 @@ cd "$root"
 status=0
 run() { echo "::group::$1"; shift; if "$@"; then echo "::endgroup::"; else status=1; echo "::endgroup::"; echo "::error::$moment: failed: $*"; fi; }
 run "Database" bash -c 'createdb tsunami_sql_test && psql -v ON_ERROR_STOP=1 -q tsunami_sql_test -f tests/db_test.sql'
+run "Rules that read the clock" psql -v ON_ERROR_STOP=1 -q tsunami_sql_test -f tests/clock/now_checks.sql
 run "Edge Functions" deno task test:functions
 # Only the database's clock matters here: the test reads its own clock just to time waits, and Python's sleeps and
 # connection timeouts fail under libfaketime.
