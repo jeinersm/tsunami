@@ -11,7 +11,9 @@ deploying and stops with a list of what is missing.
   or server error stops the publish. This cannot tell whether a deployed function has this commit's code:
   redeploying changed functions stays a rollout step.
 
-The project is the one site/config.js points at, which is the backend the published site will call.
+The project is the one site/config.js points at, which is the backend the published site will call. SUPABASE_DB_URL
+must name that same project (as the session pooler's user postgres.<project>, or a direct db.<project>.supabase.co
+host); otherwise nothing is read, so one project's migrations can never vouch for another project's functions.
 Run: SUPABASE_DB_URL=... python3 scripts/check_live_backend.py
 """
 
@@ -21,6 +23,7 @@ import re
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -42,6 +45,29 @@ def backend_from_config(text):
     if not match:
         raise ValueError("site/config.js has no https://<project>.supabase.co supabaseUrl")
     return match.group(1)
+
+
+def project_from_db_url(db_url):
+    """The Supabase project a connection URL reaches. Errors never include the URL, which holds the password."""
+    unknown = ValueError("SUPABASE_DB_URL does not name a Supabase project: use the session pooler URI (README, Backups).")
+    try:
+        parts = urllib.parse.urlsplit(db_url)
+        user, host = urllib.parse.unquote(parts.username or ""), (parts.hostname or "").lower()
+    except ValueError:
+        raise unknown from None
+    if parts.scheme not in ("postgres", "postgresql"):
+        raise unknown
+    pooler = re.fullmatch(r"postgres\.([a-z0-9]{20})", user)
+    if pooler and host.endswith(".pooler.supabase.com"):
+        return pooler.group(1)
+    direct = re.fullmatch(r"db\.([a-z0-9]{20})\.supabase\.co", host)
+    if direct:
+        return direct.group(1)
+    raise unknown
+
+
+def project_from_backend(base):
+    return urllib.parse.urlsplit(base).hostname.split(".", 1)[0]
 
 
 def site_backend(root):
@@ -83,6 +109,14 @@ def applied_migrations(db_url, run=subprocess.run):
 
 
 def check(root, db_url, run=subprocess.run, probe=probe):
+    try:
+        base = site_backend(root)
+        database = project_from_db_url(db_url)
+    except ValueError as error:
+        return [str(error)]
+    if database != project_from_backend(base):
+        return [f"SUPABASE_DB_URL reaches project {database}, but the site calls {project_from_backend(base)}. "
+                "Checking one project's migrations against another's functions proves nothing."]
     problems = []
     try:
         applied = applied_migrations(db_url, run)
@@ -93,7 +127,6 @@ def check(root, db_url, run=subprocess.run, probe=probe):
             if version not in applied:
                 problems.append(f"Migration {version} is not applied in production.")
     try:
-        base = site_backend(root)
         anon_key = site_anon_key(root)
     except ValueError as error:
         problems.append(str(error))
@@ -114,7 +147,8 @@ def main(argv=None):
         return 1
     problems = check(ROOT, db_url)
     if problems:
-        print("Production is missing what this site needs. Roll it out first (HANDOFF.md), then publish again:", file=sys.stderr)
+        print("Not publishing: production must have what this site needs (HANDOFF.md). Fix these, then publish again:",
+              file=sys.stderr)
         for problem in problems:
             print(f"- {problem}", file=sys.stderr)
         return 1
