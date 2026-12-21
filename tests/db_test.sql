@@ -5174,4 +5174,17 @@ select pg_temp.chk('a new claim does not take a lapsed hold''s spot ahead of the
   :'wl_new' = 'waitlist' and (select status='pending' from public.signups where id=:'wl_waiting2'));
 rollback;
 
+\i supabase/migrations/20261221090000_usaw_warning_no_trial.sql
+
+begin;
+insert into public.practices(title,starts_at,ends_at,opens_at,full_refund_by,cancel_by,field_cap,goalie_cap,fee_cents)
+values ('USA Water Polo renewal wording',now()+interval '66 days',now()+interval '66 days 1 hour',
+        now()-interval '1 day',now()+interval '65 days',now()+interval '65 days',1,1,1500)
+returning id as uw_practice \gset
+update public.profiles set usaw_expires = (now() at time zone 'America/Los_Angeles')::date where id = :'U1';
+select pg_temp.chk('the USA Water Polo expiry warning says to renew, with no trial (trials are for new players only)',
+  public.usaw_warning(:'U1', :'uw_practice')
+    = 'Your USA Water Polo membership expires before this practice. Renew it before then so you''re covered.');
+rollback;
+
 \echo ALL DB TESTS PASSED

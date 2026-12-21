@@ -1757,7 +1757,7 @@ async function done(t) {
     await done(t);
 
     // 22. USA Water Polo expiry before the practice: a warning, and signing up still works.
-    const warning = "Your USA Water Polo membership expires before this practice. Renew it, or register for a trial at least two days before, so you're covered.";
+    const warning = "Your USA Water Polo membership expires before this practice. Renew it before then so you're covered.";
     t = await page(browser, base, fixtures({ prices: { "p-open": { via: "stripe", amount: 1500, warning } } }));
     await t.p.locator("#p-p-open").getByText(warning).waitFor();
     ok(await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).isEnabled(), "the USA Water Polo warning never blocks signing up");
