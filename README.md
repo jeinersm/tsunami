@@ -150,6 +150,9 @@ webhook signatures are made and verified with Stripe's own library. Connects to
 `postgres://postgres:postgres@127.0.0.1:5432` unless `TEST_DATABASE_URL` is set, and creates scratch databases
 `tsunami_fn_test` and `tsunami_fn_refunds`.
 
+The [practice checkout and refund transitions](docs/payment-state-transitions.md) document the lifecycle invariants and
+the generated event-ordering and credit-conservation cases covered by the refund tests.
+
 ```bash
 npm ci --prefix tests/site
 (cd tests/site && npx playwright install chromium)
@@ -425,6 +428,8 @@ nightly backup from `main`, decrypts it with the existing Actions secret, restor
 container, and checks that the core and TeamUp row counts match and the Auth triggers and applicable Cron jobs can be
 recreated. The workflow reports elapsed time and counts. The database and decrypted files are temporary. This rehearses
 database recovery. A release still needs separate checks for Auth sign-in, external integrations, and Stripe reconciliation.
+The [hosted staging recovery runbook](docs/hosted-recovery-rehearsal.md) covers those checks with synthetic data,
+including the guarded API smoke, cleanup, and a redacted report; it does not authorize production recovery.
 
 **To restore** (into a new Supabase project, or this one after a disaster):
 
