@@ -196,7 +196,7 @@ async function done(t) {
   try {
     const backend = fs.readFileSync(path.join(SITE, "config.js"), "utf8").match(/supabaseUrl:\s*"(https:\/\/[^"]+)"/)[1];
     await testPasswordRecovery(browser, base, new URL(backend).origin);
-    ok(true, "the bundled SDK opens the password form after a PKCE reset and saves the new password");
+    ok(true, "the bundled SDK saves a new password after a PKCE reset and after entering a reset code in another browser");
 
     // Screen data is loaded on demand. Keep the checks in the real browser and record the Supabase call shapes.
     const refreshVisible = (p) => p.evaluate(() => {
