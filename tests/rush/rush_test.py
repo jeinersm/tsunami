@@ -351,6 +351,8 @@ def scenario_crossed_waitlist_claims(c):
               "starts_at = (select starts_at from public.practices where id = %s) + interval '8 minutes', "
               "ends_at = (select ends_at from public.practices where id = %s) + interval '8 minutes' "
               "where id = %s", (p, p, q))
+    # Moving a practice moves its opening time too, so before noon Pacific the moves above leave both unopened.
+    c.execute("update public.practices set opens_at = now() - interval '1 hour' where id = any(%s::uuid[])", ([p, q],))
     for holder, pid in zip(players(c, 2, 0, "crossed-hold"), [p, q]):
         tap(holder, pid)(c)
     tap(b, p)(c)
