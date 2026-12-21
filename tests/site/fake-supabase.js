@@ -262,6 +262,36 @@
     coach_teamup_duplicates: () => F.tuDupes || [],
     coach_teamup_merge: (a) => { (F.log = F.log || []).push(["merge", a]); return { kept: a.p_a, name: "Jamie Rivera", email: "jamie@example.test", connected: true }; },
     coach_teamup_not_same: (a) => { (F.log = F.log || []).push(["not_same", a]); return null; },
+    // USA Water Polo import (20261221120000_usawp_import.sql). F.usawp: { last, answers, preview, applyResult }. Staging
+    // returns F.usawp.preview as the staged run; answers change it in place, as the database reads answers live.
+    coach_usawp_last: () => F.usawp?.last || null,
+    coach_usawp_answers: () => F.usawp?.answers || [],
+    coach_usawp_stage: (a) => {
+      for (const col of ["First Name", "Last Name", "Date of Birth", "Individual Membership Memb No.", "Individual Membership Exp Date"]) {
+        if (!(a.p_rows || []).some((r) => col in r)) return { error: { message: `The file is missing the "${col}" column.` } };
+      }
+      F.usawp.current = JSON.parse(JSON.stringify(F.usawp.preview));
+      return F.usawp.current;
+    },
+    coach_usawp_preview: (a) => (F.usawp?.current || F.usawp?.preview)?.run.id === a.p_run ? F.usawp.current || F.usawp.preview
+      : { error: { message: "That import was not found." } },
+    coach_usawp_answer: (a) => {
+      const run = F.usawp.current || F.usawp.preview;
+      const people = ["fill", "review", "no_change", "none"].flatMap((k) => run[k]).filter((x) => x.person === a.p_person);
+      for (const x of people) {
+        for (const c of x.candidates) if (c.kind === a.p_kind && c.id === a.p_id) c.answer = a.p_answer === "later" ? null : a.p_answer;
+        x.answer = x.candidates.some((c) => c.answer === "same") ? "same" : x.candidates.every((c) => c.answer === "not_same") ? "not_same" : null;
+      }
+      return people[0] || { error: { message: "That match is not on this import." } };
+    },
+    coach_usawp_apply: (a) => {
+      const run = F.usawp.current || F.usawp.preview;
+      run.run.status = "applied";
+      F.usawp.last = { id: a.p_run, file_name: run.run.file_name, export_date: run.run.export_date, applied_at: new Date().toISOString(), applied_by: "Jamie Rivera",
+        summary: { rows: run.counts.people, ...F.usawp.applyResult } };
+      return F.usawp.applyResult;
+    },
+    coach_usawp_undo: (a) => { F.usawp.answers = (F.usawp.answers || []).filter((x) => x.id !== a.p_answer); return null; },
     coach_teamup_history: () => F.tuHist || { attendances: [{ starts_at: "2026-11-20T02:45:00Z", class_type: "Water Polo Practice", status: "attended", booking_method: "Drop in" }], invoices: [], memberships: [],
       sessions: [{ source: "teamup", starts_at: "2026-11-20T02:45:00Z", what: "Water Polo Practice", venue: "MLK Pool", role: null, status: "came", paid_with: "Drop in", amount_cents: null }],
       payments: [], teamup_memberships: [], totals: { came: 1, first_came: "2026-11-20T02:45:00Z", from_teamup: 1, paid_cents: 0, refunded_cents: 0 }, account_credits: [] },

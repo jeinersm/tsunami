@@ -25,7 +25,7 @@ const S = {
   view: "practices", tab: "all", open: {}, manage: {}, menu: false, now: Date.now(),
   readyScreen: null, err: null, confirming: null, teamupLinked: null, practicePayments: [], managedPractices: [], authMode: "signin", recovery: false,
   aal: null, aalNext: null, mfa: { factors: null, enrolling: null },
-  tu: null, usawWarn: {},
+  tu: null, usawp: null, usawWarn: {},
   rep: null, problems: [],
 };
 // Tiers stay off until the team decides what they are (Dec 12). The database keeps them; the screens hide them.
@@ -239,6 +239,11 @@ async function readCoachScreen(tab, background, current) {
     case "teamup":
       data = { tu: await coachData.readCoachTeamUp(coachTeamUp.latestRun()) };
       break;
+    case "usawp": {
+      const mod = await loadUsawp();
+      data = { usawp: await mod.readCoachUsawp(coachUsawp.latestRun()) };
+      break;
+    }
     default:
       data = await readCoachPractices(current);
   }
@@ -1177,7 +1182,8 @@ async function removePlayer(s) {
   act(() => fn("cancel-signup", { signup_id: s.id, force_refund: true }), (r) => r.message || (r.refunded ? "Removed and refunded." : "Removed."), { updateRoster: true });
 }
 /* ---------- coach tools: Practices, Members, Payments, Setup ---------- */
-const COACH_TABS = [["practices", "Practices"], ["members", "Members"], ["payments", "Payments"], ["reports", "Reports"], ["teamup", "TeamUp"], ["setup", "Setup"]];
+const COACH_TABS = [["practices", "Practices"], ["members", "Members"], ["payments", "Payments"], ["reports", "Reports"], ["teamup", "TeamUp"],
+  ["usawp", "USA Water Polo"], ["setup", "Setup"]];
 // Coach tools' code loads only for coaches and admins (when their role is known), or when someone opens coach tools or
 // check-in, so a player's phone never downloads it. The controllers below are set once it has loaded.
 let scheduling, coachPayments, coachReports, coachMembers, coachCheckin, coachSetup, coachTeamUp, coachData, coachLoad = null;
@@ -1194,6 +1200,14 @@ function loadCoach() {
       readCoachTeamUp: teamup.readCoachTeamUp, loadCoachPractices: practices.loadCoachPractices, renderCoachPractices: practices.renderCoachPractices,
     };
   }).catch((e) => { coachLoad = null; throw e; });
+}
+// The USA Water Polo import is used about once a month, so its code (and the CSV reader) loads only when its tab opens.
+let coachUsawp = null, usawpLoad = null;
+function loadUsawp() {
+  return usawpLoad ??= import("./coach-usawp.js?v=__BUILD__").then((mod) => {
+    coachUsawp = mod.createCoachUsawp({ act, ask, isBusy: () => busy, currentUser: () => S.session?.user.id });
+    return mod;
+  }).catch((e) => { usawpLoad = null; throw e; });
 }
 // The per-practice coach buttons can be tapped before the code has arrived: they wait for it.
 const withCoach = (go) => (...args) => (coachLoaded() ? go(...args)
@@ -1278,7 +1292,7 @@ function createCoachTools(mods) {
 }
 
 function coachNav() {
-  return h("nav", { class: "tabs six", "aria-label": "Coach tools" }, COACH_TABS.map(([k, t]) =>
+  return h("nav", { class: "tabs seven", "aria-label": "Coach tools" }, COACH_TABS.map(([k, t]) =>
     h("a", { href: "#coach" + (k === "practices" ? "" : "/" + k), "aria-current": S.coachTab === k ? "page" : null, text: t })));
 }
 
@@ -1292,7 +1306,8 @@ function coachView() {
     members: S.members, days: S.membersDays, now: S.now, tiers: S.tiers,
   }) : S.coachTab === "payments" ? coachPayments.view({
     paymentsList: S.paymentsList, failedPayments: S.failedPayments, coachOwed: S.coachOwed, now: S.now,
-  }) : S.coachTab === "reports" ? coachReports.view(S.rep) : S.coachTab === "teamup" ? coachTeamUp.view(S.tu) : S.coachTab === "setup" ? setupTab() : practicesTab();
+  }) : S.coachTab === "reports" ? coachReports.view(S.rep) : S.coachTab === "teamup" ? coachTeamUp.view(S.tu)
+    : S.coachTab === "usawp" ? (coachUsawp ? coachUsawp.view(S.usawp) : [h("div", { class: "empty", text: "Loading…" })]) : S.coachTab === "setup" ? setupTab() : practicesTab();
   const bad = S.problems.filter((x) => x.level === "bad").length;
   const banner = bad && S.coachTab !== "reports" ? h("div", { class: "banner bad", role: "status" }, h("span", { text: plural(bad, "problem") + " " + (bad === 1 ? "needs" : "need") + " a look. " }), h("a", { href: "#coach/reports", text: "Open Reports", onclick: coachReports.showProblems })) : null;
   return [h("a", { href: "#practices", class: "link", text: "← Practices" }), coachNav(), banner, ...body].filter(Boolean);
@@ -1581,7 +1596,7 @@ function route() {
     S.ci = { id: tab, mode: "checkin", filter: "todo", q: "", open: {}, keep: {}, wrap: false, rows: null, code: null };
   }
   if (/^practice-/.test(x || "")) { S.focus = x.slice(9); S.tab = "all"; }
-  S.coachTab = S.view === "coach" && ["members", "payments", "reports", "teamup", "setup"].includes(tab) ? tab : "practices";
+  S.coachTab = S.view === "coach" && ["members", "payments", "reports", "teamup", "usawp", "setup"].includes(tab) ? tab : "practices";
   if (screenKey() !== page) { S.toTop = true; S.readyScreen = null; }   // another page starts at the top
   coachSetup?.clearDraft();
   // Going to another page always redraws, even if the cursor is still in a search box on the old one.
@@ -1713,12 +1728,13 @@ async function main() {
       coachReports?.reset();
       coachSetup?.clearDraft();
       coachTeamUp?.reset();
+      coachUsawp?.reset();
       activeRefresh = null;
       Object.assign(S, {
         readyScreen: null, err: null, me: null, membership: null, aal: null, aalNext: null, mfa: { factors: null, enrolling: null },
         accountData: null, setupData: null, teamupLinked: null, myCode: null, owed: [],
         profiles: {}, staffRows: [], coachSignups: [], coachInvites: [], refundIssues: [], usawWarn: {}, managedPractices: [],
-        members: null, paymentsList: null, failedPayments: [], coachOwed: [], tu: null, rep: null, problems: [], confirming: null,
+        members: null, paymentsList: null, failedPayments: [], coachOwed: [], tu: null, usawp: null, rep: null, problems: [], confirming: null,
         mine: {}, myHistory: [], practicePayments: [], manage: {}, open: {}, menu: false, editing: false,
       });
       if (S.ci) { S.ci.rows = null; S.ci.code = null; S.ci.err = null; S.ci.undo = null; }
