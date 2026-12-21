@@ -13,6 +13,26 @@ so an absent or inconclusive result needs manual reconciliation and never releas
 cancellation allows a new attempt. The payment and original admin's activity entry are recorded together. An unresolved
 attempt also blocks closing the player's account; after resolution, account closure removes its saved receipt email.
 
+Pending deployment: `20261221120000_usawp_import.sql`, the USA Water Polo import. Applying it to production, recording its
+version in `supabase_migrations.schema_migrations`, and the first import (with the 2026-12-21 export) wait for James's OK.
+It fills the member number, expiry, birthday, pronouns and membership status that players left blank from USA Water Polo's
+membership-status export. It never reads or stores gender, and it never overwrites something a player confirmed. Sure
+matches are filled; uncertain matches become cards a coach answers by hand ("same person" or "not the same"), and the
+answers are remembered, so the same pair is not asked about again next month. Players with a TeamUp record but no account
+yet keep what was matched, and it carries over when they sign up.
+- Monthly routine: download the membership-status export from USA Water Polo, then Coach tools, USA Water Polo, choose
+  the file, check the cards, and press Apply. A staged upload expires after a day, or as soon as someone uploads a newer
+  one, and can be applied once. Uploading the same export twice changes nothing.
+- Where the rules live: `supabase/migrations/20261221120000_usawp_import.sql` (the `usawp` schema and the
+  `coach_usawp_*` functions: stage, preview, answer, undo, apply). The browser only parses the CSV and shows what the
+  database returns. Tests are the `usawp:` checks in `tests/db_test.sql` and the USA Water Polo checks in
+  `tests/site/smoke.cjs`.
+- Prompts: a player whose USA Water Polo status is Action Required, Unpaid or Invalid sees "USA Water Polo shows your
+  membership as <Status> (as of <date>). Sign in at USA Water Polo to finish it so you're covered at practice." Coaches
+  see the status on the roster and at check-in. Editing the member number clears the status until the next import.
+- Scale (local Postgres, made-up data, 470 TeamUp customers and a 550-row export, run as an admin; `tests/scale/usawp_scale.sql`,
+  not run in CI): stage 0.21 s, preview 0.01 s, one answer 0.01 s, apply 0.03 s, far inside Supabase's 8 s limit.
+
 Steps 1 to 4 of the original list below are built **and deployed** to Supabase project `vpmfdpfyziyjyicebbcc`
 (database, seed, cron, all ten Edge Functions), and so is the coach admin side from James's review of Fog's admin
 (`003_admin.sql`). **James's Dec 12 decisions (below) are built and deployed too** (migrations `004` to `010`), in
