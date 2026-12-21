@@ -50,6 +50,14 @@ Deno.serve(async (req) => {
   // amount is what the database says is owed: all of it, or the late-cancel share. If this stops here, send-refunds
   // finishes it within the hour.
   const outcome = await refundSignup(body.signup_id);
+  if (outcome.pending) return json({
+    ok: true, late: res.late, refunded: false, refunded_cents: 0, refund_pending: true, pct: res.pct,
+    message: "Your spot is cancelled. Stripe is still processing your refund.",
+  });
+  if (outcome.needsReview) return json({
+    ok: true, late: res.late, refunded: false, refunded_cents: 0, pct: res.pct,
+    message: "Your spot is cancelled, but the refund failed. Contact the club for help.",
+  });
   return json({
     ok: true, late: res.late, refunded: outcome.ok, refunded_cents: outcome.ok ? res.amount : 0, pct: res.pct,
     message: outcome.ok ? undefined : "Your spot is cancelled, but the refund has not gone through yet. It will be tried again every hour, and the coaches can see it.",

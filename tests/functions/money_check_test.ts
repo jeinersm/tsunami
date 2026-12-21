@@ -82,6 +82,18 @@ Deno.test("a different amount, or a refund the app didn't record, is reported", 
   await sql`delete from public.payments where stripe_id in (${a}, ${b}) or refund_for = ${b}`;
 });
 
+Deno.test("a pending Stripe refund is not counted as returned during reconciliation", opts, async () => {
+  const stripe = new FakeStripe();
+  const pi = await recorded(1500);
+  stripe.chargeList.push(charge(pi, 1500, { amount_refunded: 1500 }));
+  const refund = stripe.dashboardRefund(pi);
+  refund.status = "pending";
+  assertEquals(kinds(await check(stripe)), []);
+  refund.status = "succeeded";
+  assertEquals(kinds(await check(stripe)), ["refund_differs"]);
+  await sql`delete from public.payments where stripe_id = ${pi}`;
+});
+
 // Stripe doesn't say whether a charge's amount_refunded drops when a refund fails later, so both must give the same answer.
 for (const total of ["keeps", "drops"]) {
   Deno.test(`a refund that failed or was cancelled later is not counted, if the charge ${total} it in its total`, opts, async () => {

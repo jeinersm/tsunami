@@ -11,13 +11,16 @@ export async function loadCoachPractices(current, { readPractices, readSettings,
 }
 
 function sendRefundsNow(act) {
-  act(() => fn("send-refunds", {}), (r) => plural(r.done, "refund") + " sent." + (r.failed ? " " + r.failed + " did not go through; " + (r.failed === 1 ? "it" : "they") + " will be tried again." : ""));
+  act(() => fn("send-refunds", {}), (r) => plural(r.done, "refund") + " sent."
+    + (r.pending ? " " + r.pending + " awaiting Stripe." : "")
+    + (r.needs_review ? " " + r.needs_review + " failed; check Reports." : "")
+    + (r.failed ? " " + r.failed + " did not go through; " + (r.failed === 1 ? "it" : "they") + " will be tried again." : ""));
 }
 export function renderCoachPractices({ practices, coachSignups, refundIssues, now }, {
   act, stripeUrl, practiceForm, practiceScheduleDialog, openRoster,
 }) {
   const issues = refundIssues.map((r) => h("div", { class: "li" },
-    h("div", {}, h("b", { text: r.player }), h("small", { text: (r.failed ? "Refund failed" : "Refund not sent yet") + " · " + money(r.amount_cents) + " · " + F(new Date(r.starts_at), { month: "short", day: "numeric" }) + " " + r.title })),
+    h("div", {}, h("b", { text: r.player }), h("small", { text: (r.pending ? "Refund pending at Stripe" : r.failed ? "Refund failed" : "Refund not sent yet") + " · " + money(r.amount_cents) + " · " + F(new Date(r.starts_at), { month: "short", day: "numeric" }) + " " + r.title })),
     h("a", { class: "btn sm", href: stripeUrl(r.payment_intent), target: "_blank", rel: "noopener", text: "See in Stripe" })));
   const holds = coachSignups.filter((s) => s.status === "pending");
   const isPast = (p) => p.end < now;

@@ -22,6 +22,8 @@ export function sessionsBlock(hist, st, redraw) {
     rows.length ? h("div", { class: "list" }, rows.slice(0, st.shown).map((x) => h("div", { class: "li" },
       h("div", {}, h("b", { text: x.what }), h("small", { text: [hdt(ms(x.starts_at)), x.venue, x.role === "goalie" ? "Goalie" : null, PAID_WITH[x.paid_with] || x.paid_with].filter(Boolean).join(" · ") })),
       h("span", { class: "row" }, x.source === "teamup" ? h("span", { class: "chip", text: "TeamUp" }) : null,
+        x.refund_status === "pending" ? h("span", { class: "chip warn", text: "Refund pending" }) : null,
+        x.refund_status === "failed" ? h("span", { class: "chip warn", text: "Refund failed · contact the club" }) : null,
         h("span", { class: "chip " + (HSTATUS[x.status] || ""), text: HLABEL[x.status] || x.status }))))) : h("div", { class: "empty", text: "Nothing here." }),
     rows.length > st.shown ? h("button", { class: "link", text: "Show more (" + (rows.length - st.shown) + " more)", onclick: () => { st.shown += 50; redraw(); } }) : null,
   ].filter(Boolean);

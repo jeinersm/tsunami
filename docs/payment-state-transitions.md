@@ -25,10 +25,10 @@ money moved. The Edge Functions reconcile those records and may be retried.
 
 | Transition                                                        | Database and player-visible result                                                                                                                                                       |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Refund is still pending                                           | A rejected Checkout stays processing without recording returned money. The cancellation worker instead records the refund and marks the signup refunded when Stripe accepts the request, even if it is pending. |
+| Refund is still pending                                           | A rejected Checkout stays processing. A cancelled signup shows a pending refund in its history. Neither path posts returned money yet. The cancellation worker reconciles the existing Stripe refund before sending anything else. |
 | Refund succeeds                                                   | Record one refund ledger entry and reduce the signup's outstanding refund amount. Repeated delivery or retry must not add another entry.                                                 |
-| An accepted refund later fails or is cancelled                    | Record the failure once and add a reversing ledger entry dated at failure time. The signup no longer says refunded; the player is directed to the club, and the issue appears for staff. |
-| Failed refund is redelivered or its success response arrives late | Keep the failed outcome. Do not duplicate either ledger entry or automatically retry the same failed refund. A staff member resolves the outstanding amount.                             |
+| An accepted refund later fails or is cancelled                    | Record the failure once. If a refund was already posted, add a reversing entry dated at failure time. A cancellation refund that never settled has no ledger entry. The player is directed to the club and staff can see the problem. |
+| Failed refund is redelivered or its success response arrives late | Keep the failed outcome and the existing ledger. The cancellation worker leaves the failed refund for staff to resolve. |
 
 Cancellation refunds and rejected-Checkout refunds are separate paths. A
 cancellation saves the remaining card amount owed on the signup and the refund
