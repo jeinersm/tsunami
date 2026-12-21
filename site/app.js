@@ -613,9 +613,11 @@ function spotPanel(p, b) {
     const how = !pr ? "" : pr.via === "stripe" ? " and pay " + money(pr.amount) + (pr.code ? " (with your code " + pr.code + ")" : "")
       + (usedUp(pr) ? ". Your membership's " + pr.allowance + " practices for " + F(p.start, { month: "long" }) + " are used up" : "") : pr.via === "membership" ? " (covered by your membership)" : pr.via === "comp" ? " (Complimentary)" : pr.via === "credit" ? " (uses a credit)" : " (free)";
     const which = p.goalieCap === 0 ? "Tap Spots" : "Tap Field or Goalies";
-    if (isPast(p)) pill("Went to this? Book it until " + dt(bookingCloses(p)) + ". " + which + how + ".");
-    else if (p.start <= S.now) pill("It has started. " + which + " to book it" + how + (full(b, "field") || full(b, "goalie") ? "; a full list takes no waitlist now." : "."));
-    else pill(which + " to " + (full(b, "field") || full(b, "goalie") ? "sign up or join a waitlist" : "reserve your spot") + how);
+    // Say how to book once per list: a card whose hint matches one shown above it on this screen shows none.
+    const once = (t) => { if (!shownHints.has(t)) { shownHints.add(t); pill(t); } };
+    if (isPast(p)) once("Went to this? Book it until " + dt(bookingCloses(p)) + ". " + which + how + ".");
+    else if (p.start <= S.now) once("It has started. " + which + " to book it" + how + (full(b, "field") || full(b, "goalie") ? "; a full list takes no waitlist now." : "."));
+    else once(which + " to " + (full(b, "field") || full(b, "goalie") ? "sign up or join a waitlist" : "reserve your spot") + how);
   }
   return h("div", { class: "spot" }, kids);
 }
@@ -794,7 +796,10 @@ function setupTodo() {
   if (S.me && missing.length) todo.push("agree to the " + missing.map((a) => agreementName(a)).join(" and "));
   return todo;
 }
+// The booking hints already shown on the schedule being drawn (see spotPanel).
+const shownHints = new Set();
 function practicesView() {
+  shownHints.clear();
   const practices = isStaff() ? S.practices : S.practices.filter((p) => !p.cancelled);
   const up = practices.filter((p) => !isPast(p)), past = practices.filter(isPast).reverse();
   const mineOf = (p) => !!S.mine[p.id] || S.myHistory.some((s) => s.practice_id === p.id && s.status === "confirmed");
