@@ -3,8 +3,6 @@ name: Clock
 # The test suites, run as if it were each moment below. Each one is where a rule or a test can change its answer:
 # a new Pacific day or month, the UTC date running ahead of Pacific, the overnight quiet hours, and daylight saving.
 on:
-  push:
-    branches: [claude/clock-tests]
   pull_request:
     paths:
       - supabase/**
