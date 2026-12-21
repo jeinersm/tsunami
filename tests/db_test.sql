@@ -5223,4 +5223,50 @@ select pg_temp.chk('a discounted booking paid wholly with account credit keeps i
   and public.code_uses(:'DCODE')=2);
 rollback;
 
+\i supabase/migrations/20261221120000_usawp_import.sql
+
+-- USA Water Polo import: staging, date and number cleaning, duplicate folding. Made-up people only.
+begin;
+select pg_temp.as_user(:'D');
+select pg_temp.fails('usawp: staging refuses a file without the member number column',
+  $q$select public.coach_usawp_stage('x.csv', '[{"First Name":"A","Last Name":"B","Date of Birth":"01/02/2000","Individual Membership Exp Date":"12/31/2027"}]'::jsonb)$q$,
+  'Individual Membership Memb No.');
+select pg_temp.as_user(:'A');
+select pg_temp.fails('usawp: staging is coaches only',
+  $q$select public.coach_usawp_stage('x.csv', '[]'::jsonb)$q$, 'Coaches only.');
+select pg_temp.as_user(:'D');
+select public.coach_usawp_stage('first.csv', '[{"First Name":"Zed","Last Name":"Nomber","Date of Birth":"1/2/1990","Individual Membership Memb No.":" ","Individual Membership Exp Date":""}]'::jsonb) as r0 \gset
+select pg_temp.chk('usawp: staging a new run supersedes the earlier staged one (setup)', true);
+select public.coach_usawp_stage('june.csv', $j$[
+  {"First Name":"Zed","Last Name":"Nomber","Date of Birth":"1/2/1990","Gender":"Male","Individual Membership Memb No.":"","Individual Membership Exp Date":"","Individual Membership Status":""},
+  {"First Name":"Ana","Last Name":"Fold","Date of Birth":"03/04/1995","Gender":"Female","Individual Membership Memb No.":" 111111 ","Individual Membership Exp Date":"12/31/2025","Individual Membership Status":"Lapsed"},
+  {"First Name":" ana ","Last Name":"Fold","Date of Birth":"03/04/1995","Individual Membership Memb No.":"222222","Individual Membership Exp Date":"2027-01-31","Individual Membership Status":"Current"},
+  {"First Name":"Bo","Last Name":"Dates","Date of Birth":"2/9/1988","Individual Membership Memb No.":"333333","Individual Membership Exp Date":"1/24/2027"},
+  {"First Name":"Cy","Last Name":"Iso","Date of Birth":"1988-02-10","Individual Membership Memb No.":"444444","Individual Membership Exp Date":"2027-01-24"}
+]$j$::jsonb) as r1 \gset
+select (:'r1'::jsonb #>> '{run,id}') as run1 \gset
+select pg_temp.chk('usawp: rows with no member number are counted, not matched',
+  (:'r1'::jsonb -> 'counts' ->> 'no_number')::int = 1
+  and (select count(*) = 4 from usawp.run_people where run_id = :'run1'::uuid));
+select pg_temp.chk('usawp: two rows for one person fold into one, keeping the later expiry',
+  (select count(*) = 1 and bool_and(numbers = '{222222,111111}' and expires = date '2027-01-31' and status = 'Current')
+   from usawp.run_people where run_id = :'run1'::uuid and last_name = 'Fold'));
+select pg_temp.chk('usawp: dates parse from MM/DD/YYYY, M/D/YYYY and YYYY-MM-DD',
+  usawp.parse_date('01/24/2027') = date '2027-01-24' and usawp.parse_date('1/24/2027') = date '2027-01-24'
+  and usawp.parse_date('2027-01-24') = date '2027-01-24' and usawp.parse_date('') is null and usawp.parse_date(null) is null
+  and (select birthday = date '1988-02-09' and expires = date '2027-01-24' from usawp.run_people where run_id = :'run1'::uuid and last_name = 'Dates')
+  and (select birthday = date '1988-02-10' and expires = date '2027-01-24' from usawp.run_people where run_id = :'run1'::uuid and last_name = 'Iso'));
+select pg_temp.chk('usawp: member numbers are trimmed',
+  (select numbers = '{333333}' from usawp.run_people where run_id = :'run1'::uuid and last_name = 'Dates')
+  and not exists (select 1 from usawp.run_people where run_id = :'run1'::uuid and exists (select 1 from unnest(numbers) n where n <> trim(n))));
+select pg_temp.chk('usawp: gender is never stored',
+  not exists (select 1 from information_schema.columns where table_schema = 'usawp' and column_name ilike '%gender%')
+  and not exists (select 1 from usawp.runs where summary::text ilike '%gender%')
+  and not exists (select 1 from usawp.run_people where to_jsonb(run_people)::text ilike '%male%'));
+select pg_temp.chk('usawp: staging a new run supersedes the earlier staged one',
+  (select status = 'superseded' from usawp.runs where id = (:'r0'::jsonb #>> '{run,id}')::uuid)
+  and (select status = 'staged' from usawp.runs where id = :'run1'::uuid));
+select pg_temp.fails('usawp: the tables are closed to the browser', 'select * from usawp.run_people', 'permission denied');
+rollback;
+
 \echo ALL DB TESTS PASSED
