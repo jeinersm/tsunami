@@ -8,7 +8,7 @@ if (!site || !/^[0-9a-f]{12}$/.test(build || "")) {
 }
 
 const imports = {
-  "app.js": ["account.js", "coach-checkin.js", "coach-members.js", "coach-payments.js", "coach-reports.js", "coach-setup.js", "coach-teamup.js", "practice-scheduling.js", "supabase-client.js", "view-helpers.js"],
+  "app.js": ["account.js", "supabase-client.js", "view-helpers.js"],
   "account.js": ["history-view.js", "supabase-client.js", "view-helpers.js"],
   "coach-checkin.js": ["supabase-client.js", "view-helpers.js"],
   "coach-members.js": ["history-view.js", "supabase-client.js", "view-helpers.js"],
@@ -20,7 +20,9 @@ const imports = {
   "history-view.js": ["view-helpers.js"],
   "practice-scheduling.js": ["supabase-client.js", "view-helpers.js"],
 };
-imports["app.js"].push("coach-practices.js");
+// Coach tools' code loads only when it is needed (app.js, loadCoach), with import("./<file>?v=<build>").
+const loadedLater = { "app.js": ["coach-checkin.js", "coach-members.js", "coach-payments.js", "coach-practices.js", "coach-reports.js",
+  "coach-setup.js", "coach-teamup.js", "practice-scheduling.js"] };
 const files = ["index.html", ...Object.keys(imports)];
 const source = Object.fromEntries(files.map((file) =>
   [file, fs.readFileSync(path.join(site, file), "utf8").replaceAll("__BUILD__", build)]));
@@ -33,6 +35,14 @@ for (const [file, dependencies] of Object.entries(imports)) {
   for (const dependency of dependencies) {
     if (!source[file].includes(`from "./${dependency}?v=${build}";`)) {
       throw new Error(`${file} must import ${dependency} with the build version.`);
+    }
+    fs.accessSync(path.join(site, dependency), fs.constants.R_OK);
+  }
+}
+for (const [file, dependencies] of Object.entries(loadedLater)) {
+  for (const dependency of dependencies) {
+    if (!source[file].includes(`import("./${dependency}?v=${build}")`)) {
+      throw new Error(`${file} must load ${dependency} with the build version.`);
     }
     fs.accessSync(path.join(site, dependency), fs.constants.R_OK);
   }
