@@ -78,6 +78,12 @@
       return { data: Array.isArray(r) ? page(r, this.from, this.to) : r, error: null };
     }
   }
+  const usawpRefuse = (run) => {
+    const { message, status } = F.usawp.refuse;
+    F.usawp.refuse = null;
+    if (status) run.run.status = status;
+    return { error: { message } };
+  };
   const rpcs = {
     my_membership: () => F.membership,
     my_price: (a) => (F.prices && F.prices[a.p_practice]) || { via: "stripe", amount: 1500 },
@@ -264,6 +270,8 @@
     coach_teamup_not_same: (a) => { (F.log = F.log || []).push(["not_same", a]); return null; },
     // USA Water Polo import (20261221120000_usawp_import.sql). F.usawp: { last, answers, preview, applyResult }. Staging
     // returns F.usawp.preview as the staged run; answers change it in place, as the database reads answers live.
+    // F.usawp.refuse = { message, status }: the next Apply or answer is refused with that message, and the run is left in
+    // that status ("superseded", "applied"; none for a day-old run), as the database would have it.
     coach_usawp_last: () => F.usawp?.last || null,
     coach_usawp_answers: () => F.usawp?.answers || [],
     coach_usawp_stage: (a) => {
@@ -271,12 +279,14 @@
         if (!(a.p_rows || []).some((r) => col in r)) return { error: { message: `The file is missing the "${col}" column.` } };
       }
       F.usawp.current = JSON.parse(JSON.stringify(F.usawp.preview));
+      F.usawp.current.run.status = "staged";
       return F.usawp.current;
     },
     coach_usawp_preview: (a) => (F.usawp?.current || F.usawp?.preview)?.run.id === a.p_run ? F.usawp.current || F.usawp.preview
       : { error: { message: "That import was not found." } },
     coach_usawp_answer: (a) => {
       const run = F.usawp.current || F.usawp.preview;
+      if (F.usawp.refuse) return usawpRefuse(run);
       const people = ["fill", "review", "no_change", "none"].flatMap((k) => run[k]).filter((x) => x.person === a.p_person);
       for (const x of people) {
         for (const c of x.candidates) if (c.kind === a.p_kind && c.id === a.p_id) c.answer = a.p_answer === "later" ? null : a.p_answer;
@@ -286,6 +296,7 @@
     },
     coach_usawp_apply: (a) => {
       const run = F.usawp.current || F.usawp.preview;
+      if (F.usawp.refuse) return usawpRefuse(run);
       run.run.status = "applied";
       F.usawp.last = { id: a.p_run, file_name: run.run.file_name, export_date: run.run.export_date, applied_at: new Date().toISOString(), applied_by: "Jamie Rivera",
         summary: { rows: run.counts.people, ...F.usawp.applyResult } };

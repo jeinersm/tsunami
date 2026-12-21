@@ -153,16 +153,18 @@ const BUDGETS = [
 ];
 const axeFound = new Map(), sideways = new Set();
 const setupSeen = new Set();
+// Nothing on the page should be wider than the screen, so nobody has to scroll sideways on a phone. Null if it fits,
+// else the page and the first element that sticks out.
+const widerThanScreen = (p) => p.evaluate(() => {
+  const w = document.documentElement.clientWidth;
+  if (document.documentElement.scrollWidth <= w + 1) return null;
+  const el = [...document.querySelectorAll("body *")].find((e) => e.getBoundingClientRect().right > w + 1 && !e.closest(".scrollx"));
+  return location.hash + " " + (el ? el.tagName.toLowerCase() + "." + [...el.classList].join(".") + " \"" + (el.textContent || "").trim().slice(0, 40) + "\"" : "");
+});
 async function done(t) {
   if (await t.p.evaluate(() => !!window.__setupErrorSeen).catch(() => false)) setupSeen.add(t.p.url().replace(/^https?:\/\/[^/]+/, ""));
-  // Nothing on the page should be wider than the screen, so nobody has to scroll sideways on a phone.
   if (!t.p.url().includes("stripe.test")) {
-    const wide = await t.p.evaluate(() => {
-      const w = document.documentElement.clientWidth;
-      if (document.documentElement.scrollWidth <= w + 1) return null;
-      const el = [...document.querySelectorAll("body *")].find((e) => e.getBoundingClientRect().right > w + 1 && !e.closest(".scrollx"));
-      return location.hash + " " + (el ? el.tagName.toLowerCase() + "." + [...el.classList].join(".") + " \"" + (el.textContent || "").trim().slice(0, 40) + "\"" : "");
-    });
+    const wide = await widerThanScreen(t.p);
     if (wide) sideways.add(wide);
   }
   if (process.env.SHOTS && !t.p.url().includes("stripe.test")) await t.p.screenshot({ path: path.join(process.env.SHOTS, `${++shot}.png`), fullPage: true });
@@ -2077,6 +2079,13 @@ async function done(t) {
     ok(/No member number \(skipped\): 1/.test(uwText) && /1 person has a date that couldn't be read/.test(uwText) && /Membership needs action \(1\)/.test(uwText),
       "the preview counts rows with no member number, dates it couldn't read, and memberships that need action");
     ok(/Nothing changes until you press Apply/.test(uwText) && !/gender/i.test(uwText), "nothing changes before Apply, and gender is never shown");
+    // The preview with every list open and its cards, on a small phone: nothing scrolls sideways.
+    await uwBox.evaluate((box) => box.querySelectorAll("details").forEach((d) => { d.open = true; }));
+    const uwViewport = t.p.viewportSize();
+    await t.p.setViewportSize({ width: 320, height: 640 });
+    const uwWide = await widerThanScreen(t.p);
+    await t.p.setViewportSize(uwViewport);
+    ok(!uwWide, "the preview, with its lists open and a review card, fits a 320-pixel phone" + (uwWide ? ": " + uwWide : ""));
     const uwCard = uwBox.locator(".uw-card").first();
     const cardText = await uwCard.innerText();
     ok(/First name differs/.test(cardText) && /USA Water Polo: Chris Example · born Jul 8, 1992 · #1234567 · expires Jan 24, 2027/.test(cardText)
@@ -2102,20 +2111,42 @@ async function done(t) {
     await t.p.locator("#uw_answers").getByRole("button", { name: "Undo" }).click();
     await t.p.getByText("Forgotten. Details already filled in stay.").waitFor();
     ok(t.calls.some((c) => c.name === "coach_usawp_undo" && c.values.p_answer === "ans-1"), "Undo forgets a remembered answer");
-    await t.p.evaluate(() => { window.__FIXTURES.rpcErrors = { coach_usawp_apply: "Upload the export again: a newer one was uploaded since." }; });
-    await t.p.locator("#uw_preview").getByRole("button", { name: "Apply" }).click();
-    await t.p.getByRole("dialog").getByRole("button", { name: "Apply" }).click();
-    await t.p.locator("#uw_error").getByText("Upload the export again: a newer one was uploaded since.").waitFor();
-    ok(await t.p.locator("#uw_preview").getByText("Needs your check (1)").isVisible(), "an Apply that the database refuses shows why, and the preview stays");
-    await t.p.evaluate(() => { window.__FIXTURES.rpcErrors = {}; });
-    await t.p.locator("#app:not(.busy) #uw_preview").getByRole("button", { name: "Apply" }).click();
-    await t.p.getByRole("dialog").getByRole("button", { name: "Apply" }).click();
+    const uwRunKey = "tsunami-usawp-run:" + ME;
+    const uwApply = async () => {
+      await t.p.locator("#app:not(.busy) #uw_preview").getByRole("button", { name: "Apply" }).click();
+      await t.p.getByRole("dialog").getByRole("button", { name: "Apply" }).click();
+    };
+    // A day-old upload is still staged: the refusal shows and the preview stays.
+    await t.p.evaluate(() => { window.__FIXTURES.usawp.refuse = { message: "Upload the export again: this one is more than a day old." }; });
+    await uwApply();
+    await t.p.locator("#uw_error").getByText("Upload the export again: this one is more than a day old.").waitFor();
+    ok(await t.p.locator("#uw_preview").getByText("Needs your check (1)").isVisible(), "an Apply refused for a day-old upload shows why, and the preview stays");
+    // Someone uploaded a newer export meanwhile: the run is superseded, so its preview goes, but the reason stays on screen.
+    await t.p.evaluate(() => { window.__FIXTURES.usawp.refuse = { message: "Upload the export again: a newer one was uploaded since.", status: "superseded" }; });
+    await uwApply();
+    await t.p.locator("#uw_note").waitFor();
+    ok(await t.p.locator("#uw_error").getByText("Upload the export again: a newer one was uploaded since.").isVisible()
+      && /can't be applied any more/.test(await t.p.locator("#uw_note").innerText()) && !(await t.p.locator("#uw_preview").count())
+      && await t.p.evaluate((key) => localStorage.getItem(key) === null, uwRunKey),
+      "an Apply refused because a newer upload replaced this one keeps the database's reason and says to upload again; the run is forgotten");
+    await t.p.locator("#uw_file").setInputFiles([{ name: "membership_status-2026-12-21.csv", mimeType: "text/csv", buffer: Buffer.from(uwCsv) }]);
+    await t.p.locator("#uw_preview").getByText("Needs your check (1)").waitFor();
+    ok(!(await t.p.locator("#uw_error, #uw_note").count()), "uploading again clears the old refusal");
+    // A card answer refused because the run was applied elsewhere: the reason stays and the preview goes.
+    await t.p.evaluate(() => { window.__FIXTURES.usawp.refuse = { message: "This import can no longer be changed: upload the export again.", status: "applied" }; });
+    await t.p.locator("#app:not(.busy) #uw_preview .uw-card").getByRole("button", { name: "Not the same" }).click();
+    await t.p.locator("#uw_note").waitFor();
+    ok(await t.p.locator("#uw_error").getByText("This import can no longer be changed: upload the export again.").isVisible()
+      && !(await t.p.locator("#uw_preview").count()), "a card answer refused because the upload was applied elsewhere keeps the reason on screen");
+    await t.p.locator("#app:not(.busy) #uw_file").setInputFiles([{ name: "membership_status-2026-12-21.csv", mimeType: "text/csv", buffer: Buffer.from(uwCsv) }]);
+    await t.p.locator("#uw_preview").getByText("Needs your check (1)").waitFor();
+    await uwApply();
     await t.p.locator("#uw_result").waitFor();
     const uwResult = await t.p.locator("#uw_result").innerText();
     ok(t.calls.some((c) => c.name === "coach_usawp_apply" && c.values.p_run === "uw-run-1")
       && /Filled in details for 3 people: 2 member numbers, 3 expiry dates, 1 birthday, 3 membership statuses/.test(uwResult)
       && /1 card confirmed/.test(uwResult) && !(await t.p.locator("#uw_preview").count())
-      && await t.p.evaluate((key) => localStorage.getItem(key) === null, "tsunami-usawp-run:" + ME),
+      && await t.p.evaluate((key) => localStorage.getItem(key) === null, uwRunKey) && !(await t.p.locator("#uw_note").count()),
       "Apply applies the staged import and shows what it did; the preview is gone: " + uwResult.replace(/\s+/g, " "));
     await done(t);
     // A card with two possible matches: Same person is asked per candidate; Not the same answers for both. An upload
@@ -2139,6 +2170,22 @@ async function done(t) {
     await t.p.locator("#uw_preview .uw-card button[aria-pressed=true]", { hasText: "Not the same" }).waitFor();
     const rejected = t.calls.filter((c) => c.name === "coach_usawp_answer").slice(1).map((c) => c.values.p_kind + ":" + c.values.p_answer);
     ok(rejected.join(",") === "account:not_same,teamup:not_same", "Not the same answers for every candidate on the card: " + rejected.join(","));
+    await done(t);
+    // An upload this browser remembers but the database no longer has is forgotten, with a note; a network failure
+    // reading its preview keeps it for the next try.
+    t = await page(browser, base, coachFixtures({ usawp: { answers: [], preview: uwPreview }, rpcErrors: { coach_usawp_preview: "Failed to fetch" } }),
+      "#coach/usawp", "", (p) => p.addInitScript((key) => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(key, "uw-run-gone"); } }, uwRunKey));
+    await t.p.getByText("Couldn't load the preview of your upload. Reload the page to try again.").waitFor();
+    ok(await t.p.evaluate((key) => localStorage.getItem(key) === "uw-run-gone", uwRunKey) && !(await t.p.locator("#uw_note").count()),
+      "when the preview can't be read over the network, the upload is kept for the next try");
+    await t.p.evaluate(() => { window.__FIXTURES.rpcErrors = {}; });
+    await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole("link", { name: "Practices" }).click();
+    await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
+    await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole("link", { name: "USA Water Polo" }).click();
+    await t.p.locator("#uw_note").waitFor();
+    ok(await t.p.evaluate((key) => localStorage.getItem(key) === null, uwRunKey) && !(await t.p.locator("#uw_preview").count())
+      && t.calls.some((c) => c.name === "coach_usawp_preview" && c.values.p_run === "uw-run-gone"),
+      "an upload the database reports as not found is forgotten, with a note to upload again");
     await done(t);
 
     // 28. Discount codes: players add one (no list of codes anywhere), prices show it; coaches make and change codes.

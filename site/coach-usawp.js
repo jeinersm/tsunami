@@ -7,13 +7,18 @@ import { h, ms, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
 
 // runId: the upload this browser is working on, if any. Its preview is shown only while it can still be applied;
 // stale says it can't any more (applied, replaced by a newer upload, or gone), so the browser can forget it.
+// previewFailed: the preview could not be read this time (a network problem); the upload is kept for the next try.
 export async function readCoachUsawp(runId) {
+  let gone = false, failed = false;
   const [last, answers, preview] = await Promise.all([
     rpc("coach_usawp_last"), rpc("coach_usawp_answers"),
-    runId ? rpc("coach_usawp_preview", { p_run: runId }).catch(() => null) : null,
+    runId ? rpc("coach_usawp_preview", { p_run: runId }).catch((e) => {
+      if (/That import was not found/.test(e.message || "")) gone = true; else failed = true;
+      return null;
+    }) : null,
   ]);
   const staged = preview?.run?.status === "staged";
-  return { last, answers: answers || [], preview: staged ? preview : null, stale: !!preview && !staged };
+  return { last, answers: answers || [], preview: staged ? preview : null, stale: gone || (!!preview && !staged), previewFailed: failed };
 }
 
 const FIELDS = { usaw_number: "number", usaw_expires: "expiry", birthday: "birthday", pronouns: "pronouns", usaw_status: "membership status" };
@@ -32,7 +37,8 @@ const filling = (list) => (list || []).map((f) => FIELDS[f] || f).join(", ");
 const withoutGender = (row) => Object.fromEntries(Object.entries(row).filter(([k]) => !/^gender( \(\d+\))?$/i.test(k)));
 
 export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
-  const initialView = () => ({ result: null, error: null });
+  // error: the database's last refusal; note: why the upload this browser was working on is no longer shown.
+  const initialView = () => ({ result: null, error: null, note: null });
   let ui = initialView();
   const runKey = () => "tsunami-usawp-run:" + currentUser();
   const latestRun = () => { try { return localStorage.getItem(runKey()); } catch (_) { return null; } };
@@ -48,17 +54,23 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
       const preview = await rpc("coach_usawp_stage", { p_file: file.name, p_rows: rows });
       if (state !== ui) return false;
       keepRun(preview.run.id);
-      ui.result = null;
-      ui.error = null;
+      Object.assign(ui, { result: null, error: null, note: null });
       return true;
     }, (shown) => shown && "Preview ready. Nothing changes until you press Apply.");
   }
 
   // Answers are saved as they are clicked; with several candidates, "Not the same" and "Decide later" cover them all.
   function answer(run, x, candidates, value) {
+    const state = ui;
     act(async () => {
-      for (const c of candidates) {
-        await rpc("coach_usawp_answer", { p_run: run.id, p_person: x.person, p_kind: c.kind, p_id: c.id, p_answer: value });
+      try {
+        for (const c of candidates) {
+          await rpc("coach_usawp_answer", { p_run: run.id, p_person: x.person, p_kind: c.kind, p_id: c.id, p_answer: value });
+        }
+        if (state === ui) ui.error = null;
+      } catch (e) {
+        if (state === ui) ui.error = e.message || "Could not save the answer.";
+        throw e;
       }
     });
   }
@@ -140,7 +152,6 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
           + " a date that couldn't be read. That date is left out; check the file if it matters." }) : null,
         c.conflicts ? h("div", { class: "msg warn", text: people(c.conflicts)
           + " would fill in the same record as someone else. They are skipped at Apply until only one is Same person." }) : null),
-      ui.error ? h("div", { class: "banner bad", id: "uw_error", role: "alert", text: ui.error }) : null,
       h("div", { class: "row end" }, h("button", { class: "btn primary", text: "Apply", disabled: isBusy(), onclick: () => apply(p) })),
       h("small", { class: "muted", text: "Apply fills in everything under Will fill in, plus every card marked Same person." }));
   }
@@ -180,13 +191,21 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
 
   function view(data) {
     if (!data) return [h("div", { class: "empty", text: "Loading USA Water Polo import…" })];
-    if (data.stale && latestRun()) keepRun(null);
+    if (data.stale && latestRun()) {
+      keepRun(null);
+      ui.note = "The upload you were working on can't be applied any more: it was applied, or someone uploaded a newer one."
+        + " Your answers on cards are kept. Choose the export again for a fresh preview.";
+    }
     return [
       h("section", { class: "panel" }, h("h2", { text: "USA Water Polo memberships" }),
         h("p", { class: "muted", id: "uw_last", text: lastLine(data.last) }),
         h("p", { class: "sub", text: "Download the club's membership status report from USA Water Polo as CSV and choose it here. It fills in missing member numbers, expiry dates, birthdays and pronouns, and keeps expiry dates current. You see what would change first." }),
         h("label", { class: "btn primary upload" + (isBusy() ? " disabled" : "") }, "Choose the export (CSV)…",
           h("input", { type: "file", id: "uw_file", accept: ".csv,text/csv", onchange: (e) => { const f = e.target.files[0]; e.target.value = ""; e.target.blur(); if (f) upload(f); } })),
+        // Kept here, outside the preview: a refused Apply or answer can take the preview away with it.
+        ui.error ? h("div", { class: "banner bad", id: "uw_error", role: "alert", text: ui.error }) : null,
+        ui.note ? h("div", { class: "msg warn", id: "uw_note", role: "status", text: ui.note }) : null,
+        data.previewFailed ? h("div", { class: "msg warn", text: "Couldn't load the preview of your upload. Reload the page to try again." }) : null,
         ui.result ? resultBanner(ui.result) : null,
         answersPanel(data.answers)),
       data.preview ? previewPanel(data.preview) : null,
