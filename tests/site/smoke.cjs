@@ -10,6 +10,7 @@
 //   AXE=/path/to/axe.min.js                  also scan every screen with axe-core (WCAG 2.1 A and AA) and list what fails
 //   SHOTS=/some/folder                       save a screenshot at the end of each scenario
 const { chromium, devices } = require("playwright");
+const { testPasswordRecovery } = require("./password-recovery.cjs");
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -191,6 +192,10 @@ async function done(t) {
     ok(colours.length >= 4 && !weak.length, "every initials colour has 4.5:1 contrast with white letters" + (weak.length ? ": " + weak.join(", ") : ""));
   }
   try {
+    const backend = fs.readFileSync(path.join(SITE, "config.js"), "utf8").match(/supabaseUrl:\s*"(https:\/\/[^"]+)"/)[1];
+    await testPasswordRecovery(browser, base, new URL(backend).origin);
+    ok(true, "the bundled SDK opens the password form after a PKCE reset and saves the new password");
+
     // Screen data is loaded on demand. Keep the checks in the real browser and record the Supabase call shapes.
     const refreshVisible = (p) => p.evaluate(() => {
       Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
