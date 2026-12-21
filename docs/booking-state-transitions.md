@@ -42,38 +42,52 @@ These hold after every step:
 3. The waitlist moves in order: whoever is given a spot is the longest-waiting player who hasn't cancelled.
 4. A new claim gets a spot only when everyone already waiting for that role has one.
 5. One active booking per player per practice, one Stripe payment per paid booking, and one payment record for it.
-6. Every confirmed booking is paid in full: by a membership or a session credit, or by card and account credit
-   together.
+6. Every confirmed booking is paid in full, and only once: a membership, session credit or pack session covers it
+   with nothing else on it; otherwise card and account credit together make up the price, less any discount code.
+   The one exception is a Checkout opened before the price changed (see the open questions below).
 7. A paid booking that is cancelled gets the published share back: all of it when the club cancels or the player
-   cancels more than a day ahead; inside the day, a member or session credit gets the session back, and card or
-   account credit gets the practice's late-refund percentage.
-8. A member never uses more covered practices in a month than their plan allows.
-9. Session credits and account balances never go below zero, and the account-credit ledger agrees with the bookings:
-   whatever has left a player's balance is on their bookings, less what cancellations gave back.
+   cancels before the practice's full-refund deadline; until its cancellation deadline, a member or session credit
+   gets the session back, and card or account credit gets the practice's late-refund percentage; after it, nothing.
+   When a coach moves a practice, both deadlines move with it.
+8. A membership books a practice only on a day the player is a member and not paused, and within the plan's monthly
+   limit.
+9. A discount code is never used more times than it allows.
+10. Session credits and account balances never go below zero, and the account-credit ledger agrees with the bookings
+    and packs: whatever has left a player's balance is on their bookings and packs, less what cancellations and pack
+    refunds gave back.
 
 And once Stripe and the workers have caught up:
 
-10. Every card payment keeps exactly its booking's share: all of it for a confirmed booking, what the cancellation
+11. Every booking payment keeps exactly its booking's share: all of it for a confirmed booking, what the cancellation
     didn't refund for a cancelled one, and nothing for a payment that pays for no booking. The database's record of
     money returned matches Stripe's.
-11. A cancelled booking gives back its refund share of the account credit on it, once.
+12. Every pack payment keeps the pack's price less its refund, or nothing if it bought no pack.
+13. A pack refund returns the unused sessions' share of everything paid for it, card and credit, and takes those
+    sessions away.
+14. A cancelled booking gives back its refund share of the account credit on it, once.
 
 ## Tests
 
-`tests/functions/booking_sequences_test.ts` generates repeatable random sequences against two small practices (two
-field spots and one goalie spot each), one two days away and one inside the late-cancellation window. Six players
-book both: two pay by card, two are members with a one-practice monthly limit, one has a session credit, and two have
-account credit (one member has both). The steps are: claims, Checkout opened (spending any account credit first, as
-`create-checkout` does) and paid (including late, twice, or after cancelling), the same Stripe event delivered
-again, cancellations by the player or a coach (with the refund sent at once or left for the worker), lapsed holds,
-the hold and refund workers, limits moved up and down, account and session credit granted, a whole practice
-cancelled, and Stripe dropping a refund request. It checks rules 1–9 after every step and all of them once the run
+`tests/functions/booking_sequences_test.ts` generates repeatable random sequences against two small practices and a
+bootcamp (two field spots and one goalie spot each): one practice two days away, one inside the late-cancellation
+window, and the bootcamp five days away. Six players book all three: two pay by card, two are members with a
+one-practice monthly limit, one has a session credit, and two have account credit (one member has both). The steps
+are: claims; Checkout opened (spending any account credit first, as `create-checkout` does) and paid (including
+late, twice, or after cancelling); the same Stripe event delivered again; cancellations by the player or a coach
+(with the refund sent at once or left for the worker); lapsed holds; the hold and refund workers; limits moved up and
+down; a practice's start moved a few hours or into the next month; account and session credit granted; a discount
+code (20% off, one use) entered and removed; bootcamp packs bought (by card or account credit), paid late, booked and
+refunded; memberships paused, unpaused, started and ended through Stripe's subscription events; a whole practice
+cancelled; and Stripe dropping a refund request. It checks rules 1–10 after every step and all of them once the run
 settles. It also fails if the runs stop reaching key states, such as a waitlist promotion, a member past their limit,
-account credit paying part of a booking, or a cancelled practice with bookings.
+a pack refunded after some sessions were used, a claim while paused, or a code that is used up.
 
-To check the checks, four bugs were planted one at a time: members getting one practice past their limit, a lapsed
-hold keeping the account credit it gave back, a practice cancellation ignoring bookings paid with account credit (as an
-older version did), and late cancellations refunding cards in full. The sequences caught each one.
+To check the checks, bugs were planted one at a time: members getting one practice past their limit, a lapsed hold
+keeping the account credit it gave back, a practice cancellation ignoring bookings paid with account credit (as an
+older version did), late cancellations refunding cards in full, a pack refund that keeps the refunded sessions, a
+pause that doesn't stop membership bookings, an ended membership that still covers, a discount code past its use
+limit, a practice move that leaves its deadlines behind, and the two problems below before their fix. CI's 40
+sequences catch each one.
 
 CI runs 40 sequences. `SEQUENCE_SEED=n` replays one, and `SEQUENCE_RUNS=2000` searches wider. A failure names its
 seed and every step that led to it. The concurrency suite (`tests/rush/rush_test.py`) covers the same rules when
@@ -90,6 +104,21 @@ The sequences found three problems, fixed in `20261221070000_late_payment_for_ca
   waitlist, which could leave people waiting with a spot free. A new claim in that gap could also take the spot
   ahead of them.
 
-Members, session and account credit, and practice cancellations found no new problems in 1,000 sequences.
+Members, packs, pauses, discount codes and practice moves found two more, fixed in
+`20261221090000_credit_on_covered_holds_and_discounts.sql`:
 
-Not yet covered: bootcamp packs, membership pauses and cancellations, discount codes, and moving a practice's time.
+- **Account credit on a hold that a new membership covers.** A player put account credit toward a hold, then became
+  a member. The hold was confirmed as covered by the membership, but the credit stayed on it and never came back.
+- **A discount paid with account credit.** When account credit paid part or all of a discounted booking, the booking
+  dropped the code. The player still got the discount, but the use wasn't counted, so a code with a use limit could
+  be used past it.
+
+Open questions for James (the sequences allow these; they are choices, not faults):
+
+- **A Checkout opened before the price changed.** If a player opens Checkout, then enters or removes a discount code,
+  or the account credit on their hold goes back when it lapses and is spent elsewhere, and they then pay the Checkout
+  they opened first, the payment is accepted at the price it showed. The club keeps a little more or a little less
+  than the booking's price now. The alternative is to refuse such a payment and refund it.
+- **Moving a booked practice into another month.** Membership bookings count toward the month the practice is in, so
+  a coach who moves one into the next month can take a member past that month's limit. The limit is checked when the
+  booking is made.
