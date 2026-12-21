@@ -14,6 +14,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const os = require("node:os");
+const zlib = require("node:zlib");
 const { execFileSync } = require("child_process");
 
 const ROOT = path.resolve(__dirname, "../..");
@@ -138,6 +139,15 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
 }
 const calls = [];
 let shot = 0;
+// Speed and size budgets (scenario 39). Each screen is loaded fresh three times as on a mid-range phone on a weak
+// mobile connection; the middle time until it shows must stay under its budget. The site's own files it loads must stay
+// under the file count and size, measured gzipped from the files on disk (the real supabase-js and config, not the
+// test's stand-ins). Measured Dec 21: both screens 18 files, 145 KB, about 2.65 s, because the booking screen also
+// loads every coach module. Raise a budget only on purpose, and say why in the commit.
+const BUDGETS = [
+  { name: "Booking screen", hash: "#practices", ready: "#p-p-open", files: 18, kb: 165, ms: 3500 },
+  { name: "Coach tools", hash: "#coach", ready: "nav[aria-label='Coach tools']", coach: true, files: 18, kb: 165, ms: 3500 },
+];
 const axeFound = new Map(), sideways = new Set();
 const setupSeen = new Set();
 async function done(t) {
@@ -2732,6 +2742,37 @@ async function done(t) {
     ok(!(await t.p.getByText(/IP addresses mismatch/).isVisible()) && t.calls.filter((c) => c.type === "auth" && c.name === "mfa.challengeAndVerify").length === 3,
       "if the address keeps changing, the app stops after 3 tries with a plain message, not Supabase's");
     await done(t);
+
+    // 39. Speed and size budgets for the booking screen and coach tools (see BUDGETS above).
+    for (const screen of BUDGETS) {
+      const runs = [];
+      for (let i = 0; i < 3; i++) {
+        const t = await page(browser, base, screen.coach ? coachFixtures() : fixtures(), screen.hash, "", async (p) => {
+          // A mid-range phone on a weak mobile connection: Chromium's 4x slower CPU, and Lighthouse's slow 4G
+          // (150 ms round trips, 1.6 Mbps down).
+          const cdp = await p.context().newCDPSession(p);
+          await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+          await cdp.send("Network.enable");
+          await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 150, downloadThroughput: 1.6e6 / 8, uploadThroughput: 750e3 / 8 });
+          await p.addInitScript((sel) => {
+            new MutationObserver((_, o) => { if (document.querySelector(sel)) { window.__shownAt = performance.now(); o.disconnect(); } })
+              .observe(document, { childList: true, subtree: true });
+          }, screen.ready);
+        });
+        await t.p.locator(screen.ready).first().waitFor();
+        const files = await t.p.evaluate(() => [location.pathname, ...performance.getEntriesByType("resource").map((r) => new URL(r.name))
+          .filter((u) => u.origin === location.origin).map((u) => u.pathname)]);
+        const own = [...new Set(files.map((f) => (f === "/" ? "/index.html" : f)))].filter((f) => fs.existsSync(path.join(SITE, f)));
+        runs.push({ ms: await t.p.evaluate(() => window.__shownAt), files: own,
+          kb: own.reduce((a, f) => a + zlib.gzipSync(fs.readFileSync(path.join(SITE, f))).length, 0) / 1024 });
+        await t.ctx.close();
+      }
+      const ms = runs.map((r) => r.ms).sort((a, b) => a - b)[1], { files, kb } = runs[0];
+      console.log(`BUDGET  ${screen.name}: ${files.length} files, ${kb.toFixed(0)} KB gzipped, shown in ${ms.toFixed(0)} ms (${runs.map((r) => r.ms.toFixed(0)).join(", ")}): ${files.join(" ")}`);
+      ok(files.length <= screen.files, `${screen.name} loads at most ${screen.files} of the site's files (${files.length})`);
+      ok(kb <= screen.kb, `${screen.name} loads at most ${screen.kb} KB gzipped (${kb.toFixed(0)})`);
+      ok(ms <= screen.ms, `${screen.name} shows within ${screen.ms / 1000} s on a slow phone and connection (${ms.toFixed(0)} ms)`);
+    }
   } finally {
     await browser.close();
     server.close();
