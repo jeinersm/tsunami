@@ -8,6 +8,7 @@ import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,13 +32,13 @@ def psql_returning(versions, code=0, stderr=""):
 
 
 def probe_from(statuses):
-    """A stand-in HTTP probe: function name -> (status, body); anything unlisted is deployed (401, as for a signed-out call)."""
+    """A stand-in HTTP probe: function name -> (status, body); unlisted functions reject GET."""
     asked = []
 
-    def probe(url):
-        asked.append(url)
+    def probe(url, anon_key):
+        asked.append((url, anon_key))
         name = url.rsplit("/", 1)[-1]
-        return statuses.get(name, (401, {"code": "UNAUTHORIZED_NO_AUTH_HEADER"}))
+        return statuses.get(name, (405, None))
 
     return probe, asked
 
@@ -69,7 +70,8 @@ class CheckTests(unittest.TestCase):
         run, _ = psql_returning(self.migrations)
         probe, asked = probe_from({})
         self.assertEqual(live.check(ROOT, DB_URL, run=run, probe=probe), [])
-        self.assertEqual(sorted(asked), sorted(f"{BASE}/functions/v1/{name}" for name in self.functions))
+        self.assertEqual(sorted(asked), sorted((f"{BASE}/functions/v1/{name}", live.site_anon_key(ROOT))
+                                               for name in self.functions))
 
     def test_production_ahead_of_the_repo_is_fine(self):
         run, _ = psql_returning(self.migrations + ["29991231000000"])
@@ -91,14 +93,14 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(len(problems), 1)
         self.assertIn("send-refunds", problems[0])
 
-    def test_any_answer_from_a_deployed_function_counts(self):
+    def test_success_and_method_not_allowed_count_as_deployed(self):
         run, _ = psql_returning(self.migrations)
-        probe, _ = probe_from({"create-checkout": (200, None), "stripe-webhook": (405, None), "send-refunds": (401, None)})
+        probe, _ = probe_from({"create-checkout": (200, None), "stripe-webhook": (405, None)})
         self.assertEqual(live.check(ROOT, DB_URL, run=run, probe=probe), [])
 
     def test_an_unreachable_or_failing_backend_stops_the_publish(self):
         run, _ = psql_returning(self.migrations)
-        for answer in ((503, None), (0, None)):
+        for answer in ((503, None), (0, None), (401, {"message": "Invalid JWT"})):
             probe, _ = probe_from({"create-checkout": answer})
             with self.subTest(answer=answer):
                 problems = live.check(ROOT, DB_URL, run=run, probe=probe)
@@ -115,12 +117,34 @@ class CheckTests(unittest.TestCase):
         self.assertIn("supabase_migrations.schema_migrations", " ".join(args))
 
     def test_a_failed_database_read_stops_the_publish_without_showing_the_secret(self):
-        run, _ = psql_returning([], code=2, stderr=f'psql: error: connection to "{DB_URL}" failed: timeout\nmore detail')
+        for stderr in (f'psql: error: connection to "{DB_URL}" failed: timeout\nmore detail',
+                       'psql: error: invalid percent-encoded token: "example%zzpassword"'):
+            with self.subTest(stderr=stderr):
+                run, _ = psql_returning([], code=2, stderr=stderr)
+                probe, _ = probe_from({})
+                problems = live.check(ROOT, DB_URL, run=run, probe=probe)
+                self.assertEqual(problems, ["Could not read production's migrations (psql exit 2)."])
+
+    def test_missing_anon_jwt_stops_the_publish_without_probing(self):
+        run, _ = psql_returning(self.migrations)
         probe, _ = probe_from({})
-        problems = live.check(ROOT, DB_URL, run=run, probe=probe)
-        self.assertEqual(len(problems), 1)
-        self.assertNotIn("not-a-real-password", problems[0])
-        self.assertNotIn(DB_URL, problems[0])
+        with patch.object(live, "site_anon_key", side_effect=ValueError("site/config.js has no public anon JWT")):
+            self.assertEqual(live.check(ROOT, DB_URL, run=run, probe=probe), ["site/config.js has no public anon JWT"])
+
+
+class ProbeTests(unittest.TestCase):
+    def test_sends_public_anon_token_with_get(self):
+        with patch.object(live.urllib.request, "urlopen") as urlopen:
+            urlopen.side_effect = HTTPError(BASE, 405, "Method Not Allowed", {}, io.BytesIO(b""))
+            self.assertEqual(live.probe(BASE, "public.jwt.token"), (405, None))
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.get_method(), "GET")
+        self.assertEqual(request.get_header("Authorization"), " ".join(("Bearer", "public.jwt.token")))
+
+    def test_rejects_a_missing_or_malformed_anon_key(self):
+        for text in ('supabaseAnonKey: ""', 'supabaseAnonKey: "not-a-jwt"', "nothing"):
+            with self.subTest(text=text), patch.object(Path, "read_text", return_value=text), self.assertRaises(ValueError):
+                live.site_anon_key(ROOT)
 
 
 class MainTests(unittest.TestCase):

@@ -7,9 +7,9 @@ deploying and stops with a list of what is missing.
 
 - Migrations: every file in supabase/migrations must be recorded in production's supabase_migrations.schema_migrations,
   read in a read-only transaction with the SUPABASE_DB_URL secret. Production may be ahead of the commit.
-- Edge Functions: every function folder must answer at <project>/functions/v1/<name>. Supabase answers "not found"
-  (404) for a function that was never deployed; anything else (200, 401, 405) means it exists. This cannot tell whether
-  a deployed function has this commit's code: redeploying changed functions stays a rollout step.
+- Edge Functions: a GET using the site's public anon JWT must reach each function. A 404, 401, missing response,
+  or server error stops the publish. This cannot tell whether a deployed function has this commit's code:
+  redeploying changed functions stays a rollout step.
 
 The project is the one site/config.js points at, which is the backend the published site will call.
 Run: SUPABASE_DB_URL=... python3 scripts/check_live_backend.py
@@ -48,9 +48,18 @@ def site_backend(root):
     return backend_from_config((root / "site" / "config.js").read_text())
 
 
-def probe(url):
+def site_anon_key(root):
+    text = (root / "site" / "config.js").read_text()
+    match = re.search(r'supabaseAnonKey:\s*"([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)"', text)
+    if not match:
+        raise ValueError("site/config.js has no public anon JWT")
+    return match.group(1)
+
+
+def probe(url, anon_key):
     """(status, body) for a signed-out GET; status 0 when the request never got an answer."""
-    req = urllib.request.Request(url, headers={"User-Agent": "tsunami-publish-check"})
+    req = urllib.request.Request(url, headers={"User-Agent": "tsunami-publish-check",
+                                               "Authorization": " ".join(("Bearer", anon_key))})
     try:
         with urllib.request.urlopen(req, timeout=20) as response:
             return response.status, None
@@ -69,12 +78,7 @@ def applied_migrations(db_url, run=subprocess.run):
     result = run(["psql", "-X", "-At", "-v", "ON_ERROR_STOP=1", "-c", QUERY, db_url],
                  env=env, capture_output=True, text=True, timeout=60)
     if result.returncode != 0:
-        first = (result.stderr or "").strip().splitlines()[:1]
-        detail = first[0].replace(db_url, "<SUPABASE_DB_URL>") if first else ""
-        # A connection error can repeat parts of the URL; keep only text that cannot hold the password.
-        if "@" in detail or "://" in detail:
-            detail = "connection failed"
-        raise RuntimeError(f"Could not read production's migrations (psql exit {result.returncode}). {detail}".strip())
+        raise RuntimeError(f"Could not read production's migrations (psql exit {result.returncode}).")
     return {line.strip() for line in result.stdout.splitlines() if line.strip()}
 
 
@@ -88,12 +92,17 @@ def check(root, db_url, run=subprocess.run, probe=probe):
         for version in repo_migrations(root):
             if version not in applied:
                 problems.append(f"Migration {version} is not applied in production.")
-    base = site_backend(root)
+    try:
+        base = site_backend(root)
+        anon_key = site_anon_key(root)
+    except ValueError as error:
+        problems.append(str(error))
+        return problems
     for name in repo_functions(root):
-        status, _ = probe(f"{base}/functions/v1/{name}")
+        status, _ = probe(f"{base}/functions/v1/{name}", anon_key)
         if status == 404:
             problems.append(f"Edge Function {name} is not deployed.")
-        elif status == 0 or status >= 500:
+        elif status in (0, 401) or status >= 500:
             problems.append(f"Could not check Edge Function {name} (answer: {status or 'none'}).")
     return problems
 
