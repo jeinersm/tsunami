@@ -4,14 +4,6 @@
 // this file only shows data and calls them.
 import { refreshViewHandlers } from "./view-helpers.js?v=__BUILD__";
 import { agreementName, createAccount, readAccount } from "./account.js?v=__BUILD__";
-import { createCoachMembers, readCoachMembers } from "./coach-members.js?v=__BUILD__";
-import { createCoachPayments, readCoachPayments } from "./coach-payments.js?v=__BUILD__";
-import { createCoachReports } from "./coach-reports.js?v=__BUILD__";
-import { createCoachCheckin } from "./coach-checkin.js?v=__BUILD__";
-import { createCoachSetup, readCoachSetup } from "./coach-setup.js?v=__BUILD__";
-import { createCoachTeamUp, readCoachTeamUp } from "./coach-teamup.js?v=__BUILD__";
-import { loadCoachPractices, renderCoachPractices } from "./coach-practices.js?v=__BUILD__";
-import { createPracticeScheduling } from "./practice-scheduling.js?v=__BUILD__";
 import { allRows, client as sb, fn, initializeSupabase, q, rpc, signOut } from "./supabase-client.js?v=__BUILD__";
 import { downloadCsv, dt, F, h, money, ms, pacificDate, plural, range, tm, TZ, upcomingTime } from "./view-helpers.js?v=__BUILD__";
 
@@ -211,7 +203,7 @@ async function readPracticeScreen(uid, managed, opened, current) {
   };
 }
 
-const readCoachPractices = (current) => loadCoachPractices(current, {
+const readCoachPractices = (current) => coachData.loadCoachPractices(current, {
   readPractices, readSettings, readVenues, readTiers, readCoachSignups,
 });
 
@@ -234,18 +226,18 @@ async function readCoachScreen(tab, background, current) {
       data = { rep: background && S.rep ? S.rep : await coachReports.read(S.now) };
       break;
     case "members": {
-      const [members, tiers] = await Promise.all([readCoachMembers(S.membersDays), readTiers()]);
+      const [members, tiers] = await Promise.all([coachData.readCoachMembers(S.membersDays), readTiers()]);
       data = { members, tiers };
       break;
     }
     case "payments":
-      data = await readCoachPayments();
+      data = await coachData.readCoachPayments();
       break;
     case "setup":
-      data = await readCoachSetup(current, setupQueries);
+      data = await coachData.readCoachSetup(current, setupQueries);
       break;
     case "teamup":
-      data = { tu: await readCoachTeamUp(coachTeamUp.latestRun()) };
+      data = { tu: await coachData.readCoachTeamUp(coachTeamUp.latestRun()) };
       break;
     default:
       data = await readCoachPractices(current);
@@ -271,7 +263,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
   const opened = Object.keys(S.open).filter((id) => S.open[id]).sort();
   // Two entry points can ask for the same refresh. Match their screen and options, including any expanded tools.
   const key = JSON.stringify([revision, screen, view === "practices" ? [managed, opened] : [],
-    view === "coach" ? [...coachReports.requestKey(), S.membersDays] : []]);
+    view === "coach" ? [...(coachReports?.requestKey() || []), S.membersDays] : []]);
   if (!replace && activeRefresh?.key === key) return activeRefresh.promise;
   const request = { key };
   activeRefresh = request;
@@ -280,9 +272,14 @@ function refresh({ background = false, replace = false, updateRoster = false } =
   request.promise = (async () => {
     try {
       if (!uid) { await loadPublic(current); return; }
+      const coachCode = view === "coach" || view === "checkin" ? loadCoach() : null;   // alongside the sign-in check
       const identity = await readIdentity(uid);
       if (!current()) return;
       Object.assign(S, identity);
+      if (coachCode) {
+        await coachCode;
+        if (!current()) return;
+      } else if (isStaffRole()) loadCoach().catch(() => {});   // ready for the coach buttons, without holding up the page
       if (!isStaff() && S.staffRows) {
         Object.assign(S, { profiles: {}, staffRows: [], managedPractices: [], coachSignups: [], coachInvites: [], usawWarn: {} });
       }
@@ -1181,80 +1178,104 @@ async function removePlayer(s) {
 }
 /* ---------- coach tools: Practices, Members, Payments, Setup ---------- */
 const COACH_TABS = [["practices", "Practices"], ["members", "Members"], ["payments", "Payments"], ["reports", "Reports"], ["teamup", "TeamUp"], ["setup", "Setup"]];
-const scheduling = createPracticeScheduling({
-  act, ask, modal, tiersEnabled: TIERS_ON, what,
-  onSaved: async (message) => {
-    toast(message);
-    await refresh({ replace: true });
-  },
-});
-const { cancelPractice, deletePractice, reopenPractice } = scheduling;
-const practiceForm = (p, kind) => scheduling.practiceForm(p, kind, {
+// Coach tools' code loads only for coaches and admins (when their role is known), or when someone opens coach tools or
+// check-in, so a player's phone never downloads it. The controllers below are set once it has loaded.
+let scheduling, coachPayments, coachReports, coachMembers, coachCheckin, coachSetup, coachTeamUp, coachData, coachLoad = null;
+const coachLoaded = () => !!coachData;
+function loadCoach() {
+  return coachLoad ??= Promise.all([
+    import("./coach-members.js?v=__BUILD__"), import("./coach-payments.js?v=__BUILD__"), import("./coach-reports.js?v=__BUILD__"),
+    import("./coach-checkin.js?v=__BUILD__"), import("./coach-setup.js?v=__BUILD__"), import("./coach-teamup.js?v=__BUILD__"),
+    import("./coach-practices.js?v=__BUILD__"), import("./practice-scheduling.js?v=__BUILD__"),
+  ]).then(([members, payments, reports, checkin, setup, teamup, practices, sched]) => {
+    createCoachTools({ members, payments, reports, checkin, setup, teamup, scheduling: sched });
+    coachData = {
+      readCoachMembers: members.readCoachMembers, readCoachPayments: payments.readCoachPayments, readCoachSetup: setup.readCoachSetup,
+      readCoachTeamUp: teamup.readCoachTeamUp, loadCoachPractices: practices.loadCoachPractices, renderCoachPractices: practices.renderCoachPractices,
+    };
+  }).catch((e) => { coachLoad = null; throw e; });
+}
+// The per-practice coach buttons can be tapped before the code has arrived: they wait for it.
+const withCoach = (go) => (...args) => (coachLoaded() ? go(...args)
+  : loadCoach().then(() => go(...args), () => toast("Could not load coach tools. Check your connection and try again.", true)));
+const cancelPractice = withCoach((p) => scheduling.cancelPractice(p));
+const deletePractice = withCoach((p) => scheduling.deletePractice(p));
+const reopenPractice = withCoach((p) => scheduling.reopenPractice(p));
+const practiceForm = withCoach((p, kind) => scheduling.practiceForm(p, kind, {
   settings: S.settings || {}, venues: S.venues, tiers: S.tiers,
   locked: !!p && S.coachSignups.some((s) => s.practice_id === p.id),
-});
+}));
 const practiceScheduleDialog = (edit) => scheduling.practiceScheduleDialog(edit, {
   practices: S.practices, settings: S.settings, venues: S.venues, now: S.now,
 });
 
-const coachPayments = createCoachPayments({
-  act, modal, render, toast, owedButtons,
-  invalidatePayments: () => { S.paymentsList = null; },
-  invalidateMembers: () => { S.members = null; },
-});
-
-const coachReports = createCoachReports({
-  act, modal, render, refresh, toast, stripeMode: cfg.stripeMode,
-  kindName: (kind) => KIND[kind] || kind,
-  invalidate: () => { S.rep = null; },
-  isCurrent: (report) => isAdmin() && screenKey() === "coach/reports" && S.rep === report,
-});
-
-const coachMembers = createCoachMembers({
-  act, ask, modal, render, toast, copyEmails, isAdmin, tiersEnabled: TIERS_ON,
-  invalidateMembers: () => { S.members = null; },
-  changeDays: (days) => {
-    S.membersDays = days;
-    S.members = null;
-    render();
-    refresh();
-  },
-  openPackRefund: coachPayments.packRefundDialog,
-  openActivity: coachReports.showActivity,
-});
-
-const coachCheckin = createCoachCheckin({
-  act, ask, modal, render, renderRows: () => render({ updateCheckin: true }), toast, setBusy, isBusy: () => busy, now: () => S.now,
-  isCurrent: (c) => S.view === "checkin" && S.ci === c && isStaff(),
-  renderAtTop: () => { S.toTop = true; render(); },
-  dropInCents: () => S.settings?.drop_in_cents || 0,
-  isStaff, isStaffRole, isAdmin, twoStepPanel, label, what, roleName, hue, initials, addedMessage,
-  checkinOpen, checkinOpens, checkinMinutes: CHECKIN_MIN, hasTeams, teamOf, teamChip, birthdayText,
-});
-
-const coachSetup = createCoachSetup({ act, ask, modal, toast, pname, tiersEnabled: TIERS_ON, now: () => S.now });
 const setupTab = () => coachSetup.view({
   settings: S.settings, tiers: S.tiers, agreements: S.agreements, venues: S.venues, profiles: S.profiles,
 }, S.setupData);
 
-const coachTeamUp = createCoachTeamUp({
-  currentUser: () => S.session?.user.id,
-  act, ask, modal, render, toast, setBusy, isBusy: () => busy,
-  invalidateTeamUp: () => { S.tu = null; },
-  finishUpload: () => {
-    setBusy(false);
-    S.tu = null;
-    S.editing = false;
-    return refresh({ replace: true });
-  },
-  readMembers: async () => {
-    if (S.members !== null) return S.members;
-    const revision = sessionRevision;
-    const members = await readCoachMembers(S.membersDays).catch(() => []);
-    if (revision !== sessionRevision || screenKey() !== "coach/teamup") return null;
-    return S.members ??= members;
-  },
-});
+function createCoachTools(mods) {
+  scheduling = mods.scheduling.createPracticeScheduling({
+    act, ask, modal, tiersEnabled: TIERS_ON, what,
+    onSaved: async (message) => {
+      toast(message);
+      await refresh({ replace: true });
+    },
+  });
+  coachPayments = mods.payments.createCoachPayments({
+    act, modal, render, toast, owedButtons,
+    invalidatePayments: () => { S.paymentsList = null; },
+    invalidateMembers: () => { S.members = null; },
+  });
+
+  coachReports = mods.reports.createCoachReports({
+    act, modal, render, refresh, toast, stripeMode: cfg.stripeMode,
+    kindName: (kind) => KIND[kind] || kind,
+    invalidate: () => { S.rep = null; },
+    isCurrent: (report) => isAdmin() && screenKey() === "coach/reports" && S.rep === report,
+  });
+
+  coachMembers = mods.members.createCoachMembers({
+    act, ask, modal, render, toast, copyEmails, isAdmin, tiersEnabled: TIERS_ON,
+    invalidateMembers: () => { S.members = null; },
+    changeDays: (days) => {
+      S.membersDays = days;
+      S.members = null;
+      render();
+      refresh();
+    },
+    openPackRefund: coachPayments.packRefundDialog,
+    openActivity: coachReports.showActivity,
+  });
+
+  coachCheckin = mods.checkin.createCoachCheckin({
+    act, ask, modal, render, renderRows: () => render({ updateCheckin: true }), toast, setBusy, isBusy: () => busy, now: () => S.now,
+    isCurrent: (c) => S.view === "checkin" && S.ci === c && isStaff(),
+    renderAtTop: () => { S.toTop = true; render(); },
+    dropInCents: () => S.settings?.drop_in_cents || 0,
+    isStaff, isStaffRole, isAdmin, twoStepPanel, label, what, roleName, hue, initials, addedMessage,
+    checkinOpen, checkinOpens, checkinMinutes: CHECKIN_MIN, hasTeams, teamOf, teamChip, birthdayText,
+  });
+
+  coachSetup = mods.setup.createCoachSetup({ act, ask, modal, toast, pname, tiersEnabled: TIERS_ON, now: () => S.now });
+  coachTeamUp = mods.teamup.createCoachTeamUp({
+    currentUser: () => S.session?.user.id,
+    act, ask, modal, render, toast, setBusy, isBusy: () => busy,
+    invalidateTeamUp: () => { S.tu = null; },
+    finishUpload: () => {
+      setBusy(false);
+      S.tu = null;
+      S.editing = false;
+      return refresh({ replace: true });
+    },
+    readMembers: async () => {
+      if (S.members !== null) return S.members;
+      const revision = sessionRevision;
+      const members = await mods.members.readCoachMembers(S.membersDays).catch(() => []);
+      if (revision !== sessionRevision || screenKey() !== "coach/teamup") return null;
+      return S.members ??= members;
+    },
+  });
+}
 
 function coachNav() {
   return h("nav", { class: "tabs six", "aria-label": "Coach tools" }, COACH_TABS.map(([k, t]) =>
@@ -1279,7 +1300,7 @@ function coachView() {
 
 function practicesTab() {
   const { practices, coachSignups, refundIssues, now } = S;
-  return renderCoachPractices({ practices, coachSignups, refundIssues, now }, {
+  return coachData.renderCoachPractices({ practices, coachSignups, refundIssues, now }, {
     act, stripeUrl, practiceForm, practiceScheduleDialog,
     openRoster: (id) => {
       S.open[id] = true;
@@ -1359,7 +1380,7 @@ function drawMe(updateInPlace = false) {
   if (!S.session) { me.replaceChildren(); return; }
   const name = S.me ? ((S.me.first_name + " " + (S.me.last_name ? S.me.last_name[0] + "." : "")).trim() || "Menu") : "Menu";
   const member = S.membership && S.membership.active;
-  const link = (href, t) => h("a", { href, text: t, onclick: () => { S.menu = false; coachSetup.clearDraft(); account.clearDraft(); setTimeout(drawMe, 0); } });
+  const link = (href, t) => h("a", { href, text: t, onclick: () => { S.menu = false; coachSetup?.clearDraft(); account.clearDraft(); setTimeout(drawMe, 0); } });
   const content = [
     h("button", { class: "mebtn", "data-k": "account-menu", "aria-haspopup": "true", "aria-expanded": S.menu, onclick: (e) => { e.stopPropagation(); S.menu = !S.menu; drawMe(); } },
       h("span", { class: "n", text: name }), h("span", { class: "tag" + (isStaffRole() ? " coach" : ""), text: isStaffRole() ? (S.me.role === "admin" ? "Admin" : "Coach") : (S.membership && S.membership.tier) || (member ? "Member" : "Drop In") }), "▾"),
@@ -1405,6 +1426,11 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   if (!sb) { app.replaceChildren(h("div", { class: "banner bad", text: "This site is not set up yet: add the Supabase URL and anon key to config.js." })); return; }
   if (!S.authKnown) { app.replaceChildren(h("div", { class: "empty", text: "Loading practices…" })); return; }
   if (!S.session) { app.replaceChildren(...[testNotice(), ...authView()].filter(Boolean)); return; }
+  if ((S.view === "coach" || S.view === "checkin") && !coachLoaded()) {
+    app.replaceChildren(h("div", { class: "empty", text: "Loading…" }));
+    loadCoach().then(() => render(), () => {});
+    return;
+  }
   const screen = screenKey(), error = S.err?.screen === screen ? S.err.message : null;
   const loadError = error ? h("div", { class: "banner bad", role: "status" },
     h("span", { text: "Could not load this page (" + error + ")." }), h("button", { class: "btn sm", text: "Try again", onclick: () => refresh() })) : null;
@@ -1549,6 +1575,7 @@ function route() {
   const [x, tab] = location.hash.slice(1).split("/");
   const page = screenKey();
   S.view = ["account", "coach", "checkin"].includes(x) ? x : "practices";
+  if (S.view === "coach" || S.view === "checkin") loadCoach().catch(() => {});   // start now, while signing in
   account.clearDraft(S.view !== "account");
   if (S.view === "checkin" && (!S.ci || S.ci.id !== tab)) {
     S.ci = { id: tab, mode: "checkin", filter: "todo", q: "", open: {}, keep: {}, wrap: false, rows: null, code: null };
@@ -1556,7 +1583,7 @@ function route() {
   if (/^practice-/.test(x || "")) { S.focus = x.slice(9); S.tab = "all"; }
   S.coachTab = S.view === "coach" && ["members", "payments", "reports", "teamup", "setup"].includes(tab) ? tab : "practices";
   if (screenKey() !== page) { S.toTop = true; S.readyScreen = null; }   // another page starts at the top
-  coachSetup.clearDraft();
+  coachSetup?.clearDraft();
   // Going to another page always redraws, even if the cursor is still in a search box on the old one.
   if (document.activeElement && document.activeElement.closest && document.activeElement.closest("#app")) document.activeElement.blur();
   S.editing = false;
@@ -1681,11 +1708,11 @@ async function main() {
     if (changed) {
       sessionRevision++;
       account.reset();
-      coachMembers.reset();
-      coachPayments.reset();
-      coachReports.reset();
-      coachSetup.clearDraft();
-      coachTeamUp.reset();
+      coachMembers?.reset();
+      coachPayments?.reset();
+      coachReports?.reset();
+      coachSetup?.clearDraft();
+      coachTeamUp?.reset();
       activeRefresh = null;
       Object.assign(S, {
         readyScreen: null, err: null, me: null, membership: null, aal: null, aalNext: null, mfa: { factors: null, enrolling: null },
