@@ -166,6 +166,70 @@ Deno.test("cancelling a practice that stops after the first refund still refunds
   for (const s of spots) assertEquals((await listed(s.pi)).status, "refunded");
 });
 
+Deno.test("a pending partial cancellation refund survives retries and settles exactly once", opts, async () => {
+  const { stripe, send, deps } = setup();
+  const { who, signup, pi } = await paidSpot(send, 10);
+  await cancel(signup, who);
+  const create = stripe.refunds.create;
+  stripe.refunds.create = async (params, options) => Object.assign(await create(params, options), { status: "pending" });
+  assertEquals(await refundSignupWith(deps, signup), { ok: true, pending: true });
+  const [refund] = (await stripe.refunds.list({ payment_intent: pi })).data;
+  const state = async () => (await sql`select status, refund_status, refunded_at is not null as posted
+    from public.signups where id = ${signup}`)[0];
+  assertEquals(await state(), { status: "cancelled", refund_status: "pending", posted: false });
+  assertEquals(await listed(pi), { status: "paid", refunded_cents: 0 });
+  const [payment] = await sql`select id from public.payments where stripe_id = ${pi}`;
+  const admin = await coach();
+  await assertRejects(() => coachRefund(deps, {
+    paymentId: payment.id, amount: 750, requestId: "pending-cancellation", actor: admin,
+  }), Error, "Stripe is still processing the cancellation refund");
+  const [history] = await sql`select public.history_for(${who}) as history`;
+  assertEquals(history.history.sessions[0].refund_status, "pending");
+  stripe.forgetKeys();
+  assertEquals(await sendOwedRefunds(deps, 50), { done: 0, failed: 0, pending: 1 });
+  assertEquals(stripe.refundsMade.length, 1);
+
+  const oldPending = event("refund.updated", { ...refund, object: "refund" });
+  refund.status = "succeeded";
+  const success = event("refund.updated", { ...refund, object: "refund" });
+  for (const notice of [success, oldPending, success]) assertEquals(await send(notice), 200);
+  assertEquals(await state(), { status: "cancelled", refund_status: "refunded", posted: true });
+  assertEquals(await listed(pi), { status: "partly_refunded", refunded_cents: 750 });
+  assertEquals(Array.from(await sql`select stripe_id, amount_cents from public.payments where refund_for = ${pi}`), [
+    { stripe_id: refund.id, amount_cents: -750 },
+  ]);
+  assertEquals(await rpc("refunds_due", { p_signup: signup }), []);
+  assertEquals(stripe.refundsMade.length, 1);
+});
+
+Deno.test("a cancellation refund that fails before settlement never posts money or retries", opts, async () => {
+  for (const failureFirst of [false, true]) {
+    const { stripe, send, deps } = setup();
+    const { who, signup, pi } = await paidSpot(send, 10);
+    await cancel(signup, who);
+    const create = stripe.refunds.create;
+    stripe.refunds.create = async (params, options) => {
+      const refund = await create(params, options);
+      refund.status = "pending";
+      if (!failureFirst) return refund;
+      assertEquals(await send(stripe.refundFails(pi)), 200);
+      return { ...refund, status: "pending" };
+    };
+    assertEquals(await refundSignupWith(deps, signup),
+      failureFirst ? { ok: false, needsReview: true } : { ok: true, pending: true });
+    const failed = stripe.refundFails(pi);
+    for (let i = 0; i < 2; i++) assertEquals(await send(failed), 200);
+    const [refund] = (await stripe.refunds.list({ payment_intent: pi })).data;
+    assertEquals(await send(event("refund.updated", { ...refund, status: "succeeded" })), 200);
+    const [state] = await sql`select status, refund_status, refunded_at from public.signups where id = ${signup}`;
+    assertEquals(state, { status: "cancelled", refund_status: "failed", refunded_at: null });
+    assertEquals((await sql`select count(*)::int as n from public.payments where refund_for = ${pi}`)[0].n, 0);
+    assertEquals((await sql`select count(*)::int as n from public.refund_failures where refund_id = ${refund.id}`)[0].n, 1);
+    assertEquals(await rpc("refunds_due", { p_signup: signup }), []);
+    assertEquals(stripe.refundsMade.length, 1);
+  }
+});
+
 Deno.test("a refund Stripe made but the app never recorded is recorded by the retry, not made again", opts, async () => {
   const { stripe, send, deps } = setup();
   const { who, signup, pi } = await paidSpot(send, 10);        // 50% back, so a second refund would fit

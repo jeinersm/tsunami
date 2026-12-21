@@ -1,7 +1,6 @@
 // The nightly money check: read recent charges from Stripe, and the updates Stripe could not deliver to the webhook,
 // and let the database compare them with the payments it recorded (record_money_check in 014_money_check.sql).
 import type Stripe from "npm:stripe@17.7.0";
-import { refundFailed } from "./refund_core.ts";
 
 export type MoneyDeps = {
   stripe: {
@@ -20,14 +19,13 @@ export const WEBHOOK_EVENTS = [
 
 const idOf = (x: unknown): string | null => typeof x === "string" ? x : x && typeof x === "object" && "id" in x ? String((x as { id: string }).id) : null;
 
-// What Stripe has refunded of a charge and not taken back. The charge's own amount_refunded may still count a refund that
-// failed later (Stripe doesn't say), so the refunds are added up by their status, as the webhook does.
+// Stripe's charge total can include pending or failed refunds. Compare only settled refunds to the ledger.
 async function refundedOf(stripe: MoneyDeps["stripe"], c: Stripe.Charge): Promise<number> {
   if (!c.amount_refunded || c.application) return c.amount_refunded;   // another app's charge is not compared
   let sum = 0;
   for (let after: string | undefined;;) {
     const page = await stripe.refunds.list({ charge: c.id, limit: 100, starting_after: after });
-    for (const r of page.data) if (!refundFailed(r)) sum += r.amount;
+    for (const r of page.data) if (r.status === "succeeded") sum += r.amount;
     if (!page.has_more || !page.data.length) return sum;
     after = page.data[page.data.length - 1].id;
   }

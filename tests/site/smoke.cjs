@@ -761,8 +761,9 @@ async function done(t) {
     // Refunds that have not gone through, from the database's own list (including ones for practices long past).
     t = await page(browser, base, coachFixtures({
       refundsDue: [{ signup_id: "s-owed", player: "Alex Park", amount_cents: 1500, failed: true, payment_intent: "pi_owed", starts_at: "2026-10-06T01:45:00Z", title: "MLK Pool" },
-        { signup_id: "s-new", player: "Sam Lee", amount_cents: 750, failed: false, payment_intent: "pi_new", starts_at: "2026-10-06T01:45:00Z", title: "MLK Pool" }],
-      functions: { "send-refunds": { done: 1, failed: 1 } },
+        { signup_id: "s-new", player: "Sam Lee", amount_cents: 750, failed: false, payment_intent: "pi_new", starts_at: "2026-10-06T01:45:00Z", title: "MLK Pool" },
+        { signup_id: "s-pending", player: "Blair Chen", amount_cents: 500, failed: false, pending: true, payment_intent: "pi_pending", starts_at: "2026-10-06T01:45:00Z", title: "MLK Pool" }],
+      functions: { "send-refunds": { done: 1, failed: 1, pending: 1 } },
     }), "#coach/members");
     await t.p.getByRole("heading", { name: "Members", exact: true }).waitFor();
     const refundReads = () => t.p.evaluate(() => window.__CALLS.filter((c) => c.name === "coach_refunds_due").length);
@@ -775,13 +776,16 @@ async function done(t) {
     const refundRows = (await t.p.locator(".li").filter({ hasText: /Refund / }).allInnerTexts()).map((x) => x.replace(/\s+/g, " ")).join(" | ");
     ok(/Alex Park Refund failed · \$15 · Oct 5 MLK Pool/.test(refundRows) && /Sam Lee Refund not sent yet · \$7\.50 · Oct 5 MLK Pool/.test(refundRows),
       "Needs attention lists each refund that has not gone through: " + refundRows);
+    ok(/Blair Chen Refund pending at Stripe · \$5 · Oct 5 MLK Pool/.test(refundRows),
+      "Needs attention distinguishes a pending Stripe refund from a refund that has not been sent");
     ok(await refundRow.getByRole("link", { name: "See in Stripe" }).getAttribute("href") === "https://dashboard.stripe.com/test/payments/pi_owed",
       "Coach Practices links the outstanding refund to the Stripe test dashboard");
     const sendNow = t.p.getByRole("button", { name: "Send refunds now" });
     if (await sendNow.count()) await sendNow.click();
-    await t.p.getByText("1 refund sent. 1 did not go through; it will be tried again.").waitFor({ timeout: 5000 }).catch(() => {});
+    const refundToast = t.p.getByText("1 refund sent. 1 awaiting Stripe. 1 did not go through; it will be tried again.");
+    await refundToast.waitFor({ timeout: 5000 }).catch(() => {});
     ok(t.calls.some((c) => c.type === "function" && c.name === "send-refunds")
-      && await t.p.getByText("1 refund sent. 1 did not go through; it will be tried again.").isVisible(), "an admin can send them again and sees the result");
+      && await refundToast.isVisible(), "an admin can send them again and sees pending refunds counted separately");
     await done(t);
 
     const booked = coachFixtures();
@@ -2697,6 +2701,7 @@ async function done(t) {
     const longHist = Array.from({ length: 60 }, (_, i) => ({ source: i < 30 ? "app" : "teamup", starts_at: new Date(Date.UTC(2026, 10, 30, 2, 45) - i * 7 * 864e5).toISOString(),
       what: i < 30 ? "Practice" : "Water Polo Practice", venue: "MLK Pool", role: "field", status: i === 5 ? "no-show" : i === 7 ? "late cancel" : i === 40 ? "cancelled" : "came",
       paid_with: i < 30 ? "membership" : "Drop in", amount_cents: 0 }));
+    longHist[7].refund_status = "pending";
     t = await page(browser, base, fixtures({ hist: { sessions: longHist, payments: [], teamup_memberships: [],
       totals: { came: 57, late_cancels: 1, no_shows: 1, cancelled: 2, first_came: longHist[59].starts_at, from_teamup: 30, paid_cents: 0, refunded_cents: 0 } } }), "#account");
     const hp = t.p.locator("#history");
@@ -2708,6 +2713,7 @@ async function done(t) {
     ok((await hp.locator(".li").count()) === 1 && await hp.getByText("No-show", { exact: true }).isVisible(), "filtering to no-shows shows only no-shows");
     await hp.getByRole("button", { name: "Cancels", exact: true }).click();
     ok((await hp.locator(".li").count()) === 2, "...and Cancels shows cancels and late cancels");
+    ok(await hp.getByText("Refund pending", { exact: true }).isVisible(), "practice history shows a pending refund on the cancelled booking");
     ok(await hp.getByRole("button", { name: "Cancels", exact: true }).getAttribute("aria-pressed") === "true", "...with the chosen filter marked as pressed");
     await done(t);
 
