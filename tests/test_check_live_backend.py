@@ -15,7 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_live_backend as live
 
-DB_URL = "postgresql://postgres.ref:not-a-real-password@pooler.example.invalid:5432/postgres"
+DB_URL = "postgresql://postgres.vpmfdpfyziyjyicebbcc:not-a-real-password@aws-0-us-west-2.pooler.supabase.com:5432/postgres"
+STAGING_DB_URL = "postgresql://postgres.itiytjxbshskghtlicbk:not-a-real-password@aws-0-us-west-2.pooler.supabase.com:5432/postgres"
 BASE = "https://vpmfdpfyziyjyicebbcc.supabase.co"
 NOT_FOUND = (404, {"code": "NOT_FOUND", "message": "Requested function was not found"})
 
@@ -59,6 +60,25 @@ class RepoInventoryTests(unittest.TestCase):
         for text in ('supabaseUrl: "http://vpmfdpfyziyjyicebbcc.supabase.co"', 'supabaseUrl: "https://evil.example/"', "nothing"):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 live.backend_from_config(text)
+
+
+class ProjectTests(unittest.TestCase):
+    def test_reads_the_project_from_a_session_pooler_or_direct_url(self):
+        for url in (DB_URL,
+                    "postgres://postgres.vpmfdpfyziyjyicebbcc:pw@aws-1-us-east-1.pooler.supabase.com:6543/postgres",
+                    "postgresql://postgres:pw@db.vpmfdpfyziyjyicebbcc.supabase.co:5432/postgres",
+                    "postgresql://postgres:p%40ss@db.vpmfdpfyziyjyicebbcc.supabase.co/postgres?sslmode=require"):
+            with self.subTest(url=url.split("@", 1)[1]):
+                self.assertEqual(live.project_from_db_url(url), "vpmfdpfyziyjyicebbcc")
+
+    def test_refuses_a_url_that_names_no_supabase_project(self):
+        for url in ("postgresql://postgres:pw@localhost:5432/postgres",
+                    "postgresql://postgres.vpmfdpfyziyjyicebbcc:pw@db.example.com:5432/postgres",
+                    "postgresql://postgres:pw@db.short.supabase.co/postgres", "not a url"):
+            with self.subTest(url=url.split("@", 1)[-1]):
+                with self.assertRaises(ValueError) as caught:
+                    live.project_from_db_url(url)
+                self.assertNotIn("pw", str(caught.exception))
 
 
 class CheckTests(unittest.TestCase):
@@ -124,6 +144,25 @@ class CheckTests(unittest.TestCase):
                 probe, _ = probe_from({})
                 problems = live.check(ROOT, DB_URL, run=run, probe=probe)
                 self.assertEqual(problems, ["Could not read production's migrations (psql exit 2)."])
+
+    def test_a_database_secret_for_another_project_stops_before_reading_or_probing_either(self):
+        run, calls = psql_returning(self.migrations)
+        probe, asked = probe_from({})
+        problems = live.check(ROOT, STAGING_DB_URL, run=run, probe=probe)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("itiytjxbshskghtlicbk", problems[0])
+        self.assertIn("vpmfdpfyziyjyicebbcc", problems[0])
+        self.assertNotIn("not-a-real-password", problems[0])
+        self.assertEqual((calls, asked), ([], []))
+
+    def test_a_database_secret_that_names_no_project_stops_before_reading_or_probing(self):
+        run, calls = psql_returning(self.migrations)
+        probe, asked = probe_from({})
+        problems = live.check(ROOT, "postgresql://postgres:not-a-real-password@localhost:5432/postgres", run=run, probe=probe)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("SUPABASE_DB_URL", problems[0])
+        self.assertNotIn("not-a-real-password", problems[0])
+        self.assertEqual((calls, asked), ([], []))
 
     def test_missing_anon_jwt_stops_the_publish_without_probing(self):
         run, _ = psql_returning(self.migrations)

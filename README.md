@@ -123,7 +123,7 @@ Email to players is not built in: Copy emails gives a list to paste into a Googl
 The local suites use Postgres 16, Deno 2 and Node with Playwright.
 [GitHub Actions](.github/workflows/tests.yml) runs them with disposable Postgres and fake Stripe.
 Automatic Pages publishes start when site files change. Both automatic and manual deploys wait for the same test workflow.
-Both also stop unless production already has every migration and Edge Function in the commit (`scripts/check_live_backend.py`, read-only, using the backup's `SUPABASE_DB_URL` secret). The function check sends a GET with the site's public anon JWT; a 401 stops the publish because it may come from the gateway rather than the function. It cannot tell whether a
+Both also stop unless production already has every migration and Edge Function in the commit (`scripts/check_live_backend.py`, read-only, using the backup's `SUPABASE_DB_URL` secret, which must reach the same project the site calls in `site/config.js`, or nothing is checked). The function check sends a GET with the site's public anon JWT; a 401 stops the publish because it may come from the gateway rather than the function. It cannot tell whether a
 deployed function has the latest code, so redeploying changed functions stays a rollout step. After the rollout, rerun the
 publish from Actions.
 
@@ -187,6 +187,18 @@ python3 tests/rush/rush_test.py
 Rush test: dozens of players tap at the same instant against a local database. It checks a practice never holds more
 people than it has spots, the waitlist keeps the order people tapped, and nobody gets a deadlock. Never point it at
 the real project. Set Postgres `max_connections` above 100 to cover the largest scenario and its coordinator.
+
+**Times of day.** The database runs in UTC, so from 4 or 5 PM Pacific its date is already tomorrow, and on a month's
+last evening its month is already the next one. Two kinds of check cover this:
+
+- `tests/db_test.sql` checks the rules that take a date (a member's monthly count, pauses, discount codes, credit and
+  USA Water Polo expiry, session labels) at 8 PM on January 31 and the evening before, where the UTC date is already
+  the next day. They pass or fail the same at any hour.
+- The [Clock workflow](.github/workflows/clock.yml) runs the database, Edge Function and concurrency suites, plus
+  `tests/clock/now_checks.sql` for rules that read the current time, with the clock moved to seven moments: a
+  month's last and first minutes, 4:30 PM (UTC already tomorrow), the start and end of overnight quiet hours, and
+  both daylight saving changes. `tests/clock/run_at.sh` needs Linux and libfaketime, so it runs in CI: on pull
+  requests that touch `supabase/` or `tests/`, weekly, and on demand.
 
 **Post-deploy check against the real project** (needs a Supabase personal access token; creates four throwaway
 `tsunami-e2e-*@example.com` accounts, a player, an admin ("coach" in the file), a coach at the attendance-only level
@@ -494,6 +506,11 @@ Verified locally (Postgres 16, Deno 2.9, Chromium):
   for signed-in users. Also run as an iPhone 13, a Pixel 7 and an iPhone SE, and in dark mode, with axe-core's WCAG 2.1
   A and AA checks on every screen (no problems) and no screen wider than the phone. Opening a roster or Coach tools
   keeps the page where it was, and the 15-second refresh keeps open sections, table scrolling and focus.
+- Speed and size budgets (`tests/site/smoke.cjs`, scenario 39), on a mid-range phone on slow 4G: the booking screen
+  shows within 2.4 s and loads at most 10 of the site's files and 130 KB gzipped, none of them coach tools' code;
+  coach tools show within 3.5 s, with at most 18 files and 185 KB. Measured Dec 21: 1.9 s, 10 files and 113 KB for
+  booking; 3.0 s, 18 files and 164 KB for coach tools. Sizes include supabase-js (48 KB); times use the test's
+  stand-in for it.
 - Rush test (`tests/rush/rush_test.py`): dozens of players tapping at the same instant never overbook a practice, the
   waitlist keeps tap order, and nobody gets a deadlock.
 

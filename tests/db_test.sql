@@ -211,7 +211,8 @@ insert into public.signups (practice_id, user_id, role, status, paid_via)
   values ('30000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-00000000000e', 'field', 'confirmed', 'membership');
 select public.cancel_signup_db((select id from public.signups where practice_id = '30000000-0000-0000-0000-000000000001' and user_id = 'e0000000-0000-0000-0000-00000000000e'), 'e0000000-0000-0000-0000-00000000000e') as r \gset
 select pg_temp.chk('late cancel is flagged with no refund', (:'r'::jsonb ->> 'late')::boolean and not (:'r'::jsonb ->> 'refund')::boolean);
-select pg_temp.chk('...and the late cancel still uses a credit this month', (public.my_membership() ->> 'used')::int = 1);
+-- Counted in the practice's own month: ten hours from now can already be next month.
+select pg_temp.chk('...and the late cancel still uses a credit in its month', (public.my_price('30000000-0000-0000-0000-000000000001') ->> 'used')::int = 1);
 -- A membership set to cancel before the practice does not cover it
 update public.memberships set cancel_at_period_end = true, current_period_end = timestamptz '2099-06-11' where user_id = 'e0000000-0000-0000-0000-00000000000e';
 select pg_temp.chk('membership ending before the practice does not cover it', (public.my_price('20000000-0000-0000-0000-000000000004') ->> 'via') = 'stripe');
@@ -5221,6 +5222,59 @@ select pg_temp.chk('a discounted booking paid wholly with account credit keeps i
   (select status='confirmed' and paid_via='credit_account' and credit_cents=1200 and discount_code_id=:'DCODE'
    from public.signups where id=:'dc_whole')
   and public.code_uses(:'DCODE')=2);
+rollback;
+
+\i supabase/migrations/20261221095000_usaw_warning_no_trial.sql
+
+begin;
+insert into public.practices(title,starts_at,ends_at,opens_at,full_refund_by,cancel_by,field_cap,goalie_cap,fee_cents)
+values ('USA Water Polo renewal wording',now()+interval '66 days',now()+interval '66 days 1 hour',
+        now()-interval '1 day',now()+interval '65 days',now()+interval '65 days',1,1,1500)
+returning id as uw_practice \gset
+update public.profiles set usaw_expires = (now() at time zone 'America/Los_Angeles')::date where id = :'U1';
+select pg_temp.chk('the USA Water Polo expiry warning says to renew, with no trial (trials are for new players only)',
+  public.usaw_warning(:'U1', :'uw_practice')
+    = 'Your USA Water Polo membership expires before this practice. Renew it before then so you''re covered.');
+rollback;
+-- ---- Pacific day and month boundaries ----------------------------------------------------------------------------
+-- The database runs in UTC, so from 4 or 5 PM Pacific its date is already tomorrow, and in a month's last evening its
+-- month is already next month. Each rule below must use the Pacific date. The times sit on either side of that line, so
+-- a rule that used the UTC date would fail whatever time of day the test runs.
+begin;
+\set BM '2027d000-0000-0000-0000-0000000000b1'
+\set BLATE '2027d000-0000-0000-0000-0000000000a1'
+\set BNEXT '2027d000-0000-0000-0000-0000000000a2'
+insert into auth.users (id, email, raw_user_meta_data) values (:'BM', 'boundary@x.com', '{"full_name":"Bea Boundary"}');
+insert into public.practices (id, title, starts_at, ends_at, field_cap, goalie_cap, opens_at, cancel_by) values
+ (:'BLATE', 'MLK Pool', timestamptz '2027-01-31 20:00-08', timestamptz '2027-01-31 21:30-08', 10, 2, now() - interval '1 hour', timestamptz '2027-01-31 17:00-08'),
+ (:'BNEXT', 'MLK Pool', timestamptz '2027-02-01 07:00-08', timestamptz '2027-02-01 08:30-08', 10, 2, now() - interval '1 hour', timestamptz '2027-02-01 04:00-08');
+insert into public.signups (practice_id, user_id, role, status, paid_via) values (:'BLATE', :'BM', 'field', 'confirmed', 'membership');
+select pg_temp.chk('boundary: a member''s 8 PM practice on Jan 31 counts toward January, not February',
+  public.membership_used(:'BM', timestamptz '2027-01-15 12:00-08') = 1
+  and public.membership_used(:'BM', timestamptz '2027-02-01 07:00-08') = 0);
+
+insert into public.membership_pauses (user_id, starts_on, ends_on, note) values (:'BM', date '2027-01-31', date '2027-01-31', 'boundary');
+select pg_temp.chk('boundary: a pause for Jan 31 covers 8 PM that evening, and not 8 PM the evening before',
+  public.paused_on(:'BM', timestamptz '2027-01-31 20:00-08') and not public.paused_on(:'BM', timestamptz '2027-01-30 20:00-08'));
+
+insert into public.discount_codes (id, code, percent_off, starts_on, ends_on, for_practices)
+  values ('2027d000-0000-0000-0000-0000000000c1', 'BOUNDARY', 10, date '2027-01-31', date '2027-01-31', true);
+select pg_temp.chk('boundary: a code for Jan 31 works at 8 PM that evening, and not at 8 PM the evening before',
+  public.code_live_at((select c from public.discount_codes c where code = 'BOUNDARY'), timestamptz '2027-01-31 20:00-08')
+  and not public.code_live_at((select c from public.discount_codes c where code = 'BOUNDARY'), timestamptz '2027-01-30 20:00-08'));
+
+insert into public.credits (user_id, kinds, granted, note, expires_on) values (:'BM', '{practice}', 1, 'boundary', date '2027-01-31');
+select pg_temp.chk('boundary: a credit expiring Jan 31 still pays for an 8 PM practice that day, not one the next morning',
+  public.credit_for(:'BM', 'practice', timestamptz '2027-01-31 20:00-08') is not null
+  and public.credit_for(:'BM', 'practice', timestamptz '2027-02-01 07:00-08') is null);
+
+update public.profiles set usaw_expires = date '2027-01-31' where id = :'BM';
+select pg_temp.chk('boundary: USA Water Polo cover ending Jan 31 covers an 8 PM practice that day, not one the next morning',
+  public.usaw_warning(:'BM', :'BLATE') is null and public.usaw_warning(:'BM', :'BNEXT') is not null);
+
+select pg_temp.chk('boundary: an 8 PM practice is labelled with its Pacific day',
+  public.fmt_when(timestamptz '2027-01-31 20:00-08') like 'Sun Jan 31,%'
+  and public.session_label(:'BLATE') like '%Jan 31%');
 rollback;
 
 \i supabase/migrations/20261221120000_usawp_import.sql

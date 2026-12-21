@@ -10,10 +10,12 @@
 //   AXE=/path/to/axe.min.js                  also scan every screen with axe-core (WCAG 2.1 A and AA) and list what fails
 //   SHOTS=/some/folder                       save a screenshot at the end of each scenario
 const { chromium, devices } = require("playwright");
+const { testPasswordRecovery } = require("./password-recovery.cjs");
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const os = require("node:os");
+const zlib = require("node:zlib");
 const { execFileSync } = require("child_process");
 
 const ROOT = path.resolve(__dirname, "../..");
@@ -138,6 +140,17 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
 }
 const calls = [];
 let shot = 0;
+// Speed and size budgets (scenario 39). Each screen is loaded fresh three times as on a mid-range phone on a weak
+// mobile connection; the middle time until it shows must stay under its budget. The site's own files it loads must stay
+// under the file count and size, measured gzipped from the files on disk (the real supabase-js and config, not the
+// test's stand-ins). Measured Dec 21, locally and in CI to within 50 ms: the booking screen 10 files, 113 KB, about 1.9 s
+// (coach tools' code loads only for coaches); coach tools 18 files, 164 KB, about 3.0 s. Both sizes include supabase-js
+// 2.104.1 (48 KB; #51 raised it from 29 KB). The times use the test's stand-in for supabase-js, so a bigger library
+// shows in the size budget only. Raise a budget only on purpose, and say why in the commit.
+const BUDGETS = [
+  { name: "Booking screen", hash: "#practices", ready: "#p-p-open", files: 10, kb: 130, ms: 2400, playerOnly: true },
+  { name: "Coach tools", hash: "#coach", ready: "nav[aria-label='Coach tools']", coach: true, files: 18, kb: 185, ms: 3500 },
+];
 const axeFound = new Map(), sideways = new Set();
 const setupSeen = new Set();
 async function done(t) {
@@ -181,6 +194,10 @@ async function done(t) {
     ok(colours.length >= 4 && !weak.length, "every initials colour has 4.5:1 contrast with white letters" + (weak.length ? ": " + weak.join(", ") : ""));
   }
   try {
+    const backend = fs.readFileSync(path.join(SITE, "config.js"), "utf8").match(/supabaseUrl:\s*"(https:\/\/[^"]+)"/)[1];
+    await testPasswordRecovery(browser, base, new URL(backend).origin);
+    ok(true, "the bundled SDK opens the password form after a PKCE reset and saves the new password");
+
     // Screen data is loaded on demand. Keep the checks in the real browser and record the Supabase call shapes.
     const refreshVisible = (p) => p.evaluate(() => {
       Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
@@ -1683,7 +1700,7 @@ async function done(t) {
     const gchoices = await t.p.locator("#a_gender .choice").allInnerTexts();
     ok(["Woman", "Man", "Non-binary", "Genderqueer", "Two-Spirit", "Trans", "Questioning", "Prefer not to answer"].every((x) => gchoices.includes(x)), "gender offers many identities and Prefer not to answer");
     const pchoices = await t.p.locator("#a_pronouns .choice").allInnerTexts();
-    ok(["she/her", "he/him", "they/them", "ze/zir", "Any pronouns", "Use my name", "Prefer not to answer"].every((x) => pchoices.includes(x)), "pronouns offer neopronouns, any, use my name and Prefer not to answer");
+    ok(["she/her", "he/him", "they/them", "she/they", "they/she", "he/they", "they/he", "Any pronouns", "Use my name", "Prefer not to answer"].every((x) => pchoices.includes(x)), "pronouns offer mixed sets, any, use my name and Prefer not to answer");
     await t.p.locator("#a_gender").getByText("Genderqueer", { exact: true }).click();
     await t.p.locator("#a_gender").getByLabel("Or in your own words").fill("butch");
     await t.p.locator("#a_pronouns").getByText("they/them", { exact: true }).click();
@@ -1757,7 +1774,7 @@ async function done(t) {
     await done(t);
 
     // 22. USA Water Polo expiry before the practice: a warning, and signing up still works.
-    const warning = "Your USA Water Polo membership expires before this practice. Renew it, or register for a trial at least two days before, so you're covered.";
+    const warning = "Your USA Water Polo membership expires before this practice. Renew it before then so you're covered.";
     t = await page(browser, base, fixtures({ prices: { "p-open": { via: "stripe", amount: 1500, warning } } }));
     await t.p.locator("#p-p-open").getByText(warning).waitFor();
     ok(await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).isEnabled(), "the USA Water Polo warning never blocks signing up");
@@ -2614,19 +2631,19 @@ async function done(t) {
       stamp(first);
       stampedServer = await serve(stampedSite);
       const stampedBase = "http://127.0.0.1:" + stampedServer.address().port;
-      const hasVersion = (p, build) => p.evaluate((v) => {
+      const PLAYER_MODULES = ["account.js", "app.js", "history-view.js", "supabase-client.js", "view-helpers.js"];
+      const COACH_MODULES = ["coach-checkin.js", "coach-members.js", "coach-payments.js", "coach-practices.js", "coach-reports.js", "coach-setup.js",
+        "coach-teamup.js", "practice-scheduling.js"];
+      const hasVersion = (p, build, modules = [...PLAYER_MODULES, ...COACH_MODULES]) => p.evaluate(([v, list]) => {
         const resources = performance.getEntriesByType("resource").map(({ name }) => new URL(name));
-        return ["account.js", "app.js", "coach-checkin.js", "coach-members.js", "coach-payments.js", "coach-reports.js", "coach-setup.js", "coach-teamup.js", "history-view.js", "practice-scheduling.js", "supabase-client.js", "view-helpers.js"].every((file) =>
-          resources.some((url) => url.pathname === "/" + file && url.searchParams.get("v") === v));
-      }, build);
+        return list.every((file) => resources.some((url) => url.pathname === "/" + file && url.searchParams.get("v") === v));
+      }, [build, modules]);
 
       t = await page(browser, stampedBase, fixtures(), "#practices");
       await t.p.locator("article.card").first().waitFor();
-      ok(await hasVersion(t.p, first), "the Pages stamp loads the app and all its modules at the same version");
-      ok(await t.p.evaluate((build) => performance.getEntriesByType("resource").some(({ name }) => {
-        const url = new URL(name);
-        return url.pathname === "/coach-practices.js" && url.searchParams.get("v") === build;
-      }), first), "the Coach Practices overview is served with the same version as the app");
+      ok(await hasVersion(t.p, first, PLAYER_MODULES), "the Pages stamp loads the app and a player's modules at the same version");
+      ok(!await t.p.evaluate((list) => performance.getEntriesByType("resource").some(({ name }) => list.includes(new URL(name).pathname.slice(1))), COACH_MODULES),
+        "...and none of the coach tools' code");
       const clients = await t.p.evaluate(() => window.__CALLS.filter((c) => c.type === "client"));
       ok(clients.length === 1 && clients[0].opts.auth.flowType === "pkce" && clients[0].opts.auth.persistSession
         && clients[0].opts.auth.autoRefreshToken && clients[0].opts.auth.detectSessionInUrl,
@@ -2732,6 +2749,41 @@ async function done(t) {
     ok(!(await t.p.getByText(/IP addresses mismatch/).isVisible()) && t.calls.filter((c) => c.type === "auth" && c.name === "mfa.challengeAndVerify").length === 3,
       "if the address keeps changing, the app stops after 3 tries with a plain message, not Supabase's");
     await done(t);
+
+    // 39. Speed and size budgets for the booking screen and coach tools (see BUDGETS above).
+    for (const screen of BUDGETS) {
+      const runs = [];
+      for (let i = 0; i < 3; i++) {
+        const t = await page(browser, base, screen.coach ? coachFixtures() : fixtures(), screen.hash, "", async (p) => {
+          // A mid-range phone on a weak mobile connection: Chromium's 4x slower CPU, and Lighthouse's slow 4G
+          // (150 ms round trips, 1.6 Mbps down).
+          const cdp = await p.context().newCDPSession(p);
+          await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+          await cdp.send("Network.enable");
+          await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 150, downloadThroughput: 1.6e6 / 8, uploadThroughput: 750e3 / 8 });
+          await p.addInitScript((sel) => {
+            new MutationObserver((_, o) => { if (document.querySelector(sel)) { window.__shownAt = performance.now(); o.disconnect(); } })
+              .observe(document, { childList: true, subtree: true });
+          }, screen.ready);
+        });
+        await t.p.locator(screen.ready).first().waitFor();
+        const files = await t.p.evaluate(() => [location.pathname, ...performance.getEntriesByType("resource").map((r) => new URL(r.name))
+          .filter((u) => u.origin === location.origin).map((u) => u.pathname)]);
+        const own = [...new Set(files.map((f) => (f === "/" ? "/index.html" : f)))].filter((f) => fs.existsSync(path.join(SITE, f)));
+        runs.push({ ms: await t.p.evaluate(() => window.__shownAt), files: own,
+          kb: own.reduce((a, f) => a + zlib.gzipSync(fs.readFileSync(path.join(SITE, f))).length, 0) / 1024 });
+        await t.ctx.close();
+      }
+      const ms = runs.map((r) => r.ms).sort((a, b) => a - b)[1], { files, kb } = runs[0];
+      console.log(`BUDGET  ${screen.name}: ${files.length} files, ${kb.toFixed(0)} KB gzipped, shown in ${ms.toFixed(0)} ms (${runs.map((r) => r.ms.toFixed(0)).join(", ")}): ${files.join(" ")}`);
+      if (screen.playerOnly) {
+        const staff = files.filter((f) => /^\/(coach-|practice-scheduling)/.test(f));
+        ok(!staff.length, `${screen.name} loads none of the coach tools' code` + (staff.length ? `: ${staff.join(" ")}` : ""));
+      }
+      ok(files.length <= screen.files, `${screen.name} loads at most ${screen.files} of the site's files (${files.length})`);
+      ok(kb <= screen.kb, `${screen.name} loads at most ${screen.kb} KB gzipped (${kb.toFixed(0)})`);
+      ok(ms <= screen.ms, `${screen.name} shows within ${screen.ms / 1000} s on a slow phone and connection (${ms.toFixed(0)} ms)`);
+    }
   } finally {
     await browser.close();
     server.close();
