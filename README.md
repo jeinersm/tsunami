@@ -403,8 +403,14 @@ paste one into a chat: secrets go only in the Supabase dashboard.
      --file scripts/launch_test_data_inventory.sql --dbname "STAGING_SESSION_POOLER_URI"
    ```
 
-7. **Go live** only when James says so: live secret key and a live-mode webhook secret, `STRIPE_ALLOW_LIVE=true`,
-   and `stripeMode: "live"` in `site/config.js`.
+7. **Go live** only when James says so. First clear what test mode left behind, in the production SQL editor, after
+   the last test payment: `select public.clear_test_mode_data();` previews it and changes nothing, then
+   `select public.clear_test_mode_data('CLEAR TEST-MODE DATA');` clears it. It removes every booking made here (TeamUp
+   carry-overs stay), payments and refunds, packs, memberships bought here, Checkout and refund bookkeeping, money
+   checks, unsent messages about them, and each person's Stripe customer and saved-card flag. Accounts, the schedule,
+   Complimentary and TeamUp memberships, TeamUp and coach credits, and staff-added account credit stay; a TeamUp
+   membership a test purchase replaced comes back. It refuses once a live Checkout is recorded. Then set the live
+   secret key and a live-mode webhook secret, `STRIPE_ALLOW_LIVE=true`, and `stripeMode: "live"` in `site/config.js`.
 
 Setting up a fresh Supabase project instead: enable `pg_cron` and `pg_net`, run every file in `supabase/migrations/`
 in order (001 through 033) and then `seed.sql` in the SQL editor (or `supabase link` then `supabase db push`), and run
