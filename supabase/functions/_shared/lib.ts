@@ -71,11 +71,15 @@ export async function profileOf(userId: string) {
 // One Stripe customer per player, created the first time they pay.
 export async function ensureCustomer(profile: NonNullable<Awaited<ReturnType<typeof profileOf>>>) {
   if (profile.stripe_customer_id) return profile.stripe_customer_id;
-  const customer = await stripe.customers.create({
+  // The keyed request holds only the player's id, so it never changes: a retry after a lost reply or a failed save gets
+  // the same customer back, even if they changed their name or email meanwhile (Stripe refuses a key reused with other
+  // details). Their details are set separately, before the customer is saved. v2: the earlier key also sent the details.
+  const customer = await stripe.customers.create({ metadata: { user_id: profile.id } },
+    { idempotencyKey: `tsunami-customer-v2-${profile.id}` });
+  await stripe.customers.update(customer.id, {
     email: profile.email,
     name: `${profile.first_name} ${profile.last_name}`.trim() || undefined,
-    metadata: { user_id: profile.id },
-  }, { idempotencyKey: `tsunami-customer-${profile.id}` });
+  });
   const { data, error } = await admin.from("profiles").update({ stripe_customer_id: customer.id })
     .eq("id", profile.id).is("stripe_customer_id", null).select("stripe_customer_id").maybeSingle();
   if (error) throw error;
