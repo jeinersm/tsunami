@@ -425,6 +425,8 @@ nightly backup from `main`, decrypts it with the existing Actions secret, restor
 container, and checks that the core and TeamUp row counts match and the Auth triggers and applicable Cron jobs can be
 recreated. The workflow reports elapsed time and counts. The database and decrypted files are temporary. This rehearses
 database recovery. A release still needs separate checks for Auth sign-in, external integrations, and Stripe reconciliation.
+The [hosted staging recovery runbook](docs/hosted-recovery-rehearsal.md) covers those checks with synthetic data,
+including the guarded API smoke, cleanup, and a redacted report; it does not authorize production recovery.
 
 **To restore** (into a new Supabase project, or this one after a disaster):
 
