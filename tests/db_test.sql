@@ -5717,4 +5717,127 @@ select pg_temp.fails('usawp: the answers list is coaches only', 'select public.c
 select pg_temp.fails('usawp: the last import is coaches only', 'select public.coach_usawp_last()', 'Coaches only.');
 rollback;
 
+-- USA Water Polo import: lifecycle hooks (sign-up link, Download my data, closing, number changes, TeamUp re-import).
+begin;
+\set L a4000000-0000-0000-0000-000000000001
+\set M a4000000-0000-0000-0000-000000000002
+\set N a4000000-0000-0000-0000-000000000003
+select pg_temp.tc('Lena Linker', date '1990-03-03') as lcust \gset
+select pg_temp.as_user(:'D');
+select public.coach_usawp_stage('hooks.csv', jsonb_build_array(
+  pg_temp.xr('Lena', 'Linker', '3/3/1990', '414141', '1/24/2027', 'Unpaid'))) as _ \gset
+select id as hrun from usawp.runs where status = 'staged' \gset
+select public.coach_usawp_apply(:'hrun') as _ \gset
+select pg_temp.chk('usawp: the matched TeamUp person has number, expiry and status before they sign up',
+  (select usaw_number = '414141' and usaw_expires = date '2027-01-24' and usaw_status = 'Unpaid' and usaw_status_as_of is not null
+   from teamup.customers where id = :'lcust'));
+-- they sign up later; answers: a customer answer that is newer than the account's on the same number, and one of each alone
+select pg_temp.acct(:'L', 'Lena', 'Linker', date '1990-03-03');
+update public.profiles set usaw_expires = null where id = :'L';   -- test sign-ups start with a far-off expiry
+insert into usawp.answers (customer_id, member_number, answer, answered_at) values
+  (:'lcust', '414141', 'same', now() - interval '1 day'), (:'lcust', '424242', 'not_same', now() - interval '1 day');
+insert into usawp.answers (profile_id, member_number, answer, answered_at) values
+  (:'L', '414141', 'not_same', now() - interval '2 days'), (:'L', '434343', 'same', now() - interval '2 days');
+select public.coach_teamup_link(:'lcust', :'L') as _ \gset
+select pg_temp.chk('usawp: linking a matched TeamUp person carries expiry, status and answers to the account',
+  (select usaw_number = '414141' and usaw_expires = date '2027-01-24' and usaw_status = 'Unpaid'
+          and usaw_status_as_of = (select export_date from usawp.runs where id = :'hrun')
+   from public.profiles where id = :'L')
+  and not exists (select 1 from usawp.answers where customer_id = :'lcust')
+  and (select count(*) = 3 and count(*) filter (where member_number = '414141' and answer = 'same') = 1
+          and count(*) filter (where member_number = '424242' and answer = 'not_same') = 1
+          and count(*) filter (where member_number = '434343' and answer = 'same') = 1
+       from usawp.answers where profile_id = :'L'));
+select public.coach_usawp_stage('hooks2.csv', jsonb_build_array(
+  pg_temp.xr('Lena', 'Linker', '3/3/1990', '414141', '1/24/2027', 'Unpaid'))) as _ \gset
+select pg_temp.chk('usawp: a person matched as TeamUp last month is remembered on the account this month',
+  (select o = 'no_change' and rsn = 'remembered' from pg_temp.mp('Linker')));
+
+-- Download my data
+select pg_temp.as_user(:'L');
+set role authenticated;
+select public.my_data() as ld \gset
+reset role;
+select pg_temp.chk('usawp: Download my data includes USA Water Polo status and answers',
+  (:'ld'::jsonb #>> '{usa_water_polo,status}') = 'Unpaid'
+  and (:'ld'::jsonb #>> '{usa_water_polo,status_as_of}')::date = (select export_date from usawp.runs where id = :'hrun')
+  and jsonb_array_length(:'ld'::jsonb #> '{usa_water_polo,answers}') = 3
+  and not exists (select 1 from jsonb_array_elements(:'ld'::jsonb #> '{usa_water_polo,answers}') e
+                  where not (e ? 'member_number' and e ? 'answer' and e ? 'answered_at'))
+  and exists (select 1 from jsonb_array_elements(:'ld'::jsonb #> '{usa_water_polo,answers}') e
+              where e ->> 'member_number' = '414141' and e ->> 'answer' = 'same'));
+
+-- closing
+select public.close_account(:'L') as _ \gset
+select pg_temp.chk('usawp: closing an account deletes its answers and keeps the roster',
+  not exists (select 1 from usawp.answers where profile_id = :'L')
+  and exists (select 1 from usawp.roster where member_number = '414141')
+  and (select usaw_status is null and usaw_status_as_of is null and usaw_number is null from public.profiles where id = :'L'));
+
+-- a player changing their member number
+select pg_temp.acct(:'M', 'Mo', 'Mover', date '1991-01-01', '515151');
+update public.profiles set usaw_status = 'Action Required', usaw_status_as_of = date '2026-12-01' where id = :'M';
+select pg_temp.as_user(:'M');
+set role authenticated;
+update public.profiles set phone = '4155550100' where id = :'M';
+reset role;
+select pg_temp.chk('usawp: another edit keeps the status',
+  (select usaw_status = 'Action Required' from public.profiles where id = :'M'));
+set role authenticated;
+update public.profiles set usaw_number = '525252' where id = :'M';
+reset role;
+select pg_temp.chk('usawp: a player changing their member number clears their status',
+  (select usaw_number = '525252' and usaw_status is null and usaw_status_as_of is null from public.profiles where id = :'M'));
+
+-- Apply changing a number with the status value unchanged keeps the status (the as-of date even equals the export date)
+select pg_temp.acct(:'N', 'Nia', 'Numberfix', date '1992-02-02', 'oops');
+select pg_temp.as_user(:'D');
+select public.coach_usawp_stage('hooks3.csv', jsonb_build_array(
+  pg_temp.xr('Nia', 'Numberfix', '2/2/1992', '616263', '2/1/2027', 'Current'))) as _ \gset
+select id as nrun from usawp.runs where status = 'staged' \gset
+update public.profiles set usaw_status = 'Current', usaw_status_as_of = (select export_date from usawp.runs where id = :'nrun') where id = :'N';
+select public.coach_usawp_apply(:'nrun') as _ \gset
+select pg_temp.chk('usawp: Apply changing a number while the status is unchanged keeps the status',
+  (select usaw_number = '616263' and usaw_status = 'Current' and usaw_status_as_of = (select export_date from usawp.runs where id = :'nrun')
+   from public.profiles where id = :'N'));
+rollback;
+
+-- Linking that fills an empty number and brings a status keeps the status; an older customer status does not replace a newer one.
+begin;
+\set P a4000000-0000-0000-0000-000000000004
+\set Q a4000000-0000-0000-0000-000000000005
+select pg_temp.tc('Pip Plain', date '1993-03-03', '717171', date '2027-05-05', 'Invalid') as pcust \gset
+update teamup.customers set usaw_status_as_of = date '2026-12-15' where id = :'pcust';
+select pg_temp.acct(:'P', 'Pip', 'Plain', date '1993-03-03');
+update public.profiles set usaw_expires = null where id = :'P';
+select pg_temp.as_user(:'D');
+select public.coach_teamup_link(:'pcust', :'P') as _ \gset
+select pg_temp.chk('usawp: linking that fills an empty number and brings a status keeps that status',
+  (select usaw_number = '717171' and usaw_status = 'Invalid' and usaw_status_as_of = date '2026-12-15' and usaw_expires = date '2027-05-05'
+   from public.profiles where id = :'P'));
+select pg_temp.tc('Quin Newer', date '1994-04-04', '818283', date '2026-06-06', 'Unpaid') as qcust \gset
+update teamup.customers set usaw_status_as_of = date '2026-11-01' where id = :'qcust';
+select pg_temp.acct(:'Q', 'Quin', 'Newer', date '1994-04-04', '818283');
+update public.profiles set usaw_status = 'Current', usaw_status_as_of = date '2026-12-01', usaw_expires = date '2027-07-07' where id = :'Q';
+select public.coach_teamup_link(:'qcust', :'Q') as _ \gset
+select pg_temp.chk('usawp: linking keeps a newer status and the later expiry already on the account',
+  (select usaw_status = 'Current' and usaw_status_as_of = date '2026-12-01' and usaw_expires = date '2027-07-07'
+   from public.profiles where id = :'Q'));
+rollback;
+
+-- The TeamUp re-import keeps a valid member number and existing pronouns, and still fills what is missing.
+begin;
+select teamup.upsert_customer('{"Email": "rei@x.com", "Customer": "Rei Import", "USAWP #": "111222", "Pronouns": "she/her"}', 'customer_list') as rid \gset
+select teamup.upsert_customer('{"Email": "rei@x.com", "Customer": "Rei Import", "USAWP #": "999888", "Pronouns": "they/them"}', 'customer_list') as _ \gset
+select pg_temp.chk('usawp: a TeamUp re-import keeps a valid number and existing pronouns',
+  (select usaw_number = '111222' and pronouns = 'she/her' from teamup.customers where id = :'rid'));
+select teamup.upsert_customer('{"Email": "rei2@x.com", "Customer": "Rei Two", "USAWP #": "abc"}', 'customer_list') as rid2 \gset
+select teamup.upsert_customer('{"Email": "rei2@x.com", "Customer": "Rei Two", "USAWP #": "333444", "Pronouns": "he/him"}', 'customer_list') as _ \gset
+select pg_temp.chk('usawp: a TeamUp re-import replaces an odd number and fills empty pronouns',
+  (select usaw_number = '333444' and pronouns = 'he/him' from teamup.customers where id = :'rid2'));
+select teamup.upsert_customer('{"Email": "rei2@x.com", "Customer": "Rei Two"}', 'customer_list') as _ \gset
+select pg_temp.chk('usawp: a TeamUp re-import with no number leaves the number alone',
+  (select usaw_number = '333444' from teamup.customers where id = :'rid2'));
+rollback;
+
 \echo ALL DB TESTS PASSED
