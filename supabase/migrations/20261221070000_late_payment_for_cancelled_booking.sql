@@ -28,6 +28,7 @@ begin
   desc_text := 'Practice ' || to_char(pr.starts_at at time zone 'America/Los_Angeles', 'Dy Mon DD') || ' at ' || pr.title;
 
   if s.status = 'confirmed' and s.owed_since is not null and s.paid_via is null then
+    perform public.true_up_credit(s.id, p_amount);
     update public.signups set paid_via = 'stripe', amount_cents = p_amount, stripe_payment_intent = p_intent,
         stripe_session_id = coalesce(p_session, stripe_session_id), owed_since = null
       where id = s.id;
@@ -60,9 +61,12 @@ begin
     return jsonb_build_object('ok', false, 'reason', reason);
   end if;
 
+  perform public.true_up_credit(s.id, p_amount);
   update public.signups set status = 'confirmed', paid_via = 'stripe', amount_cents = p_amount,
     stripe_payment_intent = p_intent, stripe_session_id = p_session, hold_expires_at = null,
-    cancelled_at = null, late_cancel = false where id = s.id;
+    cancelled_at = null, late_cancel = false,
+    cancel_reason = case when cancel_reason = 'expired' then null else cancel_reason end
+    where id = s.id;
   insert into public.payments (user_id, signup_id, kind, description, amount_cents, stripe_id, receipt_url)
     values (s.user_id, s.id, 'drop_in', desc_text, p_amount, p_intent, p_receipt)
     on conflict (stripe_id) do nothing;

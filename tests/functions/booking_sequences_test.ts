@@ -43,6 +43,23 @@ const MUST_REACH = ["joined the waitlist", "promoted from the waitlist", "paid a
   "paid after the hold lapsed", "same Stripe event again", "cancelled with a refund owed", "refund retried after Stripe dropped it",
   "limit change refused", "webhook delivery failed"];
 
+function trackRefundRetries(stripe: FakeStripe) {
+  const dropped = new Set<string>();
+  let retried = false;
+  const create = stripe.refunds.create;
+  stripe.refunds.create = async (params, opts) => {
+    try {
+      const refund = await create(params, opts);
+      if (opts?.idempotencyKey && dropped.has(opts.idempotencyKey)) retried = true;
+      return refund;
+    } catch (e) {
+      if (opts?.idempotencyKey && (e as { type?: string })?.type === "StripeConnectionError") dropped.add(opts.idempotencyKey);
+      throw e;
+    }
+  };
+  return () => retried;
+}
+
 type Session = { signup: string; intent: string; event?: Record<string, unknown> };
 // joined: the database's own microsecond timestamp as sortable text (a JavaScript Date keeps only milliseconds, so two
 // players who joined in the same millisecond would look tied and be ordered differently from the waitlist).
@@ -52,6 +69,7 @@ type Row = { id: string; user_id: string; role: Role; status: string; hold_expir
 async function run(seed: number) {
   const rnd = random(seed);
   const stripe = new FakeStripe();
+  const refundRetried = trackRefundRetries(stripe);
   const answers: string[] = [];   // what the webhook said when it did not accept a delivery
   const handle = makeWebhookHandler({ stripe: stripe.asStripe(), rpc, webhookSecret: WEBHOOK_SECRET, cryptoProvider,
     log: (what: string, why: unknown) => answers.push(`${what.replace(/ evt_\S+/, "")}: ${why}`) });
@@ -235,15 +253,13 @@ async function run(seed: number) {
   // Let everything finish: Stripe answers again, deliveries are retried, the workers run until nothing is owed. Then
   // every payment Stripe took is either kept for exactly one confirmed booking or returned in full.
   async function settle() {
-    if (stripe.refundsMade.some((r, i) => stripe.refundsMade.findIndex((o) => o.idempotencyKey === r.idempotencyKey) < i)) {
-      count("refund retried after Stripe dropped it");
-    }
     stripe.failRefunds = 0;
     for (let i = 0; i < 5; i++) {
       for (const s of [...stalled]) await deliver(s);
       await rpc("expire_holds", {});
       await sendOwedRefunds(deps, 50);
     }
+    if (refundRetried()) count("refund retried after Stripe dropped it");
     for (const s of stalled) fail(`Stripe's delivery of ${s.intent} still fails after the run settled`);
     const [owed] = await sql`select count(*)::int as n from public.refunds_due() d join public.signups s on s.id = d.signup_id
                              where s.practice_id = ${practiceId}`;
@@ -268,6 +284,28 @@ async function run(seed: number) {
     }
   }
 }
+
+Deno.test("refund retry tracking requires a dropped request followed by success with the same key", async () => {
+  const stripe = new FakeStripe();
+  const retried = trackRefundRetries(stripe);
+  const params = { payment_intent: "pi_tracking" };
+  const opts = { idempotencyKey: "refund-tracking" };
+  await stripe.refunds.create(params, opts);
+  await stripe.refunds.create(params, opts);
+  if (retried()) throw new Error("repeated successful requests are not a retry after a drop");
+
+  stripe.failRefunds = 1;
+  try {
+    await stripe.refunds.create({ payment_intent: "pi_dropped" }, { idempotencyKey: "refund-dropped" });
+    throw new Error("expected Stripe to drop the refund");
+  } catch (e) {
+    if ((e as { type?: string }).type !== "StripeConnectionError") throw e;
+  }
+  await stripe.refunds.create({ payment_intent: "pi_other" }, { idempotencyKey: "refund-other" });
+  if (retried()) throw new Error("a successful request with a different key is not a retry");
+  await stripe.refunds.create({ payment_intent: "pi_dropped" }, { idempotencyKey: "refund-dropped" });
+  if (!retried()) throw new Error("the dropped refund succeeded on retry with the same key");
+});
 
 Deno.test("generated booking sequences keep the spot, waitlist and payment rules", opts, async () => {
   const problems: string[] = [];

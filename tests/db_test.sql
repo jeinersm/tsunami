@@ -5052,7 +5052,7 @@ values (:'lp_practice',:'LF','goalie','pending',1500,now()+interval '10 minutes'
 select public.confirm_paid(:'lp_old','pi_lp_old','cs_lp_old',1500,null) as r \gset
 select pg_temp.chk('a lapsed hold paid after booking again is refused as rebooked, not an error',
   not (:'r'::jsonb->>'ok')::boolean and :'r'::jsonb->>'reason' = 'rebooked'
-  and (select status='cancelled' from public.signups where id=:'lp_old')
+  and (select status='cancelled' and cancel_reason='expired' from public.signups where id=:'lp_old')
   and (select status='pending' from public.signups where id=:'lp_new')
   and exists (select 1 from public.payments where stripe_id='pi_lp_old' and amount_cents=1500));
 -- Without the new booking, a lapsed hold can still be paid for late while a spot is free.
@@ -5080,6 +5080,60 @@ select public.confirm_paid(:'lp_withdrew','pi_lp_withdrew','cs_lp_withdrew',1500
 select pg_temp.chk('a payment for a withdrawn booking is refused, not booked',
   (:'r'::jsonb->>'reason') = 'cancelled'
   and (select status='cancelled' from public.signups where id=:'lp_withdrew'));
+
+-- A late payment uses the credit that was returned when the original hold expired.
+-- The history and attendance views both omit rows still marked as expired.
+\set LP_CREDIT_USER f7000000-0000-0000-0000-000000000001
+insert into auth.users(id,email,raw_user_meta_data)
+values (:'LP_CREDIT_USER','late.payment.credit@x.com','{"full_name":"Late Payment"}');
+insert into public.practices(title,starts_at,ends_at,opens_at,full_refund_by,cancel_by,field_cap,goalie_cap,fee_cents)
+values ('Late payment credit attendance',now()-interval '1 hour',now()+interval '1 hour',
+        now()-interval '1 day',now()-interval '2 hours',now()-interval '2 hours',2,1,1500)
+returning id as lp_credit_practice \gset
+insert into public.practices(title,starts_at,ends_at,opens_at,full_refund_by,cancel_by,field_cap,goalie_cap,fee_cents)
+values ('Late payment owed credit',now()+interval '66 days',now()+interval '66 days 1 hour',
+        now()-interval '1 day',now()+interval '65 days',now()+interval '65 days',2,1,1500)
+returning id as lp_owed_practice \gset
+select pg_temp.as_user(:'D');
+select public.coach_change_account_credit(:'LP_CREDIT_USER',500,'Late payment credit test');
+select pg_temp.as_user(null);
+insert into public.signups(practice_id,user_id,role,status,amount_cents,credit_cents,hold_expires_at)
+values (:'lp_credit_practice',:'LP_CREDIT_USER','field','pending',1000,500,now()-interval '1 minute')
+returning id as lp_credit_signup \gset
+insert into public.account_credit(user_id,cents,reason,signup_id,note)
+values (:'LP_CREDIT_USER',-500,'used',:'lp_credit_signup','Late payment credit test');
+update public.signups set status='cancelled',cancelled_at=now(),cancel_reason='expired'
+where id=:'lp_credit_signup';
+select pg_temp.chk('expiry returned the credit and restored the full price',
+  (select amount_cents=1500 and credit_cents=0 and cancel_reason='expired' from public.signups where id=:'lp_credit_signup')
+  and public.account_balance(:'LP_CREDIT_USER')=500);
+select public.confirm_paid(:'lp_credit_signup','pi_lp_credit','cs_lp_credit',1000,null) as r \gset
+select pg_temp.chk('late card payment re-debits returned credit and removes only the expiry marker',
+  (:'r'::jsonb->>'ok')::boolean
+  and (select status='confirmed' and amount_cents=1000 and credit_cents=500 and cancel_reason is null
+       from public.signups where id=:'lp_credit_signup')
+  and public.account_balance(:'LP_CREDIT_USER')=0
+  and exists (select 1 from public.account_credit where signup_id=:'lp_credit_signup' and reason='used' and cents=-500));
+select pg_temp.chk('late paid expired booking appears in both history and attendance',
+  exists (select 1 from jsonb_array_elements(public.history_for(:'LP_CREDIT_USER'::uuid)->'sessions') h
+          where h->>'venue'='Late payment credit attendance' and h->>'status'='came')
+  and exists (select 1 from public.attendance_sessions(now()-interval '1 day') a
+              where a.session_key='app:'||:'lp_credit_practice' and a.came=1
+                and a.people @> array['u:'||:'LP_CREDIT_USER']));
+
+-- Paying a coach-added owed signup must also reconcile available account credit.
+select pg_temp.as_user(:'D');
+select public.coach_change_account_credit(:'LP_CREDIT_USER',500,'Late owed payment credit test');
+select pg_temp.as_user(null);
+insert into public.signups(practice_id,user_id,role,status,amount_cents,owed_since)
+values (:'lp_owed_practice',:'LP_CREDIT_USER','field','confirmed',1500,now())
+returning id as lp_owed_signup \gset
+select public.confirm_paid(:'lp_owed_signup','pi_lp_owed','cs_lp_owed',1000,null) as r \gset
+select pg_temp.chk('payment of an owed signup reconciles credit before recording the card amount',
+  (:'r'::jsonb->>'ok')::boolean and (:'r'::jsonb->>'owed')::boolean
+  and (select paid_via='stripe' and amount_cents=1000 and credit_cents=500 and owed_since is null
+       from public.signups where id=:'lp_owed_signup')
+  and public.account_balance(:'LP_CREDIT_USER')=0);
 rollback;
 
 
