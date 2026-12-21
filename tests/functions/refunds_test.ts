@@ -295,11 +295,11 @@ Deno.test("generated refund event orderings converge after duplicate late-failur
   const seed = 0x5453554e;
   const sequences = seededShuffle(permutations<RefundAction>([
     "record-success", "failure-event", "duplicate-failure-event", "retry",
-  ]).filter((sequence) => sequence.indexOf("retry") > Math.min(
-    sequence.indexOf("failure-event"),
-    sequence.indexOf("duplicate-failure-event"),
-  )), seed);
-  assertEquals(sequences.length, 16, `seed ${seed}; generated retry-after-failure sequences`);
+  ]).filter((sequence) => {
+    const firstDelivery = sequence.indexOf("failure-event");
+    return firstDelivery < sequence.indexOf("duplicate-failure-event") && firstDelivery < sequence.indexOf("retry");
+  }), seed);
+  assertEquals(sequences.length, 8, `seed ${seed}; distinct retry-after-failure sequences`);
 
   for (const sequence of sequences) {
     const trace = `seed ${seed}; ${sequence.join(" -> ")}`;
@@ -307,6 +307,7 @@ Deno.test("generated refund event orderings converge after duplicate late-failur
     const { who, signup, pi } = await paidSpot(send, 10);
     assertEquals((await cancel(signup, who)).amount, 750);
     const refund = stripe.dashboardRefund(pi, 750);
+    let failureEvent: ReturnType<FakeStripe["refundFails"]> | undefined;
 
     for (const action of sequence) {
       if (action === "record-success") {
@@ -314,7 +315,8 @@ Deno.test("generated refund event orderings converge after duplicate late-failur
           p_signup: signup, p_refund: refund.id, p_amount: refund.amount, p_ok: true,
         });
       } else if (action === "failure-event" || action === "duplicate-failure-event") {
-        assertEquals(await send(stripe.refundFails(pi)), 200, trace);
+        failureEvent ??= stripe.refundFails(pi);
+        assertEquals(await send(failureEvent), 200, trace);
       } else {
         assertEquals(await sendOwedRefunds(deps, 50), { done: 0, failed: 0 }, trace);
       }
@@ -323,7 +325,7 @@ Deno.test("generated refund event orderings converge after duplicate late-failur
     const [state] = await sql`select status, refunded_at, refund_id, refund_status from public.signups where id = ${signup}`;
     assertEquals(state, { status: "cancelled", refunded_at: null, refund_id: null, refund_status: "failed" }, trace);
     const ledger = await sql`select stripe_id, amount_cents from public.payments
-      where refund_for = ${pi} and stripe_id in (${refund.id}, ${refund.id + "-failed"}) order by amount_cents`;
+      where refund_for = ${pi} order by amount_cents, stripe_id`;
     assertEquals(ledger.map((line) => [line.stripe_id, line.amount_cents]), [
       [refund.id, -750], [`${refund.id}-failed`, 750],
     ], trace);
@@ -331,6 +333,7 @@ Deno.test("generated refund event orderings converge after duplicate late-failur
     assertEquals(await listed(pi), { status: "paid", refunded_cents: 0 }, trace);
     assertEquals(await rpc<{ signup_id: string }[]>("refunds_due", { p_signup: signup }), [], trace);
     assertEquals(stripe.refundedSoFar(pi), 0, trace);
+    assertEquals(stripe.refundsMade.length, 0, trace);
   }
 });
 
