@@ -342,8 +342,8 @@ language sql stable security definer set search_path = public, teamup as $$
           where s.user_id = p_user and pr.kind = 'practice' and s.paid_via = 'membership'
             and (s.status in ('pending', 'confirmed')
                  or (s.status = 'cancelled' and coalesce(s.refund_pct, case when s.late_cancel then 0 end) = 0))
-            and date_trunc('month', pr.starts_at at time zone 'America/Los_Angeles')
-                = date_trunc('month', p_start at time zone 'America/Los_Angeles'))
+            and date_trunc('month', pr.starts_at at time zone 'UTC')
+                = date_trunc('month', p_start at time zone 'UTC'))
        + (select count(*)::int
           from teamup.attendances a join teamup.customers c on c.email = a.email
           where c.linked_user = p_user
