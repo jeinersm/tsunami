@@ -328,6 +328,90 @@ def scenario_membership_race(c, rounds=8):
     check(f"{label}: no deadlocks or unexpected errors", not errors, "; ".join(sorted(set(errors)))[:300])
 
 
+def scenario_crossed_waitlist_claims(c):
+    """Two claims must not lock their opposite waitlisted member before locking themselves."""
+    label = "two practices with crossed waitlists and expired holds"
+    a, b = players(c, 2, 2, "crossed")
+    p, q = practice(c, 1, 1, 48), practice(c, 1, 1, 48)
+    # Both practices and the seven already-used membership places are in the same Pacific month.
+    c.execute("update public.practices set "
+              "starts_at = (date_trunc('day', starts_at at time zone 'America/Los_Angeles') + interval '12 hours') "
+              "at time zone 'America/Los_Angeles', "
+              "ends_at = (date_trunc('day', starts_at at time zone 'America/Los_Angeles') + interval '14 hours') "
+              "at time zone 'America/Los_Angeles' where id = %s", (p,))
+    for i in range(7):
+        used = practice(c, 2, 0, 48)
+        c.execute("update public.practices set "
+                  "starts_at = (select starts_at from public.practices where id = %s) + make_interval(mins => %s), "
+                  "ends_at = (select ends_at from public.practices where id = %s) + make_interval(mins => %s) "
+                  "where id = %s", (p, i + 1, p, i + 1, used))
+        c.execute("insert into public.signups (practice_id, user_id, role, status, paid_via) "
+                  "select %s, u, 'field', 'confirmed', 'membership' from unnest(%s::uuid[]) u", (used, [a, b]))
+    c.execute("update public.practices set "
+              "starts_at = (select starts_at from public.practices where id = %s) + interval '8 minutes', "
+              "ends_at = (select ends_at from public.practices where id = %s) + interval '8 minutes' "
+              "where id = %s", (p, p, q))
+    for holder, pid in zip(players(c, 2, 0, "crossed-hold"), [p, q]):
+        tap(holder, pid)(c)
+    tap(b, p)(c)
+    tap(a, q)(c)
+    c.execute("reset role")
+    c.execute("update public.signups set hold_expires_at = now() - interval '1 second' "
+              "where practice_id = any(%s::uuid[]) and status = 'pending'", ([p, q],))
+    # Pause after promotion while its bucket is held. Once both claims are waiting on a lock, release them:
+    # the old code holds opposite buckets here, whereas the fixed code has one waiting before any promotion.
+    c.execute("""
+        create function testkit.pause_crossed_promotion() returns trigger language plpgsql as $$
+        begin
+          perform pg_advisory_xact_lock(917431);
+          return null;
+        end;
+        $$;
+        create trigger pause_crossed_promotion after update on public.signups
+        for each row when (old.status = 'waitlist' and new.status = 'confirmed')
+        execute function testkit.pause_crossed_promotion();
+    """)
+    c.execute("select pg_advisory_lock(917431)")
+
+    def claim_goalie(uid, pid):
+        def job(conn):
+            conn.execute("set statement_timeout = '10s'")
+            conn.execute("set application_name = 'crossed-waitlist-claim'")
+            return tap(uid, pid, "goalie")(conn)
+        return job
+
+    try:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            result = pool.submit(all_at_once, [claim_goalie(a, p), claim_goalie(b, q)])
+            try:
+                deadline = time.monotonic() + 5
+                blocked = 0
+                while time.monotonic() < deadline and not result.done():
+                    blocked = c.execute(
+                        "select count(*) from pg_stat_activity where datname = current_database() "
+                        "and application_name = 'crossed-waitlist-claim' and wait_event = 'advisory'").fetchone()[0]
+                    if blocked == 2:
+                        break
+                    time.sleep(0.01)
+                check(f"{label}: both claims overlapped at the bucket locks", blocked == 2)
+            finally:
+                c.execute("select pg_advisory_unlock(917431)")
+            results = result.result()
+    finally:
+        c.execute("drop trigger pause_crossed_promotion on public.signups")
+        c.execute("drop function testkit.pause_crossed_promotion()")
+    check(f"{label}: both claims succeeded", all(r[0] == "ok" for r in results), str(results))
+    for pid, waiter in [(p, b), (q, a)]:
+        check_practice(label, c, pid, results)
+        promoted = c.execute("select status in ('pending', 'confirmed') and promoted_at is not null from public.signups "
+                             "where practice_id = %s and user_id = %s", (pid, waiter)).fetchone()[0]
+        check(f"{label}: the waitlisted member was promoted", promoted)
+    for uid in [a, b]:
+        covered = c.execute("select count(*) from public.signups where user_id = %s "
+                            "and status = 'confirmed' and paid_via = 'membership'", (uid,)).fetchone()[0]
+        check(f"{label}: each member uses exactly their eighth covered practice", covered == 8, str(covered))
+
+
 def scenario_subscription_race(c, rounds=12):
     """Stripe sends customer.subscription.created and .updated for a new member within the same second."""
     label = f"two Stripe events save a new member's subscription at once ({rounds} rounds)"
@@ -543,6 +627,7 @@ if __name__ == "__main__":
         scenario_expiry_race(conn)
         scenario_late_payment(conn)
         scenario_membership_race(conn)
+        scenario_crossed_waitlist_claims(conn)
         scenario_subscription_race(conn)
         scenario_once_duplicate(conn)
         scenario_recurring_checkout_race(conn)

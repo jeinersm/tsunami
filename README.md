@@ -155,6 +155,8 @@ webhook signatures are made and verified with Stripe's own library. Connects to
 
 The [practice checkout and refund transitions](docs/payment-state-transitions.md) document the lifecycle invariants and
 the generated event-ordering and credit-conservation cases covered by the refund tests.
+The [practice booking transitions](docs/booking-state-transitions.md) list the booking states, the rules that hold
+after every step, and the generated booking sequences that check them (`SEQUENCE_SEED=n` replays one run).
 
 ```bash
 npm ci --prefix tests/site
