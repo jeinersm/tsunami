@@ -1827,6 +1827,47 @@ async function done(t) {
     ok(await t.p.locator("#p-p-open").getByText("Medical: Asthma").first().isVisible(), "coaches see medical notes on the roster");
     await done(t);
 
+    // 25b. USA Water Polo status from the monthly export: a notice for the player, status lines for coaches, never a block.
+    const withStatus = (fx, status) => { Object.assign(fx.tables.profiles[0], { usaw_status: status, usaw_status_as_of: "2026-12-15" }); return fx; };
+    const usawNotice = "USA Water Polo shows your membership as Action Required (as of Dec 15, 2026). Sign in at USA Water Polo to finish it so you're covered at practice.";
+    t = await page(browser, base, withStatus(fixtures(), "Action Required"), "#account");
+    await t.p.getByText(usawNotice).waitFor();
+    ok(await t.p.locator("#usaw-status").isVisible(), "account: a status that needs action shows the USA Water Polo notice, word for word");
+    await done(t);
+    t = await page(browser, base, withStatus(fixtures(), "Lapsed"), "#account");
+    await t.p.locator("#details").waitFor();
+    ok(!(await t.p.locator("#usaw-status").count()) && !(await t.p.getByText("shows your membership as").count()), "account: a status that is not Action Required, Unpaid or Invalid shows no notice");
+    await done(t);
+    const statusWarning = "USA Water Polo shows your membership as Unpaid (as of Dec 15, 2026). Sign in at USA Water Polo to finish it so you're covered at practice.";
+    t = await page(browser, base, withStatus(fixtures({ prices: { "p-open": { via: "stripe", amount: 1500, warning: statusWarning } } }), "Unpaid"));
+    await t.p.locator("#p-p-open").getByText(statusWarning).waitFor();
+    ok(!(await t.p.locator("#p-p-open").getByText("Update your expiry date").count()), "practice card: the status warning has no expiry-date link");
+    ok(await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).isEnabled(), "practice card: the status warning never blocks signing up");
+    await done(t);
+    t = await page(browser, base, fixtures({ prices: { "p-open": { via: "stripe", amount: 1500, warning } } }));
+    await t.p.locator("#p-p-open").getByText("Update your expiry date").waitFor();
+    await done(t);
+    const sfx = coachFixtures({ usawWarnings: [{ signup_id: "s-c1", practice_id: "p-open", user_id: OTHER, warning: statusWarning }],
+      members: [member(OTHER, "Alex", "Park", { usaw_number: "123456", usaw_expires: "2027-06-30", usaw_status: "Action Required", usaw_status_as_of: "2026-12-15" }),
+        member("33333333-0000-0000-0000-000000000003", "Blair", "Chen", { usaw_number: "654321", usaw_expires: "2027-06-30", usaw_status: "Active", usaw_status_as_of: "2026-12-15" })] });
+    Object.assign(sfx.tables.profiles.find((x) => x.id === OTHER), { usaw_status: "Unpaid", usaw_status_as_of: "2026-12-15" });
+    t = await page(browser, base, sfx, "#practices");
+    await t.p.locator("#p-p-open").getByRole("button", { name: "Coach tools ⌄" }).click();
+    await t.p.locator("#p-p-open").getByText("USA Water Polo: Unpaid. Follow up with them.").first().waitFor();
+    ok(!(await t.p.locator("#p-p-open").getByText(/USA Water Polo expires/).count()), "coach roster: the status line replaces the expiry text");
+    await done(t);
+    t = await page(browser, base, sfx, "#coach");
+    await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole("link", { name: "Members", exact: true }).click();
+    await t.p.locator("#memberlist").getByText("Blair Chen").waitFor();
+    await t.p.locator("#memberlist").getByText("Alex Park").click();
+    const sdet = await t.p.getByRole("dialog").innerText();
+    ok(/123456 · expires 2027-06-30 · Action Required \(as of Dec 15, 2026\)/.test(sdet), "Members: the status and its date follow the number");
+    await t.p.keyboard.press("Escape");
+    await t.p.getByRole("button", { name: "USAWP expired", exact: true }).click();
+    const expiredList = await t.p.locator("#memberlist").innerText();
+    ok(expiredList.includes("Alex Park") && !expiredList.includes("Blair Chen"), "Members: the USAWP expired filter also finds a status that needs action");
+    await done(t);
+
     // 26. TeamUp upload: files read in the browser, imported in order and in chunks, then Finish import.
     const BOM = "﻿";
     const custCsv = BOM + 'Full Name,Email,Gender,Phone Number,Customer Issues,Gender\r\n"Rivera, Jamie",Jamie@Example.test ,Woman,4155550100,"line one\nline two",Male\r\nNo Email Person,,,,,\r\n';

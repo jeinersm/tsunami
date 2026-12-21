@@ -40,6 +40,9 @@ export const pacificDate = (msv) => F(msv, { year: "numeric", month: "2-digit", 
 export const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
 export const money = (cents) => "$" + (cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 });
 export const shortDate = (msv) => F(msv, { month: "short", day: "numeric", year: "numeric" });
+// The export's statuses that mean the player has something to finish at USA Water Polo (same list as usaw_warning in SQL).
+export const usawPrompting = (status) => status === "Action Required" || status === "Unpaid" || status === "Invalid";
+export const usawStatusText = (status, asOf) => status + (asOf ? " (as of " + shortDate(Date.parse(asOf + "T12:00:00Z")) + ")" : "");
 export const isoDay = (msv) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(msv));
 export const dt = (ms) => F(ms, { weekday: "short", month: "short", day: "numeric" }) + " at " + tm(ms);
 export const upcomingTime = (msv, now) => (F(msv, { weekday: "short" }) === F(now, { weekday: "short" }) && msv - now < 864e5 ? tm(msv) : dt(msv));
