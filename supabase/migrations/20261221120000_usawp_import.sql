@@ -669,8 +669,9 @@ begin
     emergency_relationship = coalesce(p.emergency_relationship, c.emergency_relationship),
     emergency_phone = coalesce(p.emergency_phone, c.emergency_phone),
     usaw_number = coalesce(p.usaw_number, c.usaw_number),
-    usaw_expires = greatest(p.usaw_expires, c.usaw_expires),
-    -- the TeamUp person's status comes over when it is newer than the account's and belongs to the number the account ends up with
+    usaw_expires = greatest(p.usaw_expires, case when btrim(coalesce(p.usaw_number, c.usaw_number)) is not distinct from btrim(c.usaw_number)
+                                                 then c.usaw_expires end),
+    -- the TeamUp person's expiry and status come over only when the account ends up with the person's number; the status when it is newer than the account's and belongs to the number the account ends up with
     usaw_status = case when c.usaw_status_as_of is not null and (p.usaw_status_as_of is null or p.usaw_status_as_of < c.usaw_status_as_of)
                             and btrim(coalesce(p.usaw_number, c.usaw_number)) is not distinct from btrim(c.usaw_number)
                        then c.usaw_status else p.usaw_status end,
@@ -893,5 +894,105 @@ begin
     updated_at = now()
   where id = c.id;
   return c.id;
+end;
+$$;
+
+-- Merging two TeamUp people (030): the combined record keeps both people's USA Water Polo answers, expiry and status.
+create or replace function teamup.merge(p_keep uuid, p_drop uuid) returns uuid
+language plpgsql security definer set search_path = public, teamup as $$
+declare k teamup.customers; d teamup.customers; moved_fp text;
+begin
+  if p_keep is null or p_drop is null or p_keep = p_drop then raise exception 'Choose two different TeamUp people.'; end if;
+  -- Lock both in a fixed order so two merges at once cannot deadlock.
+  perform 1 from teamup.customers where id in (p_keep, p_drop) order by id for update;
+  select * into k from teamup.customers where id = p_keep;
+  select * into d from teamup.customers where id = p_drop;
+  if k.id is null or d.id is null then raise exception 'No such TeamUp person.'; end if;
+  if k.linked_user is not null and d.linked_user is not null and k.linked_user <> d.linked_user then
+    raise exception 'These two TeamUp records are connected to different accounts. Disconnect one first.';
+  end if;
+
+  -- The other record's TeamUp rows are filed under the combined record's email (if it has none, it takes theirs).
+  if d.email is not null and k.email is not null then
+    update teamup.attendances set email = k.email where email = d.email;
+    update teamup.invoices set email = k.email where email = d.email;
+    update teamup.memberships set email = k.email where email = d.email;
+    update teamup.account_credits set email = k.email where email = d.email;
+  end if;
+  update public.memberships set teamup_customer = k.id where teamup_customer = d.id;
+  update public.credits set teamup_customer = k.id where teamup_customer = d.id;
+  update teamup.aliases set customer = k.id where customer = d.id;
+  -- Review notes about the other record: suggestions it was part of are worked out again from the combined record.
+  delete from teamup.dupe_hints where d.id in (a, b);
+  delete from teamup.not_same where d.id in (a, b);
+  -- The other record's remembered USA Water Polo answers move to the combined record (the later answer wins on a number).
+  delete from usawp.answers x
+  where x.customer_id = d.id
+    and exists (select 1 from usawp.answers y where y.customer_id = k.id and y.member_number = x.member_number
+                                                and y.answered_at >= x.answered_at);
+  delete from usawp.answers y
+  where y.customer_id = k.id
+    and exists (select 1 from usawp.answers x where x.customer_id = d.id and x.member_number = y.member_number);
+  update usawp.answers set customer_id = k.id where customer_id = d.id;
+  delete from teamup.customers where id = d.id;    -- its email and fingerprint are unique: free them first
+
+  -- Remember the other record, so later uploads add to this one and either email connects it. A record with an email
+  -- is found by its email; a no-email fingerprint is kept only as an alias, so that person's no-email Customer List
+  -- row fills gaps instead of overwriting the row TeamUp has under the email.
+  moved_fp := case when k.email is null and d.email is not null then k.fingerprint end;
+  insert into teamup.aliases (key, customer, added_by)
+  select x, k.id, auth.uid()
+  from unnest(array[case when d.email is not null and k.email is not null then 'email:' || d.email end,
+                    'fp:' || d.fingerprint, 'fp:' || moved_fp]) x
+  where x is not null
+  on conflict (key) do update set customer = excluded.customer;
+
+  update teamup.customers set
+    email = coalesce(email, d.email),
+    fingerprint = case when moved_fp is not null then null else fingerprint end,
+    name = case when name = '' then d.name else name end,
+    other_names = (
+      select coalesce(array_agg(x order by o), '{}')
+      from (select distinct on (teamup.norm_name(x)) x, o
+            from unnest(k.other_names || array[d.name] || d.other_names) with ordinality u(x, o)
+            where teamup.norm_name(x) <> '' and teamup.norm_name(x) <> teamup.norm_name(case when k.name = '' then d.name else k.name end)
+            order by teamup.norm_name(x), o) s),
+    phone = coalesce(phone, d.phone), usaw_number = coalesce(usaw_number, d.usaw_number),
+    -- the other record's expiry and status come over only when they belong to the number the combined record ends up with
+    usaw_expires = greatest(usaw_expires, case when (coalesce(nullif(btrim(d.usaw_number), ''), '') = coalesce(nullif(btrim(coalesce(usaw_number, d.usaw_number)), ''), '')) then d.usaw_expires end),
+    usaw_status = case when (coalesce(nullif(btrim(d.usaw_number), ''), '') = coalesce(nullif(btrim(coalesce(usaw_number, d.usaw_number)), ''), '')) and d.usaw_status_as_of is not null
+                            and (usaw_status_as_of is null or usaw_status_as_of < d.usaw_status_as_of)
+                       then d.usaw_status else usaw_status end,
+    usaw_status_as_of = case when (coalesce(nullif(btrim(d.usaw_number), ''), '') = coalesce(nullif(btrim(coalesce(usaw_number, d.usaw_number)), ''), '')) and d.usaw_status_as_of is not null
+                                  and (usaw_status_as_of is null or usaw_status_as_of < d.usaw_status_as_of)
+                             then d.usaw_status_as_of else usaw_status_as_of end,
+    gender = coalesce(gender, d.gender), pronouns = coalesce(pronouns, d.pronouns),
+    address_line1 = coalesce(address_line1, d.address_line1), address_line2 = coalesce(address_line2, d.address_line2),
+    city = coalesce(city, d.city), region = coalesce(region, d.region), postcode = coalesce(postcode, d.postcode),
+    country = coalesce(country, d.country), marketing_preference = coalesce(marketing_preference, d.marketing_preference),
+    birthday = coalesce(birthday, d.birthday),
+    birthday_left_out = (birthday_left_out or d.birthday_left_out) and coalesce(birthday, d.birthday) is null,
+    emergency_name = coalesce(emergency_name, d.emergency_name),
+    emergency_relationship = coalesce(emergency_relationship, d.emergency_relationship),
+    emergency_phone = coalesce(emergency_phone, d.emergency_phone),
+    sign_up_date = least(sign_up_date, d.sign_up_date),
+    registration_blocked = case when registration_blocked or d.registration_blocked then true
+                                else coalesce(registration_blocked, d.registration_blocked) end,
+    failed_payments = case when failed_payments or d.failed_payments then true else coalesce(failed_payments, d.failed_payments) end,
+    active_memberships = nullif(concat_ws(', ', active_memberships, d.active_memberships), ''),
+    merged_events_count = merged_events_count + coalesce(d.events_count, 0) + d.merged_events_count,
+    merged_last_seen = greatest(merged_last_seen, d.last_registration, d.merged_last_seen),
+    notes = nullif(concat_ws('; ', notes, case when d.notes is distinct from notes then d.notes end), ''),
+    in_customer_list = in_customer_list or d.in_customer_list,
+    linked_user = coalesce(linked_user, d.linked_user),
+    linked_at = coalesce(linked_at, d.linked_at), linked_by = coalesce(linked_by, d.linked_by),
+    no_auto_link = no_auto_link or d.no_auto_link,
+    updated_at = now()
+  where id = k.id;
+
+  perform public.log_action(public.current_actor(), 'teamup_merged', coalesce(k.linked_user, d.linked_user), null,
+    'Combined two TeamUp records into one: ' || coalesce(nullif(k.name, ''), 'a TeamUp person')
+    || case when teamup.norm_name(d.name) <> teamup.norm_name(k.name) and d.name <> '' then ' and ' || d.name else ' (twice)' end);
+  return k.id;
 end;
 $$;

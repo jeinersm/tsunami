@@ -5840,4 +5840,55 @@ select pg_temp.chk('usawp: a TeamUp re-import with no number leaves the number a
   (select usaw_number = '333444' from teamup.customers where id = :'rid2'));
 rollback;
 
+-- USA Water Polo import: merging TeamUp people and the expiry guard.
+begin;
+\set R a4000000-0000-0000-0000-000000000006
+\set S a4000000-0000-0000-0000-000000000007
+select pg_temp.acct(:'R', 'Rae', 'Renew', date '1995-05-05', '919191');
+update public.profiles set usaw_expires = null where id = :'R';
+select pg_temp.tc('Rae Renew', date '1995-05-05', '919191', date '2026-08-08', 'Current', null, '{}', :'R') as c1 \gset
+update teamup.customers set usaw_status_as_of = date '2026-10-01' where id = :'c1';
+select pg_temp.tc('Rae Renew Again', date '1995-05-05', '919191', date '2027-08-08', 'Unpaid') as c2 \gset
+update teamup.customers set usaw_status_as_of = date '2026-12-01' where id = :'c2';
+insert into usawp.answers (customer_id, member_number, answer, answered_at) values
+  (:'c2', '919191', 'same', now()), (:'c2', '929292', 'not_same', now());
+insert into usawp.answers (customer_id, member_number, answer, answered_at) values (:'c1', '919191', 'not_same', now() - interval '1 day');
+select pg_temp.as_user(:'D');
+select public.coach_teamup_link(:'c2', :'R') as _ \gset
+select pg_temp.chk('usawp: linking a second TeamUp person to an account that has one keeps their answers, expiry and status',
+  (select usaw_expires = date '2027-08-08' and usaw_status = 'Unpaid' and usaw_status_as_of = date '2026-12-01' and usaw_number = '919191'
+   from public.profiles where id = :'R')
+  and not exists (select 1 from usawp.answers where customer_id in (:'c1', :'c2'))
+  and (select count(*) = 2 and count(*) filter (where member_number = '919191' and answer = 'same') = 1
+          and count(*) filter (where member_number = '929292' and answer = 'not_same') = 1
+       from usawp.answers where profile_id = :'R'));
+
+-- a coach merging two unlinked TeamUp people
+select pg_temp.tc('Mel Merge', date '1996-06-06') as ma \gset
+select pg_temp.tc('Mel Merge', date '1996-06-06', '929299', date '2027-02-02', 'Invalid') as mb \gset
+update teamup.customers set usaw_status_as_of = date '2026-12-05' where id = :'mb';
+insert into usawp.answers (customer_id, member_number, answer) values (:'mb', '929299', 'same');
+select public.coach_teamup_merge(:'ma', :'mb') as _ \gset
+select pg_temp.chk('usawp: merging two TeamUp people carries answers, expiry and status',
+  (select usaw_number = '929299' and usaw_expires = date '2027-02-02' and usaw_status = 'Invalid' and usaw_status_as_of = date '2026-12-05'
+   from teamup.customers where id in (:'ma', :'mb'))
+  and (select count(*) = 1 from usawp.answers where customer_id in (:'ma', :'mb') and member_number = '929299' and answer = 'same'));
+-- different numbers: the other person's expiry and status stay behind
+select pg_temp.tc('Nan Number', date '1997-07-07', '939393', date '2026-03-03', 'Current') as na \gset
+select pg_temp.tc('Nan Number', date '1997-07-07', '949494', date '2028-04-04', 'Unpaid') as nb \gset
+update teamup.customers set usaw_status_as_of = date '2026-11-01' where id = :'na';
+update teamup.customers set usaw_status_as_of = date '2026-12-09' where id = :'nb';
+select public.coach_teamup_merge(:'na', :'nb') as _ \gset
+select pg_temp.chk('usawp: merging TeamUp people with different numbers keeps the kept number''s expiry and status',
+  (select usaw_number = '939393' and usaw_expires = date '2026-03-03' and usaw_status = 'Current' and usaw_status_as_of = date '2026-11-01'
+   from teamup.customers where id in (:'na', :'nb')));
+-- linking: a different number leaves the expiry alone
+select pg_temp.acct(:'S', 'Sol', 'Stays', date '1998-08-08', '959595');
+update public.profiles set usaw_expires = null where id = :'S';
+select pg_temp.tc('Sol Stays', date '1998-08-08', '969696', date '2028-09-09', 'Unpaid') as sc \gset
+select public.coach_teamup_link(:'sc', :'S') as _ \gset
+select pg_temp.chk('usawp: linking a person with another number leaves the account''s expiry and status alone',
+  (select usaw_number = '959595' and usaw_expires is null and usaw_status is null from public.profiles where id = :'S'));
+rollback;
+
 \echo ALL DB TESTS PASSED
