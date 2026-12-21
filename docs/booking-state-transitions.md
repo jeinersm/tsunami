@@ -113,12 +113,12 @@ Members, packs, pauses, discount codes and practice moves found two more, fixed 
   dropped the code. The player still got the discount, but the use wasn't counted, so a code with a use limit could
   be used past it.
 
-Open questions for James (the sequences allow these; they are choices, not faults):
+Two choices James confirmed on 2026-12-21 (the sequences allow these on purpose):
 
-- **A Checkout opened before the price changed.** If a player opens Checkout, then enters or removes a discount code,
-  or the account credit on their hold goes back when it lapses and is spent elsewhere, and they then pay the Checkout
-  they opened first, the payment is accepted at the price it showed. The club keeps a little more or a little less
-  than the booking's price now. The alternative is to refuse such a payment and refund it.
-- **Moving a booked practice into another month.** Membership bookings count toward the month the practice is in, so
-  a coach who moves one into the next month can take a member past that month's limit. The limit is checked when the
-  booking is made.
+- **A Checkout opened before the price changed is honoured at the price it showed.** If a player opens Checkout,
+  then enters or removes a discount code, or the account credit on their hold goes back when it lapses and is spent
+  elsewhere, and they then pay the Checkout they opened first, the payment is accepted. The club keeps a little more
+  or a little less than the booking's price now, rather than refusing and refunding the payment.
+- **Moving a booked practice into another month keeps its membership bookings.** Membership bookings count toward
+  the month the practice is in, so a coach who moves one into the next month can take a member past that month's
+  limit. The limit is checked when the booking is made.
