@@ -5459,8 +5459,11 @@ grant execute on function pg_temp.pn(uuid, text), pg_temp.cu(uuid) to public;
 \set K a3000000-0000-0000-0000-000000000002
 select pg_temp.acct(:'F', 'Fia', 'Fill', null);
 select pg_temp.acct(:'K', 'Bea', 'Keep', date '1991-01-01', '700006');
+\set AR a3000000-0000-0000-0000-000000000003
+select pg_temp.acct(:'AR', 'Ace', 'Action', date '1977-07-07');
 -- the test kit fills every new profile; blank what these players haven't given
 update public.profiles set usaw_expires = null, pronouns = null where id = :'F';
+update public.profiles set usaw_expires = null where id = :'AR';
 update public.profiles set usaw_expires = null, pronouns = 'she/her', gender = 'woman', profile_confirmed_at = '2026-12-01 10:00+00' where id = :'K';
 select coalesce(profile_confirmed_at::text, '-') as fia_pc, coalesce(gender, '-') as fia_gender from public.profiles where id = :'F' \gset
 select pg_temp.tc('Una One', date '1990-01-01', '1') as una \gset
@@ -5481,6 +5484,7 @@ select pg_temp.tc('Cy Differ', date '1991-01-01', '999999') as cy \gset
 select pg_temp.tc('Remy Remembered', null) as remy \gset
 select pg_temp.tc('Tim Trim', date '1975-05-05', ' 700020 ') as tim \gset
 select pg_temp.tc('Val Valid', date '1976-06-06', ' 700021 ') as val \gset
+select pg_temp.tc('Dee Dupe', date '1978-08-08', '700030') as dee \gset
 insert into usawp.answers (profile_id, customer_id, member_number, answer) values
   (:'F', null, '700001', 'same'), (null, :'con', '515151', 'same'), (null, :'remy', '616161', 'same');
 insert into usawp.roster (member_number, first_name) values ('900000', 'Old');
@@ -5506,7 +5510,11 @@ select jsonb_build_array(
   pg_temp.xr('Ray', 'Other', '1/1/1970', '616161', '', 'Invalid'),
   pg_temp.xr('Remy', 'Remembered', '2/2/1972', '717171'),
   pg_temp.xr('Timothy', 'Trimmed', '1/1/1960', '700020'),
-  pg_temp.xr('Val', 'Valid', '6/6/1976', '700099')) as xa \gset
+  pg_temp.xr('Val', 'Valid', '6/6/1976', '700099'),
+  pg_temp.xr('Ace', 'Action', '7/7/1977', '700031', '9/9/2027', 'Action Required'),
+  -- one member number on two rows that don't fold (another spelling and birthday): two people share it
+  pg_temp.xr('Dee', 'Dupe', '8/8/1978', '700030', '1/1/2027', 'Current'),
+  pg_temp.xr('Deanna', 'Dupe-Wed', '', '700030', '2/2/2027', 'Lapsed')) as xa \gset
 
 select pg_temp.as_user(:'D');
 select pg_temp.chk('usawp: no import has been applied yet', public.coach_usawp_last() is null);
@@ -5520,6 +5528,9 @@ select pg_temp.chk('usawp: record member numbers are trimmed before comparing',
   (select o = 'fill' and rsn = 'number' from pg_temp.mp('Trimmed')));
 select pg_temp.chk('usawp: a record number with spaces around it is still a valid number',
   (select o = 'review' and rsn = 'number_differs' from pg_temp.mp('Valid')));
+select pg_temp.chk('usawp: one number on two unfolded people: both are cards on the record holding it',
+  (select o = 'review' and rsn = 'shared_record' from pg_temp.mp('Dupe'))
+  and (select o = 'review' and rsn = 'shared_record' from pg_temp.mp('Dupe-Wed')));
 select pg_temp.chk('usawp: staging alone does not write the roster',
   not exists (select 1 from usawp.roster where member_number in ('818181', '828282', '700002'))
   and exists (select 1 from usawp.roster where member_number = '900000'));
@@ -5553,9 +5564,12 @@ select pg_temp.fails('usawp: an answer is same, not_same or later',
 select pg_temp.chk('usawp: no conflict while each record has one export person',
   (public.coach_usawp_preview(:'ra'::uuid) -> 'counts' ->> 'conflicts')::int = 0);
 select public.coach_usawp_answer(:'ra', pg_temp.pn(:'ra', 'Remembered'), 'teamup', :'remy', 'same') as _ \gset
+-- an answer is keyed on the number, so "same" on one Dupe card reads as "same" on the other card for that record too
+select public.coach_usawp_answer(:'ra', pg_temp.pn(:'ra', 'Dupe'), 'teamup', :'dee', 'same') as _ \gset
 select pg_temp.chk('usawp: the preview flags two export people who would write into one record',
-  (select (v -> 'counts' ->> 'conflicts')::int = 2
-      and (select array_agg(e ->> 'last_name' order by e ->> 'last_name') from jsonb_array_elements(v -> 'conflicts') e) = array['Other', 'Remembered']
+  (select (v -> 'counts' ->> 'conflicts')::int = 4
+      and (select array_agg(e ->> 'last_name' order by e ->> 'last_name') from jsonb_array_elements(v -> 'conflicts') e)
+          = array['Dupe', 'Dupe-Wed', 'Other', 'Remembered']
    from (select public.coach_usawp_preview(:'ra'::uuid) as v) x));
 
 -- apply
@@ -5565,6 +5579,15 @@ select pg_temp.chk('usawp: apply fills an empty number, expiry, birthday and pro
   (select usaw_number = '700001' and usaw_expires = date '2027-12-31' and birthday = date '1985-05-15' and pronouns = 'she/her'
    from public.profiles where id = :'F'));
 select pg_temp.chk('usawp: apply replaces a 1-digit number', (pg_temp.cu(:'una')).usaw_number = '700002');
+select pg_temp.chk('usawp: apply fills an empty account number and keeps the Action Required status it sets with it',
+  (select usaw_number = '700031' and usaw_expires = date '2027-09-09' and usaw_status = 'Action Required'
+          and usaw_status_as_of = :'xd'::date from public.profiles where id = :'AR'));
+select pg_temp.chk('usawp: one number on two people applies without error, skips both, and writes one roster row',
+  (select usaw_number = '700030' and usaw_expires is null and usaw_status is null and usaw_status_as_of is null from pg_temp.cu(:'dee'))
+  and (select count(*) = 1 from usawp.roster where member_number = '700030')
+  -- both people hold it as their own number: the later expiry wins
+  and (select last_name = 'Dupe-Wed' and expires = date '2027-02-02' and last_seen_run = :'ra'::uuid
+       from usawp.roster where member_number = '700030'));
 select pg_temp.chk('usawp: apply replaces a folded older number with the kept one',
   (select usaw_number = '828282' and usaw_expires = date '2027-01-01' from pg_temp.cu(:'fay')));
 select pg_temp.chk('usawp: apply moves the expiry later, never earlier',
@@ -5598,7 +5621,7 @@ select pg_temp.chk('usawp: a confirmed person whose player changed their number 
        from pg_temp.cu(:'con')));
 select pg_temp.chk('usawp: two export people pointed at one record are both skipped and counted',
   (select usaw_number is null and usaw_status is null and usaw_status_as_of is null from pg_temp.cu(:'remy'))
-  and (:'sa'::jsonb ->> 'conflicts')::int = 2);
+  and (:'sa'::jsonb ->> 'conflicts')::int = 4);
 select pg_temp.chk('usawp: an unchanged match gets a fresh status date and no log line',
   (pg_temp.cu(:'sid')).usaw_status_as_of = :'xd'::date
   and not exists (select 1 from public.activity_log where action = 'usawp_fill' and subject_name = 'Sid Same'));
@@ -5609,18 +5632,18 @@ select pg_temp.chk('usawp: one usawp_fill log line per changed record, listing f
   and not exists (select 1 from public.activity_log where action = 'profile_edited' and subject_user = :'F'::uuid)
   and (select count(*) = 1 and bool_and(subject_user is null) from public.activity_log where action = 'usawp_fill' and subject_name = 'Una One')
   and (:'sa'::jsonb ->> 'filled')::int = (select count(*) from public.activity_log where action = 'usawp_fill' and details ->> 'run' = :'ra')
-  and (:'sa'::jsonb -> 'by_field' ->> 'usaw_number')::int = 7 and (:'sa'::jsonb -> 'by_field' ->> 'pronouns')::int = 1
+  and (:'sa'::jsonb -> 'by_field' ->> 'usaw_number')::int = 8 and (:'sa'::jsonb -> 'by_field' ->> 'pronouns')::int = 1
   and (:'sa'::jsonb -> 'by_field' ->> 'birthday')::int = 1);
 select pg_temp.chk('usawp: apply writes the roster, including folded numbers',
   (select count(*) = 2 and bool_and(first_seen_run = :'ra'::uuid and last_seen_run = :'ra'::uuid and last_name = 'Folded')
    from usawp.roster where member_number in ('818181', '828282'))
   and (select count(*) from usawp.roster where last_seen_run = :'ra'::uuid)
-      = (select sum(cardinality(numbers)) from usawp.run_people where run_id = :'ra')
+      = (select count(distinct n) from usawp.run_people, unnest(numbers) n where run_id = :'ra')
   and exists (select 1 from usawp.roster where member_number = '900000'));
 select pg_temp.chk('usawp: apply marks the run applied with its summary',
   (:'sa'::jsonb ->> 'confirmed')::int = 4
   and (select status = 'applied' and applied_at is not null and applied_by = :'D'::uuid and (summary ->> 'filled')::int > 0
-          and (summary ->> 'rows')::int = 21 from usawp.runs where id = :'ra'));
+          and (summary ->> 'rows')::int = 24 from usawp.runs where id = :'ra'));
 select pg_temp.fails('usawp: a run applies only once',
   format($q$select public.coach_usawp_apply(%L)$q$, :'ra'), 'This import was already applied.');
 
@@ -5644,7 +5667,7 @@ select pg_temp.chk('usawp: a later import updates last_seen_run and keeps first_
   (select first_seen_run = :'ra'::uuid and last_seen_run = :'rb'::uuid from usawp.roster where member_number = '828282'));
 select pg_temp.chk('usawp: the last import shows its file, who and summary',
   (select v ->> 'file_name' = 'a-again.csv' and v ->> 'applied_by' = 'Dave Diaz' and v ->> 'applied_at' is not null
-          and (v -> 'summary' ->> 'filled')::int = 0 and (v -> 'summary' ->> 'rows')::int = 21
+          and (v -> 'summary' ->> 'filled')::int = 0 and (v -> 'summary' ->> 'rows')::int = 24
    from (select public.coach_usawp_last() as v) x));
 
 -- superseded and day-old runs

@@ -530,7 +530,9 @@ begin
     if cardinality(ch) = 0 and cur.asof is not distinct from r.export_date then continue; end if;
 
     if t.kind = 'account' then
-      -- the import writes its own log line below; acting as the player keeps the generic profile-edit line out
+      -- The import writes its own usawp_fill line below. Setting app.actor to the player makes zz_activity treat this
+      -- as the player's own edit, so it adds no second "profile_edited" line; restored right after. Any future
+      -- profiles trigger must not take current_actor() as the editor during Apply: here it is the player, not the coach.
       perform set_config('app.actor', t.id::text, true);
       update public.profiles set
         usaw_number = case when 'usaw_number' = any (ch) then t.numbers[1] else usaw_number end,
@@ -566,12 +568,16 @@ begin
     end if;
   end loop;
 
-  -- the roster: every number of every person, folded numbers too; numbers absent from this export stay
+  -- the roster: every number of every person, folded numbers too; numbers absent from this export stay. One number can
+  -- sit with two people (rows that didn't fold: another spelling, a missing birthday): keep one row per number, from
+  -- the person whose own number it is, then the latest expiry
   insert into usawp.roster as ro (member_number, first_name, last_name, birthday, status, expires, membership_type, pronouns,
                                   first_seen_run, last_seen_run, updated_at)
-  select n, rp.first_name, rp.last_name, rp.birthday, rp.status, rp.expires, rp.membership_type, rp.pronouns, p_run, p_run, now()
+  select distinct on (n) n, rp.first_name, rp.last_name, rp.birthday, rp.status, rp.expires, rp.membership_type, rp.pronouns,
+         p_run, p_run, now()
   from usawp.run_people rp cross join unnest(rp.numbers) n
   where rp.run_id = p_run
+  order by n, (n = rp.numbers[1]) desc, rp.expires desc nulls last, rp.person
   on conflict (member_number) do update set
     first_name = excluded.first_name, last_name = excluded.last_name, birthday = excluded.birthday, status = excluded.status,
     expires = excluded.expires, membership_type = excluded.membership_type, pronouns = excluded.pronouns,
