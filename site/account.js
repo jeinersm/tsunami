@@ -30,7 +30,8 @@ function field(label, d, key, type, extra) {
 }
 // Gender and pronouns: any number of choices, the player's own words, or "Prefer not to answer". No binary field.
 const GENDERS = ["Woman", "Man", "Non-binary", "Genderqueer", "Genderfluid", "Agender", "Two-Spirit", "Trans", "Questioning"];
-const PRONOUNS = ["she/her", "he/him", "they/them", "ze/zir", "xe/xem", "Any pronouns", "Use my name"];
+// Mixed sets are listed both ways round: the first is the one used most. Neopronouns go in "own words".
+const PRONOUNS = ["she/her", "he/him", "they/them", "she/they", "they/she", "he/they", "they/he", "Any pronouns", "Use my name"];
 const PNTA = "Prefer not to answer";
 function parseMulti(v, known) {
   const parts = (v || "").split(/\s*,\s*/).filter(Boolean);
