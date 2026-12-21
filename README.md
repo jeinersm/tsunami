@@ -188,6 +188,18 @@ Rush test: dozens of players tap at the same instant against a local database. I
 people than it has spots, the waitlist keeps the order people tapped, and nobody gets a deadlock. Never point it at
 the real project. Set Postgres `max_connections` above 100 to cover the largest scenario and its coordinator.
 
+**Times of day.** The database runs in UTC, so from 4 or 5 PM Pacific its date is already tomorrow, and on a month's
+last evening its month is already the next one. Two kinds of check cover this:
+
+- `tests/db_test.sql` checks the rules that take a date (a member's monthly count, pauses, discount codes, credit and
+  USA Water Polo expiry, session labels) at 8 PM on January 31 and the evening before, where the UTC date is already
+  the next day. They pass or fail the same at any hour.
+- The [Clock workflow](.github/workflows/clock.yml) runs the database, Edge Function and concurrency suites, plus
+  `tests/clock/now_checks.sql` for rules that read the current time, with the clock moved to seven moments: a
+  month's last and first minutes, 4:30 PM (UTC already tomorrow), the start and end of overnight quiet hours, and
+  both daylight saving changes. `tests/clock/run_at.sh` needs Linux and libfaketime, so it runs in CI: on pull
+  requests that touch `supabase/` or `tests/`, weekly, and on demand.
+
 **Post-deploy check against the real project** (needs a Supabase personal access token; creates four throwaway
 `tsunami-e2e-*@example.com` accounts, a player, an admin ("coach" in the file), a coach at the attendance-only level
 ("staff") and a "leaver" who closes their account (the payment check uses

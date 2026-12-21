@@ -216,7 +216,8 @@ def scenario_churn(c):
         c.execute("reset role")
     leaving = inside[:8]
     newcomers = players(c, 10, 5, "new")
-    sids = {u: c.execute("select id from public.signups where practice_id = %s and user_id = %s", (pid, u)).fetchone()[0]
+    # As text: many threads adapting their first UUID at once can trip psycopg's lazy type loading.
+    sids = {u: c.execute("select id::text from public.signups where practice_id = %s and user_id = %s", (pid, u)).fetchone()[0]
             for u in leaving}
     jobs = [as_server("select public.cancel_signup_db(%s, %s)::text", (sids[u], u)) for u in leaving]
     jobs += [tap(u, pid) for u in newcomers]

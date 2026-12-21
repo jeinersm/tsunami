@@ -335,7 +335,12 @@ async function run(seed: number) {
     },
     // A coach moves the start time: a few hours either way, or now and then into the next month.
     moveTime: async (_who, where) => {
-      const hours = rnd.next() < 0.2 ? 24 * 12 : rnd.pick([-12, -6, -3, 3, 6, 12, 24]);
+      // A fifth of moves go to the second day of the next Pacific month, whatever the date the run starts on.
+      const hours = rnd.next() < 0.2
+        ? Number((await sql`select ceil(extract(epoch from (date_trunc('month', starts_at at time zone 'America/Los_Angeles')
+              + interval '1 month 1 day') at time zone 'America/Los_Angeles' - starts_at) / 3600)::int as h
+              from public.practices where id = ${where}`)[0].h)
+        : rnd.pick([-12, -6, -3, 3, 6, 12, 24]);
       try {
         const moved = await sql`update public.practices set starts_at = starts_at + make_interval(hours => ${hours})
           where id = ${where} and starts_at + make_interval(hours => ${hours}) > now() + interval '4 hours'
