@@ -1,7 +1,7 @@
 // Player Account screen and its actions. Membership, credit, and close-account decisions come from the server.
 import { creditEntries, payRow, sessionsBlock, teamupMemberships } from "./history-view.js?v=__BUILD__";
 import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
-import { F, h, isoDay, money, ms, pacificDate, plural, shortDate, upcomingTime } from "./view-helpers.js?v=__BUILD__";
+import { F, h, isoDay, money, ms, pacificDate, plural, shortDate, upcomingTime, usawPrompting, usawStatusText } from "./view-helpers.js?v=__BUILD__";
 
 export const agreementName = (a) => a.title || (a.kind === "privacy" ? "Privacy policy" : a.kind === "usa_water_polo" ? "USA Water Polo membership" : "Team code of conduct");
 export const planEvery = (pl) => pl.billing === "once" ? "one payment · " + pl.duration_days + " days"
@@ -75,6 +75,12 @@ export function createAccount({
     ui.editDetails = true;
   }
 
+  // The status from the monthly USA Water Polo export, when it needs action. Only a notice: it never blocks booking.
+  function usawStatusNotice(me) {
+    if (!me || !usawPrompting(me.usaw_status)) return null;
+    return h("div", { class: "msg warn", id: "usaw-status" }, h("b", { text: "USA Water Polo" }),
+      "USA Water Polo shows your membership as " + usawStatusText(me.usaw_status, me.usaw_status_as_of) + ". Sign in at USA Water Polo to finish it so you're covered at practice.");
+  }
   function detailsPanel(me, now, teamupLinked) {
     const state = ui;
     const p = me || {};
@@ -368,7 +374,7 @@ export function createAccount({
     const { me, now, teamupLinked, agreements, accepted, admin } = context;
     const { hist, payments, credit, pack } = data;
     return [
-      h("a", { href: "#practices", class: "link", text: "← Practices" }),
+      h("a", { href: "#practices", class: "link", text: "← Practices" }), usawStatusNotice(me),
       detailsPanel(me, now, teamupLinked), agreementsPanel(agreements, accepted), membershipPanel(context, data),
       creditPanel(credit), packPanel(pack, credit), alertsPanel(), cardChargePanel(me),
       practiceHistoryPanel(hist), historyPanel(hist, payments), signInPanel(context), dataPanel(me, admin),

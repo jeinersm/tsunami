@@ -263,10 +263,11 @@ fieldset.f legend{font-weight:600;margin-bottom:6px}
 ul.plain{margin:.4rem 0 .9rem;padding-left:1.2rem}
 ul.plain li{margin:.3rem 0}
 
-/* Coach tools: six tabs (two rows of three on a phone), and Reports */
-.tabs.six{grid-template-columns:repeat(3,1fr)}
-.tabs.six a{font-size:14px;padding:9px 2px}
-@media (min-width:560px){.tabs.six{grid-template-columns:repeat(6,1fr)}}
+/* Coach tools: seven tabs (rows of four and three on a phone; columns shrink and long names wrap so a 320-pixel phone fits), and Reports */
+.tabs.seven{grid-template-columns:repeat(4,minmax(0,1fr))}
+.tabs.seven a{font-size:14px;padding:9px 2px;overflow-wrap:anywhere}
+@media (max-width:359px){.tabs.seven a{font-size:12.5px}}
+@media (min-width:560px){.tabs.seven{grid-template-columns:repeat(7,minmax(0,1fr))}.tabs.seven a{font-size:13px}}
 .stat.four{grid-template-columns:repeat(2,1fr)}
 @media (min-width:560px){.stat.four{grid-template-columns:repeat(4,1fr)}}
 .li.problem>div:first-child{display:flex;flex-direction:column;align-items:flex-start;gap:6px;flex:1 1 260px}
@@ -398,6 +399,8 @@ ul.plain li{margin:.3rem 0}
 .dpair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .dside{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
 @media (max-width:560px){.dpair{grid-template-columns:1fr}}
+/* USA Water Polo import cards: each possible match under the export's side, set apart */
+.uw-card .dside .dside+.dside{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
 /* 027: the staff-only note on rosters (keeps its line breaks), and the roster's download and copy buttons */
 .mrow small.staff-note,.ci-more .staff-note{white-space:pre-line;color:var(--muted)}
 .ci-more .staff-note{background:var(--foam);color:var(--text);border-radius:8px;padding:8px 10px}

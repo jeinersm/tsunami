@@ -1,6 +1,6 @@
 // Staff check-in, team assignments, walk-ins, and end-of-practice attendance.
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
-import { F, h, money, ms, plural, range, redrawList, tm } from "./view-helpers.js?v=__BUILD__";
+import { F, h, money, ms, plural, range, redrawList, tm, usawPrompting } from "./view-helpers.js?v=__BUILD__";
 
 const fullName = (s) => ((s.first_name || "") + " " + (s.last_name || "")).trim() || "Someone";
 const pronounsOf = (s) => (s.pronouns && s.pronouns !== "Prefer not to answer" ? "(" + s.pronouns + ")" : "");
@@ -225,7 +225,7 @@ export function createCoachCheckin({
       teamChip(s.team),
       s.walk_in ? h("span", { class: "chip", text: "Walk-in" }) : null,
       s.medical_notes ? h("span", { class: "chip bad", text: "Medical note" }) : null,
-      s.warning ? h("span", { class: "chip warn", text: "USA Water Polo" }) : null,
+      s.warning || usawPrompting(s.usaw_status) ? h("span", { class: "chip warn", text: "USA Water Polo" }) : null,
       bday ? h("span", { class: "chip bday", text: bday }) : null,
     ];
     const btn = s.checked_in_at
@@ -244,7 +244,8 @@ export function createCoachCheckin({
         s.medical_notes ? h("div", { class: "medical" }, h("b", { text: "Medical note: " }), s.medical_notes) : null,
         s.allergies ? h("div", { class: "medical" }, h("b", { text: "Allergies: " }), s.allergies) : null,
         s.staff_note ? h("div", { class: "staff-note" }, h("b", { text: "Staff note: " }), s.staff_note) : null,
-        s.warning ? h("div", { class: "usaw-warn", text: "USA Water Polo expires " + (s.usaw_expires || "?") + ", before this " + what(p) + "." }) : null,
+        usawPrompting(s.usaw_status) ? h("div", { class: "usaw-warn", text: "USA Water Polo: " + s.usaw_status + ". Follow up with them." })
+          : s.warning ? h("div", { class: "usaw-warn", text: "USA Water Polo expires " + (s.usaw_expires || "?") + ", before this " + what(p) + "." }) : null,
         h("div", {}, h("b", { text: "Phone: " }), s.phone ? tel(s.phone) : "none"),
         s.emergency_name || s.emergency_phone ? h("div", {}, h("b", { text: "Emergency: " }), (s.emergency_name || "") + (s.emergency_relationship ? " (" + s.emergency_relationship + ")" : "") + " ", s.emergency_phone ? tel(s.emergency_phone) : null) : null,
         h("div", { class: "muted", text: (s.no_shows ? plural(s.no_shows, "no-show") + " in all" : "No no-shows") + (s.checked_in_at ? " · checked in " + tm(ms(s.checked_in_at)) : "") })) : null);

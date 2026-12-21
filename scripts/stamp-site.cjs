@@ -16,13 +16,19 @@ const imports = {
   "coach-reports.js": ["supabase-client.js", "view-helpers.js"],
   "coach-setup.js": ["account.js", "supabase-client.js", "view-helpers.js"],
   "coach-teamup.js": ["history-view.js", "supabase-client.js", "view-helpers.js"],
+  "coach-usawp.js": ["csv.js", "supabase-client.js", "view-helpers.js"],
+  "csv.js": [],
   "coach-practices.js": ["supabase-client.js", "view-helpers.js"],
   "history-view.js": ["view-helpers.js"],
   "practice-scheduling.js": ["supabase-client.js", "view-helpers.js"],
 };
-// Coach tools' code loads only when it is needed (app.js, loadCoach), with import("./<file>?v=<build>").
-const loadedLater = { "app.js": ["coach-checkin.js", "coach-members.js", "coach-payments.js", "coach-practices.js", "coach-reports.js",
-  "coach-setup.js", "coach-teamup.js", "practice-scheduling.js"] };
+// Coach tools' code loads only when it is needed (app.js, loadCoach and loadUsawp; the CSV reader when TeamUp files are
+// chosen), with import("./<file>?v=<build>").
+const loadedLater = {
+  "app.js": ["coach-checkin.js", "coach-members.js", "coach-payments.js", "coach-practices.js", "coach-reports.js",
+    "coach-setup.js", "coach-teamup.js", "coach-usawp.js", "practice-scheduling.js"],
+  "coach-teamup.js": ["csv.js"],
+};
 const files = ["index.html", ...Object.keys(imports)];
 const source = Object.fromEntries(files.map((file) =>
   [file, fs.readFileSync(path.join(site, file), "utf8").replaceAll("__BUILD__", build)]));

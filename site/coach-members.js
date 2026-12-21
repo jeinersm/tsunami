@@ -1,7 +1,7 @@
 // Members directory and detail actions for Coach tools. Member rules remain in the database.
 import { creditEntries, historyInto } from "./history-view.js?v=__BUILD__";
 import { allRows, client as sb, fn, rpc } from "./supabase-client.js?v=__BUILD__";
-import { h, kindsText, liveList, money, ms, pacificDate, plural, redrawList, reportDayText, shortDate } from "./view-helpers.js?v=__BUILD__";
+import { h, kindsText, liveList, money, ms, pacificDate, plural, redrawList, reportDayText, shortDate, usawPrompting, usawStatusText } from "./view-helpers.js?v=__BUILD__";
 
 export function readCoachMembers(days) {
   return allRows(() => sb.rpc("coach_members", { p_days: days || null }).order("last_name").order("first_name").order("id"));
@@ -25,7 +25,7 @@ export function createCoachMembers({
   function memberFilters(tiers, now) {
     const today = pacificDate(now);
     const f = [["all", "All", () => true], ["pending", "Pending", (m) => !m.agreements_ok || !m.first_name],
-      ["expired", "USAWP expired", (m) => !m.usaw_expires || m.usaw_expires < today], ["staff", "Staff", (m) => m.role === "admin" || m.role === "coach"],
+      ["expired", "USAWP needs action", (m) => !m.usaw_expires || m.usaw_expires < today || usawPrompting(m.usaw_status)], ["staff", "Staff", (m) => m.role === "admin" || m.role === "coach"],
       ["stripe", "Members", (m) => m.membership_covers && !m.complimentary], ["comp", "Complimentary", (m) => m.complimentary],
       ["unconfirmed", "Details not confirmed", (m) => !m.profile_confirmed_at], ["blocked", "Blocked", (m) => !m.can_sign_up]];
     if (tiersEnabled) for (const t of tiers) f.push(["tier:" + t.id, t.name, (m) => m.tier_id === t.id]);
@@ -160,7 +160,7 @@ export function createCoachMembers({
     const name = (m.first_name + " " + m.last_name).trim() || m.email;
     const v = { tier: m.tier_set ? m.tier_id : "", until: m.tier_until || "", note: m.tier_note || "" };
     const line = (k, val) => h("div", { class: "kv" }, h("span", { text: k }), h("b", { text: val || "—" }));
-    const usaw = m.usaw_number ? m.usaw_number + (m.usaw_expires ? (m.usaw_expires < today ? " · expired " : " · expires ") + m.usaw_expires : " · no expiry date") : "";
+    const usaw = m.usaw_number ? m.usaw_number + (m.usaw_expires ? (m.usaw_expires < today ? " · expired " : " · expires ") + m.usaw_expires : " · no expiry date") + (m.usaw_status ? " · " + usawStatusText(m.usaw_status, m.usaw_status_as_of) : "") : "";
     const plan = m.membership_plan ? m.membership_plan + " (" + m.membership_status + ")" + (m.membership_renews ? (m.membership_ends ? " · ends " : " · renews ") + shortDate(ms(m.membership_renews)) : "") : "";
     const g = { note: "", count: "1", kinds: ["practice"], expires: "", compNote: m.membership_note || "", blockNote: m.tier_note || "" };
     const close = modal([h("h3", { text: name }),

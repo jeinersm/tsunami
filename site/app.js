@@ -5,7 +5,7 @@
 import { refreshViewHandlers } from "./view-helpers.js?v=__BUILD__";
 import { agreementName, createAccount, readAccount } from "./account.js?v=__BUILD__";
 import { allRows, client as sb, fn, initializeSupabase, q, rpc, signOut } from "./supabase-client.js?v=__BUILD__";
-import { downloadCsv, dt, F, h, money, ms, pacificDate, plural, range, tm, TZ, upcomingTime } from "./view-helpers.js?v=__BUILD__";
+import { downloadCsv, dt, F, h, money, ms, pacificDate, plural, range, tm, TZ, upcomingTime, usawPrompting } from "./view-helpers.js?v=__BUILD__";
 
 // Which published version this is. When Cloudflare Pages publishes the site, .github/workflows/pages.yml stamps the
 // commit into BUILD, the file addresses in index.html and imports, and version.txt. Local copies keep the placeholder
@@ -25,7 +25,7 @@ const S = {
   view: "practices", tab: "all", open: {}, manage: {}, menu: false, now: Date.now(),
   readyScreen: null, err: null, confirming: null, teamupLinked: null, practicePayments: [], managedPractices: [], authMode: "signin", recovery: false,
   aal: null, aalNext: null, mfa: { factors: null, enrolling: null },
-  tu: null, usawWarn: {},
+  tu: null, usawp: null, usawWarn: {},
   rep: null, problems: [],
 };
 // Tiers stay off until the team decides what they are (Dec 12). The database keeps them; the screens hide them.
@@ -121,7 +121,7 @@ const readAccepted = (uid) => q(sb.from("agreement_acceptances").select("agreeme
 const readPayments = (uid) => sb.from("payments").select("*").eq("user_id", uid);
 const byId = (rows) => Object.fromEntries(rows.map((row) => [row.id, row]));
 const DIRECTORY_COLUMNS = "id, email, first_name, last_name, role";
-const ROSTER_PROFILE_COLUMNS = DIRECTORY_COLUMNS + ", phone, usaw_number, usaw_expires, emergency_name, emergency_relationship, emergency_phone, pronouns, medical_notes, allergies, card_charge_ok_at";
+const ROSTER_PROFILE_COLUMNS = DIRECTORY_COLUMNS + ", phone, usaw_number, usaw_expires, usaw_status, emergency_name, emergency_relationship, emergency_phone, pronouns, medical_notes, allergies, card_charge_ok_at";
 async function readRosterProfiles(ids) {
   const batches = [];
   for (let start = 0; start < ids.length; start += 100) {
@@ -239,6 +239,11 @@ async function readCoachScreen(tab, background, current) {
     case "teamup":
       data = { tu: await coachData.readCoachTeamUp(coachTeamUp.latestRun()) };
       break;
+    case "usawp": {
+      const mod = await loadUsawp();
+      data = { usawp: await mod.readCoachUsawp(coachUsawp.latestRun()) };
+      break;
+    }
     default:
       data = await readCoachPractices(current);
   }
@@ -557,7 +562,8 @@ function spotPanel(p, b) {
   if (isPast(p) && !(lateOpen(p) && (!b.mine || b.mine === "held"))) { pill(isEvent(p) ? "Event is over" : "Practice is over"); return h("div", { class: "spot" }, kids); }
   const s = b.me;
   const warn = S.prices[p.id] && S.prices[p.id].warning;
-  if (warn) kids.push(h("div", { class: "msg warn" }, h("b", { text: "USA Water Polo" }), warn, " ", h("a", { href: "#account", text: "Update your expiry date", onclick: account.startEditing })));
+  // The expiry warning is fixed by editing the date; the status warning is fixed at USA Water Polo, so no link then.
+  if (warn) kids.push(h("div", { class: "msg warn" }, h("b", { text: "USA Water Polo" }), warn, " ", usawPrompting(S.me?.usaw_status) ? null : h("a", { href: "#account", text: "Update your expiry date", onclick: account.startEditing })));
   if (b.mine === "going") {
     const other = s.role === "goalie" ? "field" : "goalie";
     kids.push(h("div", { class: "acts" },
@@ -896,6 +902,10 @@ function twoStepPanel() {
 
 /* ---------- coach tools ---------- */
 const stripeUrl = (pi) => "https://dashboard.stripe.com/" + (cfg.stripeMode === "live" ? "" : "test/") + "payments/" + pi;
+// A coach's roster line for a player whose USA Water Polo needs follow-up: the status when the export says it needs action,
+// otherwise the expiry warning (which the database only gives when the date is before the session).
+const usawRosterLine = (status, warn, expires, p) => usawPrompting(status) ? h("small", { class: "usaw-warn", text: "USA Water Polo: " + status + ". Follow up with them." })
+  : warn ? h("small", { class: "usaw-warn", text: "USA Water Polo expires " + (expires || "?") + ", before this " + what(p) + ". Follow up with them." }) : null;
 const pname = (id) => { const p = S.profiles[id]; return p ? ((p.first_name + " " + p.last_name).trim() || p.email) : "Player"; };
 
 function manageBlock(p) {
@@ -930,7 +940,7 @@ function manageBlock(p) {
         h("small", { text: [pr.phone, pr.emergency_name ? "Emergency: " + pr.emergency_name + (pr.emergency_relationship ? " (" + pr.emergency_relationship + ")" : "") + (pr.emergency_phone ? " " + pr.emergency_phone : "") : "", pr.usaw_number ? "USAWP " + pr.usaw_number + (pr.usaw_expires ? " exp " + pr.usaw_expires : "") : "", ns ? ns + " no-show" + (ns > 1 ? "s" : "") : ""].filter(Boolean).join(" · ") || pr.email || "" }),
         pr.medical_notes ? h("small", { class: "medical", text: "Medical: " + pr.medical_notes }) : null,
         notesBits({ allergies: pr.allergies, staff_note: rosterBySignup[s.id]?.staff_note }),
-        warn ? h("small", { class: "usaw-warn", text: "USA Water Polo expires " + (pr.usaw_expires || "?") + ", before this " + what(p) + ". Follow up with them." }) : null,
+        usawRosterLine(pr.usaw_status, warn, pr.usaw_expires, p),
         h("div", { class: "btns" },
           s.status !== "confirmed" ? h("button", { class: "btn sm primary", text: "Mark paid", onclick: () => act(() => rpc("coach_mark_paid", { p_signup: s.id }), "Marked paid.", { updateRoster: true }) }) : null,
           isOwed(s) ? owedButtons(s.id, !!pr.card_charge_ok_at, pname(s.user_id)) : null,
@@ -984,7 +994,7 @@ function staffBlock(p) {
         h("small", { text: [s.phone, s.emergency_name ? "Emergency: " + s.emergency_name + (s.emergency_relationship ? " (" + s.emergency_relationship + ")" : "") + (s.emergency_phone ? " " + s.emergency_phone : "") : "", s.no_shows ? plural(s.no_shows, "no-show") : ""].filter(Boolean).join(" · ") }),
         s.medical_notes ? h("small", { class: "medical", text: "Medical: " + s.medical_notes }) : null,
         notesBits(s),
-        s.warning ? h("small", { class: "usaw-warn", text: "USA Water Polo expires " + (s.usaw_expires || "?") + ", before this " + what(p) + ". Follow up with them." }) : null,
+        usawRosterLine(s.usaw_status, s.warning, s.usaw_expires, p),
         isPast(p) && s.status === "confirmed" ? h("div", { class: "btns" }, h("button", { class: "btn sm", "data-k": "no-show:" + s.signup_id, text: s.no_show ? "Undo no-show" : "No-show",
             onclick: () => act(() => rpc("coach_set_no_show", { p_signup: s.signup_id, p_value: !s.no_show }), null, { updateRoster: true }) })) : null);
     }) : h("small", { text: "No signups yet." }));
@@ -1182,7 +1192,8 @@ async function removePlayer(s) {
   act(() => fn("cancel-signup", { signup_id: s.id, force_refund: true }), (r) => r.message || (r.refunded ? "Removed and refunded." : "Removed."), { updateRoster: true });
 }
 /* ---------- coach tools: Practices, Members, Payments, Setup ---------- */
-const COACH_TABS = [["practices", "Practices"], ["members", "Members"], ["payments", "Payments"], ["reports", "Reports"], ["teamup", "TeamUp"], ["setup", "Setup"]];
+const COACH_TABS = [["practices", "Practices"], ["members", "Members"], ["payments", "Payments"], ["reports", "Reports"], ["teamup", "TeamUp"],
+  ["usawp", "USA Water Polo"], ["setup", "Setup"]];
 // Coach tools' code loads only for coaches and admins (when their role is known), or when someone opens coach tools or
 // check-in, so a player's phone never downloads it. The controllers below are set once it has loaded.
 let scheduling, coachPayments, coachReports, coachMembers, coachCheckin, coachSetup, coachTeamUp, coachData, coachLoad = null;
@@ -1199,6 +1210,14 @@ function loadCoach() {
       readCoachTeamUp: teamup.readCoachTeamUp, loadCoachPractices: practices.loadCoachPractices, renderCoachPractices: practices.renderCoachPractices,
     };
   }).catch((e) => { coachLoad = null; throw e; });
+}
+// The USA Water Polo import is used about once a month, so its code (and the CSV reader) loads only when its tab opens.
+let coachUsawp = null, usawpLoad = null;
+function loadUsawp() {
+  return usawpLoad ??= import("./coach-usawp.js?v=__BUILD__").then((mod) => {
+    coachUsawp = mod.createCoachUsawp({ act, ask, isBusy: () => busy, currentUser: () => S.session?.user.id });
+    return mod;
+  }).catch((e) => { usawpLoad = null; throw e; });
 }
 // The per-practice coach buttons can be tapped before the code has arrived: they wait for it.
 const withCoach = (go) => (...args) => (coachLoaded() ? go(...args)
@@ -1283,7 +1302,7 @@ function createCoachTools(mods) {
 }
 
 function coachNav() {
-  return h("nav", { class: "tabs six", "aria-label": "Coach tools" }, COACH_TABS.map(([k, t]) =>
+  return h("nav", { class: "tabs seven", "aria-label": "Coach tools" }, COACH_TABS.map(([k, t]) =>
     h("a", { href: "#coach" + (k === "practices" ? "" : "/" + k), "aria-current": S.coachTab === k ? "page" : null, text: t })));
 }
 
@@ -1297,7 +1316,8 @@ function coachView() {
     members: S.members, days: S.membersDays, now: S.now, tiers: S.tiers,
   }) : S.coachTab === "payments" ? coachPayments.view({
     paymentsList: S.paymentsList, failedPayments: S.failedPayments, coachOwed: S.coachOwed, now: S.now,
-  }) : S.coachTab === "reports" ? coachReports.view(S.rep) : S.coachTab === "teamup" ? coachTeamUp.view(S.tu) : S.coachTab === "setup" ? setupTab() : practicesTab();
+  }) : S.coachTab === "reports" ? coachReports.view(S.rep) : S.coachTab === "teamup" ? coachTeamUp.view(S.tu)
+    : S.coachTab === "usawp" ? (coachUsawp ? coachUsawp.view(S.usawp) : [h("div", { class: "empty", text: "Loading…" })]) : S.coachTab === "setup" ? setupTab() : practicesTab();
   const bad = S.problems.filter((x) => x.level === "bad").length;
   const banner = bad && S.coachTab !== "reports" ? h("div", { class: "banner bad", role: "status" }, h("span", { text: plural(bad, "problem") + " " + (bad === 1 ? "needs" : "need") + " a look. " }), h("a", { href: "#coach/reports", text: "Open Reports", onclick: coachReports.showProblems })) : null;
   return [h("a", { href: "#practices", class: "link", text: "← Practices" }), coachNav(), banner, ...body].filter(Boolean);
@@ -1609,7 +1629,7 @@ function route() {
     S.ci = { id: tab, mode: "checkin", filter: "todo", q: "", open: {}, keep: {}, wrap: false, rows: null, code: null };
   }
   if (/^practice-/.test(x || "")) { S.focus = x.slice(9); S.tab = "all"; }
-  S.coachTab = S.view === "coach" && ["members", "payments", "reports", "teamup", "setup"].includes(tab) ? tab : "practices";
+  S.coachTab = S.view === "coach" && ["members", "payments", "reports", "teamup", "usawp", "setup"].includes(tab) ? tab : "practices";
   if (screenKey() !== page) { S.toTop = true; S.readyScreen = null; }   // another page starts at the top
   coachSetup?.clearDraft();
   // Going to another page always redraws, even if the cursor is still in a search box on the old one.
@@ -1741,12 +1761,13 @@ async function main() {
       coachReports?.reset();
       coachSetup?.clearDraft();
       coachTeamUp?.reset();
+      coachUsawp?.reset();
       activeRefresh = null;
       Object.assign(S, {
         readyScreen: null, err: null, me: null, membership: null, aal: null, aalNext: null, mfa: { factors: null, enrolling: null },
         accountData: null, setupData: null, teamupLinked: null, myCode: null, owed: [],
         profiles: {}, staffRows: [], coachSignups: [], coachInvites: [], refundIssues: [], usawWarn: {}, managedPractices: [],
-        members: null, paymentsList: null, failedPayments: [], coachOwed: [], tu: null, rep: null, problems: [], confirming: null,
+        members: null, paymentsList: null, failedPayments: [], coachOwed: [], tu: null, usawp: null, rep: null, problems: [], confirming: null,
         mine: {}, myHistory: [], practicePayments: [], manage: {}, open: {}, menu: false, editing: false,
       });
       if (S.ci) { S.ci.rows = null; S.ci.code = null; S.ci.err = null; S.ci.undo = null; }
