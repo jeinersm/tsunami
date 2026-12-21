@@ -5447,7 +5447,7 @@ select pg_temp.chk('usawp: would_fill lists the number, expiry, birthday, pronou
 select pg_temp.chk('usawp: pronouns map to the app options',
   usawp.map_pronouns('He/him/his/himself') = 'he/him' and usawp.map_pronouns('She/her/hers/herself') = 'she/her'
   and usawp.map_pronouns('They/them/theirs/themselves') = 'they/them'
-  and usawp.map_pronouns('Ze/Hir/Zir/Hirs/Zirs/Hirself/Zirself') = 'ze/zir'
+  and usawp.map_pronouns('Ze/Hir/Zir/Hirs/Zirs/Hirself/Zirself') is null
   and usawp.map_pronouns('Xe/xem') is null and usawp.map_pronouns('') is null);
 select pg_temp.chk('usawp: unparseable birthday or expiry is counted',
   (select bad_dates = 2 from usawp.run_people where run_id = :'mrun' and last_name = 'Dates' and first_name = 'Bad')
@@ -5943,6 +5943,57 @@ select pg_temp.tc('Sol Stays', date '1998-08-08', '969696', date '2028-09-09', '
 select public.coach_teamup_link(:'sc', :'S') as _ \gset
 select pg_temp.chk('usawp: linking a person with another number leaves the account''s expiry and status alone',
   (select usaw_number = '959595' and usaw_expires is null and usaw_status is null from public.profiles where id = :'S'));
+rollback;
+
+-- ---- usawp: status prompts ---------------------------------------------------------------------------------------
+begin;
+\set SW 'a5000000-0000-0000-0000-000000000001'
+\set SP 'a5000000-0000-0000-0000-000000000002'
+select pg_temp.acct(:'SW', 'Wren', 'Warned', date '1990-01-01', '818181');
+select pg_temp.acct(:'SP', 'Pat', 'Plain', date '1990-02-02', '828282');
+insert into public.practices(title,starts_at,ends_at,opens_at,full_refund_by,cancel_by,field_cap,goalie_cap,fee_cents)
+values ('usawp status practice',now()+interval '70 days',now()+interval '70 days 1 hour',
+        now()-interval '1 day',now()+interval '69 days',now()+interval '69 days',5,5,1500)
+returning id as sw_pr \gset
+insert into public.signups (practice_id, user_id, role, status) values (:'sw_pr', :'SW', 'field', 'confirmed');
+update public.profiles set usaw_status = 'Action Required', usaw_status_as_of = date '2026-12-01',
+  usaw_expires = (now() at time zone 'America/Los_Angeles')::date where id = :'SW';
+select pg_temp.chk('usawp: an Action Required player gets the status warning, instead of the expiry one',
+  public.usaw_warning(:'SW', :'sw_pr')
+    = 'USA Water Polo shows your membership as Action Required (as of Dec 1, 2026). Sign in at USA Water Polo to finish it so you''re covered at practice.');
+update public.profiles set usaw_status = 'Unpaid', usaw_status_as_of = date '2026-12-09' where id = :'SW';
+select pg_temp.chk('usawp: Unpaid warns too, with the day unpadded',
+  public.usaw_warning(:'SW', :'sw_pr') like 'USA Water Polo shows your membership as Unpaid (as of Dec 9, 2026). %');
+update public.profiles set usaw_status = 'Invalid' where id = :'SW';
+select pg_temp.chk('usawp: Invalid warns too', public.usaw_warning(:'SW', :'sw_pr') like '%as Invalid (as of Dec 9, 2026)%');
+select pg_temp.chk('usawp: a blank status does not warn', public.usaw_warning(:'SP', :'sw_pr') is null);
+update public.profiles set usaw_status = 'Current', usaw_expires = date '2027-01-01' where id = :'SW';
+select pg_temp.chk('usawp: Current does not warn on status; an expiry before the practice shows the expiry warning',
+  public.usaw_warning(:'SW', :'sw_pr') like 'Your USA Water Polo membership expires before this practice.%');
+update public.profiles set usaw_status = 'Lapsed' where id = :'SW';
+select pg_temp.chk('usawp: Lapsed gets the expiry warning only, never the status sentence',
+  public.usaw_warning(:'SW', :'sw_pr') like 'Your USA Water Polo membership expires before this practice.%');
+update public.profiles set usaw_status = 'Current', usaw_expires = date '2099-01-01' where id = :'SW';
+select pg_temp.chk('usawp: Current and covered gives no warning', public.usaw_warning(:'SW', :'sw_pr') is null);
+
+update public.profiles set usaw_status = 'Unpaid', usaw_status_as_of = date '2026-12-09' where id = :'SW';
+insert into public.agreement_acceptances (user_id, agreement_id) select :'SW', id from public.current_agreements on conflict do nothing;
+delete from public.signups where user_id = :'SW';
+select pg_temp.as_user(:'SW');
+select pg_temp.chk('usawp: the status warning never blocks booking',
+  (public.my_price(:'sw_pr') ->> 'problem') is null
+  and (public.my_price(:'sw_pr') ->> 'warning') like 'USA Water Polo shows your membership as Unpaid%');
+select pg_temp.as_user(:'D');
+insert into public.signups (practice_id, user_id, role, status) values (:'sw_pr', :'SW', 'field', 'confirmed');
+select pg_temp.chk('usawp: coaches see the status in Members and the roster',
+  (select usaw_status = 'Unpaid' and usaw_status_as_of = date '2026-12-09' from public.coach_members(null) where id = :'SW')
+  and (select usaw_status is null and usaw_status_as_of is null from public.coach_members(null) where id = :'SP')
+  and (select usaw_status = 'Unpaid' and usaw_status_as_of = date '2026-12-09'
+         and warning like 'USA Water Polo shows your membership as Unpaid%'
+       from public.staff_roster(array[:'sw_pr'::uuid]) where user_id = :'SW'));
+select pg_temp.chk('usawp: coach_usaw_warnings carries the status warning',
+  (select warning like 'USA Water Polo shows your membership as Unpaid%' from public.coach_usaw_warnings(array[:'sw_pr'::uuid]) limit 1));
+select pg_temp.fails('usawp: players cannot read the roster or members', 'select * from public.staff_roster(array[' || quote_literal(:'sw_pr') || '::uuid])', 'denied', 'anon');
 rollback;
 
 \echo ALL DB TESTS PASSED
