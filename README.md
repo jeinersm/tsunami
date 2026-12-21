@@ -506,6 +506,9 @@ Verified locally (Postgres 16, Deno 2.9, Chromium):
   for signed-in users. Also run as an iPhone 13, a Pixel 7 and an iPhone SE, and in dark mode, with axe-core's WCAG 2.1
   A and AA checks on every screen (no problems) and no screen wider than the phone. Opening a roster or Coach tools
   keeps the page where it was, and the 15-second refresh keeps open sections, table scrolling and focus.
+- Speed and size budgets (`tests/site/smoke.cjs`, scenario 39): the booking screen and coach tools each show within
+  3.5 s on a mid-range phone on slow 4G, and load at most 18 of the site's files and 165 KB gzipped. Measured Dec 21:
+  about 2.65 s, 18 files and 145 KB for both, because the booking screen also loads every coach module.
 - Rush test (`tests/rush/rush_test.py`): dozens of players tapping at the same instant never overbook a practice, the
   waitlist keeps tap order, and nobody gets a deadlock.
 
