@@ -1856,6 +1856,23 @@ async function done(t) {
     await t.p.locator("#p-p-open").getByText("USA Water Polo: Unpaid. Follow up with them.").first().waitFor();
     ok(!(await t.p.locator("#p-p-open").getByText(/USA Water Polo expires/).count()), "coach roster: the status line replaces the expiry text");
     await done(t);
+    const unpaidFx = coachOnly();
+    for (const r of unpaidFx.staffRoster) Object.assign(r, { usaw_status: "Unpaid", usaw_status_as_of: "2026-12-15", warning: null });
+    t = await page(browser, base, unpaidFx, "#practices");
+    await t.p.locator("#p-p-done").getByRole("button", { name: "Roster and attendance ⌄" }).click();
+    await t.p.locator("#p-p-done").getByText("USA Water Polo: Unpaid. Follow up with them.").waitFor();
+    ok(true, "coach (not admin) roster: the status line shows from the roster's usaw_status");
+    await done(t);
+    const ciUnpaid = checkinFx(20);
+    Object.assign(ciUnpaid.staffRoster.find((r) => r.signup_id === "r-now"), { usaw_status: "Unpaid", usaw_status_as_of: "2026-12-15", warning: null });
+    t = await page(browser, base, ciUnpaid, "#checkin/p-now");
+    const ciRow = t.p.locator('[data-k="ci:r-now"]');
+    await ciRow.waitFor();
+    ok(await ciRow.locator(".chip.warn", { hasText: "USA Water Polo" }).isVisible(), "check-in: a status that needs action shows the chip even with no expiry warning");
+    await ciRow.locator(".ci-name").click();
+    await ciRow.getByText("USA Water Polo: Unpaid. Follow up with them.").waitFor();
+    ok(!(await ciRow.getByText(/USA Water Polo expires/).count()), "check-in: the expanded row shows the status line, not the expiry text");
+    await done(t);
     t = await page(browser, base, sfx, "#coach");
     await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole("link", { name: "Members", exact: true }).click();
     await t.p.locator("#memberlist").getByText("Blair Chen").waitFor();
@@ -3016,6 +3033,14 @@ async function done(t) {
     fns[name] = new Set(args ? args.split(",") : []);
   }
   const granted = new Set(psql(["-d", DB, "-c", "select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')"]).trim().split("\n"));
+  // Drift guard: the browser's list of statuses that need action must be the list usaw_warning uses.
+  {
+    const body = psql(["-d", DB, "-c", "select prosrc from pg_proc where proname = 'usaw_warning' and pronamespace = 'public'::regnamespace"]);
+    const inDb = [...body.match(/usaw_status\s+in\s*\(([^)]*)\)/)[1].matchAll(/'([^']+)'/g)].map((x) => x[1]).sort().join("|");
+    const helper = fs.readFileSync(path.join(SITE, "view-helpers.js"), "utf8").match(/usawPrompting = [^\n]*/)[0];
+    const inSite = [...helper.matchAll(/"([^"]+)"/g)].map((x) => x[1]).sort().join("|");
+    ok(inDb && inDb === inSite, `site's prompting USA Water Polo statuses match usaw_warning (${inSite} / ${inDb})`);
+  }
   const edge = new Set(fs.readdirSync(path.join(ROOT, "supabase/functions")).filter((d) => !d.startsWith("_")));
   // Scan browser scripts too, so we check calls on paths the scenarios above did not click through.
   const src = fs.readdirSync(SITE).filter((file) => file.endsWith(".js"))
