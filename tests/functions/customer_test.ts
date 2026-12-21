@@ -1,12 +1,14 @@
 // One Stripe customer per player, even when two tabs pay for the first time at once (ensureCustomer in
 // supabase/functions/_shared/lib.ts). lib.ts makes its own Stripe and Supabase clients, so this answers their requests.
 // Run: deno task test:functions
-import { assertEquals } from "jsr:@std/assert@1";
+import { assertEquals, assertRejects } from "jsr:@std/assert@1";
 
 const opts = { sanitizeResources: false, sanitizeOps: false };
 const row = { id: "p1", email: "jo@example.test", first_name: "Jo", last_name: "Test", role: "player" as const, stripe_customer_id: null as string | null };
 const asked: { key: string | null; body: string }[] = [];
-const byKey = new Map<string, string>();
+const byKey = new Map<string, { id: string; body: string }>();
+const details = new Map<string, URLSearchParams>();   // what Stripe holds for each customer after an update
+let failSave = 0;
 
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
@@ -14,10 +16,25 @@ globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => 
   const url = new URL(req.url);
   const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
   if (url.hostname === "api.stripe.com") {
+    const body = await req.text();
+    const update = url.pathname.match(/^\/v1\/customers\/(cus_\w+)$/);
+    if (update) {
+      details.set(update[1], new URLSearchParams(body));
+      return reply({ id: update[1], object: "customer" });
+    }
     const key = req.headers.get("Idempotency-Key") ?? crypto.randomUUID();
-    asked.push({ key, body: await req.text() });
-    if (!byKey.has(key)) byKey.set(key, `cus_${byKey.size + 1}`);
-    return reply({ id: byKey.get(key), object: "customer" });
+    asked.push({ key, body });
+    // Like Stripe: the same key returns the first result, but only for the same request.
+    const first = byKey.get(key);
+    if (first && first.body !== body) {
+      return reply({ error: { type: "idempotency_error", message: "Keys for idempotent requests can only be used with the same parameters they were first used with." } }, 400);
+    }
+    if (!first) byKey.set(key, { id: `cus_${byKey.size + 1}`, body });
+    return reply({ id: byKey.get(key)!.id, object: "customer" });
+  }
+  if (req.method === "PATCH" && failSave > 0) {
+    failSave--;
+    return reply({ code: "57014", message: "canceling statement due to statement timeout" }, 500);
   }
   if (req.method === "PATCH") {
     // PostgREST: the update only matches while no customer is saved, and no match is "0 rows".
@@ -39,6 +56,22 @@ Deno.test("two first payments at once make and keep one Stripe customer", opts, 
   const ids = await Promise.all([ensureCustomer(before), ensureCustomer(before)]);
   assertEquals([ids, row.stripe_customer_id, asked.length], [["cus_1", "cus_1"], "cus_1", 2]);
   assertEquals(new Set(asked.map((a) => a.key + a.body)).size, 1, "the same request under the same key");
+});
+
+Deno.test("a first payment that stopped before saving, then a new name and email, still gets that customer", opts, async () => {
+  row.id = "p2";
+  row.stripe_customer_id = null;
+  const jo = { ...row };
+  failSave = 1;
+  await assertRejects(() => ensureCustomer(jo));
+  assertEquals(row.stripe_customer_id, null, "nothing saved yet");
+  const made = [...byKey.values()].at(-1)!.id;
+
+  // Within Stripe's day for the key, they correct their details and pay again.
+  const id = await ensureCustomer({ ...jo, email: "jo.new@example.test", last_name: "Changed" });
+  assertEquals([id, row.stripe_customer_id, byKey.size], [made, made, 2], "the same customer, saved, and no second one made");
+  assertEquals([details.get(made)?.get("email"), details.get(made)?.get("name")], ["jo.new@example.test", "Jo Changed"],
+    "Stripe has the new details");
 });
 
 Deno.test("a customer saved meanwhile is used, not replaced", opts, async () => {
