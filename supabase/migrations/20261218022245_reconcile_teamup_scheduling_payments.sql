@@ -1052,7 +1052,7 @@ create or replace function public.my_membership() returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 begin
   return public.my_membership_before_pause() || jsonb_build_object('pause', (
-    select jsonb_build_object('starts_on', z.starts_on, 'ends_on', z.ends_on, 'now', z.starts_on <= current_date)
+    select jsonb_build_object('starts_on', z.starts_on, 'ends_on', z.ends_on, 'now', z.starts_on <= (now() at time zone 'America/Los_Angeles')::date)
     from public.membership_pauses z
     where z.user_id = auth.uid() and z.removed_at is null and z.ends_on >= (now() at time zone 'America/Los_Angeles')::date
     order by z.starts_on limit 1));
