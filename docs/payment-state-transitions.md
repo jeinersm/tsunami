@@ -9,8 +9,10 @@ money moved. The Edge Functions reconcile those records and may be retried.
 1. `claim_spot` creates a pending signup and a time-limited hold.
 2. A paid Checkout webhook calls `confirm_paid`. If accepted, the signup is
    confirmed and one payment is recorded against its Stripe PaymentIntent.
-   Replaying the same payment is a no-op. If the hold or practice is no longer
-   valid, the database refuses the payment and the webhook returns the money.
+   Replaying the same payment is a no-op. An expired hold alone does not cause
+   a refusal: if the signup role still has a free spot, the late payment may
+   confirm it. If the spot is no longer available or the practice is closed,
+   the database refuses the payment and the webhook returns the money.
 3. Cancellation commits in the database first. For a refundable card payment, it
    saves the amount owed on the cancelled signup. This remains owed if the
    function stops before it reaches Stripe.
@@ -23,10 +25,18 @@ money moved. The Edge Functions reconcile those records and may be retried.
 
 | Transition                                                        | Database and player-visible result                                                                                                                                                       |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Refund is still pending                                           | Do not record money as returned. Keep the checkout outcome processing until Stripe reports a terminal result.                                                                            |
+| Refund is still pending                                           | A rejected Checkout stays processing without recording returned money. The cancellation worker instead records the refund and marks the signup refunded when Stripe accepts the request, even if it is pending. |
 | Refund succeeds                                                   | Record one refund ledger entry and reduce the signup's outstanding refund amount. Repeated delivery or retry must not add another entry.                                                 |
 | An accepted refund later fails or is cancelled                    | Record the failure once and add a reversing ledger entry dated at failure time. The signup no longer says refunded; the player is directed to the club, and the issue appears for staff. |
 | Failed refund is redelivered or its success response arrives late | Keep the failed outcome. Do not duplicate either ledger entry or automatically retry the same failed refund. A staff member resolves the outstanding amount.                             |
+
+Cancellation refunds and rejected-Checkout refunds are separate paths. A
+cancellation saves the remaining card amount owed on the signup and the refund
+worker retries that obligation. A Checkout refused by `confirm_paid` immediately
+attempts to return the full PaymentIntent; this is a rejected-payment refund,
+not new cancellation refund debt. Its outcome is tied to the Checkout session,
+and a pending or terminal refund event converges to that session's visible
+outcome.
 
 ## Invariants
 
@@ -56,9 +66,11 @@ recorded, unused pack sessions are removed, the unused credit share returns to
 the player's account balance, and the card share is recorded against the
 original PaymentIntent.
 
-If an earlier refund fails after a replacement refund has succeeded, the old
-failure must not release or reapply the pack's sessions or credit. The pack
-remains refunded; the failed card amount is a separate staff recovery item.
+If an earlier refund's failure notice arrives after a replacement has succeeded,
+it must not release or reapply the pack's sessions or credit. The pack remains
+refunded and no additional card amount is owed for that recovered failure. If
+the completed replacement itself later fails, the returned amount needs staff
+recovery.
 
 The generated pack scenarios in `tests/functions/pack_test.ts` vary the
 account-credit contribution, sessions already used, and ordering of failure

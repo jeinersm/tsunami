@@ -415,7 +415,7 @@ Deno.test("generated pack refund sequences conserve mixed payment and session cr
     failureFirst: boolean;
     successNoticeFirst: boolean;
   }[] = [];
-  for (const credit of [0, 2000]) {
+  for (const credit of [0, 1, 2000, 2001]) {
     for (const sessionsUsed of [1, 2, 3]) {
       for (const failureFirst of [true, false]) {
         for (const successNoticeFirst of [true, false]) {
@@ -424,7 +424,7 @@ Deno.test("generated pack refund sequences conserve mixed payment and session cr
       }
     }
   }
-  assertEquals(scenarios.length, 24, `seed ${seed}; generated pack refund cases`);
+  assertEquals(scenarios.length, 48, `seed ${seed}; generated pack refund cases`);
 
   for (const scenario of seededShuffle(scenarios, seed)) {
     const trace = `seed ${seed}; ${JSON.stringify(scenario)}`;
@@ -439,8 +439,8 @@ Deno.test("generated pack refund sequences conserve mixed payment and session cr
     const cardPaid = payment.amount_cents as number;
     const creditPaid = payment.credit_cents as number;
     const unused = 4 - scenario.sessionsUsed;
-    const expectedCard = Math.round(cardPaid * unused / 4);
     const expectedCredit = Math.round(creditPaid * unused / 4);
+    const expectedCard = Math.round((cardPaid + creditPaid) * unused / 4) - expectedCredit;
     assertEquals(cardPaid + creditPaid, 6500, trace);
     stripe.amounts.set(pack.intent, cardPaid);
 
