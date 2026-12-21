@@ -1,0 +1,80 @@
+# Practice checkout and refund transitions
+
+This note describes the practice drop-in card path. The database is
+authoritative for booking and refund state; Stripe is authoritative for whether
+money moved. The Edge Functions reconcile those records and may be retried.
+
+## Booking and payment
+
+1. `claim_spot` creates a pending signup and a time-limited hold.
+2. A paid Checkout webhook calls `confirm_paid`. If accepted, the signup is
+   confirmed and one payment is recorded against its Stripe PaymentIntent.
+   Replaying the same payment is a no-op. An expired hold alone does not cause
+   a refusal: if the signup role still has a free spot, the late payment may
+   confirm it. If the spot is no longer available or the practice is closed,
+   the database refuses the payment and the webhook returns the money.
+3. Cancellation commits in the database first. For a refundable card payment, it
+   saves the amount owed on the cancelled signup. This remains owed if the
+   function stops before it reaches Stripe.
+4. The refund worker checks Stripe for refunds already made, then sends only the
+   remaining amount. If Stripe's response is lost, a retry reconciles against
+   Stripe before creating another refund. A definitive refusal is a new attempt;
+   an unanswered request is repeated with the same idempotency key.
+
+## Refund outcomes
+
+| Transition                                                        | Database and player-visible result                                                                                                                                                       |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Refund is still pending                                           | A rejected Checkout stays processing without recording returned money. The cancellation worker instead records the refund and marks the signup refunded when Stripe accepts the request, even if it is pending. |
+| Refund succeeds                                                   | Record one refund ledger entry and reduce the signup's outstanding refund amount. Repeated delivery or retry must not add another entry.                                                 |
+| An accepted refund later fails or is cancelled                    | Record the failure once and add a reversing ledger entry dated at failure time. The signup no longer says refunded; the player is directed to the club, and the issue appears for staff. |
+| Failed refund is redelivered or its success response arrives late | Keep the failed outcome. Do not duplicate either ledger entry or automatically retry the same failed refund. A staff member resolves the outstanding amount.                             |
+
+Cancellation refunds and rejected-Checkout refunds are separate paths. A
+cancellation saves the remaining card amount owed on the signup and the refund
+worker retries that obligation. A Checkout refused by `confirm_paid` immediately
+attempts to return the full PaymentIntent; this is a rejected-payment refund,
+not new cancellation refund debt. Its outcome is tied to the Checkout session,
+and a pending or terminal refund event converges to that session's visible
+outcome.
+
+## Invariants
+
+- One Stripe PaymentIntent confirms at most one signup payment; a rejected or
+  duplicate payment is returned rather than attached to another booking.
+- A cancellation and its refund obligation are committed together. Retries may
+  complete the refund, but cannot create a second net refund.
+- A refund is identified by its Stripe refund ID. Its ledger entry and any
+  failure reversal are each recorded at most once.
+- A failed or cancelled refund is excluded from returned-money totals and from
+  automatic retries. Its failure remains visible until staff resolves it.
+- Stripe events can be duplicated or arrive before the function that initiated
+  the refund records its response. Either ordering must converge to the same
+  payment ledger and visible outcome.
+
+The function tests exercise the real migrations and database with Stripe faked.
+The generated late-refund sequences in `tests/functions/refunds_test.ts` cover
+both orderings of the app's success record and Stripe's failure event, duplicate
+failure delivery, and the automatic retry check.
+
+## Bootcamp pack refunds and credits
+
+A pack refund reserves its unused sessions and the pro-rata card and credit
+shares before contacting Stripe. A pending refund keeps that reservation. A
+definitive failure releases it so a new attempt can be made. Once a refund is
+recorded, unused pack sessions are removed, the unused credit share returns to
+the player's account balance, and the card share is recorded against the
+original PaymentIntent.
+
+If an earlier refund's failure notice arrives after a replacement has succeeded,
+it must not release or reapply the pack's sessions or credit. The pack remains
+refunded and no additional card amount is owed for that recovered failure. If
+the completed replacement itself later fails, the returned amount needs staff
+recovery.
+
+The generated pack scenarios in `tests/functions/pack_test.ts` vary the
+account-credit contribution, sessions already used, and ordering of failure
+recovery and duplicate Stripe notices. They check that the returned card and
+credit shares conserve the pack value, used sessions remain used, and replayed
+events do not change balances or ledger totals. These local simulations
+complement, but do not replace, the hosted Stripe test-mode rehearsal.

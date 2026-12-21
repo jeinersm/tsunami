@@ -5,7 +5,7 @@ import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
 import { packCheckout, packRefund, PackRefundOpen, reconcileExpiredPackCheckout } from "../../supabase/functions/_shared/pack.ts";
 import { coachRefund, recordRefundFailed } from "../../supabase/functions/_shared/refund_core.ts";
 import { makeWebhookHandler } from "../../supabase/functions/stripe-webhook/handler.ts";
-import { bootcamp, checkoutSession, claim, cryptoProvider, event, FakeStripe, freshDatabase, openTransaction, player, rpcFor, someoneWaits, type Sql, WEBHOOK_SECRET } from "./harness.ts";
+import { bootcamp, checkoutSession, claim, cryptoProvider, event, FakeStripe, freshDatabase, openTransaction, player, rpcFor, seededShuffle, someoneWaits, type Sql, uniq, WEBHOOK_SECRET } from "./harness.ts";
 
 const sql: Sql = await freshDatabase("tsunami_fn_pack");
 await bootcamp(sql);
@@ -286,7 +286,7 @@ Deno.test("someone who already has this bootcamp's pack is told why, and no Chec
 });
 
 // A paid pack with one of its 4 sessions booked, bought by card (or all with account credit when credit is given).
-async function paidPack(first: string, opt: { credit?: number } = {}) {
+async function paidPack(first: string, opt: { credit?: number; sessionsUsed?: number } = {}) {
   const p = await who(first);
   if (opt.credit) await sql`insert into public.account_credit (user_id, cents, reason, note) values (${p.id}, ${opt.credit}, 'added', 'test')`;
   const [{ start_pack_purchase: started }] = await sql`select public.start_pack_purchase(${p.id})`;
@@ -296,9 +296,11 @@ async function paidPack(first: string, opt: { credit?: number } = {}) {
     await sql`select public.complete_pack_purchase(${started.id}, ${intent}, ${"cs_" + first}, ${started.amount_cents}, null)`;
   }
   const [pp] = await sql`select id, credit_id from public.pack_purchases where id = ${started.id}`;
-  const practiceId = await bootcamp(sql);
-  await sql`insert into public.signups (practice_id, user_id, role, status, paid_via, credit_id)
-            values (${practiceId}, ${p.id}, 'field', 'confirmed', 'credit', ${pp.credit_id})`;
+  for (let i = 0; i < (opt.sessionsUsed ?? 1); i++) {
+    const practiceId = await bootcamp(sql);
+    await sql`insert into public.signups (practice_id, user_id, role, status, paid_via, credit_id)
+              values (${practiceId}, ${p.id}, 'field', 'confirmed', 'credit', ${pp.credit_id})`;
+  }
   return { player: p, purchase: pp.id as string, credit: pp.credit_id as string, intent };
 }
 async function anAdmin(first: string) {
@@ -403,6 +405,106 @@ Deno.test("a card refund that fails after Stripe's notice was recorded lets the 
   // Stripe's event about the first refund comes only now. Nothing is owed any more, so it must not look as if it were.
   await recordRefundFailed(rpc, refund as never);
   assertEquals(await owedFor(pack.purchase), 0);
+});
+
+Deno.test("generated pack refund sequences conserve mixed payment and session credits", opts, async () => {
+  const seed = 0x5041434b;
+  const scenarios: {
+    credit: number;
+    sessionsUsed: number;
+    failureFirst: boolean;
+    successNoticeFirst: boolean;
+  }[] = [];
+  for (const credit of [0, 1, 2000, 2001]) {
+    for (const sessionsUsed of [1, 2, 3]) {
+      for (const failureFirst of [true, false]) {
+        for (const successNoticeFirst of [true, false]) {
+          scenarios.push({ credit, sessionsUsed, failureFirst, successNoticeFirst });
+        }
+      }
+    }
+  }
+  assertEquals(scenarios.length, 48, `seed ${seed}; generated pack refund cases`);
+
+  for (const scenario of seededShuffle(scenarios, seed)) {
+    const trace = `seed ${seed}; ${JSON.stringify(scenario)}`;
+    const stripe = new FakeStripe();
+    const admin = await anAdmin("Pack Sequence Admin");
+    const first = [
+      "PackSequence", scenario.credit, scenario.sessionsUsed,
+      scenario.failureFirst ? "F" : "R", scenario.successNoticeFirst ? "S" : "N",
+    ].join("");
+    const pack = await paidPack(first, scenario);
+    const [payment] = await sql`select amount_cents, credit_cents from public.pack_purchases where id = ${pack.purchase}`;
+    const cardPaid = payment.amount_cents as number;
+    const creditPaid = payment.credit_cents as number;
+    const unused = 4 - scenario.sessionsUsed;
+    const expectedCredit = Math.round(creditPaid * unused / 4);
+    const expectedCard = Math.round((cardPaid + creditPaid) * unused / 4) - expectedCredit;
+    assertEquals(cardPaid + creditPaid, 6500, trace);
+    stripe.amounts.set(pack.intent, cardPaid);
+
+    const create = stripe.refunds.create;
+    stripe.refunds.create = async (params, options) => Object.assign(await create(params, options), { status: "pending" });
+    await assertRejects(
+      () => packRefund(deps(stripe), { purchaseId: pack.purchase, actor: admin }),
+      PackRefundOpen,
+      "still processing",
+    );
+    const [firstRefund] = (await stripe.refunds.list({ payment_intent: pack.intent })).data;
+    firstRefund.status = "failed";
+    const firstFailure = stripe.refundFails(pack.intent);
+    stripe.refunds.create = create;
+
+    const handle = makeWebhookHandler({ stripe: stripe.asStripe(), rpc, webhookSecret: WEBHOOK_SECRET, cryptoProvider });
+    const send = async (e: Record<string, unknown>) => (await handle(await stripe.signedRequest(e))).status;
+    if (scenario.failureFirst) {
+      assertEquals(await send(firstFailure), 200, trace);
+    } else {
+      await assertRejects(
+        () => packRefund(deps(stripe), { purchaseId: pack.purchase, actor: admin }),
+        PackRefundOpen,
+        "did not complete",
+      );
+      assertEquals(await send(firstFailure), 200, trace);
+    }
+
+    const completed = await packRefund(deps(stripe), { purchaseId: pack.purchase, actor: admin });
+    assertEquals(
+      [completed.card_cents, completed.credit_cents, completed.sessions],
+      [expectedCard, expectedCredit, unused],
+      trace,
+    );
+    const newSuccess = event("charge.refunded", {
+      id: uniq("ch_pack_sequence"), object: "charge", payment_intent: pack.intent,
+    });
+    const replayFailure = () => send(firstFailure);
+    const replaySuccess = () => send(newSuccess);
+    const notices = scenario.successNoticeFirst
+      ? [replaySuccess, replayFailure, replaySuccess, replayFailure]
+      : [replayFailure, replaySuccess, replayFailure, replaySuccess];
+    for (const notice of notices) assertEquals(await notice(), 200, trace);
+
+    const [purchase] = await sql`select status, refunded_sessions, refund_cents, refund_credit_cents
+      from public.pack_purchases where id = ${pack.purchase}`;
+    assertEquals(
+      [purchase.status, purchase.refunded_sessions, purchase.refund_cents, purchase.refund_credit_cents],
+      ["refunded", unused, expectedCard, expectedCredit],
+      trace,
+    );
+    const [credit] = await sql`select granted from public.credits where id = ${pack.credit}`;
+    const [used] = await sql`select count(*)::int as n from public.signups where credit_id = ${pack.credit}`;
+    assertEquals([credit.granted, used.n], [scenario.sessionsUsed, scenario.sessionsUsed], trace);
+    assertEquals((await sql`select public.account_balance(${pack.player.id}) as balance`)[0].balance, expectedCredit, trace);
+    assertEquals(stripe.refundedSoFar(pack.intent), expectedCard, trace);
+    assertEquals(stripe.refundsMade.length, 2, trace);
+    const [ledger] = await sql`select count(*)::int as count, sum(amount_cents)::int as net from public.payments
+      where kind = 'refund' and refund_for = ${pack.intent}`;
+    assertEquals([ledger.count, ledger.net], [3, -expectedCard], trace);
+    assertEquals((await sql`select count(*)::int as n from public.refund_failures
+      where payment_intent = ${pack.intent}`)[0].n, 1, trace);
+    assertEquals(expectedCard + expectedCredit + 6500 * scenario.sessionsUsed / 4, 6500, trace);
+  }
 });
 
 // What an admin may still give back for a pack whose card refund failed.

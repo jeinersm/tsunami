@@ -4984,4 +4984,25 @@ select pg_temp.chk('the counts fix leaves TeamUp records private and grants noth
   and not has_function_privilege('anon','teamup.reserved(uuid,text)','execute'));
 select pg_temp.as_user(null);
 
+\i supabase/migrations/20261221003400_pack_refund_rounding.sql
+
+begin;
+insert into public.credits (user_id, kinds, granted, note, source)
+values (:'BP_T', '{bootcamp}', 2, 'Rounding test', 'pack') returning id as rounding_credit \gset
+insert into public.pack_purchases (user_id, bootcamp, sessions, price_cents, credit_cents, amount_cents, status, payment_intent, credit_id)
+values (:'BP_T', 'Rounding test', 4, 6500, 1, 6499, 'paid', 'pi_pack_rounding', :'rounding_credit')
+returning id as rounding_pack \gset
+select pg_temp.chk('pack refund: a one-cent credit and two unused sessions return exactly half of the total',
+  (select (q ->> 'card_cents')::int = 3249 and (q ->> 'credit_cents')::int = 1
+   from public.pack_refund_quote(:'rounding_pack') q));
+update public.pack_purchases set credit_cents = 6499, amount_cents = 1 where id = :'rounding_pack';
+select pg_temp.chk('pack refund: a one-cent card payment is not over-refunded',
+  (select (q ->> 'card_cents')::int = 0 and (q ->> 'credit_cents')::int = 3250
+   from public.pack_refund_quote(:'rounding_pack') q));
+update public.pack_purchases set credit_cents = 6500, amount_cents = 0, payment_intent = null where id = :'rounding_pack';
+select pg_temp.chk('pack refund: an all-credit payment returns its pro-rata share as credit',
+  (select (q ->> 'card_cents')::int = 0 and (q ->> 'credit_cents')::int = 3250
+   from public.pack_refund_quote(:'rounding_pack') q));
+rollback;
+
 \echo ALL DB TESTS PASSED
