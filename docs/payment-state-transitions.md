@@ -1,6 +1,7 @@
 # Practice checkout and refund transitions
 
-This note describes the practice drop-in card path. The database is
+This note describes the practice drop-in card path. Booking states, the waitlist and limits are in
+[booking-state-transitions.md](booking-state-transitions.md). The database is
 authoritative for booking and refund state; Stripe is authoritative for whether
 money moved. The Edge Functions reconcile those records and may be retried.
 
@@ -11,8 +12,10 @@ money moved. The Edge Functions reconcile those records and may be retried.
    confirmed and one payment is recorded against its Stripe PaymentIntent.
    Replaying the same payment is a no-op. An expired hold alone does not cause
    a refusal: if the signup role still has a free spot, the late payment may
-   confirm it. If the spot is no longer available or the practice is closed,
-   the database refuses the payment and the webhook returns the money.
+   confirm it, unless the player has booked this practice again since. If the
+   spot is no longer available, the practice is closed, or the booking was
+   withdrawn or cancelled, the database refuses the payment and the webhook
+   returns the money.
 3. Cancellation commits in the database first. For a refundable card payment, it
    saves the amount owed on the cancelled signup. This remains owed if the
    function stops before it reaches Stripe.
