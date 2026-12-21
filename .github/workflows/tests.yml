@@ -83,6 +83,10 @@ jobs:
         if: matrix.suite == 'database'
         run: python3 -m unittest discover -s tests -p test_hosted_recovery_smoke.py
 
+      - name: Test the pre-publish production check
+        if: matrix.suite == 'database'
+        run: python3 -m unittest discover -s tests -p test_check_live_backend.py
+
       - name: Test database
         if: matrix.suite == 'database'
         run: |
