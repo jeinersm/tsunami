@@ -5378,7 +5378,8 @@ select pg_temp.chk('usawp: TeamUp other names are searched',
   (select o = 'fill' and rsn = 'name_birthday' from pg_temp.mp('Alias')));
 select pg_temp.chk('usawp: a remembered confirmation is sure whatever the name',
   (select o = 'fill' and rsn = 'remembered' and ncand = 1 from pg_temp.mp('Other'))
-  and (select candidates -> 0 ->> 'answer' = 'same' from usawp.run_people where run_id = :'mrun' and last_name = 'Other'));
+  and (select e -> 'candidates' -> 0 ->> 'answer' = 'same' from jsonb_array_elements(public.coach_usawp_preview(:'mrun'::uuid) -> 'fill') e
+       where e ->> 'last_name' = 'Other'));
 select pg_temp.chk('usawp: a confirmed match whose record holds another valid number changes nothing',
   (select o = 'no_change' and rsn = 'number_differs' from pg_temp.mp('Confirmed'))
   and (select candidates -> 0 -> 'would_fill' = '[]'::jsonb from usawp.run_people where run_id = :'mrun' and last_name = 'Confirmed'));
@@ -5412,6 +5413,36 @@ select pg_temp.chk('usawp: needs_action lists Action Required, Unpaid and Invali
   (select (v -> 'counts' ->> 'needs_action')::int = 2
       and (select array_agg(e ->> 'last_name' order by e ->> 'last_name') = array['Numa', 'Other'] from jsonb_array_elements(v -> 'needs_action') e)
    from (select public.coach_usawp_preview(:'mrun'::uuid) as v) x));
+
+-- answers given after staging show up live in the preview
+select pg_temp.tc('Dan Duo', date '2004-04-04') as duo1 \gset
+select pg_temp.tc('Dan Duo', date '2004-04-04') as duo2 \gset
+select pg_temp.tc('Ari Askme', null, null, null, null) as askme \gset
+select pg_temp.as_user(:'D');
+select public.coach_usawp_stage('live.csv', jsonb_build_array(
+  pg_temp.xr('Dan', 'Duo', '4/4/2004', '171717'),
+  pg_temp.xr('Ari', 'Askme', '1/1/1981', '181818', '', 'Action Required'),
+  pg_temp.xr('Bo', 'Nobody', '1/1/1982', '191919', '', 'Unpaid'))) as _ \gset
+select id as lrun from usawp.runs where status = 'staged' \gset
+select pg_temp.chk('usawp: before any answer, no candidate has one and the card is not needs_action',
+  (select bool_and(e ->> 'answer' is null) from jsonb_array_elements(public.coach_usawp_preview(:'lrun'::uuid) -> 'review') r, jsonb_array_elements(r -> 'candidates') e)
+  and (public.coach_usawp_preview(:'lrun'::uuid) -> 'counts' ->> 'needs_action')::int = 0);
+insert into usawp.answers (customer_id, member_number, answer, answered_at) values
+  (:'duo1', '171717', 'not_same', now() - interval '2 minutes'),
+  (:'duo2', '171717', 'same', now() - interval '1 minute'),
+  (:'askme', '181818', 'same', now() - interval '1 minute');
+select pg_temp.chk('usawp: a two-candidate card shows each candidate its own answer, and the person has same',
+  (select (select array_agg(e ->> 'answer' order by e ->> 'answer') from jsonb_array_elements(r -> 'candidates') e) = array['not_same', 'same']
+      and r ->> 'answer' = 'same'
+   from jsonb_array_elements(public.coach_usawp_preview(:'lrun'::uuid) -> 'review') r where r ->> 'last_name' = 'Duo'));
+select pg_temp.chk('usawp: a same-answered Action Required review person is in needs_action; answered cards stay in review',
+  (select array_agg(e ->> 'last_name') = array['Askme'] from jsonb_array_elements(public.coach_usawp_preview(:'lrun'::uuid) -> 'needs_action') e)
+  and (select count(*) = 2 from jsonb_array_elements(public.coach_usawp_preview(:'lrun'::uuid) -> 'review') r where r ->> 'last_name' in ('Duo', 'Askme')));
+insert into usawp.answers (customer_id, member_number, answer, answered_at) values (:'askme', '181818', 'not_same', now());
+select pg_temp.chk('usawp: the latest answer wins, and a not_same card stays in review showing it',
+  (select r ->> 'answer' = 'not_same' and r -> 'candidates' -> 0 ->> 'answer' = 'not_same'
+   from jsonb_array_elements(public.coach_usawp_preview(:'lrun'::uuid) -> 'review') r where r ->> 'last_name' = 'Askme')
+  and (public.coach_usawp_preview(:'lrun'::uuid) -> 'counts' ->> 'needs_action')::int = 0);
 select pg_temp.as_user(:'A');
 select pg_temp.fails('usawp: the preview is coaches only',
   format($q$select public.coach_usawp_preview(%L::uuid)$q$, :'mrun'), 'Coaches only.');

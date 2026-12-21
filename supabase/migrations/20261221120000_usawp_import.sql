@@ -274,8 +274,7 @@ begin
            bool_and(cardinality(would_fill) = 0) as nothing,
            jsonb_agg(jsonb_build_object(
              'kind', kind, 'id', id, 'name', name, 'birthday', birthday, 'usaw_number', num, 'usaw_expires', expires,
-             'usaw_status', status, 'would_fill', to_jsonb(would_fill),
-             'answer', case when same then 'same' end) order by kind, name, id) as candidates
+             'usaw_status', status, 'would_fill', to_jsonb(would_fill)) order by kind, name, id) as candidates
     from filled group by person
   ), result as (
     select person, candidates,
@@ -311,18 +310,34 @@ begin
   select * into r from usawp.runs where id = p_run;
   if not found then raise exception 'That import was not found.'; end if;
 
-  with pp as materialized (
-    select rp.person, rp.outcome, rp.bad_dates,
-           (rp.status in ('Action Required', 'Unpaid', 'Invalid') and rp.outcome in ('fill', 'no_change')
-            and rp.reason is distinct from 'number_differs') as needs_action,
-           jsonb_build_object(
-             'person', rp.person, 'numbers', to_jsonb(rp.numbers), 'first_name', rp.first_name, 'last_name', rp.last_name,
-             'birthday', rp.birthday, 'status', rp.status, 'expires', rp.expires, 'membership_type', rp.membership_type,
-             'pronouns', rp.pronouns, 'outcome', rp.outcome, 'reason', rp.reason,
-             'candidates', coalesce(rp.candidates, '[]'::jsonb),
-             'answer', case when jsonb_array_length(coalesce(rp.candidates, '[]'::jsonb)) = 1
-                            then rp.candidates -> 0 -> 'answer' end) as j
+  with live as (
+    -- candidates with the latest remembered answer for each (answers are read live, never copied into the run)
+    select rp.*,
+      coalesce((select jsonb_agg(c.value || jsonb_build_object('answer', (
+                  select a.answer from usawp.answers a left join teamup.customers tc on tc.id = a.customer_id
+                  where a.member_number = any (rp.numbers)
+                    and ((c.value ->> 'kind' = 'account'
+                          and (a.profile_id = (c.value ->> 'id')::uuid or tc.linked_user = (c.value ->> 'id')::uuid))
+                      or (c.value ->> 'kind' = 'teamup' and a.customer_id = (c.value ->> 'id')::uuid))
+                  order by a.answered_at desc, a.id limit 1)) order by c.ord)
+                from jsonb_array_elements(rp.candidates) with ordinality c(value, ord)), '[]'::jsonb) as cands
     from usawp.run_people rp where rp.run_id = p_run
+  ), pp as materialized (
+    select l.person, l.outcome, l.bad_dates, x.answer,
+           (l.status in ('Action Required', 'Unpaid', 'Invalid')
+            and ((l.outcome in ('fill', 'no_change') and l.reason is distinct from 'number_differs')
+                 or (l.outcome = 'review' and x.answer = 'same'))) as needs_action,
+           jsonb_build_object(
+             'person', l.person, 'numbers', to_jsonb(l.numbers), 'first_name', l.first_name, 'last_name', l.last_name,
+             'birthday', l.birthday, 'status', l.status, 'expires', l.expires, 'membership_type', l.membership_type,
+             'pronouns', l.pronouns, 'outcome', l.outcome, 'reason', l.reason,
+             'candidates', l.cands, 'answer', x.answer) as j
+    from live l
+    cross join lateral (select case
+      when exists (select 1 from jsonb_array_elements(l.cands) e where e ->> 'answer' = 'same') then 'same'
+      when jsonb_array_length(l.cands) > 0
+           and not exists (select 1 from jsonb_array_elements(l.cands) e where e ->> 'answer' is distinct from 'not_same') then 'not_same'
+      end as answer) x
   )
   select jsonb_build_object(
     'counts', jsonb_build_object(
