@@ -39,7 +39,16 @@ def request(method, url, key, body=None, bearer=None):
         with urllib.request.urlopen(req, timeout=30) as response:
             return response.status, json.loads(response.read() or b"null")
     except urllib.error.HTTPError as error:
-        return error.code, None
+        with error:
+            try:
+                return error.code, json.loads(error.read(16_384))
+            except ValueError:
+                return error.code, None
+
+
+def roster_denied(status, body):
+    return (status == 400 and isinstance(body, dict) and body.get("code") == "P0001"
+            and body.get("message") == "Coaches and admins only.")
 
 
 def load_fixture(path, ref):
@@ -111,15 +120,15 @@ def smoke(ref, fixture, http=request, checks=None):
     check("restored account credit", status == 200 and isinstance(credit, dict)
           and credit.get("balance") == expected["balance_cents"])
     roster = {"p_practices": [expected["practice_id"]]}
-    status, _ = api("POST", "/rest/v1/rpc/staff_roster", roster, player)
-    check("player denied staff roster", 400 <= status < 500)
+    status, result = api("POST", "/rest/v1/rpc/staff_roster", roster, player)
+    check("player denied staff roster", roster_denied(status, result))
     status, rows = api("GET", "/rest/v1/profiles?select=id", token=player)
     check("player cannot read staff profile", status == 200 and isinstance(rows, list)
           and rows == [{"id": fixture["player"]["id"]}])
 
     staff = sign_in("staff")
-    status, _ = api("POST", "/rest/v1/rpc/staff_roster", roster, staff)
-    check("staff denied without MFA", 400 <= status < 500)
+    status, result = api("POST", "/rest/v1/rpc/staff_roster", roster, staff)
+    check("staff denied without MFA", roster_denied(status, result))
     status, user = api("GET", "/auth/v1/user", token=staff)
     factors = user.get("factors", []) if status == 200 and isinstance(user, dict) else []
     factors = [f for f in factors if f.get("factor_type") == "totp" and f.get("status") == "verified"]

@@ -1,9 +1,11 @@
+import io
 import json
 import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -11,6 +13,7 @@ import hosted_recovery_smoke as recovery
 
 REF = "abcdefghijklmnopqrst"
 IDS = [f"00000000-0000-0000-0000-{i:012d}" for i in range(1, 8)]
+ROSTER_DENIAL = {"code": "P0001", "message": "Coaches and admins only."}
 
 
 def fixture():
@@ -87,7 +90,7 @@ class RecoverySmokeTests(unittest.TestCase):
             if url.endswith("/my_account_credit"):
                 return 200, {"balance": 1500}
             if url.endswith("/staff_roster"):
-                return (200, [{"user_id": IDS[0]}]) if bearer == "aal2" else (403, None)
+                return (200, [{"user_id": IDS[0]}]) if bearer == "aal2" else (400, ROSTER_DENIAL)
             if "/profiles?" in url:
                 return 200, [{"id": IDS[0]}]
             if url.endswith("/auth/v1/user"):
@@ -104,22 +107,36 @@ class RecoverySmokeTests(unittest.TestCase):
         data["expected"]["balance_cents"] = 1
         self.assertEqual(recovery.smoke(REF, data, fake)["restored account credit"], "failed")
 
-    def test_server_errors_do_not_count_as_denial(self):
+    def test_request_reads_json_error_response(self):
+        url = "https://example.invalid/rest/v1/rpc/staff_roster"
+        error = HTTPError(url, 400, "Bad Request", {}, io.BytesIO(json.dumps(ROSTER_DENIAL).encode()))
+        with patch.object(recovery.urllib.request, "urlopen", side_effect=error):
+            self.assertEqual(recovery.request("POST", url, "public-key"), (400, ROSTER_DENIAL))
+
+    def test_unrelated_errors_do_not_count_as_denial(self):
         data = fixture()
         def fake(method, url, key, body=None, bearer=None):
             if "grant_type=password" in url:
                 role = "player" if body["email"] == data["player"]["email"] else "staff"
                 return 200, {"user": {"id": data[role]["id"]}, "access_token": role}
             if url.endswith("/staff_roster"):
-                return 500, None
+                return roster_response
             if url.endswith("/auth/v1/user"):
                 return 200, {"factors": []}
             return 200, [] if method == "GET" else {}
-        checks = {}
-        with self.assertRaisesRegex(RuntimeError, "MFA factor"):
-            recovery.smoke(REF, data, fake, checks)
-        self.assertEqual(checks["player denied staff roster"], "failed")
-        self.assertEqual(checks["staff denied without MFA"], "failed")
+        for roster_response in (
+            (400, {"code": "22023", "message": "Invalid argument."}),
+            (400, {"code": "P0001", "message": "Unrelated application error."}),
+            (401, {"code": "PGRST301", "message": "JWT expired."}),
+            (404, {"code": "PGRST202", "message": "Function not found."}),
+            (500, None),
+        ):
+            with self.subTest(response=roster_response):
+                checks = {}
+                with self.assertRaisesRegex(RuntimeError, "MFA factor"):
+                    recovery.smoke(REF, data, fake, checks)
+                self.assertEqual(checks["player denied staff roster"], "failed")
+                self.assertEqual(checks["staff denied without MFA"], "failed")
 
 
 if __name__ == "__main__":
