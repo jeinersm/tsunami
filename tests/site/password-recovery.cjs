@@ -4,7 +4,7 @@ const { createHash } = require("node:crypto");
 // Exercise the vendored SDK. Stub HTTP responses only, so the SDK must preserve
 // the browser's PKCE verifier and tell the app that the callback is a reset.
 async function testPasswordRecovery(browser, origin, backend) {
-  const context = await browser.newContext({ serviceWorkers: "block" });
+  const contexts = [];
   const user = {
     id: "2f9e58d2-cfc4-42bf-888e-804dbfb71f49", email: "reset@example.test",
     role: "authenticated", app_metadata: {}, user_metadata: {},
@@ -17,8 +17,10 @@ async function testPasswordRecovery(browser, origin, backend) {
     access_token: token, refresh_token: "fixture-refresh", token_type: "bearer", expires_in: 3600, user,
   };
   const callback = "local-recovery-fixture";
-  let challenge, exchanged = false, savedPassword;
-  try {
+  let challenge, exchanged = false, savedPassword, verifiedCode = false;
+  async function createPage() {
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    contexts.push(context);
     await context.route("**/*", async route => {
       const request = route.request();
       const url = new URL(request.url());
@@ -41,6 +43,14 @@ async function testPasswordRecovery(browser, origin, backend) {
         exchanged = true;
         return reply(session);
       }
+      if (url.pathname === "/auth/v1/verify") {
+        const { email, token, type } = request.postDataJSON();
+        assert.equal(email, user.email);
+        assert.equal(token, "123456");
+        assert.equal(type, "recovery");
+        verifiedCode = true;
+        return reply(session);
+      }
       if (url.pathname === "/auth/v1/user") {
         if (request.method() === "PUT") savedPassword = request.postDataJSON().password;
         return reply(user);
@@ -48,21 +58,40 @@ async function testPasswordRecovery(browser, origin, backend) {
       return reply([]);
     });
 
-    const page = await context.newPage();
-    await page.goto(origin);
-    await page.getByLabel("Email", { exact: true }).fill(user.email);
-    await page.getByRole("button", { name: "Forgot password?" }).click();
-    await page.getByText("Check your email for a reset link.").waitFor();
-    await page.goto(new URL("/?code=" + callback, origin).href);
+    return context.newPage();
+  }
+
+  async function save(page) {
     const dialog = page.locator("#modal");
     await dialog.getByRole("heading", { name: "Set a new password" }).waitFor({ timeout: 10000 });
     await dialog.getByLabel("New password", { exact: true }).fill(password);
     await dialog.getByRole("button", { name: "Save password", exact: true }).click();
     await page.getByText("Password saved.").waitFor();
-    assert.ok(exchanged);
     assert.equal(savedPassword, password);
+  }
+
+  try {
+    const page = await createPage();
+    await page.goto(origin);
+    await page.getByLabel("Email", { exact: true }).fill(user.email);
+    await page.getByRole("button", { name: "Forgot password?" }).click();
+    await page.getByText("Check your email for a reset link.").waitFor();
+    await page.goto(new URL("/?code=" + callback, origin).href);
+    await save(page);
+    assert.ok(exchanged);
+
+    const otherBrowser = await createPage();
+    await otherBrowser.goto(new URL("/#reset-password", origin).href);
+    await otherBrowser.getByRole("heading", { name: "Enter your reset code" }).waitFor();
+    assert.equal(verifiedCode, false);
+    await otherBrowser.getByLabel("Email", { exact: true }).fill(user.email);
+    await otherBrowser.getByLabel("Reset code", { exact: true }).fill("123456");
+    savedPassword = undefined;
+    await otherBrowser.getByRole("button", { name: "Verify code", exact: true }).click();
+    await save(otherBrowser);
+    assert.ok(verifiedCode);
   } finally {
-    await context.close();
+    await Promise.all(contexts.map(context => context.close()));
   }
 }
 
