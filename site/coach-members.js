@@ -154,6 +154,15 @@ export function createCoachMembers({
     }).catch((e) => box.replaceChildren(h("small", { class: "muted", text: e.message })));
     return box;
   }
+  // How they agreed to the current USA Water Polo agreement: as a member or on a trial (filled in once it loads).
+  function usawAgreedAs(m) {
+    const val = h("b", { text: "…" });
+    sb.from("agreement_status").select("accepted_version, on_trial").eq("user_id", m.id).eq("kind", "usa_water_polo").then(({ data, error }) => {
+      const x = !error && data && data[0];
+      val.textContent = error ? "—" : !x ? "Not agreed yet" : x.on_trial === true ? "Agreed as on a trial" : x.on_trial === false ? "Agreed as a member" : "Agreed (version " + x.accepted_version + ")";
+    });
+    return h("div", { class: "kv" }, h("span", { text: "USA Water Polo agreement" }), val);
+  }
   const memberHistory = (m, box) => historyInto(box, () => rpc("coach_member_history", { p_user: m.id }));
   function memberDetail(m, { days, now, tiers }) {
     const today = pacificDate(now);
@@ -175,7 +184,7 @@ export function createCoachMembers({
         line("Medical notes", m.medical_notes),
         line("Details", m.profile_confirmed_at ? "Confirmed " + shortDate(ms(m.profile_confirmed_at)) : "Not confirmed yet"),
         line("Joined", shortDate(ms(m.created_at))), line("Membership", plan ? plan + (m.membership_source ? " · " + (SOURCE[m.membership_source] || m.membership_source) : "") : "None"),
-        line("Agreements", m.agreements_ok ? "Up to date" : "Not accepted yet"),
+        line("Agreements", m.agreements_ok ? "Up to date" : "Not accepted yet"), usawAgreedAs(m),
         line(days ? "Last 90 days" : "All time", plural(m.practices, "practice") + " · " + m.cancels + " cancelled (" + m.late_cancels + " late) · " + plural(m.no_shows, "no-show")),
         line("Last practice", m.last_practice ? shortDate(ms(m.last_practice)) : "")),
       h("div", { class: "row end" }, h("a", { href: "#coach/reports", class: "btn sm ghost", text: "What coaches changed for " + (m.first_name || "them"), onclick: () => { close(); openActivity(m.id, name); } })),
