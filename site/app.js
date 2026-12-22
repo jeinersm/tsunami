@@ -5,7 +5,7 @@
 import { refreshViewHandlers } from "./view-helpers.js?v=__BUILD__";
 import { agreementName, createAccount, readAccount } from "./account.js?v=__BUILD__";
 import { allRows, client as sb, fn, initializeSupabase, q, rpc, signOut } from "./supabase-client.js?v=__BUILD__";
-import { downloadCsv, dt, F, h, money, ms, pacificDate, plural, range, tm, TZ, upcomingTime, usawPrompting } from "./view-helpers.js?v=__BUILD__";
+import { countWord, downloadCsv, dt, F, h, money, ms, pacificDate, plural, range, tm, TZ, upcomingTime, usawPrompting } from "./view-helpers.js?v=__BUILD__";
 
 // Which published version this is. When Cloudflare Pages publishes the site, .github/workflows/pages.yml stamps the
 // commit into BUILD, the file addresses in index.html and imports, and version.txt. Local copies keep the placeholder
@@ -789,6 +789,8 @@ function heldBanners() {
     out.push(h("div", { class: "banner bad" }, h("span", {}, h("b", { text: "The bank payment for your " + (m.bank_failed.plan || "") + " membership didn't go through, " }),
       "so it hasn't started. Buy it again with a card or another bank account on your ", h("a", { href: "#account", text: "Account page" }), ".")));
   }
+  // Two (or more) USA Water Polo memberships: only a pointer to the Account page. It never blocks booking, so it is not in setupTodo.
+  if (Array.isArray(S.me?.usaw_choice) && S.me.usaw_choice.length) out.push(h("div", { class: "banner info", "data-k": "usawchoice" }, h("span", {}, "USA Water Polo has " + countWord(S.me.usaw_choice.length) + " memberships for you. Choose yours on your ", h("a", { href: "#account", text: "Account page" }), ".")));
   const todo = setupTodo();
   if (todo.length) out.push(h("div", { class: "banner" }, h("span", {}, "Before you can sign up, " + todo.join(", and ") + " on your ", h("a", { href: "#account", text: "Account page" }), ".")));
   return out;

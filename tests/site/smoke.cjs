@@ -66,7 +66,9 @@ const signup = (id, practice_id, extra) => ({
   id, practice_id, user_id: ME, role: "field", status: "pending", created_at: new Date().toISOString(),
   hold_expires_at: new Date(Date.now() + HOUR).toISOString(), paid_via: null, amount_cents: 1500, stripe_session_id: null,
   stripe_payment_intent: null, cancelled_at: null, late_cancel: false, refunded_at: null, refund_id: null, refund_status: null,
-  no_show: false, promoted_at: null, ...extra,
+  no_show: false, promoted_at: null, cancel_reason: null, refund_pct: null, credit_id: null, from_teamup: false, discount_code_id: null,
+  added_by: null, owed_since: null, checked_in_at: null, checked_in_by: null, team: null, credit_cents: 0, refund_owed_cents: null,
+  refund_tries: 0, pending_cancellation_refund_id: null, pending_cancellation_refund_checked_at: null, ...extra,
 });
 const plans = [
   { id: "plan-m", name: "Monthly", amount_cents: 6000, interval: "month", interval_count: 1, practices_per_month: 8, active: true, sort: 1, billing: "subscription", covers: ["practice"], duration_days: null },
@@ -93,7 +95,9 @@ function fixtures(over = {}) {
       goalie: signup("s-goalie", null, { role: "goalie", status: "confirmed", paid_via: "membership", amount_cents: 0, hold_expires_at: null }),
     },
     tables: {
-      profiles: [{ id: ME, email: "me@example.test", ...DETAILS, code_of_conduct_at: "2026-01-01T00:00:00Z", role: "player", stripe_customer_id: null, created_at: "2026-01-01T00:00:00Z" }],
+      profiles: [{ id: ME, email: "me@example.test", ...DETAILS, code_of_conduct_at: "2026-01-01T00:00:00Z", role: "player", stripe_customer_id: null, created_at: "2026-01-01T00:00:00Z",
+        tier_id: null, tier_until: null, tier_note: "", discount_code_id: null, card_charge_ok_at: null, closed_at: null, allergies: null,
+        usaw_status: null, usaw_status_as_of: null, usaw_choice: null }],
       settings: [{ id: 1, pack_price_cents: 6500, pack_sessions: 4, pack_on_sale: true, drop_in_cents: 1500, opens_hours: 336, cancel_hours: 3, full_refund_hours: 24, late_refund_pct: 50, updated_at: "2026-12-01T18:00:00Z", updated_by: ME, hold_minutes: 35, promo_hold_minutes: 30, field_cap: 28, goalie_cap: 4, olympic_club_cents: 2000, quiet_start: "20:00:00", quiet_end: "09:00:00", auto_promote_hours: 3, default_title: "Martin Luther King Jr. Pool", default_address: "5701 3rd St, San Francisco, CA 94124" }],
       practices: [practice("p-open", 2), practice("p-member", 4), practice("p-free", 6, { fee_cents: 0 }), practice("p-later", 20)],
       plans, venues: [{ id: "v1", name: "Martin Luther King Jr. Pool", address: "5701 3rd St, San Francisco, CA 94124", sort: 1 }],
@@ -338,7 +342,11 @@ async function done(t) {
     await done(t);
 
     // 1. Signed out: sign-in screen, then email sign-in shows practices in Pacific time.
-    const pubRow = (id, days, extra) => ({ ...practice(id, days), fee_cents: 1500, field_taken: 0, goalie_taken: 0, waiting: 0, ...extra });
+    // public_schedule's fields: no coach note, cancel deadline or created time.
+    const pubRow = (id, days, extra) => {
+      const { cancel_by, note, created_at, ...p } = practice(id, days);
+      return { ...p, kind: "practice", name: null, fee_cents: 1500, field_taken: 0, goalie_taken: 0, waiting: 0, ...extra };
+    };
     t = await page(browser, base, fixtures({ session: null, publicSchedule: [
       pubRow("pub-open", 2, { field_taken: 27, goalie_taken: 1, waiting: 0 }),
       pubRow("pub-full", 3, { field_cap: 13, goalie_cap: 0, field_taken: 13, waiting: 2, kind: "olympic_club", name: "Olympic Club", fee_cents: 2000 }),
@@ -1302,7 +1310,7 @@ async function done(t) {
       tier_until: null, tier_note: "", can_sign_up: true, membership_status: null, membership_plan: null, membership_renews: null, agreements_ok: true, sign_in: "email",
       practices: 0, cancels: 0, late_cancels: 0, no_shows: 0, last_practice: null, gender: null, pronouns: null, address_line1: null, address_line2: null, city: null, region: null,
       postcode: null, country: null, marketing_preference: null, medical_notes: null, profile_confirmed_at: "2026-12-02T00:00:00Z", membership_covers: false, membership_ends: false,
-      membership_source: null, membership_note: null, complimentary: false, credits_left: 0, ...extra });
+      membership_source: null, membership_note: null, complimentary: false, credits_left: 0, usaw_status: null, usaw_status_as_of: null, usaw_choice_pending: false, usaw_choice_count: null, ...extra });
     const members = [
       member(OTHER, "Alex", "Park", { phone: "415-555-0199", usaw_number: "123456", usaw_expires: "2027-06-30", birthday: "1990-05-04", age_dec31: 36, emergency_name: "Sam Park", sign_in: "google", practices: 9, cancels: 2, late_cancels: 1, no_shows: 1,
         pronouns: "they/them", gender: "Non-binary, Genderqueer", address_line1: "1 Main St", city: "San Francisco", region: "CA", postcode: "94110", country: "United States", medical_notes: "Asthma: inhaler in bag", credits_left: 2 }),
@@ -1861,6 +1869,82 @@ async function done(t) {
     await t.p.locator("#details").waitFor();
     ok(!(await t.p.locator("#usaw-status").count()) && !(await t.p.getByText("shows your membership as").count()), "account: a status that is not Action Required, Unpaid or Invalid shows no notice");
     await done(t);
+    // 25c. Two USA Water Polo memberships: the player is asked which is theirs (Account page), pointed there from the booking screen, never blocked.
+    const choice = [{ number: "900111", birthday: "1990-03-04", expires: "2027-08-31", status: "Active", membership_type: "Adult" },
+      { number: "800222", birthday: "1990-03-05", expires: "2026-06-30", status: "Lapsed", membership_type: "Adult" }];
+    const withChoice = (fx) => { fx.tables.profiles[0].usaw_choice = choice; return fx; };
+    const choiceText = "USA Water Polo has two memberships for you. Which one is yours?";
+    const pointerText = "USA Water Polo has two memberships for you. Choose yours on your Account page.";
+    t = await page(browser, base, withChoice(fixtures()), "#practices");
+    await t.p.locator("#p-p-open").waitFor();
+    const pointer = t.p.locator(".banner").filter({ hasText: "USA Water Polo has two memberships for you" });
+    ok((await pointer.innerText()).replace(/\s+/g, " ").trim() === pointerText, "booking screen: the pointer reads word for word");
+    ok(await pointer.getByRole("link", { name: "Account page" }).getAttribute("href") === "#account", "booking screen: the pointer links to the Account page");
+    ok(await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).isEnabled(), "booking screen: the pointer never blocks booking");
+    await t.p.setViewportSize({ width: 320, height: 640 });
+    ok(!(await widerThanScreen(t.p)), "booking screen: the pointer fits a 320-pixel phone");
+    await done(t);
+    // three memberships: the count as a word (two reads exactly as above)
+    const choice3 = [...choice, { number: "700333", birthday: "1990-03-06", expires: "2025-06-30", status: "Lapsed", membership_type: "Adult" }];
+    const withChoice3 = (fx) => { fx.tables.profiles[0].usaw_choice = choice3; return fx; };
+    t = await page(browser, base, withChoice3(fixtures()), "#practices");
+    await t.p.locator("#p-p-open").waitFor();
+    const pointer3 = t.p.locator('.banner[data-k="usawchoice"]');
+    ok((await pointer3.innerText()).replace(/\s+/g, " ").trim() === "USA Water Polo has three memberships for you. Choose yours on your Account page.",
+      "booking screen: with three memberships the pointer says three, word for word");
+    ok(await pointer3.getByRole("link", { name: "Account page" }).getAttribute("href") === "#account", "booking screen: the three-membership pointer links to the Account page");
+    await done(t);
+    t = await page(browser, base, withChoice3(fixtures()), "#account");
+    const qcard3 = t.p.locator("#usaw-choice");
+    await qcard3.waitFor();
+    ok(await qcard3.getByText("USA Water Polo has three memberships for you. Which one is yours?", { exact: true }).isVisible()
+      && await qcard3.getByRole("button", { name: "This one is mine" }).count() === 3,
+      "account: with three memberships the card says three, word for word, with a button for each");
+    ok(await qcard3.getByText("If they're all yours, you can ask USA Water Polo to combine them.", { exact: true }).isVisible()
+      && !(await qcard3.getByText("If both are yours", { exact: false }).count()),
+      "account: with three memberships the footnote says all, not both");
+    await done(t);
+    t = await page(browser, base, fixtures(), "#practices");
+    await t.p.locator("#p-p-open").waitFor();
+    ok(!(await t.p.getByText("USA Water Polo has two memberships for you").count()), "booking screen: no question, no pointer");
+    await done(t);
+    t = await page(browser, base, fixtures(), "#account");
+    await t.p.locator("#details").waitFor();
+    ok(!(await t.p.locator("#usaw-choice").count()), "account: no question, no card");
+    await done(t);
+    t = await page(browser, base, withChoice(fixtures()), "#account");
+    const qcard = t.p.locator("#usaw-choice");
+    await qcard.waitFor();
+    ok(await qcard.getByText("USA Water Polo", { exact: true }).first().isVisible() && await qcard.getByText(choiceText, { exact: true }).isVisible(), "account: the card shows its title and text word for word");
+    ok(await qcard.getByText("If both are yours, you can ask USA Water Polo to combine them.", { exact: true }).isVisible(), "account: the card shows its footnote word for word");
+    ok(await qcard.getByRole("button", { name: "This one is mine" }).count() === 2, "account: one This one is mine button per membership");
+    const rows = (await qcard.locator(".li").allInnerTexts()).map((x) => x.replace(/\s+/g, " "));
+    ok(rows.length === 2 && rows[0].includes("900111") && rows[0].includes("Mar 4, 1990") && rows[0].includes("Aug 31, 2027")
+      && rows[1].includes("800222") && rows[1].includes("Mar 5, 1990") && rows[1].includes("Jun 30, 2026"), "account: each membership shows its number, birthday and expiry: " + rows.join(" | "));
+    const names = await qcard.getByRole("button", { name: "This one is mine" }).evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")));
+    ok(names.length === 2 && names[0] !== names[1] && names[0].includes("900111") && names[1].includes("800222"), "account: the two buttons have different accessible names, each with its number: " + names.join(" | "));
+    await t.p.setViewportSize({ width: 320, height: 640 });
+    ok(!(await widerThanScreen(t.p)), "account: the question card fits a 320-pixel phone");
+    await qcard.locator(".li").nth(1).getByRole("button", { name: "This one is mine" }).click();
+    await t.p.getByText("Thanks. Your USA Water Polo membership is saved.").waitFor();
+    await t.p.locator("#usaw-choice").waitFor({ state: "detached" });
+    ok(t.calls.some((c) => c.type === "rpc" && c.name === "choose_usawp_membership" && c.values.p_number === "800222"), "account: tapping a membership sends its number to choose_usawp_membership");
+    ok(!(await t.p.locator("#usaw-choice").count()), "account: the card is gone after choosing");
+    const usawLine = await t.p.locator("#details .kv").filter({ hasText: "USA Water Polo" }).locator("b").innerText();
+    ok(/^800222 · (until|expired) Jun 30, 2026$/.test(usawLine), "account: the details show the chosen number and its expiry: " + usawLine);
+    await done(t);
+    // the two errors choose_usawp_membership gives a signed-in player show as an error toast
+    for (const [mine, error] of [[[{ number: "111111" }], "That membership is not one of yours."], [null, "There is nothing to choose."]]) {
+      t = await page(browser, base, withChoice(fixtures()), "#account");
+      await t.p.locator("#usaw-choice").waitFor();
+      // the question changed since the page loaded (a fresh import, or the player chose in another tab)
+      await t.p.evaluate((q) => { window.__FIXTURES.tables.profiles[0].usaw_choice = q; }, mine);
+      await t.p.locator("#usaw-choice .li").nth(1).getByRole("button", { name: "This one is mine" }).click();
+      const errToast = t.p.locator(".toast.err").getByText(error, { exact: true });
+      await errToast.waitFor({ timeout: 5000 }).catch(() => {});
+      ok(await errToast.isVisible(), "account: choosing shows the error toast " + error);
+      await done(t);
+    }
     const statusWarning = "USA Water Polo shows your membership as Unpaid (as of Dec 15, 2026). Sign in at USA Water Polo to finish it so you're covered at practice.";
     t = await page(browser, base, withStatus(fixtures({ prices: { "p-open": { via: "stripe", amount: 1500, warning: statusWarning } } }), "Unpaid"));
     await t.p.locator("#p-p-open").getByText(statusWarning).waitFor();
@@ -1872,7 +1956,9 @@ async function done(t) {
     await done(t);
     const sfx = coachFixtures({ usawWarnings: [{ signup_id: "s-c1", practice_id: "p-open", user_id: OTHER, warning: statusWarning }],
       members: [member(OTHER, "Alex", "Park", { usaw_number: "123456", usaw_expires: "2027-06-30", usaw_status: "Action Required", usaw_status_as_of: "2026-12-15" }),
-        member("33333333-0000-0000-0000-000000000003", "Blair", "Chen", { usaw_number: "654321", usaw_expires: "2027-06-30", usaw_status: "Active", usaw_status_as_of: "2026-12-15" })] });
+        member("33333333-0000-0000-0000-000000000003", "Blair", "Chen", { usaw_number: "654321", usaw_expires: "2027-06-30", usaw_status: "Active", usaw_status_as_of: "2026-12-15" }),
+        member("55555555-0000-0000-0000-000000000005", "Dana", "Wu", { usaw_number: "777001", usaw_expires: "2027-06-30", usaw_choice_pending: true, usaw_choice_count: 2 }),
+        member("66666666-0000-0000-0000-000000000006", "Eli", "Fox", { usaw_number: "777101", usaw_expires: "2027-06-30", usaw_choice_pending: true, usaw_choice_count: 3 })] });
     Object.assign(sfx.tables.profiles.find((x) => x.id === OTHER), { usaw_status: "Unpaid", usaw_status_as_of: "2026-12-15" });
     t = await page(browser, base, sfx, "#practices");
     await t.p.locator("#p-p-open").getByRole("button", { name: "Coach tools ⌄" }).click();
@@ -1906,6 +1992,23 @@ async function done(t) {
     await t.p.getByRole("button", { name: "USAWP needs action", exact: true }).click();
     const expiredList = await t.p.locator("#memberlist").innerText();
     ok(expiredList.includes("Alex Park") && !expiredList.includes("Blair Chen"), "Members: the USAWP needs action filter also finds a status that needs action");
+    await t.p.getByRole("button", { name: "USAWP: player to choose", exact: true }).click();
+    const chooseList = await t.p.locator("#memberlist").innerText();
+    ok(chooseList.includes("Dana Wu") && !chooseList.includes("Alex Park") && !chooseList.includes("Blair Chen"),
+      "Members: the USAWP: player to choose filter lists only players with a question waiting");
+    await t.p.locator("#memberlist").getByText("Dana Wu").click();
+    ok((await t.p.getByRole("dialog").innerText()).includes("USA Water Polo: two memberships, waiting for the player to choose"),
+      "Members: a player with a question waiting shows it on the member page");
+    ok(await t.p.getByRole("dialog").locator(".kv > span").getByText("USA Water Polo", { exact: true }).count() === 1,
+      "Members: the question is a line under the USA Water Polo row, not a second USA Water Polo row");
+    await t.p.keyboard.press("Escape");
+    await t.p.locator("#memberlist").getByText("Eli Fox").click();
+    ok((await t.p.getByRole("dialog").innerText()).includes("USA Water Polo: three memberships, waiting for the player to choose"),
+      "Members: a question with three memberships says three on the member page");
+    await t.p.keyboard.press("Escape");
+    await t.p.getByRole("button", { name: "All", exact: true }).click();
+    await t.p.locator("#memberlist").getByText("Blair Chen").click();
+    ok(!(await t.p.getByRole("dialog").innerText()).includes("waiting for the player to choose"), "Members: no question line for a player with nothing to choose");
     await done(t);
 
     // 26. TeamUp upload: files read in the browser, imported in order and in chunks, then Finish import.
@@ -2108,7 +2211,7 @@ async function done(t) {
     // 26b. USA Water Polo import: the export is read in the browser and staged; the database matches and says what
     //      would change; uncertain matches are answered card by card (answers kept); Apply shows what it did.
     const uwPerson = (person, first, last, extra) => ({ person, numbers: [], first_name: first, last_name: last, birthday: null, status: "Current",
-      expires: null, membership_type: "Athlete", pronouns: null, outcome: "fill", reason: "number", candidates: [], answer: null, conflict: false, ...extra });
+      expires: null, membership_type: "Athlete", pronouns: null, outcome: "fill", reason: "number", candidates: [], answer: null, conflict: false, memberships: null, folded_into: null, ...extra });
     const uwCand = (kind, id, name, extra) => ({ kind, id, name, birthday: null, usaw_number: null, usaw_expires: null, usaw_status: null, would_fill: [], answer: null, ...extra });
     const uwFill = [
       uwPerson(1, "Alex", "Park", { numbers: ["123456"], expires: "2027-06-30", birthday: "1988-03-04",
@@ -2119,7 +2222,7 @@ async function done(t) {
       candidates: [uwCand("teamup", "tu-chris", "Christopher Example", { birthday: "1992-07-08", would_fill: ["usaw_number", "usaw_expires", "usaw_status"] })] })];
     const uwNone = [uwPerson(4, "Nobody", "Known", { numbers: ["999999"], outcome: "none", reason: null, status: "Lapsed" })];
     const uwPreview = { run: { id: "uw-run-1", file_name: "membership_status-2026-12-21.csv", export_date: "2026-12-21", status: "staged", staged_at: "2026-12-21T18:00:00Z" },
-      counts: { people: 5, fill: 2, review: 1, no_change: 0, none: 1, no_number: 1, no_name: 1, needs_action: 1, conflicts: 0, bad_dates: 1 },
+      counts: { people: 5, fill: 2, review: 1, no_change: 0, none: 1, no_number: 1, no_name: 1, needs_action: 1, conflicts: 0, bad_dates: 1, folded: 0, two_memberships: 0 },
       fill: uwFill, review: uwReview, no_change: [], none: uwNone, needs_action: [uwFill[1]], conflicts: [] };
     const uwHead = "First Name,Last Name,Date of Birth,Gender,Gender Pronouns,Individual Membership Status,Individual Membership Exp Date,"
       + "Individual Membership Memb No.,Individual Membership Membership Type,Individual Membership Primary Club";
@@ -2133,7 +2236,7 @@ async function done(t) {
       last: { id: "uw-run-0", file_name: "membership_status-2026-11-20.csv", export_date: "2026-11-20", applied_at: "2026-11-20T19:00:00Z", applied_by: "James M.",
         summary: { rows: 540, people: 530, no_number: 20, filled: 160, confirmed: 97, skipped_review: 2, conflicts: 0 } },
       answers: [{ id: "ans-1", kind: "teamup", record_id: "tu-sam", name: "Sam Same", member_number: "345678", answer: "not_same", answered_by: "James M.", answered_at: "2026-11-20T18:50:00Z" }],
-      applyResult: { filled: 3, by_field: { usaw_number: 2, usaw_expires: 3, birthday: 1, pronouns: 0, usaw_status: 3 }, confirmed: 1, skipped_review: 0, conflicts: 0 } } }), "#coach");
+      applyResult: { filled: 3, by_field: { usaw_number: 2, usaw_expires: 3, birthday: 1, pronouns: 0, usaw_status: 3 }, confirmed: 1, skipped_review: 0, conflicts: 0, asked: 0 } } }), "#coach");
     await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
     const uwNav = t.p.getByRole("navigation", { name: "Coach tools" });
     await uwNav.getByRole("link", { name: "USA Water Polo" }).click();
@@ -2255,6 +2358,71 @@ async function done(t) {
     await t.p.locator("#uw_preview .uw-card button[aria-pressed=true]", { hasText: "Not the same" }).waitFor();
     const rejected = t.calls.filter((c) => c.name === "coach_usawp_answer").slice(1).map((c) => c.values.p_kind + ":" + c.values.p_answer);
     ok(rejected.join(",") === "account:not_same,teamup:not_same", "Not the same answers for every candidate on the card: " + rejected.join(","));
+    await done(t);
+    // A person USA Water Polo keeps twice is one card: the kept membership's numbers, birthdays and expiries, and the note.
+    const twoMem = [{ number: "400200", birthday: "1995-04-10", expires: "2027-08-01", status: "Current", membership_type: "Athlete" },
+      { number: "400100", birthday: "1995-04-12", expires: "2026-08-01", status: "Expired", membership_type: "Athlete" }];
+    const uwTwoFill = uwPerson(6, "Kaitlyn", "Reed", { numbers: ["400200"], birthday: "1995-04-10", expires: "2027-08-01", memberships: twoMem,
+      candidates: [uwCand("account", OTHER, "Kaitlyn Reed", { birthday: "1995-04-10", would_fill: ["usaw_number", "usaw_expires"] })] });
+    const uwTwoReview = uwPerson(7, "Morgan", "Vale", { numbers: ["500200"], birthday: "1991-01-02", expires: "2027-09-01", outcome: "review", reason: "name_only",
+      memberships: [{ number: "500200", birthday: "1991-01-02", expires: "2027-09-01", status: "Current", membership_type: "Athlete" },
+        { number: "500100", birthday: "1991-01-05", expires: "2026-09-01", status: "Expired", membership_type: "Athlete" }],
+      candidates: [uwCand("teamup", "tu-morgan", "Morgan Vale", { would_fill: ["usaw_number"] })] });
+    // nothing else to fill in, but Apply still asks this player which membership is theirs
+    const uwTwoSame = uwPerson(8, "Jordan", "Pell", { numbers: ["600200"], birthday: "1993-03-03", expires: "2027-10-01", outcome: "no_change",
+      memberships: [{ number: "600200", birthday: "1993-03-03", expires: "2027-10-01", status: "Current", membership_type: "Athlete" },
+        { number: "600100", birthday: "1993-03-05", expires: "2025-10-01", status: "Expired", membership_type: "Athlete" }],
+      candidates: [uwCand("account", OTHER, "Jordan Pell", { usaw_number: "600200", usaw_expires: "2027-10-01" })] });
+    t = await page(browser, base, coachFixtures({ usawp: { answers: [], preview: { ...uwPreview, run: { ...uwPreview.run, id: "uw-run-3" },
+      counts: { ...uwPreview.counts, people: 5, fill: 1, review: 1, no_change: 1, none: 0, needs_action: 0, no_number: 0, no_name: 0, bad_dates: 0, folded: 2, two_memberships: 3 },
+      fill: [uwTwoFill], review: [uwTwoReview], no_change: [uwTwoSame], none: [], needs_action: [], conflicts: [] },
+    applyResult: { filled: 1, by_field: { usaw_number: 1 }, confirmed: 0, skipped_review: 0, conflicts: 0, asked: 2 } } }), "#coach/usawp", "",
+    (p) => p.addInitScript((key) => localStorage.setItem(key, "uw-run-3"), "tsunami-usawp-run:" + ME));
+    const twoBox = t.p.locator("#uw_preview");
+    await twoBox.getByText("Needs your check (1)").waitFor();
+    await twoBox.evaluate((box) => box.querySelectorAll("details").forEach((d) => { d.open = true; }));
+    const twoText = await twoBox.innerText();
+    ok((twoText.match(/Two USA Water Polo memberships/g) || []).length === 3
+      && /#400200 · born Apr 10, 1995 · expires Aug 1, 2027/.test(twoText) && /#400100 · born Apr 12, 1995 · expires Aug 1, 2026/.test(twoText)
+      && /#500200 · born Jan 2, 1991 · expires Sep 1, 2027/.test(twoText) && /#500100 · born Jan 5, 1991 · expires Sep 1, 2026/.test(twoText)
+      && (twoText.match(/Apply fills in the newer one and asks the player which is theirs\./g) || []).length === 3,
+      "a kept person shows Two USA Water Polo memberships with each number, birthday and expiry and the note, in the fill list and on the review card");
+    const sameGroup = await twoBox.locator("details").filter({ hasText: "Nothing to change (1)" }).innerText();
+    ok(/Two USA Water Polo memberships/.test(sameGroup) && /#600200 · born Mar 3, 1993 · expires Oct 1, 2027/.test(sameGroup)
+      && /#600100 · born Mar 5, 1993 · expires Oct 1, 2025/.test(sameGroup) && /Apply fills in the newer one and asks the player which is theirs\./.test(sameGroup),
+      "Nothing to change also shows a kept person's memberships (Apply still asks that player): " + sameGroup.replace(/\s+/g, " ").slice(0, 300));
+    ok(await twoBox.locator(".uw-card").getByText("Two USA Water Polo memberships").isVisible(), "the review card carries the two-memberships block");
+    // A folded person is never listed: the database leaves them out of every list (usawp2 checks), and this fixture has none.
+    ok(/3 people with two USA Water Polo memberships/.test(twoText), "the counts say how many people have two memberships: " + twoText.replace(/\s+/g, " ").slice(-300));
+    const twoViewport = t.p.viewportSize();
+    await t.p.setViewportSize({ width: 320, height: 640 });
+    const twoWide = await widerThanScreen(t.p);
+    await t.p.setViewportSize(twoViewport);
+    ok(!twoWide, "the two-memberships card fits a 320-pixel phone" + (twoWide ? ": " + twoWide : ""));
+    await twoBox.getByRole("button", { name: "Apply", exact: true }).click();
+    await t.p.getByRole("dialog").getByRole("button", { name: "Apply" }).click();
+    await t.p.locator("#uw_result").waitFor();
+    ok(/asked 2 players to choose their membership/.test(await t.p.locator("#uw_result").innerText()), "Apply says how many players were asked to choose");
+    await done(t);
+    // three memberships for one person: the heading says three, and the counts say more than one
+    const uwThreeFill = uwPerson(9, "Rowan", "Tate", { numbers: ["410300", "410200", "410100"], birthday: "1996-05-10", expires: "2027-08-01",
+      memberships: [{ number: "410300", birthday: "1996-05-10", expires: "2027-08-01", status: "Current", membership_type: "Athlete" },
+        { number: "410200", birthday: "1996-05-11", expires: "2025-08-01", status: "Expired", membership_type: "Athlete" },
+        { number: "410100", birthday: "1996-05-12", expires: "2023-08-01", status: "Expired", membership_type: "Athlete" }],
+      candidates: [uwCand("account", OTHER, "Rowan Tate", { would_fill: ["usaw_number"] })] });
+    t = await page(browser, base, coachFixtures({ usawp: { answers: [], preview: { ...uwPreview, run: { ...uwPreview.run, id: "uw-run-4" },
+      counts: { ...uwPreview.counts, people: 5, fill: 1, review: 1, no_change: 0, none: 0, needs_action: 0, no_number: 0, no_name: 0, bad_dates: 0, folded: 3, two_memberships: 2 },
+      fill: [uwThreeFill], review: [uwTwoReview], no_change: [], none: [], needs_action: [], conflicts: [] } } }), "#coach/usawp", "",
+    (p) => p.addInitScript((key) => localStorage.setItem(key, "uw-run-4"), "tsunami-usawp-run:" + ME));
+    const threeBox = t.p.locator("#uw_preview");
+    await threeBox.getByText("Needs your check (1)").waitFor();
+    await threeBox.evaluate((box) => box.querySelectorAll("details").forEach((d) => { d.open = true; }));
+    const threeText = await threeBox.innerText();
+    ok((threeText.match(/Three USA Water Polo memberships/g) || []).length === 1 && /#410100 · born May 12, 1996 · expires Aug 1, 2023/.test(threeText)
+      && (threeText.match(/Two USA Water Polo memberships/g) || []).length === 1,
+      "a kept person with three memberships shows Three USA Water Polo memberships, and one with two still shows Two");
+    ok(/2 people with more than one USA Water Polo membership, shown as one\./.test(threeText) && !/with two USA Water Polo memberships/.test(threeText),
+      "the counts say more than one when someone has three memberships: " + threeText.replace(/\s+/g, " ").slice(-300));
     await done(t);
     // An upload this browser remembers but the database no longer has is forgotten, with a note; a network failure
     // reading its preview keeps it for the next try.
@@ -3060,6 +3228,20 @@ async function done(t) {
     fns[name] = new Set(args ? args.split(",") : []);
   }
   const granted = new Set(psql(["-d", DB, "-c", "select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')"]).trim().split("\n"));
+  // What each function returns: its output fields when it returns rows (returns table (...), out arguments, setof a table
+  // or view, a table's row type or a composite type), else just the type (jsonb, a scalar, void), which can't be checked.
+  const returns = {};
+  for (const line of psql(["-d", DB, "-c", `select p.proname || '|' || format_type(p.prorettype, null) || '|' || coalesce(
+      (select string_agg(a.attname, ',' order by a.attnum) from pg_type t join pg_attribute a on a.attrelid = t.typrelid
+        where t.oid = p.prorettype and t.typrelid <> 0 and a.attnum > 0 and not a.attisdropped),
+      (select string_agg(u.n, ',' order by u.i) from unnest(p.proargnames, p.proargmodes) with ordinality u(n, m, i)
+        where p.prorettype = 'record'::regtype and u.m in ('t', 'o')), '')
+    from pg_proc p where p.pronamespace = 'public'::regnamespace`]).trim().split("\n")) {
+    const [name, type, fields] = line.split("|");
+    const r = (returns[name] ||= { types: new Set(), fields: new Set() });
+    r.types.add(type);
+    for (const f of fields ? fields.split(",") : []) r.fields.add(f);
+  }
   // Drift guard: the browser's list of statuses that need action must be the list usaw_warning uses.
   {
     const body = psql(["-d", DB, "-c", "select prosrc from pg_proc where proname = 'usaw_warning' and pronamespace = 'public'::regnamespace"]);
@@ -3069,6 +3251,7 @@ async function done(t) {
     ok(inDb && inDb === inSite, `site's prompting USA Water Polo statuses match usaw_warning (${inSite} / ${inDb})`);
   }
   const edge = new Set(fs.readdirSync(path.join(ROOT, "supabase/functions")).filter((d) => !d.startsWith("_")));
+  const called = new Set(calls.filter((c) => c.type === "rpc").map((c) => c.name));
   // Scan browser scripts too, so we check calls on paths the scenarios above did not click through.
   const src = fs.readdirSync(SITE).filter((file) => file.endsWith(".js"))
     .map((file) => fs.readFileSync(path.join(SITE, file), "utf8")).join("\n");
@@ -3093,8 +3276,26 @@ async function done(t) {
       if (!edge.has(c.name)) problems.add("unknown Edge Function " + c.name);
     }
   }
+  // Shapes: every field the fake returned must be one the real function returns, and every field the real function
+  // returns must come back from the fake at least once, so the site is tested against the shape it really gets.
+  const answered = {};
+  for (const c of calls) if (c.type === "rpc_result") {
+    const rows = (Array.isArray(c.data) ? c.data : [c.data]).filter((x) => x && typeof x === "object" && !Array.isArray(x));
+    (answered[c.rpc] ||= []).push(...rows);
+  }
+  const unchecked = [];
+  for (const name of [...called].sort()) {
+    const real = returns[name];
+    if (!real) continue;
+    if (!real.fields.size) { unchecked.push(name + " (" + [...real.types].join("/") + ")"); continue; }
+    const rows = answered[name] || [];
+    const keys = new Set(rows.flatMap((x) => Object.keys(x)));
+    for (const k of keys) if (!real.fields.has(k)) problems.add(`${name} returns no field ${k}`);
+    for (const f of real.fields) if (!keys.has(f)) problems.add(`${name} fake never returns ${f}`);
+  }
+  console.log(`INFO  rpc results not shape-checked, as they are not rows: ${unchecked.join(", ")}`);
   console.log("Checked against the schema: tables " + [...seen.tables].sort().join(", ") + "; rpc " + [...seen.rpcs].sort().join(", ") + "; functions " + [...seen.functions].sort().join(", "));
-  ok(problems.size === 0, "every table, column, filter, database function and argument the site used exists" + (problems.size ? ": " + [...problems].join("; ") : ""));
+  ok(problems.size === 0, "every table, column, filter, database function and argument the site used exists, and the fake returns the fields each function really returns" + (problems.size ? ": " + [...problems].join("; ") : ""));
   psql(["-d", "postgres", "-c", `drop database if exists ${DB} with (force)`]);
   ok(setupSeen.size === 0, "a configured site never shows \"This site is not set up yet\", not even while it starts" + (setupSeen.size ? ": " + [...setupSeen].join("; ") : ""));
   ok(sideways.size === 0, "no screen is wider than the phone, so nothing scrolls sideways" + (sideways.size ? ": " + [...sideways].join("; ") : ""));

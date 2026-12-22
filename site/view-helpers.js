@@ -38,6 +38,8 @@ export function range(p) { const a = tm(p.start), b = tm(p.end); return (a.slice
 export const ms = (iso) => (iso ? Date.parse(iso) : 0);
 export const pacificDate = (msv) => F(msv, { year: "numeric", month: "2-digit", day: "2-digit" }).replace(/(\d+)\/(\d+)\/(\d+)/, "$3-$1-$2");
 export const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
+// A count as a word ("two", "three"), a numeral past ten: how many USA Water Polo memberships the player is asked about.
+export const countWord = (n) => ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n] || String(n);
 export const money = (cents) => "$" + (cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 });
 export const shortDate = (msv) => F(msv, { month: "short", day: "numeric", year: "numeric" });
 // The export's statuses that mean the player has something to finish at USA Water Polo (same list as usaw_warning in SQL).

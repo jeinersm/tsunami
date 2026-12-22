@@ -75,7 +75,10 @@
       if (F.rpcErrors?.[this.name]) return { data: null, error: { message: F.rpcErrors[this.name] } };
       const r = rpcs[this.name] ? rpcs[this.name](this.args) : null;
       if (r && r.error) return { data: null, error: r.error };
-      return { data: Array.isArray(r) ? page(r, this.from, this.to) : r, error: null };
+      const data = Array.isArray(r) ? page(r, this.from, this.to) : r;
+      // What the fake answered, copied as it is now, so the test can check its fields against the real function's.
+      record({ type: "rpc_result", rpc: this.name, data: data == null ? null : JSON.parse(JSON.stringify(data)) });
+      return { data, error: null };
     }
   }
   const usawpRefuse = (run) => {
@@ -102,6 +105,15 @@
     my_prices: (a) => Object.fromEntries(a.p_practices.map((id) => [id, (F.prices && F.prices[id]) || { via: "stripe", amount: 1500 }])),
     accept_agreement: (a) => { F.checked = a.p_checked; F.tables.agreement_acceptances.push({ user_id: F.signInAs, agreement_id: a.p_agreement, accepted_at: new Date().toISOString() }); return null; },
     confirm_my_profile: (a) => { if (!a.p.usaw_expires) return { error: { message: "Please fill in: USA Water Polo membership expiry date." } }; F.saved = a.p; const me = F.tables.profiles.find((x) => x.id === F.signInAs); Object.assign(me, a.p, { profile_confirmed_at: new Date().toISOString() }); return me; },
+    choose_usawp_membership: (a) => {
+      if (!session) return { error: { message: "Sign in first." } };
+      const me = F.tables.profiles.find((x) => x.id === F.signInAs);
+      if (!me.usaw_choice?.length) return { error: { message: "There is nothing to choose." } };
+      const m = me.usaw_choice.find((x) => x.number === a.p_number);
+      if (!m) return { error: { message: "That membership is not one of yours." } };
+      Object.assign(me, { usaw_number: m.number, usaw_expires: m.expires, usaw_status: m.status, birthday: m.birthday || me.birthday, usaw_choice: null });
+      return me;
+    },
     my_membership_terms: () => F.terms || {},
     my_teamup_history: () => F.teamup || [],
     my_history: () => F.hist || null,
@@ -110,7 +122,8 @@
     coach_members: () => F.members || [],
     coach_set_tier: (a) => { const m = (F.members || []).find((x) => x.id === a.p_user); const t = F.tables.tiers.find((x) => x.id === a.p_tier); if (m) Object.assign(m, { tier_id: a.p_tier, tier_set: !!t, tier_name: t ? t.name : m.tier_name, tier_until: a.p_until }); return null; },
     coach_invite: (a) => { F.tables.invites.push({ practice_id: a.p_practice, user_id: "22222222-0000-0000-0000-000000000002", invited_by: F.signInAs }); return "Alex Park"; },
-    coach_publish_agreement: (a) => { F.tables.current_agreements.push({ id: "ag-" + a.p_kind, kind: a.p_kind, version: 1, title: a.p_title, body: a.p_body, url: a.p_url, published_at: new Date().toISOString() }); return null; },
+    coach_publish_agreement: (a) => { const ag = { id: "ag-" + a.p_kind, kind: a.p_kind, version: 1, title: a.p_title, body: a.p_body, url: a.p_url || null, published_at: new Date().toISOString(), statements: a.p_statements || [] };
+      F.tables.current_agreements.push(ag); return { ...ag, published_by: F.signInAs }; },
     coach_edit_agreement: () => null,
     claim_spot: (a) => {
       const s = F.claims[a.p_role];
@@ -122,7 +135,10 @@
       roster.push({ practice_id: a.p_practice, user_id: s.user_id, role: s.role, status: s.status, display_name: "Jamie R.", place, created_at: s.created_at });
       return s;
     },
-    switch_role: () => ({}), coach_mark_paid: () => null,
+    // Like the database: the signup with its role switched.
+    switch_role: (a) => { const s = F.tables.signups.find((x) => x.id === a.p_signup); if (!s) return { error: { message: "Signup not found." } };
+      s.role = s.role === "goalie" ? "field" : "goalie"; return s; },
+    coach_mark_paid: () => null,
     coach_set_no_show: (a) => {
       (F.log = F.log || []).push(["no_show", a]);
       const signup = F.tables.signups?.find((s) => s.id === a.p_signup);
@@ -152,7 +168,9 @@
     staff_find_players: (a) => (F.findPlayers || []).filter((x) => (x.first_name + " " + x.last_name).toLowerCase().includes(String(a.p_query || "").toLowerCase())),
     self_check_in: (a) => { (F.log = F.log || []).push(["self_check_in", a]); return new Date().toISOString(); },
     coach_set_complimentary: (a) => { (F.log = F.log || []).push(["comp", a]); return null; },
-    coach_grant_credits: (a) => { (F.log = F.log || []).push(["grant", a]); return {}; },
+    coach_grant_credits: (a) => { (F.log = F.log || []).push(["grant", a]);
+      return { id: "cr-granted", user_id: a.p_user, kinds: a.p_kinds?.length ? a.p_kinds : ["practice"], granted: a.p_count, expires_on: a.p_expires, note: a.p_note || "",
+        source: "coach", created_by: F.signInAs, created_at: new Date().toISOString(), teamup_customer: null, teamup_pack: null }; },
     coach_member_credits: () => F.memberCredits || [],
     coach_failed_payments: () => F.failedPayments || [],
     my_discount_code: () => F.myCode || null,

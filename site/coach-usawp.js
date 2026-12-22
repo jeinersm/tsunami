@@ -3,7 +3,7 @@
 // gets filled in and every answer live in the database.
 import { parseCsv } from "./csv.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
-import { h, ms, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
+import { countWord, h, ms, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
 
 // runId: the upload this browser is working on, if any. Its preview is shown only while it can still be applied;
 // stale says it can't any more (applied, replaced by a newer upload, or gone), so the browser can forget it.
@@ -105,6 +105,12 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
     h("b", { text: "USA Water Polo: " + [fullName(x), x.birthday ? "born " + day(x.birthday) : "no birthday",
       (x.numbers || []).map((n) => "#" + n).join(", "), x.expires ? "expires " + day(x.expires) : "no expiry"].filter(Boolean).join(" · ") }),
     x.status ? h("small", { text: "Membership: " + x.status }) : null);
+  // The kept person's memberships when USA Water Polo has two (or more) for one person, newest expiry first.
+  const twoMemberships = (x) => (x.memberships?.length ? h("div", { class: "dside" },
+    h("b", { text: countWord(x.memberships.length).replace(/^./, (a) => a.toUpperCase()) + " USA Water Polo memberships" }),
+    x.memberships.map((m) => h("small", { text: [m.number ? "#" + m.number : "no number", m.birthday ? "born " + day(m.birthday) : "no birthday",
+      m.expires ? "expires " + day(m.expires) : "no expiry"].join(" · ") })),
+    h("small", { text: "Apply fills in the newer one and asks the player which is theirs." })) : null);
   const recordSide = (c, run, x, several) => h("div", { class: "dside" },
     h("b", { text: KINDS[c.kind] + ": " + [c.name || "(no name)", c.birthday ? "born " + day(c.birthday) : "no birthday",
       c.usaw_number ? "#" + c.usaw_number : "no number", c.usaw_expires ? "expires " + day(c.usaw_expires) : null].filter(Boolean).join(" · ") }),
@@ -122,7 +128,7 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
     return h("div", { class: "li dupe uw-card", "data-k": "uw-" + x.person },
       h("b", { text: REASONS[x.reason] || "Check this match" }),
       x.conflict ? h("div", { class: "msg warn", text: "This row and another in the file point at the same player or share a member number, so neither is filled. Fix the record by hand, or leave them for the next import." }) : null,
-      h("div", { class: "dpair" }, exportSide(x), h("div", { class: "dside" }, cands.map((c) => recordSide(c, run, x, several)))),
+      h("div", { class: "dpair" }, h("div", { class: "dside" }, exportSide(x), twoMemberships(x)), h("div", { class: "dside" }, cands.map((c) => recordSide(c, run, x, several)))),
       h("small", { class: "muted", text: status }),
       h("div", { class: "row end" },
         several ? null : answerButton("Same person", x.answer === "same", () => answer(run, x, cands, "same")),
@@ -131,8 +137,9 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
   }
 
   const target = (x) => (x.candidates || []).map((c) => KINDS[c.kind] + ": " + (c.name || "(no name)")).join(", ");
-  const group = (title, list, line) => h("details", {}, h("summary", { text: title + " (" + list.length + ")" }),
-    list.length ? h("div", { class: "list" }, list.slice(0, 600).map((x) => h("small", { text: line(x) }))) : h("small", { class: "muted", text: "Nobody." }));
+  const group = (title, list, line, extra) => h("details", {}, h("summary", { text: title + " (" + list.length + ")" }),
+    list.length ? h("div", { class: "list" }, list.slice(0, 600).map((x) => extra && x.memberships?.length
+      ? h("div", {}, h("small", { text: line(x) }), extra(x)) : h("small", { text: line(x) }))) : h("small", { class: "muted", text: "Nobody." }));
 
   function previewPanel(p) {
     const c = p.counts, run = p.run;
@@ -140,16 +147,19 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
       h("h2", { text: "Preview of " + (run.file_name || "the export") }),
       h("p", { class: "muted", text: "Nothing changes until you press Apply." }),
       group("Will fill in", p.fill, (x) => fullName(x) + " → " + target(x) + " · " + filling(x.candidates?.find((k) => k.answer !== "not_same")?.would_fill)
-        + (x.conflict ? " · skipped: clashes with another row" : "")),
+        + (x.conflict ? " · skipped: clashes with another row" : ""), twoMemberships),
       h("h3", { text: "Needs your check (" + p.review.length + ")" }),
       p.review.length ? h("div", { class: "list" }, p.review.map((x) => card(run, x)))
         : h("small", { class: "muted", text: "Nothing to check." }),
-      group("Nothing to change", p.no_change, (x) => fullName(x) + " → " + target(x) + (x.reason === "number_differs" ? " (number differs)" : "")),
+      group("Nothing to change", p.no_change, (x) => fullName(x) + " → " + target(x) + (x.reason === "number_differs" ? " (number differs)" : ""),
+        twoMemberships),
       group("No match", p.none, (x) => fullName(x) + " · " + (x.numbers || []).map((n) => "#" + n).join(", ") + (x.status ? " · " + x.status : "")),
       group("Membership needs action", p.needs_action, (x) => fullName(x) + " · " + x.status),
       h("div", { class: "list" },
         h("small", { text: "No member number (skipped): " + (c.no_number || 0) }),
         c.no_name ? h("small", { text: "No name (skipped): " + c.no_name }) : null,
+        c.two_memberships ? h("small", { text: people(c.two_memberships) + ([p.fill, p.review, p.no_change, p.none].flat().some((x) => x?.memberships?.length > 2)
+          ? " with more than one USA Water Polo membership, shown as one." : " with two USA Water Polo memberships, shown as one.") }) : null,
         c.bad_dates ? h("small", { text: people(c.bad_dates) + (c.bad_dates === 1 ? " has" : " have")
           + " a date that couldn't be read. That date is left out; check the file if it matters." }) : null,
         c.conflicts ? h("div", { class: "msg warn", text: "Skipped at Apply: " + people(c.conflicts)
@@ -170,6 +180,7 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
       h("b", { text: "Import applied" }),
       h("span", { text: "Filled in details for " + people(r.filled || 0) + (parts.length ? ": " + parts.join(", ") : "") + "." }),
       h("span", { text: [plural(r.confirmed || 0, "card") + " confirmed", r.skipped_review ? plural(r.skipped_review, "card") + " left for the next import" : null,
+        r.asked ? "asked " + plural(r.asked, "player") + " to choose their membership" : null,
         r.conflicts ? people(r.conflicts) + " skipped: clashed with another row" : null].filter(Boolean).join(" · ") + "." }));
   }
 
