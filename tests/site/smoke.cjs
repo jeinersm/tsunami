@@ -1870,6 +1870,8 @@ async function done(t) {
     const rows = (await qcard.locator(".li").allInnerTexts()).map((x) => x.replace(/\s+/g, " "));
     ok(rows.length === 2 && rows[0].includes("900111") && rows[0].includes("Mar 4, 1990") && rows[0].includes("Aug 31, 2027")
       && rows[1].includes("800222") && rows[1].includes("Mar 5, 1990") && rows[1].includes("Jun 30, 2026"), "account: each membership shows its number, birthday and expiry: " + rows.join(" | "));
+    const names = await qcard.getByRole("button", { name: "This one is mine" }).evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")));
+    ok(names.length === 2 && names[0] !== names[1] && names[0].includes("900111") && names[1].includes("800222"), "account: the two buttons have different accessible names, each with its number: " + names.join(" | "));
     await t.p.setViewportSize({ width: 320, height: 640 });
     ok(!(await widerThanScreen(t.p)), "account: the question card fits a 320-pixel phone");
     await qcard.locator(".li").nth(1).getByRole("button", { name: "This one is mine" }).click();
