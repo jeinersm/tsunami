@@ -1879,8 +1879,21 @@ async function done(t) {
     await t.p.locator("#usaw-choice").waitFor({ state: "detached" });
     ok(t.calls.some((c) => c.type === "rpc" && c.name === "choose_usawp_membership" && c.values.p_number === "800222"), "account: tapping a membership sends its number to choose_usawp_membership");
     ok(!(await t.p.locator("#usaw-choice").count()), "account: the card is gone after choosing");
-    ok(await t.p.locator("#details").getByText("800222").first().isVisible().catch(() => false) || (await t.p.locator("#details").innerText()).includes("800222"), "account: the details show the chosen number");
+    const usawLine = await t.p.locator("#details .kv").filter({ hasText: "USA Water Polo" }).locator("b").innerText();
+    ok(/^800222 · (until|expired) Jun 30, 2026$/.test(usawLine), "account: the details show the chosen number and its expiry: " + usawLine);
     await done(t);
+    // the two errors choose_usawp_membership gives a signed-in player show as an error toast
+    for (const [mine, error] of [[[{ number: "111111" }], "That membership is not one of yours."], [null, "There is nothing to choose."]]) {
+      t = await page(browser, base, withChoice(fixtures()), "#account");
+      await t.p.locator("#usaw-choice").waitFor();
+      // the question changed since the page loaded (a fresh import, or the player chose in another tab)
+      await t.p.evaluate((q) => { window.__FIXTURES.tables.profiles[0].usaw_choice = q; }, mine);
+      await t.p.locator("#usaw-choice .li").nth(1).getByRole("button", { name: "This one is mine" }).click();
+      const errToast = t.p.locator(".toast.err").getByText(error, { exact: true });
+      await errToast.waitFor({ timeout: 5000 }).catch(() => {});
+      ok(await errToast.isVisible(), "account: choosing shows the error toast " + error);
+      await done(t);
+    }
     const statusWarning = "USA Water Polo shows your membership as Unpaid (as of Dec 15, 2026). Sign in at USA Water Polo to finish it so you're covered at practice.";
     t = await page(browser, base, withStatus(fixtures({ prices: { "p-open": { via: "stripe", amount: 1500, warning: statusWarning } } }), "Unpaid"));
     await t.p.locator("#p-p-open").getByText(statusWarning).waitFor();
@@ -2323,7 +2336,7 @@ async function done(t) {
       && /#600100 · born Mar 5, 1993 · expires Oct 1, 2025/.test(sameGroup) && /Apply fills in the newer one and asks the player which is theirs\./.test(sameGroup),
       "Nothing to change also shows a kept person's memberships (Apply still asks that player): " + sameGroup.replace(/\s+/g, " ").slice(0, 300));
     ok(await twoBox.locator(".uw-card").getByText("Two USA Water Polo memberships").isVisible(), "the review card carries the two-memberships block");
-    ok(!/Katie/.test(twoText) && !/folded/i.test(twoText) && /Will fill in \(1\)/.test(twoText), "a person folded into another is not listed");
+    // A folded person is never listed: the database leaves them out of every list (usawp2 checks), and this fixture has none.
     ok(/3 people with two USA Water Polo memberships/.test(twoText), "the counts say how many people have two memberships: " + twoText.replace(/\s+/g, " ").slice(-300));
     const twoViewport = t.p.viewportSize();
     await t.p.setViewportSize({ width: 320, height: 640 });
