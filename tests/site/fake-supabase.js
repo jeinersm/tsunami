@@ -43,7 +43,7 @@
     then(ok, bad) { const r = this.run(); const d = this.kind === "select" && F.slowReads; return (d ? new Promise((res) => setTimeout(() => res(r), d)) : Promise.resolve(r)).then(ok, bad); }
     run() {
       record({ type: "table", table: this.t, kind: this.kind, cols: this.cols, filters: this.filters.map((f) => f.col), row: this.row ? Object.keys(this.row) : [] });
-      const data = (F.tables[this.t] = F.tables[this.t] || []);
+      const data = this.t === "agreement_status" ? agreementStatus() : (F.tables[this.t] = F.tables[this.t] || []);
       if (this.kind === "insert") { data.push({ id: "new-" + data.length, ...this.row }); return { data: null, error: null }; }
       if (this.kind === "update") { data.filter((r) => this.filters.every((f) => matches(r, f))).forEach((r) => Object.assign(r, this.row)); return { data: null, error: null }; }
       if (this.kind === "delete") { F.tables[this.t] = data.filter((r) => !this.filters.every((f) => matches(r, f))); return { data: null, error: null }; }
@@ -58,6 +58,22 @@
     }
   }
 
+  // Like the agreement_status view: for each player and current agreement, the latest acceptance of a version from
+  // counts_from on (fixtures may list earlier versions in an agreements table).
+  function agreementStatus() {
+    const current = F.tables.current_agreements || [], all = [...(F.tables.agreements || []), ...current];
+    const best = {};
+    for (const x of F.tables.agreement_acceptances || []) {
+      const b = all.find((g) => g.id === x.agreement_id);
+      if (!b) continue;
+      for (const a of current.filter((g) => g.kind === b.kind && (g.counts_from ?? g.version) <= b.version && b.version <= g.version)) {
+        const k = x.user_id + "|" + a.id;
+        if (!best[k] || best[k].accepted_version < b.version)
+          best[k] = { user_id: x.user_id, agreement_id: a.id, kind: a.kind, accepted_version: b.version, accepted_at: x.accepted_at, on_trial: x.on_trial ?? null };
+      }
+    }
+    return Object.values(best);
+  }
   // Like the real project: at most 1,000 rows per request, so a list that is not read in pages comes back short.
   const page = (rows, from = 0, to = null) => rows.slice(from, Math.min(to == null ? Infinity : to + 1, from + 1000));
   class Rpc {
@@ -103,7 +119,8 @@
       };
     }),
     my_prices: (a) => Object.fromEntries(a.p_practices.map((id) => [id, (F.prices && F.prices[id]) || { via: "stripe", amount: 1500 }])),
-    accept_agreement: (a) => { F.checked = a.p_checked; F.tables.agreement_acceptances.push({ user_id: F.signInAs, agreement_id: a.p_agreement, accepted_at: new Date().toISOString() }); return null; },
+    accept_agreement: (a) => { F.checked = a.p_checked; F.tables.agreement_acceptances.push({ user_id: F.signInAs, agreement_id: a.p_agreement, accepted_at: new Date().toISOString(),
+      on_trial: (F.tables.current_agreements.find((g) => g.id === a.p_agreement)?.trial_statements || []).length ? a.p_on_trial : null }); return null; },
     confirm_my_profile: (a) => { if (!a.p.usaw_expires) return { error: { message: "Please fill in: USA Water Polo membership expiry date." } }; F.saved = a.p; const me = F.tables.profiles.find((x) => x.id === F.signInAs); Object.assign(me, a.p, { profile_confirmed_at: new Date().toISOString() }); return me; },
     choose_usawp_membership: (a) => {
       if (!session) return { error: { message: "Sign in first." } };
@@ -122,7 +139,8 @@
     coach_members: () => F.members || [],
     coach_set_tier: (a) => { const m = (F.members || []).find((x) => x.id === a.p_user); const t = F.tables.tiers.find((x) => x.id === a.p_tier); if (m) Object.assign(m, { tier_id: a.p_tier, tier_set: !!t, tier_name: t ? t.name : m.tier_name, tier_until: a.p_until }); return null; },
     coach_invite: (a) => { F.tables.invites.push({ practice_id: a.p_practice, user_id: "22222222-0000-0000-0000-000000000002", invited_by: F.signInAs }); return "Alex Park"; },
-    coach_publish_agreement: (a) => { const ag = { id: "ag-" + a.p_kind, kind: a.p_kind, version: 1, title: a.p_title, body: a.p_body, url: a.p_url || null, published_at: new Date().toISOString(), statements: a.p_statements || [] };
+    coach_publish_agreement: (a) => { const ag = { id: "ag-" + a.p_kind, kind: a.p_kind, version: 1, title: a.p_title, body: a.p_body, url: a.p_url || null, published_at: new Date().toISOString(), statements: a.p_statements || [],
+      trial_statements: a.p_trial_statements || [], counts_from: 1 };
       F.tables.current_agreements.push(ag); return { ...ag, published_by: F.signInAs }; },
     coach_edit_agreement: () => null,
     claim_spot: (a) => {

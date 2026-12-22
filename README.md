@@ -103,8 +103,11 @@ signs up):
   **Failed membership payments** (Stripe's retries, and when coverage stops).
 - **Setup**: a **pause switch** for bookings and payments (admins; for the switch from TeamUp or a problem after
   opening: players cannot book, claim, switch role, pay or buy, while Stripe events, refunds, emails, cancelling and
-  coach actions carry on; held spots get back the time lost on resume), prices and refund rules (with who changed them last), tiers, agreements (code of conduct and privacy
-  policy, versioned; publishing a new version asks everyone to agree again), memberships, **discount codes** (% off,
+  coach actions carry on; held spots get back the time lost on resume), prices and refund rules (with who changed them last), tiers, agreements (code of conduct, privacy
+  policy and the USA Water Polo agreement, versioned; a new version keeps the statements players tick, one per line,
+  unless the coach edits them, and asks everyone to agree again unless the coach unticks that; the USA Water Polo
+  agreement has statements for members and for players on a trial, and players say which applies; "Fix text" never
+  changes the statements), memberships, **discount codes** (% off,
   dates, usage limit, drop-ins and/or memberships, never Olympic Club; players type a code, there is no list), pools and
   coaches.
 

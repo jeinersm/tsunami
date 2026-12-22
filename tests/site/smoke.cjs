@@ -83,6 +83,10 @@ const DETAILS = { first_name: "Jamie", last_name: "Rivera", phone: "4155550100",
   marketing_preference: "No", medical_notes: "", profile_confirmed_at: "2026-12-02T00:00:00Z" };
 const USAW = { id: "ag-usaw1", kind: "usa_water_polo", version: 1, title: "USA Water Polo membership", body: null, url: null, published_at: "2026-12-01T00:00:00Z",
   statements: ["I have an active USA Water Polo membership or trial.", "I acknowledge that USA Water Polo's trial membership does not go into effect immediately and that I must register for the trial at least two days before attending practice."] };
+// Version 2: members tick one statement, players on a trial tick two; version 1 agreements still count.
+const USAW2 = { id: "ag-usaw2", kind: "usa_water_polo", version: 2, title: "USA Water Polo membership", body: null, url: null, published_at: "2026-12-22T00:00:00Z",
+  statements: ["I have an active USA Water Polo membership."], counts_from: 1,
+  trial_statements: ["I have registered, or will register, for a USA Water Polo trial membership.", USAW.statements[1]] };
 function fixtures(over = {}) {
   const base = {
     session: { access_token: "t", user: { id: ME, email: "me@example.test" } },
@@ -1378,7 +1382,10 @@ async function done(t) {
     await t.p.getByRole("button", { name: "Pending", exact: true }).click();
     ok((await t.p.locator("#memberlist").innerText()).includes("Blair Chen") && !(await t.p.locator("#memberlist").innerText()).includes("Alex Park"), "Pending filter shows people who have not accepted the agreements");
     await t.p.getByRole("button", { name: "All", exact: true }).click();
+    await t.p.evaluate((id) => { window.__FIXTURES.tables.agreement_acceptances.push({ user_id: id, agreement_id: "ag-usaw1", accepted_at: "2026-12-03T00:00:00Z", on_trial: false }); }, OTHER);
     await t.p.locator("#memberlist").getByText("Alex Park").click();
+    await t.p.getByRole("dialog").getByText("Agreed as a member", { exact: true }).waitFor();
+    ok(true, "member details say how they agreed to the USA Water Polo agreement");
     const det = await t.p.getByRole("dialog").innerText();
     ok(/123456 · expires 2027-06-30/.test(det) && /36 on Dec 31/.test(det) && /Google/.test(det) && /Sam Park/.test(det), "member details show USAWP, age on Dec 31, sign-in and emergency contact");
     ok(/they\/them/.test(det) && /Non-binary, Genderqueer/.test(det) && /1 Main St, San Francisco, CA 94110/.test(det) && /Asthma/.test(det), "coaches see pronouns, gender, address and medical notes");
@@ -1722,6 +1729,33 @@ async function done(t) {
     await t.p.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
     await t.p.getByText(/Published\. Players are asked/).waitFor();
     ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_publish_agreement"), "coach publishes a privacy policy");
+    // The USA Water Polo agreement is two statements to tick and no text: a new version keeps them unless the coach edits them.
+    const agreementRow = t.p.locator("section").filter({ hasText: "Agreements" }).locator(".li").filter({ hasText: "USA Water Polo" });
+    ok(!(await agreementRow.getByText(/no text yet/).count()), "agreements: one made of statements is not flagged as having no text");
+    await agreementRow.getByRole("button", { name: "New version" }).click();
+    ok((await t.p.locator("#ag_statements").inputValue()) === USAW.statements.join("\n"), "agreements: a new version starts from the current statements, one per line");
+    ok(await t.p.getByLabel("Statements for members, one per line").isVisible() && (await t.p.locator("#ag_trial_statements").inputValue()) === ""
+      && await t.p.locator("#ag_ask_again").isChecked(), "agreements: the USA Water Polo agreement also has a box for players on a trial, and asks everyone again by default");
+    await t.p.locator("#ag_statements").fill(USAW.statements[0] + "\n\n  " + USAW.statements[1] + " Changed.  \n");
+    await t.p.locator("#ag_trial_statements").fill("Trial one.\n  Trial two. \n\n");
+    await t.p.locator("#ag_ask_again").uncheck();
+    await t.p.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
+    await t.p.getByText(/Published\. Earlier agreements still count; new players agree to this version\./).waitFor();
+    const pubUsaw = t.calls.filter((c) => c.type === "rpc" && c.name === "coach_publish_agreement" && c.values.p_kind === "usa_water_polo").pop();
+    ok(pubUsaw && JSON.stringify(pubUsaw.values.p_statements) === JSON.stringify([USAW.statements[0], USAW.statements[1] + " Changed."]),
+      "agreements: publishing a new USA Water Polo version sends its statements, one per non-empty line, trimmed");
+    ok(JSON.stringify(pubUsaw.values.p_trial_statements) === JSON.stringify(["Trial one.", "Trial two."]) && pubUsaw.values.p_ask_again === false,
+      "agreements: ...and the trial statements, and whether to ask everyone again");
+    const priv = t.calls.find((c) => c.type === "rpc" && c.name === "coach_publish_agreement" && c.values.p_kind === "privacy");
+    ok(priv && Array.isArray(priv.values.p_statements) && priv.values.p_statements.length === 0 && JSON.stringify(priv.values.p_trial_statements) === "[]"
+      && priv.values.p_ask_again === true, "agreements: an agreement with no statements publishes none, and a first version has nobody to ask again");
+    await agreementRow.getByRole("button", { name: "Fix text" }).click();
+    const fixDialog = t.p.getByRole("dialog");
+    ok(await fixDialog.getByText(USAW.statements[0], { exact: true }).isVisible()
+      && await fixDialog.getByText("To change the statements, publish a new version.", { exact: true }).isVisible()
+      && !(await t.p.locator("#ag_statements").count()),
+      "agreements: Fix text shows the statements but changes them only through a new version");
+    await fixDialog.getByRole("button", { name: "Close" }).click();
     // Staff added by email before they have an account: waits until they sign up and confirm that email.
     const coachesBox = t.p.locator("section").filter({ has: t.p.getByRole("heading", { name: "Coaches", exact: true }) });
     await coachesBox.getByRole("button", { name: "Add staff by email" }).click();
@@ -1833,6 +1867,45 @@ async function done(t) {
     const tappedU = await usawRow.getByRole("button", { name: "I agree" }).click({ timeout: 3000 }).then(() => true, () => false);
     ok(tappedU, "...and the USA Water Polo I agree works on the first tap once both are ticked");
     await t.p.evaluate(() => { window.__FIXTURES.slowReads = 0; });
+    await done(t);
+
+    // 20c. Version 2 of the USA Water Polo agreement: the player says whether they have a membership or a trial and
+    // ticks only that choice's statements.
+    t = await page(browser, base, fixtures({ tables: { current_agreements: [fixtures().tables.current_agreements[0], USAW2],
+      agreements: [USAW], agreement_acceptances: [{ user_id: ME, agreement_id: "ag-coc1", accepted_at: "2026-12-02T00:00:00Z" }] } }), "#account");
+    const usaw2 = t.p.locator("#agreements .li").filter({ hasText: "USA Water Polo membership" });
+    await usaw2.waitFor();
+    const agree2 = usaw2.getByRole("button", { name: "I agree" });
+    ok(await usaw2.getByText("Which describes you?").isVisible() && !(await usaw2.locator("input[type=checkbox]").count()) && await agree2.isDisabled(),
+      "trial choice: the player chooses first, and nothing can be ticked or agreed before that");
+    await usaw2.getByLabel("I have a USA Water Polo membership").check();
+    ok(await usaw2.getByText("I have an active USA Water Polo membership.", { exact: true }).isVisible() && !(await usaw2.getByText(/two days before/).count())
+      && await agree2.isDisabled(), "trial choice: a member sees only their one statement, still to tick");
+    await usaw2.getByText("I have an active USA Water Polo membership.", { exact: true }).click();
+    ok(!(await agree2.isDisabled()), "trial choice: ticking it unlocks I agree");
+    await usaw2.getByLabel("I'm using a USA Water Polo trial").check();
+    ok(await usaw2.getByText("I have registered, or will register, for a USA Water Polo trial membership.", { exact: true }).isVisible()
+      && await usaw2.getByText(USAW.statements[1], { exact: true }).isVisible() && !(await usaw2.getByText("I have an active USA Water Polo membership.", { exact: true }).count())
+      && await agree2.isDisabled(), "trial choice: switching to a trial shows the two trial statements, word for word, none ticked yet");
+    await usaw2.getByText("I have registered, or will register, for a USA Water Polo trial membership.", { exact: true }).click();
+    ok(await agree2.isDisabled(), "trial choice: one trial statement is not enough");
+    await usaw2.getByText(USAW.statements[1], { exact: true }).click();
+    await agree2.click();
+    await usaw2.getByText(/^Agreed /).waitFor();
+    const acc2 = t.calls.filter((c) => c.type === "rpc" && c.name === "accept_agreement").pop();
+    ok(acc2 && acc2.values.p_on_trial === true && JSON.stringify(acc2.values.p_checked) === "[1,2]" && acc2.values.p_agreement === "ag-usaw2",
+      "trial choice: agreeing sends the choice and both trial statement numbers");
+    ok(await usaw2.getByText("I'm using a USA Water Polo trial", { exact: true }).isVisible() && !(await usaw2.getByRole("radio").count()),
+      "trial choice: once agreed, the row says which they chose");
+    await done(t);
+
+    // 20d. A player who agreed to version 1 is not asked again when version 2 keeps earlier agreements.
+    t = await page(browser, base, fixtures({ tables: { current_agreements: [fixtures().tables.current_agreements[0], USAW2], agreements: [USAW] } }), "#account");
+    const usaw2b = t.p.locator("#agreements .li").filter({ hasText: "USA Water Polo membership" });
+    await usaw2b.waitFor();
+    ok(await usaw2b.getByText(/^Agreed Dec [12], 2026 · version 1$/).isVisible() && !(await usaw2b.getByRole("button", { name: "I agree" }).count())
+      && !(await usaw2b.getByText("Which describes you?").count()), "trial choice: an earlier agreement that still counts shows as agreed, with its version, and asks nothing");
+    ok(!t.calls.some((c) => c.type === "rpc" && c.name === "accept_agreement"), "trial choice: nothing is agreed for them");
     await done(t);
 
     // 21. A spot opened and the membership covers it: Claim spot, no payment.

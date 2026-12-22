@@ -3,6 +3,8 @@ import { creditEntries, payRow, sessionsBlock, teamupMemberships } from "./histo
 import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { countWord, F, h, isoDay, money, ms, pacificDate, plural, shortDate, upcomingTime, usawPrompting, usawStatusText } from "./view-helpers.js?v=__BUILD__";
 
+// The USA Water Polo agreement's choice (James's wording, Dec 22 2026): true means a trial.
+const TRIAL_CHOICES = [[false, "I have a USA Water Polo membership"], [true, "I'm using a USA Water Polo trial"]];
 export const agreementName = (a) => a.title || (a.kind === "privacy" ? "Privacy policy" : a.kind === "usa_water_polo" ? "USA Water Polo membership" : "Team code of conduct");
 export const planEvery = (pl) => pl.billing === "once" ? "one payment · " + pl.duration_days + " days"
   : "every " + (pl.interval_count > 1 ? pl.interval_count + " " : "") + pl.interval + (pl.interval_count > 1 ? "s" : "");
@@ -60,7 +62,7 @@ export function createAccount({
   isIOS, isStandalone, vapidPublicKey, minimumPassword,
 }) {
   const initialView = () => ({
-    draft: null, editDetails: false, ticks: {}, codeOpen: false, histView: { filter: "all", shown: 25 },
+    draft: null, editDetails: false, ticks: {}, trialChoice: {}, codeOpen: false, histView: { filter: "all", shown: 25 },
     payFilter: "all", payShown: 25, pushOn: undefined,
   });
   let ui = initialView();
@@ -161,23 +163,43 @@ export function createAccount({
     return h("section", { class: "panel", id: "agreements" }, h("h2", { text: "Agreements" }),
       h("p", { class: "sub", text: "Agree to the latest version of each before signing up (the privacy policy is optional). When a coach publishes a new version you are asked again." }),
       h("div", { class: "list" }, agreements.map((a) => {
-        const st = a.statements || [], done = accepted[a.id];
+        const done = accepted[a.id], earlier = done && done.accepted_version < a.version;
+        // The USA Water Polo agreement can ask whether the player has a membership or a trial; each has its own statements.
+        const choosing = !!(a.trial_statements || []).length;
+        let onTrial = done ? done.on_trial : ui.trialChoice[a.id];
+        const listFor = () => (choosing ? (onTrial == null ? [] : onTrial ? a.trial_statements : a.statements || []) : a.statements || []);
+        let st = listFor();
         const t = ticks[a.id] || (ticks[a.id] = new Set());
-        const agree = h("button", { class: "btn sm primary", disabled: (st.length && t.size < st.length), text: "I agree",
+        const ready = () => (!choosing || onTrial != null) && t.size >= st.length;
+        const agree = h("button", { class: "btn sm primary", disabled: !ready(), text: "I agree",
           onclick: () => act(async () => {
-            await rpc("accept_agreement", { p_agreement: a.id, p_checked: st.length ? st.map((_, i) => i + 1) : null });
+            await rpc("accept_agreement", { p_agreement: a.id, p_checked: st.length ? st.map((_, i) => i + 1) : null, ...(choosing ? { p_on_trial: onTrial } : {}) });
             // Show "Agreed" now, not after the page reloads everything (a second or two), or it looks like the tap didn't take.
-            accepted[a.id] = new Date().toISOString(); render();
+            accepted[a.id] = { accepted_at: new Date().toISOString(), accepted_version: a.version, on_trial: choosing ? onTrial : null }; render();
           }, "Thanks, saved.") });
+        // Changed in place, not by redrawing the page: the page does not redraw while a box or button has focus.
+        const stBox = h("div", { class: "statements" });
+        const fill = () => {
+          stBox.replaceChildren(...st.map((x, i) => h("label", { class: "check" },
+            h("input", { type: "checkbox", checked: !!done || t.has(i), disabled: !!done, onchange: (e) => { if (e.target.checked) t.add(i); else t.delete(i); agree.disabled = !ready(); } }),
+            h("span", { text: x }))));
+          stBox.hidden = !st.length || !!earlier;
+        };
+        fill();
+        const pick = (v) => { onTrial = ui.trialChoice[a.id] = v; t.clear(); st = listFor(); fill(); agree.disabled = !ready(); };
+        const choice = !choosing || earlier ? null : done
+          ? (onTrial == null ? null : h("small", { class: "muted", text: TRIAL_CHOICES.find((c) => c[0] === onTrial)[1] }))
+          : h("fieldset", { class: "multi" }, h("legend", { text: "Which describes you?" }),
+              TRIAL_CHOICES.map(([v, label]) => h("label", { class: "check" },
+                h("input", { type: "radio", name: "trial_" + a.id, checked: onTrial === v, onchange: () => pick(v) }), h("span", { text: label }))));
         return h("div", { class: "li agree" },
           h("div", {}, h("b", { text: agreementName(a) + (a.kind === "privacy" ? " (optional)" : "") + " · version " + a.version }),
             /^https:\/\//i.test(a.url || "") ? h("a", { href: a.url, target: "_blank", rel: "noopener", text: "Read it" }) : null,   // the database also allows only https links
             a.body ? h("details", {}, h("summary", { text: "Read it here" }), h("div", { class: "agreement-text", text: a.body })) : null,
-            st.length ? h("div", { class: "statements" }, st.map((x, i) => h("label", { class: "check" },
-              h("input", { type: "checkbox", checked: !!done || t.has(i), disabled: !!done, onchange: (e) => { if (e.target.checked) t.add(i); else t.delete(i); agree.disabled = t.size < st.length; } }),
-              h("span", { text: x })))) : null,
-            !a.url && !a.body && !st.length ? h("small", { text: "Ask a coach for a copy." }) : null),
-          done ? h("span", { class: "chip good", text: "Agreed " + F(ms(done), { month: "short", day: "numeric", year: "numeric" }) }) : agree);
+            choice,
+            stBox,
+            !a.url && !a.body && !st.length && !choosing ? h("small", { text: "Ask a coach for a copy." }) : null),
+          done ? h("span", { class: "chip good", text: "Agreed " + F(ms(done.accepted_at), { month: "short", day: "numeric", year: "numeric" }) + (earlier ? " · version " + done.accepted_version : "") }) : agree);
       })));
   }
   const openBilling = () => act(async () => { const { url } = await fn("billing-portal", {}); location.assign(url); return "Opening billing…"; }, (x) => x);

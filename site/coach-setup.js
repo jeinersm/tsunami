@@ -24,7 +24,7 @@ export async function readCoachSetup(current, {
 }
 
 const CODE_STATUS = { live: ["Live", "good"], scheduled: ["Not started", "blue"], ended: ["Ended", ""], used_up: ["Used up", "warn"], off: ["Off", ""] };
-const AGREEMENT_KINDS = [["code_of_conduct", "Code of conduct"], ["privacy", "Privacy policy"]];
+const AGREEMENT_KINDS = [["code_of_conduct", "Code of conduct"], ["privacy", "Privacy policy"], ["usa_water_polo", "USA Water Polo membership"]];
 
 export function createCoachSetup({ act, ask, modal, toast, pname, tiersEnabled, now }) {
   let draft = null;
@@ -202,17 +202,40 @@ export function createCoachSetup({ act, ask, modal, toast, pname, tiersEnabled, 
   }
   function agreementsAdminPanel(agreements) {
     const form = (kind, a, fix) => {
-      const v = { title: a ? a.title : AGREEMENT_KINDS.find((k) => k[0] === kind)[1], body: a ? a.body || "" : "", url: a ? a.url || "" : "" };
+      const usaw = kind === "usa_water_polo";
+      const statements = (a && a.statements) || [], trial = (a && a.trial_statements) || [];
+      const v = { title: a ? a.title : AGREEMENT_KINDS.find((k) => k[0] === kind)[1], body: a ? a.body || "" : "", url: a ? a.url || "" : "",
+        statements: statements.join("\n"), trial: trial.join("\n"), askAgain: true };
+      // Statements are what the player ticks one by one; a fix never changes them (acceptances count them), a new version can.
+      // The USA Water Polo agreement has a list for members and one for players on a trial; each player ticks only theirs.
+      const shown = (label, list) => (list.length ? h("div", { class: "f" }, label, h("ul", {}, list.map((st) => h("li", { text: st })))) : null);
+      const box = (label, id, key) => h("label", { class: "f" }, label,
+        h("textarea", { id, rows: 4, text: v[key], oninput: (e) => { v[key] = e.target.value; } }));
+      const statementsFields = fix
+        ? (statements.length || trial.length ? [shown(usaw ? "Statements for members" : "Statements to tick", statements),
+            shown("Statements for players on a trial", trial),
+            h("small", { class: "muted", text: "To change the statements, publish a new version." })] : [])
+        : [box(usaw ? "Statements for members, one per line" : "Statements to tick, one per line", "ag_statements", "statements"),
+            usaw ? box("Statements for players on a trial, one per line", "ag_trial_statements", "trial") : null,
+            usaw ? h("small", { class: "muted", text: "With statements for players on a trial, players first say whether they have a membership or a trial." }) : null];
+      // A new version asks everyone again unless the coach unticks this; then agreements to earlier versions keep counting.
+      const askAgain = !fix && a ? h("label", { class: "check" },
+        h("input", { id: "ag_ask_again", type: "checkbox", checked: true, onchange: (e) => { v.askAgain = e.target.checked; } }),
+        h("span", { text: "Ask everyone who agreed to an earlier version to agree again" })) : null;
+      const lines = (x) => x.split("\n").map((y) => y.trim()).filter(Boolean);
       const close = modal([h("h3", { text: fix ? "Fix " + v.title : (a ? "New version of " : "Publish ") + v.title }),
-        h("p", { class: "muted", text: fix ? "For typos and small fixes. Nobody is asked to agree again." : "Everyone is asked to agree to the new version before their next signup." }),
+        h("p", { class: "muted", text: fix ? "For typos and small fixes. Nobody is asked to agree again." : "Players are asked to agree to the new version before their next signup." }),
         h("label", { class: "f" }, "Title", h("input", { id: "ag_title", value: v.title, oninput: (e) => { v.title = e.target.value; } })),
         h("label", { class: "f" }, "Text", h("textarea", { id: "ag_body", rows: 10, text: v.body, oninput: (e) => { v.body = e.target.value; } })),
         h("label", { class: "f" }, "Or a link to it", h("input", { id: "ag_url", type: "url", value: v.url, placeholder: "https://tsunamipolo.org/…", oninput: (e) => { v.url = e.target.value; } })),
+        ...statementsFields, askAgain,
         h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
           h("button", { class: "btn primary", text: fix ? "Save" : "Publish", onclick: () => {
             close();
             act(() => (fix ? rpc("coach_edit_agreement", { p_agreement: a.id, p_title: v.title, p_body: v.body, p_url: v.url })
-              : rpc("coach_publish_agreement", { p_kind: kind, p_title: v.title, p_body: v.body, p_url: v.url })), fix ? "Saved." : "Published. Players are asked to agree next time.");
+              : rpc("coach_publish_agreement", { p_kind: kind, p_title: v.title, p_body: v.body, p_url: v.url, p_statements: lines(v.statements),
+                  p_trial_statements: usaw ? lines(v.trial) : [], p_ask_again: v.askAgain })),
+              fix ? "Saved." : v.askAgain ? "Published. Players are asked to agree next time." : "Published. Earlier agreements still count; new players agree to this version.");
           } }))]);
     };
     return h("section", { class: "panel" }, h("h2", { text: "Agreements" }),
@@ -221,7 +244,8 @@ export function createCoachSetup({ act, ask, modal, toast, pname, tiersEnabled, 
         const a = agreements.find((x) => x.kind === kind);
         return h("div", { class: "li" },
           h("div", {}, h("b", { text: a ? a.title + " · version " + a.version : t }),
-            h("small", { text: a ? "Published " + shortDate(ms(a.published_at)) + (a.body || a.url ? "" : " · no text yet: add it before launch") : "Not used yet" })),
+            h("small", { text: a ? "Published " + shortDate(ms(a.published_at)) + (a.body || a.url || (a.statements && a.statements.length) ? "" : " · no text yet: add it before launch")
+              + (a.counts_from && a.counts_from < a.version ? " · agreements to version " + a.counts_from + " on still count" : "") : "Not used yet" })),
           h("span", { class: "row" }, a ? h("button", { class: "btn sm", text: "Fix text", onclick: () => form(kind, a, true) }) : null,
             h("button", { class: "btn sm", text: a ? "New version" : "Publish", onclick: () => form(kind, a, false) })));
       })));

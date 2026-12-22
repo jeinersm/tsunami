@@ -13,11 +13,21 @@ so an absent or inconclusive result needs manual reconciliation and never releas
 cancellation allows a new attempt. The payment and original admin's activity entry are recorded together. An unresolved
 attempt also blocks closing the player's account; after resolution, account closure removes its saved receipt email.
 
-Live: `20261221120000_usawp_import.sql`, the USA Water Polo import, is applied in production, and the 2026-12-21 export
-is staged there. Pending deployment: only `20261222050000_usawp_two_memberships.sql` (two memberships for one person,
-below). Applying it to production and recording its version in `supabase_migrations.schema_migrations` wait for James's
-OK. After it is applied, the coach uploads the export again (the staged run was worked out without the new rules) and
-then presses Apply.
+Live: `20261221120000_usawp_import.sql`, the USA Water Polo import, and `20261222050000_usawp_two_memberships.sql` (two
+memberships for one person, below) are applied in production, and the 2026-12-21 export is staged there. The coach
+uploads the export again (the staged run was worked out before two memberships fold) and then presses Apply.
+Pending deployment: only `20261222080000_usawp_agreement_trial_choice.sql` (membership or trial, below). Applying it to
+production and recording its version in `supabase_migrations.schema_migrations` wait for James's OK.
+- Membership or trial (`20261222080000_usawp_agreement_trial_choice.sql`, James, Dec 22 2026): most players are not on a
+  USA Water Polo trial, so the agreement asks "Which describes you?" ("I have a USA Water Polo membership" or "I'm using a
+  USA Water Polo trial") and the player ticks only that choice's statements (`agreements.statements` for members,
+  `agreements.trial_statements` for a trial; only the USA Water Polo agreement may have trial statements). The choice is
+  saved as `agreement_acceptances.on_trial`, shown in a member's details in Coach tools and in the data download
+  (`usa_water_polo.agreed_as`). The migration publishes version 2 with James's wording and keeps version 1 agreements
+  counting: `agreements.counts_from` is the earliest version whose acceptance still counts, a new version asks everyone
+  again unless the coach unticks "Ask everyone who agreed to an earlier version to agree again", and `missing_agreement`
+  and the `agreement_status` view (players read their own rows, coaches everyone's) apply it. Tests: the `usawtrial:`
+  checks in `tests/db_test.sql` and the "trial choice" and "agreements:" checks in `tests/site/smoke.cjs`.
 The import fills the member number, expiry, birthday, pronouns and membership status that players left blank from USA Water Polo's
 membership-status export. It never reads or stores gender, and it never overwrites something a player confirmed. Sure
 matches are filled; uncertain matches become cards a coach answers by hand ("same person" or "not the same"), and the
@@ -459,7 +469,7 @@ Agreements and profile
   optional. COVID and vaccine waivers retired.
 - Collect gender, pronouns, address and medical notes (coaches only). Later answer: **no family accounts**. USA Water
   Polo number and expiry are required; an expiry before a session warns but never blocks. The liability waiver text is
-  still open; the USA Water Polo agreement (two statements) is live.
+  still open; the USA Water Polo agreement is live (version 2 asks whether the player has a membership or a trial).
 
 Payments
 - Encourage the cheapest method. ACH bank debit for memberships, shown first (about 0.8% vs 2.9% + 30 cents; roughly

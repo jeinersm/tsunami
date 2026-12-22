@@ -116,8 +116,9 @@ const readPlans = () => q(sb.from("plans").select("*").order("sort").order("amou
 const readVenues = () => q(sb.from("venues").select("*").order("sort").order("name"));
 const readTiers = () => q(sb.from("tiers").select("*").order("sort").order("name"));
 const readAgreements = () => q(sb.from("current_agreements").select("*").order("kind"));
-const readAccepted = (uid) => q(sb.from("agreement_acceptances").select("agreement_id, accepted_at").eq("user_id", uid))
-  .then((rows) => Object.fromEntries(rows.map((a) => [a.agreement_id, a.accepted_at])));
+// The current agreements I'm covered for, keyed by agreement: the database decides when an earlier version still counts.
+const readAccepted = (uid) => q(sb.from("agreement_status").select("agreement_id, accepted_version, accepted_at, on_trial").eq("user_id", uid))
+  .then((rows) => Object.fromEntries(rows.map((a) => [a.agreement_id, a])));
 const readPayments = (uid) => sb.from("payments").select("*").eq("user_id", uid);
 const byId = (rows) => Object.fromEntries(rows.map((row) => [row.id, row]));
 const DIRECTORY_COLUMNS = "id, email, first_name, last_name, role";
