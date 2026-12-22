@@ -101,8 +101,9 @@ signs up):
   date, totals, and a Refund button for any amount up to what is left. Refunds made in Stripe show up here too.
   Above it: **Still owed** (players a coach added who have not paid: Charge card, Copy Pay link, Mark paid, Waive) and
   **Failed membership payments** (Stripe's retries, and when coverage stops).
-- **Setup**: prices and refund rules (with who changed them last), tiers, agreements (code of conduct and privacy
-  policy, versioned; publishing a new version asks everyone to agree again), memberships, **discount codes** (% off,
+- **Setup**: prices and refund rules (with who changed them last), tiers, agreements (code of conduct, privacy
+  policy and the USA Water Polo agreement, versioned; publishing a new version asks everyone to agree again and keeps the
+  statements players tick, one per line, unless the coach edits them; "Fix text" never changes the statements), memberships, **discount codes** (% off,
   dates, usage limit, drop-ins and/or memberships, never Olympic Club; players type a code, there is no list), pools and
   coaches.
 

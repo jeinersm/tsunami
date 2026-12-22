@@ -1684,6 +1684,26 @@ async function done(t) {
     await t.p.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
     await t.p.getByText(/Published\. Players are asked/).waitFor();
     ok(t.calls.some((c) => c.type === "rpc" && c.name === "coach_publish_agreement"), "coach publishes a privacy policy");
+    // The USA Water Polo agreement is two statements to tick and no text: a new version keeps them unless the coach edits them.
+    const agreementRow = t.p.locator("section").filter({ hasText: "Agreements" }).locator(".li").filter({ hasText: "USA Water Polo" });
+    ok(!(await agreementRow.getByText(/no text yet/).count()), "agreements: one made of statements is not flagged as having no text");
+    await agreementRow.getByRole("button", { name: "New version" }).click();
+    ok((await t.p.locator("#ag_statements").inputValue()) === USAW.statements.join("\n"), "agreements: a new version starts from the current statements, one per line");
+    await t.p.locator("#ag_statements").fill(USAW.statements[0] + "\n\n  " + USAW.statements[1] + " Changed.  \n");
+    await t.p.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
+    await t.p.getByText(/Published\. Players are asked/).waitFor();
+    const pubUsaw = t.calls.filter((c) => c.type === "rpc" && c.name === "coach_publish_agreement" && c.values.p_kind === "usa_water_polo").pop();
+    ok(pubUsaw && JSON.stringify(pubUsaw.values.p_statements) === JSON.stringify([USAW.statements[0], USAW.statements[1] + " Changed."]),
+      "agreements: publishing a new USA Water Polo version sends its statements, one per non-empty line, trimmed");
+    const priv = t.calls.find((c) => c.type === "rpc" && c.name === "coach_publish_agreement" && c.values.p_kind === "privacy");
+    ok(priv && Array.isArray(priv.values.p_statements) && priv.values.p_statements.length === 0, "agreements: an agreement with no statements publishes none");
+    await agreementRow.getByRole("button", { name: "Fix text" }).click();
+    const fixDialog = t.p.getByRole("dialog");
+    ok(await fixDialog.getByText(USAW.statements[0], { exact: true }).isVisible()
+      && await fixDialog.getByText("To change the statements, publish a new version.", { exact: true }).isVisible()
+      && !(await t.p.locator("#ag_statements").count()),
+      "agreements: Fix text shows the statements but changes them only through a new version");
+    await fixDialog.getByRole("button", { name: "Close" }).click();
     // Staff added by email before they have an account: waits until they sign up and confirm that email.
     const coachesBox = t.p.locator("section").filter({ has: t.p.getByRole("heading", { name: "Coaches", exact: true }) });
     await coachesBox.getByRole("button", { name: "Add staff by email" }).click();

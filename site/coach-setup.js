@@ -24,7 +24,7 @@ export async function readCoachSetup(current, {
 }
 
 const CODE_STATUS = { live: ["Live", "good"], scheduled: ["Not started", "blue"], ended: ["Ended", ""], used_up: ["Used up", "warn"], off: ["Off", ""] };
-const AGREEMENT_KINDS = [["code_of_conduct", "Code of conduct"], ["privacy", "Privacy policy"]];
+const AGREEMENT_KINDS = [["code_of_conduct", "Code of conduct"], ["privacy", "Privacy policy"], ["usa_water_polo", "USA Water Polo membership"]];
 
 export function createCoachSetup({ act, ask, modal, toast, pname, tiersEnabled, now }) {
   let draft = null;
@@ -181,17 +181,28 @@ export function createCoachSetup({ act, ask, modal, toast, pname, tiersEnabled, 
   }
   function agreementsAdminPanel(agreements) {
     const form = (kind, a, fix) => {
-      const v = { title: a ? a.title : AGREEMENT_KINDS.find((k) => k[0] === kind)[1], body: a ? a.body || "" : "", url: a ? a.url || "" : "" };
+      const statements = (a && a.statements) || [];
+      const v = { title: a ? a.title : AGREEMENT_KINDS.find((k) => k[0] === kind)[1], body: a ? a.body || "" : "", url: a ? a.url || "" : "",
+        statements: statements.join("\n") };
+      // Statements are what the player ticks one by one; a fix never changes them (acceptances count them), a new version can.
+      const statementsField = fix
+        ? (statements.length ? h("div", { class: "f" }, "Statements to tick",
+            h("ul", {}, statements.map((st) => h("li", { text: st }))),
+            h("small", { class: "muted", text: "To change the statements, publish a new version." })) : null)
+        : h("label", { class: "f" }, "Statements to tick, one per line",
+            h("textarea", { id: "ag_statements", rows: 4, text: v.statements, oninput: (e) => { v.statements = e.target.value; } }));
       const close = modal([h("h3", { text: fix ? "Fix " + v.title : (a ? "New version of " : "Publish ") + v.title }),
         h("p", { class: "muted", text: fix ? "For typos and small fixes. Nobody is asked to agree again." : "Everyone is asked to agree to the new version before their next signup." }),
         h("label", { class: "f" }, "Title", h("input", { id: "ag_title", value: v.title, oninput: (e) => { v.title = e.target.value; } })),
         h("label", { class: "f" }, "Text", h("textarea", { id: "ag_body", rows: 10, text: v.body, oninput: (e) => { v.body = e.target.value; } })),
         h("label", { class: "f" }, "Or a link to it", h("input", { id: "ag_url", type: "url", value: v.url, placeholder: "https://tsunamipolo.org/…", oninput: (e) => { v.url = e.target.value; } })),
+        statementsField,
         h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
           h("button", { class: "btn primary", text: fix ? "Save" : "Publish", onclick: () => {
             close();
+            const lines = v.statements.split("\n").map((x) => x.trim()).filter(Boolean);
             act(() => (fix ? rpc("coach_edit_agreement", { p_agreement: a.id, p_title: v.title, p_body: v.body, p_url: v.url })
-              : rpc("coach_publish_agreement", { p_kind: kind, p_title: v.title, p_body: v.body, p_url: v.url })), fix ? "Saved." : "Published. Players are asked to agree next time.");
+              : rpc("coach_publish_agreement", { p_kind: kind, p_title: v.title, p_body: v.body, p_url: v.url, p_statements: lines })), fix ? "Saved." : "Published. Players are asked to agree next time.");
           } }))]);
     };
     return h("section", { class: "panel" }, h("h2", { text: "Agreements" }),
@@ -200,7 +211,7 @@ export function createCoachSetup({ act, ask, modal, toast, pname, tiersEnabled, 
         const a = agreements.find((x) => x.kind === kind);
         return h("div", { class: "li" },
           h("div", {}, h("b", { text: a ? a.title + " · version " + a.version : t }),
-            h("small", { text: a ? "Published " + shortDate(ms(a.published_at)) + (a.body || a.url ? "" : " · no text yet: add it before launch") : "Not used yet" })),
+            h("small", { text: a ? "Published " + shortDate(ms(a.published_at)) + (a.body || a.url || (a.statements && a.statements.length) ? "" : " · no text yet: add it before launch") : "Not used yet" })),
           h("span", { class: "row" }, a ? h("button", { class: "btn sm", text: "Fix text", onclick: () => form(kind, a, true) }) : null,
             h("button", { class: "btn sm", text: a ? "New version" : "Publish", onclick: () => form(kind, a, false) })));
       })));
