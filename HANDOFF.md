@@ -13,7 +13,8 @@ so an absent or inconclusive result needs manual reconciliation and never releas
 cancellation allows a new attempt. The payment and original admin's activity entry are recorded together. An unresolved
 attempt also blocks closing the player's account; after resolution, account closure removes its saved receipt email.
 
-Pending deployment: `20261221120000_usawp_import.sql`, the USA Water Polo import. Applying it to production, recording its
+Pending deployment: `20261221120000_usawp_import.sql`, the USA Water Polo import, and `20261221150000_usawp_two_memberships.sql`
+(two memberships for one person, below). Applying them to production, recording its
 version in `supabase_migrations.schema_migrations`, and the first import (with the 2026-12-21 export) wait for James's OK.
 It fills the member number, expiry, birthday, pronouns and membership status that players left blank from USA Water Polo's
 membership-status export. It never reads or stores gender, and it never overwrites something a player confirmed. Sure
@@ -27,6 +28,22 @@ yet keep what was matched, and it carries over when they sign up.
   `coach_usawp_*` functions: stage, preview, answer, undo, apply). The browser only parses the CSV and shows what the
   database returns. Tests are the `usawp:` checks in `tests/db_test.sql` and the USA Water Polo checks in
   `tests/site/smoke.cjs`.
+- Two memberships for one person (`20261221150000_usawp_two_memberships.sql`): USA Water Polo sometimes keeps two
+  memberships for one person. Two export people fold into one card when each has exactly one candidate, the same record,
+  neither matched by a remembered answer, and both birthdays are present, and either the full names match and the birthdays
+  are within 7 days, or the last names match and the birthdays are equal (Katie and Kaitlyn), or the last names and first
+  letters match and the birthdays are within 7 days. The kept membership has the latest expiry (nulls last), then the lower
+  person number. The card matches by its best membership and lists all of them; a combined card a coach confirmed stays
+  combined next month. Apply fills the kept (newer) number, expiry and status, leaves the birthday alone when the
+  memberships disagree, and saves the memberships as `usaw_choice` on the profile (or the TeamUp record).
+- The player's question: the Account page card "USA Water Polo has two memberships for you. Which one is yours?" with a
+  "This one is mine" button per membership, and a pointer on the booking screen (never blocks booking; not in `setupTodo`).
+  `choose_usawp_membership(p_number)` sets the number, expiry, status and birthday from the pick, remembers the answers
+  and clears the question. It also clears when the player types a number themselves, when a TeamUp person with a question
+  signs up (it moves to the account without resetting "details confirmed"), when TeamUp records merge, and when the
+  account closes. Coaches see "USAWP: player to choose" in Members and a line on the member page. Rules and functions are in
+  the migration; tests are the `usawp2:` checks in `tests/db_test.sql` and the two-memberships checks in `tests/site/smoke.cjs`
+  (the card, the pointer, a 320-pixel phone, and scenario 39's budgets).
 - Prompts: a player whose USA Water Polo status is Action Required, Unpaid or Invalid sees "USA Water Polo shows your
   membership as <Status> (as of <date>). Sign in at USA Water Polo to finish it so you're covered at practice." Coaches
   see the status on the roster and at check-in. Editing the member number clears the status until the next import.

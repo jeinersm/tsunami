@@ -81,6 +81,19 @@ export function createAccount({
     return h("div", { class: "msg warn", id: "usaw-status" }, h("b", { text: "USA Water Polo" }),
       "USA Water Polo shows your membership as " + usawStatusText(me.usaw_status, me.usaw_status_as_of) + ". Sign in at USA Water Polo to finish it so you're covered at practice.");
   }
+  // Two USA Water Polo memberships for one person: the player says which is theirs. The database sets the number, expiry,
+  // status and birthday from the pick and clears the question.
+  function usawChoiceCard(me) {
+    const mems = Array.isArray(me?.usaw_choice) ? me.usaw_choice : [];
+    if (!mems.length) return null;
+    const pick = (m) => act(async () => { await rpc("choose_usawp_membership", { p_number: m.number }); }, "Thanks. Your USA Water Polo membership is saved.");
+    return h("section", { class: "panel", id: "usaw-choice" }, h("h2", { text: "USA Water Polo" }),
+      h("p", { class: "sub", text: "USA Water Polo has two memberships for you. Which one is yours?" }),
+      h("div", { class: "list" }, mems.map((m) => h("div", { class: "li" },
+        h("div", {}, h("b", { text: m.number }), h("small", { style: "display:block", text: [m.birthday ? "Birthday " + dayText(m.birthday) : "", m.expires ? "Expires " + dayText(m.expires) : ""].filter(Boolean).join(" · ") })),
+        h("button", { class: "btn sm", text: "This one is mine", onclick: () => pick(m) })))),
+      h("p", { class: "sub", text: "If both are yours, you can ask USA Water Polo to combine them." }));
+  }
   function detailsPanel(me, now, teamupLinked) {
     const state = ui;
     const p = me || {};
@@ -374,7 +387,7 @@ export function createAccount({
     const { me, now, teamupLinked, agreements, accepted, admin } = context;
     const { hist, payments, credit, pack } = data;
     return [
-      h("a", { href: "#practices", class: "link", text: "← Practices" }), usawStatusNotice(me),
+      h("a", { href: "#practices", class: "link", text: "← Practices" }), usawStatusNotice(me), usawChoiceCard(me),
       detailsPanel(me, now, teamupLinked), agreementsPanel(agreements, accepted), membershipPanel(context, data),
       creditPanel(credit), packPanel(pack, credit), alertsPanel(), cardChargePanel(me),
       practiceHistoryPanel(hist), historyPanel(hist, payments), signInPanel(context), dataPanel(me, admin),

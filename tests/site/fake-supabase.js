@@ -102,6 +102,14 @@
     my_prices: (a) => Object.fromEntries(a.p_practices.map((id) => [id, (F.prices && F.prices[id]) || { via: "stripe", amount: 1500 }])),
     accept_agreement: (a) => { F.checked = a.p_checked; F.tables.agreement_acceptances.push({ user_id: F.signInAs, agreement_id: a.p_agreement, accepted_at: new Date().toISOString() }); return null; },
     confirm_my_profile: (a) => { if (!a.p.usaw_expires) return { error: { message: "Please fill in: USA Water Polo membership expiry date." } }; F.saved = a.p; const me = F.tables.profiles.find((x) => x.id === F.signInAs); Object.assign(me, a.p, { profile_confirmed_at: new Date().toISOString() }); return me; },
+    choose_usawp_membership: (a) => {
+      const me = F.tables.profiles.find((x) => x.id === F.signInAs);
+      if (!me.usaw_choice?.length) return { error: { message: "There is nothing to choose." } };
+      const m = me.usaw_choice.find((x) => x.number === a.p_number);
+      if (!m) return { error: { message: "That membership is not one of yours." } };
+      Object.assign(me, { usaw_number: m.number, usaw_expires: m.expires, usaw_status: m.status, birthday: m.birthday || me.birthday, usaw_choice: null });
+      return me;
+    },
     my_membership_terms: () => F.terms || {},
     my_teamup_history: () => F.teamup || [],
     my_history: () => F.hist || null,

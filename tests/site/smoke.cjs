@@ -1838,6 +1838,47 @@ async function done(t) {
     await t.p.locator("#details").waitFor();
     ok(!(await t.p.locator("#usaw-status").count()) && !(await t.p.getByText("shows your membership as").count()), "account: a status that is not Action Required, Unpaid or Invalid shows no notice");
     await done(t);
+    // 25c. Two USA Water Polo memberships: the player is asked which is theirs (Account page), pointed there from the booking screen, never blocked.
+    const choice = [{ number: "900111", birthday: "1990-03-04", expires: "2027-08-31", status: "Active", membership_type: "Adult" },
+      { number: "800222", birthday: "1990-03-05", expires: "2026-06-30", status: "Lapsed", membership_type: "Adult" }];
+    const withChoice = (fx) => { fx.tables.profiles[0].usaw_choice = choice; return fx; };
+    const choiceText = "USA Water Polo has two memberships for you. Which one is yours?";
+    const pointerText = "USA Water Polo has two memberships for you. Choose yours on your Account page.";
+    t = await page(browser, base, withChoice(fixtures()), "#practices");
+    await t.p.locator("#p-p-open").waitFor();
+    const pointer = t.p.locator(".banner").filter({ hasText: "USA Water Polo has two memberships for you" });
+    ok((await pointer.innerText()).replace(/\s+/g, " ").trim() === pointerText, "booking screen: the pointer reads word for word");
+    ok(await pointer.getByRole("link", { name: "Account page" }).getAttribute("href") === "#account", "booking screen: the pointer links to the Account page");
+    ok(await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).isEnabled(), "booking screen: the pointer never blocks booking");
+    await t.p.setViewportSize({ width: 320, height: 640 });
+    ok(!(await widerThanScreen(t.p)), "booking screen: the pointer fits a 320-pixel phone");
+    await done(t);
+    t = await page(browser, base, fixtures(), "#practices");
+    await t.p.locator("#p-p-open").waitFor();
+    ok(!(await t.p.getByText("USA Water Polo has two memberships for you").count()), "booking screen: no question, no pointer");
+    await done(t);
+    t = await page(browser, base, fixtures(), "#account");
+    await t.p.locator("#details").waitFor();
+    ok(!(await t.p.locator("#usaw-choice").count()), "account: no question, no card");
+    await done(t);
+    t = await page(browser, base, withChoice(fixtures()), "#account");
+    const qcard = t.p.locator("#usaw-choice");
+    await qcard.waitFor();
+    ok(await qcard.getByText("USA Water Polo", { exact: true }).first().isVisible() && await qcard.getByText(choiceText, { exact: true }).isVisible(), "account: the card shows its title and text word for word");
+    ok(await qcard.getByText("If both are yours, you can ask USA Water Polo to combine them.", { exact: true }).isVisible(), "account: the card shows its footnote word for word");
+    ok(await qcard.getByRole("button", { name: "This one is mine" }).count() === 2, "account: one This one is mine button per membership");
+    const rows = (await qcard.locator(".li").allInnerTexts()).map((x) => x.replace(/\s+/g, " "));
+    ok(rows.length === 2 && rows[0].includes("900111") && rows[0].includes("Mar 4, 1990") && rows[0].includes("Aug 31, 2027")
+      && rows[1].includes("800222") && rows[1].includes("Mar 5, 1990") && rows[1].includes("Jun 30, 2026"), "account: each membership shows its number, birthday and expiry: " + rows.join(" | "));
+    await t.p.setViewportSize({ width: 320, height: 640 });
+    ok(!(await widerThanScreen(t.p)), "account: the question card fits a 320-pixel phone");
+    await qcard.locator(".li").nth(1).getByRole("button", { name: "This one is mine" }).click();
+    await t.p.getByText("Thanks. Your USA Water Polo membership is saved.").waitFor();
+    await t.p.locator("#usaw-choice").waitFor({ state: "detached" });
+    ok(t.calls.some((c) => c.type === "rpc" && c.name === "choose_usawp_membership" && c.values.p_number === "800222"), "account: tapping a membership sends its number to choose_usawp_membership");
+    ok(!(await t.p.locator("#usaw-choice").count()), "account: the card is gone after choosing");
+    ok(await t.p.locator("#details").getByText("800222").first().isVisible().catch(() => false) || (await t.p.locator("#details").innerText()).includes("800222"), "account: the details show the chosen number");
+    await done(t);
     const statusWarning = "USA Water Polo shows your membership as Unpaid (as of Dec 15, 2026). Sign in at USA Water Polo to finish it so you're covered at practice.";
     t = await page(browser, base, withStatus(fixtures({ prices: { "p-open": { via: "stripe", amount: 1500, warning: statusWarning } } }), "Unpaid"));
     await t.p.locator("#p-p-open").getByText(statusWarning).waitFor();

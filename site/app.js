@@ -784,6 +784,8 @@ function heldBanners() {
       (m.active && m.covered_until ? "Your membership covers practices until " + until(ms(m.covered_until)) + ". " : "Your membership isn't covering practices until a payment goes through. ")
       + "Update your card or bank account on your ", h("a", { href: "#account", text: "Account page" }), " (Manage billing).")));
   }
+  // Two USA Water Polo memberships: only a pointer to the Account page. It never blocks booking, so it is not in setupTodo.
+  if (Array.isArray(S.me?.usaw_choice) && S.me.usaw_choice.length) out.push(h("div", { class: "banner info", "data-k": "usawchoice" }, h("span", {}, "USA Water Polo has two memberships for you. Choose yours on your ", h("a", { href: "#account", text: "Account page" }), ".")));
   const todo = setupTodo();
   if (todo.length) out.push(h("div", { class: "banner" }, h("span", {}, "Before you can sign up, " + todo.join(", and ") + " on your ", h("a", { href: "#account", text: "Account page" }), ".")));
   return out;
