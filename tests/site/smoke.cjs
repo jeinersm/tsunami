@@ -348,7 +348,7 @@ async function done(t) {
     // 1. Signed out: sign-in screen, then email sign-in shows practices in Pacific time.
     // public_schedule's fields: no coach note, cancel deadline or created time.
     const pubRow = (id, days, extra) => {
-      const { cancel_by, note, created_at, ...p } = practice(id, days);
+      const { cancel_by: _cancelBy, note: _note, created_at: _createdAt, ...p } = practice(id, days);
       return { ...p, kind: "practice", name: null, fee_cents: 1500, field_taken: 0, goalie_taken: 0, waiting: 0, ...extra };
     };
     t = await page(browser, base, fixtures({ session: null, publicSchedule: [
@@ -3160,7 +3160,7 @@ async function done(t) {
     await dcard.getByRole("button", { name: "Hide roster" }).waitFor();
     await t.p.waitForTimeout(400);
     const dlog = await t.p.locator("#debug-panel").innerText();
-    ok(/page loaded: \/\?debug=1#practices/.test(dlog) && /tap: button\.link \[roster:p-free\] "See roster/.test(dlog) && /code: scrollTo\(0, \d+\)  from render/.test(dlog),
+    ok(/page loaded: \/\?debug=1#practices/.test(dlog) && /tap: button\.link \[roster:p-free\] "See roster/.test(dlog) && /code: scrollTo\(0, \d+\) {2}from render/.test(dlog),
       "?debug=1 shows a log of the page loading, the tap, and the redraw keeping the scroll position");
     ok(!/JUMP/.test(dlog.split("\n").slice(linesBefore).join("\n")), "...and no jump after the roster tap");
     await t.p.evaluate(() => window.scrollTo(0, 0));

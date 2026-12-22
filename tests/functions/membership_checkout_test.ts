@@ -172,7 +172,6 @@ Deno.test("choosing the annual plan closes an open Checkout for one that renews,
   const { customer } = monthly.params;
   // A practice Checkout is not a membership, so it stays.
   await stripe.checkout.sessions.create({ customer, metadata: { signup_id: "s" }, line_items: [{ price_data: { unit_amount: 1500 } }] });
-  const { sessions } = dependencies(stripe);
   assert((await recurringCheckout(dependencies(stripe), monthly)).url);
   assert((await oneTimeCheckout(dependencies(stripe), await once(monthly, annual))).url);
   assertEquals(await openPlans(stripe, customer), [undefined, annual]);

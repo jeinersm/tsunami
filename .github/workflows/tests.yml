@@ -75,6 +75,10 @@ jobs:
         if: matrix.suite == 'database'
         run: python3 tests/check_migrations.py 2>&1 | tee "$RUNNER_TEMP/tsunami-test/migrations.log"
 
+      - name: Check the schema snapshot matches the migrations
+        if: matrix.suite == 'database'
+        run: scripts/schema_snapshot.sh --check 2>&1 | tee "$RUNNER_TEMP/tsunami-test/schema.log"
+
       - name: Test TeamUp rehearsal safeguards
         if: matrix.suite == 'database'
         run: python3 -m unittest discover -s tests/live -p test_teamup_volume.py
@@ -110,6 +114,7 @@ jobs:
           TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
         run: |
           deno task check 2>&1 | tee "$RUNNER_TEMP/tsunami-test/deno-check.log"
+          deno task lint 2>&1 | tee "$RUNNER_TEMP/tsunami-test/deno-lint.log"
           deno task test:functions 2>&1 | tee "$RUNNER_TEMP/tsunami-test/edge.log"
           git diff --exit-code -- deno.lock
 
