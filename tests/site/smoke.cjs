@@ -419,6 +419,17 @@ async function done(t) {
       "aggregate occupancy drives total and availability while roster rows still supply names");
     await done(t);
 
+    // 20261222070000: while an admin has paused bookings and payments, players see why, and booking asks nothing.
+    const pausedFx = fixtures();
+    Object.assign(pausedFx.tables.settings[0], { bookings_paused_at: new Date().toISOString(), bookings_paused_note: "We're moving from TeamUp. Back by 9 PM." });
+    t = await page(browser, base, pausedFx);
+    await t.p.locator("#paused-banner").getByText("Bookings and payments are paused. We're moving from TeamUp. Back by 9 PM.").waitFor();
+    await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).click();
+    await t.p.locator(".toast").getByText(/Bookings and payments are paused/).waitFor();
+    ok(!t.calls.some((c) => (c.type === "rpc" && c.name === "claim_spot") || c.type === "function"),
+      "paused: players see the admin's note, and tapping Field claims nothing and opens no Checkout");
+    await done(t);
+
     // 2. Tap Field: spot is held and the player goes straight to Stripe Checkout.
     t = await page(browser, base, fixtures());
     await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).click();
@@ -1643,6 +1654,18 @@ async function done(t) {
     await t.p.getByRole("heading", { name: "Prices and rules" }).waitFor();
     ok(t.calls.some((c) => c.name === "coach_staff_invites") && t.calls.some((c) => c.name === "coach_discount_codes"),
       "opening Setup loads the staff invitations and discount codes");
+    // 20261222070000: the pause switch asks first, saves the note, and says what resuming did.
+    const pauseBox = t.p.locator("#pause");
+    await pauseBox.getByLabel("Note players see (optional)").fill("Back by 9 PM.");
+    await pauseBox.getByRole("button", { name: "Pause bookings and payments" }).click();
+    await t.p.getByRole("button", { name: "Pause", exact: true }).click();
+    await pauseBox.getByText(/^Paused since /).waitFor();
+    await t.p.getByRole("button", { name: "Resume bookings and payments" }).click();
+    await t.p.getByText("Resumed. 2 held spots got back the time lost.").waitFor();
+    const pauseLog = (await t.p.evaluate(() => window.__FIXTURES.log || [])).filter((x) => x[0] === "bookings_paused").map((x) => x[1]);
+    ok(pauseLog.length === 2 && pauseLog[0].p_paused === true && pauseLog[0].p_note === "Back by 9 PM." && pauseLog[1].p_paused === false
+      && await pauseBox.getByRole("button", { name: "Pause bookings and payments" }).isVisible(),
+      "setup: an admin pauses bookings with a note after confirming, then resumes them");
     for (const name of ["Agreements", "Memberships", "Pools", "Coaches"]) ok(await t.p.getByRole("heading", { name, exact: true }).isVisible(), "setup: " + name);
     ok(!(await t.p.getByRole("heading", { name: "Tiers", exact: true }).count()), "setup: tiers hidden while they are off");
     // Complimentary is given on the Members tab and never sold: no price, no "null practices", and no Edit that can't save.

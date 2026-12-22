@@ -46,6 +46,7 @@ Pacific. For each step record who did it, when, the result, and where the eviden
 
 ## Freeze and import
 
+- [ ] Tsunami paused (Coach tools → Setup → Pause bookings and payments, with a note). Actual time: ____
 - [ ] TeamUp stops new bookings and membership changes. Actual time: ____
 - [ ] Each TeamUp renewal is stopped per the handoff without cutting short paid cover. Count stopped: ____ of ____
 - [ ] Open items listed with an owner: bookings in flight, waitlist claims, pending charges and refunds.
@@ -81,18 +82,29 @@ At the decision deadline James records one of:
   1. `select public.clear_test_mode_data('CLEAR TEST-MODE DATA');`
   2. Stripe live keys and webhook secret in Supabase secrets, `STRIPE_ALLOW_LIVE=true`, live webhook endpoint with the
      same events as the test one (including `checkout.session.async_payment_failed`). Only with James's separate OK.
-  3. Open Tsunami. A signed-in player books, staff see the booking on the roster.
+  3. Open Tsunami: Coach tools → Setup → Resume bookings and payments. A signed-in player books, staff see the
+     booking on the roster.
   4. Send the member announcement.
   5. Second admin checks the first practice roster. The billing operator reconciles the first live charges against
      the handoff.
-- [ ] **No-go.** Time: ____. Tsunami stays closed and Stripe stays in test mode. Restore TeamUp booking and the agreed
+- [ ] **No-go.** Time: ____. Tsunami stays paused and Stripe stays in test mode. Restore TeamUp booking and the agreed
   renewal settings, check every upcoming charge has one owner, hold or correct the announcement, and schedule a new
   attempt with fresh exports.
 
 ## Pausing Tsunami
 
-Write down here, and rehearse, how to stop new bookings and payments while keeping Stripe's events flowing (the
-webhook must stay on so payments already made are recorded). Today there is no single switch: [fill in once built].
+An admin (two-step sign-in) uses **Coach tools → Setup → Pause bookings and payments**, with an optional note players
+see. It is logged in the activity log with who and when.
+
+- **Stops:** players booking, joining or claiming from a waitlist, switching role, paying for a spot (card or account
+  credit), and buying a membership or pack. Players see a red banner with the note.
+- **Keeps running:** the Stripe webhook (payments already made are recorded), refunds owed, the money check, emails
+  and alerts, cancelling, check-in, and coaches' own actions (coach adds near the start, coach charges, refunds).
+- **Nobody loses a spot:** while paused the waitlist is not moved up and held spots are not released. On resume, every
+  hold that was live when the pause began gets back the time it lost (unless a coach filled its spot meanwhile), then
+  each upcoming practice's waitlist is moved up.
+- **Rehearse it** before the freeze on production in test mode: pause, check a player sees the banner and cannot
+  book, resume, check they can. Record who did it and when here.
 
 ## Problems after opening
 

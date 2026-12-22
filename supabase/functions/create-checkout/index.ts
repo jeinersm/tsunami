@@ -5,6 +5,7 @@ import { bookingCheckout } from "../_shared/booking_checkout.ts";
 import type Stripe from "npm:stripe@17.7.0";
 import { admin, ensureCustomer, fail, json, pacificDate, preflight, profileOf, returnUrlFor, rpc, SITE_URL, stripe, stripeNotReady, userFromRequest } from "../_shared/lib.ts";
 import { applyAccountCredit } from "../_shared/account_credit.ts";
+import { checkoutRefusal } from "../_shared/bookings_pause.ts";
 import { oneTimeCheckout, recurringCheckout } from "../_shared/membership_checkout.ts";
 import { packCheckout } from "../_shared/pack.ts";
 
@@ -25,6 +26,8 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => ({})) as { signup_id?: string; plan_id?: string; pack?: boolean };
 
   try {
+    const paused = await checkoutRefusal(rpc);   // an admin paused bookings and payments (Coach tools, Setup)
+    if (paused) return fail(paused, 409);
     const base = returnUrlFor(req);
     if (body.signup_id) return await practiceCheckout(body.signup_id, profile, base);
     if (body.plan_id) return await membershipCheckout(body.plan_id, profile, base);

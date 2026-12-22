@@ -367,7 +367,8 @@ review and approve `PRIVACY_POLICY_DRAFT.md` before publishing it in Coach Setup
 (`docs/waiver-draft.md`), the Olympic Club
 schedule, the final TeamUp upload and switch-over (run it from `docs/cutover-run-sheet-template.md`, copied to private
 storage; Coach tools, TeamUp, "Download renewal handoff (CSV)" lists each TeamUp member's next charge and billing
-owner, from `coach_renewal_handoff()`, 20261222060000; `docs/member-announcement-draft.md` is the announcement), and Stripe live mode when
+owner, from `coach_renewal_handoff()`, 20261222060000; `docs/member-announcement-draft.md` is the announcement; Coach tools, Setup, "Pause bookings and payments" keeps
+Tsunami closed to member writes while the import is published, from `coach_set_bookings_paused()`, 20261222070000), and Stripe live mode when
 James says so. Testers are invited from Dec 18 and were told test bookings and payments are cleared before launch while
 their accounts and details stay: before switching Stripe to live, run `public.clear_test_mode_data()` (preview, then
 `'CLEAR TEST-MODE DATA'`; README, Remaining setup, step 7). It removes test-mode signups, payments, held spots,
