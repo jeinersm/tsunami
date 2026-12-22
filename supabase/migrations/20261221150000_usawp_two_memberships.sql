@@ -289,7 +289,9 @@ alter table public.profiles add column usaw_choice jsonb;
 alter table teamup.customers add column usaw_choice jsonb;
 
 -- Changed: a kept person's memberships are saved on its record as the question for the player (usaw_choice, counted as
--- asked), and the birthday is left out when the memberships disagree on it.
+-- asked), and the birthday is left out when the memberships disagree on it. A person with one membership whose record
+-- holds a question and ends up with one of the person's numbers clears the question (USA Water Polo combined the two, or
+-- only one is left; counted as cleared), even when nothing else changes.
 -- Apply a staged run: fill each sure match and each card answered "same" by the spec's fill rules, set the membership
 -- status and its date, write the roster, and mark the run applied. Answers are read live.
 create or replace function public.coach_usawp_apply(p_run uuid) returns jsonb
@@ -305,6 +307,8 @@ declare
   ch text[];
   filled int := 0;
   asked int := 0;
+  cleared int := 0;
+  clear_q boolean;
   by_field jsonb := '{"usaw_number": 0, "usaw_expires": 0, "birthday": 0, "pronouns": 0, "usaw_status": 0}';
   confirmed int;
   skipped_review int;
@@ -342,7 +346,7 @@ begin
     select l.person, l.outcome, x.value ->> 'kind' as kind, (x.value ->> 'id')::uuid as id,
            rp.numbers, rp.memberships as mems,
            case when rp.memberships is not null and exists (select 1 from jsonb_array_elements(rp.memberships) m
-                                                            where m ->> 'birthday' is distinct from rp.birthday::text)
+                                                            where (m ->> 'birthday')::date is distinct from rp.birthday)
                 then null else rp.birthday end as pbd, rp.expires as pexp, rp.status as pstatus, usawp.map_pronouns(rp.pronouns) as ppron
     from jsonb_to_recordset(ppl) as l(person int, outcome text, targets jsonb, conflict boolean)
     join usawp.run_people rp on rp.run_id = p_run and rp.person = l.person
@@ -352,11 +356,12 @@ begin
   loop
     if t.kind = 'account' then
       select nullif(btrim(p.usaw_number), '') as num, p.usaw_expires as exp, p.birthday as bd, p.pronouns as pron,
-             p.usaw_status as st, p.usaw_status_as_of as asof, trim(p.first_name || ' ' || p.last_name) as name
+             p.usaw_status as st, p.usaw_status_as_of as asof, trim(p.first_name || ' ' || p.last_name) as name,
+             p.usaw_choice as choice
       into cur from public.profiles p where p.id = t.id and p.closed_at is null for update;
     else
       select nullif(btrim(c.usaw_number), '') as num, c.usaw_expires as exp, c.birthday as bd, c.pronouns as pron,
-             c.usaw_status as st, c.usaw_status_as_of as asof, c.name
+             c.usaw_status as st, c.usaw_status_as_of as asof, c.name, c.usaw_choice as choice
       into cur from teamup.customers c where c.id = t.id for update;
     end if;
     if not found then continue; end if;
@@ -378,8 +383,15 @@ begin
       case when cur.bd is null and t.pbd is not null then 'birthday' end,
       case when btrim(coalesce(cur.pron, '')) = '' and t.ppron is not null then 'pronouns' end,
       case when cur.st is distinct from t.pstatus then 'usaw_status' end], null);
-    -- a combined person's memberships go on the record as the question, even when nothing else changed
-    if cardinality(ch) = 0 and cur.asof is not distinct from r.export_date and t.mems is null then continue; end if;
+    -- a person with one membership answers a question left on the record from a month with two, once the record ends
+    -- up with one of the person's numbers
+    clear_q := t.mems is null and cur.choice is not null
+               and coalesce(case when 'usaw_number' = any (ch) then t.numbers[1] else cur.num end, '') = any (t.numbers);
+    -- a combined person's memberships go on the record as the question, and a question to clear goes, even when
+    -- nothing else changed
+    if cardinality(ch) = 0 and cur.asof is not distinct from r.export_date and t.mems is null and not clear_q then
+      continue;
+    end if;
 
     if t.kind = 'account' then
       -- The import writes its own usawp_fill line below. Setting app.actor to the player makes zz_activity treat this
@@ -393,7 +405,7 @@ begin
         birthday = case when 'birthday' = any (ch) then t.pbd else birthday end,
         pronouns = case when 'pronouns' = any (ch) then t.ppron else pronouns end,
         usaw_status = t.pstatus, usaw_status_as_of = r.export_date,
-        usaw_choice = coalesce(t.mems, usaw_choice)
+        usaw_choice = case when t.mems is not null then t.mems when clear_q then null else usaw_choice end
       where id = t.id;
       perform set_config('app.actor', prev_actor, true);
       perform set_config('usawp.applying', 'off', true);
@@ -404,12 +416,13 @@ begin
         birthday = case when 'birthday' = any (ch) then t.pbd else birthday end,
         pronouns = case when 'pronouns' = any (ch) then t.ppron else pronouns end,
         usaw_status = t.pstatus, usaw_status_as_of = r.export_date,
-        usaw_choice = coalesce(t.mems, usaw_choice),
-        updated_at = case when cardinality(ch) > 0 then now() else updated_at end
+        usaw_choice = case when t.mems is not null then t.mems when clear_q then null else usaw_choice end,
+        updated_at = case when cardinality(ch) > 0 or clear_q then now() else updated_at end
       where id = t.id;
     end if;
 
     if t.mems is not null then asked := asked + 1; end if;
+    if clear_q then cleared := cleared + 1; end if;
 
     if cardinality(ch) > 0 then
       filled := filled + 1;
@@ -443,7 +456,8 @@ begin
     updated_at = excluded.updated_at;
 
   res := jsonb_build_object('filled', filled, 'by_field', by_field, 'confirmed', confirmed,
-                            'skipped_review', skipped_review, 'conflicts', conflicts, 'asked', asked);
+                            'skipped_review', skipped_review, 'conflicts', conflicts, 'asked', asked,
+                            'cleared', cleared);
   -- wall clock: an answer given after this Apply, in the same transaction, is still newer than it
   update usawp.runs set status = 'applied', applied_at = clock_timestamp(), applied_by = actor, summary = coalesce(summary, '{}') || res
   where id = p_run;
@@ -513,16 +527,40 @@ grant execute on function public.coach_members(int) to authenticated;
 
 -- ---- The player's answer, and the question's life ------------------------------------------------------------------
 
+-- The player's choice, remembered for the next import: same for the picked number, not the same for the other numbers of
+-- the question. Earlier answers on those numbers for this profile, and for its linked TeamUp records (they count as the
+-- account's), are replaced. Called only by choose_usawp_membership and the usawp_clear_status trigger, for the profile
+-- they are changing; nobody else may run it.
+create or replace function usawp.remember_choice(p_profile uuid, p_choice jsonb, p_pick text, p_by uuid) returns void
+language sql set search_path = '' as $$
+  delete from usawp.answers
+  where member_number in (select e ->> 'number' from jsonb_array_elements(p_choice) e)
+    and (profile_id = p_profile or customer_id in (select tc.id from teamup.customers tc where tc.linked_user = p_profile));
+  insert into usawp.answers (profile_id, member_number, answer, answered_by, answered_at)
+  select p_profile, n, case when n = p_pick then 'same' else 'not_same' end, p_by, clock_timestamp()
+  from (select distinct e ->> 'number' as n from jsonb_array_elements(p_choice) e) x
+  where n is not null;
+$$;
+revoke execute on function usawp.remember_choice(uuid, jsonb, text, uuid) from public, anon, authenticated;
+
 -- Changed: a number that changes outside Apply (and outside a choice) also clears the open question: the player typed
--- their own number, so the question is answered.
+-- their own number, so the question is answered. When the typed number is one the question offered, the answers are
+-- saved as a choice of it would save them (usawp.remember_choice), so the next import keeps it. A number not on offer
+-- saves no answers. Security definer so it can write those answers, which a player cannot; as a trigger function it
+-- cannot be called directly, and it writes answers only for the profile being updated.
 create or replace function usawp.clear_status() returns trigger
-language plpgsql set search_path = '' as $$
+language plpgsql security definer set search_path = '' as $$
+declare typed text := nullif(btrim(new.usaw_number), '');
 begin
   if new.usaw_number is distinct from old.usaw_number
      and new.usaw_status_as_of is not distinct from old.usaw_status_as_of
      and coalesce(current_setting('usawp.applying', true), '') <> 'on' then
     new.usaw_status := null;
     new.usaw_status_as_of := null;
+    if old.usaw_choice is not null
+       and typed in (select e ->> 'number' from jsonb_array_elements(old.usaw_choice) e) then
+      perform usawp.remember_choice(new.id, old.usaw_choice, typed, public.current_actor());
+    end if;
     new.usaw_choice := null;
   end if;
   return new;
@@ -531,39 +569,37 @@ $$;
 
 -- The player picks which membership is theirs. The number, expiry, status and birthday (when the membership has one)
 -- come from the picked entry of the question; the question closes; the answer is remembered for the next import:
--- same for the pick, not the same for the others. Only the signed-in player's own profile is touched.
+-- same for the pick, not the same for the others. Only the signed-in player's own profile is touched. When the picked
+-- number is the one the profile already holds, its expiry never moves back: a later expiry (an import renewed it since)
+-- stays, with its status.
 create or replace function public.choose_usawp_membership(p_number text) returns public.profiles
 language plpgsql security definer set search_path = public, usawp as $$
 declare
   me uuid := auth.uid();
   pf public.profiles;
   pick jsonb;
-  nums text[];
+  keep boolean;
 begin
   if me is null then raise exception 'Sign in first.'; end if;
   select * into pf from public.profiles where id = me for update;
   if not found or pf.usaw_choice is null then raise exception 'There is nothing to choose.'; end if;
   select e into pick from jsonb_array_elements(pf.usaw_choice) e where e ->> 'number' = btrim(p_number) limit 1;
   if pick is null then raise exception 'That membership is not one of yours.'; end if;
-  select array_agg(e ->> 'number') into nums from jsonb_array_elements(pf.usaw_choice) e;
+  keep := nullif(btrim(pf.usaw_number), '') = pick ->> 'number' and pf.usaw_expires is not null
+          and (pick ->> 'expires' is null or pf.usaw_expires > (pick ->> 'expires')::date);
+  -- answers filed under the player's linked TeamUp records count as the account's, so they are replaced too
+  perform usawp.remember_choice(me, pf.usaw_choice, pick ->> 'number', me);
 
   perform set_config('usawp.applying', 'on', true);   -- keeps usawp_clear_status from clearing the status written below
   update public.profiles set
     usaw_number = pick ->> 'number',
-    usaw_expires = (pick ->> 'expires')::date,
-    usaw_status = pick ->> 'status',
+    usaw_expires = case when keep then usaw_expires else (pick ->> 'expires')::date end,
+    usaw_status = case when keep then usaw_status else pick ->> 'status' end,
     birthday = coalesce((pick ->> 'birthday')::date, birthday),
     usaw_choice = null
   where id = me
   returning * into pf;
   perform set_config('usawp.applying', 'off', true);
-
-  -- answers filed under the player's linked TeamUp records count as the account's, so they are replaced too
-  delete from usawp.answers where member_number = any (nums)
-    and (profile_id = me or customer_id in (select tc.id from teamup.customers tc where tc.linked_user = me));
-  insert into usawp.answers (profile_id, member_number, answer, answered_by, answered_at)
-  select me, n, case when n = pick ->> 'number' then 'same' else 'not_same' end, me, clock_timestamp()
-  from unnest(nums) n;
 
   -- which profile, never the member numbers
   insert into public.activity_log (actor, actor_name, action, subject_user, subject_name, summary, details)
