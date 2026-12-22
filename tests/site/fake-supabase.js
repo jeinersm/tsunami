@@ -284,6 +284,7 @@
     coach_teamup_link: (a) => { (F.log = F.log || []).push(["link", a]); return {}; },
     coach_teamup_unlink: (a) => { (F.log = F.log || []).push(["unlink", a]); return null; },
     coach_teamup_duplicates: () => F.tuDupes || [],
+    coach_renewal_handoff: () => F.tuHandoff || [],
     coach_teamup_merge: (a) => { (F.log = F.log || []).push(["merge", a]); return { kept: a.p_a, name: "Jamie Rivera", email: "jamie@example.test", connected: true }; },
     coach_teamup_not_same: (a) => { (F.log = F.log || []).push(["not_same", a]); return null; },
     // USA Water Polo import (20261221120000_usawp_import.sql). F.usawp: { last, answers, preview, applyResult }. Staging
