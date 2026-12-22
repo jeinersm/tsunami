@@ -25,7 +25,7 @@ export function createCoachMembers({
   function memberFilters(tiers, now) {
     const today = pacificDate(now);
     const f = [["all", "All", () => true], ["pending", "Pending", (m) => !m.agreements_ok || !m.first_name],
-      ["expired", "USAWP needs action", (m) => !m.usaw_expires || m.usaw_expires < today || usawPrompting(m.usaw_status)], ["staff", "Staff", (m) => m.role === "admin" || m.role === "coach"],
+      ["expired", "USAWP needs action", (m) => !m.usaw_expires || m.usaw_expires < today || usawPrompting(m.usaw_status)], ["choose", "USAWP: player to choose", (m) => m.usaw_choice_pending], ["staff", "Staff", (m) => m.role === "admin" || m.role === "coach"],
       ["stripe", "Members", (m) => m.membership_covers && !m.complimentary], ["comp", "Complimentary", (m) => m.complimentary],
       ["unconfirmed", "Details not confirmed", (m) => !m.profile_confirmed_at], ["blocked", "Blocked", (m) => !m.can_sign_up]];
     if (tiersEnabled) for (const t of tiers) f.push(["tier:" + t.id, t.name, (m) => m.tier_id === t.id]);
@@ -166,6 +166,7 @@ export function createCoachMembers({
     const close = modal([h("h3", { text: name }),
       h("div", { class: "kvs" },
         line("Email", m.email), line("Phone", m.phone), line("USA Water Polo", usaw),
+        m.usaw_choice_pending ? line("USA Water Polo", "USA Water Polo: two memberships, waiting for the player to choose") : null,
         line("Birthday", m.birthday ? m.birthday + (m.age_dec31 != null ? " · " + m.age_dec31 + " on Dec 31" : "") : ""),
         line("Emergency contact", [m.emergency_name, m.emergency_relationship ? "(" + m.emergency_relationship + ")" : "", m.emergency_phone].filter(Boolean).join(" ")),
         line("Signs in with", m.sign_in === "google" ? "Google" : m.sign_in === "email" ? "Email and password" : m.sign_in),
