@@ -74,7 +74,7 @@ select line from (
            cols),
          child::text, cols
   from fk
-) x order by part, k1, k2;
+) x order by part, k1 collate "C", k2 collate "C";   -- byte order, the same on macOS and Linux
 SQL
   echo '```'
 } > "$tmp/data-model.md"
