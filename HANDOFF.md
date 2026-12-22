@@ -283,6 +283,29 @@ public key is in the site's configuration. A disposable player opted in on the l
 viewport. Cancelling a free test practice through the live coach endpoint produced one notification in that browser,
 and the scheduled sender recorded it as sent. The test accounts and practice were removed.
 
+Hosted Monthly renewal rehearsal (Dec 21, 2026, Pacific): passed on the live site and production, Stripe in test mode.
+It covers a Monthly bought while another membership still covers the player, which Stripe holds as a trial until that
+cover ends. A Stripe test clock moved Stripe's time forward; the clock was made through the Stripe connector, which
+can't advance one, so James advanced it in the dashboard (Billing, Subscriptions, Simulations). A disposable test
+player was linked to a customer on the clock (`profiles.stripe_customer_id`) and given an Annual membership ending Dec 24
+by hand, then bought Monthly on the live site with test card 4242.
+- Purchase: Stripe trialing until Dec 24, $0 invoice; database Monthly `trialing` to Dec 24, checkout attempt
+  `confirmed` and linked to the subscription; no payment row.
+- Clock to Dec 25: trial ended, $60 paid; database `active` to Jan 24, one membership payment (receipt 1508).
+- Coach refund of 1508 from Coach tools, Payments: one $60 Stripe refund, succeeded; one `-6000` refund row (1509)
+  although `refund-payment` and two webhook events all reported it; membership unchanged, as the dialog says.
+- Clock to Jan 25: the renewal paid $60; database `active` to Feb 24, a new membership payment (1512). The refund still
+  stood, nothing was charged twice, no payment failures, `refunds_due()` empty, and all 9 webhook deliveries returned 200.
+- Receipt numbers skipped 1510 and 1511, and no other payment was made in between: the two repeat reports of the
+  refund changed nothing (`on conflict (stripe_id)`) but each took an identity value. Receipt numbers can have gaps;
+  they never repeat.
+- Limit: only Stripe's time moved. The database ran on the real date, so this checks Stripe's events and how they are
+  recorded, not the database's own date rules (those have the fixed-date tests from #48).
+- The test player keeps a test subscription; `clear_test_mode_data()` removes it with the rest, and Stripe deletes the
+  clock around Jan 20.
+- Still to run on the hosted site: ACH for Annual through Checkout, a failing bank account then a succeeding one
+  (`checkout.session.async_payment_failed` was added to the test webhook endpoint on Dec 21).
+
 Left before launch: preserve the private DNS backup and do an end-to-end Google Workspace send/receive check (DNS MX
 is still pointed at Google; the check here did not send email); configure the two secrets for the nightly backup workflow while
 staying on Supabase Free (no automatic daily backups; the project can pause after a low-activity week);
