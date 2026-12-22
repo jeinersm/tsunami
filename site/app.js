@@ -336,7 +336,12 @@ function build(p) {
 const full = (b, r) => b[r].taken >= b[r].cap;
 
 /* ---------- player actions ---------- */
+// 20261222070000: while an admin has paused bookings and payments the database refuses these; say why without asking.
+const pausedNote = () => S.settings && S.settings.bookings_paused_at
+  ? "Bookings and payments are paused." + (S.settings.bookings_paused_note ? " " + S.settings.bookings_paused_note : "") + " Try again once they reopen." : "";
+function refuseIfPaused() { const why = pausedNote(); if (why) throw new Error(why); }
 async function startCheckout(signupId) {
+  refuseIfPaused();
   const r = await fn("create-checkout", { signup_id: signupId });
   if (r.paid) return "Paid from your account credit. You're in.";   // 029: no Checkout needed
   location.assign(r.url);
@@ -345,6 +350,7 @@ async function startCheckout(signupId) {
 
 function claim(p, role) {
   act(async () => {
+    refuseIfPaused();
     const s = await rpc("claim_spot", { p_practice: p.id, p_role: role });
     if (s.status === "pending") return await startCheckout(s.id);
     if (s.status === "waitlist") return "You are on the " + role + " waitlist. If a spot opens you get first chance at it.";
@@ -353,11 +359,11 @@ function claim(p, role) {
   }, (m) => m);
 }
 // A spot opened for you and your membership, Complimentary plan or a credit covers it: claim it before the window ends.
-const claimHeld = (s) => act(() => rpc("claim_held_spot", { p_signup: s.id }), "You're in.");
+const claimHeld = (s) => act(() => { refuseIfPaused(); return rpc("claim_held_spot", { p_signup: s.id }); }, "You're in.");
 const heldNeedsPay = (s) => (s.amount_cents || 0) > 0;
 const until = (msv) => upcomingTime(msv, S.now);
 const pay = (s) => act(() => startCheckout(s.id), (m) => m);
-const switchRole = (s) => act(() => rpc("switch_role", { p_signup: s.id }), "Switched to " + (s.role === "goalie" ? "field" : "goalie") + ".");
+const switchRole = (s) => act(() => { refuseIfPaused(); return rpc("switch_role", { p_signup: s.id }); }, "Switched to " + (s.role === "goalie" ? "field" : "goalie") + ".");
 
 async function cancelMine(s) {
   const revision = sessionRevision;
@@ -749,6 +755,7 @@ function laterRow(p) {
 
 function heldBanners() {
   const out = [];
+  if (pausedNote()) out.push(h("div", { class: "banner bad", id: "paused-banner", "data-k": "paused" }, h("span", { text: pausedNote() })));
   if (S.confirming) {
     out.push(h("div", { class: "banner info", "data-k": "confirming:" + S.confirming.kind + ":" + S.confirming.id }, h("b", { text: S.confirming.kind === "member" ? "Confirming your membership…" : "Confirming payment…" }),
       "Stripe is telling us about your payment. This usually takes a few seconds."));

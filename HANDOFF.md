@@ -16,9 +16,9 @@ attempt also blocks closing the player's account; after resolution, account clos
 Live: `20261221120000_usawp_import.sql`, the USA Water Polo import, and `20261222050000_usawp_two_memberships.sql` (two
 memberships for one person, below) are applied in production, and the 2026-12-21 export is staged there. The coach
 uploads the export again (the staged run was worked out before two memberships fold) and then presses Apply.
-Pending deployment: only `20261222060000_usawp_agreement_trial_choice.sql` (membership or trial, below). Applying it to
+Pending deployment: only `20261222080000_usawp_agreement_trial_choice.sql` (membership or trial, below). Applying it to
 production and recording its version in `supabase_migrations.schema_migrations` wait for James's OK.
-- Membership or trial (`20261222060000_usawp_agreement_trial_choice.sql`, James, Dec 22 2026): most players are not on a
+- Membership or trial (`20261222080000_usawp_agreement_trial_choice.sql`, James, Dec 22 2026): most players are not on a
   USA Water Polo trial, so the agreement asks "Which describes you?" ("I have a USA Water Polo membership" or "I'm using a
   USA Water Polo trial") and the player ticks only that choice's statements (`agreements.statements` for members,
   `agreements.trial_statements` for a trial; only the USA Water Polo agreement may have trial statements). The choice is
@@ -375,7 +375,10 @@ staying on Supabase Free (no automatic daily backups; the project can pause afte
 review and approve `PRIVACY_POLICY_DRAFT.md` before publishing it in Coach Setup; email: the outbox sender (`send-email`, 20261222040000) needs the
 `SMTP_USER` and `SMTP_PASSWORD` secrets, then one real email to confirm it (README, step 4), a legal review of the liability waiver draft
 (`docs/waiver-draft.md`), the Olympic Club
-schedule, the final TeamUp upload and switch-over, and Stripe live mode when
+schedule, the final TeamUp upload and switch-over (run it from `docs/cutover-run-sheet-template.md`, copied to private
+storage; Coach tools, TeamUp, "Download renewal handoff (CSV)" lists each TeamUp member's next charge and billing
+owner, from `coach_renewal_handoff()`, 20261222060000; `docs/member-announcement-draft.md` is the announcement; Coach tools, Setup, "Pause bookings and payments" keeps
+Tsunami closed to member writes while the import is published, from `coach_set_bookings_paused()`, 20261222070000), and Stripe live mode when
 James says so. Testers are invited from Dec 18 and were told test bookings and payments are cleared before launch while
 their accounts and details stay: before switching Stripe to live, run `public.clear_test_mode_data()` (preview, then
 `'CLEAR TEST-MODE DATA'`; README, Remaining setup, step 7). It removes test-mode signups, payments, held spots,

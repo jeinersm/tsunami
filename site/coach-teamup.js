@@ -1,7 +1,7 @@
 // Coach tools TeamUp import, account linking, and record review.
 import { historyInto } from "./history-view.js?v=__BUILD__";
 import { allRows, client as sb, rpc } from "./supabase-client.js?v=__BUILD__";
-import { dt, h, kindsText, liveList, money, ms, plural, redrawList, shortDate } from "./view-helpers.js?v=__BUILD__";
+import { downloadCsv, dt, h, kindsText, liveList, money, ms, plural, redrawList, shortDate } from "./view-helpers.js?v=__BUILD__";
 
 export async function readCoachTeamUp(runId) {
   const [summary, people, dupes, lastImport] = await Promise.all([
@@ -205,6 +205,19 @@ export function createCoachTeamUp({
           x.flags.map((fl) => h("span", { class: "chip warn", text: fl })))))),
       list.length > 300 ? h("small", { class: "muted", text: "Showing the first 300. Search to narrow it down." }) : null].filter(Boolean);
   }
+  async function downloadHandoff() {
+    try {
+      const rows = (await rpc("coach_renewal_handoff")) || [];
+      const sorted = [...rows].sort((a, b) => Number(b.needs_attention) - Number(a.needs_attention) || String(a.name).localeCompare(String(b.name)));
+      downloadCsv("sf-tsunami-renewal-handoff-" + new Date().toISOString().slice(0, 10) + ".csv",
+        ["Needs attention", "Name", "Email", "TeamUp membership", "TeamUp next charge", "Covered until", "Account here", "Membership here",
+          "Status here", "Paid here until", "Renews here", "Next charge by", "What to do"],
+        sorted.map((r) => [r.needs_attention ? "Yes" : "", r.name, r.email, r.teamup_membership, r.teamup_next_charge || "", r.covered_until || "",
+          r.connected ? "Yes" : "No", r.tsunami_plan || "", r.tsunami_status || "", r.tsunami_until || "", r.tsunami_renews ? "Yes" : "",
+          r.billing_owner, r.action]));
+      toast(plural(rows.length, "member") + " in the renewal handoff" + (rows.some((r) => r.needs_attention) ? ", " + rows.filter((r) => r.needs_attention).length + " needing attention." : "."));
+    } catch (e) { toast(e.message || "Could not download. Try again.", true); }
+  }
   function view(data) {
     if (!data) return [h("div", { class: "empty", text: "Loading TeamUp import…" })];
     const sm = data.summary, imports = sm.imports || [];
@@ -242,6 +255,9 @@ export function createCoachTeamUp({
           h("details", {}, h("summary", { text: "Show them" }), h("div", { class: "list" }, unmatched.map((u) => h("small", { text: dt(ms(u.starts_at)) + " · " + (u.class_type || "") + (u.venue ? " · " + u.venue : "") + " · " + u.name }))))) : null,
         h("div", { class: "row end" }, h("button", { class: "btn", disabled: !imports.length, text: "Finish import again", onclick: tuFinish }))),
       tuDupesPanel(data.dupes),
+      h("section", { class: "panel", id: "tu_handoff" }, h("h2", { text: "Renewal handoff" }),
+        h("p", { class: "muted", text: "Before switch-over: everyone with a TeamUp membership, when TeamUp would charge them next, how long their cover lasts here, and which system should take their next charge. Use it to stop each TeamUp renewal so nobody is charged twice or loses paid cover. Rows that need attention come first." }),
+        h("div", { class: "row" }, h("button", { class: "btn sm", disabled: !imports.length, text: "Download renewal handoff (CSV)", onclick: downloadHandoff }))),
       h("section", { class: "panel" }, h("h2", { text: "People from TeamUp" }),
         h("label", { class: "f" }, "Search", h("input", { type: "search", id: "tu_search", value: ui.query, placeholder: "Name, email or phone", oninput: (e) => { ui.query = e.target.value; redrawList("tulist", draw); } })),
         h("div", { class: "filters", role: "group", "aria-label": "Show" }, TU_FILTERS.map(([k, t]) => h("button", { class: "fchip", "aria-pressed": ui.filter === k, text: t, onclick: () => { ui.filter = k; render(); } }))),
