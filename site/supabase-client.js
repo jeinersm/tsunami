@@ -30,6 +30,11 @@ export const rpc = (name, args) => q(client.rpc(name, args || {}));
 export async function fn(name, body) {
   const { data, error } = await client.functions.invoke(name, { body });
   if (error) {
+    // No answer came back (the connection dropped, or the answer was lost on the way), so the request may still have
+    // gone through on the server: never tell the player to just try again. Every caller reloads the page after this.
+    if (error.name === "FunctionsFetchError") {
+      throw Object.assign(new Error("We couldn't confirm that went through. The page has been refreshed, so check it before trying again."), { extra: {}, lost: true });
+    }
     let msg = "Something went wrong. Try again.", extra = {};
     try { extra = await error.context.json(); if (extra && extra.error) msg = extra.error; } catch (_) { /* not JSON */ }
     throw Object.assign(new Error(msg), { extra });
