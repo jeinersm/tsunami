@@ -6639,13 +6639,21 @@ select teamup.link(:'tee', :'tacct', :'D') as _ \gset
 select teamup.link(:'una', :'uacct', :'D') as _ \gset
 select teamup.link(:'vic', :'vacct', :'D') as _ \gset
 select pg_temp.chk('usawp2: a TeamUp person''s question moves to their account when they sign up, without resetting confirmed details',
-  (select usaw_choice = (select usaw_choice from teamup.customers where id = :'tee') and usaw_number = '960001'
+  (select jsonb_array_length(usaw_choice) = 2 and usaw_choice -> 0 ->> 'number' = '960002' and usaw_number = '960001'
           and profile_confirmed_at is not null
    from public.profiles where id = :'tacct'));
 select pg_temp.chk('usawp2: a TeamUp person''s question also moves to an account with no number, which takes the number',
   (select usaw_choice is not null and usaw_number = '970002' from public.profiles where id = :'uacct'));
 select pg_temp.chk('usawp2: a TeamUp person''s question stays behind when the account has another number',
   (select usaw_choice is null and usaw_number = '555555' from public.profiles where id = :'vacct'));
+
+select pg_temp.as_user(:'tacct');
+select public.choose_usawp_membership('960001') as _ \gset
+select pg_temp.as_user(:'D');
+select teamup.link(:'tee', :'tacct', :'D') as _ \gset
+select pg_temp.chk('usawp2: linking moves the question off the TeamUp record',
+  (select usaw_choice is null from teamup.customers where id = :'tee')
+  and (select usaw_choice is null and usaw_number = '960001' from public.profiles where id = :'tacct'));
 
 -- two TeamUp records combined: the question is kept
 select pg_temp.tc('Kit Keeper', date '1990-10-10', '711111') as kit \gset
@@ -6673,6 +6681,37 @@ select pg_temp.chk('usawp2: closing the account clears the question',
 select pg_temp.chk('usawp2: choose_usawp_membership runs for signed-in players and not for visitors',
   has_function_privilege('authenticated', 'public.choose_usawp_membership(text)', 'execute')
   and not has_function_privilege('anon', 'public.choose_usawp_membership(text)', 'execute'));
+rollback;
+
+-- an answer filed under the player's linked TeamUp record does not outlive their choice
+begin;
+select 'b0000000-0000-0000-0000-0000000000e1'::uuid as zed \gset
+select pg_temp.acct(:'zed', 'Zed', 'Zeroes', null, '990001');
+select pg_temp.tc('Zed Zeroes', date '1991-01-01', null, null, null, null, '{}', :'zed') as zedtu \gset
+select pg_temp.tc('Zeddy Dupe', date '1980-01-01') as zdup \gset
+select pg_temp.as_user(:'D');
+select public.coach_usawp_stage('zed1.csv', jsonb_build_array(
+  pg_temp.xr('Zed', 'Zeroes', '1/1/1991', '990001', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Zed', 'Zeroes', '1/2/1991', '990002', '1/1/2027', 'Current'))) as _ \gset
+select id as z1 from usawp.runs where status = 'staged' \gset
+select public.coach_usawp_apply(:'z1') as _ \gset
+insert into usawp.answers (customer_id, member_number, answer, answered_by, answered_at)
+values (:'zdup', '990002', 'not_same', :'D', now());
+select teamup.merge(:'zedtu', :'zdup') as _ \gset
+select pg_temp.chk('usawp2: (setup) the linked TeamUp record holds a not_same for the newer number, and Zed has a question',
+  exists (select 1 from usawp.answers where customer_id = :'zedtu' and member_number = '990002' and answer = 'not_same')
+  and (select usaw_choice is not null from public.profiles where id = :'zed'));
+select pg_temp.as_user(:'zed');
+select public.choose_usawp_membership('990002') as _ \gset
+select pg_temp.as_user(:'D');
+select public.coach_usawp_stage('zed2.csv', jsonb_build_array(
+  pg_temp.xr('Zed', 'Zeroes', '1/1/1991', '990001', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Zed', 'Zeroes', '1/2/1991', '990002', '1/1/2027', 'Current'))) as _ \gset
+select id as z2 from usawp.runs where status = 'staged' \gset
+select pg_temp.chk('usawp2: choosing also replaces answers filed under the player''s linked TeamUp record',
+  not exists (select 1 from usawp.answers where customer_id = :'zedtu' and member_number in ('990001', '990002'))
+  and exists (select 1 from usawp.run_people where run_id = :'z2' and numbers[1] = '990002' and outcome <> 'none'
+              and jsonb_array_length(candidates) >= 1));
 rollback;
 
 \echo ALL DB TESTS PASSED

@@ -558,7 +558,9 @@ begin
   returning * into pf;
   perform set_config('usawp.applying', 'off', true);
 
-  delete from usawp.answers where profile_id = me and member_number = any (nums);
+  -- answers filed under the player's linked TeamUp records count as the account's, so they are replaced too
+  delete from usawp.answers where member_number = any (nums)
+    and (profile_id = me or customer_id in (select tc.id from teamup.customers tc where tc.linked_user = me));
   insert into usawp.answers (profile_id, member_number, answer, answered_by, answered_at)
   select me, n, case when n = pick ->> 'number' then 'same' else 'not_same' end, me, clock_timestamp()
   from unnest(nums) n;
@@ -574,7 +576,7 @@ revoke execute on function public.choose_usawp_membership(text) from public, ano
 grant execute on function public.choose_usawp_membership(text) to authenticated;
 
 -- Changed: the TeamUp person's open question (usaw_choice) comes to the account when the account has none and ends up
--- with one of the offered numbers or none, and it is left out of the "details changed, confirm again" comparison.
+-- with one of the offered numbers or none (and then leaves the TeamUp record), and it is left out of the "details changed, confirm again" comparison.
 create or replace function teamup.link(p_customer uuid, p_user uuid, p_by uuid) returns jsonb
 language plpgsql security definer set search_path = public, teamup as $$
 declare c teamup.customers; other uuid; before public.profiles; after public.profiles;
@@ -627,6 +629,10 @@ begin
   if to_jsonb(after) - array['usaw_expires', 'usaw_status', 'usaw_status_as_of', 'usaw_choice']
      is distinct from to_jsonb(before) - array['usaw_expires', 'usaw_status', 'usaw_status_as_of', 'usaw_choice'] then
     update public.profiles set profile_confirmed_at = null where id = p_user;
+  end if;
+  -- the question moved to the account: it no longer stays on the TeamUp record (it would come back at a later link)
+  if c.usaw_choice is not null and after.usaw_choice is not distinct from c.usaw_choice then
+    update teamup.customers set usaw_choice = null where id = c.id;
   end if;
   -- The person's remembered USA Water Polo answers now belong to the account. On the same member number the later
   -- answer wins (usawp.answers has no uniqueness rule, so say it here).
