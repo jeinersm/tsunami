@@ -6455,4 +6455,52 @@ select pg_temp.chk('usawp2: a combined card a coach confirmed stays combined at 
   and (:'pc'::jsonb -> 'counts' ->> 'conflicts')::int = 0 and (:'pc'::jsonb -> 'counts' ->> 'folded')::int = 1);
 rollback;
 
+-- Apply on a combined card: fills the newer membership and saves the question on the record
+begin;
+select 'b0000000-0000-0000-0000-0000000000b1'::uuid as kay \gset
+select pg_temp.acct(:'kay', 'Kay', 'Acctpair', null, '810001');
+select pg_temp.tc('Tee Teamup', date '1997-07-07', '820001') as tee \gset
+select pg_temp.tc('Una Unasked', date '1998-08-08', '830001') as una \gset
+select pg_temp.as_user(:'D');
+select public.coach_usawp_stage('ask.csv', jsonb_build_array(
+  pg_temp.xr('Kay', 'Acctpair', '6/6/1996', '810001', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Kay', 'Acctpair', '6/7/1996', '810002', '1/1/2027', 'Current'),
+  pg_temp.xr('Tee', 'Teamup', '7/7/1997', '820001', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Tee', 'Teamup', '7/8/1997', '820002', '1/1/2027', 'Current'),
+  pg_temp.xr('Una', 'Unasked', '8/8/1998', '830001', '1/1/2027', 'Current'))) as pv \gset
+select id as fa from usawp.runs where status = 'staged' \gset
+select pg_temp.chk('usawp2: (setup) the account pair and the TeamUp pair each fold into one person',
+  (select count(*) = 2 from usawp.run_people where run_id = :'fa' and outcome = 'folded'));
+select memberships as kay_mem from usawp.run_people where run_id = :'fa' and last_name = 'Acctpair' and folded_into is null \gset
+select public.coach_usawp_apply(:'fa') as ap \gset
+select pg_temp.chk('usawp2: Apply fills the newer number, expiry and status, and asks the player',
+  (select usaw_number = '810002' and usaw_status = 'Current'
+          and usaw_choice = :'kay_mem'::jsonb and jsonb_array_length(usaw_choice) = 2
+          and usaw_choice -> 0 ->> 'number' = '810002' and usaw_choice -> 1 ->> 'number' = '810001'
+   from public.profiles where id = :'kay')
+  and (:'ap'::jsonb ->> 'asked')::int = 2);
+select pg_temp.chk('usawp2: Apply leaves the birthday alone when the two memberships disagree',
+  (select birthday is null from public.profiles where id = :'kay'));
+select pg_temp.chk('usawp2: Apply on a TeamUp record saves the question there',
+  (select usaw_number = '820002' and usaw_expires = date '2027-01-01' and usaw_status = 'Current' and birthday = date '1997-07-07'
+          and jsonb_array_length(usaw_choice) = 2 and usaw_choice -> 0 ->> 'number' = '820002'
+   from teamup.customers where id = :'tee')
+  and (select usaw_choice is null from teamup.customers where id = :'una'));
+select pg_temp.chk('usawp2: the roster keeps each membership under its own number with its own birthday and expiry',
+  (select count(*) = 4 and bool_and(case member_number
+            when '810001' then birthday = date '1996-06-06' and expires = date '2020-01-01'
+            when '810002' then birthday = date '1996-06-07' and expires = date '2027-01-01'
+            when '820001' then birthday = date '1997-07-07' and expires = date '2020-01-01'
+            when '820002' then birthday = date '1997-07-08' and expires = date '2027-01-01' end)
+   from usawp.roster where member_number in ('810001', '810002', '820001', '820002')));
+select pg_temp.chk('usawp2: a folded person''s number is not a conflict',
+  (:'pv'::jsonb -> 'counts' ->> 'conflicts')::int = 0 and (:'ap'::jsonb ->> 'conflicts')::int = 0);
+select pg_temp.chk('usawp2: coach_members reports a player waiting to choose',
+  (select usaw_choice_pending from public.coach_members() where id = :'kay')
+  and (select count(*) = 1 from public.coach_members() where usaw_choice_pending));
+select pg_temp.as_user(:'kay');
+select pg_temp.fails('usawp2: a player still cannot write usaw_choice',
+  $q$update public.profiles set usaw_choice = '[]' where id = auth.uid()$q$, 'permission denied');
+rollback;
+
 \echo ALL DB TESTS PASSED

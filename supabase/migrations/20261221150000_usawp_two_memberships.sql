@@ -282,3 +282,230 @@ begin
   return res || jsonb_build_object('run', to_jsonb(r));
 end;
 $$;
+
+-- Two memberships of one person: the open question for the player. It holds the person's memberships, newest first
+-- (see run_people.memberships), and is written by Apply only. No update grant: a player reads it and never writes it.
+alter table public.profiles add column usaw_choice jsonb;
+alter table teamup.customers add column usaw_choice jsonb;
+
+-- Changed: a kept person's memberships are saved on its record as the question for the player (usaw_choice, counted as
+-- asked), and the birthday is left out when the memberships disagree on it.
+-- Apply a staged run: fill each sure match and each card answered "same" by the spec's fill rules, set the membership
+-- status and its date, write the roster, and mark the run applied. Answers are read live.
+create or replace function public.coach_usawp_apply(p_run uuid) returns jsonb
+language plpgsql security definer set search_path = public, usawp, teamup as $$
+declare
+  r usawp.runs;
+  actor uuid := public.current_actor();
+  prev_actor text := coalesce(current_setting('app.actor', true), '');
+  labels constant jsonb := '{"usaw_number": "member number", "usaw_expires": "expiry", "birthday": "birthday",
+                             "pronouns": "pronouns", "usaw_status": "membership status"}';
+  t record;
+  cur record;
+  ch text[];
+  filled int := 0;
+  asked int := 0;
+  by_field jsonb := '{"usaw_number": 0, "usaw_expires": 0, "birthday": 0, "pronouns": 0, "usaw_status": 0}';
+  confirmed int;
+  skipped_review int;
+  conflicts int;
+  f text;
+  ppl jsonb;
+  res jsonb;
+  last_applied timestamptz;
+begin
+  if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  select * into r from usawp.runs where id = p_run for update;
+  if not found then raise exception 'That import was not found.'; end if;
+  if r.status = 'applied' then raise exception 'This import was already applied.'; end if;
+  if r.staged_at < now() - interval '1 day' then
+    raise exception 'Upload the export again: this one is more than a day old.';
+  end if;
+  -- any later run counts, whatever its status: two uploads at once can both be left 'staged'
+  if r.status = 'superseded' or exists (select 1 from usawp.runs o where o.id <> r.id and o.staged_at > r.staged_at) then
+    raise exception 'Upload the export again: a newer one was uploaded since.';
+  end if;
+
+  -- an answer given since the last applied import has not been applied yet (it may have been given on this run or on
+  -- an upload this one replaced); an older one has, and its record may have changed since
+  select coalesce(max(o.applied_at), '-infinity') into last_applied from usawp.runs o where o.status = 'applied';
+
+  -- one read of the people, their live answers and conflicts, used for the counts and the fills
+  select coalesce(jsonb_agg(to_jsonb(l) - 'j'), '[]'::jsonb) into ppl from usawp.people_live(p_run) l;
+  select count(*) filter (where outcome = 'review' and targets <> '[]'::jsonb and not conflict),
+         count(*) filter (where outcome = 'review' and targets = '[]'::jsonb and not conflict),
+         count(*) filter (where conflict)
+  into confirmed, skipped_review, conflicts
+  from jsonb_to_recordset(ppl) as l(outcome text, targets jsonb, conflict boolean);
+
+  for t in
+    select l.person, l.outcome, x.value ->> 'kind' as kind, (x.value ->> 'id')::uuid as id,
+           rp.numbers, rp.memberships as mems,
+           case when rp.memberships is not null and exists (select 1 from jsonb_array_elements(rp.memberships) m
+                                                            where m ->> 'birthday' is distinct from rp.birthday::text)
+                then null else rp.birthday end as pbd, rp.expires as pexp, rp.status as pstatus, usawp.map_pronouns(rp.pronouns) as ppron
+    from jsonb_to_recordset(ppl) as l(person int, outcome text, targets jsonb, conflict boolean)
+    join usawp.run_people rp on rp.run_id = p_run and rp.person = l.person
+    cross join lateral jsonb_array_elements(l.targets) x
+    where not l.conflict
+    order by l.person, x.value ->> 'id'
+  loop
+    if t.kind = 'account' then
+      select nullif(btrim(p.usaw_number), '') as num, p.usaw_expires as exp, p.birthday as bd, p.pronouns as pron,
+             p.usaw_status as st, p.usaw_status_as_of as asof, trim(p.first_name || ' ' || p.last_name) as name
+      into cur from public.profiles p where p.id = t.id and p.closed_at is null for update;
+    else
+      select nullif(btrim(c.usaw_number), '') as num, c.usaw_expires as exp, c.birthday as bd, c.pronouns as pron,
+             c.usaw_status as st, c.usaw_status_as_of as asof, c.name
+      into cur from teamup.customers c where c.id = t.id for update;
+    end if;
+    if not found then continue; end if;
+    -- a valid number that isn't one of the person's: only a card confirmed since the last import replaces it; after an
+    -- earlier confirmation the player has typed another number since, so change nothing (status included). A card
+    -- answered "Same person" on two records comes back as a card each month, so the answer's age decides, not the card.
+    if cur.num ~ '^\d{6,7}$' and not (cur.num = any (t.numbers))
+       and not (t.outcome = 'review' and exists (
+         select 1 from usawp.answers a left join teamup.customers tc on tc.id = a.customer_id
+         where a.answer = 'same' and a.member_number = any (t.numbers) and a.answered_at > last_applied
+           and ((t.kind = 'account' and (a.profile_id = t.id or tc.linked_user = t.id))
+             or (t.kind = 'teamup' and a.customer_id = t.id)))) then
+      continue;
+    end if;
+
+    ch := array_remove(array[
+      case when t.numbers[1] ~ '^\d{6,7}$' and cur.num is distinct from t.numbers[1] then 'usaw_number' end,
+      case when t.pexp is not null and (cur.exp is null or t.pexp > cur.exp) then 'usaw_expires' end,
+      case when cur.bd is null and t.pbd is not null then 'birthday' end,
+      case when btrim(coalesce(cur.pron, '')) = '' and t.ppron is not null then 'pronouns' end,
+      case when cur.st is distinct from t.pstatus then 'usaw_status' end], null);
+    -- a combined person's memberships go on the record as the question, even when nothing else changed
+    if cardinality(ch) = 0 and cur.asof is not distinct from r.export_date and t.mems is null then continue; end if;
+
+    if t.kind = 'account' then
+      -- The import writes its own usawp_fill line below. Setting app.actor to the player makes zz_activity treat this
+      -- as the player's own edit, so it adds no second "profile_edited" line; restored right after. Any future
+      -- profiles trigger must not take current_actor() as the editor during Apply: here it is the player, not the coach.
+      perform set_config('app.actor', t.id::text, true);
+      perform set_config('usawp.applying', 'on', true);   -- keeps usawp_clear_status from clearing the status written below
+      update public.profiles set
+        usaw_number = case when 'usaw_number' = any (ch) then t.numbers[1] else usaw_number end,
+        usaw_expires = case when 'usaw_expires' = any (ch) then t.pexp else usaw_expires end,
+        birthday = case when 'birthday' = any (ch) then t.pbd else birthday end,
+        pronouns = case when 'pronouns' = any (ch) then t.ppron else pronouns end,
+        usaw_status = t.pstatus, usaw_status_as_of = r.export_date,
+        usaw_choice = coalesce(t.mems, usaw_choice)
+      where id = t.id;
+      perform set_config('app.actor', prev_actor, true);
+      perform set_config('usawp.applying', 'off', true);
+    else
+      update teamup.customers set
+        usaw_number = case when 'usaw_number' = any (ch) then t.numbers[1] else usaw_number end,
+        usaw_expires = case when 'usaw_expires' = any (ch) then t.pexp else usaw_expires end,
+        birthday = case when 'birthday' = any (ch) then t.pbd else birthday end,
+        pronouns = case when 'pronouns' = any (ch) then t.ppron else pronouns end,
+        usaw_status = t.pstatus, usaw_status_as_of = r.export_date,
+        usaw_choice = coalesce(t.mems, usaw_choice),
+        updated_at = case when cardinality(ch) > 0 then now() else updated_at end
+      where id = t.id;
+    end if;
+
+    if t.mems is not null then asked := asked + 1; end if;
+
+    if cardinality(ch) > 0 then
+      filled := filled + 1;
+      foreach f in array ch loop
+        by_field := jsonb_set(by_field, array[f], to_jsonb((by_field ->> f)::int + 1));
+      end loop;
+      -- which fields changed, never their values
+      insert into public.activity_log (actor, actor_name, action, subject_user, subject_name, summary, details)
+      values (actor, case when actor is null then '' else public.person_name(actor) end, 'usawp_fill',
+              case when t.kind = 'account' then t.id end, coalesce(cur.name, ''),
+              'Filled in ' || coalesce(nullif(cur.name, ''), 'someone') || '''s USA Water Polo details from the import: '
+                || (select string_agg(labels ->> x, ', ' order by o) from unnest(ch) with ordinality u(x, o)),
+              jsonb_build_object('run', p_run, 'kind', t.kind, 'record', t.id, 'fields', to_jsonb(ch)));
+    end if;
+  end loop;
+
+  -- the roster: every number of every person, folded numbers too; numbers absent from this export stay. One number can
+  -- sit with two people (rows that didn't fold: another spelling, a missing birthday): keep one row per number, from
+  -- the person whose own number it is, then the latest expiry
+  insert into usawp.roster as ro (member_number, first_name, last_name, birthday, status, expires, membership_type, pronouns,
+                                  first_seen_run, last_seen_run, updated_at)
+  select distinct on (n) n, rp.first_name, rp.last_name, rp.birthday, rp.status, rp.expires, rp.membership_type, rp.pronouns,
+         p_run, p_run, now()
+  from usawp.run_people rp cross join unnest(rp.numbers) n
+  where rp.run_id = p_run
+  order by n, (n = rp.numbers[1]) desc, rp.expires desc nulls last, rp.person
+  on conflict (member_number) do update set
+    first_name = excluded.first_name, last_name = excluded.last_name, birthday = excluded.birthday, status = excluded.status,
+    expires = excluded.expires, membership_type = excluded.membership_type, pronouns = excluded.pronouns,
+    first_seen_run = coalesce(ro.first_seen_run, excluded.first_seen_run), last_seen_run = excluded.last_seen_run,
+    updated_at = excluded.updated_at;
+
+  res := jsonb_build_object('filled', filled, 'by_field', by_field, 'confirmed', confirmed,
+                            'skipped_review', skipped_review, 'conflicts', conflicts, 'asked', asked);
+  -- wall clock: an answer given after this Apply, in the same transaction, is still newer than it
+  update usawp.runs set status = 'applied', applied_at = clock_timestamp(), applied_by = actor, summary = coalesce(summary, '{}') || res
+  where id = p_run;
+  -- the run's people go (their candidates name accounts and TeamUp people); the summary keeps the history line
+  delete from usawp.run_people where run_id = p_run;
+  return res;
+end;
+$$;
+
+
+-- Changed: a final column, usaw_choice_pending, true while a player has a USA Water Polo question to answer.
+-- Members show the status and the question. Their columns change, so each is dropped and made again with its grants.
+drop function if exists public.coach_members(integer);
+create function public.coach_members(p_days integer DEFAULT 90)
+ RETURNS TABLE(id uuid, email text, first_name text, last_name text, role app_role, phone text, usaw_number text, usaw_expires date, birthday date, age_dec31 integer, emergency_name text, emergency_relationship text, emergency_phone text, created_at timestamp with time zone, tier_id uuid, tier_name text, tier_set boolean, tier_until date, tier_note text, can_sign_up boolean, membership_status text, membership_plan text, membership_renews timestamp with time zone, agreements_ok boolean, sign_in text, practices integer, cancels integer, late_cancels integer, no_shows integer, last_practice timestamp with time zone, gender text, pronouns text, address_line1 text, address_line2 text, city text, region text, postcode text, country text, marketing_preference text, medical_notes text, profile_confirmed_at timestamp with time zone, membership_covers boolean, membership_ends boolean, membership_source text, membership_note text, complimentary boolean, credits_left integer, usaw_status text, usaw_status_as_of date, usaw_choice_pending boolean)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  return query
+  select p.id, p.email, p.first_name, p.last_name, p.role, p.phone,
+    p.usaw_number, p.usaw_expires, p.birthday,
+    case when p.birthday is null then null
+         else extract(year from age(make_date(extract(year from (now() at time zone 'America/Los_Angeles'))::int, 12, 31), p.birthday))::int end,
+    p.emergency_name, p.emergency_relationship, p.emergency_phone, p.created_at,
+    t.id, t.name, p.tier_id is not null and (p.tier_until is null or p.tier_until >= (now() at time zone 'America/Los_Angeles')::date),
+    p.tier_until, p.tier_note, coalesce(t.can_sign_up, true),
+    m.status, pl.name, m.current_period_end,
+    public.missing_agreement(p.id) is null,
+    coalesce((select string_agg(x, ', ') from jsonb_array_elements_text(coalesce(u.raw_app_meta_data -> 'providers', '[]'::jsonb)) x), 'email'),
+    coalesce(c.practices, 0) + tc.practices, coalesce(c.cancels, 0) + tc.cancels, coalesce(c.late_cancels, 0) + tc.late_cancels,
+    coalesce(c.no_shows, 0) + tc.no_shows, greatest(c.last_practice, tc.last_practice),
+    p.gender, p.pronouns, p.address_line1, p.address_line2, p.city, p.region, p.postcode, p.country,
+    p.marketing_preference, p.medical_notes, p.profile_confirmed_at,
+    public.member_covers(p.id, now()), m.cancel_at_period_end, m.source, m.note,
+    pl.billing = 'coach' and public.member_covers(p.id, now()),
+    coalesce((select sum(public.credits_left(cr.id))::int from public.credits cr where cr.user_id = p.id
+              and (cr.expires_on is null or cr.expires_on >= (now() at time zone 'America/Los_Angeles')::date)), 0),
+    p.usaw_status, p.usaw_status_as_of, p.usaw_choice is not null
+  from public.profiles p
+  left join auth.users u on u.id = p.id
+  left join lateral (select * from public.tier_of(p.id, now())) t on true
+  left join public.memberships m on m.user_id = p.id
+  left join public.plans pl on pl.id = m.plan_id
+  left join lateral (
+    select
+      count(*) filter (where s.status = 'confirmed' and pr.ends_at < now() and not s.no_show)::int as practices,
+      count(*) filter (where s.cancel_reason = 'self')::int as cancels,
+      count(*) filter (where s.cancel_reason = 'self' and s.late_cancel)::int as late_cancels,
+      count(*) filter (where s.status = 'confirmed' and s.no_show)::int as no_shows,
+      max(pr.starts_at) filter (where s.status = 'confirmed' and pr.ends_at < now()) as last_practice
+    from public.signups s join public.practices pr on pr.id = s.practice_id
+    where s.user_id = p.id and (p_days is null or pr.starts_at >= now() - make_interval(days => p_days))
+  ) c on true
+  cross join lateral teamup.session_counts(p.id, p_days) tc
+  where p.closed_at is null
+  order by lower(p.last_name), lower(p.first_name), p.email;
+end;
+$function$;
+
+revoke execute on function public.coach_members(int) from public, anon;
+grant execute on function public.coach_members(int) to authenticated;
+
