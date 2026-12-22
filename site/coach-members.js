@@ -166,7 +166,7 @@ export function createCoachMembers({
     const close = modal([h("h3", { text: name }),
       h("div", { class: "kvs" },
         line("Email", m.email), line("Phone", m.phone), line("USA Water Polo", usaw),
-        m.usaw_choice_pending ? line("USA Water Polo", "USA Water Polo: two memberships, waiting for the player to choose") : null,
+        m.usaw_choice_pending ? h("small", { class: "muted", text: "USA Water Polo: two memberships, waiting for the player to choose" }) : null,
         line("Birthday", m.birthday ? m.birthday + (m.age_dec31 != null ? " · " + m.age_dec31 + " on Dec 31" : "") : ""),
         line("Emergency contact", [m.emergency_name, m.emergency_relationship ? "(" + m.emergency_relationship + ")" : "", m.emergency_phone].filter(Boolean).join(" ")),
         line("Signs in with", m.sign_in === "google" ? "Google" : m.sign_in === "email" ? "Email and password" : m.sign_in),

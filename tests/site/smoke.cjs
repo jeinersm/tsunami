@@ -1934,6 +1934,8 @@ async function done(t) {
     await t.p.locator("#memberlist").getByText("Dana Wu").click();
     ok((await t.p.getByRole("dialog").innerText()).includes("USA Water Polo: two memberships, waiting for the player to choose"),
       "Members: a player with a question waiting shows it on the member page");
+    ok(await t.p.getByRole("dialog").locator(".kv > span").getByText("USA Water Polo", { exact: true }).count() === 1,
+      "Members: the question is a line under the USA Water Polo row, not a second USA Water Polo row");
     await t.p.keyboard.press("Escape");
     await t.p.getByRole("button", { name: "All", exact: true }).click();
     await t.p.locator("#memberlist").getByText("Blair Chen").click();
@@ -2297,23 +2299,32 @@ async function done(t) {
       memberships: [{ number: "500200", birthday: "1991-01-02", expires: "2027-09-01", status: "Current", membership_type: "Athlete" },
         { number: "500100", birthday: "1991-01-05", expires: "2026-09-01", status: "Expired", membership_type: "Athlete" }],
       candidates: [uwCand("teamup", "tu-morgan", "Morgan Vale", { would_fill: ["usaw_number"] })] });
+    // nothing else to fill in, but Apply still asks this player which membership is theirs
+    const uwTwoSame = uwPerson(8, "Jordan", "Pell", { numbers: ["600200"], birthday: "1993-03-03", expires: "2027-10-01", outcome: "no_change",
+      memberships: [{ number: "600200", birthday: "1993-03-03", expires: "2027-10-01", status: "Current", membership_type: "Athlete" },
+        { number: "600100", birthday: "1993-03-05", expires: "2025-10-01", status: "Expired", membership_type: "Athlete" }],
+      candidates: [uwCand("account", OTHER, "Jordan Pell", { usaw_number: "600200", usaw_expires: "2027-10-01" })] });
     t = await page(browser, base, coachFixtures({ usawp: { answers: [], preview: { ...uwPreview, run: { ...uwPreview.run, id: "uw-run-3" },
-      counts: { ...uwPreview.counts, people: 3, fill: 1, review: 1, none: 0, needs_action: 0, no_number: 0, no_name: 0, bad_dates: 0, folded: 1, two_memberships: 2 },
-      fill: [uwTwoFill], review: [uwTwoReview], no_change: [], none: [], needs_action: [], conflicts: [] },
+      counts: { ...uwPreview.counts, people: 5, fill: 1, review: 1, no_change: 1, none: 0, needs_action: 0, no_number: 0, no_name: 0, bad_dates: 0, folded: 2, two_memberships: 3 },
+      fill: [uwTwoFill], review: [uwTwoReview], no_change: [uwTwoSame], none: [], needs_action: [], conflicts: [] },
     applyResult: { filled: 1, by_field: { usaw_number: 1 }, confirmed: 0, skipped_review: 0, conflicts: 0, asked: 2 } } }), "#coach/usawp", "",
     (p) => p.addInitScript((key) => localStorage.setItem(key, "uw-run-3"), "tsunami-usawp-run:" + ME));
     const twoBox = t.p.locator("#uw_preview");
     await twoBox.getByText("Needs your check (1)").waitFor();
     await twoBox.evaluate((box) => box.querySelectorAll("details").forEach((d) => { d.open = true; }));
     const twoText = await twoBox.innerText();
-    ok((twoText.match(/Two USA Water Polo memberships/g) || []).length === 2
+    ok((twoText.match(/Two USA Water Polo memberships/g) || []).length === 3
       && /#400200 · born Apr 10, 1995 · expires Aug 1, 2027/.test(twoText) && /#400100 · born Apr 12, 1995 · expires Aug 1, 2026/.test(twoText)
       && /#500200 · born Jan 2, 1991 · expires Sep 1, 2027/.test(twoText) && /#500100 · born Jan 5, 1991 · expires Sep 1, 2026/.test(twoText)
-      && (twoText.match(/Apply fills in the newer one and asks the player which is theirs\./g) || []).length === 2,
+      && (twoText.match(/Apply fills in the newer one and asks the player which is theirs\./g) || []).length === 3,
       "a kept person shows Two USA Water Polo memberships with each number, birthday and expiry and the note, in the fill list and on the review card");
+    const sameGroup = await twoBox.locator("details").filter({ hasText: "Nothing to change (1)" }).innerText();
+    ok(/Two USA Water Polo memberships/.test(sameGroup) && /#600200 · born Mar 3, 1993 · expires Oct 1, 2027/.test(sameGroup)
+      && /#600100 · born Mar 5, 1993 · expires Oct 1, 2025/.test(sameGroup) && /Apply fills in the newer one and asks the player which is theirs\./.test(sameGroup),
+      "Nothing to change also shows a kept person's memberships (Apply still asks that player): " + sameGroup.replace(/\s+/g, " ").slice(0, 300));
     ok(await twoBox.locator(".uw-card").getByText("Two USA Water Polo memberships").isVisible(), "the review card carries the two-memberships block");
     ok(!/Katie/.test(twoText) && !/folded/i.test(twoText) && /Will fill in \(1\)/.test(twoText), "a person folded into another is not listed");
-    ok(/2 people with two USA Water Polo memberships/.test(twoText), "the counts say how many people have two memberships: " + twoText.replace(/\s+/g, " ").slice(-300));
+    ok(/3 people with two USA Water Polo memberships/.test(twoText), "the counts say how many people have two memberships: " + twoText.replace(/\s+/g, " ").slice(-300));
     const twoViewport = t.p.viewportSize();
     await t.p.setViewportSize({ width: 320, height: 640 });
     const twoWide = await widerThanScreen(t.p);

@@ -151,7 +151,8 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
       h("h3", { text: "Needs your check (" + p.review.length + ")" }),
       p.review.length ? h("div", { class: "list" }, p.review.map((x) => card(run, x)))
         : h("small", { class: "muted", text: "Nothing to check." }),
-      group("Nothing to change", p.no_change, (x) => fullName(x) + " → " + target(x) + (x.reason === "number_differs" ? " (number differs)" : "")),
+      group("Nothing to change", p.no_change, (x) => fullName(x) + " → " + target(x) + (x.reason === "number_differs" ? " (number differs)" : ""),
+        twoMemberships),
       group("No match", p.none, (x) => fullName(x) + " · " + (x.numbers || []).map((n) => "#" + n).join(", ") + (x.status ? " · " + x.status : "")),
       group("Membership needs action", p.needs_action, (x) => fullName(x) + " · " + x.status),
       h("div", { class: "list" },
