@@ -6395,6 +6395,11 @@ select pg_temp.chk('usawp2: three memberships fold into the newest',
   and (select count(*) = 2 and bool_and(outcome = 'folded' and folded_into = (
               select person from usawp.run_people where run_id = :'f1' and numbers[1] = '780002'))
        from usawp.run_people where run_id = :'f1' and last_name = 'Triple' and numbers[1] <> '780002'));
+select pg_temp.chk('usawp2: a record holding the older membership''s number still fills in the newer one',
+  (select outcome = 'fill' and reason = 'number' and numbers = '{790001,790002}'
+          and candidates -> 0 -> 'would_fill' ? 'usaw_number' and (candidates -> 0 ->> 'id')::uuid = :'oldnum'
+   from usawp.run_people where run_id = :'f1' and last_name = 'Oldnum' and folded_into is null)
+  and (select outcome = 'folded' from usawp.run_people where run_id = :'f1' and numbers[1] = '790002'));
 select pg_temp.chk('usawp2: two people with no last name are not folded by the last-name rules',
   (select count(*) = 2 and bool_and(outcome = 'review' and reason = 'shared_record' and folded_into is null)
    from usawp.run_people where run_id = :'f1' and first_name in ('Sol', 'Sky')));

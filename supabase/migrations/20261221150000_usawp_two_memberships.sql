@@ -15,9 +15,9 @@ alter table usawp.run_people
   add column memberships jsonb;
 
 -- Changed: the reset also clears folded_into and memberships and gives a kept person back its own numbers; the "same
--- person" rule folds people (fold), folded people don't count towards wanted_by, the birthday isn't filled when the
--- memberships disagree on it, folded people are marked, and a second statement gives the kept person their numbers and
--- memberships.
+-- person" rule folds people (fold), a record holding a folded membership's number is a number match for the kept
+-- person, folded people don't count towards wanted_by, the birthday isn't filled when the memberships disagree on it,
+-- folded people are marked, and a second statement gives the kept person their numbers and memberships.
 create or replace function usawp.match(p_run uuid) returns void
 language plpgsql security definer set search_path = public, usawp, teamup as $$
 begin
@@ -106,8 +106,13 @@ begin
         or (a.lastname <> '' and a.lastname = b.lastname and a.pbd = b.pbd)
         or (a.lastname <> '' and a.lastname = b.lastname and a.firstname <> ''
             and left(a.firstname, 1) = left(b.firstname, 1) and abs(a.pbd - b.pbd) <= 7))
+  ), folded_nums as (
+    -- the numbers of each kept person's folded memberships: they count as its own when matching its record
+    select fo.keeper, array_agg(n) as nums
+    from fold fo join p fp on fp.person = fo.person cross join unnest(fp.numbers) n
+    group by fo.keeper
   ), filled as (
-    select c.*,
+    select c.*, coalesce(c.num = any (fn.nums), false) as folded_hit,
       case when c.confirmed_differs then '{}'::text[] else array_remove(array[
         case when c.numbers[1] ~ '^\d{6,7}$' and c.num is distinct from c.numbers[1] then 'usaw_number' end,
         case when c.pexp is not null and (c.expires is null or c.pexp > c.expires) then 'usaw_expires' end,
@@ -119,12 +124,14 @@ begin
         case when c.pstatus is distinct from c.status then 'usaw_status' end], null) end as would_fill,
       -- folded people don't count: the kept person is worked out as if it were alone
       count(*) filter (where c.n = 1 and f.person is null) over (partition by c.kind, c.id) as wanted_by
-    from chosen c left join fold f on f.person = c.person
+    from chosen c left join fold f on f.person = c.person left join folded_nums fn on fn.keeper = c.person
   ), verdict as (
     select person,
-           max(n) as n, max(rule) as rule, bool_and(confirmed_differs) as confirmed_differs,
+           -- a record holding a folded membership's number is a number match for the kept person (rule 1 never folds)
+           max(n) as n, max(case when folded_hit then least(rule, 2) else rule end) as rule,
+           bool_and(confirmed_differs) as confirmed_differs,
            -- a remembered confirmation keeps its record; only the other contender goes to review
-           bool_and(review_differs) as review_differs, bool_or(wanted_by > 1 and rule <> 1) as shared,
+           bool_and(review_differs and not folded_hit) as review_differs, bool_or(wanted_by > 1 and rule <> 1) as shared,
            bool_and(cardinality(would_fill) = 0) as nothing,
            jsonb_agg(jsonb_build_object(
              'kind', kind, 'id', id, 'name', name, 'birthday', birthday, 'usaw_number', num, 'usaw_expires', expires,
