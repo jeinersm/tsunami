@@ -6,7 +6,6 @@
 (() => {
   "use strict";
   const KEY = "tsunami-debug-log", MAX = 300;
-  const t0 = Date.now();
   let log = [];
   try { log = JSON.parse(sessionStorage.getItem(KEY) || "[]"); } catch (_) { log = []; }
   let panel, list, lastCode = { t: 0, what: "" }, lastUser = { t: 0, what: "" };

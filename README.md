@@ -135,7 +135,11 @@ Both also stop unless production already has every migration and Edge Function i
 deployed function has the latest code, so redeploying changed functions stays a rollout step. After the rollout, rerun the
 publish from Actions.
 
-After adding a migration, run `python3 tests/check_migrations.py` to verify that the SQL test includes it in order.
+After adding a migration, run `python3 tests/check_migrations.py` to verify that the SQL test includes it in order,
+then `scripts/schema_snapshot.sh` to regenerate `supabase/schema.sql` (the whole database as it stands after every
+migration: one current definition of each table, function, policy and grant) and `docs/data-model.md` (a diagram of the
+tables and their foreign keys). Commit both; CI fails if they are out of date. The migrations stay the source of truth;
+read the snapshot, or its diff in a pull request, to see what actually runs.
 Follow the [maintenance and CI checklist](docs/maintenance-and-ci-checklist.md) for the frontend rollout.
 
 ```bash
@@ -149,6 +153,15 @@ deno task check
 ```
 
 Type-checks the Edge Functions and their tests.
+
+```bash
+deno task lint
+```
+
+Lints the site, the Edge Functions and the tests (CI runs it too). Settings are in `deno.json`: the bundled Supabase SDK
+is skipped, and three rules are off because they do not fit this code: `no-window` and `no-window-prefix` (the site runs
+in browsers, where `window` is normal) and `no-import-prefix` (each Edge Function imports its packages by `npm:` or
+`jsr:` URL, as Supabase deploys them one at a time).
 
 ```bash
 deno task test:functions

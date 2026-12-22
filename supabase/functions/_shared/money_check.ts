@@ -22,8 +22,8 @@ const idOf = (x: unknown): string | null => typeof x === "string" ? x : x && typ
 // Stripe's charge total can include pending or failed refunds. Compare only settled refunds to the ledger.
 async function refundedOf(stripe: MoneyDeps["stripe"], c: Stripe.Charge): Promise<number> {
   if (!c.amount_refunded || c.application) return c.amount_refunded;   // another app's charge is not compared
-  let sum = 0;
-  for (let after: string | undefined;;) {
+  let sum = 0, after: string | undefined;
+  for (;;) {
     const page = await stripe.refunds.list({ charge: c.id, limit: 100, starting_after: after });
     for (const r of page.data) if (r.status === "succeeded") sum += r.amount;
     if (!page.has_more || !page.data.length) return sum;
