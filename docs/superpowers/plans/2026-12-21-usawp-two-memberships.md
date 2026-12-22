@@ -19,7 +19,8 @@
   - both people have exactly one candidate, the same record, and neither matched by rule 1 (remembered);
   - both birthdays are present, and either
     - `teamup.norm_name(first || ' ' || last)` is equal and `abs(a.birthday - b.birthday) <= 7`, or
-    - `teamup.norm_name(last)` is equal and `a.birthday = b.birthday` (a nickname: Katie for Kaitlyn).
+    - `teamup.norm_name(last)` is equal and `a.birthday = b.birthday` (a nickname: Katie for Kaitlyn), or
+    - `teamup.norm_name(last)` is equal, `left(teamup.norm_name(first), 1)` is equal, and `abs(a.birthday - b.birthday) <= 7` (similar names).
 - The kept membership is the person with the latest `expires` (nulls last), then the lower `person` number.
 - `folded` is a new `run_people.outcome`. New columns: `run_people.folded_into int`, `run_people.memberships jsonb`, `profiles.usaw_choice jsonb`, `teamup.customers.usaw_choice jsonb`.
 - A `memberships` / `usaw_choice` entry is `{"number", "birthday", "expires", "status", "membership_type"}` (ISO dates, nulls allowed). Entries are ordered newest expiry first, kept membership first.
@@ -42,7 +43,7 @@
 
 ## Review Focus
 
-1. **Nicknames:** same last name and birthday, different first names (Katie and Kaitlyn in the first real export) fold. Different first names with birthdays even 1 day apart do not. (Task 1 tests.)
+1. **Nicknames:** same last name and birthday, different first names (Katie and Kaitlyn in the first real export) fold. Similar first names (same first letter) with birthdays up to 7 days apart fold too; first names with different first letters fold only on the exact same birthday. (Task 1 tests.)
 2. **Same name, birthdays far apart** (more than 7 days, or one birthday missing): no fold. These stay `shared_record` cards. (Task 1 test.)
 3. **After the player answers,** the next import must not fold again and must not overwrite their pick with the newer number. The remembered answers do this. (Task 3 test.)
 4. **Choosing a number must not wipe the status:** `usawp_clear_status` would clear it. A player typing a number themselves clears the question. (Task 3 tests.)
@@ -72,7 +73,8 @@
     - the other row's outcome is `folded`, with `folded_into` set to the kept person.
   - `usawp2: a nickname (same last name and birthday, different first names) folds`
     - the kept person is the newer membership.
-  - `usawp2: different first names with birthdays 1 day apart are not folded`
+  - `usawp2: similar first names (same first letter, same last name) with birthdays 2 days apart fold`.
+  - `usawp2: first names with different first letters and birthdays 1 day apart are not folded`
     - both rows stay `review` / `shared_record`.
   - `usawp2: same name, birthdays 30 days apart, are not folded` (`shared_record`, as before).
   - `usawp2: same name, one birthday missing, are not folded`.

@@ -40,7 +40,9 @@ Two people in one upload are one person with two memberships when all of these h
   - their full names are the same after the import's usual name normalising and the birthdays are at most 7 days apart,
     or
   - their last names are the same after normalising and the birthdays are exactly the same (a nickname such as Katie
-    for Kaitlyn).
+    for Kaitlyn), or
+  - their last names are the same, their first names start with the same letter (similar names), and the birthdays are
+    at most 7 days apart.
 
 The kept membership is the one with the latest expiry (no expiry last, then the earlier row in the file). Its numbers
 come first, then the others' numbers. More than two memberships fold the same way. A row in the group that fails the rule
