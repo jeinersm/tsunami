@@ -509,3 +509,336 @@ $function$;
 revoke execute on function public.coach_members(int) from public, anon;
 grant execute on function public.coach_members(int) to authenticated;
 
+
+
+-- ---- The player's answer, and the question's life ------------------------------------------------------------------
+
+-- Changed: a number that changes outside Apply (and outside a choice) also clears the open question: the player typed
+-- their own number, so the question is answered.
+create or replace function usawp.clear_status() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.usaw_number is distinct from old.usaw_number
+     and new.usaw_status_as_of is not distinct from old.usaw_status_as_of
+     and coalesce(current_setting('usawp.applying', true), '') <> 'on' then
+    new.usaw_status := null;
+    new.usaw_status_as_of := null;
+    new.usaw_choice := null;
+  end if;
+  return new;
+end;
+$$;
+
+-- The player picks which membership is theirs. The number, expiry, status and birthday (when the membership has one)
+-- come from the picked entry of the question; the question closes; the answer is remembered for the next import:
+-- same for the pick, not the same for the others. Only the signed-in player's own profile is touched.
+create or replace function public.choose_usawp_membership(p_number text) returns public.profiles
+language plpgsql security definer set search_path = public, usawp as $$
+declare
+  me uuid := auth.uid();
+  pf public.profiles;
+  pick jsonb;
+  nums text[];
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  select * into pf from public.profiles where id = me for update;
+  if not found or pf.usaw_choice is null then raise exception 'There is nothing to choose.'; end if;
+  select e into pick from jsonb_array_elements(pf.usaw_choice) e where e ->> 'number' = btrim(p_number) limit 1;
+  if pick is null then raise exception 'That membership is not one of yours.'; end if;
+  select array_agg(e ->> 'number') into nums from jsonb_array_elements(pf.usaw_choice) e;
+
+  perform set_config('usawp.applying', 'on', true);   -- keeps usawp_clear_status from clearing the status written below
+  update public.profiles set
+    usaw_number = pick ->> 'number',
+    usaw_expires = (pick ->> 'expires')::date,
+    usaw_status = pick ->> 'status',
+    birthday = coalesce((pick ->> 'birthday')::date, birthday),
+    usaw_choice = null
+  where id = me
+  returning * into pf;
+  perform set_config('usawp.applying', 'off', true);
+
+  delete from usawp.answers where profile_id = me and member_number = any (nums);
+  insert into usawp.answers (profile_id, member_number, answer, answered_by, answered_at)
+  select me, n, case when n = pick ->> 'number' then 'same' else 'not_same' end, me, clock_timestamp()
+  from unnest(nums) n;
+
+  -- which profile, never the member numbers
+  insert into public.activity_log (actor, actor_name, action, subject_user, subject_name, summary, details)
+  values (me, public.person_name(me), 'usawp_choice', me, public.person_name(me),
+          'Chose their USA Water Polo membership', jsonb_build_object('record', me));
+  return pf;
+end;
+$$;
+revoke execute on function public.choose_usawp_membership(text) from public, anon;
+grant execute on function public.choose_usawp_membership(text) to authenticated;
+
+-- Changed: the TeamUp person's open question (usaw_choice) comes to the account when the account has none and ends up
+-- with one of the offered numbers or none, and it is left out of the "details changed, confirm again" comparison.
+create or replace function teamup.link(p_customer uuid, p_user uuid, p_by uuid) returns jsonb
+language plpgsql security definer set search_path = public, teamup as $$
+declare c teamup.customers; other uuid; before public.profiles; after public.profiles;
+begin
+  select * into c from teamup.customers where id = p_customer for update;
+  if not found then raise exception 'No such TeamUp person.'; end if;
+  if c.linked_user is not null and c.linked_user <> p_user then
+    raise exception 'This TeamUp record is already connected to another account.';
+  end if;
+  if not exists (select 1 from public.profiles where id = p_user) then raise exception 'No such account.'; end if;
+  select id into other from teamup.customers where linked_user = p_user and id <> c.id order by linked_at nulls last, id limit 1;
+  if other is not null then
+    perform teamup.merge(other, c.id);
+    select * into c from teamup.customers where id = other for update;
+  end if;
+  update teamup.customers set linked_user = p_user, linked_at = coalesce(linked_at, now()), linked_by = p_by, no_auto_link = false
+  where id = c.id;
+  select * into before from public.profiles where id = p_user;
+  update public.profiles p set
+    first_name = case when p.first_name = '' then split_part(trim(c.name), ' ', 1) else p.first_name end,
+    last_name = case when p.last_name = '' then regexp_replace(trim(c.name), '^\S+\s*', '') else p.last_name end,
+    phone = coalesce(p.phone, c.phone), birthday = coalesce(p.birthday, c.birthday),
+    gender = coalesce(p.gender, c.gender), pronouns = coalesce(p.pronouns, c.pronouns),
+    address_line1 = coalesce(p.address_line1, c.address_line1), address_line2 = coalesce(p.address_line2, c.address_line2),
+    city = coalesce(p.city, c.city), region = coalesce(p.region, c.region), postcode = coalesce(p.postcode, c.postcode),
+    country = coalesce(p.country, c.country),
+    emergency_name = coalesce(p.emergency_name, c.emergency_name),
+    emergency_relationship = coalesce(p.emergency_relationship, c.emergency_relationship),
+    emergency_phone = coalesce(p.emergency_phone, c.emergency_phone),
+    usaw_number = coalesce(p.usaw_number, c.usaw_number),
+    usaw_expires = greatest(p.usaw_expires, case when btrim(coalesce(p.usaw_number, c.usaw_number)) is not distinct from btrim(c.usaw_number)
+                                                 then c.usaw_expires end),
+    -- the TeamUp person's expiry and status come over only when the account ends up with the person's number; the status when it is newer than the account's and belongs to the number the account ends up with
+    usaw_status = case when c.usaw_status_as_of is not null and (p.usaw_status_as_of is null or p.usaw_status_as_of < c.usaw_status_as_of)
+                            and btrim(coalesce(p.usaw_number, c.usaw_number)) is not distinct from btrim(c.usaw_number)
+                       then c.usaw_status else p.usaw_status end,
+    usaw_status_as_of = case when c.usaw_status_as_of is not null and (p.usaw_status_as_of is null or p.usaw_status_as_of < c.usaw_status_as_of)
+                                  and btrim(coalesce(p.usaw_number, c.usaw_number)) is not distinct from btrim(c.usaw_number)
+                             then c.usaw_status_as_of else p.usaw_status_as_of end,
+    marketing_preference = coalesce(p.marketing_preference, c.marketing_preference),
+    -- the TeamUp person's open question comes along when the account has none and ends up with one of the offered numbers or none
+    usaw_choice = case when p.usaw_choice is null and c.usaw_choice is not null
+                            and (coalesce(p.usaw_number, c.usaw_number) is null
+                                 or btrim(coalesce(p.usaw_number, c.usaw_number)) in (select e ->> 'number' from jsonb_array_elements(c.usaw_choice) e))
+                       then c.usaw_choice else p.usaw_choice end
+  where p.id = p_user
+  returning p.* into after;
+  -- Anything filled in from TeamUp: the player confirms their details before signing up.
+  -- (USA Water Polo's own details, expiry, status and question, never ask the player to confirm again)
+  if to_jsonb(after) - array['usaw_expires', 'usaw_status', 'usaw_status_as_of', 'usaw_choice']
+     is distinct from to_jsonb(before) - array['usaw_expires', 'usaw_status', 'usaw_status_as_of', 'usaw_choice'] then
+    update public.profiles set profile_confirmed_at = null where id = p_user;
+  end if;
+  -- The person's remembered USA Water Polo answers now belong to the account. On the same member number the later
+  -- answer wins (usawp.answers has no uniqueness rule, so say it here).
+  delete from usawp.answers x using teamup.customers tc
+  where x.customer_id = tc.id and tc.linked_user = p_user
+    and exists (select 1 from usawp.answers y where y.profile_id = p_user and y.member_number = x.member_number
+                                                and y.answered_at >= x.answered_at);
+  delete from usawp.answers y
+  where y.profile_id = p_user
+    and exists (select 1 from usawp.answers x join teamup.customers tc on tc.id = x.customer_id
+                where tc.linked_user = p_user and x.member_number = y.member_number);
+  update usawp.answers x set profile_id = p_user, customer_id = null
+  from teamup.customers tc where x.customer_id = tc.id and tc.linked_user = p_user;
+  -- The import's log lines about the TeamUp person (filled in, answered) now belong to the account, so closing it
+  -- finds them. (A merge above already moved the other record's lines to c.)
+  update public.activity_log set subject_user = p_user
+  where subject_user is null and action in ('usawp_fill', 'usawp_answer', 'usawp_undo') and details ->> 'kind' = 'teamup'
+    and details ->> 'record' in (c.id::text, p_customer::text);
+  return teamup.apply(c.id, p_user);
+end;
+$$;
+
+-- Changed: the combined record keeps the other record's open question when it has none (usaw_choice).
+create or replace function teamup.merge(p_keep uuid, p_drop uuid) returns uuid
+language plpgsql security definer set search_path = public, teamup as $$
+declare k teamup.customers; d teamup.customers; moved_fp text;
+begin
+  if p_keep is null or p_drop is null or p_keep = p_drop then raise exception 'Choose two different TeamUp people.'; end if;
+  -- Lock both in a fixed order so two merges at once cannot deadlock.
+  perform 1 from teamup.customers where id in (p_keep, p_drop) order by id for update;
+  select * into k from teamup.customers where id = p_keep;
+  select * into d from teamup.customers where id = p_drop;
+  if k.id is null or d.id is null then raise exception 'No such TeamUp person.'; end if;
+  if k.linked_user is not null and d.linked_user is not null and k.linked_user <> d.linked_user then
+    raise exception 'These two TeamUp records are connected to different accounts. Disconnect one first.';
+  end if;
+
+  -- The other record's TeamUp rows are filed under the combined record's email (if it has none, it takes theirs).
+  if d.email is not null and k.email is not null then
+    update teamup.attendances set email = k.email where email = d.email;
+    update teamup.invoices set email = k.email where email = d.email;
+    update teamup.memberships set email = k.email where email = d.email;
+    update teamup.account_credits set email = k.email where email = d.email;
+  end if;
+  update public.memberships set teamup_customer = k.id where teamup_customer = d.id;
+  update public.credits set teamup_customer = k.id where teamup_customer = d.id;
+  update teamup.aliases set customer = k.id where customer = d.id;
+  -- Review notes about the other record: suggestions it was part of are worked out again from the combined record.
+  delete from teamup.dupe_hints where d.id in (a, b);
+  delete from teamup.not_same where d.id in (a, b);
+  -- The other record's remembered USA Water Polo answers move to the combined record (the later answer wins on a number).
+  delete from usawp.answers x
+  where x.customer_id = d.id
+    and exists (select 1 from usawp.answers y where y.customer_id = k.id and y.member_number = x.member_number
+                                                and y.answered_at >= x.answered_at);
+  delete from usawp.answers y
+  where y.customer_id = k.id
+    and exists (select 1 from usawp.answers x where x.customer_id = d.id and x.member_number = y.member_number);
+  update usawp.answers set customer_id = k.id where customer_id = d.id;
+  -- The import's log lines about the other record now point at the combined one, and at its account if either has one.
+  update public.activity_log set details = jsonb_set(details, '{record}', to_jsonb(k.id::text)),
+    subject_user = coalesce(subject_user, k.linked_user, d.linked_user)
+  where action in ('usawp_fill', 'usawp_answer', 'usawp_undo') and details ->> 'kind' = 'teamup' and details ->> 'record' = d.id::text;
+  update public.activity_log set subject_user = coalesce(k.linked_user, d.linked_user)
+  where coalesce(k.linked_user, d.linked_user) is not null and subject_user is null
+    and action in ('usawp_fill', 'usawp_answer', 'usawp_undo') and details ->> 'kind' = 'teamup' and details ->> 'record' = k.id::text;
+  delete from teamup.customers where id = d.id;    -- its email and fingerprint are unique: free them first
+
+  -- Remember the other record, so later uploads add to this one and either email connects it. A record with an email
+  -- is found by its email; a no-email fingerprint is kept only as an alias, so that person's no-email Customer List
+  -- row fills gaps instead of overwriting the row TeamUp has under the email.
+  moved_fp := case when k.email is null and d.email is not null then k.fingerprint end;
+  insert into teamup.aliases (key, customer, added_by)
+  select x, k.id, auth.uid()
+  from unnest(array[case when d.email is not null and k.email is not null then 'email:' || d.email end,
+                    'fp:' || d.fingerprint, 'fp:' || moved_fp]) x
+  where x is not null
+  on conflict (key) do update set customer = excluded.customer;
+
+  update teamup.customers set
+    email = coalesce(email, d.email),
+    fingerprint = case when moved_fp is not null then null else fingerprint end,
+    name = case when name = '' then d.name else name end,
+    other_names = (
+      select coalesce(array_agg(x order by o), '{}')
+      from (select distinct on (teamup.norm_name(x)) x, o
+            from unnest(k.other_names || array[d.name] || d.other_names) with ordinality u(x, o)
+            where teamup.norm_name(x) <> '' and teamup.norm_name(x) <> teamup.norm_name(case when k.name = '' then d.name else k.name end)
+            order by teamup.norm_name(x), o) s),
+    phone = coalesce(phone, d.phone), usaw_number = coalesce(usaw_number, d.usaw_number),
+    usaw_choice = coalesce(usaw_choice, d.usaw_choice),
+    -- the other record's expiry and status come over only when they belong to the number the combined record ends up with
+    usaw_expires = greatest(usaw_expires, case when (coalesce(nullif(btrim(d.usaw_number), ''), '') = coalesce(nullif(btrim(coalesce(usaw_number, d.usaw_number)), ''), '')) then d.usaw_expires end),
+    usaw_status = case when (coalesce(nullif(btrim(d.usaw_number), ''), '') = coalesce(nullif(btrim(coalesce(usaw_number, d.usaw_number)), ''), '')) and d.usaw_status_as_of is not null
+                            and (usaw_status_as_of is null or usaw_status_as_of < d.usaw_status_as_of)
+                       then d.usaw_status else usaw_status end,
+    usaw_status_as_of = case when (coalesce(nullif(btrim(d.usaw_number), ''), '') = coalesce(nullif(btrim(coalesce(usaw_number, d.usaw_number)), ''), '')) and d.usaw_status_as_of is not null
+                                  and (usaw_status_as_of is null or usaw_status_as_of < d.usaw_status_as_of)
+                             then d.usaw_status_as_of else usaw_status_as_of end,
+    gender = coalesce(gender, d.gender), pronouns = coalesce(pronouns, d.pronouns),
+    address_line1 = coalesce(address_line1, d.address_line1), address_line2 = coalesce(address_line2, d.address_line2),
+    city = coalesce(city, d.city), region = coalesce(region, d.region), postcode = coalesce(postcode, d.postcode),
+    country = coalesce(country, d.country), marketing_preference = coalesce(marketing_preference, d.marketing_preference),
+    birthday = coalesce(birthday, d.birthday),
+    birthday_left_out = (birthday_left_out or d.birthday_left_out) and coalesce(birthday, d.birthday) is null,
+    emergency_name = coalesce(emergency_name, d.emergency_name),
+    emergency_relationship = coalesce(emergency_relationship, d.emergency_relationship),
+    emergency_phone = coalesce(emergency_phone, d.emergency_phone),
+    sign_up_date = least(sign_up_date, d.sign_up_date),
+    registration_blocked = case when registration_blocked or d.registration_blocked then true
+                                else coalesce(registration_blocked, d.registration_blocked) end,
+    failed_payments = case when failed_payments or d.failed_payments then true else coalesce(failed_payments, d.failed_payments) end,
+    active_memberships = nullif(concat_ws(', ', active_memberships, d.active_memberships), ''),
+    merged_events_count = merged_events_count + coalesce(d.events_count, 0) + d.merged_events_count,
+    merged_last_seen = greatest(merged_last_seen, d.last_registration, d.merged_last_seen),
+    notes = nullif(concat_ws('; ', notes, case when d.notes is distinct from notes then d.notes end), ''),
+    in_customer_list = in_customer_list or d.in_customer_list,
+    linked_user = coalesce(linked_user, d.linked_user),
+    linked_at = coalesce(linked_at, d.linked_at), linked_by = coalesce(linked_by, d.linked_by),
+    no_auto_link = no_auto_link or d.no_auto_link,
+    updated_at = now()
+  where id = k.id;
+
+  perform public.log_action(public.current_actor(), 'teamup_merged', coalesce(k.linked_user, d.linked_user), null,
+    'Combined two TeamUp records into one: ' || coalesce(nullif(k.name, ''), 'a TeamUp person')
+    || case when teamup.norm_name(d.name) <> teamup.norm_name(k.name) and d.name <> '' then ' and ' || d.name else ' (twice)' end);
+  return k.id;
+end;
+$$;
+
+-- Changed: closing an account clears its open question (usaw_choice = null). The player's own usawp_choice log line is
+-- scrubbed with the rest by subject_user and actor.
+create or replace function public.close_account(p_user uuid) returns jsonb
+language plpgsql security definer set search_path = public, teamup as $$
+declare
+  pf public.profiles; chk jsonb; nm text; c teamup.customers;
+  today date := (now() at time zone 'America/Los_Angeles')::date;
+begin
+  -- The same lock order as every signup change: the player's open sessions first, then the profile.
+  perform 1 from public.practices
+  where id in (select practice_id from public.signups where user_id = p_user and status in ('pending', 'confirmed', 'waitlist'))
+  order by id for update;
+  select * into pf from public.profiles where id = p_user for update;
+  if not found then raise exception 'No such account.'; end if;
+  if pf.closed_at is not null then
+    return jsonb_build_object('already', true, 'stripe_customer_id', pf.stripe_customer_id);
+  end if;
+  chk := public.account_closing(p_user);
+  if jsonb_array_length(chk -> 'blockers') > 0 then raise exception '%', chk -> 'blockers' ->> 0; end if;
+
+  perform public.set_actor(p_user);
+  nm := public.person_name(p_user);
+
+  -- A staged USA Water Polo import forgets the people it would match to this account or its TeamUp records: their
+  -- candidates hold the account's name, birthday and number.
+  delete from usawp.run_people rp
+  where exists (select 1 from jsonb_array_elements(coalesce(rp.candidates, '[]'::jsonb)) e
+                where (e ->> 'kind' = 'account' and e ->> 'id' = p_user::text)
+                   or (e ->> 'kind' = 'teamup' and e ->> 'id' in (select tc.id::text from teamup.customers tc where tc.linked_user = p_user)));
+
+  -- TeamUp: forget the history, and keep them out of later imports.
+  for c in select * from teamup.customers where linked_user = p_user loop
+    -- the import's log lines about this TeamUp record join the account's, scrubbed below
+    update public.activity_log set subject_user = p_user
+    where subject_user is null and action in ('usawp_fill', 'usawp_answer', 'usawp_undo') and details ->> 'kind' = 'teamup'
+      and details ->> 'record' = c.id::text;
+    insert into teamup.closed_people (hash)
+    select h from unnest(array[teamup.closed_hash(teamup.norm_email(c.email)), teamup.closed_hash(c.fingerprint)]) h
+    where h is not null on conflict do nothing;
+    if c.email is not null then
+      delete from teamup.attendances where email = c.email;
+      delete from teamup.invoices where email = c.email;
+      delete from teamup.memberships where email = c.email;
+      delete from teamup.account_credits where email = c.email;
+    end if;
+    delete from teamup.customers where id = c.id;
+  end loop;
+  insert into teamup.closed_people (hash) select teamup.closed_hash(teamup.norm_email(pf.email))
+  where teamup.closed_hash(teamup.norm_email(pf.email)) is not null on conflict do nothing;
+
+  -- Coach activity log: keep what happened, without who. The import's lines name the record as it was then (a TeamUp
+  -- name can differ from the account's), so that name goes too.
+  update public.activity_log set
+    summary = replace(replace(case when action in ('usawp_fill', 'usawp_answer', 'usawp_undo') and subject_user = p_user
+                                        and subject_name <> '' then replace(summary, subject_name, 'Closed account')
+                                   else summary end, nm, 'Closed account'), pf.email, 'Closed account'),
+    subject_name = case when subject_user = p_user then 'Closed account' else subject_name end,
+    actor_name = case when actor = p_user then 'Closed account' else actor_name end
+  where subject_user = p_user or actor = p_user;
+
+  -- What only matters to an open account.
+  delete from public.invites where user_id = p_user;
+  delete from public.email_outbox where user_id = p_user;
+  delete from public.discount_code_tries where user_id = p_user;
+  update public.memberships set status = 'canceled', cancel_at_period_end = true,
+    current_period_end = least(coalesce(current_period_end, now()), now()), updated_at = now()
+  where user_id = p_user and status <> 'canceled';
+  update public.credits set expires_on = today - 1
+  where user_id = p_user and (expires_on is null or expires_on >= today);
+
+  update public.profiles set
+    email = '', first_name = 'Closed account', last_name = '', phone = null, usaw_number = null, usaw_expires = null, usaw_status = null, usaw_status_as_of = null, usaw_choice = null,
+    birthday = null, emergency_name = null, emergency_relationship = null, emergency_phone = null, gender = null,
+    pronouns = null, address_line1 = null, address_line2 = null, city = null, region = null, postcode = null,
+    country = null, marketing_preference = null, medical_notes = null, tier_id = null, tier_until = null, tier_note = '',
+    discount_code_id = null, card_charge_ok_at = null, closed_at = now()
+  where id = p_user;
+
+  -- Remembered USA Water Polo answers go with the account; the roster rows stay (they mirror the club's monthly roster).
+  delete from usawp.answers where profile_id = p_user;
+
+  perform public.log_action(p_user, 'account_closed', p_user, null, 'A player closed their account', '{}'::jsonb);
+  return jsonb_build_object('already', false, 'stripe_customer_id', pf.stripe_customer_id);
+end;
+$$;

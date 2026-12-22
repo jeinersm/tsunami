@@ -6503,4 +6503,176 @@ select pg_temp.fails('usawp2: a player still cannot write usaw_choice',
   $q$update public.profiles set usaw_choice = '[]' where id = auth.uid()$q$, 'permission denied');
 rollback;
 
+-- The player's answer to the two-memberships question, and the question's life: choosing, the next import, typing a
+-- number, signing up from TeamUp, combining TeamUp records, closing the account, the log and the download. Made-up people.
+begin;
+select 'b0000000-0000-0000-0000-0000000000c1'::uuid as pat \gset
+select 'b0000000-0000-0000-0000-0000000000c2'::uuid as quin \gset
+select 'b0000000-0000-0000-0000-0000000000c3'::uuid as ria \gset
+select 'b0000000-0000-0000-0000-0000000000c4'::uuid as sid \gset
+select 'b0000000-0000-0000-0000-0000000000c5'::uuid as wes \gset
+select pg_temp.acct(:'pat', 'Pat', 'Pickone', null, '910001');
+select pg_temp.acct(:'quin', 'Quin', 'Quickpick', null, '920001');
+select pg_temp.acct(:'ria', 'Ria', 'Roundone', null, '930001');
+select pg_temp.acct(:'sid', 'Sid', 'Sixdigits', null, '940001');
+select pg_temp.acct(:'wes', 'Wes', 'Twice', null, '950001');
+select pg_temp.as_user(:'D');
+select public.coach_usawp_stage('choose1.csv', jsonb_build_array(
+  pg_temp.xr('Pat', 'Pickone', '6/6/1996', '910001', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Pat', 'Pickone', '6/7/1996', '910002', '1/1/2027', 'Current'),
+  pg_temp.xr('Quin', 'Quickpick', '2/2/1995', '920001', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Quin', 'Quickpick', '2/3/1995', '920002', '1/1/2027', 'Current'),
+  pg_temp.xr('Ria', 'Roundone', '3/3/1994', '930001', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Ria', 'Roundone', '3/4/1994', '930002', '1/1/2027', 'Current'),
+  pg_temp.xr('Sid', 'Sixdigits', '4/4/1993', '940001', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Sid', 'Sixdigits', '4/5/1993', '940002', '1/1/2027', 'Current'),
+  pg_temp.xr('Wes', 'Twice', '5/5/1992', '950001', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Wes', 'Twice', '5/6/1992', '950002', '1/1/2027', 'Current'))) as _ \gset
+select id as c1 from usawp.runs where status = 'staged' \gset
+select public.coach_usawp_apply(:'c1') as ap1 \gset
+select pg_temp.chk('usawp2: (setup) five players are each asked which membership is theirs',
+  (:'ap1'::jsonb ->> 'asked')::int = 5
+  and (select count(*) = 5 from public.profiles where usaw_choice is not null and id in (:'pat', :'quin', :'ria', :'sid', :'wes')));
+
+-- the question survives a second Apply before the player answers
+select public.coach_usawp_stage('choose1b.csv', jsonb_build_array(
+  pg_temp.xr('Wes', 'Twice', '5/5/1992', '950001', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Wes', 'Twice', '5/6/1992', '950002', '1/1/2027', 'Current'))) as _ \gset
+select id as c1b from usawp.runs where status = 'staged' \gset
+select to_jsonb(p) - 'updated_at' as wes_before from public.profiles p where id = :'wes' \gset
+select public.coach_usawp_apply(:'c1b') as ap1b \gset
+select pg_temp.chk('usawp2: a second Apply before the player answers keeps the question',
+  (select usaw_choice is not null and jsonb_array_length(usaw_choice) = 2 and usaw_choice -> 0 ->> 'number' = '950002'
+   from public.profiles where id = :'wes')
+  and (:'ap1b'::jsonb ->> 'asked')::int = 1 and (:'ap1b'::jsonb ->> 'filled')::int = 0
+  and (select to_jsonb(p) - 'updated_at' = :'wes_before'::jsonb from public.profiles p where id = :'wes'));
+
+-- Pat picks the older membership
+select usaw_status_as_of as pat_asof from public.profiles where id = :'pat' \gset
+select pg_temp.as_user(:'pat');
+select public.choose_usawp_membership('910001') as _ \gset
+select pg_temp.chk('usawp2: choosing sets the number, expiry, status and birthday from the picked membership and clears the question',
+  (select usaw_number = '910001' and usaw_expires = date '2020-01-01' and usaw_status = 'Lapsed'
+          and birthday = date '1996-06-06' and usaw_choice is null
+   from public.profiles where id = :'pat'));
+select pg_temp.chk('usawp2: choosing keeps the membership status',
+  (select usaw_status = 'Lapsed' and usaw_status_as_of = :'pat_asof'::date from public.profiles where id = :'pat'));
+select pg_temp.chk('usawp2: choosing remembers same for the pick and not the same for the others, answered by the player',
+  (select count(*) = 2 and bool_and(answered_by = :'pat' and profile_id = :'pat' and customer_id is null
+                                    and answer = case member_number when '910001' then 'same' else 'not_same' end)
+   from usawp.answers where profile_id = :'pat'));
+select pg_temp.chk('usawp2: choosing writes a usawp_choice log line naming the player, without numbers',
+  (select count(*) = 1 and bool_and(actor = :'pat' and subject_user = :'pat' and details = jsonb_build_object('record', :'pat'::text)
+                                    and summary !~ '\d{6}' and details - 'record' = '{}'::jsonb)
+   from public.activity_log where action = 'usawp_choice' and subject_user = :'pat'));
+select pg_temp.fails('usawp2: choosing with nothing to choose fails',
+  $q$select public.choose_usawp_membership('910001')$q$, 'There is nothing to choose.');
+
+-- Quin picks the newer membership
+select pg_temp.as_user(:'quin');
+select public.choose_usawp_membership('920002') as _ \gset
+select pg_temp.chk('usawp2: (setup) Quin kept the newer membership',
+  (select usaw_number = '920002' and usaw_status = 'Current' and usaw_choice is null from public.profiles where id = :'quin'));
+
+-- Ria still has her question
+select pg_temp.as_user(:'ria');
+select pg_temp.fails('usawp2: choosing a number that is not offered fails',
+  $q$select public.choose_usawp_membership('999999')$q$, 'That membership is not one of yours.');
+select pg_temp.fails('usawp2: a player cannot choose for someone else',
+  $q$select public.choose_usawp_membership('910002')$q$, 'That membership is not one of yours.');
+select pg_temp.chk('usawp2: a failed choice changes nothing',
+  (select usaw_number = '930002' and usaw_choice is not null from public.profiles where id = :'ria')
+  and (select usaw_choice is null and usaw_number = '910001' from public.profiles where id = :'pat'));
+select pg_temp.chk('usawp2: Download my data includes the open question',
+  (public.my_data() -> 'profile' -> 'usaw_choice') = (select usaw_choice from public.profiles where id = :'ria')
+  and jsonb_array_length(public.my_data() -> 'profile' -> 'usaw_choice') = 2);
+
+-- Sid types a different number: the question goes away (the player did not choose, so no answers either)
+select pg_temp.as_user(:'sid');
+set local role authenticated;
+update public.profiles set usaw_number = '999888' where id = auth.uid();
+reset role;
+select pg_temp.chk('usawp2: a player typing a different member number clears the question',
+  (select usaw_number = '999888' and usaw_choice is null and usaw_status is null from public.profiles where id = :'sid'));
+
+-- the next import after the choices: nothing folds, the picked membership is remembered, the pick is not overwritten
+select pg_temp.as_user(:'D');
+select public.coach_usawp_stage('choose2.csv', jsonb_build_array(
+  pg_temp.xr('Pat', 'Pickone', '6/6/1996', '910001', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Pat', 'Pickone', '6/7/1996', '910002', '1/1/2027', 'Current'),
+  pg_temp.xr('Quin', 'Quickpick', '2/2/1995', '920001', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Quin', 'Quickpick', '2/3/1995', '920002', '1/1/2027', 'Current'))) as _ \gset
+select id as c2 from usawp.runs where status = 'staged' \gset
+select pg_temp.chk('usawp2: the next import after a choice does not fold',
+  (select count(*) = 0 from usawp.run_people where run_id = :'c2' and (outcome = 'folded' or memberships is not null)));
+select public.coach_usawp_apply(:'c2') as ap2 \gset
+select pg_temp.chk('usawp2: the next import after a choice fills the picked membership, older number included',
+  (select usaw_number = '910001' and usaw_expires = date '2020-01-01' and usaw_status = 'Lapsed' and usaw_choice is null
+   from public.profiles where id = :'pat')
+  and (select usaw_number = '920002' and usaw_expires = date '2027-01-01' and usaw_status = 'Current' and usaw_choice is null
+       from public.profiles where id = :'quin')
+  and (:'ap2'::jsonb ->> 'asked')::int = 0);
+
+-- a TeamUp person with a question signs up: the question comes to the account, and "details confirmed" stays
+select pg_temp.tc('Tee Linkable', date '1997-07-07', '960001') as tee \gset
+select pg_temp.tc('Una Linkable', date '1998-08-08', '970001') as una \gset
+select pg_temp.tc('Vic Linkable', date '1999-09-09', '980001') as vic \gset
+select public.coach_usawp_stage('choose3.csv', jsonb_build_array(
+  pg_temp.xr('Tee', 'Linkable', '7/7/1997', '960001', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Tee', 'Linkable', '7/8/1997', '960002', '1/1/2027', 'Current'),
+  pg_temp.xr('Una', 'Linkable', '8/8/1998', '970001', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Una', 'Linkable', '8/9/1998', '970002', '1/1/2027', 'Current'),
+  pg_temp.xr('Vic', 'Linkable', '9/9/1999', '980001', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Vic', 'Linkable', '9/10/1999', '980002', '1/1/2027', 'Current'))) as _ \gset
+select id as c3 from usawp.runs where status = 'staged' \gset
+select public.coach_usawp_apply(:'c3') as ap3 \gset
+select pg_temp.chk('usawp2: (setup) three TeamUp people hold a question',
+  (select count(*) = 3 and bool_and(usaw_choice is not null) from teamup.customers where id in (:'tee', :'una', :'vic')));
+select 'b0000000-0000-0000-0000-0000000000d1'::uuid as tacct \gset
+select 'b0000000-0000-0000-0000-0000000000d2'::uuid as uacct \gset
+select 'b0000000-0000-0000-0000-0000000000d3'::uuid as vacct \gset
+select pg_temp.acct(:'tacct', 'Tee', 'Linkable', date '1997-07-07', '960001');
+select pg_temp.acct(:'uacct', 'Una', 'Linkable', date '1998-08-08');
+select pg_temp.acct(:'vacct', 'Vic', 'Linkable', date '1999-09-09', '555555');
+update public.profiles set profile_confirmed_at = now() where id in (:'tacct', :'uacct', :'vacct');
+select teamup.link(:'tee', :'tacct', :'D') as _ \gset
+select teamup.link(:'una', :'uacct', :'D') as _ \gset
+select teamup.link(:'vic', :'vacct', :'D') as _ \gset
+select pg_temp.chk('usawp2: a TeamUp person''s question moves to their account when they sign up, without resetting confirmed details',
+  (select usaw_choice = (select usaw_choice from teamup.customers where id = :'tee') and usaw_number = '960001'
+          and profile_confirmed_at is not null
+   from public.profiles where id = :'tacct'));
+select pg_temp.chk('usawp2: a TeamUp person''s question also moves to an account with no number, which takes the number',
+  (select usaw_choice is not null and usaw_number = '970002' from public.profiles where id = :'uacct'));
+select pg_temp.chk('usawp2: a TeamUp person''s question stays behind when the account has another number',
+  (select usaw_choice is null and usaw_number = '555555' from public.profiles where id = :'vacct'));
+
+-- two TeamUp records combined: the question is kept
+select pg_temp.tc('Kit Keeper', date '1990-10-10', '711111') as kit \gset
+select pg_temp.tc('Kit Keeper', date '1990-10-10', '711111') as kit2 \gset
+update teamup.customers set usaw_choice = '[{"number":"711111","birthday":"1990-10-10","expires":"2027-01-01","status":"Current","membership_type":null},
+                                           {"number":"711112","birthday":"1990-10-10","expires":"2020-01-01","status":"Lapsed","membership_type":null}]'
+where id = :'kit2';
+select teamup.merge(:'kit', :'kit2') as _ \gset
+select pg_temp.chk('usawp2: combining two TeamUp records keeps the question',
+  (select usaw_choice -> 0 ->> 'number' = '711111' and jsonb_array_length(usaw_choice) = 2
+   from teamup.customers where id = :'kit') and not exists (select 1 from teamup.customers where id = :'kit2'));
+
+-- closing the account clears the question and scrubs the player's own log line
+select pg_temp.as_user(:'ria');
+select public.choose_usawp_membership('930001') as _ \gset
+select pg_temp.chk('usawp2: (setup) Ria chose, so her log line exists', exists (select 1 from public.activity_log where action = 'usawp_choice' and subject_user = :'ria'));
+update public.profiles set usaw_choice = '[{"number":"930001"}]'::jsonb where id = :'ria';
+select pg_temp.as_user(:'D');
+select public.close_account(:'ria') as _ \gset
+select pg_temp.chk('usawp2: closing the account clears the question',
+  (select usaw_choice is null and closed_at is not null from public.profiles where id = :'ria')
+  and (select count(*) > 0 and bool_and(subject_name = 'Closed account' and actor_name = 'Closed account')
+       from public.activity_log where action = 'usawp_choice' and subject_user = :'ria'));
+
+select pg_temp.chk('usawp2: choose_usawp_membership runs for signed-in players and not for visitors',
+  has_function_privilege('authenticated', 'public.choose_usawp_membership(text)', 'execute')
+  and not has_function_privilege('anon', 'public.choose_usawp_membership(text)', 'execute'));
+rollback;
+
 \echo ALL DB TESTS PASSED
