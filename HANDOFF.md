@@ -14,7 +14,7 @@ cancellation allows a new attempt. The payment and original admin's activity ent
 attempt also blocks closing the player's account; after resolution, account closure removes its saved receipt email.
 
 Live: `20261221120000_usawp_import.sql`, the USA Water Polo import, is applied in production, and the 2026-12-21 export
-is staged there. Pending deployment: only `20261221150000_usawp_two_memberships.sql` (two memberships for one person,
+is staged there. Pending deployment: only `20261222040000_usawp_two_memberships.sql` (two memberships for one person,
 below). Applying it to production and recording its version in `supabase_migrations.schema_migrations` wait for James's
 OK. After it is applied, the coach uploads the export again (the staged run was worked out without the new rules) and
 then presses Apply.
@@ -30,7 +30,7 @@ yet keep what was matched, and it carries over when they sign up.
   `coach_usawp_*` functions: stage, preview, answer, undo, apply). The browser only parses the CSV and shows what the
   database returns. Tests are the `usawp:` checks in `tests/db_test.sql` and the USA Water Polo checks in
   `tests/site/smoke.cjs`.
-- Two memberships for one person (`20261221150000_usawp_two_memberships.sql`): USA Water Polo sometimes keeps two
+- Two memberships for one person (`20261222040000_usawp_two_memberships.sql`): USA Water Polo sometimes keeps two
   memberships for one person. Two export people fold into one card when each has exactly one candidate, the same record,
   and both birthdays are present, and either the full names match and the birthdays are within 7 days, or the last names
   match and the birthdays are equal (Katie and Kaitlyn), or the last names and first letters match and the birthdays are
@@ -313,6 +313,40 @@ in test mode. Phone alerts are enabled using the club's VAPID keys. The private 
 public key is in the site's configuration. A disposable player opted in on the live site in Chrome with a phone
 viewport. Cancelling a free test practice through the live coach endpoint produced one notification in that browser,
 and the scheduled sender recorded it as sent. The test accounts and practice were removed.
+
+Hosted Monthly renewal rehearsal (Dec 21, 2026, Pacific): passed on the live site and production, Stripe in test mode.
+It covers a Monthly bought while another membership still covers the player, which Stripe holds as a trial until that
+cover ends. A Stripe test clock moved Stripe's time forward; the clock was made through the Stripe connector, which
+can't advance one, so James advanced it in the dashboard (Billing, Subscriptions, Simulations). A disposable test
+player was linked to a customer on the clock (`profiles.stripe_customer_id`) and given an Annual membership ending Dec 24
+by hand, then bought Monthly on the live site with test card 4242.
+- Purchase: Stripe trialing until Dec 24, $0 invoice; database Monthly `trialing` to Dec 24, checkout attempt
+  `confirmed` and linked to the subscription; no payment row.
+- Clock to Dec 25: trial ended, $60 paid; database `active` to Jan 24, one membership payment (receipt 1508).
+- Coach refund of 1508 from Coach tools, Payments: one $60 Stripe refund, succeeded; one `-6000` refund row (1509)
+  although `refund-payment` and two webhook events all reported it; membership unchanged, as the dialog says.
+- Clock to Jan 25: the renewal paid $60; database `active` to Feb 24, a new membership payment (1512). The refund still
+  stood, nothing was charged twice, no payment failures, `refunds_due()` empty, and all 9 webhook deliveries returned 200.
+- Receipt numbers skipped 1510 and 1511, and no other payment was made in between: the two repeat reports of the
+  refund changed nothing (`on conflict (stripe_id)`) but each took an identity value. Receipt numbers can have gaps;
+  they never repeat.
+- Limit: only Stripe's time moved. The database ran on the real date, so this checks Stripe's events and how they are
+  recorded, not the database's own date rules (those have the fixed-date tests from #48).
+- The test player keeps a test subscription; `clear_test_mode_data()` removes it with the rest, and Stripe deletes the
+  clock around Jan 20.
+
+Hosted Annual bank (ACH) rehearsal (Dec 21, 2026, Pacific): passed. `checkout.session.async_payment_failed` was added to
+the test webhook endpoint first. James bought Annual on the live site with Stripe's test bank accounts.
+- A failing account (insufficient funds, R01), on two players: Stripe left the payment unpaid, the attempt became
+  `failed`, and no payment or membership was recorded. A TeamUp Annual on one of them was unchanged.
+- A succeeding account, on the player whose Monthly had been cancelled to end Feb 24 (test clock): $600 collected,
+  one membership payment (receipt 1513), and the membership became Annual to Feb 24, 2028, starting when the paid
+  Monthly ends. When that subscription ends, `apply_subscription` ignores it (`superseded`): the Annual covers longer.
+- All webhook deliveries returned 200.
+- It showed a gap: in live mode the bank failure comes up to 4 business days later, and the player was told nothing.
+  `20261222030000_annual_bank_failure_notice.sql` now queues an email (kind `payment_failed`; it goes out once the outbox has a sender, see below) and a phone alert, and
+  `my_membership` returns `bank_failed` for two weeks or until they buy again; the site shows it on the booking screen
+  and the Account page. Only the SQL changed: the webhook already calls `finish_membership_checkout_attempt`.
 
 Left before launch: preserve the private DNS backup and do an end-to-end Google Workspace send/receive check (DNS MX
 is still pointed at Google; the check here did not send email); configure the two secrets for the nightly backup workflow while
