@@ -79,7 +79,7 @@ All rules stay in the database (new migration), per CLAUDE.md.
   A linked TeamUp record never keeps a question, since the player only sees the account's: signing up and combining
   move it to the account (which has no question, and holds one of its numbers or none) or drop it, and Apply puts none
   on a TeamUp record linked since the upload. The next import asks on the account if the two memberships are still
-  there.
+  there and Apply reaches the account (one holding a different valid number only after a coach confirms its card).
 - `coach_members` reports whether a player has an open question, and how many memberships it offers
   (`usaw_choice_count`). Members gets a filter, "USAWP: player to choose", and a line on the player's page.
 - With three or more memberships, the player's card, the booking-screen pointer, the preview card and the member page

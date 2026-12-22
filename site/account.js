@@ -92,7 +92,7 @@ export function createAccount({
       h("div", { class: "list" }, mems.map((m) => h("div", { class: "li" },
         h("div", {}, h("b", { text: m.number }), h("small", { style: "display:block", text: [m.birthday ? "Birthday " + dayText(m.birthday) : "", m.expires ? "Expires " + dayText(m.expires) : ""].filter(Boolean).join(" · ") })),
         h("button", { class: "btn sm", text: "This one is mine", "aria-label": "This one is mine, membership " + m.number, onclick: () => pick(m) })))),
-      h("p", { class: "sub", text: "If both are yours, you can ask USA Water Polo to combine them." }));
+      h("p", { class: "sub", text: (mems.length > 2 ? "If they're all yours" : "If both are yours") + ", you can ask USA Water Polo to combine them." }));
   }
   function detailsPanel(me, now, teamupLinked) {
     const state = ui;

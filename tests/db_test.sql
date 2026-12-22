@@ -6933,6 +6933,31 @@ select pg_temp.chk('usawp2: after typing the older number, the next import with 
   and (:'apt2'::jsonb ->> 'asked')::int = 0);
 rollback;
 
+-- Linking is not choosing: a link that fills an account's empty number with one of the question's numbers, and brings no
+-- newer status, moves the question to the account and saves no answers or log line. Made-up people.
+begin;
+select pg_temp.tc('Lux Linkfill', date '1993-03-13') as luxtu \gset
+select pg_temp.as_user(:'D');
+select public.coach_usawp_stage('linkfill.csv', jsonb_build_array(
+  pg_temp.xr('Lux', 'Linkfill', '3/13/1993', '874001', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Lux', 'Linkfill', '3/14/1993', '874002', '1/1/2027', 'Current'))) as _ \gset
+select id as lf1 from usawp.runs where status = 'staged' \gset
+select public.coach_usawp_apply(:'lf1') as _ \gset
+select 'b0000000-0000-0000-0000-0000000001a2'::uuid as lux \gset
+select pg_temp.acct(:'lux', 'Lux', 'Linkfill', date '1993-03-13', null);
+-- the account's own status date is later than the record's, so the link brings no newer status
+update public.profiles set usaw_status_as_of = date '2099-01-01' where id = :'lux';
+select pg_temp.chk('usawp2: (setup) Lux''s TeamUp record holds the question and the newer number; the account has no number',
+  (select usaw_number = '874002' and jsonb_array_length(usaw_choice) = 2 from teamup.customers where id = :'luxtu')
+  and (select usaw_number is null from public.profiles where id = :'lux'));
+select teamup.link(:'luxtu', :'lux', :'D') as _ \gset
+select pg_temp.chk('usawp2: a link that fills an offered number moves the question and is not taken as the player choosing',
+  (select usaw_number = '874002' and jsonb_array_length(usaw_choice) = 2 from public.profiles where id = :'lux')
+  and (select usaw_choice is null from teamup.customers where id = :'luxtu')
+  and not exists (select 1 from usawp.answers where profile_id = :'lux')
+  and not exists (select 1 from public.activity_log where action = 'usawp_choice' and subject_user = :'lux'));
+rollback;
+
 -- Typing an offered number in the same save as a new expiry or birthday (the profile form saves them together): what the
 -- player typed wins over the export's copy. Made-up people.
 begin;

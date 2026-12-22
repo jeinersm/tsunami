@@ -1892,6 +1892,9 @@ async function done(t) {
     ok(await qcard3.getByText("USA Water Polo has three memberships for you. Which one is yours?", { exact: true }).isVisible()
       && await qcard3.getByRole("button", { name: "This one is mine" }).count() === 3,
       "account: with three memberships the card says three, word for word, with a button for each");
+    ok(await qcard3.getByText("If they're all yours, you can ask USA Water Polo to combine them.", { exact: true }).isVisible()
+      && !(await qcard3.getByText("If both are yours", { exact: false }).count()),
+      "account: with three memberships the footnote says all, not both");
     await done(t);
     t = await page(browser, base, fixtures(), "#practices");
     await t.p.locator("#p-p-open").waitFor();

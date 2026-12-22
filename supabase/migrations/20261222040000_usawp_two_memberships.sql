@@ -580,7 +580,8 @@ begin
     pl.billing = 'coach' and public.member_covers(p.id, now()),
     coalesce((select sum(public.credits_left(cr.id))::int from public.credits cr where cr.user_id = p.id
               and (cr.expires_on is null or cr.expires_on >= (now() at time zone 'America/Los_Angeles')::date)), 0),
-    p.usaw_status, p.usaw_status_as_of, p.usaw_choice is not null, jsonb_array_length(p.usaw_choice)
+    p.usaw_status, p.usaw_status_as_of, p.usaw_choice is not null,
+    case when jsonb_typeof(p.usaw_choice) = 'array' then jsonb_array_length(p.usaw_choice) end
   from public.profiles p
   left join auth.users u on u.id = p.id
   left join lateral (select * from public.tier_of(p.id, now())) t on true
@@ -653,7 +654,7 @@ revoke execute on function usawp.pick_membership(jsonb, text, text, date, text, 
 -- it cannot be called directly, and it writes them only for the profile being updated.
 create or replace function usawp.clear_status() returns trigger
 language plpgsql security definer set search_path = '' as $$
-declare m record; actor uuid := public.current_actor();
+declare m record; actor uuid;
 begin
   if nullif(lower(btrim(new.usaw_number)), '') is distinct from nullif(lower(btrim(old.usaw_number)), '')
      and new.usaw_status_as_of is not distinct from old.usaw_status_as_of
@@ -661,6 +662,7 @@ begin
     select * into m from usawp.pick_membership(old.usaw_choice, new.usaw_number, old.usaw_number, old.usaw_expires,
                                                old.usaw_status, new.birthday);
     if m.number is not null then
+      actor := public.current_actor();
       -- as choose_usawp_membership (the status keeps its date), except that an expiry or birthday typed in the same
       -- save wins over the export's copy; with a typed expiry the export's status no longer applies
       new.usaw_number := m.number;
@@ -748,6 +750,7 @@ begin
   update teamup.customers set linked_user = p_user, linked_at = coalesce(linked_at, now()), linked_by = p_by, no_auto_link = false
   where id = c.id;
   select * into before from public.profiles where id = p_user;
+  perform set_config('usawp.applying', 'on', true);   -- a link filling the number is not the player choosing (usawp_clear_status)
   update public.profiles p set
     first_name = case when p.first_name = '' then split_part(trim(c.name), ' ', 1) else p.first_name end,
     last_name = case when p.last_name = '' then regexp_replace(trim(c.name), '^\S+\s*', '') else p.last_name end,
@@ -777,6 +780,7 @@ begin
                        then c.usaw_choice else p.usaw_choice end
   where p.id = p_user
   returning p.* into after;
+  perform set_config('usawp.applying', 'off', true);
   -- Anything filled in from TeamUp: the player confirms their details before signing up.
   -- (USA Water Polo's own details, expiry, status and question, never ask the player to confirm again)
   if to_jsonb(after) - array['usaw_expires', 'usaw_status', 'usaw_status_as_of', 'usaw_choice']

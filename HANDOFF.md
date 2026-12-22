@@ -62,7 +62,8 @@ yet keep what was matched, and it carries over when they sign up.
   one of the question's or none; otherwise it is dropped from the record. When TeamUp records merge, the combined record
   keeps its own question, else the other's; if it is linked to an account, the question moves to the account by the
   same rule or is dropped. Apply puts no question on a TeamUp record linked since the upload. A dropped question comes
-  back: the next import asks on the account if the two memberships are still there. It goes when the account closes.
+  back at the next import if the two memberships are still there and Apply reaches the account; an account holding a
+  different valid number is only reached after a coach confirms its card. It goes when the account closes.
   Coaches see "USAWP: player to choose" in Members and a line on the member page ("USA Water Polo: two memberships,
   waiting for the player to choose"). Rules and functions are in the migration; tests are the `usawp2:` checks in
   `tests/db_test.sql` and the two-memberships checks in `tests/site/smoke.cjs` (the card, the pointer, the error toasts,
