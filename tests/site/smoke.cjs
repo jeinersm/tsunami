@@ -1302,7 +1302,7 @@ async function done(t) {
       tier_until: null, tier_note: "", can_sign_up: true, membership_status: null, membership_plan: null, membership_renews: null, agreements_ok: true, sign_in: "email",
       practices: 0, cancels: 0, late_cancels: 0, no_shows: 0, last_practice: null, gender: null, pronouns: null, address_line1: null, address_line2: null, city: null, region: null,
       postcode: null, country: null, marketing_preference: null, medical_notes: null, profile_confirmed_at: "2026-12-02T00:00:00Z", membership_covers: false, membership_ends: false,
-      membership_source: null, membership_note: null, complimentary: false, credits_left: 0, usaw_status: null, usaw_status_as_of: null, usaw_choice_pending: false, ...extra });
+      membership_source: null, membership_note: null, complimentary: false, credits_left: 0, usaw_status: null, usaw_status_as_of: null, usaw_choice_pending: false, usaw_choice_count: null, ...extra });
     const members = [
       member(OTHER, "Alex", "Park", { phone: "415-555-0199", usaw_number: "123456", usaw_expires: "2027-06-30", birthday: "1990-05-04", age_dec31: 36, emergency_name: "Sam Park", sign_in: "google", practices: 9, cancels: 2, late_cancels: 1, no_shows: 1,
         pronouns: "they/them", gender: "Non-binary, Genderqueer", address_line1: "1 Main St", city: "San Francisco", region: "CA", postcode: "94110", country: "United States", medical_notes: "Asthma: inhaler in bag", credits_left: 2 }),
@@ -1876,6 +1876,23 @@ async function done(t) {
     await t.p.setViewportSize({ width: 320, height: 640 });
     ok(!(await widerThanScreen(t.p)), "booking screen: the pointer fits a 320-pixel phone");
     await done(t);
+    // three memberships: the count as a word (two reads exactly as above)
+    const choice3 = [...choice, { number: "700333", birthday: "1990-03-06", expires: "2025-06-30", status: "Lapsed", membership_type: "Adult" }];
+    const withChoice3 = (fx) => { fx.tables.profiles[0].usaw_choice = choice3; return fx; };
+    t = await page(browser, base, withChoice3(fixtures()), "#practices");
+    await t.p.locator("#p-p-open").waitFor();
+    const pointer3 = t.p.locator('.banner[data-k="usawchoice"]');
+    ok((await pointer3.innerText()).replace(/\s+/g, " ").trim() === "USA Water Polo has three memberships for you. Choose yours on your Account page.",
+      "booking screen: with three memberships the pointer says three, word for word");
+    ok(await pointer3.getByRole("link", { name: "Account page" }).getAttribute("href") === "#account", "booking screen: the three-membership pointer links to the Account page");
+    await done(t);
+    t = await page(browser, base, withChoice3(fixtures()), "#account");
+    const qcard3 = t.p.locator("#usaw-choice");
+    await qcard3.waitFor();
+    ok(await qcard3.getByText("USA Water Polo has three memberships for you. Which one is yours?", { exact: true }).isVisible()
+      && await qcard3.getByRole("button", { name: "This one is mine" }).count() === 3,
+      "account: with three memberships the card says three, word for word, with a button for each");
+    await done(t);
     t = await page(browser, base, fixtures(), "#practices");
     await t.p.locator("#p-p-open").waitFor();
     ok(!(await t.p.getByText("USA Water Polo has two memberships for you").count()), "booking screen: no question, no pointer");
@@ -1929,7 +1946,8 @@ async function done(t) {
     const sfx = coachFixtures({ usawWarnings: [{ signup_id: "s-c1", practice_id: "p-open", user_id: OTHER, warning: statusWarning }],
       members: [member(OTHER, "Alex", "Park", { usaw_number: "123456", usaw_expires: "2027-06-30", usaw_status: "Action Required", usaw_status_as_of: "2026-12-15" }),
         member("33333333-0000-0000-0000-000000000003", "Blair", "Chen", { usaw_number: "654321", usaw_expires: "2027-06-30", usaw_status: "Active", usaw_status_as_of: "2026-12-15" }),
-        member("55555555-0000-0000-0000-000000000005", "Dana", "Wu", { usaw_number: "777001", usaw_expires: "2027-06-30", usaw_choice_pending: true })] });
+        member("55555555-0000-0000-0000-000000000005", "Dana", "Wu", { usaw_number: "777001", usaw_expires: "2027-06-30", usaw_choice_pending: true, usaw_choice_count: 2 }),
+        member("66666666-0000-0000-0000-000000000006", "Eli", "Fox", { usaw_number: "777101", usaw_expires: "2027-06-30", usaw_choice_pending: true, usaw_choice_count: 3 })] });
     Object.assign(sfx.tables.profiles.find((x) => x.id === OTHER), { usaw_status: "Unpaid", usaw_status_as_of: "2026-12-15" });
     t = await page(browser, base, sfx, "#practices");
     await t.p.locator("#p-p-open").getByRole("button", { name: "Coach tools ⌄" }).click();
@@ -1972,6 +1990,10 @@ async function done(t) {
       "Members: a player with a question waiting shows it on the member page");
     ok(await t.p.getByRole("dialog").locator(".kv > span").getByText("USA Water Polo", { exact: true }).count() === 1,
       "Members: the question is a line under the USA Water Polo row, not a second USA Water Polo row");
+    await t.p.keyboard.press("Escape");
+    await t.p.locator("#memberlist").getByText("Eli Fox").click();
+    ok((await t.p.getByRole("dialog").innerText()).includes("USA Water Polo: three memberships, waiting for the player to choose"),
+      "Members: a question with three memberships says three on the member page");
     await t.p.keyboard.press("Escape");
     await t.p.getByRole("button", { name: "All", exact: true }).click();
     await t.p.locator("#memberlist").getByText("Blair Chen").click();
@@ -2370,6 +2392,26 @@ async function done(t) {
     await t.p.getByRole("dialog").getByRole("button", { name: "Apply" }).click();
     await t.p.locator("#uw_result").waitFor();
     ok(/asked 2 players to choose their membership/.test(await t.p.locator("#uw_result").innerText()), "Apply says how many players were asked to choose");
+    await done(t);
+    // three memberships for one person: the heading says three, and the counts say more than one
+    const uwThreeFill = uwPerson(9, "Rowan", "Tate", { numbers: ["410300", "410200", "410100"], birthday: "1996-05-10", expires: "2027-08-01",
+      memberships: [{ number: "410300", birthday: "1996-05-10", expires: "2027-08-01", status: "Current", membership_type: "Athlete" },
+        { number: "410200", birthday: "1996-05-11", expires: "2025-08-01", status: "Expired", membership_type: "Athlete" },
+        { number: "410100", birthday: "1996-05-12", expires: "2023-08-01", status: "Expired", membership_type: "Athlete" }],
+      candidates: [uwCand("account", OTHER, "Rowan Tate", { would_fill: ["usaw_number"] })] });
+    t = await page(browser, base, coachFixtures({ usawp: { answers: [], preview: { ...uwPreview, run: { ...uwPreview.run, id: "uw-run-4" },
+      counts: { ...uwPreview.counts, people: 5, fill: 1, review: 1, no_change: 0, none: 0, needs_action: 0, no_number: 0, no_name: 0, bad_dates: 0, folded: 3, two_memberships: 2 },
+      fill: [uwThreeFill], review: [uwTwoReview], no_change: [], none: [], needs_action: [], conflicts: [] } } }), "#coach/usawp", "",
+    (p) => p.addInitScript((key) => localStorage.setItem(key, "uw-run-4"), "tsunami-usawp-run:" + ME));
+    const threeBox = t.p.locator("#uw_preview");
+    await threeBox.getByText("Needs your check (1)").waitFor();
+    await threeBox.evaluate((box) => box.querySelectorAll("details").forEach((d) => { d.open = true; }));
+    const threeText = await threeBox.innerText();
+    ok((threeText.match(/Three USA Water Polo memberships/g) || []).length === 1 && /#410100 · born May 12, 1996 · expires Aug 1, 2023/.test(threeText)
+      && (threeText.match(/Two USA Water Polo memberships/g) || []).length === 1,
+      "a kept person with three memberships shows Three USA Water Polo memberships, and one with two still shows Two");
+    ok(/2 people with more than one USA Water Polo membership, shown as one\./.test(threeText) && !/with two USA Water Polo memberships/.test(threeText),
+      "the counts say more than one when someone has three memberships: " + threeText.replace(/\s+/g, " ").slice(-300));
     await done(t);
     // An upload this browser remembers but the database no longer has is forgotten, with a note; a network failure
     // reading its preview keeps it for the next try.

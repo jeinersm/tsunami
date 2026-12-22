@@ -80,8 +80,10 @@ All rules stay in the database (new migration), per CLAUDE.md.
   move it to the account (which has no question, and holds one of its numbers or none) or drop it, and Apply puts none
   on a TeamUp record linked since the upload. The next import asks on the account if the two memberships are still
   there.
-- `coach_members` reports whether a player has an open question. Members gets a filter, "USAWP: player to choose", and
-  a line on the player's page.
+- `coach_members` reports whether a player has an open question, and how many memberships it offers
+  (`usaw_choice_count`). Members gets a filter, "USAWP: player to choose", and a line on the player's page.
+- With three or more memberships, the player's card, the booking-screen pointer, the preview card and the member page
+  give the count as a word ("three memberships"); with two they read as approved.
 
 ## Calls left to the builder
 

@@ -44,6 +44,10 @@ yet keep what was matched, and it carries over when they sign up.
   (or the TeamUp record).
 - The player's question: the Account page card "USA Water Polo has two memberships for you. Which one is yours?" with a
   "This one is mine" button per membership, and a pointer on the booking screen (never blocks booking; not in `setupTodo`).
+  With three or more memberships every screen gives the count as a word ("three memberships", a numeral past ten;
+  `countWord` in `site/view-helpers.js`): the card, the pointer, the preview's "Three USA Water Polo memberships", its
+  counts line ("... with more than one USA Water Polo membership, shown as one.") and the member page, which reads
+  `coach_members`' `usaw_choice_count`.
   `choose_usawp_membership(p_number)` sets the number, expiry, status and birthday from the pick (an expiry the record
   already holds for that number that is the same or later stays, with its status), remembers the answers and clears the
   question, with a `usawp_choice` line in the activity log. Typing one of the offered numbers counts as choosing it (the
@@ -59,9 +63,10 @@ yet keep what was matched, and it carries over when they sign up.
   keeps its own question, else the other's; if it is linked to an account, the question moves to the account by the
   same rule or is dropped. Apply puts no question on a TeamUp record linked since the upload. A dropped question comes
   back: the next import asks on the account if the two memberships are still there. It goes when the account closes.
-  Coaches see "USAWP: player to choose" in Members and a line on the member page. Rules and functions are in the migration; tests are the `usawp2:` checks in `tests/db_test.sql` and the
-  two-memberships checks in `tests/site/smoke.cjs` (the card, the pointer, the error toasts, a 320-pixel phone, and
-  scenario 39's budgets).
+  Coaches see "USAWP: player to choose" in Members and a line on the member page ("USA Water Polo: two memberships,
+  waiting for the player to choose"). Rules and functions are in the migration; tests are the `usawp2:` checks in
+  `tests/db_test.sql` and the two-memberships checks in `tests/site/smoke.cjs` (the card, the pointer, the error toasts,
+  three memberships on each screen, a 320-pixel phone, and scenario 39's budgets).
 - Prompts: a player whose USA Water Polo status is Action Required, Unpaid or Invalid sees "USA Water Polo shows your
   membership as <Status> (as of <date>). Sign in at USA Water Polo to finish it so you're covered at practice." Coaches
   see the status on the roster and at check-in. Editing the member number clears the status until the next import

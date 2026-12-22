@@ -1,7 +1,7 @@
 // Player Account screen and its actions. Membership, credit, and close-account decisions come from the server.
 import { creditEntries, payRow, sessionsBlock, teamupMemberships } from "./history-view.js?v=__BUILD__";
 import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
-import { F, h, isoDay, money, ms, pacificDate, plural, shortDate, upcomingTime, usawPrompting, usawStatusText } from "./view-helpers.js?v=__BUILD__";
+import { countWord, F, h, isoDay, money, ms, pacificDate, plural, shortDate, upcomingTime, usawPrompting, usawStatusText } from "./view-helpers.js?v=__BUILD__";
 
 export const agreementName = (a) => a.title || (a.kind === "privacy" ? "Privacy policy" : a.kind === "usa_water_polo" ? "USA Water Polo membership" : "Team code of conduct");
 export const planEvery = (pl) => pl.billing === "once" ? "one payment · " + pl.duration_days + " days"
@@ -81,14 +81,14 @@ export function createAccount({
     return h("div", { class: "msg warn", id: "usaw-status" }, h("b", { text: "USA Water Polo" }),
       "USA Water Polo shows your membership as " + usawStatusText(me.usaw_status, me.usaw_status_as_of) + ". Sign in at USA Water Polo to finish it so you're covered at practice.");
   }
-  // Two USA Water Polo memberships for one person: the player says which is theirs. The database sets the number, expiry,
+  // Two (or more) USA Water Polo memberships for one person: the player says which is theirs. The database sets the number, expiry,
   // status and birthday from the pick and clears the question.
   function usawChoiceCard(me) {
     const mems = Array.isArray(me?.usaw_choice) ? me.usaw_choice : [];
     if (!mems.length) return null;
     const pick = (m) => act(async () => { await rpc("choose_usawp_membership", { p_number: m.number }); }, "Thanks. Your USA Water Polo membership is saved.");
     return h("section", { class: "panel", id: "usaw-choice" }, h("h2", { text: "USA Water Polo" }),
-      h("p", { class: "sub", text: "USA Water Polo has two memberships for you. Which one is yours?" }),
+      h("p", { class: "sub", text: "USA Water Polo has " + countWord(mems.length) + " memberships for you. Which one is yours?" }),
       h("div", { class: "list" }, mems.map((m) => h("div", { class: "li" },
         h("div", {}, h("b", { text: m.number }), h("small", { style: "display:block", text: [m.birthday ? "Birthday " + dayText(m.birthday) : "", m.expires ? "Expires " + dayText(m.expires) : ""].filter(Boolean).join(" · ") })),
         h("button", { class: "btn sm", text: "This one is mine", "aria-label": "This one is mine, membership " + m.number, onclick: () => pick(m) })))),

@@ -7203,6 +7203,34 @@ select pg_temp.chk('usawp2: the unrelated person with the later expiry stays its
    from usawp.run_people where run_id = :'kp1' and numbers[1] = '896103'));
 rollback;
 
+-- Three memberships for one person: Apply asks with all three, and coach_members says how many. Made-up people.
+begin;
+select 'b0000000-0000-0000-0000-0000000001c1'::uuid as tre \gset
+select 'b0000000-0000-0000-0000-0000000001c2'::uuid as duo \gset
+select pg_temp.acct(:'tre', 'Tre', 'Threeway', null, '878101');
+select pg_temp.acct(:'duo', 'Duo', 'Twoway', null, '879101');
+select pg_temp.as_user(:'D');
+select public.coach_usawp_stage('three.csv', jsonb_build_array(
+  pg_temp.xr('Tre', 'Threeway', '3/3/1993', '878101', '1/1/2019', 'Lapsed'),
+  pg_temp.xr('Tre', 'Threeway', '3/4/1993', '878102', '1/1/2027', 'Current'),
+  pg_temp.xr('Tre', 'Threeway', '3/5/1993', '878103', '1/1/2023', 'Lapsed'),
+  pg_temp.xr('Duo', 'Twoway', '4/4/1994', '879101', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Duo', 'Twoway', '4/5/1994', '879102', '1/1/2027', 'Current'))) as _ \gset
+select id as th1 from usawp.runs where status = 'staged' \gset
+select public.coach_usawp_apply(:'th1') as apth \gset
+select pg_temp.chk('usawp2: a three-membership fold asks with three entries, newest first',
+  (select usaw_number = '878102' and jsonb_array_length(usaw_choice) = 3
+          and (select array_agg(m ->> 'number' order by o) from jsonb_array_elements(usaw_choice) with ordinality x(m, o))
+              = array['878102', '878103', '878101']
+   from public.profiles where id = :'tre')
+  and (:'apth'::jsonb ->> 'asked')::int = 2);
+select pg_temp.chk('usawp2: coach_members says how many memberships the question offers: 3, 2, or none without a question',
+  (select usaw_choice_pending and usaw_choice_count = 3 from public.coach_members() where id = :'tre')
+  and (select usaw_choice_pending and usaw_choice_count = 2 from public.coach_members() where id = :'duo')
+  and not exists (select 1 from public.coach_members() where usaw_choice_count is not null and id not in (:'tre', :'duo'))
+  and not exists (select 1 from public.coach_members() where (usaw_choice_count is null) = usaw_choice_pending));
+rollback;
+
 -- A linked TeamUp record never keeps a question: the player only sees the account's. Signing up and combining move it
 -- to the account (which has none, and holds one of its numbers or none) or drop it; the next import asks on the account
 -- if the memberships are still there. Made-up people.

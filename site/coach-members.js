@@ -1,7 +1,7 @@
 // Members directory and detail actions for Coach tools. Member rules remain in the database.
 import { creditEntries, historyInto } from "./history-view.js?v=__BUILD__";
 import { allRows, client as sb, fn, rpc } from "./supabase-client.js?v=__BUILD__";
-import { h, kindsText, liveList, money, ms, pacificDate, plural, redrawList, reportDayText, shortDate, usawPrompting, usawStatusText } from "./view-helpers.js?v=__BUILD__";
+import { countWord, h, kindsText, liveList, money, ms, pacificDate, plural, redrawList, reportDayText, shortDate, usawPrompting, usawStatusText } from "./view-helpers.js?v=__BUILD__";
 
 export function readCoachMembers(days) {
   return allRows(() => sb.rpc("coach_members", { p_days: days || null }).order("last_name").order("first_name").order("id"));
@@ -166,7 +166,7 @@ export function createCoachMembers({
     const close = modal([h("h3", { text: name }),
       h("div", { class: "kvs" },
         line("Email", m.email), line("Phone", m.phone), line("USA Water Polo", usaw),
-        m.usaw_choice_pending ? h("small", { class: "muted", text: "USA Water Polo: two memberships, waiting for the player to choose" }) : null,
+        m.usaw_choice_pending ? h("small", { class: "muted", text: "USA Water Polo: " + countWord(m.usaw_choice_count) + " memberships, waiting for the player to choose" }) : null,
         line("Birthday", m.birthday ? m.birthday + (m.age_dec31 != null ? " · " + m.age_dec31 + " on Dec 31" : "") : ""),
         line("Emergency contact", [m.emergency_name, m.emergency_relationship ? "(" + m.emergency_relationship + ")" : "", m.emergency_phone].filter(Boolean).join(" ")),
         line("Signs in with", m.sign_in === "google" ? "Google" : m.sign_in === "email" ? "Email and password" : m.sign_in),

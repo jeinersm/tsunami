@@ -549,11 +549,12 @@ end;
 $$;
 
 
--- Changed: a final column, usaw_choice_pending, true while a player has a USA Water Polo question to answer.
+-- Changed: two final columns: usaw_choice_pending, true while a player has a USA Water Polo question to answer, and
+-- usaw_choice_count, how many memberships the question offers (null without a question).
 -- Its columns change, so it is dropped and made again with its grants.
 drop function if exists public.coach_members(integer);
 create function public.coach_members(p_days integer DEFAULT 90)
- RETURNS TABLE(id uuid, email text, first_name text, last_name text, role app_role, phone text, usaw_number text, usaw_expires date, birthday date, age_dec31 integer, emergency_name text, emergency_relationship text, emergency_phone text, created_at timestamp with time zone, tier_id uuid, tier_name text, tier_set boolean, tier_until date, tier_note text, can_sign_up boolean, membership_status text, membership_plan text, membership_renews timestamp with time zone, agreements_ok boolean, sign_in text, practices integer, cancels integer, late_cancels integer, no_shows integer, last_practice timestamp with time zone, gender text, pronouns text, address_line1 text, address_line2 text, city text, region text, postcode text, country text, marketing_preference text, medical_notes text, profile_confirmed_at timestamp with time zone, membership_covers boolean, membership_ends boolean, membership_source text, membership_note text, complimentary boolean, credits_left integer, usaw_status text, usaw_status_as_of date, usaw_choice_pending boolean)
+ RETURNS TABLE(id uuid, email text, first_name text, last_name text, role app_role, phone text, usaw_number text, usaw_expires date, birthday date, age_dec31 integer, emergency_name text, emergency_relationship text, emergency_phone text, created_at timestamp with time zone, tier_id uuid, tier_name text, tier_set boolean, tier_until date, tier_note text, can_sign_up boolean, membership_status text, membership_plan text, membership_renews timestamp with time zone, agreements_ok boolean, sign_in text, practices integer, cancels integer, late_cancels integer, no_shows integer, last_practice timestamp with time zone, gender text, pronouns text, address_line1 text, address_line2 text, city text, region text, postcode text, country text, marketing_preference text, medical_notes text, profile_confirmed_at timestamp with time zone, membership_covers boolean, membership_ends boolean, membership_source text, membership_note text, complimentary boolean, credits_left integer, usaw_status text, usaw_status_as_of date, usaw_choice_pending boolean, usaw_choice_count integer)
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
@@ -579,7 +580,7 @@ begin
     pl.billing = 'coach' and public.member_covers(p.id, now()),
     coalesce((select sum(public.credits_left(cr.id))::int from public.credits cr where cr.user_id = p.id
               and (cr.expires_on is null or cr.expires_on >= (now() at time zone 'America/Los_Angeles')::date)), 0),
-    p.usaw_status, p.usaw_status_as_of, p.usaw_choice is not null
+    p.usaw_status, p.usaw_status_as_of, p.usaw_choice is not null, jsonb_array_length(p.usaw_choice)
   from public.profiles p
   left join auth.users u on u.id = p.id
   left join lateral (select * from public.tier_of(p.id, now())) t on true

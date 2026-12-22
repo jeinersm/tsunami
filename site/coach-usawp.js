@@ -3,7 +3,7 @@
 // gets filled in and every answer live in the database.
 import { parseCsv } from "./csv.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
-import { h, ms, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
+import { countWord, h, ms, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
 
 // runId: the upload this browser is working on, if any. Its preview is shown only while it can still be applied;
 // stale says it can't any more (applied, replaced by a newer upload, or gone), so the browser can forget it.
@@ -105,9 +105,9 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
     h("b", { text: "USA Water Polo: " + [fullName(x), x.birthday ? "born " + day(x.birthday) : "no birthday",
       (x.numbers || []).map((n) => "#" + n).join(", "), x.expires ? "expires " + day(x.expires) : "no expiry"].filter(Boolean).join(" · ") }),
     x.status ? h("small", { text: "Membership: " + x.status }) : null);
-  // The kept person's memberships when USA Water Polo has two for one person, newest expiry first.
+  // The kept person's memberships when USA Water Polo has two (or more) for one person, newest expiry first.
   const twoMemberships = (x) => (x.memberships?.length ? h("div", { class: "dside" },
-    h("b", { text: "Two USA Water Polo memberships" }),
+    h("b", { text: countWord(x.memberships.length).replace(/^./, (a) => a.toUpperCase()) + " USA Water Polo memberships" }),
     x.memberships.map((m) => h("small", { text: [m.number ? "#" + m.number : "no number", m.birthday ? "born " + day(m.birthday) : "no birthday",
       m.expires ? "expires " + day(m.expires) : "no expiry"].join(" · ") })),
     h("small", { text: "Apply fills in the newer one and asks the player which is theirs." })) : null);
@@ -158,7 +158,8 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
       h("div", { class: "list" },
         h("small", { text: "No member number (skipped): " + (c.no_number || 0) }),
         c.no_name ? h("small", { text: "No name (skipped): " + c.no_name }) : null,
-        c.two_memberships ? h("small", { text: people(c.two_memberships) + " with two USA Water Polo memberships, shown as one." }) : null,
+        c.two_memberships ? h("small", { text: people(c.two_memberships) + ([p.fill, p.review, p.no_change, p.none].flat().some((x) => x?.memberships?.length > 2)
+          ? " with more than one USA Water Polo membership, shown as one." : " with two USA Water Polo memberships, shown as one.") }) : null,
         c.bad_dates ? h("small", { text: people(c.bad_dates) + (c.bad_dates === 1 ? " has" : " have")
           + " a date that couldn't be read. That date is left out; check the file if it matters." }) : null,
         c.conflicts ? h("div", { class: "msg warn", text: "Skipped at Apply: " + people(c.conflicts)
