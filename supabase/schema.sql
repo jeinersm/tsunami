@@ -77,23 +77,30 @@ CREATE FUNCTION practice_scheduling.occupied(p_practice uuid) RETURNS TABLE(fiel
 $$;
 
 --
--- Name: accept_agreement(uuid, integer[]); Type: FUNCTION; Schema: public; Owner: -
+-- Name: accept_agreement(uuid, integer[], boolean); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.accept_agreement(p_agreement uuid, p_checked integer[] DEFAULT NULL::integer[]) RETURNS void
+CREATE FUNCTION public.accept_agreement(p_agreement uuid, p_checked integer[] DEFAULT NULL::integer[], p_on_trial boolean DEFAULT NULL::boolean) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare a public.agreements;
+declare a public.agreements; st text[]; choice boolean;
 begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
   select * into a from public.current_agreements where id = p_agreement;
   if not found then raise exception 'That is not the current version. Reload the page.'; end if;
-  if cardinality(a.statements) > 0
-     and not (array(select generate_series(1, cardinality(a.statements))) <@ coalesce(p_checked, '{}')) then
+  if cardinality(a.trial_statements) > 0 then
+    if p_on_trial is null then raise exception 'Choose whether you have a USA Water Polo membership or a trial.'; end if;
+    choice := p_on_trial;
+    st := case when p_on_trial then a.trial_statements else a.statements end;
+  else
+    st := a.statements;
+  end if;
+  if cardinality(st) > 0
+     and not (array(select generate_series(1, cardinality(st))) <@ coalesce(p_checked, '{}')) then
     raise exception 'Tick each statement to accept.';
   end if;
-  insert into public.agreement_acceptances (user_id, agreement_id) values (auth.uid(), a.id) on conflict do nothing;
+  insert into public.agreement_acceptances (user_id, agreement_id, on_trial) values (auth.uid(), a.id, choice) on conflict do nothing;
   if a.kind = 'code_of_conduct' then
     update public.profiles set code_of_conduct_at = coalesce(code_of_conduct_at, now()) where id = auth.uid();
   end if;
@@ -2811,7 +2818,11 @@ CREATE TABLE public.agreements (
     published_at timestamp with time zone DEFAULT now() NOT NULL,
     published_by uuid,
     statements text[] DEFAULT '{}'::text[] NOT NULL,
+    trial_statements text[] DEFAULT '{}'::text[] NOT NULL,
+    counts_from integer NOT NULL,
+    CONSTRAINT agreements_counts_from_check CHECK (((counts_from >= 1) AND (counts_from <= version))),
     CONSTRAINT agreements_kind_check CHECK ((kind = ANY (ARRAY['code_of_conduct'::text, 'usa_water_polo'::text, 'privacy'::text]))),
+    CONSTRAINT agreements_trial_statements_check CHECK (((cardinality(trial_statements) = 0) OR ((kind = 'usa_water_polo'::text) AND (cardinality(statements) > 0)))),
     CONSTRAINT agreements_url_https CHECK (((url IS NULL) OR (url ~* '^https://[^[:space:]]+$'::text))),
     CONSTRAINT agreements_version_check CHECK ((version > 0))
 );
@@ -2823,26 +2834,48 @@ CREATE TABLE public.agreements (
 COMMENT ON COLUMN public.agreements.statements IS 'Statements the player ticks one by one; all must be ticked to accept.';
 
 --
--- Name: coach_publish_agreement(text, text, text, text, text[]); Type: FUNCTION; Schema: public; Owner: -
+-- Name: COLUMN agreements.trial_statements; Type: COMMENT; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.coach_publish_agreement(p_kind text, p_title text, p_body text, p_url text, p_statements text[] DEFAULT NULL::text[]) RETURNS public.agreements
+COMMENT ON COLUMN public.agreements.trial_statements IS 'Statements for players on a USA Water Polo trial. When set, players choose membership or trial and tick only that list (statements is the list for members).';
+
+--
+-- Name: COLUMN agreements.counts_from; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.agreements.counts_from IS 'The earliest version whose acceptance still counts for this version. Equal to version when everyone is asked again.';
+
+--
+-- Name: coach_publish_agreement(text, text, text, text, text[], text[], boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_publish_agreement(p_kind text, p_title text, p_body text, p_url text, p_statements text[] DEFAULT NULL::text[], p_trial_statements text[] DEFAULT NULL::text[], p_ask_again boolean DEFAULT true) RETURNS public.agreements
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare a public.agreements; st text[];
+declare a public.agreements; prev public.agreements; st text[]; tst text[]; v int;
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
   st := array(select trim(x) from unnest(coalesce(p_statements, '{}')) x where trim(x) <> '');
+  tst := array(select trim(x) from unnest(coalesce(p_trial_statements, '{}')) x where trim(x) <> '');
+  if cardinality(tst) > 0 and p_kind <> 'usa_water_polo' then
+    raise exception 'Only the USA Water Polo agreement has statements for players on a trial.';
+  end if;
+  if cardinality(tst) > 0 and cardinality(st) = 0 then
+    raise exception 'Add the statements for members too.';
+  end if;
   if coalesce(trim(p_body), '') = '' and coalesce(trim(p_url), '') = '' and cardinality(st) = 0 then
     raise exception 'Add the text, a link or the statements to agree to.';
   end if;
-  insert into public.agreements (kind, version, title, body, url, statements, published_by)
-  values (p_kind, coalesce((select max(version) from public.agreements where kind = p_kind), 0) + 1,
+  select * into prev from public.current_agreements where kind = p_kind;
+  v := coalesce(prev.version, 0) + 1;
+  insert into public.agreements (kind, version, title, body, url, statements, trial_statements, counts_from, published_by)
+  values (p_kind, v,
           coalesce(nullif(trim(p_title), ''), case p_kind when 'privacy' then 'Privacy policy'
                                                           when 'usa_water_polo' then 'USA Water Polo membership'
                                                           else 'Team code of conduct' end),
-          coalesce(p_body, ''), nullif(trim(coalesce(p_url, '')), ''), st, auth.uid())
+          coalesce(p_body, ''), nullif(trim(coalesce(p_url, '')), ''), st, tst,
+          case when coalesce(p_ask_again, true) or prev.id is null then v else prev.counts_from end, auth.uid())
   returning * into a;
   return a;
 end;
@@ -6006,7 +6039,8 @@ CREATE FUNCTION public.missing_agreement(p_user uuid) RETURNS text
     AS $$
   select a.kind from public.current_agreements a
   where a.kind in ('code_of_conduct', 'usa_water_polo')
-    and not exists (select 1 from public.agreement_acceptances x where x.user_id = p_user and x.agreement_id = a.id)
+    and not exists (select 1 from public.agreement_acceptances x join public.agreements b on b.id = x.agreement_id
+                    where x.user_id = p_user and b.kind = a.kind and b.version between a.counts_from and a.version)
   order by a.kind limit 1;
 $$;
 
@@ -6063,7 +6097,11 @@ begin
                    'answers', coalesce((select jsonb_agg(jsonb_build_object('member_number', a.member_number, 'answer', a.answer,
                                                                            'answered_at', a.answered_at)
                                                          order by a.answered_at, a.member_number)
-                                        from usawp.answers a where a.profile_id = auth.uid()), '[]'::jsonb)));
+                                        from usawp.answers a where a.profile_id = auth.uid()), '[]'::jsonb),
+                   'agreed_as', (select case x.on_trial when true then 'trial' else 'member' end
+                                 from public.agreement_acceptances x join public.agreements b on b.id = x.agreement_id
+                                 where x.user_id = auth.uid() and b.kind = 'usa_water_polo' and x.on_trial is not null
+                                 order by b.version desc limit 1)));
 end;
 $$;
 
@@ -11024,8 +11062,50 @@ ALTER TABLE public.activity_log ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY
 CREATE TABLE public.agreement_acceptances (
     user_id uuid NOT NULL,
     agreement_id uuid NOT NULL,
-    accepted_at timestamp with time zone DEFAULT now() NOT NULL
+    accepted_at timestamp with time zone DEFAULT now() NOT NULL,
+    on_trial boolean
 );
+
+--
+-- Name: COLUMN agreement_acceptances.on_trial; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.agreement_acceptances.on_trial IS 'For an agreement with trial statements: true if the player said they are on a trial, false if they have a membership.';
+
+--
+-- Name: current_agreements; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.current_agreements WITH (security_invoker='true') AS
+ SELECT DISTINCT ON (kind) id,
+    kind,
+    version,
+    title,
+    body,
+    url,
+    published_at,
+    published_by,
+    statements,
+    trial_statements,
+    counts_from
+   FROM public.agreements
+  ORDER BY kind, version DESC;
+
+--
+-- Name: agreement_status; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.agreement_status WITH (security_invoker='true') AS
+ SELECT DISTINCT ON (aa.user_id, a.id) aa.user_id,
+    a.id AS agreement_id,
+    a.kind,
+    b.version AS accepted_version,
+    aa.accepted_at,
+    aa.on_trial
+   FROM ((public.agreement_acceptances aa
+     JOIN public.agreements b ON ((b.id = aa.agreement_id)))
+     JOIN public.current_agreements a ON (((a.kind = b.kind) AND ((b.version >= a.counts_from) AND (b.version <= a.version)))))
+  ORDER BY aa.user_id, a.id, b.version DESC;
 
 --
 -- Name: booking_checkout_reservations; Type: TABLE; Schema: public; Owner: -
@@ -11080,23 +11160,6 @@ CREATE TABLE public.coach_charge_attempts (
     CONSTRAINT coach_charge_attempts_state_check CHECK ((state = ANY (ARRAY['pending'::text, 'failed'::text, 'completed'::text]))),
     CONSTRAINT coach_charge_attempts_stripe_refund_status_check CHECK (((stripe_refund_status IS NULL) OR (stripe_refund_status = ANY (ARRAY['pending'::text, 'requires_action'::text, 'succeeded'::text, 'failed'::text, 'canceled'::text]))))
 );
-
---
--- Name: current_agreements; Type: VIEW; Schema: public; Owner: -
---
-
-CREATE VIEW public.current_agreements WITH (security_invoker='true') AS
- SELECT DISTINCT ON (kind) id,
-    kind,
-    version,
-    title,
-    body,
-    url,
-    published_at,
-    published_by,
-    statements
-   FROM public.agreements
-  ORDER BY kind, version DESC;
 
 --
 -- Name: discount_code_tries; Type: TABLE; Schema: public; Owner: -
@@ -14555,12 +14618,12 @@ REVOKE ALL ON FUNCTION practice_scheduling.occupied(p_practice uuid) FROM PUBLIC
 GRANT ALL ON FUNCTION practice_scheduling.occupied(p_practice uuid) TO authenticated;
 
 --
--- Name: FUNCTION accept_agreement(p_agreement uuid, p_checked integer[]); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION accept_agreement(p_agreement uuid, p_checked integer[], p_on_trial boolean); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.accept_agreement(p_agreement uuid, p_checked integer[]) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.accept_agreement(p_agreement uuid, p_checked integer[]) TO authenticated;
-GRANT ALL ON FUNCTION public.accept_agreement(p_agreement uuid, p_checked integer[]) TO service_role;
+REVOKE ALL ON FUNCTION public.accept_agreement(p_agreement uuid, p_checked integer[], p_on_trial boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.accept_agreement(p_agreement uuid, p_checked integer[], p_on_trial boolean) TO service_role;
+GRANT ALL ON FUNCTION public.accept_agreement(p_agreement uuid, p_checked integer[], p_on_trial boolean) TO authenticated;
 
 --
 -- Name: FUNCTION account_balance(p_user uuid); Type: ACL; Schema: public; Owner: -
@@ -15248,12 +15311,12 @@ GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE public.agreements TO authentic
 GRANT ALL ON TABLE public.agreements TO service_role;
 
 --
--- Name: FUNCTION coach_publish_agreement(p_kind text, p_title text, p_body text, p_url text, p_statements text[]); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION coach_publish_agreement(p_kind text, p_title text, p_body text, p_url text, p_statements text[], p_trial_statements text[], p_ask_again boolean); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.coach_publish_agreement(p_kind text, p_title text, p_body text, p_url text, p_statements text[]) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.coach_publish_agreement(p_kind text, p_title text, p_body text, p_url text, p_statements text[]) TO authenticated;
-GRANT ALL ON FUNCTION public.coach_publish_agreement(p_kind text, p_title text, p_body text, p_url text, p_statements text[]) TO service_role;
+REVOKE ALL ON FUNCTION public.coach_publish_agreement(p_kind text, p_title text, p_body text, p_url text, p_statements text[], p_trial_statements text[], p_ask_again boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_publish_agreement(p_kind text, p_title text, p_body text, p_url text, p_statements text[], p_trial_statements text[], p_ask_again boolean) TO service_role;
+GRANT ALL ON FUNCTION public.coach_publish_agreement(p_kind text, p_title text, p_body text, p_url text, p_statements text[], p_trial_statements text[], p_ask_again boolean) TO authenticated;
 
 --
 -- Name: FUNCTION coach_refund_as_credit(p_payment uuid, p_cents integer, p_note text); Type: ACL; Schema: public; Owner: -
@@ -17631,6 +17694,20 @@ GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE public.agreement_acceptances T
 GRANT ALL ON TABLE public.agreement_acceptances TO service_role;
 
 --
+-- Name: TABLE current_agreements; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.current_agreements TO authenticated;
+GRANT ALL ON TABLE public.current_agreements TO service_role;
+
+--
+-- Name: TABLE agreement_status; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.agreement_status TO authenticated;
+GRANT ALL ON TABLE public.agreement_status TO service_role;
+
+--
 -- Name: TABLE booking_checkout_reservations; Type: ACL; Schema: public; Owner: -
 --
 
@@ -17653,13 +17730,6 @@ GRANT ALL ON TABLE public.checkout_refund_states TO service_role;
 --
 
 GRANT ALL ON TABLE public.coach_charge_attempts TO service_role;
-
---
--- Name: TABLE current_agreements; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.current_agreements TO authenticated;
-GRANT ALL ON TABLE public.current_agreements TO service_role;
 
 --
 -- Name: TABLE discount_code_tries; Type: ACL; Schema: public; Owner: -
