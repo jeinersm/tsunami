@@ -66,7 +66,9 @@ const signup = (id, practice_id, extra) => ({
   id, practice_id, user_id: ME, role: "field", status: "pending", created_at: new Date().toISOString(),
   hold_expires_at: new Date(Date.now() + HOUR).toISOString(), paid_via: null, amount_cents: 1500, stripe_session_id: null,
   stripe_payment_intent: null, cancelled_at: null, late_cancel: false, refunded_at: null, refund_id: null, refund_status: null,
-  no_show: false, promoted_at: null, ...extra,
+  no_show: false, promoted_at: null, cancel_reason: null, refund_pct: null, credit_id: null, from_teamup: false, discount_code_id: null,
+  added_by: null, owed_since: null, checked_in_at: null, checked_in_by: null, team: null, credit_cents: 0, refund_owed_cents: null,
+  refund_tries: 0, pending_cancellation_refund_id: null, pending_cancellation_refund_checked_at: null, ...extra,
 });
 const plans = [
   { id: "plan-m", name: "Monthly", amount_cents: 6000, interval: "month", interval_count: 1, practices_per_month: 8, active: true, sort: 1, billing: "subscription", covers: ["practice"], duration_days: null },
@@ -93,7 +95,9 @@ function fixtures(over = {}) {
       goalie: signup("s-goalie", null, { role: "goalie", status: "confirmed", paid_via: "membership", amount_cents: 0, hold_expires_at: null }),
     },
     tables: {
-      profiles: [{ id: ME, email: "me@example.test", ...DETAILS, code_of_conduct_at: "2026-01-01T00:00:00Z", role: "player", stripe_customer_id: null, created_at: "2026-01-01T00:00:00Z" }],
+      profiles: [{ id: ME, email: "me@example.test", ...DETAILS, code_of_conduct_at: "2026-01-01T00:00:00Z", role: "player", stripe_customer_id: null, created_at: "2026-01-01T00:00:00Z",
+        tier_id: null, tier_until: null, tier_note: "", discount_code_id: null, card_charge_ok_at: null, closed_at: null, allergies: null,
+        usaw_status: null, usaw_status_as_of: null, usaw_choice: null }],
       settings: [{ id: 1, pack_price_cents: 6500, pack_sessions: 4, pack_on_sale: true, drop_in_cents: 1500, opens_hours: 336, cancel_hours: 3, full_refund_hours: 24, late_refund_pct: 50, updated_at: "2026-12-01T18:00:00Z", updated_by: ME, hold_minutes: 35, promo_hold_minutes: 30, field_cap: 28, goalie_cap: 4, olympic_club_cents: 2000, quiet_start: "20:00:00", quiet_end: "09:00:00", auto_promote_hours: 3, default_title: "Martin Luther King Jr. Pool", default_address: "5701 3rd St, San Francisco, CA 94124" }],
       practices: [practice("p-open", 2), practice("p-member", 4), practice("p-free", 6, { fee_cents: 0 }), practice("p-later", 20)],
       plans, venues: [{ id: "v1", name: "Martin Luther King Jr. Pool", address: "5701 3rd St, San Francisco, CA 94124", sort: 1 }],
@@ -338,7 +342,11 @@ async function done(t) {
     await done(t);
 
     // 1. Signed out: sign-in screen, then email sign-in shows practices in Pacific time.
-    const pubRow = (id, days, extra) => ({ ...practice(id, days), fee_cents: 1500, field_taken: 0, goalie_taken: 0, waiting: 0, ...extra });
+    // public_schedule's fields: no coach note, cancel deadline or created time.
+    const pubRow = (id, days, extra) => {
+      const { cancel_by, note, created_at, ...p } = practice(id, days);
+      return { ...p, kind: "practice", name: null, fee_cents: 1500, field_taken: 0, goalie_taken: 0, waiting: 0, ...extra };
+    };
     t = await page(browser, base, fixtures({ session: null, publicSchedule: [
       pubRow("pub-open", 2, { field_taken: 27, goalie_taken: 1, waiting: 0 }),
       pubRow("pub-full", 3, { field_cap: 13, goalie_cap: 0, field_taken: 13, waiting: 2, kind: "olympic_club", name: "Olympic Club", fee_cents: 2000 }),
@@ -3220,6 +3228,20 @@ async function done(t) {
     fns[name] = new Set(args ? args.split(",") : []);
   }
   const granted = new Set(psql(["-d", DB, "-c", "select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')"]).trim().split("\n"));
+  // What each function returns: its output fields when it returns rows (returns table (...), out arguments, setof a table
+  // or view, a table's row type or a composite type), else just the type (jsonb, a scalar, void), which can't be checked.
+  const returns = {};
+  for (const line of psql(["-d", DB, "-c", `select p.proname || '|' || format_type(p.prorettype, null) || '|' || coalesce(
+      (select string_agg(a.attname, ',' order by a.attnum) from pg_type t join pg_attribute a on a.attrelid = t.typrelid
+        where t.oid = p.prorettype and t.typrelid <> 0 and a.attnum > 0 and not a.attisdropped),
+      (select string_agg(u.n, ',' order by u.i) from unnest(p.proargnames, p.proargmodes) with ordinality u(n, m, i)
+        where p.prorettype = 'record'::regtype and u.m in ('t', 'o')), '')
+    from pg_proc p where p.pronamespace = 'public'::regnamespace`]).trim().split("\n")) {
+    const [name, type, fields] = line.split("|");
+    const r = (returns[name] ||= { types: new Set(), fields: new Set() });
+    r.types.add(type);
+    for (const f of fields ? fields.split(",") : []) r.fields.add(f);
+  }
   // Drift guard: the browser's list of statuses that need action must be the list usaw_warning uses.
   {
     const body = psql(["-d", DB, "-c", "select prosrc from pg_proc where proname = 'usaw_warning' and pronamespace = 'public'::regnamespace"]);
@@ -3229,6 +3251,7 @@ async function done(t) {
     ok(inDb && inDb === inSite, `site's prompting USA Water Polo statuses match usaw_warning (${inSite} / ${inDb})`);
   }
   const edge = new Set(fs.readdirSync(path.join(ROOT, "supabase/functions")).filter((d) => !d.startsWith("_")));
+  const called = new Set(calls.filter((c) => c.type === "rpc").map((c) => c.name));
   // Scan browser scripts too, so we check calls on paths the scenarios above did not click through.
   const src = fs.readdirSync(SITE).filter((file) => file.endsWith(".js"))
     .map((file) => fs.readFileSync(path.join(SITE, file), "utf8")).join("\n");
@@ -3253,8 +3276,26 @@ async function done(t) {
       if (!edge.has(c.name)) problems.add("unknown Edge Function " + c.name);
     }
   }
+  // Shapes: every field the fake returned must be one the real function returns, and every field the real function
+  // returns must come back from the fake at least once, so the site is tested against the shape it really gets.
+  const answered = {};
+  for (const c of calls) if (c.type === "rpc_result") {
+    const rows = (Array.isArray(c.data) ? c.data : [c.data]).filter((x) => x && typeof x === "object" && !Array.isArray(x));
+    (answered[c.rpc] ||= []).push(...rows);
+  }
+  const unchecked = [];
+  for (const name of [...called].sort()) {
+    const real = returns[name];
+    if (!real) continue;
+    if (!real.fields.size) { unchecked.push(name + " (" + [...real.types].join("/") + ")"); continue; }
+    const rows = answered[name] || [];
+    const keys = new Set(rows.flatMap((x) => Object.keys(x)));
+    for (const k of keys) if (!real.fields.has(k)) problems.add(`${name} returns no field ${k}`);
+    for (const f of real.fields) if (!keys.has(f)) problems.add(`${name} fake never returns ${f}`);
+  }
+  console.log(`INFO  rpc results not shape-checked, as they are not rows: ${unchecked.join(", ")}`);
   console.log("Checked against the schema: tables " + [...seen.tables].sort().join(", ") + "; rpc " + [...seen.rpcs].sort().join(", ") + "; functions " + [...seen.functions].sort().join(", "));
-  ok(problems.size === 0, "every table, column, filter, database function and argument the site used exists" + (problems.size ? ": " + [...problems].join("; ") : ""));
+  ok(problems.size === 0, "every table, column, filter, database function and argument the site used exists, and the fake returns the fields each function really returns" + (problems.size ? ": " + [...problems].join("; ") : ""));
   psql(["-d", "postgres", "-c", `drop database if exists ${DB} with (force)`]);
   ok(setupSeen.size === 0, "a configured site never shows \"This site is not set up yet\", not even while it starts" + (setupSeen.size ? ": " + [...setupSeen].join("; ") : ""));
   ok(sideways.size === 0, "no screen is wider than the phone, so nothing scrolls sideways" + (sideways.size ? ": " + [...sideways].join("; ") : ""));
