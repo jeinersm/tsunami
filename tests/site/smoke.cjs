@@ -2206,6 +2206,24 @@ async function done(t) {
     await coachNav.getByRole("link", { name: "TeamUp" }).click();
     await t.p.locator("#tu_status").getByText(/The TeamUp publication worker is stalled/).waitFor();
     ok(true, "reopening TeamUp automatically shows the saved run’s stalled status");
+    await t.p.evaluate(() => { window.__FIXTURES.tuHandoff = [
+      { needs_attention: false, name: "Rae Connected", email: "rae@example.test", teamup_membership: "Tsunami Monthly", teamup_type: "recurring",
+        teamup_next_charge: "2027-01-12", covered_until: "2027-01-11", connected: true, tsunami_plan: "Monthly", tsunami_status: "active",
+        tsunami_until: "2027-01-11", tsunami_renews: false, billing_owner: "Tsunami, when they renew here",
+        action: "Stop the TeamUp renewal before Jan 12, 2027. Covered here until Jan 11, 2027; they buy their next membership here." },
+      { needs_attention: true, name: "Lou Loose", email: "lou@example.test", teamup_membership: "Tsunami Quarterly", teamup_type: "recurring",
+        teamup_next_charge: "2027-03-12", covered_until: "2027-03-11", connected: false, tsunami_plan: null, tsunami_status: null,
+        tsunami_until: null, tsunami_renews: false, billing_owner: "Tsunami, once they sign up",
+        action: "Stop the TeamUp renewal before Mar 12, 2027. No account here yet: they need one, and a membership here, before cover ends Mar 11, 2027." }]; });
+    const [handoff] = await Promise.all([t.p.waitForEvent("download"), t.p.locator("#tu_handoff").getByRole("button", { name: "Download renewal handoff (CSV)" }).click()]);
+    const handoffLines = fs.readFileSync(await handoff.path(), "utf8").replace(/^\uFEFF/, "").trim().split("\r\n");
+    ok(/^sf-tsunami-renewal-handoff-\d{4}-\d{2}-\d{2}\.csv$/.test(handoff.suggestedFilename()) && handoffLines.length === 3
+      && handoffLines[0].startsWith("Needs attention,Name,Email,TeamUp membership,TeamUp next charge")
+      && handoffLines[1].startsWith("Yes,Lou Loose,lou@example.test,Tsunami Quarterly,2027-03-12,2027-03-11,No,")
+      && handoffLines[2].startsWith(",Rae Connected,") && handoffLines[2].includes('"Stop the TeamUp renewal before Jan 12, 2027.'),
+      "the renewal handoff downloads every TeamUp member, the ones needing attention first, with what to do");
+    await t.p.getByText("2 members in the renewal handoff, 1 needing attention.").waitFor();
+    ok(true, "...and says how many need attention");
     await done(t);
 
     // 26b. USA Water Polo import: the export is read in the browser and staged; the database matches and says what

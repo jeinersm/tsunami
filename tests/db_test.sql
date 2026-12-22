@@ -7343,4 +7343,65 @@ select pg_temp.chk('usawp2: no linked TeamUp record holds a question',
   not exists (select 1 from teamup.customers where linked_user is not null and usaw_choice is not null));
 rollback;
 
+-- ---- the renewal handoff for the switch from TeamUp (20261222060000_renewal_handoff.sql) ----
+\i supabase/migrations/20261222060000_renewal_handoff.sql
+begin;
+reset role;
+\set RH_CONN e4a00000-0000-0000-0000-000000000001
+\set RH_SUB e4a00000-0000-0000-0000-000000000002
+\set RH_EARLY e4a00000-0000-0000-0000-000000000003
+select pg_temp.as_user(null);
+insert into auth.users (id, email, raw_user_meta_data) values
+  (:'RH_CONN', 'rh.conn@x.com', '{"full_name":"Rae Connected"}'),
+  (:'RH_SUB', 'rh.sub@x.com', '{"full_name":"Sid Subscribed"}'),
+  (:'RH_EARLY', 'rh.early@x.com', '{"full_name":"Eli Early"}');
+insert into teamup.customers (email, name, linked_user) values
+  ('rh.conn@x.com', 'Rae Connected', :'RH_CONN'), ('rh.loose@x.com', 'Lou Loose', null),
+  ('rh.annual@x.com', 'Ann Annual', null), ('rh.comp@x.com', 'Cam Comp', null), ('rh.failed@x.com', 'Fay Failed', null),
+  ('rh.pack@x.com', 'Pat Pack', null), ('rh.sub@x.com', 'Sid Subscribed', :'RH_SUB'), ('rh.early@x.com', 'Eli Early', :'RH_EARLY');
+-- Start dates 10 days ago: the next TeamUp billing date is about three weeks away (a month, or three, from the start).
+insert into teamup.memberships (email, customer_name, membership, type, status, start_date, expiration_date) values
+  ('rh.conn@x.com', 'Rae Connected', 'Tsunami Monthly', 'recurring', 'active', current_date - 10, null),
+  ('rh.loose@x.com', 'Lou Loose', 'Tsunami Quarterly', 'recurring', 'active', current_date - 10, null),
+  ('rh.annual@x.com', 'Ann Annual', 'Tsunami Annual', 'prepaid', 'active', current_date - 100, current_date + 265),
+  ('rh.comp@x.com', 'Cam Comp', 'Complimentary', 'recurring', 'active', current_date - 10, null),
+  ('rh.failed@x.com', 'Fay Failed', 'Tsunami Monthly', 'recurring', 'active', current_date - 10, null),
+  ('rh.pack@x.com', 'Pat Pack', '10 Pack', 'pack', 'active', current_date - 10, current_date + 100),
+  ('rh.sub@x.com', 'Sid Subscribed', 'Tsunami Monthly', 'recurring', 'active', current_date - 10, null),
+  ('rh.early@x.com', 'Eli Early', 'Tsunami Monthly', 'recurring', 'active', current_date - 10, null);
+insert into teamup.invoices (email, customer_name, status, invoice_date, total_cents, customer_membership)
+  values ('rh.failed@x.com', 'Fay Failed', 'Failed', current_date - 10, 6000, 'Tsunami Monthly');
+-- Sid bought Monthly here, starting when his TeamUp cover ends; Eli's subscription here is paid only to next week.
+insert into public.memberships (user_id, plan_id, status, current_period_end, source, stripe_subscription_id) values
+  (:'RH_SUB', :'MONTHLY', 'trialing', ((current_date + 60)::timestamp at time zone 'America/Los_Angeles'), 'stripe', 'sub_rh_sid'),
+  (:'RH_EARLY', :'MONTHLY', 'active', ((current_date + 7)::timestamp at time zone 'America/Los_Angeles'), 'stripe', 'sub_rh_eli');
+select pg_temp.as_user(:'SC_ADMIN');
+create temp table rh on commit drop as select * from public.coach_renewal_handoff() where email like 'rh.%@x.com';
+select pg_temp.chk('renewal handoff: one row per TeamUp person with a membership; a class pack is not a renewal',
+  (select count(*) = 7 from rh) and not exists (select 1 from rh where email = 'rh.pack@x.com'));
+select pg_temp.chk('...a connected Monthly: TeamUp''s next charge is the day after the cover, and Tsunami bills when they renew here',
+  (select teamup_next_charge = covered_until + 1 and covered_until > current_date and connected
+          and billing_owner = 'Tsunami, when they renew here' and action like 'Stop the TeamUp renewal before %'
+          and not needs_attention from rh where email = 'rh.conn@x.com'));
+select pg_temp.chk('...not connected yet: they need an account and a membership here, so it needs attention',
+  (select not connected and billing_owner = 'Tsunami, once they sign up' and action like '%No account here yet%' and needs_attention
+   from rh where email = 'rh.loose@x.com'));
+select pg_temp.chk('...an Annual is paid up front: no TeamUp charge to stop, covered through its expiration date',
+  (select teamup_next_charge is null and covered_until = current_date + 265 and action like 'Check TeamUp will not renew it.%'
+   from rh where email = 'rh.annual@x.com'));
+select pg_temp.chk('...Complimentary has no billing owner and no charge',
+  (select billing_owner = 'None (Complimentary)' and teamup_next_charge is null and not needs_attention from rh where email = 'rh.comp@x.com'));
+select pg_temp.chk('...a membership whose last TeamUp payment failed carries nothing over and needs attention',
+  (select billing_owner = 'Nobody yet' and action like '%its last payment failed%' and needs_attention and covered_until is null
+   from rh where email = 'rh.failed@x.com'));
+select pg_temp.chk('...a subscription here starting after the TeamUp cover: Stripe bills next, nothing to fix',
+  (select billing_owner = 'Tsunami (Stripe)' and tsunami_renews and tsunami_plan is not null and not needs_attention
+   from rh where email = 'rh.sub@x.com'));
+select pg_temp.chk('...a subscription here paid only to before the TeamUp cover ends is flagged as a possible double charge',
+  (select needs_attention and action like '%double charge%' from rh where email = 'rh.early@x.com'));
+select pg_temp.as_user(:'A1');
+select pg_temp.fails('renewal handoff: players cannot read it', 'select * from public.coach_renewal_handoff()', 'Coaches only');
+select pg_temp.as_user(null);
+rollback;
+
 \echo ALL DB TESTS PASSED
