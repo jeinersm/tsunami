@@ -1,0 +1,77 @@
+# USA Water Polo: one person with two memberships
+
+## Why
+
+USA Water Polo sometimes keeps two memberships for one person. Usually an old one has a birthday a day or two off and
+lapsed years ago. The first real export had 5 such people. Each showed up as two review cards ("Someone else in this file
+matches the same person"), and James had to sort them out by hand, and would again every month. The player knows which
+membership is theirs, so the import should combine the two and ask the player once.
+
+## What James approved
+
+- Two rows in the export that land on the same record, with the same name and birthdays a few days apart, count as one
+  person with two memberships, not as two cards.
+- Until the player answers, Apply fills in the newer membership's member number, expiry and status. It leaves the
+  birthday alone when the two memberships disagree on it.
+- The player is asked "USA Water Polo has two memberships for you: which is yours?", with each membership's number,
+  birthday and expiry. The question shows on their Account page and is pointed to from the booking screen. It never
+  blocks booking. Their answer sets the member number and the birthday, and later imports remember it.
+- The question tells them they can ask USA Water Polo to combine the two memberships.
+- Coaches see "Waiting for the player to choose" in Members until the player answers.
+
+## Goals, non-goals, anti-goals
+
+- Goal: each month's preview shows one card per duplicated person, and after the player's answer the duplicate stops
+  coming back.
+- Non-goal: merging duplicates inside the app (two TeamUp records, or a TeamUp record and an account). Combine and the
+  sign-up link already do that.
+- Non-goal: a coach answering on the player's behalf. Coaches still have "Same person" and "Not the same" on cards.
+- Anti-goal: combining two different people. Twins in the first export share a last name and a birthday but not a first
+  name, and must stay two cards. Same-named people with birthdays far apart must stay two cards too.
+- Anti-goal: blocking a player from booking because USA Water Polo has a duplicate.
+
+## The rule for "the same person"
+
+Two people in one upload are one person with two memberships when all of these hold:
+
+- each has exactly one candidate, it is the same record, and neither is matched by a remembered answer (rule 1);
+- their full names are the same after the import's usual name normalising;
+- both have a birthday, and the birthdays are at most 7 days apart.
+
+The kept membership is the one with the latest expiry (no expiry last, then the earlier row in the file). Its numbers
+come first, then the others' numbers. More than two memberships fold the same way. A row in the group that fails the rule
+against the kept one stays a card of its own, as today.
+
+The folded person's outcome is worked out as if the kept membership were alone. A sure match (number, or name and
+birthday) fills in. A name-only match is still a review card, now one card showing both memberships.
+
+## What changes where
+
+All rules stay in the database (new migration), per CLAUDE.md.
+
+- `usawp.run_people`: a new outcome `folded` for the memberships folded into another person, `folded_into` (the kept
+  person), and `memberships` on the kept person (each membership's number, birthday, expiry, status and type, newest
+  first). Folded people keep their candidates, so closing an account still clears them from a staged upload.
+- Preview: folded people are not listed on their own. They are shown inside the kept person's card, and counted.
+- Apply, for a kept person with two or more memberships:
+  - fills in as today from the newest membership;
+  - leaves the birthday alone when the memberships' birthdays differ;
+  - saves the memberships on the record as the open question (`usaw_choice` on `profiles` and on `teamup.customers`).
+  The roster keeps every membership under its own number, as today.
+- The player's answer, through a new function only they can call for their own account:
+  - sets their member number, expiry and status from the membership they picked, and their birthday from it when it has
+    one;
+  - remembers "same" for the picked number and "not the same" for the others, so the next import doesn't fold them;
+  - clears the question and writes a log line.
+- The question goes when:
+  - the player types a different member number themselves (they have chosen);
+  - their account closes.
+  It moves with the record when a TeamUp person signs up (the sign-up link) and when two TeamUp records are combined.
+- `coach_members` reports whether a player has an open question. Members gets a filter, "USAWP: player to choose", and
+  a line on the player's page.
+
+## Calls left to the builder
+
+- Exact wording of the player's card, the booking-screen pointer and the preview card, in the app's existing voice.
+- Whether the open question is a jsonb column or separate columns, as long as the player can read their own and cannot
+  write it directly.
