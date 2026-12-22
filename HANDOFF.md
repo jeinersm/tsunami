@@ -365,7 +365,9 @@ staying on Supabase Free (no automatic daily backups; the project can pause afte
 review and approve `PRIVACY_POLICY_DRAFT.md` before publishing it in Coach Setup; email: the outbox sender (`send-email`, 20261222040000) needs the
 `SMTP_USER` and `SMTP_PASSWORD` secrets, then one real email to confirm it (README, step 4), a legal review of the liability waiver draft
 (`docs/waiver-draft.md`), the Olympic Club
-schedule, the final TeamUp upload and switch-over, and Stripe live mode when
+schedule, the final TeamUp upload and switch-over (run it from `docs/cutover-run-sheet-template.md`, copied to private
+storage; Coach tools, TeamUp, "Download renewal handoff (CSV)" lists each TeamUp member's next charge and billing
+owner, from `coach_renewal_handoff()`, 20261222060000; `docs/member-announcement-draft.md` is the announcement), and Stripe live mode when
 James says so. Testers are invited from Dec 18 and were told test bookings and payments are cleared before launch while
 their accounts and details stay: before switching Stripe to live, run `public.clear_test_mode_data()` (preview, then
 `'CLEAR TEST-MODE DATA'`; README, Remaining setup, step 7). It removes test-mode signups, payments, held spots,
