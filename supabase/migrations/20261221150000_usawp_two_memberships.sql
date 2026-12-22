@@ -15,9 +15,10 @@ alter table usawp.run_people
   add column memberships jsonb;
 
 -- Changed: the reset also clears folded_into and memberships and gives a kept person back its own numbers; the "same
--- person" rule folds people (fold), a record holding a folded membership's number is a number match for the kept
--- person, folded people don't count towards wanted_by, the birthday isn't filled when the memberships disagree on it,
--- folded people are marked, and a second statement gives the kept person their numbers and memberships.
+-- person" rule folds people (fold) in groups that are all or none remembered; a kept person matches by the best rule in
+-- its group, with every number in it counted as its own; folded people don't count towards wanted_by; the birthday
+-- isn't filled when the memberships disagree on it; folded people are marked; and a second statement gives the kept
+-- person their numbers and memberships.
 create or replace function usawp.match(p_run uuid) returns void
 language plpgsql security definer set search_path = public, usawp, teamup as $$
 begin
@@ -90,11 +91,18 @@ begin
            (rule = 1 and coalesce(num, '') ~ '^\d{6,7}$' and not (num = any (numbers))) as confirmed_differs,
            (rule = 3 and coalesce(num, '') ~ '^\d{6,7}$' and not (num = any (numbers))) as review_differs
     from best where rule = best_rule
+  ), grouped as (
+    -- people whose one candidate is a record, grouped by that record; the kept membership is the latest expiry (no
+    -- expiry last), then the earlier person
+    select c.person, first_value(c.person) over w as keeper,
+           bool_and(c.rule = 1) over w or bool_and(c.rule <> 1) over w as foldable
+    from chosen c where c.n = 1
+    window w as (partition by c.kind, c.id order by c.pexp desc nulls last, c.person
+                 rows between unbounded preceding and unbounded following)
   ), single as (
-    -- people whose one candidate is a record, not by a remembered answer, grouped by that record; the kept membership
-    -- is the latest expiry (no expiry last), then the earlier person
-    select c.person, first_value(c.person) over (partition by c.kind, c.id order by c.pexp desc nulls last, c.person) as keeper
-    from chosen c where c.n = 1 and c.rule <> 1
+    -- a group folds when none of it is matched by a remembered answer, or all of it is (a coach confirmed a combined
+    -- card, so every number is remembered); mixed groups don't
+    select person, keeper from grouped where foldable
   ), fold as (
     -- the "same person" rule, against the kept membership: both birthdays, and the same full name with birthdays at
     -- most 7 days apart, or the same last name and birthday (a nickname), or the same last name and first letter with
@@ -106,14 +114,14 @@ begin
         or (a.lastname <> '' and a.lastname = b.lastname and a.pbd = b.pbd)
         or (a.lastname <> '' and a.lastname = b.lastname and a.firstname <> ''
             and left(a.firstname, 1) = left(b.firstname, 1) and abs(a.pbd - b.pbd) <= 7))
-  ), folded_nums as (
-    -- the numbers of each kept person's folded memberships: they count as its own when matching its record
-    select fo.keeper, array_agg(n) as nums
-    from fold fo join p fp on fp.person = fo.person cross join unnest(fp.numbers) n
+  ), grp as (
+    -- each kept person's folded memberships: the best rule any of them has against the record, and their numbers
+    select fo.keeper, min(cf.rule) as rule, array_agg(u.num) as nums
+    from fold fo join chosen cf on cf.person = fo.person cross join unnest(cf.numbers) u(num)
     group by fo.keeper
   ), filled as (
-    select c.*, coalesce(c.num = any (fn.nums), false) as folded_hit,
-      case when c.confirmed_differs then '{}'::text[] else array_remove(array[
+    select c.*, x.grule, x.gconfirmed_differs, x.greview_differs,
+      case when x.gconfirmed_differs then '{}'::text[] else array_remove(array[
         case when c.numbers[1] ~ '^\d{6,7}$' and c.num is distinct from c.numbers[1] then 'usaw_number' end,
         case when c.pexp is not null and (c.expires is null or c.pexp > c.expires) then 'usaw_expires' end,
         -- not when a folded membership has another birthday: the player says which is theirs
@@ -124,14 +132,18 @@ begin
         case when c.pstatus is distinct from c.status then 'usaw_status' end], null) end as would_fill,
       -- folded people don't count: the kept person is worked out as if it were alone
       count(*) filter (where c.n = 1 and f.person is null) over (partition by c.kind, c.id) as wanted_by
-    from chosen c left join fold f on f.person = c.person left join folded_nums fn on fn.keeper = c.person
+    from chosen c left join fold f on f.person = c.person left join grp g on g.keeper = c.person
+    -- a combined person matches by its best membership, and every number in it counts as its own
+    cross join lateral (select least(c.rule, coalesce(g.rule, c.rule)) as grule,
+                               coalesce(c.num = any (c.numbers || coalesce(g.nums, '{}')), false) as ours) y
+    cross join lateral (select y.grule,
+                               (y.grule = 1 and coalesce(c.num, '') ~ '^\d{6,7}$' and not y.ours) as gconfirmed_differs,
+                               (y.grule = 3 and coalesce(c.num, '') ~ '^\d{6,7}$' and not y.ours) as greview_differs) x
   ), verdict as (
     select person,
-           -- a record holding a folded membership's number is a number match for the kept person (rule 1 never folds)
-           max(n) as n, max(case when folded_hit then least(rule, 2) else rule end) as rule,
-           bool_and(confirmed_differs) as confirmed_differs,
+           max(n) as n, max(grule) as rule, bool_and(gconfirmed_differs) as confirmed_differs,
            -- a remembered confirmation keeps its record; only the other contender goes to review
-           bool_and(review_differs and not folded_hit) as review_differs, bool_or(wanted_by > 1 and rule <> 1) as shared,
+           bool_and(greview_differs) as review_differs, bool_or(wanted_by > 1 and grule <> 1) as shared,
            bool_and(cardinality(would_fill) = 0) as nothing,
            jsonb_agg(jsonb_build_object(
              'kind', kind, 'id', id, 'name', name, 'birthday', birthday, 'usaw_number', num, 'usaw_expires', expires,

@@ -6361,11 +6361,16 @@ select pg_temp.chk('usawp2: same name, birthdays 1 day apart, one record: one pe
        from usawp.run_people where run_id = :'f1' and last_name = 'Pairing' and numbers[1] = '710002'));
 select pg_temp.chk('usawp2: a nickname (same last name and birthday, different first names) folds',
   (select first_name = 'Peggy' and numbers = '{720002,720001}' and jsonb_array_length(memberships) = 2
-          and memberships -> 0 ->> 'number' = '720002' and outcome = 'review' and reason = 'first_name_differs'
+          and memberships -> 0 ->> 'number' = '720002'
    from usawp.run_people where run_id = :'f1' and last_name = 'Mock' and folded_into is null)
   and (select first_name = 'Margaret' and outcome = 'folded'
               and folded_into = (select person from usawp.run_people where run_id = :'f1' and numbers[1] = '720002')
        from usawp.run_people where run_id = :'f1' and last_name = 'Mock' and numbers[1] = '720001'));
+select pg_temp.chk('usawp2: a combined person matches by its best membership (the older membership''s name and birthday)',
+  -- Peggy alone matches the record by last name only; the folded Margaret matches it by name and birthday
+  (select first_name = 'Peggy' and outcome = 'fill' and reason = 'name_birthday'
+          and candidates -> 0 -> 'would_fill' ? 'usaw_number' and (candidates -> 0 ->> 'id')::uuid = :'mock'
+   from usawp.run_people where run_id = :'f1' and last_name = 'Mock' and folded_into is null));
 select pg_temp.chk('usawp2: similar first names (same first letter, same last name) with birthdays 2 days apart fold',
   (select first_name = 'Danielle' and outcome = 'fill' and numbers = '{730001,730002}' and jsonb_array_length(memberships) = 2
    from usawp.run_people where run_id = :'f1' and last_name = 'Dorsey' and folded_into is null)
@@ -6427,6 +6432,27 @@ select pg_temp.chk('usawp2: the preview counts folded people and lists none of t
   and (select targets = '[]' and not needs_action and not conflict and outcome = 'folded'
               and (j ->> 'folded_into')::int = (select person from usawp.run_people where run_id = :'f2' and numbers[1] = '710001')
        from usawp.people_live(:'f2') where j -> 'numbers' ->> 0 = '710002'));
+
+-- a coach confirms a combined card; the next import remembers both numbers and keeps it combined
+select public.coach_usawp_stage('confirm1.csv', jsonb_build_array(
+  pg_temp.xr('Nell', 'Noday', '4/4/1992', '770001', '1/1/2027', 'Current'),
+  pg_temp.xr('Nell', 'Noday', '4/5/1992', '770002', '1/1/2020', 'Lapsed'))) as _ \gset
+select id as f3 from usawp.runs where status = 'staged' \gset
+select public.coach_usawp_answer(:'f3', (select person from usawp.run_people where run_id = :'f3' and folded_into is null and outcome = 'review'),
+                                 'teamup', :'noday', 'same') as _ \gset
+select public.coach_usawp_apply(:'f3') as _ \gset
+select public.coach_usawp_stage('confirm2.csv', jsonb_build_array(
+  pg_temp.xr('Nell', 'Noday', '4/4/1992', '770001', '1/1/2027', 'Current'),
+  pg_temp.xr('Nell', 'Noday', '4/5/1992', '770002', '1/1/2020', 'Lapsed'))) as pc \gset
+select id as f4 from usawp.runs where status = 'staged' \gset
+select pg_temp.chk('usawp2: a combined card a coach confirmed stays combined at the next import',
+  (select usaw_number = '770001' from teamup.customers where id = :'noday')
+  and (select count(*) = 1 and bool_and(outcome in ('fill', 'no_change') and reason = 'remembered' and numbers = '{770001,770002}'
+                                        and jsonb_array_length(memberships) = 2)
+       from usawp.run_people where run_id = :'f4' and folded_into is null)
+  and (select count(*) = 1 and bool_and(outcome = 'folded' and numbers = '{770002}')
+       from usawp.run_people where run_id = :'f4' and folded_into is not null)
+  and (:'pc'::jsonb -> 'counts' ->> 'conflicts')::int = 0 and (:'pc'::jsonb -> 'counts' ->> 'folded')::int = 1);
 rollback;
 
 \echo ALL DB TESTS PASSED
