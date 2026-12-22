@@ -225,6 +225,13 @@ Deno.test("a failed asynchronous annual payment releases its attempt and reports
   const [attempt] = await sql`select status from public.membership_checkout_attempts where session_id = ${session.id as string}`;
   assertEquals(attempt.status, "failed");
   assertEquals((await sql`select 1 from public.recurring_checkouts where user_id = ${monthly.userId}`).length, 0);
+  // The player left Checkout days ago believing they had paid: they are emailed once, even if Stripe repeats the news.
+  await handler(await stripe.signedRequest(event("checkout.session.async_payment_failed", {
+    ...session, mode: "payment", metadata: made.metadata,
+  })));
+  const emails = await sql`select body from public.email_outbox where user_id = ${monthly.userId} and kind = 'payment_failed'`;
+  assertEquals(emails.length, 1);
+  assert((emails[0].body as string).includes("Annual async membership"), emails[0].body as string);
 });
 
 Deno.test("a retry after losing the save reuses the same Stripe request even when the return URL changes", opts, async () => {

@@ -784,6 +784,11 @@ function heldBanners() {
       (m.active && m.covered_until ? "Your membership covers practices until " + until(ms(m.covered_until)) + ". " : "Your membership isn't covering practices until a payment goes through. ")
       + "Update your card or bank account on your ", h("a", { href: "#account", text: "Account page" }), " (Manage billing).")));
   }
+  // An Annual bought by bank whose payment failed days later: they left Checkout believing they had paid.
+  if (m.bank_failed) {
+    out.push(h("div", { class: "banner bad" }, h("span", {}, h("b", { text: "The bank payment for your " + (m.bank_failed.plan || "") + " membership didn't go through, " }),
+      "so it hasn't started. Buy it again with a card or another bank account on your ", h("a", { href: "#account", text: "Account page" }), ".")));
+  }
   const todo = setupTodo();
   if (todo.length) out.push(h("div", { class: "banner" }, h("span", {}, "Before you can sign up, " + todo.join(", and ") + " on your ", h("a", { href: "#account", text: "Account page" }), ".")));
   return out;

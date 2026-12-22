@@ -1600,6 +1600,29 @@ async function done(t) {
     t = await page(browser, base, fixtures({ membership: { ...pastDue, active: false, allowance: 0, covered_until: iso(-0.5) } }), "#account");
     ok(await t.p.locator("#membership").getByText(/isn't covering practices right now/).isVisible(), "after the day of cover, the Account page says it is not covering practices");
     await done(t);
+    // An Annual bought by bank whose payment failed days later (my_membership.bank_failed): the player has left Checkout
+    // long ago, so both pages say so until they buy again.
+    const bankFailed = { plan: "Annual", at: iso(-1) };
+    const carryOver = { active: true, allowance: 8, used: 0, plan: "Monthly", billing: "once", source: "teamup", stripe: false, status: "active",
+      renews: iso(30), ends: true, credits: [], bank_failed: bankFailed };
+    t = await page(browser, base, fixtures({ membership: carryOver }), "#practices");
+    const bankWarn = t.p.locator(".banner.bad").filter({ hasText: "bank payment for your Annual membership didn't go through" });
+    await bankWarn.waitFor();
+    ok(/hasn't started/.test(await bankWarn.innerText()) && await bankWarn.getByRole("link", { name: "Account page" }).isVisible(),
+      "practices page: the Annual bank payment failed, the membership hasn't started, and where to buy it again");
+    await done(t);
+    t = await page(browser, base, fixtures({ membership: carryOver }), "#account");
+    ok(await t.p.locator("#membership").getByText(/bank payment for your Annual membership didn't go through.*card or another bank account/).isVisible(),
+      "Account page, still covered: the failed bank payment, and to buy again by card or another bank account");
+    await done(t);
+    t = await page(browser, base, fixtures({ membership: { active: false, allowance: 0, used: 0, credits: [], bank_failed: bankFailed } }), "#account");
+    ok(await t.p.locator("#membership").getByText(/bank payment for your Annual membership didn't go through/).isVisible(),
+      "Account page, no membership: the failed bank payment is shown too");
+    await done(t);
+    t = await page(browser, base, fixtures({ membership: { ...carryOver, bank_failed: null } }), "#practices");
+    await t.p.locator("main").waitFor();
+    ok(!(await t.p.getByText(/bank payment for your .* didn't go through/).count()), "no failed bank payment: no notice");
+    await done(t);
 
     // 18. Setup: rules with who changed them last, tiers, agreements, memberships, pools, coaches.
     const setupFixtures = coachFixtures();

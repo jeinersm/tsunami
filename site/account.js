@@ -225,6 +225,7 @@ export function createAccount({
     const tier = tiers.find((t) => t.name === m.tier);
     if (tier && !tier.can_sign_up) kids.push(h("div", { class: "banner bad", text: "Your account cannot sign up right now. Talk to a coach." }));
     const comp = m.billing === "coach";
+    if (m.bank_failed) kids.push(h("div", { class: "banner bad", text: "The bank payment for your " + (m.bank_failed.plan || "") + " membership didn't go through, so it hasn't started. Buy it again below with a card or another bank account." }));
     if (m.active) {
       const used = m.used || 0, allow = m.allowance || 0;
       const date = (x) => F(ms(x), { month: "short", day: "numeric", year: "numeric" });

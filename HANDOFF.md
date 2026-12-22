@@ -303,8 +303,19 @@ by hand, then bought Monthly on the live site with test card 4242.
   recorded, not the database's own date rules (those have the fixed-date tests from #48).
 - The test player keeps a test subscription; `clear_test_mode_data()` removes it with the rest, and Stripe deletes the
   clock around Jan 20.
-- Still to run on the hosted site: ACH for Annual through Checkout, a failing bank account then a succeeding one
-  (`checkout.session.async_payment_failed` was added to the test webhook endpoint on Dec 21).
+
+Hosted Annual bank (ACH) rehearsal (Dec 21, 2026, Pacific): passed. `checkout.session.async_payment_failed` was added to
+the test webhook endpoint first. James bought Annual on the live site with Stripe's test bank accounts.
+- A failing account (insufficient funds, R01), on two players: Stripe left the payment unpaid, the attempt became
+  `failed`, and no payment or membership was recorded. A TeamUp Annual on one of them was unchanged.
+- A succeeding account, on the player whose Monthly had been cancelled to end Feb 24 (test clock): $600 collected,
+  one membership payment (receipt 1513), and the membership became Annual to Feb 24, 2028, starting when the paid
+  Monthly ends. When that subscription ends, `apply_subscription` ignores it (`superseded`): the Annual covers longer.
+- All webhook deliveries returned 200.
+- It showed a gap: in live mode the bank failure comes up to 4 business days later, and the player was told nothing.
+  `20261222030000_annual_bank_failure_notice.sql` now queues an email (kind `payment_failed`; it goes out once the outbox has a sender, see below) and a phone alert, and
+  `my_membership` returns `bank_failed` for two weeks or until they buy again; the site shows it on the booking screen
+  and the Account page. Only the SQL changed: the webhook already calls `finish_membership_checkout_attempt`.
 
 Left before launch: preserve the private DNS backup and do an end-to-end Google Workspace send/receive check (DNS MX
 is still pointed at Google; the check here did not send email); configure the two secrets for the nightly backup workflow while
