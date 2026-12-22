@@ -5,7 +5,7 @@
 import { refreshViewHandlers } from "./view-helpers.js?v=__BUILD__";
 import { agreementName, createAccount, readAccount } from "./account.js?v=__BUILD__";
 import { allRows, client as sb, fn, initializeSupabase, q, rpc, signOut } from "./supabase-client.js?v=__BUILD__";
-import { countWord, downloadCsv, dt, F, h, money, ms, pacificDate, plural, range, tm, TZ, upcomingTime, usawPrompting } from "./view-helpers.js?v=__BUILD__";
+import { countWord, downloadCsv, dt, F, h, money, ms, pacificDate, plural, range, tm, upcomingTime, usawPrompting } from "./view-helpers.js?v=__BUILD__";
 
 // Which published version this is. When Cloudflare Pages publishes the site, .github/workflows/pages.yml stamps the
 // commit into BUILD, the file addresses in index.html and imports, and version.txt. Local copies keep the placeholder
@@ -1612,13 +1612,13 @@ function fingerprint(el) {
   const label = el.tagName === "DETAILS" ? (el.querySelector("summary") || el).textContent : el.textContent;
   return el.tagName + ":" + (el.getAttribute("aria-label") || "") + ":" + label.replace(/\s+/g, " ").trim().slice(0, 80);
 }
-function locate(root, els) {
+function locate(els) {
   const seen = new Map();
   return els.map((el) => { const f = fingerprint(el), n = seen.get(f) || 0; seen.set(f, n + 1); return f + "#" + n; });
 }
 function remember(root) {
   const all = [...root.querySelectorAll("details, .scrollx, button, a[href], summary, [tabindex]")];
-  const keys = locate(root, all);
+  const keys = locate(all);
   const at = (pick) => all.map((el, i) => pick(el) ? keys[i] : null).filter(Boolean);
   const a = document.activeElement;
   return {
@@ -1629,7 +1629,7 @@ function remember(root) {
 }
 function restore(root, keep) {
   const all = [...root.querySelectorAll("details, .scrollx, button, a[href], summary, [tabindex]")];
-  const keys = locate(root, all), find = (k) => all[keys.indexOf(k)];
+  const keys = locate(all), find = (k) => all[keys.indexOf(k)];
   for (const k of keep.open) { const el = find(k); if (el && !el.open) el.open = true; }
   for (const [k, x] of keep.side) { const el = find(k); if (el) el.scrollLeft = x; }
   if (keep.focus) { const el = find(keep.focus); if (el) el.focus({ preventScroll: true }); }
@@ -1681,7 +1681,7 @@ async function afterCheckout() {
   if (pack) { S.confirming = { id: pack, kind: "pack" }; render(); }
   else { S.confirming = { id: member || paid, kind: member ? "member" : "practice" }; render(); }
 
-  let result = null, wasOwed;
+  let result = null;
   for (let i = 0; i < (pack ? 10 : 20) && current(); i++) {
     if (pack) {
       const status = await rpc("checkout_status", { p_kind: "pack", p_ref: pack }).catch(() => null);

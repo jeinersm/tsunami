@@ -187,7 +187,7 @@ const checkout = (t, signupId) => t.p.evaluate(async (id) => {
     await toast(c.p).getByText("Added Lee Test. They owe $15 and see a Pay button in the app. Checked in.").waitFor({ timeout: 20000 });
     ok(true, "the coach adds Lee as a walk-in: they owe $15 and are checked in");
     const LEE_CHK = one(`select id from public.signups where practice_id = '${CHK}' and user_id = '${lee.id}'`).id;
-    let r = row(LEE_CHK);
+    const r = row(LEE_CHK);
     ok(r.status === "confirmed" && r.owes && r.paid_via === null && r.here, "the database has Lee confirmed, owing, and checked in");
     await go(c, base, "#checkin/" + CHK, c.p.locator(".ci-count"));
     await c.p.getByRole("button", { name: /^All \(/ }).click();
