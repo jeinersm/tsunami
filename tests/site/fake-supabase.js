@@ -344,6 +344,9 @@
             record({ type: "function", name, body });
             const r = (F.functions || {})[name];
             if (r && r.status) return { data: null, error: { context: new Response(JSON.stringify(r.body), { status: r.status }) } };
+            // r.lost: the request may have reached the server, but no answer came back (what supabase-js 2.104 returns
+            // when fetch itself fails: a FunctionsFetchError whose context is the browser's TypeError).
+            if (r && r.lost) return { data: null, error: Object.assign(new Error("Failed to send a request to the Edge Function"), { name: "FunctionsFetchError", context: new TypeError("Load failed") }) };
             if (name === "create-checkout" && r && r.paid) return { data: r, error: null };
             if (name === "create-checkout") return { data: { url: "https://checkout.stripe.test/pay/" + (body.signup_id || body.plan_id || (body.pack ? "pack" : "")) }, error: null };
             if (name === "billing-portal") return { data: { url: "https://billing.stripe.test/session" }, error: null };
