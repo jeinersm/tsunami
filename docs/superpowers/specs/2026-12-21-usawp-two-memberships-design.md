@@ -35,7 +35,8 @@ membership is theirs, so the import should combine the two and ask the player on
 
 Two people in one upload are one person with two memberships when all of these hold:
 
-- each has exactly one candidate, it is the same record, and neither is matched by a remembered answer (rule 1);
+- each has exactly one candidate, and it is the same record; either none of them is matched by a remembered answer
+  (rule 1), or all of them are (a coach confirmed a combined card, so both numbers are remembered);
 - both have a birthday, and either
   - their full names are the same after the import's usual name normalising and the birthdays are at most 7 days apart,
     or
@@ -48,8 +49,9 @@ The kept membership is the one with the latest expiry (no expiry last, then the 
 come first, then the others' numbers. More than two memberships fold the same way. A row in the group that fails the rule
 against the kept one stays a card of its own, as today.
 
-The folded person's outcome is worked out as if the kept membership were alone. A sure match (number, or name and
-birthday) fills in. A name-only match is still a review card, now one card showing both memberships.
+The folded person's outcome is worked out as one person, by the best match any of its memberships has to the record
+(any membership's number, or any membership's name and birthday). A sure match fills in. A name-only match is still a
+review card, now one card showing both memberships.
 
 ## What changes where
 
