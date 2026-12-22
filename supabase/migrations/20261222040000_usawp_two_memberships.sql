@@ -649,10 +649,19 @@ begin
     select * into m from usawp.pick_membership(old.usaw_choice, new.usaw_number, old.usaw_number, old.usaw_expires,
                                                old.usaw_status, new.birthday);
     if m.number is not null then
-      -- as choose_usawp_membership: the status keeps its date
-      new.usaw_expires := m.expires;
-      new.usaw_status := m.status;
-      new.birthday := m.birthday;
+      -- as choose_usawp_membership (the status keeps its date), except that an expiry or birthday typed in the same
+      -- save wins over the export's copy; with a typed expiry the export's status no longer applies
+      new.usaw_number := m.number;
+      if new.usaw_expires is not distinct from old.usaw_expires then
+        new.usaw_expires := m.expires;
+        new.usaw_status := m.status;
+      else
+        new.usaw_status := null;
+        new.usaw_status_as_of := null;
+      end if;
+      if new.birthday is not distinct from old.birthday then
+        new.birthday := m.birthday;
+      end if;
       perform usawp.remember_choice(new.id, old.usaw_choice, m.number, public.current_actor());
     else
       new.usaw_status := null;

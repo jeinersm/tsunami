@@ -36,8 +36,8 @@ yet keep what was matched, and it carries over when they sign up.
   match and the birthdays are equal (Katie and Kaitlyn), or the last names and first letters match and the birthdays are
   within 7 days. The kept membership has the latest expiry (nulls last), then the lower person number. The kept one and
   the people that pass the rule with it fold when none of them is matched by a remembered answer, or all of them are;
-  another person on the same record (say, one matched by a remembered answer) doesn't stop the fold and stays a card of
-  its own. The card matches by its best membership and lists all of them; a combined card a coach confirmed stays
+  another person on the same record (say, one matched by a remembered answer) stays a card of its own and doesn't stop
+  the fold, unless that person holds the latest expiry (the kept membership is picked across the whole record). The card matches by its best membership and lists all of them; a combined card a coach confirmed stays
   combined next month. A folded person's own card can't be answered (`coach_usawp_answer` refuses it). Apply fills the
   kept (newer) number, expiry and status, leaves the birthday alone when the memberships disagree, and saves the
   memberships as `usaw_choice` on the profile (or the TeamUp record).
@@ -45,15 +45,19 @@ yet keep what was matched, and it carries over when they sign up.
   "This one is mine" button per membership, and a pointer on the booking screen (never blocks booking; not in `setupTodo`).
   `choose_usawp_membership(p_number)` sets the number, expiry, status and birthday from the pick (an expiry the record
   already holds for that number that is the same or later stays, with its status), remembers the answers and clears the
-  question. Typing one of the offered numbers does exactly what choosing it does (the same expiry, status, birthday and
-  answers, through `usawp.pick_membership`); typing another number clears the question and the status without answers.
+  question. Typing one of the offered numbers counts as choosing it (the same expiry, status, birthday and answers,
+  through `usawp.pick_membership`), except that an expiry or birthday typed in the same save wins (a typed expiry clears
+  the status), and no `usawp_choice` line goes in the activity log; typing another number clears the question and the
+  status without answers.
   A change of whitespace or case alone is no change. An import where the person has one membership again (USA Water
   Polo combined them) clears the question once the record holds one of their numbers and none of the question's other
   numbers is anywhere in the file (`cleared` in Apply's result); two rows that merely stopped folding keep it. A TeamUp
   person's question moves to the account when they sign up (without resetting "details confirmed"). When TeamUp records
   merge, the combined record keeps its own question, else the other's; if it is linked to an account, the question moves
   to the account by the sign-up rule (the account has no question, and its number is one of the question's or none) and
-  leaves the record. It goes when the account closes. Coaches see "USAWP: player to choose" in Members and a line on the
+  leaves the record. Otherwise (the account already has a question or another number) the question stays on the
+  linked TeamUp record, where nothing shows or clears it, as with sign-up; the next import asks on the account if the two
+  memberships are still there. It goes when the account closes. Coaches see "USAWP: player to choose" in Members and a line on the
   member page. Rules and functions are in the migration; tests are the `usawp2:` checks in `tests/db_test.sql` and the
   two-memberships checks in `tests/site/smoke.cjs` (the card, the pointer, the error toasts, a 320-pixel phone, and
   scenario 39's budgets).

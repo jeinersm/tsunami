@@ -6922,6 +6922,32 @@ select pg_temp.chk('usawp2: after typing the older number, the next import with 
   and (:'apt2'::jsonb ->> 'asked')::int = 0);
 rollback;
 
+-- Typing an offered number in the same save as a new expiry or birthday (the profile form saves them together): what the
+-- player typed wins over the export's copy. Made-up people.
+begin;
+select 'b0000000-0000-0000-0000-0000000001a1'::uuid as wyn \gset
+select pg_temp.acct(:'wyn', 'Wyn', 'Typeboth', null, '873001');
+select pg_temp.as_user(:'D');
+select public.coach_usawp_stage('type2.csv', jsonb_build_array(
+  pg_temp.xr('Wyn', 'Typeboth', '6/6/1991', '873001', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Wyn', 'Typeboth', '6/7/1991', '873002', '1/1/2027', 'Current'))) as _ \gset
+select id as w1 from usawp.runs where status = 'staged' \gset
+select public.coach_usawp_apply(:'w1') as _ \gset
+select pg_temp.chk('usawp2: (setup) Wyn is asked, holding the newer number',
+  (select usaw_number = '873002' and usaw_choice is not null from public.profiles where id = :'wyn'));
+select pg_temp.as_user(:'wyn');
+set local role authenticated;
+update public.profiles set usaw_number = ' 873001 ', usaw_expires = date '2028-06-30', birthday = date '1991-06-08'
+where id = auth.uid();
+reset role;
+select pg_temp.as_user(null);
+select pg_temp.chk('usawp2: typing an offered number with a new expiry and birthday in the same save keeps what was typed',
+  (select usaw_number = '873001' and usaw_expires = date '2028-06-30' and birthday = date '1991-06-08'
+          and usaw_status is null and usaw_status_as_of is null and usaw_choice is null
+   from public.profiles where id = :'wyn')
+  and (select count(*) = 1 from usawp.answers where profile_id = :'wyn' and member_number = '873001' and answer = 'same'));
+rollback;
+
 -- Apply compares a membership's birthday as a date, whatever the session's date format. Made-up people.
 begin;
 select 'b0000000-0000-0000-0000-0000000000f6'::uuid as bea \gset
