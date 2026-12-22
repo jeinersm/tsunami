@@ -35,7 +35,7 @@ export function createCoachSetup({ act, ask, modal, toast, pname, tiersEnabled, 
 
   function view({ settings, tiers, agreements, venues, profiles }, { allPlans, pack, codes, staffInvites }) {
     return [
-      settingsPanel(settings, pack), tiersEnabled ? tiersPanel(tiers) : null, agreementsAdminPanel(agreements),
+      pausePanel(settings), settingsPanel(settings, pack), tiersEnabled ? tiersPanel(tiers) : null, agreementsAdminPanel(agreements),
       plansPanel(allPlans), codesAdminPanel(codes, allPlans), venuesPanel(venues), coachesPanel(profiles, staffInvites),
     ].filter(Boolean);
   }
@@ -83,6 +83,27 @@ export function createCoachSetup({ act, ask, modal, toast, pname, tiersEnabled, 
           }, (r) => "Saved " + v.code.trim().toUpperCase() + "." + (r.ended ? " " + plural(r.ended, "membership") + " bought with it will end at the end of the paid period; the members are emailed 14 days before." : "")
             + (r.resumed ? " " + plural(r.resumed, "membership") + " will renew again." : ""));
         } }))]);
+  }
+  /* ----- Pause bookings and payments (20261222070000) ----- */
+  function pausePanel(st) {
+    const paused = !!st.bookings_paused_at;
+    let note = st.bookings_paused_note || "";
+    return h("section", { class: "panel" + (paused ? " paused" : ""), id: "pause" }, h("h2", { text: "Pause bookings and payments" }),
+      paused
+        ? h("p", { class: "banner bad", text: "Paused since " + dt(ms(st.bookings_paused_at)) + (st.bookings_paused_by ? " by " + pname(st.bookings_paused_by) : "")
+            + ". Players cannot book, join or claim from a waitlist, switch role, pay, or buy a membership or pack." })
+        : h("p", { class: "sub", text: "For the switch from TeamUp, or if something goes wrong: stops players booking, joining or claiming from a waitlist, switching role, paying, and buying a membership or pack. Payments Stripe already took are still recorded, refunds and emails still go out, cancelling and check-in still work, and coaches can still add people. Nobody loses a spot: the waitlist waits, and held spots get back the time they lost when you resume." }),
+      h("label", { class: "f" }, "Note players see (optional)",
+        h("input", { type: "text", id: "c_pause_note", maxLength: 300, value: note, placeholder: "We're moving from TeamUp. Back by 9 PM.", oninput: (e) => { note = e.target.value; } })),
+      h("div", { class: "row end" },
+        paused ? h("button", { class: "btn", text: "Update note", onclick: () => act(() => rpc("coach_set_bookings_paused", { p_paused: true, p_note: note }), "Note updated.") }) : null,
+        h("button", { class: "btn " + (paused ? "primary" : "danger"), text: paused ? "Resume bookings and payments" : "Pause bookings and payments", onclick: async () => {
+          if (!paused && !(await ask("Pause bookings and payments?", "Players can't book or pay until you resume. Payments already made are still recorded.", "Pause", true))) return;
+          act(async () => {
+            const r = await rpc("coach_set_bookings_paused", { p_paused: !paused, p_note: note });
+            return paused ? "Resumed." + (r && r.holds_restored ? " " + plural(r.holds_restored, "held spot") + " got back the time lost." : "") : "Paused.";
+          }, (m) => m);
+        } })));
   }
   function settingsPanel(settings, pack) {
     const st = settings || {};

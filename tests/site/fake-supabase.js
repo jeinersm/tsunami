@@ -221,6 +221,12 @@
     set_card_charge_ok: (a) => { (F.log = F.log || []).push(["card_ok", a]); const me = F.tables.profiles.find((x) => x.id === F.signInAs);
       me.card_charge_ok_at = a.p_ok ? new Date().toISOString() : null; return me.card_charge_ok_at; },
     coach_revoke_credits: (a) => { (F.log = F.log || []).push(["revoke", a]); return null; },
+    coach_set_bookings_paused: (a) => {
+      (F.log = F.log || []).push(["bookings_paused", a]);
+      Object.assign(F.tables.settings[0], a.p_paused ? { bookings_paused_at: new Date().toISOString(), bookings_paused_note: a.p_note || null, bookings_paused_by: F.signInAs }
+        : { bookings_paused_at: null, bookings_paused_note: null, bookings_paused_by: null });
+      return a.p_paused ? { paused: true } : { paused: false, holds_restored: 2, practices_rechecked: 1 };
+    },
     coach_set_blocked: (a) => { (F.log = F.log || []).push(["block", a]); return null; },
     coach_teamup_summary: () => F.tuSummary || { imports: [], people: 0, connected: 0, without_email: 0, future_registrations: 0, unmatched_registrations: [] },
     checkout_status: (a) => {
