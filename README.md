@@ -46,7 +46,7 @@ Open **Tsunami** from your Home Screen and sign in. Practice signup and payment 
 | `20261219021304_recurring_checkout_and_pack_refunds.sql` | A player has one membership Checkout open at a time (`recurring_checkouts`), so two tabs or a double tap can't start two subscriptions, and a second subscription never replaces the one in use. Choosing another plan, or the same one at a new price, closes the open Checkout first. A pack refund reserves its sessions and amounts when it starts, so bookings and cancellations can't change it, and a failed or refused refund puts them back. |
 | `20261219024344_late_refund_failures.sql` | Stripe can accept a refund and take it back days later. `record_refund_failed` undoes that refund once, with its own line in the payment history, and Reports lists it until the money is refunded again or the entry is marked as looked at. A cancelled signup's failed refund is not sent again by itself. |
 | `supabase/seed.sql` | Launch prices, pools, membership plans, and Tue/Thu practices at MLK Jr. Pool for the next 12 weeks. |
-| `supabase/functions/` | `create-checkout`, `stripe-webhook`, `cancel-signup`, `cancel-practice`, `billing-portal`, `refund-payment`, `discount-sync`, `charge-saved-card`, `close-account`, `money-check`, `pause-membership`, `send-push` and `send-refunds`. They move facts between Stripe and the database functions; they decide nothing themselves. |
+| `supabase/functions/` | `create-checkout`, `stripe-webhook`, `cancel-signup`, `cancel-practice`, `billing-portal`, `refund-payment`, `discount-sync`, `charge-saved-card`, `close-account`, `money-check`, `pause-membership`, `send-push`, `send-email` and `send-refunds`. They move facts between Stripe and the database functions; they decide nothing themselves. |
 | `site/` | The app shell and views in `app.js`, client setup and requests in `supabase-client.js`, staff scheduling in `practice-scheduling.js`, the player account in `account.js`, and the Coach tools Members, Payments, Reports, Setup, TeamUp and USA Water Polo workflows in `coach-members.js`, `coach-payments.js`, `coach-reports.js`, `coach-setup.js`, `coach-teamup.js` and `coach-usawp.js` (the last loads only when its tab opens), with the CSV reader they share in `csv.js`. The pinned Supabase SDK is in `vendor/`. |
 | `PRIVACY_POLICY_DRAFT.md` | Review-only draft matching the current data and account-closure behavior. It is not published in the app; confirm the listed open items before publishing through Coach tools, Setup. |
 | `tests/` | Database tests, function tests, browser checks, a rush test, and live checks against the real project (see Testing). |
@@ -283,10 +283,10 @@ It records no names or contact details, and keeps the log in the tab until it is
 |---|---|
 | Database | Supabase has applied the scheduling and TeamUp payment updates listed above, staff added by email (20261218022434, applied Dec 18), and the pack only while a bootcamp is scheduled (20261218023554, applied Dec 18). Practice limits (20261219011511), refunds owed (20261219011538), one membership Checkout with reserved pack refunds (20261219021304) and late refund failures (20261219024344) were applied on Dec 18, Pacific. The prior migration ledger covers 001–038 (038, faster TeamUp tab, applied Dec 16; 037, Olympic Club name, applied Dec 16; 036, TeamUp names, applied Dec 16; 035, no marketing question, applied Dec 16; 034, attendance by session, applied Dec 16; 033, TeamUp sessions in the Members counts, applied Dec 16; 032, TeamUp emails that aren't addresses, applied Dec 16; 031, TeamUp's new report layouts, applied Dec 16; 030, merging TeamUp records, applied Dec 16; 029, the public schedule, applied Dec 16; 028, the per-member lock, applied Dec 15 after the bug audit; PR #6's 023–026 and the held-spot fix 027 applied Dec 15 2026, with all ten Edge Functions redeployed and the site published from the same commit; every function and access rule on the project matches the tested build). The supported CLI repair recorded `005`–`016` and the previously applied `018` after their schema effects were checked; a dry run identified only `017_security.sql`, which was then applied to production using `db push --include-all`. Live checks confirm `is_coach()` requires JWT `aal2`; coach promotion requires confirmed email and preserves the last coach; payment and agreement records are protected from account deletion; practice/TeamUp deletion and cancellation guards are installed; and agreement URLs require HTTPS. Authenticated users still cannot update `profiles.code_of_conduct_at` (`has_column_privilege` is false). 24 practices, Tue Dec 15 2026 to Thu Mar 4 2027; Dec 24 and Dec 31 are cancelled for the holidays. |
 | Settings | Drop-in $15, Olympic Club $20. Signups open 7 days ahead. Full refund until 2 hours before, none after. Unpaid holds last 35 minutes, waitlist claims 30. A member is promoted automatically more than 3 hours before. Quiet hours 8 PM to 9 AM. 28 field and 4 goalie spots. Plans: Monthly $60, Quarterly $165 and Annual $600 (one payment), each 8 practices a month, practices only; Complimentary, which only coaches assign (unlimited practices, Olympic Club and bootcamps). Agreements: code of conduct and USA Water Polo, version 1 each. |
-| Cron | `expire-holds` every 5 minutes; `push-alerts` every minute; `refund-retry` hourly at :41; `membership-reminders` daily at 17:17 UTC; `money-check` daily at 11:23 UTC (3:23 AM PST), through `pg_net`, with the project address and token in Vault (`project_url`, `money_check_token`). |
-| Edge Functions | All thirteen are deployed (two-step sign-in is checked in `_shared/claims.ts`). `stripe-webhook` (Stripe signs it) and `money-check`, `send-push` and `send-refunds` (the cron token or an admin) have Supabase's JWT check off; the other nine require a signed-in user. |
+| Cron | `expire-holds` every 5 minutes; `push-alerts` and `email-send` every minute; `refund-retry` hourly at :41; `membership-reminders` daily at 17:17 UTC; `money-check` daily at 11:23 UTC (3:23 AM PST), through `pg_net`, with the project address and token in Vault (`project_url`, `money_check_token`). |
+| Edge Functions | All fifteen are deployed (two-step sign-in is checked in `_shared/claims.ts`). `stripe-webhook` (Stripe signs it) and `money-check`, `send-push`, `send-email` and `send-refunds` (the cron token or an admin) have Supabase's JWT check off; the other ten require a signed-in user. |
 | Secrets | `SITE_URL=https://signup.tsunamipolo.org`, `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` (test mode), `MONEY_CHECK_TOKEN` (the same value as Vault's `money_check_token`). Stripe sends payers back to the page they started from when that is the live site or a local copy (`http://localhost` or `http://127.0.0.1`, any port), and to `SITE_URL` otherwise (`_shared/return_url.ts`). |
-| Auth | Email and password on, Google off. Confirm email on, minimum password length 10, secure password change on (Dec 13). Authenticator-app two-step (TOTP) on, and a user with one is signed out if they do not enter the code within 15 minutes. Site URL is `https://signup.tsunamipolo.org`; redirect URLs allow it and `http://localhost:8080` (plus `127.0.0.1:8080`) for local testing. Supabase's built-in email sender is still in use. |
+| Auth | Email and password on, Google off. Confirm email on, minimum password length 10, secure password change on (Dec 13). Authenticator-app two-step (TOTP) on, and a user with one is signed out if they do not enter the code within 15 minutes. Site URL is `https://signup.tsunamipolo.org`; redirect URLs allow it and `http://localhost:8080` (plus `127.0.0.1:8080`) for local testing. Sign-up and password emails go through custom SMTP: the club's Gmail account (`smtp.gmail.com`, a Google app password), set Dec 2026; see step 4. |
 | Site | `site/config.js` has the project's public anon key, and `siteUrl` is `https://signup.tsunamipolo.org` (the local address when run on localhost). `.github/workflows/pages.yml` targets Cloudflare Pages and `site/_headers` sets browser security headers. GitHub Actions secrets are configured; workflow run 16 succeeded at commit `58bb277` after the GitHub Actions secret was updated. The `pages.dev` signup page loads with HTTP 200 and expected security headers. On Dec 14, both Google and Cloudflare DNS returned `sf-tsunami-signup.pages.dev` for the `signup` CNAME. The live signup URL returned HTTP 200 through Cloudflare with the expected headers. The WordPress root returned HTTP 200; Google Workspace MX still points to `smtp.google.com`, though mail delivery was not tested. See step 3. |
 | Plan | Free. James does not plan to upgrade. Free-plan pause and backup limits are documented in step 4b. |
 
@@ -347,10 +347,21 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    - **Left, at launch:** the menu link. Appearance, Editor, Navigation, menu "Navigation" (the header). On the New
      Players dropdown, ⋮, Add submenu link: "Practice signup", `https://signup.tsunamipolo.org`; then ⋮, Move up once so
      it follows Join Tsunami; Save.
-4. **Email, about a week before launch** (needs Google Workspace access). Supabase's built-in sender allows only a few
-   emails an hour and is meant for testing, so sign-up confirmation and password emails need custom SMTP
-   (Authentication, Emails, SMTP settings) with a sender on the team's domain. Emails to players (waitlist spots,
-   Pay links, membership reminders, failed payments, codes ending) are queued in the outbox and need a sender too.
+4. **Email.** Sign-up confirmation and password emails use custom SMTP (Authentication, Emails, SMTP settings):
+   host `smtp.gmail.com`, sent from the club's Gmail account with a Google app password. A Gmail account sends about
+   500 emails a day, and if its password changes or 2-Step Verification is turned off the app password stops working
+   and these emails stop. The password-reset email template is `supabase/templates/password-recovery.html` (a code,
+   not a one-time link, so mail scanners cannot use it up).
+   Emails to players (waitlist spots, Pay links, membership reminders, failed payments, codes ending) are queued in
+   `email_outbox`; the `email-send` cron job wakes `send-email` once a minute when some are waiting, using the Vault
+   entries `project_url` and `money_check_token`. It sends through the same Gmail account: set the Edge Function
+   secrets `SMTP_USER` (the Gmail address) and `SMTP_PASSWORD` (an app password; the one Supabase Auth uses works,
+   or make a separate one so either can be revoked alone). Optional: `EMAIL_FROM_NAME` (default SF Tsunami),
+   `EMAIL_REPLY_TO`, `SMTP_HOST`/`SMTP_PORT` (default `smtp.gmail.com`, 465; Edge Functions cannot reach ports 25 or
+   587). Until both are set nothing is sent and the emails wait (up to 2 days). The database gives up an email not
+   sent within 2 days, sends at most 400 in 24 hours (leaving room for sign-up emails), and tries each up to 5 times.
+   DNS for `tsunamipolo.org` (WordPress.com) has SPF `v=spf1 include:_spf.google.com ~all` and DMARC
+   `v=DMARC1; p=none;` for the club's Workspace mail (added Dec 21); DKIM needs a key from Google Admin.
    **Sign-in settings** (Authentication, Sign In / Providers, and Authentication, Multi-Factor). Checked and set Dec 13 2026:
    - Email: Confirm email **on**; Minimum password length **10** (the site asks for 10: `MIN_PASSWORD` in
      `site/app.js`); Secure password change **on** (changing a password on the Account page then needs a sign-in in
@@ -419,8 +430,8 @@ in order (001 through 033) and then `seed.sql` in the SQL editor (or `supabase l
 schedule every other job themselves). Make a long random token and store it twice: as the `MONEY_CHECK_TOKEN` function secret,
 and in Vault with `select vault.create_secret('<token>', 'money_check_token');` and
 `select vault.create_secret('https://<ref>.supabase.co', 'project_url');`. Then `supabase functions deploy`
-(`supabase/config.toml` turns off the JWT check for `stripe-webhook`, `money-check`, `send-push` and
-`send-refunds` only), and set the
+(`supabase/config.toml` turns off the JWT check for `stripe-webhook`, `money-check`, `send-push`, `send-email`
+and `send-refunds` only), and set the
 public anon key in `site/config.js`. For phone alerts, see the Web Push configuration above.
 
 ## Backups
@@ -581,8 +592,9 @@ Not run yet:
   later (a failed ACH payment costs $4). Failed ACH and card renewals are not tested yet (see the failed-renewals plan).
 - Apple Pay and Google Pay, receipt emails (Stripe does not email receipts in test mode), and membership renewals.
 - Failed renewals and a declined or bank-confirmed coach charge with real Stripe: tested with Stripe faked only.
-- Emails to players: queued in the outbox (promotions, owed payments, membership reminders, failed payments, codes
-  ending) but none are sent until email is set up.
+- Emails to players: `send-email` sends the outbox (promotions, owed payments, membership reminders, failed payments,
+  codes ending) once its SMTP secrets are set; tested with the mail server faked. Confirm one real email after the
+  secrets are set.
 - Google sign-in, and confirmation and password-reset emails.
 
 ## Open questions for James
@@ -594,8 +606,8 @@ Not run yet:
 - **Payment methods**: practices and events take cards and Link (no slow bank debits); memberships take ACH and cards
   (decided Dec 12; Link allowed again Dec 15).
 - **Google sign-in**: keep it or not (needs a Google OAuth client).
-- **Email sender** for sign-up and password emails (custom SMTP, step 4). Messages to players use Google Groups for
-  now; a built-in email feature can come later.
+- **Email sender**: the club's Gmail account sends sign-up and password emails and the player emails in the outbox
+  (step 4). Messages to the whole group still use Google Groups.
 - **Saturdays at CCSF** are intermittent, so none are seeded; coaches add them in Coach tools (CCSF is in the pool list).
 - **TeamUp migration**: James will export TeamUp data at switch-over. Plan: import it privately (never into this public
   repo), let each player connect their new account to their TeamUp history, and carry over remaining memberships and
