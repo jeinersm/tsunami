@@ -6307,4 +6307,69 @@ select pg_temp.chk('live switch: running it again finds nothing left to clear',
   and (public.clear_test_mode_data() ->> 'stripe_details_cleared')::int = 0);
 rollback;
 
+-- A failed bank payment for a one-payment membership (Annual): ACH tells Stripe days later
+-- (checkout.session.async_payment_failed), after the player has left. They get an email and a notice on the site.
+\i supabase/migrations/20261222030000_annual_bank_failure_notice.sql
+begin;
+\set BF b4f00000-0000-0000-0000-000000000001
+\set BG b4f00000-0000-0000-0000-000000000002
+\set BANNUAL b4f0a000-0000-0000-0000-000000000001
+select pg_temp.as_user(null);
+insert into auth.users (id, email, raw_user_meta_data) values
+  (:'BF', 'bea.bank@x.com', '{"full_name":"Bea Bank"}'), (:'BG', 'gus.gone@x.com', '{"full_name":"Gus Gone"}');
+insert into public.plans (id, name, amount_cents, interval, billing, duration_days)
+  values (:'BANNUAL', 'Annual bank test', 60000, 'year', 'once', 365);
+insert into public.memberships (user_id, plan_id, status, current_period_end, source)
+  values (:'BF', :'MONTHLY', 'active', '2031-03-05 20:00:00+00', 'coach');
+insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values (:'BF', 'https://fcm.googleapis.com/fcm/send/bea', 'k', 'a');
+select public.save_membership_checkout_attempt(:'BF', :'BANNUAL', 'cs_bank_fail');
+select public.finish_membership_checkout_attempt('cs_bank_fail', 'failed');
+select pg_temp.chk('annual bank failure: the player is emailed once, naming the plan, their current cover and where to try again',
+  (select count(*) = 1 from public.email_outbox where user_id = :'BF' and kind = 'payment_failed'
+     and to_email = 'bea.bank@x.com' and body like '%Annual bank test%' and body like '%Mar 5, 2031%' and body like '%/#account%'));
+select pg_temp.chk('...and it reaches their phone like a failed renewal does',
+  exists (select 1 from public.push_outbox where user_id = :'BF' and kind = 'payment_failed'));
+select public.finish_membership_checkout_attempt('cs_bank_fail', 'failed');
+select pg_temp.chk('...a repeated failure notice from Stripe does not email again',
+  (select count(*) = 1 from public.email_outbox where user_id = :'BF' and kind = 'payment_failed'));
+select pg_temp.as_user(:'BF');
+select pg_temp.chk('annual bank failure: the site is told, with the plan',
+  public.my_membership() -> 'bank_failed' ->> 'plan' = 'Annual bank test'
+  and (public.my_membership() ->> 'active')::boolean);
+select pg_temp.as_user(null);
+update public.membership_checkout_attempts set bank_failed_at = now() - interval '1 hour', updated_at = now() - interval '1 hour'
+  where session_id = 'cs_bank_fail';
+select public.save_membership_checkout_attempt(:'BF', :'BANNUAL', 'cs_bank_retry');
+select pg_temp.as_user(:'BF');
+select pg_temp.chk('...a later purchase clears the notice',
+  public.my_membership() -> 'bank_failed' = 'null'::jsonb or public.my_membership() -> 'bank_failed' is null);
+select pg_temp.as_user(null);
+delete from public.membership_checkout_attempts where session_id = 'cs_bank_retry';
+update public.membership_checkout_attempts set bank_failed_at = now() - interval '15 days', updated_at = now() - interval '15 days'
+  where session_id = 'cs_bank_fail';
+select pg_temp.as_user(:'BF');
+select pg_temp.chk('...and after two weeks it is no longer shown',
+  coalesce(public.my_membership() -> 'bank_failed', 'null'::jsonb) = 'null'::jsonb);
+select pg_temp.as_user(null);
+-- Gus: no membership. An attempt that failed another way (a renewing Checkout given up, finish_recurring_checkout) is not
+-- a bank failure: no notice, no email.
+insert into public.membership_checkout_attempts (session_id, user_id, plan_id, status, updated_at)
+  values ('cs_gave_up', :'BG', :'MONTHLY', 'failed', now() - interval '1 hour');
+select public.save_membership_checkout_attempt(:'BG', :'BANNUAL', 'cs_bank_late');
+select public.finish_membership_checkout_attempt('cs_bank_late', 'failed');
+select pg_temp.chk('annual bank failure without a membership: the email says nothing about current cover',
+  (select count(*) = 1 from public.email_outbox where user_id = :'BG' and kind = 'payment_failed' and body not like '%still covers%'));
+select pg_temp.as_user(:'BG');
+select pg_temp.chk('...the site is told although they have no membership',
+  public.my_membership() -> 'bank_failed' ->> 'plan' = 'Annual bank test');
+select pg_temp.as_user(null);
+select public.finish_membership_checkout_attempt('cs_bank_late', 'confirmed');
+select pg_temp.as_user(:'BG');
+select pg_temp.chk('...a bank payment that goes through after all clears the notice',
+  coalesce(public.my_membership() -> 'bank_failed', 'null'::jsonb) = 'null'::jsonb);
+select pg_temp.as_user(null);
+select pg_temp.chk('...and a failure that was not a bank payment emailed nobody',
+  (select count(*) = 1 from public.email_outbox where user_id = :'BG'));
+rollback;
+
 \echo ALL DB TESTS PASSED
