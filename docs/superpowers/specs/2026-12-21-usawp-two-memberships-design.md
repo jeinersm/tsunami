@@ -26,8 +26,9 @@ membership is theirs, so the import should combine the two and ask the player on
 - Non-goal: merging duplicates inside the app (two TeamUp records, or a TeamUp record and an account). Combine and the
   sign-up link already do that.
 - Non-goal: a coach answering on the player's behalf. Coaches still have "Same person" and "Not the same" on cards.
-- Anti-goal: combining two different people. Twins in the first export share a last name and a birthday but not a first
-  name, and must stay two cards. Same-named people with birthdays far apart must stay two cards too.
+- Anti-goal: combining two different people. Same-named people with birthdays far apart, or rows with no birthday, stay
+  two cards. (One pair in the first export, Kaitlyn and Katie with the same last name and birthday, looked like twins but
+  is one person; James chose to combine that shape too, because the player's answer corrects a wrong combine.)
 - Anti-goal: blocking a player from booking because USA Water Polo has a duplicate.
 
 ## The rule for "the same person"
@@ -35,8 +36,11 @@ membership is theirs, so the import should combine the two and ask the player on
 Two people in one upload are one person with two memberships when all of these hold:
 
 - each has exactly one candidate, it is the same record, and neither is matched by a remembered answer (rule 1);
-- their full names are the same after the import's usual name normalising;
-- both have a birthday, and the birthdays are at most 7 days apart.
+- both have a birthday, and either
+  - their full names are the same after the import's usual name normalising and the birthdays are at most 7 days apart,
+    or
+  - their last names are the same after normalising and the birthdays are exactly the same (a nickname such as Katie
+    for Kaitlyn).
 
 The kept membership is the one with the latest expiry (no expiry last, then the earlier row in the file). Its numbers
 come first, then the others' numbers. More than two memberships fold the same way. A row in the group that fails the rule
