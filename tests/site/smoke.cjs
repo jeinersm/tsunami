@@ -747,6 +747,21 @@ async function done(t) {
       "an explicitly confirmed unquoted cancellation delegates the refund calculation to the server");
     await done(t);
 
+    // An answer lost on the way back (the cancel may have gone through): say so plainly, and reload the page.
+    t = await page(browser, base, fixtures({
+      tables: { signups: [signup("s-lost", "p-open", { status: "confirmed", paid_via: "stripe", hold_expires_at: null })] },
+      functions: { "cancel-signup": { lost: true } },
+    }));
+    await t.p.locator("#p-p-open").getByRole("button", { name: "Cancel spot" }).click();
+    const lostSignups = t.calls.filter((c) => c.type === "table" && c.table === "signups").length;
+    await t.p.getByRole("dialog").getByRole("button", { name: "Cancel spot" }).click();
+    await t.p.getByText("We couldn't confirm that went through. The page has been refreshed, so check it before trying again.").waitFor();
+    await t.p.waitForTimeout(300);
+    ok(!(await t.p.getByText("Something went wrong. Try again.").count())
+      && t.calls.filter((c) => c.type === "table" && c.table === "signups").length > lostSignups,
+      "a lost answer from a function says it may have gone through (not 'try again') and reloads the page");
+    await done(t);
+
     t = await page(browser, base, fixtures({
       rpcErrors: { my_owed: "offline", my_prices: "offline", practice_card_summaries: "offline" },
     }));
