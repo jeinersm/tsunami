@@ -14,7 +14,7 @@ cancellation allows a new attempt. The payment and original admin's activity ent
 attempt also blocks closing the player's account; after resolution, account closure removes its saved receipt email.
 
 Live: `20261221120000_usawp_import.sql`, the USA Water Polo import, is applied in production, and the 2026-12-21 export
-is staged there. Pending deployment: only `20261222040000_usawp_two_memberships.sql` (two memberships for one person,
+is staged there. Pending deployment: only `20261222050000_usawp_two_memberships.sql` (two memberships for one person,
 below). Applying it to production and recording its version in `supabase_migrations.schema_migrations` wait for James's
 OK. After it is applied, the coach uploads the export again (the staged run was worked out without the new rules) and
 then presses Apply.
@@ -30,7 +30,7 @@ yet keep what was matched, and it carries over when they sign up.
   `coach_usawp_*` functions: stage, preview, answer, undo, apply). The browser only parses the CSV and shows what the
   database returns. Tests are the `usawp:` checks in `tests/db_test.sql` and the USA Water Polo checks in
   `tests/site/smoke.cjs`.
-- Two memberships for one person (`20261222040000_usawp_two_memberships.sql`): USA Water Polo sometimes keeps two
+- Two memberships for one person (`20261222050000_usawp_two_memberships.sql`): USA Water Polo sometimes keeps two
   memberships for one person. Two export people fold into one card when each has exactly one candidate, the same record,
   and both birthdays are present, and either the full names match and the birthdays are within 7 days, or the last names
   match and the birthdays are equal (Katie and Kaitlyn), or the last names and first letters match and the birthdays are
@@ -355,15 +355,15 @@ the test webhook endpoint first. James bought Annual on the live site with Strip
   Monthly ends. When that subscription ends, `apply_subscription` ignores it (`superseded`): the Annual covers longer.
 - All webhook deliveries returned 200.
 - It showed a gap: in live mode the bank failure comes up to 4 business days later, and the player was told nothing.
-  `20261222030000_annual_bank_failure_notice.sql` now queues an email (kind `payment_failed`; it goes out once the outbox has a sender, see below) and a phone alert, and
+  `20261222030000_annual_bank_failure_notice.sql` now queues an email (kind `payment_failed`; `send-email` sends it) and a phone alert, and
   `my_membership` returns `bank_failed` for two weeks or until they buy again; the site shows it on the booking screen
   and the Account page. Only the SQL changed: the webhook already calls `finish_membership_checkout_attempt`.
 
 Left before launch: preserve the private DNS backup and do an end-to-end Google Workspace send/receive check (DNS MX
 is still pointed at Google; the check here did not send email); configure the two secrets for the nightly backup workflow while
 staying on Supabase Free (no automatic daily backups; the project can pause after a low-activity week);
-review and approve `PRIVACY_POLICY_DRAFT.md` before publishing it in Coach Setup; email (custom SMTP and sending the
-outbox, about a week before launch, needs Google Workspace access), a legal review of the liability waiver draft
+review and approve `PRIVACY_POLICY_DRAFT.md` before publishing it in Coach Setup; email: the outbox sender (`send-email`, 20261222040000) needs the
+`SMTP_USER` and `SMTP_PASSWORD` secrets, then one real email to confirm it (README, step 4), a legal review of the liability waiver draft
 (`docs/waiver-draft.md`), the Olympic Club
 schedule, the final TeamUp upload and switch-over, and Stripe live mode when
 James says so. Testers are invited from Dec 18 and were told test bookings and payments are cleared before launch while

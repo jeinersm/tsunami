@@ -6372,9 +6372,40 @@ select pg_temp.chk('...and a failure that was not a bank payment emailed nobody'
   (select count(*) = 1 from public.email_outbox where user_id = :'BG'));
 rollback;
 
--- USA Water Polo import, one person with two memberships (20261222040000): two rows that land on the same record and
+-- ---- sending the email outbox (20261222040000_send_email_outbox.sql; the sender is tested in
+-- tests/functions/email_send_test.ts) ----
+\i supabase/migrations/20261222040000_send_email_outbox.sql
+begin;
+reset role;
+delete from public.email_outbox;
+delete from net.sent;
+select pg_temp.chk('email: the minute job has nothing to do while nothing is waiting', public.request_email_send() is null);
+select public.queue_email(:'A1', 'owed', 'You owe for Tuesday', 'A coach added you.');
+select public.request_email_send();   -- its pg_net request is seen from the next statement on
+select pg_temp.chk('email: with one waiting, it wakes send-email with the cron token',
+  (select count(*) = 1 and bool_and(url = 'https://project.test/functions/v1/send-email' and headers ->> 'x-cron-token' = 'cron-token')
+   from net.sent));
+update public.email_outbox set created_at = now() - interval '3 days';
+delete from net.sent;
+select pg_temp.chk('email: one more than 2 days old does not wake it', public.request_email_send() is null);
+select pg_temp.chk('...and is given up, unsent',
+  not exists (select 1 from net.sent)
+  and (select attempts = 5 and last_error = 'Too old to send.' and sent_at is null from public.email_outbox));
+delete from public.email_outbox;
+insert into public.email_outbox (user_id, to_email, kind, subject, body, sent_at)
+  select :'A1', 'a1@example.test', 'owed', 'Earlier', 'x', now() - interval '1 hour' from generate_series(1, 400);
+select public.queue_email(:'A1', 'owed', 'Over the limit', 'x');
+select pg_temp.chk('email: after 400 in 24 hours it waits', public.request_email_send() is null and public.email_batch(20) = '[]'::jsonb);
+select pg_temp.as_user(:'A1');
+select pg_temp.fails('email: players cannot take emails to send', 'select public.email_batch(20)', 'permission denied');
+select pg_temp.fails('...or mark one sent', 'select public.email_done(1, true, null, false)', 'permission denied');
+select pg_temp.fails('...or wake the sender', 'select public.request_email_send()', 'permission denied');
+select pg_temp.as_user(null);
+rollback;
+
+-- USA Water Polo import, one person with two memberships (20261222050000): two rows that land on the same record and
 -- are one person fold into one card, keeping the newest membership. Made-up people only.
-\i supabase/migrations/20261222040000_usawp_two_memberships.sql
+\i supabase/migrations/20261222050000_usawp_two_memberships.sql
 begin;
 select pg_temp.tc('Pia Pairing', date '2000-05-05') as pia \gset
 select pg_temp.tc('Margaret Mock', date '2001-03-03') as mock \gset

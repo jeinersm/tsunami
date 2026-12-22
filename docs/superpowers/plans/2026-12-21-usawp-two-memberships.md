@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - All rules live in SQL. The browser only shows what the database returns (CLAUDE.md).
-- New migration file: `supabase/migrations/20261222040000_usawp_two_memberships.sql`. Include it in `tests/db_test.sql` with `\i` after `20261221130000_clear_test_mode_data.sql`, and keep `tests/check_migrations.py` passing.
+- New migration file: `supabase/migrations/20261222050000_usawp_two_memberships.sql`. Include it in `tests/db_test.sql` with `\i` after `20261221130000_clear_test_mode_data.sql`, and keep `tests/check_migrations.py` passing.
 - Each re-created function starts from its latest definition (in `20261221120000_usawp_import.sql` unless noted) and changes only the lines this plan names. Put a one-line comment above each saying what changed.
 - "Same person" rule, exactly:
   - both people have exactly one candidate, the same record, and neither matched by rule 1 (remembered);
@@ -54,7 +54,7 @@
 ### Task 1: Fold two memberships into one person when staging
 
 **Files:**
-- Create: `supabase/migrations/20261222040000_usawp_two_memberships.sql`
+- Create: `supabase/migrations/20261222050000_usawp_two_memberships.sql`
 - Modify: `tests/db_test.sql` (the `\i` line, plus new `usawp2:` checks after it)
 
 **Interfaces:**
@@ -111,7 +111,7 @@
 ### Task 2: Apply fills the newer membership and saves the question
 
 **Files:**
-- Modify: `supabase/migrations/20261222040000_usawp_two_memberships.sql`, `tests/db_test.sql`
+- Modify: `supabase/migrations/20261222050000_usawp_two_memberships.sql`, `tests/db_test.sql`
 
 **Interfaces:**
 - Consumes: Task 1's `memberships` and `folded` outcome.
@@ -151,7 +151,7 @@
 ### Task 3: The player's answer, and the question's lifecycle
 
 **Files:**
-- Modify: `supabase/migrations/20261222040000_usawp_two_memberships.sql`, `tests/db_test.sql`
+- Modify: `supabase/migrations/20261222050000_usawp_two_memberships.sql`, `tests/db_test.sql`
 
 **Interfaces:**
 - Produces: `public.choose_usawp_membership(p_number text) returns public.profiles`.
