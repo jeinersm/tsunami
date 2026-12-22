@@ -46,10 +46,10 @@ yet keep what was matched, and it carries over when they sign up.
   "This one is mine" button per membership, and a pointer on the booking screen (never blocks booking; not in `setupTodo`).
   `choose_usawp_membership(p_number)` sets the number, expiry, status and birthday from the pick (an expiry the record
   already holds for that number that is the same or later stays, with its status), remembers the answers and clears the
-  question. Typing one of the offered numbers counts as choosing it (the same expiry, status, birthday and answers,
-  through `usawp.pick_membership`), except that an expiry or birthday typed in the same save wins (a typed expiry clears
-  the status), and no `usawp_choice` line goes in the activity log; typing another number clears the question and the
-  status without answers.
+  question, with a `usawp_choice` line in the activity log. Typing one of the offered numbers counts as choosing it (the
+  same expiry, status, birthday, answers and `usawp_choice` line, through `usawp.pick_membership`), except that an
+  expiry or birthday typed in the same save wins (a typed expiry clears the status); typing another number clears the
+  question and the status without answers or a log line.
   A change of whitespace or case alone is no change. An import where the person has one membership again (USA Water
   Polo combined them) clears the question once the record holds one of their numbers and none of the question's other
   numbers is anywhere in the file (`cleared` in Apply's result); two rows that merely stopped folding keep it. A TeamUp

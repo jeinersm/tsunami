@@ -6882,6 +6882,11 @@ select pg_temp.chk('usawp2: typing a number on offer saves same for it and not t
   and (select count(*) = 2 and bool_and(profile_id = :'ty' and customer_id is null and answered_by = :'ty'
                                         and answer = case member_number when '870001' then 'same' else 'not_same' end)
        from usawp.answers where member_number in ('870001', '870002')));
+select pg_temp.chk('usawp2: typing a number on offer writes one usawp_choice log line, as choosing does, without numbers',
+  (select count(*) = 1 and bool_and(actor = :'ty' and actor_name = 'Ty Typeold' and subject_name = 'Ty Typeold'
+                                    and summary = 'Chose their USA Water Polo membership'
+                                    and details = jsonb_build_object('record', :'ty'::text))
+   from public.activity_log where action = 'usawp_choice' and subject_user = :'ty'));
 -- Vee's linked TeamUp record holds an older answer on the number Vee types
 insert into usawp.answers (customer_id, member_number, answer, answered_by, answered_at)
 values (:'veetu', '872001', 'not_same', :'D', now() - interval '1 day');
@@ -6910,6 +6915,8 @@ reset role;
 select pg_temp.chk('usawp2: typing a number not on offer clears the question and saves no answers',
   (select usaw_number = '999777' and usaw_choice is null from public.profiles where id = :'uma')
   and not exists (select 1 from usawp.answers where profile_id = :'uma'));
+select pg_temp.chk('usawp2: typing a number not on offer, or the same number with other spacing, writes no usawp_choice line',
+  not exists (select 1 from public.activity_log where action = 'usawp_choice' and subject_user = :'uma'));
 select pg_temp.as_user(:'D');
 select public.coach_usawp_stage('type2.csv', jsonb_build_array(
   pg_temp.xr('Ty', 'Typeold', '3/3/1991', '870001', '1/1/2020', 'Lapsed'),

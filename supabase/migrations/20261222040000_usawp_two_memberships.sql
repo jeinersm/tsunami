@@ -643,12 +643,12 @@ revoke execute on function usawp.pick_membership(jsonb, text, text, date, text, 
 -- A player who changes their member number loses the status (it belonged to the old number). Not when the same
 -- statement brings a fresh status (teamup.link), and not while Apply writes the number and the status together.
 -- Changed: whitespace or case alone is no change; a change closes the open question, and typing one of its numbers is
--- choosing it (usawp.pick_membership, usawp.remember_choice), so that membership's status stays.
--- Security definer so it can write those answers, which a player cannot; as a trigger function it cannot be called
--- directly, and it writes answers only for the profile being updated.
+-- choosing it (usawp.pick_membership, usawp.remember_choice and the usawp_choice log line), so that membership's status
+-- stays. Security definer so it can write those answers and the log line, which a player cannot; as a trigger function
+-- it cannot be called directly, and it writes them only for the profile being updated.
 create or replace function usawp.clear_status() returns trigger
 language plpgsql security definer set search_path = '' as $$
-declare m record;
+declare m record; actor uuid := public.current_actor();
 begin
   if nullif(lower(btrim(new.usaw_number)), '') is distinct from nullif(lower(btrim(old.usaw_number)), '')
      and new.usaw_status_as_of is not distinct from old.usaw_status_as_of
@@ -669,7 +669,12 @@ begin
       if new.birthday is not distinct from old.birthday then
         new.birthday := m.birthday;
       end if;
-      perform usawp.remember_choice(new.id, old.usaw_choice, m.number, public.current_actor());
+      perform usawp.remember_choice(new.id, old.usaw_choice, m.number, actor);
+      -- the same log line as choose_usawp_membership: which profile, never the member numbers
+      insert into public.activity_log (actor, actor_name, action, subject_user, subject_name, summary, details)
+      values (actor, case when actor is null then '' else public.person_name(actor) end, 'usawp_choice', new.id,
+              public.person_name(new.id), 'Chose their USA Water Polo membership',
+              pg_catalog.jsonb_build_object('record', new.id));
     else
       new.usaw_status := null;
       new.usaw_status_as_of := null;
