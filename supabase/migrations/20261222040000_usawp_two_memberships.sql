@@ -91,23 +91,30 @@ begin
            (rule = 3 and coalesce(num, '') ~ '^\d{6,7}$' and not (num = any (numbers))) as review_differs
     from best where rule = best_rule
   ), grouped as (
-    -- people whose one candidate is a record, grouped by that record; the kept membership is the latest expiry (no
-    -- expiry last), then the earlier person
-    select c.person, c.rule, first_value(c.person) over w as keeper
-    from chosen c where c.n = 1
-    window w as (partition by c.kind, c.id order by c.pexp desc nulls last, c.person
-                 rows between unbounded preceding and unbounded following)
-  ), passing as (
-    -- the "same person" rule, against the kept membership: both birthdays, and the same full name with birthdays at
-    -- most 7 days apart, or the same last name and birthday (a nickname), or the same last name and first letter with
-    -- birthdays at most 7 days apart
-    select s.person, s.keeper, s.rule
-    from grouped s join p a on a.person = s.person join p b on b.person = s.keeper
-    where s.person <> s.keeper and a.pbd is not null and b.pbd is not null
+    -- people whose one candidate is a record
+    select c.person, c.rule, c.kind, c.id, c.pexp from chosen c where c.n = 1
+  ), mates as (
+    -- two people on the same record who are one person by the "same person" rule: both birthdays, and the same full
+    -- name with birthdays at most 7 days apart, or the same last name and birthday (a nickname), or the same last name
+    -- and first letter with birthdays at most 7 days apart
+    select s.person, o.person as mate
+    from grouped s join grouped o on o.kind = s.kind and o.id = s.id and o.person <> s.person
+    join p a on a.person = s.person join p b on b.person = o.person
+    where a.pbd is not null and b.pbd is not null
       and ((a.fullname = b.fullname and abs(a.pbd - b.pbd) <= 7)
         or (a.lastname <> '' and a.lastname = b.lastname and a.pbd = b.pbd)
         or (a.lastname <> '' and a.lastname = b.lastname and a.firstname <> ''
             and left(a.firstname, 1) = left(b.firstname, 1) and abs(a.pbd - b.pbd) <= 7))
+  ), keepers as (
+    -- the kept membership of each record, among the people who fold together (those the rule pairs with someone): the
+    -- latest expiry (no expiry last), then the earlier person. A person the rule pairs with nobody is never kept.
+    select distinct on (g.kind, g.id) g.person as keeper, g.rule
+    from grouped g where exists (select 1 from mates m where m.person = g.person)
+    order by g.kind, g.id, g.pexp desc nulls last, g.person
+  ), passing as (
+    -- the people that pass the rule with the kept membership
+    select m.mate as person, k.keeper, g.rule
+    from keepers k join mates m on m.person = k.keeper join grouped g on g.person = m.mate
   ), fold as (
     -- the kept membership and the people that pass the rule with it fold when none of them is matched by a remembered
     -- answer, or all of them are (a coach confirmed a combined card, so every number is remembered); mixed ones don't.
@@ -116,7 +123,7 @@ begin
       select s.person, s.keeper,
              (bool_and(s.rule = 1) over (partition by s.keeper) and k.rule = 1)
              or (bool_and(s.rule <> 1) over (partition by s.keeper) and k.rule <> 1) as foldable
-      from passing s join grouped k on k.person = s.keeper) x
+      from passing s join keepers k on k.keeper = s.keeper) x
     where x.foldable
   ), grp as (
     -- each kept person's folded memberships: the best rule any of them has against the record, and their numbers

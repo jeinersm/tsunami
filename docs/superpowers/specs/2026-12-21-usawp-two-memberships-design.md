@@ -45,9 +45,10 @@ Two people in one upload are one person with two memberships when all of these h
   - their last names are the same, their first names start with the same letter (similar names), and the birthdays are
     at most 7 days apart.
 
-The kept membership is the one with the latest expiry (no expiry last, then the earlier row in the file). Its numbers
-come first, then the others' numbers. More than two memberships fold the same way. A row in the group that fails the rule
-against the kept one stays a card of its own, as today.
+The kept membership is the one with the latest expiry among the people who fold together (no expiry last, then the
+earlier row in the file); someone else on the same record, who passes the rule with none of them, is never the kept
+one. Its numbers come first, then the others' numbers. More than two memberships fold the same way. A row in the group
+that fails the rule against the kept one stays a card of its own, as today.
 
 The folded person's outcome is worked out as one person, by the best match any of its memberships has to the record
 (any membership's number, or any membership's name and birthday). A sure match fills in. A name-only match is still a

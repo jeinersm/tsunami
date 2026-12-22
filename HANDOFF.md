@@ -34,13 +34,14 @@ yet keep what was matched, and it carries over when they sign up.
   memberships for one person. Two export people fold into one card when each has exactly one candidate, the same record,
   and both birthdays are present, and either the full names match and the birthdays are within 7 days, or the last names
   match and the birthdays are equal (Katie and Kaitlyn), or the last names and first letters match and the birthdays are
-  within 7 days. The kept membership has the latest expiry (nulls last), then the lower person number. The kept one and
-  the people that pass the rule with it fold when none of them is matched by a remembered answer, or all of them are;
-  another person on the same record (say, one matched by a remembered answer) stays a card of its own and doesn't stop
-  the fold, unless that person holds the latest expiry (the kept membership is picked across the whole record). The card matches by its best membership and lists all of them; a combined card a coach confirmed stays
-  combined next month. A folded person's own card can't be answered (`coach_usawp_answer` refuses it). Apply fills the
-  kept (newer) number, expiry and status, leaves the birthday alone when the memberships disagree, and saves the
-  memberships as `usaw_choice` on the profile (or the TeamUp record).
+  within 7 days. The kept membership has the latest expiry among the people who fold together (nulls last), then the
+  lower person number. The kept one and the people that pass the rule with it fold when none of them is matched by a
+  remembered answer, or all of them are; another person on the same record (say, one matched by a remembered answer,
+  or one with a later expiry) stays a card of its own and doesn't stop the fold. The card matches by its best
+  membership and lists all of them; a combined card a coach confirmed stays combined next month. A folded person's own
+  card can't be answered (`coach_usawp_answer` refuses it). Apply fills the kept (newer) number, expiry and status,
+  leaves the birthday alone when the memberships disagree, and saves the memberships as `usaw_choice` on the profile
+  (or the TeamUp record).
 - The player's question: the Account page card "USA Water Polo has two memberships for you. Which one is yours?" with a
   "This one is mine" button per membership, and a pointer on the booking screen (never blocks booking; not in `setupTodo`).
   `choose_usawp_membership(p_number)` sets the number, expiry, status and birthday from the pick (an expiry the record

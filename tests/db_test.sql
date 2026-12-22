@@ -7167,4 +7167,27 @@ select pg_temp.chk('usawp2: Apply fills the birthday on a TeamUp record when the
    from teamup.customers where id = :'cal'));
 rollback;
 
+-- The kept membership is picked among the people who fold together: an unrelated person on the same record with a later
+-- expiry neither becomes the kept one nor stops the pair folding. Made-up people.
+begin;
+-- the record holds the unrelated person's number, so all three rows land on it
+select pg_temp.tc('Gus Groupkeep', date '1990-01-01', '896103') as gus \gset
+select pg_temp.as_user(:'D');
+select public.coach_usawp_stage('keeper.csv', jsonb_build_array(
+  pg_temp.xr('Gus', 'Groupkeep', '1/1/1990', '896101', '1/1/2027', 'Current'),
+  pg_temp.xr('Gus', 'Groupkeep', '1/2/1990', '896102', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Opal', 'Otherone', '5/5/1985', '896103', '1/1/2029', 'Current'))) as _ \gset
+select id as kp1 from usawp.runs where status = 'staged' \gset
+select pg_temp.chk('usawp2: a pair folds, keeping the newer of the two, when an unrelated person on the record has a later expiry',
+  (select numbers = '{896101,896102}' and jsonb_array_length(memberships) = 2 and memberships -> 0 ->> 'number' = '896101'
+          and folded_into is null and (candidates -> 0 ->> 'id')::uuid = :'gus'
+   from usawp.run_people where run_id = :'kp1' and numbers[1] = '896101')
+  and (select outcome = 'folded' and folded_into = (select person from usawp.run_people where run_id = :'kp1' and numbers[1] = '896101')
+       from usawp.run_people where run_id = :'kp1' and numbers[1] = '896102'));
+select pg_temp.chk('usawp2: the unrelated person with the later expiry stays its own card',
+  (select outcome = 'review' and folded_into is null and memberships is null and numbers = '{896103}'
+          and (candidates -> 0 ->> 'id')::uuid = :'gus'
+   from usawp.run_people where run_id = :'kp1' and numbers[1] = '896103'));
+rollback;
+
 \echo ALL DB TESTS PASSED
