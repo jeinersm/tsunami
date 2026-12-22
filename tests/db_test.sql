@@ -6582,6 +6582,13 @@ select pg_temp.fails('usawp2: choosing a number that is not offered fails',
   $q$select public.choose_usawp_membership('999999')$q$, 'That membership is not one of yours.');
 select pg_temp.fails('usawp2: a player cannot choose for someone else',
   $q$select public.choose_usawp_membership('910002')$q$, 'That membership is not one of yours.');
+-- Wes still has his question: Ria passing one of his offered numbers gets the error, and Wes's record is untouched
+select to_jsonb(p) as wes_open from public.profiles p where id = :'wes' \gset
+select pg_temp.fails('usawp2: another signed-in player passing your offered number gets the error',
+  $q$select public.choose_usawp_membership('950001')$q$, 'That membership is not one of yours.');
+select pg_temp.chk('usawp2: another player passing your number leaves your record and answers untouched',
+  (select to_jsonb(p) = :'wes_open'::jsonb and usaw_choice is not null from public.profiles p where id = :'wes')
+  and not exists (select 1 from usawp.answers where member_number in ('950001', '950002')));
 select pg_temp.chk('usawp2: a failed choice changes nothing',
   (select usaw_number = '930002' and usaw_choice is not null from public.profiles where id = :'ria')
   and (select usaw_choice is null and usaw_number = '910001' from public.profiles where id = :'pat'));
@@ -6796,10 +6803,15 @@ select public.coach_usawp_apply(:'t1') as _ \gset
 select pg_temp.chk('usawp2: (setup) Ty, Uma and Vee are asked, holding the newer numbers',
   (select count(*) = 3 and bool_and(usaw_choice is not null) from public.profiles where id in (:'ty', :'uma', :'vee'))
   and (select usaw_number = '870002' from public.profiles where id = :'ty'));
+select usaw_status_as_of as ty_asof from public.profiles where id = :'ty' \gset
 select pg_temp.as_user(:'ty');
 set local role authenticated;
 update public.profiles set usaw_number = '870001' where id = auth.uid();
 reset role;
+select pg_temp.chk('usawp2: typing the older, lapsed number on offer sets its expiry, status and birthday, as choosing it does',
+  (select usaw_number = '870001' and usaw_expires = date '2020-01-01' and usaw_status = 'Lapsed'
+          and usaw_status_as_of = :'ty_asof'::date and birthday = date '1991-03-03'
+   from public.profiles where id = :'ty'));
 select pg_temp.chk('usawp2: typing a number on offer saves same for it and not the same for the others',
   (select usaw_number = '870001' and usaw_choice is null from public.profiles where id = :'ty')
   and (select count(*) = 2 and bool_and(profile_id = :'ty' and customer_id is null and answered_by = :'ty'
@@ -6817,7 +6829,16 @@ select pg_temp.chk('usawp2: typing a number on offer replaces earlier answers on
   and (select count(*) = 2 and bool_and(profile_id = :'vee' and answer = case member_number when '872001' then 'same' else 'not_same' end)
        from usawp.answers where member_number in ('872001', '872002'))
   and not exists (select 1 from usawp.answers where customer_id = :'veetu'));
+select to_jsonb(p) - 'updated_at' as uma_before from public.profiles p where id = :'uma' \gset
 select pg_temp.as_user(:'uma');
+set local role authenticated;
+update public.profiles set usaw_number = ' 871002 ' where id = auth.uid();
+reset role;
+select pg_temp.chk('usawp2: a number change of whitespace only keeps the question, the status and the answers',
+  (select usaw_choice is not null and usaw_status = 'Current' and usaw_status_as_of is not null
+          and to_jsonb(p) - 'updated_at' - 'usaw_number' = :'uma_before'::jsonb - 'usaw_number'
+   from public.profiles p where id = :'uma')
+  and not exists (select 1 from usawp.answers where profile_id = :'uma'));
 set local role authenticated;
 update public.profiles set usaw_number = '999777' where id = auth.uid();
 reset role;
@@ -6831,7 +6852,8 @@ select public.coach_usawp_stage('type2.csv', jsonb_build_array(
 select id as t2 from usawp.runs where status = 'staged' \gset
 select public.coach_usawp_apply(:'t2') as apt2 \gset
 select pg_temp.chk('usawp2: after typing the older number, the next import with both rows keeps it and does not ask again',
-  (select usaw_number = '870001' and usaw_choice is null from public.profiles where id = :'ty')
+  (select usaw_number = '870001' and usaw_expires = date '2020-01-01' and usaw_status = 'Lapsed' and usaw_choice is null
+   from public.profiles where id = :'ty')
   and (:'apt2'::jsonb ->> 'asked')::int = 0);
 rollback;
 
@@ -6870,6 +6892,188 @@ select pg_temp.chk('usawp2: a mixed group (one sure match by a remembered answer
    from usawp.run_people where run_id = :'m1')
   and (select outcome in ('fill', 'no_change') and reason = 'remembered' from usawp.run_people where run_id = :'m1' and numbers[1] = '890001')
   and (select outcome = 'review' and reason = 'shared_record' from usawp.run_people where run_id = :'m1' and numbers[1] = '890002'));
+rollback;
+
+-- The fold is judged over the people who pass the same-person rule together: an unrelated row on the same record with
+-- the opposite kind of match (a remembered answer) does not stop a pair folding, and stays its own card. A folded
+-- person's card cannot be answered. Made-up people.
+begin;
+select pg_temp.tc('Hal Hybrid', date '1994-06-06') as hal \gset
+insert into usawp.answers (customer_id, member_number, answer, answered_by, answered_at)
+values (:'hal', '891003', 'same', :'D', now() - interval '1 day');
+select pg_temp.as_user(:'D');
+select public.coach_usawp_stage('unrelated.csv', jsonb_build_array(
+  pg_temp.xr('Hal', 'Hybrid', '6/6/1994', '891001', '1/1/2027', 'Current'),
+  pg_temp.xr('Hal', 'Hybrid', '6/7/1994', '891002', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Zoe', 'Zzother', '1/1/1980', '891003', '1/1/2021', 'Current'))) as _ \gset
+select id as u1 from usawp.runs where status = 'staged' \gset
+select pg_temp.chk('usawp2: a pair folds even when an unrelated row on the record is matched by a remembered answer',
+  (select numbers = '{891001,891002}' and jsonb_array_length(memberships) = 2 and folded_into is null
+   from usawp.run_people where run_id = :'u1' and numbers[1] = '891001')
+  and (select outcome = 'folded' and folded_into = (select person from usawp.run_people where run_id = :'u1' and numbers[1] = '891001')
+       from usawp.run_people where run_id = :'u1' and numbers[1] = '891002'));
+select pg_temp.chk('usawp2: the unrelated row stays its own card',
+  (select folded_into is null and memberships is null and numbers = '{891003}' and outcome in ('fill', 'no_change')
+          and reason = 'remembered' and (candidates -> 0 ->> 'id')::uuid = :'hal'
+   from usawp.run_people where run_id = :'u1' and numbers[1] = '891003'));
+select pg_temp.fails('usawp2: a coach cannot answer a folded person''s card',
+  format($q$select public.coach_usawp_answer(%L, %s, 'teamup', %L, 'same')$q$, :'u1',
+         (select person from usawp.run_people where run_id = :'u1' and numbers[1] = '891002'), :'hal'),
+  'That membership is shown on another card');
+select pg_temp.chk('usawp2: the refused answer saves nothing',
+  not exists (select 1 from usawp.answers where member_number in ('891001', '891002')));
+rollback;
+
+-- Apply clears the question only when USA Water Polo really combined the memberships: not while the other offered
+-- number is still in the file, even if the two rows stopped folding. Made-up people.
+begin;
+select 'b0000000-0000-0000-0000-0000000000f8'::uuid as nan \gset
+select pg_temp.acct(:'nan', 'Nan', 'Notyet', null, '864001');
+update public.profiles set usaw_expires = null where id = :'nan';
+select pg_temp.as_user(:'D');
+select public.coach_usawp_stage('still1.csv', jsonb_build_array(
+  pg_temp.xr('Nan', 'Notyet', '1/1/1990', '864001', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Nan', 'Notyet', '1/2/1990', '864002', '1/1/2027', 'Current'))) as _ \gset
+select id as s1 from usawp.runs where status = 'staged' \gset
+select public.coach_usawp_apply(:'s1') as _ \gset
+select pg_temp.chk('usawp2: (setup) Nan is asked, holding the newer number',
+  (select usaw_number = '864002' and usaw_choice is not null from public.profiles where id = :'nan'));
+-- the older membership's name changed, so the rows no longer fold, but both numbers are still in the file
+select public.coach_usawp_stage('still2.csv', jsonb_build_array(
+  pg_temp.xr('Nan', 'Notyet', '1/2/1990', '864002', '1/1/2028', 'Current'),
+  pg_temp.xr('Xan', 'Elsewhere', '1/1/1990', '864001', '1/1/2020', 'Lapsed'))) as _ \gset
+select id as s2 from usawp.runs where status = 'staged' \gset
+select pg_temp.chk('usawp2: (setup) the two rows no longer fold',
+  (select count(*) = 0 from usawp.run_people where run_id = :'s2' and (outcome = 'folded' or memberships is not null)));
+select public.coach_usawp_apply(:'s2') as aps2 \gset
+select pg_temp.chk('usawp2: Apply keeps the question while another offered number is still in the file',
+  (select usaw_number = '864002' and usaw_expires = date '2028-01-01' and usaw_choice is not null from public.profiles where id = :'nan')
+  and (:'aps2'::jsonb ->> 'cleared')::int = 0);
+rollback;
+
+-- Choosing the number the record already holds, with the same expiry: the record's expiry and status stay. Made-up people.
+begin;
+select pg_temp.tc('Eve Equalexp', date '1992-02-02') as evetu \gset
+select pg_temp.as_user(:'D');
+select public.coach_usawp_stage('equal1.csv', jsonb_build_array(
+  pg_temp.xr('Eve', 'Equalexp', '2/2/1992', '865001', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Eve', 'Equalexp', '2/3/1992', '865002', '1/1/2027', 'Unpaid'))) as _ \gset
+select id as e1 from usawp.runs where status = 'staged' \gset
+select public.coach_usawp_apply(:'e1') as _ \gset
+select 'b0000000-0000-0000-0000-0000000000f9'::uuid as eve \gset
+select pg_temp.acct(:'eve', 'Eve', 'Equalexp', date '1992-02-02', '865002');
+update public.profiles set usaw_expires = date '2027-01-01', usaw_status = 'Current', usaw_status_as_of = date '2099-01-01' where id = :'eve';
+select teamup.link(:'evetu', :'eve', :'D') as _ \gset
+select pg_temp.chk('usawp2: (setup) Eve''s question came to the account, whose expiry for the same number is the same',
+  (select usaw_number = '865002' and usaw_expires = date '2027-01-01' and usaw_status = 'Current' and usaw_choice is not null
+   from public.profiles where id = :'eve'));
+select pg_temp.as_user(:'eve');
+select public.choose_usawp_membership('865002') as _ \gset
+select pg_temp.chk('usawp2: choosing the number the record already holds, with the same expiry, keeps the record''s status',
+  (select usaw_number = '865002' and usaw_expires = date '2027-01-01' and usaw_status = 'Current' and usaw_choice is null
+   from public.profiles where id = :'eve'));
+rollback;
+
+-- The remembered choice trims the offered numbers and saves each once. Made-up people.
+begin;
+select 'b0000000-0000-0000-0000-0000000000fa'::uuid as rae \gset
+select pg_temp.acct(:'rae', 'Rae', 'Remember', null, '866001');
+insert into usawp.answers (profile_id, member_number, answer, answered_by, answered_at)
+values (:'rae', '866002', 'same', :'rae', now() - interval '1 day');
+select usawp.remember_choice(:'rae', '[{"number":" 866001 "},{"number":"866001"},{"number":"866002 "}]', ' 866001', :'rae');
+select pg_temp.chk('usawp2: remembering a choice trims the numbers, saves each once and replaces earlier answers',
+  (select count(*) = 2 and bool_and(answer = case member_number when '866001' then 'same' when '866002' then 'not_same' end)
+   from usawp.answers where profile_id = :'rae'));
+rollback;
+
+-- Combining TeamUp records: a question merged into a record linked to an account goes to the account by the sign-up
+-- link's rule, and the kept record's own question wins over the other's. Made-up people.
+begin;
+select 'b0000000-0000-0000-0000-0000000000fb'::uuid as lin \gset
+select 'b0000000-0000-0000-0000-0000000000fc'::uuid as max \gset
+select pg_temp.acct(:'lin', 'Lin', 'Linkedkeep', null, '867001');
+select pg_temp.acct(:'max', 'Max', 'Mismatch', null, '555444');
+select pg_temp.tc('Lin Linkedkeep', date '1990-01-01', null, null, null, null, '{}', :'lin') as lintu \gset
+select pg_temp.tc('Lin Linkedkeep', date '1990-01-01', '867001') as lind \gset
+select pg_temp.tc('Max Mismatch', date '1991-01-01', null, null, null, null, '{}', :'max') as maxtu \gset
+select pg_temp.tc('Max Mismatch', date '1991-01-01', '868001') as maxd \gset
+select pg_temp.tc('Kai Keepsown', date '1992-01-01', '869101') as kai \gset
+select pg_temp.tc('Kai Keepsown', date '1992-01-01', '869101') as kai2 \gset
+update teamup.customers set usaw_choice = '[{"number":"867001","birthday":"1990-01-01","expires":"2027-01-01","status":"Current","membership_type":null},
+                                           {"number":"867002","birthday":"1990-01-02","expires":"2020-01-01","status":"Lapsed","membership_type":null}]'
+where id = :'lind';
+update teamup.customers set usaw_choice = '[{"number":"868001","birthday":"1991-01-01","expires":"2027-01-01","status":"Current","membership_type":null},
+                                           {"number":"868002","birthday":"1991-01-02","expires":"2020-01-01","status":"Lapsed","membership_type":null}]'
+where id = :'maxd';
+update teamup.customers set usaw_choice = '[{"number":"869101","birthday":"1992-01-01","expires":"2027-01-01","status":"Current","membership_type":null},
+                                           {"number":"869102","birthday":"1992-01-02","expires":"2020-01-01","status":"Lapsed","membership_type":null}]'
+where id = :'kai';
+update teamup.customers set usaw_choice = '[{"number":"869101","birthday":"1992-01-01","expires":"2027-01-01","status":"Current","membership_type":null},
+                                           {"number":"869103","birthday":"1992-01-03","expires":"2021-01-01","status":"Lapsed","membership_type":null}]'
+where id = :'kai2';
+select usaw_choice as lin_q from teamup.customers where id = :'lind' \gset
+select usaw_choice as max_q from teamup.customers where id = :'maxd' \gset
+select usaw_choice as kai_q from teamup.customers where id = :'kai' \gset
+select pg_temp.as_user(:'D');
+select teamup.merge(:'lintu', :'lind') as _ \gset
+select teamup.merge(:'maxtu', :'maxd') as _ \gset
+select teamup.merge(:'kai', :'kai2') as _ \gset
+select pg_temp.chk('usawp2: combining into a record linked to an account moves the question to the account and off the record',
+  (select usaw_choice = :'lin_q'::jsonb and usaw_number = '867001' from public.profiles where id = :'lin')
+  and (select usaw_choice is null from teamup.customers where id = :'lintu'));
+select pg_temp.chk('usawp2: the question stays on the combined record when the linked account has another number',
+  (select usaw_choice is null and usaw_number = '555444' from public.profiles where id = :'max')
+  and (select usaw_choice = :'max_q'::jsonb from teamup.customers where id = :'maxtu'));
+select pg_temp.chk('usawp2: combining two records that both hold a question keeps the kept record''s own',
+  (select usaw_choice = :'kai_q'::jsonb from teamup.customers where id = :'kai'));
+rollback;
+
+-- More fold shapes: the 7-day boundary, a third row that fails the rule, a group whose best rule is 6, the birthday
+-- filled on a TeamUp record when the memberships agree. Made-up people.
+begin;
+select pg_temp.tc('Sev Seven', date '1990-01-01') as sev \gset
+select pg_temp.tc('Ate Eight', date '1990-01-01') as ate \gset
+select pg_temp.tc('Thea Thirdrow', date '1993-05-05') as thea \gset
+select pg_temp.tc('Sixto Sixrule', date '1980-01-01') as sixto \gset
+select pg_temp.tc('Cal Bdayagree', null, '869001') as cal \gset
+select pg_temp.as_user(:'D');
+select public.coach_usawp_stage('shapes.csv', jsonb_build_array(
+  pg_temp.xr('Sev', 'Seven', '1/1/1990', '892001', '1/1/2027', 'Current'),
+  pg_temp.xr('Sev', 'Seven', '1/8/1990', '892002', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Ate', 'Eight', '1/1/1990', '893001', '1/1/2027', 'Current'),
+  pg_temp.xr('Ate', 'Eight', '1/9/1990', '893002', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Thea', 'Thirdrow', '5/5/1993', '894001', '1/1/2027', 'Current'),
+  pg_temp.xr('Thea', 'Thirdrow', '5/6/1993', '894002', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Thea', 'Thirdrow', '6/5/1993', '894003', '1/1/2019', 'Lapsed'),
+  pg_temp.xr('Sixto', 'Sixrule', '2/2/1985', '895001', '1/1/2027', 'Current'),
+  pg_temp.xr('Sixto', 'Sixrule', '2/3/1985', '895002', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Calvin', 'Bdayagree', '7/7/1990', '869001', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Cal', 'Bdayagree', '7/7/1990', '869002', '1/1/2027', 'Current'))) as _ \gset
+select id as h1 from usawp.runs where status = 'staged' \gset
+select pg_temp.chk('usawp2: birthdays exactly 7 days apart fold',
+  (select numbers = '{892001,892002}' and jsonb_array_length(memberships) = 2
+   from usawp.run_people where run_id = :'h1' and last_name = 'Seven' and folded_into is null)
+  and (select outcome = 'folded' from usawp.run_people where run_id = :'h1' and numbers[1] = '892002'));
+select pg_temp.chk('usawp2: birthdays 8 days apart do not fold',
+  (select count(*) = 2 and bool_and(outcome = 'review' and reason = 'shared_record' and folded_into is null and memberships is null)
+   from usawp.run_people where run_id = :'h1' and last_name = 'Eight'));
+select pg_temp.chk('usawp2: in a group of three, two fold and the third, failing the rule, stays its own card',
+  (select numbers = '{894001,894002}' and jsonb_array_length(memberships) = 2 and outcome = 'review' and reason = 'shared_record'
+   from usawp.run_people where run_id = :'h1' and numbers[1] = '894001')
+  and (select outcome = 'folded' from usawp.run_people where run_id = :'h1' and numbers[1] = '894002')
+  and (select outcome = 'review' and reason = 'shared_record' and folded_into is null and memberships is null and numbers = '{894003}'
+       from usawp.run_people where run_id = :'h1' and numbers[1] = '894003'));
+select pg_temp.chk('usawp2: a group whose best rule is 6 (name, other birthday) folds into one review card',
+  (select outcome = 'review' and reason = 'birthday_differs' and numbers = '{895001,895002}' and jsonb_array_length(memberships) = 2
+   from usawp.run_people where run_id = :'h1' and last_name = 'Sixrule' and folded_into is null)
+  and (select outcome = 'folded' from usawp.run_people where run_id = :'h1' and numbers[1] = '895002'));
+select pg_temp.chk('usawp2: (setup) Cal''s memberships fold and the card fills in by the older membership''s number',
+  (select outcome = 'fill' and reason = 'number' and numbers = '{869002,869001}'
+   from usawp.run_people where run_id = :'h1' and last_name = 'Bdayagree' and folded_into is null));
+select public.coach_usawp_apply(:'h1') as _ \gset
+select pg_temp.chk('usawp2: Apply fills the birthday on a TeamUp record when the memberships agree on it',
+  (select birthday = date '1990-07-07' and usaw_number = '869002' and usaw_expires = date '2027-01-01' and usaw_choice is not null
+   from teamup.customers where id = :'cal'));
 rollback;
 
 \echo ALL DB TESTS PASSED

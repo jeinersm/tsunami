@@ -14,11 +14,10 @@ alter table usawp.run_people
   add column folded_into int,
   add column memberships jsonb;
 
--- Changed: the reset also clears folded_into and memberships and gives a kept person back its own numbers; the "same
--- person" rule folds people (fold) in groups that are all or none remembered; a kept person matches by the best rule in
--- its group, with every number in it counted as its own; folded people don't count towards wanted_by; the birthday
--- isn't filled when the memberships disagree on it; folded people are marked; and a second statement gives the kept
--- person their numbers and memberships.
+-- Find each staged person's candidates among open accounts and unlinked TeamUp people, apply the spec's rules in
+-- order (a remembered "not the same" removes a candidate first), and set outcome, reason and candidates.
+-- Changed: people who are one person by the "same person" rule fold into the newest membership, which matches by the
+-- best rule among them and lists every membership; the birthday isn't filled when the memberships disagree on it.
 create or replace function usawp.match(p_run uuid) returns void
 language plpgsql security definer set search_path = public, usawp, teamup as $$
 begin
@@ -94,26 +93,31 @@ begin
   ), grouped as (
     -- people whose one candidate is a record, grouped by that record; the kept membership is the latest expiry (no
     -- expiry last), then the earlier person
-    select c.person, first_value(c.person) over w as keeper,
-           bool_and(c.rule = 1) over w or bool_and(c.rule <> 1) over w as foldable
+    select c.person, c.rule, first_value(c.person) over w as keeper
     from chosen c where c.n = 1
     window w as (partition by c.kind, c.id order by c.pexp desc nulls last, c.person
                  rows between unbounded preceding and unbounded following)
-  ), single as (
-    -- a group folds when none of it is matched by a remembered answer, or all of it is (a coach confirmed a combined
-    -- card, so every number is remembered); mixed groups don't
-    select person, keeper from grouped where foldable
-  ), fold as (
+  ), passing as (
     -- the "same person" rule, against the kept membership: both birthdays, and the same full name with birthdays at
     -- most 7 days apart, or the same last name and birthday (a nickname), or the same last name and first letter with
     -- birthdays at most 7 days apart
-    select s.person, s.keeper
-    from single s join p a on a.person = s.person join p b on b.person = s.keeper
+    select s.person, s.keeper, s.rule
+    from grouped s join p a on a.person = s.person join p b on b.person = s.keeper
     where s.person <> s.keeper and a.pbd is not null and b.pbd is not null
       and ((a.fullname = b.fullname and abs(a.pbd - b.pbd) <= 7)
         or (a.lastname <> '' and a.lastname = b.lastname and a.pbd = b.pbd)
         or (a.lastname <> '' and a.lastname = b.lastname and a.firstname <> ''
             and left(a.firstname, 1) = left(b.firstname, 1) and abs(a.pbd - b.pbd) <= 7))
+  ), fold as (
+    -- the kept membership and the people that pass the rule with it fold when none of them is matched by a remembered
+    -- answer, or all of them are (a coach confirmed a combined card, so every number is remembered); mixed ones don't.
+    -- Other people on the same record don't count: they stay cards of their own.
+    select x.person, x.keeper from (
+      select s.person, s.keeper,
+             (bool_and(s.rule = 1) over (partition by s.keeper) and k.rule = 1)
+             or (bool_and(s.rule <> 1) over (partition by s.keeper) and k.rule <> 1) as foldable
+      from passing s join grouped k on k.person = s.keeper) x
+    where x.foldable
   ), grp as (
     -- each kept person's folded memberships: the best rule any of them has against the record, and their numbers
     select fo.keeper, min(cf.rule) as rule, array_agg(u.num) as nums
@@ -195,8 +199,12 @@ begin
 end;
 $$;
 
--- Changed: j also carries memberships and folded_into. A folded person has no targets (its outcome is neither a sure
--- match nor a review card), so it is never needs_action or a conflict.
+-- Each staged person as the preview shows them, with answers read live from usawp.answers (never copied into the run).
+-- targets: the records Apply would write into (a sure match, or a candidate answered "same" on a card).
+-- conflict: another person in the run would write into one of the same records, or would write a member number this
+-- person also has into another record (two rows that didn't fold), so Apply skips both.
+-- Changed: j also carries memberships and folded_into; a folded person has no targets, so it is never needs_action or
+-- a conflict.
 create or replace function usawp.people_live(p_run uuid)
 returns table (person int, outcome text, bad_dates int, needs_action boolean, conflict boolean, targets jsonb, j jsonb)
 language sql stable set search_path = public, usawp, teamup as $$
@@ -248,8 +256,8 @@ language sql stable set search_path = public, usawp, teamup as $$
   from ans a left join clash k on k.person = a.person
 $$;
 
--- Changed: counts.folded (folded people) and counts.two_memberships (kept people with memberships). Folded people are
--- in no list: they are shown inside the kept person's card.
+-- What a staged run would do: counts and the people in each group.
+-- Changed: counts.folded and counts.two_memberships; folded people are in no list (the kept person's card shows them).
 create or replace function public.coach_usawp_preview(p_run uuid) returns jsonb
 language plpgsql security definer set search_path = public, usawp as $$
 declare r usawp.runs; res jsonb;
@@ -283,17 +291,74 @@ begin
 end;
 $$;
 
+-- Answer a card: 'same' / 'not_same' remember the answer for each of the person's numbers (replacing earlier answers
+-- about that record and those numbers); 'later' takes back what was answered since this run was staged.
+-- Matching is not re-run: the preview and Apply read answers live. Returns the person's updated preview entry.
+-- Each answer (and each "later" that takes one back) writes a usawp_answer log line naming the record, never the number.
+-- Changed: a folded person is refused (it is answered on the kept person's card, which holds its numbers).
+create or replace function public.coach_usawp_answer(p_run uuid, p_person int, p_kind text, p_id uuid, p_answer text)
+returns jsonb
+language plpgsql security definer set search_path = public, usawp, teamup as $$
+declare r usawp.runs; nums text[]; oc text; res jsonb; nm text; taken int; actor uuid := public.current_actor();
+begin
+  if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  if p_answer is null or p_answer not in ('same', 'not_same', 'later') then raise exception 'Unknown answer.'; end if;
+  select * into r from usawp.runs where id = p_run;
+  if not found then raise exception 'That import was not found.'; end if;
+  if r.status <> 'staged' then raise exception 'This import can no longer be changed: upload the export again.'; end if;
+  if p_kind = 'account' then
+    select trim(p.first_name || ' ' || p.last_name) into nm from public.profiles p where p.id = p_id and p.closed_at is null;
+    if not found then raise exception 'That player has closed their account since this export was uploaded.'; end if;
+  elsif p_kind = 'teamup' then
+    select c.name into nm from teamup.customers c where c.id = p_id;
+    if not found then raise exception 'That TeamUp person is no longer on file: upload the export again.'; end if;
+  end if;
+  select rp.numbers, rp.outcome into nums, oc from usawp.run_people rp
+  where rp.run_id = p_run and rp.person = p_person and cardinality(rp.numbers) > 0
+    and exists (select 1 from jsonb_array_elements(rp.candidates) c
+                where c ->> 'kind' = p_kind and (c ->> 'id')::uuid = p_id);
+  if not found then raise exception 'That match is not on this import.'; end if;
+  if oc = 'folded' then raise exception 'That membership is shown on another card: answer that card.'; end if;
+
+  delete from usawp.answers a
+  where a.member_number = any (nums)
+    and ((p_kind = 'account' and (a.profile_id = p_id
+                                  or a.customer_id in (select c.id from teamup.customers c where c.linked_user = p_id)))
+      or (p_kind = 'teamup' and a.customer_id = p_id))
+    and (p_answer <> 'later' or a.answered_at >= r.staged_at);
+  get diagnostics taken = row_count;
+
+  if p_answer <> 'later' then
+    insert into usawp.answers (profile_id, customer_id, member_number, answer, answered_by, answered_at)
+    select case when p_kind = 'account' then p_id end, case when p_kind = 'teamup' then p_id end,
+           n, p_answer, auth.uid(), clock_timestamp()
+    from unnest(nums) n;
+  end if;
+
+  if p_answer <> 'later' or taken > 0 then
+    insert into public.activity_log (actor, actor_name, action, subject_user, subject_name, summary, details)
+    values (actor, case when actor is null then '' else public.person_name(actor) end, 'usawp_answer',
+            case when p_kind = 'account' then p_id end, coalesce(nm, ''),
+            case p_answer when 'same' then 'Confirmed a USA Water Polo import match for '
+                          when 'not_same' then 'Rejected a USA Water Polo import match for '
+                          else 'Took back a USA Water Polo import answer for ' end || coalesce(nullif(nm, ''), 'someone'),
+            jsonb_build_object('run', p_run, 'kind', p_kind, 'record', p_id, 'answer', p_answer));
+  end if;
+
+  select l.j into res from usawp.people_live(p_run) l where l.person = p_person;
+  return res;
+end;
+$$;
+
 -- Two memberships of one person: the open question for the player. It holds the person's memberships, newest first
 -- (see run_people.memberships), and is written by Apply only. No update grant: a player reads it and never writes it.
 alter table public.profiles add column usaw_choice jsonb;
 alter table teamup.customers add column usaw_choice jsonb;
 
--- Changed: a kept person's memberships are saved on its record as the question for the player (usaw_choice, counted as
--- asked), and the birthday is left out when the memberships disagree on it. A person with one membership whose record
--- holds a question and ends up with one of the person's numbers clears the question (USA Water Polo combined the two, or
--- only one is left; counted as cleared), even when nothing else changes.
 -- Apply a staged run: fill each sure match and each card answered "same" by the spec's fill rules, set the membership
 -- status and its date, write the roster, and mark the run applied. Answers are read live.
+-- Changed: a kept person's memberships go on its record as the question (usaw_choice, counted as asked), without the
+-- birthday when they disagree; the question goes once USA Water Polo has combined the memberships (counted as cleared).
 create or replace function public.coach_usawp_apply(p_run uuid) returns jsonb
 language plpgsql security definer set search_path = public, usawp, teamup as $$
 declare
@@ -309,6 +374,7 @@ declare
   asked int := 0;
   cleared int := 0;
   clear_q boolean;
+  ends_num text;
   by_field jsonb := '{"usaw_number": 0, "usaw_expires": 0, "birthday": 0, "pronouns": 0, "usaw_status": 0}';
   confirmed int;
   skipped_review int;
@@ -384,9 +450,13 @@ begin
       case when btrim(coalesce(cur.pron, '')) = '' and t.ppron is not null then 'pronouns' end,
       case when cur.st is distinct from t.pstatus then 'usaw_status' end], null);
     -- a person with one membership answers a question left on the record from a month with two, once the record ends
-    -- up with one of the person's numbers
-    clear_q := t.mems is null and cur.choice is not null
-               and coalesce(case when 'usaw_number' = any (ch) then t.numbers[1] else cur.num end, '') = any (t.numbers);
+    -- up with one of the person's numbers and none of the question's other numbers is anywhere in this file (USA Water
+    -- Polo combined them; two rows that merely stopped folding keep the question)
+    ends_num := coalesce(case when 'usaw_number' = any (ch) then t.numbers[1] else cur.num end, '');
+    clear_q := t.mems is null and cur.choice is not null and ends_num = any (t.numbers)
+               and not exists (select 1 from jsonb_array_elements(cur.choice) e join usawp.run_people o
+                                 on o.run_id = p_run and btrim(e ->> 'number') = any (o.numbers)
+                               where btrim(e ->> 'number') <> ends_num);
     -- a combined person's memberships go on the record as the question, and a question to clear goes, even when
     -- nothing else changed
     if cardinality(ch) = 0 and cur.asof is not distinct from r.export_date and t.mems is null and not clear_q then
@@ -469,7 +539,7 @@ $$;
 
 
 -- Changed: a final column, usaw_choice_pending, true while a player has a USA Water Polo question to answer.
--- Members show the status and the question. Their columns change, so each is dropped and made again with its grants.
+-- Its columns change, so it is dropped and made again with its grants.
 drop function if exists public.coach_members(integer);
 create function public.coach_members(p_days integer DEFAULT 90)
  RETURNS TABLE(id uuid, email text, first_name text, last_name text, role app_role, phone text, usaw_number text, usaw_expires date, birthday date, age_dec31 integer, emergency_name text, emergency_relationship text, emergency_phone text, created_at timestamp with time zone, tier_id uuid, tier_name text, tier_set boolean, tier_until date, tier_note text, can_sign_up boolean, membership_status text, membership_plan text, membership_renews timestamp with time zone, agreements_ok boolean, sign_in text, practices integer, cancels integer, late_cancels integer, no_shows integer, last_practice timestamp with time zone, gender text, pronouns text, address_line1 text, address_line2 text, city text, region text, postcode text, country text, marketing_preference text, medical_notes text, profile_confirmed_at timestamp with time zone, membership_covers boolean, membership_ends boolean, membership_source text, membership_note text, complimentary boolean, credits_left integer, usaw_status text, usaw_status_as_of date, usaw_choice_pending boolean)
@@ -528,38 +598,65 @@ grant execute on function public.coach_members(int) to authenticated;
 -- ---- The player's answer, and the question's life ------------------------------------------------------------------
 
 -- The player's choice, remembered for the next import: same for the picked number, not the same for the other numbers of
--- the question. Earlier answers on those numbers for this profile, and for its linked TeamUp records (they count as the
--- account's), are replaced. Called only by choose_usawp_membership and the usawp_clear_status trigger, for the profile
--- they are changing; nobody else may run it.
+-- the question (each trimmed, and once). Earlier answers on those numbers for this profile, and for its linked TeamUp
+-- records (they count as the account's), are replaced. Called only by choose_usawp_membership and the usawp_clear_status
+-- trigger, for the profile they are changing; nobody else may run it.
 create or replace function usawp.remember_choice(p_profile uuid, p_choice jsonb, p_pick text, p_by uuid) returns void
 language sql set search_path = '' as $$
   delete from usawp.answers
-  where member_number in (select e ->> 'number' from jsonb_array_elements(p_choice) e)
+  where member_number in (select btrim(e ->> 'number') from pg_catalog.jsonb_array_elements(p_choice) e)
     and (profile_id = p_profile or customer_id in (select tc.id from teamup.customers tc where tc.linked_user = p_profile));
   insert into usawp.answers (profile_id, member_number, answer, answered_by, answered_at)
-  select p_profile, n, case when n = p_pick then 'same' else 'not_same' end, p_by, clock_timestamp()
-  from (select distinct e ->> 'number' as n from jsonb_array_elements(p_choice) e) x
+  select p_profile, n, case when n = btrim(p_pick) then 'same' else 'not_same' end, p_by, pg_catalog.clock_timestamp()
+  from (select distinct nullif(btrim(e ->> 'number'), '') as n from pg_catalog.jsonb_array_elements(p_choice) e) x
   where n is not null;
 $$;
 revoke execute on function usawp.remember_choice(uuid, jsonb, text, uuid) from public, anon, authenticated;
 
--- Changed: a number that changes outside Apply (and outside a choice) also clears the open question: the player typed
--- their own number, so the question is answered. When the typed number is one the question offered, the answers are
--- saved as a choice of it would save them (usawp.remember_choice), so the next import keeps it. A number not on offer
--- saves no answers. Security definer so it can write those answers, which a player cannot; as a trigger function it
--- cannot be called directly, and it writes answers only for the profile being updated.
+-- What choosing one membership of the question sets: its number, expiry and status, and its birthday when it has one
+-- (else p_birthday). When the picked number is the one held (p_number) and the held expiry is the same or later (an
+-- import renewed it since), the held expiry and status stay. No row when the number is not on offer. Shared by
+-- choose_usawp_membership and the usawp_clear_status trigger, so typing an offered number is exactly choosing it.
+create or replace function usawp.pick_membership(p_choice jsonb, p_pick text, p_number text, p_expires date, p_status text,
+                                                 p_birthday date)
+returns table (number text, expires date, status text, birthday date)
+language sql stable set search_path = '' as $$
+  select btrim(e ->> 'number'),
+         case when k.keep then p_expires else (e ->> 'expires')::date end,
+         case when k.keep then p_status else e ->> 'status' end,
+         coalesce((e ->> 'birthday')::date, p_birthday)
+  from pg_catalog.jsonb_array_elements(p_choice) e
+  cross join lateral (select nullif(btrim(p_number), '') = btrim(e ->> 'number') and p_expires is not null
+                             and (e ->> 'expires' is null or p_expires >= (e ->> 'expires')::date) as keep) k
+  where nullif(btrim(e ->> 'number'), '') = btrim(p_pick)
+  limit 1
+$$;
+revoke execute on function usawp.pick_membership(jsonb, text, text, date, text, date) from public, anon, authenticated;
+
+-- A player who changes their member number loses the status (it belonged to the old number). Not when the same
+-- statement brings a fresh status (teamup.link), and not while Apply writes the number and the status together.
+-- Changed: whitespace or case alone is no change; a change closes the open question, and typing one of its numbers is
+-- choosing it (usawp.pick_membership, usawp.remember_choice), so that membership's status stays.
+-- Security definer so it can write those answers, which a player cannot; as a trigger function it cannot be called
+-- directly, and it writes answers only for the profile being updated.
 create or replace function usawp.clear_status() returns trigger
 language plpgsql security definer set search_path = '' as $$
-declare typed text := nullif(btrim(new.usaw_number), '');
+declare m record;
 begin
-  if new.usaw_number is distinct from old.usaw_number
+  if nullif(lower(btrim(new.usaw_number)), '') is distinct from nullif(lower(btrim(old.usaw_number)), '')
      and new.usaw_status_as_of is not distinct from old.usaw_status_as_of
      and coalesce(current_setting('usawp.applying', true), '') <> 'on' then
-    new.usaw_status := null;
-    new.usaw_status_as_of := null;
-    if old.usaw_choice is not null
-       and typed in (select e ->> 'number' from jsonb_array_elements(old.usaw_choice) e) then
-      perform usawp.remember_choice(new.id, old.usaw_choice, typed, public.current_actor());
+    select * into m from usawp.pick_membership(old.usaw_choice, new.usaw_number, old.usaw_number, old.usaw_expires,
+                                               old.usaw_status, new.birthday);
+    if m.number is not null then
+      -- as choose_usawp_membership: the status keeps its date
+      new.usaw_expires := m.expires;
+      new.usaw_status := m.status;
+      new.birthday := m.birthday;
+      perform usawp.remember_choice(new.id, old.usaw_choice, m.number, public.current_actor());
+    else
+      new.usaw_status := null;
+      new.usaw_status_as_of := null;
     end if;
     new.usaw_choice := null;
   end if;
@@ -567,52 +664,45 @@ begin
 end;
 $$;
 
--- The player picks which membership is theirs. The number, expiry, status and birthday (when the membership has one)
--- come from the picked entry of the question; the question closes; the answer is remembered for the next import:
--- same for the pick, not the same for the others. Only the signed-in player's own profile is touched. When the picked
--- number is the one the profile already holds, its expiry never moves back: a later expiry (an import renewed it since)
--- stays, with its status.
+-- The player picks which membership is theirs (usawp.pick_membership: the number, expiry, status and birthday); the
+-- question closes; the answer is remembered for the next import: same for the pick, not the same for the others. Only
+-- the signed-in player's own profile is touched.
 create or replace function public.choose_usawp_membership(p_number text) returns public.profiles
-language plpgsql security definer set search_path = public, usawp as $$
+language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := auth.uid();
   pf public.profiles;
-  pick jsonb;
-  keep boolean;
+  m record;
 begin
   if me is null then raise exception 'Sign in first.'; end if;
   select * into pf from public.profiles where id = me for update;
   if not found or pf.usaw_choice is null then raise exception 'There is nothing to choose.'; end if;
-  select e into pick from jsonb_array_elements(pf.usaw_choice) e where e ->> 'number' = btrim(p_number) limit 1;
-  if pick is null then raise exception 'That membership is not one of yours.'; end if;
-  keep := nullif(btrim(pf.usaw_number), '') = pick ->> 'number' and pf.usaw_expires is not null
-          and (pick ->> 'expires' is null or pf.usaw_expires > (pick ->> 'expires')::date);
+  select * into m from usawp.pick_membership(pf.usaw_choice, p_number, pf.usaw_number, pf.usaw_expires, pf.usaw_status,
+                                             pf.birthday);
+  if m.number is null then raise exception 'That membership is not one of yours.'; end if;
   -- answers filed under the player's linked TeamUp records count as the account's, so they are replaced too
-  perform usawp.remember_choice(me, pf.usaw_choice, pick ->> 'number', me);
+  perform usawp.remember_choice(me, pf.usaw_choice, m.number, me);
 
-  perform set_config('usawp.applying', 'on', true);   -- keeps usawp_clear_status from clearing the status written below
+  -- keeps usawp_clear_status from clearing the status written below
+  perform pg_catalog.set_config('usawp.applying', 'on', true);
   update public.profiles set
-    usaw_number = pick ->> 'number',
-    usaw_expires = case when keep then usaw_expires else (pick ->> 'expires')::date end,
-    usaw_status = case when keep then usaw_status else pick ->> 'status' end,
-    birthday = coalesce((pick ->> 'birthday')::date, birthday),
-    usaw_choice = null
+    usaw_number = m.number, usaw_expires = m.expires, usaw_status = m.status, birthday = m.birthday, usaw_choice = null
   where id = me
   returning * into pf;
-  perform set_config('usawp.applying', 'off', true);
+  perform pg_catalog.set_config('usawp.applying', 'off', true);
 
   -- which profile, never the member numbers
   insert into public.activity_log (actor, actor_name, action, subject_user, subject_name, summary, details)
   values (me, public.person_name(me), 'usawp_choice', me, public.person_name(me),
-          'Chose their USA Water Polo membership', jsonb_build_object('record', me));
+          'Chose their USA Water Polo membership', pg_catalog.jsonb_build_object('record', me));
   return pf;
 end;
 $$;
 revoke execute on function public.choose_usawp_membership(text) from public, anon;
 grant execute on function public.choose_usawp_membership(text) to authenticated;
 
--- Changed: the TeamUp person's open question (usaw_choice) comes to the account when the account has none and ends up
--- with one of the offered numbers or none (and then leaves the TeamUp record), and it is left out of the "details changed, confirm again" comparison.
+-- Changed: the TeamUp person's open question (usaw_choice) moves to the account when the account has none and ends up
+-- with one of its numbers or none; it is left out of the "details changed, confirm again" comparison.
 create or replace function teamup.link(p_customer uuid, p_user uuid, p_by uuid) returns jsonb
 language plpgsql security definer set search_path = public, teamup as $$
 declare c teamup.customers; other uuid; before public.profiles; after public.profiles;
@@ -691,7 +781,8 @@ begin
 end;
 $$;
 
--- Changed: the combined record keeps the other record's open question when it has none (usaw_choice).
+-- Changed: the combined record keeps its own open question, else the other's (usaw_choice); a linked one moves it to
+-- the account by teamup.link's rule.
 create or replace function teamup.merge(p_keep uuid, p_drop uuid) returns uuid
 language plpgsql security definer set search_path = public, teamup as $$
 declare k teamup.customers; d teamup.customers; moved_fp text;
@@ -792,6 +883,20 @@ begin
     updated_at = now()
   where id = k.id;
 
+  -- The combined record is linked to an account: its question goes to the account, as teamup.link moves it (the account
+  -- has none, and its number is one of the question's or none), and then leaves the record.
+  if coalesce(k.linked_user, d.linked_user) is not null then
+    with q as (select c.usaw_choice from teamup.customers c where c.id = k.id and c.usaw_choice is not null),
+    moved as (
+      update public.profiles p set usaw_choice = q.usaw_choice
+      from q
+      where p.id = coalesce(k.linked_user, d.linked_user) and p.usaw_choice is null
+        and (nullif(btrim(p.usaw_number), '') is null
+             or btrim(p.usaw_number) in (select btrim(e ->> 'number') from jsonb_array_elements(q.usaw_choice) e))
+      returning p.id)
+    update teamup.customers set usaw_choice = null where id = k.id and exists (select 1 from moved);
+  end if;
+
   perform public.log_action(public.current_actor(), 'teamup_merged', coalesce(k.linked_user, d.linked_user), null,
     'Combined two TeamUp records into one: ' || coalesce(nullif(k.name, ''), 'a TeamUp person')
     || case when teamup.norm_name(d.name) <> teamup.norm_name(k.name) and d.name <> '' then ' and ' || d.name else ' (twice)' end);
@@ -799,8 +904,8 @@ begin
 end;
 $$;
 
--- Changed: closing an account clears its open question (usaw_choice = null). The player's own usawp_choice log line is
--- scrubbed with the rest by subject_user and actor.
+-- Changed: closing an account clears its open question (usaw_choice = null); the player's usawp_choice log line is
+-- scrubbed with the rest.
 create or replace function public.close_account(p_user uuid) returns jsonb
 language plpgsql security definer set search_path = public, teamup as $$
 declare
