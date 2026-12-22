@@ -6307,4 +6307,121 @@ select pg_temp.chk('live switch: running it again finds nothing left to clear',
   and (public.clear_test_mode_data() ->> 'stripe_details_cleared')::int = 0);
 rollback;
 
+-- USA Water Polo import, one person with two memberships (20261221150000): two rows that land on the same record and
+-- are one person fold into one card, keeping the newest membership. Made-up people only.
+\i supabase/migrations/20261221150000_usawp_two_memberships.sql
+begin;
+select pg_temp.tc('Pia Pairing', date '2000-05-05') as pia \gset
+select pg_temp.tc('Margaret Mock', date '2001-03-03') as mock \gset
+select pg_temp.tc('Danielle Dorsey', date '1999-09-09', null, null, null, null, array['Dani Dorsey']) as dorsey \gset
+select pg_temp.tc('Robert Rook', date '1985-01-01', null, null, null, null, array['Bob Rook']) as rook \gset
+select pg_temp.tc('Tess Thirty', date '1990-01-01') as thirty \gset
+select pg_temp.tc('Mo Missing', date '1991-01-01') as missing \gset
+select pg_temp.tc('Nell Noday', null) as noday \gset
+select pg_temp.tc('Tri Triple', date '1993-03-03') as triple \gset
+-- the record holds the older membership's number
+select pg_temp.tc('Ola Oldnum', date '1994-04-04', '790002') as oldnum \gset
+-- one-word names: no last name to compare
+select pg_temp.tc('Sol', date '1980-01-01', '791002') as sol \gset
+select pg_temp.as_user(:'D');
+select public.coach_usawp_stage('dupes.csv', jsonb_build_array(
+  -- the older membership comes first in the file: the kept one is chosen by expiry, not by order
+  pg_temp.xr('Pia', 'Pairing', '5/6/2000', '710002', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Pia', 'Pairing', '5/5/2000', '710001', '1/1/2027', 'Current'),
+  pg_temp.xr('Margaret', 'Mock', '3/3/2001', '720001', '1/1/2021', 'Lapsed'),
+  pg_temp.xr('Peggy', 'Mock', '3/3/2001', '720002', '1/1/2027', 'Current'),
+  pg_temp.xr('Danielle', 'Dorsey', '9/9/1999', '730001', '1/1/2027', 'Current'),
+  pg_temp.xr('Dani', 'Dorsey', '9/11/1999', '730002', '1/1/2022', 'Lapsed'),
+  pg_temp.xr('Robert', 'Rook', '1/1/1985', '740001', '1/1/2027', 'Current'),
+  pg_temp.xr('Bob', 'Rook', '1/2/1985', '740002', '1/1/2021', 'Lapsed'),
+  pg_temp.xr('Tess', 'Thirty', '1/1/1990', '750001', '1/1/2027', 'Current'),
+  pg_temp.xr('Tess', 'Thirty', '1/31/1990', '750002', '1/1/2021', 'Lapsed'),
+  pg_temp.xr('Mo', 'Missing', '1/1/1991', '760001', '1/1/2027', 'Current'),
+  pg_temp.xr('Mo', 'Missing', '', '760002', '1/1/2021', 'Lapsed'),
+  pg_temp.xr('Nell', 'Noday', '4/4/1992', '770001', '1/1/2027', 'Current'),
+  pg_temp.xr('Nell', 'Noday', '4/5/1992', '770002', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Tri', 'Triple', '3/4/1993', '780001', '1/1/2019', 'Lapsed'),
+  pg_temp.xr('Tri', 'Triple', '3/3/1993', '780002', '1/1/2027', 'Current'),
+  pg_temp.xr('Tri', 'Triple', '3/2/1993', '780003', '1/1/2023', 'Lapsed'),
+  pg_temp.xr('Ola', 'Oldnum', '4/4/1994', '790001', '1/1/2027', 'Current'),
+  pg_temp.xr('Ola', 'Oldnum', '4/5/1994', '790002', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Sol', '', '1/1/1980', '791001', '1/1/2027', 'Current'),
+  pg_temp.xr('Sky', '', '1/1/1980', '791002', '1/1/2021', 'Lapsed'))) as _ \gset
+select id as f1 from usawp.runs where status = 'staged' \gset
+
+select pg_temp.chk('usawp2: same name, birthdays 1 day apart, one record: one person, the other folded into it',
+  (select outcome = 'fill' and reason = 'name_birthday' and numbers = '{710001,710002}' and folded_into is null
+          and memberships = '[{"number":"710001","birthday":"2000-05-05","expires":"2027-01-01","status":"Current","membership_type":null},
+                              {"number":"710002","birthday":"2000-05-06","expires":"2020-01-01","status":"Lapsed","membership_type":null}]'::jsonb
+          and jsonb_array_length(candidates) = 1 and (candidates -> 0 ->> 'id')::uuid = :'pia'
+   from usawp.run_people where run_id = :'f1' and last_name = 'Pairing' and numbers[1] = '710001')
+  and (select outcome = 'folded' and reason = 'second_membership' and numbers = '{710002}' and memberships is null
+              and folded_into = (select person from usawp.run_people where run_id = :'f1' and numbers[1] = '710001')
+              and (candidates -> 0 ->> 'id')::uuid = :'pia'
+       from usawp.run_people where run_id = :'f1' and last_name = 'Pairing' and numbers[1] = '710002'));
+select pg_temp.chk('usawp2: a nickname (same last name and birthday, different first names) folds',
+  (select first_name = 'Peggy' and numbers = '{720002,720001}' and jsonb_array_length(memberships) = 2
+          and memberships -> 0 ->> 'number' = '720002' and outcome = 'review' and reason = 'first_name_differs'
+   from usawp.run_people where run_id = :'f1' and last_name = 'Mock' and folded_into is null)
+  and (select first_name = 'Margaret' and outcome = 'folded'
+              and folded_into = (select person from usawp.run_people where run_id = :'f1' and numbers[1] = '720002')
+       from usawp.run_people where run_id = :'f1' and last_name = 'Mock' and numbers[1] = '720001'));
+select pg_temp.chk('usawp2: similar first names (same first letter, same last name) with birthdays 2 days apart fold',
+  (select first_name = 'Danielle' and outcome = 'fill' and numbers = '{730001,730002}' and jsonb_array_length(memberships) = 2
+   from usawp.run_people where run_id = :'f1' and last_name = 'Dorsey' and folded_into is null)
+  and (select first_name = 'Dani' and outcome = 'folded' from usawp.run_people where run_id = :'f1' and numbers[1] = '730002'));
+select pg_temp.chk('usawp2: first names with different first letters and birthdays 1 day apart are not folded',
+  (select count(*) = 2 and bool_and(outcome = 'review' and reason = 'shared_record' and folded_into is null
+                                    and memberships is null and cardinality(numbers) = 1)
+   from usawp.run_people where run_id = :'f1' and last_name = 'Rook'));
+select pg_temp.chk('usawp2: same name, birthdays 30 days apart, are not folded',
+  (select count(*) = 2 and bool_and(outcome = 'review' and reason = 'shared_record' and folded_into is null and memberships is null)
+   from usawp.run_people where run_id = :'f1' and last_name = 'Thirty'));
+select pg_temp.chk('usawp2: same name, one birthday missing, are not folded',
+  (select count(*) = 2 and bool_and(outcome = 'review' and reason = 'shared_record' and folded_into is null and memberships is null)
+   from usawp.run_people where run_id = :'f1' and last_name = 'Missing'));
+select pg_temp.chk('usawp2: a name-only match stays a review card, now one card showing both memberships',
+  (select outcome = 'review' and reason = 'name_only' and numbers = '{770001,770002}'
+          and jsonb_array_length(memberships) = 2 and memberships -> 1 ->> 'number' = '770002'
+          -- the two memberships disagree on the birthday, so Apply would leave the record's birthday alone
+          and not (candidates -> 0 -> 'would_fill' ? 'birthday')
+   from usawp.run_people where run_id = :'f1' and last_name = 'Noday' and folded_into is null)
+  and (select outcome = 'folded' from usawp.run_people where run_id = :'f1' and numbers[1] = '770002'));
+select pg_temp.chk('usawp2: three memberships fold into the newest',
+  (select outcome = 'fill' and numbers = '{780002,780003,780001}'
+          and (select array_agg(m ->> 'number' order by o) from jsonb_array_elements(memberships) with ordinality x(m, o))
+              = array['780002', '780003', '780001']
+   from usawp.run_people where run_id = :'f1' and last_name = 'Triple' and folded_into is null)
+  and (select count(*) = 2 and bool_and(outcome = 'folded' and folded_into = (
+              select person from usawp.run_people where run_id = :'f1' and numbers[1] = '780002'))
+       from usawp.run_people where run_id = :'f1' and last_name = 'Triple' and numbers[1] <> '780002'));
+select pg_temp.chk('usawp2: two people with no last name are not folded by the last-name rules',
+  (select count(*) = 2 and bool_and(outcome = 'review' and reason = 'shared_record' and folded_into is null)
+   from usawp.run_people where run_id = :'f1' and first_name in ('Sol', 'Sky')));
+select jsonb_agg(to_jsonb(rp) order by person) as before_rematch from usawp.run_people rp where run_id = :'f1' \gset
+select usawp.match(:'f1');
+select pg_temp.chk('usawp2: matching the same run again gives the same people, numbers and memberships',
+  (select jsonb_agg(to_jsonb(rp) order by person) from usawp.run_people rp where run_id = :'f1') = :'before_rematch'::jsonb);
+
+-- the preview: one card per person, folded people counted
+select public.coach_usawp_stage('pair.csv', jsonb_build_array(
+  pg_temp.xr('Pia', 'Pairing', '5/6/2000', '710002', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Pia', 'Pairing', '5/5/2000', '710001', '1/1/2027', 'Unpaid'),
+  pg_temp.xr('Tess', 'Thirty', '1/1/1990', '750001', '1/1/2027', 'Current'))) as pv \gset
+select id as f2 from usawp.runs where status = 'staged' \gset
+select pg_temp.chk('usawp2: the preview counts folded people and lists none of them',
+  (:'pv'::jsonb -> 'counts' ->> 'folded')::int = 1 and (:'pv'::jsonb -> 'counts' ->> 'two_memberships')::int = 1
+  and (select count(*) = 0 from jsonb_array_elements(
+         (:'pv'::jsonb -> 'fill') || (:'pv'::jsonb -> 'review') || (:'pv'::jsonb -> 'none') || (:'pv'::jsonb -> 'no_change')
+         || (:'pv'::jsonb -> 'needs_action') || (:'pv'::jsonb -> 'conflicts')) e
+       where e -> 'numbers' ->> 0 = '710002')
+  and (select e -> 'numbers' = '["710001","710002"]' and jsonb_array_length(e -> 'memberships') = 2 and e -> 'folded_into' = 'null'
+       from jsonb_array_elements(:'pv'::jsonb -> 'fill') e where e ->> 'last_name' = 'Pairing')
+  and (select count(*) = 1 from jsonb_array_elements(:'pv'::jsonb -> 'needs_action') e where e ->> 'last_name' = 'Pairing')
+  and (:'pv'::jsonb -> 'counts' ->> 'conflicts')::int = 0
+  and (select targets = '[]' and not needs_action and not conflict and outcome = 'folded'
+              and (j ->> 'folded_into')::int = (select person from usawp.run_people where run_id = :'f2' and numbers[1] = '710001')
+       from usawp.people_live(:'f2') where j -> 'numbers' ->> 0 = '710002'));
+rollback;
+
 \echo ALL DB TESTS PASSED
