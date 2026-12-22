@@ -365,7 +365,8 @@ alter table teamup.customers add column usaw_choice jsonb;
 -- Apply a staged run: fill each sure match and each card answered "same" by the spec's fill rules, set the membership
 -- status and its date, write the roster, and mark the run applied. Answers are read live.
 -- Changed: a kept person's memberships go on its record as the question (usaw_choice, counted as asked), without the
--- birthday when they disagree; the question goes once USA Water Polo has combined the memberships (counted as cleared).
+-- birthday when they disagree, and never on a TeamUp record linked since the upload; the question goes once USA Water
+-- Polo has combined the memberships (counted as cleared).
 create or replace function public.coach_usawp_apply(p_run uuid) returns jsonb
 language plpgsql security definer set search_path = public, usawp, teamup as $$
 declare
@@ -430,11 +431,12 @@ begin
     if t.kind = 'account' then
       select nullif(btrim(p.usaw_number), '') as num, p.usaw_expires as exp, p.birthday as bd, p.pronouns as pron,
              p.usaw_status as st, p.usaw_status_as_of as asof, trim(p.first_name || ' ' || p.last_name) as name,
-             p.usaw_choice as choice
+             p.usaw_choice as choice, false as linked
       into cur from public.profiles p where p.id = t.id and p.closed_at is null for update;
     else
       select nullif(btrim(c.usaw_number), '') as num, c.usaw_expires as exp, c.birthday as bd, c.pronouns as pron,
-             c.usaw_status as st, c.usaw_status_as_of as asof, c.name, c.usaw_choice as choice
+             c.usaw_status as st, c.usaw_status_as_of as asof, c.name, c.usaw_choice as choice,
+             c.linked_user is not null as linked
       into cur from teamup.customers c where c.id = t.id for update;
     end if;
     if not found then continue; end if;
@@ -493,12 +495,14 @@ begin
         birthday = case when 'birthday' = any (ch) then t.pbd else birthday end,
         pronouns = case when 'pronouns' = any (ch) then t.ppron else pronouns end,
         usaw_status = t.pstatus, usaw_status_as_of = r.export_date,
-        usaw_choice = case when t.mems is not null then t.mems when clear_q then null else usaw_choice end,
+        -- a TeamUp record linked since the upload holds no question (the next import asks on the account)
+        usaw_choice = case when cur.linked then null when t.mems is not null then t.mems when clear_q then null
+                           else usaw_choice end,
         updated_at = case when cardinality(ch) > 0 or clear_q then now() else updated_at end
       where id = t.id;
     end if;
 
-    if t.mems is not null then asked := asked + 1; end if;
+    if t.mems is not null and not cur.linked then asked := asked + 1; end if;
     if clear_q then cleared := cleared + 1; end if;
 
     if cardinality(ch) > 0 then
@@ -723,7 +727,8 @@ revoke execute on function public.choose_usawp_membership(text) from public, ano
 grant execute on function public.choose_usawp_membership(text) to authenticated;
 
 -- Changed: the TeamUp person's open question (usaw_choice) moves to the account when the account has none and ends up
--- with one of its numbers or none; it is left out of the "details changed, confirm again" comparison.
+-- with one of its numbers or none, and leaves the record either way (a linked TeamUp record holds no question); it is
+-- left out of the "details changed, confirm again" comparison.
 create or replace function teamup.link(p_customer uuid, p_user uuid, p_by uuid) returns jsonb
 language plpgsql security definer set search_path = public, teamup as $$
 declare c teamup.customers; other uuid; before public.profiles; after public.profiles;
@@ -777,8 +782,9 @@ begin
      is distinct from to_jsonb(before) - array['usaw_expires', 'usaw_status', 'usaw_status_as_of', 'usaw_choice'] then
     update public.profiles set profile_confirmed_at = null where id = p_user;
   end if;
-  -- the question moved to the account: it no longer stays on the TeamUp record (it would come back at a later link)
-  if c.usaw_choice is not null and after.usaw_choice is not distinct from c.usaw_choice then
+  -- A linked TeamUp record holds no question: it moved to the account above, or it goes (the player only sees the
+  -- account's question; the next import asks on the account if the two memberships are still there)
+  if c.usaw_choice is not null then
     update teamup.customers set usaw_choice = null where id = c.id;
   end if;
   -- The person's remembered USA Water Polo answers now belong to the account. On the same member number the later
@@ -803,7 +809,7 @@ end;
 $$;
 
 -- Changed: the combined record keeps its own open question, else the other's (usaw_choice); a linked one moves it to
--- the account by teamup.link's rule.
+-- the account by teamup.link's rule or drops it.
 create or replace function teamup.merge(p_keep uuid, p_drop uuid) returns uuid
 language plpgsql security definer set search_path = public, teamup as $$
 declare k teamup.customers; d teamup.customers; moved_fp text;
@@ -904,18 +910,16 @@ begin
     updated_at = now()
   where id = k.id;
 
-  -- The combined record is linked to an account: its question goes to the account, as teamup.link moves it (the account
-  -- has none, and its number is one of the question's or none), and then leaves the record.
+  -- The combined record is linked to an account, so it holds no question: the question goes to the account, as
+  -- teamup.link moves it (the account has none, and its number is one of the question's or none), or it goes.
   if coalesce(k.linked_user, d.linked_user) is not null then
-    with q as (select c.usaw_choice from teamup.customers c where c.id = k.id and c.usaw_choice is not null),
-    moved as (
-      update public.profiles p set usaw_choice = q.usaw_choice
-      from q
-      where p.id = coalesce(k.linked_user, d.linked_user) and p.usaw_choice is null
-        and (nullif(btrim(p.usaw_number), '') is null
-             or btrim(p.usaw_number) in (select btrim(e ->> 'number') from jsonb_array_elements(q.usaw_choice) e))
-      returning p.id)
-    update teamup.customers set usaw_choice = null where id = k.id and exists (select 1 from moved);
+    update public.profiles p set usaw_choice = c.usaw_choice
+    from teamup.customers c
+    where c.id = k.id and c.usaw_choice is not null
+      and p.id = coalesce(k.linked_user, d.linked_user) and p.usaw_choice is null
+      and (nullif(btrim(p.usaw_number), '') is null
+           or btrim(p.usaw_number) in (select btrim(e ->> 'number') from jsonb_array_elements(c.usaw_choice) e));
+    update teamup.customers set usaw_choice = null where id = k.id and usaw_choice is not null;
   end if;
 
   perform public.log_action(public.current_actor(), 'teamup_merged', coalesce(k.linked_user, d.linked_user), null,

@@ -52,14 +52,14 @@ yet keep what was matched, and it carries over when they sign up.
   question and the status without answers or a log line.
   A change of whitespace or case alone is no change. An import where the person has one membership again (USA Water
   Polo combined them) clears the question once the record holds one of their numbers and none of the question's other
-  numbers is anywhere in the file (`cleared` in Apply's result); two rows that merely stopped folding keep it. A TeamUp
-  person's question moves to the account when they sign up (without resetting "details confirmed"). When TeamUp records
-  merge, the combined record keeps its own question, else the other's; if it is linked to an account, the question moves
-  to the account by the sign-up rule (the account has no question, and its number is one of the question's or none) and
-  leaves the record. Otherwise (the account already has a question or another number) the question stays on the
-  linked TeamUp record, where nothing shows or clears it, as with sign-up; the next import asks on the account if the two
-  memberships are still there. It goes when the account closes. Coaches see "USAWP: player to choose" in Members and a line on the
-  member page. Rules and functions are in the migration; tests are the `usawp2:` checks in `tests/db_test.sql` and the
+  numbers is anywhere in the file (`cleared` in Apply's result); two rows that merely stopped folding keep it. A linked
+  TeamUp record never holds a question (the player only sees the account's). A TeamUp person's question moves to the
+  account when they sign up (without resetting "details confirmed"), if the account has no question and its number is
+  one of the question's or none; otherwise it is dropped from the record. When TeamUp records merge, the combined record
+  keeps its own question, else the other's; if it is linked to an account, the question moves to the account by the
+  same rule or is dropped. Apply puts no question on a TeamUp record linked since the upload. A dropped question comes
+  back: the next import asks on the account if the two memberships are still there. It goes when the account closes.
+  Coaches see "USAWP: player to choose" in Members and a line on the member page. Rules and functions are in the migration; tests are the `usawp2:` checks in `tests/db_test.sql` and the
   two-memberships checks in `tests/site/smoke.cjs` (the card, the pointer, the error toasts, a 320-pixel phone, and
   scenario 39's budgets).
 - Prompts: a player whose USA Water Polo status is Action Required, Unpaid or Invalid sees "USA Water Polo shows your

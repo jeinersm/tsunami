@@ -76,6 +76,10 @@ All rules stay in the database (new migration), per CLAUDE.md.
   - the player types a different member number themselves (they have chosen);
   - their account closes.
   It moves with the record when a TeamUp person signs up (the sign-up link) and when two TeamUp records are combined.
+  A linked TeamUp record never keeps a question, since the player only sees the account's: signing up and combining
+  move it to the account (which has no question, and holds one of its numbers or none) or drop it, and Apply puts none
+  on a TeamUp record linked since the upload. The next import asks on the account if the two memberships are still
+  there.
 - `coach_members` reports whether a player has an open question. Members gets a filter, "USAWP: player to choose", and
   a line on the player's page.
 

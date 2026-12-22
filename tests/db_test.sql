@@ -6718,8 +6718,10 @@ select pg_temp.chk('usawp2: a TeamUp person''s question moves to their account w
    from public.profiles where id = :'tacct'));
 select pg_temp.chk('usawp2: a TeamUp person''s question also moves to an account with no number, which takes the number',
   (select usaw_choice is not null and usaw_number = '970002' from public.profiles where id = :'uacct'));
-select pg_temp.chk('usawp2: a TeamUp person''s question stays behind when the account has another number',
+select pg_temp.chk('usawp2: a TeamUp person''s question does not move to an account with another number',
   (select usaw_choice is null and usaw_number = '555555' from public.profiles where id = :'vacct'));
+select pg_temp.chk('usawp2: linking to an account with another number drops the question from the TeamUp record',
+  (select usaw_choice is null and linked_user = :'vacct' from teamup.customers where id = :'vic'));
 
 select pg_temp.as_user(:'tacct');
 select public.choose_usawp_membership('960001') as _ \gset
@@ -6755,6 +6757,8 @@ select pg_temp.chk('usawp2: closing the account clears the question',
 select pg_temp.chk('usawp2: choose_usawp_membership runs for signed-in players and not for visitors',
   has_function_privilege('authenticated', 'public.choose_usawp_membership(text)', 'execute')
   and not has_function_privilege('anon', 'public.choose_usawp_membership(text)', 'execute'));
+select pg_temp.chk('usawp2: no linked TeamUp record holds a question',
+  not exists (select 1 from teamup.customers where linked_user is not null and usaw_choice is not null));
 rollback;
 
 -- an answer filed under the player's linked TeamUp record does not outlive their choice
@@ -7119,11 +7123,13 @@ select teamup.merge(:'kai', :'kai2') as _ \gset
 select pg_temp.chk('usawp2: combining into a record linked to an account moves the question to the account and off the record',
   (select usaw_choice = :'lin_q'::jsonb and usaw_number = '867001' from public.profiles where id = :'lin')
   and (select usaw_choice is null from teamup.customers where id = :'lintu'));
-select pg_temp.chk('usawp2: the question stays on the combined record when the linked account has another number',
+select pg_temp.chk('usawp2: combining into a record linked to an account with another number drops the question from the record',
   (select usaw_choice is null and usaw_number = '555444' from public.profiles where id = :'max')
-  and (select usaw_choice = :'max_q'::jsonb from teamup.customers where id = :'maxtu'));
+  and (select usaw_choice is null from teamup.customers where id = :'maxtu'));
 select pg_temp.chk('usawp2: combining two records that both hold a question keeps the kept record''s own',
   (select usaw_choice = :'kai_q'::jsonb from teamup.customers where id = :'kai'));
+select pg_temp.chk('usawp2: no linked TeamUp record holds a question',
+  not exists (select 1 from teamup.customers where linked_user is not null and usaw_choice is not null));
 rollback;
 
 -- More fold shapes: the 7-day boundary, a third row that fails the rule, a group whose best rule is 6, the birthday
@@ -7195,6 +7201,62 @@ select pg_temp.chk('usawp2: the unrelated person with the later expiry stays its
   (select outcome = 'review' and folded_into is null and memberships is null and numbers = '{896103}'
           and (candidates -> 0 ->> 'id')::uuid = :'gus'
    from usawp.run_people where run_id = :'kp1' and numbers[1] = '896103'));
+rollback;
+
+-- A linked TeamUp record never keeps a question: the player only sees the account's. Signing up and combining move it
+-- to the account (which has none, and holds one of its numbers or none) or drop it; the next import asks on the account
+-- if the memberships are still there. Made-up people.
+begin;
+select 'b0000000-0000-0000-0000-0000000001b1'::uuid as ada \gset
+select 'b0000000-0000-0000-0000-0000000001b2'::uuid as cy \gset
+select 'b0000000-0000-0000-0000-0000000001b3'::uuid as dee \gset
+select pg_temp.acct(:'ada', 'Ada', 'Ownquestion', null, '874101');
+select pg_temp.acct(:'cy', 'Cy', 'Mergeasked', null, '876101');
+-- another last name on the account, so the export matches only the TeamUp record
+select pg_temp.acct(:'dee', 'Dee', 'Joinslater', null);
+update public.profiles set usaw_choice = '[{"number":"874101","birthday":"1990-01-01","expires":"2027-01-01","status":"Current","membership_type":null},
+                                           {"number":"874102","birthday":"1990-01-02","expires":"2020-01-01","status":"Lapsed","membership_type":null}]'
+where id = :'ada';
+update public.profiles set usaw_choice = '[{"number":"876101","birthday":"1991-01-01","expires":"2027-01-01","status":"Current","membership_type":null},
+                                           {"number":"876102","birthday":"1991-01-02","expires":"2020-01-01","status":"Lapsed","membership_type":null}]'
+where id = :'cy';
+select usaw_choice as ada_q from public.profiles where id = :'ada' \gset
+select usaw_choice as cy_q from public.profiles where id = :'cy' \gset
+select pg_temp.tc('Ada Ownquestion', date '1990-01-01', '874201') as adatu \gset
+select pg_temp.tc('Cy Mergeasked', date '1991-01-01', null, null, null, null, '{}', :'cy') as cytu \gset
+select pg_temp.tc('Cy Mergeasked', date '1991-01-01', '876201') as cyd \gset
+select pg_temp.tc('Dee Linklater', date '1992-02-02') as deetu \gset
+update teamup.customers set usaw_choice = '[{"number":"874201","birthday":"1990-01-01","expires":"2027-01-01","status":"Current","membership_type":null},
+                                           {"number":"874202","birthday":"1990-01-02","expires":"2020-01-01","status":"Lapsed","membership_type":null}]'
+where id = :'adatu';
+update teamup.customers set usaw_choice = '[{"number":"876201","birthday":"1991-01-01","expires":"2027-01-01","status":"Current","membership_type":null},
+                                           {"number":"876202","birthday":"1991-01-02","expires":"2020-01-01","status":"Lapsed","membership_type":null}]'
+where id = :'cyd';
+select pg_temp.as_user(:'D');
+select teamup.link(:'adatu', :'ada', :'D') as _ \gset
+select pg_temp.chk('usawp2: linking to an account with its own question drops the TeamUp record''s, and the account keeps its own',
+  (select usaw_choice is null and linked_user = :'ada' from teamup.customers where id = :'adatu')
+  and (select usaw_choice = :'ada_q'::jsonb and usaw_number = '874101' from public.profiles where id = :'ada'));
+select teamup.merge(:'cytu', :'cyd') as _ \gset
+select pg_temp.chk('usawp2: combining into a linked record whose account has a question drops the other''s, and the account keeps its own',
+  (select usaw_choice is null and linked_user = :'cy' from teamup.customers where id = :'cytu')
+  and (select usaw_choice = :'cy_q'::jsonb from public.profiles where id = :'cy')
+  and not exists (select 1 from teamup.customers where id = :'cyd'));
+-- Dee signs up between the upload and Apply: Apply puts no question on the record that is now linked
+select public.coach_usawp_stage('linklater.csv', jsonb_build_array(
+  pg_temp.xr('Dee', 'Linklater', '2/2/1992', '877101', '1/1/2020', 'Lapsed'),
+  pg_temp.xr('Dee', 'Linklater', '2/3/1992', '877102', '1/1/2027', 'Current'))) as _ \gset
+select id as ll1 from usawp.runs where status = 'staged' \gset
+select pg_temp.chk('usawp2: (setup) Dee''s two memberships fold onto the unlinked TeamUp record',
+  (select jsonb_array_length(memberships) = 2 and (candidates -> 0 ->> 'id')::uuid = :'deetu'
+   from usawp.run_people where run_id = :'ll1' and folded_into is null));
+select teamup.link(:'deetu', :'dee', :'D') as _ \gset
+select public.coach_usawp_apply(:'ll1') as apll \gset
+select pg_temp.chk('usawp2: Apply puts no question on a TeamUp record linked since the upload, and does not count it as asked',
+  (select usaw_choice is null from teamup.customers where id = :'deetu')
+  and (:'apll'::jsonb ->> 'asked')::int = 0);
+select pg_temp.chk('usawp2: no linked TeamUp record holds a question',
+  not exists (select 1 from teamup.customers where linked_user is not null and usaw_choice is not null));
 rollback;
 
 \echo ALL DB TESTS PASSED
