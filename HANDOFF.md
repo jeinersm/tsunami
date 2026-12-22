@@ -4,7 +4,7 @@ Goal: replace TeamUp for SF Tsunami Water Polo with a Fog-style app (https://fog
 
 Stack decision: **Supabase** (Postgres, Auth, Edge Functions) + **Stripe Checkout** + a **static site** (plain HTML/JS with supabase-js). Fog uses Supabase too, so this mirrors it.
 
-## Status (updated Dec 15, 2026)
+## Status (updated Dec 21, 2026)
 
 Pending deployment: `20261219185000_coach_charge_attempts.sql` persists each saved-card charge's Stripe parameters,
 idempotency key and initiating admin. A retry checks consent and the debt immediately before replaying the exact request.
@@ -32,26 +32,35 @@ yet keep what was matched, and it carries over when they sign up.
   `tests/site/smoke.cjs`.
 - Two memberships for one person (`20261221150000_usawp_two_memberships.sql`): USA Water Polo sometimes keeps two
   memberships for one person. Two export people fold into one card when each has exactly one candidate, the same record,
-  neither matched by a remembered answer, and both birthdays are present, and either the full names match and the birthdays
-  are within 7 days, or the last names match and the birthdays are equal (Katie and Kaitlyn), or the last names and first
-  letters match and the birthdays are within 7 days. The kept membership has the latest expiry (nulls last), then the lower
-  person number. The card matches by its best membership and lists all of them; a combined card a coach confirmed stays
-  combined next month. Apply fills the kept (newer) number, expiry and status, leaves the birthday alone when the
-  memberships disagree, and saves the memberships as `usaw_choice` on the profile (or the TeamUp record).
+  and both birthdays are present, and either the full names match and the birthdays are within 7 days, or the last names
+  match and the birthdays are equal (Katie and Kaitlyn), or the last names and first letters match and the birthdays are
+  within 7 days. The kept membership has the latest expiry (nulls last), then the lower person number. The kept one and
+  the people that pass the rule with it fold when none of them is matched by a remembered answer, or all of them are;
+  another person on the same record (say, one matched by a remembered answer) doesn't stop the fold and stays a card of
+  its own. The card matches by its best membership and lists all of them; a combined card a coach confirmed stays
+  combined next month. A folded person's own card can't be answered (`coach_usawp_answer` refuses it). Apply fills the
+  kept (newer) number, expiry and status, leaves the birthday alone when the memberships disagree, and saves the
+  memberships as `usaw_choice` on the profile (or the TeamUp record).
 - The player's question: the Account page card "USA Water Polo has two memberships for you. Which one is yours?" with a
   "This one is mine" button per membership, and a pointer on the booking screen (never blocks booking; not in `setupTodo`).
-  `choose_usawp_membership(p_number)` sets the number, expiry, status and birthday from the pick (a later expiry the
-  record already holds for that number stays), remembers the answers and clears the question. Typing one of the offered
-  numbers counts as the same choice (the answers are saved too); typing another number clears the question without
-  answers. An import where the person has one membership again (USA Water Polo combined them) clears the question once the
-  record holds one of their numbers (`cleared` in Apply's result). A TeamUp person's question moves to the account when
-  they sign up (without resetting "details confirmed") and stays on the combined record when TeamUp records merge; it
-  goes when the account closes. Coaches see "USAWP: player to choose" in Members and a line on the member page. Rules and functions are in
-  the migration; tests are the `usawp2:` checks in `tests/db_test.sql` and the two-memberships checks in `tests/site/smoke.cjs`
-  (the card, the pointer, a 320-pixel phone, and scenario 39's budgets).
+  `choose_usawp_membership(p_number)` sets the number, expiry, status and birthday from the pick (an expiry the record
+  already holds for that number that is the same or later stays, with its status), remembers the answers and clears the
+  question. Typing one of the offered numbers does exactly what choosing it does (the same expiry, status, birthday and
+  answers, through `usawp.pick_membership`); typing another number clears the question and the status without answers.
+  A change of whitespace or case alone is no change. An import where the person has one membership again (USA Water
+  Polo combined them) clears the question once the record holds one of their numbers and none of the question's other
+  numbers is anywhere in the file (`cleared` in Apply's result); two rows that merely stopped folding keep it. A TeamUp
+  person's question moves to the account when they sign up (without resetting "details confirmed"). When TeamUp records
+  merge, the combined record keeps its own question, else the other's; if it is linked to an account, the question moves
+  to the account by the sign-up rule (the account has no question, and its number is one of the question's or none) and
+  leaves the record. It goes when the account closes. Coaches see "USAWP: player to choose" in Members and a line on the
+  member page. Rules and functions are in the migration; tests are the `usawp2:` checks in `tests/db_test.sql` and the
+  two-memberships checks in `tests/site/smoke.cjs` (the card, the pointer, the error toasts, a 320-pixel phone, and
+  scenario 39's budgets).
 - Prompts: a player whose USA Water Polo status is Action Required, Unpaid or Invalid sees "USA Water Polo shows your
   membership as <Status> (as of <date>). Sign in at USA Water Polo to finish it so you're covered at practice." Coaches
-  see the status on the roster and at check-in. Editing the member number clears the status until the next import.
+  see the status on the roster and at check-in. Editing the member number clears the status until the next import
+  (unless it is one of the numbers the two-memberships question offered: that is a choice).
 - Privacy: a staged upload keeps its people (and the names, birthdays and numbers of their possible matches) only while
   it can still be applied; Apply and the next upload delete them, and the run keeps a summary line. Answers and undos are
   in Activity (`usawp_answer`, `usawp_undo`, names only). Closing an account drops it from any staged upload and scrubs
