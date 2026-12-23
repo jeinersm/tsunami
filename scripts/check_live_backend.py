@@ -2,7 +2,7 @@
 """Before the site is published: does production already have every migration and Edge Function in this commit?
 
 The site calls database functions and Edge Functions directly, so publishing it ahead of their rollout breaks it for
-players (HANDOFF.md: apply migrations and deploy functions first, merge last). The publish workflow runs this before
+players (docs/deployment.md: deploy.yml takes them out, then starts the publish). The publish workflow runs this before
 deploying and stops with a list of what is missing.
 
 - Migrations: every file in supabase/migrations must be recorded in production's supabase_migrations.schema_migrations,
@@ -161,9 +161,8 @@ def main(argv=None):
         return 0
     problems = check(ROOT, db_url)
     if problems:
-        print("Not publishing: production must have what this site needs (HANDOFF.md). Approve the Deploy to production run, or fix "
-              "these, then publish again:",
-              file=sys.stderr)
+        print("Not publishing: production must have what this site needs (HANDOFF.md). Approve the Deploy to production "
+              "run, or fix these, then publish again:", file=sys.stderr)
         for problem in problems:
             print(f"- {problem}", file=sys.stderr)
         return 1

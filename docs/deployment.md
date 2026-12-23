@@ -43,6 +43,8 @@ That is expected: the deploy starts it again.
   can stay queued behind it.
 - **"inserted before the last migration":** a migration with an earlier timestamp merged after a later one was applied.
   Rename it with a new timestamp.
+- **Production has a migration `main` doesn't:** the run stops before the approval. Don't apply migrations by hand
+  before merging; merge the pull request and approve its run.
 
 It uses the `production` environment (required reviewer: James; `main` only) with the secret `SUPABASE_ACCESS_TOKEN`,
 a Supabase token limited to this project with Edge Functions read and write. It lasts at most a year: replace it before

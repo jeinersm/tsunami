@@ -11,6 +11,11 @@ on:
 permissions:
   contents: read
 
+# Named, so a failure anywhere in a pipe stops the step (GitHub's default shell only looks at the last command).
+defaults:
+  run:
+    shell: bash
+
 jobs:
   tests:
     if: github.ref == 'refs/heads/main'
