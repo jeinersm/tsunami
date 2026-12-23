@@ -4,7 +4,7 @@ A read-only pass through every admin area of TeamUp, plus the club's Stripe acco
 connector), compared with what the new signup app does. Nothing was saved, changed or sent. No member data is in this
 file: only counts and setting values. Discount code strings are left out because this repository is public.
 
-"Decided" marks a difference James already settled (see `HANDOFF.md`, decisions of Dec 12).
+"Decided" marks a difference James already settled (see `docs/business-rules.md`, decisions of Dec 12).
 
 ## 1. Settings and features
 

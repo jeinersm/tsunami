@@ -41,7 +41,7 @@ hosted Auth, integrations, or the app. Do not dispatch its production-backup pat
    temporary configuration change; use it for cleanup. Include the restored player's expected values from **before**
    backup, not values copied after restore.
 2. Make an encrypted backup of that synthetic source using `scripts/backup.sh` and its documented prerequisites
-   (README, Backups). **Human:** independently verify `SUPABASE_DB_URL` is the synthetic staging source before invoking
+   (docs/backups.md). **Human:** independently verify `SUPABASE_DB_URL` is the synthetic staging source before invoking
    this generic script; it does not enforce a project guard. Store the archive and passphrase privately. Record backup
    capture time. The fixture-only PR path in `.github/workflows/backup-restore.yml` checks the mechanics with a much
    smaller synthetic archive; it is not an app-ready dataset.
@@ -59,7 +59,7 @@ hosted Auth, integrations, or the app. Do not dispatch its production-backup pat
    the start of provisioning, not after SQL restore. Disable all cron jobs, outbound webhooks, push and email delivery
    before loading data; block outbound traffic where the hosting controls permit. Disable the staging Stripe endpoint
    until it is configured and checked. Never connect the target to the production site or services.
-2. On a private machine, decrypt and restore **only** the synthetic archive using the three-file procedure in README,
+2. On a private machine, decrypt and restore **only** the synthetic archive using the three-file procedure in docs/backups.md,
    Backups. Measure SQL load start/end separately. Verify the destination is the fresh staging target immediately
    before the `psql` command; the generic restore command does not check the reference. If the hosted restore cannot
    load the archive, record failure; do not silently substitute migrations for restored data.
@@ -108,7 +108,7 @@ hosted Auth, integrations, or the app. Do not dispatch its production-backup pat
    keys and use only a disposable staging subscription; otherwise disable it. Review all current function secrets
    and never copy live credentials.
 6. **Human/test credentials:** in the separate Stripe test account create a webhook endpoint at
-   `https://<staging-ref>.supabase.co/functions/v1/stripe-webhook`, using the full event list in README's Stripe setup.
+   `https://<staging-ref>.supabase.co/functions/v1/stripe-webhook`, using the full event list in docs/deployment.md, Remaining setup, step 1.
    Check it is test mode, enabled only for staging, and no live endpoint was changed. Verify its signing secret matches
    the target function secret. Keep all outbound schedules off until each destination is inspected and verified; do not
    enable unrelated jobs merely to complete the drill.
