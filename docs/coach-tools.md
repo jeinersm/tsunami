@@ -1,0 +1,84 @@
+# Coach tools
+
+What each Coach tools screen does. Moved from README.md on Dec 22, 2026.
+
+- **Practices**: add practices and events or tournaments, edit them, see what needs attention (refunds that
+  have not gone through, with **Send refunds now**, and open holds). On each card: the roster with phone, emergency contact and USAWP number, Mark paid, No-show (after it ends),
+  Remove, Invite, Copy emails (for a Google Group or Bcc), and Cancel. Once a session has started, **Add player** adds
+  someone who came without signing up: their membership, Complimentary plan or a credit covers it as usual; otherwise
+  they owe it (a Pay button in their app and a Pay link to send), paid another way, no charge, or **Charge card** if
+  they turned on Coach charges on their Account page.
+- **Bulk edit practices**: admins pick a start date and can narrow by end date, weekday, pool, or current start time.
+  Preview the dates before changing pools, hours, or field and goalie limits. Existing bookings stay attached, and
+  saving is blocked if a lower limit would displace a booked or held spot.
+- **Add multiple practices**: repeat on selected weekdays through the pool permit end date, or pick any dates on
+  the calendar for one-off sessions. Both options preview the dates and skip practices already on the calendar
+  at the same pool and start time. All dates and times are Pacific.
+- **Events and tournaments**: a name, an optional end day for multi-day events, their own price, who can sign up
+  (everyone, certain tiers, or invite only), signups open right away or by tier, and the usual refund rules or none.
+  Memberships and Comp do not cover events; everyone pays the event price.
+- **Members**: search, filters (Pending agreements, USAWP needs action, USAWP: player to choose, Coaches, Paying members, each tier), practices,
+  cancels, late cancels and no-shows over 90 days or all time, and a detail view with contact, USAWP, birthday with age
+  on Dec 31, emergency contact and sign-in method. Set a tier (optionally until a date) and make or remove coaches here.
+
+  When USA Water Polo keeps two memberships for one person, the import combines them into one card and the player picks
+  theirs on their Account page.
+- **Tiers**: Drop In and Member are automatic (by membership). Comp (free practices) and Blocked (cannot sign up) are
+  set by a coach. Add your own: a practice price, practices included each month, and early access in hours for
+  practices and for events.
+- **Payments**: every payment with a receipt number, filters by status (Paid, Partly refunded, Refunded) and practice
+  date, totals, and a Refund button for any amount up to what is left. Refunds made in Stripe show up here too.
+  Above it: **Still owed** (players a coach added who have not paid: Charge card, Copy Pay link, Mark paid, Waive) and
+  **Failed membership payments** (Stripe's retries, and when coverage stops).
+- **Setup**: a **pause switch** for bookings and payments (admins; for the switch from TeamUp or a problem after
+  opening: players cannot book, claim, switch role, pay or buy, while Stripe events, refunds, emails, cancelling and
+  coach actions carry on; held spots get back the time lost on resume), prices and refund rules (with who changed them last), tiers, agreements (code of conduct, privacy
+  policy and the USA Water Polo agreement, versioned; a new version keeps the statements players tick, one per line,
+  unless the coach edits them, and asks everyone to agree again unless the coach unticks that; the USA Water Polo
+  agreement has statements for members and for players on a trial, and players say which applies; "Fix text" never
+  changes the statements), memberships, **discount codes** (% off,
+  dates, usage limit, drop-ins and/or memberships, never Olympic Club; players type a code, there is no list), pools and
+  coaches.
+
+**Two-step sign-in.** Coaches see players' contact, emergency and medical details and can refund payments, so Coach
+tools need a 6-digit code from an authenticator app (1Password, Google Authenticator, Authy, Microsoft Authenticator)
+in every session. The first time a coach opens Coach tools they scan a QR code to set it up; after that they type the
+code each time they sign in, within 15 minutes or Supabase signs them out ("Limit duration of AAL1 sessions").
+The database enforces it (`is_coach()` requires it), not only the page. Players are never
+asked. Supabase refuses a code if the two steps of checking it arrive from different internet addresses (a VPN or iCloud
+Private Relay can do this); the app quietly tries again up to three times, then tells the coach to turn the VPN off or
+change network. A coach who loses their phone: in the Supabase dashboard, Authentication, Users, open their account and delete
+the authenticator factor; they set it up again on their next visit.
+
+**Deleting accounts.** An account with payments or agreement acceptances cannot be deleted (the club keeps those
+records). Set the player's tier to Blocked instead.
+
+Email to players is not built in: Copy emails gives a list to paste into a Google Group post or Bcc.
+
+## Upload statuses
+
+Each upload is a record with a status, drawn here from the database functions that move it.
+`tests/functions/state_diagrams_test.ts` checks that each diagram's states are exactly what the database allows.
+
+**A TeamUp export upload**, `teamup.import_runs.status`. Publishing runs in the background, one upload at a time.
+
+<!-- states: teamup.import_runs.status -->
+```mermaid
+stateDiagram-v2
+  [*] --> staging: coach_teamup_import_begin, files arriving
+  staging --> queued: coach_teamup_import_publish, every file in
+  staging --> failed: coach_teamup_import_fail, a file couldn't be read
+  queued --> publishing: process_teamup_import_queue picks it up
+  publishing --> published: the reports and members are updated
+  publishing --> failed: publication stopped; nothing was changed
+```
+
+**A USA Water Polo roster upload**, `usawp.runs.status`. Only the newest staged upload can be applied.
+
+<!-- states: usawp.runs.status -->
+```mermaid
+stateDiagram-v2
+  [*] --> staged: coach_usawp_stage, ready to review
+  staged --> applied: coach_usawp_apply
+  staged --> superseded: a newer upload was staged
+```

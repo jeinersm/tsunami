@@ -4,6 +4,7 @@ import { ChargeProblem, chargeOwed } from "../../supabase/functions/_shared/coac
 import { makeWebhookHandler } from "../../supabase/functions/stripe-webhook/handler.ts";
 import { checkoutSession, cryptoProvider, event, FakeStripe, freshDatabase, player, rpcFor, someoneWaits, type Sql, uniq,
   WEBHOOK_SECRET } from "./harness.ts";
+import type { RpcCall } from "../../supabase/functions/_shared/types.ts";
 
 const sql: Sql = await freshDatabase("tsunami_fn_charge_attempt");
 const rpc = rpcFor(sql);
@@ -270,8 +271,9 @@ Deno.test("a demoted admin cannot create or search after reservation", opts, asy
   let searches = 0;
   const search = s.paymentIntents.search;
   s.paymentIntents.search = async (params) => { searches++; return await search(params); };
-  const demotedRpc: typeof rpc = async <T>(name: string, args: Record<string, unknown>) => {
-    const result = await rpc<T>(name, args);
+  const demotedRpc: typeof rpc = async <T>(...call: RpcCall) => {
+    const result = await rpc<T>(...call);
+    const [name, args] = call as [string, Record<string, unknown>];
     if (name === "reserve_coach_charge" && args.p_card_id && (result as { attempt?: unknown }).attempt) {
       await sql`update public.profiles set role = 'player' where id = ${other}`;
     }
@@ -289,8 +291,9 @@ Deno.test("a demoted admin cannot create or search after reservation", opts, asy
 Deno.test("consent revoked after reservation but before create prevents the create", opts, async () => {
   const s = new FakeStripe(), p = await owing();
   s.cards.set(p.customer, [{ id: "pm_race_revoke", card: { brand: "visa", last4: "4242" } }]);
-  const revokedRpc: typeof rpc = async <T>(name: string, args: Record<string, unknown>) => {
-    const result = await rpc<T>(name, args);
+  const revokedRpc: typeof rpc = async <T>(...call: RpcCall) => {
+    const result = await rpc<T>(...call);
+    const [name, args] = call as [string, Record<string, unknown>];
     if (name === "reserve_coach_charge" && args.p_card_id && (result as { attempt?: unknown }).attempt) {
       await sql`update public.profiles set card_charge_ok_at = null where id = ${p.id}`;
     }
@@ -343,9 +346,9 @@ Deno.test("a charge found by a concurrent list is recorded against its saved att
   };
   const first = chargeOwed(deps(s), p.signupId, coach);
   await ready;
-  const interruptedRpc: typeof rpc = async (name, args) => {
-    if (name === "finish_coach_charge") throw new Error("database response lost");
-    return await rpc(name, args);
+  const interruptedRpc: typeof rpc = async (...call) => {
+    if (call[0] === "finish_coach_charge") throw new Error("database response lost");
+    return await rpc(...call);
   };
   await assertRejects(() => chargeOwed({ ...deps(s), rpc: interruptedRpc }, p.signupId, other), Error, "database response lost");
   release();

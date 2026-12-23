@@ -41,7 +41,7 @@ Pacific. For each step record who did it, when, the result, and where the eviden
 - [ ] **Email.** A sign-up email, a reset code and an outbox email (for example a waitlist spot) reach a member inbox,
   not Spam.
 - [ ] **Announcement.** `docs/member-announcement-draft.md` is filled in and pilot members followed it.
-- [ ] **Stripe.** Still test mode. `select public.clear_test_mode_data();` preview reviewed (README, Remaining setup,
+- [ ] **Stripe.** Still test mode. `select public.clear_test_mode_data();` preview reviewed (docs/deployment.md, Remaining setup,
   step 7).
 
 ## Freeze and import
