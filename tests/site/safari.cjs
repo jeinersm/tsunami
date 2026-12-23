@@ -142,9 +142,17 @@ async function pressUntilClicked(el, what) {
   throw new Error("Three taps made no click: " + what);
 }
 async function tap(css, text) {
-  const el = await find(css, text);
-  await run((el) => el.scrollIntoView({ block: "center", behavior: "instant" }), el);
-  await pressUntilClicked(el, text || css);
+  for (let tries = 1;; tries++) {
+    try {
+      const el = await find(css, text);
+      await run((el) => el.scrollIntoView({ block: "center", behavior: "instant" }), el);
+      return await pressUntilClicked(el, text || css);
+    } catch (e) {
+      // The page drew itself again between finding the button and touching it, so nothing was tapped: find it again.
+      if (tries === 3 || !/stale element/.test(e.message)) throw e;
+      console.log("INFO  redrawn before the tap: " + (text || css));
+    }
+  }
 }
 async function type(css, text) {
   const el = await find(css);
