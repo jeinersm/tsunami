@@ -813,7 +813,7 @@
             if (name === "create-checkout") {
               return {
                 data: {
-                  url: "https://checkout.stripe.test/pay/" +
+                  url: (F.checkoutUrl || "https://checkout.stripe.test/pay/") +
                     (body.signup_id || body.plan_id || (body.pack ? "pack" : "")),
                 },
                 error: null,

@@ -116,6 +116,14 @@ node tests/site/screens.cjs compare /tmp/before /tmp/after /tmp/report
 Not pictured: toasts (they leave on a timer), screens a scenario only passes through, the new-version notice, and the
 club's web fonts, which the tests don't download.
 
+**Real iPhone Safari** (`tests/site/safari.cjs`, the iPhone Safari workflow): creating an account, booking and paying,
+Back from Stripe, claiming a waitlist spot, cancelling, the keyboard and touch scrolling, in Mobile Safari on the newest
+iPhone simulator. It uses the browser suite's fake database and a stand-in for Stripe. Pictures of each journey are
+attached to the run. Appium does the tapping. On a Mac with Xcode, do what the workflow's steps do: start an iPhone, run
+`npm ci` in `tests/site/iphone`, then `node tests/site/safari.cjs`. Without a Mac, `DRIVER=chromedriver` runs the same
+journeys in Chromium. GitHub sometimes has no Mac free and cancels the job after 15 minutes without starting it: that
+says nothing about the app, so run it again.
+
 **No connection.** The browser suite cuts the connection while the app is open, and stops the server before opening a
 published copy, to check `site/sw.js`, `site/offline.html` and `site/saved-schedule.js`. Local copies never install
 `sw.js` by themselves; only a published (stamped) copy does.

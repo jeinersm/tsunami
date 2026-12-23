@@ -24,3 +24,14 @@ updates:
       test-tools:
         patterns: ["*"]
     open-pull-requests-limit: 5
+  - package-ecosystem: npm               # the iPhone test tools (Appium)
+    directory: /tests/site/iphone
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Los_Angeles
+    groups:
+      iphone-tools:
+        patterns: ["*"]
+    open-pull-requests-limit: 5

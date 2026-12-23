@@ -1,0 +1,8 @@
+{
+  "name": "tsunami-iphone-tests",
+  "private": true,
+  "devDependencies": {
+    "appium": "4.1.0",
+    "appium-xcuitest-driver": "13.13.0"
+  }
+}
