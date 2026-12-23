@@ -12810,6 +12810,12 @@ CREATE INDEX agreements_published_by_idx ON public.agreements USING btree (publi
 CREATE INDEX booking_checkout_reservations_user_idx ON public.booking_checkout_reservations USING btree (user_id);
 
 --
+-- Name: coach_charge_attempts_actor_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX coach_charge_attempts_actor_idx ON public.coach_charge_attempts USING btree (actor);
+
+--
 -- Name: coach_charge_one_pending; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -13092,10 +13098,28 @@ CREATE INDEX push_subscriptions_user_idx ON public.push_subscriptions USING btre
 CREATE INDEX refund_failures_payment_idx ON public.refund_failures USING btree (payment_id);
 
 --
+-- Name: rejected_pack_checkouts_purchase_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX rejected_pack_checkouts_purchase_idx ON public.rejected_pack_checkouts USING btree (purchase_id);
+
+--
+-- Name: settings_bookings_paused_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX settings_bookings_paused_by_idx ON public.settings USING btree (bookings_paused_by);
+
+--
 -- Name: settings_updated_by_idx; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX settings_updated_by_idx ON public.settings USING btree (updated_by);
+
+--
+-- Name: signup_checkout_attempts_signup_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX signup_checkout_attempts_signup_idx ON public.signup_checkout_attempts USING btree (signup_id);
 
 --
 -- Name: signups_added_by_idx; Type: INDEX; Schema: public; Owner: -
@@ -14151,16 +14175,10 @@ CREATE POLICY acceptances_read ON public.agreement_acceptances FOR SELECT TO aut
 ALTER TABLE public.account_credit ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: account_credit account_credit_admin; Type: POLICY; Schema: public; Owner: -
+-- Name: account_credit account_credit_read; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY account_credit_admin ON public.account_credit FOR SELECT TO authenticated USING (public.is_admin());
-
---
--- Name: account_credit account_credit_own; Type: POLICY; Schema: public; Owner: -
---
-
-CREATE POLICY account_credit_own ON public.account_credit FOR SELECT TO authenticated USING ((( SELECT auth.uid() AS uid) = user_id));
+CREATE POLICY account_credit_read ON public.account_credit FOR SELECT TO authenticated USING (((( SELECT auth.uid() AS uid) = user_id) OR ( SELECT public.is_admin() AS is_admin)));
 
 --
 -- Name: activity_log; Type: ROW SECURITY; Schema: public; Owner: -
