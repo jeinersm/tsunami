@@ -2,19 +2,20 @@
 """Before the site is published: does production already have every migration and Edge Function in this commit?
 
 The site calls database functions and Edge Functions directly, so publishing it ahead of their rollout breaks it for
-players (HANDOFF.md: apply migrations and deploy functions first, merge last). The publish workflow runs this before
+players (docs/deployment.md: deploy.yml takes them out, then starts the publish). The publish workflow runs this before
 deploying and stops with a list of what is missing.
 
 - Migrations: every file in supabase/migrations must be recorded in production's supabase_migrations.schema_migrations,
   read in a read-only transaction with the SUPABASE_DB_URL secret. Production may be ahead of the commit.
 - Edge Functions: a GET using the site's public anon JWT must reach each function. A 404, 401, missing response,
   or server error stops the publish. This cannot tell whether a deployed function has this commit's code:
-  redeploying changed functions stays a rollout step.
+  redeploying changed functions is the deploy workflow's job (.github/workflows/deploy.yml).
 
 The project is the one site/config.js points at, which is the backend the published site will call. SUPABASE_DB_URL
 must name that same project (as the session pooler's user postgres.<project>, or a direct db.<project>.supabase.co
 host); otherwise nothing is read, so one project's migrations can never vouch for another project's functions.
 Run: SUPABASE_DB_URL=... python3 scripts/check_live_backend.py
+With --project-ref it only checks that the two name one project, and prints it (deploy.yml deploys to that one).
 """
 
 import json
@@ -108,15 +109,21 @@ def applied_migrations(db_url, run=subprocess.run):
     return {line.strip() for line in result.stdout.splitlines() if line.strip()}
 
 
+def production_ref(root, db_url):
+    """The one project both the site and SUPABASE_DB_URL use. Raises ValueError when they differ."""
+    site, database = project_from_backend(site_backend(root)), project_from_db_url(db_url)
+    if database != site:
+        raise ValueError(f"SUPABASE_DB_URL reaches project {database}, but the site calls {site}. "
+                         "Checking one project's migrations against another's functions proves nothing.")
+    return site
+
+
 def check(root, db_url, run=subprocess.run, probe=probe):
     try:
+        production_ref(root, db_url)
         base = site_backend(root)
-        database = project_from_db_url(db_url)
     except ValueError as error:
         return [str(error)]
-    if database != project_from_backend(base):
-        return [f"SUPABASE_DB_URL reaches project {database}, but the site calls {project_from_backend(base)}. "
-                "Checking one project's migrations against another's functions proves nothing."]
     problems = []
     try:
         applied = applied_migrations(db_url, run)
@@ -145,10 +152,17 @@ def main(argv=None):
     if not db_url:
         print("SUPABASE_DB_URL is not set, so production cannot be checked. Not publishing.", file=sys.stderr)
         return 1
+    if argv == ["--project-ref"]:
+        try:
+            print(production_ref(ROOT, db_url))
+        except ValueError as error:
+            print(error, file=sys.stderr)
+            return 1
+        return 0
     problems = check(ROOT, db_url)
     if problems:
-        print("Not publishing: production must have what this site needs (HANDOFF.md). Fix these, then publish again:",
-              file=sys.stderr)
+        print("Not publishing: production must have what this site needs (HANDOFF.md). Approve the Deploy to production "
+              "run, or fix these, then publish again:", file=sys.stderr)
         for problem in problems:
             print(f"- {problem}", file=sys.stderr)
         return 1
