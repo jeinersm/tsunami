@@ -13,7 +13,9 @@ publish from Actions.
 After adding a migration, run `python3 tests/check_migrations.py` to verify that the SQL test includes it in order,
 then `scripts/schema_snapshot.sh` to regenerate `supabase/schema.sql` (the whole database as it stands after every
 migration: one current definition of each table, function, policy and grant) and `docs/data-model.md` (a diagram of the
-tables and their foreign keys). Commit both; CI fails if they are out of date. The migrations stay the source of truth;
+tables and their foreign keys). It also writes `supabase/functions/_shared/db_types.ts`, the name and arguments of every
+database function the Edge Functions may call, so a wrong name or argument fails `deno task check`. Commit all three;
+CI fails if they are out of date. The migrations stay the source of truth;
 read the snapshot, or its diff in a pull request, to see what actually runs.
 Follow the [maintenance and CI checklist](maintenance-and-ci-checklist.md) for the frontend rollout.
 

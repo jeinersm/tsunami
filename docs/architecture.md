@@ -136,6 +136,7 @@ catches one.
 | Every status a record can have is drawn, and every booking status change is drawn and happens. | The diagrams are the behaviour, not a picture of it. | `tests/functions/state_diagrams_test.ts`, `booking_sequences_test.ts` |
 | Every check that `invariants.md`, `flows.md` and `threat-model.md` cite still exists; every risk is proved or accepted. | Those pages can't point at a removed test. | `tests/functions/invariants_doc_test.ts` |
 | The site never turns a string into HTML or code. | A name or note a member typed can't become script. | `tests/functions/architecture_test.ts` |
+| Every database call from an Edge Function names a function that exists, with exactly its arguments. | Renaming a database function or argument breaks the build, not production. | `deno task check`, with `tests/functions/db_types_test.ts` keeping the types current |
 
 ## Running and testing
 
