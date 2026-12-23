@@ -175,9 +175,13 @@ Small and low risk. Each item is its own pull request.
 - **F23, step-by-step diagrams.** Booking, payment and refund, each message between browser, database, Edge Function and
   Stripe, including what happens when a message is lost or arrives twice.
   - *Done when:* each failure branch in the diagrams names the code and the test that handle it.
+  - **Built Dec 22:** `docs/flows.md`, three sequence diagrams with 21 failure cases, each naming the code and a check;
+    `invariants_doc_test.ts` fails if a named check disappears (it caught one I had put in the wrong file).
 - **F24, threat model, `docs/threat-model.md`.** What is worth protecting (money, member data, coach powers), who might
   attack it, the trust boundaries, and each risk's defence.
   - *Done when:* every risk names its defence and a test or an accepted decision page.
+  - **Built Dec 22:** 19 risks, 16 handled with a named check and 3 accepted with their reason; a test fails if a
+    risk has neither. Writing it added one more enforced rule: the site never turns a string into HTML or code.
 - **F25, types generated from the database.** The database's tables and functions as TypeScript types, used by the
   Edge Functions' database calls; CI checks the types are current.
   - *Done when:* renaming a function argument in a migration without updating its caller fails CI.

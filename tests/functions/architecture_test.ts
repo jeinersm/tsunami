@@ -77,6 +77,18 @@ Deno.test("rule: the site's modules import each other without a cycle", () => {
   assertEquals(findCycle(importGraph(files)), null);
 });
 
+// The site builds every element with h() from view-helpers.js, which sets text, never markup, so a name or note a
+// member typed can't become script. Anything that parses a string as HTML or code would undo that.
+export function rawHtml(source: string): string[] {
+  // `\binnerHTML\s*:` too: h() copies any property it is given onto the element, so h("p", { innerHTML }) counts.
+  return [...source.matchAll(/\b(innerHTML|outerHTML|srcdoc)\s*[=:]|insertAdjacentHTML|document\.write|\beval\(|new Function\(/g)]
+    .map((m) => m[0]);
+}
+
+Deno.test("rule: the site never turns a string into HTML or code", () => {
+  assertEquals(siteFiles().flatMap((f) => rawHtml(read(f)).map((h) => `${f}: ${h}`)), []);
+});
+
 Deno.test("rule: no Stripe secret, restricted or webhook key is in the code, tests, scripts or docs", () => {
   const text = [".md", ".js", ".cjs", ".ts", ".sql", ".yml", ".toml", ".py", ".sh", ".html", ".json"];
   const files = ["site/", "supabase/", "tests/", "scripts/", "docs/", ".github/"]
@@ -93,6 +105,9 @@ Deno.test("the rule checks catch what they are meant to", () => {
   assertEquals(tableWrites(`sb.from("signups").select("*").eq("id", 1)`), []);
   assertEquals(hiddenTables(`sb.from(table).delete()`), ["sb.from("]);
   assertEquals(hiddenTables(`Array.from(rows); sb.from("x").select()`), []);
+  assertEquals(rawHtml(`el.innerHTML = note; el.insertAdjacentHTML("beforeend", x); eval(s)`).length, 3);
+  assertEquals(rawHtml(`h("p", { innerHTML: note })`).length, 1);
+  assertEquals(rawHtml(`h("p", { text: note }); el.textContent = note`), []);
   assertEquals(findCycle(importGraph({
     "a.js": `import { b } from "./b.js?v=__BUILD__";`,
     "b.js": `import {\n  a\n} from "./a.js?v=__BUILD__";`,
