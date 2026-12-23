@@ -9,7 +9,8 @@ const srv = http.createServer((req, res) => {
   if (f === "/") f = "/index.html";
   if (/\/(app|config)\.js$/.test(f)) {
     res.writeHead(200, { "content-type": "text/javascript" });
-    return res.end("");
+    // The one thing app.js does that matters here: switch the web fonts on.
+    return res.end('document.querySelector("#fonts")?.setAttribute("media", "all");');
   }
   const p = path.join(SITE, f);
   if (!fs.existsSync(p)) {
