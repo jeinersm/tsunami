@@ -59,7 +59,8 @@ Practices
 - Coaches can add or charge someone after a practice has happened.
 
 Discount codes (replace TeamUp's board and hardship 50% codes)
-- Hidden codes; players see only an "add code" box at checkout. Each code: % off, valid dates, usage limit (unlimited
+- Hidden codes. A player saves their code once, on their Account page, and it is used for whatever it covers while it
+  lasts; paying for a practice never asks for one (James, Dec 23). Each code: % off, valid dates, usage limit (unlimited
   allowed), and the purchases it applies to. Coaches see how many times each was used.
 - Apply to drop-in practice payments and memberships, never Olympic Club.
 - Memberships: the discount applies to every renewal while the code is live. When it stops being live: don't renew (the

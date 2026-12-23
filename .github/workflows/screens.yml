@@ -1,6 +1,9 @@
-# Photographs every screen the browser suite reaches, on main and on the pull request, and fails if any picture differs
-# without being approved (docs/testing.md, Screenshot comparison). Both sets are made on the same machine, so only the
-# code can make them differ.
+# Two checks on every screen the browser suite reaches (docs/testing.md).
+#
+# Layout checks: nothing moves by itself, and every screen holds up with long names, large text and a 320-pixel phone.
+#
+# Screenshot comparison: photographs every screen, on main and on the pull request, and fails if any picture differs
+# without being approved. Both sets are made on the same machine, so only the code can make them differ.
 name: Screens
 
 on:
@@ -97,3 +100,59 @@ jobs:
             ${{ runner.temp }}/screens/*.log
           if-no-files-found: ignore
           retention-days: 14
+
+  layout:
+    name: Layout checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+
+    services:
+      postgres:
+        image: postgres:16-bookworm
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGCONNECT_TIMEOUT: 5
+
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tests/site/package-lock.json
+
+      - name: Install test tools
+        working-directory: tests/site
+        run: |
+          if ! command -v psql || ! command -v createdb; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Check movement, long names, large text and narrow phones
+        env:
+          LAYOUT: 1
+        run: |
+          set -o pipefail
+          node tests/site/smoke.cjs | grep -v '^PASS'

@@ -11,7 +11,6 @@ import {
   byId,
   cfg,
   DIRECTORY_COLUMNS,
-  heldNeedsPay,
   isActive,
   isAdmin,
   isCoachOnly,
@@ -178,12 +177,7 @@ async function readPracticeScreen(uid, managed, opened, current) {
   const paidIds = myHistory.filter((s) => s.paid_via === "stripe" && s.stripe_payment_intent).map((s) =>
     s.stripe_payment_intent
   );
-  const [practicePayments, myCode] = await Promise.all([
-    paidIds.length ? q(readPayments(uid).in("stripe_id", paidIds)).catch(() => []) : [],
-    Object.values(mine).some((s) => s.status === "pending" && heldNeedsPay(s))
-      ? rpc("my_discount_code").catch(() => null)
-      : null,
-  ]);
+  const practicePayments = paidIds.length ? await q(readPayments(uid).in("stripe_id", paidIds)).catch(() => []) : [];
   const roster = rows ? Object.fromEntries(rosterIds.map((id) => [id, []])) : {};
   for (const row of rows || []) roster[row.practice_id].push(row);
   return {
@@ -201,7 +195,6 @@ async function readPracticeScreen(uid, managed, opened, current) {
     mine,
     prices: prices || {},
     practicePayments,
-    myCode,
     ...staff,
     bookingErrors: { owed: owed === null, prices: prices === null, counts: counts === null, rosters: rows === null },
   };

@@ -679,43 +679,6 @@ export function createAccount({
     if (!r || !r.ok) throw new Error((r && r.message) || "That code isn't valid.");
     return "Code " + r.code.code + " added: " + codeWhat(r.code) + ".";
   }
-  function codeDialog() {
-    const v = { code: "" };
-    const close = modal([
-      h("h3", { text: "Add a discount code" }),
-      h("p", {
-        class: "muted",
-        text:
-          "If the team gave you a code, add it here. It is saved on your account and used for what it covers while it lasts.",
-      }),
-      h(
-        "label",
-        { class: "f" },
-        "Code",
-        h("input", {
-          id: "code_dialog",
-          autocomplete: "off",
-          autocapitalize: "characters",
-          oninput: (e) => {
-            v.code = e.target.value;
-          },
-        }),
-      ),
-      h(
-        "div",
-        { class: "row end" },
-        h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
-        h("button", {
-          class: "btn primary",
-          text: "Add code",
-          onclick: () => {
-            close();
-            act(() => addCode(v.code), (x) => x);
-          },
-        }),
-      ),
-    ]);
-  }
   function codePanel(c) {
     if (c) {
       return h(
@@ -1412,7 +1375,6 @@ export function createAccount({
   return {
     accountView,
     closingView,
-    codeDialog,
     alertsOff,
     startEditing,
     clearDraft,

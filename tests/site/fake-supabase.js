@@ -9,6 +9,7 @@
     calls.push(c);
     if (window.__record) window.__record(c);
   };
+  const long = window.__long || ((data) => data); // very long names, for the layout checks (layout.cjs)
   const reads = {};
   const heldRpcs = window.__heldRpcs = {};
   window.__releaseRpc = (name) => {
@@ -121,7 +122,7 @@
         if (r) Object.assign(r, F.flip.set);
       }
       const rows = JSON.parse(JSON.stringify(data.filter((r) => this.filters.every((f) => matches(r, f)))));
-      return { data: this.single ? rows[0] || null : page(rows, this.from, this.to), error: null };
+      return { data: long(this.single ? rows[0] || null : page(rows, this.from, this.to)), error: null };
     }
   }
 
@@ -183,7 +184,7 @@
       const data = Array.isArray(r) ? page(r, this.from, this.to) : r;
       // What the fake answered, copied as it is now, so the test can check its fields against the real function's.
       record({ type: "rpc_result", rpc: this.name, data: data == null ? null : JSON.parse(JSON.stringify(data)) });
-      return { data, error: null };
+      return { data: long(data), error: null };
     }
   }
   const usawpRefuse = (run) => {

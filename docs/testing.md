@@ -117,6 +117,19 @@ Not pictured: toasts (they leave on a timer), screens a scenario only passes thr
 club's web fonts, which the tests don't download.
 
 ```bash
+LAYOUT=1 node tests/site/smoke.cjs
+```
+
+**Layout checks** (`tests/site/layout.cjs`), at the end of every scenario, also run by the Screens workflow:
+
+- Nothing moves by itself: anything the browser reports moving up or down by more than 2 pixels, without a tap just
+  before, fails. So does anything on screen that moves when the page fetches and redraws with no news.
+- Every screen holds up with very long names, emails, places and notes, on a 320-pixel phone and with every font half
+  as big again. Text off the screen, cut off or out of its box, controls on top of each other, or an empty screen fail.
+
+Movement that is meant is listed with its reason in `MEANT`. Offline and slow networks are not covered yet.
+
+```bash
 node tests/site/header_fit.cjs
 ```
 
