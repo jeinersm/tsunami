@@ -12,6 +12,7 @@ import { applyAccountCredit } from "../../supabase/functions/_shared/account_cre
 import { packCheckout, packRefund, PackRefundOpen } from "../../supabase/functions/_shared/pack.ts";
 import { refundSignupWith, sendOwedRefunds } from "../../supabase/functions/_shared/refund_core.ts";
 import { makeWebhookHandler } from "../../supabase/functions/stripe-webhook/handler.ts";
+import { bookingDiagram } from "./diagrams.ts";
 import { checkoutSession, claim, cryptoProvider, event, FakeStripe, freshDatabase, player, rpcFor, type Sql, uniq, WEBHOOK_SECRET } from "./harness.ts";
 
 const sql: Sql = await freshDatabase("tsunami_fn_sequences");
@@ -63,6 +64,16 @@ function random(seed: number) {
 // What the runs reached, so a change to the generator that stops it reaching a state fails instead of passing quietly.
 const reached = new Map<string, number>();
 const count = (what: string) => reached.set(what, (reached.get(what) ?? 0) + 1);
+// Every status change the runs make, as "from -> to" ("[*]" for a new booking). The test holds these to the diagram in
+// docs/booking-state-transitions.md: each change must be drawn, and (over CI's 40 runs) each drawn move must happen.
+const moves = new Map<string, number>();
+function noteMoves(before: { id: string; status: string }[], after: { id: string; status: string }[]) {
+  const was = new Map(before.map((r) => [r.id, r.status]));
+  for (const r of after) {
+    const move = `${was.get(r.id) ?? "[*]"} -> ${r.status}`;
+    if (was.get(r.id) !== r.status) moves.set(move, (moves.get(move) ?? 0) + 1);
+  }
+}
 const MUST_REACH = ["joined the waitlist", "promoted from the waitlist", "paid and confirmed", "payment refused and returned",
   "paid after the hold lapsed", "same Stripe event again", "cancelled with a refund owed", "refund retried after Stripe dropped it",
   "limit change refused", "webhook delivery failed", "member booked within their limit", "member past their limit",
@@ -514,6 +525,7 @@ async function run(seed: number) {
   return problems;
 
   async function checkAfterStep(allBefore: Row[], allAfter: Row[], name: string, who: string, where: string) {
+    noteMoves(allBefore, allAfter);
     for (const practiceId of practiceIds) {
       const before = allBefore.filter((r) => r.practice_id === practiceId);
       const after = allAfter.filter((r) => r.practice_id === practiceId);
@@ -630,6 +642,10 @@ async function run(seed: number) {
   // Let everything finish: Stripe answers again, deliveries and pack refunds are retried, the workers run until nothing
   // is owed. Then every payment Stripe took is kept for exactly what it paid for, and the rest returned.
   async function settle() {
+    const unsettled = await rows();
+    try { await settleSteps(); } finally { noteMoves(unsettled, await rows()); }
+  }
+  async function settleSteps() {
     stripe.failRefunds = 0;
     for (let i = 0; i < 5; i++) {
       for (const s of [...stalled]) await deliver(s);
@@ -740,4 +756,13 @@ Deno.test("generated booking sequences keep the spot, waitlist and payment rules
     if (missed.length) throw new Error(`The runs never reached: ${missed.join(", ")}. Reached: ${JSON.stringify(Object.fromEntries(reached))}`);
   }
   console.log(`reached: ${JSON.stringify(Object.fromEntries(reached))}`);
+  console.log(`status changes: ${JSON.stringify(Object.fromEntries(moves))}`);
+  // The booking diagram is the code's real behaviour: nothing undrawn happens, and nothing drawn is unreachable.
+  const drawn = bookingDiagram().moves;
+  const undrawn = [...moves.keys()].filter((m) => !drawn.has(m));
+  if (undrawn.length) throw new Error(`Status changes not in docs/booking-state-transitions.md's diagram: ${undrawn.join(", ")}`);
+  if (SEEDS.length > 1) {
+    const unseen = [...drawn].filter((m) => !moves.has(m));
+    if (unseen.length) throw new Error(`The diagram draws moves the runs never made: ${unseen.join(", ")}`);
+  }
 });

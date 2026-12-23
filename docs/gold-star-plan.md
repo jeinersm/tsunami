@@ -162,9 +162,16 @@ Small and low risk. Each item is its own pull request.
   prove it. For example: never over capacity, one net payment per booking, credit always adds up, waitlist order
   kept, a refund never more than paid.
   - *Done when:* every line names at least one test, and a planted bug for each of the top five is caught.
+  - **Built Dec 22.** 19 promises, 35 named checks; `tests/functions/invariants_doc_test.ts` fails if a named check
+    disappears. Planted bugs caught for capacity, waitlist order, a second payment, refund share and credit (the
+    last two from earlier runs), recorded in `docs/booking-state-transitions.md`.
 - **F22, state diagrams checked against the code.** The booking and payment state docs get diagrams, and a test
   compares each diagram's states with the statuses the database allows.
   - *Done when:* adding a status to the database without the diagram, or the other way round, fails CI.
+  - **Built Dec 22, and further than planned.** Seven diagrams, one per status column; a test fails if a status
+    column has no diagram, so it found the two upload statuses missing. The booking diagram is also checked move by
+    move: the generated sequences fail on any status change it doesn't draw, and on any drawn move CI's 40 runs never
+    make.
 - **F23, step-by-step diagrams.** Booking, payment and refund, each message between browser, database, Edge Function and
   Stripe, including what happens when a message is lost or arrives twice.
   - *Done when:* each failure branch in the diagrams names the code and the test that handle it.
