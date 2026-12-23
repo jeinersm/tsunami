@@ -408,7 +408,7 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
   - **Teal leads:** Light Teal `#6aaa92` and Dark Teal `#548972` are the club's colours now, and the app wears them:
     the header, the wave, the main button, links and highlights. They replace the old green tokens.
   - **Blue remembers:** Dark Blue `#09477b` and Light Blue `#2398ba` are the earlier colours, kept as a small nod to
-    the club's history and used sparingly: the wave "T" logo's past, the 25-year mark, a season recap or a milestone,
+    the club's history and used sparingly: the wave "T" logo's past, a season recap or a milestone,
     never for everyday controls.
   - **Black and International Orange** (the Golden Gate Bridge's colour, `#c0362c`) are the club's alternates: black
     for bold surfaces such as the sign-in hero or a recap card, with Light Teal on it (7.8:1); orange for small,
@@ -421,11 +421,11 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
     accents. Dark text on Light Teal (7.0:1) works for chips and tags. In dark mode, Light Teal carries text and
     accents on the dark background (6.7:1).
   - The wave "T" logo stays as the app's mark.
-  - **Block letters for big moments.** The 25th-anniversary style (heavy block letters, open kerning, slightly
+  - **Block letters for big moments.** The block-letter style from the deck (heavy letters, open kerning, slightly
     imperfect spacing; slides 15 and 16) becomes the app's display lettering wherever a moment deserves a shout: the
-    "You're in" card, a waitlist win, milestones, the season recap, and the 25-year mark on the sign-in screen this
-    season. It stays out of navigation, forms and body text, so it keeps its punch. The club's own lockup art is used
-    as is; any web font standing in for it is open-licensed.
+    "You're in" card, a waitlist win, milestones and the season recap. No anniversary branding: the club is in its
+    26th season, and the deck's "25th" lockup is not used. The style stays out of navigation, forms and body text, so
+    it keeps its punch; any web font standing in for it is open-licensed.
   - Original work for SF Tsunami only; nothing from other clubs.
   - *Done when:* every colour in `styles.css` is a token from this palette or a checked shade of it, blue appears only
     in the heritage places listed, the contrast test covers every text and button style in both modes, and James
