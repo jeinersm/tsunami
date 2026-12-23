@@ -1,0 +1,4 @@
+# Formatting-only commits: git blame skips them (git config blame.ignoreRevsFile .git-blame-ignore-revs; GitHub reads
+# this file on its own).
+# deno fmt over the site, Edge Functions, tests and scripts (gold star plan F6, #80)
+fbc81f0dc42c4bffb89dea17e1359b4f35bad104
