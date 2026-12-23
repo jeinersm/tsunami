@@ -30,8 +30,21 @@ Deno.test("a password shorter than the minimum is refused, without asking the le
 
 Deno.test("a password needs a lowercase letter, an uppercase letter and a number, as Supabase requires", async () => {
   const { fetchImpl, sent } = pwnedList([]);
-  for (const pw of ["1234567890123", "no-numbers-here", "NoNumbersHereAtAll", "lowercase-only-7", "UPPERCASE-ONLY-7", "Éééééééééé1"]) {
-    assertEquals(await passwordProblem(pw, 10, { fetchImpl }), "Use at least one lowercase letter, one uppercase letter and one number.", pw);
+  for (
+    const pw of [
+      "1234567890123",
+      "no-numbers-here",
+      "NoNumbersHereAtAll",
+      "lowercase-only-7",
+      "UPPERCASE-ONLY-7",
+      "Éééééééééé1",
+    ]
+  ) {
+    assertEquals(
+      await passwordProblem(pw, 10, { fetchImpl }),
+      "Use at least one lowercase letter, one uppercase letter and one number.",
+      pw,
+    );
   }
   assertEquals(sent.length, 0);
 });

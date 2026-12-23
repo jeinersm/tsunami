@@ -51,6 +51,14 @@ in browsers, where `window` is normal) and `no-import-prefix` (each Edge Functio
 `jsr:` URL, as Supabase deploys them one at a time).
 
 ```bash
+deno fmt --check
+```
+
+Checks formatting (CI runs it too); `deno fmt` fixes it. Settings are in `deno.json`: 120 columns, over the site, the
+Edge Functions, the tests and the scripts. The bundled SDK and the generated `db_types.ts` are skipped, and SQL isn't
+formatted. Text players read stays one unbroken string, even past 120 characters, so it can be searched for.
+
+```bash
 deno task test:functions
 ```
 

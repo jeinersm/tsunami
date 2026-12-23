@@ -34,8 +34,11 @@ export function allowedValues(schema: string, column: string): Set<string> {
     const e = schema.match(new RegExp(`CREATE TYPE ${ns}\\.${type[1]} AS ENUM \\(([\\s\\S]*?)\\);`));
     if (e) return new Set([...e[1].matchAll(/'([^']+)'/g)].map((m) => m[1]));
   }
-  const check = schema.match(new RegExp(
-    `ALTER TABLE (?:ONLY )?${ns}\\.${table}\\s+ADD CONSTRAINT \\w+ CHECK \\(\\(${col} = ANY \\(ARRAY\\[([^\\]]+)\\]`));
+  const check = schema.match(
+    new RegExp(
+      `ALTER TABLE (?:ONLY )?${ns}\\.${table}\\s+ADD CONSTRAINT \\w+ CHECK \\(\\(${col} = ANY \\(ARRAY\\[([^\\]]+)\\]`,
+    ),
+  );
   const inline = create[1].match(new RegExp(`CHECK \\(\\(${col} = ANY \\(ARRAY\\[([^\\]]+)\\]`));
   const list = check?.[1] ?? inline?.[1];
   if (!list) throw new Error(`No enum or CHECK list for ${column} in schema.sql`);
@@ -43,7 +46,9 @@ export function allowedValues(schema: string, column: string): Set<string> {
 }
 
 export const bookingDiagram = () => {
-  const found = diagramsIn(readRepo("docs/booking-state-transitions.md")).find((d) => d.column === "public.signups.status");
+  const found = diagramsIn(readRepo("docs/booking-state-transitions.md")).find((d) =>
+    d.column === "public.signups.status"
+  );
   if (!found) throw new Error("docs/booking-state-transitions.md has no diagram for public.signups.status");
   return found;
 };

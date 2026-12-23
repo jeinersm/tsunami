@@ -5,7 +5,7 @@
 // The cron token is the money check's (secret MONEY_CHECK_TOKEN, Vault money_check_token).
 import webpush from "npm:web-push@3.6.7";
 import { callerFromRequest, fail, json, preflight, rpc, TWO_STEP_NEEDED } from "../_shared/lib.ts";
-import { type PushSub, type SendResult, sendPushBatch } from "../_shared/push.ts";
+import { type PushSub, sendPushBatch, type SendResult } from "../_shared/push.ts";
 
 const TOKEN = Deno.env.get("MONEY_CHECK_TOKEN") ?? "";
 const VAPID = {
@@ -23,10 +23,18 @@ function sameToken(given: string): boolean {
 
 // Encrypts and signs with web-push, then posts with fetch. The push service keeps an alert up to 6 hours.
 async function send(sub: PushSub, payload: string): Promise<SendResult> {
-  const d = webpush.generateRequestDetails({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload,
-    { vapidDetails: VAPID, TTL: 6 * 3600, urgency: "high" });
+  const d = webpush.generateRequestDetails(
+    { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+    payload,
+    { vapidDetails: VAPID, TTL: 6 * 3600, urgency: "high" },
+  );
   const headers = Object.fromEntries(Object.entries(d.headers).map(([k, v]) => [k, String(v)]));
-  const res = await fetch(d.endpoint, { method: d.method, headers, body: new Uint8Array(d.body as Uint8Array) as BodyInit, signal: AbortSignal.timeout(10_000) });
+  const res = await fetch(d.endpoint, {
+    method: d.method,
+    headers,
+    body: new Uint8Array(d.body as Uint8Array) as BodyInit,
+    signal: AbortSignal.timeout(10_000),
+  });
   await res.body?.cancel();
   if (res.ok) return { ok: true };
   return { ok: false, gone: res.status === 404 || res.status === 410, error: `${res.status} ${res.statusText}`.trim() };

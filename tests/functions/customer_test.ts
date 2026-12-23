@@ -4,18 +4,26 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1";
 
 const opts = { sanitizeResources: false, sanitizeOps: false };
-const row = { id: "p1", email: "jo@example.test", first_name: "Jo", last_name: "Test", role: "player" as const, stripe_customer_id: null as string | null };
+const row = {
+  id: "p1",
+  email: "jo@example.test",
+  first_name: "Jo",
+  last_name: "Test",
+  role: "player" as const,
+  stripe_customer_id: null as string | null,
+};
 const asked: { key: string | null; body: string }[] = [];
 const byKey = new Map<string, { id: string; body: string }>();
-const details = new Map<string, URLSearchParams>();   // what Stripe holds for each customer after an update
+const details = new Map<string, URLSearchParams>(); // what Stripe holds for each customer after an update
 let failSave = 0;
-const stripeVersions = new Set<string | null>();   // the Stripe-Version header on every request to Stripe
+const stripeVersions = new Set<string | null>(); // the Stripe-Version header on every request to Stripe
 
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
   const req = new Request(input, init);
   const url = new URL(req.url);
-  const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  const reply = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
   if (url.hostname === "api.stripe.com") {
     stripeVersions.add(req.headers.get("Stripe-Version"));
     const body = await req.text();
@@ -29,7 +37,12 @@ globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => 
     // Like Stripe: the same key returns the first result, but only for the same request.
     const first = byKey.get(key);
     if (first && first.body !== body) {
-      return reply({ error: { type: "idempotency_error", message: "Keys for idempotent requests can only be used with the same parameters they were first used with." } }, 400);
+      return reply({
+        error: {
+          type: "idempotency_error",
+          message: "Keys for idempotent requests can only be used with the same parameters they were first used with.",
+        },
+      }, 400);
     }
     if (!first) byKey.set(key, { id: `cus_${byKey.size + 1}`, body });
     return reply({ id: byKey.get(key)!.id, object: "customer" });
@@ -41,7 +54,11 @@ globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => 
   if (req.method === "PATCH") {
     // PostgREST: the update only matches while no customer is saved, and no match is "0 rows".
     if (url.searchParams.get("stripe_customer_id") === "is.null" && row.stripe_customer_id) {
-      return reply({ code: "PGRST116", details: "The result contains 0 rows", message: "JSON object requested, multiple (or no) rows returned" }, 406);
+      return reply({
+        code: "PGRST116",
+        details: "The result contains 0 rows",
+        message: "JSON object requested, multiple (or no) rows returned",
+      }, 406);
     }
     row.stripe_customer_id = (await req.json()).stripe_customer_id;
     return reply({ stripe_customer_id: row.stripe_customer_id });
@@ -60,21 +77,31 @@ Deno.test("two first payments at once make and keep one Stripe customer", opts, 
   assertEquals(new Set(asked.map((a) => a.key + a.body)).size, 1, "the same request under the same key");
 });
 
-Deno.test("a first payment that stopped before saving, then a new name and email, still gets that customer", opts, async () => {
-  row.id = "p2";
-  row.stripe_customer_id = null;
-  const jo = { ...row };
-  failSave = 1;
-  await assertRejects(() => ensureCustomer(jo));
-  assertEquals(row.stripe_customer_id, null, "nothing saved yet");
-  const made = [...byKey.values()].at(-1)!.id;
+Deno.test(
+  "a first payment that stopped before saving, then a new name and email, still gets that customer",
+  opts,
+  async () => {
+    row.id = "p2";
+    row.stripe_customer_id = null;
+    const jo = { ...row };
+    failSave = 1;
+    await assertRejects(() => ensureCustomer(jo));
+    assertEquals(row.stripe_customer_id, null, "nothing saved yet");
+    const made = [...byKey.values()].at(-1)!.id;
 
-  // Within Stripe's day for the key, they correct their details and pay again.
-  const id = await ensureCustomer({ ...jo, email: "jo.new@example.test", last_name: "Changed" });
-  assertEquals([id, row.stripe_customer_id, byKey.size], [made, made, 2], "the same customer, saved, and no second one made");
-  assertEquals([details.get(made)?.get("email"), details.get(made)?.get("name")], ["jo.new@example.test", "Jo Changed"],
-    "Stripe has the new details");
-});
+    // Within Stripe's day for the key, they correct their details and pay again.
+    const id = await ensureCustomer({ ...jo, email: "jo.new@example.test", last_name: "Changed" });
+    assertEquals(
+      [id, row.stripe_customer_id, byKey.size],
+      [made, made, 2],
+      "the same customer, saved, and no second one made",
+    );
+    assertEquals([details.get(made)?.get("email"), details.get(made)?.get("name")], [
+      "jo.new@example.test",
+      "Jo Changed",
+    ], "Stripe has the new details");
+  },
+);
 
 Deno.test("a customer saved meanwhile is used, not replaced", opts, async () => {
   row.stripe_customer_id = "cus_saved";
@@ -83,9 +110,13 @@ Deno.test("a customer saved meanwhile is used, not replaced", opts, async () => 
   globalThis.fetch = realFetch;
 });
 
-Deno.test("every request to Stripe names the API version the code was written for, whatever stripe-node defaults to", opts, () => {
-  // Moving to a newer version is a deliberate change: Checkout's payment_method_types becomes
-  // allowed_payment_method_types in 2026-09-30 (see lib.ts). Change this test with it.
-  assertEquals(STRIPE_API_VERSION, "2025-02-24.acacia");
-  assertEquals([...stripeVersions], [STRIPE_API_VERSION]);
-});
+Deno.test(
+  "every request to Stripe names the API version the code was written for, whatever stripe-node defaults to",
+  opts,
+  () => {
+    // Moving to a newer version is a deliberate change: Checkout's payment_method_types becomes
+    // allowed_payment_method_types in 2026-09-30 (see lib.ts). Change this test with it.
+    assertEquals(STRIPE_API_VERSION, "2025-02-24.acacia");
+    assertEquals([...stripeVersions], [STRIPE_API_VERSION]);
+  },
+);

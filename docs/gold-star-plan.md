@@ -123,11 +123,18 @@ Small and low risk. Each item is its own pull request.
     request, at a quiet time.
   - `deno fmt --check` goes in CI.
   - Formatting commits go in `.git-blame-ignore-revs`, so `git blame` skips them.
-  - *Done when:* CI checks formatting, and no line in `site/` or `supabase/functions/` is over 120 characters.
+  - *Done when:* CI checks formatting, and no line of code or comment in `site/` or `supabase/functions/` is over 120
+    characters. Text players read stays one unbroken string, so it can be searched for.
+  - **Built Dec 23:** `deno fmt` at 120 columns over the site, the Edge Functions, the tests and the scripts, and
+    `deno fmt --check` in CI. Lines over 160 characters in the site went from 464 to 31, every one a message players
+    read. 61 long comments were rewrapped by hand and 4 end-of-line comments moved above their code. SQL isn't
+    formatted (`deno fmt` doesn't read it), and the migrations stay as written.
 - **F5, split `app.js`.** Split by what each part does: booking and the practice list, checkout return, account,
   rendering helpers and routing. Each becomes its own module, as the coach screens already are.
   - Behaviour must not change. All 703 browser checks pass before and after, with no test edits beyond imports.
   - *Done when:* no file in `site/` (outside `vendor/`) is over 700 lines.
+  - Measured before formatting: the largest was 599. Formatting (F6) puts one statement per line, so the same files now
+    run 900–1,400 lines with no change in code; from here, a file's compressed size is the measure (largest 14.5 KB).
 - **F7, `docs/architecture.md`, at most 150 lines.**
   - The one diagram: browser → Supabase (database rules, Edge Functions) → Stripe, plus email and phone alerts.
   - Where each kind of rule lives, and how a booking and a payment move through the system.

@@ -23,7 +23,9 @@ async function asAdmin<T>(q: (tx: Sql) => Promise<T>): Promise<T> {
   }) as T;
 }
 const pacificDay = (days: number) =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date(Date.now() + days * DAY * 1000));
+  new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(
+    new Date(Date.now() + days * DAY * 1000),
+  );
 
 async function member(stripe: FakeStripe) {
   const id = await player(sql, "Member");
@@ -38,13 +40,19 @@ async function member(stripe: FakeStripe) {
 Deno.test("a 7-day pause moves the next charge 7 days later; running it again moves nothing", opts, async () => {
   const stripe = new FakeStripe();
   const m = await member(stripe);
-  await asAdmin((tx) => tx`select public.coach_save_pause(${m.id}, ${pacificDay(3)}::date, ${pacificDay(9)}::date, 'Travel')`);
+  await asAdmin((tx) =>
+    tx`select public.coach_save_pause(${m.id}, ${pacificDay(3)}::date, ${pacificDay(9)}::date, 'Travel')`
+  );
   // deno-lint-ignore no-explicit-any
   const deps = { stripe: stripe as any, rpc };
   const r = await syncPauseShift(deps, m.id);
   assertEquals(r.moved_days, 7);
   assertEquals(stripe.subUpdates.length, 1);
-  const p = stripe.subUpdates[0].params as { trial_end: number; proration_behavior: string; metadata: Record<string, string> };
+  const p = stripe.subUpdates[0].params as {
+    trial_end: number;
+    proration_behavior: string;
+    metadata: Record<string, string>;
+  };
   assertEquals([p.trial_end, p.proration_behavior, p.metadata.tsunami_pause_days], [m.end + 7 * DAY, "none", "7"]);
   assertEquals((await syncPauseShift(deps, m.id)).moved_days, 0);
   assertEquals(stripe.subUpdates.length, 1);
@@ -55,7 +63,9 @@ Deno.test("removing a pause that has not started moves the charge back", opts, a
   const m = await member(stripe);
   // deno-lint-ignore no-explicit-any
   const deps = { stripe: stripe as any, rpc };
-  const [saved] = await asAdmin((tx) => tx`select public.coach_save_pause(${m.id}, ${pacificDay(2)}::date, ${pacificDay(15)}::date, 'Injury') as r`);
+  const [saved] = await asAdmin((tx) =>
+    tx`select public.coach_save_pause(${m.id}, ${pacificDay(2)}::date, ${pacificDay(15)}::date, 'Injury') as r`
+  );
   await syncPauseShift(deps, m.id);
   assertEquals(stripe.subs.get(m.sub)!.trial_end, m.end + 14 * DAY);
   await asAdmin((tx) => tx`select public.coach_end_pause(${(saved.r as { id: string }).id}::uuid)`);
@@ -75,4 +85,10 @@ Deno.test("a membership not billed by Stripe has nothing to move here", opts, as
   assertEquals([r.moved_days, stripe.subUpdates.length], [0, 0]);
 });
 
-Deno.test({ name: "close database", ...opts, fn: async () => { await sql.end(); } });
+Deno.test({
+  name: "close database",
+  ...opts,
+  fn: async () => {
+    await sql.end();
+  },
+});
