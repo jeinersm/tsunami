@@ -275,7 +275,7 @@ Small and low risk. Each item is its own pull request.
 - **F10, a deploy pipeline with your approval.**
   - A `deploy.yml` workflow runs when `main` changes, or by hand.
   - It applies new migrations with `supabase db push` and deploys only the functions that changed.
-  - It runs against staging first, then waits in a GitHub `production` environment that needs your approval before
+  - It runs against staging first, then waits in a GitHub `prod` environment that needs your approval before
     touching production.
   - The site publish already waits for production, so it follows on its own.
   - This ends the manual "fix the version number" step.
@@ -549,7 +549,7 @@ Each reviewer gives an A or better when all of this is true:
 
 ## Decisions for you
 
-1. **Pipeline access (F10):** create a Supabase access token for a GitHub `production` environment, with you as the
+1. **Pipeline access (F10):** create a Supabase access token for a GitHub `prod` environment, with you as the
    required approver.
 2. **Retention limits (F16):** accept the limits proposed above, or change them.
 3. **Second maintainer (F20):** who.
