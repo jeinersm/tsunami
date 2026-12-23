@@ -1,0 +1,70 @@
+name: iPhone Safari
+
+on:
+  pull_request:
+    paths: ["site/**", "tests/site/**", ".github/workflows/safari.yml"]
+  push:
+    branches: [main]
+    paths: ["site/**", "tests/site/**", ".github/workflows/safari.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: safari-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  safari:
+    name: Real Safari on an iPhone simulator
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+
+      - name: Start the newest iPhone
+        run: |
+          # Show the on-screen keyboard, as on a phone, not a Mac's.
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          read -r udid version < <(xcrun simctl list devices available --json | python3 -c '
+          import json, re, sys
+          found = [(tuple(map(int, re.findall(r"\d+", runtime.rsplit(".", 1)[1]))), phone["name"], phone["udid"])
+                   for runtime, phones in json.load(sys.stdin)["devices"].items() if ".iOS-" in runtime
+                   for phone in phones if re.fullmatch(r"iPhone \d+", phone["name"])]
+          version, _, udid = max(found)
+          print(udid, ".".join(map(str, version)))')
+          xcrun simctl bootstatus "$udid" -b
+          open -a Simulator --args -CurrentDeviceUDID "$udid"
+          xcrun simctl launch "$udid" com.apple.mobilesafari
+          echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
+          echo "IOS_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Install Appium
+        working-directory: tests/site/iphone
+        run: |
+          npm ci --no-audit --no-fund
+          echo "APPIUM_HOME=$PWD" >> "$GITHUB_ENV"
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Sign up, book, claim, cancel and scroll
+        env:
+          SHOTS: ${{ runner.temp }}/safari
+        run: node tests/site/safari.cjs
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: safari-screens-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/safari
+          if-no-files-found: ignore
+          retention-days: 7
