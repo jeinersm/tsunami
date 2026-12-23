@@ -166,7 +166,8 @@ Small and low risk. Each item is its own pull request.
     backup-freshness and money-check workflows, also open a GitHub issue when they fail.
   - Alerts reach admins by phone alert and email, not only GitHub.
   - *Done when:* each failure, faked on staging, reaches an admin within 15 minutes.
-- **F13, staying on Free, safely.** Decided: the club stays on the Free plan. That means:
+- **F13, staying on Free, safely.** Decided: the club stays on the Free plan. The app exists to save the club money,
+  and Supabase Pro would cut those savings by about a quarter. That means:
   - **Pausing:** Supabase pauses Free projects after about a week of low activity. Before launch, check with Supabase's
     docs or support whether the every-minute email and alert jobs already count as activity. If not, a scheduled GitHub
     workflow makes a real read every day. Either way, the 15-minute site check below alerts if the project pauses.
@@ -232,7 +233,7 @@ Each reviewer gives an A or better when all of this is true:
 4. **Required password characters (F2):** turn on "letters and digits" in Supabase → Authentication → Sign In /
    Providers → Email. Takes 1 minute and is free.
 
-Decided: stay on the Supabase Free plan (F13).
+Decided: stay on the Supabase Free plan (F13), because Pro would cut the app's savings by about a quarter.
 
 ## Order and size
 
