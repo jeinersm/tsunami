@@ -17,9 +17,13 @@ concurrency:
 
 jobs:
   safari:
-    name: Real Safari on an iPhone simulator
-    runs-on: macos-26
-    timeout-minutes: 20
+    name: Real Safari on an iPhone simulator (${{ matrix.mac }})
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-26, macos-26-intel, macos-15]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -55,7 +59,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: safari-screens-${{ github.run_attempt }}
+          name: safari-screens-${{ matrix.mac }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/safari
           if-no-files-found: ignore
           retention-days: 7
