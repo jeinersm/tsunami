@@ -490,11 +490,13 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
           JSON.stringify(text.trim().slice(0, 80)),
       );
     };
+    // Code is not screen text: the accessibility scanner the phone runs add is a <script> full of "null".
+    const hidden = (el) => !el || el.closest("script, style, noscript, template, #debug-panel");
     const scan = (node) => {
       if (node.nodeType === 3) {
-        return report(node.nodeValue || "", node.parentElement);
+        return hidden(node.parentElement) ? undefined : report(node.nodeValue || "", node.parentElement);
       }
-      if (node.nodeType !== 1 || node.closest("#debug-panel")) return;
+      if (node.nodeType !== 1 || hidden(node)) return;
       for (const a of ATTRS) {
         if (node.hasAttribute(a)) report(node.getAttribute(a), node);
       }
