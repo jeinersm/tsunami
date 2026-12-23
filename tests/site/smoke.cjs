@@ -562,7 +562,7 @@ let shot = 0;
 // Dec 22: app.js was split into app.js, app-state.js, practices-view.js and staff-view.js (gold star plan F5), so both
 // screens load 3 more files: 13 for booking (120 KB, about 2.0 s) and 21 for coach tools (174 KB, about 3.1 s). The
 // file counts went up by 3; the size and time budgets are unchanged.
-// Dec 23: the test server now sends files Brotli-compressed, as Cloudflare Pages sends the live site; until then it
+// Dec 22: the test server now sends files Brotli-compressed, as Cloudflare Pages sends the live site; until then it
 // sent them uncompressed, so the times counted bytes no phone downloads. Formatting the code (gold star plan F6) made
 // the files 19% bigger raw but 7% compressed, and the compressed times didn't change: booking about 1.22 s, coach tools
 // about 1.74 s, before and after. The time budgets came down to keep the same margin: 2.4 s to 1.5 s, and 3.5 s to

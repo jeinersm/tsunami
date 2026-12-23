@@ -13,7 +13,8 @@ waitlist owner, club approvals) are not repeated here.
 |---|---|---|
 | Senior staff engineer | B+ | Whether a team could run, change and ship this safely |
 | Stanford CS professor | A− | Whether the design is correct, explained and provable |
-| Security and reliability lead (new, below) | B | Whether member data and money are safe, and whether anyone notices when something breaks |
+| Security and reliability lead | B | Whether member data and money are safe, and whether anyone notices when something breaks |
+| UI/UX and design systems lead (new, below) | B | Whether players and coaches can do their task fast on a phone, in one consistent design |
 
 Done since the first two grades: a generated schema snapshot (`supabase/schema.sql`) and data-model diagram, lint in CI,
 a pause switch, and every hosted payment rehearsal that Stripe can act out.
@@ -48,6 +49,54 @@ The perspective of someone who has run payments systems that hold personal data,
 6. **Production is the test bed.** Test players, test payments and the beta testers all use the live database.
 7. **One person holds it all.** One maintainer knows how it works, can deploy it and has the keys.
 
+## The fourth review: UI/UX and design systems lead
+
+The perspective of a product designer who has shipped consumer phone apps and run a design system: can a player book
+and pay in under a minute on a phone at the pool, can a coach run a session one-handed, and do the screens read as one
+system? Reviewed Dec 22 from the real screens: the browser suite run on an iPhone 13 with a screenshot at the end of
+each of its scenarios (65 distinct screens), plus `site/styles.css` and the view code.
+
+**What earns the B.**
+
+- Phone first, and it shows: one column, big tap areas on the booking tiles and check-in, the header scrolls away on
+  phones so it never covers a button, and nothing scrolls sideways (a test checks every screen).
+- Accessibility is tested, not hoped for. axe-core finds no WCAG 2.1 A or AA problem on any screen, on an iPhone and in
+  dark mode. Focus rings, reduced motion and colour contrast are handled, and the reasons are written next to the
+  colours.
+- Status is always visible and in words: "You're in", "Pay to confirm", "Waitlist #1", "Held until 11:13 PM", "Full
+  refund until Wed, Dec 23 at 6:45 PM". A player rarely has to guess where they stand.
+- Plain language throughout, with empty states that say what will appear ("Nothing waiting. Refunds that have not gone
+  through show up here.").
+- Colour, type and dark mode are tokens in one place, matched to tsunamipolo.org, and the roster shows first name and
+  last initial only.
+
+**What holds it back.**
+
+1. **Errors float away.** A wrong password, a failed payment or a refused booking appears as a red toast in the middle
+   of the screen, often four to eight lines long. It covers the card it is about and then disappears. Errors belong next
+   to what caused them: under the field, on the card, or in a banner that stays until it is dealt with.
+2. **The main button looks switched off.** Primary actions ("Sign in", "Create account", "Pay $15") are pale green with
+   dark text, quieter than the white secondary buttons beside them. On a bright pool deck the one thing to tap should be
+   the strongest thing on the screen.
+3. **Banners pile up above the list.** The test-mode notice (gone at launch), then up to three action banners ("You owe
+   $15", "A spot opened", "Finish paying") can push the first practice below the fold. There is no single "needs you"
+   area that puts the most urgent thing first.
+4. **Coach tools have two layers of tab grids.** Seven tabs wrap to two rows, and Reports adds five more in two rows,
+   so a quarter of a phone screen is navigation before any content.
+5. **Long explanations up front.** The waitlist rules, the pause switch and several reports open with a paragraph of
+   five to nine lines. They are clear, but they sit between the person and the thing they came to do.
+6. **No scale behind the tokens.** The stylesheet uses 19 font sizes, 16 corner radii and 57 different paddings, and 19
+   elements are styled inline in the code. Nothing documents the components (button, chip, card, banner, sheet,
+   field), so new screens drift: the coach's account credit form uses unstyled browser fields.
+7. **Small tap targets.** Small buttons are about 37 px tall and chips about 27 px, under the 44-point size phones are
+   designed around. Nothing tests target size.
+8. **First-run gates arrive one at a time.** Profile, code of conduct, waiver, USA Water Polo and agreements each appear
+   as a separate banner when they block something. A new player can't see how many steps are left.
+9. **A visible bug.** The coach's member panel prints "null" and "nullnull" where an optional line is missing (the DOM's
+   `replaceChildren` writes `null` as text, unlike the app's `h()`), so a coach sees it for most members.
+10. **Not yet tested with players.** The beta testers use it, but no one has watched five players try the main tasks
+    and timed them.
+
 ## Every open finding
 
 | # | Finding | From | Phase |
@@ -77,6 +126,16 @@ The perspective of someone who has run payments systems that hold personal data,
 | F23 | No step-by-step picture of booking, payment and refund, including lost and repeated messages | Professor | 2 |
 | F24 | No threat model tying risks to their defences and tests | Security | 2 |
 | F25 | Edge Functions call the database untyped: a renamed field breaks production, not the build | Staff | 2 |
+| F26 | The coach's member panel prints "null" where an optional line is missing | UX | 7 |
+| F27 | Errors appear as long floating toasts instead of next to their cause | UX | 7 |
+| F28 | The primary button is the palest on the screen | UX | 7 |
+| F29 | Action banners stack and push the practice list down | UX | 7 |
+| F30 | Coach tools open with two layers of wrapping tab grids | UX | 7 |
+| F31 | No type, spacing or radius scale; no documented components | UX | 7 |
+| F32 | Small buttons and chips under the 44-point tap size; untested | UX | 7 |
+| F33 | First-run requirements arrive one banner at a time | UX | 7 |
+| F34 | Long explanations sit before the main content | UX | 7 |
+| F35 | Never tested with players watching | UX | 7 |
 
 Accepted as they are, with the reason recorded in Phase 2's decision log:
 
@@ -125,7 +184,7 @@ Small and low risk. Each item is its own pull request.
   - Formatting commits go in `.git-blame-ignore-revs`, so `git blame` skips them.
   - *Done when:* CI checks formatting, and no line of code or comment in `site/` or `supabase/functions/` is over 120
     characters. Text players read stays one unbroken string, so it can be searched for.
-  - **Built Dec 23:** `deno fmt` at 120 columns over the site, the Edge Functions, the tests and the scripts, and
+  - **Built Dec 22:** `deno fmt` at 120 columns over the site, the Edge Functions, the tests and the scripts, and
     `deno fmt --check` in CI. Lines over 160 characters in the site went from 464 to 31, every one a message players
     read. 61 long comments were rewrapped by hand and 4 end-of-line comments moved above their code. SQL isn't
     formatted (`deno fmt` doesn't read it), and the migrations stay as written.
@@ -265,6 +324,42 @@ Small and low risk. Each item is its own pull request.
   - They then ship one small change through the Phase 3 pipeline.
   - *Done when:* both happen in under an hour, with the README fixed wherever they got stuck.
 
+## Phase 7: Easy to use
+
+- **F26, fix the "null" text.** One helper that skips empty children, used everywhere the code fills an element.
+  - *Done when:* the browser suite fails on any screen whose text contains "null", "undefined" or "NaN", and passes.
+- **F27, errors where they happen.** Form errors under the field, tied to it for screen readers (`aria-describedby`)
+  and kept until fixed; errors about a practice on its card; toasts only for short confirmations ("Saved").
+  - *Done when:* no error toast is longer than one line, and every form error is announced and stays visible.
+- **F28, one clear primary button per screen.** A solid, high-contrast primary style (the logo's dark green with white
+  text, checked at 4.5:1 or better), with secondary and quiet styles beneath it.
+  - *Done when:* each screen has at most one primary button, and the colour check covers all three styles.
+- **F29, one "needs you" area.** Action banners merge into one list at the top, most urgent first (pay before a hold
+  runs out, then owed, then profile), each with one button. The practice list starts on the first screen.
+  - *Done when:* with three things owed, the first practice still shows without scrolling on an iPhone SE.
+- **F30, simpler coach navigation.** Group the seven sections into four (Today, People, Money, Setup) with the rest
+  one tap down, and Reports as a list rather than a second tab grid.
+  - *Done when:* coach navigation takes one row on a 375-pixel-wide phone.
+- **F31, a design system you can see.**
+  - A type scale (6 sizes), a spacing scale (8 steps) and 4 radii as tokens; every size in `styles.css` uses one.
+  - The inline styles move into classes.
+  - A `docs/design-system.md` page, plus a hidden `#styleguide` screen showing every component in light and dark.
+  - *Done when:* a test fails on a font size, padding or radius in `styles.css` that isn't a token, and on any inline
+    style outside the few that must be computed.
+- **F32, thumb-sized targets.** Every button, chip that acts, and link in a list is at least 44 by 44 points (24 at the
+  very least, WCAG 2.2's floor, for dense coach tables).
+  - *Done when:* the browser suite measures every tappable element on every screen and fails under the limit.
+- **F33, a first-run checklist.** One card for a new player: "Before your first practice: 2 of 4 done", with each step
+  linked. Banners for those steps stop once the card shows.
+  - *Done when:* a new player sees every remaining step on one screen.
+- **F34, shorter explanations.** Each long paragraph becomes one line plus "How this works", opened on tap.
+  - *Done when:* no explanation before a screen's main content runs longer than two lines on a phone.
+- **F35, test with players.** Five players and two coaches, on their own phones, each try: sign up, book and pay, join
+  a waitlist and claim the spot, cancel, and (coaches) run check-in and a refund. Time each task and note where they
+  stop. Repeat after Phase 7.
+  - *Done when:* every task succeeds for at least four of five people, booking and paying takes under a minute, and
+    the findings are written up in `docs/usability-test.md`.
+
 ## What gold star means
 
 Each reviewer gives an A or better when all of this is true:
@@ -277,6 +372,8 @@ Each reviewer gives an A or better when all of this is true:
 - A restore has been practised in the last 90 days.
 - No site file is over 700 lines, and README, HANDOFF and the architecture page stay within their limits.
 - A second person has set it up and shipped a change.
+- Five players and two coaches have done the main tasks on their own phones, and booking and paying takes under a
+  minute.
 
 ## Decisions for you
 
@@ -291,7 +388,8 @@ Decided: stay on the Supabase Free plan (F13), because Pro would cut the app's s
 
 ## Order and size
 
-Suggested order: Phase 1, then Phase 2, then 3 and 4 together, then 5 and 6.
+Suggested order: Phase 1, then Phase 2, then 3 and 4 together, then 5 and 6. Phase 7 can run alongside any of them,
+since it touches only the site; F26 first, because coaches see it now.
 
 | Phase | Pull requests | Needs you |
 |---|---|---|
@@ -301,5 +399,6 @@ Suggested order: Phase 1, then Phase 2, then 3 and 4 together, then 5 and 6.
 | 4 | 3 | Second admin for the runbook test |
 | 5 | 2 | Retention limits; privacy policy approval |
 | 6 | 3 | A second maintainer |
+| 7 | 8 to 10 | Five players and two coaches for the usability test |
 
 Phases 1 and 2 need almost nothing from you and can start right away.
