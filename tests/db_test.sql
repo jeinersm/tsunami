@@ -9031,6 +9031,7 @@ rollback;
 -- tests/functions/architecture_test.ts.
 \i supabase/migrations/20261222100000_least_privilege_grants.sql
 \i supabase/migrations/20261223080000_preferred_cap_numbers.sql
+\i supabase/migrations/20261223200000_data_retention.sql
 \i supabase/migrations/20261223230000_app_errors.sql
 select pg_temp.chk('rule: signed-out visitors can run two database functions: the schedule, and reporting an app error',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
@@ -9228,7 +9229,6 @@ select pg_temp.chk('errors: ...and one an hour short of it stays',
 rollback;
 
 -- Old records are deleted once past their limit (20261223200000)
-\i supabase/migrations/20261223200000_data_retention.sql
 begin;
 \set RT_P '20261223-0000-0000-0000-0000000000f1'
 insert into auth.users (id, email, raw_user_meta_data)
