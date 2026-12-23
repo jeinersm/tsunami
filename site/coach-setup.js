@@ -907,7 +907,7 @@ export function createCoachSetup({ act, ask, modal, toast, pname, tiersEnabled, 
       .sort((a, b) => (a.role === b.role ? pname(a.id).localeCompare(pname(b.id)) : a.role === "admin" ? -1 : 1));
     const level = (r) => (r === "admin" ? "Admin" : "Coach");
     // Staff added by email before they have an account: the database applies the level once they confirm that email.
-    const add = () => {
+    const addStaff = () => {
       const v = { email: "", role: "coach" };
       const close = modal([
         h("h3", { text: "Add staff by email" }),
@@ -1021,7 +1021,7 @@ export function createCoachSetup({ act, ask, modal, toast, pname, tiersEnabled, 
         text:
           "Admins can do everything. Coaches see rosters (with phone, emergency contact and medical notes), mark no-shows and see attendance; they can't see payments or change practices. To change someone's access, open them on the Members tab. To add someone before they have an account, add them by email.",
       }),
-      h("div", { class: "row" }, h("button", { class: "btn", text: "Add staff by email", onclick: add })),
+      h("div", { class: "row" }, h("button", { class: "btn", text: "Add staff by email", onclick: addStaff })),
     );
   }
   function plansPanel(allPlans) {

@@ -1,6 +1,6 @@
 // Practice editor and scheduling dialogs. Saved schedules still go through Supabase and its database rules.
 import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
-import { F, h, ms, pacificDate, plural, range, TZ } from "./view-helpers.js?v=__BUILD__";
+import { add, F, fill, h, ms, pacificDate, plural, range, TZ } from "./view-helpers.js?v=__BUILD__";
 
 // "2026-12-08" + "18:45" in Pacific time -> epoch ms, whatever the viewer's own time zone.
 function pacificToUtc(date, time) {
@@ -112,7 +112,7 @@ function practiceDatePicker(today, changed) {
         },
       });
     });
-    dates.replaceChildren(...header, ...blanks, ...buttons);
+    fill(dates, ...header, ...blanks, ...buttons);
   }
   draw();
   return {
@@ -499,7 +499,8 @@ export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnable
       ),
       days.field,
     );
-    fields.append(
+    add(
+      fields,
       ...(edit
         ? [
           practiceDates,
@@ -528,7 +529,7 @@ export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnable
     let reviewed = null, args = null;
     function clearPreview() {
       reviewed = null;
-      preview.replaceChildren();
+      fill(preview);
       save.hidden = true;
       check.className = "btn primary";
       error.hidden = true;
@@ -653,7 +654,8 @@ export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnable
             ? "No changes to preview"
             : "No new practices to add",
         });
-        preview.replaceChildren(
+        fill(
+          preview,
           title,
           ...(edit && count ? [h("p", { class: "muted", text: "Existing bookings stay with their practices." })] : []),
           ...(result.rows.length

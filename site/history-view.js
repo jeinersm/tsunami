@@ -1,4 +1,4 @@
-import { F, h, money, ms, shortDate, tm } from "./view-helpers.js?v=__BUILD__";
+import { F, fill, h, money, ms, shortDate, tm } from "./view-helpers.js?v=__BUILD__";
 
 // A person's whole history (020): every session booked here and, before the switch, in TeamUp, and every payment in
 // both. Players see their own on the Account page; coaches see anyone's in Members. One block, so both read the same.
@@ -194,12 +194,13 @@ export function creditEntries(c) {
 // Coaches: a member's whole history (Members), or a TeamUp person's (TeamUp tab), loaded when they open it. Both come
 // back in the same shape (020, 021), with no limit on how many sessions.
 export function historyInto(box, load) {
-  box.replaceChildren(h("small", { text: "Loading…" }));
+  fill(box, h("small", { text: "Loading…" }));
   load().then((hist) => {
     const st = { filter: "all", shown: 25 }, pay = { shown: 25 };
     const t = hist.totals || {}, pays = hist.payments || [];
     const draw = () =>
-      box.replaceChildren(
+      fill(
+        box,
         ...sessionsBlock(hist, st, draw),
         h("h4", { text: "Payments" }),
         h("p", {
@@ -225,5 +226,5 @@ export function historyInto(box, load) {
         ...[teamupMemberships(hist)].filter(Boolean),
       );
     draw();
-  }).catch((er) => box.replaceChildren(h("small", { text: er.message })));
+  }).catch((er) => fill(box, h("small", { text: er.message })));
 }

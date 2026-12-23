@@ -1,6 +1,18 @@
 // Staff check-in, team assignments, walk-ins, and end-of-practice attendance.
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
-import { F, h, money, ms, plural, range, redrawList, tm, usawPrompting } from "./view-helpers.js?v=__BUILD__";
+import {
+  add,
+  F,
+  fill,
+  h,
+  money,
+  ms,
+  plural,
+  range,
+  redrawList,
+  tm,
+  usawPrompting,
+} from "./view-helpers.js?v=__BUILD__";
 
 const fullName = (s) => ((s.first_name || "") + " " + (s.last_name || "")).trim() || "Someone";
 const pronounsOf = (s) => (s.pronouns && s.pronouns !== "Prefer not to answer" ? "(" + s.pronouns + ")" : "");
@@ -209,7 +221,7 @@ export function createCoachCheckin({
         if (!ghost) {
           if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
           ghost = h("span", { class: "team-ghost", "aria-hidden": "true", text: drag.name });
-          e.currentTarget.append(ghost);
+          add(e.currentTarget, ghost);
           e.currentTarget.classList.add("dragging");
         }
         ghost.style.left = e.clientX + "px";
@@ -360,7 +372,7 @@ export function createCoachCheckin({
           : "Nobody is signed up.",
       })];
     };
-    list.replaceChildren(...draw());
+    fill(list, ...draw());
     out.push(
       h(
         "label",
@@ -869,7 +881,8 @@ export function createCoachCheckin({
     const taken = new Set((c.rows || []).filter((s) => s.status === "confirmed").map((s) => s.user_id));
     const results = h("div", { class: "list picks", id: "wi_results" }), picked = h("div", { id: "wi_picked" });
     const show = () =>
-      picked.replaceChildren(
+      fill(
+        picked,
         v.user
           ? h("div", { class: "msg" }, h("b", { text: v.user.name }))
           : h("small", { class: "muted", text: "Type at least two letters of their name." }),
@@ -877,19 +890,20 @@ export function createCoachCheckin({
     const search = async () => {
       const n = ++v.seq, ql = v.query.trim();
       if (ql.length < 2) {
-        results.replaceChildren();
+        fill(results);
         return;
       }
       let hits = [];
       try {
         hits = (await rpc("staff_find_players", { p_query: ql })) || [];
       } catch (e) {
-        results.replaceChildren(h("small", { class: "muted", text: e.message }));
+        fill(results, h("small", { class: "muted", text: e.message }));
         return;
       }
       if (n !== v.seq) return; // a newer search is on its way
       hits = hits.filter((x) => !taken.has(x.id));
-      results.replaceChildren(
+      fill(
+        results,
         ...(hits.length
           ? hits.map((x) =>
             h(
@@ -899,7 +913,7 @@ export function createCoachCheckin({
                 type: "button",
                 onclick: () => {
                   v.user = { id: x.id, name: fullName(x) };
-                  results.replaceChildren();
+                  fill(results);
                   show();
                 },
               },
