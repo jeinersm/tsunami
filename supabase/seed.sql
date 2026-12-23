@@ -3,7 +3,7 @@
 -- Safe to run again: it updates settings and only adds pools, plans and practices that are missing.
 --
 -- Sources: James, Dec 2026 (prices slide, 8 practices a month, 2-week signup window, addresses,
--- Saturdays at CCSF are intermittent); TeamUp schedule in HANDOFF.md.
+-- Saturdays at CCSF are intermittent); TeamUp schedule in docs/business-rules.md.
 -- Free cancellation until 2 hours before practice and signups 7 days ahead (TeamUp's rules, James, Dec 12).
 
 begin;

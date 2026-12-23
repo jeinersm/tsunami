@@ -1,0 +1,184 @@
+# Testing
+
+Every test suite, how to run it, and what it covers. The short version is in [README.md](../README.md#testing). Moved
+from README.md on Dec 22, 2026.
+
+The local suites use Postgres 16, Deno 2 and Node with Playwright.
+[GitHub Actions](.github/workflows/tests.yml) runs them with disposable Postgres and fake Stripe.
+Automatic Pages publishes start when site files change. Both automatic and manual deploys wait for the same test workflow.
+Both also stop unless production already has every migration and Edge Function in the commit (`scripts/check_live_backend.py`, read-only, using the backup's `SUPABASE_DB_URL` secret, which must reach the same project the site calls in `site/config.js`, or nothing is checked). The function check sends a GET with the site's public anon JWT; a 401 stops the publish because it may come from the gateway rather than the function. It cannot tell whether a
+deployed function has the latest code, so redeploying changed functions stays a rollout step. After the rollout, rerun the
+publish from Actions.
+
+After adding a migration, run `python3 tests/check_migrations.py` to verify that the SQL test includes it in order,
+then `scripts/schema_snapshot.sh` to regenerate `supabase/schema.sql` (the whole database as it stands after every
+migration: one current definition of each table, function, policy and grant) and `docs/data-model.md` (a diagram of the
+tables and their foreign keys). Commit both; CI fails if they are out of date. The migrations stay the source of truth;
+read the snapshot, or its diff in a pull request, to see what actually runs.
+Follow the [maintenance and CI checklist](docs/maintenance-and-ci-checklist.md) for the frontend rollout.
+
+`tests/callable_functions.txt` lists every database function that players or signed-out visitors can call, and the check
+each one makes (`admin`, `coach`, `own`, `public` with a reason, or `delegates:` to the function that checks). After
+`tests/db_test.sql`, `tests/callable_functions_test.sql` compares it with the database: a new callable function without a
+line, or a function whose check no longer appears in its body, fails CI and prints the line it expects.
+
+Every GitHub Action in `.github/workflows` is pinned to a full commit SHA with its version in a comment
+(`actions/checkout@<sha> # v5`), so a moved tag can't change what CI runs; `python3 tests/check_actions_pinned.py`
+checks this in CI. Dependabot (`.github/dependabot.yml`) opens a weekly pull request for action and Playwright updates.
+
+```bash
+createdb t1 && psql -v ON_ERROR_STOP=1 -q t1 -f tests/db_test.sql
+psql -v ON_ERROR_STOP=1 -q t1 -f tests/callable_functions_test.sql
+```
+
+Ends with `ALL DB TESTS PASSED` (run it with `-v ON_ERROR_STOP=1`). Uses `tests/auth_stub.sql` in place of Supabase's auth schema.
+
+```bash
+deno task check
+```
+
+Type-checks the Edge Functions and their tests.
+
+```bash
+deno task lint
+```
+
+Lints the site, the Edge Functions and the tests (CI runs it too). Settings are in `deno.json`: the bundled Supabase SDK
+is skipped, and three rules are off because they do not fit this code: `no-window` and `no-window-prefix` (the site runs
+in browsers, where `window` is normal) and `no-import-prefix` (each Edge Function imports its packages by `npm:` or
+`jsr:` URL, as Supabase deploys them one at a time).
+
+```bash
+deno task test:functions
+```
+
+Tests against a real local Postgres with all migrations cover the webhook, refunds, coach charges to a saved card, the
+money check, closing an account, and where Stripe sends payers back and how the functions read a coach's two-step sign-in
+from the token. Only Stripe's API is faked, and
+webhook signatures are made and verified with Stripe's own library. Connects to
+`postgres://postgres:postgres@127.0.0.1:5432` unless `TEST_DATABASE_URL` is set, and creates scratch databases
+`tsunami_fn_test` and `tsunami_fn_refunds`.
+
+The [practice checkout and refund transitions](docs/payment-state-transitions.md) document the lifecycle invariants and
+the generated event-ordering and credit-conservation cases covered by the refund tests.
+The [practice booking transitions](docs/booking-state-transitions.md) list the booking states, the rules that hold
+after every step, and the generated booking sequences that check them (`SEQUENCE_SEED=n` replays one run).
+
+```bash
+npm ci --prefix tests/site
+(cd tests/site && npx playwright install chromium)
+node tests/site/smoke.cjs
+```
+
+Drives the site in Chromium with a recording fake of supabase-js, then checks every table, column, filter, database
+function and argument the site uses against the real schema. Uses `PGHOST`/`PGUSER`/`PGPASSWORD` (defaults
+127.0.0.1 / postgres / postgres). Every screen is checked for sideways scrolling. Options:
+`DEVICE="iPhone 13"` (or any Playwright device, such as `"Pixel 7"` or `"iPhone SE"`) runs it as that phone; `DARK=1`
+in dark mode; `AXE=tests/site/node_modules/axe-core/axe.min.js` (installed by the browser test setup) also runs axe-core's WCAG 2.1 A and AA
+checks on every screen; `SITE_TEST_DB=name` picks the scratch database, for runs side by side; `SHOTS=/some/dir`
+saves screenshots. GitHub Actions runs the phone and axe-core checks together in the Browser on phone workflow.
+
+```bash
+node tests/site/header_fit.cjs
+```
+
+Checks the header at nine widths from 320px phones to desktop, in light and dark mode: the team name is never cut off
+(on a phone it wraps to "Tsunami / Water Polo") and the page never scrolls sideways.
+
+```bash
+python3 -m pip install -r tests/rush/requirements.txt
+python3 tests/rush/rush_test.py
+```
+
+Rush test: dozens of players tap at the same instant against a local database. It checks a practice never holds more
+people than it has spots, the waitlist keeps the order people tapped, and nobody gets a deadlock. Never point it at
+the real project. Set Postgres `max_connections` above 100 to cover the largest scenario and its coordinator.
+
+**Times of day.** The database runs in UTC, so from 4 or 5 PM Pacific its date is already tomorrow, and on a month's
+last evening its month is already the next one. Two kinds of check cover this:
+
+- `tests/db_test.sql` checks the rules that take a date (a member's monthly count, pauses, discount codes, credit and
+  USA Water Polo expiry, session labels) at 8 PM on January 31 and the evening before, where the UTC date is already
+  the next day. They pass or fail the same at any hour.
+- The [Clock workflow](.github/workflows/clock.yml) runs the database, Edge Function and concurrency suites, plus
+  `tests/clock/now_checks.sql` for rules that read the current time, with the clock moved to seven moments: a
+  month's last and first minutes, 4:30 PM (UTC already tomorrow), the start and end of overnight quiet hours, and
+  both daylight saving changes. `tests/clock/run_at.sh` needs Linux and libfaketime, so it runs in CI: on pull
+  requests that touch `supabase/` or `tests/`, weekly, and on demand.
+
+**Post-deploy check against the real project** (needs a Supabase personal access token; creates four throwaway
+`tsunami-e2e-*@example.com` accounts, a player, an admin ("coach" in the file), a coach at the attendance-only level
+("staff") and a "leaver" who closes their account (the payment check uses
+the leaver as a second player who pays), plus a
+`tsunami-e2e-event`; reserves and gives up real spots, then deletes them). Run cleanup and setup again before each
+live check: each leaves memberships and signups behind, and the payment check refuses to start on a used player.
+
+Setup gives the test admin and coach an authenticator and writes their secrets to the JSON file (mode 600), so the tests can type
+the coach's code (`tests/live/totp.cjs`).
+
+Setup also picks the two practices the checks sign up for: the next two open ones starting more than 26 hours from now,
+because the payment check expects a full refund when it cancels. If there aren't two (the evening before a practice,
+or a holiday week), it copies the next real practice's pool, price, caps, refund rules and time of day onto later days
+when that pool is free at that time, named `tsunami-e2e-copy-*`, which cleanup removes.
+
+```bash
+export SUPABASE_ACCESS_TOKEN=sbp_...
+python3 tests/live/accounts.py setup vpmfdpfyziyjyicebbcc /tmp/live.json
+node tests/live/site_live.cjs /tmp/live.json vpmfdpfyziyjyicebbcc
+python3 tests/live/accounts.py cleanup vpmfdpfyziyjyicebbcc
+```
+
+Both live checks take `SITE=https://signup.tsunamipolo.org` to test the hosted site instead of a local copy, and
+`STEPS=I,J` runs only some of the payment steps.
+
+**Real Stripe test-mode payments against the real project** (needs the Stripe test keys set on the project and network
+access to Stripe's checkout and billing pages; it serves the site on `http://localhost:8080`, and Stripe returns there). It pays on Stripe's hosted
+Checkout with test cards, lets Stripe deliver the webhooks, and checks the database after each step. It refuses to pay
+unless the Checkout session is a test-mode one. It adds practices named `tsunami-e2e-*`, which cleanup deletes.
+
+```bash
+python3 tests/live/accounts.py setup vpmfdpfyziyjyicebbcc /tmp/live.json
+node tests/live/stripe_live.cjs /tmp/live.json vpmfdpfyziyjyicebbcc
+python3 tests/live/accounts.py cleanup vpmfdpfyziyjyicebbcc
+```
+
+If a run stops before its last step, the test player may still have a test membership: run
+`node tests/live/stripe_live.cjs /tmp/live.json vpmfdpfyziyjyicebbcc cancel-membership` before cleanup.
+
+**Staff levels, check-in and teams on the real project** (024–027). `roles_live.py` signs in as each level through
+Supabase's own API and checks what it can read and call: visitors nothing; a player only their own rows; a coach
+(attendance level) rosters with medical notes and emergency contacts, check-in and teams, but no payments, refunds,
+settings or other people's rows; an admin also sees payments, but only after the authenticator code. `staff_live.cjs` drives
+the hosted site in Chromium: the coach opens check-in, the player checks in with the pool code, the coach moves them
+to a team, adds a walk-in who then owes $15, and ends a practice marking a no-show. The walk-in can't sign up, and
+`create-checkout` refuses a held spot while they owe (027), then opens Stripe Checkout once it's paid. Both make their
+own `tsunami-e2e-*` practices and probe rows; cleanup removes what's left.
+
+```bash
+python3 tests/live/accounts.py setup vpmfdpfyziyjyicebbcc /tmp/live.json
+python3 tests/live/roles_live.py /tmp/live.json vpmfdpfyziyjyicebbcc
+SITE=https://signup.tsunamipolo.org node tests/live/staff_live.cjs /tmp/live.json vpmfdpfyziyjyicebbcc
+python3 tests/live/accounts.py cleanup vpmfdpfyziyjyicebbcc
+```
+
+During rollout of the staged TeamUp importer, pause coach imports from the database migration until the new site
+is published. The database revokes the legacy import function when the staged publisher takes over.
+
+**TeamUp import at real volumes** (made-up people at TeamUp's real row counts, all `@example.invalid`): times each
+500-row upload and the scheduled atomic publication. Use a disposable staging project with empty TeamUp tables and a coach fixture created there. The script checks, imports, and cleans up against that same project.
+
+```bash
+python3 tests/live/accounts.py setup-teamup <staging-ref> /tmp/staging-live.json
+python3 tests/live/teamup_volume.py /tmp/staging-live.json <staging-ref> \
+  --confirm-disposable-project <staging-ref>
+```
+
+`scripts/supabase_sql.py <ref> file.sql` (or `-c "sql"`) runs SQL on the project through the Management API.
+`scripts/backup.sh` makes an encrypted backup (see Backups); it was tested by restoring a backup of the local test
+database into an empty one: every table's row count, every function, policy and trigger matched.
+
+**A problem only someone else can see:** ask them to open the site with `?debug=1` (for example
+`https://signup.tsunamipolo.org/?debug=1`), do what goes wrong, press **Copy log** in the yellow panel and paste it.
+`site/debug.js` records their browser and window size, each tap, each scroll or focus change the app's code asks for
+(with where in the code), and any jump in the scroll position they didn't make themselves, with its likely cause.
+It records no names or contact details, and keeps the log in the tab until it is closed.
