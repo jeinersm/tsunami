@@ -122,9 +122,10 @@ Deno.test("when two tabs switch at once, the Checkout one of them just opened st
   const third = await fixture("Half-year two tabs", 6, first.userId);
   assert((await recurringCheckout(dependencies(stripe), first)).url);
   let winner: { url?: string } = {};
-  const beaten: typeof rpc = async (name, params) => {
+  const beaten: typeof rpc = async (...call) => {
+    const [name, params] = call as [string, Record<string, unknown>];
     if (name === "reserve_recurring_checkout" && params.p_replace) winner = await recurringCheckout(dependencies(stripe), third);
-    return await rpc(name, params);
+    return await rpc(...call);
   };
   const loser = await recurringCheckout(dependencies(stripe, beaten), second);
   assert(winner.url);
@@ -236,8 +237,8 @@ Deno.test("a failed asynchronous annual payment releases its attempt and reports
 Deno.test("a retry after losing the save reuses the same Stripe request even when the return URL changes", opts, async () => {
   const stripe = new FakeStripe();
   const args = await fixture("Monthly lost response");
-  const failSave: typeof rpc = (name, params) =>
-    name === "save_recurring_checkout" ? Promise.reject(new Error("lost database connection")) : rpc(name, params);
+  const failSave: typeof rpc = (...call) =>
+    call[0] === "save_recurring_checkout" ? Promise.reject(new Error("lost database connection")) : rpc(...call);
   await assertRejects(() => recurringCheckout(dependencies(stripe, failSave), args), Error, "lost database connection");
   const retry = await recurringCheckout(dependencies(stripe),
     { ...args, params: { ...args.params, success_url: "https://different.example.test/" } });
@@ -264,8 +265,8 @@ Deno.test("without ACH the membership is sold by card, and a retry finds that Ch
   const request: Parameters<typeof recurringCheckout>[1] = {
     ...args, params: { ...args.params, payment_method_types: ["us_bank_account", "card"] },
   };
-  const failSave: typeof rpc = (name, values) =>
-    name === "save_recurring_checkout" ? Promise.reject(new Error("lost session ID")) : rpc(name, values);
+  const failSave: typeof rpc = (...call) =>
+    call[0] === "save_recurring_checkout" ? Promise.reject(new Error("lost session ID")) : rpc(...call);
 
   await assertRejects(() => recurringCheckout(dependencies(stripe, failSave), request), Error, "lost session ID");
   stripe.noAch = false;
@@ -309,8 +310,8 @@ Deno.test("an attempt from test mode does not block the player once the app is l
 Deno.test("a completed checkout with a lost session ID is held until the subscription webhook records it", opts, async () => {
   const stripe = new FakeStripe();
   const args = await fixture("Monthly delayed webhook");
-  const failSave: typeof rpc = (name, params) =>
-    name === "save_recurring_checkout" ? Promise.reject(new Error("lost session ID")) : rpc(name, params);
+  const failSave: typeof rpc = (...call) =>
+    call[0] === "save_recurring_checkout" ? Promise.reject(new Error("lost session ID")) : rpc(...call);
   await assertRejects(() => recurringCheckout(dependencies(stripe, failSave), args), Error, "lost session ID");
   const made = stripe.sessionsMade[0];
   const page = await stripe.checkout.sessions.list({ customer: args.params.customer, created: { gte: 0 } });

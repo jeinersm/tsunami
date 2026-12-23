@@ -95,3 +95,5 @@ fi
 cp "$tmp/schema.sql" supabase/schema.sql
 cp "$tmp/data-model.md" docs/data-model.md
 echo "Wrote supabase/schema.sql ($(wc -l < supabase/schema.sql | tr -d ' ') lines) and docs/data-model.md."
+# The Edge Functions' database-call types come from the snapshot (gold star plan F25).
+deno run --allow-read --allow-write scripts/db_types.ts

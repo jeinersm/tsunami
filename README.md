@@ -41,7 +41,7 @@ Open **Tsunami** from your Home Screen and sign in. Practice signup and payment 
 | Piece | What it does |
 |---|---|
 | `supabase/migrations/` | Tables, row-level security and every rule: capacity, holds, waitlist, memberships, refunds. Never edit one that has been applied; add a new one. [docs/history.md](docs/history.md) lists each. |
-| `supabase/schema.sql`, `docs/data-model.md` | Generated from the migrations by `scripts/schema_snapshot.sh`: the database as it stands, and a diagram of its tables. |
+| `supabase/schema.sql`, `docs/data-model.md`, `supabase/functions/_shared/db_types.ts` | Generated from the migrations by `scripts/schema_snapshot.sh`: the database as it stands, a diagram of its tables, and the types of every database function the Edge Functions may call. |
 | `supabase/seed.sql` | Launch prices, pools, membership plans, and Tue/Thu practices at MLK Jr. Pool for the next 12 weeks. |
 | `supabase/functions/` | `create-checkout`, `stripe-webhook`, `cancel-signup`, `cancel-practice`, `billing-portal`, `refund-payment`, `discount-sync`, `charge-saved-card`, `close-account`, `money-check`, `pause-membership`, `send-push`, `send-email` and `send-refunds`. They move facts between Stripe and the database functions; they decide nothing themselves. |
 | `site/` | The app shell and views in `app.js`, client setup and requests in `supabase-client.js`, staff scheduling in `practice-scheduling.js`, the player account in `account.js`, and the Coach tools Members, Payments, Reports, Setup, TeamUp and USA Water Polo workflows in `coach-members.js`, `coach-payments.js`, `coach-reports.js`, `coach-setup.js`, `coach-teamup.js` and `coach-usawp.js` (the last loads only when its tab opens), with the CSV reader they share in `csv.js`. The pinned Supabase SDK is in `vendor/`. |
@@ -114,8 +114,8 @@ each one makes (`admin`, `coach`, `own`, `public` with a reason, or `delegates:`
 longer appears in its body, and prints the line it expects.
 
 **After adding a migration**, run `python3 tests/check_migrations.py` (the SQL test includes it, in order), then
-`scripts/schema_snapshot.sh` to regenerate `supabase/schema.sql` and `docs/data-model.md`. Commit both; CI fails if they
-are out of date. The migrations stay the source of truth; the snapshot, or its diff in a pull request, shows what runs.
+`scripts/schema_snapshot.sh` to regenerate `supabase/schema.sql`, `docs/data-model.md` and the Edge Functions'
+`db_types.ts`. Commit all three; CI fails if they are out of date. The migrations stay the source of truth; the snapshot, or its diff in a pull request, shows what runs.
 
 **Edge Functions** (type check, lint, then tests against a real local Postgres with all migrations; only Stripe's API is
 faked, and webhook signatures are made and verified with Stripe's own library):
