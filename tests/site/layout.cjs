@@ -174,6 +174,8 @@ const largeText = (page) =>
 const MEANT = {
   // Paying takes the banner above the list away. The one "needs you" area (gold star plan F29) will change this.
   "removing-a-payment-banner-keeps-focus-on-the-same-remaining-signup": ["moves by itself"],
+  // Someone joins the waitlist, and with a wide font "2/2 · 1 waiting" needs a second line where "2/2" didn't.
+  "a-practices-refresh-updates-availability-waitlist-and-roster-counts-together": ["moves by itself"],
 };
 
 const problems = new Map();

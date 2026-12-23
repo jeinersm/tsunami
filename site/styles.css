@@ -76,7 +76,7 @@ main{max-width:680px;margin:0 auto;padding:16px 16px 64px;display:flex;flex-dire
 .head .t{font-weight:600;margin-top:2px}
 .head .a{color:var(--muted);font-size:14px;margin-top:2px}
 .chip{display:inline-block;max-width:100%;font:700 13px/1 var(--body);padding:7px 10px;border-radius:999px;background:var(--bg);color:var(--muted);white-space:nowrap}
-.tags .chip,.chip:has(.x){white-space:normal} /* these can hold a person's or a place's full name */
+.tags .chip,.ci-chips .chip,.chip:has(.x){white-space:normal} /* a full name, or a row too narrow for one line */
 .chip.good{background:var(--good-bg);color:var(--good)}
 .chip.warn{background:var(--warn-bg);color:var(--warn)}
 .chip.bad{background:var(--bad-bg);color:var(--bad)}
@@ -176,7 +176,7 @@ label.f textarea{min-height:80px;resize:vertical}
 .seg button[aria-pressed=true]{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgb(0 0 0/.15)}
 .toast{background:var(--text);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:600;box-shadow:0 8px 24px rgb(0 0 0/.3)}
 .toast.err{background:var(--bad);color:var(--solid-ink)}
-.stat{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .stat div{background:var(--bg);border-radius:12px;padding:10px 12px}
 .stat b{display:block;font:500 28px/1.05 var(--display);font-variant-numeric:lining-nums tabular-nums}
 .stat span{font-size:13px;color:var(--muted)}
@@ -273,8 +273,8 @@ ul.plain li{margin:.3rem 0}
 .tabs.seven a{font-size:14px;padding:9px 2px;overflow-wrap:anywhere}
 @media (max-width:359px){.tabs.seven a{font-size:12.5px}}
 @media (min-width:560px){.tabs.seven{grid-template-columns:repeat(7,minmax(0,1fr))}.tabs.seven a{font-size:13px}}
-.stat.four{grid-template-columns:repeat(2,1fr)}
-@media (min-width:560px){.stat.four{grid-template-columns:repeat(4,1fr)}}
+.stat.four{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (min-width:560px){.stat.four{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .li.problem>div:first-child{display:flex;flex-direction:column;align-items:flex-start;gap:6px;flex:1 1 260px}
 .num{font-variant-numeric:tabular-nums;white-space:nowrap}
 .kv.total{border-bottom:0;padding-top:4px;font-size:15px}
