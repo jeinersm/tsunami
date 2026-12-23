@@ -410,8 +410,8 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
   - **Blue remembers:** Dark Blue `#09477b` and Light Blue `#2398ba` are the earlier colours, kept as a small nod to
     the club's history and used sparingly: the wave "T" logo's past, the 25-year mark, a season recap or a milestone,
     never for everyday controls.
-  - **Contrast:** both teals are too light for small text on cream (2.6 and 3.9:1), and white text on Dark Teal is 4.0:1,
-    just under the 4.5:1 that body text needs. So small text, links and the main button use a deeper shade of Dark
+  - **Contrast:** both teals are too light for small text on cream (2.6 and 3.9:1), and white text on Dark Teal is
+    4.0:1, just under the 4.5:1 that body text needs. So small text, links and the main button use a deeper shade of Dark
     Teal, `#436e5b` (5.6:1 on cream, 5.8:1 with white text), and the brand teals fill large shapes, the wave and
     accents. Dark text on Light Teal (7.0:1) works for chips and tags. In dark mode, Light Teal carries text and
     accents on the dark background (6.7:1).
