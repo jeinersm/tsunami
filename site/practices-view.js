@@ -48,6 +48,7 @@ import { manageBlock, staffBlock } from "./staff-view.js?v=__BUILD__";
 import {
   add,
   countWord,
+  dateBox,
   dt,
   F,
   h,
@@ -55,9 +56,9 @@ import {
   ms,
   pacificDate,
   plural,
-  range,
   tm,
   usawPrompting,
+  whenText,
 } from "./view-helpers.js?v=__BUILD__";
 
 // The app's save, reload and redraw, and the account screens, handed over by app.js at startup (connectPracticesView).
@@ -679,10 +680,6 @@ function tagsLine(p) {
   if (S.invites[p.id]) t.push(["You're invited", "good"]);
   return t.length ? h("div", { class: "tags" }, t.map(([x, c]) => h("span", { class: "chip " + c, text: x }))) : null;
 }
-function whenText(p) {
-  const d = (x) => F(x, { weekday: "short", month: "short", day: "numeric" });
-  return d(p.start) === d(p.end) ? range(p) : d(p.start) + " " + tm(p.start) + " – " + d(p.end) + " " + tm(p.end);
-}
 function rosterBlock(p, b) {
   const rows = [];
   const row = (x, detail) => {
@@ -843,14 +840,6 @@ const notOpenYet = (p) =>
   !isStaff() && !isPast(p) && S.now < opensFor(p) && !S.mine[p.id] && !S.invites[p.id] &&
   !(S.counts[p.id]?.preview || []).length &&
   !(S.counts[p.id]?.field_waitlist || S.counts[p.id]?.goalie_waitlist);
-const dateBox = (p) =>
-  h(
-    "div",
-    { class: "date" },
-    h("span", { class: "d", text: F(p.start, { weekday: "short" }) }),
-    h("span", { class: "n", text: F(p.start, { day: "numeric" }) }),
-    h("span", { class: "d", text: F(p.start, { month: "short" }) }),
-  );
 // The short row: date, name, time, and one line under it. Also used for the schedule people see before signing in.
 export function shortCard(p, chip, line) {
   return h(
@@ -931,9 +920,6 @@ function heldBanners() {
             : payIt
             ? h("button", { class: "btn sm primary", text: "Pay " + money(s.amount_cents), onclick: () => pay(s) })
             : h("button", { class: "btn sm primary", text: "Claim spot", onclick: () => claimHeld(s) }),
-          payIt && !owes && !S.myCode
-            ? h("button", { class: "btn sm ghost", text: "Have a code?", onclick: account.codeDialog })
-            : null,
           h("button", {
             class: "btn sm ghost",
             text: "Give it up",

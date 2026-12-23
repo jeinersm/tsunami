@@ -27,8 +27,9 @@ steps below.
 `supabase/config.toml`, or by hand from Actions, **Deploy to production**.
 
 1. The full test suite runs, and the run's summary lists the migrations it would apply.
-2. It waits for James. GitHub sends a notice: open the run, **Review deployments**, tick `production`, **Approve and
-   deploy**. Nothing changes before that. An unanswered run expires after 30 days.
+2. If there are migrations, it waits for James. GitHub sends a notice: open the run, **Review deployments**, tick
+   `prod-database`, **Approve and deploy**. Nothing changes before that. An unanswered run expires after 30 days.
+   With no migrations it goes straight on: merging was the go-ahead (James, Dec 23).
 3. It applies the new migrations, each in one transaction and recorded under its file's version, then redeploys the
    functions whose code changed, then checks that production has everything.
 4. It starts the site publish from the tip of `main`.
@@ -39,15 +40,14 @@ That is expected: the deploy starts it again.
 - **A migration fails:** that migration is rolled back and the run stops; earlier ones stay applied. Fix it in a new
   pull request.
 - **A later step fails:** re-run the failed job. What is already in place is skipped.
-- **"main has moved on":** approve the newest run instead. Reject an older run that is still waiting, or the newer one
-  can stay queued behind it.
+- **"main has moved on":** use the newest run instead, and reject the older one.
 - **"inserted before the last migration":** a migration with an earlier timestamp merged after a later one was applied.
   Rename it with a new timestamp.
 - **Production has a migration `main` doesn't:** the run stops before the approval. Don't apply migrations by hand
   before merging; merge the pull request and approve its run.
 
-It uses the `production` environment (required reviewer: James; `main` only) with the secret `SUPABASE_ACCESS_TOKEN`,
-a Supabase token limited to this project with Edge Functions read and write. It lasts at most a year: replace it before
+It uses two GitHub environments, both for `main` only. `prod-database` has James as its required reviewer and no
+secrets. `prod` has no reviewer and holds the secret `SUPABASE_ACCESS_TOKEN`, a Supabase token limited to this project with Edge Functions read and write. It lasts at most a year: replace it before
 it expires. Migrations use the repository secret `SUPABASE_DB_URL`, the same one the backups use. No staging run yet
 (gold star plan F10).
 

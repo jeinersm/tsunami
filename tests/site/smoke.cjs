@@ -11,9 +11,12 @@
 // fails   SHOTS=/some/folder                       save a screenshot at the end of each scenario
 //   SCREENS=/some/folder                     photograph every scenario's last screen at a fixed date, on three screen
 //                                            sizes in light and dark, for tests/site/screens.cjs to compare
+//   LAYOUT=1                                 also check that nothing moves by itself and that every screen holds up with
+//                                            very long names, a 320-pixel phone and large text (layout.cjs)
 const { chromium, devices } = require("playwright");
 const { testCapNumbers } = require("./cap-numbers.cjs");
 const { testPasswordRecovery } = require("./password-recovery.cjs");
+const { checkLayout, layoutProblems, longAnswers, watchShifts } = require("./layout.cjs");
 const { FIXED_NOW, freezeClock, photograph, screenName } = require("./screens.cjs");
 const http = require("http");
 const fs = require("fs");
@@ -48,7 +51,7 @@ const ok = (cond, label) => {
 
 // ---- static server for site/ ----
 const compressed = new Map();
-function serve(directory = SITE) {
+function serve(directory = SITE, port = 0) {
   const types = {
     ".html": "text/html",
     ".js": "text/javascript",
@@ -56,10 +59,14 @@ function serve(directory = SITE) {
   };
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, "http://x");
-    const file = path.join(
-      directory,
-      u.pathname === "/" ? "index.html" : decodeURIComponent(u.pathname),
-    );
+    // As Cloudflare Pages does with .html addresses. The offline page has to work from a redirected answer.
+    if (u.pathname === "/offline.html") {
+      res.writeHead(308, { Location: "/offline" });
+      res.end();
+      return;
+    }
+    const named = { "/": "index.html", "/offline": "offline.html" }[u.pathname];
+    const file = path.join(directory, named || decodeURIComponent(u.pathname));
     if (!file.startsWith(directory) || !fs.existsSync(file)) {
       res.writeHead(404);
       res.end();
@@ -84,7 +91,7 @@ function serve(directory = SITE) {
     res.writeHead(200, { "Content-Type": type || "application/octet-stream" });
     fs.createReadStream(file).pipe(res);
   });
-  return new Promise((r) => server.listen(0, "127.0.0.1", () => r(server)));
+  return new Promise((r) => server.listen(port, "127.0.0.1", () => r(server)));
 }
 
 // ---- fixtures ----
@@ -480,6 +487,10 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
   });
   if (photographing) await ctx.clock.setFixedTime(FIXED_NOW);
   const p = await ctx.newPage();
+  if (process.env.LAYOUT) {
+    await p.addInitScript(watchShifts);
+    await p.addInitScript(longAnswers);
+  }
   const errors = [], mine = [];
   await p.exposeFunction("__record", (c) => {
     mine.push(c);
@@ -622,12 +633,14 @@ let shot = 0;
 // the files 19% bigger raw but 7% compressed, and the compressed times didn't change: booking about 1.22 s, coach tools
 // about 1.74 s, before and after. The time budgets came down to keep the same margin: 2.4 s to 1.5 s, and 3.5 s to
 // 2.1 s. The size budgets are unchanged.
+// Dec 23: one more file on both, saved-schedule.js (the last practices, shown with no connection: gold star plan F38). 1.4 KB
+// took coach tools just past 185 KB, so that budget is now 190.
 const BUDGETS = [
   {
     name: "Booking screen",
     hash: "#practices",
     ready: "#p-p-open",
-    files: 13,
+    files: 14,
     kb: 130,
     ms: 1500,
     playerOnly: true,
@@ -637,8 +650,8 @@ const BUDGETS = [
     hash: "#coach",
     ready: "nav[aria-label='Coach tools']",
     coach: true,
-    files: 21,
-    kb: 185,
+    files: 22,
+    kb: 190,
     ms: 2100,
   },
 ];
@@ -702,6 +715,7 @@ async function done(t) {
       (t.errors.length ? ": " + t.errors.join(" | ") : ""),
   );
   firstCheck = "";
+  if (process.env.LAYOUT && !t.p.url().includes("stripe.test")) await checkLayout(t.p, name);
   if (photographing && !t.p.url().includes("stripe.test")) {
     await photograph(t.p, SCREENS, name);
   }
@@ -839,6 +853,59 @@ async function done(t) {
         "an Account error leaves Practices usable",
       );
       await done(broken);
+
+      // F38: the connection drops while the app is open, and comes back.
+      const dropped = await page(browser, base, fixtures(), "#practices");
+      await dropped.p.locator("#p-p-open").waitFor();
+      const lose = () =>
+        dropped.p.evaluate(() => {
+          window.__FIXTURES.rpcErrors = { my_membership: "TypeError: Failed to fetch" };
+          dispatchEvent(new Event("offline"));
+        });
+      await lose();
+      await dropped.p.locator("#offline").waitFor();
+      ok(
+        /This is what loaded at \d+:\d\d [AP]M/.test(await dropped.p.locator("#offline").innerText()) &&
+          await dropped.p.locator("#p-p-open").isVisible() &&
+          !(await dropped.p.getByText(/Could not load|Failed to fetch/).count()),
+        "losing the connection keeps the practices on screen and says when they loaded",
+      );
+      await dropped.p.evaluate(() => {
+        location.hash = "account";
+      });
+      await dropped.p.locator("#offline").getByText("Check your connection").waitFor();
+      await dropped.p.evaluate(() => {
+        location.hash = "practices";
+      });
+      await dropped.p.locator("#saved-schedule article").first().waitFor();
+      ok(
+        await dropped.p.locator("#offline").isVisible(),
+        "a page that can't load says there is no connection, and Practices shows the saved schedule",
+      );
+      await dropped.p.evaluate(() => {
+        delete window.__FIXTURES.rpcErrors;
+        dispatchEvent(new Event("online"));
+      });
+      await dropped.p.locator("#p-p-open").waitFor();
+      ok(
+        !(await dropped.p.locator("#offline, #saved-schedule").count()),
+        "...and the full page comes back by itself with the connection",
+      );
+      await done(dropped);
+
+      const signedOut = await page(
+        browser,
+        base,
+        { ...fixtures(), session: null, rpcErrors: { public_schedule: "TypeError: Load failed" } },
+        "#practices",
+      );
+      await signedOut.p.locator("#offline").waitFor();
+      ok(
+        await signedOut.p.getByRole("button", { name: "Sign in", exact: true }).isVisible() &&
+          !(await signedOut.p.locator("#saved-schedule").count()),
+        "signed out with no connection and nothing saved: it says so above the sign-in box",
+      );
+      await done(signedOut);
 
       const delayed = await page(
         browser,
@@ -7885,18 +7952,13 @@ async function done(t) {
       browser,
       base,
       fixtures({
-        codeResults: { BOARD: { ok: true, code: BOARD } },
         tables: { signups: [signup("s-held", "p-open")] },
       }),
     );
-    await t.p.getByRole("button", { name: "Have a code?" }).click();
-    await t.p.locator("#code_dialog").fill("board");
-    await t.p.getByRole("dialog").getByRole("button", { name: "Add code" })
-      .click();
-    await t.p.getByText(/Code BOARD added/).waitFor();
+    await t.p.getByRole("button", { name: "Pay $15" }).first().waitFor();
     ok(
-      (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "set_code" && a.p_code === "board"),
-      'a spot held for payment offers "Have a code?" before paying',
+      await t.p.getByText(/have a (discount )?code/i).count() === 0,
+      "a spot held for payment doesn't ask for a code: codes are saved on the Account page",
     );
     await done(t);
     const codes = [
@@ -9715,6 +9777,50 @@ async function done(t) {
         ),
         "...and none of the coach tools' code",
       );
+      // F38: the offline page. Stop the server, as when a phone loses its connection, and open the app again.
+      await t.p.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+        while (!navigator.serviceWorker.controller) await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      ok(
+        (await t.p.evaluate(() => caches.keys())).join() === "offline-" + first,
+        "the published app keeps only this version's offline page on the phone",
+      );
+      const port = stampedServer.address().port;
+      stampedServer.closeAllConnections();
+      await new Promise((resolve) => stampedServer.close(resolve));
+      stampedServer = null;
+      const errorsBefore = t.errors.length;
+      await t.p.goto("about:blank");
+      await t.p.goto(stampedBase + "/#account");
+      await t.p.locator("#offline").waitFor();
+      ok(
+        /We can't reach the server\. This is what loaded at \d+:\d\d [AP]M/.test(
+          await t.p.locator("#offline").innerText(),
+        ) && await t.p.locator("#saved-schedule article").count() > 0,
+        "opening the app with no connection says so and shows the practices last loaded, with when they loaded",
+      );
+      ok(
+        !/Alex|Jamie|Rivera|Park\b(?! St)/.test(await t.p.evaluate(() => localStorage.getItem("tsunami.schedule"))) &&
+          await t.p.evaluate(() =>
+            JSON.parse(localStorage.getItem("tsunami.schedule")).list.every((x) =>
+              Object.keys(x).join() === "id,start,end,title,address,cancelled"
+            )
+          ),
+        "...and the saved schedule holds no names, notes or payments",
+      );
+      ok(
+        await t.p.evaluate(() =>
+          getComputedStyle(document.querySelector("#offline")).borderRadius === "12px" &&
+          document.querySelector(".brand img").naturalWidth > 0
+        ),
+        "...with its styles and logo",
+      );
+      stampedServer = await serve(stampedSite, port);
+      await t.p.getByRole("button", { name: "Try again" }).click();
+      await t.p.getByRole("heading", { name: "Payment history" }).waitFor();
+      ok(true, "Try again opens the page that was asked for once the connection is back");
+      t.errors.length = errorsBefore; // the browser logs each request that got no answer
       const clients = await t.p.evaluate(() => window.__CALLS.filter((c) => c.type === "client"));
       ok(
         clients.length === 1 && clients[0].opts.auth.flowType === "pkce" &&
@@ -9730,6 +9836,20 @@ async function done(t) {
         await t.p.locator("#update").isHidden(),
         "a stamped copy says nothing when the published version matches",
       );
+      await done(t);
+
+      // F38: a font server that takes 3 seconds to answer doesn't leave the screen blank until then.
+      t = await page(browser, stampedBase, fixtures(), "#practices", "", async (p) => {
+        await p.route(/fonts\.googleapis\.com/, async (r) => {
+          await new Promise((resolve) => setTimeout(resolve, 3000));
+          await r.fulfill({ status: 200, contentType: "text/css", body: "" });
+        });
+      });
+      await t.p.locator("#p-p-open").waitFor();
+      const firstPaint = await t.p.evaluate(() =>
+        performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? Infinity
+      );
+      ok(firstPaint < 2500, "slow fonts don't hold up the first draw (" + Math.round(firstPaint) + " ms)");
       await done(t);
 
       fs.writeFileSync(path.join(stampedSite, "version.txt"), next + "\n");
@@ -9994,8 +10114,8 @@ async function done(t) {
     await done(t);
 
     // 39. Speed and size budgets for the booking screen and coach tools (see BUDGETS above).
-    // Not while photographing: the pictures' run shares the machine with the one it is compared to.
-    for (const screen of SCREENS ? [] : BUDGETS) {
+    // Not while photographing, which shares the machine between two runs, nor in the layout checks: the Browser job does it.
+    for (const screen of SCREENS || process.env.LAYOUT ? [] : BUDGETS) {
       const runs = [];
       for (let i = 0; i < 3; i++) {
         const t = await page(
@@ -10281,6 +10401,12 @@ async function done(t) {
     'no screen ever shows "null", "undefined", "NaN", "[object ...]", "Invalid Date" or a 1969 date' +
       (badText.size ? ": " + [...badText].join("; ") : ""),
   );
+  if (process.env.LAYOUT) {
+    for (const [problem, seen] of layoutProblems) {
+      console.log(`LAYOUT  ${problem} (${seen.size}: ${[...seen].slice(0, 2).join(", ")})`);
+    }
+    ok(layoutProblems.size === 0, "nothing moves by itself, and every screen holds up with long names and large text");
+  }
 
   if (process.env.AXE) {
     console.log(

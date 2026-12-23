@@ -275,14 +275,15 @@ Small and low risk. Each item is its own pull request.
 - **F10, a deploy pipeline with your approval.**
   - A `deploy.yml` workflow runs when `main` changes, or by hand.
   - It applies new migrations with `supabase db push` and deploys only the functions that changed.
-  - It runs against staging first, then waits in a GitHub `production` environment that needs your approval before
+  - It runs against staging first, then waits in a GitHub `prod` environment that needs your approval before
     touching production.
   - The site publish already waits for production, so it follows on its own.
   - This ends the manual "fix the version number" step.
   - *Done when:* a pull request with a migration and a function change reaches production through the pipeline only,
     and the publish pre-check passes.
   - **Built Dec 23, not finished:** `deploy.yml` does all of this except the staging run, which needs the staging
-    project's own secrets. It counts as done after its first real migration and function change.
+    project's own secrets. It counts as done after its first real migration and function change. James chose that only
+    migrations wait for his approval; functions deploy once he merges.
 - **F11, a nightly drift check.**
   - Each night, production's schema is dumped with the same settings as `scripts/schema_snapshot.sh` and compared with
     `supabase/schema.sql`.
@@ -393,10 +394,13 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
   and redraw, and the position of what was on screen before and after.
   - *Done when:* any redraw that moves visible content more than 2 pixels fails, on every screen, not only the two
     cases found on Dec 22 (a banner above, and a reload).
+    Built in `tests/site/layout.cjs`, for up and down movement.
 - **F38, stress screens.** The same screens with very long names, emoji and accents, the phone's largest text size, a
   320-pixel-wide screen, a slow network and no network.
   - *Done when:* none shows text running off the screen or cut off mid-word, overlapping controls, or a blank screen;
     offline shows a clear "You're offline" with the last loaded practices.
+    Built: long names, large text and 320 pixels in `tests/site/layout.cjs`; slow fonts and no network in
+    `tests/site/smoke.cjs`. The phone keeps the practice schedule only, with no names (`site/saved-schedule.js`).
 - **F39, real iPhone Safari.** The main journeys also run in Mobile Safari in the iOS Simulator: the keyboard over a
   field, the notch and home bar, bouncy scrolling, Back from Stripe.
   - *Done when:* sign up, book and pay, claim a waitlist spot and cancel pass in Mobile Safari before each release.
@@ -549,7 +553,7 @@ Each reviewer gives an A or better when all of this is true:
 
 ## Decisions for you
 
-1. **Pipeline access (F10):** create a Supabase access token for a GitHub `production` environment, with you as the
+1. **Pipeline access (F10):** create a Supabase access token for a GitHub `prod` environment, with you as the
    required approver.
 2. **Retention limits (F16):** accept the limits proposed above, or change them.
 3. **Second maintainer (F20):** who.

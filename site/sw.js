@@ -1,7 +1,46 @@
 // Phone alerts (033_push_alerts.sql): show what the server sends, and open the app at the right page when tapped.
-// Nothing is cached here: the site always loads fresh from the network.
-self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+// The app always loads fresh from the network. Only the small offline page is kept here, shown when opening the app gets
+// no answer at all; each published version replaces it.
+const CACHE = "offline-__BUILD__";
+const OFFLINE_FILES = [
+  "offline.html",
+  "offline-page.js?v=__BUILD__",
+  "saved-schedule.js?v=__BUILD__",
+  "view-helpers.js?v=__BUILD__",
+  "styles.css?v=__BUILD__",
+  "icons/logo.png",
+];
+self.addEventListener("install", (e) => {
+  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(OFFLINE_FILES)));
+});
+self.addEventListener("activate", (e) =>
+  e.waitUntil((async () => {
+    for (const name of await caches.keys()) if (name !== CACHE) await caches.delete(name);
+    // Lets the browser ask for the page while this file starts up, so opening the app is no slower.
+    await self.registration.navigationPreload?.enable();
+    await self.clients.claim();
+  })()));
+
+async function openPage(e) {
+  try {
+    return (await e.preloadResponse) || await fetch(e.request);
+  } catch (err) {
+    const page = await caches.match("offline.html");
+    // Rebuilt, because Cloudflare redirects offline.html to /offline, and a browser refuses to open a page from an
+    // answer that was redirected.
+    if (page) return new Response(await page.blob(), { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    throw err;
+  }
+}
+self.addEventListener("fetch", (e) => {
+  if (e.request.mode === "navigate") return e.respondWith(openPage(e));
+  // The offline page's own files. When there is a connection the network answers first, as without this file.
+  const url = new URL(e.request.url);
+  if (url.origin === location.origin && OFFLINE_FILES.some((f) => new URL(f, location.href).href === url.href)) {
+    e.respondWith(fetch(e.request).catch(async () => (await caches.match(e.request)) || Response.error()));
+  }
+});
 
 self.addEventListener("push", (e) => {
   let d = {};

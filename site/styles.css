@@ -15,7 +15,9 @@
 :root[data-theme="dark"]{
   --bg:#101814;--card:#16211c;--head:#16211c;--text:#eef2ef;--muted:#a3b1aa;--line:#2a3a32;--panel:#0b120f;--panel2:#1c2b24;--panel-you:#24382f;--wave:#8fcbb0;--foam:#1f3a2f;--good:#6fd39a;--good-bg:#123b27;--warn:#f0b955;--warn-bg:#3d2c0a;--bad:#ff8f84;--bad-bg:#432019;--chart:#58ad84;--solid-ink:#101814;color-scheme:dark}
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.45 var(--body);-webkit-text-size-adjust:100%}
+html,body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.45 var(--body);-webkit-text-size-adjust:100%;overflow-wrap:break-word}
+/* Text that can hold a long name, email or place breaks anywhere, so it never widens its box past the screen. Short words (table headings, counts, the check-in code) keep their full width instead. */
+h2,h3,b,small,table:not(.scrollx table) td,.chip,.head .t,.head .a,.roster .r span:first-child{overflow-wrap:anywhere}
 h1,h2,h3,p{margin:0}
 h2,h3{text-wrap:balance}
 button{font:inherit;color:inherit;cursor:pointer}
@@ -25,17 +27,18 @@ a{color:var(--wave)}
 header.top{position:sticky;top:0;z-index:5;background:var(--head);border-bottom:1px solid var(--line)}
 .update{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 12px;padding:8px 16px;background:var(--foam);color:var(--text);font-size:14px;font-weight:600;border-top:1px solid var(--line)}
 .update[hidden]{display:none}
-.top .in{max-width:680px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:12px;justify-content:space-between}
-/* The team name never gets cut off: on a narrow phone it wraps to "Tsunami / Water Polo", and the account button gives up room first. */
+/* The minimum height is the account button's, so the page doesn't jump when the button arrives. */
+.top .in{min-height:62px;max-width:680px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:12px;justify-content:space-between}
+/* The team name never gets cut off: on a phone it is always "Tsunami / Water Polo" on two lines, so it doesn't jump when the account button arrives, and the button gives up room first. */
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--text)}
 .brand img{flex:none;display:block;width:44px;height:auto}
 .brand b{display:block;font:600 16.8px/1.2 var(--title)}
 .brand .nw{white-space:nowrap}
 .brand small{display:block;font:500 13px/1.2 var(--body);color:var(--muted);margin-top:2px}
 /* On phones the header scrolls away so it cannot cover tap targets. */
-@media (max-width:560px){header.top{position:static}.brand .sf{display:none}.brand b{font-size:15px;line-height:1.15}.mebtn{max-width:46vw}}
-.me{position:relative;flex:none}
-.mebtn{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:7px 10px;font-weight:600;max-width:210px}
+@media (max-width:560px){header.top{position:static}.brand .sf{display:none}.brand .nw{display:block}.brand b{font-size:15px;line-height:1.15}.mebtn{max-width:46vw}}
+.me{position:relative;flex:0 1000 auto;min-width:0;display:flex}
+.mebtn{display:flex;min-width:0;align-items:center;gap:8px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:7px 10px;font-weight:600;max-width:210px}
 .mebtn span.n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tag{font:700 10px/1 var(--body);letter-spacing:.1em;text-transform:uppercase;padding:4px 6px;border-radius:5px;background:var(--foam);color:var(--wave);flex:none}
 .tag.coach{background:var(--buoy);color:var(--buoy-ink)}
@@ -64,7 +67,7 @@ main{max-width:680px;margin:0 auto;padding:16px 16px 64px;display:flex;flex-dire
 /* On a phone the badge goes under the text, so the text gets the whole width instead of wrapping over five lines. */
 @media (max-width:560px){.card.short .head{grid-template-columns:auto 1fr;row-gap:6px;align-items:start}.card.short .head>.date{grid-row:span 2}.card.short .head>.chip{grid-column:2;justify-self:start}}
 #schedule{max-width:560px;margin:8px auto 0;width:100%}
-#schedule .list{gap:8px}
+#schedule .list,#saved-schedule .list{gap:8px}
 .head{display:grid;grid-template-columns:auto 1fr auto;gap:14px;padding:16px;align-items:start}
 .date{width:54px;text-align:center;background:var(--bg);border-radius:12px;padding:8px 0}
 .date .d{font:800 12px/1 var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
@@ -72,7 +75,8 @@ main{max-width:680px;margin:0 auto;padding:16px 16px 64px;display:flex;flex-dire
 .head h3{font:600 20px/1.2 var(--body)}
 .head .t{font-weight:600;margin-top:2px}
 .head .a{color:var(--muted);font-size:14px;margin-top:2px}
-.chip{display:inline-block;font:700 13px/1 var(--body);padding:7px 10px;border-radius:999px;background:var(--bg);color:var(--muted);white-space:nowrap}
+.chip{display:inline-block;max-width:100%;font:700 13px/1 var(--body);padding:7px 10px;border-radius:999px;background:var(--bg);color:var(--muted);white-space:nowrap}
+.tags .chip,.ci-chips .chip,.chip:has(.x){white-space:normal} /* a full name, or a row too narrow for one line */
 .chip.good{background:var(--good-bg);color:var(--good)}
 .chip.warn{background:var(--warn-bg);color:var(--warn)}
 .chip.bad{background:var(--bad-bg);color:var(--bad)}
@@ -173,7 +177,7 @@ label.f textarea{min-height:80px;resize:vertical}
 .seg button[aria-pressed=true]{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgb(0 0 0/.15)}
 .toast{background:var(--text);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:600;box-shadow:0 8px 24px rgb(0 0 0/.3)}
 .toast.err{background:var(--bad);color:var(--solid-ink)}
-.stat{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .stat div{background:var(--bg);border-radius:12px;padding:10px 12px}
 .stat b{display:block;font:500 28px/1.05 var(--display);font-variant-numeric:lining-nums tabular-nums}
 .stat span{font-size:13px;color:var(--muted)}
@@ -270,8 +274,8 @@ ul.plain li{margin:.3rem 0}
 .tabs.seven a{font-size:14px;padding:9px 2px;overflow-wrap:anywhere}
 @media (max-width:359px){.tabs.seven a{font-size:12.5px}}
 @media (min-width:560px){.tabs.seven{grid-template-columns:repeat(7,minmax(0,1fr))}.tabs.seven a{font-size:13px}}
-.stat.four{grid-template-columns:repeat(2,1fr)}
-@media (min-width:560px){.stat.four{grid-template-columns:repeat(4,1fr)}}
+.stat.four{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (min-width:560px){.stat.four{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .li.problem>div:first-child{display:flex;flex-direction:column;align-items:flex-start;gap:6px;flex:1 1 260px}
 .num{font-variant-numeric:tabular-nums;white-space:nowrap}
 .kv.total{border-bottom:0;padding-top:4px;font-size:15px}
@@ -296,8 +300,10 @@ ul.plain li{margin:.3rem 0}
 .spot .cal a,.spot .cal .linkish{color:var(--panel-text);font-size:14px}
 /* Read by screen readers only */
 .sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+/* Most phones: a little less space in the header, so a name like "Alexandria M." fits next to the team name. */
+@media (max-width:400px){.top .in{gap:8px}.brand{gap:8px}.brand img{width:36px}.mebtn{gap:6px;padding:7px 8px;font-size:15px}.mebtn .tag{padding:4px 5px;letter-spacing:.04em}}
 /* The smallest phones (320px wide): the header keeps the team name readable. */
-@media (max-width:360px){.top .in{gap:8px}.mebtn .tag{display:none}.mebtn{max-width:112px}.brand{gap:8px}.brand img{width:36px}.brand b{font-size:14px}.brand small{font-size:12px}}
+@media (max-width:360px){.tile .you-tag{display:inline-block}.top .in{gap:8px}.mebtn .tag{display:none}.mebtn{max-width:112px}.brand{gap:8px}.brand img{width:36px}.brand b{font-size:14px}.brand small{font-size:12px}}
 /* Check-in at the pool (migration 026): big tap targets, readable in sun on a phone. */
 .ci-head{background:var(--panel);color:var(--panel-text);border-radius:18px;padding:16px 18px;display:flex;flex-direction:column;gap:8px}
 .ci-head h2{font:800 30px/1 var(--display);letter-spacing:.05em;text-transform:uppercase}

@@ -11,7 +11,6 @@ import {
   byId,
   cfg,
   DIRECTORY_COLUMNS,
-  heldNeedsPay,
   isActive,
   isAdmin,
   isCoachOnly,
@@ -71,6 +70,14 @@ import {
   loadCoach,
   loadUsawp,
 } from "./staff-view.js?v=__BUILD__";
+import {
+  forgetSchedule,
+  noAnswer,
+  offlineBanner,
+  savedList,
+  savedSchedule,
+  saveSchedule,
+} from "./saved-schedule.js?v=__BUILD__";
 import { fill, h, money, refreshViewHandlers } from "./view-helpers.js?v=__BUILD__";
 
 /* ---------- Supabase calls ---------- */
@@ -88,7 +95,13 @@ async function act(work, ok, { updateRoster = false } = {}) {
     const t = ok ? (typeof ok === "function" ? ok(r) : ok) : null;
     if (t) toast(t.text || t, !!t.err);
   } catch (e) {
-    toast(e.message || "Could not save. Try again.", true);
+    // With no answer, the request may or may not have reached the server.
+    toast(
+      noAnswer(e.message)
+        ? "We couldn't reach the server. Check your connection, then check this page before trying again."
+        : e.message || "Could not save. Try again.",
+      true,
+    );
   } finally {
     setBusy(false);
     await refresh({ replace: true, updateRoster });
@@ -178,12 +191,7 @@ async function readPracticeScreen(uid, managed, opened, current) {
   const paidIds = myHistory.filter((s) => s.paid_via === "stripe" && s.stripe_payment_intent).map((s) =>
     s.stripe_payment_intent
   );
-  const [practicePayments, myCode] = await Promise.all([
-    paidIds.length ? q(readPayments(uid).in("stripe_id", paidIds)).catch(() => []) : [],
-    Object.values(mine).some((s) => s.status === "pending" && heldNeedsPay(s))
-      ? rpc("my_discount_code").catch(() => null)
-      : null,
-  ]);
+  const practicePayments = paidIds.length ? await q(readPayments(uid).in("stripe_id", paidIds)).catch(() => []) : [];
   const roster = rows ? Object.fromEntries(rosterIds.map((id) => [id, []])) : {};
   for (const row of rows || []) roster[row.practice_id].push(row);
   return {
@@ -201,7 +209,6 @@ async function readPracticeScreen(uid, managed, opened, current) {
     mine,
     prices: prices || {},
     practicePayments,
-    myCode,
     ...staff,
     bookingErrors: { owed: owed === null, prices: prices === null, counts: counts === null, rosters: rows === null },
   };
@@ -330,7 +337,8 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         else data = await readPracticeScreen(uid, managed, opened, current);
       }
       if (!current()) return;
-      Object.assign(S, data, { readyScreen: screen, err: null });
+      Object.assign(S, data, { readyScreen: screen, err: null, loadedAt: S.now });
+      if (view === "practices" && data.practices) saveSchedule(data.practices);
       if (view === "practices") {
         setTimeout(() => {
           if (revision === sessionRevision && S.view === "practices") payFromLink();
@@ -460,10 +468,14 @@ function authView() {
 async function loadPublic(current) {
   try {
     const { data, error } = await sb.rpc("public_schedule", { p_days: 28 });
-    if (current() && !error && Array.isArray(data)) {
+    if (!current()) return;
+    S.pubOffline = noAnswer(error?.message);
+    if (!error && Array.isArray(data)) {
       S.pub = data.map(normPractice).map((p, i) => ({ ...p, counts: data[i] }));
+      S.pubAt = S.now;
+      saveSchedule(S.pub);
     }
-  } catch (_) { /* offline: keep what we had; the sign-in box works either way */ }
+  } catch (_) { /* keep what we had; the sign-in box works either way */ }
 }
 function publicSchedule() {
   if (!S.pub) return null;
@@ -684,7 +696,9 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     return;
   }
   if (!S.session) {
-    fill(app, ...[testNotice(), ...authView()].filter(Boolean));
+    const saved = S.pubOffline && !S.pub ? savedSchedule() : null, list = savedList(saved);
+    const offline = S.pubOffline ? offlineBanner(S.pub ? S.pubAt : list && saved.at, () => refresh()) : null;
+    fill(app, ...[testNotice(), offline, ...authView(), list].filter(Boolean));
     return;
   }
   if ((S.view === "coach" || S.view === "checkin") && !coachLoaded()) {
@@ -693,7 +707,10 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     return;
   }
   const screen = screenKey(), error = S.err?.screen === screen ? S.err.message : null;
-  const loadError = error
+  // With nothing loaded yet, the practices screen falls back to the schedule saved on this phone.
+  const ready = S.readyScreen === screen, offline = noAnswer(error);
+  const saved = offline && !ready && S.view === "practices" ? savedSchedule() : null, list = savedList(saved);
+  const loadError = offline ? offlineBanner(ready ? S.loadedAt : list && saved.at, () => refresh()) : error
     ? h(
       "div",
       { class: "banner bad", role: "status" },
@@ -701,7 +718,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       h("button", { class: "btn sm", text: "Try again", onclick: () => refresh() }),
     )
     : null;
-  if (S.readyScreen !== screen) {
+  if (!ready) {
     const loading = {
       practices: "Loading practices…",
       account: "Loading your account…",
@@ -712,7 +729,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     const nav = S.view === "coach" && isAdmin() ? coachNav() : null;
     fill(
       app,
-      ...[testNotice(), back, nav, loadError || h("div", { class: "empty", text: loading[S.view] })].filter(Boolean),
+      ...[testNotice(), back, nav, loadError || h("div", { class: "empty", text: loading[S.view] }), list]
+        .filter(Boolean),
     );
     return;
   }
@@ -744,9 +762,9 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   // For full redraws, preserve focus, open sections and the place on the page unless navigation reset them. The place
   // is the part being read, not the distance from the top: a banner that appears above must not move it. After a
   // reload, the place saved when the page was hidden comes back once the screen has loaded.
-  const saved = firstDraw ? takeSavedPlace() : null;
+  const savedPlace = firstDraw ? takeSavedPlace() : null;
   firstDraw = false;
-  const y = scrollY, keep = S.toTop ? null : remember(app), place = saved || (S.toTop ? null : placeOf(app));
+  const y = scrollY, keep = S.toTop ? null : remember(app), place = savedPlace || (S.toTop ? null : placeOf(app));
   fill(app, ...content);
   if (keep) restore(app, keep);
   if (S.view === "practices" && S.focus) {
@@ -755,7 +773,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       S.focus = null;
       el.scrollIntoView({ block: "start" });
     }
-  } else if (place) backTo(app, place, saved || S.toTop ? 0 : y);
+  } else if (place) backTo(app, place, savedPlace || S.toTop ? 0 : y);
   else scrollTo(0, S.toTop ? 0 : y);
   S.toTop = false;
 }
@@ -983,6 +1001,8 @@ function route() {
 }
 
 async function main() {
+  const fonts = $("#fonts"); // index.html: loaded without holding up the first draw
+  if (fonts) fonts.media = "all";
   listenForInstall();
   // The app puts the page back itself (render() and savePlace()): the browser's own attempt runs before the
   // practices load, so it would land on a short page.
@@ -1037,6 +1057,7 @@ async function main() {
       coachTeamUp?.reset();
       coachUsawp?.reset();
       activeRefresh = null;
+      forgetSchedule(); // a shared device keeps nothing of the last person's
       Object.assign(S, {
         readyScreen: null,
         err: null,
@@ -1095,6 +1116,8 @@ async function main() {
   await refresh();
   afterCheckout();
   checkVersion(0);
+  // Keeps the offline page on this phone (sw.js). Unstamped copies (local, tests) skip it.
+  if (STAMPED) navigator.serviceWorker?.register("sw.js").catch(() => {});
   // Refetch every 15 seconds (no realtime needed), but not while someone is typing or a dialog is open. Also right
   // away when the page comes back into view: opened from the home screen, Stripe Checkout runs in a separate browser
   // sheet, and closing it returns here without reloading the page.
@@ -1108,6 +1131,12 @@ async function main() {
       (S.view === "coach" && S.coachTab === "practices" && isAdmin());
     if (!quiet() && live) refresh({ background: true });
   }, 15000);
+  // Say so as soon as the connection drops, and load again as soon as it's back.
+  for (const change of ["online", "offline"]) {
+    addEventListener(change, () => {
+      if (!quiet()) refresh({ background: true });
+    });
+  }
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     checkVersion(60e3);
