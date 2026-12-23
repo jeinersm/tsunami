@@ -385,6 +385,8 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
   desktop, in light and dark, and compared with the approved picture; CI shows any change beside the original.
   - *Done when:* a one-pixel change to a button's padding fails CI with the before and after pictures attached, and
     approving a new picture is one command.
+    Built as a comparison with `main` on every pull request, so no pictures are kept in the repo
+    (`tests/site/screens.cjs`, `docs/testing.md`).
 - **F37, nothing moves while you read.** The suite records layout shift (the browser's own measure) during every load
   and redraw, and the position of what was on screen before and after.
   - *Done when:* any redraw that moves visible content more than 2 pixels fails, on every screen, not only the two
