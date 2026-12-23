@@ -10,6 +10,7 @@
 //   AXE=/path/to/axe.min.js                  also scan every screen with axe-core (WCAG 2.1 A and AA) and list what
 // fails   SHOTS=/some/folder                       save a screenshot at the end of each scenario
 const { chromium, devices } = require("playwright");
+const { testCapNumbers } = require("./cap-numbers.cjs");
 const { testPasswordRecovery } = require("./password-recovery.cjs");
 const http = require("http");
 const fs = require("fs");
@@ -328,6 +329,8 @@ function fixtures(over = {}) {
         usaw_status: null,
         usaw_status_as_of: null,
         usaw_choice: null,
+        cap_numbers: null,
+        cap_numbers_added: null,
       }],
       settings: [{
         id: 1,
@@ -3358,6 +3361,8 @@ async function done(t) {
       "event saved with its price, invite only, no refunds, two days, open right away",
     );
     await done(t);
+
+    await testCapNumbers({ browser, base, page, done, ok, fixtures, practice, OTHER });
 
     // 12. Event card for a player: name, tags, dates, and the database's reason they cannot sign up.
     const ev = practice("p-event", 10, {
