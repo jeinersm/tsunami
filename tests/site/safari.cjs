@@ -124,6 +124,23 @@ const find = (css, text) =>
       css,
       text || "",
     ));
+// Opens a page and waits for it to load. GitHub's Macs can take minutes to start Safari and its first pages, which says
+// nothing about the app, so loading gets longer than anything the app does once it is open. If a page doesn't come, it
+// is asked for once more.
+async function open(url) {
+  const asked = Date.now();
+  const loaded = () => run((url) => location.href === url && document.readyState === "complete", url);
+  const go = async (ms) => {
+    await command("POST", "/url", { url });
+    await until("the page loads: " + url, loaded, ms);
+  };
+  await go(60000).catch((e) => {
+    console.log("INFO  asking again: " + e.message);
+    return go(90000);
+  });
+  const seconds = (Date.now() - asked) / 1000;
+  if (seconds > 5) console.log("INFO  a page took " + seconds.toFixed(1) + " seconds to load: " + url);
+}
 const press = (el) => command("POST", "/element/" + el[ELEMENT] + "/click");
 // Now and then the simulator's Safari gets a touch and makes no click of it, even on a plain button. A person taps
 // again, and so does this, saying so.
@@ -179,7 +196,7 @@ async function journey(name, data, hash, steps) {
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   try {
     // The query makes it a new page, not a move within the one that is open.
-    await command("POST", "/url", { url: base + "/?" + slug + hash });
+    await open(base + "/?" + slug + hash);
     await steps();
     const wide = await run(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     ok(wide <= 0, name + ": nothing runs off the side of the screen");
@@ -341,7 +358,7 @@ async function main() {
     const made = await start().catch(again).catch(again); // a phone that has just started can miss the first call
     session = "/session/" + made.sessionId;
     console.log("INFO  " + made.capabilities.browserName + " on iOS " + (process.env.IOS_VERSION || "(none)"));
-    await command("POST", "/url", { url: stripe + "/tap" });
+    await open(stripe + "/tap");
     const button = await find("button");
     let taps = 0;
     for (let i = 0; i < 10; i++) taps += await pressUntilClicked(button, "the plain button");
