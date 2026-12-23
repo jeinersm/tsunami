@@ -470,7 +470,8 @@ bootcamps.
 
 Decided by James, Dec 23:
 
-- Players say whether they're in, coaches pick the teams, and only the players picked are asked to pay.
+- Players answer In, Maybe or Out. Spots are mostly first come, first served, and coaches can make exceptions.
+- With more than one team, coaches choose who goes on which team.
 - Cap numbers are for tournaments only. Field players wear 2 to 15; goalies wear 1, 1A or 13.
 
 What a player sees:
@@ -478,9 +479,9 @@ What a player sees:
 > **Spring Tournament** · Sat, Apr 17 to Sun, Apr 18
 > Are you in? **In · Maybe · Out** (answer by Mar 20)
 >
-> Once picked: You're on Team A. Pay $60 by Apr 1.
+> With a spot: You have a spot on the roster. Pay $60 by Apr 1.
 >
-> Once paid: You're in. **Cap 7**
+> Once paid, and teams and caps are set: You're in. Team A, **Cap 7**
 
 ### What to build
 
@@ -491,13 +492,18 @@ What a player sees:
 - **T2, Golden Gate weeks.** A coach ticks "Big tournament", and the app wears the Golden Gate look from that Monday
   until the tournament ends. The look itself, and Olympic Club days, belong to Phase 7 and don't wait for this.
   - *Done when:* the look turns on and off by itself at the right Pacific times.
-- **T3, rosters.** Players answer In, Maybe or Out by a deadline. Coaches sort them into one or more teams, with goalies
-  marked and a list of alternates. Players see teams only once a coach publishes them.
-  - *Done when:* database tests show that a player can't read an unpublished team, or be on two teams.
-- **T4, payment.** Publishing asks each picked player to pay by a date the coach sets. That is new: a booking today holds
-  an unpaid spot for 35 minutes, not days. When a player drops out or doesn't pay in time, the coach picks an alternate.
-  - *Done when:* a player who wasn't picked can't be charged, and a missed deadline shows up for the coach.
-- **T5, cap numbers.** Players' saved top three choices come before this phase. Once teams are set, a coach taps "Suggest
+- **T3, rosters.** Players answer In, Maybe or Out by a deadline. Spots go in the order players said In, with separate
+  field and goalie limits, and everyone after that is on a waitlist in the same order. Maybe doesn't hold a spot. A coach
+  can make an exception: give someone a spot out of order, or move someone to the waitlist.
+  - With one team, the roster is the team. With more, a coach sorts the roster into teams, and players see them only once
+    the coach publishes them.
+  - *Done when:* database tests show that spots follow the order of the Ins except where a coach changed it, each
+    exception is in the activity log, and a player can't read an unpublished team or be on two teams.
+- **T4, payment.** A player with a spot pays by a date the coach sets (guess 1). That is new: a booking today holds an
+  unpaid spot for 35 minutes, not days. When a player drops out or doesn't pay in time, the coach is told, and the spot
+  goes to the next person on the waitlist unless the coach chooses someone else.
+  - *Done when:* a player without a spot can't be charged, and a missed deadline shows up for the coach.
+- **T5, cap numbers.** Players' saved top three choices come before this phase. Once the roster and any teams are set, a coach taps "Suggest
   cap numbers", changes anything, and saves; each team has its own set.
   - Clashes: a higher choice wins, then whoever wore the number at the last tournament, then whoever said In first.
     Anyone who misses all three gets a free number and is marked for the coach, who has the final say.
@@ -509,11 +515,12 @@ What a player sees:
 
 These are guesses about how the club runs tournaments. Settle them before building T4.
 
-1. Players each pay a set price to the club, and the club pays the tournament's entry fee.
-2. Memberships and Complimentary don't cover tournaments, the same as events now.
-3. Players who drop out get a full refund until a date the coach sets. After that, they get one only if an alternate
-   takes the spot.
-4. Travel, hotels, game schedules and scores stay out of the first version.
+1. Players pay once they have a spot, by a date the coach sets, rather than when they say In.
+2. Players each pay a set price to the club, and the club pays the tournament's entry fee.
+3. Memberships and Complimentary don't cover tournaments, the same as events now.
+4. Players who drop out get a full refund until a date the coach sets. After that, they get one only if someone on the
+   waitlist takes the spot.
+5. Travel, hotels, game schedules and scores stay out of the first version.
 
 ## What gold star means
 
@@ -540,7 +547,7 @@ Each reviewer gives an A or better when all of this is true:
 3. **Second maintainer (F20):** who.
 4. **Required password characters (F2):** done Dec 22. James set Supabase's password requirements to lowercase,
    uppercase letters and digits.
-5. **Tournaments (Phase 8):** confirm or correct the four guesses listed there, before T4 is built.
+5. **Tournaments (Phase 8):** confirm or correct the five guesses listed there, before T4 is built.
 
 Decided: stay on the Supabase Free plan (F13), because Pro would cut the app's savings by about a quarter.
 
@@ -558,6 +565,6 @@ since it touches only the site; F26 first, because coaches see it now. Phase 8 c
 | 5 | 2 | Retention limits; privacy policy approval |
 | 6 | 3 | A second maintainer |
 | 7 | about 20 | Approve the new colours on screenshots; five players and two coaches for the usability test |
-| 8 | about 3: T1 and T2, T3 and T4, T5 | The four guesses; a go-ahead to start |
+| 8 | about 3: T1 and T2, T3 and T4, T5 | The five guesses; a go-ahead to start |
 
 Phases 1 and 2 need almost nothing from you and can start right away.
