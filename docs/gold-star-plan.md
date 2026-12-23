@@ -506,21 +506,24 @@ What a player sees:
   - *Done when:* a player without a spot can't be charged, and a missed deadline shows up for the coach.
 - **T5, cap numbers.** Players' saved top three choices come before this phase. Once the roster and any teams are set,
   a coach taps "Suggest cap numbers", changes anything, and saves; each team has its own set.
-  - Clashes: a higher choice wins, then whoever wore the number at the last tournament, then whoever said In first.
-    Anyone who misses all three gets a free number and is marked for the coach, who has the final say.
+  - Clashes, in this order (order unconfirmed, guess 5): the higher choice, then whoever wore the number at the last
+    tournament, then whoever attended the most practices in the previous 6 months, then whoever saved the number
+    earliest, then whoever said In first. Practices and saved dates are James's tie-breakers.
+  - Anyone who misses all three gets a free number and is marked for the coach, who has the final say.
   - The player's cap shows on their confirmation once the coach saves it.
   - *Done when:* no number appears twice on a team, every number is allowed for that player's position, and no cap
     number appears on any other kind of session.
 
 ### Unconfirmed: guesses for James to check
 
-These are guesses about how the club runs tournaments. Settle them before building T4.
+These are guesses about how the club runs tournaments. Settle the first four before building T4, and the last before T5.
 
 1. Players each pay a set price to the club, and the club pays the tournament's entry fee.
 2. Memberships and Complimentary don't cover tournaments, the same as events now.
 3. Players who drop out get a full refund until a date the coach sets. After that, they get one only if someone on the
    waitlist takes the spot.
 4. Travel, hotels, game schedules and scores stay out of the first version.
+5. The order of the tie-breakers when two players want the same cap number (T5).
 
 ## What gold star means
 
@@ -547,7 +550,7 @@ Each reviewer gives an A or better when all of this is true:
 3. **Second maintainer (F20):** who.
 4. **Required password characters (F2):** done Dec 22. James set Supabase's password requirements to lowercase,
    uppercase letters and digits.
-5. **Tournaments (Phase 8):** confirm or correct the four guesses listed there, before T4 is built.
+5. **Tournaments (Phase 8):** confirm or correct the five guesses listed there, before T4 and T5 are built.
 
 Decided: stay on the Supabase Free plan (F13), because Pro would cut the app's savings by about a quarter.
 
@@ -565,6 +568,6 @@ since it touches only the site; F26 first, because coaches see it now. Phase 8 c
 | 5 | 2 | Retention limits; privacy policy approval |
 | 6 | 3 | A second maintainer |
 | 7 | about 20 | Approve the new colours on screenshots; five players and two coaches for the usability test |
-| 8 | about 3: T1 and T2, T3 and T4, T5 | The four guesses; a go-ahead to start |
+| 8 | about 3: T1 and T2, T3 and T4, T5 | The five guesses; a go-ahead to start |
 
 Phases 1 and 2 need almost nothing from you and can start right away.
