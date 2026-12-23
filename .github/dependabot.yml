@@ -1,0 +1,26 @@
+# Proposes updates as pull requests; nothing merges without the usual checks and a person.
+# The Deno Edge Functions import by npm:/jsr: URL, which Dependabot can't update; deno.lock pins them instead.
+version: 2
+updates:
+  - package-ecosystem: github-actions   # keeps the commit pins in .github/workflows current, with their version comments
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Los_Angeles
+    groups:
+      actions:
+        patterns: ["*"]
+    open-pull-requests-limit: 5
+  - package-ecosystem: npm               # the browser test tools (Playwright)
+    directory: /tests/site
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Los_Angeles
+    groups:
+      test-tools:
+        patterns: ["*"]
+    open-pull-requests-limit: 5
