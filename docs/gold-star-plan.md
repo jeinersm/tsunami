@@ -503,8 +503,8 @@ What a player sees:
   unpaid spot for 35 minutes, not days. When a player drops out or doesn't pay in time, the coach is told, and the spot
   goes to the next person on the waitlist unless the coach chooses someone else.
   - *Done when:* a player without a spot can't be charged, and a missed deadline shows up for the coach.
-- **T5, cap numbers.** Players' saved top three choices come before this phase. Once the roster and any teams are set, a coach taps "Suggest
-  cap numbers", changes anything, and saves; each team has its own set.
+- **T5, cap numbers.** Players' saved top three choices come before this phase. Once the roster and any teams are set,
+  a coach taps "Suggest cap numbers", changes anything, and saves; each team has its own set.
   - Clashes: a higher choice wins, then whoever wore the number at the last tournament, then whoever said In first.
     Anyone who misses all three gets a free number and is marked for the coach, who has the final say.
   - The player's cap shows on their confirmation once the coach saves it.
