@@ -46,6 +46,7 @@ import {
 } from "./app-state.js?v=__BUILD__";
 import { manageBlock, staffBlock } from "./staff-view.js?v=__BUILD__";
 import {
+  add,
   countWord,
   dt,
   F,
@@ -198,7 +199,7 @@ function icsFor(p, s) {
 function downloadIcs(p, s) {
   const url = URL.createObjectURL(new Blob([icsFor(p, s)], { type: "text/calendar" }));
   const a = h("a", { href: url, download: "sf-tsunami-" + pacificDate(p.start) + ".ics" });
-  document.body.append(a);
+  add(document.body, a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);

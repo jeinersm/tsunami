@@ -37,7 +37,7 @@ import {
   usawRosterLine,
   what,
 } from "./app-state.js?v=__BUILD__";
-import { downloadCsv, h, money, ms, pacificDate, plural } from "./view-helpers.js?v=__BUILD__";
+import { add, downloadCsv, fill, h, money, ms, pacificDate, plural } from "./view-helpers.js?v=__BUILD__";
 
 // The app's save, reload and redraw, handed over by app.js at startup (connectStaffView).
 let act, refresh, render;
@@ -629,7 +629,8 @@ function addPlayerForm(p) {
   const cardNote = h("small", { class: "muted" });
   const name = (x) => (x.first_name + " " + x.last_name).trim() || x.email;
   const drawPicked = () => {
-    picked.replaceChildren(
+    fill(
+      picked,
       v.user
         ? h("div", { class: "msg" }, h("b", { text: name(v.user) }), " " + v.user.email)
         : h("small", { class: "muted", text: "Search for the player by name or email." }),
@@ -647,14 +648,15 @@ function addPlayerForm(p) {
     const version = ++searchVersion, query = input.value.trim();
     v.user = null;
     drawPicked();
-    results.replaceChildren();
+    fill(results);
     if (query.length < 2) return;
-    results.append(h("small", { class: "muted", text: "Searching…" }));
+    add(results, h("small", { class: "muted", text: "Searching…" }));
     timer = setTimeout(async () => {
       const found = await rpc("coach_find_walk_in_players", { p_practice: p.id, p_query: query }).catch(() => null);
       if (!results.isConnected || revision !== sessionRevision || version !== searchVersion || !isAdmin()) return;
       if (!found?.length) {
-        results.replaceChildren(
+        fill(
+          results,
           h("small", {
             class: "muted",
             text: found ? "Nobody matches. They need an account first." : "Could not search for players. Try again.",
@@ -662,22 +664,25 @@ function addPlayerForm(p) {
         );
         return;
       }
-      results.replaceChildren(...found.map((person) =>
-        h(
-          "button",
-          {
-            class: "li pick",
-            type: "button",
-            onclick: () => {
-              v.user = person;
-              results.replaceChildren();
-              drawPicked();
+      fill(
+        results,
+        ...found.map((person) =>
+          h(
+            "button",
+            {
+              class: "li pick",
+              type: "button",
+              onclick: () => {
+                v.user = person;
+                fill(results);
+                drawPicked();
+              },
             },
-          },
-          h("b", { text: name(person) }),
-          h("small", { text: " " + person.email }),
-        )
-      ));
+            h("b", { text: name(person) }),
+            h("small", { text: " " + person.email }),
+          )
+        ),
+      );
     }, 180);
   };
   const owe = h("input", {

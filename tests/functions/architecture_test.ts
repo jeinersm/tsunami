@@ -105,6 +105,18 @@ Deno.test("rule: the site never turns a string into HTML or code", () => {
   assertEquals(siteFiles().flatMap((f) => rawHtml(read(f)).map((h) => `${f}: ${h}`)), []);
 });
 
+// The DOM's own child methods write a missing value out as the word "null" (a coach saw "nullnull" in the member
+// panel, Dec 22). view-helpers.js wraps them in fill() and add(), which leave missing values out as h() does; debug.js
+// builds its own panel from known elements.
+export function rawChildren(source: string): string[] {
+  return [...source.matchAll(/\.(replaceChildren|append|prepend|before|after)\(/g)].map((m) => m[0]);
+}
+
+Deno.test("rule: the site adds children only through h(), fill() and add(), which leave missing values out", () => {
+  const files = siteFiles().filter((f) => !/site\/(view-helpers|debug)\.js$/.test(f));
+  assertEquals(files.flatMap((f) => rawChildren(read(f)).map((h) => `${f}: ${h}`)), []);
+});
+
 Deno.test("rule: no Stripe secret, restricted or webhook key is in the code, tests, scripts or docs", () => {
   const text = [".md", ".js", ".cjs", ".ts", ".sql", ".yml", ".toml", ".py", ".sh", ".html", ".json"];
   const files = ["site/", "supabase/", "tests/", "scripts/", "docs/", ".github/"]
@@ -124,6 +136,8 @@ Deno.test("the rule checks catch what they are meant to", () => {
   assertEquals(rawHtml(`el.innerHTML = note; el.insertAdjacentHTML("beforeend", x); eval(s)`).length, 3);
   assertEquals(rawHtml(`h("p", { innerHTML: note })`).length, 1);
   assertEquals(rawHtml(`h("p", { text: note }); el.textContent = note`), []);
+  assertEquals(rawChildren(`box.replaceChildren(a, maybe ? b : null); list.append(row)`).length, 2);
+  assertEquals(rawChildren(`fill(box, a); add(list, row); ids.after; x.appendChild(y)`), []);
   assertEquals(
     findCycle(importGraph({
       "a.js": `import { b } from "./b.js?v=__BUILD__";`,

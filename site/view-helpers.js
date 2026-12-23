@@ -35,11 +35,25 @@ export function h(tag, props, ...kids) {
       }
     } else e.setAttribute(k, v);
   }
-  for (const c of kids.flat(2)) {
-    if (c == null || c === false) continue;
-    e.append(c.nodeType ? c : document.createTextNode(String(c)));
-  }
+  e.append(...nodes(kids));
   return e;
+}
+
+// Children as h() takes them: lists flattened, null, undefined and false left out, anything else that isn't a node
+// written as text. The DOM's own replaceChildren and append write a missing value out as the word "null", so the site
+// fills and adds to elements only through these (tests/functions/architecture_test.ts).
+function nodes(kids) {
+  return kids.flat(2).filter((c) => c != null && c !== false).map((c) =>
+    c.nodeType ? c : document.createTextNode(String(c))
+  );
+}
+export function fill(box, ...kids) {
+  box.replaceChildren(...nodes(kids));
+  return box;
+}
+export function add(box, ...kids) {
+  box.append(...nodes(kids));
+  return box;
 }
 
 export const TZ = "America/Los_Angeles";
@@ -78,12 +92,12 @@ export const upcomingTime = (
 // A search box that redraws only its list, because the page does not redraw while someone is typing.
 export function liveList(id, draw) {
   const box = h("div", { id });
-  box.replaceChildren(...[draw()].flat());
+  fill(box, draw());
   return box;
 }
 export function redrawList(id, draw) {
   const box = document.getElementById(id);
-  if (box) box.replaceChildren(...[draw()].flat());
+  if (box) fill(box, draw());
 }
 export const reportDayText = (d) =>
   F(Date.parse(d + "T12:00:00Z"), { weekday: "short", month: "short", day: "numeric" }).replace(",", "");
@@ -104,7 +118,7 @@ export function downloadCsv(name, head, rows) {
   const text = "﻿" + [head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
   const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
   const a = h("a", { href: url, download: name });
-  document.body.append(a);
+  add(document.body, a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);

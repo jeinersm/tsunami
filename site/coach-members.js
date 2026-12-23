@@ -3,6 +3,7 @@ import { creditEntries, historyInto } from "./history-view.js?v=__BUILD__";
 import { allRows, client as sb, fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   countWord,
+  fill,
   h,
   kindsText,
   liveList,
@@ -208,7 +209,8 @@ export function createCoachMembers({
   function creditsBox(m, close) {
     const box = h("div", { class: "list" }, h("small", { class: "muted", text: "Loading credits…" }));
     rpc("coach_member_credits", { p_user: m.id }).then((rows) => {
-      box.replaceChildren(
+      fill(
+        box,
         ...(rows && rows.length
           ? rows.map((c) =>
             h(
@@ -250,7 +252,7 @@ export function createCoachMembers({
           )
           : [h("small", { class: "muted", text: "No credits." })]),
       );
-    }).catch((e) => box.replaceChildren(h("small", { class: "muted", text: e.message })));
+    }).catch((e) => fill(box, h("small", { class: "muted", text: e.message })));
     return box;
   }
   // 027: the staff-only note about a member (admins write it; players never see it), TeamUp's notes and allergies.
@@ -258,7 +260,8 @@ export function createCoachMembers({
     const box = h("div", { class: "staff-note-box" }, h("small", { class: "muted", text: "Loading notes…" }));
     rpc("coach_member_note", { p_user: m.id }).then((n) => {
       const v = { note: (n && n.note) || "" };
-      box.replaceChildren(
+      fill(
+        box,
         n && n.allergies
           ? h("div", { class: "kv" }, h("span", { text: "Allergies" }), h("b", { text: n.allergies }))
           : null,
@@ -295,7 +298,7 @@ export function createCoachMembers({
           }),
         ),
       );
-    }).catch((e) => box.replaceChildren(h("small", { class: "muted", text: e.message })));
+    }).catch((e) => fill(box, h("small", { class: "muted", text: e.message })));
     return box;
   }
   // 030: pausing a membership (injury, travel). The database decides what is allowed and moves the end date of
@@ -320,7 +323,8 @@ export function createCoachMembers({
         invalidateMembers();
         act(() => pauseThenBilling(m, call), msg);
       };
-      box.replaceChildren(
+      fill(
+        box,
         h("h4", { text: "Pause membership" }),
         h("p", {
           class: "muted",
@@ -419,7 +423,7 @@ export function createCoachMembers({
           },
         }),
       );
-    }).catch((e) => box.replaceChildren(h("small", { class: "muted", text: e.message })));
+    }).catch((e) => fill(box, h("small", { class: "muted", text: e.message })));
     return box;
   }
   // 029: a member's account credit, and adding or removing some (with a note, which the player sees).
@@ -438,7 +442,8 @@ export function createCoachMembers({
           (bal) => "Their account credit is now " + money(bal) + ".",
         );
       };
-      box.replaceChildren(
+      fill(
+        box,
         h("h4", { text: "Account credit " + money(c.balance) }),
         c.teamup_cents ? h("p", { class: "muted", text: money(c.teamup_cents) + " carried over from TeamUp." }) : null,
         c.entries.length ? creditEntries(c) : null,
@@ -467,7 +472,7 @@ export function createCoachMembers({
           h("button", { class: "btn sm ghost", text: "Remove credit", onclick: () => change(-1) }),
         ),
       );
-    }).catch((e) => box.replaceChildren(h("small", { class: "muted", text: e.message })));
+    }).catch((e) => fill(box, h("small", { class: "muted", text: e.message })));
     return box;
   }
   // How they agreed to the current USA Water Polo agreement: as a member or on a trial (filled in once it loads).

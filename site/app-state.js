@@ -2,7 +2,7 @@
 // labels and timings, the busy flag, toasts and dialogs, and the plain database reads. Nothing here draws a screen
 // or decides a rule: the database decides (see docs/architecture.md).
 import { client as sb, q } from "./supabase-client.js?v=__BUILD__";
-import { F, h, ms, upcomingTime, usawPrompting } from "./view-helpers.js?v=__BUILD__";
+import { add, F, fill, h, ms, upcomingTime, usawPrompting } from "./view-helpers.js?v=__BUILD__";
 
 // Which published version this is. When Cloudflare Pages publishes the site, .github/workflows/pages.yml stamps the
 // commit into BUILD, the file addresses in index.html and imports, and version.txt. Local copies keep the placeholder
@@ -97,7 +97,7 @@ export const roleName = (r, p) => (r === "goalie" ? "Goalie" : p && p.goalieCap 
 
 export function toast(t, err) {
   const n = h("div", { class: "toast" + (err ? " err" : ""), text: t });
-  $("#toast").replaceChildren(n);
+  fill($("#toast"), n);
   setTimeout(() => n.remove(), 4200);
 }
 /* ---------- loading ---------- */
@@ -309,7 +309,7 @@ export function modal(content) {
     title.id = "dialog-title-" + ++dialogs;
     sheet.setAttribute("aria-labelledby", title.id);
   }
-  $("#modal").append(back);
+  add($("#modal"), back);
   const f = back.querySelector("input,select,textarea,button");
   if (f) f.focus();
   else {

@@ -617,7 +617,7 @@ export function createCoachReports(
     const last4 = weeks.slice(-5, -1).filter((w) => w.sessions); // the last 4 full weeks
     const sum = (f) => last4.reduce((a, w) => a + f(w), 0);
     const spots4 = sum((w) => w.spots);
-    const fill = spots4 ? Math.round(100 * sum((w) => w.ofSpots) / spots4) : null;
+    const filled = spots4 ? Math.round(100 * sum((w) => w.ofSpots) / spots4) : null;
     const wk = (d) =>
       new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
     return [
@@ -649,7 +649,7 @@ export function createCoachReports(
             }),
             h("span", { text: "Average per session" }),
           ),
-          h("div", {}, h("b", { text: fill == null ? "—" : fill + "%" }), h("span", { text: "Of spots filled" })),
+          h("div", {}, h("b", { text: filled == null ? "—" : filled + "%" }), h("span", { text: "Of spots filled" })),
         ),
         weekChart(weeks, wk),
         h(

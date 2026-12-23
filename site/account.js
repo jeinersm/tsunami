@@ -2,8 +2,10 @@
 import { creditEntries, payRow, sessionsBlock, teamupMemberships } from "./history-view.js?v=__BUILD__";
 import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
+  add,
   countWord,
   F,
+  fill,
   h,
   isoDay,
   money,
@@ -122,7 +124,8 @@ function multiField(title, hint, m, known, id) {
       c.checked = m.set.has(c.value);
       c.closest("label").classList.toggle("on", c.checked);
     });
-  box.append(
+  add(
+    box,
     h("legend", { text: title }),
     h("small", { class: "muted", text: hint }),
     h(
@@ -558,32 +561,35 @@ export function createAccount({
           });
           // Changed in place, not by redrawing the page: the page does not redraw while a box or button has focus.
           const stBox = h("div", { class: "statements" });
-          const fill = () => {
-            stBox.replaceChildren(...st.map((x, i) =>
-              h(
-                "label",
-                { class: "check" },
-                h("input", {
-                  type: "checkbox",
-                  checked: !!done || t.has(i),
-                  disabled: !!done,
-                  onchange: (e) => {
-                    if (e.target.checked) t.add(i);
-                    else t.delete(i);
-                    agree.disabled = !ready();
-                  },
-                }),
-                h("span", { text: x }),
-              )
-            ));
+          const showStatements = () => {
+            fill(
+              stBox,
+              ...st.map((x, i) =>
+                h(
+                  "label",
+                  { class: "check" },
+                  h("input", {
+                    type: "checkbox",
+                    checked: !!done || t.has(i),
+                    disabled: !!done,
+                    onchange: (e) => {
+                      if (e.target.checked) t.add(i);
+                      else t.delete(i);
+                      agree.disabled = !ready();
+                    },
+                  }),
+                  h("span", { text: x }),
+                )
+              ),
+            );
             stBox.hidden = !st.length || !!earlier;
           };
-          fill();
+          showStatements();
           const pick = (v) => {
             onTrial = ui.trialChoice[a.id] = v;
             t.clear();
             st = listFor();
-            fill();
+            showStatements();
             agree.disabled = !ready();
           };
           const choice = !choosing || earlier
@@ -1039,7 +1045,8 @@ export function createAccount({
     if (!vapidPublicKey) return null;
     const box = h("section", { class: "panel", id: "phone-alerts" }, h("h2", { text: "Phone alerts" }));
     if (!pushSupported()) {
-      box.append(
+      add(
+        box,
         h("p", {
           class: "muted",
           text: isIOS() && !isStandalone()
@@ -1059,7 +1066,8 @@ export function createAccount({
       };
       pushSub().then((s) => update(!!s), () => update(false));
     }
-    box.append(
+    add(
+      box,
       h(
         "label",
         { class: "check" },
@@ -1258,7 +1266,7 @@ export function createAccount({
       const data = await rpc("my_data");
       const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
       const a = h("a", { href: url, download: "sf-tsunami-my-data-" + isoDay(Date.now()) + ".json" });
-      document.body.append(a);
+      add(document.body, a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
