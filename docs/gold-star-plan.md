@@ -96,7 +96,8 @@ Small and low risk. Each item is its own pull request.
     password has appeared in a data breach. Choose another."
   - `api.pwnedpasswords.com` is added to the site's Content-Security-Policy. If the list can't be reached, the password
     is accepted, so sign-up never breaks.
-  - The 10-character minimum stays. Supabase's free "required characters" setting is also turned on: letters and digits.
+  - The 10-character minimum stays. Supabase's free "required characters" setting is also on: lowercase, uppercase
+    letters and digits (James turned it on Dec 22), and the site asks for the same.
   - This check lives in the site, so a determined person calling Supabase directly could skip it. The decision log
     records that as accepted, since the minimum length is still enforced by Supabase.
   - *Done when:* browser tests show a known-leaked password refused on sign-up, password change and reset, an unknown
@@ -230,8 +231,8 @@ Each reviewer gives an A or better when all of this is true:
    required approver.
 2. **Retention limits (F16):** accept the limits proposed above, or change them.
 3. **Second maintainer (F20):** who.
-4. **Required password characters (F2):** turn on "letters and digits" in Supabase → Authentication → Sign In /
-   Providers → Email. Takes 1 minute and is free.
+4. **Required password characters (F2):** done Dec 22. James set Supabase's password requirements to lowercase,
+   uppercase letters and digits.
 
 Decided: stay on the Supabase Free plan (F13), because Pro would cut the app's savings by about a quarter.
 
