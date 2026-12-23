@@ -29,7 +29,8 @@ This file is the current status and what is left. Read it first, then:
 - Stripe stays in test mode until James says otherwise.
 - Do not copy Fog Water Polo's logo or branding. This is SF Tsunami.
 - Applying a migration to production, deploying functions, DNS and merging each need James's OK. Migrations and
-  functions go out through `deploy.yml`, which waits for James's approval ([docs/deployment.md](docs/deployment.md)).
+  functions go out through `deploy.yml` after a merge. Migrations wait there for James's approval; for functions, his
+  OK to merge is the OK to deploy ([docs/deployment.md](docs/deployment.md)).
 
 ## Status (Dec 22, 2026)
 
