@@ -154,7 +154,8 @@ Small and low risk. Each item is its own pull request.
   - Edge Functions never insert or update money tables themselves; they call a database function.
   - *Done when:* each rule has a test, and breaking each rule on purpose makes its test fail.
 - **F19, `docs/invariants.md` (moved up from Phase 6).** Each promise the system makes, listed with the tests that
-  prove it. For example: never over capacity, one net payment per booking, credit always adds up, waitlist order kept, a refund never more than paid.
+  prove it. For example: never over capacity, one net payment per booking, credit always adds up, waitlist order
+  kept, a refund never more than paid.
   - *Done when:* every line names at least one test, and a planted bug for each of the top five is caught.
 - **F22, state diagrams checked against the code.** The booking and payment state docs get diagrams, and a test
   compares each diagram's states with the statuses the database allows.
