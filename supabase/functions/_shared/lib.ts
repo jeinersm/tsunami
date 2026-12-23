@@ -16,7 +16,8 @@ export const stripeProblem: string | null = !stripeKey
 // 2026-09-30 (Endive) or later is its own change: Checkout Sessions there refuse payment_method_types (create-checkout,
 // pack.ts and membership_checkout.ts use it) and take allowed_payment_method_types instead, which older versions don't
 // have. Webhook events arrive in the endpoint's own version (the test endpoint is 2020-08-27); handler.ts reads both
-// the old and the 2025-03-31 shapes of subscriptions and invoices, and refetches refunds rather than trusting the event.
+// the old and the 2025-03-31 shapes of subscriptions and invoices, and refetches refunds rather than trusting the
+// event.
 export const STRIPE_API_VERSION = "2025-02-24.acacia" as const;
 
 // With a problem, the client gets a dummy test key, so nothing can reach a live account by accident.
@@ -64,7 +65,7 @@ export async function userFromRequest(req: Request) {
 export async function callerFromRequest(req: Request) {
   const token = req.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
   if (!token) return null;
-  const { data, error } = await admin.auth.getUser(token);   // the Auth server checks the token before we read it
+  const { data, error } = await admin.auth.getUser(token); // the Auth server checks the token before we read it
   if (error || !data.user) return null;
   const profile = await profileOf(data.user.id);
   return { user: data.user, profile, ...staffStatus(profile?.role, token) };
@@ -73,7 +74,14 @@ export async function callerFromRequest(req: Request) {
 export async function profileOf(userId: string) {
   const { data } = await admin.from("profiles").select("*").eq("id", userId).single();
   return data as
-    | { id: string; email: string; first_name: string; last_name: string; role: "player" | "coach" | "admin"; stripe_customer_id: string | null }
+    | {
+      id: string;
+      email: string;
+      first_name: string;
+      last_name: string;
+      role: "player" | "coach" | "admin";
+      stripe_customer_id: string | null;
+    }
     | null;
 }
 
@@ -82,9 +90,11 @@ export async function ensureCustomer(profile: NonNullable<Awaited<ReturnType<typ
   if (profile.stripe_customer_id) return profile.stripe_customer_id;
   // The keyed request holds only the player's id, so it never changes: a retry after a lost reply or a failed save gets
   // the same customer back, even if they changed their name or email meanwhile (Stripe refuses a key reused with other
-  // details). Their details are set separately, before the customer is saved. v2: the earlier key also sent the details.
-  const customer = await stripe.customers.create({ metadata: { user_id: profile.id } },
-    { idempotencyKey: `tsunami-customer-v2-${profile.id}` });
+  // details). Their details are set separately, before the customer is saved. v2: the earlier key also sent the
+  // details.
+  const customer = await stripe.customers.create({ metadata: { user_id: profile.id } }, {
+    idempotencyKey: `tsunami-customer-v2-${profile.id}`,
+  });
   await stripe.customers.update(customer.id, {
     email: profile.email,
     name: `${profile.first_name} ${profile.last_name}`.trim() || undefined,
@@ -101,7 +111,10 @@ export const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
 export function pacificDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", {
-    weekday: "short", month: "short", day: "numeric", timeZone: "America/Los_Angeles",
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: "America/Los_Angeles",
   });
 }
 

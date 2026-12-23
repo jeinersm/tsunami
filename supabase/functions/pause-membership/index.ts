@@ -2,7 +2,16 @@
 // After an admin saves, ends or removes a membership pause (coach_save_pause / coach_end_pause, which the site calls
 // first, in 030_membership_pause.sql), this moves the member's next Stripe charge by the days their pauses add up to.
 // Safe to call again: it only moves what is still to move.
-import { callerFromRequest, fail, json, preflight, rpc, stripe, stripeNotReady, TWO_STEP_NEEDED } from "../_shared/lib.ts";
+import {
+  callerFromRequest,
+  fail,
+  json,
+  preflight,
+  rpc,
+  stripe,
+  stripeNotReady,
+  TWO_STEP_NEEDED,
+} from "../_shared/lib.ts";
 import { syncPauseShift } from "../_shared/pause.ts";
 
 Deno.serve(async (req) => {
@@ -20,6 +29,9 @@ Deno.serve(async (req) => {
     return json(await syncPauseShift({ stripe, rpc }, body.user_id));
   } catch (e) {
     console.error("pause-membership failed", e);
-    return fail("The pause is saved, but Stripe's renewal date did not move. Open the member and tap Update billing.", 502);
+    return fail(
+      "The pause is saved, but Stripe's renewal date did not move. Open the member and tap Update billing.",
+      502,
+    );
   }
 });

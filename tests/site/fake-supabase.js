@@ -5,7 +5,10 @@
   const F = window.__FIXTURES;
   const calls = (window.__CALLS = []);
   // Report each call to the test process too, so calls made just before a redirect to Stripe are not lost.
-  const record = (c) => { calls.push(c); if (window.__record) window.__record(c); };
+  const record = (c) => {
+    calls.push(c);
+    if (window.__record) window.__record(c);
+  };
   const reads = {};
   const heldRpcs = window.__heldRpcs = {};
   window.__releaseRpc = (name) => {
@@ -26,27 +29,91 @@
   };
 
   class Query {
-    constructor(table) { this.t = table; this.filters = []; this.kind = "select"; this.cols = "*"; this.single = false; }
-    select(cols) { if (this.kind === "select") this.cols = cols || "*"; return this; }
-    insert(row) { this.kind = "insert"; this.row = row; return this; }
-    update(row) { this.kind = "update"; this.row = row; return this; }
-    delete() { this.kind = "delete"; return this; }
-    eq(col, val) { this.filters.push({ op: "eq", col, val }); return this; }
-    in(col, val) { this.filters.push({ op: "in", col, val }); return this; }
-    is(col, val) { this.filters.push({ op: "is", col, val }); return this; }
-    gte(col, val) { this.filters.push({ op: "gte", col, val }); return this; }
-    order(col) { this.filters.push({ op: "order", col }); return this; }
-    limit() { return this; }
-    range(from, to) { this.from = from; this.to = to; return this; }
-    maybeSingle() { this.single = true; return this; }
+    constructor(table) {
+      this.t = table;
+      this.filters = [];
+      this.kind = "select";
+      this.cols = "*";
+      this.single = false;
+    }
+    select(cols) {
+      if (this.kind === "select") this.cols = cols || "*";
+      return this;
+    }
+    insert(row) {
+      this.kind = "insert";
+      this.row = row;
+      return this;
+    }
+    update(row) {
+      this.kind = "update";
+      this.row = row;
+      return this;
+    }
+    delete() {
+      this.kind = "delete";
+      return this;
+    }
+    eq(col, val) {
+      this.filters.push({ op: "eq", col, val });
+      return this;
+    }
+    in(col, val) {
+      this.filters.push({ op: "in", col, val });
+      return this;
+    }
+    is(col, val) {
+      this.filters.push({ op: "is", col, val });
+      return this;
+    }
+    gte(col, val) {
+      this.filters.push({ op: "gte", col, val });
+      return this;
+    }
+    order(col) {
+      this.filters.push({ op: "order", col });
+      return this;
+    }
+    limit() {
+      return this;
+    }
+    range(from, to) {
+      this.from = from;
+      this.to = to;
+      return this;
+    }
+    maybeSingle() {
+      this.single = true;
+      return this;
+    }
     // F.slowReads (ms): table reads take this long, like a phone network, so a test can act while the page reloads.
-    then(ok, bad) { const r = this.run(); const d = this.kind === "select" && F.slowReads; return (d ? new Promise((res) => setTimeout(() => res(r), d)) : Promise.resolve(r)).then(ok, bad); }
+    then(ok, bad) {
+      const r = this.run();
+      const d = this.kind === "select" && F.slowReads;
+      return (d ? new Promise((res) => setTimeout(() => res(r), d)) : Promise.resolve(r)).then(ok, bad);
+    }
     run() {
-      record({ type: "table", table: this.t, kind: this.kind, cols: this.cols, filters: this.filters.map((f) => f.col), row: this.row ? Object.keys(this.row) : [] });
+      record({
+        type: "table",
+        table: this.t,
+        kind: this.kind,
+        cols: this.cols,
+        filters: this.filters.map((f) => f.col),
+        row: this.row ? Object.keys(this.row) : [],
+      });
       const data = this.t === "agreement_status" ? agreementStatus() : (F.tables[this.t] = F.tables[this.t] || []);
-      if (this.kind === "insert") { data.push({ id: "new-" + data.length, ...this.row }); return { data: null, error: null }; }
-      if (this.kind === "update") { data.filter((r) => this.filters.every((f) => matches(r, f))).forEach((r) => Object.assign(r, this.row)); return { data: null, error: null }; }
-      if (this.kind === "delete") { F.tables[this.t] = data.filter((r) => !this.filters.every((f) => matches(r, f))); return { data: null, error: null }; }
+      if (this.kind === "insert") {
+        data.push({ id: "new-" + data.length, ...this.row });
+        return { data: null, error: null };
+      }
+      if (this.kind === "update") {
+        data.filter((r) => this.filters.every((f) => matches(r, f))).forEach((r) => Object.assign(r, this.row));
+        return { data: null, error: null };
+      }
+      if (this.kind === "delete") {
+        F.tables[this.t] = data.filter((r) => !this.filters.every((f) => matches(r, f)));
+        return { data: null, error: null };
+      }
       if (F.readErrors?.[this.t]) return { data: null, error: { message: F.readErrors[this.t] } };
       reads[this.t] = (reads[this.t] || 0) + 1;
       if (F.flip && F.flip.table === this.t && reads[this.t] > F.flip.afterReads) {
@@ -66,10 +133,22 @@
     for (const x of F.tables.agreement_acceptances || []) {
       const b = all.find((g) => g.id === x.agreement_id);
       if (!b) continue;
-      for (const a of current.filter((g) => g.kind === b.kind && (g.counts_from ?? g.version) <= b.version && b.version <= g.version)) {
+      for (
+        const a of current.filter((g) =>
+          g.kind === b.kind && (g.counts_from ?? g.version) <= b.version && b.version <= g.version
+        )
+      ) {
         const k = x.user_id + "|" + a.id;
-        if (!best[k] || best[k].accepted_version < b.version)
-          best[k] = { user_id: x.user_id, agreement_id: a.id, kind: a.kind, accepted_version: b.version, accepted_at: x.accepted_at, on_trial: x.on_trial ?? null };
+        if (!best[k] || best[k].accepted_version < b.version) {
+          best[k] = {
+            user_id: x.user_id,
+            agreement_id: a.id,
+            kind: a.kind,
+            accepted_version: b.version,
+            accepted_at: x.accepted_at,
+            on_trial: x.on_trial ?? null,
+          };
+        }
       }
     }
     return Object.values(best);
@@ -77,13 +156,23 @@
   // Like the real project: at most 1,000 rows per request, so a list that is not read in pages comes back short.
   const page = (rows, from = 0, to = null) => rows.slice(from, Math.min(to == null ? Infinity : to + 1, from + 1000));
   class Rpc {
-    constructor(name, args) { this.name = name; this.args = args || {}; }
-    order() { return this; }
-    range(from, to) { this.from = from; this.to = to; return this; }
+    constructor(name, args) {
+      this.name = name;
+      this.args = args || {};
+    }
+    order() {
+      return this;
+    }
+    range(from, to) {
+      this.from = from;
+      this.to = to;
+      return this;
+    }
     then(ok, bad) {
       const result = this.run();
       const pending = F.holdRpc === this.name
-        ? new Promise((resolve) => (heldRpcs[this.name] ||= []).push(() => resolve(result))) : Promise.resolve(result);
+        ? new Promise((resolve) => (heldRpcs[this.name] ||= []).push(() => resolve(result)))
+        : Promise.resolve(result);
       return pending.then(ok, bad);
     }
     run() {
@@ -106,42 +195,112 @@
   const rpcs = {
     my_membership: () => F.membership,
     my_price: (a) => (F.prices && F.prices[a.p_practice]) || { via: "stripe", amount: 1500 },
-    practice_card_summaries: (a) => a.p_practices.map((id) => {
-      const rows = (F.tables.practice_roster || []).filter((r) => r.practice_id === id);
-      const counts = F.tables.practice_signup_counts?.find((r) => r.practice_id === id);
-      const count = (role, waitlist) => rows.filter((r) => r.role === role && (r.status === "waitlist") === waitlist).length;
-      return {
-        practice_id: id,
-        field_taken: count("field", false), goalie_taken: count("goalie", false),
-        field_waitlist: count("field", true), goalie_waitlist: count("goalie", true), ...counts,
-        preview: rows.filter((r) => r.status !== "waitlist").slice(0, 3).map(({ user_id, display_name }) => ({ user_id, display_name })),
-        my_waitlist_place: rows.find((r) => r.status === "waitlist" && r.user_id === F.signInAs)?.place,
-      };
-    }),
-    my_prices: (a) => Object.fromEntries(a.p_practices.map((id) => [id, (F.prices && F.prices[id]) || { via: "stripe", amount: 1500 }])),
-    accept_agreement: (a) => { F.checked = a.p_checked; F.tables.agreement_acceptances.push({ user_id: F.signInAs, agreement_id: a.p_agreement, accepted_at: new Date().toISOString(),
-      on_trial: (F.tables.current_agreements.find((g) => g.id === a.p_agreement)?.trial_statements || []).length ? a.p_on_trial : null }); return null; },
-    confirm_my_profile: (a) => { if (!a.p.usaw_expires) return { error: { message: "Please fill in: USA Water Polo membership expiry date." } }; F.saved = a.p; const me = F.tables.profiles.find((x) => x.id === F.signInAs); Object.assign(me, a.p, { profile_confirmed_at: new Date().toISOString() }); return me; },
+    practice_card_summaries: (a) =>
+      a.p_practices.map((id) => {
+        const rows = (F.tables.practice_roster || []).filter((r) => r.practice_id === id);
+        const counts = F.tables.practice_signup_counts?.find((r) => r.practice_id === id);
+        const count = (role, waitlist) =>
+          rows.filter((r) => r.role === role && (r.status === "waitlist") === waitlist).length;
+        return {
+          practice_id: id,
+          field_taken: count("field", false),
+          goalie_taken: count("goalie", false),
+          field_waitlist: count("field", true),
+          goalie_waitlist: count("goalie", true),
+          ...counts,
+          preview: rows.filter((r) => r.status !== "waitlist").slice(0, 3).map(({ user_id, display_name }) => ({
+            user_id,
+            display_name,
+          })),
+          my_waitlist_place: rows.find((r) => r.status === "waitlist" && r.user_id === F.signInAs)?.place,
+        };
+      }),
+    my_prices: (a) =>
+      Object.fromEntries(
+        a.p_practices.map((id) => [id, (F.prices && F.prices[id]) || { via: "stripe", amount: 1500 }]),
+      ),
+    accept_agreement: (a) => {
+      F.checked = a.p_checked;
+      F.tables.agreement_acceptances.push({
+        user_id: F.signInAs,
+        agreement_id: a.p_agreement,
+        accepted_at: new Date().toISOString(),
+        on_trial: (F.tables.current_agreements.find((g) => g.id === a.p_agreement)?.trial_statements || []).length
+          ? a.p_on_trial
+          : null,
+      });
+      return null;
+    },
+    confirm_my_profile: (a) => {
+      if (!a.p.usaw_expires) return { error: { message: "Please fill in: USA Water Polo membership expiry date." } };
+      F.saved = a.p;
+      const me = F.tables.profiles.find((x) => x.id === F.signInAs);
+      Object.assign(me, a.p, { profile_confirmed_at: new Date().toISOString() });
+      return me;
+    },
     choose_usawp_membership: (a) => {
       if (!session) return { error: { message: "Sign in first." } };
       const me = F.tables.profiles.find((x) => x.id === F.signInAs);
       if (!me.usaw_choice?.length) return { error: { message: "There is nothing to choose." } };
       const m = me.usaw_choice.find((x) => x.number === a.p_number);
       if (!m) return { error: { message: "That membership is not one of yours." } };
-      Object.assign(me, { usaw_number: m.number, usaw_expires: m.expires, usaw_status: m.status, birthday: m.birthday || me.birthday, usaw_choice: null });
+      Object.assign(me, {
+        usaw_number: m.number,
+        usaw_expires: m.expires,
+        usaw_status: m.status,
+        birthday: m.birthday || me.birthday,
+        usaw_choice: null,
+      });
       return me;
     },
     my_membership_terms: () => F.terms || {},
     my_teamup_history: () => F.teamup || [],
     my_history: () => F.hist || null,
-    coach_member_history: (a) => (F.memberHist && F.memberHist[a.p_user]) || { sessions: [], payments: [], teamup_memberships: [], totals: {} },
-    claim_held_spot: (a) => { const s = F.tables.signups.find((x) => x.id === a.p_signup); Object.assign(s, { status: "confirmed", paid_via: "membership", hold_expires_at: null }); return s; },
+    coach_member_history: (a) =>
+      (F.memberHist && F.memberHist[a.p_user]) || { sessions: [], payments: [], teamup_memberships: [], totals: {} },
+    claim_held_spot: (a) => {
+      const s = F.tables.signups.find((x) => x.id === a.p_signup);
+      Object.assign(s, { status: "confirmed", paid_via: "membership", hold_expires_at: null });
+      return s;
+    },
     coach_members: () => F.members || [],
-    coach_set_tier: (a) => { const m = (F.members || []).find((x) => x.id === a.p_user); const t = F.tables.tiers.find((x) => x.id === a.p_tier); if (m) Object.assign(m, { tier_id: a.p_tier, tier_set: !!t, tier_name: t ? t.name : m.tier_name, tier_until: a.p_until }); return null; },
-    coach_invite: (a) => { F.tables.invites.push({ practice_id: a.p_practice, user_id: "22222222-0000-0000-0000-000000000002", invited_by: F.signInAs }); return "Alex Park"; },
-    coach_publish_agreement: (a) => { const ag = { id: "ag-" + a.p_kind, kind: a.p_kind, version: 1, title: a.p_title, body: a.p_body, url: a.p_url || null, published_at: new Date().toISOString(), statements: a.p_statements || [],
-      trial_statements: a.p_trial_statements || [], counts_from: 1 };
-      F.tables.current_agreements.push(ag); return { ...ag, published_by: F.signInAs }; },
+    coach_set_tier: (a) => {
+      const m = (F.members || []).find((x) => x.id === a.p_user);
+      const t = F.tables.tiers.find((x) => x.id === a.p_tier);
+      if (m) {
+        Object.assign(m, {
+          tier_id: a.p_tier,
+          tier_set: !!t,
+          tier_name: t ? t.name : m.tier_name,
+          tier_until: a.p_until,
+        });
+      }
+      return null;
+    },
+    coach_invite: (a) => {
+      F.tables.invites.push({
+        practice_id: a.p_practice,
+        user_id: "22222222-0000-0000-0000-000000000002",
+        invited_by: F.signInAs,
+      });
+      return "Alex Park";
+    },
+    coach_publish_agreement: (a) => {
+      const ag = {
+        id: "ag-" + a.p_kind,
+        kind: a.p_kind,
+        version: 1,
+        title: a.p_title,
+        body: a.p_body,
+        url: a.p_url || null,
+        published_at: new Date().toISOString(),
+        statements: a.p_statements || [],
+        trial_statements: a.p_trial_statements || [],
+        counts_from: 1,
+      };
+      F.tables.current_agreements.push(ag);
+      return { ...ag, published_by: F.signInAs };
+    },
     coach_edit_agreement: () => null,
     claim_spot: (a) => {
       const s = F.claims[a.p_role];
@@ -149,13 +308,28 @@
       F.tables.signups.push({ ...s, practice_id: a.p_practice });
       // Like the practice_roster view: confirmed, live holds and the waitlist with its place in line.
       const roster = (F.tables.practice_roster = F.tables.practice_roster || []);
-      const place = s.status === "waitlist" ? roster.filter((r) => r.practice_id === a.p_practice && r.role === s.role && r.status === "waitlist").length + 1 : null;
-      roster.push({ practice_id: a.p_practice, user_id: s.user_id, role: s.role, status: s.status, display_name: "Jamie R.", place, created_at: s.created_at });
+      const place = s.status === "waitlist"
+        ? roster.filter((r) => r.practice_id === a.p_practice && r.role === s.role && r.status === "waitlist").length +
+          1
+        : null;
+      roster.push({
+        practice_id: a.p_practice,
+        user_id: s.user_id,
+        role: s.role,
+        status: s.status,
+        display_name: "Jamie R.",
+        place,
+        created_at: s.created_at,
+      });
       return s;
     },
     // Like the database: the signup with its role switched.
-    switch_role: (a) => { const s = F.tables.signups.find((x) => x.id === a.p_signup); if (!s) return { error: { message: "Signup not found." } };
-      s.role = s.role === "goalie" ? "field" : "goalie"; return s; },
+    switch_role: (a) => {
+      const s = F.tables.signups.find((x) => x.id === a.p_signup);
+      if (!s) return { error: { message: "Signup not found." } };
+      s.role = s.role === "goalie" ? "field" : "goalie";
+      return s;
+    },
     coach_mark_paid: () => null,
     coach_set_no_show: (a) => {
       (F.log = F.log || []).push(["no_show", a]);
@@ -168,54 +342,145 @@
     coach_usaw_warnings: () => F.usawWarnings || [],
     // Like the database: only the sessions asked for.
     staff_roster: (a) => (F.staffRoster || []).filter((r) => !a.p_practices || a.p_practices.includes(r.practice_id)),
-    coach_member_note: (a) => (F.memberNotes && F.memberNotes[a.p_user]) || { note: null, teamup_note: null, allergies: null },
-    coach_set_staff_note: (a) => { (F.log = F.log || []).push(["staff_note", a]); return null; },
-    staff_check_in: (a) => { (F.log = F.log || []).push(["check_in", a]); const r = (F.staffRoster || []).find((x) => x.signup_id === a.p_signup);
-      const t = a.p_here ? (r && r.checked_in_at) || new Date().toISOString() : null; if (r) r.checked_in_at = t; return t; },
+    coach_member_note: (a) =>
+      (F.memberNotes && F.memberNotes[a.p_user]) || { note: null, teamup_note: null, allergies: null },
+    coach_set_staff_note: (a) => {
+      (F.log = F.log || []).push(["staff_note", a]);
+      return null;
+    },
+    staff_check_in: (a) => {
+      (F.log = F.log || []).push(["check_in", a]);
+      const r = (F.staffRoster || []).find((x) => x.signup_id === a.p_signup);
+      const t = a.p_here ? (r && r.checked_in_at) || new Date().toISOString() : null;
+      if (r) r.checked_in_at = t;
+      return t;
+    },
     staff_checkin_code: () => F.checkinCode || "4821",
-    staff_set_teams: (a) => { (F.log = F.log || []).push(["teams", a]);
-      for (const [k, v] of Object.entries(a.p_teams || {})) { const r = (F.staffRoster || []).find((x) => x.signup_id === k); if (r) r.team = v; }
-      return Object.keys(a.p_teams || {}).length; },
-    coach_find_walk_in_players: (a) => (F.tables.profiles || []).filter((x) => !x.closed_at
-      && ((x.first_name + " " + x.last_name).toLowerCase().includes(a.p_query.toLowerCase())
-        || (x.email || "").toLowerCase().includes(a.p_query.toLowerCase()))
-      && !(F.tables.signups || []).some((s) => s.practice_id === a.p_practice && s.user_id === x.id && s.status === "confirmed"))
-      .slice(0, 8).map(({ id, first_name, last_name, email, card_charge_ok_at }) => ({
-        id, first_name, last_name, email, card_charge_ok: !!card_charge_ok_at,
-      })),
-    staff_find_players: (a) => (F.findPlayers || []).filter((x) => (x.first_name + " " + x.last_name).toLowerCase().includes(String(a.p_query || "").toLowerCase())),
-    self_check_in: (a) => { (F.log = F.log || []).push(["self_check_in", a]); return new Date().toISOString(); },
-    coach_set_complimentary: (a) => { (F.log = F.log || []).push(["comp", a]); return null; },
-    coach_grant_credits: (a) => { (F.log = F.log || []).push(["grant", a]);
-      return { id: "cr-granted", user_id: a.p_user, kinds: a.p_kinds?.length ? a.p_kinds : ["practice"], granted: a.p_count, expires_on: a.p_expires, note: a.p_note || "",
-        source: "coach", created_by: F.signInAs, created_at: new Date().toISOString(), teamup_customer: null, teamup_pack: null }; },
+    staff_set_teams: (a) => {
+      (F.log = F.log || []).push(["teams", a]);
+      for (const [k, v] of Object.entries(a.p_teams || {})) {
+        const r = (F.staffRoster || []).find((x) => x.signup_id === k);
+        if (r) r.team = v;
+      }
+      return Object.keys(a.p_teams || {}).length;
+    },
+    coach_find_walk_in_players: (a) =>
+      (F.tables.profiles || []).filter((x) =>
+        !x.closed_at &&
+        ((x.first_name + " " + x.last_name).toLowerCase().includes(a.p_query.toLowerCase()) ||
+          (x.email || "").toLowerCase().includes(a.p_query.toLowerCase())) &&
+        !(F.tables.signups || []).some((s) =>
+          s.practice_id === a.p_practice && s.user_id === x.id && s.status === "confirmed"
+        )
+      )
+        .slice(0, 8).map(({ id, first_name, last_name, email, card_charge_ok_at }) => ({
+          id,
+          first_name,
+          last_name,
+          email,
+          card_charge_ok: !!card_charge_ok_at,
+        })),
+    staff_find_players: (a) =>
+      (F.findPlayers || []).filter((x) =>
+        (x.first_name + " " + x.last_name).toLowerCase().includes(String(a.p_query || "").toLowerCase())
+      ),
+    self_check_in: (a) => {
+      (F.log = F.log || []).push(["self_check_in", a]);
+      return new Date().toISOString();
+    },
+    coach_set_complimentary: (a) => {
+      (F.log = F.log || []).push(["comp", a]);
+      return null;
+    },
+    coach_grant_credits: (a) => {
+      (F.log = F.log || []).push(["grant", a]);
+      return {
+        id: "cr-granted",
+        user_id: a.p_user,
+        kinds: a.p_kinds?.length ? a.p_kinds : ["practice"],
+        granted: a.p_count,
+        expires_on: a.p_expires,
+        note: a.p_note || "",
+        source: "coach",
+        created_by: F.signInAs,
+        created_at: new Date().toISOString(),
+        teamup_customer: null,
+        teamup_pack: null,
+      };
+    },
     coach_member_credits: () => F.memberCredits || [],
     coach_failed_payments: () => F.failedPayments || [],
     my_discount_code: () => F.myCode || null,
-    set_my_discount_code: (a) => { (F.log = F.log || []).push(["set_code", a]); const r = (F.codeResults || {})[String(a.p_code).trim().toUpperCase()];
-      if (r && r.ok) F.myCode = r.code; return r || { ok: false, message: "That code isn't valid." }; },
-    clear_my_discount_code: () => { (F.log = F.log || []).push(["clear_code"]); F.myCode = null; return null; },
+    set_my_discount_code: (a) => {
+      (F.log = F.log || []).push(["set_code", a]);
+      const r = (F.codeResults || {})[String(a.p_code).trim().toUpperCase()];
+      if (r && r.ok) F.myCode = r.code;
+      return r || { ok: false, message: "That code isn't valid." };
+    },
+    clear_my_discount_code: () => {
+      (F.log = F.log || []).push(["clear_code"]);
+      F.myCode = null;
+      return null;
+    },
     coach_discount_codes: () => F.codes || [],
     coach_staff_invites: () => F.staffInvites || [],
-    coach_invite_staff: (a) => { F.staffInvites = (F.staffInvites || []).filter((x) => x.email !== a.p_email)
-      .concat([{ email: a.p_email, role: a.p_role, invited_by_name: "Jamie Rivera", created_at: new Date().toISOString() }]); return "waiting"; },
-    coach_cancel_staff_invite: (a) => { F.staffInvites = (F.staffInvites || []).filter((x) => x.email !== a.p_email); return null; },
-    coach_save_discount_code: (a) => { (F.log = F.log || []).push(["save_code", a]); return "code-new"; },
+    coach_invite_staff: (a) => {
+      F.staffInvites = (F.staffInvites || []).filter((x) => x.email !== a.p_email)
+        .concat([{
+          email: a.p_email,
+          role: a.p_role,
+          invited_by_name: "Jamie Rivera",
+          created_at: new Date().toISOString(),
+        }]);
+      return "waiting";
+    },
+    coach_cancel_staff_invite: (a) => {
+      F.staffInvites = (F.staffInvites || []).filter((x) => x.email !== a.p_email);
+      return null;
+    },
+    coach_save_discount_code: (a) => {
+      (F.log = F.log || []).push(["save_code", a]);
+      return "code-new";
+    },
     my_owed: () => F.owed || [],
-    public_schedule: (a) => { (F.log = F.log || []).push(["public_schedule", a]); return F.publicSchedule || []; },
+    public_schedule: (a) => {
+      (F.log = F.log || []).push(["public_schedule", a]);
+      return F.publicSchedule || [];
+    },
     my_account_credit: () => F.credit || { balance: 0, teamup_cents: 0, entries: [] },
     my_pack: () => F.pack || null,
     save_push_subscription: () => null,
     remove_push_subscription: () => null,
     coach_pauses: (a) => (F.pauses || []).filter((z) => !a.p_user || z.user_id === a.p_user),
-    coach_save_pause: (a) => { (F.log = F.log || []).push(["pause_save", a]); return { id: "pz-new", shift_days: 7, stripe_subscription_id: "sub_x" }; },
-    coach_end_pause: (a) => { (F.log = F.log || []).push(["pause_end", a]); return { id: a.p_pause, shift_days: 0, stripe_subscription_id: "sub_x" }; },
-    coach_account_credit: (a) => (F.memberCredit && F.memberCredit[a.p_user]) || { balance: 0, teamup_cents: 0, entries: [] },
-    coach_change_account_credit: (a) => { (F.log = F.log || []).push(["account_credit", a]); return 2000 + a.p_cents; },
-    coach_refund_as_credit: (a) => { (F.log = F.log || []).push(["refund_as_credit", a]); return a.p_cents; },
+    coach_save_pause: (a) => {
+      (F.log = F.log || []).push(["pause_save", a]);
+      return { id: "pz-new", shift_days: 7, stripe_subscription_id: "sub_x" };
+    },
+    coach_end_pause: (a) => {
+      (F.log = F.log || []).push(["pause_end", a]);
+      return { id: a.p_pause, shift_days: 0, stripe_subscription_id: "sub_x" };
+    },
+    coach_account_credit: (a) =>
+      (F.memberCredit && F.memberCredit[a.p_user]) || { balance: 0, teamup_cents: 0, entries: [] },
+    coach_change_account_credit: (a) => {
+      (F.log = F.log || []).push(["account_credit", a]);
+      return 2000 + a.p_cents;
+    },
+    coach_refund_as_credit: (a) => {
+      (F.log = F.log || []).push(["refund_as_credit", a]);
+      return a.p_cents;
+    },
     coach_pack_refund_quote: () => F.packQuote || { problem: "That is not a bootcamp pack bought here." },
-    coach_refund_pack_as_credit: (a) => { (F.log = F.log || []).push(["pack_refund_as_credit", a]); return { already: false, card_cents: 0, credit_cents: 4875, sessions: 3 }; },
-    my_data: () => ({ about: "Everything", profile: F.tables.profiles.find((x) => x.id === F.signInAs), signups: [], teamup_history: F.teamup || [] }),
+    coach_refund_pack_as_credit: (a) => {
+      (F.log = F.log || []).push(["pack_refund_as_credit", a]);
+      return { already: false, card_cents: 0, credit_cents: 4875, sessions: 3 };
+    },
+    my_data: () => ({
+      about: "Everything",
+      profile: F.tables.profiles.find((x) => x.id === F.signInAs),
+      signups: [],
+      teamup_history: F.teamup || [],
+    }),
     my_account_closing: () => F.closing || { closed: false, blockers: [], warnings: [] },
     coach_problems: () => F.problems || [],
     coach_pack_checkout_holds: () => F.packCheckoutHolds || [],
@@ -223,8 +488,15 @@
     coach_edit_practices: (a) => a.p_token ? { count: 1 } : F.scheduleEdit,
     coach_add_practices: (a) => a.p_token ? { count: 1 } : F.scheduleAdd,
     coach_money_checks: () => F.moneyChecks || [],
-    coach_review_money_problem: (a) => { (F.log = F.log || []).push(["review", a]); F.problems = (F.problems || []).filter((x) => x.stripe_id !== a.p_stripe_id); return null; },
-    coach_money_report: (a) => { (F.log = F.log || []).push(["money_report", a]); return F.moneyReport || []; },
+    coach_review_money_problem: (a) => {
+      (F.log = F.log || []).push(["review", a]);
+      F.problems = (F.problems || []).filter((x) => x.stripe_id !== a.p_stripe_id);
+      return null;
+    },
+    coach_money_report: (a) => {
+      (F.log = F.log || []).push(["money_report", a]);
+      return F.moneyReport || [];
+    },
     coach_money_lines: () => F.moneyLines || [],
     coach_attendance_weeks: () => F.attWeeks || [],
     coach_renewals: () => (F.renewals || []),
@@ -232,21 +504,52 @@
     coach_credit_balances: () => (F.balances || []),
     coach_attendance_slots: () => F.attSlots || [],
     coach_attendance_sessions: () => F.attSessions || [],
-    coach_activity: (a) => { (F.log = F.log || []).push(["activity", a]); return (F.activity || []).filter((r) => !a.p_user || r.subject_user === a.p_user).filter((r) => !a.p_before || r.id < a.p_before).slice(0, a.p_limit || 200); },
+    coach_activity: (a) => {
+      (F.log = F.log || []).push(["activity", a]);
+      return (F.activity || []).filter((r) => !a.p_user || r.subject_user === a.p_user).filter((r) =>
+        !a.p_before || r.id < a.p_before
+      ).slice(0, a.p_limit || 200);
+    },
     coach_owed: () => F.coachOwed || [],
-    coach_add_player: (a) => { (F.log = F.log || []).push(["add_player", a]); return F.addResult || { signup_id: "s-added", via: "owe", amount: 1500, name: "Alex Park", card_ok: false }; },
-    coach_waive_owed: (a) => { (F.log = F.log || []).push(["waive", a]); return null; },
-    set_card_charge_ok: (a) => { (F.log = F.log || []).push(["card_ok", a]); const me = F.tables.profiles.find((x) => x.id === F.signInAs);
-      me.card_charge_ok_at = a.p_ok ? new Date().toISOString() : null; return me.card_charge_ok_at; },
-    coach_revoke_credits: (a) => { (F.log = F.log || []).push(["revoke", a]); return null; },
+    coach_add_player: (a) => {
+      (F.log = F.log || []).push(["add_player", a]);
+      return F.addResult || { signup_id: "s-added", via: "owe", amount: 1500, name: "Alex Park", card_ok: false };
+    },
+    coach_waive_owed: (a) => {
+      (F.log = F.log || []).push(["waive", a]);
+      return null;
+    },
+    set_card_charge_ok: (a) => {
+      (F.log = F.log || []).push(["card_ok", a]);
+      const me = F.tables.profiles.find((x) => x.id === F.signInAs);
+      me.card_charge_ok_at = a.p_ok ? new Date().toISOString() : null;
+      return me.card_charge_ok_at;
+    },
+    coach_revoke_credits: (a) => {
+      (F.log = F.log || []).push(["revoke", a]);
+      return null;
+    },
     coach_set_bookings_paused: (a) => {
       (F.log = F.log || []).push(["bookings_paused", a]);
-      Object.assign(F.tables.settings[0], a.p_paused ? { bookings_paused_at: new Date().toISOString(), bookings_paused_note: a.p_note || null, bookings_paused_by: F.signInAs }
-        : { bookings_paused_at: null, bookings_paused_note: null, bookings_paused_by: null });
+      Object.assign(
+        F.tables.settings[0],
+        a.p_paused
+          ? {
+            bookings_paused_at: new Date().toISOString(),
+            bookings_paused_note: a.p_note || null,
+            bookings_paused_by: F.signInAs,
+          }
+          : { bookings_paused_at: null, bookings_paused_note: null, bookings_paused_by: null },
+      );
       return a.p_paused ? { paused: true } : { paused: false, holds_restored: 2, practices_rechecked: 1 };
     },
-    coach_set_blocked: (a) => { (F.log = F.log || []).push(["block", a]); return null; },
-    coach_teamup_summary: () => F.tuSummary || { imports: [], people: 0, connected: 0, without_email: 0, future_registrations: 0, unmatched_registrations: [] },
+    coach_set_blocked: (a) => {
+      (F.log = F.log || []).push(["block", a]);
+      return null;
+    },
+    coach_teamup_summary: () =>
+      F.tuSummary ||
+      { imports: [], people: 0, connected: 0, without_email: 0, future_registrations: 0, unmatched_registrations: [] },
     checkout_status: (a) => {
       if (F.checkoutStatuses?.[`${a.p_kind}:${a.p_ref}`]) return F.checkoutStatuses[`${a.p_kind}:${a.p_ref}`];
       if (a.p_kind === "practice") {
@@ -256,61 +559,128 @@
         }
         const s = (F.tables?.signups || []).find((x) => x.id === a.p_ref);
         return s?.status === "confirmed"
-          ? { status: "confirmed", owed: !!(s.owed_since || s.added_by || F.owed?.some((o) => o.signup_id === a.p_ref)) }
+          ? {
+            status: "confirmed",
+            owed: !!(s.owed_since || s.added_by || F.owed?.some((o) => o.signup_id === a.p_ref)),
+          }
           : { status: "processing" };
       }
       return { status: "unknown" };
     },
-    my_cancellation_quote: (a) => F.cancellationQuoteError ? { error: { message: F.cancellationQuoteError } } : F.cancellationQuotes?.[a.p_signup] || {
-      status: F.tables.signups.find((s) => s.id === a.p_signup)?.status || "confirmed", pct: 100, amount_cents: 1500,
-      text: (() => {
-        const s = (F.tables?.signups || []).find((x) => x.id === a.p_signup);
-        if (s?.status === "waitlist") return "You will lose your place in line.";
-        if (s?.status === "pending") return "You have not paid yet, so nothing is charged. Your spot goes to the next person.";
-        const p = s ? (F.tables?.practices || []).find((x) => x.id === s.practice_id) : null;
-        if (s?.paid_via === "stripe" && p) {
-          const now = Date.now();
-          if (p.full_refund_by && now <= Date.parse(p.full_refund_by)) {
+    my_cancellation_quote: (a) =>
+      F.cancellationQuoteError
+        ? { error: { message: F.cancellationQuoteError } }
+        : F.cancellationQuotes?.[a.p_signup] || {
+          status: F.tables.signups.find((s) => s.id === a.p_signup)?.status || "confirmed",
+          pct: 100,
+          amount_cents: 1500,
+          text: (() => {
+            const s = (F.tables?.signups || []).find((x) => x.id === a.p_signup);
+            if (s?.status === "waitlist") return "You will lose your place in line.";
+            if (
+              s?.status === "pending"
+            ) return "You have not paid yet, so nothing is charged. Your spot goes to the next person.";
+            const p = s ? (F.tables?.practices || []).find((x) => x.id === s.practice_id) : null;
+            if (s?.paid_via === "stripe" && p) {
+              const now = Date.now();
+              if (p.full_refund_by && now <= Date.parse(p.full_refund_by)) {
+                return "Your $15 is refunded to your card.";
+              }
+              if (p.cancel_by && now <= Date.parse(p.cancel_by) && p.late_refund_pct > 0) {
+                return `You get 50% back ($7.50).`;
+              }
+            }
             return "Your $15 is refunded to your card.";
-          }
-          if (p.cancel_by && now <= Date.parse(p.cancel_by) && p.late_refund_pct > 0) {
-            return `You get 50% back ($7.50).`;
-          }
-        }
-        return "Your $15 is refunded to your card.";
-      })(),
-    },
+          })(),
+        },
     coach_teamup_people: () => F.tuPeople || [],
-    coach_teamup_import_begin: (a) => { F.teamupRun = "tu-run-1"; F.teamupManifest = a.p_files; return F.teamupRun; },
-    coach_teamup_import_chunk: (a) => { (F.imports = F.imports || []).push({
-      kind: a.p_kind, n: a.p_rows.length, replace: a.p_chunk === 0,
-      file: a.p_file, first: a.p_rows[0] || null,
-    }); return { run_id: a.p_run, kind: a.p_kind, chunk: a.p_chunk, rows: a.p_rows.length }; },
+    coach_teamup_import_begin: (a) => {
+      F.teamupRun = "tu-run-1";
+      F.teamupManifest = a.p_files;
+      return F.teamupRun;
+    },
+    coach_teamup_import_chunk: (a) => {
+      (F.imports = F.imports || []).push({
+        kind: a.p_kind,
+        n: a.p_rows.length,
+        replace: a.p_chunk === 0,
+        file: a.p_file,
+        first: a.p_rows[0] || null,
+      });
+      return { run_id: a.p_run, kind: a.p_kind, chunk: a.p_chunk, rows: a.p_rows.length };
+    },
     coach_teamup_import_fail: () => null,
-    coach_teamup_import_publish: () => F.teamupPublishError ? { error: F.teamupPublishError } : { status: "queued", published: false },
+    coach_teamup_import_publish: () =>
+      F.teamupPublishError ? { error: F.teamupPublishError } : { status: "queued", published: false },
     coach_teamup_import_status: () => {
       if (F.teamupStatusError) return { error: F.teamupStatusError };
       if (F.teamupWorkerStalled) return { status: "queued", published: false, worker_stalled: true };
       const report = (F.teamupManifest || []).map((m) => ({
-        kind: m.kind, file: m.file, rows: m.row_count,
+        kind: m.kind,
+        file: m.file,
+        rows: m.row_count,
         matched: m.kind === "emails" ? 1 : 0,
         unmatched: m.kind === "emails" ? [{ name: "Nobody Here", email: "x@example.test" }] : [],
         ambiguous: [],
         review: m.kind === "emails" ? [{ name: "Jamie Rivera", email: "jamie.r@example.test" }] : [],
         held: m.kind === "attendances" ? 2 : 0,
       }));
-      return { status: "published", published: true, files: report, sync: { registrations_matched: 3, newly_connected: 2, brought_up_to_date: 5 } };
+      return {
+        status: "published",
+        published: true,
+        files: report,
+        sync: { registrations_matched: 3, newly_connected: 2, brought_up_to_date: 5 },
+      };
     },
-    coach_teamup_import: (a) => { (F.imports = F.imports || []).push({ kind: a.p_kind, n: a.p_rows.length, replace: a.p_replace, file: a.p_file, first: a.p_rows[0] || null });
-      return a.p_kind === "emails" ? { kind: a.p_kind, rows: a.p_rows.length, matched: 1, unmatched: [{ name: "Nobody Here", email: "x@example.test" }], ambiguous: [], review: [{ name: "Jamie Rivera", email: "jamie.r@example.test" }] } : { kind: a.p_kind, rows: a.p_rows.length, matched: 0, unmatched: [], ambiguous: [], no_email_left_out: a.p_kind === "attendances" && a.p_replace ? 2 : 0 }; },
+    coach_teamup_import: (a) => {
+      (F.imports = F.imports || []).push({
+        kind: a.p_kind,
+        n: a.p_rows.length,
+        replace: a.p_replace,
+        file: a.p_file,
+        first: a.p_rows[0] || null,
+      });
+      return a.p_kind === "emails"
+        ? {
+          kind: a.p_kind,
+          rows: a.p_rows.length,
+          matched: 1,
+          unmatched: [{ name: "Nobody Here", email: "x@example.test" }],
+          ambiguous: [],
+          review: [{ name: "Jamie Rivera", email: "jamie.r@example.test" }],
+        }
+        : {
+          kind: a.p_kind,
+          rows: a.p_rows.length,
+          matched: 0,
+          unmatched: [],
+          ambiguous: [],
+          no_email_left_out: a.p_kind === "attendances" && a.p_replace ? 2 : 0,
+        };
+    },
     coach_teamup_sync: () => ({ registrations_matched: 3, newly_connected: 2, brought_up_to_date: 5 }),
-    coach_teamup_set_email: (a) => { (F.log = F.log || []).push(["set_email", a]); return null; },
-    coach_teamup_link: (a) => { (F.log = F.log || []).push(["link", a]); return {}; },
-    coach_teamup_unlink: (a) => { (F.log = F.log || []).push(["unlink", a]); return null; },
+    coach_teamup_set_email: (a) => {
+      (F.log = F.log || []).push(["set_email", a]);
+      return null;
+    },
+    coach_teamup_link: (a) => {
+      (F.log = F.log || []).push(["link", a]);
+      return {};
+    },
+    coach_teamup_unlink: (a) => {
+      (F.log = F.log || []).push(["unlink", a]);
+      return null;
+    },
     coach_teamup_duplicates: () => F.tuDupes || [],
     coach_renewal_handoff: () => F.tuHandoff || [],
-    coach_teamup_merge: (a) => { (F.log = F.log || []).push(["merge", a]); return { kept: a.p_a, name: "Jamie Rivera", email: "jamie@example.test", connected: true }; },
-    coach_teamup_not_same: (a) => { (F.log = F.log || []).push(["not_same", a]); return null; },
+    coach_teamup_merge: (a) => {
+      (F.log = F.log || []).push(["merge", a]);
+      return { kept: a.p_a, name: "Jamie Rivera", email: "jamie@example.test", connected: true };
+    },
+    coach_teamup_not_same: (a) => {
+      (F.log = F.log || []).push(["not_same", a]);
+      return null;
+    },
     // USA Water Polo import (20261221120000_usawp_import.sql). F.usawp: { last, answers, preview, applyResult }. Staging
     // returns F.usawp.preview as the staged run; answers change it in place, as the database reads answers live.
     // F.usawp.refuse = { message, status }: the next Apply or answer is refused with that message, and the run is left in
@@ -318,22 +688,44 @@
     coach_usawp_last: () => F.usawp?.last || null,
     coach_usawp_answers: () => F.usawp?.answers || [],
     coach_usawp_stage: (a) => {
-      for (const col of ["First Name", "Last Name", "Date of Birth", "Individual Membership Memb No.", "Individual Membership Exp Date"]) {
-        if (!(a.p_rows || []).some((r) => col in r)) return { error: { message: `The file is missing the "${col}" column.` } };
+      for (
+        const col of [
+          "First Name",
+          "Last Name",
+          "Date of Birth",
+          "Individual Membership Memb No.",
+          "Individual Membership Exp Date",
+        ]
+      ) {
+        if (!(a.p_rows || []).some((r) => col in r)) {
+          return { error: { message: `The file is missing the "${col}" column.` } };
+        }
       }
       F.usawp.current = JSON.parse(JSON.stringify(F.usawp.preview));
       F.usawp.current.run.status = "staged";
       return F.usawp.current;
     },
-    coach_usawp_preview: (a) => (F.usawp?.current || F.usawp?.preview)?.run.id === a.p_run ? F.usawp.current || F.usawp.preview
-      : { error: { message: "That import was not found." } },
+    coach_usawp_preview: (a) =>
+      (F.usawp?.current || F.usawp?.preview)?.run.id === a.p_run
+        ? F.usawp.current || F.usawp.preview
+        : { error: { message: "That import was not found." } },
     coach_usawp_answer: (a) => {
       const run = F.usawp.current || F.usawp.preview;
       if (F.usawp.refuse) return usawpRefuse(run);
-      const people = ["fill", "review", "no_change", "none"].flatMap((k) => run[k]).filter((x) => x.person === a.p_person);
+      const people = ["fill", "review", "no_change", "none"].flatMap((k) => run[k]).filter((x) =>
+        x.person === a.p_person
+      );
       for (const x of people) {
-        for (const c of x.candidates) if (c.kind === a.p_kind && c.id === a.p_id) c.answer = a.p_answer === "later" ? null : a.p_answer;
-        x.answer = x.candidates.some((c) => c.answer === "same") ? "same" : x.candidates.every((c) => c.answer === "not_same") ? "not_same" : null;
+        for (const c of x.candidates) {
+          if (c.kind === a.p_kind && c.id === a.p_id) {
+            c.answer = a.p_answer === "later" ? null : a.p_answer;
+          }
+        }
+        x.answer = x.candidates.some((c) => c.answer === "same")
+          ? "same"
+          : x.candidates.every((c) => c.answer === "not_same")
+          ? "not_same"
+          : null;
       }
       return people[0] || { error: { message: "That match is not on this import." } };
     },
@@ -341,14 +733,46 @@
       const run = F.usawp.current || F.usawp.preview;
       if (F.usawp.refuse) return usawpRefuse(run);
       run.run.status = "applied";
-      F.usawp.last = { id: a.p_run, file_name: run.run.file_name, export_date: run.run.export_date, applied_at: new Date().toISOString(), applied_by: "Jamie Rivera",
-        summary: { rows: run.counts.people, ...F.usawp.applyResult } };
+      F.usawp.last = {
+        id: a.p_run,
+        file_name: run.run.file_name,
+        export_date: run.run.export_date,
+        applied_at: new Date().toISOString(),
+        applied_by: "Jamie Rivera",
+        summary: { rows: run.counts.people, ...F.usawp.applyResult },
+      };
       return F.usawp.applyResult;
     },
-    coach_usawp_undo: (a) => { F.usawp.answers = (F.usawp.answers || []).filter((x) => x.id !== a.p_answer); return null; },
-    coach_teamup_history: () => F.tuHist || { attendances: [{ starts_at: "2026-11-20T02:45:00Z", class_type: "Water Polo Practice", status: "attended", booking_method: "Drop in" }], invoices: [], memberships: [],
-      sessions: [{ source: "teamup", starts_at: "2026-11-20T02:45:00Z", what: "Water Polo Practice", venue: "MLK Pool", role: null, status: "came", paid_with: "Drop in", amount_cents: null }],
-      payments: [], teamup_memberships: [], totals: { came: 1, first_came: "2026-11-20T02:45:00Z", from_teamup: 1, paid_cents: 0, refunded_cents: 0 }, account_credits: [] },
+    coach_usawp_undo: (a) => {
+      F.usawp.answers = (F.usawp.answers || []).filter((x) => x.id !== a.p_answer);
+      return null;
+    },
+    coach_teamup_history: () =>
+      F.tuHist ||
+      {
+        attendances: [{
+          starts_at: "2026-11-20T02:45:00Z",
+          class_type: "Water Polo Practice",
+          status: "attended",
+          booking_method: "Drop in",
+        }],
+        invoices: [],
+        memberships: [],
+        sessions: [{
+          source: "teamup",
+          starts_at: "2026-11-20T02:45:00Z",
+          what: "Water Polo Practice",
+          venue: "MLK Pool",
+          role: null,
+          status: "came",
+          paid_with: "Drop in",
+          amount_cents: null,
+        }],
+        payments: [],
+        teamup_memberships: [],
+        totals: { came: 1, first_came: "2026-11-20T02:45:00Z", from_teamup: 1, paid_cents: 0, refunded_cents: 0 },
+        account_credits: [],
+      },
   };
 
   window.supabase = {
@@ -361,56 +785,116 @@
           invoke: async (name, { body }) => {
             record({ type: "function", name, body });
             const r = (F.functions || {})[name];
-            if (r && r.status) return { data: null, error: { context: new Response(JSON.stringify(r.body), { status: r.status }) } };
+            if (r && r.status) {
+              return { data: null, error: { context: new Response(JSON.stringify(r.body), { status: r.status }) } };
+            }
             // r.lost: the request may have reached the server, but no answer came back (what supabase-js 2.104 returns
             // when fetch itself fails: a FunctionsFetchError whose context is the browser's TypeError).
-            if (r && r.lost) return { data: null, error: Object.assign(new Error("Failed to send a request to the Edge Function"), { name: "FunctionsFetchError", context: new TypeError("Load failed") }) };
+            if (r && r.lost) {
+              return {
+                data: null,
+                error: Object.assign(new Error("Failed to send a request to the Edge Function"), {
+                  name: "FunctionsFetchError",
+                  context: new TypeError("Load failed"),
+                }),
+              };
+            }
             if (name === "create-checkout" && r && r.paid) return { data: r, error: null };
-            if (name === "create-checkout") return { data: { url: "https://checkout.stripe.test/pay/" + (body.signup_id || body.plan_id || (body.pack ? "pack" : "")) }, error: null };
+            if (name === "create-checkout") {
+              return {
+                data: {
+                  url: "https://checkout.stripe.test/pay/" +
+                    (body.signup_id || body.plan_id || (body.pack ? "pack" : "")),
+                },
+                error: null,
+              };
+            }
             if (name === "billing-portal") return { data: { url: "https://billing.stripe.test/session" }, error: null };
             return { data: r || { ok: true, refunded: true }, error: null };
           },
         },
         auth: {
           getSession: async () => ({ data: { session } }),
-          onAuthStateChange: (cb) => { listeners.push(cb); return { data: { subscription: { unsubscribe() {} } } }; },
+          onAuthStateChange: (cb) => {
+            listeners.push(cb);
+            return { data: { subscription: { unsubscribe() {} } } };
+          },
           signInWithPassword: async ({ email, password }) => {
             record({ type: "auth", name: "signInWithPassword" });
             // F.wrongPassword: what Supabase answers for an unknown email or a wrong password.
-            if (F.wrongPassword && password === F.wrongPassword) return { data: { session: null }, error: { message: "Invalid login credentials" } };
+            if (F.wrongPassword && password === F.wrongPassword) {
+              return { data: { session: null }, error: { message: "Invalid login credentials" } };
+            }
             session = { access_token: "t", user: { id: F.signInAs, email } };
             listeners.forEach((cb) => cb("SIGNED_IN", session));
             return { data: { session }, error: null };
           },
-          signUp: async () => { record({ type: "auth", name: "signUp" }); return { data: { session: null }, error: null }; },
+          signUp: async () => {
+            record({ type: "auth", name: "signUp" });
+            return { data: { session: null }, error: null };
+          },
           // F.signOutMissing: act like supabase-js 2.49 when the server no longer has the session (a closed account,
           // or a sign-out elsewhere): it returns AuthSessionMissingError and keeps the session.
           signOut: async ({ scope } = {}) => {
             record({ type: "auth", name: "signOut", scope });
-            if (F.signOutMissing) return { error: { name: "AuthSessionMissingError", message: "Auth session missing!", status: 400 } };
-            session = null; listeners.forEach((cb) => cb("SIGNED_OUT", null)); return { error: null };
+            if (F.signOutMissing) {
+              return { error: { name: "AuthSessionMissingError", message: "Auth session missing!", status: 400 } };
+            }
+            session = null;
+            listeners.forEach((cb) => cb("SIGNED_OUT", null));
+            return { error: null };
           },
-          _removeSession: async () => { record({ type: "auth", name: "_removeSession" }); session = null; listeners.forEach((cb) => cb("SIGNED_OUT", null)); },
+          _removeSession: async () => {
+            record({ type: "auth", name: "_removeSession" });
+            session = null;
+            listeners.forEach((cb) => cb("SIGNED_OUT", null));
+          },
           signInWithOAuth: async () => ({ error: null }),
           resetPasswordForEmail: async () => ({ data: {}, error: null }),
-          updateUser: async () => { record({ type: "auth", name: "updateUser" }); return { data: {}, error: null }; },
+          updateUser: async () => {
+            record({ type: "auth", name: "updateUser" });
+            return { data: {}, error: null };
+          },
           // Two-step sign-in. F.aal is the session's level (default aal2, so coach fixtures open coach tools straight away);
           // F.factors are the user's authenticator apps. The code 123456 is accepted, anything else is refused.
           mfa: {
             getAuthenticatorAssuranceLevel: async () => {
               const verified = (F.factors || []).some((f) => f.status === "verified");
-              return { data: { currentLevel: F.aal || "aal2", nextLevel: verified ? "aal2" : F.aal || "aal2" }, error: null };
+              return {
+                data: { currentLevel: F.aal || "aal2", nextLevel: verified ? "aal2" : F.aal || "aal2" },
+                error: null,
+              };
             },
             listFactors: async () => {
               record({ type: "auth", name: "mfa.listFactors" });
               const all = F.factors || [];
-              return { data: { all, totp: all.filter((f) => f.factor_type === "totp" && f.status === "verified"), phone: [] }, error: null };
+              return {
+                data: { all, totp: all.filter((f) => f.factor_type === "totp" && f.status === "verified"), phone: [] },
+                error: null,
+              };
             },
             enroll: async (a) => {
               record({ type: "auth", name: "mfa.enroll", args: a });
-              const f = { id: "factor-" + ((F.factors || []).length + 1), factor_type: "totp", status: "unverified", friendly_name: a.friendlyName };
+              const f = {
+                id: "factor-" + ((F.factors || []).length + 1),
+                factor_type: "totp",
+                status: "unverified",
+                friendly_name: a.friendlyName,
+              };
               (F.factors = F.factors || []).push(f);
-              return { data: { id: f.id, type: "totp", totp: { qr_code: "data:image/svg+xml;utf-8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><rect width='180' height='180' fill='%23ddd'/></svg>", secret: "JBSWY3DPEHPK3PXP", uri: "otpauth://totp/test" } }, error: null };
+              return {
+                data: {
+                  id: f.id,
+                  type: "totp",
+                  totp: {
+                    qr_code:
+                      "data:image/svg+xml;utf-8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><rect width='180' height='180' fill='%23ddd'/></svg>",
+                    secret: "JBSWY3DPEHPK3PXP",
+                    uri: "otpauth://totp/test",
+                  },
+                },
+                error: null,
+              };
             },
             unenroll: async ({ factorId }) => {
               record({ type: "auth", name: "mfa.unenroll" });
@@ -421,7 +905,17 @@
               record({ type: "auth", name: "mfa.challengeAndVerify" });
               if (code !== "123456") return { data: null, error: { message: "Invalid TOTP code entered" } };
               // Supabase refuses a code when the challenge and the verify come from different internet addresses.
-              if ((F.ipMismatch || 0) > 0) { F.ipMismatch--; return { data: null, error: { code: "mfa_ip_address_mismatch", status: 422, message: "Challenge and verify IP addresses mismatch." } }; }
+              if ((F.ipMismatch || 0) > 0) {
+                F.ipMismatch--;
+                return {
+                  data: null,
+                  error: {
+                    code: "mfa_ip_address_mismatch",
+                    status: 422,
+                    message: "Challenge and verify IP addresses mismatch.",
+                  },
+                };
+              }
               const f = (F.factors || []).find((x) => x.id === factorId);
               if (f) f.status = "verified";
               F.aal = "aal2";

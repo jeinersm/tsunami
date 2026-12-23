@@ -2,7 +2,16 @@
 // Compares recent Stripe charges with the payments the app recorded; see _shared/money_check.ts. The nightly job
 // (public.request_money_check, scheduled by 014_money_check.sql) sends x-money-check-token, which must match the
 // MONEY_CHECK_TOKEN secret. Coaches call it from Coach tools > Reports with their normal sign-in.
-import { callerFromRequest, fail, json, preflight, rpc, stripe, stripeNotReady, TWO_STEP_NEEDED } from "../_shared/lib.ts";
+import {
+  callerFromRequest,
+  fail,
+  json,
+  preflight,
+  rpc,
+  stripe,
+  stripeNotReady,
+  TWO_STEP_NEEDED,
+} from "../_shared/lib.ts";
 import { moneyCheck } from "../_shared/money_check.ts";
 
 const TOKEN = Deno.env.get("MONEY_CHECK_TOKEN") ?? "";

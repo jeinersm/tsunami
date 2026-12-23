@@ -11,7 +11,10 @@ function rememberHandler(element, type, listener) {
 export function refreshViewHandlers(element, next) {
   for (const [type, listener] of handlers.get(element) || []) element.removeEventListener(type, listener);
   const nextHandlers = handlers.get(next);
-  if (!nextHandlers) { handlers.delete(element); return; }
+  if (!nextHandlers) {
+    handlers.delete(element);
+    return;
+  }
   for (const [type, listener] of nextHandlers) element.addEventListener(type, listener);
   handlers.set(element, nextHandlers);
 }
@@ -24,46 +27,85 @@ export function h(tag, props, ...kids) {
     else if (k === "text") e.textContent = v;
     else if (k.startsWith("on")) rememberHandler(e, k.slice(2), v);
     else if (k === "style") e.setAttribute("style", v);
-    else if (k in e && k !== "list") { try { e[k] = v; } catch (_) { e.setAttribute(k, v); } }
-    else e.setAttribute(k, v);
+    else if (k in e && k !== "list") {
+      try {
+        e[k] = v;
+      } catch (_) {
+        e.setAttribute(k, v);
+      }
+    } else e.setAttribute(k, v);
   }
-  for (const c of kids.flat(2)) { if (c == null || c === false) continue; e.append(c.nodeType ? c : document.createTextNode(String(c))); }
+  for (const c of kids.flat(2)) {
+    if (c == null || c === false) continue;
+    e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  }
   return e;
 }
 
 export const TZ = "America/Los_Angeles";
 export const F = (ms, o) => new Intl.DateTimeFormat("en-US", { timeZone: TZ, ...o }).format(new Date(ms));
 export const tm = (ms) => F(ms, { hour: "numeric", minute: "2-digit" });
-export function range(p) { const a = tm(p.start), b = tm(p.end); return (a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a) + "–" + b; }
+export function range(p) {
+  const a = tm(p.start), b = tm(p.end);
+  return (a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a) + "–" + b;
+}
 export const ms = (iso) => (iso ? Date.parse(iso) : 0);
-export const pacificDate = (msv) => F(msv, { year: "numeric", month: "2-digit", day: "2-digit" }).replace(/(\d+)\/(\d+)\/(\d+)/, "$3-$1-$2");
+export const pacificDate = (msv) =>
+  F(msv, { year: "numeric", month: "2-digit", day: "2-digit" }).replace(/(\d+)\/(\d+)\/(\d+)/, "$3-$1-$2");
 export const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
-// A count as a word ("two", "three"), a numeral past ten: how many USA Water Polo memberships the player is asked about.
-export const countWord = (n) => ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n] || String(n);
-export const money = (cents) => "$" + (cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 });
+// A count as a word ("two", "three"), a numeral past ten: how many USA Water Polo memberships the player is asked
+// about.
+export const countWord = (n) =>
+  ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n] || String(n);
+export const money = (cents) =>
+  "$" + (cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 });
 export const shortDate = (msv) => F(msv, { month: "short", day: "numeric", year: "numeric" });
-// The export's statuses that mean the player has something to finish at USA Water Polo (same list as usaw_warning in SQL).
+// The export's statuses that mean the player has something to finish at USA Water Polo (same list as usaw_warning in
+// SQL).
 export const usawPrompting = (status) => status === "Action Required" || status === "Unpaid" || status === "Invalid";
-export const usawStatusText = (status, asOf) => status + (asOf ? " (as of " + shortDate(Date.parse(asOf + "T12:00:00Z")) + ")" : "");
-export const isoDay = (msv) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(msv));
+export const usawStatusText = (status, asOf) =>
+  status + (asOf ? " (as of " + shortDate(Date.parse(asOf + "T12:00:00Z")) + ")" : "");
+export const isoDay = (msv) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(
+    new Date(msv),
+  );
 export const dt = (ms) => F(ms, { weekday: "short", month: "short", day: "numeric" }) + " at " + tm(ms);
-export const upcomingTime = (msv, now) => (F(msv, { weekday: "short" }) === F(now, { weekday: "short" }) && msv - now < 864e5 ? tm(msv) : dt(msv));
+export const upcomingTime = (
+  msv,
+  now,
+) => (F(msv, { weekday: "short" }) === F(now, { weekday: "short" }) && msv - now < 864e5 ? tm(msv) : dt(msv));
 
 // A search box that redraws only its list, because the page does not redraw while someone is typing.
-export function liveList(id, draw) { const box = h("div", { id }); box.replaceChildren(...[draw()].flat()); return box; }
-export function redrawList(id, draw) { const box = document.getElementById(id); if (box) box.replaceChildren(...[draw()].flat()); }
-export const reportDayText = (d) => F(Date.parse(d + "T12:00:00Z"), { weekday: "short", month: "short", day: "numeric" }).replace(",", "");
-export const kindsText = (k) => (k || []).map((x) => ({ practice: "practices", bootcamp: "bootcamps", olympic_club: "Olympic Club", event: "events" }[x] || x)).join(", ");
+export function liveList(id, draw) {
+  const box = h("div", { id });
+  box.replaceChildren(...[draw()].flat());
+  return box;
+}
+export function redrawList(id, draw) {
+  const box = document.getElementById(id);
+  if (box) box.replaceChildren(...[draw()].flat());
+}
+export const reportDayText = (d) =>
+  F(Date.parse(d + "T12:00:00Z"), { weekday: "short", month: "short", day: "numeric" }).replace(",", "");
+export const kindsText = (k) =>
+  (k || []).map((
+    x,
+  ) => ({ practice: "practices", bootcamp: "bootcamps", olympic_club: "Olympic Club", event: "events" }[x] || x)).join(
+    ", ",
+  );
 
 export function downloadCsv(name, head, rows) {
   const cell = (v) => {
     let t = v == null ? "" : String(v);
-    if (/^[=+\-@]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = "'" + t;   // a spreadsheet would otherwise run it as a formula
+    // a spreadsheet would otherwise run it as a formula
+    if (/^[=+\-@]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = "'" + t;
     return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
   };
   const text = "﻿" + [head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
   const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
   const a = h("a", { href: url, download: name });
-  document.body.append(a); a.click(); a.remove();
+  document.body.append(a);
+  a.click();
+  a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }

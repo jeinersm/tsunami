@@ -20,8 +20,13 @@ function periodEnd(sub: Stripe.Subscription): number | null {
   return top ?? item ?? null;
 }
 
-export async function syncPauseShift(deps: PauseDeps, userId: string): Promise<{ moved_days: number; next_charge?: number }> {
-  const t = await deps.rpc<{ subscription: string | null; days: number } | null>("pause_stripe_target", { p_user: userId });
+export async function syncPauseShift(
+  deps: PauseDeps,
+  userId: string,
+): Promise<{ moved_days: number; next_charge?: number }> {
+  const t = await deps.rpc<{ subscription: string | null; days: number } | null>("pause_stripe_target", {
+    p_user: userId,
+  });
   if (!t || !t.subscription) return { moved_days: 0 };
   const sub = await deps.stripe.subscriptions.retrieve(t.subscription);
   const applied = Number(sub.metadata?.[KEY] ?? 0) || 0;

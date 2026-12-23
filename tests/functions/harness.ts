@@ -21,7 +21,9 @@ export async function freshDatabase(name = DB_NAME): Promise<Sql> {
   await admin.end();
   const sql = postgres(BASE_URL.replace(/\/[^/]*$/, `/${name}`), { onnotice: () => {}, max: 4 });
   const migrations: string[] = [];
-  for await (const e of Deno.readDir(new URL("supabase/migrations/", root))) if (e.name.endsWith(".sql")) migrations.push(e.name);
+  for await (const e of Deno.readDir(new URL("supabase/migrations/", root))) {
+    if (e.name.endsWith(".sql")) migrations.push(e.name);
+  }
   for (const f of ["tests/auth_stub.sql", ...migrations.sort().map((m) => `supabase/migrations/${m}`)]) {
     await sql.unsafe(await read(f)).simple();
   }
@@ -36,7 +38,8 @@ export function rpcFor(sql: Sql): Rpc {
   return async <T>(fn: string, args: Record<string, unknown>) => {
     if (!/^[a-z_]+$/.test(fn)) throw new Error("bad function name");
     if (!returnsSet.has(fn)) {
-      const [p] = await sql`select bool_or(p.proretset) as s from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      const [p] =
+        await sql`select bool_or(p.proretset) as s from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                             where n.nspname = 'public' and p.proname = ${fn}`;
       returnsSet.set(fn, !!p?.s);
     }
@@ -70,7 +73,9 @@ export function seededShuffle<T>(items: readonly T[], seed: number): T[] {
 export async function player(sql: Sql, first: string) {
   const id = uuid();
   await sql`insert into auth.users (id, email, raw_user_meta_data)
-            values (${id}, ${`${first.toLowerCase()}.${id.slice(0, 6)}@example.test`}, ${sql.json({ full_name: `${first} Test` })})`;
+            values (${id}, ${`${first.toLowerCase()}.${id.slice(0, 6)}@example.test`}, ${
+    sql.json({ full_name: `${first} Test` })
+  })`;
   // A complete, confirmed profile and the agreements accepted, as a real player has before signing up.
   await sql`update public.profiles set code_of_conduct_at = now(), last_name = 'Test', phone = '4155550100',
               birthday = '1990-01-01', gender = 'Prefer not to answer', pronouns = 'they/them', address_line1 = '1 Test St',
@@ -86,7 +91,9 @@ export async function player(sql: Sql, first: string) {
 export async function practice(sql: Sql, opts: { fieldCap?: number; goalieCap?: number; inDays?: number } = {}) {
   const [p] = await sql`
     insert into public.practices (title, starts_at, ends_at, field_cap, goalie_cap, opens_at)
-    values ('MLK Pool', now() + make_interval(days => ${opts.inDays ?? 2}), now() + make_interval(days => ${opts.inDays ?? 2}, hours => 2),
+    values ('MLK Pool', now() + make_interval(days => ${opts.inDays ?? 2}), now() + make_interval(days => ${
+    opts.inDays ?? 2
+  }, hours => 2),
             ${opts.fieldCap ?? 28}, ${opts.goalieCap ?? 4}, now() - interval '1 hour')
     returning id`;
   return p.id as string;
@@ -117,7 +124,8 @@ export async function signup(sql: Sql, id: string) {
 // Resolves once another connection is waiting for a lock, so a race is tested at the moment it matters.
 export async function someoneWaits(sql: Sql) {
   for (let i = 0; i < 200; i++) {
-    const [r] = await sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`;
+    const [r] =
+      await sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`;
     if (r.n > 0) return;
     await new Promise((res) => setTimeout(res, 10));
   }
@@ -151,8 +159,8 @@ export class FakeStripe {
   private refundList: Refund[] = [];
   amounts = new Map<string, number>();
   subs = new Map<string, Record<string, unknown>>();
-  failRefunds = 0;      // the next refunds get no answer from Stripe
-  refuseRefunds = 0;    // the next refunds are answered with an error
+  failRefunds = 0; // the next refunds get no answer from Stripe
+  refuseRefunds = 0; // the next refunds are answered with an error
   private refusedKeys = new Set<string>();
 
   // Why a payment intent's last attempt failed (a declined renewal), keyed by payment intent.
@@ -170,19 +178,30 @@ export class FakeStripe {
   private intentInFlight = new Map<string, Promise<Record<string, unknown>>>();
   cancelled: string[] = [];
   paymentMethods = {
-    list: async (params: { customer: string; type: string }) => ({ object: "list", data: this.cards.get(params.customer) ?? [], has_more: false }),
+    list: async (params: { customer: string; type: string }) => ({
+      object: "list",
+      data: this.cards.get(params.customer) ?? [],
+      has_more: false,
+    }),
   };
   deletedCustomers: string[] = [];
   failCustomerDelete = 0;
   customers = {
-    retrieve: async (id: string) => ({ id, object: "customer", invoice_settings: { default_payment_method: this.defaults.get(id) ?? null } }),
+    retrieve: async (id: string) => ({
+      id,
+      object: "customer",
+      invoice_settings: { default_payment_method: this.defaults.get(id) ?? null },
+    }),
     del: async (id: string) => {
       if (this.failCustomerDelete > 0) {
         this.failCustomerDelete--;
         throw Object.assign(new Error("Stripe is having a moment."), { type: "StripeAPIError" });
       }
       if (this.deletedCustomers.includes(id)) {
-        throw Object.assign(new Error(`No such customer: '${id}'`), { type: "StripeInvalidRequestError", code: "resource_missing" });
+        throw Object.assign(new Error(`No such customer: '${id}'`), {
+          type: "StripeInvalidRequestError",
+          code: "resource_missing",
+        });
       }
       this.deletedCustomers.push(id);
       return { id, object: "customer", deleted: true };
@@ -190,12 +209,15 @@ export class FakeStripe {
   };
   paymentIntents = {
     list: async (params: { customer: string }) => ({
-      object: "list", data: this.intentsMade.filter((pi) => pi.customer === params.customer).reverse(), has_more: false,
+      object: "list",
+      data: this.intentsMade.filter((pi) => pi.customer === params.customer).reverse(),
+      has_more: false,
     }),
     search: async (params: { query: string }) => {
       const attempt = params.query.match(/^metadata\['coach_attempt'\]:'([^']+)'$/)?.[1];
       return {
-        object: "search_result", has_more: false,
+        object: "search_result",
+        has_more: false,
         data: this.intentsMade.filter((pi) => (pi.metadata as Record<string, string>)?.coach_attempt === attempt),
       };
     },
@@ -212,15 +234,26 @@ export class FakeStripe {
           throw Object.assign(new Error("Your card was declined."), { type: "StripeCardError", code: "card_declined" });
         }
         if (this.cardNeedsAuth.has(pm)) {
-          throw Object.assign(new Error("This payment requires authentication."), { type: "StripeCardError", code: "authentication_required" });
+          throw Object.assign(new Error("This payment requires authentication."), {
+            type: "StripeCardError",
+            code: "authentication_required",
+          });
         }
         if (this.beforeCharge) await this.beforeCharge();
         const id = uniq("pi_coach");
         const amount = params.amount as number;
         this.amounts.set(id, amount);
         const pi = {
-          id, object: "payment_intent", status: "succeeded", amount, amount_received: amount, currency: params.currency ?? "usd", customer: params.customer,
-          payment_method: pm, metadata: params.metadata ?? {}, off_session: params.off_session,
+          id,
+          object: "payment_intent",
+          status: "succeeded",
+          amount,
+          amount_received: amount,
+          currency: params.currency ?? "usd",
+          customer: params.customer,
+          payment_method: pm,
+          metadata: params.metadata ?? {},
+          off_session: params.off_session,
           latest_charge: { id: `ch_${id}`, object: "charge", receipt_url: `https://pay.stripe.com/receipts/${id}` },
         };
         this.intentByKey.set(key, pi);
@@ -239,11 +272,16 @@ export class FakeStripe {
       return { id, status: "canceled" };
     },
     retrieve: async (id: string) => {
-      if (id.startsWith("pi_missing")) throw Object.assign(new Error("No such payment_intent"), { code: "resource_missing" });
+      if (id.startsWith("pi_missing")) {
+        throw Object.assign(new Error("No such payment_intent"), { code: "resource_missing" });
+      }
       return {
-      id, object: "payment_intent", amount: this.amounts.get(id) ?? 1500, amount_received: this.amounts.get(id) ?? 1500,
-      latest_charge: { id: `ch_${id}`, object: "charge", receipt_url: `https://pay.stripe.com/receipts/${id}` },
-      last_payment_error: this.declines.has(id) ? { message: this.declines.get(id), code: "card_declined" } : null,
+        id,
+        object: "payment_intent",
+        amount: this.amounts.get(id) ?? 1500,
+        amount_received: this.amounts.get(id) ?? 1500,
+        latest_charge: { id: `ch_${id}`, object: "charge", receipt_url: `https://pay.stripe.com/receipts/${id}` },
+        last_payment_error: this.declines.has(id) ? { message: this.declines.get(id), code: "card_declined" } : null,
       };
     },
   };
@@ -253,13 +291,18 @@ export class FakeStripe {
   eventList: Record<string, unknown>[] = [];
   charges = {
     list: async (params: { created: { gte: number } }) => ({
-      object: "list", data: this.chargeList.filter((c) => (c.created as number) >= params.created.gte), has_more: false,
+      object: "list",
+      data: this.chargeList.filter((c) => (c.created as number) >= params.created.gte),
+      has_more: false,
     }),
   };
   events = {
     list: async (params: { created: { gte: number }; delivery_success?: boolean }) => ({
-      object: "list", has_more: false,
-      data: this.eventList.filter((e) => (e.created as number) >= params.created.gte && (params.delivery_success !== false || e.undelivered)),
+      object: "list",
+      has_more: false,
+      data: this.eventList.filter((e) =>
+        (e.created as number) >= params.created.gte && (params.delivery_success !== false || e.undelivered)
+      ),
     }),
   };
 
@@ -271,10 +314,14 @@ export class FakeStripe {
   // Like Stripe: a refund defaults to what is left of the payment, and refunding more than is left is an error.
   // One that failed or was cancelled no longer counts.
   refundedSoFar = (intent: string) =>
-    this.refundList.filter((r) => r.payment_intent === intent && r.status !== "failed" && r.status !== "canceled").reduce((a, r) => a + r.amount, 0);
+    this.refundList.filter((r) => r.payment_intent === intent && r.status !== "failed" && r.status !== "canceled")
+      .reduce((a, r) => a + r.amount, 0);
 
   refunds = {
-    create: async (params: { payment_intent: string; amount?: number; metadata?: Record<string, string> }, opts?: { idempotencyKey?: string }) => {
+    create: async (
+      params: { payment_intent: string; amount?: number; metadata?: Record<string, string> },
+      opts?: { idempotencyKey?: string },
+    ) => {
       this.refundsMade.push({ params, idempotencyKey: opts?.idempotencyKey });
       if (this.failRefunds > 0) {
         this.failRefunds--;
@@ -287,21 +334,39 @@ export class FakeStripe {
         this.refusedKeys.add(key);
       }
       if (this.refusedKeys.has(key)) {
-        throw Object.assign(new Error("Insufficient funds in your Stripe balance to refund this amount."),
-          { type: "StripeInvalidRequestError", statusCode: 400 });
+        throw Object.assign(new Error("Insufficient funds in your Stripe balance to refund this amount."), {
+          type: "StripeInvalidRequestError",
+          statusCode: 400,
+        });
       }
       const existing = this.refundByKey.get(key);
       // Like Stripe: the same key returns the first answer, but only for the same request.
       if (existing && existing.params !== JSON.stringify(params)) {
-        throw Object.assign(new Error("Keys for idempotent requests can only be used with the same parameters they were first used with."),
-          { type: "StripeIdempotencyError" });
+        throw Object.assign(
+          new Error(
+            "Keys for idempotent requests can only be used with the same parameters they were first used with.",
+          ),
+          { type: "StripeIdempotencyError" },
+        );
       }
       if (existing) return existing.refund;
       const left = (this.amounts.get(params.payment_intent) ?? 1500) - this.refundedSoFar(params.payment_intent);
-      if (left <= 0) throw Object.assign(new Error("Charge has already been refunded."), { code: "charge_already_refunded" });
+      if (left <= 0) {
+        throw Object.assign(new Error("Charge has already been refunded."), { code: "charge_already_refunded" });
+      }
       const amount = params.amount ?? left;
-      if (amount > left) throw Object.assign(new Error(`Refund amount is greater than unrefunded amount on charge`), { type: "StripeInvalidRequestError" });
-      const r: Refund = { id: uniq("re"), amount, payment_intent: params.payment_intent, status: "succeeded", metadata: params.metadata };
+      if (amount > left) {
+        throw Object.assign(new Error(`Refund amount is greater than unrefunded amount on charge`), {
+          type: "StripeInvalidRequestError",
+        });
+      }
+      const r: Refund = {
+        id: uniq("re"),
+        amount,
+        payment_intent: params.payment_intent,
+        status: "succeeded",
+        metadata: params.metadata,
+      };
       this.refundByKey.set(key, { refund: r, params: JSON.stringify(params) });
       this.refundList.push(r);
       return r;
@@ -315,8 +380,8 @@ export class FakeStripe {
 
   // Stripe Checkout: sessions made (their params), and their state.
   sessionsMade: Record<string, unknown>[] = [];
-  noAch = false;           // this Stripe account can't take bank (ACH) payments
-  refuseSessions = 0;      // the next Checkouts are answered with an error
+  noAch = false; // this Stripe account can't take bank (ACH) payments
+  refuseSessions = 0; // the next Checkouts are answered with an error
   sessionKeys: (string | undefined)[] = [];
   private sessionById = new Map<string, Record<string, unknown>>();
   private sessionByKey = new Map<string, { params: string; session?: Record<string, unknown>; error?: Error }>();
@@ -328,13 +393,21 @@ export class FakeStripe {
         this.sessionKeys.push(key);
         const before = key ? this.sessionByKey.get(key) : undefined;
         if (before && before.params !== JSON.stringify(params)) {
-          throw Object.assign(new Error("Keys for idempotent requests can only be used with the same parameters they were first used with."),
-            { type: "StripeIdempotencyError", statusCode: 400 });
+          throw Object.assign(
+            new Error(
+              "Keys for idempotent requests can only be used with the same parameters they were first used with.",
+            ),
+            { type: "StripeIdempotencyError", statusCode: 400 },
+          );
         }
         if (before?.error) throw before.error;
         if (before?.session) return before.session;
         const refuse = (message: string, param?: string) => {
-          const error = Object.assign(new Error(message), { type: "StripeInvalidRequestError", statusCode: 400, param });
+          const error = Object.assign(new Error(message), {
+            type: "StripeInvalidRequestError",
+            statusCode: 400,
+            param,
+          });
           if (key) this.sessionByKey.set(key, { params: JSON.stringify(params), error });
           return error;
         };
@@ -347,18 +420,29 @@ export class FakeStripe {
         }
         const id = uniq("cs_test");
         const items = params.line_items as { price_data: { unit_amount: number } }[];
-        const s = { id, object: "checkout.session", status: "open", payment_status: "unpaid", url: `https://checkout.stripe.com/c/pay/${id}`,
-                    amount_total: items.reduce((a, i) => a + i.price_data.unit_amount, 0), metadata: params.metadata ?? {},
-                    customer: params.customer, created: Math.floor(Date.now() / 1000) };
+        const s = {
+          id,
+          object: "checkout.session",
+          status: "open",
+          payment_status: "unpaid",
+          url: `https://checkout.stripe.com/c/pay/${id}`,
+          amount_total: items.reduce((a, i) => a + i.price_data.unit_amount, 0),
+          metadata: params.metadata ?? {},
+          customer: params.customer,
+          created: Math.floor(Date.now() / 1000),
+        };
         this.sessionsMade.push(params);
         this.sessionById.set(id, s);
         if (key) this.sessionByKey.set(key, { params: JSON.stringify(params), session: s });
         return s;
       },
       list: async (params: { customer: string; created?: { gte: number }; status?: string }) => ({
-        object: "list", has_more: false,
-        data: [...this.sessionById.values()].filter((s) => s.customer === params.customer &&
-          Number(s.created) >= (params.created?.gte ?? 0) && (!params.status || s.status === params.status)),
+        object: "list",
+        has_more: false,
+        data: [...this.sessionById.values()].filter((s) =>
+          s.customer === params.customer &&
+          Number(s.created) >= (params.created?.gte ?? 0) && (!params.status || s.status === params.status)
+        ),
       }),
       retrieve: async (id: string) => {
         const s = this.sessionById.get(id);
@@ -369,8 +453,12 @@ export class FakeStripe {
         const s = this.sessionById.get(id);
         if (!s) throw Object.assign(new Error("No such checkout session"), { code: "resource_missing" });
         if (s.status !== "open") {
-          throw Object.assign(new Error(`Only Checkout Sessions with a status in ["open"] can be expired. This Checkout Session has a status of ${s.status}.`),
-            { type: "StripeInvalidRequestError", statusCode: 400 });
+          throw Object.assign(
+            new Error(
+              `Only Checkout Sessions with a status in ["open"] can be expired. This Checkout Session has a status of ${s.status}.`,
+            ),
+            { type: "StripeInvalidRequestError", statusCode: 400 },
+          );
         }
         Object.assign(s, { status: "expired", url: null });
         return s;
@@ -423,22 +511,38 @@ export class FakeStripe {
     const payload = JSON.stringify(event);
     const header = await this.real.webhooks.generateTestHeaderStringAsync({ payload, secret, cryptoProvider });
     return new Request("http://localhost/functions/v1/stripe-webhook", {
-      method: "POST", body: payload, headers: { "Stripe-Signature": header, "Content-Type": "application/json" },
+      method: "POST",
+      body: payload,
+      headers: { "Stripe-Signature": header, "Content-Type": "application/json" },
     });
   }
 }
 
 export function event(type: string, object: Record<string, unknown>, id = uniq("evt")) {
   return {
-    id, object: "event", type, api_version: "2025-02-24.acacia", created: Math.floor(Date.now() / 1000),
-    livemode: false, pending_webhooks: 1, request: { id: null, idempotency_key: null }, data: { object },
+    id,
+    object: "event",
+    type,
+    api_version: "2025-02-24.acacia",
+    created: Math.floor(Date.now() / 1000),
+    livemode: false,
+    pending_webhooks: 1,
+    request: { id: null, idempotency_key: null },
+    data: { object },
   };
 }
 
 export function checkoutSession(signupId: string, userId: string, intent: string, amount = 1500) {
   return {
-    id: uniq("cs_test"), object: "checkout.session", mode: "payment", payment_status: "paid", status: "complete",
-    client_reference_id: signupId, metadata: { signup_id: signupId, user_id: userId },
-    payment_intent: intent, amount_total: amount, customer: "cus_test",
+    id: uniq("cs_test"),
+    object: "checkout.session",
+    mode: "payment",
+    payment_status: "paid",
+    status: "complete",
+    client_reference_id: signupId,
+    metadata: { signup_id: signupId, user_id: userId },
+    payment_intent: intent,
+    amount_total: amount,
+    customer: "cus_test",
   };
 }

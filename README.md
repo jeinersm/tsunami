@@ -123,6 +123,7 @@ faked, and webhook signatures are made and verified with Stripe's own library):
 ```bash
 deno task check
 deno task lint
+deno fmt --check
 deno task test:functions
 ```
 

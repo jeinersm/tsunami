@@ -36,8 +36,15 @@ Deno.serve(async (req) => {
   }
   if (!SMTP.user || !SMTP.password) return fail("Email is not set up: set SMTP_USER and SMTP_PASSWORD.", 503);
   const transport = nodemailer.createTransport({
-    host: SMTP.host, port: SMTP.port, secure: SMTP.port === 465, auth: { user: SMTP.user, pass: SMTP.password },
-    pool: true, maxConnections: 1, connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 30_000,
+    host: SMTP.host,
+    port: SMTP.port,
+    secure: SMTP.port === 465,
+    auth: { user: SMTP.user, pass: SMTP.password },
+    pool: true,
+    maxConnections: 1,
+    connectionTimeout: 15_000,
+    greetingTimeout: 15_000,
+    socketTimeout: 30_000,
   });
   try {
     // Sign in first: a wrong or revoked app password must not use up the emails' tries. They wait for the next minute.
@@ -49,7 +56,13 @@ Deno.serve(async (req) => {
     }
     const send = async (e: Email): Promise<EmailResult> => {
       try {
-        await transport.sendMail({ from: { name: FROM_NAME, address: SMTP.user }, replyTo: REPLY_TO, to: e.to_email, subject: e.subject, text: e.body });
+        await transport.sendMail({
+          from: { name: FROM_NAME, address: SMTP.user },
+          replyTo: REPLY_TO,
+          to: e.to_email,
+          subject: e.subject,
+          text: e.body,
+        });
         return { ok: true };
       } catch (err) {
         return smtpFailure(err);

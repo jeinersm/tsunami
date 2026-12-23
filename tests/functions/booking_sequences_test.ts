@@ -1,19 +1,30 @@
-// Generated booking sequences: random but repeatable runs of everything that can happen to two practices and a bootcamp,
-// checked against the rules in docs/booking-state-transitions.md after every step, and against Stripe once the run
-// settles. Drop-in players, members with a monthly limit, and players with session credits, account credit, discount
-// codes or bootcamp packs claim, open Checkout, pay (late, twice, or after cancelling), get the same Stripe event again,
-// cancel or are cancelled by a coach, let holds lapse; the hold worker and refund worker run; coaches move the limits
-// and the start time, grant credit, pause memberships, refund packs and cancel a practice; memberships start and end;
-// Stripe drops refund requests. One practice is two days away (full refunds), one inside the late-cancellation window
-// (half back for a card), and the bootcamp five days away. The database and webhook are the real ones; only Stripe is
-// faked.
-// Run: deno task test:functions
+// Generated booking sequences: random but repeatable runs of everything that can happen to two practices and a
+// bootcamp, checked against the rules in docs/booking-state-transitions.md after every step, and against Stripe once
+// the run settles. Drop-in players, members with a monthly limit, and players with session credits, account credit,
+// discount codes or bootcamp packs claim, open Checkout, pay (late, twice, or after cancelling), get the same Stripe
+// event again, cancel or are cancelled by a coach, let holds lapse; the hold worker and refund worker run; coaches move
+// the limits and the start time, grant credit, pause memberships, refund packs and cancel a practice; memberships start
+// and end; Stripe drops refund requests. One practice is two days away (full refunds), one inside the late-cancellation
+// window (half back for a card), and the bootcamp five days away. The database and webhook are the real ones; only
+// Stripe is faked. Run: deno task test:functions
 import { applyAccountCredit } from "../../supabase/functions/_shared/account_credit.ts";
 import { packCheckout, packRefund, PackRefundOpen } from "../../supabase/functions/_shared/pack.ts";
 import { refundSignupWith, sendOwedRefunds } from "../../supabase/functions/_shared/refund_core.ts";
 import { makeWebhookHandler } from "../../supabase/functions/stripe-webhook/handler.ts";
 import { bookingDiagram } from "./diagrams.ts";
-import { checkoutSession, claim, cryptoProvider, event, FakeStripe, freshDatabase, player, rpcFor, type Sql, uniq, WEBHOOK_SECRET } from "./harness.ts";
+import {
+  checkoutSession,
+  claim,
+  cryptoProvider,
+  event,
+  FakeStripe,
+  freshDatabase,
+  player,
+  rpcFor,
+  type Sql,
+  uniq,
+  WEBHOOK_SECRET,
+} from "./harness.ts";
 
 const sql: Sql = await freshDatabase("tsunami_fn_sequences");
 // Cancelling more than 24 hours ahead refunds in full; from then until 3 hours before, a card payment gets half back.
@@ -24,16 +35,17 @@ await sql`update public.settings set cancel_hours = 3, full_refund_hours = 24, l
 const rpc = rpcFor(sql);
 const opts = { sanitizeResources: false, sanitizeOps: false };
 
-const DROP_IN = 1500;           // settings.drop_in_cents, set by freshDatabase
+const DROP_IN = 1500; // settings.drop_in_cents, set by freshDatabase
 const BOOTCAMP_FEE = 3000;
 const PACK_SESSIONS = 4;
-const MEMBER_LIMIT = 1;         // covered practices a month on the members' plan, so the limit is reached
+const MEMBER_LIMIT = 1; // covered practices a month on the members' plan, so the limit is reached
 const CODE_PERCENT = 20;
-const CODE_MAX_USES = 1;        // so the limit is reached
+const CODE_MAX_USES = 1; // so the limit is reached
 const STEPS = 150;
 const BASE = "https://signup.example.test";
 // SEQUENCE_SEED=17 replays one run; SEQUENCE_RUNS=500 searches wider than CI does.
-const SEEDS = Deno.env.get("SEQUENCE_SEED") ? [Number(Deno.env.get("SEQUENCE_SEED"))]
+const SEEDS = Deno.env.get("SEQUENCE_SEED")
+  ? [Number(Deno.env.get("SEQUENCE_SEED"))]
   : Array.from({ length: Number(Deno.env.get("SEQUENCE_RUNS") ?? 40) }, (_, i) => i + 1);
 const ROLES = ["field", "goalie"] as const;
 type Role = typeof ROLES[number];
@@ -52,8 +64,11 @@ const EXPECTED_REFUSALS = [
   "That overlaps a pause they already have.",
   "Every session of this pack is used or booked, so there is nothing to refund.",
 ];
-const EXPECTED_PACK_PROBLEMS = ["one per person per bootcamp", "goes on sale when a bootcamp is scheduled",
-  "changed while it was being confirmed"];
+const EXPECTED_PACK_PROBLEMS = [
+  "one per person per bootcamp",
+  "goes on sale when a bootcamp is scheduled",
+  "changed while it was being confirmed",
+];
 
 function random(seed: number) {
   let state = seed >>> 0;
@@ -74,14 +89,41 @@ function noteMoves(before: { id: string; status: string }[], after: { id: string
     if (was.get(r.id) !== r.status) moves.set(move, (moves.get(move) ?? 0) + 1);
   }
 }
-const MUST_REACH = ["joined the waitlist", "promoted from the waitlist", "paid and confirmed", "payment refused and returned",
-  "paid after the hold lapsed", "same Stripe event again", "cancelled with a refund owed", "refund retried after Stripe dropped it",
-  "limit change refused", "webhook delivery failed", "member booked within their limit", "member past their limit",
-  "session credit used", "account credit paid part", "account credit paid all", "late cancellation, part refunded",
-  "practice cancelled with bookings", "pack bought by card", "pack bought with account credit", "booked with a pack session",
-  "pack refunded", "pack refunded after sessions used", "membership paused", "claimed while paused", "pause ended",
-  "membership started", "membership started with a hold open", "membership ended", "discount code entered",
-  "discount applied", "discount code used up", "practice moved", "practice moved into another month"];
+const MUST_REACH = [
+  "joined the waitlist",
+  "promoted from the waitlist",
+  "paid and confirmed",
+  "payment refused and returned",
+  "paid after the hold lapsed",
+  "same Stripe event again",
+  "cancelled with a refund owed",
+  "refund retried after Stripe dropped it",
+  "limit change refused",
+  "webhook delivery failed",
+  "member booked within their limit",
+  "member past their limit",
+  "session credit used",
+  "account credit paid part",
+  "account credit paid all",
+  "late cancellation, part refunded",
+  "practice cancelled with bookings",
+  "pack bought by card",
+  "pack bought with account credit",
+  "booked with a pack session",
+  "pack refunded",
+  "pack refunded after sessions used",
+  "membership paused",
+  "claimed while paused",
+  "pause ended",
+  "membership started",
+  "membership started with a hold open",
+  "membership ended",
+  "discount code entered",
+  "discount applied",
+  "discount code used up",
+  "practice moved",
+  "practice moved into another month",
+];
 
 function trackRefundRetries(stripe: FakeStripe) {
   const dropped = new Set<string>();
@@ -93,7 +135,9 @@ function trackRefundRetries(stripe: FakeStripe) {
       if (opts?.idempotencyKey && dropped.has(opts.idempotencyKey)) retried = true;
       return refund;
     } catch (e) {
-      if (opts?.idempotencyKey && (e as { type?: string })?.type === "StripeConnectionError") dropped.add(opts.idempotencyKey);
+      if (opts?.idempotencyKey && (e as { type?: string })?.type === "StripeConnectionError") {
+        dropped.add(opts.idempotencyKey);
+      }
       throw e;
     }
   };
@@ -106,21 +150,40 @@ type Session = Delivery & { signup: string; priceAtOpen: number; creditAtOpen: n
 type PackPay = Delivery & { purchase: string; who: string };
 // joined: the database's own microsecond timestamp as sortable text (a JavaScript Date keeps only milliseconds, so two
 // players who joined in the same millisecond would look tied and be ordered differently from the waitlist).
-type Row = { id: string; practice_id: string; user_id: string; role: Role; status: string; hold_expires_at: Date | null;
-             joined: string; stripe_payment_intent: string | null; paid_via: string | null; amount_cents: number;
-             credit_cents: number; refund_pct: number | null; cancel_reason: string | null; discount_code_id: string | null;
-             credit_id: string | null };
+type Row = {
+  id: string;
+  practice_id: string;
+  user_id: string;
+  role: Role;
+  status: string;
+  hold_expires_at: Date | null;
+  joined: string;
+  stripe_payment_intent: string | null;
+  paid_via: string | null;
+  amount_cents: number;
+  credit_cents: number;
+  refund_pct: number | null;
+  cancel_reason: string | null;
+  discount_code_id: string | null;
+  credit_id: string | null;
+};
 
 // The price Postgres's public.discounted gives.
-const discounted = (cents: number, pct: number) => Math.max(Math.min(cents, 50), Math.round((cents * (100 - pct)) / 100));
+const discounted = (cents: number, pct: number) =>
+  Math.max(Math.min(cents, 50), Math.round((cents * (100 - pct)) / 100));
 
 async function run(seed: number) {
   const rnd = random(seed);
   const stripe = new FakeStripe();
   const refundRetried = trackRefundRetries(stripe);
-  const answers: string[] = [];   // what the webhook said when it did not accept a delivery
-  const handle = makeWebhookHandler({ stripe: stripe.asStripe(), rpc, webhookSecret: WEBHOOK_SECRET, cryptoProvider,
-    log: (what: string, why: unknown) => answers.push(`${what.replace(/ evt_\S+/, "")}: ${why}`) });
+  const answers: string[] = []; // what the webhook said when it did not accept a delivery
+  const handle = makeWebhookHandler({
+    stripe: stripe.asStripe(),
+    rpc,
+    webhookSecret: WEBHOOK_SECRET,
+    cryptoProvider,
+    log: (what: string, why: unknown) => answers.push(`${what.replace(/ evt_\S+/, "")}: ${why}`),
+  });
   const send = async (e: Record<string, unknown>) => {
     const res = await handle(await stripe.signedRequest(e));
     if (res.status !== 200) answers.push(`${res.status} ${(await res.text()).slice(0, 300)}`);
@@ -138,7 +201,8 @@ async function run(seed: number) {
               now() - interval '1 hour') returning id`;
     practiceIds.push(pr.id as string);
   }
-  const [bc] = await sql`insert into public.practices (kind, name, title, starts_at, ends_at, fee_cents, field_cap, goalie_cap, opens_at)
+  const [bc] =
+    await sql`insert into public.practices (kind, name, title, starts_at, ends_at, fee_cents, field_cap, goalie_cap, opens_at)
     values ('bootcamp', 'Spring bootcamp', 'MLK Pool', now() + interval '5 days', now() + interval '5 days 2 hours',
             ${BOOTCAMP_FEE}, 2, 1, now() - interval '1 hour') returning id`;
   practiceIds.push(bc.id as string);
@@ -151,14 +215,18 @@ async function run(seed: number) {
   // What a signed-in player or a coach with two-step sign-in runs through the API.
   const asUser = async <T>(who: string, q: (tx: Sql) => Promise<T>, aal2 = false): Promise<T> =>
     await sql.begin(async (tx) => {
-      await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: who, ...(aal2 ? { aal: "aal2" } : {}) })}, true)`;
+      await tx`select set_config('request.jwt.claims', ${
+        JSON.stringify({ sub: who, ...(aal2 ? { aal: "aal2" } : {}) })
+      }, true)`;
       return await q(tx as unknown as Sql);
     }) as T;
 
   const [plan] = await sql`insert into public.plans (name, amount_cents, interval, practices_per_month)
     values (${uniq("Monthly")}, 9000, 'month', ${MEMBER_LIMIT}) returning id`;
   const [code] = await sql`insert into public.discount_codes (code, percent_off, max_uses, for_practices)
-    values (${"SEQ" + uniq("").replace(/[^a-z0-9]/gi, "").toUpperCase()}, ${CODE_PERCENT}, ${CODE_MAX_USES}, true) returning id, code`;
+    values (${
+    "SEQ" + uniq("").replace(/[^a-z0-9]/gi, "").toUpperCase()
+  }, ${CODE_PERCENT}, ${CODE_MAX_USES}, true) returning id, code`;
   const players: string[] = [];
   for (const name of ["Ana", "Ben", "Cal", "Dee", "Eli", "Fay"]) players.push(await player(sql, name));
 
@@ -166,14 +234,25 @@ async function run(seed: number) {
   const subs = new Map<string, string>();
   const subscription = async (who: string, status: "active" | "canceled") => {
     const id = status === "active" ? uniq("sub") : subs.get(who)!;
-    const sub = { id, object: "subscription", status, customer: `cus_${players.indexOf(who)}`, cancel_at_period_end: false,
-      cancel_at: null, metadata: { user_id: who, plan_id: plan.id },
-      items: { data: [{ current_period_end: Math.floor(Date.now() / 1000) + 20 * 86400 }] } };
+    const sub = {
+      id,
+      object: "subscription",
+      status,
+      customer: `cus_${players.indexOf(who)}`,
+      cancel_at_period_end: false,
+      cancel_at: null,
+      metadata: { user_id: who, plan_id: plan.id },
+      items: { data: [{ current_period_end: Math.floor(Date.now() / 1000) + 20 * 86400 }] },
+    };
     stripe.subs.set(id, sub);
     if (status === "active") subs.set(who, id);
     else subs.delete(who);
-    const answer = await send(event(status === "active" ? "customer.subscription.created" : "customer.subscription.deleted", sub));
-    if (answer !== 200) fail(`Stripe's subscription ${status} event for player ${players.indexOf(who)} was refused (${answer})`);
+    const answer = await send(
+      event(status === "active" ? "customer.subscription.created" : "customer.subscription.deleted", sub),
+    );
+    if (answer !== 200) {
+      fail(`Stripe's subscription ${status} event for player ${players.indexOf(who)} was refused (${answer})`);
+    }
   };
   const grantCredit = (who: string, cents: number) =>
     sql`insert into public.account_credit (user_id, cents, reason, note) values (${who}, ${cents}, 'added', 'Generated test')`;
@@ -181,15 +260,18 @@ async function run(seed: number) {
     sql`insert into public.credits (user_id, kinds, granted, source, note) values (${who}, '{practice}', 1, 'coach', 'Generated test')`;
 
   const sessions = new Map<string, Session[]>(players.map((p) => [p, []]));
-  const paid: Session[] = [];            // every booking Checkout Stripe took money for
-  const packPays: PackPay[] = [];        // every pack Checkout Stripe took money for
+  const paid: Session[] = []; // every booking Checkout Stripe took money for
+  const packPays: PackPay[] = []; // every pack Checkout Stripe took money for
   const openPacks: { purchase: string; session: string; amount: number; who: string }[] = [];
-  const stalled: Delivery[] = [];        // webhook deliveries that failed, which Stripe sends again
-  const expectedPct = new Map<string, number>();   // the refund share each paid booking was cancelled with
+  const stalled: Delivery[] = []; // webhook deliveries that failed, which Stripe sends again
+  const expectedPct = new Map<string, number>(); // the refund share each paid booking was cancelled with
   const log: string[] = [];
   const problems: string[] = [];
-  const fail = (rule: string) => problems.push(`seed ${seed}, step ${log.length}: ${rule}\n  steps: ${log.join(" → ")}` +
-    (answers.length ? `\n  webhook answers: ${[...new Set(answers)].join(" | ")}` : ""));
+  const fail = (rule: string) =>
+    problems.push(
+      `seed ${seed}, step ${log.length}: ${rule}\n  steps: ${log.join(" → ")}` +
+        (answers.length ? `\n  webhook answers: ${[...new Set(answers)].join(" | ")}` : ""),
+    );
 
   // 0 and 4 pay by card; 1 has $5 of account credit and 5 has $15; 2 and 5 are members; 3 has one session credit.
   await subscription(players[2], "active");
@@ -199,13 +281,18 @@ async function run(seed: number) {
   await grantSessionCredit(players[3]);
   const granted = new Map<string, number>([[players[1], 500], [players[5], 1500]]);
 
-  const rows = async () => (await sql`select id, practice_id, user_id, role, status, hold_expires_at,
+  const rows = async () =>
+    (await sql`select id, practice_id, user_id, role, status, hold_expires_at,
       to_char(created_at at time zone 'UTC', 'YYYYMMDDHH24MISSUS') as joined, stripe_payment_intent, paid_via,
       amount_cents, credit_cents, refund_pct, cancel_reason, discount_code_id, credit_id
       from public.signups where practice_id = any(${practiceIds}) order by created_at, id`) as unknown as Row[];
   const active = (all: Row[], who: string, where: string) =>
-    all.find((r) => r.user_id === who && r.practice_id === where && ["pending", "confirmed", "waitlist"].includes(r.status));
-  const live = (r: Row) => r.status === "confirmed" || (r.status === "pending" && r.hold_expires_at !== null && r.hold_expires_at > new Date());
+    all.find((r) =>
+      r.user_id === who && r.practice_id === where && ["pending", "confirmed", "waitlist"].includes(r.status)
+    );
+  const live = (r: Row) =>
+    r.status === "confirmed" ||
+    (r.status === "pending" && r.hold_expires_at !== null && r.hold_expires_at > new Date());
   const lapsed = (r: Row) => r.status === "pending" && r.hold_expires_at !== null && r.hold_expires_at <= new Date();
   const refused = (e: unknown) => {
     const message = (e as Error).message;
@@ -225,7 +312,8 @@ async function run(seed: number) {
       const role = rnd.pick(ROLES);
       // Worked out from the records, not the database's own coverage function, so a fault there shows: the run's
       // memberships are active or ended (never past due or set to end later), and a pause covers whole Pacific days.
-      const [m] = await sql`select exists (select 1 from public.memberships where user_id = ${who} and status in ('active', 'trialing')) as member,
+      const [m] =
+        await sql`select exists (select 1 from public.memberships where user_id = ${who} and status in ('active', 'trialing')) as member,
           exists (select 1 from public.membership_pauses z where z.user_id = ${who} and z.removed_at is null
                   and (pr.starts_at at time zone 'America/Los_Angeles')::date between z.starts_on and z.ends_on) as paused,
           kind from public.practices pr where id = ${where}`;
@@ -243,19 +331,30 @@ async function run(seed: number) {
           const [k] = await sql`select source, exists (select 1 from public.pack_purchases where credit_id = c.id
                                   and refund_planned_at is not null) as refunding from public.credits c where id = ${s.credit_id}`;
           count(k.source === "pack" ? "booked with a pack session" : "session credit used");
-          if (k.refunding) fail(`player ${players.indexOf(who)} booked with a session of a pack that is being refunded`);
+          if (k.refunding) {
+            fail(`player ${players.indexOf(who)} booked with a session of a pack that is being refunded`);
+          }
         }
         // A membership books a practice only on a day the player is a member and not paused, and within the plan's
         // monthly limit. (Checked when booking: a coach who later moves a booked practice into another month can take a
         // member past the limit there.)
         if (s.paid_via === "membership") {
-          const [u] = await sql`select public.membership_used(${who}, starts_at) as n from public.practices where id = ${where}`;
-          if (u.n > MEMBER_LIMIT) fail(`player ${players.indexOf(who)} has used ${u.n} covered practices in a month, limit ${MEMBER_LIMIT}`);
+          const [u] =
+            await sql`select public.membership_used(${who}, starts_at) as n from public.practices where id = ${where}`;
+          if (u.n > MEMBER_LIMIT) {
+            fail(`player ${players.indexOf(who)} has used ${u.n} covered practices in a month, limit ${MEMBER_LIMIT}`);
+          }
         }
         if (s.paid_via === "membership" && !m.covers) {
-          fail(`player ${players.indexOf(who)} booked practice ${label(where)} as a member while ${m.paused ? "paused" : "not a member"}`);
+          fail(
+            `player ${players.indexOf(who)} booked practice ${label(where)} as a member while ${
+              m.paused ? "paused" : "not a member"
+            }`,
+          );
         }
-        return `${role} ${s.status}${s.paid_via ? ` ${s.paid_via}` : ""}${s.credit_cents ? ` credit ${s.credit_cents}` : ""}${s.discount_code_id ? " code" : ""}`;
+        return `${role} ${s.status}${s.paid_via ? ` ${s.paid_via}` : ""}${
+          s.credit_cents ? ` credit ${s.credit_cents}` : ""
+        }${s.discount_code_id ? " code" : ""}`;
       } catch (e) {
         refused(e);
       }
@@ -273,7 +372,13 @@ async function run(seed: number) {
       const amount = credit.checkout_in_flight ? mine.amount_cents : credit.amount_cents;
       if (!(amount > 0)) return "nothing to pay";
       const credited = credit.checkout_in_flight ? mine.credit_cents : credit.credit_cents;
-      sessions.get(who)!.push({ signup: mine.id, intent: uniq("pi"), amount, priceAtOpen: amount + credited, creditAtOpen: credited });
+      sessions.get(who)!.push({
+        signup: mine.id,
+        intent: uniq("pi"),
+        amount,
+        priceAtOpen: amount + credited,
+        creditAtOpen: credited,
+      });
       return String(amount);
     },
     pay: async (who) => {
@@ -283,7 +388,8 @@ async function run(seed: number) {
       s.event = event("checkout.session.completed", checkoutSession(s.signup, who, s.intent, s.amount));
       stripe.amounts.set(s.intent, s.amount);
       paid.push(s);
-      const [was] = await sql`select status, hold_expires_at <= now() as lapsed from public.signups where id = ${s.signup}`;
+      const [was] =
+        await sql`select status, hold_expires_at <= now() as lapsed from public.signups where id = ${s.signup}`;
       const status = await deliver(s);
       const [now] = await sql`select status, stripe_payment_intent from public.signups where id = ${s.signup}`;
       if (now.status === "confirmed" && now.stripe_payment_intent === s.intent) {
@@ -307,11 +413,22 @@ async function run(seed: number) {
       const [t] = await sql`select now() <= full_refund_by as full, now() <= cancel_by as in_time, late_refund_pct
                             from public.practices where id = ${where}`;
       if (mine.status === "confirmed" && PAID_VIA.includes(mine.paid_via ?? "")) {
-        expectedPct.set(mine.id, byCoach || t.full ? 100 : !t.in_time ? 0
-          : ["membership", "credit"].includes(mine.paid_via!) ? 100 : t.late_refund_pct);
+        expectedPct.set(
+          mine.id,
+          byCoach || t.full
+            ? 100
+            : !t.in_time
+            ? 0
+            : ["membership", "credit"].includes(mine.paid_via!)
+            ? 100
+            : t.late_refund_pct,
+        );
       }
-      const out = await rpc<{ refund: boolean; pct: number | null }>("cancel_signup_db",
-        { p_signup: mine.id, p_actor: byCoach ? coach : who, p_force_refund: false });
+      const out = await rpc<{ refund: boolean; pct: number | null }>("cancel_signup_db", {
+        p_signup: mine.id,
+        p_actor: byCoach ? coach : who,
+        p_force_refund: false,
+      });
       if (out.refund) count("cancelled with a refund owed");
       if (out.pct !== null && out.pct > 0 && out.pct < 100) count("late cancellation, part refunded");
       // The cancel-signup function sends the refund straight after; sometimes it stops first and the worker must.
@@ -338,7 +455,10 @@ async function run(seed: number) {
       const column = role === "field" ? "field_cap" : "goalie_cap";
       const delta = rnd.next() < 0.5 ? -1 : 1;
       try {
-        await sql.unsafe(`update public.practices set ${column} = greatest(${column} + $1, 0) where id = $2`, [delta, where]);
+        await sql.unsafe(`update public.practices set ${column} = greatest(${column} + $1, 0) where id = $2`, [
+          delta,
+          where,
+        ]);
       } catch (e) {
         refused(e);
       }
@@ -348,9 +468,11 @@ async function run(seed: number) {
     moveTime: async (_who, where) => {
       // A fifth of moves go to the second day of the next Pacific month, whatever the date the run starts on.
       const hours = rnd.next() < 0.2
-        ? Number((await sql`select ceil(extract(epoch from (date_trunc('month', starts_at at time zone 'America/Los_Angeles')
+        ? Number(
+          (await sql`select ceil(extract(epoch from (date_trunc('month', starts_at at time zone 'America/Los_Angeles')
               + interval '1 month 1 day') at time zone 'America/Los_Angeles' - starts_at) / 3600)::int as h
-              from public.practices where id = ${where}`)[0].h)
+              from public.practices where id = ${where}`)[0].h,
+        )
         : rnd.pick([-12, -6, -3, 3, 6, 12, 24]);
       try {
         const moved = await sql`update public.practices set starts_at = starts_at + make_interval(hours => ${hours})
@@ -362,9 +484,14 @@ async function run(seed: number) {
         await sql`update public.practices set opens_at = now() - interval '1 hour' where id = ${where}`;
         count("practice moved");
         // The deadlines move with it: full refunds until 24 hours before, cancelling until 3 hours before.
-        const [d] = await sql`select starts_at - full_refund_by = interval '24 hours' as full, starts_at - cancel_by = interval '3 hours' as cancel
+        const [d] =
+          await sql`select starts_at - full_refund_by = interval '24 hours' as full, starts_at - cancel_by = interval '3 hours' as cancel
                               from public.practices where id = ${where}`;
-        if (!d.full || !d.cancel) fail(`practice ${label(where)} moved ${hours}h but its refund and cancellation deadlines did not move with it`);
+        if (!d.full || !d.cancel) {
+          fail(
+            `practice ${label(where)} moved ${hours}h but its refund and cancellation deadlines did not move with it`,
+          );
+        }
         if (moved[0].new_month) count("practice moved into another month");
       } catch (e) {
         refused(e);
@@ -387,11 +514,18 @@ async function run(seed: number) {
     cancelPractice: async (_who, where) => {
       const [p] = await sql`select cancelled from public.practices where id = ${where}`;
       if (p.cancelled) return "already cancelled";
-      const booked = (await rows()).filter((r) => r.practice_id === where && ["pending", "confirmed", "waitlist"].includes(r.status));
-      for (const r of booked) if (r.status === "confirmed" && PAID_VIA.includes(r.paid_via ?? "")) expectedPct.set(r.id, 100);
-      const out = await rpc<{ refunds: { signup_id: string }[] }>("cancel_practice_db", { p_practice: where, p_actor: coach });
+      const booked = (await rows()).filter((r) =>
+        r.practice_id === where && ["pending", "confirmed", "waitlist"].includes(r.status)
+      );
+      for (const r of booked) {
+        if (r.status === "confirmed" && PAID_VIA.includes(r.paid_via ?? "")) expectedPct.set(r.id, 100);
+      }
+      const out = await rpc<{ refunds: { signup_id: string }[] }>("cancel_practice_db", {
+        p_practice: where,
+        p_actor: coach,
+      });
       if (booked.length) count("practice cancelled with bookings");
-      if (rnd.next() < 0.6) for (const r of out.refunds) await refundSignupWith(deps, r.signup_id);
+      if (rnd.next() < 0.6) { for (const r of out.refunds) await refundSignupWith(deps, r.signup_id); }
       return `${booked.length} booked`;
     },
     // The bootcamp pack, as the pack-checkout function sells it: account credit first, Checkout for the rest.
@@ -405,7 +539,8 @@ async function run(seed: number) {
         count("pack bought with account credit");
         return "credit paid it";
       }
-      const [pp] = await sql`select id, amount_cents, stripe_session_id from public.pack_purchases where user_id = ${who} and status = 'pending'`;
+      const [pp] =
+        await sql`select id, amount_cents, stripe_session_id from public.pack_purchases where user_id = ${who} and status = 'pending'`;
       if (!pp?.stripe_session_id) return "no Checkout";
       if (!openPacks.some((o) => o.purchase === pp.id && o.session === pp.stripe_session_id)) {
         openPacks.push({ purchase: pp.id, session: pp.stripe_session_id, amount: pp.amount_cents, who });
@@ -418,14 +553,28 @@ async function run(seed: number) {
       const o = rnd.pick(mine);
       openPacks.splice(openPacks.indexOf(o), 1);
       const session = await stripe.checkout.sessions.retrieve(o.session);
-      if (session.status === "expired") return "Checkout expired";   // replaced by a newer one: Stripe takes no payment
+      if (session.status === "expired") return "Checkout expired"; // replaced by a newer one: Stripe takes no payment
       session.status = "complete";
       const intent = uniq("pi_pack");
       stripe.amounts.set(intent, o.amount);
-      const pay: PackPay = { purchase: o.purchase, who, intent, amount: o.amount, event: event("checkout.session.completed", {
-        id: o.session, object: "checkout.session", mode: "payment", payment_status: "paid", status: "complete",
-        client_reference_id: o.purchase, metadata: { kind: "pack", purchase_id: o.purchase, user_id: who },
-        payment_intent: intent, amount_total: o.amount, customer: "cus_pack" }) };
+      const pay: PackPay = {
+        purchase: o.purchase,
+        who,
+        intent,
+        amount: o.amount,
+        event: event("checkout.session.completed", {
+          id: o.session,
+          object: "checkout.session",
+          mode: "payment",
+          payment_status: "paid",
+          status: "complete",
+          client_reference_id: o.purchase,
+          metadata: { kind: "pack", purchase_id: o.purchase, user_id: who },
+          payment_intent: intent,
+          amount_total: o.amount,
+          customer: "cus_pack",
+        }),
+      };
       packPays.push(pay);
       const status = await deliver(pay);
       const [pp] = await sql`select payment_intent from public.pack_purchases where id = ${o.purchase}`;
@@ -452,8 +601,13 @@ async function run(seed: number) {
     pause: async (who) => {
       const days = rnd.pick([1, 3, 6]);
       try {
-        await asUser(coach, (tx) => tx`select public.coach_save_pause(${who}, (now() at time zone 'America/Los_Angeles')::date,
-          (now() at time zone 'America/Los_Angeles')::date + ${days}::int, 'Generated test')`, true);
+        await asUser(
+          coach,
+          (tx) =>
+            tx`select public.coach_save_pause(${who}, (now() at time zone 'America/Los_Angeles')::date,
+          (now() at time zone 'America/Los_Angeles')::date + ${days}::int, 'Generated test')`,
+          true,
+        );
         count("membership paused");
         return `${days + 1} days`;
       } catch (e) {
@@ -491,13 +645,47 @@ async function run(seed: number) {
     },
   };
   // Card payments stay the most common step: most of the money rules are about them.
-  const weighted = ["claim", "claim", "claim", "claim", "openCheckout", "openCheckout", "openCheckout", "openCheckout", "pay",
-                    "pay", "pay", "pay", "pay", "redeliver", "cancel", "cancel", "cancel", "letHoldLapse", "letHoldLapse",
-                    "worker", "worker", "moveLimit", "stripeDropsARefund"];
+  const weighted = [
+    "claim",
+    "claim",
+    "claim",
+    "claim",
+    "openCheckout",
+    "openCheckout",
+    "openCheckout",
+    "openCheckout",
+    "pay",
+    "pay",
+    "pay",
+    "pay",
+    "pay",
+    "redeliver",
+    "cancel",
+    "cancel",
+    "cancel",
+    "letHoldLapse",
+    "letHoldLapse",
+    "worker",
+    "worker",
+    "moveLimit",
+    "stripeDropsARefund",
+  ];
   // Everything else now and then; a practice is cancelled only after step 40, so it usually has bookings.
-  const rare: [string, number][] = [["cancelPractice", 0.012], ["grantCredit", 0.02], ["grantSessionCredit", 0.015],
-    ["buyPack", 0.03], ["payPack", 0.03], ["refundPack", 0.02], ["pause", 0.015], ["endPause", 0.015],
-    ["joinMembership", 0.012], ["endMembership", 0.01], ["useCode", 0.02], ["dropCode", 0.008], ["moveTime", 0.02]];
+  const rare: [string, number][] = [
+    ["cancelPractice", 0.012],
+    ["grantCredit", 0.02],
+    ["grantSessionCredit", 0.015],
+    ["buyPack", 0.03],
+    ["payPack", 0.03],
+    ["refundPack", 0.02],
+    ["pause", 0.015],
+    ["endPause", 0.015],
+    ["joinMembership", 0.012],
+    ["endMembership", 0.01],
+    ["useCode", 0.02],
+    ["dropCode", 0.008],
+    ["moveTime", 0.02],
+  ];
 
   for (let step = 0; step < STEPS && !problems.length; step++) {
     let roll = rnd.next();
@@ -513,7 +701,8 @@ async function run(seed: number) {
     let where = rnd.pick(practiceIds);
     // Pack owners book the bootcamp more often, so their sessions get used and refunded.
     if (name === "claim" && rnd.next() < 0.5) {
-      const [owns] = await sql`select exists (select 1 from public.pack_purchases where user_id = ${who} and status = 'paid') as yes`;
+      const [owns] =
+        await sql`select exists (select 1 from public.pack_purchases where user_id = ${who} and status = 'paid') as yes`;
       if (owns.yes) where = bc.id as string;
     }
     const before = await rows();
@@ -536,7 +725,13 @@ async function run(seed: number) {
     await checkMoney(allAfter);
   }
 
-  async function checkPractice(before: Row[], after: Row[], caps: Record<string, number | boolean>, at: string, claimer: string | null) {
+  async function checkPractice(
+    before: Row[],
+    after: Row[],
+    caps: Record<string, number | boolean>,
+    at: string,
+    claimer: string | null,
+  ) {
     for (const role of ROLES) {
       const cap = (role === "field" ? caps.field_cap : caps.goalie_cap) as number;
       const mine = after.filter((r) => r.role === role);
@@ -555,14 +750,24 @@ async function run(seed: number) {
       const stillQueued = queue.filter((q) => after.find((r) => r.id === q.id)!.status === "waitlist");
       for (const p of promoted) {
         const skipped = stillQueued.find((q) => q.joined < p.joined || (q.joined === p.joined && q.id < p.id));
-        if (skipped) fail(`${at} ${role}: player ${players.indexOf(p.user_id)} was given a spot ahead of player ${players.indexOf(skipped.user_id)}, who waited longer`);
+        if (skipped) {
+          fail(
+            `${at} ${role}: player ${players.indexOf(p.user_id)} was given a spot ahead of player ${
+              players.indexOf(skipped.user_id)
+            }, who waited longer`,
+          );
+        }
       }
       // 4. A new claim doesn't take a spot past people already waiting for one: it gets a spot only once everyone who
       //    was waiting has one.
       if (claimer && stillQueued.length) {
         const fresh = after.find((r) => !before.some((b) => b.id === r.id) && r.user_id === claimer && r.role === role);
         if (fresh && fresh.status !== "waitlist") {
-          fail(`${at} ${role}: player ${players.indexOf(claimer)} claimed a spot while ${stillQueued.length} still waited for one`);
+          fail(
+            `${at} ${role}: player ${
+              players.indexOf(claimer)
+            } claimed a spot while ${stillQueued.length} still waited for one`,
+          );
         }
       }
     }
@@ -578,7 +783,8 @@ async function run(seed: number) {
     const intents = after.filter((r) => r.stripe_payment_intent).map((r) => r.stripe_payment_intent);
     if (new Set(intents).size !== intents.length) fail("one Stripe payment is attached to two bookings");
     for (const r of after.filter((r) => r.status === "confirmed" && r.paid_via === "stripe")) {
-      const [p] = await sql`select count(*)::int as n from public.payments where stripe_id = ${r.stripe_payment_intent} and signup_id = ${r.id}`;
+      const [p] =
+        await sql`select count(*)::int as n from public.payments where stripe_id = ${r.stripe_payment_intent} and signup_id = ${r.id}`;
       if (p.n !== 1) fail(`confirmed booking ${r.id} has ${p.n} payment records for its Stripe payment`);
     }
     // 7. Every confirmed booking is paid in full, and only once: a membership, session credit or pack covers all of it
@@ -587,7 +793,9 @@ async function run(seed: number) {
       const at = `${nameOf(r.user_id)}'s confirmed booking at practice ${label(r.practice_id)}`;
       if (COVERED_VIA.includes(r.paid_via ?? "")) {
         if (r.amount_cents + r.credit_cents > 0) {
-          fail(`${at} is covered by ${r.paid_via}, but also has card ${r.amount_cents} and account credit ${r.credit_cents} on it`);
+          fail(
+            `${at} is covered by ${r.paid_via}, but also has card ${r.amount_cents} and account credit ${r.credit_cents} on it`,
+          );
         }
         continue;
       }
@@ -595,13 +803,19 @@ async function run(seed: number) {
       // A Checkout opened before the price changed (a discount code entered or dropped since) or before the account
       // credit on the hold went back and was spent elsewhere charges what it showed, and the payment is accepted.
       const checkout = paid.find((x) => x.intent === r.stripe_payment_intent);
-      if (r.amount_cents + r.credit_cents !== price && checkout && r.amount_cents === checkout.amount
-          && (checkout.priceAtOpen !== price || checkout.creditAtOpen > r.credit_cents)) {
+      if (
+        r.amount_cents + r.credit_cents !== price && checkout && r.amount_cents === checkout.amount &&
+        (checkout.priceAtOpen !== price || checkout.creditAtOpen > r.credit_cents)
+      ) {
         count("paid at an older price");
         continue;
       }
       if (r.amount_cents + r.credit_cents !== price) {
-        fail(`${at} is paid ${r.amount_cents + r.credit_cents} of ${price} cents (${r.paid_via}: card ${r.amount_cents}, credit ${r.credit_cents})`);
+        fail(
+          `${at} is paid ${
+            r.amount_cents + r.credit_cents
+          } of ${price} cents (${r.paid_via}: card ${r.amount_cents}, credit ${r.credit_cents})`,
+        );
       }
     }
     // 8. A paid booking that is cancelled gets the published share back: all of it when the club cancels or the player
@@ -609,9 +823,18 @@ async function run(seed: number) {
     //    session back, and card or account credit gets the practice's late share; after it, nothing.
     for (const r of after.filter((r) => r.status === "cancelled" && PAID_VIA.includes(r.paid_via ?? ""))) {
       const should = expectedPct.get(r.id);
-      if (should === undefined) fail(`${nameOf(r.user_id)}'s ${r.paid_via} booking at practice ${label(r.practice_id)} was cancelled (${r.cancel_reason}) by something other than a cancellation`);
-      else if (r.refund_pct !== should) {
-        fail(`${nameOf(r.user_id)}'s ${r.paid_via} booking at practice ${label(r.practice_id)}, cancelled (${r.cancel_reason}), has refund ${r.refund_pct}%, should be ${should}%`);
+      if (should === undefined) {
+        fail(
+          `${nameOf(r.user_id)}'s ${r.paid_via} booking at practice ${
+            label(r.practice_id)
+          } was cancelled (${r.cancel_reason}) by something other than a cancellation`,
+        );
+      } else if (r.refund_pct !== should) {
+        fail(
+          `${nameOf(r.user_id)}'s ${r.paid_via} booking at practice ${
+            label(r.practice_id)
+          }, cancelled (${r.cancel_reason}), has refund ${r.refund_pct}%, should be ${should}%`,
+        );
       }
     }
     // 9. A discount code is never used more times than it allows.
@@ -620,7 +843,8 @@ async function run(seed: number) {
     for (const p of players) {
       const mine = after.filter((r) => r.user_id === p);
       // 10. Session credits and account balances never go below zero.
-      const [c] = await sql`select coalesce(min(public.credits_left(id)), 0) as least, public.account_balance(${p}) as balance
+      const [c] =
+        await sql`select coalesce(min(public.credits_left(id)), 0) as least, public.account_balance(${p}) as balance
                             from public.credits where user_id = ${p}`;
       if (c.least < 0) fail(`${nameOf(p)} has used more session credits than granted (${c.least} left)`);
       if (c.balance < 0) fail(`${nameOf(p)} has a negative account balance (${c.balance})`);
@@ -634,7 +858,11 @@ async function run(seed: number) {
       const onBookings = mine.reduce((a, r) => a + r.credit_cents, 0) - l.refunded + k.on_packs - k.packs_back;
       const spent = (granted.get(p) ?? 0) - Number(c.balance);
       if (spent !== onBookings) {
-        fail(`${nameOf(p)}: ${spent} cents of account credit are gone from the balance, but ${onBookings} are on bookings and packs`);
+        fail(
+          `${
+            nameOf(p)
+          }: ${spent} cents of account credit are gone from the balance, but ${onBookings} are on bookings and packs`,
+        );
       }
     }
   }
@@ -643,7 +871,11 @@ async function run(seed: number) {
   // is owed. Then every payment Stripe took is kept for exactly what it paid for, and the rest returned.
   async function settle() {
     const unsettled = await rows();
-    try { await settleSteps(); } finally { noteMoves(unsettled, await rows()); }
+    try {
+      await settleSteps();
+    } finally {
+      noteMoves(unsettled, await rows());
+    }
   }
   async function settleSteps() {
     stripe.failRefunds = 0;
@@ -657,7 +889,8 @@ async function run(seed: number) {
     }
     if (refundRetried()) count("refund retried after Stripe dropped it");
     for (const s of stalled) fail(`Stripe's delivery of ${s.intent} still fails after the run settled`);
-    const [owed] = await sql`select count(*)::int as n from public.refunds_due() d join public.signups s on s.id = d.signup_id
+    const [owed] =
+      await sql`select count(*)::int as n from public.refunds_due() d join public.signups s on s.id = d.signup_id
                              where s.practice_id = any(${practiceIds})`;
     if (owed.n) fail(`${owed.n} refunds are still owed after the run settled`);
     const [stuck] = await sql`select count(*)::int as n from public.pack_purchases where user_id = any(${players})
@@ -668,7 +901,11 @@ async function run(seed: number) {
     const ledgerMatches = async (intent: string) => {
       const [ledger] = await sql`select public.refunded_so_far(${intent}) as back`;
       if (Number(ledger.back) !== stripe.refundedSoFar(intent)) {
-        fail(`payment ${intent}: the database records ${ledger.back} cents returned, Stripe ${stripe.refundedSoFar(intent)}`);
+        fail(
+          `payment ${intent}: the database records ${ledger.back} cents returned, Stripe ${
+            stripe.refundedSoFar(intent)
+          }`,
+        );
       }
     };
     // 12. Every booking payment keeps exactly its booking's share: all of it for a confirmed booking, what the
@@ -676,11 +913,18 @@ async function run(seed: number) {
     for (const s of paid) {
       const kept = s.amount - stripe.refundedSoFar(s.intent);
       const booking = after.find((r) => r.stripe_payment_intent === s.intent);
-      const should = !booking ? 0 : booking.status === "confirmed" ? s.amount
+      const should = !booking
+        ? 0
+        : booking.status === "confirmed"
+        ? s.amount
         : s.amount - Math.floor((s.amount * (booking.refund_pct ?? 0)) / 100);
       if (kept !== should) {
-        const what = !booking ? "pays for no booking" : `pays for a ${booking.status} booking (refund ${booking.refund_pct ?? 0}%)`;
-        fail(`payment ${s.intent}: the club kept ${kept} of ${s.amount} cents and it ${what}, so it should keep ${should}`);
+        const what = !booking
+          ? "pays for no booking"
+          : `pays for a ${booking.status} booking (refund ${booking.refund_pct ?? 0}%)`;
+        fail(
+          `payment ${s.intent}: the club kept ${kept} of ${s.amount} cents and it ${what}, so it should keep ${should}`,
+        );
       }
       await ledgerMatches(s.intent);
     }
@@ -689,22 +933,31 @@ async function run(seed: number) {
       const kept = s.amount - stripe.refundedSoFar(s.intent);
       const [pp] = await sql`select refund_cents from public.pack_purchases where payment_intent = ${s.intent}`;
       const should = pp ? s.amount - (pp.refund_cents ?? 0) : 0;
-      if (kept !== should) fail(`pack payment ${s.intent}: the club kept ${kept} of ${s.amount} cents, should keep ${should}`);
+      if (kept !== should) {
+        fail(`pack payment ${s.intent}: the club kept ${kept} of ${s.amount} cents, should keep ${should}`);
+      }
       await ledgerMatches(s.intent);
     }
     // 14. A pack refund returns the unused sessions' share of everything paid for it, and takes those sessions away.
-    const packs = await sql`select p.*, c.granted from public.pack_purchases p left join public.credits c on c.id = p.credit_id
+    const packs =
+      await sql`select p.*, c.granted from public.pack_purchases p left join public.credits c on c.id = p.credit_id
                             where p.user_id = any(${players}) and p.status in ('paid', 'refunded')`;
     for (const pp of packs) {
       const at = `${nameOf(pp.user_id)}'s pack`;
-      if (pp.status === "paid" && pp.granted !== PACK_SESSIONS) fail(`${at} gives ${pp.granted} sessions, not ${PACK_SESSIONS}`);
+      if (pp.status === "paid" && pp.granted !== PACK_SESSIONS) {
+        fail(`${at} gives ${pp.granted} sessions, not ${PACK_SESSIONS}`);
+      }
       if (pp.status !== "refunded") continue;
       const share = Math.round(((pp.amount_cents + pp.credit_cents) * pp.refunded_sessions) / pp.sessions);
       if (pp.refund_cents + pp.refund_credit_cents !== share) {
-        fail(`${at} was refunded ${pp.refund_cents} to the card and ${pp.refund_credit_cents} as credit for ${pp.refunded_sessions} unused sessions, should total ${share}`);
+        fail(
+          `${at} was refunded ${pp.refund_cents} to the card and ${pp.refund_credit_cents} as credit for ${pp.refunded_sessions} unused sessions, should total ${share}`,
+        );
       }
       const left = PACK_SESSIONS - pp.refunded_sessions;
-      if (left > 0 && pp.granted !== left) fail(`${at} kept ${pp.granted} sessions after refunding ${pp.refunded_sessions} of ${PACK_SESSIONS}`);
+      if (left > 0 && pp.granted !== left) {
+        fail(`${at} kept ${pp.granted} sessions after refunding ${pp.refunded_sessions} of ${PACK_SESSIONS}`);
+      }
     }
     // 15. A cancelled booking gives back its refund share of the account credit on it, once.
     for (const r of after.filter((r) => r.status === "cancelled" && r.credit_cents > 0)) {
@@ -712,7 +965,13 @@ async function run(seed: number) {
                                where signup_id = ${r.id} and reason = 'refund'`;
       const should = Math.floor((r.credit_cents * (r.refund_pct ?? 0)) / 100);
       if (back.n !== should) {
-        fail(`${nameOf(r.user_id)}'s cancelled booking had ${r.credit_cents} cents of credit on it and got ${back.n} back, should be ${should} (refund ${r.refund_pct ?? 0}%)`);
+        fail(
+          `${
+            nameOf(r.user_id)
+          }'s cancelled booking had ${r.credit_cents} cents of credit on it and got ${back.n} back, should be ${should} (refund ${
+            r.refund_pct ?? 0
+          }%)`,
+        );
       }
     }
   }
@@ -753,14 +1012,20 @@ Deno.test("generated booking sequences keep the spot, waitlist and payment rules
   if (problems.length) throw new Error(`${problems.length} rule(s) broken:\n${problems.join("\n")}`);
   if (SEEDS.length > 1) {
     const missed = MUST_REACH.filter((what) => !reached.get(what));
-    if (missed.length) throw new Error(`The runs never reached: ${missed.join(", ")}. Reached: ${JSON.stringify(Object.fromEntries(reached))}`);
+    if (missed.length) {
+      throw new Error(
+        `The runs never reached: ${missed.join(", ")}. Reached: ${JSON.stringify(Object.fromEntries(reached))}`,
+      );
+    }
   }
   console.log(`reached: ${JSON.stringify(Object.fromEntries(reached))}`);
   console.log(`status changes: ${JSON.stringify(Object.fromEntries(moves))}`);
   // The booking diagram is the code's real behaviour: nothing undrawn happens, and nothing drawn is unreachable.
   const drawn = bookingDiagram().moves;
   const undrawn = [...moves.keys()].filter((m) => !drawn.has(m));
-  if (undrawn.length) throw new Error(`Status changes not in docs/booking-state-transitions.md's diagram: ${undrawn.join(", ")}`);
+  if (undrawn.length) {
+    throw new Error(`Status changes not in docs/booking-state-transitions.md's diagram: ${undrawn.join(", ")}`);
+  }
   if (SEEDS.length > 1) {
     const unseen = [...drawn].filter((m) => !moves.has(m));
     if (unseen.length) throw new Error(`The diagram draws moves the runs never made: ${unseen.join(", ")}`);
