@@ -120,6 +120,7 @@ public.practice_card_summaries(uuid[]) | authenticated | own
 # The public practice list for the signed-out home page: times, places, fees and spot counts, no names.
 public.public_schedule(integer) | anon | public
 public.remove_push_subscription(text) | authenticated | own
+public.save_my_cap_numbers(text[]) | authenticated | own
 public.save_push_subscription(text,text,text) | authenticated | own
 public.self_check_in(uuid,text) | authenticated | own
 public.set_card_charge_ok(boolean) | authenticated | own

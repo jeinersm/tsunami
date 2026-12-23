@@ -358,6 +358,7 @@ export function manageBlock(p) {
           }),
           pr.medical_notes ? h("small", { class: "medical", text: "Medical: " + pr.medical_notes }) : null,
           notesBits({ allergies: pr.allergies, staff_note: rosterBySignup[s.id]?.staff_note }),
+          capLine(rosterBySignup[s.id]),
           usawRosterLine(pr.usaw_status, warn, pr.usaw_expires, p),
           h(
             "div",
@@ -407,6 +408,11 @@ function notesBits(s) {
     s.staff_note ? h("small", { class: "staff-note", text: "Staff note: " + s.staff_note }) : null,
   ];
 }
+// A player's ranked cap numbers. Tournaments only: staff_roster sends them for events and never for other sessions.
+const capLine = (s) =>
+  s?.cap_numbers?.length
+    ? h("small", { class: "cap-numbers", text: "Cap numbers, in order: " + s.cap_numbers.join(", ") })
+    : null;
 // 027: a practice's roster as a spreadsheet, and the emails of everyone going, for coaches and admins.
 const ROSTER_HEAD = [
   "First name",
@@ -422,6 +428,7 @@ const ROSTER_HEAD = [
   "Allergies",
   "Medical notes",
 ];
+const CAP_HEAD = ["Cap 1st choice", "Cap 2nd choice", "Cap 3rd choice"];
 function rosterPaid(s) {
   if (s.owes_cents) return "Owes " + money(s.owes_cents);
   if (s.status !== "confirmed") return "";
@@ -437,11 +444,11 @@ function rosterPaid(s) {
 }
 function rosterTools(rows, p, copyOk = true) {
   if (!rows.length) return null;
-  const going = rows.filter((s) => s.status === "confirmed");
+  const going = rows.filter((s) => s.status === "confirmed"), caps = p.kind === "event";
   const csv = () =>
     downloadCsv(
       "sf-tsunami-roster-" + pacificDate(p.start) + ".csv",
-      ROSTER_HEAD,
+      caps ? [...ROSTER_HEAD, ...CAP_HEAD] : ROSTER_HEAD,
       rows.map((
         s,
       ) => [
@@ -461,6 +468,7 @@ function rosterTools(rows, p, copyOk = true) {
         s.email,
         s.allergies,
         s.medical_notes,
+        ...(caps ? CAP_HEAD.map((_, i) => s.cap_numbers?.[i] ?? "") : []),
       ]),
     );
   return h(
@@ -550,6 +558,7 @@ export function staffBlock(p) {
           }),
           s.medical_notes ? h("small", { class: "medical", text: "Medical: " + s.medical_notes }) : null,
           notesBits(s),
+          capLine(s),
           usawRosterLine(s.usaw_status, s.warning, s.usaw_expires, p),
           isPast(p) && s.status === "confirmed"
             ? h(

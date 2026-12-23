@@ -14,6 +14,7 @@
 //   LAYOUT=1                                 also check that nothing moves by itself and that every screen holds up with
 //                                            very long names, a 320-pixel phone and large text (layout.cjs)
 const { chromium, devices } = require("playwright");
+const { testCapNumbers } = require("./cap-numbers.cjs");
 const { testPasswordRecovery } = require("./password-recovery.cjs");
 const { checkLayout, layoutProblems, longAnswers, watchShifts } = require("./layout.cjs");
 const { FIXED_NOW, freezeClock, photograph, screenName } = require("./screens.cjs");
@@ -343,6 +344,8 @@ function fixtures(over = {}) {
         usaw_status: null,
         usaw_status_as_of: null,
         usaw_choice: null,
+        cap_numbers: null,
+        cap_numbers_added: null,
       }],
       settings: [{
         id: 1,
@@ -3440,6 +3443,8 @@ async function done(t) {
       "event saved with its price, invite only, no refunds, two days, open right away",
     );
     await done(t);
+
+    await testCapNumbers({ browser, base, page, done, ok, fixtures, practice, OTHER });
 
     // 12. Event card for a player: name, tags, dates, and the database's reason they cannot sign up.
     const ev = practice("p-event", 10, {
