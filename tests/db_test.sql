@@ -7637,4 +7637,41 @@ select pg_temp.chk('fkidx: signed out, a signed-in-role request with no user rea
 reset role;
 rollback;
 
+-- Architecture rules (docs/architecture.md, "Rules the tests enforce"; gold star plan F21). These hold for every table
+-- and function in the app's schemas, so a new one that breaks a rule fails here. The code's half of the rules is in
+-- tests/functions/architecture_test.ts.
+\i supabase/migrations/20261222100000_least_privilege_grants.sql
+select pg_temp.chk('rule: every full-rights (security definer) function pins its search_path', not exists (
+  select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname in ('public', 'teamup', 'usawp') and p.prosecdef
+    and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%')));
+select pg_temp.chk('rule: signed-out visitors and players hold no TRUNCATE, TRIGGER or REFERENCES on any table', not exists (
+  select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace, unnest(array['anon', 'authenticated']) r
+  where n.nspname in ('public', 'teamup', 'usawp') and c.relkind in ('r', 'p')
+    and has_table_privilege(r, c.oid, 'truncate, trigger, references')));
+select pg_temp.chk('rule: a new table in public gives visitors and players no TRUNCATE, TRIGGER or REFERENCES', not exists (
+  select 1 from pg_default_acl d, aclexplode(d.defaclacl) a
+  where d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r'
+    and a.grantee in ('anon'::regrole, 'authenticated'::regrole) and a.privilege_type in ('TRUNCATE', 'TRIGGER', 'REFERENCES')));
+select pg_temp.chk('rule: every table visitors or players can reach has row level security on', not exists (
+  select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname in ('public', 'teamup', 'usawp') and c.relkind in ('r', 'p') and not c.relrowsecurity
+    and (has_table_privilege('anon', c.oid, 'select, insert, update, delete')
+      or has_table_privilege('authenticated', c.oid, 'select, insert, update, delete'))));
+-- Players and visitors change booking, payment, credit and membership data only through database functions
+-- (docs/decisions/0002). The only policies that let them write a table are a player's own profile and the staff
+-- settings the Coach tools edit, and those need a coach or an admin.
+select pg_temp.chk('rule: the only write policies are a player''s own profile and staff settings', (
+  select array_agg(tablename || '.' || cmd order by tablename, cmd) from pg_policies
+  where schemaname in ('public', 'teamup', 'usawp') and cmd <> 'SELECT') = array[
+    'invites.DELETE', 'plans.DELETE', 'plans.INSERT', 'plans.UPDATE', 'player_cohorts.ALL', 'practices.DELETE',
+    'practices.INSERT', 'practices.UPDATE', 'profiles.UPDATE', 'settings.UPDATE', 'tiers.DELETE', 'tiers.INSERT',
+    'tiers.UPDATE', 'venues.DELETE', 'venues.INSERT', 'venues.UPDATE']);
+select pg_temp.chk('rule: every staff-settings write policy needs a coach or an admin, and none is for visitors', not exists (
+  select 1 from pg_policies
+  where schemaname in ('public', 'teamup', 'usawp') and cmd <> 'SELECT' and tablename <> 'profiles'
+    and (roles <> '{authenticated}'
+      or coalesce(qual, with_check) !~ '\m(is_coach|is_admin)\(\)'
+      or (with_check is not null and with_check !~ '\m(is_coach|is_admin)\(\)'))));
+
 \echo ALL DB TESTS PASSED
