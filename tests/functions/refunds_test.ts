@@ -142,7 +142,7 @@ Deno.test("membership invoices keep their payment intent, so refunds of them are
 const cancel = (signup: string, who: string) =>
   rpc<{ refund: boolean; amount: number }>("cancel_signup_db", { p_signup: signup, p_actor: who, p_force_refund: false });
 // The database stops answering one function, as if the connection dropped at that point.
-const without = (fn: string): Rpc => (name, args) => name === fn ? Promise.reject(new Error("connection lost")) : rpc(name, args);
+const without = (fn: string): Rpc => (...call) => call[0] === fn ? Promise.reject(new Error("connection lost")) : rpc(...call);
 
 Deno.test("a refund that never reached Stripe is sent by the retry, once", opts, async () => {
   const { stripe, send, deps } = setup();

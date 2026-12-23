@@ -1,12 +1,13 @@
 // The nightly money check: read recent charges from Stripe, and the updates Stripe could not deliver to the webhook,
 // and let the database compare them with the payments it recorded (record_money_check in 014_money_check.sql).
 import type Stripe from "npm:stripe@17.7.0";
+import type { Rpc } from "./types.ts";
 
 export type MoneyDeps = {
   stripe: {
     charges: Pick<Stripe["charges"], "list">; events: Pick<Stripe["events"], "list">; refunds: Pick<Stripe["refunds"], "list">;
   };
-  rpc: <T>(fn: string, args: Record<string, unknown>) => Promise<T>;
+  rpc: Rpc;
 };
 export type MoneyResult = { id: number; checked: number; other_apps: number; fees_updated: number; problems: { kind: string; message: string }[] };
 

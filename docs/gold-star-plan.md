@@ -185,6 +185,11 @@ Small and low risk. Each item is its own pull request.
 - **F25, types generated from the database.** The database's tables and functions as TypeScript types, used by the
   Edge Functions' database calls; CI checks the types are current.
   - *Done when:* renaming a function argument in a migration without updating its caller fails CI.
+  - **Built Dec 22:** `scripts/db_types.ts` writes the 308 database functions the Edge Functions may call, with their
+    arguments, from `schema.sql`; every `rpc` call is checked against them. A misspelled argument and an unknown
+    function name both failed `deno task check`. Turning it on found two calls that could send an argument as
+    `undefined`, which supabase-js drops, so the call would have failed: a coach charge with no customer and a
+    membership Checkout with no plan. Both are fixed. It doesn't type what a function returns yet.
 
 ## Phase 3: Safe, repeatable deploys
 

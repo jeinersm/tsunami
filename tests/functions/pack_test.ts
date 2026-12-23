@@ -240,8 +240,8 @@ Deno.test("an aged Checkout with an unknown response finds its completed session
   const stripe = new FakeStripe();
   const p = await who("Checkout Reconcile");
   const original = deps(stripe);
-  const lostSave: typeof rpc = (name, args) => name === "save_booking_checkout"
-    ? Promise.reject(new Error("Connection lost after Stripe accepted Checkout")) : rpc(name, args);
+  const lostSave: typeof rpc = (...call) => call[0] === "save_booking_checkout"
+    ? Promise.reject(new Error("Connection lost after Stripe accepted Checkout")) : rpc(...call);
   await assertRejects(() => packCheckout({ ...original, rpc: lostSave }, p, base), Error, "Connection lost");
   const [session] = (await stripe.checkout.sessions.list({ customer: "cus_pack" })).data;
   session.status = "complete";
@@ -332,10 +332,10 @@ Deno.test("if recording fails after Stripe refunded, a retry gets that same refu
   const k = await paidPack("Rory");
   stripe.amounts.set(k.intent, 6500);
   let failed = false;
-  const flaky = (async (name: string, args: Record<string, unknown>) => {
-    if (name === "record_pack_refund" && !failed) { failed = true; throw new Error("record_pack_refund: connection lost"); }
-    return await rpc(name, args);
-  }) as typeof rpc;
+  const flaky: typeof rpc = async (...call) => {
+    if (call[0] === "record_pack_refund" && !failed) { failed = true; throw new Error("record_pack_refund: connection lost"); }
+    return await rpc(...call);
+  };
   // deno-lint-ignore no-explicit-any
   const d = { rpc: flaky, stripe: stripe as any };
   let err = "";

@@ -148,9 +148,10 @@ export async function recurringCheckout(
     }
     if (!session?.url) return { problem: "Your last checkout is closing. Try again shortly." };
     await rpc("save_recurring_checkout", { p_user: args.userId, p_attempt: attempt.id, p_session: session.id });
-    await rpc("save_membership_checkout_attempt", {
-      p_user: args.userId, p_plan: attempt.params.metadata?.plan_id, p_session: session.id,
-    });
+    // Every Checkout this app saves names its plan; one without would have been dropped from the call and failed.
+    const plan = attempt.params.metadata?.plan_id;
+    if (typeof plan !== "string") throw new Error("A saved membership Checkout has no plan.");
+    await rpc("save_membership_checkout_attempt", { p_user: args.userId, p_plan: plan, p_session: session.id });
     return { url: session.url };
   }
 

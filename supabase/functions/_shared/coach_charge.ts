@@ -46,7 +46,7 @@ export async function chargeOwed(deps: ChargeDeps, signupId: string, actor: stri
     }
 
     t = await deps.rpc<ChargeTerms>("reserve_coach_charge", {
-      p_signup: signupId, p_actor: actor, p_customer: t.customer,
+      p_signup: signupId, p_actor: actor, p_customer: t.customer ?? null,
       p_card_id: null, p_card: "",
     });
     checkProblem(t);
@@ -55,7 +55,7 @@ export async function chargeOwed(deps: ChargeDeps, signupId: string, actor: stri
       const card = await savedCard(deps, t.customer!);
       if (!card) throw new ChargeProblem(`They have no saved card yet. ${PAY_LINK}`);
       t = await deps.rpc<ChargeTerms>("reserve_coach_charge", {
-        p_signup: signupId, p_actor: actor, p_customer: t.customer, p_card_id: card.id,
+        p_signup: signupId, p_actor: actor, p_customer: t.customer ?? null, p_card_id: card.id,
         p_card: `${card.card?.brand ?? "card"} ${card.card?.last4 ?? ""}`.trim(),
       });
       checkProblem(t);

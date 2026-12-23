@@ -47,6 +47,7 @@ export const returnUrlFor = (req: Request) => returnBase(req.headers.get("Origin
 import { staffStatus } from "./claims.ts";
 import { fail } from "./http.ts";
 import { returnBase } from "./return_url.ts";
+import type { Rpc, RpcCall } from "./types.ts";
 export { TWO_STEP_NEEDED } from "./claims.ts";
 export { cors, fail, json, preflight } from "./http.ts";
 
@@ -105,9 +106,9 @@ export function pacificDate(iso: string) {
 }
 
 // Call a database function with the service role. Throws on error so the caller returns a 500.
-export async function rpc<T = unknown>(fn: string, args: Record<string, unknown>): Promise<T> {
+export const rpc: Rpc = async <T = unknown>(...[fn, args]: RpcCall): Promise<T> => {
   const { data, error } = await admin.rpc(fn, args);
   // Keeps Postgres's error code: P0001 is a rule the database raised on purpose, with a message for the player.
   if (error) throw Object.assign(new Error(`${fn}: ${error.message}`), { code: error.code });
   return data as T;
-}
+};
