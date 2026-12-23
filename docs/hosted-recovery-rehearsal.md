@@ -70,7 +70,7 @@ hosted Auth, integrations, or the app. Do not dispatch its production-backup pat
    `teamup.import_worker_config` exists, also run
    `update teamup.import_worker_config set available = false where singleton;` before committing. Verify every row in
    `cron.job` is inactive before proceeding, including `expire-holds`, `membership-reminders`, `money-check`,
-   `push-alerts`, `refund-retry`, `teamup-import-retention`, `teamup-import-publish`, and `booking-checkout-retention`
+   `push-alerts`, `email-send`, `old-records-retention`, `refund-retry`, `teamup-import-retention`, `teamup-import-publish`, and `booking-checkout-retention`
    when present. When the worker config exists, verify its singleton row has `available = false`. Review any
    additional schedules from the restored schema as well. The existing restore script does not recreate
    `zzz_staff_invite`: when `public.on_auth_user_staff_invite()` exists, recreate the trigger in the same transaction:

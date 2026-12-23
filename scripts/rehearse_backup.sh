@@ -120,6 +120,8 @@ begin
       ('membership-reminders', 'public.queue_membership_reminders()'),
       ('money-check', 'public.request_money_check()'),
       ('push-alerts', 'public.request_push_send()'),
+      ('email-send', 'public.request_email_send()'),
+      ('old-records-retention', 'public.prune_old_records()'),
       ('refund-retry', 'public.request_refund_send()'),
       ('teamup-import-retention', 'public.prune_teamup_imports()'),
       ('teamup-import-publish', 'public.process_teamup_import_queue()'),
