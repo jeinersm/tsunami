@@ -350,8 +350,8 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
 - **F27, errors where they happen.** Form errors under the field, tied to it for screen readers (`aria-describedby`)
   and kept until fixed; errors about a practice on its card; toasts only for short confirmations ("Saved").
   - *Done when:* no error toast is longer than one line, and every form error is announced and stays visible.
-- **F28, one clear primary button per screen.** A solid, high-contrast primary style (the club's Dark Blue with white
-  text, 9.6:1; see F41), with secondary and quiet styles beneath it.
+- **F28, one clear primary button per screen.** A solid, high-contrast primary style (the deep club teal with white
+  text, 5.8:1; see F41), with secondary and quiet styles beneath it.
   - *Done when:* each screen has at most one primary button, and the colour check covers all three styles.
 - **F29, one "needs you" area.** Action banners merge into one list at the top, most urgent first (pay before a hold
   runs out, then owed, then profile), each with one button. The practice list starts on the first screen.
@@ -403,17 +403,24 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
 
 ### A real visual identity
 
-- **F41, the club's 2026 colours and logo.** From the 2026 branding deck (slides 123 to 127): Light Teal `#6aaa92`,
-  Dark Teal `#548972`, Dark Blue `#09477b`, Light Blue `#2398ba`, chosen to stand out among IGLA teams, alongside
-  goalie-cap red. They replace the old green tokens.
-  - Contrast decides the roles. Dark Blue carries text and the primary button in light mode (9.2:1 on cream). The
-    teals and Light Blue are for large shapes, accents and the wave (2.6 to 3.9:1, too light for small text). Dark
-    mode turns it around: Light Teal and Light Blue on the dark background (6.7 and 5.4:1).
+- **F41, the club's 2026 colours and logo.** From the 2026 branding deck (slides 123 to 127), chosen to stand out
+  among IGLA teams and to sit beside goalie-cap red.
+  - **Teal leads:** Light Teal `#6aaa92` and Dark Teal `#548972` are the club's colours now, and the app wears them:
+    the header, the wave, the main button, links and highlights. They replace the old green tokens.
+  - **Blue remembers:** Dark Blue `#09477b` and Light Blue `#2398ba` are the earlier colours, kept as a small nod to
+    the club's history and used sparingly: the wave "T" logo's past, the 25-year mark, a season recap or a milestone,
+    never for everyday controls.
+  - **Contrast:** both teals are too light for small text on cream (2.6 and 3.9:1), and white text on Dark Teal is 4.0:1,
+    just under the 4.5:1 that body text needs. So small text, links and the main button use a deeper shade of Dark
+    Teal, `#436e5b` (5.6:1 on cream, 5.8:1 with white text), and the brand teals fill large shapes, the wave and
+    accents. Dark text on Light Teal (7.0:1) works for chips and tags. In dark mode, Light Teal carries text and
+    accents on the dark background (6.7:1).
   - The wave "T" logo stays. The 25th-anniversary lockup (block letters, open kerning; slides 15 and 16) is for apparel
     unless James wants it on the sign-in screen this season.
   - Original work for SF Tsunami only; nothing from other clubs.
-  - *Done when:* every colour in `styles.css` is a token from this palette or a checked shade of it, the contrast test
-    covers every text and button style in both modes, and James approves screenshots of the main screens.
+  - *Done when:* every colour in `styles.css` is a token from this palette or a checked shade of it, blue appears only
+    in the heritage places listed, the contrast test covers every text and button style in both modes, and James
+    approves screenshots of the main screens.
 - **F42, feels like an app.** Added to a home screen it opens full screen, with the new colours in the status bar, a
   splash screen and an icon that fits iPhone and Android masks.
   - *Done when:* installed on an iPhone and an Android phone, it opens without browser bars and looks right in light
