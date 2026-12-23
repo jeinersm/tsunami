@@ -76,12 +76,13 @@ export function createCoachReports(
       const rows = await rpc("coach_activity", { p_user: subject, p_before: null, p_limit: 100 });
       return { rows, more: rows.length === 100 };
     }
-    const [problems, checks, packHolds] = await Promise.all([
+    const [problems, checks, packHolds, appErrors] = await Promise.all([
       rpc("coach_problems"),
       rpc("coach_money_checks", { p_limit: 5 }),
       rpc("coach_pack_checkout_holds").catch(() => null),
+      rpc("coach_app_errors"),
     ]);
-    return { problems: problems || [], checks: checks || [], packHolds };
+    return { problems: problems || [], checks: checks || [], packHolds, appErrors: appErrors || [] };
   }
   function view(report) {
     const seg = h(
@@ -188,7 +189,56 @@ export function createCoachReports(
       ),
     ];
   }
-  function problemsReport({ problems: ps, checks, packHolds }) {
+  function appErrorsReport(errors) {
+    return h(
+      "section",
+      { class: "panel", id: "app-errors" },
+      h("h2", { text: "The app itself" }),
+      h("p", {
+        class: "sub",
+        text:
+          'Errors on people\'s phones, and what they sent with "Report a problem". Names are never recorded. Each is kept for 90 days.',
+      }),
+      errors.length
+        ? h(
+          "div",
+          { class: "list" },
+          errors.map((e) =>
+            h(
+              "div",
+              { class: "li problem" },
+              h(
+                "div",
+                {},
+                h("span", {
+                  class: "chip " + (e.kind === "note" ? "warn" : "bad"),
+                  text: e.kind === "note" ? "Reported" : "Error",
+                }),
+                h("p", { text: e.message }),
+                h("small", {
+                  text: [
+                    dt(ms(e.last_at)),
+                    e.kind === "note" ? null : plural(e.times, "time"),
+                    e.browser,
+                    e.screen === "#" ? null : e.screen,
+                  ].filter(Boolean).join(" · "),
+                }),
+                h(
+                  "details",
+                  {},
+                  h("summary", { "data-k": "app-error:" + e.id, text: "Details for whoever fixes it" }),
+                  h("pre", {
+                    text: [e.place, "version " + (e.build || "not published"), e.details].filter(Boolean).join("\n"),
+                  }),
+                ),
+              ),
+            )
+          ),
+        )
+        : h("div", { class: "empty", text: "No errors or reports." }),
+    );
+  }
+  function problemsReport({ problems: ps, checks, packHolds, appErrors }) {
     return [
       h(
         "section",
@@ -238,6 +288,7 @@ export function createCoachReports(
           : h("div", { class: "empty", text: "Nothing needs a look." }),
       ),
       packHolds === null || packHolds?.length ? packCheckoutReport(packHolds) : null,
+      appErrorsReport(appErrors || []),
       h(
         "section",
         { class: "panel" },

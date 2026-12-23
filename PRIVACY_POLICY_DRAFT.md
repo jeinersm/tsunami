@@ -47,6 +47,10 @@ removed, and a one-way hash is retained to prevent the closed person's informati
 An account cannot be closed while it has upcoming signups or unpaid charges, and coaches must first be changed to
 player accounts. Closing an account ends an active membership and any remaining credits are lost.
 
+When something in the app breaks, it records the error, the screen, the app version and the kind of phone and browser,
+without the member's name or account. "Report a problem" sends what the member types with the same details and the
+screens and buttons that led up to it. Both are deleted 90 days after they were last seen.
+
 ## Your choices
 
 You can review and update your profile in the app, download a copy of the information the app holds about you, and

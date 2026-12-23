@@ -9031,6 +9031,11 @@ rollback;
 -- tests/functions/architecture_test.ts.
 \i supabase/migrations/20261222100000_least_privilege_grants.sql
 \i supabase/migrations/20261223080000_preferred_cap_numbers.sql
+\i supabase/migrations/20261223230000_app_errors.sql
+select pg_temp.chk('rule: signed-out visitors can run two database functions: the schedule, and reporting an app error',
+  (select array_agg(p.proname::text order by p.proname) from pg_proc p
+   where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
+  = array['public_schedule', 'report_app_error']);
 select pg_temp.chk('rule: every full-rights (security definer) function pins its search_path', not exists (
   select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname in ('public', 'teamup', 'usawp') and p.prosecdef
@@ -9147,6 +9152,79 @@ select public.save_my_cap_numbers(array['5']);
 update public.profiles set closed_at = now() where id = :'CN_O';
 select pg_temp.chk('caps: closing an account clears its ranking',
   (select cap_numbers is null and cap_numbers_added is null from public.profiles where id = :'CN_O'));
+rollback;
+
+-- Errors from people's phones (gold star plan F40).
+begin;
+\set AE_C 7d000000-0000-0000-0000-0000000000a1
+\set AE_P 7d000000-0000-0000-0000-0000000000a2
+select pg_temp.acct(:'AE_C', 'Erin', 'Coach', null);
+select pg_temp.acct(:'AE_P', 'Pat', 'Player', null);
+update public.profiles set role = 'admin' where id = :'AE_C';
+create function pg_temp.oops(m text, b text default 'aaaaaaaaaaaa', k text default 'error', d text default '')
+  returns boolean language sql as $$
+  select public.report_app_error(k, m, 'app.js:10:5', '#practices', b, 'iPhone iOS 26, Safari 26', d) $$;
+grant execute on function pg_temp.oops(text, text, text, text) to anon, authenticated;
+set role anon;
+select pg_temp.as_user(null);
+select pg_temp.chk('errors: a signed-out visitor''s phone can report one', pg_temp.oops('TypeError: x is undefined'));
+select pg_temp.fails('errors: a visitor can''t read them', 'select * from public.app_errors', 'permission denied',
+  'anon');
+select pg_temp.fails('errors: ...or through the coaches'' list', 'select * from public.coach_app_errors()',
+  'permission denied', 'anon');
+reset role;
+select pg_temp.as_user(:'AE_P');
+select pg_temp.fails('errors: a player can''t read them', 'select * from public.coach_app_errors()', 'Coaches only');
+select pg_temp.fails('errors: ...or write the table directly',
+  $q$insert into public.app_errors (kind) values ('error')$q$, 'permission denied');
+select pg_temp.fails('errors: an unknown kind is refused', $q$select pg_temp.oops('x', 'a', 'other')$q$,
+  'Unknown kind');
+select pg_temp.fails('errors: a missing kind is refused', $q$select pg_temp.oops('x', 'a', null)$q$, 'Unknown kind');
+select pg_temp.fails('errors: an empty note is refused', $q$select pg_temp.oops('  ', 'a', 'note')$q$, 'Say what went');
+select pg_temp.oops('TypeError: x is undefined');
+select pg_temp.chk('errors: the same one again is counted, not repeated', (select count(*) = 1 and max(times) = 2
+  from public.app_errors));
+select pg_temp.oops('TypeError: x is undefined', 'b');
+select pg_temp.chk('errors: ...and is new again in another version', (select count(*) = 2 from public.app_errors));
+select pg_temp.oops('SyntaxError: "Dana Smith 1990" is not valid JSON, dana.smith+pool@example.com, (415) 555-0100, '
+  || '7d000000-0000-0000-0000-0000000000a2, eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9', 'c', 'error',
+  'opened #account by dana@example.com, "Dana');
+select pg_temp.chk('errors: quoted text, emails, phone numbers, ids and keys are taken out',
+  (select message = 'SyntaxError: "…" is not valid JSON, <email>, <number>, <id>, <key>'
+     and details = 'opened #account by <email>, "…"' from public.app_errors where build = 'c'));
+select pg_temp.chk('errors: the place in the code and the phone are kept as sent',
+  (select place = 'app.js:10:5' and browser = 'iPhone iOS 26, Safari 26' and screen = '#practices'
+   from public.app_errors where build = 'c'));
+select pg_temp.oops('Pay does nothing. Dana, dana@example.com', 'd', 'note');
+select pg_temp.chk('errors: a note keeps what was typed, so someone can ask for an answer', (
+  select message = 'Pay does nothing. Dana, dana@example.com'
+  from public.app_errors where build = 'd'));
+select pg_temp.oops(repeat('long words ', 2000), 'e', 'error', repeat('more words ', 2000));
+select pg_temp.chk('errors: long text is cut', (select length(message) <= 300 and length(details) <= 2000
+  from public.app_errors where build = 'e'));
+select pg_temp.chk('errors: nothing in the table can say who it came from', not exists (
+  select 1 from information_schema.columns where table_schema = 'public' and table_name = 'app_errors'
+    and (data_type = 'uuid' or column_name ~ 'user|name|email')));
+select pg_temp.as_user(:'AE_C');
+select pg_temp.chk('errors: a coach sees them, newest first',
+  (select count(*) = 5 and bool_or(times = 2) from public.coach_app_errors()));
+select pg_temp.as_user(:'AE_C', 'aal1');
+select pg_temp.fails('errors: ...but not without two-step sign-in', 'select * from public.coach_app_errors()',
+  'Coaches only');
+select pg_temp.as_user(null);
+select pg_temp.chk('errors: a flood stops at 200 new ones in a day',
+  (select count(*) filter (where pg_temp.oops('flood ' || g || 'x', 'f')) = 196 from generate_series(1, 300) g));
+select pg_temp.chk('errors: ...one already known is still counted', pg_temp.oops('TypeError: x is undefined'));
+select pg_temp.chk('errors: ...and notes have their own limit of 50',
+  (select count(*) filter (where pg_temp.oops('note ' || g, 'f', 'note')) = 49 from generate_series(1, 80) g));
+update public.app_errors set first_at = now() - interval '25 hours' where build = 'f';
+select pg_temp.chk('errors: the next day they are taken again', pg_temp.oops('a new day', 'g'));
+update public.app_errors set last_at = now() - interval '90 days 1 hour' where build = 'c';
+update public.app_errors set last_at = now() - interval '89 days 23 hours' where build = 'd';
+select pg_temp.chk('errors: one is past 90 days, and goes', public.prune_app_errors() = 1);
+select pg_temp.chk('errors: ...and one an hour short of it stays',
+  not exists (select 1 from public.app_errors where build = 'c')
+  and exists (select 1 from public.app_errors where build = 'd'));
 rollback;
 
 \echo ALL DB TESTS PASSED
