@@ -385,6 +385,8 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
   desktop, in light and dark, and compared with the approved picture; CI shows any change beside the original.
   - *Done when:* a one-pixel change to a button's padding fails CI with the before and after pictures attached, and
     approving a new picture is one command.
+    Built as a comparison with `main` on every pull request, so no pictures are kept in the repo
+    (`tests/site/screens.cjs`, `docs/testing.md`).
 - **F37, nothing moves while you read.** The suite records layout shift (the browser's own measure) during every load
   and redraw, and the position of what was on screen before and after.
   - *Done when:* any redraw that moves visible content more than 2 pixels fails, on every screen, not only the two
@@ -461,6 +463,71 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
 
 Left out: Apple and Google Wallet passes, because Apple charges $99 a year, against the savings goal.
 
+## Phase 8: Tournaments
+
+A later feature, not a finding: nothing here counts toward the grades, and nothing is built until James says so. Today
+a coach can only add a tournament as a general event (a name, dates, a price and a first-come signup list). This phase
+makes a tournament its own type, so its rosters, payment and cap numbers never touch practices, Olympic Club or
+bootcamps.
+
+Decided by James, Dec 23:
+
+- Players answer In, Maybe or Out. Spots are first come, first served, and a coach can change the roster by hand.
+- With more than one team, coaches choose who goes on which team.
+- Players pay once they have a spot, by a date the coach sets.
+- Cap numbers are for tournaments only. Field players wear 2 to 15; goalies wear 1, 1A or 13. T5 has the clash order.
+
+What a player sees:
+
+> **Spring Tournament** · Sat, Apr 17 to Sun, Apr 18
+> Are you in? **In · Maybe · Out** (answer by Mar 20)
+>
+> With a spot: You have a spot on the roster. Pay $60 by Apr 1.
+>
+> Once paid, and teams and caps are set: You're in. Team A, **Cap 7**
+
+### What to build
+
+- **T1, the calendar.** A season list of tournaments, open to members months ahead. A coach can add one with only a name
+  and dates, and fill in the pool, price and deadlines later.
+  - *Done when:* a tournament with only a name and dates shows to members and can't be answered or paid for until its
+    deadlines are set.
+- **T2, Golden Gate weeks.** A coach ticks "Big tournament", and the app wears the Golden Gate look from that Monday
+  until the tournament ends. The look itself, and Olympic Club days, belong to Phase 7 and don't wait for this.
+  - *Done when:* the look turns on and off by itself at the right Pacific times.
+- **T3, rosters.** Players answer In, Maybe or Out by a deadline. Spots go in the order players said In, with separate
+  field and goalie limits, and everyone after that is on a waitlist in the same order. Maybe doesn't hold a spot. A coach
+  can change the roster by hand, as on any signup list; nothing more is built for that.
+  - With one team, the roster is the team. With more, a coach sorts the roster into teams, and players see them only once
+    the coach publishes them.
+  - *Done when:* database tests show that spots follow the order of the Ins unless a coach changed the roster, and
+    that a player can't read an unpublished team or be on two teams.
+- **T4, payment.** A player with a spot pays by a date the coach sets. That is new: a booking today holds an
+  unpaid spot for 35 minutes, not days. When a player drops out or doesn't pay in time, the coach is told, and the spot
+  goes to the next person on the waitlist unless the coach chooses someone else.
+  - *Done when:* a player without a spot can't be charged, and a missed deadline shows up for the coach.
+- **T5, cap numbers.** Players' saved top three choices come before this phase. Once the roster and any teams are set,
+  a coach taps "Suggest cap numbers", changes anything, and saves; each team has its own set.
+  - Clashes, in the order James set: the higher choice, then whoever said In first, then whoever attended the most
+    practices in the previous 6 months, then whoever saved the number earliest.
+  - Everyone who says In within 7 days of the tournament being announced ties for first. The 7 days is a setting, and it
+    affects cap numbers only, never who gets a spot. A tournament counts as announced when players can first
+    answer In, not when a coach adds only its name and dates, and the app records that time.
+  - Anyone who misses all three gets a free number and is marked for the coach, who has the final say.
+  - The player's cap shows on their confirmation once the coach saves it.
+  - *Done when:* no number appears twice on a team, every number is allowed for that player's position, and no cap
+    number appears on any other kind of session.
+
+### Unconfirmed: guesses for James to check
+
+These are guesses about how the club runs tournaments. Settle them before building T4.
+
+1. Players each pay a set price to the club, and the club pays the tournament's entry fee.
+2. Memberships and Complimentary don't cover tournaments, the same as events now.
+3. Players who drop out get a full refund until a date the coach sets. After that, they get one only if someone on the
+   waitlist takes the spot.
+4. Travel, hotels, game schedules and scores stay out of the first version.
+
 ## What gold star means
 
 Each reviewer gives an A or better when all of this is true:
@@ -486,13 +553,14 @@ Each reviewer gives an A or better when all of this is true:
 3. **Second maintainer (F20):** who.
 4. **Required password characters (F2):** done Dec 22. James set Supabase's password requirements to lowercase,
    uppercase letters and digits.
+5. **Tournaments (Phase 8):** confirm or correct the four guesses listed there, before T4 is built.
 
 Decided: stay on the Supabase Free plan (F13), because Pro would cut the app's savings by about a quarter.
 
 ## Order and size
 
 Suggested order: Phase 1, then Phase 2, then 3 and 4 together, then 5 and 6. Phase 7 can run alongside any of them,
-since it touches only the site; F26 first, because coaches see it now.
+since it touches only the site; F26 first, because coaches see it now. Phase 8 comes later, when James says so.
 
 | Phase | Pull requests | Needs you |
 |---|---|---|
@@ -503,5 +571,6 @@ since it touches only the site; F26 first, because coaches see it now.
 | 5 | 2 | Retention limits; privacy policy approval |
 | 6 | 3 | A second maintainer |
 | 7 | about 20 | Approve the new colours on screenshots; five players and two coaches for the usability test |
+| 8 | about 3: T1 and T2, T3 and T4, T5 | The four guesses; a go-ahead to start |
 
 Phases 1 and 2 need almost nothing from you and can start right away.
