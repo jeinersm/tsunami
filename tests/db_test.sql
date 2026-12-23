@@ -151,6 +151,11 @@ select pg_temp.chk('counts view: 2 taken, 1 waiting',
   (select field_taken = 2 and field_waitlist = 1 and goalie_taken = 0 from public.practice_signup_counts where practice_id = :'P1'::uuid));
 select pg_temp.chk('roster view shows first name + last initial',
   (select bool_and(display_name in ('Alice A.', 'Bob B.', 'Carol C.')) and count(*) = 3 from public.practice_roster where practice_id = :'P1'::uuid));
+-- docs/decisions/0006: the two views read with full rights, so signed-out visitors must never be able to read them.
+select pg_temp.chk('signed-out visitors cannot read the roster or the counts views',
+  not has_table_privilege('anon', 'public.practice_roster', 'select')
+  and not has_table_privilege('anon', 'public.practice_signup_counts', 'select')
+  and has_table_privilege('authenticated', 'public.practice_roster', 'select'));
 
 -- Alice pays (what the Stripe webhook does)
 select pg_temp.chk('alice payment confirms her spot',
