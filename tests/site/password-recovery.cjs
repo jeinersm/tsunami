@@ -9,7 +9,8 @@ async function testPasswordRecovery(browser, origin, backend) {
     id: "2f9e58d2-cfc4-42bf-888e-804dbfb71f49", email: "reset@example.test",
     role: "authenticated", app_metadata: {}, user_metadata: {},
   };
-  const password = "test-password-that-is-never-sent";
+  const password = "test-password-7-never-sent";
+  const leaked = "password1234";
   const token = [{ alg: "HS256", typ: "JWT" }, {
     sub: user.id, exp: Math.floor(Date.now() / 1000) + 3600, aal: "aal1", role: user.role,
   }].map(part => Buffer.from(JSON.stringify(part)).toString("base64url")).join(".") + ".fixture";
@@ -25,6 +26,11 @@ async function testPasswordRecovery(browser, origin, backend) {
       const request = route.request();
       const url = new URL(request.url());
       if (url.origin === origin) return route.continue();
+      if (url.origin === "https://api.pwnedpasswords.com") {   // knows one leaked password (site/password.js)
+        const hash = createHash("sha1").update(leaked).digest("hex").toUpperCase();
+        const body = url.pathname.endsWith("/" + hash.slice(0, 5)) ? hash.slice(5) + ":42" : "";
+        return route.fulfill({ contentType: "text/plain", headers: { "access-control-allow-origin": "*" }, body });
+      }
       if (url.origin !== backend) return route.abort();
 
       const reply = json => route.fulfill({ json });
@@ -64,6 +70,11 @@ async function testPasswordRecovery(browser, origin, backend) {
   async function save(page) {
     const dialog = page.locator("#modal");
     await dialog.getByRole("heading", { name: "Set a new password" }).waitFor({ timeout: 10000 });
+    savedPassword = undefined;
+    await dialog.getByLabel("New password", { exact: true }).fill(leaked);
+    await dialog.getByRole("button", { name: "Save password", exact: true }).click();
+    await page.getByText("That password has appeared in a data breach. Choose another.").waitFor();
+    assert.equal(savedPassword, undefined, "a leaked password is never sent to Supabase");
     await dialog.getByLabel("New password", { exact: true }).fill(password);
     await dialog.getByRole("button", { name: "Save password", exact: true }).click();
     await page.getByText("Password saved.").waitFor();

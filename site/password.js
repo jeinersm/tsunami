@@ -1,0 +1,34 @@
+// New passwords (gold star plan F2, docs/gold-star-plan.md). Supabase enforces the minimum length and, once the setting
+// is on, letters and digits (Authentication, Sign In / Providers, Email). Its own leaked-password check needs the Pro
+// plan, and the club stays on Free, so the site asks HaveIBeenPwned's Pwned Passwords range API itself: only the first 5
+// characters of the password's SHA-1 leave the browser, and padding hides how many matches came back. If the list can't
+// be reached within a few seconds, the password is allowed, so signing up never depends on it. A request made straight
+// to Supabase skips this check; the decision log accepts that. Loaded only when someone sets a password.
+export const LEAKED = "That password has appeared in a data breach. Choose another.";
+const RANGE = "https://api.pwnedpasswords.com/range/";
+
+// The reason a new password can't be used, or null if it can. Tests pass their own fetchImpl in place of the network.
+/** @param {string} pw @param {number} min
+    @param {{ fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>, timeoutMs?: number }} [opts]
+    @returns {Promise<string | null>} */
+export async function passwordProblem(pw, min, { fetchImpl = globalThis.fetch, timeoutMs = 4000 } = {}) {
+  if (pw.length < min) return `Use a password of at least ${min} characters.`;
+  if (!/[A-Za-z]/.test(pw) || !/[0-9]/.test(pw)) return "Use at least one letter and one number.";
+  return (await leaked(pw, fetchImpl, timeoutMs)) ? LEAKED : null;
+}
+
+async function leaked(pw, fetchImpl, timeoutMs) {
+  try {
+    const digest = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(pw));
+    const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+    const res = await fetchImpl(RANGE + hash.slice(0, 5), { headers: { "Add-Padding": "true" }, signal: AbortSignal.timeout(timeoutMs) });
+    if (!res.ok) return false;
+    const rest = hash.slice(5);
+    return (await res.text()).split("\n").some((line) => {
+      const [suffix, count] = line.trim().split(":");
+      return suffix === rest && Number(count) > 0;
+    });
+  } catch (_) {
+    return false;   // unreachable, slow or refused: never block a password on the list being up
+  }
+}
