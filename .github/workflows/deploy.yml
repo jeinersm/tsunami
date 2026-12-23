@@ -34,15 +34,18 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      # A job that names an environment without reviewers runs straight away, so check that production has one.
+      # A job that names an environment without reviewers runs straight away, so check that prod has one.
       - name: Check that production needs an approval
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          rules=$(gh api "repos/$GITHUB_REPOSITORY/environments/production" --jq '[.protection_rules[].type] | join(" ")')
+          rules=$(gh api "repos/$GITHUB_REPOSITORY/environments/prod" --jq '[.protection_rules[].type] | join(" ")') || {
+            echo "::error::Could not read the prod environment. Is it there (Settings, Environments)?"
+            exit 1
+          }
           case " $rules " in
             *" required_reviewers "*) echo "Production needs an approval." ;;
-            *) echo "::error::Add a required reviewer to the production environment (Settings, Environments)."; exit 1 ;;
+            *) echo "::error::Add a required reviewer to the prod environment (Settings, Environments)."; exit 1 ;;
           esac
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
         with:
@@ -65,7 +68,7 @@ jobs:
     needs: [tests, plan]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    environment: production
+    environment: prod
     # One at a time, and never cancelled halfway.
     concurrency:
       group: production-deploy
@@ -98,7 +101,7 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
-          [ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "::error::Add SUPABASE_ACCESS_TOKEN to the production environment."; exit 1; }
+          [ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "::error::Add SUPABASE_ACCESS_TOKEN to the prod environment."; exit 1; }
           ref=$(python3 scripts/check_live_backend.py --project-ref)
           supabase functions deploy --remote="$ref" --yes
       - name: Check production has this commit's migrations and Edge Functions

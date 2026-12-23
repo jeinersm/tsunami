@@ -27,7 +27,7 @@ steps below.
 `supabase/config.toml`, or by hand from Actions, **Deploy to production**.
 
 1. The full test suite runs, and the run's summary lists the migrations it would apply.
-2. It waits for James. GitHub sends a notice: open the run, **Review deployments**, tick `production`, **Approve and
+2. It waits for James. GitHub sends a notice: open the run, **Review deployments**, tick `prod`, **Approve and
    deploy**. Nothing changes before that. An unanswered run expires after 30 days.
 3. It applies the new migrations, each in one transaction and recorded under its file's version, then redeploys the
    functions whose code changed, then checks that production has everything.
@@ -46,7 +46,7 @@ That is expected: the deploy starts it again.
 - **Production has a migration `main` doesn't:** the run stops before the approval. Don't apply migrations by hand
   before merging; merge the pull request and approve its run.
 
-It uses the `production` environment (required reviewer: James; `main` only) with the secret `SUPABASE_ACCESS_TOKEN`,
+It uses the `prod` environment (required reviewer: James; `main` only) with the secret `SUPABASE_ACCESS_TOKEN`,
 a Supabase token limited to this project with Edge Functions read and write. It lasts at most a year: replace it before
 it expires. Migrations use the repository secret `SUPABASE_DB_URL`, the same one the backups use. No staging run yet
 (gold star plan F10).
