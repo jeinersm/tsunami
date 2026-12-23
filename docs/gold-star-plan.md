@@ -282,7 +282,8 @@ Small and low risk. Each item is its own pull request.
   - *Done when:* a pull request with a migration and a function change reaches production through the pipeline only,
     and the publish pre-check passes.
   - **Built Dec 23, not finished:** `deploy.yml` does all of this except the staging run, which needs the staging
-    project's own secrets. It counts as done after its first real migration and function change.
+    project's own secrets. It counts as done after its first real migration and function change. James chose that only
+    migrations wait for his approval; functions deploy once he merges.
 - **F11, a nightly drift check.**
   - Each night, production's schema is dumped with the same settings as `scripts/schema_snapshot.sh` and compared with
     `supabase/schema.sql`.
