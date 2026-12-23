@@ -97,6 +97,10 @@ jobs:
           createdb tsunami_sql_test
           psql -v ON_ERROR_STOP=1 -q tsunami_sql_test -f tests/db_test.sql 2>&1 | tee "$RUNNER_TEMP/tsunami-test/database.log"
 
+      - name: Check every callable function is on the reviewed list
+        if: matrix.suite == 'database'
+        run: psql -v ON_ERROR_STOP=1 -q tsunami_sql_test -f tests/callable_functions_test.sql 2>&1 | tee "$RUNNER_TEMP/tsunami-test/callable.log"
+
       - name: Verify launch data inventory is read-only
         if: matrix.suite == 'database'
         env:

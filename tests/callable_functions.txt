@@ -1,0 +1,134 @@
+# Every database function that signed-in players (authenticated) or signed-out visitors (anon) can call, and how it
+# checks who is calling. tests/callable_functions_test.sql compares this list with the database after every migration:
+# a function that is callable but not listed, listed but no longer callable, or whose check no longer appears in its
+# body fails CI. Gold star plan F1 (docs/gold-star-plan.md).
+#
+# Format:  function(argument types) | who can call | check
+#   who can call:  anon (signed-out visitors and players) or authenticated (players only)
+#   check:         the gates its body uses, comma-separated, exactly as found:
+#                    admin  calls is_admin()   (admin role and two-step sign-in)
+#                    coach  calls is_coach() or is_staff()
+#                    own    uses auth.uid()    (acts on the caller's own rows)
+#                  public                 deliberately open: returns nothing private (say why in a comment above it)
+#                  delegates:schema.fn    passes straight to fn, which makes the check
+#
+# Adding a callable function: add its line here after reading its body, then rerun the test. The test prints the exact
+# line it expects for anything missing.
+practice_scheduling.occupied(uuid) | authenticated | admin
+public.accept_agreement(uuid,integer[],boolean) | authenticated | own
+# The pause note an admin wrote for players; nothing private.
+public.bookings_paused_message() | authenticated | public
+public.checkout_status(text,text) | authenticated | own
+public.choose_usawp_membership(text) | authenticated | own
+public.claim_held_spot(uuid) | authenticated | delegates:public.claim_held_spot_before_pause
+public.claim_spot(uuid,text) | authenticated | delegates:public.claim_spot_before_pause
+public.clear_my_discount_code() | authenticated | own
+public.coach_account_credit(uuid) | authenticated | admin
+public.coach_activity(uuid,bigint,integer) | authenticated | coach
+public.coach_add_player(uuid,uuid,text,text) | authenticated | admin,coach,own
+public.coach_add_practices(uuid,time without time zone,time without time zone,integer,integer,date,date,integer[],date[],text) | authenticated | admin
+public.coach_attendance_sessions(integer) | authenticated | coach
+public.coach_attendance_slots(integer) | authenticated | coach
+public.coach_attendance_weeks(integer) | authenticated | coach
+public.coach_birthdays(integer) | authenticated | admin
+public.coach_cancel_staff_invite(text) | authenticated | admin,own
+public.coach_change_account_credit(uuid,integer,text) | authenticated | admin,own
+public.coach_credit_balances() | authenticated | admin
+public.coach_discount_codes() | authenticated | coach
+public.coach_edit_agreement(uuid,text,text,text) | authenticated | coach
+public.coach_edit_practices(date,date,integer[],text,time without time zone,uuid,time without time zone,time without time zone,integer,integer,text) | authenticated | admin
+public.coach_end_pause(uuid) | authenticated | admin,own
+public.coach_failed_payments(integer) | authenticated | coach
+public.coach_find_walk_in_players(uuid,text) | authenticated | admin
+public.coach_grant_credits(uuid,text[],integer,date,text) | authenticated | coach,own
+public.coach_invite_staff(text,public.app_role) | authenticated | admin,own
+public.coach_invite(uuid,text) | authenticated | coach,own
+public.coach_mark_paid(uuid) | authenticated | coach
+public.coach_member_credits(uuid) | authenticated | coach
+public.coach_member_history(uuid) | authenticated | coach
+public.coach_member_note(uuid) | authenticated | coach
+public.coach_members(integer) | authenticated | coach
+public.coach_money_checks(integer) | authenticated | coach
+public.coach_money_lines(date,date) | authenticated | coach
+public.coach_money_report(date,date) | authenticated | coach
+public.coach_owed() | authenticated | coach
+public.coach_pack_checkout_holds() | authenticated | admin
+public.coach_pack_refund_quote(uuid,uuid) | authenticated | admin
+public.coach_pauses(uuid) | authenticated | admin
+public.coach_problems() | authenticated | coach
+public.coach_publish_agreement(text,text,text,text,text[],text[],boolean) | authenticated | coach,own
+public.coach_refund_as_credit(uuid,integer,text) | authenticated | admin,own
+public.coach_refund_pack_as_credit(uuid) | authenticated | admin,own
+public.coach_refunds_due() | authenticated | admin
+public.coach_renewal_handoff() | authenticated | coach
+public.coach_renewals(integer) | authenticated | admin
+public.coach_review_money_problem(text,text) | authenticated | coach,own
+public.coach_revoke_credits(uuid) | authenticated | coach
+public.coach_save_discount_code(uuid,text,integer,date,date,integer,boolean,uuid[],boolean,text) | authenticated | coach,own
+public.coach_save_pause(uuid,date,date,text) | authenticated | admin,own
+public.coach_set_blocked(uuid,boolean,text) | authenticated | coach
+public.coach_set_bookings_paused(boolean,text) | authenticated | admin,own
+public.coach_set_complimentary(uuid,boolean,text) | authenticated | coach,own
+public.coach_set_no_show(uuid,boolean) | authenticated | coach
+public.coach_set_role(text,public.app_role) | authenticated | admin
+public.coach_set_staff_note(uuid,text) | authenticated | admin,own
+public.coach_set_tier(uuid,uuid,date,text) | authenticated | coach
+public.coach_staff_invites() | authenticated | admin
+public.coach_teamup_duplicates() | authenticated | coach
+public.coach_teamup_history(uuid) | authenticated | coach
+public.coach_teamup_import_begin(jsonb) | authenticated | coach,own
+public.coach_teamup_import_chunk(uuid,text,integer,jsonb,text) | authenticated | coach,own
+public.coach_teamup_import_fail(uuid,text) | authenticated | coach,own
+public.coach_teamup_import_publish(uuid) | authenticated | coach,own
+public.coach_teamup_import_status(uuid) | authenticated | coach,own
+public.coach_teamup_link(uuid,uuid) | authenticated | coach,own
+public.coach_teamup_match_registrations() | authenticated | coach
+public.coach_teamup_merge(uuid,uuid) | authenticated | coach
+public.coach_teamup_not_same(uuid,uuid) | authenticated | coach,own
+public.coach_teamup_people() | authenticated | coach
+public.coach_teamup_set_email(uuid,text) | authenticated | coach
+public.coach_teamup_summary() | authenticated | coach
+public.coach_teamup_sync() | authenticated | coach
+public.coach_teamup_unlink(uuid) | authenticated | coach
+public.coach_usaw_warnings(uuid[]) | authenticated | coach
+public.coach_usawp_answer(uuid,integer,text,uuid,text) | authenticated | coach,own
+public.coach_usawp_answers() | authenticated | coach
+public.coach_usawp_apply(uuid) | authenticated | coach
+public.coach_usawp_last() | authenticated | coach
+public.coach_usawp_preview(uuid) | authenticated | coach
+public.coach_usawp_stage(text,jsonb) | authenticated | coach,own
+public.coach_usawp_undo(uuid) | authenticated | coach
+public.coach_waive_owed(uuid) | authenticated | coach
+public.confirm_my_profile(jsonb) | authenticated | own
+public.is_admin() | authenticated | own
+public.is_coach() | authenticated | admin
+public.is_staff() | authenticated | own
+public.my_account_closing() | authenticated | own
+public.my_account_credit() | authenticated | own
+public.my_cancellation_quote(uuid) | authenticated | own
+public.my_data() | authenticated | own
+public.my_discount_code() | authenticated | own
+public.my_history() | authenticated | own
+public.my_membership_terms() | authenticated | own
+public.my_membership() | authenticated | own
+public.my_owed() | authenticated | own
+public.my_pack() | authenticated | own
+public.my_price(uuid) | authenticated | own
+public.my_prices(uuid[]) | authenticated | delegates:public.my_price
+public.my_teamup_history() | authenticated | own
+public.practice_card_summaries(uuid[]) | authenticated | own
+# The public practice list for the signed-out home page: times, places, fees and spot counts, no names.
+public.public_schedule(integer) | anon | public
+public.remove_push_subscription(text) | authenticated | own
+public.save_push_subscription(text,text,text) | authenticated | own
+public.self_check_in(uuid,text) | authenticated | own
+public.set_card_charge_ok(boolean) | authenticated | own
+public.set_my_discount_code(text) | authenticated | own
+public.staff_check_in(uuid,boolean) | authenticated | coach,own
+public.staff_checkin_code(uuid) | authenticated | coach
+public.staff_find_players(text) | authenticated | coach
+public.staff_roster(uuid[]) | authenticated | coach
+public.staff_set_teams(jsonb,jsonb) | authenticated | coach
+public.switch_role(uuid) | authenticated | delegates:public.switch_role_before_pause
+# How many spots TeamUp bookings still hold at a practice; a count, no names.
+teamup.reserved(uuid,text) | authenticated | public
