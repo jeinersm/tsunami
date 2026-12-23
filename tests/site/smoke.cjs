@@ -409,7 +409,7 @@ async function done(t) {
       "a practice that hasn't opened is one short row; an open one is a full card");
     await done(t);
 
-    // 1b2. New passwords (gold star plan F2): at least 10 characters, a letter and a number, and not on the leaked list.
+    // 1b2. New passwords (gold star plan F2): at least 10 characters, a lowercase and an uppercase letter and a number, and not on the leaked list.
     // Only 5 characters of the password's hash leave the browser; if the list is down, the password is allowed.
     {
       const LEAKED = "That password has appeared in a data breach. Choose another.";
@@ -418,21 +418,23 @@ async function done(t) {
         await pg.getByLabel("Password", { exact: true }).fill(pw);
         await pg.getByRole("button", { name: "Create account", exact: true }).click();
       };
-      t = await page(browser, base, fixtures({ session: null, pwned: ["password1234"] }));
+      t = await page(browser, base, fixtures({ session: null, pwned: ["Password1234"] }));
       await t.p.getByRole("button", { name: "Create an account" }).click();
       await t.p.getByLabel("First name").fill("Pat");
       await t.p.getByLabel("Email").fill("pat@example.test");
       await tryPassword(t.p, "short1");
       await t.p.locator(".toast.err").getByText("Use a password of at least 10 characters.").waitFor();
-      await tryPassword(t.p, "no-numbers-here");
-      await t.p.locator(".toast.err").getByText("Use at least one letter and one number.").waitFor();
-      ok(t.pwnedAsked.length === 0 && await signUps(t.p) === 0, "sign-up: a short password, or one without a letter and a number, is refused before anything is sent");
-      await tryPassword(t.p, "password1234");
+      for (const pw of ["no-numbers-here", "lowercase-only-7"]) {
+        await tryPassword(t.p, pw);
+        await t.p.locator(".toast.err").getByText("Use at least one lowercase letter, one uppercase letter and one number.").waitFor();
+      }
+      ok(t.pwnedAsked.length === 0 && await signUps(t.p) === 0, "sign-up: a short password, or one without a lowercase and an uppercase letter and a number, is refused before anything is sent");
+      await tryPassword(t.p, "Password1234");
       await t.p.locator(".toast.err").getByText(LEAKED).waitFor();
-      const hash = crypto.createHash("sha1").update("password1234").digest("hex").toUpperCase();
+      const hash = crypto.createHash("sha1").update("Password1234").digest("hex").toUpperCase();
       ok(await signUps(t.p) === 0 && t.pwnedAsked.length === 1 && t.pwnedAsked[0].url === "https://api.pwnedpasswords.com/range/" + hash.slice(0, 5)
         && t.pwnedAsked[0].padding === "true", "sign-up: a leaked password is refused, and only the first 5 characters of its hash were sent, padded");
-      await tryPassword(t.p, "tsunami-river-7-otter");
+      await tryPassword(t.p, "Tsunami-river-7-otter");
       await t.p.getByText("Check your email to confirm your account, then sign in.").waitFor();
       ok(await signUps(t.p) === 1, "sign-up: a password that is long enough, mixed and not leaked creates the account");
       await done(t);
@@ -441,21 +443,21 @@ async function done(t) {
       await t.p.getByRole("button", { name: "Create an account" }).click();
       await t.p.getByLabel("First name").fill("Pat");
       await t.p.getByLabel("Email").fill("pat@example.test");
-      await tryPassword(t.p, "password1234");
+      await tryPassword(t.p, "Password1234");
       await t.p.getByText("Check your email to confirm your account, then sign in.").waitFor();
       ok(await signUps(t.p) === 1, "sign-up: if the leaked-password list can't be reached, the password is allowed");
       // The browser logs the refused request to the list; that one error is this check's point, not a fault.
       for (let i = t.errors.length - 1; i >= 0; i--) if (/net::ERR_FAILED/.test(t.errors[i])) t.errors.splice(i, 1);
       await done(t);
 
-      t = await page(browser, base, fixtures({ pwned: ["password1234"] }), "#account");
+      t = await page(browser, base, fixtures({ pwned: ["Password1234"] }), "#account");
       const updates = () => t.p.evaluate(() => window.__CALLS.filter((c) => c.name === "updateUser").length);
       await t.p.getByRole("heading", { name: "Sign-in" }).waitFor();
-      await t.p.getByLabel("New password", { exact: true }).fill("password1234");
+      await t.p.getByLabel("New password", { exact: true }).fill("Password1234");
       await t.p.getByRole("button", { name: "Change password" }).click();
       await t.p.locator(".toast.err").getByText(LEAKED).waitFor();
       ok(await updates() === 0, "Account: changing to a leaked password is refused");
-      await t.p.getByLabel("New password", { exact: true }).fill("tsunami-river-7-otter");
+      await t.p.getByLabel("New password", { exact: true }).fill("Tsunami-river-7-otter");
       await t.p.getByRole("button", { name: "Change password" }).click();
       await t.p.waitForFunction(() => window.__CALLS.some((c) => c.name === "updateUser"));
       ok(await updates() === 1, "Account: a good new password is saved");

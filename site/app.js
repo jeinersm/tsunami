@@ -97,7 +97,7 @@ const tierName = (id) => { const t = S.tiers.find((x) => x.id === id); return t 
 const missingAgreements = () => S.agreements.filter((a) => a.kind !== "privacy" && !S.accepted[a.id]);   // the privacy policy is optional
 // Keep in step with Supabase, Authentication, Sign In / Providers, Email, Minimum password length.
 const MIN_PASSWORD = 10;
-// Why a new password can't be used, or null: length, a letter and a number, and not leaked (site/password.js, which loads
+// Why a new password can't be used, or null: length, a lowercase and an uppercase letter and a number, and not leaked (site/password.js, which loads
 // only when someone sets a password, so it costs the booking screen nothing).
 const passwordProblem = (pw) => import("./password.js?v=__BUILD__").then((m) => m.passwordProblem(pw, MIN_PASSWORD));
 // Staff levels (migration 024): admins run everything; coaches see rosters and attendance and mark no-shows.
