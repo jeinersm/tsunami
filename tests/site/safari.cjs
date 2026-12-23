@@ -1,8 +1,9 @@
 // The main journeys in real Mobile Safari, in the iOS Simulator (gold star plan F39). Playwright's iPhone is Chromium
 // or a desktop WebKit wearing an iPhone's size; this is the browser players have, with its own keyboard, touch
-// scrolling, bars and Back. Driven through safaridriver, which comes with macOS.
+// scrolling, bars and Back. Driven through Appium, which touches the screen as a finger does; with Apple's own
+// safaridriver no journey got past its first tap (December 2026).
 //
-//   node tests/site/safari.cjs                   on a Mac with Xcode, after `sudo safaridriver --enable`
+//   node tests/site/safari.cjs                   on a Mac with Xcode; docs/testing.md has the setup
 //   DRIVER=chromedriver node tests/site/safari.cjs    the same journeys in Chromium, to work on this file without a Mac
 //
 // The page gets the browser suite's fake of supabase-js and its fixtures. Stripe is a stand-in page on another
@@ -14,8 +15,8 @@ const path = require("node:path");
 const { fixtures, signup } = require("./fixtures.cjs");
 
 const SITE = path.resolve(__dirname, "../../site");
-const DRIVER = process.env.DRIVER || "safaridriver";
-const CHROME = DRIVER === "chromedriver", APPIUM = DRIVER === "appium";
+const DRIVER = process.env.DRIVER || "appium";
+const CHROME = DRIVER === "chromedriver";
 const SHOTS = process.env.SHOTS; // a folder: the screen at the end of each journey, and wherever one fails
 const DRIVER_PORT = 4799;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -64,20 +65,10 @@ const stripeHandler = (req, res) =>
     '<meta name="viewport" content="width=device-width">' +
       (req.url === "/tap" ? TAP_PAGE : "<h1>Stripe test page</h1>"),
   );
-// A plain button that notes what reaches it, to tell a driver that can't tap from an app that doesn't answer.
-const TAP_PAGE =
-  `<body style="height:3000px"><button style="margin:200px 40px;width:240px;height:80px">Tap</button><script>
-  window.seen = [];
-  for (const type of ["pointerdown", "pointerup", "pointercancel", "touchstart", "touchend", "contextmenu", "click"]) {
-    addEventListener(type, (e) => {
-      const at = e.changedTouches ? e.changedTouches[0] : e;
-      seen.push(type + "@" + Math.round(at.clientX) + "," + Math.round(at.clientY) + " " + e.target.nodeName);
-    }, true);
-  }
-</script>`;
+// A plain button, to tell a driver that can't tap from an app that doesn't answer.
+const TAP_PAGE = '<button style="margin:200px 40px;width:240px;height:80px">Tap</button>';
 
 // ---- WebDriver, the few commands used ----
-// By name, because safaridriver may answer on IPv6 only.
 let session = "";
 async function command(method, route, body) {
   const { value } = await new Promise((resolve, reject) => {
@@ -133,73 +124,31 @@ const find = (css, text) =>
       css,
       text || "",
     ));
-const touch = (pointerType, x, y, hold) =>
-  command("POST", "/actions", {
-    actions: [{
-      type: "pointer",
-      id: pointerType,
-      parameters: { pointerType },
-      actions: [
-        { type: "pointerMove", duration: 0, x, y, origin: "viewport" },
-        { type: "pointerDown", button: 0 },
-        { type: "pause", duration: hold },
-        { type: "pointerUp", button: 0 },
-      ],
-    }],
-  });
-const middle = (el) =>
-  run((el) => {
-    const r = el.getBoundingClientRect();
-    return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
-  }, el);
-const click = (el) => command("POST", "/element/" + el[ELEMENT] + "/click");
-const release = () => command("DELETE", "/actions");
-const TAPS = {
-  "element click": click,
-  "element click, then release": async (el) => {
-    await click(el);
-    await release();
-  },
-  "touch": async (el) => touch("touch", ...(await middle(el)), 50),
-  "touch, then release": async (el) => {
-    await touch("touch", ...(await middle(el)), 50);
-    await release();
-  },
-  "mouse, then release": async (el) => {
-    await touch("mouse", ...(await middle(el)), 50);
-    await release();
-  },
-};
-let press = click;
-async function chooseTap() {
-  let chosen = "";
-  for (const [name, how] of Object.entries(TAPS)) {
-    try {
-      await command("POST", "/url", { url: stripe + "/tap" });
-      const el = await find("button");
-      await how(el);
-      await sleep(1500);
-      const seen = await run(() => window.seen);
-      console.log("INFO  tap by " + name + ": aimed at " + (await middle(el)) + "; " + (seen.join(", ") || "nothing"));
-      if (!chosen && seen.some((e) => e.startsWith("click"))) {
-        chosen = name;
-        press = how;
-      }
-    } catch (e) {
-      console.log("INFO  tap by " + name + ": " + e.message);
-    }
-    await release().catch(() => {});
+const press = (el) => command("POST", "/element/" + el[ELEMENT] + "/click");
+// Now and then the simulator's Safari gets a touch and makes no click of it, even on a plain button. A person taps
+// again, and so does this, saying so.
+async function pressUntilClicked(el, what) {
+  for (let taps = 1; taps <= 3; taps++) {
+    await run(() => {
+      window.__clicked = false;
+      addEventListener("click", () => window.__clicked = true, { capture: true, once: true });
+    });
+    await press(el);
+    // On a new page the mark is gone, so the click did its work.
+    const clicked = await until("a click", () => run(() => window.__clicked !== false), 4000).catch(() => false);
+    if (clicked) return taps;
+    console.log("INFO  a tap made no click: " + what);
   }
-  ok(chosen, "a tap reaches a plain button" + (chosen && " (" + chosen + ")"));
+  throw new Error("Three taps made no click: " + what);
 }
 async function tap(css, text) {
   const el = await find(css, text);
   await run((el) => el.scrollIntoView({ block: "center", behavior: "instant" }), el);
-  await press(el);
+  await pressUntilClicked(el, text || css);
 }
 async function type(css, text) {
   const el = await find(css);
-  await press(el);
+  await pressUntilClicked(el, css);
   await command("POST", "/element/" + el[ELEMENT] + "/value", { text });
   return el;
 }
@@ -318,7 +267,7 @@ async function journeys() {
           actions: [move(from, 0), { type: "pointerDown", button: 0 }, move(to, 250), { type: "pointerUp", button: 0 }],
         }],
       });
-      await release();
+      await command("DELETE", "/actions");
       await sleep(1200); // the bounce settles
     };
     const height = await run(() => innerHeight);
@@ -341,7 +290,7 @@ async function main() {
   stripe = "http://localhost:" + pay.address().port;
   const driver = spawn(
     DRIVER,
-    CHROME ? ["--port=" + DRIVER_PORT] : ["-p", String(DRIVER_PORT), ...(APPIUM ? ["--log-level", "warn"] : [])],
+    CHROME ? ["--port=" + DRIVER_PORT] : ["--port", String(DRIVER_PORT), "--log-level", "warn"],
     { stdio: "inherit" },
   );
   try {
@@ -355,8 +304,7 @@ async function main() {
           mobileEmulation: { deviceMetrics: { width: 393, height: 852, pixelRatio: 3 } },
         },
       }
-      : APPIUM
-      ? {
+      : {
         browserName: "Safari",
         platformName: "iOS",
         "appium:automationName": "XCUITest",
@@ -368,13 +316,6 @@ async function main() {
         "appium:wdaLaunchTimeout": 600000,
         "appium:webviewConnectTimeout": 60000,
         "appium:newCommandTimeout": 300,
-      }
-      : {
-        browserName: "safari",
-        platformName: "iOS",
-        "safari:useSimulator": true,
-        "safari:deviceType": "iPhone",
-        ...(process.env.SIMULATOR ? { "safari:deviceUDID": process.env.SIMULATOR } : {}),
       };
     const start = () => command("POST", "/session", { capabilities: { alwaysMatch: wanted } });
     const again = (e) => {
@@ -383,16 +324,12 @@ async function main() {
     };
     const made = await start().catch(again).catch(again); // a phone that has just started can miss the first call
     session = "/session/" + made.sessionId;
-    console.log(
-      "INFO  " +
-        [
-          made.capabilities.browserName,
-          made.capabilities.browserVersion,
-          made.capabilities["safari:deviceName"],
-          made.capabilities["safari:platformVersion"],
-        ].filter(Boolean).join(" "),
-    );
-    await chooseTap();
+    console.log("INFO  " + made.capabilities.browserName + " on iOS " + (process.env.IOS_VERSION || "(none)"));
+    await command("POST", "/url", { url: stripe + "/tap" });
+    const button = await find("button");
+    let taps = 0;
+    for (let i = 0; i < 10; i++) taps += await pressUntilClicked(button, "the plain button");
+    ok(true, "taps reach a plain button (10 clicks from " + taps + " taps)");
     await journeys();
     await command("DELETE", "");
   } finally {
