@@ -403,6 +403,7 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
 - **F39, real iPhone Safari.** The main journeys also run in Mobile Safari in the iOS Simulator: the keyboard over a
   field, the notch and home bar, bouncy scrolling, Back from Stripe.
   - *Done when:* sign up, book and pay, claim a waitlist spot and cancel pass in Mobile Safari before each release.
+    Built in `tests/site/safari.cjs`, run by the iPhone Safari workflow on every pull request that touches the site.
 - **F40, errors from real phones.** A script error on a player's phone is recorded (message, screen, version; no
   personal data) in a database table on the Free plan, and a "Report a problem" link sends the page's debug log.
   - *Done when:* a deliberate error on staging appears in the coach view within a minute, and the Phase 4 alerts warn
