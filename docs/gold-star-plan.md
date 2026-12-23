@@ -410,6 +410,11 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
   - **Blue remembers:** Dark Blue `#09477b` and Light Blue `#2398ba` are the earlier colours, kept as a small nod to
     the club's history and used sparingly: the wave "T" logo's past, the 25-year mark, a season recap or a milestone,
     never for everyday controls.
+  - **Black and International Orange** (the Golden Gate Bridge's colour, `#c0362c`) are the club's alternates: black
+    for bold surfaces such as the sign-in hero or a recap card, with Light Teal on it (7.8:1); orange for small,
+    special highlights such as the "You're in" moment or a milestone. Orange passes on cream (5.3:1) and with white
+    text (5.5:1), but not as text on black or dark mode (3.3 to 3.8:1). It sits close to the error red and to
+    goalie-cap red, so errors get their own clearly different red and an icon, never colour alone.
   - **Contrast:** both teals are too light for small text on cream (2.6 and 3.9:1), and white text on Dark Teal is
     4.0:1, just under the 4.5:1 that body text needs. So small text, links and the main button use a deeper shade of
     Dark Teal, `#436e5b` (5.6:1 on cream, 5.8:1 with white text), and the brand teals fill large shapes, the wave and
