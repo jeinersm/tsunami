@@ -63,6 +63,18 @@ export function range(p) {
   const a = tm(p.start), b = tm(p.end);
   return (a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a) + "–" + b;
 }
+export function whenText(p) {
+  const d = (x) => F(x, { weekday: "short", month: "short", day: "numeric" });
+  return d(p.start) === d(p.end) ? range(p) : d(p.start) + " " + tm(p.start) + " – " + d(p.end) + " " + tm(p.end);
+}
+export const dateBox = (p) =>
+  h(
+    "div",
+    { class: "date" },
+    h("span", { class: "d", text: F(p.start, { weekday: "short" }) }),
+    h("span", { class: "n", text: F(p.start, { day: "numeric" }) }),
+    h("span", { class: "d", text: F(p.start, { month: "short" }) }),
+  );
 export const ms = (iso) => (iso ? Date.parse(iso) : 0);
 export const pacificDate = (msv) =>
   F(msv, { year: "numeric", month: "2-digit", day: "2-digit" }).replace(/(\d+)\/(\d+)\/(\d+)/, "$3-$1-$2");

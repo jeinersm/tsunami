@@ -398,7 +398,8 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
   320-pixel-wide screen, a slow network and no network.
   - *Done when:* none shows text running off the screen or cut off mid-word, overlapping controls, or a blank screen;
     offline shows a clear "You're offline" with the last loaded practices.
-    Long names, large text and 320 pixels are built in `tests/site/layout.cjs`; slow network and offline are left.
+    Built: long names, large text and 320 pixels in `tests/site/layout.cjs`; slow fonts and no network in
+    `tests/site/smoke.cjs`. The phone keeps the practice schedule only, with no names (`site/saved-schedule.js`).
 - **F39, real iPhone Safari.** The main journeys also run in Mobile Safari in the iOS Simulator: the keyboard over a
   field, the notch and home bar, bouncy scrolling, Back from Stripe.
   - *Done when:* sign up, book and pay, claim a waitlist spot and cancel pass in Mobile Safari before each release.
