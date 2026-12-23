@@ -60,9 +60,10 @@ const stripeHandler = (_req, res) =>
   send(res, "text/html", '<meta name="viewport" content="width=device-width"><h1>Stripe test page</h1>');
 
 // ---- WebDriver, the few commands used ----
+// By name, because safaridriver may answer on IPv6 only.
 let session = "";
 async function command(method, route, body) {
-  const res = await fetch("http://127.0.0.1:" + DRIVER_PORT + session + route, {
+  const res = await fetch("http://localhost:" + DRIVER_PORT + session + route, {
     method,
     headers: { "Content-Type": "application/json" },
     body: method === "POST" ? JSON.stringify(body || {}) : undefined,
