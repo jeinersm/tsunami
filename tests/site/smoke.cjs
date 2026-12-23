@@ -11,8 +11,11 @@
 // fails   SHOTS=/some/folder                       save a screenshot at the end of each scenario
 //   SCREENS=/some/folder                     photograph every scenario's last screen at a fixed date, on three screen
 //                                            sizes in light and dark, for tests/site/screens.cjs to compare
+//   LAYOUT=1                                 also check that nothing moves by itself and that every screen holds up with
+//                                            very long names, a 320-pixel phone and large text (layout.cjs)
 const { chromium, devices } = require("playwright");
 const { testPasswordRecovery } = require("./password-recovery.cjs");
+const { checkLayout, layoutProblems, longAnswers, watchShifts } = require("./layout.cjs");
 const { FIXED_NOW, freezeClock, photograph, screenName } = require("./screens.cjs");
 const http = require("http");
 const fs = require("fs");
@@ -477,6 +480,10 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
   });
   if (photographing) await ctx.clock.setFixedTime(FIXED_NOW);
   const p = await ctx.newPage();
+  if (process.env.LAYOUT) {
+    await p.addInitScript(watchShifts);
+    await p.addInitScript(longAnswers);
+  }
   const errors = [], mine = [];
   await p.exposeFunction("__record", (c) => {
     mine.push(c);
@@ -699,6 +706,7 @@ async function done(t) {
       (t.errors.length ? ": " + t.errors.join(" | ") : ""),
   );
   firstCheck = "";
+  if (process.env.LAYOUT && !t.p.url().includes("stripe.test")) await checkLayout(t.p, name);
   if (photographing && !t.p.url().includes("stripe.test")) {
     await photograph(t.p, SCREENS, name);
   }
@@ -9989,8 +9997,8 @@ async function done(t) {
     await done(t);
 
     // 39. Speed and size budgets for the booking screen and coach tools (see BUDGETS above).
-    // Not while photographing: the pictures' run shares the machine with the one it is compared to.
-    for (const screen of SCREENS ? [] : BUDGETS) {
+    // Not while photographing, which shares the machine between two runs, nor in the layout checks: the Browser job does it.
+    for (const screen of SCREENS || process.env.LAYOUT ? [] : BUDGETS) {
       const runs = [];
       for (let i = 0; i < 3; i++) {
         const t = await page(
@@ -10276,6 +10284,12 @@ async function done(t) {
     'no screen ever shows "null", "undefined", "NaN", "[object ...]", "Invalid Date" or a 1969 date' +
       (badText.size ? ": " + [...badText].join("; ") : ""),
   );
+  if (process.env.LAYOUT) {
+    for (const [problem, seen] of layoutProblems) {
+      console.log(`LAYOUT  ${problem} (${seen.size}: ${[...seen].slice(0, 2).join(", ")})`);
+    }
+    ok(layoutProblems.size === 0, "nothing moves by itself, and every screen holds up with long names and large text");
+  }
 
   if (process.env.AXE) {
     console.log(
