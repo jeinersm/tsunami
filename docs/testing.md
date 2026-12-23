@@ -116,6 +116,10 @@ node tests/site/screens.cjs compare /tmp/before /tmp/after /tmp/report
 Not pictured: toasts (they leave on a timer), screens a scenario only passes through, the new-version notice, and the
 club's web fonts, which the tests don't download.
 
+**Colours** (`tests/site/palette.cjs`, part of the browser suite): every colour is a name from the top of `styles.css`,
+the listed pairs of text and background have 4.5:1 contrast in light and dark, and no blue is in everyday use. A new pair
+of colours needs a line there. The suite also fails on a screen with two main buttons.
+
 **Real iPhone Safari** (`tests/site/safari.cjs`, the iPhone Safari workflow): creating an account, booking and paying,
 Back from Stripe, claiming a waitlist spot, cancelling, the keyboard and touch scrolling, in Mobile Safari on the newest
 iPhone simulator. It uses the browser suite's fake database and a stand-in for Stripe. Pictures of each journey are

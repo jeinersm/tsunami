@@ -359,6 +359,7 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
 - **F28, one clear primary button per screen.** A solid, high-contrast primary style (the deep club teal with white
   text, 5.8:1; see F41), with secondary and quiet styles beneath it.
   - *Done when:* each screen has at most one primary button, and the colour check covers all three styles.
+    Built: `tests/site/smoke.cjs` fails on a screen with two, and `tests/site/palette.cjs` checks the styles.
 - **F29, one "needs you" area.** Action banners merge into one list at the top, most urgent first (pay before a hold
   runs out, then owed, then profile), each with one button. The practice list starts on the first screen.
   - *Done when:* with three things owed, the first practice still shows without scrolling on an iPhone SE.
@@ -445,6 +446,8 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
   - *Done when:* every colour in `styles.css` is a token from this palette or a checked shade of it, blue appears only
     in the heritage places listed, the contrast test covers every text and button style in both modes, and James
     approves screenshots of the main screens.
+    Built in `site/styles.css`, checked by `tests/site/palette.cjs`. Block letters and International Orange come with the
+    moments that use them (F44, F45, F47).
 - **F42, feels like an app.** Added to a home screen it opens full screen, with the new colours in the status bar, a
   splash screen and an icon that fits iPhone and Android masks.
   - *Done when:* installed on an iPhone and an Android phone, it opens without browser bars and looks right in light

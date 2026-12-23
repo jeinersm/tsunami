@@ -698,7 +698,7 @@ export function createCoachTeamUp({
                 },
               }),
               p.can_merge
-                ? h("button", { class: "btn sm primary", text: "Merge", onclick: () => tuMerge(p.a, p.b) })
+                ? h("button", { class: "btn sm", text: "Merge", onclick: () => tuMerge(p.a, p.b) })
                 : h("small", { class: "muted", text: "Connected to two different accounts. Disconnect one first." }),
             ),
           )
