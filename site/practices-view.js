@@ -931,9 +931,6 @@ function heldBanners() {
             : payIt
             ? h("button", { class: "btn sm primary", text: "Pay " + money(s.amount_cents), onclick: () => pay(s) })
             : h("button", { class: "btn sm primary", text: "Claim spot", onclick: () => claimHeld(s) }),
-          payIt && !owes && !S.myCode
-            ? h("button", { class: "btn sm ghost", text: "Have a code?", onclick: account.codeDialog })
-            : null,
           h("button", {
             class: "btn sm ghost",
             text: "Give it up",

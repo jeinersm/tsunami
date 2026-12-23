@@ -7888,18 +7888,13 @@ async function done(t) {
       browser,
       base,
       fixtures({
-        codeResults: { BOARD: { ok: true, code: BOARD } },
         tables: { signups: [signup("s-held", "p-open")] },
       }),
     );
-    await t.p.getByRole("button", { name: "Have a code?" }).click();
-    await t.p.locator("#code_dialog").fill("board");
-    await t.p.getByRole("dialog").getByRole("button", { name: "Add code" })
-      .click();
-    await t.p.getByText(/Code BOARD added/).waitFor();
+    await t.p.getByRole("button", { name: "Pay $15" }).first().waitFor();
     ok(
-      (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "set_code" && a.p_code === "board"),
-      'a spot held for payment offers "Have a code?" before paying',
+      await t.p.getByText(/have a (discount )?code/i).count() === 0,
+      "a spot held for payment doesn't ask for a code: codes are saved on the Account page",
     );
     await done(t);
     const codes = [
