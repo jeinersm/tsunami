@@ -24,6 +24,8 @@ begin
     ('membership-reminders', '17 17 * * *', 'public.queue_membership_reminders()', 'select public.queue_membership_reminders()'),
     ('money-check', '23 11 * * *', 'public.request_money_check()', 'select public.request_money_check()'),
     ('push-alerts', '* * * * *', 'public.request_push_send()', 'select public.request_push_send()'),
+    ('email-send', '* * * * *', 'public.request_email_send()', 'select public.request_email_send()'),
+    ('old-records-retention', '47 11 * * *', 'public.prune_old_records()', 'select public.prune_old_records()'),
     ('refund-retry', '41 * * * *', 'public.request_refund_send()', 'select public.request_refund_send()'),
     ('teamup-import-retention', '23 * * * *', 'public.prune_teamup_imports()', 'select public.prune_teamup_imports()'),
     ('teamup-import-publish', '* * * * *', 'public.process_teamup_import_queue()',

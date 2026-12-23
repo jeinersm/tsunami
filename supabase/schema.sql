@@ -7314,6 +7314,28 @@ CREATE FUNCTION public.prune_booking_checkout_requests() RETURNS void
 $$;
 
 --
+-- Name: prune_old_records(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.prune_old_records() RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare n bigint; gone jsonb := '{}'::jsonb;
+begin
+  delete from public.email_outbox where created_at < now() - interval '90 days';
+  get diagnostics n = row_count; gone := gone || jsonb_build_object('emails', n);
+  delete from public.push_outbox where created_at < now() - interval '90 days';
+  get diagnostics n = row_count; gone := gone || jsonb_build_object('phone_alerts', n);
+  delete from public.discount_code_tries where tried_at < now() - interval '30 days';
+  get diagnostics n = row_count; gone := gone || jsonb_build_object('discount_code_tries', n);
+  delete from public.activity_log where at < now() - interval '2 years';
+  get diagnostics n = row_count; gone := gone || jsonb_build_object('activity_log', n);
+  return gone;
+end;
+$$;
+
+--
 -- Name: prune_teamup_imports(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -16868,6 +16890,12 @@ REVOKE ALL ON FUNCTION public.promote_waitlist_before_pause(p_practice uuid) FRO
 
 REVOKE ALL ON FUNCTION public.prune_booking_checkout_requests() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.prune_booking_checkout_requests() TO service_role;
+
+--
+-- Name: FUNCTION prune_old_records(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.prune_old_records() FROM PUBLIC;
 
 --
 -- Name: FUNCTION prune_teamup_imports(); Type: ACL; Schema: public; Owner: -

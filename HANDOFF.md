@@ -113,7 +113,8 @@ version (the test endpoint is 2020-08-27); `handler.ts` reads that and the 2025-
 - **Going live with Stripe**: when, and who sets the live keys. Test mode is connected and tested.
 - **Google sign-in**: keep it off or add it (needs a Google OAuth client).
 - **Saturdays at CCSF** are intermittent, so none are seeded; coaches add them in Coach tools (CCSF is in the pool list).
-- **Retention limits** for old data (gold star plan Phase 5), to be written into the privacy policy.
+- **Retention limits** for attendance and inactive members' profiles. Emails, alerts, code tries and the activity log
+  have theirs (James, Dec 23) and are in the privacy policy draft.
 
 Answered, kept for the record: payment methods (practices and events take cards and Link; memberships take ACH and
 cards; decided Dec 12, Link allowed again Dec 15); the email sender (the club's Gmail account, Dec 21; group messages

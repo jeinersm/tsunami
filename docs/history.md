@@ -34,6 +34,7 @@ Dec 22, 2026, without changes to the wording.
 | `20261219021304_recurring_checkout_and_pack_refunds.sql` | A player has one membership Checkout open at a time (`recurring_checkouts`), so two tabs or a double tap can't start two subscriptions, and a second subscription never replaces the one in use. Choosing another plan, or the same one at a new price, closes the open Checkout first. A pack refund reserves its sessions and amounts when it starts, so bookings and cancellations can't change it, and a failed or refused refund puts them back. |
 | `20261219024344_late_refund_failures.sql` | Stripe can accept a refund and take it back days later. `record_refund_failed` undoes that refund once, with its own line in the payment history, and Reports lists it until the money is refunded again or the entry is marked as looked at. A cancelled signup's failed refund is not sent again by itself. |
 | `20261223080000_preferred_cap_numbers.sql` | Players rank up to three favourite cap numbers on their Account page (`profiles.cap_numbers`, with the date each was added); coaches see them on an event's roster and download, never on practices, Olympic Club or bootcamps. |
+| `20261223200000_data_retention.sql` | A nightly job (`old-records-retention`, `prune_old_records()`) deletes emails and phone alerts after 90 days, discount-code tries after 30 days and the activity log after 2 years. Payments are never deleted. |
 
 ## Status log (from HANDOFF.md, Dec 13 to Dec 22, 2026)
 
