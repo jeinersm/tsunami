@@ -470,7 +470,7 @@ bootcamps.
 
 Decided by James, Dec 23:
 
-- Players answer In, Maybe or Out. Spots are mostly first come, first served, and coaches can make exceptions.
+- Players answer In, Maybe or Out. Spots are first come, first served, and a coach can change the roster by hand.
 - With more than one team, coaches choose who goes on which team.
 - Cap numbers are for tournaments only. Field players wear 2 to 15; goalies wear 1, 1A or 13.
 
@@ -494,11 +494,11 @@ What a player sees:
   - *Done when:* the look turns on and off by itself at the right Pacific times.
 - **T3, rosters.** Players answer In, Maybe or Out by a deadline. Spots go in the order players said In, with separate
   field and goalie limits, and everyone after that is on a waitlist in the same order. Maybe doesn't hold a spot. A coach
-  can make an exception: give someone a spot out of order, or move someone to the waitlist.
+  can change the roster by hand, as on any signup list; nothing more is built for that.
   - With one team, the roster is the team. With more, a coach sorts the roster into teams, and players see them only once
     the coach publishes them.
-  - *Done when:* database tests show that spots follow the order of the Ins except where a coach changed it, each
-    exception is in the activity log, and a player can't read an unpublished team or be on two teams.
+  - *Done when:* database tests show that spots follow the order of the Ins unless a coach changed the roster, and
+    that a player can't read an unpublished team or be on two teams.
 - **T4, payment.** A player with a spot pays by a date the coach sets (guess 1). That is new: a booking today holds an
   unpaid spot for 35 minutes, not days. When a player drops out or doesn't pay in time, the coach is told, and the spot
   goes to the next person on the waitlist unless the coach chooses someone else.
