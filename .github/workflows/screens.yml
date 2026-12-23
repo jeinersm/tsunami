@@ -1,0 +1,99 @@
+# Photographs every screen the browser suite reaches, on main and on the pull request, and fails if any picture differs
+# without being approved (docs/testing.md, Screenshot comparison). Both sets are made on the same machine, so only the
+# code can make them differ.
+name: Screens
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Screenshot comparison
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+
+    services:
+      postgres:
+        image: postgres:16-bookworm
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGCONNECT_TIMEOUT: 5
+
+    steps:
+      # The pull request merged into main; its first parent is main itself.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tests/site/package-lock.json
+
+      - name: Install test tools
+        working-directory: tests/site
+        run: |
+          if ! command -v psql || ! command -v createdb; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+          npm ci
+          npx playwright install --with-deps chromium
+
+      # main runs its own suite, so a pull request can change the scenarios too. If main's suite can't take pictures
+      # yet, this pull request's suite photographs main's site.
+      - name: Photograph main and the pull request
+        run: |
+          work="$RUNNER_TEMP/screens"
+          mkdir -p "$work"
+          git worktree add --detach "$work/main" HEAD^1
+          ln -s "$PWD/tests/site/node_modules" "$work/main/tests/site/node_modules"
+          suite="$work/main/tests/site/smoke.cjs"
+          if [ ! -f "$work/main/tests/site/screens.cjs" ]; then suite=tests/site/smoke.cjs; fi
+          SCREENS="$work/before" SITE_DIR="$work/main/site" SITE_TEST_DB=screens_before \
+            node "$suite" > "$work/before.log" 2>&1 &
+          before=$!
+          SCREENS="$work/after" SITE_TEST_DB=screens_after \
+            node tests/site/smoke.cjs > "$work/after.log" 2>&1 &
+          after=$!
+          failed=0
+          wait "$before" || { failed=1; echo "The suite failed on main:"; grep -v '^PASS' "$work/before.log"; }
+          wait "$after" || { failed=1; echo "The suite failed on the pull request:"; grep -v '^PASS' "$work/after.log"; }
+          exit "$failed"
+
+      - name: Compare
+        run: |
+          set -o pipefail
+          node tests/site/screens.cjs compare "$RUNNER_TEMP/screens/before" "$RUNNER_TEMP/screens/after" \
+            "$RUNNER_TEMP/screens/report" | tee -a "$RUNNER_TEMP/screens/compare.log"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screen-changes-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/screens/report
+            ${{ runner.temp }}/screens/*.log
+          if-no-files-found: ignore
+          retention-days: 14
