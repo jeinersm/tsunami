@@ -474,6 +474,47 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
     calls.push(c);
   });
   p.on("pageerror", (e) => errors.push(e.message));
+  // Words that only reach a screen by mistake: a missing value written out as text. Watched for the whole scenario,
+  // not only at the end, so a toast that comes and goes is caught too.
+  await p.exposeFunction("__badText", (where) => badText.add(where));
+  await p.addInitScript(() => {
+    // "1969": a missing date read as 0 (ms() turns no date into 0) shows as Dec 31, 1969 in Pacific time.
+    const BAD = /(^|[^\w-])(null|undefined|NaN)+(?![\w-])|\[object \w+\]|Invalid Date|\b1969\b/;
+    const ATTRS = ["placeholder", "aria-label", "title", "alt", "value"];
+    const report = (text, el) => {
+      const m = BAD.exec(text);
+      if (!m) return;
+      const at = el && el.closest ? el.closest("[id]") : null;
+      window.__badText(
+        (location.hash || "#") + " " + (at ? "#" + at.id + " " : "") +
+          JSON.stringify(text.trim().slice(0, 80)),
+      );
+    };
+    const scan = (node) => {
+      if (node.nodeType === 3) {
+        return report(node.nodeValue || "", node.parentElement);
+      }
+      if (node.nodeType !== 1 || node.closest("#debug-panel")) return;
+      for (const a of ATTRS) {
+        if (node.hasAttribute(a)) report(node.getAttribute(a), node);
+      }
+      for (const c of node.childNodes) scan(c);
+    };
+    new MutationObserver((list) => {
+      for (const m of list) {
+        if (m.type === "characterData") scan(m.target);
+        else if (m.type === "attributes") {
+          report(m.target.getAttribute(m.attributeName) || "", m.target);
+        } else m.addedNodes.forEach(scan);
+      }
+    }).observe(document, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ATTRS,
+    });
+  });
   p.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());
   });
@@ -587,7 +628,7 @@ const BUDGETS = [
     ms: 2100,
   },
 ];
-const axeFound = new Map(), sideways = new Set();
+const axeFound = new Map(), sideways = new Set(), badText = new Set();
 const setupSeen = new Set();
 // Nothing on the page should be wider than the screen, so nobody has to scroll sideways on a phone. Null if it fits,
 // else the page and the first element that sticks out.
@@ -9265,6 +9306,55 @@ async function done(t) {
     ok(true, "Enter on the spot holds it and goes to Stripe Checkout");
     await done(t);
 
+    // 34a. Losing your place (James, Dec 22). A full redraw kept the same distance from the top, so a banner that
+    //      appeared above pushed what you were reading down the screen; now the part you were looking at stays put.
+    t = await page(browser, base, fixtures(), "#account");
+    const yourData = t.p.locator("#your-data");
+    await yourData.waitFor();
+    await yourData.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const dataTop = await yourData.evaluate((el) => el.getBoundingClientRect().top);
+    await t.p.evaluate(() =>
+      Object.assign(window.__FIXTURES.tables.profiles[0], {
+        usaw_status: "Action Required",
+        usaw_status_as_of: "2026-12-15",
+      })
+    );
+    await refreshVisible(t.p);
+    await t.p.locator("#usaw-status").waitFor({ state: "attached" });
+    const dataTopAfter = await yourData.evaluate((el) => el.getBoundingClientRect().top);
+    ok(
+      await t.p.evaluate(() => scrollY > 0) &&
+        Math.abs(dataTopAfter - dataTop) < 2,
+      "a redraw that adds a banner above keeps the section you were reading where it was on screen" +
+        ` (moved ${Math.round(dataTopAfter - dataTop)} px)`,
+    );
+    await done(t);
+
+    // 34b. Reloading the page (the phone discarding the app in the background, or Back from Stripe Checkout) comes
+    //      back to the same place on the same screen, once the practices have loaded. Reads are slow, as on a phone, so
+    //      the page is still short when the browser would put the scroll back on its own.
+    const slowFx = fixtures();
+    slowFx.slowReads = 800;
+    t = await page(browser, base, slowFx, "#practices");
+    const later = t.p.locator("article.card").last();
+    await later.waitFor();
+    await later.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await t.p.evaluate(() => window.scrollBy(0, -40));
+    const laterId = await later.getAttribute("id");
+    const laterTop = await later.evaluate((el) => el.getBoundingClientRect().top);
+    await t.p.reload();
+    const again = t.p.locator("#" + laterId);
+    await again.waitFor();
+    await t.p.waitForTimeout(300);
+    const laterTopAfter = await again.evaluate((el) => el.getBoundingClientRect().top);
+    ok(
+      laterTop > 0 && await t.p.evaluate(() => scrollY > 0) &&
+        Math.abs(laterTopAfter - laterTop) < 2,
+      "reloading comes back to the same practice at the same place on screen" +
+        ` (moved ${Math.round(laterTopAfter - laterTop)} px)`,
+    );
+    await done(t);
+
     // 34. Opening a practice's roster or coach tools keeps the page where it is (it used to jump to the top),
     //     and keeps focus on the button; going to another page starts at the top.
     t = await page(browser, base, coachFixtures(), "#practices");
@@ -9514,7 +9604,7 @@ async function done(t) {
     ok(
       /page loaded: \/\?debug=1#practices/.test(dlog) &&
         /tap: button\.link \[roster:p-free\] "See roster/.test(dlog) &&
-        /code: scrollTo\(0, \d+\) {2}from render/.test(dlog),
+        /code: scrollTo\(0, \d+\) {2}from (render|backTo)/.test(dlog),
       "?debug=1 shows a log of the page loading, the tap, and the redraw keeping the scroll position",
     );
     ok(
@@ -10160,6 +10250,11 @@ async function done(t) {
     sideways.size === 0,
     "no screen is wider than the phone, so nothing scrolls sideways" +
       (sideways.size ? ": " + [...sideways].join("; ") : ""),
+  );
+  ok(
+    badText.size === 0,
+    'no screen ever shows "null", "undefined", "NaN", "[object ...]", "Invalid Date" or a 1969 date' +
+      (badText.size ? ": " + [...badText].join("; ") : ""),
   );
 
   if (process.env.AXE) {
