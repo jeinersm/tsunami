@@ -5,6 +5,60 @@ This note describes the practice drop-in card path. Booking states, the waitlist
 authoritative for booking and refund state; Stripe is authoritative for whether
 money moved. The Edge Functions reconcile those records and may be retried.
 
+## Status diagrams
+
+The other records with a status, drawn from the database functions that move them.
+`tests/functions/state_diagrams_test.ts` checks that each diagram's states are exactly what the database allows, so
+neither can change without the other. The booking diagram, which the generated sequences also check move by move,
+is in [booking-state-transitions.md](booking-state-transitions.md#diagram).
+
+**A membership bought with one payment (Annual)**, `membership_checkout_attempts.status`:
+
+<!-- states: public.membership_checkout_attempts.status -->
+```mermaid
+stateDiagram-v2
+  [*] --> processing: Checkout opened
+  [*] --> confirmed: a subscription's Checkout recorded after it started
+  processing --> confirmed: paid, membership recorded
+  processing --> failed: bank payment failed, or the Checkout was given up
+  failed --> confirmed: the bank payment cleared after all
+  processing --> refunded: a refused payment's refund succeeded
+  refunded --> failed: that refund failed later
+```
+
+**A bootcamp pack**, `pack_purchases.status`:
+
+<!-- states: public.pack_purchases.status -->
+```mermaid
+stateDiagram-v2
+  [*] --> pending: start_pack_purchase holds it
+  pending --> paid: pack_paid, by card or account credit
+  pending --> cancelled: the hold lapsed, the Checkout was released, or a pack is already owned
+  cancelled --> paid: a late payment is honoured
+  paid --> refunded: pack_refund_finish
+```
+
+**A failed membership renewal**, `payment_failures.status`:
+
+<!-- states: public.payment_failures.status -->
+```mermaid
+stateDiagram-v2
+  [*] --> retrying: Stripe reports a failed renewal
+  retrying --> paid: a retry succeeds
+  retrying --> gave_up: Stripe gives up and the membership ends
+```
+
+**A coach charging a saved card**, `coach_charge_attempts.state`:
+
+<!-- states: public.coach_charge_attempts.state -->
+```mermaid
+stateDiagram-v2
+  [*] --> pending: reserve_coach_charge
+  pending --> completed: the payment is recorded, or a refund of it succeeds
+  pending --> failed: Stripe refused the charge
+  completed --> pending: that refund failed or was cancelled
+```
+
 ## Booking and payment
 
 1. `claim_spot` creates a pending signup and a time-limited hold.

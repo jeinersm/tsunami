@@ -102,6 +102,19 @@ older than 2 days and sends at most 400 emails a day.
 
 Every function players or visitors can call is listed, with the check it makes, in `tests/callable_functions.txt`.
 
+## Promises and state diagrams
+
+- [invariants.md](invariants.md): the promises the system keeps (never over capacity, a payment recorded once, a
+  refund never more than paid, credit that adds up), each linked to the checks that prove it.
+- [flows.md](flows.md): booking, refund and membership step by step, and what happens when a message is lost, late
+  or sent twice, each case linked to the code and the check that handle it.
+- [threat-model.md](threat-model.md): what is worth protecting, who might go after it, the trust boundaries, and how
+  each risk is handled or why it is accepted.
+- State diagrams: [bookings](booking-state-transitions.md#diagram), [payments, packs, renewals and coach
+  charges](payment-state-transitions.md#status-diagrams), and [uploads](coach-tools.md#upload-statuses). Each
+  diagram's states are checked against the database, and the booking diagram's moves against what the generated
+  sequences actually do.
+
 ## Rules the tests enforce
 
 Each rule below fails CI if a change breaks it. Each check was also run against a deliberate break, to show it
@@ -120,6 +133,9 @@ catches one.
 | Visitors and players hold no TRUNCATE, TRIGGER or REFERENCES on any table, now or on new tables. | TRUNCATE isn't covered by row level security, and nobody needs these. | `tests/db_test.sql`, architecture rules |
 | Every function players or visitors can call is listed, with the check it makes. | A new one can't go out unread. | `tests/callable_functions_test.sql` |
 | Every foreign key has an index. | Deletes and joins on a busy night stay fast. | `tests/db_test.sql`, fkidx checks |
+| Every status a record can have is drawn, and every booking status change is drawn and happens. | The diagrams are the behaviour, not a picture of it. | `tests/functions/state_diagrams_test.ts`, `booking_sequences_test.ts` |
+| Every check that `invariants.md`, `flows.md` and `threat-model.md` cite still exists; every risk is proved or accepted. | Those pages can't point at a removed test. | `tests/functions/invariants_doc_test.ts` |
+| The site never turns a string into HTML or code. | A name or note a member typed can't become script. | `tests/functions/architecture_test.ts` |
 
 ## Running and testing
 

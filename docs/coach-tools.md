@@ -54,3 +54,31 @@ the authenticator factor; they set it up again on their next visit.
 records). Set the player's tier to Blocked instead.
 
 Email to players is not built in: Copy emails gives a list to paste into a Google Group post or Bcc.
+
+## Upload statuses
+
+Each upload is a record with a status, drawn here from the database functions that move it.
+`tests/functions/state_diagrams_test.ts` checks that each diagram's states are exactly what the database allows.
+
+**A TeamUp export upload**, `teamup.import_runs.status`. Publishing runs in the background, one upload at a time.
+
+<!-- states: teamup.import_runs.status -->
+```mermaid
+stateDiagram-v2
+  [*] --> staging: coach_teamup_import_begin, files arriving
+  staging --> queued: coach_teamup_import_publish, every file in
+  staging --> failed: coach_teamup_import_fail, a file couldn't be read
+  queued --> publishing: process_teamup_import_queue picks it up
+  publishing --> published: the reports and members are updated
+  publishing --> failed: publication stopped; nothing was changed
+```
+
+**A USA Water Polo roster upload**, `usawp.runs.status`. Only the newest staged upload can be applied.
+
+<!-- states: usawp.runs.status -->
+```mermaid
+stateDiagram-v2
+  [*] --> staged: coach_usawp_stage, ready to review
+  staged --> applied: coach_usawp_apply
+  staged --> superseded: a newer upload was staged
+```

@@ -15,6 +15,27 @@ Refunds after a cancellation are described in [payment-state-transitions.md](pay
 
 A player has at most one booking per practice that is `pending`, `confirmed` or `waitlist` (`signups_one_active`).
 
+## Diagram
+
+Every status change a booking can make. This diagram is checked against the code: the generated booking sequences
+(below) fail if a booking changes status in a way not drawn here, or if, over CI's 40 runs, a drawn move never
+happens. `tests/functions/state_diagrams_test.ts` checks that its states are exactly the database's.
+
+<!-- states: public.signups.status -->
+```mermaid
+stateDiagram-v2
+  [*] --> pending: claim_spot, a spot is free and something is owed
+  [*] --> confirmed: claim_spot, nothing to pay
+  [*] --> waitlist: claim_spot, the role is full
+  waitlist --> pending: promote_waitlist
+  waitlist --> confirmed: promote_waitlist, nothing to pay
+  pending --> confirmed: paid by Checkout or account credit, or claimed
+  pending --> cancelled: hold lapses, or cancelled
+  waitlist --> cancelled: cancelled
+  confirmed --> cancelled: cancelled, or the practice is
+  cancelled --> confirmed: a late payment for a lapsed hold
+```
+
 ## Moves
 
 | From | To | What moves it |
@@ -88,6 +109,12 @@ older version did), late cancellations refunding cards in full, a pack refund th
 pause that doesn't stop membership bookings, an ended membership that still covers, a discount code past its use
 limit, a practice move that leaves its deadlines behind, and the two problems below before their fix. CI's 40
 sequences catch each one.
+
+On Dec 22 three more were planted, for the promises in [invariants.md](invariants.md) not yet tried this way. Live
+holds no longer counting against the limit broke 37 rules across the runs. A waitlist that promotes the newest first
+broke 7. Taking out the check that refuses a second payment for a booking that is already confirmed was caught once,
+by seed 37: a payment the club kept that pays for no booking. That one is rare in the runs, so it also has its own
+example test (`webhook_test.ts`, two Checkout tabs).
 
 CI runs 40 sequences. `SEQUENCE_SEED=n` replays one, and `SEQUENCE_RUNS=2000` searches wider. A failure names its
 seed and every step that led to it. The concurrency suite (`tests/rush/rush_test.py`) covers the same rules when

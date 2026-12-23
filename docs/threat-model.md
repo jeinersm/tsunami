@@ -1,0 +1,81 @@
+# Threat model
+
+What is worth protecting, who might go after it, where the trust boundaries are, and how each risk is handled. Each
+handled risk names a check that proves it, written as `file` › "check name"; `tests/functions/invariants_doc_test.ts`
+fails if a named check no longer exists. Risks the club has chosen to accept say so.
+
+## What is worth protecting
+
+- **Money:** payments, refunds, account credit and session credit.
+- **Member data:** names, emails, phone numbers, birthdays, emergency contacts, USA Water Polo numbers, attendance.
+- **Coach and admin powers:** refunds, charging a saved card, marking paid, editing anyone's bookings and credit.
+- **The club's email sender:** one Gmail account sends every sign-in, reset and member email
+  ([decision 0005](decisions/0005-gmail-sender.md)).
+- **Practice nights:** players need to book, pay and check in during the hour before a session.
+
+## Who might go after it
+
+- **A signed-out visitor**, or a bot, anywhere on the internet.
+- **A signed-in player** who calls the API directly with their own sign-in, skipping the site. The site is not a
+  trust boundary: anything it can call, a player can call with any arguments.
+- **Someone with a coach's or an admin's password.**
+- **Someone pretending to be Stripe**, sending forged payment messages to the webhook.
+- **A compromised dependency** in CI or in the site's bundled library.
+- **Mistakes:** ours, in a future change.
+
+## Trust boundaries
+
+```mermaid
+flowchart LR
+  subgraph Untrusted["Untrusted: the internet"]
+    B[Browser or any client<br/>publishable key + sign-in]
+    X[Anyone posting to the webhook]
+  end
+  subgraph Supabase
+    API[API and Auth<br/>row level security, two-step for staff]
+    DB[(Database<br/>functions decide every rule)]
+    F[Edge Functions<br/>service role]
+  end
+  S[Stripe]
+  G[Gmail]
+  B -->|reads its own rows, calls listed functions| API --> DB
+  B -->|signed-in calls| F
+  X -->|must carry Stripe's signature| F
+  F -->|service_role grants only| DB
+  F <-->|secret key, idempotency keys| S
+  F -->|app password| G
+```
+
+Every rule is decided inside the database, past the last boundary a player can reach. The Edge Functions hold the
+service role and the Stripe and Gmail secrets; players never see those.
+
+## Risks and how they are handled
+
+| Risk | How it is handled | Proved by |
+|---|---|---|
+| A player calls the API to book past capacity, skip paying or change someone else's booking. | Bookings, payments and credit change only through database functions that check `auth.uid()` and the rules. | `tests/db_test.sql` › "rule: the only write policies are a player"; `tests/functions/booking_sequences_test.ts` › "1. Never more players than spots" |
+| A new database function goes out callable by players without a check. | Every function players or visitors can call is listed with its check, and CI fails on an unlisted one. | `tests/callable_functions_test.sql` › "callable_functions.txt" |
+| A player reads another member's details or credit. | Row level security on every reachable table; the roster shows first name and last initial. | `tests/db_test.sql` › "rule: every table visitors or players can reach has row level security on"; `tests/db_test.sql` › "a player still reads only their own credit" |
+| A signed-out visitor reads the roster. | Visitors can call one function, which returns counts only; the roster views refuse them. | `tests/db_test.sql` › "017/029: signed-out visitors can run exactly one database function"; `tests/db_test.sql` › "signed-out visitors cannot read the roster or the counts views" |
+| A player makes themselves a coach. | The role column isn't one a player can update. | `tests/db_test.sql` › "player cannot make themselves coach"; `tests/functions/claims_test.ts` › "a player is never an admin, with or without two-step sign-in" |
+| Someone steals a coach's or admin's password. | Coach and admin powers need two-step sign-in in that session, checked in the database. | `tests/db_test.sql` › "an admin without two-step reads no one"; `tests/functions/claims_test.ts` › "a malformed token counts as no two-step sign-in" |
+| Weak or leaked member passwords. | At least 10 characters with lowercase, uppercase and a number (Supabase enforces this too); leaked passwords refused ([0008](decisions/0008-leaked-password-check-in-site.md)). | `tests/functions/site_password_test.ts` › "a leaked password is refused, and only the first 5 characters of its hash leave the browser" |
+| Someone forges a Stripe payment message. | The webhook checks Stripe's signature before anything else. | `tests/functions/webhook_test.ts` › "a forged or wrongly signed event is rejected and changes nothing" |
+| A real Stripe message is replayed. | Each one is recorded once, by its id. | `tests/functions/webhook_test.ts` › "a retried webhook is idempotent" |
+| Checkout sends the player back to someone else's site. | Return links are only ever the club's own site. | `tests/functions/return_url_test.ts` › "anything else falls back to SITE_URL" |
+| A member's name or note carries script into a coach's screen. | The site sets text, never markup, everywhere. | `tests/functions/architecture_test.ts` › "rule: the site never turns a string into HTML or code" |
+| A full-rights function is tricked into using a planted object. | Every one pins its `search_path`. | `tests/db_test.sql` › "rule: every full-rights (security definer) function pins its search_path" |
+| A future path lets a player empty a table. | Visitors and players hold no TRUNCATE (which skips row level security), TRIGGER or REFERENCES ([0010](decisions/0010-design-rules-as-tests.md)). | `tests/db_test.sql` › "rule: signed-out visitors and players hold no TRUNCATE, TRIGGER or REFERENCES on any table" |
+| A Stripe key is committed to the public repository. | Keys live in Supabase secrets; CI scans for key-shaped strings. | `tests/functions/architecture_test.ts` › "rule: no Stripe secret, restricted or webhook key" |
+| A CI action is swapped for a malicious version. | Every action is pinned to a commit, and Dependabot proposes updates. | `tests/check_actions_pinned.py` › "Every action is pinned to a commit SHA." |
+| The database is lost or corrupted. | Nightly encrypted backups, and a restore rehearsed in CI on a synthetic copy ([backups.md](backups.md)). | `.github/workflows/backup-restore.yml` › "Rehearse with an encrypted synthetic fixture" |
+| A bot floods sign-up or password-reset emails. | Accepted risk for now ([0009](decisions/0009-no-captcha-yet.md)): Supabase's per-address limits and the email rate limit cap it. Revisit if the logs show a burst. | — |
+| Production is also where testers try things. | Accepted risk until staging takes the testers (gold star plan, Phase 4). Test data is cleared at go-live by `clear_test_mode_data`. | — |
+| One person knows how it all works. | Accepted risk until a second maintainer sets up from the README alone (gold star plan, Phase 6). | — |
+
+## What this doesn't cover
+
+- **Stripe, Supabase, Gmail, Cloudflare and GitHub themselves.** We rely on their security, and on two-step sign-in
+  for the club's accounts on each.
+- **A player's own device or email account.** If someone has a member's email, they can reset that member's password.
+- **Denial of service** beyond what Supabase and Cloudflare absorb on their own.
