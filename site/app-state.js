@@ -1,0 +1,253 @@
+// The app's shared state and the small helpers every screen uses: who is signed in and what they may do, practice
+// labels and timings, the busy flag, toasts and dialogs, and the plain database reads. Nothing here draws a screen
+// or decides a rule: the database decides (see docs/architecture.md).
+import { client as sb, q } from "./supabase-client.js?v=__BUILD__";
+import { F, h, ms, upcomingTime, usawPrompting } from "./view-helpers.js?v=__BUILD__";
+
+// Which published version this is. When Cloudflare Pages publishes the site, .github/workflows/pages.yml stamps the
+// commit into BUILD, the file addresses in index.html and imports, and version.txt. Local copies keep the placeholder
+// and skip the version check.
+export const BUILD = "__BUILD__";
+export const STAMPED = /^[0-9a-f]{7,40}$/.test(BUILD);
+// ?debug=1 in the address adds a diagnostic log (site/debug.js) for problems we can't reproduce. Nothing extra loads otherwise.
+if (/[?&]debug=1(&|$)/.test(location.search)) { const s = document.createElement("script"); s.src = "debug.js?v=" + BUILD; document.head.appendChild(s); }
+export const cfg = window.TSUNAMI_CONFIG || {};
+export const $ = (s) => document.querySelector(s);
+
+export const S = {
+  session: null, me: null, settings: null, practices: [], roster: {}, counts: {}, mine: {}, myHistory: [], prices: {}, membership: null,
+  accountData: null, setupData: null, venues: [], coachSignups: [], refundIssues: [], profiles: {},
+  tiers: [], agreements: [], accepted: {}, invites: {}, coachInvites: [], members: null, membersDays: 90,
+  paymentsList: null, coachTab: "practices",
+  view: "practices", tab: "all", open: {}, manage: {}, menu: false, now: Date.now(),
+  readyScreen: null, err: null, confirming: null, teamupLinked: null, practicePayments: [], managedPractices: [], authMode: "signin", recovery: false,
+  aal: null, aalNext: null, mfa: { factors: null, enrolling: null },
+  tu: null, usawp: null, usawWarn: {},
+  rep: null, problems: [],
+};
+// Tiers stay off until the team decides what they are (Dec 12). The database keeps them; the screens hide them.
+export const TIERS_ON = false;
+export let busy = false;
+// While something is saving, buttons are off. That shows through a class on #app, switched on and off directly, not
+// through each button's disabled attribute: the page doesn't redraw while someone is typing (so their text stays put),
+// so a button turned off by the last redraw stayed off after a failed save, and the first tap on it once they had fixed
+// the field did nothing (found walking through sign-up as a new player). Two saves at once are refused by act() itself.
+export function setBusy(on) {
+  busy = on;
+  const app = document.getElementById("app");
+  if (!app) return;
+  app.classList.toggle("busy", on);
+  if (on) app.setAttribute("aria-busy", "true"); else app.removeAttribute("aria-busy");
+}
+
+/* ---------- time and money ---------- */
+export function rel(ms) {
+  const d = Math.max(0, ms - S.now), days = Math.floor(d / 864e5), hrs = Math.floor(d % 864e5 / 36e5), mins = Math.max(1, Math.floor(d % 36e5 / 6e4));
+  return days ? days + "d " + hrs + "h" : hrs ? hrs + "h " + mins + "m" : mins + "m";
+}
+export const roleName = (r, p) => (r === "goalie" ? "Goalie" : p && p.goalieCap === 0 ? "Spot" : "Field"); // one list (e.g. Olympic Club): no field/goalie split
+
+export function toast(t, err) {
+  const n = h("div", { class: "toast" + (err ? " err" : ""), text: t });
+  $("#toast").replaceChildren(n);
+  setTimeout(() => n.remove(), 4200);
+}
+/* ---------- loading ---------- */
+export const normPractice = (r) => ({
+  id: r.id, title: r.title, address: r.address, start: ms(r.starts_at), end: ms(r.ends_at), fieldCap: r.field_cap,
+  goalieCap: r.goalie_cap, fee: r.fee_cents, opensAt: ms(r.opens_at), cancelBy: ms(r.cancel_by), note: r.note, cancelled: r.cancelled,
+  kind: r.kind || "practice", name: r.name || "", fullRefundBy: ms(r.full_refund_by) || ms(r.cancel_by),
+  latePct: r.late_refund_pct == null ? 0 : r.late_refund_pct, refundPolicy: r.refund_policy || "standard",
+  eligibility: r.eligibility || "everyone", eligibleTiers: r.eligible_tiers || [], opensByTier: r.opens_by_tier !== false, raw: r,
+});
+export const KIND = { practice: "practice", event: "event", olympic_club: "Olympic Club session", bootcamp: "bootcamp" };
+export const isEvent = (p) => p.kind === "event";
+export const named = (p) => p.kind !== "practice";              // events, Olympic Club and bootcamps can have their own name
+export const label = (p) => (named(p) && p.name ? p.name : p.title);
+export const what = (p) => KIND[p.kind] || "practice";
+// When signups open for me: my tier's window, from my_prices (an invite opens it now).
+export function opensFor(p) {
+  const pr = S.prices[p.id];
+  if (pr && pr.opens_at) { const t = Date.parse(pr.opens_at); return isNaN(t) ? 0 : t; }
+  return p.opensAt;
+}
+export const problemOf = (p) => { const pr = S.prices[p.id]; return pr && pr.problem && pr.problem !== "Signups have not opened yet." ? pr.problem : null; };
+export const tierName = (id) => { const t = S.tiers.find((x) => x.id === id); return t ? t.name : "?"; };
+export const missingAgreements = () => S.agreements.filter((a) => a.kind !== "privacy" && !S.accepted[a.id]);   // the privacy policy is optional
+// Keep in step with Supabase, Authentication, Sign In / Providers, Email, Minimum password length.
+export const MIN_PASSWORD = 10;
+// Why a new password can't be used, or null: length, a lowercase and an uppercase letter and a number, and not leaked (site/password.js, which loads
+// only when someone sets a password, so it costs the booking screen nothing).
+export const passwordProblem = (pw) => import("./password.js?v=__BUILD__").then((m) => m.passwordProblem(pw, MIN_PASSWORD));
+// Staff levels (migration 024): admins run everything; coaches see rosters and attendance and mark no-shows.
+// Either gets staff tools only after two-step sign-in in this session (aal2), like is_admin() and is_staff() in the database.
+export const isStaffRole = () => !!(S.me && (S.me.role === "admin" || S.me.role === "coach"));
+export const isStaff = () => isStaffRole() && S.aal === "aal2";
+export const isAdmin = () => isStaff() && S.me.role === "admin";
+export const isCoachOnly = () => isStaff() && S.me.role === "coach";
+export const isPast = (p) => p.end < S.now;
+// 028: a session can be booked until 3 days after it started (settings.late_booking_hours), or until its end if later.
+export const bookingCloses = (p, settings = S.settings) => Math.max(p.end, p.start + (settings.late_booking_hours ?? 72) * 36e5);
+export const lateOpen = (p, settings = S.settings) => isPast(p) && !p.cancelled && S.now < bookingCloses(p, settings);
+
+export const readSettings = () => q(sb.from("settings").select("*").maybeSingle()).then((row) => row || {});
+export const practiceCutoff = () => new Date(S.now - 21 * 864e5).toISOString();
+export const readPractices = () => q(sb.from("practices").select("*")
+  .gte("ends_at", practiceCutoff()).order("starts_at")).then((rows) => rows.map(normPractice));
+export const readPlans = () => q(sb.from("plans").select("*").order("sort").order("amount_cents"));
+export const readVenues = () => q(sb.from("venues").select("*").order("sort").order("name"));
+export const readTiers = () => q(sb.from("tiers").select("*").order("sort").order("name"));
+export const readAgreements = () => q(sb.from("current_agreements").select("*").order("kind"));
+// The current agreements I'm covered for, keyed by agreement: the database decides when an earlier version still counts.
+export const readAccepted = (uid) => q(sb.from("agreement_status").select("agreement_id, accepted_version, accepted_at, on_trial").eq("user_id", uid))
+  .then((rows) => Object.fromEntries(rows.map((a) => [a.agreement_id, a])));
+export const readPayments = (uid) => sb.from("payments").select("*").eq("user_id", uid);
+export const byId = (rows) => Object.fromEntries(rows.map((row) => [row.id, row]));
+export const DIRECTORY_COLUMNS = "id, email, first_name, last_name, role";
+const ROSTER_PROFILE_COLUMNS = DIRECTORY_COLUMNS + ", phone, usaw_number, usaw_expires, usaw_status, emergency_name, emergency_relationship, emergency_phone, pronouns, medical_notes, allergies, card_charge_ok_at";
+export async function readRosterProfiles(ids) {
+  const batches = [];
+  for (let start = 0; start < ids.length; start += 100) {
+    batches.push(q(sb.from("profiles").select(ROSTER_PROFILE_COLUMNS).in("id", ids.slice(start, start + 100))));
+  }
+  return (await Promise.all(batches)).flat();
+}
+export const readCoachSignups = (ids, columns = "*") => ids.length
+  ? q(sb.from("signups").select(columns).in("practice_id", ids).in("status", ["pending", "confirmed", "waitlist"])) : [];
+
+export function screenKey() {
+  if (S.view === "coach") return "coach/" + S.coachTab;
+  if (S.view === "checkin") return "checkin/" + S.ci?.id;
+  return S.view;
+}
+
+// Which signed-in session the data on screen belongs to; a reply for an earlier one is dropped.
+export let sessionRevision = 0;
+export const nextSession = () => { sessionRevision++; };
+export const isActive = (s) => s.status === "confirmed" || s.status === "waitlist" || (s.status === "pending" && ms(s.hold_expires_at) > S.now);
+
+/* ---------- derived state per practice ---------- */
+export function build(p) {
+  const rows = S.roster[p.id] || [], count = S.counts[p.id], o = {};
+  for (const r of ["field", "goalie"]) {
+    const listedGoing = rows.filter((x) => x.role === r && x.status !== "waitlist").sort((a, b) => ms(a.created_at) - ms(b.created_at));
+    const listedWait = rows.filter((x) => x.role === r && x.status === "waitlist").sort((a, b) => a.place - b.place);
+    const taken = r === "goalie" ? count?.goalie_taken : count?.field_taken;
+    const waiting = r === "goalie" ? count?.goalie_waitlist : count?.field_waitlist;
+    o[r] = {
+      going: listedGoing, wait: listedWait,
+      taken: Math.max(listedGoing.length, taken || 0), waiting: Math.max(listedWait.length, waiting || 0),
+      cap: r === "goalie" ? p.goalieCap : p.fieldCap,
+    };
+  }
+  const me = S.mine[p.id] || null;
+  let mine = null;
+  if (me) {
+    mine = me.status === "waitlist" ? "wait" : me.status === "pending" ? "held" : "going";
+  }
+  return { ...o, me, mine, place: count?.my_waitlist_place || 0, total: o.field.taken + o.goalie.taken };
+}
+export const full = (b, r) => b[r].taken >= b[r].cap;
+
+/* ---------- player actions ---------- */
+// 20261222070000: while an admin has paused bookings and payments the database refuses these; say why without asking.
+export const pausedNote = () => S.settings && S.settings.bookings_paused_at
+  ? "Bookings and payments are paused." + (S.settings.bookings_paused_note ? " " + S.settings.bookings_paused_note : "") + " Try again once they reopen." : "";
+export function refuseIfPaused() { const why = pausedNote(); if (why) throw new Error(why); }
+export const heldNeedsPay = (s) => (s.amount_cents || 0) > 0;
+export const until = (msv) => upcomingTime(msv, S.now);
+/* ---------- dialogs ---------- */
+// A dialog. Escape and tapping outside act like its Close, Cancel or Keep button, Tab stays inside it,
+// and focus goes back to whatever opened it.
+let dialogs = 0;
+const FOCUSABLE = "a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex='-1'])";
+export function modal(content) {
+  const opener = document.activeElement;
+  const close = () => {
+    if (!back.isConnected) return;
+    back.remove();
+    if (opener && opener.isConnected && !$("#modal").childNodes.length) opener.focus();
+  };
+  const dismiss = () => {
+    const keep = [...sheet.querySelectorAll("button")].find((b) => /^(Close|Cancel|Keep|Keep my account|Not now)$/.test(b.textContent.trim()));
+    if (keep) keep.click(); else close();
+  };
+  const sheet = h("div", { class: "sheet", role: "dialog", "aria-modal": "true" }, content);
+  const back = h("div", { class: "back", onclick: (e) => { if (e.target === back) dismiss(); },
+    onkeydown: (e) => {
+      if (e.key === "Escape") { e.preventDefault(); dismiss(); return; }
+      if (e.key !== "Tab") return;
+      const all = [...sheet.querySelectorAll(FOCUSABLE)].filter((x) => x.offsetParent !== null);
+      if (!all.length) return;
+      const first = all[0], last = all[all.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    } }, sheet);
+  const title = sheet.querySelector("h3");
+  if (title) { title.id = "dialog-title-" + ++dialogs; sheet.setAttribute("aria-labelledby", title.id); }
+  $("#modal").append(back);
+  const f = back.querySelector("input,select,textarea,button");
+  if (f) f.focus(); else { sheet.tabIndex = -1; sheet.focus(); }
+  return close;
+}
+export function ask(title, body, ok, danger) {
+  return new Promise((res) => {
+    const close = modal([h("h3", { text: title }), h("p", { text: body }),
+      h("div", { class: "row end" },
+        h("button", { class: "btn ghost", text: "Keep", onclick: () => { close(); res(false); } }),
+        h("button", { class: "btn " + (danger ? "danger" : "primary"), text: ok, onclick: () => { close(); res(true); } }))]);
+  });
+}
+
+/* ---------- home-screen install ---------- */
+export const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+export const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+// Initials circles: each colour has at least 4.5:1 contrast with the white letters (WCAG AA).
+const hues = ["#3a7259", "#1f6f8b", "#a35c0f", "#7a4fb0", "#c0392b", "#3b6fb6"];
+// A steady colour per person. TeamUp bookings carried onto a session have no account yet (user_id null): their
+// name picks the colour instead, and nothing here may throw, or the whole schedule fails to draw.
+export const hue = (key) => hues[[...String(key || "")].reduce((a, c) => a + c.charCodeAt(0), 0) % hues.length];
+export const initials = (name) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+
+/* ---------- coach tools ---------- */
+export const stripeUrl = (pi) => "https://dashboard.stripe.com/" + (cfg.stripeMode === "live" ? "" : "test/") + "payments/" + pi;
+// A coach's roster line for a player whose USA Water Polo needs follow-up: the status when the export says it needs action,
+// otherwise the expiry warning (which the database only gives when the date is before the session).
+export const usawRosterLine = (status, warn, expires, p) => usawPrompting(status) ? h("small", { class: "usaw-warn", text: "USA Water Polo: " + status + ". Follow up with them." })
+  : warn ? h("small", { class: "usaw-warn", text: "USA Water Polo expires " + (expires || "?") + ", before this " + what(p) + ". Follow up with them." }) : null;
+export const pname = (id) => { const p = S.profiles[id]; return p ? ((p.first_name + " " + p.last_name).trim() || p.email) : "Player"; };
+
+/* ---------- check-in at the pool (migration 026) ---------- */
+// The database decides who can check in and when: from 30 minutes before the start until a day after the end (coaches),
+// or until the end (players with the pool code). CHECKIN_MIN only words the screen.
+export const CHECKIN_MIN = 30;
+// Our cap colours: [key, name, background, text]
+const TEAMS = [["blue", "Blue", "#1f5fd6", "#ffffff"], ["white", "White", "#ffffff", "#0b1d2e"], ["orange", "Orange", "#ef7b25", "#111111"], ["black", "Black", "#111111", "#ffffff"],
+  ["brown", "Brown", "#7a4a26", "#ffffff"], ["green", "Green", "#17803d", "#ffffff"]];
+export const hasTeams = (p) => p.kind !== "olympic_club" && p.raw.team_colors?.length >= 2;
+export const teamOf = (k) => TEAMS.find((t) => t[0] === k);
+export const checkinOpens = (p) => p.start - CHECKIN_MIN * 6e4;
+export const checkinOpen = (p) => !p.cancelled && S.now >= checkinOpens(p) && S.now <= p.end + 864e5;
+// The card's check-in button shows from a day before (teams are picked 60-90 minutes ahead) until a day after.
+export const checkinShown = (p) => !p.cancelled && S.now >= p.start - 864e5 && S.now <= p.end + 864e5;
+export function teamChip(k, prefix) {
+  const t = teamOf(k);
+  if (!t) return null;
+  return h("span", { class: "chip team" + (k === "white" ? " white" : ""), style: "background:" + t[2] + ";color:" + t[3], text: (prefix || "") + t[1] });
+}
+// Only within 7 days of the session, and never the year (staff_roster gives days from the session).
+export function birthdayText(s, p) {
+  if (s.birthday_days == null) return null;
+  const day = p.start + s.birthday_days * 864e5, md = (x) => F(x, { month: "numeric", day: "numeric" });
+  return md(day) === md(S.now) ? "Birthday today" : "Birthday " + F(day, { weekday: "short", month: "short", day: "numeric" });
+}
+
+export const isOwed = (s) => s.status === "confirmed" && !!s.owed_since && !s.paid_via;
+export const payLink = (id) => ((S.settings && S.settings.site_url) || location.origin).replace(/\/$/, "") + "/?pay=" + id;
+export async function copyText(text, msg) {
+  try { await navigator.clipboard.writeText(text); toast(msg); }
+  catch (_) {
+    const close = modal([h("h3", { text: "Copy this" }), h("textarea", { readOnly: true, id: "copy_out", text, rows: 3 }),
+      h("div", { class: "row end" }, h("button", { class: "btn", text: "Close", onclick: () => close() }))]);
+  }
+}
