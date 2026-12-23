@@ -178,12 +178,20 @@ async function journey(name, data, hash, steps) {
     await shot(slug);
   } catch (e) {
     ok(false, name + ": " + e.message);
+    const page = () =>
+      run(() => document.readyState + ": " + document.body.innerText.replace(/\s+/g, " ").slice(0, 400));
+    console.log("INFO  on the page: " + await page().catch((e) => "no answer (" + e.message + ")"));
     await shot(slug + "-failed").catch(() => {});
   }
 }
 
 async function journeys() {
   await journey("Create an account", fixtures({ session: null }), "#practices", async () => {
+    // The first time a phone that has just started opens the app is by far the slowest, and GitHub's are slow already.
+    // Only this one page gets longer, and the log says how long it took.
+    const opened = Date.now();
+    await until("the app opens for the first time", () => run(() => !!document.querySelector(".auth .btn")), 60000);
+    console.log("INFO  the app first opened in " + ((Date.now() - opened) / 1000).toFixed(1) + " seconds");
     await tap("button", "Create an account");
     await type("input[autocomplete=given-name]", "Robin");
     await type("input[type=email]", "new@example.test");
