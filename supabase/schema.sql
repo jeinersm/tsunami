@@ -14824,8 +14824,8 @@ GRANT ALL ON FUNCTION public.checkout_status(p_kind text, p_ref text) TO authent
 -- Name: TABLE profiles; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,INSERT,REFERENCES,DELETE,TRIGGER,TRUNCATE ON TABLE public.profiles TO anon;
-GRANT SELECT,INSERT,REFERENCES,DELETE,TRIGGER,TRUNCATE ON TABLE public.profiles TO authenticated;
+GRANT SELECT,INSERT,DELETE ON TABLE public.profiles TO anon;
+GRANT SELECT,INSERT,DELETE ON TABLE public.profiles TO authenticated;
 GRANT ALL ON TABLE public.profiles TO service_role;
 
 --
@@ -14960,8 +14960,8 @@ GRANT ALL ON FUNCTION public.choose_usawp_membership(p_number text) TO authentic
 -- Name: TABLE signups; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE public.signups TO anon;
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE public.signups TO authenticated;
+GRANT SELECT ON TABLE public.signups TO anon;
+GRANT SELECT ON TABLE public.signups TO authenticated;
 GRANT ALL ON TABLE public.signups TO service_role;
 
 --
@@ -15188,8 +15188,8 @@ GRANT ALL ON FUNCTION public.coach_find_walk_in_players(p_practice uuid, p_query
 -- Name: TABLE credits; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE public.credits TO anon;
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE public.credits TO authenticated;
+GRANT SELECT ON TABLE public.credits TO anon;
+GRANT SELECT ON TABLE public.credits TO authenticated;
 GRANT ALL ON TABLE public.credits TO service_role;
 
 --
@@ -15324,8 +15324,8 @@ GRANT ALL ON FUNCTION public.coach_problems() TO authenticated;
 -- Name: TABLE agreements; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE public.agreements TO anon;
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE public.agreements TO authenticated;
+GRANT SELECT ON TABLE public.agreements TO anon;
+GRANT SELECT ON TABLE public.agreements TO authenticated;
 GRANT ALL ON TABLE public.agreements TO service_role;
 
 --
@@ -15703,8 +15703,8 @@ GRANT ALL ON FUNCTION public.code_live_at(c public.discount_codes, p_at timestam
 -- Name: TABLE memberships; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE public.memberships TO anon;
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE public.memberships TO authenticated;
+GRANT SELECT ON TABLE public.memberships TO anon;
+GRANT SELECT ON TABLE public.memberships TO authenticated;
 GRANT ALL ON TABLE public.memberships TO service_role;
 
 --
@@ -17325,8 +17325,8 @@ GRANT ALL ON FUNCTION public.teamup_credit_cents(p_user uuid) TO service_role;
 -- Name: TABLE tiers; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT ALL ON TABLE public.tiers TO anon;
-GRANT ALL ON TABLE public.tiers TO authenticated;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tiers TO anon;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tiers TO authenticated;
 GRANT ALL ON TABLE public.tiers TO service_role;
 
 --
@@ -17707,8 +17707,8 @@ GRANT ALL ON SEQUENCE public.activity_log_id_seq TO service_role;
 -- Name: TABLE agreement_acceptances; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE public.agreement_acceptances TO anon;
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE public.agreement_acceptances TO authenticated;
+GRANT SELECT ON TABLE public.agreement_acceptances TO anon;
+GRANT SELECT ON TABLE public.agreement_acceptances TO authenticated;
 GRANT ALL ON TABLE public.agreement_acceptances TO service_role;
 
 --
@@ -17781,8 +17781,8 @@ GRANT ALL ON SEQUENCE public.discount_uses_id_seq TO service_role;
 -- Name: TABLE email_outbox; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE public.email_outbox TO anon;
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE public.email_outbox TO authenticated;
+GRANT SELECT ON TABLE public.email_outbox TO anon;
+GRANT SELECT ON TABLE public.email_outbox TO authenticated;
 GRANT ALL ON TABLE public.email_outbox TO service_role;
 
 --
@@ -17797,8 +17797,8 @@ GRANT ALL ON SEQUENCE public.email_outbox_id_seq TO service_role;
 -- Name: TABLE invites; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT ALL ON TABLE public.invites TO anon;
-GRANT ALL ON TABLE public.invites TO authenticated;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.invites TO anon;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.invites TO authenticated;
 GRANT ALL ON TABLE public.invites TO service_role;
 
 --
@@ -17857,16 +17857,16 @@ GRANT ALL ON SEQUENCE public.payment_failures_id_seq TO service_role;
 -- Name: TABLE payments; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE public.payments TO anon;
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE ON TABLE public.payments TO authenticated;
+GRANT SELECT ON TABLE public.payments TO anon;
+GRANT SELECT ON TABLE public.payments TO authenticated;
 GRANT ALL ON TABLE public.payments TO service_role;
 
 --
 -- Name: TABLE practices; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT ALL ON TABLE public.practices TO anon;
-GRANT ALL ON TABLE public.practices TO authenticated;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.practices TO anon;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.practices TO authenticated;
 GRANT ALL ON TABLE public.practices TO service_role;
 
 --
@@ -17888,8 +17888,8 @@ GRANT ALL ON SEQUENCE public.payments_receipt_no_seq TO service_role;
 -- Name: TABLE plans; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT ALL ON TABLE public.plans TO anon;
-GRANT ALL ON TABLE public.plans TO authenticated;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.plans TO anon;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.plans TO authenticated;
 GRANT ALL ON TABLE public.plans TO service_role;
 
 --
@@ -17963,8 +17963,8 @@ GRANT ALL ON TABLE public.rejected_pack_checkouts TO service_role;
 -- Name: TABLE settings; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT ALL ON TABLE public.settings TO anon;
-GRANT ALL ON TABLE public.settings TO authenticated;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.settings TO anon;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.settings TO authenticated;
 GRANT ALL ON TABLE public.settings TO service_role;
 
 --
@@ -17989,8 +17989,8 @@ GRANT ALL ON TABLE public.staff_notes TO service_role;
 -- Name: TABLE venues; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT ALL ON TABLE public.venues TO anon;
-GRANT ALL ON TABLE public.venues TO authenticated;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.venues TO anon;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.venues TO authenticated;
 GRANT ALL ON TABLE public.venues TO service_role;
 
 --
@@ -18011,8 +18011,8 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIO
 -- Name: DEFAULT PRIVILEGES FOR TABLES; Type: DEFAULT ACL; Schema: public; Owner: -
 --
 
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO anon;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT,INSERT,DELETE,UPDATE ON TABLES TO anon;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT,INSERT,DELETE,UPDATE ON TABLES TO authenticated;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO service_role;
 
 --

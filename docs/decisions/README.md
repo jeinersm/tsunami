@@ -14,3 +14,4 @@ decision that is replaced keeps its page, marked "Replaced by NNNN".
 | [0007](0007-supabase-free-plan.md) | Stay on the Supabase Free plan | Dec 22, 2026 |
 | [0008](0008-leaked-password-check-in-site.md) | The leaked-password check runs in the site | Dec 22, 2026 |
 | [0009](0009-no-captcha-yet.md) | No captcha until the logs show a need | Dec 22, 2026 |
+| [0010](0010-design-rules-as-tests.md) | Design rules are tests; visitors and players get the least table rights | Dec 22, 2026 |

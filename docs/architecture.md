@@ -102,6 +102,25 @@ older than 2 days and sends at most 400 emails a day.
 
 Every function players or visitors can call is listed, with the check it makes, in `tests/callable_functions.txt`.
 
+## Rules the tests enforce
+
+Each rule below fails CI if a change breaks it. Each check was also run against a deliberate break, to show it
+catches one.
+
+| Rule | Why | Enforced by |
+|---|---|---|
+| The site writes tables directly only for the staff settings Coach tools edit (invites, plans, cohorts, practices, settings, tiers, venues). Bookings, payments, credit and memberships go through database functions. | Rules live in the database ([0001](decisions/0001-rules-in-the-database.md), [0002](decisions/0002-functions-not-row-policies.md)). | `tests/functions/architecture_test.ts` |
+| Edge Functions write one table directly: the Stripe customer id on a profile. Every money change is a database function. | Each Stripe message is recorded once, by the database ([0004](decisions/0004-each-stripe-message-once.md)). | `tests/functions/architecture_test.ts` |
+| Table names in the site and functions are literals. | Otherwise the two rules above couldn't see a write. | `tests/functions/architecture_test.ts` |
+| The site's modules import each other without a cycle. | Each screen's code can be read, and loaded, on its own. | `tests/functions/architecture_test.ts` |
+| No Stripe secret, restricted or webhook key is in the code, tests, scripts or docs. | The repository is public. | `tests/functions/architecture_test.ts` |
+| The only write policies are a player's own profile and the staff settings, and each staff one needs a coach or an admin. | Players change data only through functions that check `auth.uid()`. | `tests/db_test.sql`, architecture rules |
+| Every table visitors or players can reach has row level security on. | A table without it would be readable by anyone signed in. | `tests/db_test.sql`, architecture rules |
+| Every full-rights (`security definer`) function pins its `search_path`. | Otherwise an object planted in another schema could take the place of the one the function meant. | `tests/db_test.sql`, architecture rules |
+| Visitors and players hold no TRUNCATE, TRIGGER or REFERENCES on any table, now or on new tables. | TRUNCATE isn't covered by row level security, and nobody needs these. | `tests/db_test.sql`, architecture rules |
+| Every function players or visitors can call is listed, with the check it makes. | A new one can't go out unread. | `tests/callable_functions_test.sql` |
+| Every foreign key has an index. | Deletes and joins on a busy night stay fast. | `tests/db_test.sql`, fkidx checks |
+
 ## Running and testing
 
 Setup, secrets and every test command are in [README.md](../README.md). Current status and what is left are in

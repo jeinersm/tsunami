@@ -153,6 +153,11 @@ Small and low risk. Each item is its own pull request.
   - Every database function that runs with full rights pins its `search_path`.
   - Edge Functions never insert or update money tables themselves; they call a database function.
   - *Done when:* each rule has a test, and breaking each rule on purpose makes its test fail.
+  - **Built Dec 22.** Eleven rules are in `docs/architecture.md` ("Rules the tests enforce"), checked by
+    `tests/functions/architecture_test.ts` and the "architecture rules" in `tests/db_test.sql`; each failed on a
+    planted break. The first rule was narrowed to what is true: the site writes only the staff settings Coach tools
+    edit, behind coach-only policies. Writing the rules turned up one real gap, now closed: visitors and players
+    held TRUNCATE, TRIGGER and REFERENCES on 14 tables ([decision 0010](decisions/0010-design-rules-as-tests.md)).
 - **F19, `docs/invariants.md` (moved up from Phase 6).** Each promise the system makes, listed with the tests that
   prove it. For example: never over capacity, one net payment per booking, credit always adds up, waitlist order
   kept, a refund never more than paid.

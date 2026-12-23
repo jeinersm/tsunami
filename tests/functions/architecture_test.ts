@@ -1,0 +1,102 @@
+// The design rules in docs/architecture.md ("Rules the tests enforce"), checked against the code itself so a change that
+// breaks one fails CI instead of waiting for a reviewer to notice. The database's half of these rules is in
+// tests/db_test.sql ("architecture rules").
+import { assertEquals } from "jsr:@std/assert@1";
+
+const root = new URL("../../", import.meta.url);
+const read = (path: string) => Deno.readTextFileSync(new URL(path, root));
+const list = (dir: string, ext: string): string[] => {
+  const out: string[] = [];
+  for (const entry of Deno.readDirSync(new URL(dir, root))) {
+    const path = dir + entry.name;
+    if (entry.isDirectory && entry.name !== "vendor" && entry.name !== "node_modules") out.push(...list(path + "/", ext));
+    else if (entry.isFile && entry.name.endsWith(ext)) out.push(path);
+  }
+  return out.sort();
+};
+const siteFiles = () => list("site/", ".js");
+const functionFiles = () => list("supabase/functions/", ".ts");
+
+// Every direct table write: `x.from("table").insert(` and the like (supabase-js puts the write first in the chain).
+export function tableWrites(source: string): string[] {
+  return [...source.matchAll(/\.from\(\s*"(\w+)"\s*\)\s*\.(insert|update|upsert|delete)\(/g)]
+    .map((m) => `${m[1]}.${m[2]}`);
+}
+// `.from(` with anything but a string literal would hide a write from tableWrites.
+export function hiddenTables(source: string): string[] {
+  return [...source.matchAll(/(\b[\w$]+)\s*\.from\(\s*(?!["\s])/g)]
+    .filter((m) => !["Array", "Uint8Array", "Buffer", "Object"].includes(m[1]))
+    .map((m) => m[0]);
+}
+const writesIn = (files: string[]) =>
+  [...new Set(files.flatMap((f) => tableWrites(read(f)).map((w) => w.split(".")[0])))].sort();
+
+// Staff settings the Coach tools edit directly. Row level security lets only a coach (or an admin, for cohorts)
+// write them; db_test.sql checks those policies. Booking, paying, refunds and memberships never appear here: they
+// go through database functions (docs/decisions/0001, 0002).
+const SITE_MAY_WRITE = ["invites", "plans", "player_cohorts", "practices", "settings", "tiers", "venues"];
+// The one table an Edge Function writes directly: saving the Stripe customer id on the profile.
+const FUNCTIONS_MAY_WRITE = ["profiles"];
+
+Deno.test("rule: the site writes tables directly only for the staff settings it edits", () => {
+  assertEquals(writesIn(siteFiles()), SITE_MAY_WRITE);
+});
+
+Deno.test("rule: Edge Functions write tables directly only to save the Stripe customer on a profile", () => {
+  assertEquals(writesIn(functionFiles()), FUNCTIONS_MAY_WRITE);
+  const writes = functionFiles().flatMap((f) => tableWrites(read(f)));
+  assertEquals(writes, ["profiles.update"]);
+  // Money tables (payments, credits, memberships, signups) change only through database functions.
+});
+
+Deno.test("rule: every table the site or a function names is a literal, so the write rules can see it", () => {
+  assertEquals([...siteFiles(), ...functionFiles()].flatMap((f) => hiddenTables(read(f)).map((h) => `${f}: ${h}`)), []);
+});
+
+// Static imports between the site's own modules. Coach tools load later with import(), which is not a cycle risk.
+export function importGraph(files: Record<string, string>): Record<string, string[]> {
+  return Object.fromEntries(Object.entries(files).map(([name, src]) => [name,
+    [...src.matchAll(/^import\s[^;]*?from\s+"\.\/([\w-]+\.js)(?:\?[^"]*)?";/gms)].map((m) => m[1])]));
+}
+export function findCycle(graph: Record<string, string[]>): string[] | null {
+  const state: Record<string, number> = {}, path: string[] = [];
+  const visit = (n: string): string[] | null => {
+    if (state[n] === 1) return [...path.slice(path.indexOf(n)), n];
+    if (state[n] === 2) return null;
+    state[n] = 1; path.push(n);
+    for (const d of graph[n] || []) { const c = visit(d); if (c) return c; }
+    path.pop(); state[n] = 2;
+    return null;
+  };
+  for (const n of Object.keys(graph).sort()) { const c = visit(n); if (c) return c; }
+  return null;
+}
+
+Deno.test("rule: the site's modules import each other without a cycle", () => {
+  const files = Object.fromEntries(siteFiles().filter((f) => !f.includes("/", 5)).map((f) => [f.slice(5), read(f)]));
+  assertEquals(findCycle(importGraph(files)), null);
+});
+
+Deno.test("rule: no Stripe secret, restricted or webhook key is in the code, tests, scripts or docs", () => {
+  const text = [".md", ".js", ".cjs", ".ts", ".sql", ".yml", ".toml", ".py", ".sh", ".html", ".json"];
+  const files = ["site/", "supabase/", "tests/", "scripts/", "docs/", ".github/"]
+    .flatMap((dir) => text.flatMap((ext) => list(dir, ext)));
+  for (const entry of Deno.readDirSync(root)) if (entry.isFile && entry.name.endsWith(".md")) files.push(entry.name);
+  const key = /\b(sk|rk)_(live|test)_[0-9A-Za-z]{20,}|\bwhsec_[0-9A-Za-z]{20,}/;
+  assertEquals(files.length > 100, true);
+  assertEquals([...new Set(files)].filter((f) => key.test(read(f))), []);
+});
+
+// The checks above are only as good as their pattern matching, so each one must catch a planted break.
+Deno.test("the rule checks catch what they are meant to", () => {
+  assertEquals(tableWrites(`await sb.from("payments")\n  .insert({ amount_cents: 1 })`), ["payments.insert"]);
+  assertEquals(tableWrites(`sb.from("signups").select("*").eq("id", 1)`), []);
+  assertEquals(hiddenTables(`sb.from(table).delete()`), ["sb.from("]);
+  assertEquals(hiddenTables(`Array.from(rows); sb.from("x").select()`), []);
+  assertEquals(findCycle(importGraph({
+    "a.js": `import { b } from "./b.js?v=__BUILD__";`,
+    "b.js": `import {\n  a\n} from "./a.js?v=__BUILD__";`,
+  })), ["a.js", "b.js", "a.js"]);
+  assertEquals(findCycle(importGraph({ "a.js": `import { b } from "./b.js";`, "b.js": "" })), null);
+  assertEquals(/\b(sk|rk)_(live|test)_[0-9A-Za-z]{20,}/.test("sk_live_" + "51AbCdEfGhIjKlMnOpQrStUv"), true);
+});
