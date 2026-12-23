@@ -7594,4 +7594,42 @@ select pg_temp.chk('usawtrial: an agreement without a choice ignores it', (selec
 select pg_temp.as_user(null);
 rollback;
 
+
+-- Foreign-key indexes and one read policy for account credit (20261222090000, gold star plan F4): every foreign key has an
+-- index starting with its columns, and account_credit's two read policies are one, with the same reach.
+\i supabase/migrations/20261222090000_fk_indexes_credit_policy.sql
+begin;
+select pg_temp.chk('fkidx: every foreign key in the app''s schemas has an index that starts with its columns', not exists (
+  select 1 from pg_constraint c join pg_namespace n on n.oid = c.connamespace
+  where c.contype = 'f' and n.nspname in ('public', 'teamup', 'usawp')
+    and not exists (select 1 from pg_index i where i.indrelid = c.conrelid
+      and (i.indkey::int2[])[0:array_length(c.conkey, 1) - 1] @> c.conkey
+      and (i.indkey::int2[])[0:array_length(c.conkey, 1) - 1] <@ c.conkey)));
+select pg_temp.chk('fkidx: account_credit has a single read policy', (select count(*) = 1 from pg_policy
+  where polrelid = 'public.account_credit'::regclass and polcmd = 'r'));
+\set FK_P 7b000000-0000-0000-0000-0000000000a1
+\set FK_O 7b000000-0000-0000-0000-0000000000a2
+\set FK_A 7b000000-0000-0000-0000-0000000000a3
+reset role;
+select pg_temp.acct(:'FK_P', 'Fay', 'Ledger', null);
+select pg_temp.acct(:'FK_O', 'Finn', 'Other', null);
+select pg_temp.acct(:'FK_A', 'Faye', 'Admin', null);
+update public.profiles set role = 'admin' where id = :'FK_A';
+insert into public.account_credit (user_id, cents, reason) values (:'FK_P', 500, 'added'), (:'FK_O', 700, 'added');
+set role authenticated;
+select pg_temp.as_user(:'FK_P');
+select pg_temp.chk('fkidx: a player still reads only their own credit',
+  (select count(*) = 1 and bool_and(user_id = :'FK_P') from public.account_credit where user_id in (:'FK_P', :'FK_O')));
+select pg_temp.as_user(:'FK_A');
+select pg_temp.chk('fkidx: an admin signed in with two-step still reads everyone''s credit',
+  (select count(*) = 2 from public.account_credit where user_id in (:'FK_P', :'FK_O')));
+select pg_temp.as_user(:'FK_A', 'aal1');
+select pg_temp.chk('fkidx: an admin without two-step reads no one else''s credit',
+  (select count(*) = 0 from public.account_credit where user_id in (:'FK_P', :'FK_O')));
+select pg_temp.as_user(null);
+select pg_temp.chk('fkidx: signed out, a signed-in-role request with no user reads nothing',
+  (select count(*) = 0 from public.account_credit where user_id in (:'FK_P', :'FK_O')));
+reset role;
+rollback;
+
 \echo ALL DB TESTS PASSED
