@@ -1068,7 +1068,11 @@ CREATE TABLE public.profiles (
     usaw_status text,
     usaw_status_as_of date,
     usaw_choice jsonb,
+    cap_numbers text[],
+    cap_numbers_added jsonb,
     CONSTRAINT profiles_allergies_check CHECK ((char_length(allergies) <= 1000)),
+    CONSTRAINT profiles_cap_numbers_added_check CHECK (((cap_numbers IS NULL) = (cap_numbers_added IS NULL))),
+    CONSTRAINT profiles_cap_numbers_check CHECK (((array_ndims(cap_numbers) = 1) AND (array_lower(cap_numbers, 1) = 1) AND ((cardinality(cap_numbers) >= 1) AND (cardinality(cap_numbers) <= 3)) AND (array_position(cap_numbers, NULL::text) IS NULL) AND (cap_numbers <@ ARRAY['1'::text, '1A'::text, '2'::text, '3'::text, '4'::text, '5'::text, '6'::text, '7'::text, '8'::text, '9'::text, '10'::text, '11'::text, '12'::text, '13'::text, '14'::text, '15'::text]) AND ((cardinality(cap_numbers) < 2) OR (cap_numbers[1] <> cap_numbers[2])) AND ((cardinality(cap_numbers) < 3) OR ((cap_numbers[1] <> cap_numbers[3]) AND (cap_numbers[2] <> cap_numbers[3]))))),
     CONSTRAINT profiles_gender_len CHECK ((char_length(gender) <= 200)),
     CONSTRAINT profiles_pronouns_len CHECK ((char_length(pronouns) <= 100))
 );
@@ -1120,6 +1124,18 @@ COMMENT ON COLUMN public.profiles.closed_at IS 'When the player closed their acc
 --
 
 COMMENT ON COLUMN public.profiles.allergies IS 'Optional. Seen only by the player and staff (row-level security on profiles).';
+
+--
+-- Name: COLUMN profiles.cap_numbers; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.profiles.cap_numbers IS 'Up to three favourite cap numbers, first choice first (null: none saved). Set by save_my_cap_numbers.';
+
+--
+-- Name: COLUMN profiles.cap_numbers_added; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.profiles.cap_numbers_added IS 'When each number in cap_numbers was added, by number: {"7": "2026-12-23T08:00:00+00:00"}.';
 
 --
 -- Name: choose_usawp_membership(text); Type: FUNCTION; Schema: public; Owner: -
@@ -5444,6 +5460,21 @@ end;
 $$;
 
 --
+-- Name: forget_closed_cap_numbers(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.forget_closed_cap_numbers() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+begin
+  new.cap_numbers := null;
+  new.cap_numbers_added := null;
+  return new;
+end;
+$$;
+
+--
 -- Name: forget_closed_recurring_checkout(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -8517,6 +8548,36 @@ CREATE FUNCTION public.save_membership_checkout_attempt(p_user uuid, p_plan uuid
 $$;
 
 --
+-- Name: save_my_cap_numbers(text[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.save_my_cap_numbers(p_numbers text[]) RETURNS text[]
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+declare picks text[]; saved text[];
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  -- Blank choices are skipped, so a second choice without a first becomes the first.
+  select array_agg(upper(trim(n)) order by ord) into picks
+    from unnest(p_numbers) with ordinality as x(n, ord) where trim(n) <> '';
+  if cardinality(picks) > 3 then raise exception 'Pick up to three cap numbers.'; end if;
+  if exists (select 1 from unnest(picks) n where n !~ '^(1A|[1-9]|1[0-5])$') then
+    raise exception 'Pick a cap from 1, 1A and 2 to 15.';
+  end if;
+  if (select count(distinct n) from unnest(picks) n) < cardinality(picks) then
+    raise exception 'Pick a different number for each choice.';
+  end if;
+  update public.profiles pf set cap_numbers = picks,
+      cap_numbers_added = (select jsonb_object_agg(n, coalesce(pf.cap_numbers_added -> n, to_jsonb(now())))
+                           from unnest(picks) n)
+    where pf.id = auth.uid() and pf.closed_at is null returning pf.cap_numbers into saved;
+  if not found then raise exception 'Account not found.'; end if;
+  return saved;
+end;
+$_$;
+
+--
 -- Name: save_push_subscription(text, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -8964,7 +9025,7 @@ $$;
 -- Name: staff_roster(uuid[]); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.staff_roster(p_practices uuid[]) RETURNS TABLE(signup_id uuid, practice_id uuid, user_id uuid, first_name text, last_name text, pronouns text, role text, status text, place integer, paid_via text, owes_cents integer, no_show boolean, created_at timestamp with time zone, phone text, emergency_name text, emergency_relationship text, emergency_phone text, medical_notes text, usaw_expires date, warning text, no_shows integer, birthday_days integer, checked_in_at timestamp with time zone, team text, walk_in boolean, cohort text, email text, allergies text, staff_note text, usaw_status text, usaw_status_as_of date)
+CREATE FUNCTION public.staff_roster(p_practices uuid[]) RETURNS TABLE(signup_id uuid, practice_id uuid, user_id uuid, first_name text, last_name text, pronouns text, role text, status text, place integer, paid_via text, owes_cents integer, no_show boolean, created_at timestamp with time zone, phone text, emergency_name text, emergency_relationship text, emergency_phone text, medical_notes text, usaw_expires date, warning text, no_shows integer, birthday_days integer, checked_in_at timestamp with time zone, team text, walk_in boolean, cohort text, email text, allergies text, staff_note text, usaw_status text, usaw_status_as_of date, cap_numbers text[])
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -8983,7 +9044,8 @@ begin
     public.birthday_days(pf.birthday, (pr.starts_at at time zone 'America/Los_Angeles')::date),
     s.checked_in_at, s.team, s.added_by is not null, pc.cohort,
     pf.email, pf.allergies, nullif(concat_ws(E'\n', sn.note, 'From TeamUp: ' || tc.notes), ''),
-    pf.usaw_status, pf.usaw_status_as_of
+    pf.usaw_status, pf.usaw_status_as_of,
+    case when pr.kind = 'event' then pf.cap_numbers end
   from public.signups s join public.profiles pf on pf.id = s.user_id join public.practices pr on pr.id = s.practice_id
   left join public.player_cohorts pc on pc.user_id = s.user_id
   left join public.staff_notes sn on sn.user_id = s.user_id
@@ -13398,6 +13460,12 @@ CREATE TRIGGER profiles_closed_033 AFTER UPDATE OF closed_at ON public.profiles 
 CREATE TRIGGER profiles_closed_booking_checkouts BEFORE UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN (((old.closed_at IS NULL) AND (new.closed_at IS NOT NULL))) EXECUTE FUNCTION public.forget_closed_booking_checkouts();
 
 --
+-- Name: profiles profiles_closed_cap_numbers; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER profiles_closed_cap_numbers BEFORE UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN (((old.closed_at IS NULL) AND (new.closed_at IS NOT NULL))) EXECUTE FUNCTION public.forget_closed_cap_numbers();
+
+--
 -- Name: profiles profiles_closed_recurring_checkout; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -15995,6 +16063,13 @@ REVOKE ALL ON FUNCTION public.forget_closed_booking_checkouts() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.forget_closed_booking_checkouts() TO service_role;
 
 --
+-- Name: FUNCTION forget_closed_cap_numbers(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.forget_closed_cap_numbers() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_closed_cap_numbers() TO service_role;
+
+--
 -- Name: FUNCTION forget_closed_recurring_checkout(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -17109,6 +17184,14 @@ GRANT ALL ON FUNCTION public.save_coach_charge_refund(p_attempt uuid, p_refund t
 
 REVOKE ALL ON FUNCTION public.save_membership_checkout_attempt(p_user uuid, p_plan uuid, p_session text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.save_membership_checkout_attempt(p_user uuid, p_plan uuid, p_session text) TO service_role;
+
+--
+-- Name: FUNCTION save_my_cap_numbers(p_numbers text[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.save_my_cap_numbers(p_numbers text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.save_my_cap_numbers(p_numbers text[]) TO service_role;
+GRANT ALL ON FUNCTION public.save_my_cap_numbers(p_numbers text[]) TO authenticated;
 
 --
 -- Name: FUNCTION save_push_subscription(p_endpoint text, p_p256dh text, p_auth text); Type: ACL; Schema: public; Owner: -

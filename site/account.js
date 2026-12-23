@@ -84,6 +84,8 @@ function field(label, d, key, type, extra) {
     }),
   );
 }
+// The club's caps: field players wear 2 to 15, goalies 1, 1A or 13. The database checks the same list.
+const CAPS = ["1", "1A", ...Array.from({ length: 14 }, (_, i) => String(i + 2))];
 // Gender and pronouns: any number of choices, the player's own words, or "Prefer not to answer". No binary field.
 const GENDERS = [
   "Woman",
@@ -215,6 +217,7 @@ export function createAccount({
 }) {
   const initialView = () => ({
     draft: null,
+    capDraft: null,
     editDetails: false,
     ticks: {},
     trialChoice: {},
@@ -228,7 +231,10 @@ export function createAccount({
 
   function clearDraft(leaving = false) {
     ui.draft = null;
-    if (leaving) ui.editDetails = false;
+    if (leaving) {
+      ui.editDetails = false;
+      ui.capDraft = null;
+    }
   }
 
   function startEditing() {
@@ -1184,6 +1190,59 @@ export function createAccount({
       ),
     );
   }
+  // Up to three favourite cap numbers, first choice first (20261223080000). Optional; coaches use them for tournaments
+  // only.
+  function capNumbersPanel(me) {
+    if (!me) return null;
+    const state = ui, saved = me.cap_numbers || [];
+    // Kept as a draft only once something is picked, so a redraw after saving shows what was saved.
+    const d = state.capDraft ||
+      Object.fromEntries([0, 1, 2].map((i) => ["cap_" + (i + 1), saved[i] || ""]));
+    const save = () =>
+      act(async () => {
+        const picks = Object.values(d).filter(Boolean);
+        await rpc("save_my_cap_numbers", { p_numbers: picks });
+        state.capDraft = null;
+        return picks.length ? "Your cap numbers are saved." : "Your cap numbers are cleared.";
+      }, (x) => x);
+    const choice = (label, key) =>
+      h(
+        "label",
+        { class: "f" },
+        label,
+        h(
+          "select",
+          {
+            id: "a_" + key,
+            onchange: (e) => {
+              d[key] = e.target.value;
+              state.capDraft = d;
+            },
+          },
+          [["", "None"], ...CAPS.map((n) => [n, n])].map(([v, text]) =>
+            h("option", { value: v, selected: v === d[key], text })
+          ),
+        ),
+      );
+    return h(
+      "section",
+      { class: "panel", id: "cap-numbers" },
+      h("h2", { text: "Cap numbers" }),
+      h("p", {
+        class: "sub",
+        text:
+          "For tournaments only. We want to accommodate preferences as well as we can, so we're asking for your top 3 in case multiple people want the same number. Field players wear 2 to 15. Goalies wear 1, 1A or 13.",
+      }),
+      h(
+        "div",
+        { class: "grid3" },
+        choice("1st choice", "cap_1"),
+        choice("2nd choice", "cap_2"),
+        choice("3rd choice", "cap_3"),
+      ),
+      h("div", { class: "row end" }, h("button", { class: "btn", text: "Save cap numbers", onclick: save })),
+    );
+  }
   function accountView(context, data) {
     const { me, now, teamupLinked, agreements, accepted, admin } = context;
     const { hist, payments, credit, pack } = data;
@@ -1192,6 +1251,7 @@ export function createAccount({
       usawStatusNotice(me),
       usawChoiceCard(me),
       detailsPanel(me, now, teamupLinked),
+      capNumbersPanel(me),
       agreementsPanel(agreements, accepted),
       membershipPanel(context, data),
       creditPanel(credit),

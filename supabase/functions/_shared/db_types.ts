@@ -150,6 +150,7 @@ export interface DbFunctions {
   forget_closed_030: Record<string, never>;
   forget_closed_033: Record<string, never>;
   forget_closed_booking_checkouts: Record<string, never>;
+  forget_closed_cap_numbers: Record<string, never>;
   forget_closed_recurring_checkout: Record<string, never>;
   guard_bookings_pause: Record<string, never>;
   guard_pack_credit: Record<string, never>;
@@ -278,6 +279,7 @@ export interface DbFunctions {
   save_booking_checkout: { p_kind: string | null; p_booking: string | null; p_reservation: string | null; p_session: string | null };
   save_coach_charge_refund: { p_attempt: string | null; p_refund: string | null; p_status: string | null };
   save_membership_checkout_attempt: { p_user: string | null; p_plan: string | null; p_session: string | null };
+  save_my_cap_numbers: { p_numbers: string[] | null };
   save_push_subscription: { p_endpoint: string | null; p_p256dh: string | null; p_auth: string | null };
   save_recurring_checkout: { p_user: string | null; p_attempt: string | null; p_session: string | null };
   save_signup_checkout: { p_signup: string | null; p_session: string | null; p_intent?: string | null };

@@ -9030,6 +9030,7 @@ rollback;
 -- and function in the app's schemas, so a new one that breaks a rule fails here. The code's half of the rules is in
 -- tests/functions/architecture_test.ts.
 \i supabase/migrations/20261222100000_least_privilege_grants.sql
+\i supabase/migrations/20261223080000_preferred_cap_numbers.sql
 select pg_temp.chk('rule: every full-rights (security definer) function pins its search_path', not exists (
   select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname in ('public', 'teamup', 'usawp') and p.prosecdef
@@ -9066,5 +9067,86 @@ select pg_temp.chk('rule: every staff-settings write policy needs a coach or an 
     and (roles <> '{authenticated}'
       or coalesce(qual, with_check) !~ '\m(is_coach|is_admin)\(\)'
       or (with_check is not null and with_check !~ '\m(is_coach|is_admin)\(\)'))));
+
+-- Preferred cap numbers: a player's own ranking of up to three, for coaches to read on the roster.
+begin;
+\set CN_P 7c000000-0000-0000-0000-0000000000a1
+\set CN_O 7c000000-0000-0000-0000-0000000000a2
+\set CN_C 7c000000-0000-0000-0000-0000000000a3
+\set CN_E 7c000000-0000-0000-0000-0000000000e1
+select pg_temp.acct(:'CN_P', 'Cap', 'Picker', null);
+select pg_temp.acct(:'CN_O', 'Olive', 'Other', null);
+select pg_temp.acct(:'CN_C', 'Cory', 'Coach', null);
+update public.profiles set role = 'coach' where id = :'CN_C';
+insert into public.practices (id, title, fee_cents, starts_at, ends_at, kind, name)
+  values (:'CN_E', 'Pool', 0, now() + interval '5 days', now() + interval '6 days', 'event', 'Cap Cup');
+insert into public.signups (practice_id, user_id, role, status) values
+  (:'CN_E', :'CN_P', 'field', 'confirmed'), (:'CN_E', :'CN_O', 'field', 'confirmed');
+insert into public.practices (title, fee_cents, starts_at, ends_at, kind, name)
+  select 'Pool ' || k, 0, now() + interval '5 days', now() + interval '6 days', k, 'Cap Cup'
+  from unnest(array['practice', 'olympic_club', 'bootcamp']) k;
+insert into public.signups (practice_id, user_id, role, status)
+  select id, :'CN_P', 'field', 'confirmed' from public.practices where name = 'Cap Cup' and kind <> 'event';
+select pg_temp.as_user(:'CN_P');
+select pg_temp.chk('caps: a player saves three in order',
+  public.save_my_cap_numbers(array['7', '11', '4']) = array['7', '11', '4']);
+select pg_temp.chk('caps: only the caller''s own ranking changes',
+  (select cap_numbers from public.profiles where id = :'CN_P') = array['7', '11', '4']
+  and (select cap_numbers is null from public.profiles where id = :'CN_O'));
+select pg_temp.chk('caps: the ranking is in the player''s data download',
+  public.my_data() -> 'profile' -> 'cap_numbers' = '["7", "11", "4"]'::jsonb);
+select pg_temp.fails('caps: the same number twice is refused',
+  $q$select public.save_my_cap_numbers(array['7', '7'])$q$, 'different number');
+select pg_temp.fails('caps: more than three is refused',
+  $q$select public.save_my_cap_numbers(array['1', '2', '3', '4'])$q$, 'up to three');
+select pg_temp.fails('caps: zero is refused',
+  $q$select public.save_my_cap_numbers(array['0'])$q$, '1, 1A and 2 to 15');
+select pg_temp.fails('caps: 16 is refused',
+  $q$select public.save_my_cap_numbers(array['16'])$q$, '1, 1A and 2 to 15');
+select pg_temp.fails('caps: no writing the column directly',
+  $q$update public.profiles set cap_numbers = array['9'] where id = auth.uid()$q$, 'permission denied');
+select pg_temp.fails('caps: a player can''t read the coaches'' roster',
+  'select * from public.staff_roster(array[' || quote_literal(:'CN_E') || '::uuid])', 'Coaches and admins only');
+select pg_temp.chk('caps: a refused save leaves the ranking alone',
+  (select cap_numbers from public.profiles where id = :'CN_P') = array['7', '11', '4']);
+select pg_temp.as_user(:'CN_C');
+select pg_temp.chk('caps: an attendance coach sees each ranking on the roster',
+  (select array_agg(cap_numbers::text order by first_name) from public.staff_roster(array[:'CN_E'::uuid]))
+    = array['{7,11,4}', null]);
+select pg_temp.chk('caps: only an event''s roster shows them, never a practice, Olympic Club or bootcamp',
+  (select array_agg(pr.kind) from public.practices pr, public.staff_roster(array[pr.id]) r
+   where pr.name = 'Cap Cup' and r.user_id = :'CN_P' and r.cap_numbers is not null) = array['event']
+  and (select count(*) = 4 from public.practices pr, public.staff_roster(array[pr.id]) r
+       where pr.name = 'Cap Cup' and r.user_id = :'CN_P'));
+update public.profiles set cap_numbers_added = '{"7": "2026-01-01", "11": "2026-02-01", "4": "2026-03-01"}'
+  where id = :'CN_P';
+select pg_temp.as_user(:'CN_P');
+select public.save_my_cap_numbers(array['4', '7', '9']);
+select pg_temp.chk('caps: reordering keeps the date each number was added; a new one starts now and a dropped one goes',
+  (select cap_numbers_added - '9' = '{"4": "2026-03-01", "7": "2026-01-01"}'
+     and (cap_numbers_added ->> '9')::timestamptz = now() from public.profiles where id = :'CN_P'));
+select public.save_my_cap_numbers(array['4', '7', '11']);
+select pg_temp.chk('caps: a number dropped and added again counts from the second time',
+  (select (cap_numbers_added ->> '11')::timestamptz = now() from public.profiles where id = :'CN_P'));
+select pg_temp.chk('caps: a blank first choice moves the others up',
+  public.save_my_cap_numbers(array[null, '8', null]) = array['8']);
+select pg_temp.chk('caps: goalies'' 1, 1A and 13 are allowed, typed either way',
+  public.save_my_cap_numbers(array['1a', '1', '13']) = array['1A', '1', '13']);
+select pg_temp.chk('caps: field players can pick 13 to 15',
+  public.save_my_cap_numbers(array['15', '14', '13']) = array['15', '14', '13']);
+select public.save_my_cap_numbers(array[]::text[]);
+select pg_temp.chk('caps: saving nothing clears it',
+  (select cap_numbers is null and cap_numbers_added is null from public.profiles where id = :'CN_P'));
+select pg_temp.as_user(null);
+select pg_temp.fails('caps: signed out is refused',
+  $q$select public.save_my_cap_numbers(array['7'])$q$, 'Sign in first');
+select pg_temp.fails('caps: visitors can''t call it', $q$select public.save_my_cap_numbers(array['7'])$q$,
+  'permission denied', 'anon');
+select pg_temp.as_user(:'CN_O');
+select public.save_my_cap_numbers(array['5']);
+update public.profiles set closed_at = now() where id = :'CN_O';
+select pg_temp.chk('caps: closing an account clears its ranking',
+  (select cap_numbers is null and cap_numbers_added is null from public.profiles where id = :'CN_O'));
+rollback;
 
 \echo ALL DB TESTS PASSED

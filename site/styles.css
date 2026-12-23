@@ -143,6 +143,7 @@ button.tile:hover:not(:disabled){border-color:var(--panel-accent)}
 .panel .sub{color:var(--muted);font-size:15px;margin-top:-6px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media (max-width:480px){.grid2{grid-template-columns:1fr}}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end}
 label.f{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:14px}
 label.f input,label.f select,label.f textarea{font:400 16px var(--body);color:var(--text);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
 label.f textarea{min-height:80px;resize:vertical}

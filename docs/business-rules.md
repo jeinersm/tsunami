@@ -129,6 +129,11 @@ Migration from TeamUp
   Auto-balance mixes cohorts across two to four teams. With four teams, staff can instead keep A on the first
   pair and C on the second, with B filling gaps. Players without a cohort fill the smallest teams last.
   Practice cohorts are independent of billing and signup eligibility.
+- Preferred cap numbers (James, Dec 23): each player can save a ranking of up to three on their Account page. Field
+  players wear 2 to 15; goalies wear 1, 1A or 13. They are only for tournaments, never practices, Olympic Club or
+  bootcamps, so `staff_roster` returns them for events only. The date each number was added is kept
+  (`profiles.cap_numbers_added`), because James wants it for settling clashes. Assigning numbers waits for tournaments
+  to be built.
 - Never edit a migration that has been applied: commit 166672a changed `001_schema.sql` after it was applied, so its
   fixes never reached the database (019 re-applies them). A missing `)` in `tests/db_test.sql` had also hidden that and
   the 60 lines of tests after it; run the tests with `-v ON_ERROR_STOP=1` so a broken line stops the run.

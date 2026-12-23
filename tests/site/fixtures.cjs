@@ -248,6 +248,8 @@ function fixtures(over = {}) {
         usaw_status: null,
         usaw_status_as_of: null,
         usaw_choice: null,
+        cap_numbers: null,
+        cap_numbers_added: null,
       }],
       settings: [{
         id: 1,
