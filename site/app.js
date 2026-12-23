@@ -5,111 +5,224 @@
 import { createAccount, readAccount } from "./account.js?v=__BUILD__";
 import { allRows, client as sb, initializeSupabase, q, rpc, signOut } from "./supabase-client.js?v=__BUILD__";
 import {
-  $, BUILD, busy, byId, cfg, DIRECTORY_COLUMNS, heldNeedsPay, isActive, isAdmin, isCoachOnly, isIOS, isPast, isStaff,
-  isStaffRole, isStandalone, lateOpen, MIN_PASSWORD, modal, nextSession, normPractice, passwordProblem,
-  practiceCutoff, readAccepted, readAgreements, readCoachSignups, readPayments, readPlans, readPractices,
-  readRosterProfiles, readSettings, readTiers, readVenues, rel, S, screenKey, sessionRevision, setBusy, STAMPED,
-  toast
+  $,
+  BUILD,
+  busy,
+  byId,
+  cfg,
+  DIRECTORY_COLUMNS,
+  heldNeedsPay,
+  isActive,
+  isAdmin,
+  isCoachOnly,
+  isIOS,
+  isPast,
+  isStaff,
+  isStaffRole,
+  isStandalone,
+  lateOpen,
+  MIN_PASSWORD,
+  modal,
+  nextSession,
+  normPractice,
+  passwordProblem,
+  practiceCutoff,
+  readAccepted,
+  readAgreements,
+  readCoachSignups,
+  readPayments,
+  readPlans,
+  readPractices,
+  readRosterProfiles,
+  readSettings,
+  readTiers,
+  readVenues,
+  rel,
+  S,
+  screenKey,
+  sessionRevision,
+  setBusy,
+  STAMPED,
+  toast,
 } from "./app-state.js?v=__BUILD__";
 import {
-  afterCheckout, connectPracticesView, forgetPayLink, installButton, listenForInstall, payFromLink, practicesView,
-  shortCard
+  afterCheckout,
+  connectPracticesView,
+  forgetPayLink,
+  installButton,
+  listenForInstall,
+  payFromLink,
+  practicesView,
+  shortCard,
 } from "./practices-view.js?v=__BUILD__";
 import {
-  coachCheckin, coachData, coachLoaded, coachMembers, coachNav, coachPayments, coachReports, coachSetup, coachTeamUp,
-  coachUsawp, coachView, connectStaffView, loadCoach, loadUsawp
+  coachCheckin,
+  coachData,
+  coachLoaded,
+  coachMembers,
+  coachNav,
+  coachPayments,
+  coachReports,
+  coachSetup,
+  coachTeamUp,
+  coachUsawp,
+  coachView,
+  connectStaffView,
+  loadCoach,
+  loadUsawp,
 } from "./staff-view.js?v=__BUILD__";
 import { h, money, refreshViewHandlers } from "./view-helpers.js?v=__BUILD__";
 
 /* ---------- Supabase calls ---------- */
 async function signOutHere(scope) {
-  await account.alertsOff().catch(() => {});   // 033: a shared device stops getting this person's alerts
+  await account.alertsOff().catch(() => {}); // 033: a shared device stops getting this person's alerts
   await signOut(scope);
 }
 
 async function act(work, ok, { updateRoster = false } = {}) {
   if (busy) return;
-  setBusy(true); render({ updatePractices: updateRoster, updateCheckin: true });
+  setBusy(true);
+  render({ updatePractices: updateRoster, updateCheckin: true });
   try {
     const r = await work();
     const t = ok ? (typeof ok === "function" ? ok(r) : ok) : null;
     if (t) toast(t.text || t, !!t.err);
+  } catch (e) {
+    toast(e.message || "Could not save. Try again.", true);
+  } finally {
+    setBusy(false);
+    await refresh({ replace: true, updateRoster });
   }
-  catch (e) { toast(e.message || "Could not save. Try again.", true); }
-  finally { setBusy(false); await refresh({ replace: true, updateRoster }); }
 }
 
 async function readIdentity(uid) {
   const [me, membership, level] = await Promise.all([
-    q(sb.from("profiles").select("*").eq("id", uid).maybeSingle()), rpc("my_membership"),
+    q(sb.from("profiles").select("*").eq("id", uid).maybeSingle()),
+    rpc("my_membership"),
     sb.auth.mfa.getAuthenticatorAssuranceLevel(),
   ]);
   return { me, membership, aal: level?.data?.currentLevel || null, aalNext: level?.data?.nextLevel || null };
 }
 
 // Only onboarding uses the legacy TeamUp response. Remember whether the details came from TeamUp for this sign-in.
-const readTeamupLink = () => S.me && !S.me.profile_confirmed_at && S.teamupLinked === null
-  ? rpc("my_teamup_history").then((rows) => !!rows?.length).catch(() => null) : S.teamupLinked;
+const readTeamupLink = () =>
+  S.me && !S.me.profile_confirmed_at && S.teamupLinked === null
+    ? rpc("my_teamup_history").then((rows) => !!rows?.length).catch(() => null)
+    : S.teamupLinked;
 
 const accountQueries = { readPlans, readTiers, readAgreements, readAccepted, readTeamupLink, readPayments };
 
 async function readManagedPractices(managed) {
-  if (!managed.length) return { managedPractices: [], staffRows: [], profiles: {}, coachSignups: [], coachInvites: [], usawWarn: {} };
+  if (!managed.length) {
+    return { managedPractices: [], staffRows: [], profiles: {}, coachSignups: [], coachInvites: [], usawWarn: {} };
+  }
   const roster = rpc("staff_roster", { p_practices: managed });
   if (!isAdmin()) return { staffRows: await roster || [], managedPractices: managed };
   const [staffRows, coachSignups, coachInvites, warnings, venues] = await Promise.all([
-    roster, readCoachSignups(managed),
+    roster,
+    readCoachSignups(managed),
     q(sb.from("invites").select("*").in("practice_id", managed)),
-    rpc("coach_usaw_warnings", { p_practices: managed }).catch(() => []), readVenues(),
+    rpc("coach_usaw_warnings", { p_practices: managed }).catch(() => []),
+    readVenues(),
   ]);
   const rosterIds = new Set(coachSignups.map((s) => s.user_id));
   const inviteIds = [...new Set(coachInvites.map((i) => i.user_id))].filter((id) => !rosterIds.has(id));
   const [profiles, inviteNames] = await Promise.all([
     readRosterProfiles([...rosterIds]),
-    inviteIds.length ? allRows(() => sb.from("profiles").select(DIRECTORY_COLUMNS).in("id", inviteIds).order("id")) : [],
+    inviteIds.length
+      ? allRows(() => sb.from("profiles").select(DIRECTORY_COLUMNS).in("id", inviteIds).order("id"))
+      : [],
   ]);
-  return { staffRows: staffRows || [], coachSignups, profiles: byId([...profiles, ...inviteNames]), coachInvites, venues,
-    usawWarn: Object.fromEntries((warnings || []).map((w) => [w.signup_id, w.warning])), managedPractices: managed };
+  return {
+    staffRows: staffRows || [],
+    coachSignups,
+    profiles: byId([...profiles, ...inviteNames]),
+    coachInvites,
+    venues,
+    usawWarn: Object.fromEntries((warnings || []).map((w) => [w.signup_id, w.warning])),
+    managedPractices: managed,
+  };
 }
 
 async function readPracticeScreen(uid, managed, opened, current) {
   const [settings, practices, tiers, agreements, accepted, invites, owed, teamupLinked] = await Promise.all([
-    readSettings(), readPractices(), readTiers(), readAgreements(), readAccepted(uid),
-    q(sb.from("invites").select("practice_id").eq("user_id", uid)), rpc("my_owed").catch(() => null), readTeamupLink(),
+    readSettings(),
+    readPractices(),
+    readTiers(),
+    readAgreements(),
+    readAccepted(uid),
+    q(sb.from("invites").select("practice_id").eq("user_id", uid)),
+    rpc("my_owed").catch(() => null),
+    readTeamupLink(),
   ]);
   if (!current()) return {};
   const ids = practices.map((p) => p.id);
   const rosterIds = opened.filter((id) => ids.includes(id));
   const priceable = practices.filter((p) => !p.cancelled && (!isPast(p) || lateOpen(p, settings))).map((p) => p.id);
   const [rows, myHistory, prices, staff, counts] = await Promise.all([
-    rosterIds.length ? allRows(() => sb.from("practice_roster").select("*").in("practice_id", rosterIds)
-      .order("practice_id").order("role").order("created_at").order("user_id").order("display_name")).catch(() => null) : [],
+    rosterIds.length
+      ? allRows(() =>
+        sb.from("practice_roster").select("*").in("practice_id", rosterIds)
+          .order("practice_id").order("role").order("created_at").order("user_id").order("display_name")
+      ).catch(() => null)
+      : [],
     ids.length ? q(sb.from("signups").select("*").eq("user_id", uid).in("practice_id", ids)) : [],
     priceable.length ? rpc("my_prices", { p_practices: priceable }).catch(() => null) : {},
     readManagedPractices(isStaff() ? managed.filter((id) => ids.includes(id)) : []),
-    ids.length ? allRows(() => sb.rpc("practice_card_summaries", { p_practices: ids }).order("practice_id")).catch(() => null) : [],
+    ids.length
+      ? allRows(() => sb.rpc("practice_card_summaries", { p_practices: ids }).order("practice_id")).catch(() => null)
+      : [],
   ]);
   if (!current()) return {};
   const mine = Object.fromEntries(myHistory.filter(isActive).map((s) => [s.practice_id, s]));
-  const paidIds = myHistory.filter((s) => s.paid_via === "stripe" && s.stripe_payment_intent).map((s) => s.stripe_payment_intent);
+  const paidIds = myHistory.filter((s) => s.paid_via === "stripe" && s.stripe_payment_intent).map((s) =>
+    s.stripe_payment_intent
+  );
   const [practicePayments, myCode] = await Promise.all([
     paidIds.length ? q(readPayments(uid).in("stripe_id", paidIds)).catch(() => []) : [],
-    Object.values(mine).some((s) => s.status === "pending" && heldNeedsPay(s)) ? rpc("my_discount_code").catch(() => null) : null,
+    Object.values(mine).some((s) => s.status === "pending" && heldNeedsPay(s))
+      ? rpc("my_discount_code").catch(() => null)
+      : null,
   ]);
   const roster = rows ? Object.fromEntries(rosterIds.map((id) => [id, []])) : {};
   for (const row of rows || []) roster[row.practice_id].push(row);
-  return { settings, practices, tiers, agreements, accepted, teamupLinked, owed: owed || [], invites: Object.fromEntries(invites.map((i) => [i.practice_id, true])),
-    roster, counts: Object.fromEntries((counts || []).map((c) => [c.practice_id, c])), myHistory, mine, prices: prices || {}, practicePayments, myCode, ...staff,
+  return {
+    settings,
+    practices,
+    tiers,
+    agreements,
+    accepted,
+    teamupLinked,
+    owed: owed || [],
+    invites: Object.fromEntries(invites.map((i) => [i.practice_id, true])),
+    roster,
+    counts: Object.fromEntries((counts || []).map((c) => [c.practice_id, c])),
+    myHistory,
+    mine,
+    prices: prices || {},
+    practicePayments,
+    myCode,
+    ...staff,
     bookingErrors: { owed: owed === null, prices: prices === null, counts: counts === null, rosters: rows === null },
   };
 }
 
-const readCoachPractices = (current) => coachData.loadCoachPractices(current, {
-  readPractices, readSettings, readVenues, readTiers, readCoachSignups,
-});
+const readCoachPractices = (current) =>
+  coachData.loadCoachPractices(current, {
+    readPractices,
+    readSettings,
+    readVenues,
+    readTiers,
+    readCoachSignups,
+  });
 
 const setupQueries = {
-  readSettings, readVenues, readPlans, readTiers, readAgreements, byId,
+  readSettings,
+  readVenues,
+  readPlans,
+  readTiers,
+  readAgreements,
+  byId,
   readStaff: () => q(sb.from("profiles").select(DIRECTORY_COLUMNS).in("role", ["coach", "admin"])),
   readEditor: (id) => q(sb.from("profiles").select(DIRECTORY_COLUMNS).eq("id", id).maybeSingle()),
 };
@@ -120,7 +233,9 @@ async function readCoachScreen(tab, background, current) {
   }
   if (!isAdmin()) return {};
 
-  const problems = tab !== "reports" || (background && S.rep?.problems) ? rpc("coach_problems").catch(() => null) : null;
+  const problems = tab !== "reports" || (background && S.rep?.problems)
+    ? rpc("coach_problems").catch(() => null)
+    : null;
   let data;
   switch (tab) {
     case "reports":
@@ -155,21 +270,29 @@ async function readCoachScreen(tab, background, current) {
 }
 
 const checkinQueries = {
-  readSettings, normPractice,
+  readSettings,
+  normPractice,
   readPractice: (id) => q(sb.from("practices").select("*").eq("id", id).gte("ends_at", practiceCutoff()).maybeSingle()),
 };
 
 let activeRefresh = null;
 function refresh({ background = false, replace = false, updateRoster = false } = {}) {
-  if (!sb || !S.authKnown) { render(); return Promise.resolve(); }
+  if (!sb || !S.authKnown) {
+    render();
+    return Promise.resolve();
+  }
   const uid = S.session?.user.id, revision = sessionRevision;
   const screen = screenKey();
   const { view, coachTab, ci } = S;
   const managed = Object.keys(S.manage).filter((id) => S.manage[id]).sort();
   const opened = Object.keys(S.open).filter((id) => S.open[id]).sort();
   // Two entry points can ask for the same refresh. Match their screen and options, including any expanded tools.
-  const key = JSON.stringify([revision, screen, view === "practices" ? [managed, opened] : [],
-    view === "coach" ? [...(coachReports?.requestKey() || []), S.membersDays] : []]);
+  const key = JSON.stringify([
+    revision,
+    screen,
+    view === "practices" ? [managed, opened] : [],
+    view === "coach" ? [...(coachReports?.requestKey() || []), S.membersDays] : [],
+  ]);
   if (!replace && activeRefresh?.key === key) return activeRefresh.promise;
   const request = { key };
   activeRefresh = request;
@@ -177,17 +300,27 @@ function refresh({ background = false, replace = false, updateRoster = false } =
   S.now = Date.now();
   request.promise = (async () => {
     try {
-      if (!uid) { await loadPublic(current); return; }
-      const coachCode = view === "coach" || view === "checkin" ? loadCoach() : null;   // alongside the sign-in check
+      if (!uid) {
+        await loadPublic(current);
+        return;
+      }
+      const coachCode = view === "coach" || view === "checkin" ? loadCoach() : null; // alongside the sign-in check
       const identity = await readIdentity(uid);
       if (!current()) return;
       Object.assign(S, identity);
       if (coachCode) {
         await coachCode;
         if (!current()) return;
-      } else if (isStaffRole()) loadCoach().catch(() => {});   // ready for the coach buttons, without holding up the page
+      } else if (isStaffRole()) loadCoach().catch(() => {}); // ready for the coach buttons, without holding up the page
       if (!isStaff() && S.staffRows) {
-        Object.assign(S, { profiles: {}, staffRows: [], managedPractices: [], coachSignups: [], coachInvites: [], usawWarn: {} });
+        Object.assign(S, {
+          profiles: {},
+          staffRows: [],
+          managedPractices: [],
+          coachSignups: [],
+          coachInvites: [],
+          usawWarn: {},
+        });
       }
       let data = {};
       if (!identity.me?.closed_at) {
@@ -198,13 +331,20 @@ function refresh({ background = false, replace = false, updateRoster = false } =
       }
       if (!current()) return;
       Object.assign(S, data, { readyScreen: screen, err: null });
-      if (view === "practices") setTimeout(() => { if (revision === sessionRevision && S.view === "practices") payFromLink(); }, 0);
+      if (view === "practices") {
+        setTimeout(() => {
+          if (revision === sessionRevision && S.view === "practices") payFromLink();
+        }, 0);
+      }
     } catch (e) {
       if (current()) S.err = { screen, message: e.message || "Request failed." };
     } finally {
       if (current()) {
         activeRefresh = null;
-        render({ updatePractices: (background || updateRoster) && view === "practices" && !!uid, updateCheckin: view === "checkin" });
+        render({
+          updatePractices: (background || updateRoster) && view === "practices" && !!uid,
+          updateCheckin: view === "checkin",
+        });
       }
     }
   })();
@@ -213,59 +353,151 @@ function refresh({ background = false, replace = false, updateRoster = false } =
 /* ---------- sign in ---------- */
 function authView() {
   const d = S.authDraft || (S.authDraft = { email: "", password: "", first: "", last: "" });
-  const inp = (label, key, type, ac) => h("label", { class: "f" }, label, h("input", { type, value: d[key], autocomplete: ac, oninput: (e) => { d[key] = e.target.value; } }));
+  const inp = (label, key, type, ac) =>
+    h(
+      "label",
+      { class: "f" },
+      label,
+      h("input", {
+        type,
+        value: d[key],
+        autocomplete: ac,
+        oninput: (e) => {
+          d[key] = e.target.value;
+        },
+      }),
+    );
   const creating = S.authMode === "signup";
-  const submit = () => act(async () => {
-    if (!d.email.trim() || !d.password) throw new Error("Enter your email and password.");
-    if (creating) {
-      if (!d.first.trim()) throw new Error("Enter your first name.");
-      const problem = await passwordProblem(d.password);
-      if (problem) throw new Error(problem);
-      const { data, error } = await sb.auth.signUp({ email: d.email.trim(), password: d.password, options: { emailRedirectTo: cfg.siteUrl, data: { first_name: d.first.trim(), last_name: d.last.trim(), full_name: (d.first + " " + d.last).trim() } } });
-      if (error) throw error;
-      if (!data.session) return "Check your email to confirm your account, then sign in.";
-      return "Welcome to SF Tsunami.";
-    }
-    const { error } = await sb.auth.signInWithPassword({ email: d.email.trim(), password: d.password });
-    if (error) throw new Error(error.message === "Invalid login credentials" ? "That email and password don't match. New here? Your TeamUp password doesn't work in this app, so choose \"Create an account\" first. Already signed up? Use \"Forgot password?\"." : error.message);
-    return null;
-  }, (m) => m);
-  return [S.closedNotice ? h("div", { class: "banner", role: "status", text: "Your account is closed. Thanks for playing with SF Tsunami." }) : null,
-    h("section", { class: "panel auth" },
-    h("h2", { text: creating ? "Create account" : "Sign in" }),
-    h("p", { class: "sub", text: "Sign up for SF Tsunami practices and pay online." }),
-    cfg.google ? h("button", { class: "btn block google", onclick: () => sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: cfg.siteUrl } }) }, "Continue with Google") : null,
-    cfg.google ? h("div", { class: "or", text: "or" }) : null,
-    creating ? h("div", { class: "grid2" }, inp("First name", "first", "text", "given-name"), inp("Last name", "last", "text", "family-name")) : null,
-    inp("Email", "email", "email", "email"), inp("Password", "password", "password", creating ? "new-password" : "current-password"),
-    h("button", { class: "btn primary block", text: creating ? "Create account" : "Sign in", onclick: submit }),
-    h("div", { class: "row between" },
-      h("button", { class: "linkish", text: creating ? "I already have an account" : "Create an account", onclick: () => { S.authMode = creating ? "signin" : "signup"; render(); } }),
-      !creating ? h("button", { class: "linkish", text: "Forgot password?", onclick: () => act(async () => { if (!d.email.trim()) throw new Error("Enter your email first."); await q(sb.auth.resetPasswordForEmail(d.email.trim(), { redirectTo: cfg.siteUrl })); }, "Check your email for a reset link.") }) : null),
-    installButton()), publicSchedule()];
+  const submit = () =>
+    act(async () => {
+      if (!d.email.trim() || !d.password) throw new Error("Enter your email and password.");
+      if (creating) {
+        if (!d.first.trim()) throw new Error("Enter your first name.");
+        const problem = await passwordProblem(d.password);
+        if (problem) throw new Error(problem);
+        const { data, error } = await sb.auth.signUp({
+          email: d.email.trim(),
+          password: d.password,
+          options: {
+            emailRedirectTo: cfg.siteUrl,
+            data: { first_name: d.first.trim(), last_name: d.last.trim(), full_name: (d.first + " " + d.last).trim() },
+          },
+        });
+        if (error) throw error;
+        if (!data.session) return "Check your email to confirm your account, then sign in.";
+        return "Welcome to SF Tsunami.";
+      }
+      const { error } = await sb.auth.signInWithPassword({ email: d.email.trim(), password: d.password });
+      if (error) {
+        throw new Error(
+          error.message === "Invalid login credentials"
+            ? 'That email and password don\'t match. New here? Your TeamUp password doesn\'t work in this app, so choose "Create an account" first. Already signed up? Use "Forgot password?".'
+            : error.message,
+        );
+      }
+      return null;
+    }, (m) => m);
+  return [
+    S.closedNotice
+      ? h("div", {
+        class: "banner",
+        role: "status",
+        text: "Your account is closed. Thanks for playing with SF Tsunami.",
+      })
+      : null,
+    h(
+      "section",
+      { class: "panel auth" },
+      h("h2", { text: creating ? "Create account" : "Sign in" }),
+      h("p", { class: "sub", text: "Sign up for SF Tsunami practices and pay online." }),
+      cfg.google
+        ? h("button", {
+          class: "btn block google",
+          onclick: () => sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: cfg.siteUrl } }),
+        }, "Continue with Google")
+        : null,
+      cfg.google ? h("div", { class: "or", text: "or" }) : null,
+      creating
+        ? h(
+          "div",
+          { class: "grid2" },
+          inp("First name", "first", "text", "given-name"),
+          inp("Last name", "last", "text", "family-name"),
+        )
+        : null,
+      inp("Email", "email", "email", "email"),
+      inp("Password", "password", "password", creating ? "new-password" : "current-password"),
+      h("button", { class: "btn primary block", text: creating ? "Create account" : "Sign in", onclick: submit }),
+      h(
+        "div",
+        { class: "row between" },
+        h("button", {
+          class: "linkish",
+          text: creating ? "I already have an account" : "Create an account",
+          onclick: () => {
+            S.authMode = creating ? "signin" : "signup";
+            render();
+          },
+        }),
+        !creating
+          ? h("button", {
+            class: "linkish",
+            text: "Forgot password?",
+            onclick: () =>
+              act(async () => {
+                if (!d.email.trim()) throw new Error("Enter your email first.");
+                await q(sb.auth.resetPasswordForEmail(d.email.trim(), { redirectTo: cfg.siteUrl }));
+              }, "Check your email for a reset link."),
+          })
+          : null,
+      ),
+      installButton(),
+    ),
+    publicSchedule(),
+  ];
 }
 // What's coming up, for someone who hasn't signed in: no names, just when, where, the price and how full it is.
 async function loadPublic(current) {
   try {
     const { data, error } = await sb.rpc("public_schedule", { p_days: 28 });
-    if (current() && !error && Array.isArray(data)) S.pub = data.map(normPractice).map((p, i) => ({ ...p, counts: data[i] }));
+    if (current() && !error && Array.isArray(data)) {
+      S.pub = data.map(normPractice).map((p, i) => ({ ...p, counts: data[i] }));
+    }
   } catch (_) { /* offline: keep what we had; the sign-in box works either way */ }
 }
 function publicSchedule() {
   if (!S.pub) return null;
   const spots = (p) => {
     const c = p.counts, wait = c.waiting ? " · " + c.waiting + " waiting" : "";
-    return (p.goalieCap === 0 ? c.field_taken + "/" + p.fieldCap + " spots taken" : c.field_taken + "/" + p.fieldCap + " field · " + c.goalie_taken + "/" + p.goalieCap + " goalies") + wait;
+    return (p.goalieCap === 0
+      ? c.field_taken + "/" + p.fieldCap + " spots taken"
+      : c.field_taken + "/" + p.fieldCap + " field · " + c.goalie_taken + "/" + p.goalieCap + " goalies") + wait;
   };
   const row = (p) => {
     const c = p.counts, isFull = c.field_taken >= p.fieldCap && c.goalie_taken >= p.goalieCap;
-    const chip = p.cancelled ? ["Cancelled", "bad"] : S.now < p.opensAt ? ["Opens in " + rel(p.opensAt), ""] : isFull ? ["Full", "warn"] : ["Open", "blue"];
+    const chip = p.cancelled
+      ? ["Cancelled", "bad"]
+      : S.now < p.opensAt
+      ? ["Opens in " + rel(p.opensAt), ""]
+      : isFull
+      ? ["Full", "warn"]
+      : ["Open", "blue"];
     const price = p.fee ? money(p.fee) + " drop-in" : "Free";
     return shortCard(p, chip, p.cancelled ? null : [p.address, spots(p) + " · " + price].filter(Boolean));
   };
-  return h("section", { class: "panel", id: "schedule" }, h("h2", { text: "Coming up" }),
-    h("p", { class: "sub", text: "The next four weeks. Sign in or create an account to sign up. Members get 8 practices a month; anyone can drop in." }),
-    S.pub.length ? h("div", { class: "list" }, S.pub.map(row)) : h("div", { class: "empty", text: "Nothing posted for the next four weeks yet. Check back soon." }));
+  return h(
+    "section",
+    { class: "panel", id: "schedule" },
+    h("h2", { text: "Coming up" }),
+    h("p", {
+      class: "sub",
+      text:
+        "The next four weeks. Sign in or create an account to sign up. Members get 8 practices a month; anyone can drop in.",
+    }),
+    S.pub.length
+      ? h("div", { class: "list" }, S.pub.map(row))
+      : h("div", { class: "empty", text: "Nothing posted for the next four weeks yet. Check back soon." }),
+  );
 }
 function recoveryCodeView() {
   const email = h("input", { type: "email", autocomplete: "email", required: true });
@@ -280,33 +512,107 @@ function recoveryCodeView() {
       location.hash = "";
     });
   };
-  return h("form", { class: "panel auth", onsubmit: submit },
+  return h(
+    "form",
+    { class: "panel auth", onsubmit: submit },
     h("h2", { text: "Enter your reset code" }),
     h("p", { class: "sub", text: "Use the email address on your account and the code from your newest reset email." }),
     h("label", { class: "f" }, "Email", email),
     h("label", { class: "f" }, "Reset code", code),
     h("button", { class: "btn primary block", type: "submit", disabled: busy, text: "Verify code" }),
-    h("a", { class: "link", href: "#", text: "Back to sign in" }));
+    h("a", { class: "link", href: "#", text: "Back to sign in" }),
+  );
 }
 
 function recoveryDialog() {
   const v = { pw: "" };
-  const close = modal([h("h3", { text: "Set a new password" }),
-    h("label", { class: "f" }, "New password", h("input", { type: "password", autocomplete: "new-password", oninput: (e) => { v.pw = e.target.value; } })),
-    h("div", { class: "row end" }, h("button", { class: "btn primary", text: "Save password", onclick: async () => { const problem = await passwordProblem(v.pw); if (problem) { toast(problem, true); return; } close(); act(() => q(sb.auth.updateUser({ password: v.pw })), "Password saved."); } }))]);
+  const close = modal([
+    h("h3", { text: "Set a new password" }),
+    h(
+      "label",
+      { class: "f" },
+      "New password",
+      h("input", {
+        type: "password",
+        autocomplete: "new-password",
+        oninput: (e) => {
+          v.pw = e.target.value;
+        },
+      }),
+    ),
+    h(
+      "div",
+      { class: "row end" },
+      h("button", {
+        class: "btn primary",
+        text: "Save password",
+        onclick: async () => {
+          const problem = await passwordProblem(v.pw);
+          if (problem) {
+            toast(problem, true);
+            return;
+          }
+          close();
+          act(() => q(sb.auth.updateUser({ password: v.pw })), "Password saved.");
+        },
+      }),
+    ),
+  ]);
 }
 
 /* ---------- shell ---------- */
 function drawMe(updateInPlace = false) {
   const me = $("#me");
-  if (!S.session) { me.replaceChildren(); return; }
-  const name = S.me ? ((S.me.first_name + " " + (S.me.last_name ? S.me.last_name[0] + "." : "")).trim() || "Menu") : "Menu";
+  if (!S.session) {
+    me.replaceChildren();
+    return;
+  }
+  const name = S.me
+    ? ((S.me.first_name + " " + (S.me.last_name ? S.me.last_name[0] + "." : "")).trim() || "Menu")
+    : "Menu";
   const member = S.membership && S.membership.active;
-  const link = (href, t) => h("a", { href, text: t, onclick: () => { S.menu = false; coachSetup?.clearDraft(); account.clearDraft(); setTimeout(drawMe, 0); } });
+  const link = (href, t) =>
+    h("a", {
+      href,
+      text: t,
+      onclick: () => {
+        S.menu = false;
+        coachSetup?.clearDraft();
+        account.clearDraft();
+        setTimeout(drawMe, 0);
+      },
+    });
   const content = [
-    h("button", { class: "mebtn", "data-k": "account-menu", "aria-haspopup": "true", "aria-expanded": S.menu, onclick: (e) => { e.stopPropagation(); S.menu = !S.menu; drawMe(); } },
-      h("span", { class: "n", text: name }), h("span", { class: "tag" + (isStaffRole() ? " coach" : ""), text: isStaffRole() ? (S.me.role === "admin" ? "Admin" : "Coach") : (S.membership && S.membership.tier) || (member ? "Member" : "Drop In") }), "▾"),
-    h("div", { class: "menu" + (S.menu ? " open" : "") }, link("#practices", "Practices"), link("#account", "Account and receipts"), isStaffRole() ? link("#coach", "Coach tools") : null)];
+    h(
+      "button",
+      {
+        class: "mebtn",
+        "data-k": "account-menu",
+        "aria-haspopup": "true",
+        "aria-expanded": S.menu,
+        onclick: (e) => {
+          e.stopPropagation();
+          S.menu = !S.menu;
+          drawMe();
+        },
+      },
+      h("span", { class: "n", text: name }),
+      h("span", {
+        class: "tag" + (isStaffRole() ? " coach" : ""),
+        text: isStaffRole()
+          ? (S.me.role === "admin" ? "Admin" : "Coach")
+          : (S.membership && S.membership.tier) || (member ? "Member" : "Drop In"),
+      }),
+      "▾",
+    ),
+    h(
+      "div",
+      { class: "menu" + (S.menu ? " open" : "") },
+      link("#practices", "Practices"),
+      link("#account", "Account and receipts"),
+      isStaffRole() ? link("#coach", "Coach tools") : null,
+    ),
+  ];
   if (updateInPlace) updatePracticeChildren(me, content);
   else me.replaceChildren(...content);
 }
@@ -323,60 +629,126 @@ async function checkVersion(minAgeMs) {
     if (/^[0-9a-f]{7,40}$/.test(v) && v !== BUILD) {
       newVersionShown = true;
       const bar = $("#update");
-      bar.replaceChildren(h("span", { text: "A new version of the app is available." }),
-        h("button", { class: "btn sm", text: "Reload", onclick: () => location.reload() }));
+      bar.replaceChildren(
+        h("span", { text: "A new version of the app is available." }),
+        h("button", { class: "btn sm", text: "Reload", onclick: () => location.reload() }),
+      );
       bar.hidden = false;
     }
   } catch (_) { /* offline: try again next time */ }
 }
 // While Stripe is in test mode (testers before launch), say so on every page and give the test card.
-const testNotice = () => cfg.stripeMode !== "test" ? null : h("div", { class: "banner info", id: "test-notice" },
-  h("span", {}, h("b", { text: "Test version: no real money is taken. " }),
-    "To pay at Stripe's checkout, use card 4242 4242 4242 4242 with any future expiry date and any 3-digit security code."));
+const testNotice = () =>
+  cfg.stripeMode !== "test" ? null : h(
+    "div",
+    { class: "banner info", id: "test-notice" },
+    h(
+      "span",
+      {},
+      h("b", { text: "Test version: no real money is taken. " }),
+      "To pay at Stripe's checkout, use card 4242 4242 4242 4242 with any future expiry date and any 3-digit security code.",
+    ),
+  );
 function render({ updatePractices = false, updateCheckin = false } = {}) {
-  if (S.editing || (S.view === "checkin" && S.ci?.dragging)) { S.pending = true; return; }
+  if (S.editing || (S.view === "checkin" && S.ci?.dragging)) {
+    S.pending = true;
+    return;
+  }
   S.pending = false;
   const app = $("#app");
   const teams = !S.ci?.wrap && S.ci?.mode === "teams";
   const checkinList = S.ci?.wrap ? "#ci-wrap" : teams ? "#ci-teams" : "#ci_list";
   const checkinRows = checkinList + (S.ci?.wrap ? " .ci-ns" : teams ? " [data-player]" : " .ci-row");
-  const checkinInPlace = updateCheckin && S.view === "checkin" && S.readyScreen === screenKey() && isStaff()
-    && app.querySelector(checkinList);
-  const inPlace = !!S.session && !S.me?.closed_at && !S.toTop
-    && (checkinInPlace || (updatePractices && S.readyScreen === "practices" && !S.focus));
+  const checkinInPlace = updateCheckin && S.view === "checkin" && S.readyScreen === screenKey() && isStaff() &&
+    app.querySelector(checkinList);
+  const inPlace = !!S.session && !S.me?.closed_at && !S.toTop &&
+    (checkinInPlace || (updatePractices && S.readyScreen === "practices" && !S.focus));
   drawMe(inPlace);
-  if (!sb) { app.replaceChildren(h("div", { class: "banner bad", text: "This site is not set up yet: add the Supabase URL and anon key to config.js." })); return; }
-  if (!S.authKnown) { app.replaceChildren(h("div", { class: "empty", text: "Loading practices…" })); return; }
-  if (location.hash === "#reset-password") { app.replaceChildren(recoveryCodeView()); return; }
-  if (!S.session) { app.replaceChildren(...[testNotice(), ...authView()].filter(Boolean)); return; }
+  if (!sb) {
+    app.replaceChildren(
+      h("div", {
+        class: "banner bad",
+        text: "This site is not set up yet: add the Supabase URL and anon key to config.js.",
+      }),
+    );
+    return;
+  }
+  if (!S.authKnown) {
+    app.replaceChildren(h("div", { class: "empty", text: "Loading practices…" }));
+    return;
+  }
+  if (location.hash === "#reset-password") {
+    app.replaceChildren(recoveryCodeView());
+    return;
+  }
+  if (!S.session) {
+    app.replaceChildren(...[testNotice(), ...authView()].filter(Boolean));
+    return;
+  }
   if ((S.view === "coach" || S.view === "checkin") && !coachLoaded()) {
     app.replaceChildren(h("div", { class: "empty", text: "Loading…" }));
     loadCoach().then(() => render(), () => {});
     return;
   }
   const screen = screenKey(), error = S.err?.screen === screen ? S.err.message : null;
-  const loadError = error ? h("div", { class: "banner bad", role: "status" },
-    h("span", { text: "Could not load this page (" + error + ")." }), h("button", { class: "btn sm", text: "Try again", onclick: () => refresh() })) : null;
+  const loadError = error
+    ? h(
+      "div",
+      { class: "banner bad", role: "status" },
+      h("span", { text: "Could not load this page (" + error + ")." }),
+      h("button", { class: "btn sm", text: "Try again", onclick: () => refresh() }),
+    )
+    : null;
   if (S.readyScreen !== screen) {
-    const loading = { practices: "Loading practices…", account: "Loading your account…", coach: "Loading coach tools…", checkin: "Loading check-in…" };
+    const loading = {
+      practices: "Loading practices…",
+      account: "Loading your account…",
+      coach: "Loading coach tools…",
+      checkin: "Loading check-in…",
+    };
     const back = S.view === "practices" ? null : h("a", { href: "#practices", class: "link", text: "← Practices" });
     const nav = S.view === "coach" && isAdmin() ? coachNav() : null;
-    app.replaceChildren(...[testNotice(), back, nav, loadError || h("div", { class: "empty", text: loading[S.view] })].filter(Boolean));
+    app.replaceChildren(
+      ...[testNotice(), back, nav, loadError || h("div", { class: "empty", text: loading[S.view] })].filter(Boolean),
+    );
     return;
   }
-  const v = S.me?.closed_at ? account.closingView() : S.view === "account" ? account.accountView({
-    me: S.me, now: S.now, teamupLinked: S.teamupLinked, agreements: S.agreements, accepted: S.accepted,
-    membership: S.membership, tiers: S.tiers, myCode: S.myCode, email: S.session.user.email,
-    staffRole: isStaffRole(), staff: isStaff(), admin: isAdmin(),
-  }, S.accountData) : S.view === "coach" ? coachView() : S.view === "checkin" ? coachCheckin.view(S.ci, S.practices.find((p) => p.id === S.ci?.id)) : practicesView();
+  const v = S.me?.closed_at ? account.closingView() : S.view === "account"
+    ? account.accountView({
+      me: S.me,
+      now: S.now,
+      teamupLinked: S.teamupLinked,
+      agreements: S.agreements,
+      accepted: S.accepted,
+      membership: S.membership,
+      tiers: S.tiers,
+      myCode: S.myCode,
+      email: S.session.user.email,
+      staffRole: isStaffRole(),
+      staff: isStaff(),
+      admin: isAdmin(),
+    }, S.accountData)
+    : S.view === "coach"
+    ? coachView()
+    : S.view === "checkin"
+    ? coachCheckin.view(S.ci, S.practices.find((p) => p.id === S.ci?.id))
+    : practicesView();
   const content = [testNotice(), loadError, ...v].filter(Boolean);
-  if (inPlace) { updateRosterView(app, content, checkinInPlace ? checkinRows : null, Boolean(checkinInPlace && teams)); return; }
+  if (inPlace) {
+    updateRosterView(app, content, checkinInPlace ? checkinRows : null, Boolean(checkinInPlace && teams));
+    return;
+  }
   // For full redraws, preserve focus, open sections and both scroll positions unless navigation reset them.
   const y = scrollY, keep = S.toTop ? null : remember(app);
   app.replaceChildren(...content);
   if (keep) restore(app, keep);
-  if (S.view === "practices" && S.focus) { const el = document.getElementById("p-" + S.focus); if (el) { S.focus = null; el.scrollIntoView({ block: "start" }); } }
-  else scrollTo(0, S.toTop ? 0 : y);
+  if (S.view === "practices" && S.focus) {
+    const el = document.getElementById("p-" + S.focus);
+    if (el) {
+      S.focus = null;
+      el.scrollIntoView({ block: "start" });
+    }
+  } else scrollTo(0, S.toTop ? 0 : y);
   S.toTop = false;
 }
 // Practices and live Check-in refreshes use this patch. Match cards and controls by their stable keys; unkeyed
@@ -386,8 +758,12 @@ function practiceNodeKey(node) {
   const { localName, id, dataset } = node;
   if (id || dataset.k) return JSON.stringify([localName, id || dataset.k]);
   const action = ["a", "button", "summary"].includes(localName);
-  return JSON.stringify([localName, node.className, action ? node.getAttribute("href") : null,
-    action ? node.getAttribute("aria-label") || node.textContent : null]);
+  return JSON.stringify([
+    localName,
+    node.className,
+    action ? node.getAttribute("href") : null,
+    action ? node.getAttribute("aria-label") || node.textContent : null,
+  ]);
 }
 
 function updatePracticeChildren(parent, content, teamPlayers) {
@@ -398,7 +774,9 @@ function updatePracticeChildren(parent, content, teamPlayers) {
     if (!available.has(key)) available.set(key, []);
     available.get(key).push(node);
   }
-  const matches = content.map((next) => available.get(practiceNodeKey(next))?.shift() || teamPlayers?.get(next.dataset?.player));
+  const matches = content.map((next) =>
+    available.get(practiceNodeKey(next))?.shift() || teamPlayers?.get(next.dataset?.player)
+  );
   const retained = new Set(matches);
   for (const node of previous) if (!retained.has(node)) node.remove();
   let position = parent.firstChild;
@@ -425,11 +803,17 @@ function updatePracticeNode(node, next, teamPlayers) {
     if (node.nodeValue !== next.nodeValue) node.nodeValue = next.nodeValue;
     return;
   }
-  for (const attr of Array.from(node.attributes)) if (!next.hasAttribute(attr.name) && attr.name !== "open") node.removeAttribute(attr.name);
-  for (const attr of next.attributes) if (node.getAttribute(attr.name) !== attr.value) node.setAttribute(attr.name, attr.value);
+  for (const attr of Array.from(node.attributes)) {
+    if (!next.hasAttribute(attr.name) && attr.name !== "open") node.removeAttribute(attr.name);
+  }
+  for (const attr of next.attributes) {
+    if (node.getAttribute(attr.name) !== attr.value) node.setAttribute(attr.name, attr.value);
+  }
   if (node.matches('#ci-wrap input[type="checkbox"]') && node.checked !== next.checked) node.checked = next.checked;
   refreshViewHandlers(node, next);
-  if (node.matches(".team-board")) teamPlayers = new Map([...node.querySelectorAll("[data-player]")].map((player) => [player.dataset.player, player]));
+  if (node.matches(".team-board")) {
+    teamPlayers = new Map([...node.querySelectorAll("[data-player]")].map((player) => [player.dataset.player, player]));
+  }
   updatePracticeChildren(node, Array.from(next.childNodes), teamPlayers);
 }
 
@@ -453,9 +837,15 @@ function updateRosterView(app, content, checkinRows, teams) {
   if (active && (active !== document.activeElement || active.disabled)) {
     const roster = activeCard?.isConnected && activeCard.querySelector(".going button");
     const nextRow = neighbors.find((row) => row.isConnected && !row.disabled);
-    const selectedPlayer = movingPlayer && [...app.querySelectorAll("[data-player]")].find((player) => player.dataset.player === movingPlayer && !player.disabled);
-    const fallback = teams ? selectedPlayer || nextRow || app.querySelector('.team-person:not(:disabled), [role="tab"][aria-selected="true"]')
-      : checkinRows ? nextRow?.querySelector(".ci-name, input") || app.querySelector('#ci-wrap-save, .ci-filter[aria-pressed="true"]')
+    const selectedPlayer = movingPlayer &&
+      [...app.querySelectorAll("[data-player]")].find((player) =>
+        player.dataset.player === movingPlayer && !player.disabled
+      );
+    const fallback = teams
+      ? selectedPlayer || nextRow ||
+        app.querySelector('.team-person:not(:disabled), [role="tab"][aria-selected="true"]')
+      : checkinRows
+      ? nextRow?.querySelector(".ci-name, input") || app.querySelector('#ci-wrap-save, .ci-filter[aria-pressed="true"]')
       : roster || app.querySelector('[role="tab"][aria-selected="true"]');
     (active.isConnected && !active.disabled ? active : fallback)?.focus({ preventScroll: true });
   }
@@ -470,11 +860,16 @@ function fingerprint(el) {
   if (el.dataset.k) return "k:" + el.dataset.k;
   if (el.id) return "#" + el.id;
   const label = el.tagName === "DETAILS" ? (el.querySelector("summary") || el).textContent : el.textContent;
-  return el.tagName + ":" + (el.getAttribute("aria-label") || "") + ":" + label.replace(/\s+/g, " ").trim().slice(0, 80);
+  return el.tagName + ":" + (el.getAttribute("aria-label") || "") + ":" +
+    label.replace(/\s+/g, " ").trim().slice(0, 80);
 }
 function locate(els) {
   const seen = new Map();
-  return els.map((el) => { const f = fingerprint(el), n = seen.get(f) || 0; seen.set(f, n + 1); return f + "#" + n; });
+  return els.map((el) => {
+    const f = fingerprint(el), n = seen.get(f) || 0;
+    seen.set(f, n + 1);
+    return f + "#" + n;
+  });
 }
 function remember(root) {
   const all = [...root.querySelectorAll("details, .scrollx, button, a[href], summary, [tabindex]")];
@@ -483,32 +878,52 @@ function remember(root) {
   const a = document.activeElement;
   return {
     open: at((el) => el.tagName === "DETAILS" && el.open),
-    side: all.map((el, i) => (el.classList.contains("scrollx") && el.scrollLeft ? [keys[i], el.scrollLeft] : null)).filter(Boolean),
+    side: all.map((el, i) => (el.classList.contains("scrollx") && el.scrollLeft ? [keys[i], el.scrollLeft] : null))
+      .filter(Boolean),
     focus: a && root.contains(a) && all.includes(a) ? keys[all.indexOf(a)] : null,
   };
 }
 function restore(root, keep) {
   const all = [...root.querySelectorAll("details, .scrollx, button, a[href], summary, [tabindex]")];
   const keys = locate(all), find = (k) => all[keys.indexOf(k)];
-  for (const k of keep.open) { const el = find(k); if (el && !el.open) el.open = true; }
-  for (const [k, x] of keep.side) { const el = find(k); if (el) el.scrollLeft = x; }
-  if (keep.focus) { const el = find(keep.focus); if (el) el.focus({ preventScroll: true }); }
+  for (const k of keep.open) {
+    const el = find(k);
+    if (el && !el.open) el.open = true;
+  }
+  for (const [k, x] of keep.side) {
+    const el = find(k);
+    if (el) el.scrollLeft = x;
+  }
+  if (keep.focus) {
+    const el = find(keep.focus);
+    if (el) el.focus({ preventScroll: true });
+  }
 }
 function route() {
   const [x, tab] = location.hash.slice(1).split("/");
   const page = screenKey();
   S.view = ["account", "coach", "checkin"].includes(x) ? x : "practices";
-  if (S.view === "coach" || S.view === "checkin") loadCoach().catch(() => {});   // start now, while signing in
+  if (S.view === "coach" || S.view === "checkin") loadCoach().catch(() => {}); // start now, while signing in
   account.clearDraft(S.view !== "account");
   if (S.view === "checkin" && (!S.ci || S.ci.id !== tab)) {
     S.ci = { id: tab, mode: "checkin", filter: "todo", q: "", open: {}, keep: {}, wrap: false, rows: null, code: null };
   }
-  if (/^practice-/.test(x || "")) { S.focus = x.slice(9); S.tab = "all"; }
-  S.coachTab = S.view === "coach" && ["members", "payments", "reports", "teamup", "usawp", "setup"].includes(tab) ? tab : "practices";
-  if (screenKey() !== page) { S.toTop = true; S.readyScreen = null; }   // another page starts at the top
+  if (/^practice-/.test(x || "")) {
+    S.focus = x.slice(9);
+    S.tab = "all";
+  }
+  S.coachTab = S.view === "coach" && ["members", "payments", "reports", "teamup", "usawp", "setup"].includes(tab)
+    ? tab
+    : "practices";
+  if (screenKey() !== page) {
+    S.toTop = true;
+    S.readyScreen = null;
+  } // another page starts at the top
   coachSetup?.clearDraft();
   // Going to another page always redraws, even if the cursor is still in a search box on the old one.
-  if (document.activeElement && document.activeElement.closest && document.activeElement.closest("#app")) document.activeElement.blur();
+  if (document.activeElement && document.activeElement.closest && document.activeElement.closest("#app")) {
+    document.activeElement.blur();
+  }
   S.editing = false;
   render();
   if (S.session && (screenKey() !== page || !S.readyScreen)) refresh();
@@ -517,12 +932,24 @@ function route() {
 async function main() {
   listenForInstall();
   addEventListener("hashchange", route);
-  addEventListener("click", () => { if (S.menu) { S.menu = false; drawMe(); } });
-  const editingField = (el) => el?.matches('input, textarea, select') && !el.matches('#ci-wrap input[type="checkbox"]');
-  document.addEventListener("focusin", (e) => { if (editingField(e.target) && e.target.closest("#app")) S.editing = true; });
-  document.addEventListener("focusout", (e) => { if (e.target.closest && e.target.closest("#app")) { S.editing = false; if (S.pending) setTimeout(render, 300); } });
-  // Make the client before the first draw. The first draw used to come first, when the page could only say "This site is
-  // not set up yet" (meant for a missing config.js), so every visit showed that for a second or more (found walking
+  addEventListener("click", () => {
+    if (S.menu) {
+      S.menu = false;
+      drawMe();
+    }
+  });
+  const editingField = (el) => el?.matches("input, textarea, select") && !el.matches('#ci-wrap input[type="checkbox"]');
+  document.addEventListener("focusin", (e) => {
+    if (editingField(e.target) && e.target.closest("#app")) S.editing = true;
+  });
+  document.addEventListener("focusout", (e) => {
+    if (e.target.closest && e.target.closest("#app")) {
+      S.editing = false;
+      if (S.pending) setTimeout(render, 300);
+    }
+  });
+  // Make the client before the first draw. The first draw used to come first, when the page could only say "This site
+  // is not set up yet" (meant for a missing config.js), so every visit showed that for a second or more (found walking
   // back from Stripe as a new player). Until the sign-in is known, the page says "Loading practices…".
   initializeSupabase(cfg);
   route();
@@ -551,20 +978,59 @@ async function main() {
       coachUsawp?.reset();
       activeRefresh = null;
       Object.assign(S, {
-        readyScreen: null, err: null, me: null, membership: null, aal: null, aalNext: null, mfa: { factors: null, enrolling: null },
-        accountData: null, setupData: null, teamupLinked: null, myCode: null, owed: [],
-        profiles: {}, staffRows: [], coachSignups: [], coachInvites: [], refundIssues: [], usawWarn: {}, managedPractices: [],
-        members: null, paymentsList: null, failedPayments: [], coachOwed: [], tu: null, usawp: null, rep: null, problems: [], confirming: null,
-        mine: {}, myHistory: [], practicePayments: [], manage: {}, open: {}, menu: false, editing: false,
+        readyScreen: null,
+        err: null,
+        me: null,
+        membership: null,
+        aal: null,
+        aalNext: null,
+        mfa: { factors: null, enrolling: null },
+        accountData: null,
+        setupData: null,
+        teamupLinked: null,
+        myCode: null,
+        owed: [],
+        profiles: {},
+        staffRows: [],
+        coachSignups: [],
+        coachInvites: [],
+        refundIssues: [],
+        usawWarn: {},
+        managedPractices: [],
+        members: null,
+        paymentsList: null,
+        failedPayments: [],
+        coachOwed: [],
+        tu: null,
+        usawp: null,
+        rep: null,
+        problems: [],
+        confirming: null,
+        mine: {},
+        myHistory: [],
+        practicePayments: [],
+        manage: {},
+        open: {},
+        menu: false,
+        editing: false,
       });
-      if (S.ci) { S.ci.rows = null; S.ci.code = null; S.ci.err = null; S.ci.undo = null; }
+      if (S.ci) {
+        S.ci.rows = null;
+        S.ci.code = null;
+        S.ci.err = null;
+        S.ci.undo = null;
+      }
       forgetPayLink();
       render();
-      setTimeout(async () => { await refresh(); afterCheckout(); }, 0);
+      setTimeout(async () => {
+        await refresh();
+        afterCheckout();
+      }, 0);
     }
   });
   const { data } = await sb.auth.getSession();
-  S.session = data.session; S.authKnown = true;
+  S.session = data.session;
+  S.authKnown = true;
   showRecovery();
   await refresh();
   afterCheckout();
@@ -572,13 +1038,14 @@ async function main() {
   // Refetch every 15 seconds (no realtime needed), but not while someone is typing or a dialog is open. Also right
   // away when the page comes back into view: opened from the home screen, Stripe Checkout runs in a separate browser
   // sheet, and closing it returns here without reloading the page.
-  const quiet = () => busy || S.ci?.dragging || document.querySelector("#modal .back") || editingField(document.activeElement);
+  const quiet = () =>
+    busy || S.ci?.dragging || document.querySelector("#modal .back") || editingField(document.activeElement);
   setInterval(() => {
     S.now = Date.now();
     if (document.visibilityState === "hidden") return;
     checkVersion(5 * 60e3);
-    const live = !S.session || S.view === "practices" || S.view === "checkin"
-      || (S.view === "coach" && S.coachTab === "practices" && isAdmin());
+    const live = !S.session || S.view === "practices" || S.view === "checkin" ||
+      (S.view === "coach" && S.coachTab === "practices" && isAdmin());
     if (!quiet() && live) refresh({ background: true });
   }, 15000);
   document.addEventListener("visibilitychange", () => {
@@ -588,9 +1055,22 @@ async function main() {
   });
 }
 const account = createAccount({
-  act, modal, render, refresh, toast, isBusy: () => busy, setBusy, signOutHere,
-  onClosed: () => { S.closedNotice = true; },
-  isIOS, isStandalone, vapidPublicKey: cfg.vapidPublicKey, minimumPassword: MIN_PASSWORD, passwordProblem,
+  act,
+  modal,
+  render,
+  refresh,
+  toast,
+  isBusy: () => busy,
+  setBusy,
+  signOutHere,
+  onClosed: () => {
+    S.closedNotice = true;
+  },
+  isIOS,
+  isStandalone,
+  vapidPublicKey: cfg.vapidPublicKey,
+  minimumPassword: MIN_PASSWORD,
+  passwordProblem,
 });
 connectPracticesView({ act, refresh, render, account });
 connectStaffView({ act, refresh, render });

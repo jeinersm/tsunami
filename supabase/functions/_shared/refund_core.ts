@@ -29,8 +29,11 @@ export const refundFailed = (r: Pick<Stripe.Refund, "status">) => r.status === "
 // (20261219024344_late_refund_failures.sql). known is false when the payment was not taken by this app.
 export const recordRefundFailed = (rpc: Rpc, r: Stripe.Refund) =>
   rpc<{ known: boolean; already?: boolean }>("record_refund_failed", {
-    p_refund: r.id, p_intent: idOf(r.payment_intent), p_amount: r.amount,
-    p_reason: r.failure_reason ?? r.status, p_meta: r.metadata ?? {},
+    p_refund: r.id,
+    p_intent: idOf(r.payment_intent),
+    p_amount: r.amount,
+    p_reason: r.failure_reason ?? r.status,
+    p_meta: r.metadata ?? {},
   });
 
 type CancellationRefundResult = { ok: boolean; pending?: boolean; needsReview?: boolean };
@@ -39,7 +42,7 @@ type CancellationRefundResult = { ok: boolean; pending?: boolean; needsReview?: 
 // Reconcile settled Stripe refunds first and wait for any in-flight refund before creating another.
 export async function refundSignupWith(deps: RefundDeps, signupId: string): Promise<CancellationRefundResult> {
   const due = async () => (await deps.rpc<RefundDue[]>("refunds_due", { p_signup: signupId }))[0];
-  let attempt: number | null = null;   // set once the refund is being asked for
+  let attempt: number | null = null; // set once the refund is being asked for
   try {
     const owed = await due();
     if (!owed) return { ok: true };
@@ -48,27 +51,38 @@ export async function refundSignupWith(deps: RefundDeps, signupId: string): Prom
     const listParams = { payment_intent: owed.payment_intent, limit: 100 };
     const { data: inStripe, has_more } = await deps.stripe.refunds.list(listParams);
     if (has_more) throw new Error("Too many existing Stripe refunds to safely retry automatically.");
-    const markPending = (refund: Stripe.Refund) => deps.rpc("record_cancellation_refund_pending", {
-      p_signup: signupId, p_intent: owed.payment_intent, p_refund: refund.id,
-    });
-    const status = (refundId?: string) => deps.rpc<{ pending_id: string | null; failed: boolean }>(
-      "cancellation_refund_status", { p_signup: signupId, ...(refundId ? { p_refund: refundId } : {}) },
-    );
+    const markPending = (refund: Stripe.Refund) =>
+      deps.rpc("record_cancellation_refund_pending", {
+        p_signup: signupId,
+        p_intent: owed.payment_intent,
+        p_refund: refund.id,
+      });
+    const status = (refundId?: string) =>
+      deps.rpc<{ pending_id: string | null; failed: boolean }>(
+        "cancellation_refund_status",
+        { p_signup: signupId, ...(refundId ? { p_refund: refundId } : {}) },
+      );
     const outcome = async (refund: Stripe.Refund, pending: boolean): Promise<CancellationRefundResult> =>
       (await status(refund.id)).failed
         ? { ok: false, needsReview: true }
-        : pending ? { ok: true, pending: true } : { ok: true };
+        : pending
+        ? { ok: true, pending: true }
+        : { ok: true };
     for (const refund of inStripe) {
       if (refund.status === "succeeded") {
         await deps.rpc("record_refund_for_intent", {
-          p_intent: owed.payment_intent, p_refund: refund.id, p_amount: refund.amount,
+          p_intent: owed.payment_intent,
+          p_refund: refund.id,
+          p_amount: refund.amount,
         });
       }
     }
     // An out-of-order or missed failure webhook must never cause a second cancellation refund.
     const failedRefunds = inStripe.filter(refundFailed);
     const knownPending = failedRefunds.length ? (await status()).pending_id : null;
-    const failed = failedRefunds.find((refund) => refund.metadata?.signup_id === signupId || refund.id === knownPending);
+    const failed = failedRefunds.find((refund) =>
+      refund.metadata?.signup_id === signupId || refund.id === knownPending
+    );
     if (failed) {
       const stillOwed = await due();
       await recordRefundFailed(deps.rpc, failed);
@@ -107,7 +121,10 @@ export async function refundSignupWith(deps: RefundDeps, signupId: string): Prom
 }
 
 // Every refund still owed, up to `limit` a run (send-refunds: hourly, or an admin's click).
-export async function sendOwedRefunds(deps: RefundDeps, limit: number): Promise<{ done: number; failed: number; pending?: number; needs_review?: number }> {
+export async function sendOwedRefunds(
+  deps: RefundDeps,
+  limit: number,
+): Promise<{ done: number; failed: number; pending?: number; needs_review?: number }> {
   const out: { done: number; failed: number; pending?: number; needs_review?: number } = { done: 0, failed: 0 };
   for (const r of (await deps.rpc<RefundDue[]>("refunds_due", {})).slice(0, limit)) {
     const outcome = await refundSignupWith(deps, r.signup_id);
@@ -126,7 +143,9 @@ export async function coachRefund(
   args: { paymentId: string; amount: number; requestId: string; actor: string },
 ): Promise<{ refund: string; amount: number; remaining: number }> {
   const plan = await deps.rpc<{ stripe_id: string; payment_intent: string | null; amount: number; remaining: number }>(
-    "coach_refund_plan", { p_payment: args.paymentId, p_actor: args.actor, p_amount: args.amount });
+    "coach_refund_plan",
+    { p_payment: args.paymentId, p_actor: args.actor, p_amount: args.amount },
+  );
   let intent = plan.payment_intent;
   if (!intent && plan.stripe_id.startsWith("in_")) {
     // Membership invoices recorded before payment intents were saved: ask Stripe which payment paid the invoice.
@@ -140,7 +159,12 @@ export async function coachRefund(
   );
   await deps.rpc("record_payment_refund", { p_payment: args.paymentId, p_refund: refund.id, p_amount: refund.amount });
   // Activity log for coaches (once per refund, even when the coach's click is retried).
-  await deps.rpc("log_refund", { p_payment: args.paymentId, p_actor: args.actor, p_amount: refund.amount, p_refund: refund.id })
+  await deps.rpc("log_refund", {
+    p_payment: args.paymentId,
+    p_actor: args.actor,
+    p_amount: refund.amount,
+    p_refund: refund.id,
+  })
     .catch((e) => console.error("activity log skipped", e));
   return { refund: refund.id, amount: refund.amount, remaining: plan.remaining };
 }

@@ -16,38 +16,68 @@ export class ChargeProblem extends Error {
   }
 }
 
-type Terms = { problem?: string; user_id: string; amount: number; customer: string; email: string; label: string; name: string };
+type Terms = {
+  problem?: string;
+  user_id: string;
+  amount: number;
+  customer: string;
+  email: string;
+  label: string;
+  name: string;
+};
 type Confirm = { ok: boolean; already?: boolean; reason?: string };
 type Attempt = { id: string; card: string; idempotency_key: string; params: Stripe.PaymentIntentCreateParams };
 type ChargeTerms = Partial<Terms> & {
-  attempt?: Attempt; expired?: boolean; credit?: boolean; needs_card?: boolean;
+  attempt?: Attempt;
+  expired?: boolean;
+  credit?: boolean;
+  needs_card?: boolean;
   eligibility_problem?: string | null;
 };
 
 const PAY_LINK = "Send them the Pay link instead.";
 
-export type ChargeResult = { ok: boolean; payment_intent: string; amount: number; already?: boolean; card?: string; credit?: boolean };
+export type ChargeResult = {
+  ok: boolean;
+  payment_intent: string;
+  amount: number;
+  already?: boolean;
+  card?: string;
+  credit?: boolean;
+};
 
 export async function chargeOwed(deps: ChargeDeps, signupId: string, actor: string): Promise<ChargeResult> {
   let t = await deps.rpc<ChargeTerms>("coach_charge_terms", { p_signup: signupId, p_actor: actor });
   checkProblem(t);
   if (!t.attempt) {
     // Recover charges made before attempts were persisted, before spending any credit.
-    const recent = await deps.stripe.paymentIntents.list({ customer: t.customer!, limit: 20, expand: ["data.latest_charge"] });
+    const recent = await deps.stripe.paymentIntents.list({
+      customer: t.customer!,
+      limit: 20,
+      expand: ["data.latest_charge"],
+    });
     const prior = recent.data.find((pi) => pi.metadata?.signup_id === signupId && pi.status === "succeeded");
     if (prior) {
       // Another coach may have reserved and charged while this list request was in flight.
       const current = await deps.rpc<ChargeTerms>("coach_charge_terms", { p_signup: signupId, p_actor: actor });
       if (current.problem === "Coaches only.") checkProblem(current);
       if (current.attempt && current.attempt.id === prior.metadata?.coach_attempt) {
-        return { ...(await record(deps, signupId, prior, current.attempt.id)), amount: prior.amount, already: true, card: current.attempt.card };
+        return {
+          ...(await record(deps, signupId, prior, current.attempt.id)),
+          amount: prior.amount,
+          already: true,
+          card: current.attempt.card,
+        };
       }
       return { ...(await record(deps, signupId, prior)), amount: prior.amount, already: true };
     }
 
     t = await deps.rpc<ChargeTerms>("reserve_coach_charge", {
-      p_signup: signupId, p_actor: actor, p_customer: t.customer ?? null,
-      p_card_id: null, p_card: "",
+      p_signup: signupId,
+      p_actor: actor,
+      p_customer: t.customer ?? null,
+      p_card_id: null,
+      p_card: "",
     });
     checkProblem(t);
     if (t.credit) return { ok: true, payment_intent: "", amount: 0, credit: true };
@@ -55,7 +85,10 @@ export async function chargeOwed(deps: ChargeDeps, signupId: string, actor: stri
       const card = await savedCard(deps, t.customer!);
       if (!card) throw new ChargeProblem(`They have no saved card yet. ${PAY_LINK}`);
       t = await deps.rpc<ChargeTerms>("reserve_coach_charge", {
-        p_signup: signupId, p_actor: actor, p_customer: t.customer ?? null, p_card_id: card.id,
+        p_signup: signupId,
+        p_actor: actor,
+        p_customer: t.customer ?? null,
+        p_card_id: card.id,
         p_card: `${card.card?.brand ?? "card"} ${card.card?.last4 ?? ""}`.trim(),
       });
       checkProblem(t);
@@ -94,18 +127,25 @@ export async function chargeOwed(deps: ChargeDeps, signupId: string, actor: stri
   if (pi.status !== "succeeded") {
     if (pi.status === "canceled") {
       await deps.rpc("close_coach_charge", { p_attempt: attempt.id, p_state: "failed" });
-    } else if (pi.status === "requires_action" || pi.status === "requires_payment_method" || pi.status === "requires_confirmation") {
+    } else if (
+      pi.status === "requires_action" || pi.status === "requires_payment_method" ||
+      pi.status === "requires_confirmation"
+    ) {
       let current: Stripe.PaymentIntent;
       try {
         current = await deps.stripe.paymentIntents.cancel(pi.id);
       } catch (e) {
         // A cancellation can succeed at Stripe even when its response was lost.
-        current = await deps.stripe.paymentIntents.retrieve(pi.id, { expand: ["latest_charge"] }).catch(() => { throw e; });
+        current = await deps.stripe.paymentIntents.retrieve(pi.id, { expand: ["latest_charge"] }).catch(() => {
+          throw e;
+        });
       }
       if (current.status === "succeeded") {
         return { ...(await record(deps, signupId, current, attempt.id)), amount: current.amount, card: attempt.card };
       }
-      if (current.status !== "canceled") throw new ChargeProblem("This charge is still being processed. Try again later.");
+      if (current.status !== "canceled") {
+        throw new ChargeProblem("This charge is still being processed. Try again later.");
+      }
       await deps.rpc("close_coach_charge", { p_attempt: attempt.id, p_state: "failed" });
     } else {
       throw new ChargeProblem("This charge is still being processed. Try again later.");
@@ -122,7 +162,9 @@ function checkProblem(t: ChargeTerms) {
 async function recoverAttempt(deps: ChargeDeps, signupId: string, attempt: Attempt): Promise<ChargeResult> {
   // Search can lag behind Stripe writes. No result (or an inconclusive result) never proves no charge was made.
   const found = await deps.stripe.paymentIntents.search({
-    query: `metadata['coach_attempt']:'${attempt.id}'`, limit: 2, expand: ["data.latest_charge"],
+    query: `metadata['coach_attempt']:'${attempt.id}'`,
+    limit: 2,
+    expand: ["data.latest_charge"],
   });
   if (!found.has_more && found.data.length === 1) {
     const pi = found.data[0];
@@ -134,14 +176,21 @@ async function recoverAttempt(deps: ChargeDeps, signupId: string, attempt: Attem
       customer === attempt.params.customer && method === attempt.params.payment_method &&
       pi.amount === attempt.params.amount && pi.currency === "usd";
     if (matches && pi.status === "succeeded" && pi.amount_received === pi.amount) {
-      return { ...(await record(deps, signupId, pi, attempt.id)), amount: pi.amount, already: true, card: attempt.card };
+      return {
+        ...(await record(deps, signupId, pi, attempt.id)),
+        amount: pi.amount,
+        already: true,
+        card: attempt.card,
+      };
     }
     if (matches && pi.status === "canceled" && pi.amount_received === 0) {
       await deps.rpc("close_coach_charge", { p_attempt: attempt.id, p_state: "failed" });
       throw new ChargeProblem(`The previous charge was canceled. ${PAY_LINK}`, 402);
     }
   }
-  throw new ChargeProblem("This charge needs checking in Stripe before retrying or sending a Pay link. Do not charge again yet.");
+  throw new ChargeProblem(
+    "This charge needs checking in Stripe before retrying or sending a Pay link. Do not charge again yet.",
+  );
 }
 // The customer's default card if it is a card, otherwise their newest saved card.
 async function savedCard(deps: ChargeDeps, customerId: string): Promise<Stripe.PaymentMethod | null> {
@@ -157,12 +206,24 @@ async function record(deps: ChargeDeps, signupId: string, pi: Stripe.PaymentInte
   const charge = pi.latest_charge && typeof pi.latest_charge === "object" ? pi.latest_charge : null;
   const amount = pi.amount_received || pi.amount;
   const res = attemptId
-    ? await deps.rpc<Confirm>("finish_coach_charge", { p_attempt: attemptId, p_intent: pi.id, p_amount: amount, p_receipt: charge?.receipt_url ?? null })
-    : await deps.rpc<Confirm>("confirm_paid", { p_signup: signupId, p_intent: pi.id, p_session: null, p_amount: amount, p_receipt: charge?.receipt_url ?? null });
+    ? await deps.rpc<Confirm>("finish_coach_charge", {
+      p_attempt: attemptId,
+      p_intent: pi.id,
+      p_amount: amount,
+      p_receipt: charge?.receipt_url ?? null,
+    })
+    : await deps.rpc<Confirm>("confirm_paid", {
+      p_signup: signupId,
+      p_intent: pi.id,
+      p_session: null,
+      p_amount: amount,
+      p_receipt: charge?.receipt_url ?? null,
+    });
   if (res.ok) return { ok: true, payment_intent: pi.id };
   // Settled some other way meanwhile (marked paid, waived, removed): give the money back.
-  const refunds = await deps.stripe.refunds.create({ payment_intent: pi.id, metadata: { signup_id: signupId } },
-    { idempotencyKey: `refund-${pi.id}` }).then((refund) => [refund]).catch(async (e: unknown) => {
+  const refunds = await deps.stripe.refunds.create({ payment_intent: pi.id, metadata: { signup_id: signupId } }, {
+    idempotencyKey: `refund-${pi.id}`,
+  }).then((refund) => [refund]).catch(async (e: unknown) => {
     if ((e as { code?: string }).code !== "charge_already_refunded") throw e;
     const page = await deps.stripe.refunds.list({ payment_intent: pi.id, limit: 100 });
     const existing = page.data.filter((r) => r.status !== "failed" && r.status !== "canceled");
@@ -172,28 +233,40 @@ async function record(deps: ChargeDeps, signupId: string, pi: Stripe.PaymentInte
   let refund = refunds[0];
   if (attemptId) {
     await deps.rpc("save_coach_charge_refund", {
-      p_attempt: attemptId, p_refund: refund.id, p_status: refund.status,
+      p_attempt: attemptId,
+      p_refund: refund.id,
+      p_status: refund.status,
     });
   }
   if (refund.status !== "succeeded" && !refundFailed(refund)) {
     refund = await deps.stripe.refunds.retrieve(refund.id);
     if (attemptId) {
       await deps.rpc("save_coach_charge_refund", {
-        p_attempt: attemptId, p_refund: refund.id, p_status: refund.status,
+        p_attempt: attemptId,
+        p_refund: refund.id,
+        p_status: refund.status,
       });
     }
   }
   if (refundFailed(refund)) {
     await recordRefundFailed(deps.rpc, refund);
-    throw new ChargeProblem("That spot was already settled, but the refund failed. Contact the club before retrying.", 409);
+    throw new ChargeProblem(
+      "That spot was already settled, but the refund failed. Contact the club before retrying.",
+      409,
+    );
   }
   if (refund.status !== "succeeded") {
-    throw new ChargeProblem("That spot was already settled, but Stripe is still processing the refund. Contact the club before retrying.", 409);
+    throw new ChargeProblem(
+      "That spot was already settled, but Stripe is still processing the refund. Contact the club before retrying.",
+      409,
+    );
   }
   await deps.rpc("record_refund_for_intent", { p_intent: pi.id, p_refund: refund.id, p_amount: refund.amount });
   if (attemptId) {
     await deps.rpc("save_coach_charge_refund", {
-      p_attempt: attemptId, p_refund: refund.id, p_status: refund.status,
+      p_attempt: attemptId,
+      p_refund: refund.id,
+      p_status: refund.status,
     });
   }
   throw new ChargeProblem("That spot was already settled, so the charge was refunded straight away.", 409);

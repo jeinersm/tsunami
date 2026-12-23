@@ -5,10 +5,25 @@
 // Run after scripts/schema_snapshot.sh: deno run --allow-read --allow-write scripts/db_types.ts
 
 const SIMPLE: Record<string, string> = {
-  uuid: "string", text: "string", "character varying": "string", citext: "string", date: "string",
-  "time without time zone": "string", "timestamp with time zone": "string", "timestamp without time zone": "string",
-  interval: "string", inet: "string", integer: "number", bigint: "number", smallint: "number", numeric: "number",
-  real: "number", "double precision": "number", boolean: "boolean", jsonb: "Json", json: "Json",
+  uuid: "string",
+  text: "string",
+  "character varying": "string",
+  citext: "string",
+  date: "string",
+  "time without time zone": "string",
+  "timestamp with time zone": "string",
+  "timestamp without time zone": "string",
+  interval: "string",
+  inet: "string",
+  integer: "number",
+  bigint: "number",
+  smallint: "number",
+  numeric: "number",
+  real: "number",
+  "double precision": "number",
+  boolean: "boolean",
+  jsonb: "Json",
+  json: "Json",
 };
 
 // Split "a uuid, b text DEFAULT NULL::text" at the commas that separate arguments.
@@ -18,7 +33,10 @@ function splitArgs(list: string): string[] {
   for (const ch of list) {
     if (ch === "(") depth++;
     if (ch === ")") depth--;
-    if (ch === "," && depth === 0) { out.push(cur.trim()); cur = ""; } else cur += ch;
+    if (ch === "," && depth === 0) {
+      out.push(cur.trim());
+      cur = "";
+    } else cur += ch;
   }
   if (cur.trim()) out.push(cur.trim());
   return out;

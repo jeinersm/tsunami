@@ -1,7 +1,8 @@
 // Opening Stripe Checkout for a membership. One that renews gets one Checkout per player at a time: the database keeps
 // the attempt (recurring_checkouts in 20261219021304_recurring_checkout_and_pack_refunds.sql) with the request sent to
-// Stripe, so a second tap, another tab or a retry after a lost reply finds the same Checkout instead of opening another.
-// Choosing another plan, or the same one at a new price, closes the open Checkout first, so only one can be paid.
+// Stripe, so a second tap, another tab or a retry after a lost reply finds the same Checkout instead of opening
+// another. Choosing another plan, or the same one at a new price, closes the open Checkout first, so only one can be
+// paid.
 import type Stripe from "npm:stripe@17.7.0";
 import { refused } from "./refund_core.ts";
 import type { Rpc } from "./types.ts";
@@ -22,12 +23,17 @@ async function createMembershipSession(
     // An account without ACH activated (for example a new live account) refuses us_bank_account: sell by card instead
     // of failing the purchase.
     const err = e as { type?: string; param?: string; message?: string };
-    if (err.type !== "StripeInvalidRequestError" ||
-      !(err.param?.startsWith("payment_method_types") || err.message?.includes("payment_method_types"))) throw e;
+    if (
+      err.type !== "StripeInvalidRequestError" ||
+      !(err.param?.startsWith("payment_method_types") || err.message?.includes("payment_method_types"))
+    ) throw e;
     console.warn("ACH not available on this Stripe account; membership Checkout falls back to cards");
     // Stripe saves the refusal under the key and rejects the key with different details, so cards need their own. Every
     // attempt gets the same saved refusal, so they all end up at the same card Checkout.
-    return await sessions.create({ ...params, payment_method_types: ["card"] }, key ? { idempotencyKey: key + "-card" } : undefined);
+    return await sessions.create(
+      { ...params, payment_method_types: ["card"] },
+      key ? { idempotencyKey: key + "-card" } : undefined,
+    );
   }
 }
 
@@ -59,7 +65,7 @@ async function closeOthers(sessions: Checkout, customer: string | undefined, kee
 
 type Attempt = {
   id: string;
-  current: boolean;      // still the plan, price and start date they chose
+  current: boolean; // still the plan, price and start date they chose
   created_at: number;
   expires_at: number;
   stripe_session_id: string | null;
@@ -91,7 +97,11 @@ export async function recurringCheckout(
   let replace: string | null = null;
   for (let i = 0; i < 2; i++) {
     const attempt: Attempt | { problem: string } = await rpc("reserve_recurring_checkout", {
-      p_user: args.userId, p_plan: args.planId, p_terms: args.terms, p_params: args.params, p_replace: replace,
+      p_user: args.userId,
+      p_plan: args.planId,
+      p_terms: args.terms,
+      p_params: args.params,
+      p_replace: replace,
     });
     if ("problem" in attempt) return attempt;
     // Another tab chose something else while we replaced the old attempt: leave the Checkout it just opened.
@@ -108,8 +118,8 @@ export async function recurringCheckout(
     } else {
       session = await findSession(sessions, attempt);
     }
-    // One they no longer want is made too: another tab may be making it right now, and the same key gets the same Checkout,
-    // so it can be closed below.
+    // One they no longer want is made too: another tab may be making it right now, and the same key gets the same
+    // Checkout, so it can be closed below.
     if (!session && attempt.expires_at - now >= 31 * 60) {
       const { params } = attempt;
       if (!params.success_url) throw new Error("Membership checkout requires a success URL");
@@ -120,12 +130,19 @@ export async function recurringCheckout(
         success_url: params.success_url.replace("?member={CHECKOUT_SESSION_ID}", `?member=${attempt.id}`),
         metadata,
         ...(params.mode === "subscription"
-          ? { subscription_data: { ...params.subscription_data, metadata: { ...params.subscription_data?.metadata, ...metadata } } }
+          ? {
+            subscription_data: {
+              ...params.subscription_data,
+              metadata: { ...params.subscription_data?.metadata, ...metadata },
+            },
+          }
           : { payment_intent_data: { ...params.payment_intent_data, metadata } }),
         expires_at: attempt.expires_at,
       }, "membership-checkout-" + attempt.id).catch(async (e) => {
         // Refused outright: Stripe repeats that answer to the same request, so let the next tap start a new one.
-        if (refused(e) && e.statusCode < 500) await rpc("finish_recurring_checkout", { p_user: args.userId, p_attempt: attempt.id });
+        if (refused(e) && e.statusCode < 500) {
+          await rpc("finish_recurring_checkout", { p_user: args.userId, p_attempt: attempt.id });
+        }
         throw e;
       });
       if (!await rpc<boolean>("checkout_attempt_current", { p_user: args.userId, p_attempt: attempt.id })) {

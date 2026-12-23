@@ -1,5 +1,5 @@
-// The design rules in docs/architecture.md ("Rules the tests enforce"), checked against the code itself so a change that
-// breaks one fails CI instead of waiting for a reviewer to notice. The database's half of these rules is in
+// The design rules in docs/architecture.md ("Rules the tests enforce"), checked against the code itself so a change
+// that breaks one fails CI instead of waiting for a reviewer to notice. The database's half of these rules is in
 // tests/db_test.sql ("architecture rules").
 import { assertEquals } from "jsr:@std/assert@1";
 
@@ -9,8 +9,9 @@ const list = (dir: string, ext: string): string[] => {
   const out: string[] = [];
   for (const entry of Deno.readDirSync(new URL(dir, root))) {
     const path = dir + entry.name;
-    if (entry.isDirectory && entry.name !== "vendor" && entry.name !== "node_modules") out.push(...list(path + "/", ext));
-    else if (entry.isFile && entry.name.endsWith(ext)) out.push(path);
+    if (entry.isDirectory && entry.name !== "vendor" && entry.name !== "node_modules") {
+      out.push(...list(path + "/", ext));
+    } else if (entry.isFile && entry.name.endsWith(ext)) out.push(path);
   }
   return out.sort();
 };
@@ -55,20 +56,31 @@ Deno.test("rule: every table the site or a function names is a literal, so the w
 
 // Static imports between the site's own modules. Coach tools load later with import(), which is not a cycle risk.
 export function importGraph(files: Record<string, string>): Record<string, string[]> {
-  return Object.fromEntries(Object.entries(files).map(([name, src]) => [name,
-    [...src.matchAll(/^import\s[^;]*?from\s+"\.\/([\w-]+\.js)(?:\?[^"]*)?";/gms)].map((m) => m[1])]));
+  return Object.fromEntries(
+    Object.entries(files).map((
+      [name, src],
+    ) => [name, [...src.matchAll(/^import\s[^;]*?from\s+"\.\/([\w-]+\.js)(?:\?[^"]*)?";/gms)].map((m) => m[1])]),
+  );
 }
 export function findCycle(graph: Record<string, string[]>): string[] | null {
   const state: Record<string, number> = {}, path: string[] = [];
   const visit = (n: string): string[] | null => {
     if (state[n] === 1) return [...path.slice(path.indexOf(n)), n];
     if (state[n] === 2) return null;
-    state[n] = 1; path.push(n);
-    for (const d of graph[n] || []) { const c = visit(d); if (c) return c; }
-    path.pop(); state[n] = 2;
+    state[n] = 1;
+    path.push(n);
+    for (const d of graph[n] || []) {
+      const c = visit(d);
+      if (c) return c;
+    }
+    path.pop();
+    state[n] = 2;
     return null;
   };
-  for (const n of Object.keys(graph).sort()) { const c = visit(n); if (c) return c; }
+  for (const n of Object.keys(graph).sort()) {
+    const c = visit(n);
+    if (c) return c;
+  }
   return null;
 }
 
@@ -81,7 +93,11 @@ Deno.test("rule: the site's modules import each other without a cycle", () => {
 // member typed can't become script. Anything that parses a string as HTML or code would undo that.
 export function rawHtml(source: string): string[] {
   // `\binnerHTML\s*:` too: h() copies any property it is given onto the element, so h("p", { innerHTML }) counts.
-  return [...source.matchAll(/\b(innerHTML|outerHTML|srcdoc)\s*[=:]|insertAdjacentHTML|document\.write|\beval\(|new Function\(/g)]
+  return [
+    ...source.matchAll(
+      /\b(innerHTML|outerHTML|srcdoc)\s*[=:]|insertAdjacentHTML|document\.write|\beval\(|new Function\(/g,
+    ),
+  ]
     .map((m) => m[0]);
 }
 
@@ -108,10 +124,13 @@ Deno.test("the rule checks catch what they are meant to", () => {
   assertEquals(rawHtml(`el.innerHTML = note; el.insertAdjacentHTML("beforeend", x); eval(s)`).length, 3);
   assertEquals(rawHtml(`h("p", { innerHTML: note })`).length, 1);
   assertEquals(rawHtml(`h("p", { text: note }); el.textContent = note`), []);
-  assertEquals(findCycle(importGraph({
-    "a.js": `import { b } from "./b.js?v=__BUILD__";`,
-    "b.js": `import {\n  a\n} from "./a.js?v=__BUILD__";`,
-  })), ["a.js", "b.js", "a.js"]);
+  assertEquals(
+    findCycle(importGraph({
+      "a.js": `import { b } from "./b.js?v=__BUILD__";`,
+      "b.js": `import {\n  a\n} from "./a.js?v=__BUILD__";`,
+    })),
+    ["a.js", "b.js", "a.js"],
+  );
   assertEquals(findCycle(importGraph({ "a.js": `import { b } from "./b.js";`, "b.js": "" })), null);
   assertEquals(/\b(sk|rk)_(live|test)_[0-9A-Za-z]{20,}/.test("sk_live_" + "51AbCdEfGhIjKlMnOpQrStUv"), true);
 });

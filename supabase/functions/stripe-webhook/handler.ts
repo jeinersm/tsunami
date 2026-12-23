@@ -27,7 +27,13 @@ export function makeWebhookHandler(deps: Deps) {
     const body = await req.text();
     let event: Stripe.Event;
     try {
-      event = await deps.stripe.webhooks.constructEventAsync(body, signature, deps.webhookSecret, undefined, deps.cryptoProvider);
+      event = await deps.stripe.webhooks.constructEventAsync(
+        body,
+        signature,
+        deps.webhookSecret,
+        undefined,
+        deps.cryptoProvider,
+      );
     } catch (_e) {
       return fail("Bad signature.", 400);
     }
@@ -54,7 +60,8 @@ export async function handleEvent(event: Stripe.Event, deps: Deps): Promise<Reco
       await deps.rpc("finish_membership_checkout_attempt", { p_session: session.id, p_status: "failed" });
       if (session.metadata.user_id && session.metadata.membership_checkout_id) {
         await deps.rpc("finish_recurring_checkout", {
-          p_user: session.metadata.user_id, p_attempt: session.metadata.membership_checkout_id,
+          p_user: session.metadata.user_id,
+          p_attempt: session.metadata.membership_checkout_id,
         });
       }
       return { failed: session.id };
@@ -92,14 +99,22 @@ async function checkoutCompleted(session: Stripe.Checkout.Session, deps: Deps) {
   const amount = session.amount_total ?? pi.amount_received ?? pi.amount;
 
   const res = await deps.rpc<ConfirmResult>("confirm_paid", {
-    p_signup: signupId, p_intent: intent, p_session: session.id, p_amount: amount, p_receipt: charge?.receipt_url ?? null,
+    p_signup: signupId,
+    p_intent: intent,
+    p_session: session.id,
+    p_amount: amount,
+    p_receipt: charge?.receipt_url ?? null,
   });
   await deps.rpc("save_signup_checkout", { p_signup: signupId, p_session: session.id, p_intent: intent });
   if (res.ok) return { confirmed: signupId, already: !!res.already };
 
   // The database refused the payment (spot gone, practice closed, already paid): give the money back.
   const refund = await refundIntent(intent, deps, { signup_id: signupId });
-  await deps.rpc("record_signup_checkout_refund", { p_session: session.id, p_refund: refund.id, p_state: refund.status });
+  await deps.rpc("record_signup_checkout_refund", {
+    p_session: session.id,
+    p_refund: refund.id,
+    p_state: refund.status,
+  });
   if (refund.status === "succeeded") {
     await deps.rpc("record_refund_for_intent", { p_intent: intent, p_refund: refund.id, p_amount: refund.amount });
     return { refunded: intent, reason: res.reason, refund: refund.id };
@@ -131,23 +146,32 @@ async function membershipOnce(session: Stripe.Checkout.Session, deps: Deps) {
     const code = session.metadata?.discount_code_id;
     if (code) {
       await deps.rpc("record_discount_use", {
-        p_user: session.metadata?.user_id || null, p_customer: idOf(session.customer), p_code: code, p_ref: session.id,
+        p_user: session.metadata?.user_id || null,
+        p_customer: idOf(session.customer),
+        p_code: code,
+        p_ref: session.id,
         p_plan: session.metadata?.plan_id || null,
       });
     }
     await deps.rpc("finish_membership_checkout_attempt", { p_session: session.id, p_status: "confirmed" });
     if (session.metadata?.user_id && session.metadata.membership_checkout_id) {
       await deps.rpc("finish_recurring_checkout", {
-        p_user: session.metadata.user_id, p_attempt: session.metadata.membership_checkout_id,
+        p_user: session.metadata.user_id,
+        p_attempt: session.metadata.membership_checkout_id,
       });
     }
     return { membership_once: res };
   }
   const refund = await refundIntent(intent, deps, { kind: "membership_once" });
-  await deps.rpc("record_membership_checkout_refund", { p_session: session.id, p_refund: refund.id, p_state: refund.status });
+  await deps.rpc("record_membership_checkout_refund", {
+    p_session: session.id,
+    p_refund: refund.id,
+    p_state: refund.status,
+  });
   if (session.metadata?.user_id && session.metadata.membership_checkout_id) {
     await deps.rpc("finish_recurring_checkout", {
-      p_user: session.metadata.user_id, p_attempt: session.metadata.membership_checkout_id,
+      p_user: session.metadata.user_id,
+      p_attempt: session.metadata.membership_checkout_id,
     });
   }
   deps.log?.(`one-time membership ${intent} refunded: ${res.reason}`);
@@ -159,10 +183,16 @@ async function saveMembershipAttempt(session: Stripe.Checkout.Session, deps: Dep
   if (!meta?.user_id || !meta.plan_id) return;
   if (meta.membership_checkout_id) {
     await deps.rpc("save_recurring_checkout", {
-      p_user: meta.user_id, p_attempt: meta.membership_checkout_id, p_session: session.id,
+      p_user: meta.user_id,
+      p_attempt: meta.membership_checkout_id,
+      p_session: session.id,
     });
   }
-  await deps.rpc("save_membership_checkout_attempt", { p_user: meta.user_id, p_plan: meta.plan_id, p_session: session.id });
+  await deps.rpc("save_membership_checkout_attempt", {
+    p_user: meta.user_id,
+    p_plan: meta.plan_id,
+    p_session: session.id,
+  });
 }
 
 // The bootcamp pack (031_bootcamp_pack.sql). The database grants its sessions once; if it can't be honoured (they
@@ -175,12 +205,20 @@ async function packPaid(session: Stripe.Checkout.Session, deps: Deps) {
   const pi = await deps.stripe.paymentIntents.retrieve(intent, { expand: ["latest_charge"] });
   const charge = pi.latest_charge && typeof pi.latest_charge === "object" ? pi.latest_charge : null;
   const res = await deps.rpc<{ ok: boolean; already?: boolean; reason?: string }>("complete_pack_purchase", {
-    p_purchase: purchase, p_intent: intent, p_session: session.id,
-    p_amount: session.amount_total ?? pi.amount_received ?? pi.amount, p_receipt: charge?.receipt_url ?? null,
+    p_purchase: purchase,
+    p_intent: intent,
+    p_session: session.id,
+    p_amount: session.amount_total ?? pi.amount_received ?? pi.amount,
+    p_receipt: charge?.receipt_url ?? null,
   });
   if (res.ok) return { pack: res };
   const refund = await refundIntent(intent, deps, { kind: "pack" });
-  await deps.rpc("record_rejected_pack_checkout", { p_purchase: purchase, p_intent: intent, p_refund: refund.id, p_state: refund.status });
+  await deps.rpc("record_rejected_pack_checkout", {
+    p_purchase: purchase,
+    p_intent: intent,
+    p_refund: refund.id,
+    p_state: refund.status,
+  });
   deps.log?.(`bootcamp pack ${intent} refunded: ${res.reason}`);
   return { refunded: intent, reason: res.reason, refund: refund.id };
 }
@@ -188,9 +226,15 @@ async function packPaid(session: Stripe.Checkout.Session, deps: Deps) {
 // Idempotent: the same key always returns the same refund, and an already refunded charge is not an error. Stripe
 // refuses a key reused with different details, so metadata must not change between deliveries of one event (the reason
 // for refusing does, so it stays out).
-async function refundIntent(intent: string, deps: Deps, metadata: Record<string, string>): Promise<{ id: string; amount: number; status: string }> {
+async function refundIntent(
+  intent: string,
+  deps: Deps,
+  metadata: Record<string, string>,
+): Promise<{ id: string; amount: number; status: string }> {
   try {
-    const r = await deps.stripe.refunds.create({ payment_intent: intent, metadata }, { idempotencyKey: `refund-${intent}` });
+    const r = await deps.stripe.refunds.create({ payment_intent: intent, metadata }, {
+      idempotencyKey: `refund-${intent}`,
+    });
     return { id: r.id, amount: r.amount, status: r.status ?? "pending" };
   } catch (e) {
     if ((e as { code?: string }).code !== "charge_already_refunded") throw e;
@@ -217,15 +261,18 @@ async function subscriptionChanged(eventSub: Stripe.Subscription, deps: Deps) {
     if ((e as { code?: string }).code !== "resource_missing") throw e;
   }
   const end = periodEnd(sub);
-  const res = await deps.rpc<{ ok: boolean; reason?: string; user_id?: string; active?: boolean }>("apply_subscription", {
-    p_user: sub.metadata?.user_id || null,
-    p_customer: idOf(sub.customer),
-    p_plan: sub.metadata?.plan_id || null,
-    p_sub: sub.id,
-    p_status: sub.status,
-    p_period_end: end ? new Date(end * 1000).toISOString() : null,
-    p_cancel_at_end: !!(sub.cancel_at_period_end || sub.cancel_at),
-  });
+  const res = await deps.rpc<{ ok: boolean; reason?: string; user_id?: string; active?: boolean }>(
+    "apply_subscription",
+    {
+      p_user: sub.metadata?.user_id || null,
+      p_customer: idOf(sub.customer),
+      p_plan: sub.metadata?.plan_id || null,
+      p_sub: sub.id,
+      p_status: sub.status,
+      p_period_end: end ? new Date(end * 1000).toISOString() : null,
+      p_cancel_at_end: !!(sub.cancel_at_period_end || sub.cancel_at),
+    },
+  );
   if (!res.ok) deps.log?.(`subscription ${sub.id} not applied: ${res.reason}`);
   // Saved, or over without being used: the Checkout it came from is done, so they may open another one later.
   const checkout = sub.metadata?.membership_checkout_id;
@@ -238,7 +285,8 @@ async function subscriptionChanged(eventSub: Stripe.Subscription, deps: Deps) {
   // A discount code: the database counts the use, and says whether the subscription must stop renewing because the code
   // will not be live on the renewal date (or may renew again because a coach brought the code back).
   const code = await deps.rpc<{ action: string | null }>("membership_code_check", {
-    p_sub: sub.id, p_code: sub.metadata?.discount_code_id || null,
+    p_sub: sub.id,
+    p_code: sub.metadata?.discount_code_id || null,
   });
   const told = await applyCodeAction(deps.stripe, sub, code?.action);
   return { membership: res, ...(told ? { code: told } : {}) };
@@ -284,7 +332,8 @@ async function invoicePaid(inv: Stripe.Invoice, deps: Deps) {
     p_description: inv.lines?.data?.[0]?.description ?? "Membership",
   };
   const res = await deps.rpc<{ ok: boolean }>("record_membership_invoice", {
-    ...invoiceArgs, p_intent: eventIntent,
+    ...invoiceArgs,
+    p_intent: eventIntent,
   });
   const { sub, meta } = invoiceSubscription(inv);
   // A deferred Checkout creates a zero-dollar opening invoice. Its first charge
@@ -321,8 +370,8 @@ function invoiceSubscription(inv: Stripe.Invoice) {
   };
 }
 
-// A membership renewal (or its retry) failed. Stripe sends this for every failed attempt; the database keeps one row per
-// invoice, emails the member once, and decides what the membership still covers.
+// A membership renewal (or its retry) failed. Stripe sends this for every failed attempt; the database keeps one row
+// per invoice, emails the member once, and decides what the membership still covers.
 async function invoiceFailed(inv: Stripe.Invoice, deps: Deps) {
   const { sub, plan } = invoiceSubscription(inv);
   if (!sub) return { ignored: "not a membership invoice" };
@@ -367,9 +416,13 @@ async function recordSucceededRefunds(intent: string, deps: Deps) {
     for (const refund of page.data) {
       if (refund.status !== "succeeded") continue;
       await deps.rpc("record_refund_for_intent", {
-        p_intent: intent, p_refund: refund.id, p_amount: refund.amount,
+        p_intent: intent,
+        p_refund: refund.id,
+        p_amount: refund.amount,
       });
-      if (refund.metadata?.signup_id || refund.metadata?.kind === "membership_once" || refund.metadata?.kind === "pack") {
+      if (
+        refund.metadata?.signup_id || refund.metadata?.kind === "membership_once" || refund.metadata?.kind === "pack"
+      ) {
         await deps.rpc("update_checkout_refund_state", { p_refund: refund.id, p_state: refund.status });
       }
       await deps.rpc("update_coach_charge_refund_status", { p_refund: refund.id, p_status: refund.status });
@@ -384,7 +437,8 @@ async function recordSucceededRefunds(intent: string, deps: Deps) {
   return { refunds_recorded: n };
 }
 
-// Covers refunds made in the Stripe dashboard. Refunds this app made are already recorded, and recording twice is a no-op.
+// Covers refunds made in the Stripe dashboard. Refunds this app made are already recorded, and recording twice is a
+// no-op.
 async function chargeRefunded(charge: Stripe.Charge, deps: Deps) {
   const intent = idOf(charge.payment_intent);
   if (!intent) return { ignored: "no payment intent" };
@@ -400,7 +454,9 @@ async function refundChanged(refund: Stripe.Refund, deps: Deps) {
   }
   if (refund.status === "succeeded" && idOf(refund.payment_intent)) {
     await deps.rpc("record_refund_for_intent", {
-      p_intent: idOf(refund.payment_intent), p_refund: refund.id, p_amount: refund.amount,
+      p_intent: idOf(refund.payment_intent),
+      p_refund: refund.id,
+      p_amount: refund.amount,
     });
   }
   if (refundFailed(refund)) {

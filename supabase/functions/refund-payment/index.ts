@@ -1,7 +1,16 @@
 // POST /functions/v1/refund-payment   body: {payment_id, amount_cents, request_id}   (admins only)
-// Refunds some or all of a payment from Coach tools, Payments. coach_refund_plan checks the amount against what is left.
-// body: {pack_purchase_id} refunds a bootcamp pack pro-rata instead (031): the database works out the amount.
-import { callerFromRequest, fail, json, preflight, rpc, stripe, stripeNotReady, TWO_STEP_NEEDED } from "../_shared/lib.ts";
+// Refunds some or all of a payment from Coach tools, Payments. coach_refund_plan checks the amount against what is
+// left. body: {pack_purchase_id} refunds a bootcamp pack pro-rata instead (031): the database works out the amount.
+import {
+  callerFromRequest,
+  fail,
+  json,
+  preflight,
+  rpc,
+  stripe,
+  stripeNotReady,
+  TWO_STEP_NEEDED,
+} from "../_shared/lib.ts";
 import { packRefund, PackRefundOpen } from "../_shared/pack.ts";
 import { coachRefund } from "../_shared/refund_core.ts";
 
@@ -16,12 +25,18 @@ Deno.serve(async (req) => {
   if (!caller.isAdmin) return fail(caller.needsTwoStep ? TWO_STEP_NEEDED : "Admins only.", 403);
   const user = caller.user;
   const body = await req.json().catch(() => ({})) as {
-    payment_id?: string; amount_cents?: number; request_id?: string; pack_purchase_id?: string;
+    payment_id?: string;
+    amount_cents?: number;
+    request_id?: string;
+    pack_purchase_id?: string;
   };
   if (body.pack_purchase_id !== undefined) {
     if (!/^[0-9a-f-]{36}$/i.test(body.pack_purchase_id)) return fail("Send pack_purchase_id.");
     try {
-      return json({ ok: true, ...await packRefund({ stripe, rpc }, { purchaseId: body.pack_purchase_id, actor: user.id }) });
+      return json({
+        ok: true,
+        ...await packRefund({ stripe, rpc }, { purchaseId: body.pack_purchase_id, actor: user.id }),
+      });
     } catch (e) {
       const msg = (e as Error).message ?? "";
       // The plan's reasons (already refunded, nothing unused) are for the admin. Anything after it is retried.
@@ -37,7 +52,10 @@ Deno.serve(async (req) => {
   }
   try {
     const r = await coachRefund({ stripe, rpc }, {
-      paymentId: body.payment_id, amount: body.amount_cents!, requestId: body.request_id!, actor: user.id,
+      paymentId: body.payment_id,
+      amount: body.amount_cents!,
+      requestId: body.request_id!,
+      actor: user.id,
     });
     return json({ ok: true, ...r });
   } catch (e) {

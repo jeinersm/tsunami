@@ -31,7 +31,10 @@ export async function sendEmailBatch(deps: EmailDeps, limit = 20) {
       r = { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
     await deps.rpc("email_done", {
-      p_id: e.id, p_ok: r.ok, p_error: r.ok ? null : r.error || "Not sent.", p_permanent: !r.ok && !!r.permanent,
+      p_id: e.id,
+      p_ok: r.ok,
+      p_error: r.ok ? null : r.error || "Not sent.",
+      p_permanent: !r.ok && !!r.permanent,
     });
     if (r.ok) sent++;
     else failed++;

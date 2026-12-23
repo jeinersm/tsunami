@@ -1,9 +1,20 @@
 // Persistent saved-card attempts: use a real database and a fake Stripe.
 import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
-import { ChargeProblem, chargeOwed } from "../../supabase/functions/_shared/coach_charge.ts";
+import { chargeOwed, ChargeProblem } from "../../supabase/functions/_shared/coach_charge.ts";
 import { makeWebhookHandler } from "../../supabase/functions/stripe-webhook/handler.ts";
-import { checkoutSession, cryptoProvider, event, FakeStripe, freshDatabase, player, rpcFor, someoneWaits, type Sql, uniq,
-  WEBHOOK_SECRET } from "./harness.ts";
+import {
+  checkoutSession,
+  cryptoProvider,
+  event,
+  FakeStripe,
+  freshDatabase,
+  player,
+  rpcFor,
+  someoneWaits,
+  type Sql,
+  uniq,
+  WEBHOOK_SECRET,
+} from "./harness.ts";
 import type { RpcCall } from "../../supabase/functions/_shared/types.ts";
 
 const sql: Sql = await freshDatabase("tsunami_fn_charge_attempt");
@@ -38,7 +49,10 @@ Deno.test("uncertain charge reuses saved parameters and original coach even if d
   s.paymentIntents.create = async (params, options) => {
     requests.push(JSON.stringify(params));
     const result = await create(params, options);
-    if (lost) { lost = false; throw new Error("response lost"); }
+    if (lost) {
+      lost = false;
+      throw new Error("response lost");
+    }
     return result;
   };
   await assertRejects(() => chargeOwed(deps(s), p.signupId, coach), Error, "response lost");
@@ -53,46 +67,59 @@ Deno.test("uncertain charge reuses saved parameters and original coach even if d
   const [a] = await sql`select * from public.coach_charge_attempts where signup_id = ${p.signupId}`;
   assertEquals([a.actor, a.state, a.idempotency_key], [coach, "completed", s.intentKeys[0]]);
   assertEquals((s.intentsMade[0].metadata as Record<string, string>).charged_by, undefined);
-  const logs = await sql`select actor from public.activity_log where action = 'card_charged' and details->>'signup_id' = ${p.signupId}`;
+  const logs =
+    await sql`select actor from public.activity_log where action = 'card_charged' and details->>'signup_id' = ${p.signupId}`;
   assertEquals(logs.map((l) => l.actor), [coach]);
 });
 
-Deno.test("a player Pay link competing with a saved-card charge keeps one payment and refunds the other", opts, async () => {
-  for (const playerFirst of [true, false]) {
-    const stripe = new FakeStripe();
-    const p = await owing();
-    stripe.cards.set(p.customer, [{ id: "pm_competing", card: { brand: "visa", last4: "4242" } }]);
-    const handler = makeWebhookHandler({ stripe: stripe.asStripe(), rpc, webhookSecret: WEBHOOK_SECRET, cryptoProvider });
-    const playerIntent = uniq("pi");
-    const playerPaid = async () => {
-      const message = event("checkout.session.completed", checkoutSession(p.signupId, p.id, playerIntent));
-      const reply = await handler(await stripe.signedRequest(message));
-      assertEquals(reply.status, 200);
-    };
-    const create = stripe.paymentIntents.create;
-    let coachIntent = "";
-    stripe.paymentIntents.create = async (params, options) => {
-      const pi = await create(params, options);
-      assert(typeof pi.id === "string");
-      coachIntent = pi.id;
-      if (playerFirst) await playerPaid();
-      return pi;
-    };
+Deno.test(
+  "a player Pay link competing with a saved-card charge keeps one payment and refunds the other",
+  opts,
+  async () => {
+    for (const playerFirst of [true, false]) {
+      const stripe = new FakeStripe();
+      const p = await owing();
+      stripe.cards.set(p.customer, [{ id: "pm_competing", card: { brand: "visa", last4: "4242" } }]);
+      const handler = makeWebhookHandler({
+        stripe: stripe.asStripe(),
+        rpc,
+        webhookSecret: WEBHOOK_SECRET,
+        cryptoProvider,
+      });
+      const playerIntent = uniq("pi");
+      const playerPaid = async () => {
+        const message = event("checkout.session.completed", checkoutSession(p.signupId, p.id, playerIntent));
+        const reply = await handler(await stripe.signedRequest(message));
+        assertEquals(reply.status, 200);
+      };
+      const create = stripe.paymentIntents.create;
+      let coachIntent = "";
+      stripe.paymentIntents.create = async (params, options) => {
+        const pi = await create(params, options);
+        assert(typeof pi.id === "string");
+        coachIntent = pi.id;
+        if (playerFirst) await playerPaid();
+        return pi;
+      };
 
-    if (playerFirst) {
-      await assertRejects(() => chargeOwed(deps(stripe), p.signupId, coach), ChargeProblem, "was refunded");
-    } else {
-      assert((await chargeOwed(deps(stripe), p.signupId, coach)).ok);
-      await playerPaid();
+      if (playerFirst) {
+        await assertRejects(() => chargeOwed(deps(stripe), p.signupId, coach), ChargeProblem, "was refunded");
+      } else {
+        assert((await chargeOwed(deps(stripe), p.signupId, coach)).ok);
+        await playerPaid();
+      }
+      const [signup] = await sql`select stripe_payment_intent, owed_since from public.signups where id=${p.signupId}`;
+      const [balance] =
+        await sql`select sum(amount_cents)::int as net from public.payments where signup_id=${p.signupId}`;
+      assertEquals(signup.stripe_payment_intent, playerFirst ? playerIntent : coachIntent);
+      assertEquals(signup.owed_since, null);
+      assertEquals(balance.net, 1500);
+      assertEquals(stripe.refundsMade.map((refund) => refund.params.payment_intent), [
+        playerFirst ? coachIntent : playerIntent,
+      ]);
     }
-    const [signup] = await sql`select stripe_payment_intent, owed_since from public.signups where id=${p.signupId}`;
-    const [balance] = await sql`select sum(amount_cents)::int as net from public.payments where signup_id=${p.signupId}`;
-    assertEquals(signup.stripe_payment_intent, playerFirst ? playerIntent : coachIntent);
-    assertEquals(signup.owed_since, null);
-    assertEquals(balance.net, 1500);
-    assertEquals(stripe.refundsMade.map((refund) => refund.params.payment_intent), [playerFirst ? coachIntent : playerIntent]);
-  }
-});
+  },
+);
 
 Deno.test("a definitive decline permits a fresh attempt, an uncertain error does not", opts, async () => {
   const s = new FakeStripe(), p = await owing();
@@ -102,14 +129,17 @@ Deno.test("a definitive decline permits a fresh attempt, an uncertain error does
   s.cardDeclines.clear();
   await chargeOwed(deps(s), p.signupId, coach);
   assert(s.intentKeys[0] !== s.intentKeys[1]);
-  const attempts = await sql`select state from public.coach_charge_attempts where signup_id = ${p.signupId} order by created_at`;
+  const attempts =
+    await sql`select state from public.coach_charge_attempts where signup_id = ${p.signupId} order by created_at`;
   assertEquals(attempts.map((a) => a.state), ["failed", "completed"]);
 });
 
 Deno.test("an old uncertain attempt is never resent after Stripe may forget its key", opts, async () => {
   const s = new FakeStripe(), p = await owing();
   s.cards.set(p.customer, [{ id: "pm_timeout", card: { brand: "visa", last4: "4242" } }]);
-  s.paymentIntents.create = async () => { throw new Error("network timeout"); };
+  s.paymentIntents.create = async () => {
+    throw new Error("network timeout");
+  };
   await assertRejects(() => chargeOwed(deps(s), p.signupId, coach), Error, "network timeout");
   await sql`update public.coach_charge_attempts set created_at = now() - interval '24 hours' where signup_id = ${p.signupId}`;
   const e = await assertRejects(() => chargeOwed(deps(s), p.signupId, other), ChargeProblem);
@@ -124,7 +154,8 @@ Deno.test("an eligible retry replays the original request when the first never r
   const create = s.paymentIntents.create;
   const requests: string[] = [], keys: (string | undefined)[] = [];
   s.paymentIntents.create = async (params, options) => {
-    requests.push(JSON.stringify(params)); keys.push(options?.idempotencyKey);
+    requests.push(JSON.stringify(params));
+    keys.push(options?.idempotencyKey);
     if (requests.length === 1) throw new Error("network timeout before send");
     return await create(params, options);
   };
@@ -141,10 +172,16 @@ Deno.test("revoking consent after an unanswered request never sends another crea
   const s = new FakeStripe(), p = await owing();
   s.cards.set(p.customer, [{ id: "pm_revoke", card: { brand: "visa", last4: "4242" } }]);
   let calls = 0;
-  s.paymentIntents.create = async () => { calls++; throw new Error("network timeout before send"); };
+  s.paymentIntents.create = async () => {
+    calls++;
+    throw new Error("network timeout before send");
+  };
   await assertRejects(() => chargeOwed(deps(s), p.signupId, coach), Error, "network timeout");
   await sql`update public.profiles set card_charge_ok_at = null where id = ${p.id}`;
-  const terms = await rpc<{ eligibility_problem: string }>("coach_charge_terms", { p_signup: p.signupId, p_actor: other });
+  const terms = await rpc<{ eligibility_problem: string }>("coach_charge_terms", {
+    p_signup: p.signupId,
+    p_actor: other,
+  });
   assert(terms.eligibility_problem.includes("not allowed"));
   await assertRejects(() => chargeOwed(deps(s), p.signupId, other), ChargeProblem, "checking in Stripe");
   assertEquals(calls, 1);
@@ -156,10 +193,16 @@ Deno.test("settling a spot after an unanswered request never sends another creat
   const s = new FakeStripe(), p = await owing();
   s.cards.set(p.customer, [{ id: "pm_settled", card: { brand: "visa", last4: "4242" } }]);
   let calls = 0;
-  s.paymentIntents.create = async () => { calls++; throw new Error("network timeout before send"); };
+  s.paymentIntents.create = async () => {
+    calls++;
+    throw new Error("network timeout before send");
+  };
   await assertRejects(() => chargeOwed(deps(s), p.signupId, coach), Error, "network timeout");
   await sql`update public.signups set paid_via = 'manual', owed_since = null where id = ${p.signupId}`;
-  const terms = await rpc<{ eligibility_problem: string }>("coach_charge_terms", { p_signup: p.signupId, p_actor: coach });
+  const terms = await rpc<{ eligibility_problem: string }>("coach_charge_terms", {
+    p_signup: p.signupId,
+    p_actor: coach,
+  });
   assertEquals(terms.eligibility_problem, "Nothing is owed for that spot.");
   await assertRejects(() => chargeOwed(deps(s), p.signupId, coach), ChargeProblem, "checking in Stripe");
   assertEquals(calls, 1);
@@ -182,7 +225,8 @@ Deno.test("a charge made before consent was revoked is recovered without creatin
   assertEquals(s.intentKeys.length, 1);
   const [a] = await sql`select actor, state from public.coach_charge_attempts where signup_id = ${p.signupId}`;
   assertEquals([a.actor, a.state], [coach, "completed"]);
-  const logs = await sql`select actor from public.activity_log where action = 'card_charged' and details->>'signup_id' = ${p.signupId}`;
+  const logs =
+    await sql`select actor from public.activity_log where action = 'card_charged' and details->>'signup_id' = ${p.signupId}`;
   assertEquals(logs.map((l) => l.actor), [coach]);
 });
 
@@ -241,11 +285,16 @@ Deno.test("a mismatched Stripe search result cannot resolve a pending attempt", 
 Deno.test("revoked admin access cannot inspect or recover a pending attempt", opts, async () => {
   const s = new FakeStripe(), p = await owing();
   s.cards.set(p.customer, [{ id: "pm_admin", card: { brand: "visa", last4: "4242" } }]);
-  s.paymentIntents.create = async () => { throw new Error("network timeout"); };
+  s.paymentIntents.create = async () => {
+    throw new Error("network timeout");
+  };
   await assertRejects(() => chargeOwed(deps(s), p.signupId, coach), Error, "network timeout");
   let searches = 0;
   const search = s.paymentIntents.search;
-  s.paymentIntents.search = async (params) => { searches++; return await search(params); };
+  s.paymentIntents.search = async (params) => {
+    searches++;
+    return await search(params);
+  };
   const error = await assertRejects(() => chargeOwed(deps(s), p.signupId, p.id), ChargeProblem);
   assertEquals(error.status, 403);
   assertEquals(searches, 0);
@@ -255,7 +304,10 @@ Deno.test("a changed amount or customer does not authorize replay", opts, async 
   const s = new FakeStripe(), p = await owing();
   s.cards.set(p.customer, [{ id: "pm_changed", card: { brand: "visa", last4: "4242" } }]);
   let calls = 0;
-  s.paymentIntents.create = async () => { calls++; throw new Error("network timeout"); };
+  s.paymentIntents.create = async () => {
+    calls++;
+    throw new Error("network timeout");
+  };
   await assertRejects(() => chargeOwed(deps(s), p.signupId, coach), Error, "network timeout");
   await sql`update public.signups set amount_cents = 1200 where id = ${p.signupId}`;
   await assertRejects(() => chargeOwed(deps(s), p.signupId, coach), ChargeProblem, "checking in Stripe");
@@ -270,7 +322,10 @@ Deno.test("a demoted admin cannot create or search after reservation", opts, asy
   s.cards.set(p.customer, [{ id: "pm_demoted", card: { brand: "visa", last4: "4242" } }]);
   let searches = 0;
   const search = s.paymentIntents.search;
-  s.paymentIntents.search = async (params) => { searches++; return await search(params); };
+  s.paymentIntents.search = async (params) => {
+    searches++;
+    return await search(params);
+  };
   const demotedRpc: typeof rpc = async <T>(...call: RpcCall) => {
     const result = await rpc<T>(...call);
     const [name, args] = call as [string, Record<string, unknown>];
@@ -280,7 +335,10 @@ Deno.test("a demoted admin cannot create or search after reservation", opts, asy
     return result;
   };
   try {
-    const error = await assertRejects(() => chargeOwed({ ...deps(s), rpc: demotedRpc }, p.signupId, other), ChargeProblem);
+    const error = await assertRejects(
+      () => chargeOwed({ ...deps(s), rpc: demotedRpc }, p.signupId, other),
+      ChargeProblem,
+    );
     assertEquals(error.status, 403);
     assertEquals([s.intentKeys.length, searches], [0, 0]);
   } finally {
@@ -299,7 +357,11 @@ Deno.test("consent revoked after reservation but before create prevents the crea
     }
     return result;
   };
-  await assertRejects(() => chargeOwed({ ...deps(s), rpc: revokedRpc }, p.signupId, coach), ChargeProblem, "checking in Stripe");
+  await assertRejects(
+    () => chargeOwed({ ...deps(s), rpc: revokedRpc }, p.signupId, coach),
+    ChargeProblem,
+    "checking in Stripe",
+  );
   assertEquals(s.intentKeys.length, 0);
   const [a] = await sql`select state from public.coach_charge_attempts where signup_id = ${p.signupId}`;
   assertEquals(a.state, "pending");
@@ -309,9 +371,16 @@ Deno.test("parallel coaches use the first attempt even if the default card chang
   const s = new FakeStripe(), p = await owing();
   s.cards.set(p.customer, [{ id: "pm_first", card: { brand: "visa", last4: "4242" } }]);
   let release!: () => void, started!: () => void;
-  const gate = new Promise<void>((resolve) => { release = resolve; });
-  const ready = new Promise<void>((resolve) => { started = resolve; });
-  s.beforeCharge = async () => { started(); await gate; };
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const ready = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  s.beforeCharge = async () => {
+    started();
+    await gate;
+  };
   const create = s.paymentIntents.create;
   const requests: string[] = [];
   s.paymentIntents.create = async (params, options) => {
@@ -329,7 +398,8 @@ Deno.test("parallel coaches use the first attempt even if the default card chang
   assertEquals(requests[0], requests[1]);
   assertEquals(a.payment_intent, b.payment_intent);
   assertEquals(s.intentsMade.length, 1);
-  const logs = await sql`select actor from public.activity_log where action = 'card_charged' and details->>'signup_id' = ${p.signupId}`;
+  const logs =
+    await sql`select actor from public.activity_log where action = 'card_charged' and details->>'signup_id' = ${p.signupId}`;
   assertEquals(logs.map((l) => l.actor), [coach]);
 });
 
@@ -338,10 +408,18 @@ Deno.test("a charge found by a concurrent list is recorded against its saved att
   s.cards.set(p.customer, [{ id: "pm_race", card: { brand: "visa", last4: "4242" } }]);
   const list = s.paymentIntents.list;
   let release!: () => void, started!: () => void, firstList = true;
-  const gate = new Promise<void>((resolve) => { release = resolve; });
-  const ready = new Promise<void>((resolve) => { started = resolve; });
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const ready = new Promise<void>((resolve) => {
+    started = resolve;
+  });
   s.paymentIntents.list = async (params) => {
-    if (firstList) { firstList = false; started(); await gate; }
+    if (firstList) {
+      firstList = false;
+      started();
+      await gate;
+    }
     return await list(params);
   };
   const first = chargeOwed(deps(s), p.signupId, coach);
@@ -350,13 +428,18 @@ Deno.test("a charge found by a concurrent list is recorded against its saved att
     if (call[0] === "finish_coach_charge") throw new Error("database response lost");
     return await rpc(...call);
   };
-  await assertRejects(() => chargeOwed({ ...deps(s), rpc: interruptedRpc }, p.signupId, other), Error, "database response lost");
+  await assertRejects(
+    () => chargeOwed({ ...deps(s), rpc: interruptedRpc }, p.signupId, other),
+    Error,
+    "database response lost",
+  );
   release();
   const result = await first;
   assert(result.already);
   const [a] = await sql`select actor, state from public.coach_charge_attempts where signup_id = ${p.signupId}`;
   assertEquals([a.actor, a.state], [other, "completed"]);
-  const logs = await sql`select actor from public.activity_log where action = 'card_charged' and details->>'signup_id' = ${p.signupId}`;
+  const logs =
+    await sql`select actor from public.activity_log where action = 'card_charged' and details->>'signup_id' = ${p.signupId}`;
   assertEquals(logs.map((l) => l.actor), [other]);
 });
 
@@ -364,8 +447,13 @@ Deno.test("a lost cancellation response is checked before allowing a new attempt
   const s = new FakeStripe(), p = await owing();
   s.cards.set(p.customer, [{ id: "pm_auth", card: { brand: "visa", last4: "3155" } }]);
   const create = s.paymentIntents.create;
-  s.paymentIntents.create = async (params, options) => ({ ...(await create(params, options)), status: "requires_action" });
-  s.paymentIntents.cancel = async () => { throw new Error("cancel response lost"); };
+  s.paymentIntents.create = async (params, options) => ({
+    ...(await create(params, options)),
+    status: "requires_action",
+  });
+  s.paymentIntents.cancel = async () => {
+    throw new Error("cancel response lost");
+  };
   const retrieve = s.paymentIntents.retrieve;
   s.paymentIntents.retrieve = async (id) => ({ ...(await retrieve(id)), status: "canceled" });
   await assertRejects(() => chargeOwed(deps(s), p.signupId, coach), ChargeProblem);
@@ -380,8 +468,13 @@ Deno.test("a charge that succeeds while cancellation fails is recorded, not retr
   const s = new FakeStripe(), p = await owing();
   s.cards.set(p.customer, [{ id: "pm_auth", card: { brand: "visa", last4: "3155" } }]);
   const create = s.paymentIntents.create;
-  s.paymentIntents.create = async (params, options) => ({ ...(await create(params, options)), status: "requires_action" });
-  s.paymentIntents.cancel = async () => { throw new Error("already completed"); };
+  s.paymentIntents.create = async (params, options) => ({
+    ...(await create(params, options)),
+    status: "requires_action",
+  });
+  s.paymentIntents.cancel = async () => {
+    throw new Error("already completed");
+  };
   const retrieve = s.paymentIntents.retrieve;
   s.paymentIntents.retrieve = async (id) => ({ ...(await retrieve(id)), status: "succeeded" });
   const result = await chargeOwed(deps(s), p.signupId, coach);
@@ -400,8 +493,13 @@ Deno.test("closing an account waits for uncertain charges and erases saved recei
     throw new Error("response lost");
   };
   await assertRejects(() => chargeOwed(deps(s), p.signupId, coach), Error, "response lost");
-  await assertRejects(async () => { await sql`update public.profiles set closed_at = now() where id = ${p.id}`; },
-    Error, "unresolved card charge");
+  await assertRejects(
+    async () => {
+      await sql`update public.profiles set closed_at = now() where id = ${p.id}`;
+    },
+    Error,
+    "unresolved card charge",
+  );
   s.paymentIntents.create = create;
   await chargeOwed(deps(s), p.signupId, coach);
   const [before] = await sql`select params from public.coach_charge_attempts where signup_id = ${p.signupId}`;
@@ -417,8 +515,12 @@ Deno.test("account closure and a completion replay use the same lock order", opt
   const result = await chargeOwed(deps(s), p.signupId, coach);
   const [a] = await sql`select id from public.coach_charge_attempts where signup_id = ${p.signupId}`;
   let locked!: () => void, proceed!: () => void;
-  const ready = new Promise<void>((resolve) => { locked = resolve; });
-  const gate = new Promise<void>((resolve) => { proceed = resolve; });
+  const ready = new Promise<void>((resolve) => {
+    locked = resolve;
+  });
+  const gate = new Promise<void>((resolve) => {
+    proceed = resolve;
+  });
   const closing = sql.begin(async (tx) => {
     await tx`set local lock_timeout = '2s'`;
     await tx`select 1 from public.practices where id = ${past.id} for update`;
@@ -428,8 +530,15 @@ Deno.test("account closure and a completion replay use the same lock order", opt
   });
   await ready;
   const replay = rpc("finish_coach_charge", {
-    p_attempt: a.id, p_intent: result.payment_intent, p_amount: 1500, p_receipt: null,
+    p_attempt: a.id,
+    p_intent: result.payment_intent,
+    p_amount: 1500,
+    p_receipt: null,
   });
-  try { await someoneWaits(sql); } finally { proceed(); }
+  try {
+    await someoneWaits(sql);
+  } finally {
+    proceed();
+  }
   await Promise.all([closing, replay]);
 });

@@ -6,8 +6,11 @@ import type { Rpc } from "./types.ts";
 export type SubscriptionsLike = { subscriptions: Pick<Stripe["subscriptions"], "update"> };
 
 // One subscription, after a webhook event: action is what membership_code_check returned.
-export async function applyCodeAction(stripe: SubscriptionsLike, sub: { id: string; cancel_at_period_end?: boolean | null },
-  action: string | null | undefined) {
+export async function applyCodeAction(
+  stripe: SubscriptionsLike,
+  sub: { id: string; cancel_at_period_end?: boolean | null },
+  action: string | null | undefined,
+) {
   if (action === "end" && !sub.cancel_at_period_end) {
     await stripe.subscriptions.update(sub.id, { cancel_at_period_end: true });
     return "ended";

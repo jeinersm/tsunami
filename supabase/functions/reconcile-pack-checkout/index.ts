@@ -1,4 +1,13 @@
-import { callerFromRequest, fail, json, preflight, rpc, stripe, stripeNotReady, TWO_STEP_NEEDED } from "../_shared/lib.ts";
+import {
+  callerFromRequest,
+  fail,
+  json,
+  preflight,
+  rpc,
+  stripe,
+  stripeNotReady,
+  TWO_STEP_NEEDED,
+} from "../_shared/lib.ts";
 import { reconcileExpiredPackCheckout } from "../_shared/pack.ts";
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -14,11 +23,15 @@ Deno.serve(async (req) => {
   if (notReady) return notReady;
 
   const body = await req.json().catch(() => null);
-  if (typeof body?.purchase_id !== "string" || !UUID.test(body.purchase_id)) return fail("Send a valid pack purchase ID.");
-  if (body.stripe_case !== undefined && (
-    typeof body.stripe_case !== "string" || !STRIPE_CASE.test(body.stripe_case) ||
-    typeof body.reservation_id !== "string" || !UUID.test(body.reservation_id)
-  )) {
+  if (typeof body?.purchase_id !== "string" || !UUID.test(body.purchase_id)) {
+    return fail("Send a valid pack purchase ID.");
+  }
+  if (
+    body.stripe_case !== undefined && (
+      typeof body.stripe_case !== "string" || !STRIPE_CASE.test(body.stripe_case) ||
+      typeof body.reservation_id !== "string" || !UUID.test(body.reservation_id)
+    )
+  ) {
     return fail("Send the Stripe support case ID and the checkout reservation ID.");
   }
   try {

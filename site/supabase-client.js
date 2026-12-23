@@ -33,10 +33,18 @@ export async function fn(name, body) {
     // No answer came back (the connection dropped, or the answer was lost on the way), so the request may still have
     // gone through on the server: never tell the player to just try again. Every caller reloads the page after this.
     if (error.name === "FunctionsFetchError") {
-      throw Object.assign(new Error("We couldn't confirm that went through. The page has been refreshed, so check it before trying again."), { extra: {}, lost: true });
+      throw Object.assign(
+        new Error(
+          "We couldn't confirm that went through. The page has been refreshed, so check it before trying again.",
+        ),
+        { extra: {}, lost: true },
+      );
     }
     let msg = "Something went wrong. Try again.", extra = {};
-    try { extra = await error.context.json(); if (extra && extra.error) msg = extra.error; } catch (_) { /* not JSON */ }
+    try {
+      extra = await error.context.json();
+      if (extra && extra.error) msg = extra.error;
+    } catch (_) { /* not JSON */ }
     throw Object.assign(new Error(msg), { extra });
   }
   return data;
@@ -47,6 +55,12 @@ export async function fn(name, body) {
 export async function signOut(scope) {
   const { error } = await client.auth.signOut({ scope });
   if (!error) return;
-  if (typeof client.auth._removeSession === "function") await client.auth._removeSession();   // also tells the page: SIGNED_OUT
-  else { try { localStorage.removeItem(client.auth.storageKey); } catch (_) { /* private mode */ } location.reload(); }
+  // also tells the page: SIGNED_OUT
+  if (typeof client.auth._removeSession === "function") await client.auth._removeSession();
+  else {
+    try {
+      localStorage.removeItem(client.auth.storageKey);
+    } catch (_) { /* private mode */ }
+    location.reload();
+  }
 }

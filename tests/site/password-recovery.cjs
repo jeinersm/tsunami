@@ -6,34 +6,44 @@ const { createHash } = require("node:crypto");
 async function testPasswordRecovery(browser, origin, backend) {
   const contexts = [];
   const user = {
-    id: "2f9e58d2-cfc4-42bf-888e-804dbfb71f49", email: "reset@example.test",
-    role: "authenticated", app_metadata: {}, user_metadata: {},
+    id: "2f9e58d2-cfc4-42bf-888e-804dbfb71f49",
+    email: "reset@example.test",
+    role: "authenticated",
+    app_metadata: {},
+    user_metadata: {},
   };
   const password = "Test-password-7-never-sent";
   const leaked = "Password1234";
   const token = [{ alg: "HS256", typ: "JWT" }, {
-    sub: user.id, exp: Math.floor(Date.now() / 1000) + 3600, aal: "aal1", role: user.role,
-  }].map(part => Buffer.from(JSON.stringify(part)).toString("base64url")).join(".") + ".fixture";
+    sub: user.id,
+    exp: Math.floor(Date.now() / 1000) + 3600,
+    aal: "aal1",
+    role: user.role,
+  }].map((part) => Buffer.from(JSON.stringify(part)).toString("base64url")).join(".") + ".fixture";
   const session = {
-    access_token: token, refresh_token: "fixture-refresh", token_type: "bearer", expires_in: 3600, user,
+    access_token: token,
+    refresh_token: "fixture-refresh",
+    token_type: "bearer",
+    expires_in: 3600,
+    user,
   };
   const callback = "local-recovery-fixture";
   let challenge, exchanged = false, savedPassword, verifiedCode = false;
   async function createPage() {
     const context = await browser.newContext({ serviceWorkers: "block" });
     contexts.push(context);
-    await context.route("**/*", async route => {
+    await context.route("**/*", async (route) => {
       const request = route.request();
       const url = new URL(request.url());
       if (url.origin === origin) return route.continue();
-      if (url.origin === "https://api.pwnedpasswords.com") {   // knows one leaked password (site/password.js)
+      if (url.origin === "https://api.pwnedpasswords.com") { // knows one leaked password (site/password.js)
         const hash = createHash("sha1").update(leaked).digest("hex").toUpperCase();
         const body = url.pathname.endsWith("/" + hash.slice(0, 5)) ? hash.slice(5) + ":42" : "";
         return route.fulfill({ contentType: "text/plain", headers: { "access-control-allow-origin": "*" }, body });
       }
       if (url.origin !== backend) return route.abort();
 
-      const reply = json => route.fulfill({ json });
+      const reply = (json) => route.fulfill({ json });
       if (url.pathname === "/auth/v1/recover") {
         const { email, code_challenge, code_challenge_method } = request.postDataJSON();
         assert.equal(email, user.email);
@@ -102,7 +112,7 @@ async function testPasswordRecovery(browser, origin, backend) {
     await save(otherBrowser);
     assert.ok(verifiedCode);
   } finally {
-    await Promise.all(contexts.map(context => context.close()));
+    await Promise.all(contexts.map((context) => context.close()));
   }
 }
 

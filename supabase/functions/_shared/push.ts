@@ -27,7 +27,8 @@ export async function sendPushBatch(deps: PushDeps, limit = 50) {
     const error = ok ? null : results.map((x) => x.r.error).filter(Boolean).join("; ") || "Not sent.";
     await deps.rpc("push_done", { p_id: a.id, p_ok: ok, p_error: error, p_gone_endpoints: goneHere });
     gone += goneHere.length;
-    if (ok) sent++; else failed++;
+    if (ok) sent++;
+    else failed++;
   }
   return { alerts: alerts.length, sent, failed, gone };
 }

@@ -2,7 +2,18 @@
 // booked or held, and one pool has one practice per start time, whichever screen or script makes the change.
 // Run: deno task test:functions
 import { assertEquals, assertRejects } from "jsr:@std/assert@1";
-import { bootcamp, claim, freshDatabase, openTransaction, player, practice, rpcFor, someoneWaits, type Sql, uniq } from "./harness.ts";
+import {
+  bootcamp,
+  claim,
+  freshDatabase,
+  openTransaction,
+  player,
+  practice,
+  rpcFor,
+  someoneWaits,
+  type Sql,
+  uniq,
+} from "./harness.ts";
 
 const sql: Sql = await freshDatabase("tsunami_fn_limits");
 const rpc = rpcFor(sql);
@@ -10,29 +21,43 @@ const opts = { sanitizeResources: false, sanitizeOps: false };
 const FIELD_LOW = "Field limit is below the number of booked or held spots.";
 const SLOT_TAKEN = "A practice at this pool already starts at that time.";
 
-const setCap = (id: string, cap: number) => sql`update public.practices set field_cap = ${cap} where id = ${id}`.then(() => "saved");
+const setCap = (id: string, cap: number) =>
+  sql`update public.practices set field_cap = ${cap} where id = ${id}`.then(() => "saved");
 const pay = (signup: string) =>
-  rpc<{ ok: boolean }>("confirm_paid", { p_signup: signup, p_intent: uniq("pi"), p_session: null, p_amount: 1500, p_receipt: null });
+  rpc<{ ok: boolean }>("confirm_paid", {
+    p_signup: signup,
+    p_intent: uniq("pi"),
+    p_session: null,
+    p_amount: 1500,
+    p_receipt: null,
+  });
 const confirmed = async (id: string) =>
   (await sql`select count(*)::int as n from public.signups where practice_id = ${id} and status = 'confirmed'`)[0].n;
 
-Deno.test("the limit can't go below booked and held spots, so a held player who pays never overfills it", opts, async () => {
-  const id = await practice(sql, { fieldCap: 3 });
-  const spots = [];
-  for (const name of ["Ana", "Ben", "Cal"]) spots.push(await claim(sql, await player(sql, name), id));
-  await pay(spots[0].id);
-  await pay(spots[1].id);
-  await assertRejects(() => setCap(id, 1), Error, FIELD_LOW);
-  await assertRejects(() => setCap(id, 2), Error, FIELD_LOW);
-  assertEquals((await pay(spots[2].id)).ok, true);
-  assertEquals(await confirmed(id), 3);
-});
+Deno.test(
+  "the limit can't go below booked and held spots, so a held player who pays never overfills it",
+  opts,
+  async () => {
+    const id = await practice(sql, { fieldCap: 3 });
+    const spots = [];
+    for (const name of ["Ana", "Ben", "Cal"]) spots.push(await claim(sql, await player(sql, name), id));
+    await pay(spots[0].id);
+    await pay(spots[1].id);
+    await assertRejects(() => setCap(id, 1), Error, FIELD_LOW);
+    await assertRejects(() => setCap(id, 2), Error, FIELD_LOW);
+    assertEquals((await pay(spots[2].id)).ok, true);
+    assertEquals(await confirmed(id), 3);
+  },
+);
 
 Deno.test("the goalie limit follows the same rule", opts, async () => {
   const id = await practice(sql, { goalieCap: 2 });
   await claim(sql, await player(sql, "Gil"), id, "goalie");
-  await assertRejects(() => sql`update public.practices set goalie_cap = 0 where id = ${id}`.then(() => {}), Error,
-    "Goalie limit is below the number of booked or held spots.");
+  await assertRejects(
+    () => sql`update public.practices set goalie_cap = 0 where id = ${id}`.then(() => {}),
+    Error,
+    "Goalie limit is below the number of booked or held spots.",
+  );
   await sql`update public.practices set goalie_cap = 1 where id = ${id}`;
 });
 
@@ -63,7 +88,9 @@ Deno.test("lowering the limit waits for a signup in progress and counts it", opt
 });
 
 const add = (title: string, start: string, extra: Record<string, unknown> = {}) =>
-  sql`insert into public.practices ${sql({ title, starts_at: start, ends_at: new Date(Date.parse(start) + 2 * 36e5).toISOString(), ...extra })} returning id`
+  sql`insert into public.practices ${
+    sql({ title, starts_at: start, ends_at: new Date(Date.parse(start) + 2 * 36e5).toISOString(), ...extra })
+  } returning id`
     .then((r) => r[0].id as string);
 const at = (days: number) => new Date(Date.UTC(2099, 0, days, 2, 45)).toISOString();
 
@@ -71,11 +98,19 @@ Deno.test("one practice per pool and start time, however it is added, moved or r
   const first = await add("Slot Pool", at(1));
   await assertRejects(() => add("Slot Pool", at(1)), Error, SLOT_TAKEN);
   const later = await add("Slot Pool", at(2));
-  await assertRejects(() => sql`update public.practices set starts_at = ${at(1)} where id = ${later}`.then(() => {}), Error, SLOT_TAKEN);
+  await assertRejects(
+    () => sql`update public.practices set starts_at = ${at(1)} where id = ${later}`.then(() => {}),
+    Error,
+    SLOT_TAKEN,
+  );
   // Cancelling frees the slot; reopening needs it to be free still.
   await sql`update public.practices set cancelled = true where id = ${first}`;
   await add("Slot Pool", at(1));
-  await assertRejects(() => sql`update public.practices set cancelled = false where id = ${first}`.then(() => {}), Error, SLOT_TAKEN);
+  await assertRejects(
+    () => sql`update public.practices set cancelled = false where id = ${first}`.then(() => {}),
+    Error,
+    SLOT_TAKEN,
+  );
   await sql`update public.practices set note = 'Lane 4' where id = ${later}`;
 });
 
@@ -88,12 +123,20 @@ Deno.test("another pool, or an event or bootcamp at the same pool, can share the
 });
 
 Deno.test("two admins adding the same practice at the same moment end up with one", opts, async () => {
-  const finish = await openTransaction(sql, (tx) =>
-    tx`insert into public.practices (title, starts_at, ends_at) values ('Race Pool', ${at(4)}, ${at(5)})`);
+  const finish = await openTransaction(
+    sql,
+    (tx) => tx`insert into public.practices (title, starts_at, ends_at) values ('Race Pool', ${at(4)}, ${at(5)})`,
+  );
   const second = add("Race Pool", at(4)).then(() => "added", () => "refused");
   await someoneWaits(sql).finally(finish);
   assertEquals(await second, "refused");
   assertEquals((await sql`select count(*)::int as n from public.practices where title = 'Race Pool'`)[0].n, 1);
 });
 
-Deno.test({ name: "close database", ...opts, fn: async () => { await sql.end(); } });
+Deno.test({
+  name: "close database",
+  ...opts,
+  fn: async () => {
+    await sql.end();
+  },
+});

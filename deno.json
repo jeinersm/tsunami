@@ -2,7 +2,8 @@
   "tasks": {
     "check": "deno check supabase/functions/*/index.ts tests/functions/*.ts",
     "test:functions": "deno test --allow-net=127.0.0.1,localhost --allow-env --allow-read --allow-sys tests/functions/",
-    "lint": "deno lint"
+    "lint": "deno lint",
+    "fmt": "deno fmt"
   },
   "lint": {
     "exclude": [
@@ -17,5 +18,25 @@
         "no-window-prefix"
       ]
     }
+  },
+  "fmt": {
+    "lineWidth": 120,
+    "include": [
+      "site/",
+      "supabase/functions/",
+      "tests/",
+      "scripts/"
+    ],
+    "exclude": [
+      "site/vendor/",
+      "tests/site/node_modules/",
+      "supabase/functions/_shared/db_types.ts",
+      "**/*.md",
+      "**/*.json",
+      "**/*.html",
+      "**/*.css",
+      "**/*.yml",
+      "**/*.webmanifest"
+    ]
   }
 }

@@ -25,7 +25,10 @@ async function leaked(pw, fetchImpl, timeoutMs) {
   try {
     const digest = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(pw));
     const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
-    const res = await fetchImpl(RANGE + hash.slice(0, 5), { headers: { "Add-Padding": "true" }, signal: AbortSignal.timeout(timeoutMs) });
+    const res = await fetchImpl(RANGE + hash.slice(0, 5), {
+      headers: { "Add-Padding": "true" },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
     if (!res.ok) return false;
     const rest = hash.slice(5);
     return (await res.text()).split("\n").some((line) => {
@@ -33,6 +36,6 @@ async function leaked(pw, fetchImpl, timeoutMs) {
       return suffix === rest && Number(count) > 0;
     });
   } catch (_) {
-    return false;   // unreachable, slow or refused: never block a password on the list being up
+    return false; // unreachable, slow or refused: never block a password on the list being up
   }
 }

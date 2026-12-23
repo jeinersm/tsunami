@@ -7,9 +7,15 @@ import { allowedValues, diagramsIn, readRepo } from "./diagrams.ts";
 
 const DOCS = ["docs/booking-state-transitions.md", "docs/payment-state-transitions.md", "docs/coach-tools.md"];
 // Every column with a fixed set of statuses has a diagram.
-const DRAWN = ["public.coach_charge_attempts.state", "public.membership_checkout_attempts.status",
-  "public.pack_purchases.status", "public.payment_failures.status", "public.signups.status", "teamup.import_runs.status",
-  "usawp.runs.status"];
+const DRAWN = [
+  "public.coach_charge_attempts.state",
+  "public.membership_checkout_attempts.status",
+  "public.pack_purchases.status",
+  "public.payment_failures.status",
+  "public.signups.status",
+  "teamup.import_runs.status",
+  "usawp.runs.status",
+];
 
 const schema = readRepo("supabase/schema.sql");
 const diagrams = DOCS.flatMap((doc) => diagramsIn(readRepo(doc)).map((d) => ({ doc, ...d })));
@@ -29,7 +35,10 @@ for (const d of diagrams) {
       grew = false;
       for (const m of d.moves) {
         const [from, to] = m.split(" -> ");
-        if (reached.has(from) && !reached.has(to)) { reached.add(to); grew = true; }
+        if (reached.has(from) && !reached.has(to)) {
+          reached.add(to);
+          grew = true;
+        }
       }
     }
     assertEquals(sorted(d.states).filter((s) => !reached.has(s)), []);
@@ -57,5 +66,10 @@ Deno.test("the diagram checks catch a missing or extra status", () => {
   // Two of the database's four statuses are missing from this diagram.
   assertEquals(sorted(allowedValues(schema, "public.pack_purchases.status")).length, 4);
   assertThrows(() => allowedValues(schema, "public.no_such_table.status"));
-  assertEquals(sorted(allowedValues(schema, "public.signups.status")), ["cancelled", "confirmed", "pending", "waitlist"]);
+  assertEquals(sorted(allowedValues(schema, "public.signups.status")), [
+    "cancelled",
+    "confirmed",
+    "pending",
+    "waitlist",
+  ]);
 });

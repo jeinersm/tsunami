@@ -16,18 +16,20 @@ Deno.test("local copies go back to themselves, any port", () => {
 });
 
 Deno.test("anything else falls back to SITE_URL", () => {
-  for (const origin of [
-    null,
-    "",
-    "null",
-    "https://evil.example",
-    "https://tsunami.pages.dev",
-    "https://localhost:8080",            // only plain http is a local copy
-    "http://localhost.evil.example",
-    "http://localhost:8080.evil.example",
-    "http://localhost:8080/path",
-    "https://signup.tsunamipolo.org.evil.example",
-  ]) {
+  for (
+    const origin of [
+      null,
+      "",
+      "null",
+      "https://evil.example",
+      "https://tsunami.pages.dev",
+      "https://localhost:8080", // only plain http is a local copy
+      "http://localhost.evil.example",
+      "http://localhost:8080.evil.example",
+      "http://localhost:8080/path",
+      "https://signup.tsunamipolo.org.evil.example",
+    ]
+  ) {
     assertEquals(returnBase(origin, SITE), SITE, `origin ${origin}`);
   }
 });

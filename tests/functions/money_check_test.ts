@@ -22,19 +22,29 @@ async function recorded(amount = 1500, minutesAgo = 60) {
   return pi;
 }
 const charge = (pi: string | null, amount: number, extra: Record<string, unknown> = {}) => ({
-  id: uniq("ch"), object: "charge", status: "succeeded", payment_intent: pi, amount, amount_refunded: 0, created: now() - 3600,
+  id: uniq("ch"),
+  object: "charge",
+  status: "succeeded",
+  payment_intent: pi,
+  amount,
+  amount_refunded: 0,
+  created: now() - 3600,
   balance_transaction: { id: uniq("txn"), object: "balance_transaction", fee: Math.round(amount * 0.029) + 30 },
-  billing_details: { email: "someone@example.test" }, description: "SF Tsunami practice", application: null, ...extra,
+  billing_details: { email: "someone@example.test" },
+  description: "SF Tsunami practice",
+  application: null,
+  ...extra,
 });
 // deno-lint-ignore no-explicit-any
 const check = (stripe: FakeStripe, by: string | null = null) => moneyCheck({ stripe: stripe as any, rpc }, 3, by);
 const kinds = (r: { problems: { kind: string }[] }) => r.problems.map((p) => p.kind).sort();
-const asCoach = <T>(f: (tx: Sql) => Promise<T>) => sql.begin(async (tx) => {
-  await tx`select set_config('request.jwt.claim.sub', ${coach}, true)`;
-  // Coaches act with two-step sign-in done (aal2), which is_coach() requires (017_security.sql).
-  await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: coach, aal: "aal2" })}, true)`;
-  return await f(tx as unknown as Sql);
-});
+const asCoach = <T>(f: (tx: Sql) => Promise<T>) =>
+  sql.begin(async (tx) => {
+    await tx`select set_config('request.jwt.claim.sub', ${coach}, true)`;
+    // Coaches act with two-step sign-in done (aal2), which is_coach() requires (017_security.sql).
+    await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: coach, aal: "aal2" })}, true)`;
+    return await f(tx as unknown as Sql);
+  });
 
 Deno.test("matching payments: no problems, and Stripe's fee is saved for the treasurer", opts, async () => {
   const stripe = new FakeStripe();
@@ -48,24 +58,30 @@ Deno.test("matching payments: no problems, and Stripe's fee is saved for the tre
   await sql`delete from public.payments where stripe_id = ${pi}`;
 });
 
-Deno.test("a charge the app never recorded, and a recorded payment Stripe doesn't have, are both reported", opts, async () => {
-  const stripe = new FakeStripe();
-  const lost = uniq("pi_lost");
-  stripe.chargeList.push(charge(lost, 2000));
-  const ghost = await recorded(1500, 120);
-  const r = await check(stripe, coach);
-  assertEquals(kinds(r), ["missing_in_app", "missing_in_stripe"]);
-  const msg = r.problems.map((p) => p.message).join(" | ");
-  assert(msg.includes("Stripe took $20 from someone@example.test"), msg);
-  assert(msg.includes("The app recorded $15 from Payer Test"), msg);
-  // A coach looks into both and marks them; the next check is clean, and coach_problems no longer lists them.
-  await asCoach((tx) => tx`select public.coach_review_money_problem(${lost}, 'Test charge from before the switch')`);
-  await asCoach((tx) => tx`select public.coach_review_money_problem(${ghost}, 'Paid by check, recorded by hand')`);
-  assertEquals(kinds(await check(stripe)), []);
-  const problems = await asCoach(async (tx) => (await tx`select public.coach_problems() as p`)[0].p as { kind: string }[]);
-  assert(!problems.some((p) => p.kind.startsWith("missing_")), JSON.stringify(problems));
-  await sql`delete from public.payments where stripe_id = ${ghost}`;
-});
+Deno.test(
+  "a charge the app never recorded, and a recorded payment Stripe doesn't have, are both reported",
+  opts,
+  async () => {
+    const stripe = new FakeStripe();
+    const lost = uniq("pi_lost");
+    stripe.chargeList.push(charge(lost, 2000));
+    const ghost = await recorded(1500, 120);
+    const r = await check(stripe, coach);
+    assertEquals(kinds(r), ["missing_in_app", "missing_in_stripe"]);
+    const msg = r.problems.map((p) => p.message).join(" | ");
+    assert(msg.includes("Stripe took $20 from someone@example.test"), msg);
+    assert(msg.includes("The app recorded $15 from Payer Test"), msg);
+    // A coach looks into both and marks them; the next check is clean, and coach_problems no longer lists them.
+    await asCoach((tx) => tx`select public.coach_review_money_problem(${lost}, 'Test charge from before the switch')`);
+    await asCoach((tx) => tx`select public.coach_review_money_problem(${ghost}, 'Paid by check, recorded by hand')`);
+    assertEquals(kinds(await check(stripe)), []);
+    const problems = await asCoach(async (tx) =>
+      (await tx`select public.coach_problems() as p`)[0].p as { kind: string }[]
+    );
+    assert(!problems.some((p) => p.kind.startsWith("missing_")), JSON.stringify(problems));
+    await sql`delete from public.payments where stripe_id = ${ghost}`;
+  },
+);
 
 Deno.test("a different amount, or a refund the app didn't record, is reported", opts, async () => {
   const stripe = new FakeStripe();
@@ -94,33 +110,46 @@ Deno.test("a pending Stripe refund is not counted as returned during reconciliat
   await sql`delete from public.payments where stripe_id = ${pi}`;
 });
 
-// Stripe doesn't say whether a charge's amount_refunded drops when a refund fails later, so both must give the same answer.
+// Stripe doesn't say whether a charge's amount_refunded drops when a refund fails later, so both must give the same
+// answer.
 for (const total of ["keeps", "drops"]) {
-  Deno.test(`a refund that failed or was cancelled later is not counted, if the charge ${total} it in its total`, opts, async () => {
-    const stripe = new FakeStripe();
-    const [failed, cancelled, again] = [await recorded(), await recorded(), await recorded()];
-    const refunded = (cents: number) => ({ amount_refunded: total === "keeps" ? cents : 0 });
-    stripe.chargeList.push(charge(failed, 1500, refunded(1500)), charge(cancelled, 1500, refunded(1500)),
-      charge(again, 1500, { amount_refunded: total === "keeps" ? 2000 : 500 }));
-    for (const pi of [failed, cancelled, again]) stripe.dashboardRefund(pi);
-    stripe.refundFails(failed);
-    stripe.refundFails(cancelled, "", "canceled");
-    stripe.refundFails(again);
-    const second = stripe.dashboardRefund(again, 500);   // an admin refunded part of it again, and that one went through
-    const line = (pi: string, cents: number, id: string) =>
-      sql`insert into public.payments (user_id, kind, description, amount_cents, stripe_id, refund_for)
+  Deno.test(
+    `a refund that failed or was cancelled later is not counted, if the charge ${total} it in its total`,
+    opts,
+    async () => {
+      const stripe = new FakeStripe();
+      const [failed, cancelled, again] = [await recorded(), await recorded(), await recorded()];
+      const refunded = (cents: number) => ({ amount_refunded: total === "keeps" ? cents : 0 });
+      stripe.chargeList.push(
+        charge(failed, 1500, refunded(1500)),
+        charge(cancelled, 1500, refunded(1500)),
+        charge(again, 1500, { amount_refunded: total === "keeps" ? 2000 : 500 }),
+      );
+      for (const pi of [failed, cancelled, again]) stripe.dashboardRefund(pi);
+      stripe.refundFails(failed);
+      stripe.refundFails(cancelled, "", "canceled");
+      stripe.refundFails(again);
+      const second = stripe.dashboardRefund(again, 500); // an admin refunded part of it again, and that one went through
+      const line = (pi: string, cents: number, id: string) =>
+        sql`insert into public.payments (user_id, kind, description, amount_cents, stripe_id, refund_for)
           values (${payer}, 'refund', 'Refund', ${cents}, ${id}, ${pi})`;
-    await line(again, -500, second.id);
-    assertEquals(kinds(await check(stripe)), []);
+      await line(again, -500, second.id);
+      assertEquals(kinds(await check(stripe)), []);
 
-    // The app missed the failure and still says the player has the money: that is a real difference.
-    const missed = uniq("re");
-    await line(failed, -1500, missed);
-    const r = await check(stripe);
-    assertEquals(kinds(r), ["refund_differs"]);
-    assert(/^Stripe has refunded \$0 of .* but the app shows \$15 refunded/.test(r.problems[0].message), r.problems[0].message);
-    await sql`delete from public.payments where stripe_id in ${sql([failed, cancelled, again])} or refund_for in ${sql([failed, again])}`;
-  });
+      // The app missed the failure and still says the player has the money: that is a real difference.
+      const missed = uniq("re");
+      await line(failed, -1500, missed);
+      const r = await check(stripe);
+      assertEquals(kinds(r), ["refund_differs"]);
+      assert(
+        /^Stripe has refunded \$0 of .* but the app shows \$15 refunded/.test(r.problems[0].message),
+        r.problems[0].message,
+      );
+      await sql`delete from public.payments where stripe_id in ${sql([failed, cancelled, again])} or refund_for in ${
+        sql([failed, again])
+      }`;
+    },
+  );
 }
 
 Deno.test("charges made through another app (TeamUp) are counted, not compared", opts, async () => {
@@ -142,7 +171,11 @@ Deno.test("updates Stripe could not deliver to the webhook are reported; other e
   );
   const r = await check(stripe);
   assertEquals(kinds(r), ["undelivered"]);
-  assert(/could not deliver 4 updates to the app \(checkout.session.completed, invoice.paid, refund.failed, refund.updated\)/.test(r.problems[0].message), r.problems[0].message);
+  assert(
+    /could not deliver 4 updates to the app \(checkout.session.completed, invoice.paid, refund.failed, refund.updated\)/
+      .test(r.problems[0].message),
+    r.problems[0].message,
+  );
 });
 
 Deno.test("money check follows every Stripe page for charges, refunds and undelivered events", async () => {
@@ -155,7 +188,11 @@ Deno.test("money check follows every Stripe page for charges, refunds and undeli
   const chargeCursors: (string | undefined)[] = [];
   const eventCursors: (string | undefined)[] = [];
   Object.assign(allCharges[1], { amount_refunded: 2000 });
-  const allRefunds = [{ id: uniq("re_page"), amount: 700, status: "succeeded" }, { id: uniq("re_page"), amount: 1300, status: "succeeded" }];
+  const allRefunds = [{ id: uniq("re_page"), amount: 700, status: "succeeded" }, {
+    id: uniq("re_page"),
+    amount: 1300,
+    status: "succeeded",
+  }];
   const refundCalls: (string | undefined)[][] = [];
   const stripe = {
     refunds: {
@@ -184,14 +221,18 @@ Deno.test("money check follows every Stripe page for charges, refunds and undeli
     },
   };
   let recorded: Record<string, unknown> = {};
-  await moneyCheck({
-    // deno-lint-ignore no-explicit-any
-    stripe: stripe as any,
-    rpc: async <T>(_fn: string, args: Record<string, unknown>) => {
-      recorded = args;
-      return {} as T;
+  await moneyCheck(
+    {
+      // deno-lint-ignore no-explicit-any
+      stripe: stripe as any,
+      rpc: async <T>(_fn: string, args: Record<string, unknown>) => {
+        recorded = args;
+        return {} as T;
+      },
     },
-  }, 3, null);
+    3,
+    null,
+  );
 
   assertEquals(chargeCursors, [undefined, allCharges[0].id]);
   assertEquals(eventCursors, [undefined, allEvents[0].id]);
@@ -202,26 +243,37 @@ Deno.test("money check follows every Stripe page for charges, refunds and undeli
   assertEquals((recorded.p_undelivered as { id: string }[]).map((e) => e.id), allEvents.map((e) => e.id));
 });
 
-Deno.test("coach_problems lists the latest check, stuck holds and waiting emails; players can't read it", opts, async () => {
-  const stripe = new FakeStripe();
-  stripe.chargeList.push(charge(uniq("pi_unknown"), 1500));
-  await check(stripe);
-  const [pr] = await sql`insert into public.practices (title, starts_at, ends_at, fee_cents)
+Deno.test(
+  "coach_problems lists the latest check, stuck holds and waiting emails; players can't read it",
+  opts,
+  async () => {
+    const stripe = new FakeStripe();
+    stripe.chargeList.push(charge(uniq("pi_unknown"), 1500));
+    await check(stripe);
+    const [pr] = await sql`insert into public.practices (title, starts_at, ends_at, fee_cents)
                          values ('MLK Pool', now() + interval '2 days', now() + interval '2 days 2 hours', 1500) returning id`;
-  await sql`insert into public.signups (practice_id, user_id, role, status, amount_cents, hold_expires_at)
+    await sql`insert into public.signups (practice_id, user_id, role, status, amount_cents, hold_expires_at)
             values (${pr.id}, ${payer}, 'field', 'pending', 1500, now() - interval '1 hour')`;
-  await sql`insert into public.email_outbox (user_id, to_email, kind, subject, body, created_at)
+    await sql`insert into public.email_outbox (user_id, to_email, kind, subject, body, created_at)
             values (${payer}, 'p@example.test', 'promoted', 'A spot opened', 'Claim it', now() - interval '2 hours')`;
-  const problems = await asCoach(async (tx) => (await tx`select public.coach_problems() as p`)[0].p as { kind: string; level: string }[]);
-  const got = problems.map((p) => `${p.level}:${p.kind}`);
-  for (const want of ["bad:missing_in_app", "bad:stuck_holds", "warn:emails_waiting"]) assert(got.includes(want), got.join(", "));
-  const refused = await sql.begin(async (tx) => {
-    await tx`select set_config('request.jwt.claim.sub', ${payer}, true)`;
-    await tx`select public.coach_problems()`;
-    return "allowed";
-  }).catch((e) => String(e.message));
-  assertEquals(refused, "Coaches only.");
-});
+    const problems = await asCoach(async (tx) =>
+      (await tx`select public.coach_problems() as p`)[0].p as { kind: string; level: string }[]
+    );
+    const got = problems.map((p) => `${p.level}:${p.kind}`);
+    for (const want of ["bad:missing_in_app", "bad:stuck_holds", "warn:emails_waiting"]) {
+      assert(
+        got.includes(want),
+        got.join(", "),
+      );
+    }
+    const refused = await sql.begin(async (tx) => {
+      await tx`select set_config('request.jwt.claim.sub', ${payer}, true)`;
+      await tx`select public.coach_problems()`;
+      return "allowed";
+    }).catch((e) => String(e.message));
+    assertEquals(refused, "Coaches only.");
+  },
+);
 
 Deno.test("close database", opts, async () => {
   await sql.end();

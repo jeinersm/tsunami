@@ -69,7 +69,11 @@ export async function bookingCheckout(
   let uncreated: string | null = null;
   for (let attempt = 0; attempt < 4; attempt++) {
     const reservation: Reservation | { problem: string } = await deps.rpc("reserve_booking_checkout", {
-      p_kind: kind, p_booking: booking, p_params: params, p_expired: expired, p_uncreated: uncreated,
+      p_kind: kind,
+      p_booking: booking,
+      p_params: params,
+      p_expired: expired,
+      p_uncreated: uncreated,
     });
     if ("problem" in reservation) return reservation;
     const existing: string | null = reservation.session_id ?? previous;
@@ -88,7 +92,10 @@ export async function bookingCheckout(
     // A legacy session is not part of this reservation until it is saved.
     if (!reservation.session_id) {
       const saved = await deps.rpc<boolean>("save_booking_checkout", {
-        p_kind: kind, p_booking: booking, p_reservation: reservation.id, p_session: session.id,
+        p_kind: kind,
+        p_booking: booking,
+        p_reservation: reservation.id,
+        p_session: session.id,
       });
       if (!saved) continue;
     }
@@ -101,7 +108,9 @@ export async function bookingCheckout(
         if (session.status === "open") throw error;
       }
     }
-    if (session.status === "complete") return { problem: "That checkout already completed. Wait for payment confirmation." };
+    if (session.status === "complete") {
+      return { problem: "That checkout already completed. Wait for payment confirmation." };
+    }
     if (session.status === "open" && session.url) return { session, reused: Boolean(existing) };
     if (session.status !== "expired") break;
     expired = session.id;

@@ -1,8 +1,8 @@
 import {
   bookingCheckout,
+  type BookingCheckoutSessions,
   createOrRecoverSession,
   findReservedSession,
-  type BookingCheckoutSessions,
   type Reservation,
 } from "./booking_checkout.ts";
 // Buying the bootcamp pack (031_bootcamp_pack.sql). The database decides whether they can buy it, holds the purchase
@@ -12,19 +12,25 @@ import type Stripe from "npm:stripe@17.7.0";
 import { recordRefundFailed, refundFailed, refused } from "./refund_core.ts";
 import type { Rpc } from "./types.ts";
 
-const MIN_SESSION_SECONDS = 31 * 60;       // Stripe's minimum is 30 minutes
-const MAX_SESSION_SECONDS = 23 * 60 * 60;  // Stripe's maximum is 24 hours
+const MIN_SESSION_SECONDS = 31 * 60; // Stripe's minimum is 30 minutes
+const MAX_SESSION_SECONDS = 23 * 60 * 60; // Stripe's maximum is 24 hours
 
 export interface PackDeps {
   rpc: Rpc;
   stripe: { checkout: { sessions: BookingCheckoutSessions } };
-  customer: () => Promise<string>;         // the player's Stripe customer (made on first use)
+  customer: () => Promise<string>; // the player's Stripe customer (made on first use)
 }
 
 type Purchase = {
-  problem: string | null; id: string; status: string; amount_cents: number; credit_cents: number; sessions: number;
+  problem: string | null;
+  id: string;
+  status: string;
+  amount_cents: number;
+  credit_cents: number;
+  sessions: number;
   bootcamp: string;
-  stripe_session_id: string | null; hold_expires_at: string | null;
+  stripe_session_id: string | null;
+  hold_expires_at: string | null;
   reconcile_checkout?: boolean;
 };
 
@@ -40,7 +46,8 @@ type PackCheckoutReconciliation = {
   created_at: string | null;
 };
 
-const PACK_CHECKOUT_REVIEW = "We could not confirm your previous bootcamp checkout. Contact the club before paying again.";
+const PACK_CHECKOUT_REVIEW =
+  "We could not confirm your previous bootcamp checkout. Contact the club before paying again.";
 
 export async function reconcileExpiredPackCheckout(
   deps: Pick<PackDeps, "rpc" | "stripe">,
@@ -85,11 +92,18 @@ export async function reconcileExpiredPackCheckout(
       if (released) return null;
       return { problem: "The checkout could not be released. Refresh the report and review its Stripe history." };
     }
-    return { problem: review ? "Stripe returned no matching checkout. Keep the hold until Stripe confirms no session was created." : PACK_CHECKOUT_REVIEW };
+    return {
+      problem: review
+        ? "Stripe returned no matching checkout. Keep the hold until Stripe confirms no session was created."
+        : PACK_CHECKOUT_REVIEW,
+    };
   }
   if (session.status === "complete" || session.payment_status === "paid") {
-    return { problem: review ? "The checkout completed in Stripe. Check its payment and webhook delivery before resolving the hold."
-      : "The previous bootcamp checkout completed. Wait for payment confirmation before trying again." };
+    return {
+      problem: review
+        ? "The checkout completed in Stripe. Check its payment and webhook delivery before resolving the hold."
+        : "The previous bootcamp checkout completed. Wait for payment confirmation before trying again.",
+    };
   }
   if (session.status === "open") {
     try {
@@ -101,8 +115,11 @@ export async function reconcileExpiredPackCheckout(
     session = await sessions.retrieve(session.id);
   }
   if (session.status !== "expired" || session.payment_status !== "unpaid") {
-    return { problem: review ? "Stripe has not confirmed that the checkout expired unpaid. Check its payment in Stripe."
-      : PACK_CHECKOUT_REVIEW };
+    return {
+      problem: review
+        ? "Stripe has not confirmed that the checkout expired unpaid. Check its payment in Stripe."
+        : PACK_CHECKOUT_REVIEW,
+    };
   }
 
   const released = await deps.rpc<boolean>("finish_expired_pack_checkout", {
@@ -114,7 +131,11 @@ export async function reconcileExpiredPackCheckout(
   return null;
 }
 
-export async function packCheckout(deps: PackDeps, user: { id: string; email: string }, base: string): Promise<PackResult> {
+export async function packCheckout(
+  deps: PackDeps,
+  user: { id: string; email: string },
+  base: string,
+): Promise<PackResult> {
   let p: Purchase | undefined;
   for (let attempt = 0; attempt < 2; attempt++) {
     p = await deps.rpc<Purchase>("start_pack_purchase", { p_user: user.id });
@@ -146,8 +167,13 @@ export async function packCheckout(deps: PackDeps, user: { id: string; email: st
         currency: "usd",
         unit_amount: purchase.amount_cents,
         product_data: {
-          name: `SF Tsunami bootcamp pack${purchase.bootcamp ? ` for ${purchase.bootcamp}` : ""}: ${purchase.sessions} sessions, never expires` +
-            (purchase.credit_cents > 0 ? ` ($${(purchase.credit_cents / 100).toFixed(2)} paid with account credit)` : ""),
+          name:
+            `SF Tsunami bootcamp pack${
+              purchase.bootcamp ? ` for ${purchase.bootcamp}` : ""
+            }: ${purchase.sessions} sessions, never expires` +
+            (purchase.credit_cents > 0
+              ? ` ($${(purchase.credit_cents / 100).toFixed(2)} paid with account credit)`
+              : ""),
         },
       },
     }],
@@ -160,8 +186,8 @@ export async function packCheckout(deps: PackDeps, user: { id: string; email: st
   return { url: session.url ?? undefined, reused: result.reused };
 }
 
-// An admin refunds a pack (refund-payment {pack_purchase_id}). The database works out the pro-rata share and reserves it
-// (the sessions, the card part and the credit part) until the refund is recorded here or Stripe says it failed, so a
+// An admin refunds a pack (refund-payment {pack_purchase_id}). The database works out the pro-rata share and reserves
+// it (the sessions, the card part and the credit part) until the refund is recorded here or Stripe says it failed, so a
 // retry at any time is the same refund. With no card part (paid with account credit), nothing goes to Stripe.
 export type PackRefundResult = { already?: boolean; card_cents: number; credit_cents: number; sessions: number };
 // Stripe has the refund but it is not through, or it failed: the message is for the admin.
@@ -188,12 +214,13 @@ export async function packRefund(
     if (!refund) {
       try {
         refund = await refunds.create({
-          payment_intent: plan.payment_intent, amount: plan.card_cents,
+          payment_intent: plan.payment_intent,
+          amount: plan.card_cents,
           metadata: { kind: "pack", pack_purchase_id: args.purchaseId, pack_refund_key: plan.idempotency_key },
         }, { idempotencyKey: plan.idempotency_key });
       } catch (e) {
-        // Refused outright (say, too little in the Stripe balance), so no refund was made. Stripe repeats a saved answer
-        // for a day: let the plan go, so the next try is a new request. Anything less certain keeps the plan.
+        // Refused outright (say, too little in the Stripe balance), so no refund was made. Stripe repeats a saved
+        // answer for a day: let the plan go, so the next try is a new request. Anything less certain keeps the plan.
         if (refused(e) && (e as { statusCode: number }).statusCode < 500) {
           await deps.rpc("release_failed_pack_refund", { p_purchase: args.purchaseId, p_key: plan.idempotency_key });
         }
@@ -204,12 +231,20 @@ export async function packRefund(
     if (refundFailed(refund)) {
       // Recorded now, not when Stripe's event arrives: by then the pack may have been refunded again.
       await recordRefundFailed(deps.rpc, refund);
-      throw new PackRefundOpen("Stripe did not complete the card refund. Start a new refund from the member's credits.");
+      throw new PackRefundOpen(
+        "Stripe did not complete the card refund. Start a new refund from the member's credits.",
+      );
     }
-    if (refund.status !== "succeeded") throw new PackRefundOpen("Stripe is still processing the card refund. Try again later.");
+    if (refund.status !== "succeeded") {
+      throw new PackRefundOpen("Stripe is still processing the card refund. Try again later.");
+    }
     refundId = refund.id;
     card = refund.amount;
   }
-  return await deps.rpc<PackRefundResult>("record_pack_refund",
-    { p_purchase: args.purchaseId, p_actor: args.actor, p_refund: refundId, p_card: card });
+  return await deps.rpc<PackRefundResult>("record_pack_refund", {
+    p_purchase: args.purchaseId,
+    p_actor: args.actor,
+    p_refund: refundId,
+    p_card: card,
+  });
 }

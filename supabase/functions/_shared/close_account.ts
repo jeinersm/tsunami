@@ -19,14 +19,16 @@ export async function closeAccount(deps: CloseDeps, userId: string): Promise<{ a
     closed = await deps.rpc("close_account", { p_user: userId });
   } catch (e) {
     // The database's own reason (an upcoming signup, money owed, a coach), which the player can act on.
-    if ((e as { code?: string }).code === "P0001") throw new CloseRefused(String((e as Error).message).replace(/^close_account:\s*/, ""));
+    if ((e as { code?: string }).code === "P0001") {
+      throw new CloseRefused(String((e as Error).message).replace(/^close_account:\s*/, ""));
+    }
     throw e;
   }
   if (closed.stripe_customer_id) {
     try {
       await deps.stripe.customers.del(closed.stripe_customer_id);
     } catch (e) {
-      if ((e as { code?: string }).code !== "resource_missing") throw e;   // already deleted
+      if ((e as { code?: string }).code !== "resource_missing") throw e; // already deleted
     }
     await deps.rpc("close_account_stripe_done", { p_user: userId });
   }

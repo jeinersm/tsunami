@@ -12,7 +12,14 @@ const reset = () => sql`delete from public.email_outbox`;
 
 function server(answer: (e: Email) => EmailResult = () => ({ ok: true })) {
   const sent: Email[] = [];
-  return { sent, send: async (e: Email) => { const r = answer(e); if (r.ok) sent.push(e); return r; } };
+  return {
+    sent,
+    send: async (e: Email) => {
+      const r = answer(e);
+      if (r.ok) sent.push(e);
+      return r;
+    },
+  };
 }
 
 Deno.test("a queued email is sent once, to the player's address, with its subject and text", opts, async () => {
@@ -22,8 +29,13 @@ Deno.test("a queued email is sent once, to the player's address, with its subjec
   await sql`select public.queue_email(${pia}, 'promoted', 'A spot opened: Tuesday', 'Claim it within 2 hours.')`;
   const mail = server();
   assertEquals(await sendEmailBatch({ rpc, send: mail.send }, 20), { emails: 1, sent: 1, failed: 0, given_up: 0 });
-  assertEquals(mail.sent.map((e) => [e.to_email, e.subject, e.body]), [[email, "A spot opened: Tuesday", "Claim it within 2 hours."]]);
-  const [row] = await sql`select sent_at, attempts, last_error, taken_at from public.email_outbox where user_id = ${pia}`;
+  assertEquals(mail.sent.map((e) => [e.to_email, e.subject, e.body]), [[
+    email,
+    "A spot opened: Tuesday",
+    "Claim it within 2 hours.",
+  ]]);
+  const [row] =
+    await sql`select sent_at, attempts, last_error, taken_at from public.email_outbox where user_id = ${pia}`;
   assertEquals([row.sent_at !== null, row.attempts, row.last_error, row.taken_at], [true, 1, null, null]);
   assertEquals((await sendEmailBatch({ rpc, send: mail.send }, 20)).emails, 0);
   assertEquals(mail.sent.length, 1);
@@ -37,7 +49,8 @@ Deno.test("a mail server that fails for now leaves the email to try again, up to
   for (let i = 1; i <= 5; i++) {
     assertEquals((await sendEmailBatch({ rpc, send: down.send }, 20)).failed, 1);
   }
-  const [row] = await sql`select sent_at, attempts, last_error, taken_at from public.email_outbox where user_id = ${ned}`;
+  const [row] =
+    await sql`select sent_at, attempts, last_error, taken_at from public.email_outbox where user_id = ${ned}`;
   assertEquals([row.sent_at, row.attempts, row.last_error, row.taken_at], [null, 5, "421 Try again later", null]);
   assertEquals((await sendEmailBatch({ rpc, send: server().send }, 20)).emails, 0);
 });
@@ -58,9 +71,15 @@ Deno.test("a send that throws is recorded as not sent, and the rest of the batch
   const al = await player(sql, "Al"), cy = await player(sql, "Cy");
   await sql`select public.queue_email(${al}, 'owed', 'First', 'x')`;
   await sql`select public.queue_email(${cy}, 'owed', 'Second', 'y')`;
-  const mail = server((e) => { if (e.subject === "First") throw new Error("socket closed"); return { ok: true }; });
+  const mail = server((e) => {
+    if (e.subject === "First") throw new Error("socket closed");
+    return { ok: true };
+  });
   assertEquals(await sendEmailBatch({ rpc, send: mail.send }, 20), { emails: 2, sent: 1, failed: 1, given_up: 0 });
-  assertEquals((await sql`select last_error from public.email_outbox where user_id = ${al}`)[0].last_error, "socket closed");
+  assertEquals(
+    (await sql`select last_error from public.email_outbox where user_id = ${al}`)[0].last_error,
+    "socket closed",
+  );
 });
 
 Deno.test("an email more than 2 days old is given up, not sent", opts, async () => {
@@ -95,18 +114,29 @@ Deno.test("two runs at once never send the same email", opts, async () => {
   const two = await player(sql, "Two");
   for (let i = 0; i < 6; i++) await sql`select public.queue_email(${two}, 'owed', ${"Mail " + i}, 'x')`;
   const mail = server();
-  const [a, b] = await Promise.all([sendEmailBatch({ rpc, send: mail.send }, 3), sendEmailBatch({ rpc, send: mail.send }, 3)]);
+  const [a, b] = await Promise.all([
+    sendEmailBatch({ rpc, send: mail.send }, 3),
+    sendEmailBatch({ rpc, send: mail.send }, 3),
+  ]);
   assertEquals(a.sent + b.sent, 6);
   assertEquals(new Set(mail.sent.map((e) => e.id)).size, 6);
 });
 
 Deno.test("only a refused address is permanent; Gmail's sending limit and timeouts are tried again", () => {
-  const smtp = (responseCode: number, response: string) => Object.assign(new Error(response), { responseCode, response });
-  assertEquals(smtpFailure(smtp(550, "550 5.1.1 The email account that you tried to reach does not exist.")).permanent, true);
+  const smtp = (responseCode: number, response: string) =>
+    Object.assign(new Error(response), { responseCode, response });
+  assertEquals(
+    smtpFailure(smtp(550, "550 5.1.1 The email account that you tried to reach does not exist.")).permanent,
+    true,
+  );
   assertEquals(smtpFailure(smtp(553, "553 5.1.3 The recipient address is not a valid address.")).permanent, true);
   assertEquals(smtpFailure(smtp(550, "550 5.4.5 Daily user sending limit exceeded.")).permanent, false);
   assertEquals(smtpFailure(smtp(421, "421 4.7.0 Try again later")).permanent, false);
-  assertEquals(smtpFailure(new Error("Connection timeout")), { ok: false, permanent: false, error: "Connection timeout" });
+  assertEquals(smtpFailure(new Error("Connection timeout")), {
+    ok: false,
+    permanent: false,
+    error: "Connection timeout",
+  });
 });
 
 Deno.test("the sending functions are closed to players and visitors", opts, async () => {
@@ -118,4 +148,10 @@ Deno.test("the sending functions are closed to players and visitors", opts, asyn
   assertEquals(rows.filter((r) => r.can).map((r) => `${r.rolname} ${r.proname}`), []);
 });
 
-Deno.test({ name: "close database", ...opts, fn: async () => { await sql.end(); } });
+Deno.test({
+  name: "close database",
+  ...opts,
+  fn: async () => {
+    await sql.end();
+  },
+});

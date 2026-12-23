@@ -1,5 +1,14 @@
 // POST /functions/v1/billing-portal   Returns {url} for the Stripe Billing Portal, where members change or cancel.
-import { fail, json, preflight, profileOf, returnUrlFor, stripe, stripeNotReady, userFromRequest } from "../_shared/lib.ts";
+import {
+  fail,
+  json,
+  preflight,
+  profileOf,
+  returnUrlFor,
+  stripe,
+  stripeNotReady,
+  userFromRequest,
+} from "../_shared/lib.ts";
 
 Deno.serve(async (req) => {
   const early = preflight(req);
@@ -9,7 +18,9 @@ Deno.serve(async (req) => {
   const user = await userFromRequest(req);
   if (!user) return fail("Sign in first.", 401);
   const profile = await profileOf(user.id);
-  if (!profile?.stripe_customer_id) return fail("You have no billing account yet. It is created the first time you pay.", 400);
+  if (!profile?.stripe_customer_id) {
+    return fail("You have no billing account yet. It is created the first time you pay.", 400);
+  }
   try {
     const session = await stripe.billingPortal.sessions.create({
       customer: profile.stripe_customer_id,

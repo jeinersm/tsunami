@@ -3,7 +3,12 @@
 import type { Rpc } from "./types.ts";
 
 export type CreditResult = {
-  paid: boolean; amount_cents: number; credit_cents: number; used: number; problem?: string; checkout_in_flight?: boolean;
+  paid: boolean;
+  amount_cents: number;
+  credit_cents: number;
+  used: number;
+  problem?: string;
+  checkout_in_flight?: boolean;
 };
 
 export async function applyAccountCredit(rpc: Rpc, signupId: string): Promise<CreditResult> {
