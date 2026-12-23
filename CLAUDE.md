@@ -6,6 +6,7 @@ Working rules for this repo:
 - Never commit Stripe or Supabase service keys. Secrets go in `supabase secrets set`.
 - All signup, capacity, waitlist, membership and refund rules live in the database (`supabase/migrations/001_schema.sql`). Do not re-implement them in the browser or the edge functions. Change the SQL and extend `tests/db_test.sql`.
 - Run `tests/db_test.sql` after any schema change (see HANDOFF.md).
+- A new function that players or visitors can call needs a line in `tests/callable_functions.txt`, written after reading its body; `tests/callable_functions_test.sql` checks it.
 - After adding a migration, run `scripts/schema_snapshot.sh` and commit `supabase/schema.sql` and `docs/data-model.md` (CI checks they are current).
 - Test Stripe only in test mode until James says otherwise.
 - Do not copy Fog Water Polo's logo or branding. This is SF Tsunami.

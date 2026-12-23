@@ -142,8 +142,14 @@ tables and their foreign keys). Commit both; CI fails if they are out of date. T
 read the snapshot, or its diff in a pull request, to see what actually runs.
 Follow the [maintenance and CI checklist](docs/maintenance-and-ci-checklist.md) for the frontend rollout.
 
+`tests/callable_functions.txt` lists every database function that players or signed-out visitors can call, and the check
+each one makes (`admin`, `coach`, `own`, `public` with a reason, or `delegates:` to the function that checks). After
+`tests/db_test.sql`, `tests/callable_functions_test.sql` compares it with the database: a new callable function without a
+line, or a function whose check no longer appears in its body, fails CI and prints the line it expects.
+
 ```bash
 createdb t1 && psql -v ON_ERROR_STOP=1 -q t1 -f tests/db_test.sql
+psql -v ON_ERROR_STOP=1 -q t1 -f tests/callable_functions_test.sql
 ```
 
 Ends with `ALL DB TESTS PASSED` (run it with `-v ON_ERROR_STOP=1`). Uses `tests/auth_stub.sql` in place of Supabase's auth schema.
