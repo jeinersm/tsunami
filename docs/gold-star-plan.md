@@ -136,6 +136,19 @@ each of its scenarios (65 distinct screens), plus `site/styles.css` and the view
 | F33 | First-run requirements arrive one banner at a time | UX | 7 |
 | F34 | Long explanations sit before the main content | UX | 7 |
 | F35 | Never tested with players watching | UX | 7 |
+| F36 | No screenshot comparison: a layout change can ship unseen | UX | 7 |
+| F37 | Nothing measures content moving during loads and redraws (the lost-place bug) | UX | 7 |
+| F38 | Screens untested with long names, large text, narrow phones, slow or no network | UX | 7 |
+| F39 | Tests run only in Chrome; iPhone Safari's quirks are untested | UX | 7 |
+| F40 | A script error on a player's phone leaves no trace | UX | 7 |
+| F41 | The app uses the old green, not the club's 2026 colours | UX | 7 |
+| F42 | Added to a home screen, it still feels like a website | UX | 7 |
+| F43 | Screen changes jump; loading shows spinners | UX | 7 |
+| F44 | Booking ends without a moment, a calendar entry or directions | UX | 7 |
+| F45 | Claiming a waitlist spot feels like a form, not good news | UX | 7 |
+| F46 | Regulars rebook the same practice from scratch every week | UX | 7 |
+| F47 | Nothing marks a player's milestones or season | UX | 7 |
+| F48 | Empty states and errors read like a system, not a teammate | UX | 7 |
 
 Accepted as they are, with the reason recorded in Phase 2's decision log:
 
@@ -324,15 +337,21 @@ Small and low risk. Each item is its own pull request.
   - They then ship one small change through the Phase 3 pipeline.
   - *Done when:* both happen in under an hour, with the README fixed wherever they got stuck.
 
-## Phase 7: Easy to use
+## Phase 7: Easy to use, and a pleasure to use
+
+Order: F26 first; then the safety nets (F36 to F40), so every later visual change is checked; then the identity and
+foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 to F48); F35 last, on the finished app.
+
+### Fixes
 
 - **F26, fix the "null" text.** One helper that skips empty children, used everywhere the code fills an element.
   - *Done when:* the browser suite fails on any screen whose text contains "null", "undefined" or "NaN", and passes.
+    Built in #83: `fill()` and `add()`, a design rule test, and a guard watching every screen the suite draws.
 - **F27, errors where they happen.** Form errors under the field, tied to it for screen readers (`aria-describedby`)
   and kept until fixed; errors about a practice on its card; toasts only for short confirmations ("Saved").
   - *Done when:* no error toast is longer than one line, and every form error is announced and stays visible.
-- **F28, one clear primary button per screen.** A solid, high-contrast primary style (the logo's dark green with white
-  text, checked at 4.5:1 or better), with secondary and quiet styles beneath it.
+- **F28, one clear primary button per screen.** A solid, high-contrast primary style (the club's Dark Blue with white
+  text, 9.6:1; see F41), with secondary and quiet styles beneath it.
   - *Done when:* each screen has at most one primary button, and the colour check covers all three styles.
 - **F29, one "needs you" area.** Action banners merge into one list at the top, most urgent first (pay before a hold
   runs out, then owed, then profile), each with one button. The practice list starts on the first screen.
@@ -360,6 +379,72 @@ Small and low risk. Each item is its own pull request.
   - *Done when:* every task succeeds for at least four of five people, booking and paying takes under a minute, and
     the findings are written up in `docs/usability-test.md`.
 
+### No weird UI
+
+- **F36, screenshot comparison.** Every screen the browser suite reaches is photographed on a phone, a tablet and a
+  desktop, in light and dark, and compared with the approved picture; CI shows any change beside the original.
+  - *Done when:* a one-pixel change to a button's padding fails CI with the before and after pictures attached, and
+    approving a new picture is one command.
+- **F37, nothing moves while you read.** The suite records layout shift (the browser's own measure) during every load
+  and redraw, and the position of what was on screen before and after.
+  - *Done when:* any redraw that moves visible content more than 2 pixels fails, on every screen, not only the two
+    cases found on Dec 22 (a banner above, and a reload).
+- **F38, stress screens.** The same screens with very long names, emoji and accents, the phone's largest text size, a
+  320-pixel-wide screen, a slow network and no network.
+  - *Done when:* none shows text running off the screen or cut off mid-word, overlapping controls, or a blank screen;
+    offline shows a clear "You're offline" with the last loaded practices.
+- **F39, real iPhone Safari.** The main journeys also run in Mobile Safari in the iOS Simulator: the keyboard over a
+  field, the notch and home bar, bouncy scrolling, Back from Stripe.
+  - *Done when:* sign up, book and pay, claim a waitlist spot and cancel pass in Mobile Safari before each release.
+- **F40, errors from real phones.** A script error on a player's phone is recorded (message, screen, version; no
+  personal data) in a database table on the Free plan, and a "Report a problem" link sends the page's debug log.
+  - *Done when:* a deliberate error on staging appears in the coach view within a minute, and the Phase 4 alerts warn
+    on a burst of them.
+
+### A real visual identity
+
+- **F41, the club's 2026 colours and logo.** From the 2026 branding deck (slides 123 to 127): Light Teal `#6aaa92`,
+  Dark Teal `#548972`, Dark Blue `#09477b`, Light Blue `#2398ba`, chosen to stand out among IGLA teams, alongside
+  goalie-cap red. They replace the old green tokens.
+  - Contrast decides the roles. Dark Blue carries text and the primary button in light mode (9.2:1 on cream). The
+    teals and Light Blue are for large shapes, accents and the wave (2.6 to 3.9:1, too light for small text). Dark
+    mode turns it around: Light Teal and Light Blue on the dark background (6.7 and 5.4:1).
+  - The wave "T" logo stays. The 25th-anniversary lockup (block letters, open kerning; slides 15 and 16) is for apparel
+    unless James wants it on the sign-in screen this season.
+  - Original work for SF Tsunami only; nothing from other clubs.
+  - *Done when:* every colour in `styles.css` is a token from this palette or a checked shade of it, the contrast test
+    covers every text and button style in both modes, and James approves screenshots of the main screens.
+- **F42, feels like an app.** Added to a home screen it opens full screen, with the new colours in the status bar, a
+  splash screen and an icon that fits iPhone and Android masks.
+  - *Done when:* installed on an iPhone and an Android phone, it opens without browser bars and looks right in light
+    and dark.
+- **F43, motion that explains.** Screen changes slide or fade (the View Transitions API, where supported), loading shows
+  grey shapes of the content instead of spinners, and a tapped button responds at once. Nothing moves for people who
+  turn on Reduce Motion.
+  - *Done when:* no spinner remains on the player screens, and the suite checks the reduced-motion version of each
+    screen too.
+
+### Moments that delight
+
+- **F44, "You're in."** After booking: a short wave animation, then Add to calendar (an `.ics` file with the pool's
+  address) and Directions.
+  - *Done when:* the calendar file opens in Apple and Google Calendar with the right Pacific time, and the animation is
+    skipped under Reduce Motion.
+- **F45, the waitlist win.** When a spot opens and the player claims it, it reads as good news: what they got, and how
+  long they have to pay.
+  - *Done when:* a claimed spot shows its own celebratory card with the hold's end time.
+- **F46, one-tap rebook.** For regulars: "Same as last Tuesday? Field, MLK Pool" on the next open practice.
+  - *Done when:* a player who booked the same weekday three weeks running books the next one in one tap and a confirm.
+- **F47, milestones and a season recap.** Quiet notes such as "Your 10th practice this season", and an end-of-season
+  card (practices, favourite pool, longest streak) that's easy to share. Players can turn them off.
+  - *Done when:* milestones come from the attendance the database already keeps, and the recap image holds no one
+    else's data.
+- **F48, words like a teammate.** Every empty state, error and confirmation rewritten in the club's voice: short,
+  warm, and always saying what to do next.
+  - *Done when:* every message in the site sits in one reviewed list, and none ends without a next step.
+
+Left out: Apple and Google Wallet passes, because Apple charges $99 a year, against the savings goal.
+
 ## What gold star means
 
 Each reviewer gives an A or better when all of this is true:
@@ -374,6 +459,8 @@ Each reviewer gives an A or better when all of this is true:
 - A second person has set it up and shipped a change.
 - Five players and two coaches have done the main tasks on their own phones, and booking and paying takes under a
   minute.
+- Every screen is checked against approved screenshots, for layout shift, under stress and in iPhone Safari, and the
+  app wears the club's 2026 colours.
 
 ## Decisions for you
 
@@ -399,6 +486,6 @@ since it touches only the site; F26 first, because coaches see it now.
 | 4 | 3 | Second admin for the runbook test |
 | 5 | 2 | Retention limits; privacy policy approval |
 | 6 | 3 | A second maintainer |
-| 7 | 8 to 10 | Five players and two coaches for the usability test |
+| 7 | about 20 | Approve the new colours on screenshots; five players and two coaches for the usability test |
 
 Phases 1 and 2 need almost nothing from you and can start right away.
