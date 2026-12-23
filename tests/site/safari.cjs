@@ -56,8 +56,24 @@ function siteHandler(req, res) {
   if (pathname === "/") body = String(body).replace('<script src="vendor/', '<script src="fixtures.js"></script>\n$&');
   send(res, TYPES[path.extname(file)] || "application/octet-stream", body);
 }
-const stripeHandler = (_req, res) =>
-  send(res, "text/html", '<meta name="viewport" content="width=device-width"><h1>Stripe test page</h1>');
+const stripeHandler = (req, res) =>
+  send(
+    res,
+    "text/html",
+    '<meta name="viewport" content="width=device-width">' +
+      (req.url === "/tap" ? TAP_PAGE : "<h1>Stripe test page</h1>"),
+  );
+// A plain button that notes what reaches it, to tell a driver that can't tap from an app that doesn't answer.
+const TAP_PAGE =
+  `<body style="height:3000px"><button style="margin:200px 40px;width:240px;height:80px">Tap</button><script>
+  window.seen = [];
+  for (const type of ["pointerdown", "pointerup", "pointercancel", "touchstart", "touchend", "contextmenu", "click"]) {
+    addEventListener(type, (e) => {
+      const at = e.changedTouches ? e.changedTouches[0] : e;
+      seen.push(type + "@" + Math.round(at.clientX) + "," + Math.round(at.clientY) + " " + e.target.nodeName);
+    }, true);
+  }
+</script>`;
 
 // ---- WebDriver, the few commands used ----
 // By name, because safaridriver may answer on IPv6 only.
@@ -67,6 +83,7 @@ async function command(method, route, body) {
     method,
     headers: { "Content-Type": "application/json" },
     body: method === "POST" ? JSON.stringify(body || {}) : undefined,
+    signal: AbortSignal.timeout(route === "/session" ? 240000 : 60000),
   });
   const { value } = await res.json();
   if (value?.error) throw new Error(route + ": " + value.error + ": " + value.message);
@@ -101,14 +118,73 @@ const find = (css, text) =>
       css,
       text || "",
     ));
+const touch = (pointerType, x, y, hold) =>
+  command("POST", "/actions", {
+    actions: [{
+      type: "pointer",
+      id: pointerType,
+      parameters: { pointerType },
+      actions: [
+        { type: "pointerMove", duration: 0, x, y, origin: "viewport" },
+        { type: "pointerDown", button: 0 },
+        { type: "pause", duration: hold },
+        { type: "pointerUp", button: 0 },
+      ],
+    }],
+  });
+const middle = (el) =>
+  run((el) => {
+    const r = el.getBoundingClientRect();
+    return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
+  }, el);
+const click = (el) => command("POST", "/element/" + el[ELEMENT] + "/click");
+const release = () => command("DELETE", "/actions");
+const TAPS = {
+  "element click": click,
+  "element click, then release": async (el) => {
+    await click(el);
+    await release();
+  },
+  "touch": async (el) => touch("touch", ...(await middle(el)), 50),
+  "touch, then release": async (el) => {
+    await touch("touch", ...(await middle(el)), 50);
+    await release();
+  },
+  "mouse, then release": async (el) => {
+    await touch("mouse", ...(await middle(el)), 50);
+    await release();
+  },
+};
+let press = click;
+async function chooseTap() {
+  let chosen = "";
+  for (const [name, how] of Object.entries(TAPS)) {
+    try {
+      await command("POST", "/url", { url: stripe + "/tap" });
+      const el = await find("button");
+      await how(el);
+      await sleep(1500);
+      const seen = await run(() => window.seen);
+      console.log("INFO  tap by " + name + ": aimed at " + (await middle(el)) + "; " + (seen.join(", ") || "nothing"));
+      if (!chosen && seen.some((e) => e.startsWith("click"))) {
+        chosen = name;
+        press = how;
+      }
+    } catch (e) {
+      console.log("INFO  tap by " + name + ": " + e.message);
+    }
+    await release().catch(() => {});
+  }
+  ok(chosen, "a tap reaches a plain button" + (chosen && " (" + chosen + ")"));
+}
 async function tap(css, text) {
   const el = await find(css, text);
   await run((el) => el.scrollIntoView({ block: "center", behavior: "instant" }), el);
-  await command("POST", "/element/" + el[ELEMENT] + "/click");
+  await press(el);
 }
 async function type(css, text) {
   const el = await find(css);
-  await command("POST", "/element/" + el[ELEMENT] + "/click");
+  await press(el);
   await command("POST", "/element/" + el[ELEMENT] + "/value", { text });
   return el;
 }
@@ -227,6 +303,7 @@ async function journeys() {
           actions: [move(from, 0), { type: "pointerDown", button: 0 }, move(to, 250), { type: "pointerUp", button: 0 }],
         }],
       });
+      await release();
       await sleep(1200); // the bounce settles
     };
     const height = await run(() => innerHeight);
@@ -279,6 +356,7 @@ async function main() {
           made.capabilities["safari:platformVersion"],
         ].filter(Boolean).join(" "),
     );
+    await chooseTap();
     await journeys();
     await command("DELETE", "");
   } finally {
