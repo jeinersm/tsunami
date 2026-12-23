@@ -26,7 +26,9 @@ jobs:
       - name: Keep the project awake
         run: |
           url=$(sed -n 's/.*supabaseUrl: *"\([^"]*\)".*/\1/p' site/config.js)
-          key=$(sed -n 's/.*supabaseAnonKey: *"\([^"]*\)".*/\1/p' site/config.js)
+          # deno fmt may put the key on the line after its name.
+          key=$(tr '\n' ' ' < site/config.js | sed -n 's/.*supabaseAnonKey: *"\([^"]*\)".*/\1/p')
+          [ -n "$url" ] && [ -n "$key" ] || { echo "::error::Could not read the Supabase address and public key from site/config.js."; exit 1; }
           code=$(curl -sS -o /dev/null -w '%{http_code}' "$url/rest/v1/practices?select=id&limit=1" -H "apikey: $key")
           echo "Supabase answered $code"
           [ "$code" = 200 ] || { echo "::error::Supabase did not answer (HTTP $code). Is the project paused? Resume it in the Supabase dashboard."; exit 1; }

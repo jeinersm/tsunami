@@ -12,6 +12,7 @@ const imports = {
     "account.js",
     "app-state.js",
     "practices-view.js",
+    "saved-schedule.js",
     "staff-view.js",
     "supabase-client.js",
     "view-helpers.js",
@@ -30,6 +31,8 @@ const imports = {
   "csv.js": [],
   "coach-practices.js": ["supabase-client.js", "view-helpers.js"],
   "history-view.js": ["view-helpers.js"],
+  "offline-page.js": ["saved-schedule.js", "view-helpers.js"],
+  "saved-schedule.js": ["view-helpers.js"],
   "practice-scheduling.js": ["supabase-client.js", "view-helpers.js"],
 };
 // Coach tools' code loads only when it is needed (staff-view.js, loadCoach and loadUsawp; the CSV reader when TeamUp
@@ -48,7 +51,7 @@ const loadedLater = {
   ],
   "coach-teamup.js": ["csv.js"],
 };
-const files = ["index.html", ...Object.keys(imports)];
+const files = ["index.html", "offline.html", "sw.js", ...Object.keys(imports)];
 const source = Object.fromEntries(
   files.map((file) => [file, fs.readFileSync(path.join(site, file), "utf8").replaceAll("__BUILD__", build)]),
 );

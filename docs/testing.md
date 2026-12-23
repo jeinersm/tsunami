@@ -116,6 +116,10 @@ node tests/site/screens.cjs compare /tmp/before /tmp/after /tmp/report
 Not pictured: toasts (they leave on a timer), screens a scenario only passes through, the new-version notice, and the
 club's web fonts, which the tests don't download.
 
+**No connection.** The browser suite cuts the connection while the app is open, and stops the server before opening a
+published copy, to check `site/sw.js`, `site/offline.html` and `site/saved-schedule.js`. Local copies never install
+`sw.js` by themselves; only a published (stamped) copy does.
+
 ```bash
 LAYOUT=1 node tests/site/smoke.cjs
 ```
@@ -127,7 +131,7 @@ LAYOUT=1 node tests/site/smoke.cjs
 - Every screen holds up with very long names, emails, places and notes, on a 320-pixel phone and with every font half
   as big again. Text off the screen, cut off or out of its box, controls on top of each other, or an empty screen fail.
 
-Movement that is meant is listed with its reason in `MEANT`. Offline and slow networks are not covered yet.
+Movement that is meant is listed with its reason in `MEANT`.
 
 ```bash
 node tests/site/header_fit.cjs

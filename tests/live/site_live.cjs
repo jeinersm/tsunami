@@ -200,7 +200,7 @@ const signups = (user) =>
       };
     }, [
       live.url,
-      (fs.readFileSync(path.join(SITE, "config.js"), "utf8").match(/supabaseAnonKey: "([^"]+)"/) || [])[1],
+      (fs.readFileSync(path.join(SITE, "config.js"), "utf8").match(/supabaseAnonKey:\s*"([^"]+)"/) || [])[1],
     ]);
     ok(
       Array.isArray(seen.signups) && seen.signups.length > 0 && seen.signups.every((r) => r.user_id === live.player.id),
