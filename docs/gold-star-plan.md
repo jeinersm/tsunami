@@ -40,7 +40,9 @@ The perspective of someone who has run payments systems that hold personal data,
    mismatch or the backup goes stale, the evidence sits in a log or a GitHub email. Nobody is paged.
 3. **Supply chain.** GitHub Actions are pinned by tag (`@v4`), not by exact version, and nothing proposes security
    updates for them or for the Deno and npm packages.
-4. **Weak passwords allowed.** Supabase's check against known-leaked passwords is off.
+4. **Leaked passwords allowed.** Passwords must be 10 characters, but nothing stops a member from choosing one that
+   has already leaked in another site's breach. Supabase's own check for this needs the Pro plan, and the club stays on
+   Free.
 5. **Data kept forever.** Only TeamUp imports are pruned. The activity log, email outbox, phone-alert queue and
    discount-code tries grow without limit, and the privacy policy can't yet say how long anything is kept.
 6. **Production is the test bed.** Test players, test payments and the beta testers all use the live database.
@@ -51,7 +53,7 @@ The perspective of someone who has run payments systems that hold personal data,
 | # | Finding | From | Phase |
 |---|---|---|---|
 | F1 | Database functions can ship without a caller check (109 + 1 callable) | Security | 1 |
-| F2 | Leaked-password check off | Security | 1 |
+| F2 | Leaked passwords accepted (Supabase's check is Pro-only) | Security | 1 |
 | F3 | Actions pinned by tag; no automatic security updates | Security | 1 |
 | F4 | 4 foreign keys without an index; 1 table with two overlapping read policies | Supabase advisor | 1 |
 | F5 | `app.js` is 1,823 lines; 114 lines over 160 characters (longest 430); five other files have 38–62 each | Staff | 2 |
@@ -62,7 +64,7 @@ The perspective of someone who has run payments systems that hold personal data,
 | F10 | Deploys are by hand: migrations through a connector plus a version fix, functions from a laptop | Staff | 3 |
 | F11 | Nothing checks that production's database still matches the repo | Staff | 3 |
 | F12 | No alerts for site down, email failing, money mismatch or stale backup | Security | 4 |
-| F13 | Free plan: the project pauses after a quiet week, and only our own backups exist | Staff | 4 |
+| F13 | Free plan (staying): the project can pause after a quiet week, and only our own backups exist | Staff | 4 |
 | F14 | Production doubles as the test environment | Staff, Security | 4 |
 | F15 | No runbook for "when X breaks" | Security | 4 |
 | F16 | No retention limits beyond TeamUp imports | Security | 5 |
@@ -88,8 +90,17 @@ Small and low risk. Each item is its own pull request.
   each line names the function and the check it makes: `own row`, `coach`, `admin` or `public`. A function that is
   missing, or listed but no longer callable, fails the test.
   - *Done when:* the test passes on `main`, and adding a throwaway callable function without a list entry makes it fail.
-- **F2, leaked-password check on.** You turn it on in Supabase: Authentication → Policies, or Attack Protection.
-  - *Done when:* the security advisor no longer lists `auth_leaked_password_protection`.
+- **F2, leaked passwords refused, on the Free plan.** Supabase's own check needs Pro, so the site does it itself:
+  - When a member sets or changes a password, the site checks it against the HaveIBeenPwned Pwned Passwords list. It
+    sends only the first 5 characters of the password's SHA-1 hash, never the password, and refuses a match with "That
+    password has appeared in a data breach. Choose another."
+  - `api.pwnedpasswords.com` is added to the site's Content-Security-Policy. If the list can't be reached, the password
+    is accepted, so sign-up never breaks.
+  - The 10-character minimum stays. Supabase's free "required characters" setting is also turned on: letters and digits.
+  - This check lives in the site, so a determined person calling Supabase directly could skip it. The decision log
+    records that as accepted, since the minimum length is still enforced by Supabase.
+  - *Done when:* browser tests show a known-leaked password refused on sign-up, password change and reset, an unknown
+    one accepted, and an unreachable list not blocking anyone.
 - **F3, pinned actions and automatic updates.**
   - Every `uses:` points at a full commit SHA, with the version in a comment.
   - `.github/dependabot.yml` proposes weekly updates for GitHub Actions and the npm packages in `tests/site`.
@@ -149,16 +160,22 @@ Small and low risk. Each item is its own pull request.
 
 ## Phase 4: Someone notices
 
-- **F12, alerts.**
+- **F12, alerts.** All of this runs on free tools: scheduled GitHub workflows, our own phone alerts and email.
   - A scheduled check every 15 minutes covers four things: the site loads, the Edge Functions answer, the email outbox
     has no messages stuck over 30 minutes, and the nightly money check found no mismatch. Phase 3's drift check, and the
     backup-freshness and money-check workflows, also open a GitHub issue when they fail.
   - Alerts reach admins by phone alert and email, not only GitHub.
   - *Done when:* each failure, faked on staging, reaches an admin within 15 minutes.
-- **F13, hosting plan.** Your decision: Supabase Pro at about $25 a month (no pausing, daily backups, point-in-time
-  restore as an add-on), or Free plus a keep-awake job and our own backups.
-  - *Done when:* the choice is recorded in the decision log, and either Pro is on, or the keep-awake job is running with
-    its own alert.
+- **F13, staying on Free, safely.** Decided: the club stays on the Free plan. That means:
+  - **Pausing:** Supabase pauses Free projects after about a week of low activity. Before launch, check with Supabase's
+    docs or support whether the every-minute email and alert jobs already count as activity. If not, a scheduled GitHub
+    workflow makes a real read every day. Either way, the 15-minute site check below alerts if the project pauses.
+  - **Backups:** our nightly backups are the only ones, so the backup-freshness alert and a restore practised every
+    90 days are required, not optional.
+  - **Limits:** a written note of the Free limits that matter here: database size, Edge Function calls, emails. The
+    monthly check below warns at 80% of each.
+  - *Done when:* the decision log records Free with these safeguards, the pause question is answered, and the limits
+    check runs.
 - **F14, separate test environment.**
   - Beta testers and payment rehearsals move to staging, which is already set up.
   - The pilot accounts and test payments come out of production with `clear_test_mode_data` at go-live.
@@ -208,12 +225,14 @@ Each reviewer gives an A or better when all of this is true:
 
 ## Decisions for you
 
-1. **Hosting plan (F13):** Supabase Pro, or Free plus a keep-awake job.
-2. **Pipeline access (F10):** create a Supabase access token for a GitHub `production` environment, with you as the
+1. **Pipeline access (F10):** create a Supabase access token for a GitHub `production` environment, with you as the
    required approver.
-3. **Retention limits (F16):** accept the limits proposed above, or change them.
-4. **Second maintainer (F20):** who.
-5. **Leaked-password check (F2):** turn it on in the Supabase dashboard. Takes 1 minute.
+2. **Retention limits (F16):** accept the limits proposed above, or change them.
+3. **Second maintainer (F20):** who.
+4. **Required password characters (F2):** turn on "letters and digits" in Supabase → Authentication → Sign In /
+   Providers → Email. Takes 1 minute and is free.
+
+Decided: stay on the Supabase Free plan (F13).
 
 ## Order and size
 
@@ -221,10 +240,10 @@ Suggested order: Phase 1, then Phase 2, then 3 and 4 together, then 5 and 6.
 
 | Phase | Pull requests | Needs you |
 |---|---|---|
-| 1 | 3 | F2 toggle |
+| 1 | 4 | Password-characters toggle |
 | 2 | 5, including one formatting-only | Review the doc cuts |
 | 3 | 2 | Access token, approval setup |
-| 4 | 3 | Hosting decision; second admin for the runbook test |
+| 4 | 3 | Second admin for the runbook test |
 | 5 | 2 | Retention limits; privacy policy approval |
 | 6 | 3 | A second maintainer |
 
