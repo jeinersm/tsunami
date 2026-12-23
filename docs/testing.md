@@ -4,7 +4,7 @@ Every test suite, how to run it, and what it covers. The short version is in [RE
 from README.md on Dec 22, 2026.
 
 The local suites use Postgres 16, Deno 2 and Node with Playwright.
-[GitHub Actions](.github/workflows/tests.yml) runs them with disposable Postgres and fake Stripe.
+[GitHub Actions](../.github/workflows/tests.yml) runs them with disposable Postgres and fake Stripe.
 Automatic Pages publishes start when site files change. Both automatic and manual deploys wait for the same test workflow.
 Both also stop unless production already has every migration and Edge Function in the commit (`scripts/check_live_backend.py`, read-only, using the backup's `SUPABASE_DB_URL` secret, which must reach the same project the site calls in `site/config.js`, or nothing is checked). The function check sends a GET with the site's public anon JWT; a 401 stops the publish because it may come from the gateway rather than the function. It cannot tell whether a
 deployed function has the latest code, so redeploying changed functions stays a rollout step. After the rollout, rerun the
@@ -15,7 +15,7 @@ then `scripts/schema_snapshot.sh` to regenerate `supabase/schema.sql` (the whole
 migration: one current definition of each table, function, policy and grant) and `docs/data-model.md` (a diagram of the
 tables and their foreign keys). Commit both; CI fails if they are out of date. The migrations stay the source of truth;
 read the snapshot, or its diff in a pull request, to see what actually runs.
-Follow the [maintenance and CI checklist](docs/maintenance-and-ci-checklist.md) for the frontend rollout.
+Follow the [maintenance and CI checklist](maintenance-and-ci-checklist.md) for the frontend rollout.
 
 `tests/callable_functions.txt` lists every database function that players or signed-out visitors can call, and the check
 each one makes (`admin`, `coach`, `own`, `public` with a reason, or `delegates:` to the function that checks). After
@@ -59,9 +59,9 @@ webhook signatures are made and verified with Stripe's own library. Connects to
 `postgres://postgres:postgres@127.0.0.1:5432` unless `TEST_DATABASE_URL` is set, and creates scratch databases
 `tsunami_fn_test` and `tsunami_fn_refunds`.
 
-The [practice checkout and refund transitions](docs/payment-state-transitions.md) document the lifecycle invariants and
+The [practice checkout and refund transitions](payment-state-transitions.md) document the lifecycle invariants and
 the generated event-ordering and credit-conservation cases covered by the refund tests.
-The [practice booking transitions](docs/booking-state-transitions.md) list the booking states, the rules that hold
+The [practice booking transitions](booking-state-transitions.md) list the booking states, the rules that hold
 after every step, and the generated booking sequences that check them (`SEQUENCE_SEED=n` replays one run).
 
 ```bash
@@ -100,7 +100,7 @@ last evening its month is already the next one. Two kinds of check cover this:
 - `tests/db_test.sql` checks the rules that take a date (a member's monthly count, pauses, discount codes, credit and
   USA Water Polo expiry, session labels) at 8 PM on January 31 and the evening before, where the UTC date is already
   the next day. They pass or fail the same at any hour.
-- The [Clock workflow](.github/workflows/clock.yml) runs the database, Edge Function and concurrency suites, plus
+- The [Clock workflow](../.github/workflows/clock.yml) runs the database, Edge Function and concurrency suites, plus
   `tests/clock/now_checks.sql` for rules that read the current time, with the clock moved to seven moments: a
   month's last and first minutes, 4:30 PM (UTC already tomorrow), the start and end of overnight quiet hours, and
   both daylight saving changes. `tests/clock/run_at.sh` needs Linux and libfaketime, so it runs in CI: on pull
