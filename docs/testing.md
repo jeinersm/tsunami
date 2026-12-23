@@ -59,7 +59,7 @@ Edge Functions, the tests and the scripts. The bundled SDK and the generated `db
 formatted. Text players read stays one unbroken string, even past 120 characters, so it can be searched for.
 
 `python3 tests/check_sql_lines.py` holds SQL to the same 120 characters: every migration newer than
-`20261222100000` (older ones are applied history and are never edited). Postgres joins string literals that are
+`20261222100000` (older ones are applied history and are never edited), and `tests/db_test.sql`. Postgres joins string literals that are
 separated by a line break, so a long message can be split across lines without changing it.
 
 ```bash
