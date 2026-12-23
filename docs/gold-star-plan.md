@@ -560,8 +560,8 @@ Each reviewer gives an A or better when all of this is true:
 
 ## Decisions for you
 
-1. **Pipeline access (F10):** create a Supabase access token for a GitHub `prod` environment, with you as the
-   required approver.
+1. **Pipeline access (F10):** done Dec 23. James made the Supabase access token and the two GitHub environments, and
+   approves only runs with migrations.
 2. **Retention limits (F16):** done Dec 23. James accepted the limits above.
 3. **Second maintainer (F20):** who.
 4. **Required password characters (F2):** done Dec 22. James set Supabase's password requirements to lowercase,
@@ -579,7 +579,7 @@ since it touches only the site; F26 first, because coaches see it now. Phase 8 c
 |---|---|---|
 | 1 | 4 | Password-characters toggle |
 | 2 | 5, including one formatting-only | Review the doc cuts |
-| 3 | 2 | Access token, approval setup |
+| 3 | 2 | Nothing more: access token and approval set up Dec 23 |
 | 4 | 3 | Second admin for the runbook test |
 | 5 | 2 | Retention limits; privacy policy approval |
 | 6 | 3 | A second maintainer |
