@@ -9,8 +9,8 @@ async function testPasswordRecovery(browser, origin, backend) {
     id: "2f9e58d2-cfc4-42bf-888e-804dbfb71f49", email: "reset@example.test",
     role: "authenticated", app_metadata: {}, user_metadata: {},
   };
-  const password = "test-password-7-never-sent";
-  const leaked = "password1234";
+  const password = "Test-password-7-never-sent";
+  const leaked = "Password1234";
   const token = [{ alg: "HS256", typ: "JWT" }, {
     sub: user.id, exp: Math.floor(Date.now() / 1000) + 3600, aal: "aal1", role: user.role,
   }].map(part => Buffer.from(JSON.stringify(part)).toString("base64url")).join(".") + ".fixture";
