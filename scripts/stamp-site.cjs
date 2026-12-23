@@ -8,7 +8,10 @@ if (!site || !/^[0-9a-f]{12}$/.test(build || "")) {
 }
 
 const imports = {
-  "app.js": ["account.js", "supabase-client.js", "view-helpers.js"],
+  "app.js": ["account.js", "app-state.js", "practices-view.js", "staff-view.js", "supabase-client.js", "view-helpers.js"],
+  "app-state.js": ["supabase-client.js", "view-helpers.js"],
+  "practices-view.js": ["account.js", "app-state.js", "staff-view.js", "supabase-client.js", "view-helpers.js"],
+  "staff-view.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "account.js": ["history-view.js", "supabase-client.js", "view-helpers.js"],
   "coach-checkin.js": ["supabase-client.js", "view-helpers.js"],
   "coach-members.js": ["history-view.js", "supabase-client.js", "view-helpers.js"],
@@ -22,10 +25,10 @@ const imports = {
   "history-view.js": ["view-helpers.js"],
   "practice-scheduling.js": ["supabase-client.js", "view-helpers.js"],
 };
-// Coach tools' code loads only when it is needed (app.js, loadCoach and loadUsawp; the CSV reader when TeamUp files are
-// chosen), with import("./<file>?v=<build>").
+// Coach tools' code loads only when it is needed (staff-view.js, loadCoach and loadUsawp; the CSV reader when TeamUp
+// files are chosen), with import("./<file>?v=<build>").
 const loadedLater = {
-  "app.js": ["coach-checkin.js", "coach-members.js", "coach-payments.js", "coach-practices.js", "coach-reports.js",
+  "staff-view.js": ["coach-checkin.js", "coach-members.js", "coach-payments.js", "coach-practices.js", "coach-reports.js",
     "coach-setup.js", "coach-teamup.js", "coach-usawp.js", "practice-scheduling.js"],
   "coach-teamup.js": ["csv.js"],
 };
@@ -34,7 +37,7 @@ const source = Object.fromEntries(files.map((file) =>
   [file, fs.readFileSync(path.join(site, file), "utf8").replaceAll("__BUILD__", build)]));
 
 if (!source["index.html"].includes(`<script type="module" src="app.js?v=${build}">`)
-    || !source["app.js"].includes(`const BUILD = "${build}";`)) {
+    || !source["app-state.js"].includes(`const BUILD = "${build}";`)) {
   throw new Error("The site entry point is missing its build version.");
 }
 for (const [file, dependencies] of Object.entries(imports)) {

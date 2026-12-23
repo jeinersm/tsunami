@@ -167,9 +167,12 @@ let shot = 0;
 // (coach tools' code loads only for coaches); coach tools 18 files, 164 KB, about 3.0 s. Both sizes include supabase-js
 // 2.104.1 (48 KB; #51 raised it from 29 KB). The times use the test's stand-in for supabase-js, so a bigger library
 // shows in the size budget only. Raise a budget only on purpose, and say why in the commit.
+// Dec 22: app.js was split into app.js, app-state.js, practices-view.js and staff-view.js (gold star plan F5), so both
+// screens load 3 more files: 13 for booking (120 KB, about 2.0 s) and 21 for coach tools (174 KB, about 3.1 s). The
+// file counts went up by 3; the size and time budgets are unchanged.
 const BUDGETS = [
-  { name: "Booking screen", hash: "#practices", ready: "#p-p-open", files: 10, kb: 130, ms: 2400, playerOnly: true },
-  { name: "Coach tools", hash: "#coach", ready: "nav[aria-label='Coach tools']", coach: true, files: 18, kb: 185, ms: 3500 },
+  { name: "Booking screen", hash: "#practices", ready: "#p-p-open", files: 13, kb: 130, ms: 2400, playerOnly: true },
+  { name: "Coach tools", hash: "#coach", ready: "nav[aria-label='Coach tools']", coach: true, files: 21, kb: 185, ms: 3500 },
 ];
 const axeFound = new Map(), sideways = new Set();
 const setupSeen = new Set();
@@ -208,7 +211,7 @@ async function done(t) {
   // Initials circles take a colour from the person's account id, so the scenarios here (fixed ids) never see most of
   // them. Each must be readable with white letters (WCAG AA 4.5:1); axe-core found one that wasn't on Dec 15.
   {
-    const list = (fs.readFileSync(path.join(SITE, "app.js"), "utf8").match(/const hues = \[([^\]]+)\]/) || [])[1] || "";
+    const list = (fs.readFileSync(path.join(SITE, "app-state.js"), "utf8").match(/const hues = \[([^\]]+)\]/) || [])[1] || "";
     const lum = (hex) => [0, 2, 4].map((i) => parseInt(hex.slice(1 + i, 3 + i), 16) / 255)
       .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((t, c, i) => t + c * [0.2126, 0.7152, 0.0722][i], 0);
     const colours = list.match(/#[0-9a-f]{6}/gi) || [];
@@ -3246,7 +3249,8 @@ async function done(t) {
       stamp(first);
       stampedServer = await serve(stampedSite);
       const stampedBase = "http://127.0.0.1:" + stampedServer.address().port;
-      const PLAYER_MODULES = ["account.js", "app.js", "history-view.js", "supabase-client.js", "view-helpers.js"];
+      const PLAYER_MODULES = ["account.js", "app.js", "app-state.js", "history-view.js", "practices-view.js", "staff-view.js",
+        "supabase-client.js", "view-helpers.js"];
       const COACH_MODULES = ["coach-checkin.js", "coach-members.js", "coach-payments.js", "coach-practices.js", "coach-reports.js", "coach-setup.js",
         "coach-teamup.js", "practice-scheduling.js"];
       // Loaded only when a coach opens the USA Water Polo tab, or uploads a CSV.
