@@ -393,10 +393,12 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
   and redraw, and the position of what was on screen before and after.
   - *Done when:* any redraw that moves visible content more than 2 pixels fails, on every screen, not only the two
     cases found on Dec 22 (a banner above, and a reload).
+    Built in `tests/site/layout.cjs`, for up and down movement.
 - **F38, stress screens.** The same screens with very long names, emoji and accents, the phone's largest text size, a
   320-pixel-wide screen, a slow network and no network.
   - *Done when:* none shows text running off the screen or cut off mid-word, overlapping controls, or a blank screen;
     offline shows a clear "You're offline" with the last loaded practices.
+    Long names, large text and 320 pixels are built in `tests/site/layout.cjs`; slow network and offline are left.
 - **F39, real iPhone Safari.** The main journeys also run in Mobile Safari in the iOS Simulator: the keyboard over a
   field, the notch and home bar, bouncy scrolling, Back from Stripe.
   - *Done when:* sign up, book and pay, claim a waitlist spot and cancel pass in Mobile Safari before each release.
