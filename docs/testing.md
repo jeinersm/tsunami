@@ -7,8 +7,8 @@ The local suites use Postgres 16, Deno 2 and Node with Playwright.
 [GitHub Actions](../.github/workflows/tests.yml) runs them with disposable Postgres and fake Stripe.
 Automatic Pages publishes start when site files change. Both automatic and manual deploys wait for the same test workflow.
 Both also stop unless production already has every migration and Edge Function in the commit (`scripts/check_live_backend.py`, read-only, using the backup's `SUPABASE_DB_URL` secret, which must reach the same project the site calls in `site/config.js`, or nothing is checked). The function check sends a GET with the site's public anon JWT; a 401 stops the publish because it may come from the gateway rather than the function. It cannot tell whether a
-deployed function has the latest code, so redeploying changed functions stays a rollout step. After the rollout, rerun the
-publish from Actions.
+deployed function has the latest code, so the [deploy workflow](deployment.md#deploying-migrations-and-functions) redeploys changed
+functions and then starts the publish.
 
 After adding a migration, run `python3 tests/check_migrations.py` to verify that the SQL test includes it in order,
 then `scripts/schema_snapshot.sh` to regenerate `supabase/schema.sql` (the whole database as it stands after every

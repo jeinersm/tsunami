@@ -207,6 +207,20 @@ class MainTests(unittest.TestCase):
             self.assertEqual(live.main([]), 0)
         self.assertIn("migrations", out.getvalue())
 
+    def test_project_ref_prints_the_one_project_without_checking_it(self):
+        with patch.dict(os.environ, {"SUPABASE_DB_URL": DB_URL}), patch.object(live, "check") as check, \
+             redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(live.main(["--project-ref"]), 0)
+            check.assert_not_called()
+        self.assertEqual(out.getvalue(), "vpmfdpfyziyjyicebbcc\n")
+
+    def test_project_ref_refuses_a_secret_for_another_project(self):
+        with patch.dict(os.environ, {"SUPABASE_DB_URL": STAGING_DB_URL}), \
+             redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(live.main(["--project-ref"]), 1)
+        self.assertEqual(out.getvalue(), "")
+        self.assertNotIn("not-a-real-password", err.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

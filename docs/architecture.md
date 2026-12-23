@@ -36,7 +36,7 @@ flowchart LR
 | Edge Functions | `supabase/functions/` | Talk to Stripe, Gmail and phones. They pass facts to database functions and do what those functions answer. |
 | Scheduled jobs | `pg_cron` in the database | Release unpaid holds, send email and phone alerts, retry refunds, send reminders, check money against Stripe nightly. |
 | Stripe | test mode until James says otherwise | Checkout pages, subscriptions, refunds, the billing portal. Stripe is the record of whether money moved. |
-| CI | `.github/workflows/` | Tests on every pull request; publishes `site/` after a merge, only if production has every migration and function. |
+| CI | `.github/workflows/` | Tests on every pull request; publishes `site/` after a merge, only if production has every migration and function; takes migrations and functions to production once James approves (`deploy.yml`). |
 
 ## Where each kind of rule lives
 
