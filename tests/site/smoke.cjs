@@ -9,8 +9,11 @@
 //   DARK=1                                   in dark mode
 //   AXE=/path/to/axe.min.js                  also scan every screen with axe-core (WCAG 2.1 A and AA) and list what
 // fails   SHOTS=/some/folder                       save a screenshot at the end of each scenario
+//   SCREENS=/some/folder                     photograph every scenario's last screen at a fixed date, on three screen
+//                                            sizes in light and dark, for tests/site/screens.cjs to compare
 const { chromium, devices } = require("playwright");
 const { testPasswordRecovery } = require("./password-recovery.cjs");
+const { FIXED_NOW, freezeClock, photograph, screenName } = require("./screens.cjs");
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -28,8 +31,13 @@ const PG = {
   PGPASSWORD: process.env.PGPASSWORD || "postgres",
 };
 const DB = process.env.SITE_TEST_DB || "tsunami_site_test";
-let failures = 0;
+const SCREENS = process.env.SCREENS;
+if (SCREENS) freezeClock();
+// The version checks (scenario 36) need the browser's own clock and resource list, so those pages get no pictures.
+let photographing = !!SCREENS;
+let failures = 0, firstCheck = "";
 const ok = (cond, label) => {
+  firstCheck ||= label;
   if (cond) console.log("PASS  " + label);
   else {
     failures++;
@@ -467,6 +475,7 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
     // runs only).
     ...(process.env.AXE ? { bypassCSP: true } : {}),
   });
+  if (photographing) await ctx.clock.setFixedTime(FIXED_NOW);
   const p = await ctx.newPage();
   const errors = [], mine = [];
   await p.exposeFunction("__record", (c) => {
@@ -647,6 +656,7 @@ const widerThanScreen = (p) =>
       : "");
   });
 async function done(t) {
+  const name = screenName(firstCheck);
   if (await t.p.evaluate(() => !!window.__setupErrorSeen).catch(() => false)) {
     setupSeen.add(t.p.url().replace(/^https?:\/\/[^/]+/, ""));
   }
@@ -688,13 +698,18 @@ async function done(t) {
     "no console or page errors" +
       (t.errors.length ? ": " + t.errors.join(" | ") : ""),
   );
+  firstCheck = "";
+  if (photographing && !t.p.url().includes("stripe.test")) {
+    await photograph(t.p, SCREENS, name);
+  }
   await t.ctx.close();
 }
 
 (async () => {
   const server = await serve();
   const base = "http://127.0.0.1:" + server.address().port;
-  const browser = await chromium.launch();
+  // Redrawing only the changed part of a screen can leave a few pixels one shade off, so pictures redraw it whole.
+  const browser = await chromium.launch({ args: SCREENS ? ["--disable-partial-raster"] : [] });
   // Initials circles take a colour from the person's account id, so the scenarios here (fixed ids) never see most of
   // them. Each must be readable with white letters (WCAG AA 4.5:1); axe-core found one that wasn't on Dec 15.
   {
@@ -9627,6 +9642,7 @@ async function done(t) {
       "an unstamped copy never asks which version is published",
     );
     await done(t);
+    photographing = false;
     const stampedSite = fs.mkdtempSync(
       path.join(os.tmpdir(), "tsunami-stamped-site-"),
     );
@@ -9794,6 +9810,7 @@ async function done(t) {
       }
       fs.rmSync(stampedSite, { recursive: true, force: true });
     }
+    photographing = !!SCREENS;
 
     // 35. Two-step sign-in: a coach signed in with only a password sets up an authenticator app before coach tools
     // open.
@@ -9972,7 +9989,8 @@ async function done(t) {
     await done(t);
 
     // 39. Speed and size budgets for the booking screen and coach tools (see BUDGETS above).
-    for (const screen of BUDGETS) {
+    // Not while photographing: the pictures' run shares the machine with the one it is compared to.
+    for (const screen of SCREENS ? [] : BUDGETS) {
       const runs = [];
       for (let i = 0; i < 3; i++) {
         const t = await page(

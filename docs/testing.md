@@ -92,6 +92,30 @@ in dark mode; `AXE=tests/site/node_modules/axe-core/axe.min.js` (installed by th
 checks on every screen; `SITE_TEST_DB=name` picks the scratch database, for runs side by side; `SHOTS=/some/dir`
 saves screenshots. GitHub Actions runs the phone and axe-core checks together in the Browser on phone workflow.
 
+**Screenshot comparison.** On every pull request, the [Screens workflow](../.github/workflows/screens.yml) runs the
+browser suite twice, on `main` and on the pull request, and photographs the last screen of every scenario on a phone, a
+tablet and a desktop, in light and dark. The date is fixed (`FIXED_NOW` in `tests/site/screens.cjs`), so a picture
+changes only when the site or a scenario does. If any picture differs, the check fails and attaches a `screen-changes`
+report: open its `index.html` for the before, the after and the difference. No pictures are kept in the repo.
+
+When every change is meant, approve that exact set with the code the check printed, and commit the file it writes:
+
+```bash
+node tests/site/screens.cjs approve <code>
+```
+
+Any later change to the screens gives a new code and needs approving again. To compare locally:
+
+```bash
+git worktree add /tmp/main origin/main
+SCREENS=/tmp/before SITE_DIR=/tmp/main/site SITE_TEST_DB=before node tests/site/smoke.cjs
+SCREENS=/tmp/after SITE_TEST_DB=after node tests/site/smoke.cjs
+node tests/site/screens.cjs compare /tmp/before /tmp/after /tmp/report
+```
+
+Not pictured: toasts (they leave on a timer), screens a scenario only passes through, the new-version notice, and the
+club's web fonts, which the tests don't download.
+
 ```bash
 node tests/site/header_fit.cjs
 ```
