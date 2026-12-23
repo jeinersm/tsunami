@@ -1,5 +1,6 @@
-# Takes main's migrations and Edge Functions to production, after James approves the run (docs/deployment.md,
-# "Deploying migrations and functions"). Then it publishes the site, which needs both in place first.
+# Takes main's migrations and Edge Functions to production (docs/deployment.md, "Deploying migrations and functions").
+# A run with migrations waits for James's approval first; one with only functions doesn't: merging was the go-ahead.
+# Then it publishes the site, which needs both in place first.
 name: Deploy to production
 
 on:
@@ -21,8 +22,8 @@ jobs:
     if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/tests.yml
 
-  # Read-only, before the approval: what would change, in the run's summary. It stops here if the database and the site
-  # are different projects, if production has a migration main doesn't, or if nobody is set to approve.
+  # Read-only: what would change, in the run's summary. It stops here if the database and the site are different
+  # projects, if production has a migration main doesn't, or if there are migrations and nobody is set to approve them.
   plan:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
@@ -30,27 +31,17 @@ jobs:
     permissions:
       contents: read
       actions: read
+    outputs:
+      migrations: ${{ steps.list.outputs.migrations }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      # A job that names an environment without reviewers runs straight away, so check that prod has one.
-      - name: Check that production needs an approval
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          rules=$(gh api "repos/$GITHUB_REPOSITORY/environments/prod" --jq '[.protection_rules[].type] | join(" ")') || {
-            echo "::error::Could not read the prod environment. Is it there (Settings, Environments)?"
-            exit 1
-          }
-          case " $rules " in
-            *" required_reviewers "*) echo "Production needs an approval." ;;
-            *) echo "::error::Add a required reviewer to the prod environment (Settings, Environments)."; exit 1 ;;
-          esac
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
         with:
           version: 3.7.0   # the same release as backup.yml and backup-restore.yml; raise them together
       - name: List what would change
+        id: list
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
@@ -63,9 +54,40 @@ jobs:
             echo "### Edge Functions"
             echo "Each function whose code differs from production's is redeployed; the rest are left alone."
           } | tee -a "$GITHUB_STEP_SUMMARY"
+          count=$(jq -e '.migrations | arrays | length' plan.json)
+          echo "migrations=$count" >> "$GITHUB_OUTPUT"
+      # A job that names an environment without reviewers runs straight away, so check that prod-database has one.
+      - name: Check that migrations need an approval
+        if: steps.list.outputs.migrations != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rules=$(gh api "repos/$GITHUB_REPOSITORY/environments/prod-database" --jq '[.protection_rules[].type] | join(" ")') || {
+            echo "::error::Could not read the prod-database environment. Is it there (Settings, Environments)?"
+            exit 1
+          }
+          case " $rules " in
+            *" required_reviewers "*) echo "Migrations need an approval." ;;
+            *) echo "::error::Add a required reviewer to the prod-database environment (Settings, Environments)."; exit 1 ;;
+          esac
+
+  # Only waits. It is its own job, outside the deploy's queue, so a run nobody has answered doesn't hold up a newer one.
+  approve:
+    needs: [tests, plan]
+    if: needs.plan.outputs.migrations != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: prod-database
+    steps:
+      - run: echo "Migrations approved."
 
   deploy:
-    needs: [tests, plan]
+    needs: [tests, plan, approve]
+    # Approved, or nothing to approve. A rejected or failed approval stops here.
+    if: >-
+      !cancelled() && needs.tests.result == 'success' && needs.plan.result == 'success' &&
+      (needs.approve.result == 'success' ||
+      (needs.approve.result == 'skipped' && needs.plan.outputs.migrations == '0'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: prod
@@ -83,7 +105,7 @@ jobs:
         run: |
           git fetch origin main
           git diff --quiet HEAD FETCH_HEAD -- supabase || {
-            echo "::error::main has newer migrations or functions than this run. Approve the newest Deploy run instead."
+            echo "::error::main has newer migrations or functions than this run. Use the newest Deploy run instead."
             exit 1
           }
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
@@ -91,6 +113,7 @@ jobs:
           version: 3.7.0
       # Each migration is one transaction and is recorded under its file's version. A failure stops the run there.
       - name: Apply new migrations
+        if: needs.plan.outputs.migrations != '0'
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
@@ -117,6 +140,7 @@ jobs:
   # Starts the site's own workflow at main's tip, so a late approval can't publish an old site.
   publish:
     needs: deploy
+    if: "!cancelled() && needs.deploy.result == 'success'"
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
