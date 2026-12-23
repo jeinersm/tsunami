@@ -509,8 +509,8 @@ What a player sees:
   - Clashes, in the order James set: the higher choice, then whoever said In first, then whoever attended the most
     practices in the previous 6 months, then whoever saved the number earliest.
   - Everyone who says In within 7 days of the tournament being announced ties for first. The 7 days is a setting, and it
-    affects cap numbers only, never who gets a spot. A tournament counts as announced when players can first answer In, not when a
-    coach adds only its name and dates, and the app records that time.
+    affects cap numbers only, never who gets a spot. A tournament counts as announced when players can first
+    answer In, not when a coach adds only its name and dates, and the app records that time.
   - Anyone who misses all three gets a free number and is marked for the coach, who has the final say.
   - The player's cap shows on their confirmation once the coach saves it.
   - *Done when:* no number appears twice on a team, every number is allowed for that player's position, and no cap
