@@ -60,8 +60,9 @@ async function photograph(page, folder, name) {
         path: path.join(folder, `${name}.${size}.${colorScheme}.png`),
         fullPage: true,
         animations: "disabled",
-        // Toasts leave after 4 seconds, so whether one is still up is a matter of timing.
-        style: "#toast{visibility:hidden!important}",
+        // Toasts leave after 4 seconds, so whether one is still up is a matter of timing. The debug log names lines
+        // of code, which move with any edit.
+        style: "#toast,#debug-panel{visibility:hidden!important}",
       });
     }
   }
