@@ -44,7 +44,7 @@ export function generate(schema: string): string {
         const [, arg, type] = a.replace(/ DEFAULT .*$/, "").match(/^(?:IN )?(\w+) (.+)$/)!;
         return `${arg}${optional ? "?" : ""}: ${tsType(type)} | null`;
       });
-      return `  ${name}: ${args.length ? `{ ${args.join("; ")} }` : "{}"};`;
+      return `  ${name}: ${args.length ? `{ ${args.join("; ")} }` : "Record<string, never>"};`;
     })
     .sort();
   return [

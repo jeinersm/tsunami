@@ -24,6 +24,6 @@ GRANT ALL ON FUNCTION public.hidden(p uuid) TO authenticated;
 `);
   assertStringIncludes(out,
     `  f: { p_id: string | null; p_n?: number | null; p_mood: "happy" | "sad" | null; p_tags: string[] | null };`);
-  assertStringIncludes(out, "  g: {};");
+  assertStringIncludes(out, "  g: Record<string, never>;");
   assertEquals(out.includes("hidden"), false);
 });
