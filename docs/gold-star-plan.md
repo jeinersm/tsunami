@@ -420,8 +420,12 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
     Dark Teal, `#436e5b` (5.6:1 on cream, 5.8:1 with white text), and the brand teals fill large shapes, the wave and
     accents. Dark text on Light Teal (7.0:1) works for chips and tags. In dark mode, Light Teal carries text and
     accents on the dark background (6.7:1).
-  - The wave "T" logo stays. The 25th-anniversary lockup (block letters, open kerning; slides 15 and 16) is for apparel
-    unless James wants it on the sign-in screen this season.
+  - The wave "T" logo stays as the app's mark.
+  - **Block letters for big moments.** The 25th-anniversary style (heavy block letters, open kerning, slightly
+    imperfect spacing; slides 15 and 16) becomes the app's display lettering wherever a moment deserves a shout: the
+    "You're in" card, a waitlist win, milestones, the season recap, and the 25-year mark on the sign-in screen this
+    season. It stays out of navigation, forms and body text, so it keeps its punch. The club's own lockup art is used
+    as is; any web font standing in for it is open-licensed.
   - Original work for SF Tsunami only; nothing from other clubs.
   - *Done when:* every colour in `styles.css` is a token from this palette or a checked shade of it, blue appears only
     in the heritage places listed, the contrast test covers every text and button style in both modes, and James
