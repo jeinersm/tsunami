@@ -1268,7 +1268,7 @@ export function createAccount({
       h("p", {
         class: "sub",
         text:
-          "Your three favorites, for tournaments only. Coaches use them to hand out caps, so you may not always get your first choice. Field players wear 2 to 15. Goalies wear 1, 1A or 13.",
+          "For tournaments only. We want to accommodate preferences as well as we can, so we're asking for your top 3 in case multiple people want the same number. Field players wear 2 to 15. Goalies wear 1, 1A or 13.",
       }),
       h(
         "div",
