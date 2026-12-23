@@ -9151,6 +9151,7 @@ rollback;
 
 -- Old records are deleted once past their limit (20261223200000)
 \i supabase/migrations/20261223200000_data_retention.sql
+\i supabase/migrations/20261224000000_checkout_attempts_row_security.sql
 begin;
 \set RT_P '20261223-0000-0000-0000-0000000000f1'
 insert into auth.users (id, email, raw_user_meta_data)

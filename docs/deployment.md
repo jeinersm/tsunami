@@ -51,6 +51,26 @@ secrets. `prod` has no reviewer and holds the secret `SUPABASE_ACCESS_TOKEN`, a 
 it expires. Migrations use the repository secret `SUPABASE_DB_URL`, the same one the backups use. No staging run yet
 (gold star plan F10).
 
+## Nightly drift check
+
+Every night at about 4:30 AM Pacific, `.github/workflows/drift.yml` builds a database from the migrations and compares
+it with production: tables, columns, constraints, indexes, triggers, policies, functions, access and scheduled jobs
+(`scripts/schema_drift.py`). It reads production without changing it, and reads no member data. Start one by hand from
+Actions, **Database drift check**.
+
+If they differ, the run fails and opens the issue "Production's database doesn't match main", or updates the one that is
+open. It names each difference but not its content, because issues here are public. The issue closes itself after a night
+with no differences. A failed run with no issue means it couldn't check: read its log.
+
+- **Differs / Only in production:** someone changed production by hand, or Supabase did. Keep the change by writing it
+  as a migration, or undo it with a migration. Don't fix it by hand.
+- **Missing in production:** something was dropped by hand. Put it back with a migration.
+- **Merged but not in production yet:** not a difference. That migration is waiting for its Deploy to production
+  approval.
+- **A scheduled job:** the expected list is in `scripts/restore_extras.sql`. A migration that adds or changes a job
+  must change it there too.
+- **"Production runs Postgres ...":** Supabase upgraded the database. Raise the Postgres image in `drift.yml` to match.
+
 ## Remaining setup
 
 Do all of this in **Stripe test mode** first. Never commit a Stripe key or the Supabase service-role key, and never

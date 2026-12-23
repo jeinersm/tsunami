@@ -14387,6 +14387,12 @@ CREATE POLICY invites_delete ON public.invites FOR DELETE TO authenticated USING
 CREATE POLICY invites_read ON public.invites FOR SELECT TO authenticated USING (((user_id = ( SELECT auth.uid() AS uid)) OR ( SELECT public.is_coach() AS is_coach)));
 
 --
+-- Name: membership_checkout_attempts; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.membership_checkout_attempts ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: membership_pauses; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -14571,6 +14577,12 @@ CREATE POLICY settings_read ON public.settings FOR SELECT TO authenticated USING
 --
 
 CREATE POLICY settings_write ON public.settings FOR UPDATE TO authenticated USING (public.is_coach()) WITH CHECK (public.is_coach());
+
+--
+-- Name: signup_checkout_attempts; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.signup_checkout_attempts ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: signups; Type: ROW SECURITY; Schema: public; Owner: -

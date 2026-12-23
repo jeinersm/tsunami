@@ -285,10 +285,13 @@ Small and low risk. Each item is its own pull request.
     project's own secrets. It counts as done after its first real migration and function change. James chose that only
     migrations wait for his approval; functions deploy once he merges.
 - **F11, a nightly drift check.**
-  - Each night, production's schema is dumped with the same settings as `scripts/schema_snapshot.sh` and compared with
-    `supabase/schema.sql`.
-  - Any difference opens a GitHub issue.
+  - Each night, production is compared with a database built from the migrations. Any difference opens a GitHub issue.
   - *Done when:* a deliberate harmless change made on staging, the only place it is tried, is reported the next morning.
+  - **Built Dec 23, not finished:** `drift.yml` runs `scripts/schema_drift.py`. It reads the database's own catalogs
+    instead of comparing dumps with `supabase/schema.sql`, because a dump's text changes with the Postgres version
+    (production runs 17, the snapshot 16). Its tests make each kind of change by hand on a local copy. Its first
+    comparison found two tables whose row security was on in production but not in the migrations;
+    `20261224000000` records it. The try on staging needs the staging project's own secrets, as F10 does.
 
 ## Phase 4: Someone notices
 
