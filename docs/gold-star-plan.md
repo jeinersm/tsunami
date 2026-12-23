@@ -70,8 +70,13 @@ The perspective of someone who has run payments systems that hold personal data,
 | F16 | No retention limits beyond TeamUp imports | Security | 5 |
 | F17 | Privacy policy not yet approved or published | Security | 5 |
 | F18 | Function-level code coverage isn't measured | Professor | 6 |
-| F19 | The correctness properties are spread across test files, not listed in one place | Professor | 6 |
+| F19 | The correctness properties are spread across test files, not listed in one place | Professor | 2 (moved up) |
 | F20 | One maintainer | Staff, Security | 6 |
+| F21 | The architecture's rules are written down but nothing enforces them | Staff | 2 |
+| F22 | Booking and payment state diagrams can drift from the statuses the database actually uses | Professor | 2 |
+| F23 | No step-by-step picture of booking, payment and refund, including lost and repeated messages | Professor | 2 |
+| F24 | No threat model tying risks to their defences and tests | Security | 2 |
+| F25 | Edge Functions call the database untyped: a renamed field breaks production, not the build | Staff | 2 |
 
 Accepted as they are, with the reason recorded in Phase 2's decision log:
 
@@ -142,6 +147,28 @@ Small and low risk. Each item is its own pull request.
   - *Done when:* those line limits hold, and nothing in the old docs is lost. Before anything is cut, a checklist maps
     every old section to its new home.
 
+- **F21, architecture rules enforced by tests.** Each rule in `docs/architecture.md` names the test that enforces it.
+  CI fails when one is broken. At least:
+  - The site never writes to a table directly; every change goes through a database function.
+  - Every database function that runs with full rights pins its `search_path`.
+  - Edge Functions never insert or update money tables themselves; they call a database function.
+  - *Done when:* each rule has a test, and breaking each rule on purpose makes its test fail.
+- **F19, `docs/invariants.md` (moved up from Phase 6).** Each promise the system makes, listed with the tests that
+  prove it. For example: never over capacity, one net payment per booking, credit always adds up, waitlist order kept, a refund never more than paid.
+  - *Done when:* every line names at least one test, and a planted bug for each of the top five is caught.
+- **F22, state diagrams checked against the code.** The booking and payment state docs get diagrams, and a test
+  compares each diagram's states with the statuses the database allows.
+  - *Done when:* adding a status to the database without the diagram, or the other way round, fails CI.
+- **F23, step-by-step diagrams.** Booking, payment and refund, each message between browser, database, Edge Function and
+  Stripe, including what happens when a message is lost or arrives twice.
+  - *Done when:* each failure branch in the diagrams names the code and the test that handle it.
+- **F24, threat model, `docs/threat-model.md`.** What is worth protecting (money, member data, coach powers), who might
+  attack it, the trust boundaries, and each risk's defence.
+  - *Done when:* every risk names its defence and a test or an accepted decision page.
+- **F25, types generated from the database.** The database's tables and functions as TypeScript types, used by the
+  Edge Functions' database calls; CI checks the types are current.
+  - *Done when:* renaming a function argument in a migration without updating its caller fails CI.
+
 ## Phase 3: Safe, repeatable deploys
 
 - **F10, a deploy pipeline with your approval.**
@@ -204,9 +231,6 @@ Small and low risk. Each item is its own pull request.
   - `deno test --coverage` runs for the Edge Functions, and CI reports it.
   - A floor is set at today's number, so coverage can rise but not fall.
   - *Done when:* CI fails if function coverage drops below the floor.
-- **F19, `docs/invariants.md`.** Each promise the system makes, listed with the tests that prove it. For example: never
-  over capacity, one net payment per booking, credit always adds up, waitlist order kept, a refund never more than paid.
-  - *Done when:* every line names at least one test, and a planted bug for each of the top five is caught.
 - **F20, a second maintainer.**
   - Someone other than you sets up the repo from the README alone and runs every test suite.
   - They then ship one small change through the Phase 3 pipeline.
