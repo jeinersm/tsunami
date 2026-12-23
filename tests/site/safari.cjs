@@ -14,7 +14,8 @@ const path = require("node:path");
 const { fixtures, signup } = require("./fixtures.cjs");
 
 const SITE = path.resolve(__dirname, "../../site");
-const CHROME = process.env.DRIVER === "chromedriver";
+const DRIVER = process.env.DRIVER || "safaridriver";
+const CHROME = DRIVER === "chromedriver", APPIUM = DRIVER === "appium";
 const SHOTS = process.env.SHOTS; // a folder: the screen at the end of each journey, and wherever one fails
 const DRIVER_PORT = 4799;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -79,13 +80,27 @@ const TAP_PAGE =
 // By name, because safaridriver may answer on IPv6 only.
 let session = "";
 async function command(method, route, body) {
-  const res = await fetch("http://localhost:" + DRIVER_PORT + session + route, {
-    method,
-    headers: { "Content-Type": "application/json" },
-    body: method === "POST" ? JSON.stringify(body || {}) : undefined,
-    signal: AbortSignal.timeout(route === "/session" ? 240000 : 60000),
+  const { value } = await new Promise((resolve, reject) => {
+    // Not fetch, which gives up after five minutes: Appium builds its helper app before the first answer.
+    const req = http.request("http://localhost:" + DRIVER_PORT + session + route, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      timeout: route === "/session" ? 15 * 6e4 : 6e4,
+    }, (res) => {
+      let text = "";
+      res.on("data", (part) => text += part);
+      res.on("end", () => {
+        try {
+          resolve(JSON.parse(text));
+        } catch {
+          reject(new Error(route + ": " + text.slice(0, 200)));
+        }
+      });
+    });
+    req.on("timeout", () => req.destroy(new Error(route + ": no answer")));
+    req.on("error", reject);
+    req.end(method === "POST" ? JSON.stringify(body || {}) : undefined);
   });
-  const { value } = await res.json();
   if (value?.error) throw new Error(route + ": " + value.error + ": " + value.message);
   return value;
 }
@@ -324,11 +339,13 @@ async function main() {
   const site = await listen(siteHandler, "127.0.0.1"), pay = await listen(stripeHandler, "127.0.0.1");
   base = "http://127.0.0.1:" + site.address().port;
   stripe = "http://localhost:" + pay.address().port;
-  const driver = spawn(CHROME ? "chromedriver" : "safaridriver", [
-    ...(CHROME ? ["--port=" + DRIVER_PORT] : ["-p", String(DRIVER_PORT)]),
-  ], { stdio: "inherit" });
+  const driver = spawn(
+    DRIVER,
+    CHROME ? ["--port=" + DRIVER_PORT] : ["-p", String(DRIVER_PORT), ...(APPIUM ? ["--log-level", "warn"] : [])],
+    { stdio: "inherit" },
+  );
   try {
-    await until("the driver starts", () => command("GET", "/status").then((v) => v.ready));
+    await until("the driver starts", () => command("GET", "/status").then((v) => v.ready), 60000);
     const wanted = CHROME
       ? {
         browserName: "chrome",
@@ -338,6 +355,20 @@ async function main() {
           mobileEmulation: { deviceMetrics: { width: 393, height: 852, pixelRatio: 3 } },
         },
       }
+      : APPIUM
+      ? {
+        browserName: "Safari",
+        platformName: "iOS",
+        "appium:automationName": "XCUITest",
+        "appium:udid": process.env.SIMULATOR,
+        "appium:platformVersion": process.env.IOS_VERSION,
+        "appium:noReset": true,
+        "appium:nativeWebTap": true,
+        "appium:connectHardwareKeyboard": false,
+        "appium:wdaLaunchTimeout": 600000,
+        "appium:webviewConnectTimeout": 60000,
+        "appium:newCommandTimeout": 300,
+      }
       : {
         browserName: "safari",
         platformName: "iOS",
@@ -345,7 +376,12 @@ async function main() {
         "safari:deviceType": "iPhone",
         ...(process.env.SIMULATOR ? { "safari:deviceUDID": process.env.SIMULATOR } : {}),
       };
-    const made = await command("POST", "/session", { capabilities: { alwaysMatch: wanted } });
+    const start = () => command("POST", "/session", { capabilities: { alwaysMatch: wanted } });
+    const again = (e) => {
+      console.log("INFO  trying again: " + e.message.slice(0, 300));
+      return start();
+    };
+    const made = await start().catch(again).catch(again); // a phone that has just started can miss the first call
     session = "/session/" + made.sessionId;
     console.log(
       "INFO  " +
