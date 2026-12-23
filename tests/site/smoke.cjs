@@ -20,9 +20,7 @@ const zlib = require("node:zlib");
 const { execFileSync } = require("child_process");
 
 const ROOT = path.resolve(__dirname, "../..");
-const SITE = process.env.SITE_DIR
-  ? path.resolve(process.env.SITE_DIR)
-  : path.join(ROOT, "site"); // SITE_DIR: measure another copy
+const SITE = process.env.SITE_DIR ? path.resolve(process.env.SITE_DIR) : path.join(ROOT, "site"); // SITE_DIR: measure another copy
 const PG = {
   PGOPTIONS: "-c client_min_messages=warning",
   PGHOST: process.env.PGHOST || "127.0.0.1",
@@ -109,9 +107,7 @@ function pacificIso(daysAhead, hh, mm) {
   }).format(new Date(Date.now() + daysAhead * 864e5));
   for (const off of ["-08:00", "-07:00"]) {
     const t = new Date(
-      `${day}T${String(hh).padStart(2, "0")}:${
-        String(mm).padStart(2, "0")
-      }:00${off}`,
+      `${day}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00${off}`,
     );
     const back = new Intl.DateTimeFormat("en-US", {
       timeZone: "America/Los_Angeles",
@@ -463,9 +459,7 @@ function fixtures(over = {}) {
 // ---- browser ----
 async function page(browser, base, fx, hash = "", query = "", before = null) {
   const ctx = await browser.newContext({
-    ...(process.env.DEVICE
-      ? devices[process.env.DEVICE]
-      : { viewport: { width: 420, height: 900 } }),
+    ...(process.env.DEVICE ? devices[process.env.DEVICE] : { viewport: { width: 420, height: 900 } }),
     colorScheme: process.env.DARK ? "dark" : "light",
     timezoneId: "America/New_York",
     permissions: ["clipboard-read", "clipboard-write"],
@@ -524,9 +518,7 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
     });
     if (fx.pwnedDown) return r.abort();
     const prefix = r.request().url().slice(-5);
-    const lines = (fx.pwned || []).map((pw) =>
-      crypto.createHash("sha1").update(pw).digest("hex").toUpperCase()
-    )
+    const lines = (fx.pwned || []).map((pw) => crypto.createHash("sha1").update(pw).digest("hex").toUpperCase())
       .filter((h) => h.startsWith(prefix)).map((h) => h.slice(5) + ":42");
     return r.fulfill({
       contentType: "text/plain",
@@ -663,10 +655,9 @@ async function done(t) {
   // Initials circles take a colour from the person's account id, so the scenarios here (fixed ids) never see most of
   // them. Each must be readable with white letters (WCAG AA 4.5:1); axe-core found one that wasn't on Dec 15.
   {
-    const list =
-      (fs.readFileSync(path.join(SITE, "app-state.js"), "utf8").match(
-        /const hues = \[([^\]]+)\]/,
-      ) || [])[1] || "";
+    const list = (fs.readFileSync(path.join(SITE, "app-state.js"), "utf8").match(
+      /const hues = \[([^\]]+)\]/,
+    ) || [])[1] || "";
     const lum = (hex) =>
       [0, 2, 4].map((i) => parseInt(hex.slice(1 + i, 3 + i), 16) / 255)
         .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
@@ -723,8 +714,7 @@ async function done(t) {
         );
         await refreshVisible(dashboard.p);
         await dashboard.p.waitForFunction(
-          (n) =>
-            window.__CALLS.filter((c) => c.name === "my_prices").length > n,
+          (n) => window.__CALLS.filter((c) => c.name === "my_prices").length > n,
           initial.filter((c) => c.name === "my_prices").length,
         );
         const idle = await dashboard.p.evaluate(
@@ -732,9 +722,7 @@ async function done(t) {
           initial.length,
         );
         ok(
-          dashboardOnly(idle) && idle.some((c) =>
-            c.name === "practice_card_summaries"
-          ) &&
+          dashboardOnly(idle) && idle.some((c) => c.name === "practice_card_summaries") &&
             ![...initial, ...idle].some((c) => c.table === "practice_roster"),
           role +
             " Practices uses summaries and skips full rosters while all are closed",
@@ -747,9 +735,7 @@ async function done(t) {
             name: "Edit",
             exact: true,
           }).waitFor();
-          const opened = await dashboard.p.evaluate(() =>
-            window.__CALLS.filter((c) => c.name === "staff_roster")
-          );
+          const opened = await dashboard.p.evaluate(() => window.__CALLS.filter((c) => c.name === "staff_roster"));
           ok(
             opened.length === 1 &&
               opened[0].values.p_practices.join() === "p-open",
@@ -767,9 +753,7 @@ async function done(t) {
         );
         ok(
           account.some((c) => c.name === "my_history") &&
-            !account.some((c) =>
-              c.table === "practice_roster" || c.name === "staff_roster"
-            ),
+            !account.some((c) => c.table === "practice_roster" || c.name === "staff_roster"),
           role +
             " Account loads history on entry without practice or staff rosters",
         );
@@ -801,15 +785,11 @@ async function done(t) {
         fixtures({ holdRpc: "my_history" }),
         "#account",
       );
-      await delayed.p.waitForFunction(() =>
-        window.__heldRpcs.my_history?.length === 1
-      );
+      await delayed.p.waitForFunction(() => window.__heldRpcs.my_history?.length === 1);
       await refreshVisible(delayed.p);
       await refreshVisible(delayed.p);
       ok(
-        await delayed.p.evaluate(() =>
-          window.__CALLS.filter((c) => c.name === "my_history").length === 1
-        ),
+        await delayed.p.evaluate(() => window.__CALLS.filter((c) => c.name === "my_history").length === 1),
         "matching Account refreshes share the same request",
       );
       await delayed.p.evaluate(() => {
@@ -854,9 +834,7 @@ async function done(t) {
         window.__FIXTURES.holdRpc = "my_history";
       });
       await refreshVisible(switched.p);
-      await switched.p.waitForFunction(() =>
-        window.__heldRpcs.my_history?.length === 1
-      );
+      await switched.p.waitForFunction(() => window.__heldRpcs.my_history?.length === 1);
       await switched.p.getByRole("button", { name: "Sign out" }).click();
       await switched.p.getByRole("heading", { name: "Sign in" }).waitFor();
       await switched.p.evaluate(({ uid, hist }) => {
@@ -899,9 +877,7 @@ async function done(t) {
       manifest.display === "standalone" && manifest.icons.some((i) =>
         i.sizes === "512x512" && i.purpose === "maskable"
       ) &&
-        manifest.icons.every((i) =>
-          fs.existsSync(path.join(SITE, i.src))
-        ) &&
+        manifest.icons.every((i) => fs.existsSync(path.join(SITE, i.src))) &&
         /<link rel="manifest" href="manifest.webmanifest">/.test(html) &&
         /<link rel="apple-touch-icon" href="icons\/icon-180.png">/.test(html) &&
         fs.existsSync(path.join(SITE, "icons/icon-180.png")),
@@ -971,11 +947,7 @@ async function done(t) {
     }
     await androidInstall.waitFor({ state: "hidden" });
     ok(
-      t.calls.filter((call) =>
-        call.type === "install"
-      ).map((call) =>
-        call.outcome
-      ).join(",") === "dismissed,accepted",
+      t.calls.filter((call) => call.type === "install").map((call) => call.outcome).join(",") === "dismissed,accepted",
       "the Android install button launches the browser prompt and hides after acceptance",
     );
     await done(t);
@@ -1039,10 +1011,7 @@ async function done(t) {
     );
     // Before signing in: the next four weeks, how full each is, the price and when signups open, and never who.
     await t.p.getByRole("heading", { name: "Coming up" }).waitFor();
-    const sched = (id) =>
-      t.p.locator("#schedule #p-" + id).innerText().then((x) =>
-        x.replace(/\s+/g, " ")
-      );
+    const sched = (id) => t.p.locator("#schedule #p-" + id).innerText().then((x) => x.replace(/\s+/g, " "));
     ok(
       /27\/28 field · 1\/4 goalies/.test(await sched("pub-open")) &&
         /\$15 drop-in/.test(await sched("pub-open")) &&
@@ -1081,11 +1050,7 @@ async function done(t) {
     );
     await t.p.setViewportSize(vp);
     ok(
-      (await t.p.evaluate(() =>
-            window.__FIXTURES.log.filter(([k]) =>
-              k === "public_schedule"
-            ).length
-          )) >= 1 &&
+      (await t.p.evaluate(() => window.__FIXTURES.log.filter(([k]) => k === "public_schedule").length)) >= 1 &&
         !(await t.p.getByText("Alex P.").count()),
       "signed out: the schedule comes from public_schedule, with no names",
     );
@@ -1134,14 +1099,8 @@ async function done(t) {
     // and not on the leaked list. Only 5 characters of the password's hash leave the browser; if the list is down, the
     // password is allowed.
     {
-      const LEAKED =
-        "That password has appeared in a data breach. Choose another.";
-      const signUps = (pg) =>
-        pg.evaluate(() =>
-          window.__CALLS.filter((c) =>
-            c.name === "signUp"
-          ).length
-        );
+      const LEAKED = "That password has appeared in a data breach. Choose another.";
+      const signUps = (pg) => pg.evaluate(() => window.__CALLS.filter((c) => c.name === "signUp").length);
       const tryPassword = async (pg, pw) => {
         await pg.getByLabel("Password", { exact: true }).fill(pw);
         await pg.getByRole("button", { name: "Create account", exact: true })
@@ -1219,10 +1178,7 @@ async function done(t) {
         fixtures({ pwned: ["Password1234"] }),
         "#account",
       );
-      const updates = () =>
-        t.p.evaluate(() =>
-          window.__CALLS.filter((c) => c.name === "updateUser").length
-        );
+      const updates = () => t.p.evaluate(() => window.__CALLS.filter((c) => c.name === "updateUser").length);
       await t.p.getByRole("heading", { name: "Sign-in" }).waitFor();
       await t.p.getByLabel("New password", { exact: true }).fill(
         "Password1234",
@@ -1237,9 +1193,7 @@ async function done(t) {
         "Tsunami-river-7-otter",
       );
       await t.p.getByRole("button", { name: "Change password" }).click();
-      await t.p.waitForFunction(() =>
-        window.__CALLS.some((c) => c.name === "updateUser")
-      );
+      await t.p.waitForFunction(() => window.__CALLS.some((c) => c.name === "updateUser"));
       ok(await updates() === 1, "Account: a good new password is saved");
       await done(t);
     }
@@ -1343,9 +1297,7 @@ async function done(t) {
     await t.p.locator(".toast").getByText(/Bookings and payments are paused/)
       .waitFor();
     ok(
-      !t.calls.some((c) =>
-        (c.type === "rpc" && c.name === "claim_spot") || c.type === "function"
-      ),
+      !t.calls.some((c) => (c.type === "rpc" && c.name === "claim_spot") || c.type === "function"),
       "paused: players see the admin's note, and tapping Field claims nothing and opens no Checkout",
     );
     await done(t);
@@ -1356,9 +1308,7 @@ async function done(t) {
       name: "Reserve a field spot",
     }).click();
     await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-new/);
-    const order = t.calls.filter((c) =>
-      (c.type === "rpc" && c.name === "claim_spot") || c.type === "function"
-    ).map((
+    const order = t.calls.filter((c) => (c.type === "rpc" && c.name === "claim_spot") || c.type === "function").map((
       c,
     ) => c.name);
     ok(
@@ -1571,8 +1521,7 @@ async function done(t) {
         fixtures({
           pack: {
             ...pack,
-            problem:
-              "You already have the pack for Spring 2027. It is one per person per bootcamp.",
+            problem: "You already have the pack for Spring 2027. It is one per person per bootcamp.",
             paid_at: "2026-12-01T18:00:00Z",
           },
         }),
@@ -1592,8 +1541,7 @@ async function done(t) {
             ...pack,
             on_sale: false,
             bootcamp_scheduled: false,
-            problem:
-              "The bootcamp pack goes on sale when a bootcamp is scheduled.",
+            problem: "The bootcamp pack goes on sale when a bootcamp is scheduled.",
           },
         }),
         "#account",
@@ -1636,8 +1584,7 @@ async function done(t) {
           window.PushManager = function () {};
           window.Notification = {
             permission: "default",
-            requestPermission:
-              async () => (window.Notification.permission = "granted"),
+            requestPermission: async () => (window.Notification.permission = "granted"),
           };
           let activate;
           const ready = new Promise((resolve) => {
@@ -1773,9 +1720,7 @@ async function done(t) {
     }).click();
     await t.p.getByText("You're in. Covered by your membership.").waitFor();
     ok(
-      !(await t.p.evaluate(() =>
-        window.__CALLS.some((c) => c.name === "create-checkout")
-      )),
+      !(await t.p.evaluate(() => window.__CALLS.some((c) => c.name === "create-checkout"))),
       "membership signup confirms without Stripe",
     );
     await done(t);
@@ -1829,9 +1774,7 @@ async function done(t) {
     }).click();
     await t.p.getByText("You're in.", { exact: true }).waitFor();
     ok(
-      !(await t.p.evaluate(() =>
-        window.__CALLS.some((c) => c.name === "create-checkout")
-      )),
+      !(await t.p.evaluate(() => window.__CALLS.some((c) => c.name === "create-checkout"))),
       "free practice confirms without Stripe",
     );
     await done(t);
@@ -2132,9 +2075,7 @@ async function done(t) {
     }).waitFor();
     ok(true, "after saving, the details go back to the summary");
     ok(
-      t.calls.some((c) =>
-        c.type === "rpc" && c.name === "confirm_my_profile"
-      ) &&
+      t.calls.some((c) => c.type === "rpc" && c.name === "confirm_my_profile") &&
         (await t.p.evaluate(() => window.__FIXTURES.saved.phone)) ===
           "415-555-0100",
       "details save through confirm_my_profile",
@@ -2172,9 +2113,7 @@ async function done(t) {
     const lines = ics.split("\r\n");
     ok(
       ics.startsWith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n") &&
-        ics.endsWith("END:VCALENDAR\r\n") && lines.every((l) =>
-          Buffer.byteLength(l) <= 75
-        ) &&
+        ics.endsWith("END:VCALENDAR\r\n") && lines.every((l) => Buffer.byteLength(l) <= 75) &&
         ics.includes("DTSTART:" + startUtc) &&
         ics.includes("UID:s-paid@127.0.0.1") &&
         ics.replace(/\r\n /g, "").includes(
@@ -2201,9 +2140,7 @@ async function done(t) {
         ),
       "...and a Google Calendar link for the same event",
     );
-    const before = t.calls.filter((c) =>
-      c.type === "table" && c.table === "practices"
-    ).length;
+    const before = t.calls.filter((c) => c.type === "table" && c.table === "practices").length;
     await t.p.evaluate(() => {
       Object.defineProperty(document, "visibilityState", {
         value: "visible",
@@ -2289,9 +2226,7 @@ async function done(t) {
     );
     await t.p.locator("#p-p-open").getByRole("button", { name: "Cancel spot" })
       .click();
-    const lostSignups = t.calls.filter((c) =>
-      c.type === "table" && c.table === "signups"
-    ).length;
+    const lostSignups = t.calls.filter((c) => c.type === "table" && c.table === "signups").length;
     await t.p.getByRole("dialog").getByRole("button", { name: "Cancel spot" })
       .click();
     await t.p.getByText(
@@ -2441,9 +2376,7 @@ async function done(t) {
     await t.p.getByText("Reopened. Signups stay cancelled.").waitFor();
     ok(
       !(await t.p.evaluate(() =>
-        window.__FIXTURES.tables.practices.find((p) =>
-          p.id === "p-cancelled-upcoming"
-        ).cancelled
+        window.__FIXTURES.tables.practices.find((p) => p.id === "p-cancelled-upcoming").cancelled
       )),
       "reopening a cancelled practice from its roster saves the change",
     );
@@ -2485,10 +2418,7 @@ async function done(t) {
       "#coach/members",
     );
     await t.p.getByRole("heading", { name: "Members", exact: true }).waitFor();
-    const refundReads = () =>
-      t.p.evaluate(() =>
-        window.__CALLS.filter((c) => c.name === "coach_refunds_due").length
-      );
+    const refundReads = () => t.p.evaluate(() => window.__CALLS.filter((c) => c.name === "coach_refunds_due").length);
     ok(
       await refundReads() === 0,
       "the Members tab does not request the Coach Practices refund queue",
@@ -2505,9 +2435,8 @@ async function done(t) {
     );
     const refundRow = t.p.locator(".li").filter({ hasText: "Alex Park" });
     await refundRow.waitFor({ timeout: 5000 }).catch(() => {});
-    const refundRows =
-      (await t.p.locator(".li").filter({ hasText: /Refund / }).allInnerTexts())
-        .map((x) => x.replace(/\s+/g, " ")).join(" | ");
+    const refundRows = (await t.p.locator(".li").filter({ hasText: /Refund / }).allInnerTexts())
+      .map((x) => x.replace(/\s+/g, " ")).join(" | ");
     ok(
       /Alex Park Refund failed · \$15 · Oct 5 MLK Pool/.test(refundRows) &&
         /Sam Lee Refund not sent yet · \$7\.50 · Oct 5 MLK Pool/.test(
@@ -2562,9 +2491,8 @@ async function done(t) {
         .isVisible(),
       "Practices tab lists practices and events",
     );
-    const openRow =
-      (await t.p.locator(".li").filter({ hasText: "1 player" }).first()
-        .innerText()).replace(/\s+/g, " ");
+    const openRow = (await t.p.locator(".li").filter({ hasText: "1 player" }).first()
+      .innerText()).replace(/\s+/g, " ");
     ok(
       /1 player · 1 paying · 1 waiting/.test(openRow),
       "the coaches' list counts players, those paying and those waiting: " +
@@ -2576,9 +2504,7 @@ async function done(t) {
     );
     await t.p.getByRole("button", { name: "Add practice" }).last().click();
     await t.p.getByText("Practice added.").waitFor();
-    let added = await t.p.evaluate(() =>
-      window.__FIXTURES.tables.practices.at(-1)
-    );
+    let added = await t.p.evaluate(() => window.__FIXTURES.tables.practices.at(-1));
     ok(
       added.kind === "practice" && added.fee_cents === 1500 &&
         added.late_refund_pct === 50 &&
@@ -2611,9 +2537,7 @@ async function done(t) {
     await editor.getByLabel("Coach note").fill("Use the side entrance");
     await editor.getByRole("button", { name: "Save changes" }).click();
     await t.p.getByText("Saved.", { exact: true }).waitFor();
-    const edited = await t.p.evaluate(() =>
-      window.__FIXTURES.tables.practices.find((p) => p.id === "p-open")
-    );
+    const edited = await t.p.evaluate(() => window.__FIXTURES.tables.practices.find((p) => p.id === "p-open"));
     ok(
       edited.note === "Use the side entrance" && edited.fee_cents === 1700,
       "a booked practice can save its note while preserving its price",
@@ -2736,9 +2660,7 @@ async function done(t) {
       !await scheduler.getByLabel("Pool permit end date").isVisible(),
       "picked dates do not require a permit end date",
     );
-    const calendarRequest = t.calls.find((c) =>
-      c.name === "coach_add_practices" && c.values.p_dates?.length === 2
-    );
+    const calendarRequest = t.calls.find((c) => c.name === "coach_add_practices" && c.values.p_dates?.length === 2);
     ok(
       calendarRequest && calendarRequest.values.p_from === null &&
         calendarRequest.values.p_weekdays === null &&
@@ -2757,9 +2679,7 @@ async function done(t) {
     await dstEditor.getByRole("button", { name: "Add practice", exact: true })
       .click();
     await t.p.getByText("Practice added.").waitFor();
-    const dstPractice = await t.p.evaluate(() =>
-      window.__FIXTURES.tables.practices.at(-1)
-    );
+    const dstPractice = await t.p.evaluate(() => window.__FIXTURES.tables.practices.at(-1));
     ok(
       dstPractice.starts_at === "2027-11-07T09:30:00.000Z" &&
         dstPractice.ends_at === "2027-11-07T10:30:00.000Z",
@@ -2936,9 +2856,7 @@ async function done(t) {
     // site.
     const at = (min) => new Date(Date.now() + min * 6e4).toISOString();
     const logOf = async (t, kind) =>
-      ((await t.p.evaluate(() => window.__FIXTURES.log)) || []).filter(([k]) =>
-        k === kind
-      ).map(([, a]) => a);
+      ((await t.p.evaluate(() => window.__FIXTURES.log)) || []).filter(([k]) => k === kind).map(([, a]) => a);
     const checkinFx = (startMin) => {
       const fx = coachOnly(), [alex] = fx.staffRoster;
       fx.tables.practices.push(
@@ -2990,9 +2908,7 @@ async function done(t) {
     t = await page(browser, base, playerCheckin, "#checkin/p-now");
     await t.p.getByText("Check-in is for coaches.").waitFor();
     ok(
-      !t.calls.some((c) =>
-        c.name === "staff_roster" || c.name === "staff_checkin_code"
-      ),
+      !t.calls.some((c) => c.name === "staff_roster" || c.name === "staff_checkin_code"),
       "a player following a Coach Check-in link cannot load its roster or code",
     );
     await done(t);
@@ -3006,9 +2922,7 @@ async function done(t) {
       "check-in: the coach sees the pool code for players",
     );
     ok(
-      t.calls.filter((c) => c.name === "staff_roster").every((c) =>
-        c.values.p_practices.join() === "p-now"
-      ) &&
+      t.calls.filter((c) => c.name === "staff_roster").every((c) => c.values.p_practices.join() === "p-now") &&
         t.calls.some((c) => c.name === "staff_roster"),
       "Coach Check-in loads only the selected session's roster",
     );
@@ -3035,9 +2949,7 @@ async function done(t) {
       "a check-in tap updates the same row and count while keeping its action focused",
     );
     ok(
-      (await logOf(t, "check_in")).some((a) =>
-        a.p_signup === "r-now" && a.p_here === true
-      ),
+      (await logOf(t, "check_in")).some((a) => a.p_signup === "r-now" && a.p_here === true),
       "check-in: Check in calls staff_check_in for that signup",
     );
     await t.p.getByRole("button", { name: /^All \(/ }).click();
@@ -3045,9 +2957,7 @@ async function done(t) {
       .click();
     await t.p.getByRole("button", { name: "Check in Alex Park" }).waitFor();
     ok(
-      (await logOf(t, "check_in")).some((a) =>
-        a.p_signup === "r-now" && a.p_here === false
-      ),
+      (await logOf(t, "check_in")).some((a) => a.p_signup === "r-now" && a.p_here === false),
       "check-in: tapping again undoes it",
     );
     await t.p.locator(".ci-name", { hasText: "Alex Park" }).click();
@@ -3077,9 +2987,7 @@ async function done(t) {
         a.p_practice === "p-now" && a.p_user === "u-lee" &&
         a.p_role === "field" && a.p_how === "owe"
       ) &&
-        (await logOf(t, "check_in")).some((a) =>
-          a.p_signup === "s-added" && a.p_here === true
-        ),
+        (await logOf(t, "check_in")).some((a) => a.p_signup === "s-added" && a.p_here === true),
       "walk-in: added as owing, then checked in",
     );
     await done(t);
@@ -3124,9 +3032,7 @@ async function done(t) {
       { steps: 8 },
     );
     await t.p.locator(".team-ghost").waitFor();
-    const readsDuringDrag = await t.p.evaluate(() =>
-      window.__CALLS.filter((c) => c.name === "staff_roster").length
-    );
+    const readsDuringDrag = await t.p.evaluate(() => window.__CALLS.filter((c) => c.name === "staff_roster").length);
     await refreshVisible(t.p);
     ok(
       await t.p.locator(".team-ghost").isVisible() &&
@@ -3146,9 +3052,7 @@ async function done(t) {
     await t.p.mouse.up();
     await t.p.locator('[data-team="blue"] [data-player="r-now"]').waitFor();
     ok(
-      (await logOf(t, "teams")).some((a) =>
-        a.p_teams?.["r-now"] === "blue" && a.p_expected?.["r-now"] === "white"
-      ),
+      (await logOf(t, "teams")).some((a) => a.p_teams?.["r-now"] === "blue" && a.p_expected?.["r-now"] === "white"),
       "teams: drag-and-drop still works on the refreshed board and saves against the latest assignment",
     );
     ok(
@@ -3158,9 +3062,7 @@ async function done(t) {
     await done(t);
 
     const manyTeams = checkinFx(20);
-    const teamSeed = manyTeams.staffRoster.find((row) =>
-      row.signup_id === "r-now"
-    );
+    const teamSeed = manyTeams.staffRoster.find((row) => row.signup_id === "r-now");
     manyTeams.staffRoster.push(...Array.from({ length: 26 }, (_, i) => ({
       ...teamSeed,
       signup_id: "team-refresh-" + i,
@@ -3180,9 +3082,7 @@ async function done(t) {
         y: scrollY,
         count: document.querySelector('[data-team="blue"] .team-band strong'),
       };
-      window.__FIXTURES.staffRoster.find((row) =>
-        row.signup_id === "team-refresh-0"
-      ).team = "white";
+      window.__FIXTURES.staffRoster.find((row) => row.signup_id === "team-refresh-0").team = "white";
     });
     await refreshVisible(t.p);
     await t.p.locator('[data-team="white"] [data-player="team-refresh-0"]')
@@ -3202,9 +3102,7 @@ async function done(t) {
 
     // Before check-in opens: the coach can pick teams but not check anyone in.
     const refreshCheckin = checkinFx(20);
-    const firstCheckin = refreshCheckin.staffRoster.find((row) =>
-      row.signup_id === "r-now"
-    );
+    const firstCheckin = refreshCheckin.staffRoster.find((row) => row.signup_id === "r-now");
     refreshCheckin.staffRoster.push(...Array.from({ length: 24 }, (_, i) => ({
       ...firstCheckin,
       signup_id: "ci-refresh-" + i,
@@ -3284,9 +3182,7 @@ async function done(t) {
     await done(t);
 
     const wrapRefresh = checkinFx(-30);
-    const originalWrapRow = wrapRefresh.staffRoster.find((row) =>
-      row.signup_id === "r-now"
-    );
+    const originalWrapRow = wrapRefresh.staffRoster.find((row) => row.signup_id === "r-now");
     wrapRefresh.staffRoster.push(...Array.from({ length: 24 }, (_, i) => ({
       ...originalWrapRow,
       signup_id: "wrap-refresh-" + i,
@@ -3301,9 +3197,7 @@ async function done(t) {
     await wrapBox.evaluate((box) => {
       box.scrollIntoView({ block: "center" });
       box.focus({ preventScroll: true });
-      const signup = window.__FIXTURES.staffRoster.find((row) =>
-        row.signup_id === "r-now"
-      );
+      const signup = window.__FIXTURES.staffRoster.find((row) => row.signup_id === "r-now");
       window.__wrapRefresh = {
         box,
         row: box.closest("label"),
@@ -3327,9 +3221,7 @@ async function done(t) {
       "end-of-practice refresh patches the totals and rows while preserving scroll, focus and unsaved choices",
     );
     await t.p.evaluate(() => {
-      window.__FIXTURES.staffRoster.find((row) =>
-        row.signup_id === "wrap-refresh-12"
-      ).checked_in_at = new Date()
+      window.__FIXTURES.staffRoster.find((row) => row.signup_id === "wrap-refresh-12").checked_in_at = new Date()
         .toISOString();
     });
     await refreshVisible(t.p);
@@ -3391,9 +3283,7 @@ async function done(t) {
       .click();
     await t.p.getByText("You're checked in. Have a good practice!").waitFor();
     ok(
-      (await logOf(t, "self_check_in")).some((a) =>
-        a.p_practice === "p-now" && a.p_code === "4821"
-      ),
+      (await logOf(t, "self_check_in")).some((a) => a.p_practice === "p-now" && a.p_code === "4821"),
       "player: I'm here sends the pool code to self_check_in",
     );
     await done(t);
@@ -3916,9 +3806,7 @@ async function done(t) {
     )
       .click();
     await t.p.locator("#memberlist").getByText("Alex Park").waitFor();
-    const firstDirectoryRead = t.calls.filter((c) =>
-      c.name === "coach_members"
-    );
+    const firstDirectoryRead = t.calls.filter((c) => c.name === "coach_members");
     ok(
       firstDirectoryRead.length === 1 &&
         firstDirectoryRead[0].values.p_days === 90,
@@ -3937,9 +3825,7 @@ async function done(t) {
       "search filters as you type",
     );
     ok(
-      await t.p.locator("#m_search").evaluate((el) =>
-        el === document.activeElement
-      ) &&
+      await t.p.locator("#m_search").evaluate((el) => el === document.activeElement) &&
         t.calls.filter((c) => c.name === "coach_members").length ===
           firstDirectoryRead.length,
       "member search keeps focus and uses the loaded directory",
@@ -4004,9 +3890,7 @@ async function done(t) {
     const mh = (await t.p.getByRole("dialog").locator(".mhist").innerText())
       .replace(/\s*\n\s*/g, "\n");
     ok(
-      t.calls.some((c) =>
-        c.type === "rpc" && c.name === "coach_member_history"
-      ) && /\nTeamUp\n/.test(mh) &&
+      t.calls.some((c) => c.type === "rpc" && c.name === "coach_member_history") && /\nTeamUp\n/.test(mh) &&
         /\nNo-show\n/.test(mh) &&
         /\$60 paid · \$15 refunded \(here and in TeamUp\)/.test(mh) &&
         /Monthly Membership - Recurring/.test(mh),
@@ -4088,9 +3972,7 @@ async function done(t) {
       .click();
     await t.p.getByText("Their account credit is now $15.").waitFor();
     ok(
-      (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) =>
-        k === "account_credit" && a.p_cents === -500
-      ),
+      (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "account_credit" && a.p_cents === -500),
       "029: Remove credit takes it off",
     );
     await t.p.locator("#memberlist").getByText("Alex Park").click();
@@ -4228,9 +4110,7 @@ async function done(t) {
         .click();
       await t.p.getByText("Pause removed.").waitFor();
       ok(
-        (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) =>
-          k === "pause_end" && a.p_pause === "pz-1"
-        ),
+        (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "pause_end" && a.p_pause === "pz-1"),
         "030: Remove calls coach_end_pause",
       );
       await done(t);
@@ -4326,8 +4206,7 @@ async function done(t) {
     ).click();
     await t.p.locator("#paylist").getByText("#1001 · Alex Park · $15")
       .waitFor();
-    const paymentReads =
-      t.calls.filter((c) => c.table === "payment_list").length;
+    const paymentReads = t.calls.filter((c) => c.table === "payment_list").length;
     ok(
       paymentReads === 1 &&
         t.calls.some((c) => c.name === "coach_failed_payments") &&
@@ -4355,9 +4234,7 @@ async function done(t) {
       "search by receipt number",
     );
     ok(
-      await t.p.locator("#pay_search").evaluate((el) =>
-        el === document.activeElement
-      ) &&
+      await t.p.locator("#pay_search").evaluate((el) => el === document.activeElement) &&
         t.calls.filter((c) => c.table === "payment_list").length ===
           paymentReads,
       "payment search keeps focus and uses the loaded list",
@@ -4382,9 +4259,7 @@ async function done(t) {
     }).click();
     await t.p.getByText("Enter an amount up to $15.").waitFor();
     ok(
-      !t.calls.some((c) =>
-        c.type === "function" && c.name === "refund-payment"
-      ),
+      !t.calls.some((c) => c.type === "function" && c.name === "refund-payment"),
       "the refund dialog rejects amounts above the remaining balance before making a request",
     );
     await t.p.locator("#r_amount").fill("7.50");
@@ -4393,9 +4268,7 @@ async function done(t) {
       exact: true,
     }).click();
     await t.p.getByText("Refunded $7.50. Stripe emails the receipt.").waitFor();
-    const rc = t.calls.find((c) =>
-      c.type === "function" && c.name === "refund-payment"
-    );
+    const rc = t.calls.find((c) => c.type === "function" && c.name === "refund-payment");
     ok(
       rc && rc.body.payment_id === "pay1" && rc.body.amount_cents === 750 &&
         /^[0-9a-f-]{36}$/.test(rc.body.request_id),
@@ -4482,9 +4355,7 @@ async function done(t) {
       await t.p.getByText(
         "Refunded $48.75 to their card. 3 unused sessions taken back.",
       ).waitFor();
-      const prc = t.calls.find((c) =>
-        c.type === "function" && c.name === "refund-payment"
-      );
+      const prc = t.calls.find((c) => c.type === "function" && c.name === "refund-payment");
       ok(
         prc && prc.body.pack_purchase_id === PACK_QUOTE.purchase_id &&
           prc.body.amount_cents === undefined,
@@ -4556,8 +4427,7 @@ async function done(t) {
             ...PACK_QUOTE,
             unused: 0,
             card_cents: 0,
-            problem:
-              "Every session of this pack is used or booked, so there is nothing to refund.",
+            problem: "Every session of this pack is used or booked, so there is nothing to refund.",
           },
         }),
         "#coach/payments",
@@ -4619,9 +4489,7 @@ async function done(t) {
           .click();
         await t.p.getByText("Refunded $48.75. Stripe emails the receipt.")
           .waitFor();
-        const again = t.calls.filter((c) =>
-          c.type === "function" && c.name === "refund-payment"
-        );
+        const again = t.calls.filter((c) => c.type === "function" && c.name === "refund-payment");
         ok(
           again.length === 1 && again[0].body.payment_id === "pay-pack" &&
             again[0].body.amount_cents === 4875 &&
@@ -4733,9 +4601,7 @@ async function done(t) {
       "given up and paid in the end are shown too",
     );
     ok(
-      t.calls.some((c) =>
-        c.type === "rpc" && c.name === "coach_failed_payments"
-      ),
+      t.calls.some((c) => c.type === "rpc" && c.name === "coach_failed_payments"),
       "the list comes from coach_failed_payments",
     );
     await done(t);
@@ -4894,9 +4760,7 @@ async function done(t) {
     t = await page(browser, base, setupFixtures, "#coach");
     await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
     ok(
-      !t.calls.some((c) =>
-        c.name === "coach_staff_invites" || c.name === "coach_discount_codes"
-      ),
+      !t.calls.some((c) => c.name === "coach_staff_invites" || c.name === "coach_discount_codes"),
       "Coach Practices defers Setup-only requests",
     );
     await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole(
@@ -4977,9 +4841,7 @@ async function done(t) {
       .waitFor();
     ok(
       (await t.p.locator("#c_late_refund_pct").inputValue()) === "40" &&
-        !t.calls.some((c) =>
-          c.type === "table" && c.table === "settings" && c.kind === "update"
-        ),
+        !t.calls.some((c) => c.type === "table" && c.table === "settings" && c.kind === "update"),
       "a rejected Setup save preserves the draft and sends no update",
     );
     await t.p.locator("#c_full_refund_hours").fill("24");
@@ -5010,9 +4872,7 @@ async function done(t) {
     await t.p.getByRole("button", { name: "Save", exact: true }).click();
     await t.p.getByText("Saved.").waitFor();
     ok(
-      (await t.p.evaluate(() =>
-        window.__FIXTURES.tables.settings[0].late_booking_hours
-      )) === 48,
+      (await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].late_booking_hours)) === 48,
       "028: admins change the late-booking window",
     );
     ok(
@@ -5024,15 +4884,11 @@ async function done(t) {
       "031: admins change the pack price and take it off sale",
     );
     ok(
-      (await t.p.evaluate(() =>
-        window.__FIXTURES.tables.settings[0].pack_bootcamp
-      )) === "Spring 2027",
+      (await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].pack_bootcamp)) === "Spring 2027",
       "031: admins name the next bootcamp, so everyone may buy its pack",
     );
     ok(
-      (await t.p.evaluate(() =>
-        window.__FIXTURES.tables.settings[0].late_refund_pct
-      )) === 40,
+      (await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].late_refund_pct)) === 40,
       "coach changes the late refund percentage",
     );
     const st2 = await t.p.evaluate(() => window.__FIXTURES.tables.settings[0]);
@@ -5051,9 +4907,7 @@ async function done(t) {
       .click();
     await t.p.getByText(/Published\. Players are asked/).waitFor();
     ok(
-      t.calls.some((c) =>
-        c.type === "rpc" && c.name === "coach_publish_agreement"
-      ),
+      t.calls.some((c) => c.type === "rpc" && c.name === "coach_publish_agreement"),
       "coach publishes a privacy policy",
     );
     // The USA Water Polo agreement is two statements to tick and no text: a new version keeps them unless the coach
@@ -5163,9 +5017,7 @@ async function done(t) {
       "Added. new.admin@example.com becomes an admin after signing up and confirming that email.",
     )
       .waitFor();
-    const inv = t.calls.find((c) =>
-      c.type === "rpc" && c.name === "coach_invite_staff"
-    );
+    const inv = t.calls.find((c) => c.type === "rpc" && c.name === "coach_invite_staff");
     ok(
       inv && inv.values.p_email === "new.admin@example.com" &&
         inv.values.p_role === "admin",
@@ -5624,9 +5476,7 @@ async function done(t) {
     await usaw2.getByText(USAW.statements[1], { exact: true }).click();
     await agree2.click();
     await usaw2.getByText(/^Agreed /).waitFor();
-    const acc2 = t.calls.filter((c) =>
-      c.type === "rpc" && c.name === "accept_agreement"
-    ).pop();
+    const acc2 = t.calls.filter((c) => c.type === "rpc" && c.name === "accept_agreement").pop();
     ok(
       acc2 && acc2.values.p_on_trial === true &&
         JSON.stringify(acc2.values.p_checked) === "[1,2]" &&
@@ -5763,9 +5613,7 @@ async function done(t) {
         ).first()
           .isVisible(),
       "renewing starts when the TeamUp membership ends" +
-        (process.env.DEBUG
-          ? JSON.stringify(await t.p.locator("#membership").innerText())
-          : ""),
+        (process.env.DEBUG ? JSON.stringify(await t.p.locator("#membership").innerText()) : ""),
     );
     ok(
       await t.p.locator("#membership").getByText("2 credits for bootcamps")
@@ -5911,10 +5759,8 @@ async function done(t) {
       fx.tables.profiles[0].usaw_choice = choice;
       return fx;
     };
-    const choiceText =
-      "USA Water Polo has two memberships for you. Which one is yours?";
-    const pointerText =
-      "USA Water Polo has two memberships for you. Choose yours on your Account page.";
+    const choiceText = "USA Water Polo has two memberships for you. Which one is yours?";
+    const pointerText = "USA Water Polo has two memberships for you. Choose yours on your Account page.";
     t = await page(browser, base, withChoice(fixtures()), "#practices");
     await t.p.locator("#p-p-open").waitFor();
     const pointer = t.p.locator(".banner").filter({
@@ -6030,9 +5876,7 @@ async function done(t) {
         2,
       "account: one This one is mine button per membership",
     );
-    const rows = (await qcard.locator(".li").allInnerTexts()).map((x) =>
-      x.replace(/\s+/g, " ")
-    );
+    const rows = (await qcard.locator(".li").allInnerTexts()).map((x) => x.replace(/\s+/g, " "));
     ok(
       rows.length === 2 && rows[0].includes("900111") &&
         rows[0].includes("Mar 4, 1990") &&
@@ -6534,18 +6378,14 @@ async function done(t) {
       "lists future TeamUp bookings with no session here",
     );
     ok(
-      !t.calls.some((c) =>
-        c.name === "coach_members" || c.name === "coach_teamup_history"
-      ),
+      !t.calls.some((c) => c.name === "coach_members" || c.name === "coach_teamup_history"),
       "the TeamUp overview defers the member directory and individual history",
     );
     await t.p.evaluate(() => {
       window.__FIXTURES.holdRpc = "coach_members";
     });
     await t.p.locator("#tulist").getByText("No Email Person").click();
-    await t.p.waitForFunction(() =>
-      window.__heldRpcs.coach_members?.length === 1
-    );
+    await t.p.waitForFunction(() => window.__heldRpcs.coach_members?.length === 1);
     await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole(
       "link",
       { name: "Practices" },
@@ -6580,9 +6420,7 @@ async function done(t) {
       "unrecognized.csv does not look like a TeamUp export. Nothing was imported.",
     ).waitFor();
     ok(
-      !t.calls.some((c) =>
-        c.name === "coach_teamup_import" || c.name === "coach_teamup_sync"
-      ),
+      !t.calls.some((c) => c.name === "coach_teamup_import" || c.name === "coach_teamup_sync"),
       "a batch with an unrecognized file is rejected before importing any file",
     );
     await t.p.locator("#app:not(.busy) #tu_files").waitFor();
@@ -6595,8 +6433,7 @@ async function done(t) {
         });
       };
     });
-    const beforeOverlap =
-      t.calls.filter((c) => c.name === "coach_teamup_import_begin").length;
+    const beforeOverlap = t.calls.filter((c) => c.name === "coach_teamup_import_begin").length;
     await t.p.locator("#tu_files").setInputFiles([
       {
         name: "slow_customer_list.csv",
@@ -6621,8 +6458,7 @@ async function done(t) {
     );
     await t.p.getByRole("dialog").getByRole("button", { name: "Keep" }).click();
     await t.p.locator("#app:not(.busy) #tu_files").waitFor();
-    const beginBeforePreflight =
-      t.calls.filter((c) => c.name === "coach_teamup_import_begin").length;
+    const beginBeforePreflight = t.calls.filter((c) => c.name === "coach_teamup_import_begin").length;
     await t.p.locator("#tu_files").setInputFiles([
       {
         name: "customer_list_a.csv",
@@ -6683,8 +6519,7 @@ async function done(t) {
       window.__FIXTURES.teamupPublishError = null;
       window.__FIXTURES.teamupStatusError = null;
     });
-    const chunksBeforeEmpty =
-      t.calls.filter((c) => c.name === "coach_teamup_import_chunk").length;
+    const chunksBeforeEmpty = t.calls.filter((c) => c.name === "coach_teamup_import_chunk").length;
     await t.p.locator("#tu_files").setInputFiles([
       {
         name: "empty_credits.csv",
@@ -6692,8 +6527,7 @@ async function done(t) {
         buffer: Buffer.from("Balance,Email\n"),
       },
     ]);
-    const beforePublish =
-      t.calls.filter((c) => c.name === "coach_teamup_import_publish").length;
+    const beforePublish = t.calls.filter((c) => c.name === "coach_teamup_import_publish").length;
     await t.p.getByRole("dialog").getByText(
       /An empty replacement report will clear/,
     ).waitFor();
@@ -6706,9 +6540,7 @@ async function done(t) {
       name: "Publish reports",
     }).click();
     await t.p.getByText("Account Credits: 0 rows").waitFor();
-    const emptyManifest = await t.p.evaluate(() =>
-      window.__FIXTURES.teamupManifest[0]
-    );
+    const emptyManifest = await t.p.evaluate(() => window.__FIXTURES.teamupManifest[0]);
     ok(
       emptyManifest.row_count === 0 && emptyManifest.chunk_count === 0 &&
         emptyManifest.columns.join(",") === "Balance,Email" &&
@@ -6716,9 +6548,7 @@ async function done(t) {
           chunksBeforeEmpty,
       "header-only reports send their headers for server validation and publish without fake chunks",
     );
-    const importsBeforeBatch = await t.p.evaluate(() =>
-      (window.__FIXTURES.imports || []).length
-    );
+    const importsBeforeBatch = await t.p.evaluate(() => (window.__FIXTURES.imports || []).length);
     await t.p.locator("#tu_files").setInputFiles([
       {
         name: "attendances.csv",
@@ -6764,9 +6594,7 @@ async function done(t) {
       "TeamUp's newer Customer Memberships layout is recognised and sent as it is",
     );
     ok(
-      imps.filter((i) => i.kind === "attendances").map((i) =>
-        i.n + ":" + i.replace
-      ).join(",") ===
+      imps.filter((i) => i.kind === "attendances").map((i) => i.n + ":" + i.replace).join(",") ===
         "500:true,500:false,201:false",
       "1,201 rows go in chunks of 500, replacing only on the first",
     );
@@ -6794,15 +6622,9 @@ async function done(t) {
       "sessions left out for people with no email are counted, with what to do",
     );
     ok(
-      t.calls.some((c) =>
-        c.type === "rpc" && c.name === "coach_teamup_import_publish"
-      ) &&
-        t.calls.some((c) =>
-          c.type === "rpc" && c.name === "coach_teamup_import_status"
-        ) &&
-        !t.calls.some((c) =>
-          c.type === "rpc" && c.name === "coach_teamup_import"
-        ) &&
+      t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_import_publish") &&
+        t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_import_status") &&
+        !t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_import") &&
         await t.p.getByText(
           /3 future bookings matched to sessions · 2 accounts newly connected/,
         ).isVisible(),
@@ -6861,9 +6683,7 @@ async function done(t) {
     await tuBox.getByRole("button", { name: "Show more (45 more)" }).click();
     ok(
       (await tuBox.locator(".list").first().locator(".li").count()) === 70 &&
-        t.calls.some((c) =>
-          c.type === "rpc" && c.name === "coach_teamup_history"
-        ),
+        t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_history"),
       "...and Show more shows every one: no limit per person",
     );
     await t.p.locator("#tu_email").fill("nep@example.test");
@@ -6888,9 +6708,7 @@ async function done(t) {
     ).click();
     await t.p.getByText("Disconnected.").waitFor();
     ok(
-      (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) =>
-        k === "unlink" && a.p_customer === "tu1"
-      ),
+      (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "unlink" && a.p_customer === "tu1"),
       "coach disconnects a TeamUp person",
     );
     const dupes = t.p.locator("#tu_dupes");
@@ -6922,9 +6740,7 @@ async function done(t) {
       /Jamie Rivera \(jamie@example\.test\) and Jamie R\. Rivera \(jamie\.r@example\.test\) become one record/,
     ).waitFor();
     ok(
-      !(await t.p.evaluate(() =>
-        (window.__FIXTURES.log || []).some(([k]) => k === "merge")
-      )),
+      !(await t.p.evaluate(() => (window.__FIXTURES.log || []).some(([k]) => k === "merge"))),
       "nothing is merged before the coach confirms",
     );
     await t.p.getByRole("dialog").getByRole("button", { name: "Merge" })
@@ -7257,8 +7073,7 @@ async function done(t) {
     }]);
     const uwBox = t.p.locator("#uw_preview");
     await uwBox.getByText("Needs your check (1)").waitFor();
-    const staged =
-      t.calls.filter((c) => c.name === "coach_usawp_stage").pop().values;
+    const staged = t.calls.filter((c) => c.name === "coach_usawp_stage").pop().values;
     const sentKeys = Object.keys(staged.p_rows[0]);
     ok(
       staged.p_file === "membership_status-2026-12-21.csv" &&
@@ -7329,8 +7144,7 @@ async function done(t) {
     await uwCard.locator("button[aria-pressed=true]", {
       hasText: "Same person",
     }).waitFor();
-    const said =
-      t.calls.filter((c) => c.name === "coach_usawp_answer").pop().values;
+    const said = t.calls.filter((c) => c.name === "coach_usawp_answer").pop().values;
     ok(
       said.p_run === "uw-run-1" && said.p_person === 3 &&
         said.p_kind === "teamup" && said.p_id === "tu-chris" &&
@@ -7344,9 +7158,7 @@ async function done(t) {
       hasText: "Same person",
     }).waitFor();
     ok(
-      t.calls.some((c) =>
-        c.name === "coach_usawp_preview" && c.values.p_run === "uw-run-1"
-      ),
+      t.calls.some((c) => c.name === "coach_usawp_preview" && c.values.p_run === "uw-run-1"),
       "coming back to the tab reads the preview again, with the saved answer",
     );
     await t.p.reload();
@@ -7365,9 +7177,7 @@ async function done(t) {
       .click();
     await t.p.getByText("Forgotten. Details already filled in stay.").waitFor();
     ok(
-      t.calls.some((c) =>
-        c.name === "coach_usawp_undo" && c.values.p_answer === "ans-1"
-      ),
+      t.calls.some((c) => c.name === "coach_usawp_undo" && c.values.p_answer === "ans-1"),
       "Undo forgets a remembered answer",
     );
     const uwRunKey = "tsunami-usawp-run:" + ME;
@@ -7432,8 +7242,7 @@ async function done(t) {
     // A card answer refused because the run was applied elsewhere: the reason stays and the preview goes.
     await t.p.evaluate(() => {
       window.__FIXTURES.usawp.refuse = {
-        message:
-          "This import can no longer be changed: upload the export again.",
+        message: "This import can no longer be changed: upload the export again.",
         status: "applied",
       };
     });
@@ -7461,9 +7270,7 @@ async function done(t) {
     await t.p.locator("#uw_result").waitFor();
     const uwResult = await t.p.locator("#uw_result").innerText();
     ok(
-      t.calls.some((c) =>
-        c.name === "coach_usawp_apply" && c.values.p_run === "uw-run-1"
-      ) &&
+      t.calls.some((c) => c.name === "coach_usawp_apply" && c.values.p_run === "uw-run-1") &&
         /Filled in details for 3 people: 2 member numbers, 3 expiry dates, 1 birthday, 3 membership statuses/
           .test(
             uwResult,
@@ -7904,9 +7711,7 @@ async function done(t) {
         uwRunKey,
       ) &&
         !(await t.p.locator("#uw_preview").count()) &&
-        t.calls.some((c) =>
-          c.name === "coach_usawp_preview" && c.values.p_run === "uw-run-gone"
-        ),
+        t.calls.some((c) => c.name === "coach_usawp_preview" && c.values.p_run === "uw-run-gone"),
       "an upload the database reports as not found is forgotten, with a note to upload again",
     );
     await done(t);
@@ -7951,9 +7756,7 @@ async function done(t) {
       .click();
     await t.p.getByText("Code removed.").waitFor();
     ok(
-      (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k]) =>
-        k === "clear_code"
-      ),
+      (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k]) => k === "clear_code"),
       "a player can remove their code",
     );
     await done(t);
@@ -8029,9 +7832,7 @@ async function done(t) {
       .click();
     await t.p.getByText(/Code BOARD added/).waitFor();
     ok(
-      (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) =>
-        k === "set_code" && a.p_code === "board"
-      ),
+      (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "set_code" && a.p_code === "board"),
       'a spot held for payment offers "Have a code?" before paying',
     );
     await done(t);
@@ -8092,17 +7893,12 @@ async function done(t) {
     await t.p.getByText(
       /Saved BOARD\. 1 membership bought with it will end at the end of the paid period/,
     ).waitFor();
-    const savedCode =
-      (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) =>
-        k === "save_code"
-      ).pop()[1];
+    const savedCode = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "save_code").pop()[1];
     ok(
       savedCode.p_id === "c1" && savedCode.p_ends === "2027-01-31" &&
         savedCode.p_percent === 50 &&
         savedCode.p_max_uses === 10 && savedCode.p_plans.join() === "plan-m" &&
-        t.calls.some((c) =>
-          c.type === "function" && c.name === "discount-sync"
-        ),
+        t.calls.some((c) => c.type === "function" && c.name === "discount-sync"),
       "saving ends memberships in Stripe through discount-sync",
     );
     await cp.getByRole("button", { name: "New code" }).click();
@@ -8111,10 +7907,7 @@ async function done(t) {
     await t.p.locator("#cd_max").fill("");
     await t.p.getByRole("button", { name: "Save code" }).click();
     await t.p.getByText(/Saved SPRING\./).waitFor();
-    const made =
-      (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) =>
-        k === "save_code"
-      ).pop()[1];
+    const made = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "save_code").pop()[1];
     ok(
       made.p_id === null && made.p_code === "spring" && made.p_percent === 20 &&
         made.p_max_uses === null &&
@@ -8137,8 +7930,7 @@ async function done(t) {
     const pastCoach = (over = {}, card = false) => {
       const fx = coachFixtures(over);
       fx.tables.practices = [...fx.tables.practices, PAST];
-      if (card) {fx.tables.profiles[1].card_charge_ok_at =
-          "2026-12-01T00:00:00Z";}
+      if (card) fx.tables.profiles[1].card_charge_ok_at = "2026-12-01T00:00:00Z";
       return fx;
     };
     const addVia = async (tp, how) => {
@@ -8168,10 +7960,7 @@ async function done(t) {
       "Added Alex Park. They owe $15 and see a Pay button in the app.",
       { exact: false },
     ).waitFor();
-    let addArgs =
-      (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) =>
-        k === "add_player"
-      ).pop()[1];
+    let addArgs = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "add_player").pop()[1];
     ok(
       addArgs.p_practice === "p-past" && addArgs.p_user === OTHER &&
         addArgs.p_role === "field" &&
@@ -8179,12 +7968,13 @@ async function done(t) {
       "a coach adds someone to a past session; by default they owe it",
     );
     ok(
-      t.calls.some((c) => c.name === "coach_find_walk_in_players" &&
+      t.calls.some((c) =>
+        c.name === "coach_find_walk_in_players" &&
         c.values.p_practice === "p-past"
       ) &&
-        t.calls.filter((c) =>
-          c.table === "profiles" && c.cols?.includes("medical_notes")
-        ).every((c) => c.filters.includes("id")),
+        t.calls.filter((c) => c.table === "profiles" && c.cols?.includes("medical_notes")).every((c) =>
+          c.filters.includes("id")
+        ),
       "Coach tools scopes medical details to the opened roster and searches for walk-ins separately",
     );
     await done(t);
@@ -8212,9 +8002,7 @@ async function done(t) {
       exact: true,
     }).click();
     await t.p.getByText(/Added Alex Park/).waitFor();
-    addArgs = (await t.p.evaluate(() =>
-      window.__FIXTURES.log
-    )).filter(([k]) => k === "add_player").pop()[1];
+    addArgs = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "add_player").pop()[1];
     ok(addArgs.p_how === "manual", "...or paid another way");
     await done(t);
     t = await page(
@@ -8230,11 +8018,7 @@ async function done(t) {
     await addVia(t.p, "Charge their saved card now");
     await t.p.getByText("Added Alex Park and charged $15 to their visa 4242.")
       .waitFor();
-    addArgs = (await t.p.evaluate(() =>
-      window.__FIXTURES.log
-    )).filter(([k]) =>
-      k === "add_player"
-    ).pop()[1];
+    addArgs = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "add_player").pop()[1];
     ok(
       addArgs.p_how === "owe" &&
         t.calls.some((c) =>
@@ -8296,9 +8080,7 @@ async function done(t) {
       .click();
     await t.p.getByText("Waived.").waitFor();
     ok(
-      (await t.p.evaluate(() =>
-        window.__FIXTURES.log
-      )).some(([k, a]) => k === "waive" && a.p_signup === "s-owed"),
+      (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "waive" && a.p_signup === "s-owed"),
       "a coach can waive what is owed",
     );
     await done(t);
@@ -8357,8 +8139,7 @@ async function done(t) {
     ok(true, "Pay opens Stripe Checkout for what they owe");
     await done(t);
     // 022: owing blocks new signups until it is paid.
-    const OWES =
-      "You owe $15 for Martin Luther King Jr. Pool, Friday Dec 11. Pay it, then you can sign up.";
+    const OWES = "You owe $15 for Martin Luther King Jr. Pool, Friday Dec 11. Pay it, then you can sign up.";
     t = await page(
       browser,
       base,
@@ -8419,8 +8200,7 @@ async function done(t) {
           "p-open": {
             via: "stripe",
             amount: 1500,
-            problem:
-              "You owe $30 for 2 sessions. Pay them, then you can sign up.",
+            problem: "You owe $30 for 2 sessions. Pay them, then you can sign up.",
           },
         },
       }),
@@ -8428,9 +8208,7 @@ async function done(t) {
     await t.p.locator("#p-p-open").getByRole("button", {
       name: "See what you owe",
     }).click();
-    await t.p.waitForFunction(() =>
-      document.activeElement && !!document.activeElement.closest(".banner.owed")
-    );
+    await t.p.waitForFunction(() => document.activeElement && !!document.activeElement.closest(".banner.owed"));
     ok(
       (await t.p.locator(".banner.owed").count()) === 2,
       "with two sessions owed, See what you owe goes to the list at the top",
@@ -8564,9 +8342,7 @@ async function done(t) {
     await t.p.getByText("Coaches can charge your saved card now.").waitFor();
     await cc.getByText(/On since/).waitFor();
     ok(
-      (await t.p.evaluate(() =>
-        window.__FIXTURES.log
-      )).some(([k, a]) => k === "card_ok" && a.p_ok === true) &&
+      (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "card_ok" && a.p_ok === true) &&
         /On since/.test(await cc.innerText()),
       "a player allows coach charges on their Account page",
     );
@@ -8577,8 +8353,7 @@ async function done(t) {
       level: "bad",
       kind: "missing_in_app",
       stripe_id: "pi_lost",
-      message:
-        "Stripe took $20 from someone@example.test on Dec 10, but the app has no record of it.",
+      message: "Stripe took $20 from someone@example.test on Dec 10, but the app has no record of it.",
     };
     const returnedRefund = {
       level: "bad",
@@ -8665,9 +8440,7 @@ async function done(t) {
     }).click();
     await t.p.getByText("Marked. It won't be listed again.").waitFor();
     ok(
-      (await t.p.evaluate(() =>
-        window.__FIXTURES.log
-      )).some(([k, a]) =>
+      (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) =>
         k === "review" && a.p_stripe_id === "pi_lost" &&
         a.p_note === "Charge from before the switch"
       ) &&
@@ -8679,9 +8452,7 @@ async function done(t) {
     await t.p.getByText("Checked 31 charges: everything matches. Saved 3 fees.")
       .waitFor();
     ok(
-      t.calls.some((c) =>
-        c.type === "function" && c.name === "money-check" && c.body.days === 30
-      ),
+      t.calls.some((c) => c.type === "function" && c.name === "money-check" && c.body.days === 30),
       "a coach can run the money check now",
     );
     await done(t);
@@ -9091,9 +8862,7 @@ async function done(t) {
         ) => el.open) &&
         (await weekBox.locator(".scrollx").evaluate((el) => el.scrollLeft)) ===
           30 &&
-        await t.p.evaluate(() =>
-          /Week by week/.test(document.activeElement.textContent)
-        ),
+        await t.p.evaluate(() => /Week by week/.test(document.activeElement.textContent)),
       "the 15-second refresh keeps an open section open, a wide table where it was scrolled, and keyboard focus where it was",
     );
     await done(t);
@@ -9236,9 +9005,7 @@ async function done(t) {
       window.__FIXTURES.holdRpc = "coach_activity";
     });
     await t.p.getByRole("button", { name: "Show older" }).click();
-    await t.p.waitForFunction(() =>
-      window.__heldRpcs.coach_activity?.length === 1
-    );
+    await t.p.waitForFunction(() => window.__heldRpcs.coach_activity?.length === 1);
     await t.p.evaluate(() => {
       window.__FIXTURES.holdRpc = null;
     });
@@ -9340,9 +9107,7 @@ async function done(t) {
       "Your account is closed. Thanks for playing with SF Tsunami.",
     ).waitFor();
     ok(
-      t.calls.some((c) =>
-        c.type === "function" && c.name === "close-account"
-      ) &&
+      t.calls.some((c) => c.type === "function" && c.name === "close-account") &&
         await t.p.getByRole("heading", { name: "Sign in" }).isVisible(),
       "closing calls close-account, signs out and says the account is closed",
     );
@@ -9406,9 +9171,7 @@ async function done(t) {
     await t.p.getByRole("button", { name: "Sign out", exact: true }).click();
     await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
     ok(
-      t.calls.some((c) =>
-        c.type === "auth" && c.name === "signOut" && c.scope === "global"
-      ),
+      t.calls.some((c) => c.type === "auth" && c.name === "signOut" && c.scope === "global"),
       "Sign out ends the player's sessions everywhere...",
     );
     ok(
@@ -9473,9 +9236,7 @@ async function done(t) {
     await t.p.keyboard.press("Escape");
     await dlg.waitFor({ state: "detached" });
     ok(
-      !t.calls.some((c) =>
-        c.type === "function" && c.name === "cancel-signup"
-      ) &&
+      !t.calls.some((c) => c.type === "function" && c.name === "cancel-signup") &&
         /^Cancel spot$/.test(await focusedName()),
       "Escape closes the dialog without cancelling, and focus goes back to Cancel spot",
     );
@@ -9524,9 +9285,7 @@ async function done(t) {
       "See roster keeps the practice where it was on screen",
     );
     ok(
-      await t.p.evaluate(() =>
-        /Hide roster/.test(document.activeElement.textContent)
-      ),
+      await t.p.evaluate(() => /Hide roster/.test(document.activeElement.textContent)),
       "...and focus stays on its button",
     );
     await card.getByRole("button", { name: "Coach tools" }).click();
@@ -9536,9 +9295,7 @@ async function done(t) {
             (await card.evaluate((el) => el.getBoundingClientRect().top)) -
               top0,
           ) < 2 &&
-        await t.p.evaluate(() =>
-          /Close coach tools/.test(document.activeElement.textContent)
-        ) &&
+        await t.p.evaluate(() => /Close coach tools/.test(document.activeElement.textContent)) &&
         (await card.getByRole("button", { name: "Close coach tools" })
             .getAttribute("aria-expanded")) === "true",
       "Coach tools on a practice opens in place too",
@@ -9553,11 +9310,7 @@ async function done(t) {
     );
     ok(
       !await t.p.locator("#debug-panel").count() &&
-        !await t.p.evaluate(() =>
-          performance.getEntriesByType("resource").some((r) =>
-            /debug\.js/.test(r.name)
-          )
-        ),
+        !await t.p.evaluate(() => performance.getEntriesByType("resource").some((r) => /debug\.js/.test(r.name))),
       "the debug log is not loaded on a normal visit",
     );
     await done(t);
@@ -9580,13 +9333,9 @@ async function done(t) {
       name: "See roster",
     });
     await rosterToggle.click();
-    await t.p.waitForFunction(() =>
-      window.__CALLS.some((c) => c.table === "practice_roster")
-    );
+    await t.p.waitForFunction(() => window.__CALLS.some((c) => c.table === "practice_roster"));
     ok(
-      t.calls.some((c) =>
-        c.table === "practice_roster" && c.filters.includes("practice_id")
-      ),
+      t.calls.some((c) => c.table === "practice_roster" && c.filters.includes("practice_id")),
       "an expanded roster fetches only practice-filtered detail",
     );
     const blairRow = publicRoster.locator(".r").filter({ hasText: "Blair C." });
@@ -9621,8 +9370,7 @@ async function done(t) {
     });
     const practiceUpdates = fixtures();
     practiceUpdates.tables.practices.unshift(opening);
-    practiceUpdates.tables.practices.find((p) => p.id === "p-open").field_cap =
-      2;
+    practiceUpdates.tables.practices.find((p) => p.id === "p-open").field_cap = 2;
     t = await page(
       browser,
       base,
@@ -9738,18 +9486,14 @@ async function done(t) {
     await t.p.locator(".banner.owed").filter({ hasText: "the first session" })
       .waitFor({ state: "detached" });
     ok(
-      await secondDue.evaluate((el) =>
-        el === window.__paymentAction && el === document.activeElement
-      ),
+      await secondDue.evaluate((el) => el === window.__paymentAction && el === document.activeElement),
       "removing a payment banner keeps focus on the same remaining signup",
     );
     await t.p.evaluate(() => window.__FIXTURES.owed.pop());
     await refreshVisible(t.p);
     await secondDue.waitFor({ state: "detached" });
     ok(
-      await t.p.getByRole("tab", { name: "All" }).evaluate((el) =>
-        el === document.activeElement
-      ),
+      await t.p.getByRole("tab", { name: "All" }).evaluate((el) => el === document.activeElement),
       "when its signup disappears, a focused payment action returns focus to the Practices tab",
     );
     await done(t);
@@ -9762,8 +9506,7 @@ async function done(t) {
     await dcard.scrollIntoViewIfNeeded();
     await t.p.evaluate(() => window.scrollBy(0, 150));
     await t.p.waitForTimeout(300);
-    const linesBefore =
-      (await t.p.locator("#debug-panel").innerText()).split("\n").length;
+    const linesBefore = (await t.p.locator("#debug-panel").innerText()).split("\n").length;
     await dcard.getByRole("button", { name: "See roster" }).click();
     await dcard.getByRole("button", { name: "Hide roster" }).waitFor();
     await t.p.waitForTimeout(400);
@@ -9788,11 +9531,7 @@ async function done(t) {
     );
     // 36. A newer published version: the app offers a reload. Unstamped copies (local, tests) never check.
     ok(
-      !await t.p.evaluate(() =>
-        performance.getEntriesByType("resource").some((r) =>
-          /version\.txt/.test(r.name)
-        )
-      ),
+      !await t.p.evaluate(() => performance.getEntriesByType("resource").some((r) => /version\.txt/.test(r.name))),
       "an unstamped copy never asks which version is published",
     );
     await done(t);
@@ -9845,9 +9584,7 @@ async function done(t) {
             { name },
           ) => new URL(name));
           return list.every((file) =>
-            resources.some((url) =>
-              url.pathname === "/" + file && url.searchParams.get("v") === v
-            )
+            resources.some((url) => url.pathname === "/" + file && url.searchParams.get("v") === v)
           );
         }, [build, modules]);
 
@@ -9860,16 +9597,12 @@ async function done(t) {
       ok(
         !await t.p.evaluate(
           (list) =>
-            performance.getEntriesByType("resource").some(({ name }) =>
-              list.includes(new URL(name).pathname.slice(1))
-            ),
+            performance.getEntriesByType("resource").some(({ name }) => list.includes(new URL(name).pathname.slice(1))),
           [...COACH_MODULES, ...TAB_MODULES],
         ),
         "...and none of the coach tools' code",
       );
-      const clients = await t.p.evaluate(() =>
-        window.__CALLS.filter((c) => c.type === "client")
-      );
+      const clients = await t.p.evaluate(() => window.__CALLS.filter((c) => c.type === "client"));
       ok(
         clients.length === 1 && clients[0].opts.auth.flowType === "pkce" &&
           clients[0].opts.auth.persistSession &&
@@ -9878,9 +9611,7 @@ async function done(t) {
         "the browser module initializes one Supabase client with the existing auth options",
       );
       await t.p.waitForFunction(() =>
-        performance.getEntriesByType("resource").some((r) =>
-          /version\.txt\?t=/.test(r.name)
-        )
+        performance.getEntriesByType("resource").some((r) => /version\.txt\?t=/.test(r.name))
       );
       ok(
         await t.p.locator("#update").isHidden(),
@@ -9986,9 +9717,7 @@ async function done(t) {
       "coach without two-step sign-in sees a locked banner",
     );
     ok(
-      !t.calls.some((c) =>
-        c.type === "table" && c.table === "profiles" && c.cols !== "*"
-      ),
+      !t.calls.some((c) => c.type === "table" && c.table === "profiles" && c.cols !== "*"),
       "coach without two-step sign-in does not load other players' profiles",
     );
     await t.p.goto(base + "/#coach");
@@ -10009,9 +9738,7 @@ async function done(t) {
     await t.p.getByRole("navigation", { name: "Coach tools" }).waitFor();
     ok(
       t.calls.some((c) => c.type === "auth" && c.name === "mfa.enroll") &&
-        t.calls.some((c) =>
-          c.type === "auth" && c.name === "mfa.challengeAndVerify"
-        ),
+        t.calls.some((c) => c.type === "auth" && c.name === "mfa.challengeAndVerify"),
       "set-up enrolls an authenticator app and verifies its code, then coach tools open",
     );
     await done(t);
@@ -10048,13 +9775,7 @@ async function done(t) {
         what: i < 30 ? "Practice" : "Water Polo Practice",
         venue: "MLK Pool",
         role: "field",
-        status: i === 5
-          ? "no-show"
-          : i === 7
-          ? "late cancel"
-          : i === 40
-          ? "cancelled"
-          : "came",
+        status: i === 5 ? "no-show" : i === 7 ? "late cancel" : i === 40 ? "cancelled" : "came",
         paid_with: i < 30 ? "membership" : "Drop in",
         amount_cents: 0,
       }),
@@ -10133,9 +9854,7 @@ async function done(t) {
     await t.p.getByRole("button", { name: "Open coach tools" }).click();
     await t.p.getByRole("navigation", { name: "Coach tools" }).waitFor();
     ok(
-      t.calls.filter((c) =>
-        c.type === "auth" && c.name === "mfa.challengeAndVerify"
-      ).length === 2,
+      t.calls.filter((c) => c.type === "auth" && c.name === "mfa.challengeAndVerify").length === 2,
       "an address change during the code check is retried once, and coach tools open",
     );
     await done(t);
@@ -10155,9 +9874,7 @@ async function done(t) {
     await t.p.getByText(/Your internet address kept changing/).waitFor();
     ok(
       !(await t.p.getByText(/IP addresses mismatch/).isVisible()) &&
-        t.calls.filter((c) =>
-            c.type === "auth" && c.name === "mfa.challengeAndVerify"
-          ).length === 3,
+        t.calls.filter((c) => c.type === "auth" && c.name === "mfa.challengeAndVerify").length === 3,
       "if the address keeps changing, the app stops after 3 tries with a plain message, not Supabase's",
     );
     await done(t);
@@ -10199,12 +9916,8 @@ async function done(t) {
         const files = await t.p.evaluate(
           () => [
             location.pathname,
-            ...performance.getEntriesByType("resource").map((r) =>
-              new URL(r.name)
-            )
-              .filter((u) => u.origin === location.origin).map((u) =>
-                u.pathname
-              ),
+            ...performance.getEntriesByType("resource").map((r) => new URL(r.name))
+              .filter((u) => u.origin === location.origin).map((u) => u.pathname),
           ],
         );
         const own = [
@@ -10213,8 +9926,7 @@ async function done(t) {
         runs.push({
           ms: await t.p.evaluate(() => window.__shownAt),
           files: own,
-          kb: own.reduce((a, f) =>
-            a + zlib.gzipSync(fs.readFileSync(path.join(SITE, f))).length, 0) /
+          kb: own.reduce((a, f) => a + zlib.gzipSync(fs.readFileSync(path.join(SITE, f))).length, 0) /
             1024,
         });
         await t.ctx.close();
@@ -10222,16 +9934,12 @@ async function done(t) {
       const ms = runs.map((r) => r.ms).sort((a, b) => a - b)[1],
         { files, kb } = runs[0];
       console.log(
-        `BUDGET  ${screen.name}: ${files.length} files, ${
-          kb.toFixed(0)
-        } KB gzipped, shown in ${ms.toFixed(0)} ms (${
+        `BUDGET  ${screen.name}: ${files.length} files, ${kb.toFixed(0)} KB gzipped, shown in ${ms.toFixed(0)} ms (${
           runs.map((r) => r.ms.toFixed(0)).join(", ")
         }): ${files.join(" ")}`,
       );
       if (screen.playerOnly) {
-        const staff = files.filter((f) =>
-          /^\/(coach-|practice-scheduling)/.test(f)
-        );
+        const staff = files.filter((f) => /^\/(coach-|practice-scheduling)/.test(f));
         ok(
           !staff.length,
           `${screen.name} loads none of the coach tools' code` +
@@ -10244,15 +9952,11 @@ async function done(t) {
       );
       ok(
         kb <= screen.kb,
-        `${screen.name} loads at most ${screen.kb} KB gzipped (${
-          kb.toFixed(0)
-        })`,
+        `${screen.name} loads at most ${screen.kb} KB gzipped (${kb.toFixed(0)})`,
       );
       ok(
         ms <= screen.ms,
-        `${screen.name} shows within ${
-          screen.ms / 1000
-        } s on a slow phone and connection (${ms.toFixed(0)} ms)`,
+        `${screen.name} shows within ${screen.ms / 1000} s on a slow phone and connection (${ms.toFixed(0)} ms)`,
       );
     }
   } finally {
@@ -10339,10 +10043,9 @@ async function done(t) {
       ...body.match(/usaw_status\s+in\s*\(([^)]*)\)/)[1].matchAll(/'([^']+)'/g),
     ].map((x) => x[1]).sort()
       .join("|");
-    const helper =
-      fs.readFileSync(path.join(SITE, "view-helpers.js"), "utf8").match(
-        /usawPrompting = [^\n]*/,
-      )[0];
+    const helper = fs.readFileSync(path.join(SITE, "view-helpers.js"), "utf8").match(
+      /usawPrompting = [^\n]*/,
+    )[0];
     const inSite = [...helper.matchAll(/"([^"]+)"/g)].map((x) => x[1]).sort()
       .join("|");
     ok(
@@ -10351,9 +10054,7 @@ async function done(t) {
     );
   }
   const edge = new Set(
-    fs.readdirSync(path.join(ROOT, "supabase/functions")).filter((d) =>
-      !d.startsWith("_")
-    ),
+    fs.readdirSync(path.join(ROOT, "supabase/functions")).filter((d) => !d.startsWith("_")),
   );
   const called = new Set(
     calls.filter((c) => c.type === "rpc").map((c) => c.name),
@@ -10436,9 +10137,7 @@ async function done(t) {
     }
   }
   console.log(
-    `INFO  rpc results not shape-checked, as they are not rows: ${
-      unchecked.join(", ")
-    }`,
+    `INFO  rpc results not shape-checked, as they are not rows: ${unchecked.join(", ")}`,
   );
   console.log(
     "Checked against the schema: tables " + [...seen.tables].sort().join(", ") +
@@ -10471,9 +10170,7 @@ async function done(t) {
     );
     for (const v of axeFound.values()) {
       console.log(
-        `AXE  ${v.impact}  ${v.id}: ${v.help} (on ${v.screens} screen${
-          v.screens === 1 ? "" : "s"
-        })`,
+        `AXE  ${v.impact}  ${v.id}: ${v.help} (on ${v.screens} screen${v.screens === 1 ? "" : "s"})`,
       );
       [...v.nodes].slice(0, 6).forEach((n) => console.log("       " + n));
     }
@@ -10485,9 +10182,7 @@ async function done(t) {
     );
   }
   console.log(
-    failures
-      ? `\n${failures} SITE CHECK(S) FAILED`
-      : "\nALL SITE CHECKS PASSED",
+    failures ? `\n${failures} SITE CHECK(S) FAILED` : "\nALL SITE CHECKS PASSED",
   );
   process.exit(failures ? 1 : 0);
 })().catch((e) => {
