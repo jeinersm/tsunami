@@ -1,0 +1,169 @@
+# Business rules
+
+What the app does and why, as James decided it. The rules themselves are database functions
+(see [architecture.md](architecture.md)); this page is the reference for what they should do. Moved here from README.md
+and HANDOFF.md on Dec 22, 2026, without changes to the wording.
+
+## Booking, waitlist and refunds in brief
+
+Signup flow: tapping Field or Goalies calls `claim_spot`. If the database says `pending`, the spot is held for 35
+minutes and the player goes straight to Stripe Checkout. `confirmed` (membership, Complimentary, a credit or a $0
+practice) needs no payment. `waitlist` shows their place. Signups open 7 days before. When a spot opens more than 3
+hours before the start, the next waitlisted member whose membership covers it is signed up automatically; otherwise the
+next person gets 30 minutes to claim it (and pay), with a "A spot opened" banner. From 8 PM to 9 AM claim windows and
+cancel cutoffs stop counting. Unpaid holds are released by a cron job every 5 minutes. If a payment arrives after the
+spot is gone, the webhook refunds it in full automatically.
+
+Refunds when a player cancels (TeamUp's rule, Dec 12; set in Coach tools, Setup, and locked on a practice once anyone
+signs up):
+- **2 hours** or more before: full refund. Members get the practice back.
+- Later: a late cancel with no refund. For members it counts against their 8 practices that month.
+- A coach removing someone, or cancelling the practice, always refunds in full. Events can be set to "No refunds".
+- A refund that doesn't go through is tried again every hour, without refunding twice. Until then it is listed under
+  Coach tools, Practices, Needs attention.
+- Stripe can also take back a refund it accepted, up to 30 days later (a closed card, for example). The app then stops
+  showing it as refunded and lists it under Reports, Problems. It isn't sent to the same card again by itself: an admin
+  refunds it from Payments, as account credit or to the card.
+
+## James's decisions, Dec 12 2026
+
+These replace earlier answers where they differ.
+
+Goal: copy TeamUp's behavior, plus better options for coaches to change how practices are set up. **All built and
+deployed by Dec 13** except where marked; later answers from James are noted inline.
+
+Pricing and plans
+- Pricing as agreed (drop-in $15, Monthly $60, Quarterly $165, Annual $600). **Olympic Club** is not part of any paid
+  membership and stays **$20**.
+- Paid memberships (monthly, quarterly, annual): 8 practices a month, **practices only**.
+- **Complimentary** plan, as in TeamUp, current members kept on it: financial aid on request, $0; only coaches assign it;
+  hidden from the plans players can buy; covers unlimited practices, Olympic Club and bootcamps, all free. It is the only
+  thing that makes Olympic Club free.
+- **Tiers off for now.** When added (including a future Comp tier) they only control who can sign up or get early
+  access; they never cover fees. TeamUp's "Tsunami Member" and "Tsunami Waitlist" ($0 tags) are not migrated.
+
+Cancellations and refunds (replaces 24 h full / 50% / 3 h)
+- TeamUp rule: cancelling **2 h or more** before start is a full refund; later is a late cancel with no refund.
+- A member's late cancel counts against their 8 practices a month.
+
+Waitlist and sign-up timing (TeamUp defaults; coaches can change each in Setup)
+- Sign-ups open **7 days** before start, for everyone (replaces 14 days).
+- A spot opening **more than 3 h** before start: the next waitlisted member with a valid membership (practices left this
+  month, or Complimentary) is signed up automatically.
+- Inside 3 h, and for anyone who has to pay: the next person gets **30 minutes** to claim and pay (replaces the 2-hour hold).
+- **8 PM to 9 AM**: claim windows and cancel cutoffs stop counting.
+- Each promotion sends an email with a link to the practice.
+
+Practices
+- Goalies and field players start at the same time (drop the "Goalies start 7:00 PM" note).
+- Coaches can add or charge someone after a practice has happened.
+
+Discount codes (replace TeamUp's board and hardship 50% codes)
+- Hidden codes; players see only an "add code" box at checkout. Each code: % off, valid dates, usage limit (unlimited
+  allowed), and the purchases it applies to. Coaches see how many times each was used.
+- Apply to drop-in practice payments and memberships, never Olympic Club.
+- Memberships: the discount applies to every renewal while the code is live. When it stops being live: don't renew (the
+  membership ends at the close of its paid period); email the member 7 days before and when it ends, telling them to
+  renew in the app at full price or with a new code. Annual plan: one payment, discounted once.
+- Later answer: the first email goes **14 days** before, not 7; an early renewal starts when the current membership ends.
+
+Agreements and profile
+- Required before booking: the code of conduct and a USA Water Polo / liability waiver, both versioned. Privacy policy
+  optional. COVID and vaccine waivers retired.
+- Collect gender, pronouns, address and medical notes (coaches only). Later answer: **no family accounts**. USA Water
+  Polo number and expiry are required; an expiry before a session warns but never blocks. The liability waiver text is
+  still open; the USA Water Polo agreement is live (version 2 asks whether the player has a membership or a trial).
+
+Payments
+- Encourage the cheapest method. ACH bank debit for memberships, shown first (about 0.8% vs 2.9% + 30 cents; roughly
+  $400 a year if all current members switched). Cards for single practices (ACH takes about 4 days; a failed ACH payment
+  costs $4). Annual plan as a single payment (avoids Stripe Billing's 0.7%).
+- Done Dec 13: practice and event Checkout takes cards and no slow bank debits (Link was hidden Dec 13 and allowed again
+  Dec 15, once Stripe confirmed its bank option clears at once); membership Checkout offers ACH and cards; an
+  ACH subscription through Checkout was tested in test mode and works (`tests/live/stripe_live.cjs`, step I).
+
+Failed renewals
+- Stripe retries a failed renewal for about 1 to 2 weeks, then cancels. Coverage stops at most 1 day after a failure and
+  comes back if a retry succeeds. The member gets an email with a link to update their card. Coaches get a
+  failed-payments list (member, plan, amount, date failed, retry status).
+
+Migration from TeamUp
+- Move Complimentary members over as they are. Don't migrate the 3 memberships that have been failing for years (clean
+  them up first) or the "Tsunami Member" / "Tsunami Waitlist" tags.
+
+## Rules encoded in the database (do not re-implement in the client)
+
+- Each practice has a Field list (default 28) and a Goalie list (default 4) with separate caps.
+- Memberships: **annual, quarterly and monthly** plans (`plans`: `interval` month/year + `interval_count`, so quarterly is 1 x 3 months). Each covers **8 practices per calendar month (Pacific)** (was 10 in the first brief; corrected by James) while active (`plans.practices_per_month`). Past the allowance, drop-in price applies. Cancelling in time gives the credit back; a late cancel still uses it. A membership set to end before the practice does not cover it.
+- Tiers (`tiers`, `profiles.tier_id`): a coach-set tier wins until `tier_until`; otherwise Member with an active
+  membership, else Drop In. `pricing_for` decides blocked, free, event price, comp, membership allowance, then the tier
+  or practice price. Events are never covered by memberships or Comp.
+- Refunds (`cancel_signup_db`): full until `full_refund_by`, `late_refund_pct` until `cancel_by`, then none; a coach
+  removal or practice cancellation refunds in full; `refund_policy = 'none'` events refund nothing. What is owed is saved
+  with the cancellation and sent from `refunds_due()`, so every caller can be repeated safely.
+- Drop-in price is `practices.fee_cents`, else `settings.drop_in_cents`. **It is 0 (free) until a coach sets it**, so nothing charges by accident.
+- Roster view exposes only first name + last initial. Phone, emergency contact and USAW details are visible to coaches only.
+- Staff levels (James, Dec 14; migrations 023/024, deployed Dec 15): `profiles.role` is `player`, `coach` or
+  `admin`. **Admin** = everything (what "coach" meant before 024; 024 turns every existing coach into an admin).
+  **Coach** = practice attendance only: `staff_roster(practice ids)` (names, phone, emergency contact, medical notes,
+  USA Water Polo warning, what's owed), `coach_set_no_show`, `coach_attendance_weeks/slots`; no payments, prices,
+  settings, members list or practice changes. Checks: `is_admin()`, `is_staff()` (admin or coach); `is_coach()` is kept
+  for the ~150 older checks and now means admin. Bootstrap the first admin in SQL: `update profiles set role='admin'
+  where email='james@...';` then use `coach_set_role(email, role)` (admins only; the last admin can't be demoted).
+  Both levels need two-step sign-in in the session (JWT `aal` = `aal2`); the Edge Functions treat every power as an
+  admin power (`staffStatus` in `_shared/claims.ts`). Ship 023–026, the Edge Functions and the site together: an admin
+  is refused by Edge Functions still checking for `coach`.
+- Check-in (026, James Dec 14): the Check-in screen (`#checkin/<practice id>`, a button on each card for staff from a
+  day before until a day after) opens for check-in 30 minutes before the start; staff can fix it until a day after the
+  end. Self check-in uses a 4-digit pool code shown on the coach's screen, from 30 minutes before
+  until the end. End practice ticks everyone who didn't check in as a no-show (untick anyone who came). Coaches can add
+  walk-ins from when check-in opens, as owing only; admins can also mark them paid or free. Birthdays show on the
+  roster within 7 days, without the year.
+- Teams (026) use the venue name saved in the practice title. CCSF has black, white, blue and green. MLK has
+  blue, white, orange and brown. Jean E. Brink Pool in Pacifica has green, white and orange. Olympic Club and
+  unrecognized pools have no team board. Changing the available colors clears previous assignments.
+  Confirmed field players start in Unassigned. Staff can drag or tap to move them and undo the last change.
+  Goalies stay separate. Players see only their own assignment.
+- Admins set practice cohorts in the expanded check-in row. A is Nauti Nymphs, B is Merthems and C is Otters.
+  Auto-balance mixes cohorts across two to four teams. With four teams, staff can instead keep A on the first
+  pair and C on the second, with B filling gaps. Players without a cohort fill the smallest teams last.
+  Practice cohorts are independent of billing and signup eligibility.
+- Never edit a migration that has been applied: commit 166672a changed `001_schema.sql` after it was applied, so its
+  fixes never reached the database (019 re-applies them). A missing `)` in `tests/db_test.sql` had also hidden that and
+  the 60 lines of tests after it; run the tests with `-v ON_ERROR_STOP=1` so a broken line stops the run.
+
+## Earlier answers from James (kept for the record; the Dec 12 decisions replace them where they differ)
+
+Answers from James: memberships cover **8** practices a month (not 10); prices drop-in $15, monthly $60, quarterly
+$165, annual $600, from launch; signups open 2 weeks ahead; free cancellation until **3 hours** before practice; MLK
+Pool is 5701 3rd St, San Francisco, CA 94124; CCSF is 50 Frida Kahlo Way, San Francisco, CA 94112; Saturdays at CCSF
+are intermittent; seed 12 weeks; the team has a Stripe account (keys coming); existing site is tsunamipolo.org (host
+unknown). TeamUp: export member info and history at switch-over; players are asked whether to connect their new
+account to their TeamUp history; remaining entitlements must carry over. Member data must never be committed: this
+repo is public.
+
+Later answers: free cancellation means a full refund until **24 hours** before, then **50%** until **3 hours** before,
+then nothing; tiers should exist even though the tiers themselves are not decided; events and tournaments from the
+start; email to players is not needed at launch (Google Groups are used today); tsunamipolo.org is on
+**WordPress.com**, which also registers the domain and runs its DNS;
+50% back between 24 and 3 hours is right; Comp does **not** make events free; the code of conduct is the team's Google
+Doc (linked from agreement version 1 on the project).
+
+
+## Background: TeamUp, Fog and the look
+
+**TeamUp** (account "SF Tsunami Water Polo"; James only has Dashboard / Calendar / Reports / My Account, so prices and memberships are not visible to him):
+- Two events per practice: "Water Polo Practice" (**28 spots**) and "Goalie - Water Polo Practice" (**4 spots**).
+- Tue and Thu **6:45-8:30 PM**, goalies start **7:00 PM**, at **Martin Luther King Jr. Pool**. Saturday **10:00 AM-12:00 PM** at **CCSF** (seen on Dec 5; unclear if weekly).
+- James says: payment happens when you click a practice. Memberships are **annual, quarterly, monthly, each giving 8 practices per month while active** (first said 10), plus drop-in.
+
+**Fog app** (read only, via screenshots and network requests; no data collected):
+- Supabase tables: `practices`, `practice_signup_counts` (view), `practice_roster` (view), `practice_waitlist` (view with `place`), `signups`, `waitlist`, `goalie_alerts`, `admin_invites`, `invite_requests`, `settings`, `no_shows`. Fonts: Bebas Neue + DM Sans.
+- UI: All / My practices tabs; cards with date block, venue, time, address, optional coach note, avatars + "N going" + roster; dark "signups" panel with Field (x/24) and Goalies (x/4) meters; "Switch to Goalie - Free", "Cancel spot", "Free cancellation until ..." banner; signups open at a set time ("Opens in 2d 18h"); Account page (profile, phone, USAW member #/expiry, birthday, emergency contact, code of conduct, email, password, payment history with All/Paid/Refunded filter and receipts); user chip with a "DROP IN" tag.
+- Do **not** copy Fog's logo or name. Tsunami branding only.
+- The app's look matches tsunamipolo.org (WordPress.com, Twenty Twenty-Four theme): the team logo from the WordPress media
+  library (header and home-screen icons in `site/icons/`), cream page `#fffaf2`, the logo's greens `#539376` and `#9cc0b1`
+  (links use the darker `#3a7259` so small text passes contrast), Playfair Display headings, Jost text, Inter for the team
+  name, and light-green buttons with dark text. The colour tokens are at the top of `site/styles.css`.
+- Not built yet: goalie alerts, invite requests, email/text notifications. (Built since: tiers, member list, invoices
+  with partial refunds, events, invites, agreements with versions.)
