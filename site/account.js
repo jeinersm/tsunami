@@ -59,7 +59,7 @@ const dayText = (d) => (d ? F(Date.parse(d + "T12:00:00Z"), { month: "short", da
 
 export function createAccount({
   act, modal, render, refresh, toast, isBusy, setBusy, signOutHere, onClosed,
-  isIOS, isStandalone, vapidPublicKey, minimumPassword,
+  isIOS, isStandalone, vapidPublicKey, minimumPassword, passwordProblem,
 }) {
   const initialView = () => ({
     draft: null, editDetails: false, ticks: {}, trialChoice: {}, codeOpen: false, histView: { filter: "all", shown: 25 },
@@ -403,7 +403,7 @@ export function createAccount({
     return h("section", { class: "panel" }, h("h2", { text: "Sign-in" }), h("p", { class: "sub", text: "Signed in as " + (email || "") }),
       staffRole ? h("p", { class: "sub" }, staff ? "Two-step sign-in: done for this session." : "Two-step sign-in: needed for coach tools. ", staff ? null : h("a", { href: "#coach", text: "Do it now" })) : null,
       h("div", { class: "grid2" }, h("label", { class: "f" }, "New password", h("input", { type: "password", autocomplete: "new-password", minLength: minimumPassword, oninput: (e) => { d.pw = e.target.value; } })),
-        h("div", { class: "row", style: "align-items:flex-end" }, h("button", { class: "btn", text: "Change password", onclick: () => act(async () => { if (d.pw.length < minimumPassword) throw new Error(`Use at least ${minimumPassword} characters.`); await q(sb.auth.updateUser({ password: d.pw })).catch((e) => { throw /reauth/i.test(e.message) ? new Error("For safety, sign out and sign in again, then change your password.") : e; }); }, "Password changed.") }))),
+        h("div", { class: "row", style: "align-items:flex-end" }, h("button", { class: "btn", text: "Change password", onclick: () => act(async () => { const problem = await passwordProblem(d.pw); if (problem) throw new Error(problem); await q(sb.auth.updateUser({ password: d.pw })).catch((e) => { throw /reauth/i.test(e.message) ? new Error("For safety, sign out and sign in again, then change your password.") : e; }); }, "Password changed.") }))),
       h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Sign out", onclick: () => signOutHere("global") })));
   }
   function accountView(context, data) {

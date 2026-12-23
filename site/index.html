@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Content-Security-Policy: the browser runs only this site's own scripts and talks only to our Supabase project, so
-     injected markup could neither load a script nor send a player's session anywhere. If supabaseUrl in config.js
-     changes, change connect-src here too. Inline style attributes are allowed: the app sets a few. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://vpmfdpfyziyjyicebbcc.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
+     injected markup could neither load a script nor send a player's session anywhere. The one other address is the
+     leaked-password list (site/password.js), which receives 5 characters of a hash and nothing else. If supabaseUrl in
+     config.js changes, change connect-src here too. Inline style attributes are allowed: the app sets a few. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://vpmfdpfyziyjyicebbcc.supabase.co https://api.pwnedpasswords.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>SF Tsunami Practice Signup</title>
 <link rel="manifest" href="manifest.webmanifest">

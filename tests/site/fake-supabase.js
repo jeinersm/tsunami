@@ -382,7 +382,7 @@
             listeners.forEach((cb) => cb("SIGNED_IN", session));
             return { data: { session }, error: null };
           },
-          signUp: async () => ({ data: { session: null }, error: null }),
+          signUp: async () => { record({ type: "auth", name: "signUp" }); return { data: { session: null }, error: null }; },
           // F.signOutMissing: act like supabase-js 2.49 when the server no longer has the session (a closed account,
           // or a sign-out elsewhere): it returns AuthSessionMissingError and keeps the session.
           signOut: async ({ scope } = {}) => {
@@ -393,7 +393,7 @@
           _removeSession: async () => { record({ type: "auth", name: "_removeSession" }); session = null; listeners.forEach((cb) => cb("SIGNED_OUT", null)); },
           signInWithOAuth: async () => ({ error: null }),
           resetPasswordForEmail: async () => ({ data: {}, error: null }),
-          updateUser: async () => ({ data: {}, error: null }),
+          updateUser: async () => { record({ type: "auth", name: "updateUser" }); return { data: {}, error: null }; },
           // Two-step sign-in. F.aal is the session's level (default aal2, so coach fixtures open coach tools straight away);
           // F.factors are the user's authenticator apps. The code 123456 is accepted, anything else is refused.
           mfa: {

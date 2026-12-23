@@ -391,7 +391,8 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    `v=DMARC1; p=none;` for the club's Workspace mail (added Dec 21); DKIM needs a key from Google Admin.
    **Sign-in settings** (Authentication, Sign In / Providers, and Authentication, Multi-Factor). Checked and set Dec 13 2026:
    - Email: Confirm email **on**; Minimum password length **10** (the site asks for 10: `MIN_PASSWORD` in
-     `site/app.js`); Secure password change **on** (changing a password on the Account page then needs a sign-in in
+     `site/app.js`); Password requirements **Letters and digits** (the site asks for the same, in `site/password.js`);
+     Secure password change **on** (changing a password on the Account page then needs a sign-in in
      the last 24 hours; the page tells players to sign out and in again).
    - Multi-Factor: TOTP (App Authenticator) enroll and verify **on**. Coach tools depend on it. "Limit duration of
      AAL1 sessions" **on**: someone with an authenticator app who does not enter the code within 15 minutes of
@@ -400,7 +401,10 @@ paste one into a chat: secrets go only in the Supabase dashboard.
      addresses above (with `/**` for paths on those hosts), no other hosts.
 4b. **Nightly backup (needed on the Free plan).** Add the two GitHub secrets in "Backups" below, then run the
    workflow once by hand. James decided Dec 15 to stay on the Free plan: it keeps no backups, pauses a project after a
-   quiet week, and has no leaked-password check (the minimum password length of 10 stays on).
+   quiet week, and has no leaked-password check. So `site/password.js` refuses leaked passwords itself, on sign-up,
+   password change and reset: it sends HaveIBeenPwned's range API the first 5 characters of the password's SHA-1 and
+   nothing else, and allows the password if the list can't be reached. A request made straight to Supabase skips that
+   check; the minimum length and letters-and-digits rule are still enforced by Supabase.
 4c. **Phone alerts.** Web Push is enabled on the signup site. Players opt in under **Account and receipts → Phone alerts**.
    On iPhone or iPad, open the app from the Home Screen before turning on alerts (iOS or iPadOS 16.4 or later).
    The public VAPID key is in `site/config.js`. The private key, public key and subject are in Supabase Edge Function
