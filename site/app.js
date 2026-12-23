@@ -97,6 +97,9 @@ const tierName = (id) => { const t = S.tiers.find((x) => x.id === id); return t 
 const missingAgreements = () => S.agreements.filter((a) => a.kind !== "privacy" && !S.accepted[a.id]);   // the privacy policy is optional
 // Keep in step with Supabase, Authentication, Sign In / Providers, Email, Minimum password length.
 const MIN_PASSWORD = 10;
+// Why a new password can't be used, or null: length, a letter and a number, and not leaked (site/password.js, which loads
+// only when someone sets a password, so it costs the booking screen nothing).
+const passwordProblem = (pw) => import("./password.js?v=__BUILD__").then((m) => m.passwordProblem(pw, MIN_PASSWORD));
 // Staff levels (migration 024): admins run everything; coaches see rosters and attendance and mark no-shows.
 // Either gets staff tools only after two-step sign-in in this session (aal2), like is_admin() and is_staff() in the database.
 const isStaffRole = () => !!(S.me && (S.me.role === "admin" || S.me.role === "coach"));
@@ -1360,7 +1363,8 @@ function authView() {
     if (!d.email.trim() || !d.password) throw new Error("Enter your email and password.");
     if (creating) {
       if (!d.first.trim()) throw new Error("Enter your first name.");
-      if (d.password.length < MIN_PASSWORD) throw new Error(`Use a password of at least ${MIN_PASSWORD} characters.`);
+      const problem = await passwordProblem(d.password);
+      if (problem) throw new Error(problem);
       const { data, error } = await sb.auth.signUp({ email: d.email.trim(), password: d.password, options: { emailRedirectTo: cfg.siteUrl, data: { first_name: d.first.trim(), last_name: d.last.trim(), full_name: (d.first + " " + d.last).trim() } } });
       if (error) throw error;
       if (!data.session) return "Check your email to confirm your account, then sign in.";
@@ -1433,7 +1437,7 @@ function recoveryDialog() {
   const v = { pw: "" };
   const close = modal([h("h3", { text: "Set a new password" }),
     h("label", { class: "f" }, "New password", h("input", { type: "password", autocomplete: "new-password", oninput: (e) => { v.pw = e.target.value; } })),
-    h("div", { class: "row end" }, h("button", { class: "btn primary", text: "Save password", onclick: () => { if (v.pw.length < MIN_PASSWORD) { toast(`Use at least ${MIN_PASSWORD} characters.`, true); return; } close(); act(() => q(sb.auth.updateUser({ password: v.pw })), "Password saved."); } }))]);
+    h("div", { class: "row end" }, h("button", { class: "btn primary", text: "Save password", onclick: async () => { const problem = await passwordProblem(v.pw); if (problem) { toast(problem, true); return; } close(); act(() => q(sb.auth.updateUser({ password: v.pw })), "Password saved."); } }))]);
 }
 
 /* ---------- shell ---------- */
@@ -1818,6 +1822,6 @@ async function main() {
 const account = createAccount({
   act, modal, render, refresh, toast, isBusy: () => busy, setBusy, signOutHere,
   onClosed: () => { S.closedNotice = true; },
-  isIOS, isStandalone, vapidPublicKey: cfg.vapidPublicKey, minimumPassword: MIN_PASSWORD,
+  isIOS, isStandalone, vapidPublicKey: cfg.vapidPublicKey, minimumPassword: MIN_PASSWORD, passwordProblem,
 });
 main();
