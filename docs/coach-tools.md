@@ -17,6 +17,7 @@ What each Coach tools screen does. Moved from README.md on Dec 22, 2026.
 - **Events and tournaments**: a name, an optional end day for multi-day events, their own price, who can sign up
   (everyone, certain tiers, or invite only), signups open right away or by tier, and the usual refund rules or none.
   Memberships and Comp do not cover events; everyone pays the event price.
+  The roster and its download show each player's preferred cap numbers, if they saved any.
 - **Members**: search, filters (Pending agreements, USAWP needs action, USAWP: player to choose, Coaches, Paying members, each tier), practices,
   cancels, late cancels and no-shows over 90 days or all time, and a detail view with contact, USAWP, birthday with age
   on Dec 31, emergency contact and sign-in method. Set a tier (optionally until a date) and make or remove coaches here.

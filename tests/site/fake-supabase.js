@@ -331,6 +331,15 @@
       s.role = s.role === "goalie" ? "field" : "goalie";
       return s;
     },
+    // Like the database: saved for the signed-in player, nothing clears it, and a repeated number is refused.
+    save_my_cap_numbers: ({ p_numbers }) => {
+      if (new Set(p_numbers).size < p_numbers.length) {
+        return { error: { message: "Pick a different number for each choice." } };
+      }
+      const saved = p_numbers.length ? p_numbers : null;
+      F.tables.profiles.find((x) => x.id === F.signInAs).cap_numbers = saved;
+      return saved;
+    },
     coach_mark_paid: () => null,
     coach_set_no_show: (a) => {
       (F.log = F.log || []).push(["no_show", a]);

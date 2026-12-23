@@ -8,11 +8,11 @@ payments. This notice describes information handled by the app and how it is use
 ## Information the app handles
 
 The app may hold your name, email address, phone number, postal address, date of birth, gender, pronouns, USA Water
-Polo membership number and expiration date, emergency-contact details, and optional medical notes. It also records
-your profile and agreement confirmations, signups, waitlist activity, cancellations, attendance and no-shows,
-membership and credit history, discount-code use, team-news preferences, saved-card charge consent, and payment and
-refund records. Some membership and attendance history may have been imported from TeamUp and connected to your
-account after your email was verified.
+Polo membership number and expiration date, emergency-contact details, and optional medical notes and preferred cap
+numbers. It also records your profile and agreement confirmations, signups, waitlist activity, cancellations,
+attendance and no-shows, membership and credit history, discount-code use, team-news preferences, saved-card charge
+consent, and payment and refund records. Some membership and attendance history may have been imported from TeamUp
+and connected to your account after your email was verified.
 
 Supabase provides the app's sign-in and database services. A sign-in session is stored in your browser's local
 storage. The app does not store full card or bank-account numbers. Stripe processes payments and stores payment
