@@ -197,7 +197,7 @@ export function createCoachReports(
       h("p", {
         class: "sub",
         text:
-          'Errors on people\'s phones, and what they sent with "Report a problem". Names are never recorded. Each is kept for 90 days.',
+          'Errors on people\'s phones, and what they sent with "Report a problem". The app never adds a name, so you only see one if the person typed it. Each is kept for 90 days.',
       }),
       errors.length
         ? h(

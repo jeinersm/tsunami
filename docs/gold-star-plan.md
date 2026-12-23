@@ -325,6 +325,9 @@ Small and low risk. Each item is its own pull request.
   - Payments and refunds are kept 7 years, for the club's tax records.
   - *Done when:* database tests show the prune removes only rows past their limit, and the privacy policy states each
     limit.
+  - **Built Dec 23**, with the limits as proposed (James, Dec 23): `prune_old_records()`, nightly. Emails and alerts
+    that never went out go after 90 days too. Payments are never deleted automatically; the oldest reach 7 years in
+    2033 at the earliest. Attendance and inactive members' profiles have no limit yet.
 - **F17, privacy policy.** You approve `PRIVACY_POLICY_DRAFT.md` with the limits above, and it is published in Coach
   Setup.
   - *Done when:* players see it at sign-up, and a member's data download matches what it promises.
@@ -559,7 +562,7 @@ Each reviewer gives an A or better when all of this is true:
 
 1. **Pipeline access (F10):** create a Supabase access token for a GitHub `prod` environment, with you as the
    required approver.
-2. **Retention limits (F16):** accept the limits proposed above, or change them.
+2. **Retention limits (F16):** done Dec 23. James accepted the limits above.
 3. **Second maintainer (F20):** who.
 4. **Required password characters (F2):** done Dec 22. James set Supabase's password requirements to lowercase,
    uppercase letters and digits.

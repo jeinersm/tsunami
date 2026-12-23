@@ -9227,4 +9227,52 @@ select pg_temp.chk('errors: ...and one an hour short of it stays',
   and exists (select 1 from public.app_errors where build = 'd'));
 rollback;
 
+-- Old records are deleted once past their limit (20261223200000)
+\i supabase/migrations/20261223200000_data_retention.sql
+begin;
+\set RT_P '20261223-0000-0000-0000-0000000000f1'
+insert into auth.users (id, email, raw_user_meta_data)
+  values (:'RT_P', 'retention@x.com', '{"full_name":"Rita Retention"}');
+delete from public.email_outbox;
+delete from public.push_outbox;
+delete from public.discount_code_tries;
+delete from public.activity_log;
+-- one just inside each limit and one just past it, and an email and an alert that never went out
+insert into public.email_outbox (user_id, to_email, kind, subject, body, created_at, sent_at, attempts) values
+  (:'RT_P', 'retention@x.com', 'reminder', 'kept', '', now() - interval '89 days 23 hours', now(), 1),
+  (:'RT_P', 'retention@x.com', 'reminder', 'old', '', now() - interval '90 days 1 hour', now(), 1),
+  (:'RT_P', 'retention@x.com', 'reminder', 'old, never sent', '', now() - interval '90 days 1 hour', null, 5),
+  (:'RT_P', 'retention@x.com', 'reminder', 'waiting', '', now(), null, 0);
+insert into public.push_outbox (user_id, kind, title, created_at, sent_at, attempts) values
+  (:'RT_P', 'reminder', 'kept', now() - interval '89 days 23 hours', now(), 1),
+  (:'RT_P', 'reminder', 'old', now() - interval '90 days 1 hour', now(), 1),
+  (:'RT_P', 'reminder', 'old, never sent', now() - interval '90 days 1 hour', null, 5),
+  (:'RT_P', 'reminder', 'waiting', now(), null, 0);
+insert into public.discount_code_tries (user_id, tried_at) values
+  (:'RT_P', now() - interval '29 days 23 hours'), (:'RT_P', now() - interval '30 days 1 hour');
+insert into public.activity_log (action, summary, at) values
+  ('refund', 'kept', now() - interval '2 years' + interval '1 hour'),
+  ('refund', 'old', now() - interval '2 years 1 hour');
+insert into public.payments (user_id, kind, amount_cents, description, created_at)
+  values (:'RT_P', 'drop_in', 1500, 'Retention test', now() - interval '8 years');
+select pg_temp.chk('retention: it says how many of each it deleted',
+  public.prune_old_records() = '{"emails": 2, "phone_alerts": 2, "discount_code_tries": 1, "activity_log": 1}');
+select pg_temp.chk('retention: emails go after 90 days, sent or not, and newer ones stay',
+  (select array_agg(subject order by subject) from public.email_outbox) = array['kept', 'waiting']);
+select pg_temp.chk('retention: phone alerts go after 90 days, sent or not, and newer ones stay',
+  (select array_agg(title order by title) from public.push_outbox) = array['kept', 'waiting']);
+select pg_temp.chk('retention: discount-code tries go after 30 days',
+  (select count(*) = 1 and min(tried_at) > now() - interval '30 days' from public.discount_code_tries));
+select pg_temp.chk('retention: the activity log goes after 2 years',
+  (select array_agg(summary) from public.activity_log) = array['kept']);
+select pg_temp.chk('retention: payments are never deleted, however old',
+  (select count(*) = 1 from public.payments where user_id = :'RT_P'));
+select pg_temp.chk('retention: a second run finds nothing more',
+  public.prune_old_records() = '{"emails": 0, "phone_alerts": 0, "discount_code_tries": 0, "activity_log": 0}');
+select pg_temp.chk('retention: nobody can call it but the scheduled job',
+  not has_function_privilege('anon', 'public.prune_old_records()', 'execute')
+  and not has_function_privilege('authenticated', 'public.prune_old_records()', 'execute')
+  and not has_function_privilege('service_role', 'public.prune_old_records()', 'execute'));
+rollback;
+
 \echo ALL DB TESTS PASSED

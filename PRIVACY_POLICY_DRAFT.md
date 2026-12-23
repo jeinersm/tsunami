@@ -37,7 +37,17 @@ this notice is published. The app has no advertising feature.
 
 ## Retention and account closure
 
-There is currently no automatic deletion schedule for historical signup, attendance, payment, or agreement records.
+Some records are deleted automatically, every night, once they reach their limit:
+
+- Emails and phone alerts the app wrote to you: 90 days.
+- Errors in the app and "Report a problem" notes: 90 days after the last time each was seen.
+- Records of tries at entering a discount code: 30 days.
+- The coaches' activity log, which records changes such as refunds and membership edits: 2 years.
+
+Payment and refund records are kept for at least 7 years for the club's tax records. There is currently no automatic
+deletion schedule for signup, attendance, profile, or agreement records. Encrypted backups are kept for 90 days, so a
+deleted record can remain in a backup for up to 90 days more.
+
 When an account is closed, the app blanks profile details such as contact information, birthday, address, emergency
 contact, and medical notes, and deletes the associated Stripe customer. Past signup and attendance history, financial
 records, and agreement acceptances remain for club recordkeeping. The remaining records continue to be associated
@@ -49,7 +59,7 @@ player accounts. Closing an account ends an active membership and any remaining 
 
 When something in the app breaks, it records the error, the screen, the app version and the kind of phone and browser,
 without the member's name or account. "Report a problem" sends what the member types with the same details and the
-screens and buttons that led up to it. Both are deleted 90 days after they were last seen.
+screens and buttons that led up to it.
 
 ## Your choices
 
@@ -62,6 +72,9 @@ unsettled amount. Questions or requests can also be sent to **secretary@tsunamip
 - Confirm the club's legal name and whether a mailing address should be included.
 - Confirm how the club handles accounts and consent for players under 18; the app does not have family accounts.
 - Confirm the hosting provider and any email or other service providers in use when this notice is published.
+- The app sends email through the club's Gmail account, which keeps its own copy of what it sent. Decide how long that
+  is kept; the 90 days above covers only the app's copy.
+- Decide how long signup and attendance records, and the profiles of members who stop playing, are kept.
 - Have the club review whether the described information, uses, retention, and contact process are complete.
 
 **Effective date:** to be set after club review.
