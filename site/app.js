@@ -71,7 +71,7 @@ import {
   loadCoach,
   loadUsawp,
 } from "./staff-view.js?v=__BUILD__";
-import { h, money, refreshViewHandlers } from "./view-helpers.js?v=__BUILD__";
+import { fill, h, money, refreshViewHandlers } from "./view-helpers.js?v=__BUILD__";
 
 /* ---------- Supabase calls ---------- */
 async function signOutHere(scope) {
@@ -564,7 +564,7 @@ function recoveryDialog() {
 function drawMe(updateInPlace = false) {
   const me = $("#me");
   if (!S.session) {
-    me.replaceChildren();
+    fill(me);
     return;
   }
   const name = S.me
@@ -614,7 +614,7 @@ function drawMe(updateInPlace = false) {
     ),
   ];
   if (updateInPlace) updatePracticeChildren(me, content);
-  else me.replaceChildren(...content);
+  else fill(me, ...content);
 }
 // A page left open (a tab for days, or the app on a phone's home screen) keeps running the version it loaded. Every
 // few minutes, and on coming back to it, ask which version is published; if it's newer, offer a reload. The stamped
@@ -629,7 +629,8 @@ async function checkVersion(minAgeMs) {
     if (/^[0-9a-f]{7,40}$/.test(v) && v !== BUILD) {
       newVersionShown = true;
       const bar = $("#update");
-      bar.replaceChildren(
+      fill(
+        bar,
         h("span", { text: "A new version of the app is available." }),
         h("button", { class: "btn sm", text: "Reload", onclick: () => location.reload() }),
       );
@@ -665,7 +666,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     (checkinInPlace || (updatePractices && S.readyScreen === "practices" && !S.focus));
   drawMe(inPlace);
   if (!sb) {
-    app.replaceChildren(
+    fill(
+      app,
       h("div", {
         class: "banner bad",
         text: "This site is not set up yet: add the Supabase URL and anon key to config.js.",
@@ -674,19 +676,19 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     return;
   }
   if (!S.authKnown) {
-    app.replaceChildren(h("div", { class: "empty", text: "Loading practices…" }));
+    fill(app, h("div", { class: "empty", text: "Loading practices…" }));
     return;
   }
   if (location.hash === "#reset-password") {
-    app.replaceChildren(recoveryCodeView());
+    fill(app, recoveryCodeView());
     return;
   }
   if (!S.session) {
-    app.replaceChildren(...[testNotice(), ...authView()].filter(Boolean));
+    fill(app, ...[testNotice(), ...authView()].filter(Boolean));
     return;
   }
   if ((S.view === "coach" || S.view === "checkin") && !coachLoaded()) {
-    app.replaceChildren(h("div", { class: "empty", text: "Loading…" }));
+    fill(app, h("div", { class: "empty", text: "Loading…" }));
     loadCoach().then(() => render(), () => {});
     return;
   }
@@ -708,7 +710,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     };
     const back = S.view === "practices" ? null : h("a", { href: "#practices", class: "link", text: "← Practices" });
     const nav = S.view === "coach" && isAdmin() ? coachNav() : null;
-    app.replaceChildren(
+    fill(
+      app,
       ...[testNotice(), back, nav, loadError || h("div", { class: "empty", text: loading[S.view] })].filter(Boolean),
     );
     return;
@@ -738,9 +741,13 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     updateRosterView(app, content, checkinInPlace ? checkinRows : null, Boolean(checkinInPlace && teams));
     return;
   }
-  // For full redraws, preserve focus, open sections and both scroll positions unless navigation reset them.
-  const y = scrollY, keep = S.toTop ? null : remember(app);
-  app.replaceChildren(...content);
+  // For full redraws, preserve focus, open sections and the place on the page unless navigation reset them. The place
+  // is the part being read, not the distance from the top: a banner that appears above must not move it. After a
+  // reload, the place saved when the page was hidden comes back once the screen has loaded.
+  const saved = firstDraw ? takeSavedPlace() : null;
+  firstDraw = false;
+  const y = scrollY, keep = S.toTop ? null : remember(app), place = saved || (S.toTop ? null : placeOf(app));
+  fill(app, ...content);
   if (keep) restore(app, keep);
   if (S.view === "practices" && S.focus) {
     const el = document.getElementById("p-" + S.focus);
@@ -748,8 +755,54 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       S.focus = null;
       el.scrollIntoView({ block: "start" });
     }
-  } else scrollTo(0, S.toTop ? 0 : y);
+  } else if (place) backTo(app, place, saved || S.toTop ? 0 : y);
+  else scrollTo(0, S.toTop ? 0 : y);
   S.toTop = false;
+}
+// The element being read: the highest one with a stable key (an id or data-k) that is on screen, and how far it is
+// from the top of the window.
+const PLACE_KEYS = "[id], [data-k]";
+const placeKey = (el) => (el.dataset.k ? "k:" + el.dataset.k : "#" + el.id);
+function placeOf(root) {
+  if (scrollY < 1) return null;
+  let best = null;
+  for (const el of root.querySelectorAll(PLACE_KEYS)) {
+    const r = el.getBoundingClientRect();
+    if (r.bottom <= 0 || r.top >= innerHeight || (!r.width && !r.height)) continue;
+    // The first one that starts on screen; failing that, the innermost one that covers the top edge.
+    if (r.top >= 0) {
+      if (!best || best.top < 0 || r.top < best.top) best = { key: placeKey(el), top: r.top };
+    } else if (!best || best.top < 0) best = { key: placeKey(el), top: r.top };
+  }
+  return best;
+}
+function backTo(root, place, y) {
+  const el = [...root.querySelectorAll(PLACE_KEYS)].find((e) => placeKey(e) === place.key);
+  scrollTo(0, y);
+  if (el) {
+    const target = scrollY + el.getBoundingClientRect().top - place.top;
+    if (Math.abs(scrollY - target) >= 1) scrollTo(0, target);
+  }
+}
+let firstDraw = true; // the first full draw after the page loads is the one that puts a saved place back
+// Kept for a reload of the same screen within half an hour: the phone dropping the app while it was in the
+// background, or Back from Stripe Checkout.
+const PLACE_STORE = "tsunami-place";
+function savePlace() {
+  const place = S.readyScreen === screenKey() ? placeOf($("#app")) : null;
+  try {
+    if (place) {
+      sessionStorage.setItem(PLACE_STORE, JSON.stringify({ ...place, hash: location.hash, at: Date.now() }));
+    } else sessionStorage.removeItem(PLACE_STORE);
+  } catch (_) { /* private browsing can refuse storage */ }
+}
+function takeSavedPlace() {
+  let place = null;
+  try {
+    place = JSON.parse(sessionStorage.getItem(PLACE_STORE) || "null");
+    sessionStorage.removeItem(PLACE_STORE);
+  } catch (_) { /* nothing saved */ }
+  return place && place.hash === location.hash && Date.now() - place.at < 30 * 60e3 ? place : null;
 }
 // Practices and live Check-in refreshes use this patch. Match cards and controls by their stable keys; unkeyed
 // controls match their visible target so a different action cannot inherit keyboard focus.
@@ -931,6 +984,13 @@ function route() {
 
 async function main() {
   listenForInstall();
+  // The app puts the page back itself (render() and savePlace()): the browser's own attempt runs before the
+  // practices load, so it would land on a short page.
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+  addEventListener("pagehide", savePlace);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") savePlace();
+  });
   addEventListener("hashchange", route);
   addEventListener("click", () => {
     if (S.menu) {

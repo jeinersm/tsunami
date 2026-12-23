@@ -495,11 +495,13 @@ export function createCoachTeamUp({
                 h("summary", { text: "Emails that did not match anyone" }),
                 h("div", { class: "list" }, [
                   ...r.unmatched.map((u) =>
-                    h("small", { text: u.name + " · " + u.email + " · no one by that name without an email" })
+                    h("small", {
+                      text: (u.name || "(no name)") + " · " + u.email + " · no one by that name without an email",
+                    })
                   ),
                   ...r.ambiguous.map((u) =>
                     h("small", {
-                      text: u.name + " · " + u.email + " · " + u.people +
+                      text: (u.name || "(no name)") + " · " + u.email + " · " + u.people +
                         " people have that name; set it by hand below",
                     })
                   ),
@@ -723,7 +725,10 @@ export function createCoachTeamUp({
         line("Other names", (x.other_names || []).join(", ")),
         line("Phone", x.phone),
         line("Birthday", x.birthday_left_out ? "Left out (TeamUp had them under 18)" : x.birthday),
-        line("USA Water Polo", x.usaw_number + (x.odd_usaw ? " (looks wrong; they fix it when confirming)" : "")),
+        line(
+          "USA Water Polo",
+          x.usaw_number ? x.usaw_number + (x.odd_usaw ? " (looks wrong; they fix it when confirming)" : "") : "",
+        ),
         line("Sessions in TeamUp", String(x.events_count || 0)),
         line("Last seen", x.last_seen ? shortDate(ms(x.last_seen)) : ""),
         line("Carries over", tuCarry(e) || "Nothing"),
