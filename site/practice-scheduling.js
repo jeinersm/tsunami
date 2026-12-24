@@ -1,4 +1,5 @@
 // Practice editor and scheduling dialogs. Saved schedules still go through Supabase and its database rules.
+import { showProblem } from "./problems.js?v=__BUILD__";
 import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { add, F, fill, h, ms, pacificDate, plural, range, TZ } from "./view-helpers.js?v=__BUILD__";
 
@@ -244,7 +245,6 @@ export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnable
           },
         }, opts.map(([val, t]) => h("option", { value: val, text: t, selected: String(v[key]) === String(val) }))),
       );
-    const err = h("p", { class: "banner bad", hidden: true });
     const title = inp(ev || oc ? "Where" : "Title", "title");
     const address = inp("Address", "address");
     const venuePick = venues.length
@@ -379,7 +379,6 @@ export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnable
           text: v.note,
         }),
       ),
-      err,
       h(
         "div",
         { class: "row end" },
@@ -393,20 +392,20 @@ export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnable
             const endDate = ev && v.endDate ? v.endDate : v.date;
             const start = p && v.date === init.date && v.from === init.from ? p.start : pacificToUtc(v.date, v.from);
             const end = p && endDate === init.endDate && v.to === init.to ? p.end : pacificToUtc(endDate, v.to);
-            const bad = (t) => {
-              err.textContent = t;
-              err.hidden = false;
-            };
-            if (ev && !String(v.name).trim()) return bad("Give the event a name.");
+            if (ev && !String(v.name).trim()) return showProblem("Give the event a name.", "p_name");
             if (!String(v.title).trim() || !start || !end || end <= start) {
-              return bad("Add a place, a date, and a start before the end.");
+              return showProblem(
+                "Add a place, a date, and a start before the end.",
+                !String(v.title).trim() ? "p_title" : !v.date ? "p_date" : !v.from ? "p_from" : "p_to",
+              );
             }
-            if (priceNeeded && String(v.fee).trim() === "") return bad("Set a price (0 for free).");
-            if (String(v.fee).trim() === "") return bad("Set a price (0 for free).");
+            if (String(v.fee).trim() === "") return showProblem("Set a price (0 for free).", "p_fee");
             if (ev && v.eligibility === "tiers" && !v.tiers.length) {
-              return bad("Pick at least one tier, or let everyone sign up.");
+              return showProblem("Pick at least one tier, or let everyone sign up.", "p_eligibility");
             }
-            if (+v.full < +v.cancel) return bad("Full refunds must end before (or when) refunds end.");
+            if (+v.full < +v.cancel) {
+              return showProblem("Full refunds must end before (or when) refunds end.", "p_full");
+            }
             const before = (x) => new Date(start - Math.max(0, +x || 0) * 36e5).toISOString();
             const byTier = String(v.byTier) === "true";
             const row = {

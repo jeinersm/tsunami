@@ -273,13 +273,15 @@ let shot = 0;
 // took coach tools just past 185 KB, so that budget is now 190.
 // Dec 23: and errors.js (2 KB), which has to load by itself, first, to catch what breaks in the others (F40). With the
 // "Report a problem" note, booking went just past 130 KB and coach tools to 190, so those budgets are now 133 and 193.
+// Dec 24: one more file on both, problems.js (2.5 KB: errors beside their cause, gold star plan F27), which every screen
+// needs. Booking went just past 133 KB, so that budget is now 135; the times didn't change.
 const BUDGETS = [
   {
     name: "Booking screen",
     hash: "#practices",
     ready: "#p-p-open",
-    files: 15,
-    kb: 133,
+    files: 16,
+    kb: 135,
     ms: 1500,
     playerOnly: true,
   },
@@ -288,7 +290,7 @@ const BUDGETS = [
     hash: "#coach",
     ready: "nav[aria-label='Coach tools']",
     coach: true,
-    files: 23,
+    files: 24,
     kb: 193,
     ms: 2100,
   },
@@ -871,12 +873,12 @@ async function done(t) {
       await t.p.getByLabel("First name").fill("Pat");
       await t.p.getByLabel("Email").fill("pat@example.test");
       await tryPassword(t.p, "short1");
-      await t.p.locator(".toast.err").getByText(
+      await t.p.locator(".fault").getByText(
         "Use a password of at least 10 characters.",
       ).waitFor();
       for (const pw of ["no-numbers-here", "lowercase-only-7"]) {
         await tryPassword(t.p, pw);
-        await t.p.locator(".toast.err").getByText(
+        await t.p.locator(".fault").getByText(
           "Use at least one lowercase letter, one uppercase letter and one number.",
         ).waitFor();
       }
@@ -885,7 +887,7 @@ async function done(t) {
         "sign-up: a short password, or one without a lowercase and an uppercase letter and a number, is refused before anything is sent",
       );
       await tryPassword(t.p, "Password1234");
-      await t.p.locator(".toast.err").getByText(LEAKED).waitFor();
+      await t.p.locator(".fault").getByText(LEAKED).waitFor();
       const hash = crypto.createHash("sha1").update("Password1234").digest(
         "hex",
       ).toUpperCase();
@@ -940,7 +942,7 @@ async function done(t) {
         "Password1234",
       );
       await t.p.getByRole("button", { name: "Change password" }).click();
-      await t.p.locator(".toast.err").getByText(LEAKED).waitFor();
+      await t.p.locator(".fault").getByText(LEAKED).waitFor();
       ok(
         await updates() === 0,
         "Account: changing to a leaked password is refused",
@@ -1050,7 +1052,7 @@ async function done(t) {
     await t.p.locator("#p-p-open").getByRole("button", {
       name: "Reserve a field spot",
     }).click();
-    await t.p.locator(".toast").getByText(/Bookings and payments are paused/)
+    await t.p.locator(".fault").getByText(/Bookings and payments are paused/)
       .waitFor();
     ok(
       !t.calls.some((c) => (c.type === "rpc" && c.name === "claim_spot") || c.type === "function"),
@@ -1571,10 +1573,59 @@ async function done(t) {
     await t.p.locator("#p-p-member").getByRole("button", {
       name: "Reserve a goalie spot",
     }).click();
-    await t.p.locator(".toast.err").getByText(
+    await t.p.locator(".fault").getByText(
       "Accept the code of conduct on your Account page first.",
     ).waitFor();
     ok(true, "database error messages are shown to the player as written");
+    // F27: the error is on that practice's card, survives a redraw, and goes when dismissed.
+    const refused = t.p.locator("#p-p-member .fault");
+    ok(
+      await refused.count() === 1 && await t.p.locator(".fault").count() === 1,
+      "a refused booking says so on its card",
+    );
+    const callsBefore = await t.p.evaluate(() => window.__CALLS.length);
+    await t.p.evaluate(() => dispatchEvent(new Event("online")));
+    await t.p.waitForFunction((n) => window.__CALLS.length > n, callsBefore);
+    await t.p.waitForTimeout(400);
+    ok(await refused.isVisible(), "an error on a card is still there after the page loads again");
+    await refused.getByRole("button", { name: "Dismiss" }).click();
+    ok(await t.p.locator(".fault").count() === 0, "an error on a card can be dismissed");
+    await done(t);
+
+    // F27: sign-in errors sit under the field, and the next try clears them.
+    t = await page(browser, base, fixtures({ session: null }));
+    const signIn = t.p.getByRole("button", { name: "Sign in", exact: true });
+    const describedBy = (label) =>
+      t.p.getByLabel(label, { exact: true }).evaluate((el) => {
+        const text = document.getElementById(el.getAttribute("aria-describedby"));
+        return el.getAttribute("aria-invalid") === "true" && text?.classList.contains("fault") ? text.innerText : "";
+      });
+    await signIn.click();
+    await t.p.locator(".fault").waitFor();
+    await t.p.waitForTimeout(400);
+    ok(/Enter your email/.test(await describedBy("Email")), "sign-in: a missing email is said under Email, and stays");
+    await t.p.getByLabel("Email", { exact: true }).fill("pat@example.test");
+    await signIn.click();
+    await t.p.waitForTimeout(400);
+    ok(
+      /Enter your password/.test(await describedBy("Password")) && await describedBy("Email") === "" &&
+        await t.p.locator(".fault").count() === 1,
+      "sign-in: the next try moves the error to the field that is still missing",
+    );
+    // In a dialog: under the field, tied to it, and the cursor goes there.
+    await t.p.getByRole("button", { name: "Report a problem" }).click();
+    await t.p.getByRole("button", { name: "Send", exact: true }).click();
+    const box = t.p.locator("#modal textarea");
+    ok(
+      await box.getAttribute("aria-invalid") === "true" &&
+        await box.evaluate((el) =>
+          document.activeElement === el &&
+          document.getElementById(el.getAttribute("aria-describedby")).matches('.fault[role="alert"]') &&
+          el.closest("label").nextElementSibling.matches(".fault")
+        ),
+      "an error in a dialog is under its field, announced, and tied to it",
+    );
+    await t.p.getByRole("button", { name: "Cancel", exact: true }).click();
     await done(t);
 
     // 6. Waitlist promotion: "A spot opened, pay to claim it" banner with Pay.
@@ -5683,7 +5734,7 @@ async function done(t) {
       "account: the details show the chosen number and its expiry: " + usawLine,
     );
     await done(t);
-    // the two errors choose_usawp_membership gives a signed-in player show as an error toast
+    // the two errors choose_usawp_membership gives a signed-in player show beside the choice
     for (
       const [mine, error] of [[
         [{ number: "111111" }],
@@ -5702,13 +5753,13 @@ async function done(t) {
       await t.p.locator("#usaw-choice .li").nth(1).getByRole("button", {
         name: "This one is mine",
       }).click();
-      const errToast = t.p.locator(".toast.err").getByText(error, {
+      const refusal = t.p.locator(".fault").getByText(error, {
         exact: true,
       });
-      await errToast.waitFor({ timeout: 5000 }).catch(() => {});
+      await refusal.waitFor({ timeout: 5000 }).catch(() => {});
       ok(
-        await errToast.isVisible(),
-        "account: choosing shows the error toast " + error,
+        await refusal.isVisible(),
+        "account: choosing shows the error " + error,
       );
       await done(t);
     }
@@ -6268,7 +6319,7 @@ async function done(t) {
     await t.p.getByRole("dialog").getByRole("button", {
       name: "Publish reports",
     }).click();
-    await t.p.locator(".toast").getByText("A staged report is missing a chunk.")
+    await t.p.locator(".fault").getByText("A staged report is missing a chunk.")
       .waitFor();
     ok(
       true,
@@ -7798,10 +7849,13 @@ async function done(t) {
       "#practices",
     );
     await addVia(t.p, "Charge their saved card now");
-    await t.p.locator(".toast.err").getByText(
+    await t.p.locator(".fault").getByText(
       /Added Alex Park\. The card did not go through: The card was declined\. Send them the Pay link instead\. They owe \$15\./,
     ).waitFor();
-    ok(true, "a declined card: still added, and the coach is told they owe it");
+    ok(
+      await t.p.locator("#p-p-past .fault").count() === 1,
+      "a declined card: still added, and the coach is told on that practice that they owe it",
+    );
     await done(t);
     t = await page(
       browser,

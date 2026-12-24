@@ -369,6 +369,8 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
 - **F27, errors where they happen.** Form errors under the field, tied to it for screen readers (`aria-describedby`)
   and kept until fixed; errors about a practice on its card; toasts only for short confirmations ("Saved").
   - *Done when:* no error toast is longer than one line, and every form error is announced and stays visible.
+  - Built: `site/problems.js`. There are no error toasts any more. A dialog that closes before its work fails hands the
+    error to the card or panel it was opened from.
 - **F28, one clear primary button per screen.** A solid, high-contrast primary style (the deep club teal with white
   text, 5.8:1; see F41), with secondary and quiet styles beneath it.
   - *Done when:* each screen has at most one primary button, and the colour check covers all three styles.
