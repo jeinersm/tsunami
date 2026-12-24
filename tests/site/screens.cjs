@@ -50,20 +50,36 @@ function screenName(label) {
 async function photograph(page, folder, name) {
   fs.mkdirSync(folder, { recursive: true });
   await page.mouse.move(0, 0);
+  let first = true;
   for (const [size, viewport] of Object.entries(SIZES)) {
     await page.setViewportSize(viewport);
     for (const colorScheme of ["light", "dark"]) {
       await page.emulateMedia({ colorScheme });
       // The header sticks to wherever the page is scrolled to.
       await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
-      await page.screenshot({
-        path: path.join(folder, `${name}.${size}.${colorScheme}.png`),
-        fullPage: true,
-        animations: "disabled",
-        // Toasts leave after 4 seconds, so whether one is still up is a matter of timing. The debug log names lines
-        // of code, which move with any edit.
-        style: "#toast,#debug-panel{visibility:hidden!important}",
-      });
+      const picture = () =>
+        page.screenshot({
+          fullPage: true,
+          animations: "disabled",
+          // Toasts leave after 4 seconds, so whether one is still up is a matter of timing. The debug log names lines
+          // of code, which move with any edit.
+          style: "#toast,#debug-panel{visibility:hidden!important}",
+        });
+      // A table that scrolls sideways, opened a moment ago, was once photographed before the browser had drawn it. So
+      // the first picture, and any with such a table, is taken until two in a row are the same.
+      let shot = await picture();
+      const again = first ||
+        await page.evaluate(() => [...document.querySelectorAll(".scrollx")].some((x) => x.scrollLeft));
+      for (let i = 0; again && i < 5; i++) {
+        const next = await picture();
+        if (next.equals(shot)) break;
+        shot = next;
+      }
+      first = false;
+      fs.writeFileSync(
+        path.join(folder, `${name}.${size}.${colorScheme}.png`),
+        shot,
+      );
     }
   }
 }
