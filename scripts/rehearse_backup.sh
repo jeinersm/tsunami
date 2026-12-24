@@ -125,7 +125,9 @@ begin
       ('refund-retry', 'public.request_refund_send()'),
       ('teamup-import-retention', 'public.prune_teamup_imports()'),
       ('teamup-import-publish', 'public.process_teamup_import_queue()'),
-      ('booking-checkout-retention', 'public.prune_booking_checkout_requests()')
+      ('booking-checkout-retention', 'public.prune_booking_checkout_requests()'),
+      ('app-errors-retention', 'public.prune_app_errors()'),
+      ('app-health', 'public.check_app_health()')
     ) as expected(name, worker)
     where to_regprocedure(worker) is not null
       and not exists (select 1 from cron.job where jobname = expected.name and active)
