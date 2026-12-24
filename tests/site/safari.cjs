@@ -158,25 +158,30 @@ async function pressUntilClicked(el, what) {
   }
   throw new Error("Three taps made no click: " + what);
 }
-async function tap(css, text) {
+// The page can draw itself again between finding something and using it. Then nothing was done, so find it again.
+async function retryIfRedrawn(what, use) {
   for (let tries = 1;; tries++) {
     try {
-      const el = await find(css, text);
-      await run((el) => el.scrollIntoView({ block: "center", behavior: "instant" }), el);
-      return await pressUntilClicked(el, text || css);
+      return await use();
     } catch (e) {
-      // The page drew itself again between finding the button and touching it, so nothing was tapped: find it again.
       if (tries === 3 || !/stale element/.test(e.message)) throw e;
-      console.log("INFO  redrawn before the tap: " + (text || css));
+      console.log("INFO  redrawn before it was used: " + what);
     }
   }
 }
-async function type(css, text) {
-  const el = await find(css);
-  await pressUntilClicked(el, css);
-  await command("POST", "/element/" + el[ELEMENT] + "/value", { text });
-  return el;
-}
+const tap = (css, text) =>
+  retryIfRedrawn(text || css, async () => {
+    const el = await find(css, text);
+    await run((el) => el.scrollIntoView({ block: "center", behavior: "instant" }), el);
+    return await pressUntilClicked(el, text || css);
+  });
+const type = (css, text) =>
+  retryIfRedrawn(css, async () => {
+    const el = await find(css);
+    await pressUntilClicked(el, css);
+    await command("POST", "/element/" + el[ELEMENT] + "/value", { text });
+    return el;
+  });
 const says = (text) => until('"' + text + '"', () => run((t) => document.body.innerText.includes(t), text));
 const calls = () => run(() => window.__CALLS.map((c) => c.name || c.table || c.type));
 

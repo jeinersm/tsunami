@@ -21,8 +21,9 @@ permissions:
   contents: read
 
 concurrency:
+  # A run that has a Mac finishes; the newest merge waits its turn.
   group: safari-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   apple:
