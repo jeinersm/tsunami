@@ -2,6 +2,7 @@
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { allRows, client as sb, fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
+  explain,
   F,
   h,
   liveList,
@@ -126,11 +127,12 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
       "section",
       { class: "panel", id: "failed-payments" },
       h("h2", { text: "Failed membership payments" }),
-      h("p", {
-        class: "sub",
-        text: (retrying ? plural(retrying, "membership") + " still being retried. " : "") +
-          "Stripe retries a failed renewal for a week or two, then cancels the membership. A membership stops covering practices a day after a payment fails and covers them again once one goes through. The member is emailed a link to update their card.",
-      }),
+      explain(
+        retrying
+          ? plural(retrying, "membership") + " still being retried by Stripe."
+          : "Stripe has stopped retrying these.",
+        "Stripe retries a failed renewal for a week or two, then cancels the membership. A membership stops covering practices a day after a payment fails and covers them again once one goes through. The member is emailed a link to update their card.",
+      ),
       h(
         "div",
         { class: "list" },
@@ -169,12 +171,10 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
       "section",
       { class: "panel", id: "owed" },
       h("h2", { text: "Still owed" }),
-      h("p", {
-        class: "sub",
-        text: plural(rows.length, "player") + " a coach added after a session still owe" +
-          (rows.length === 1 ? "s " : " ") + money(total) +
-          ". They see a Pay button in the app, and can't sign up for more until it's paid or waived.",
-      }),
+      explain(
+        plural(rows.length, "player") + (rows.length === 1 ? " owes " : " owe ") + money(total) + ".",
+        "A coach added them after a session. They see a Pay button in the app, and can't sign up for more until it's paid or waived.",
+      ),
       h(
         "div",
         { class: "list" },

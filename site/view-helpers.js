@@ -159,3 +159,14 @@ export function closeDrops(e) {
     if (e.type !== "click" && el.contains(document.activeElement)) el.querySelector("summary").focus();
   }
 }
+
+// An explanation before a screen's main content (gold star plan F34): one line, and the rest opens on a tap.
+export const explain = (line, more) => [
+  h("p", { class: "sub", text: line }),
+  h(
+    "details",
+    { class: "more-info", "data-k": "how:" + line },
+    h("summary", {}, "How this works", h("span", { class: "sr", text: ": " + line })),
+    h("p", { text: more }),
+  ),
+];

@@ -3,7 +3,7 @@
 // gets filled in and every answer live in the database.
 import { parseCsv } from "./csv.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
-import { countWord, h, ms, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
+import { countWord, explain, h, ms, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
 
 // runId: the upload this browser is working on, if any. Its preview is shown only while it can still be applied;
 // stale says it can't any more (applied, replaced by a newer upload, or gone), so the browser can forget it.
@@ -443,12 +443,11 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
         "section",
         { class: "panel" },
         h("h2", { text: "USA Water Polo memberships" }),
-        h("p", { class: "muted", id: "uw_last", text: lastLine(data.last) }),
-        h("p", {
-          class: "sub",
-          text:
-            "Download the club's membership status report from USA Water Polo as CSV and choose it here. It fills in missing member numbers, expiry dates, birthdays and pronouns, and keeps expiry dates current. You see what would change first.",
-        }),
+        h("p", { class: "muted", id: "uw_last", "aria-live": "polite", text: lastLine(data.last) }),
+        explain(
+          "Upload the club's membership report. You check it first.",
+          "Download the membership status report from USA Water Polo as CSV and choose it here. It fills in missing member numbers, expiry dates, birthdays and pronouns, and keeps expiry dates current. You see what would change before anything is saved.",
+        ),
         h(
           "label",
           { class: "btn upload" + (latestRun() ? "" : " primary") + (isBusy() ? " disabled" : "") },

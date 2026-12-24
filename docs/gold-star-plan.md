@@ -407,6 +407,7 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
     page. Someone already set up who has a new version to agree to gets one "needs you" row instead.
 - **F34, shorter explanations.** Each long paragraph becomes one line plus "How this works", opened on tap.
   - *Done when:* no explanation before a screen's main content runs longer than two lines on a phone.
+  - Built: `explain()` in `site/view-helpers.js`. The layout checks (`tests/site/layout.cjs`) measure every section.
 - **F35, test with players.** Five players and two coaches, on their own phones, each try: sign up, book and pay, join
   a waitlist and claim the spot, cancel, and (coaches) run check-in and a refund. Time each task and note where they
   stop. Repeat after Phase 7.

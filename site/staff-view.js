@@ -38,7 +38,18 @@ import {
   usawRosterLine,
   what,
 } from "./app-state.js?v=__BUILD__";
-import { add, downloadCsv, dropList, fill, h, money, ms, pacificDate, plural } from "./view-helpers.js?v=__BUILD__";
+import {
+  add,
+  downloadCsv,
+  dropList,
+  explain,
+  fill,
+  h,
+  money,
+  ms,
+  pacificDate,
+  plural,
+} from "./view-helpers.js?v=__BUILD__";
 
 // The app's save, reload and redraw, handed over by app.js at startup (connectStaffView).
 let act, refresh, render;
@@ -140,11 +151,10 @@ function twoStepPanel() {
       ),
     );
   const verified = ((S.mfa.factors && S.mfa.factors.totp) || []).filter((f) => f.status === "verified");
-  const help = h("p", {
-    class: "sub",
-    text:
-      "Lost your phone? Whoever manages the club's Supabase project can remove your two-step sign-in (Authentication, Users, your account), then you set it up again here.",
-  });
+  const help = explain(
+    "Lost your phone? You can set this up again.",
+    "Whoever manages the club's Supabase project can remove your two-step sign-in (Authentication, Users, your account), then you set it up again here.",
+  );
   if (S.mfa.err) {
     return h(
       "section",
@@ -170,11 +180,10 @@ function twoStepPanel() {
       "section",
       { class: "panel" },
       h("h2", { text: "Two-step sign-in" }),
-      h("p", {
-        class: "sub",
-        text:
-          "Coach tools need the code from your authenticator app each time you sign in. Enter it within 15 minutes of signing in, or you will be signed out.",
-      }),
+      explain(
+        "Enter the code from your authenticator app.",
+        "Coach tools need it each time you sign in. Enter it within 15 minutes of signing in, or you will be signed out.",
+      ),
       codeBox(verified[0].id, "Open coach tools"),
       help,
     );
@@ -184,11 +193,10 @@ function twoStepPanel() {
       "section",
       { class: "panel" },
       h("h2", { text: "Set up two-step sign-in" }),
-      h("p", {
-        class: "sub",
-        text:
-          "Coaches can see players' contact, emergency and medical details and refund payments, so coach tools need a second step: a 6-digit code from an authenticator app on your phone (1Password, Google Authenticator, Authy or Microsoft Authenticator). It takes a minute.",
-      }),
+      explain(
+        "Coach tools need a second step. It takes a minute.",
+        "Coaches can see players' contact, emergency and medical details and refund payments, so coach tools need a 6-digit code from an authenticator app on your phone (1Password, Google Authenticator, Authy or Microsoft Authenticator).",
+      ),
       h(
         "div",
         { class: "row end" },
@@ -203,7 +211,7 @@ function twoStepPanel() {
     h("h2", { text: "Set up two-step sign-in" }),
     h("p", {
       class: "sub",
-      text: "1. In your authenticator app, add an account and scan this code. 2. Enter the 6-digit code the app shows.",
+      text: "Scan this in your authenticator app, then enter its 6-digit code.",
     }),
     h("img", {
       src: e.qr,

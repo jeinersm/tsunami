@@ -1249,7 +1249,7 @@ async function done(t) {
         /Spring 2027 bootcamp pack/.test(
           await t.p.locator("#bootcamp-pack h2").innerText(),
         ) &&
-          /4 bootcamp sessions for \$65\. They never expire\. One pack per person per bootcamp\./
+          /4 bootcamp sessions for \$65\. They never expire\.\s+One pack per person per bootcamp\./
             .test(
               await t.p.locator("#bootcamp-pack").innerText(),
             ),
@@ -6538,6 +6538,9 @@ async function done(t) {
     );
     const dupes = t.p.locator("#tu_dupes");
     await dupes.getByRole("heading", { name: "Possible duplicates" }).waitFor();
+    await dupes.getByText("How this works").click();
+    // How it was opened survives a redraw, like every other part of the screen.
+    await t.p.evaluate(() => window.dispatchEvent(new Event("hashchange")));
     const dtxt = await dupes.innerText();
     ok(
       /Nothing is merged until you press Merge/.test(dtxt) &&
@@ -7923,7 +7926,12 @@ async function done(t) {
     const ow = t.p.locator("#owed");
     await ow.getByText("Alex Park · $15").waitFor();
     ok(
-      /1 player a coach added after a session still owes \$15/.test(
+      !/can't sign up for more/.test(await ow.innerText()),
+      "F34: the longer explanation stays closed until it is tapped",
+    );
+    await ow.getByText("How this works").click();
+    ok(
+      /1 player owes \$15\./.test(
         await ow.innerText(),
       ) &&
         /added by Jamie Rivera/.test(await ow.innerText()) &&

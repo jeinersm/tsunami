@@ -5,6 +5,7 @@ import { allRows, client as sb, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   downloadCsv,
   dt,
+  explain,
   h,
   kindsText,
   liveList,
@@ -454,11 +455,10 @@ export function createCoachTeamUp({
         latestRun()
           ? h("button", { class: "btn sm", text: "Check import status", disabled: isBusy(), onclick: checkImport })
           : null,
-        h("p", {
-          class: "muted",
-          text:
-            "The files stay private: only coaches can see what is imported. TeamUp's billing has to be cancelled on switch-over day, or members are charged twice.",
-        }),
+        explain(
+          "Cancel TeamUp's billing at switch-over to avoid double charges.",
+          "Do it on switch-over day, or members are charged by both systems. The files stay private: only coaches can see what is imported.",
+        ),
         rep
           ? h(
             "div",
@@ -569,11 +569,10 @@ export function createCoachTeamUp({
         "section",
         { class: "panel", id: "tu_handoff" },
         h("h2", { text: "Renewal handoff" }),
-        h("p", {
-          class: "muted",
-          text:
-            "Before switch-over: everyone with a TeamUp membership, when TeamUp would charge them next, how long their cover lasts here, and which system should take their next charge. Use it to stop each TeamUp renewal so nobody is charged twice or loses paid cover. Rows that need attention come first.",
-        }),
+        explain(
+          "Who still has a TeamUp membership to stop.",
+          "Before switch-over: everyone with a TeamUp membership, when TeamUp would charge them next, how long their cover lasts here, and which system should take their next charge. Use it to stop each TeamUp renewal so nobody is charged twice or loses paid cover. Rows that need attention come first.",
+        ),
         h(
           "div",
           { class: "row" },
@@ -665,11 +664,10 @@ export function createCoachTeamUp({
       "section",
       { class: "panel", id: "tu_dupes" },
       h("h2", { text: "Possible duplicates" }),
-      h("p", {
-        class: "sub",
-        text:
-          "Pairs of TeamUp records that may be one person. Merge combines their sessions, payments and memberships into one record; later uploads and sign-ups with either email go to it. Nothing is merged until you press Merge.",
-      }),
+      explain(
+        "TeamUp records that may be the same person.",
+        "Merge combines their sessions, payments and memberships into one record; later uploads and sign-ups with either email go to it. Nothing is merged until you press Merge.",
+      ),
       h(
         "div",
         { class: "list" },
