@@ -19,7 +19,7 @@ on:
         type: boolean
         required: true
     secrets:
-      STAGING_DB_URL:
+      STAGING_DB_PASSWORD:
         required: false
       STAGING_ACCESS_TOKEN:
         required: false
@@ -46,18 +46,17 @@ jobs:
     concurrency:
       group: staging-${{ github.workflow }}
       cancel-in-progress: false
-    env:
-      SUPABASE_DB_URL: ${{ secrets.STAGING_DB_URL }}
     steps:
       - name: Is staging set up?
         id: ready
         env:
+          STAGING_DB_PASSWORD: ${{ secrets.STAGING_DB_PASSWORD }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_ACCESS_TOKEN }}
         run: |
-          if [ -n "$SUPABASE_DB_URL" ] && [ -n "$SUPABASE_ACCESS_TOKEN" ]; then
+          if [ -n "$STAGING_DB_PASSWORD" ] && [ -n "$SUPABASE_ACCESS_TOKEN" ]; then
             echo "yes=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::Staging was skipped: add the secrets STAGING_DB_URL and STAGING_ACCESS_TOKEN (docs/deployment.md)."
+            echo "::notice::Staging was skipped: add the secrets STAGING_DB_PASSWORD and STAGING_ACCESS_TOKEN (docs/deployment.md)."
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.ready.outputs.yes
@@ -67,8 +66,15 @@ jobs:
       - name: Point this checkout at staging
         id: target
         if: steps.ready.outputs.yes
+        env:
+          STAGING_DB_PASSWORD: ${{ secrets.STAGING_DB_PASSWORD }}
         run: |
           python3 scripts/staging_site.py
+          SUPABASE_DB_URL=$(PYTHONPATH=scripts python3 -c \
+            'import os, staging_site; print(staging_site.db_url(os.environ["STAGING_DB_PASSWORD"]))')
+          echo "::add-mask::$SUPABASE_DB_URL"
+          export SUPABASE_DB_URL
+          echo "SUPABASE_DB_URL=$SUPABASE_DB_URL" >> "$GITHUB_ENV"   # for the later steps
           ref=$(python3 scripts/check_live_backend.py --project-ref)
           site=$(PYTHONPATH=scripts python3 -c 'import staging_site; print(staging_site.SITE_URL)')
           printf 'ref=%s\nsite=%s\n' "$ref" "$site" >> "$GITHUB_OUTPUT"
