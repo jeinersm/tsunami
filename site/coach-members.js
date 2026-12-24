@@ -628,7 +628,7 @@ export function createCoachMembers({
           },
         }),
         h("button", {
-          class: "btn sm" + (m.complimentary ? " ghost" : " primary"),
+          class: "btn sm" + (m.complimentary ? " ghost" : ""),
           text: m.complimentary ? "End Complimentary" : "Give Complimentary",
           onclick: () => {
             close();
@@ -713,7 +713,7 @@ export function createCoachMembers({
           "div",
           { class: "row end" },
           h("button", {
-            class: "btn sm primary",
+            class: "btn sm",
             text: "Give credits",
             onclick: () => {
               if (!g.kinds.length) {
@@ -747,7 +747,7 @@ export function createCoachMembers({
           },
         }),
         h("button", {
-          class: "btn sm" + (m.can_sign_up ? " danger" : " primary"),
+          class: "btn sm" + (m.can_sign_up ? " danger" : ""),
           text: m.can_sign_up ? "Block signups" : "Unblock",
           onclick: async () => {
             if (

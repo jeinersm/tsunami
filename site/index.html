@@ -14,7 +14,7 @@
 <link rel="icon" href="icons/icon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#436e5b" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#16211c" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Tsunami">
@@ -26,12 +26,13 @@
 </head>
 <body>
 <header class="top"><div class="in" id="topin">
-  <a class="brand" href="#practices"><img src="icons/logo.png" width="44" height="34" alt=""><span><b><span class="sf">San Francisco | </span><span class="nw">Tsunami</span> <span class="nw">Water Polo</span></b><small>Practice signup</small></span></a>
+  <a class="brand" href="#practices"><img src="icons/logo-light.png" width="44" height="34" alt=""><span><b><span class="sf">San Francisco | </span><span class="nw">Tsunami</span> <span class="nw">Water Polo</span></b><small>Practice signup</small></span></a>
   <div class="me" id="me"></div>
 </div><div id="update" class="update" role="status" hidden></div></header>
 <main id="app" aria-live="polite"><div class="empty">Loading practices…</div></main>
 <div id="modal"></div>
 <div id="toast" role="status" style="position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:30;max-width:90vw"></div>
+<script src="errors.js?v=__BUILD__"></script>
 <script src="vendor/supabase-js-2.104.1.js"></script>
 <script src="config.js?v=__BUILD__"></script>
 <script type="module" src="app.js?v=__BUILD__"></script>

@@ -1,12 +1,21 @@
+# The main journeys in real Mobile Safari. GitHub is often short of Macs and gives up on a job after about 15 minutes, so
+# this runs after a merge and every night, not on pull requests, where it would hold up a merge or look like a broken app.
+# If no Apple-chip Mac comes free, an Intel one is asked (GitHub offers those until fall 2027).
+# For a change that Safari might treat differently, start it by hand on the branch before merging.
 name: iPhone Safari
 
 on:
-  pull_request:
-    paths: ["site/**", "tests/site/**", ".github/workflows/safari.yml"]
   push:
     branches: [main]
-    paths: ["site/**", "tests/site/**", ".github/workflows/safari.yml"]
+    paths: ["site/**", "tests/site/**", ".github/workflows/safari*.yml"]
+  schedule:
+    - cron: "23 9 * * *"   # 1:23 AM Pacific in winter, 2:23 AM in summer
   workflow_dispatch:
+    inputs:
+      intel:
+        description: Go straight to an Intel Mac
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -16,55 +25,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  safari:
-    name: Real Safari on an iPhone simulator
-    runs-on: macos-15
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: bash
+  apple:
+    name: Apple-chip Mac
+    if: inputs.intel != true
+    uses: ./.github/workflows/safari-on-a-mac.yml
+    with:
+      mac: macos-15
+      minutes: 30
+
+  intel:
+    name: Intel Mac
+    needs: apple
+    if: always() && needs.apple.outputs.started != 'true'
+    uses: ./.github/workflows/safari-on-a-mac.yml
+    with:
+      mac: macos-15-intel
+      minutes: 45
+
+  result:
+    name: iPhone Safari result
+    needs: [apple, intel]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '24'
-
-      - name: Start the newest iPhone
-        run: |
-          # Show the on-screen keyboard, as on a phone, not a Mac's.
-          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-          read -r udid version < <(xcrun simctl list devices available --json | python3 -c '
-          import json, re, sys
-          found = [(tuple(map(int, re.findall(r"\d+", runtime.rsplit(".", 1)[1]))), phone["name"], phone["udid"])
-                   for runtime, phones in json.load(sys.stdin)["devices"].items() if ".iOS-" in runtime
-                   for phone in phones if re.fullmatch(r"iPhone \d+", phone["name"])]
-          version, _, udid = max(found)
-          print(udid, ".".join(map(str, version)))')
-          xcrun simctl bootstatus "$udid" -b
-          open -a Simulator --args -CurrentDeviceUDID "$udid"
-          xcrun simctl launch "$udid" com.apple.mobilesafari
-          echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
-          echo "IOS_VERSION=$version" >> "$GITHUB_ENV"
-
-      - name: Install Appium
-        working-directory: tests/site/iphone
-        run: |
-          npm ci --no-audit --no-fund
-          echo "APPIUM_HOME=$PWD" >> "$GITHUB_ENV"
-          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
-
-      - name: Sign up, book, claim, cancel and scroll
+      - name: Fail only if a Mac ran the tests and something broke
         env:
-          SHOTS: ${{ runner.temp }}/safari
-        run: node tests/site/safari.cjs
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: safari-screens-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/safari
-          if-no-files-found: ignore
-          retention-days: 7
+          STARTED: ${{ needs.apple.outputs.started || needs.intel.outputs.started }}
+          TESTS: ${{ needs.apple.outputs.tests || needs.intel.outputs.tests }}
+        run: |
+          if [ "$TESTS" = success ]; then
+            echo "Every journey passed in iPhone Safari."
+          elif [ "$STARTED" = true ]; then
+            echo "::error::The iPhone Safari tests failed, or couldn't be set up. See the job above."
+            exit 1
+          else
+            echo "::notice::Not tested: GitHub had no Mac free. The next merge or tonight's run tries again."
+          fi

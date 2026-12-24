@@ -214,6 +214,7 @@ export function createAccount({
   vapidPublicKey,
   minimumPassword,
   passwordProblem,
+  reportProblemButton,
 }) {
   const initialView = () => ({
     draft: null,
@@ -516,8 +517,11 @@ export function createAccount({
       ),
     );
   }
-  function agreementsPanel(agreements, accepted) {
+  // One main button to a screen: confirming their details comes first, then the first agreement still to agree to.
+  function agreementsPanel(agreements, accepted, detailsDone) {
     if (!agreements.length) return null;
+    const next = detailsDone &&
+      agreements.find((a) => !accepted[a.id] || accepted[a.id].accepted_version < a.version);
     const { ticks } = ui;
     return h(
       "section",
@@ -545,7 +549,7 @@ export function createAccount({
           const ready = () =>
             (!choosing || onTrial != null) && t.size >= st.length;
           const agree = h("button", {
-            class: "btn sm primary",
+            class: "btn sm" + (a === next ? " primary" : ""),
             disabled: !ready(),
             text: "I agree",
             onclick: () =>
@@ -760,7 +764,7 @@ export function createAccount({
             : null,
           t.problem ? h("small", { class: "muted", text: t.problem }) : null,
           h("button", {
-            class: "btn sm primary",
+            class: "btn sm",
             disabled: !!t.problem,
             text: later ? "Renew" : "Join",
             onclick: () =>
@@ -956,7 +960,7 @@ export function createAccount({
       }),
       credit && credit.balance > 0 ? h("p", { class: "muted", text: "Your account credit pays first." }) : null,
       h("button", {
-        class: "btn primary",
+        class: "btn",
         disabled: isBusy(),
         text: "Buy the pack",
         onclick: () =>
@@ -1252,7 +1256,7 @@ export function createAccount({
       usawChoiceCard(me),
       detailsPanel(me, now, teamupLinked),
       capNumbersPanel(me),
-      agreementsPanel(agreements, accepted),
+      agreementsPanel(agreements, accepted, me.profile_confirmed_at && !ui.editDetails),
       membershipPanel(context, data),
       creditPanel(credit),
       packPanel(pack, credit),
@@ -1279,6 +1283,7 @@ export function createAccount({
         h("button", { class: "btn", text: "Download my data", onclick: downloadMyData }),
         admin ? null : h("button", { class: "btn ghost", text: "Close my account…", onclick: closeAccountDialog }),
       ),
+      h("div", { class: "row" }, reportProblemButton()),
     );
   }
   async function downloadMyData() {

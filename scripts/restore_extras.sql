@@ -31,7 +31,8 @@ begin
     ('teamup-import-publish', '* * * * *', 'public.process_teamup_import_queue()',
       'set statement_timeout = ''5min''; select public.process_teamup_import_queue()'),
     ('booking-checkout-retention', '17 * * * *', 'public.prune_booking_checkout_requests()',
-      'select public.prune_booking_checkout_requests()')
+      'select public.prune_booking_checkout_requests()'),
+    ('app-errors-retention', '53 11 * * *', 'public.prune_app_errors()', 'select public.prune_app_errors()')
   ) as jobs(name,cadence,worker,command)
   loop
     if to_regprocedure(job.worker) is not null then

@@ -13,6 +13,7 @@ export interface DbFunctions {
   after_owed_settled: Record<string, never>;
   agreement_url_check: Record<string, never>;
   allowance_for: { p_user: string | null; p_at: string | null };
+  app_error_clean: { p_text: string | null; p_max: number | null };
   apply_subscription: { p_user: string | null; p_customer: string | null; p_plan: string | null; p_sub: string | null; p_status: string | null; p_period_end: string | null; p_cancel_at_end: boolean | null };
   attendance_sessions: { p_from: string | null };
   birthday_days: { p_birthday: string | null; p_on: string | null };
@@ -41,6 +42,7 @@ export interface DbFunctions {
   coach_activity: { p_user?: string | null; p_before?: number | null; p_limit?: number | null };
   coach_add_player: { p_practice: string | null; p_user: string | null; p_role: string | null; p_how?: string | null };
   coach_add_practices: { p_pool: string | null; p_start: string | null; p_end: string | null; p_field_cap: number | null; p_goalie_cap: number | null; p_from: string | null; p_through: string | null; p_weekdays: number[] | null; p_dates: string[] | null; p_token?: string | null };
+  coach_app_errors: Record<string, never>;
   coach_attendance_sessions: { p_weeks?: number | null };
   coach_attendance_slots: { p_days?: number | null };
   coach_attendance_weeks: { p_weeks?: number | null };
@@ -235,6 +237,7 @@ export interface DbFunctions {
   profile_missing: { p_user: string | null };
   profile_problem: { p_user: string | null };
   promote_waitlist: { p_practice: string | null };
+  prune_app_errors: Record<string, never>;
   prune_booking_checkout_requests: Record<string, never>;
   prune_teamup_imports: Record<string, never>;
   public_schedule: { p_days?: number | null };
@@ -267,6 +270,7 @@ export interface DbFunctions {
   release_failed_pack_refund: { p_purchase: string | null; p_key: string | null; p_refund?: string | null };
   release_uncreated_pack_checkout: { p_purchase: string | null; p_reservation: string | null; p_actor: string | null; p_stripe_case: string | null };
   remove_push_subscription: { p_endpoint: string | null };
+  report_app_error: { p_kind: string | null; p_message: string | null; p_place: string | null; p_screen: string | null; p_build: string | null; p_browser: string | null; p_details: string | null };
   reprice_my_holds: { p_user: string | null };
   request_email_send: Record<string, never>;
   request_money_check: Record<string, never>;

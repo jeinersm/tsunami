@@ -24,6 +24,10 @@ each one makes (`admin`, `coach`, `own`, `public` with a reason, or `delegates:`
 `tests/db_test.sql`, `tests/callable_functions_test.sql` compares it with the database: a new callable function without a
 line, or a function whose check no longer appears in its body, fails CI and prints the line it expects.
 
+`tests/test_schema_drift.py` tests the nightly comparison of production with the migrations
+([deployment.md](deployment.md#nightly-drift-check)). It needs the same local Postgres as `tests/db_test.sql`:
+`python3 -m unittest discover -s tests -p test_schema_drift.py`.
+
 Every GitHub Action in `.github/workflows` is pinned to a full commit SHA with its version in a comment
 (`actions/checkout@<sha> # v5`), so a moved tag can't change what CI runs; `python3 tests/check_actions_pinned.py`
 checks this in CI. Dependabot (`.github/dependabot.yml`) opens a weekly pull request for action and Playwright updates.
@@ -116,13 +120,25 @@ node tests/site/screens.cjs compare /tmp/before /tmp/after /tmp/report
 Not pictured: toasts (they leave on a timer), screens a scenario only passes through, the new-version notice, and the
 club's web fonts, which the tests don't download.
 
+**Colours** (`tests/site/palette.cjs`, part of the browser suite): every colour is a name from the top of `styles.css`,
+the listed pairs of text and background have 4.5:1 contrast in light and dark, and no blue is in everyday use. A new pair
+of colours needs a line there. The suite also fails on a screen with two main buttons.
+
 **Real iPhone Safari** (`tests/site/safari.cjs`, the iPhone Safari workflow): creating an account, booking and paying,
 Back from Stripe, claiming a waitlist spot, cancelling, the keyboard and touch scrolling, in Mobile Safari on the newest
 iPhone simulator. It uses the browser suite's fake database and a stand-in for Stripe. Pictures of each journey are
 attached to the run. Appium does the tapping. On a Mac with Xcode, do what the workflow's steps do: start an iPhone, run
 `npm ci` in `tests/site/iphone`, then `node tests/site/safari.cjs`. Without a Mac, `DRIVER=chromedriver` runs the same
-journeys in Chromium. GitHub sometimes has no Mac free and cancels the job after 15 minutes without starting it: that
-says nothing about the app, so run it again.
+journeys in Chromium. It runs after each merge that touches the site and every night, not on pull requests. For a change
+Safari might treat differently, start it on the branch first (Actions, iPhone Safari, Run workflow). GitHub sometimes has
+no Apple-chip Mac free and gives up after 15 minutes; an Intel one is tried next. If there is none either, the result job
+passes and says "Not tested".
+
+**Errors from phones** (`tests/site/app-errors.cjs`, part of the browser suite): `site/errors.js` sends an error in the
+app's own code once, without the player's sign-in, and ignores lost connections and browser extensions. Only a published
+(stamped) copy sends them. To see it for real, open the live site, run
+`setTimeout(() => import("/view-helpers.js").then((m) => m.F(NaN, {})))` in the browser's console, and look at Coach
+tools, Reports, Problems.
 
 **No connection.** The browser suite cuts the connection while the app is open, and stops the server before opening a
 published copy, to check `site/sw.js`, `site/offline.html` and `site/saved-schedule.js`. Local copies never install

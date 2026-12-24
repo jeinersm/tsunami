@@ -14,9 +14,11 @@
 //   LAYOUT=1                                 also check that nothing moves by itself and that every screen holds up with
 //                                            very long names, a 320-pixel phone and large text (layout.cjs)
 const { chromium, devices } = require("playwright");
+const { testAppErrors, testSentErrors } = require("./app-errors.cjs");
 const { testCapNumbers } = require("./cap-numbers.cjs");
 const { testPasswordRecovery } = require("./password-recovery.cjs");
 const { checkLayout, layoutProblems, longAnswers, watchShifts } = require("./layout.cjs");
+const { paletteChecks } = require("./palette.cjs");
 const { FIXED_NOW, freezeClock, photograph, screenName } = require("./screens.cjs");
 const {
   DETAILS,
@@ -268,13 +270,15 @@ let shot = 0;
 // 2.1 s. The size budgets are unchanged.
 // Dec 23: one more file on both, saved-schedule.js (the last practices, shown with no connection: gold star plan F38). 1.4 KB
 // took coach tools just past 185 KB, so that budget is now 190.
+// Dec 23: and errors.js (2 KB), which has to load by itself, first, to catch what breaks in the others (F40). With the
+// "Report a problem" note, booking went just past 130 KB and coach tools to 190, so those budgets are now 133 and 193.
 const BUDGETS = [
   {
     name: "Booking screen",
     hash: "#practices",
     ready: "#p-p-open",
-    files: 14,
-    kb: 130,
+    files: 15,
+    kb: 133,
     ms: 1500,
     playerOnly: true,
   },
@@ -283,12 +287,12 @@ const BUDGETS = [
     hash: "#coach",
     ready: "nav[aria-label='Coach tools']",
     coach: true,
-    files: 22,
-    kb: 190,
+    files: 23,
+    kb: 193,
     ms: 2100,
   },
 ];
-const axeFound = new Map(), sideways = new Set(), badText = new Set();
+const axeFound = new Map(), sideways = new Set(), crowded = new Map(), badText = new Set();
 const setupSeen = new Set();
 // Nothing on the page should be wider than the screen, so nobody has to scroll sideways on a phone. Null if it fits,
 // else the page and the first element that sticks out.
@@ -347,6 +351,15 @@ async function done(t) {
     "no console or page errors" +
       (t.errors.length ? ": " + t.errors.join(" | ") : ""),
   );
+  // One main button to a screen (gold star plan F28). An open dialog is a screen of its own.
+  if (!t.p.url().includes("stripe.test")) {
+    const main = await t.p.evaluate(() => {
+      const dialog = document.querySelector("#modal"), app = document.querySelector("#app");
+      return [...(dialog?.childElementCount ? dialog : app)?.querySelectorAll(".btn.primary") || []]
+        .filter((el) => el.getClientRects().length).map((el) => el.textContent.trim());
+    });
+    if (main.length > 1) crowded.set(main.join(" | "), name);
+  }
   firstCheck = "";
   if (process.env.LAYOUT && !t.p.url().includes("stripe.test")) await checkLayout(t.p, name);
   if (photographing && !t.p.url().includes("stripe.test")) {
@@ -360,27 +373,7 @@ async function done(t) {
   const base = "http://127.0.0.1:" + server.address().port;
   // Redrawing only the changed part of a screen can leave a few pixels one shade off, so pictures redraw it whole.
   const browser = await chromium.launch({ args: SCREENS ? ["--disable-partial-raster"] : [] });
-  // Initials circles take a colour from the person's account id, so the scenarios here (fixed ids) never see most of
-  // them. Each must be readable with white letters (WCAG AA 4.5:1); axe-core found one that wasn't on Dec 15.
-  {
-    const list = (fs.readFileSync(path.join(SITE, "app-state.js"), "utf8").match(
-      /const hues = \[([^\]]+)\]/,
-    ) || [])[1] || "";
-    const lum = (hex) =>
-      [0, 2, 4].map((i) => parseInt(hex.slice(1 + i, 3 + i), 16) / 255)
-        .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
-        .reduce(
-          (t, c, i) => t + c * [0.2126, 0.7152, 0.0722][i],
-          0,
-        );
-    const colours = list.match(/#[0-9a-f]{6}/gi) || [];
-    const weak = colours.filter((c) => 1.05 / (lum(c) + 0.05) < 4.5);
-    ok(
-      colours.length >= 4 && !weak.length,
-      "every initials colour has 4.5:1 contrast with white letters" +
-        (weak.length ? ": " + weak.join(", ") : ""),
-    );
-  }
+  for (const [good, label] of paletteChecks(SITE)) ok(good, label);
   try {
     const backend = fs.readFileSync(path.join(SITE, "config.js"), "utf8").match(
       /supabaseUrl:\s*"(https:\/\/[^"]+)"/,
@@ -3078,6 +3071,7 @@ async function done(t) {
     await done(t);
 
     await testCapNumbers({ browser, base, page, done, ok, fixtures, practice, OTHER });
+    await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
 
     // 12. Event card for a player: name, tags, dates, and the database's reason they cannot sign up.
     const ev = practice("p-event", 10, {
@@ -9471,6 +9465,8 @@ async function done(t) {
       );
       await done(t);
 
+      await testSentErrors({ browser, base: stampedBase, page, done, ok, fixtures, build: first });
+
       // F38: a font server that takes 3 seconds to answer doesn't leave the screen blank until then.
       t = await page(browser, stampedBase, fixtures(), "#practices", "", async (p) => {
         await p.route(/fonts\.googleapis\.com/, async (r) => {
@@ -10028,6 +10024,11 @@ async function done(t) {
     sideways.size === 0,
     "no screen is wider than the phone, so nothing scrolls sideways" +
       (sideways.size ? ": " + [...sideways].join("; ") : ""),
+  );
+  ok(
+    crowded.size === 0,
+    "every screen has one main button at most" +
+      (crowded.size ? ": " + [...crowded].map(([main, name]) => name + " (" + main + ")").join("; ") : ""),
   );
   ok(
     badText.size === 0,

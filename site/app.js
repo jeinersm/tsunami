@@ -37,6 +37,7 @@ import {
   readTiers,
   readVenues,
   rel,
+  reportProblemButton,
   S,
   screenKey,
   sessionRevision,
@@ -95,6 +96,7 @@ async function act(work, ok, { updateRoster = false } = {}) {
     const t = ok ? (typeof ok === "function" ? ok(r) : ok) : null;
     if (t) toast(t.text || t, !!t.err);
   } catch (e) {
+    window.TSUNAMI_ERRORS?.caught(e);
     // With no answer, the request may or may not have reached the server.
     toast(
       noAnswer(e.message)
@@ -345,6 +347,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         }, 0);
       }
     } catch (e) {
+      window.TSUNAMI_ERRORS?.caught(e);
       if (current()) S.err = { screen, message: e.message || "Request failed." };
     } finally {
       if (current()) {
@@ -462,6 +465,7 @@ function authView() {
       installButton(),
     ),
     publicSchedule(),
+    h("div", { class: "row" }, reportProblemButton()),
   ];
 }
 // What's coming up, for someone who hasn't signed in: no names, just when, where, the price and how full it is.
@@ -831,7 +835,7 @@ function practiceNodeKey(node) {
   const action = ["a", "button", "summary"].includes(localName);
   return JSON.stringify([
     localName,
-    node.className,
+    node.className.replace(/ ?\bprimary\b/, ""), // the same button when it becomes, or stops being, the main one
     action ? node.getAttribute("href") : null,
     action ? node.getAttribute("aria-label") || node.textContent : null,
   ]);
@@ -1160,6 +1164,7 @@ const account = createAccount({
   vapidPublicKey: cfg.vapidPublicKey,
   minimumPassword: MIN_PASSWORD,
   passwordProblem,
+  reportProblemButton,
 });
 connectPracticesView({ act, refresh, render, account });
 connectStaffView({ act, refresh, render });

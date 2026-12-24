@@ -282,13 +282,16 @@ Small and low risk. Each item is its own pull request.
   - *Done when:* a pull request with a migration and a function change reaches production through the pipeline only,
     and the publish pre-check passes.
   - **Built Dec 23, not finished:** `deploy.yml` does all of this except the staging run, which needs the staging
-    project's own secrets. It counts as done after its first real migration and function change. James chose that only
-    migrations wait for his approval; functions deploy once he merges.
+    project's own secrets. It counts as done after its first real migration and function change. James chose
+    that nothing waits for a second approval: his OK to merge is the go-ahead.
 - **F11, a nightly drift check.**
-  - Each night, production's schema is dumped with the same settings as `scripts/schema_snapshot.sh` and compared with
-    `supabase/schema.sql`.
-  - Any difference opens a GitHub issue.
+  - Each night, production is compared with a database built from the migrations. Any difference opens a GitHub issue.
   - *Done when:* a deliberate harmless change made on staging, the only place it is tried, is reported the next morning.
+  - **Built Dec 23, not finished:** `drift.yml` runs `scripts/schema_drift.py`. It reads the database's own catalogs
+    instead of comparing dumps with `supabase/schema.sql`, because a dump's text changes with the Postgres version
+    (production runs 17, the snapshot 16). Its tests make each kind of change by hand on a local copy. Its first
+    comparison found two tables whose row security was on in production but not in the migrations;
+    `20261224000000` records it. The try on staging needs the staging project's own secrets, as F10 does.
 
 ## Phase 4: Someone notices
 
@@ -359,6 +362,7 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
 - **F28, one clear primary button per screen.** A solid, high-contrast primary style (the deep club teal with white
   text, 5.8:1; see F41), with secondary and quiet styles beneath it.
   - *Done when:* each screen has at most one primary button, and the colour check covers all three styles.
+    Built: `tests/site/smoke.cjs` fails on a screen with two, and `tests/site/palette.cjs` checks the styles.
 - **F29, one "needs you" area.** Action banners merge into one list at the top, most urgent first (pay before a hold
   runs out, then owed, then profile), each with one button. The practice list starts on the first screen.
   - *Done when:* with three things owed, the first practice still shows without scrolling on an iPhone SE.
@@ -407,11 +411,15 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
 - **F39, real iPhone Safari.** The main journeys also run in Mobile Safari in the iOS Simulator: the keyboard over a
   field, the notch and home bar, bouncy scrolling, Back from Stripe.
   - *Done when:* sign up, book and pay, claim a waitlist spot and cancel pass in Mobile Safari before each release.
-    Built in `tests/site/safari.cjs`, run by the iPhone Safari workflow on every pull request that touches the site.
+    Built in `tests/site/safari.cjs`, run by the iPhone Safari workflow after each merge that touches the site and
+    every night. GitHub runs short of Macs too often for it to hold up pull requests; run it by hand for a risky one.
 - **F40, errors from real phones.** A script error on a player's phone is recorded (message, screen, version; no
   personal data) in a database table on the Free plan, and a "Report a problem" link sends the page's debug log.
   - *Done when:* a deliberate error on staging appears in the coach view within a minute, and the Phase 4 alerts warn
     on a burst of them.
+    Built (`site/errors.js`, `app_errors`) without the burst warning, which comes with the Phase 4 alerts. The note
+    sends the screens and buttons that led up to it, never names or typed text. Until staging exists it is tested
+    locally (`tests/site/app-errors.cjs`).
 
 ### A real visual identity
 
@@ -442,6 +450,8 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
   - *Done when:* every colour in `styles.css` is a token from this palette or a checked shade of it, blue appears only
     in the heritage places listed, the contrast test covers every text and button style in both modes, and James
     approves screenshots of the main screens.
+    Built in `site/styles.css`, checked by `tests/site/palette.cjs`. Block letters and International Orange come with the
+    moments that use them (F44, F45, F47).
 - **F42, feels like an app.** Added to a home screen it opens full screen, with the new colours in the status bar, a
   splash screen and an icon that fits iPhone and Android masks.
   - *Done when:* installed on an iPhone and an Android phone, it opens without browser bars and looks right in light
@@ -557,8 +567,8 @@ Each reviewer gives an A or better when all of this is true:
 
 ## Decisions for you
 
-1. **Pipeline access (F10):** create a Supabase access token for a GitHub `prod` environment, with you as the
-   required approver.
+1. **Pipeline access (F10):** done Dec 23. James made the Supabase access token. His OK to merge is the go-ahead to
+   deploy, with no second approval.
 2. **Retention limits (F16):** done Dec 23. James accepted the limits above.
 3. **Second maintainer (F20):** who.
 4. **Required password characters (F2):** done Dec 22. James set Supabase's password requirements to lowercase,
@@ -576,7 +586,7 @@ since it touches only the site; F26 first, because coaches see it now. Phase 8 c
 |---|---|---|
 | 1 | 4 | Password-characters toggle |
 | 2 | 5, including one formatting-only | Review the doc cuts |
-| 3 | 2 | Access token, approval setup |
+| 3 | 2 | Nothing more: access token set up Dec 23 |
 | 4 | 3 | Second admin for the runbook test |
 | 5 | 2 | Retention limits; privacy policy approval |
 | 6 | 3 | A second maintainer |
