@@ -210,6 +210,7 @@ export function createAccount({
   isBusy,
   setBusy,
   signOutHere,
+  leaveFor,
   onClosed,
   isIOS,
   isStandalone,
@@ -660,11 +661,14 @@ export function createAccount({
     );
   }
   const openBilling = () =>
-    act(async () => {
-      const { url } = await fn("billing-portal", {});
-      location.assign(url);
-      return "Opening billing…";
-    }, (x) => x);
+    act(
+      async () => {
+        const { url } = await fn("billing-portal", {});
+        return leaveFor(url);
+      },
+      null,
+      { doing: "Opening billing…" },
+    );
   /* ----- Discount codes (players) ----- */
   function codeWhat(c) {
     const what = [
@@ -767,11 +771,14 @@ export function createAccount({
             disabled: !!t.problem,
             text: later ? "Renew" : "Join",
             onclick: () =>
-              act(async () => {
-                const { url } = await fn("create-checkout", { plan_id: pl.id });
-                location.assign(url);
-                return "Opening secure checkout…";
-              }, (x) => x),
+              act(
+                async () => {
+                  const { url } = await fn("create-checkout", { plan_id: pl.id });
+                  return leaveFor(url);
+                },
+                null,
+                { doing: "Opening secure checkout…" },
+              ),
           }),
         );
       }),
@@ -967,9 +974,11 @@ export function createAccount({
             if (r.paid) {
               return "Paid from your account credit. Your " + k.sessions + " bootcamp sessions are on your account.";
             }
-            location.assign(r.url);
-            return "Opening secure checkout…";
-          }, (x) => x),
+            return leaveFor(r.url);
+          }, (x) =>
+            x, {
+            doing: credit?.balance >= k.price_cents ? "Paying with your credit…" : "Opening secure checkout…",
+          }),
       }),
     );
   }
