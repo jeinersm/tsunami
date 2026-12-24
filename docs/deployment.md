@@ -80,8 +80,9 @@ Set these up before adding the two secrets, because the run stops if the webhook
 3. **Sign-in links:** Authentication, URL Configuration: the test site as Site URL, and
    `https://staging.sf-tsunami-signup.pages.dev/**` as the redirect URL.
 
-The workflow sets the rest: `SITE_URL`, `MONEY_CHECK_TOKEN`, the Vault entries and the address in emails. Phone alerts are
-off there until it has its own VAPID keys.
+The workflow sets the rest: `SITE_URL`, `MONEY_CHECK_TOKEN`, the Vault entries, the address in emails, and their sender
+name, "TEST SF Tsunami", so that nobody takes staging's emails for the live app's. Phone alerts are off there until it
+has its own VAPID keys.
 
 ## Nightly drift check
 
