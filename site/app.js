@@ -795,6 +795,10 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       S.focus = null;
       el.scrollIntoView({ block: "start" });
     }
+  } else if (S.view === "account" && S.goTo) {
+    // From a step in the "needs you" area: straight to that section.
+    document.getElementById(S.goTo)?.scrollIntoView({ block: "start" });
+    S.goTo = null;
   } else if (place) backTo(app, place, savedPlace || S.toTop ? 0 : y);
   else scrollTo(0, S.toTop ? 0 : y);
   S.toTop = false;
@@ -999,6 +1003,7 @@ function route() {
   S.view = ["account", "coach", "checkin"].includes(x) ? x : "practices";
   if (S.view === "coach" || S.view === "checkin") loadCoach().catch(() => {}); // start now, while signing in
   account.clearDraft(S.view !== "account");
+  if (S.view !== "account") S.goTo = null;
   if (S.view === "checkin" && (!S.ci || S.ci.id !== tab)) {
     S.ci = { id: tab, mode: "checkin", filter: "todo", q: "", open: {}, keep: {}, wrap: false, rows: null, code: null };
   }

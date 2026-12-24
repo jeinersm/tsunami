@@ -163,7 +163,7 @@ button.tile:hover:not(:disabled){border-color:var(--panel-accent)}
 .mrow .who b{font-weight:700}
 .mrow small{color:var(--muted)}
 .mrow .btns{display:flex;gap:var(--sp-3);flex-wrap:wrap}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--sp-6);display:flex;flex-direction:column;gap:var(--sp-5)}
+.panel{scroll-margin-top:84px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--sp-6);display:flex;flex-direction:column;gap:var(--sp-5)}
 .panel h2{font:400 var(--fs-5)/1.15 var(--display)}
 .panel .sub{color:var(--muted);font-size:var(--fs-3);margin-top:calc(-1*var(--sp-3))}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-5)}
@@ -226,6 +226,20 @@ label.f textarea{min-height:80px;resize:vertical}
 .banner.ok{background:var(--good-bg);color:var(--good)}
 .banner.info{background:var(--foam);color:var(--text)}
 .banner b{font-weight:700}
+/* The "needs you" area above the practices: one compact row for each thing, its button on the right. */
+.needs{display:flex;flex-direction:column;gap:var(--sp-4)}
+.need{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--sp-5);background:var(--warn-bg);color:var(--warn);border-radius:var(--r-2);padding:var(--sp-4) var(--sp-4) var(--sp-4) var(--sp-5);font-size:var(--fs-2);line-height:1.3;overflow-wrap:anywhere}
+.need.bad{background:var(--bad-bg);color:var(--bad)}
+.need b{display:block;font-weight:700}
+.need .fault,.first-steps .fault{grid-column:1/-1}
+.needs>.linkish{align-self:center;min-height:44px;padding:0 var(--sp-5)}
+.first-steps{background:var(--card);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--sp-6)}
+.first-steps h3{font:600 var(--fs-4)/1.2 var(--body)}
+.first-steps ol{list-style:none;margin:var(--sp-4) 0 0;padding:0}
+.first-steps li{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:var(--sp-5);min-height:44px;padding:var(--sp-3) 0;border-top:1px solid var(--line);font-weight:500;overflow-wrap:anywhere}
+.first-steps li.done{color:var(--muted)}
+.tick{width:24px;height:24px;border:2px solid var(--line);border-radius:var(--r-pill);font:700 var(--fs-2)/20px var(--body);text-align:center}
+.done>.tick{border-color:var(--good);background:var(--good-bg);color:var(--good)}
 .plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--sp-5)}
 .plan{background:var(--bg);border-radius:var(--r-2);padding:var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-3)}
 .plan b{font:500 var(--fs-5)/1.05 var(--display);font-variant-numeric:lining-nums}
