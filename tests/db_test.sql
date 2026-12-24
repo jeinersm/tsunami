@@ -9035,6 +9035,7 @@ rollback;
 \i supabase/migrations/20261223230000_app_errors.sql
 \i supabase/migrations/20261224000000_checkout_attempts_row_security.sql
 \i supabase/migrations/20261224010000_app_alerts.sql
+\i supabase/migrations/20261224040000_free_plan_limits.sql
 select pg_temp.chk('rule: signed-out visitors can run two database functions: the schedule, and reporting an app error',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
@@ -9371,9 +9372,26 @@ update public.money_checks set ran_at = now() - interval '27 hours';
 select pg_temp.chk('alerts: a problem in the database is told at the first check',
   public.check_app_health() = array['money_late']);
 
+update public.money_checks set ran_at = now();
+create or replace function public.database_bytes() returns bigint language sql as 'select 399 * 1024 * 1024::bigint';
+select pg_temp.chk('limits: 399 MB of the 500 is fine', public.app_problems() = '{}');
+create or replace function public.database_bytes() returns bigint language sql as 'select 400 * 1024 * 1024::bigint';
+select pg_temp.chk('...80% is not', public.app_problems() = array['space']);
+select public.check_app_health();
+select pg_temp.chk('...and admins are told, with a link to what to do',
+  exists (select 1 from public.email_outbox where body like '%The database is over 80% full%docs/runbook.md%'));
+
+create schema if not exists cron;
+create table cron.job_run_details (start_time timestamptz);
+insert into cron.job_run_details values (now() - interval '15 days'), (now() - interval '13 days');
+select pg_temp.chk('limits: the log of scheduled jobs is kept 14 days',
+  (public.prune_old_records() ->> 'job_runs')::int = 1);
+select pg_temp.chk('...and no longer', (select count(*) = 1 from cron.job_run_details));
+
 select pg_temp.chk('alerts: nobody can call them but the scheduled job', not exists (
   select 1 from unnest(array['anon', 'authenticated', 'service_role']) r,
-    unnest(array['public.app_problems()', 'public.check_app_health()']) f
+    unnest(array['public.app_problems()', 'public.check_app_health()', 'public.database_bytes()',
+      'public.prune_old_records()']) f
   where has_function_privilege(r, f, 'execute')));
 rollback;
 

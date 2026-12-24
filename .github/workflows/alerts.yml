@@ -1,4 +1,4 @@
-# Is the app working, seen from outside? (docs/deployment.md, "Alerts") The database checks itself every 5 minutes and
+# Is the app working, seen from outside? (docs/deployment.md, "Alerts"; what to do: docs/runbook.md) The database checks itself every 5 minutes and
 # tells admins (check_app_health); this catches Supabase itself being down, and failed backups. A problem opens a GitHub
 # issue. The run stays green when it has reported a problem; a red one couldn't report.
 # It asks for every 15 minutes, but GitHub starts scheduled runs late, sometimes by hours, and turns them off after 60
