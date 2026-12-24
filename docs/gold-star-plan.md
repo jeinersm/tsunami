@@ -412,6 +412,9 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
   personal data) in a database table on the Free plan, and a "Report a problem" link sends the page's debug log.
   - *Done when:* a deliberate error on staging appears in the coach view within a minute, and the Phase 4 alerts warn
     on a burst of them.
+    Built (`site/errors.js`, `app_errors`) without the burst warning, which comes with the Phase 4 alerts. The note
+    sends the screens and buttons that led up to it, never names or typed text. Until staging exists it is tested
+    locally (`tests/site/app-errors.cjs`).
 
 ### A real visual identity
 

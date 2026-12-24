@@ -11,6 +11,7 @@ erDiagram
   public__activity_log
   public__agreement_acceptances
   public__agreements
+  public__app_errors
   public__booking_checkout_reservations
   public__checkin_codes
   public__checkout_refund_states

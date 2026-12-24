@@ -475,6 +475,24 @@ CREATE FUNCTION public.allowance_for(p_user uuid, p_at timestamp with time zone)
 $$;
 
 --
+-- Name: app_error_clean(text, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.app_error_clean(p_text text, p_max integer) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $_$
+  select left(btrim(
+    regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(
+      left(coalesce(p_text, ''), 8000),
+      '"[^"]*("|$)', '"…"', 'g'),
+      '[^\s@<>(),;:]+@[^\s@<>(),;:]+', '<email>', 'g'),
+      '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F-]{4,}', '<id>', 'g'),
+      '[A-Za-z0-9_-]{25,}', '<key>', 'g'),
+      '[+(]?\d[\d() .-]{5,}\d', '<number>', 'g')), p_max)
+$_$;
+
+--
 -- Name: apply_subscription(uuid, text, uuid, text, text, timestamp with time zone, boolean); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1848,6 +1866,22 @@ begin
     where not existing order by starts_at;
   get diagnostics added = row_count;
   return jsonb_build_object('count', added);
+end;
+$$;
+
+--
+-- Name: coach_app_errors(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_app_errors() RETURNS TABLE(id bigint, kind text, message text, place text, screen text, build text, browser text, details text, times integer, first_at timestamp with time zone, last_at timestamp with time zone)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  return query select e.id, e.kind, e.message, e.place, e.screen, e.build, e.browser, e.details, e.times, e.first_at,
+      e.last_at
+    from public.app_errors e where e.last_at > now() - interval '90 days' order by e.last_at desc, e.id desc limit 50;
 end;
 $$;
 
@@ -7302,6 +7336,22 @@ end;
 $$;
 
 --
+-- Name: prune_app_errors(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.prune_app_errors() RETURNS bigint
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare n bigint;
+begin
+  delete from public.app_errors where last_at < now() - interval '90 days';
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+
+--
 -- Name: prune_booking_checkout_requests(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -8210,6 +8260,42 @@ CREATE FUNCTION public.remove_push_subscription(p_endpoint text) RETURNS void
     SET search_path TO 'public'
     AS $$
   delete from public.push_subscriptions where endpoint = p_endpoint and user_id = auth.uid();
+$$;
+
+--
+-- Name: report_app_error(text, text, text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.report_app_error(p_kind text, p_message text, p_place text, p_screen text, p_build text, p_browser text, p_details text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  is_note boolean := p_kind = 'note';
+  msg text := case when p_kind = 'note' then left(btrim(coalesce(p_message, '')), 1000)
+                   else public.app_error_clean(p_message, 300) end;
+  at_place text := public.app_error_clean(p_place, 200);
+  on_screen text := public.app_error_clean(p_screen, 40);
+  ver text := public.app_error_clean(p_build, 20);
+  mark text;
+begin
+  if p_kind is null or p_kind not in ('error', 'note') then raise exception 'Unknown kind of report.'; end if;
+  if msg = '' then raise exception 'Say what went wrong.'; end if;
+  mark := case when is_note then gen_random_uuid()::text else md5(concat_ws('|', msg, at_place, ver)) end;
+  update public.app_errors set times = least(times + 1, 1000000), last_at = now(), screen = on_screen
+    where fingerprint = mark;
+  if found then return true; end if;
+  perform pg_advisory_xact_lock(hashtext('app_errors')); -- one at a time, so the limit holds
+  if (select count(*) from public.app_errors where kind = p_kind and first_at > now() - interval '24 hours')
+     >= (case when is_note then 50 else 200 end) then
+    return false;
+  end if;
+  insert into public.app_errors (kind, fingerprint, message, place, screen, build, browser, details)
+    values (p_kind, mark, msg, at_place, on_screen, ver, public.app_error_clean(p_browser, 80),
+            public.app_error_clean(p_details, 2000))
+    on conflict (fingerprint) do update set times = least(app_errors.times + 1, 1000000), last_at = now();
+  return true;
+end;
 $$;
 
 --
@@ -11192,6 +11278,45 @@ CREATE VIEW public.agreement_status WITH (security_invoker='true') AS
   ORDER BY aa.user_id, a.id, b.version DESC;
 
 --
+-- Name: app_errors; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.app_errors (
+    id bigint NOT NULL,
+    kind text NOT NULL,
+    fingerprint text NOT NULL,
+    message text NOT NULL,
+    place text NOT NULL,
+    screen text NOT NULL,
+    build text NOT NULL,
+    browser text NOT NULL,
+    details text NOT NULL,
+    times integer DEFAULT 1 NOT NULL,
+    first_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT app_errors_kind_check CHECK ((kind = ANY (ARRAY['error'::text, 'note'::text])))
+);
+
+--
+-- Name: TABLE app_errors; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.app_errors IS 'Script errors and "Report a problem" notes from the app, without who sent them. Written by report_app_error.';
+
+--
+-- Name: app_errors_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.app_errors ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.app_errors_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+--
 -- Name: booking_checkout_reservations; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -12373,6 +12498,20 @@ ALTER TABLE ONLY public.agreements
     ADD CONSTRAINT agreements_pkey PRIMARY KEY (id);
 
 --
+-- Name: app_errors app_errors_fingerprint_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_errors
+    ADD CONSTRAINT app_errors_fingerprint_key UNIQUE (fingerprint);
+
+--
+-- Name: app_errors app_errors_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_errors
+    ADD CONSTRAINT app_errors_pkey PRIMARY KEY (id);
+
+--
 -- Name: booking_checkout_reservations booking_checkout_reservations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -12886,6 +13025,12 @@ CREATE INDEX agreement_acceptances_agreement_id_idx ON public.agreement_acceptan
 --
 
 CREATE INDEX agreements_published_by_idx ON public.agreements USING btree (published_by);
+
+--
+-- Name: app_errors_last_at_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX app_errors_last_at_idx ON public.app_errors USING btree (last_at);
 
 --
 -- Name: booking_checkout_reservations_user_idx; Type: INDEX; Schema: public; Owner: -
@@ -14295,6 +14440,12 @@ ALTER TABLE public.agreements ENABLE ROW LEVEL SECURITY;
 CREATE POLICY agreements_read ON public.agreements FOR SELECT TO authenticated USING (true);
 
 --
+-- Name: app_errors; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.app_errors ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: booking_checkout_reservations; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -14783,6 +14934,13 @@ REVOKE ALL ON FUNCTION public.allowance_for(p_user uuid, p_at timestamp with tim
 GRANT ALL ON FUNCTION public.allowance_for(p_user uuid, p_at timestamp with time zone) TO service_role;
 
 --
+-- Name: FUNCTION app_error_clean(p_text text, p_max integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.app_error_clean(p_text text, p_max integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.app_error_clean(p_text text, p_max integer) TO service_role;
+
+--
 -- Name: FUNCTION apply_subscription(p_user uuid, p_customer text, p_plan uuid, p_sub text, p_status text, p_period_end timestamp with time zone, p_cancel_at_end boolean); Type: ACL; Schema: public; Owner: -
 --
 
@@ -15155,6 +15313,14 @@ GRANT ALL ON FUNCTION public.coach_add_player(p_practice uuid, p_user uuid, p_ro
 REVOKE ALL ON FUNCTION public.coach_add_practices(p_pool uuid, p_start time without time zone, p_end time without time zone, p_field_cap integer, p_goalie_cap integer, p_from date, p_through date, p_weekdays integer[], p_dates date[], p_token text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_add_practices(p_pool uuid, p_start time without time zone, p_end time without time zone, p_field_cap integer, p_goalie_cap integer, p_from date, p_through date, p_weekdays integer[], p_dates date[], p_token text) TO service_role;
 GRANT ALL ON FUNCTION public.coach_add_practices(p_pool uuid, p_start time without time zone, p_end time without time zone, p_field_cap integer, p_goalie_cap integer, p_from date, p_through date, p_weekdays integer[], p_dates date[], p_token text) TO authenticated;
+
+--
+-- Name: FUNCTION coach_app_errors(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_app_errors() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_app_errors() TO service_role;
+GRANT ALL ON FUNCTION public.coach_app_errors() TO authenticated;
 
 --
 -- Name: FUNCTION coach_attendance_sessions(p_weeks integer); Type: ACL; Schema: public; Owner: -
@@ -16885,6 +17051,13 @@ GRANT ALL ON FUNCTION public.promote_waitlist(p_practice uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.promote_waitlist_before_pause(p_practice uuid) FROM PUBLIC;
 
 --
+-- Name: FUNCTION prune_app_errors(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.prune_app_errors() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.prune_app_errors() TO service_role;
+
+--
 -- Name: FUNCTION prune_booking_checkout_requests(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -17116,6 +17289,15 @@ GRANT ALL ON FUNCTION public.release_uncreated_pack_checkout(p_purchase uuid, p_
 REVOKE ALL ON FUNCTION public.remove_push_subscription(p_endpoint text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.remove_push_subscription(p_endpoint text) TO service_role;
 GRANT ALL ON FUNCTION public.remove_push_subscription(p_endpoint text) TO authenticated;
+
+--
+-- Name: FUNCTION report_app_error(p_kind text, p_message text, p_place text, p_screen text, p_build text, p_browser text, p_details text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.report_app_error(p_kind text, p_message text, p_place text, p_screen text, p_build text, p_browser text, p_details text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.report_app_error(p_kind text, p_message text, p_place text, p_screen text, p_build text, p_browser text, p_details text) TO service_role;
+GRANT ALL ON FUNCTION public.report_app_error(p_kind text, p_message text, p_place text, p_screen text, p_build text, p_browser text, p_details text) TO anon;
+GRANT ALL ON FUNCTION public.report_app_error(p_kind text, p_message text, p_place text, p_screen text, p_build text, p_browser text, p_details text) TO authenticated;
 
 --
 -- Name: FUNCTION reprice_my_holds(p_user uuid); Type: ACL; Schema: public; Owner: -
@@ -17835,6 +18017,20 @@ GRANT ALL ON TABLE public.current_agreements TO service_role;
 
 GRANT ALL ON TABLE public.agreement_status TO authenticated;
 GRANT ALL ON TABLE public.agreement_status TO service_role;
+
+--
+-- Name: TABLE app_errors; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.app_errors TO service_role;
+
+--
+-- Name: SEQUENCE app_errors_id_seq; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON SEQUENCE public.app_errors_id_seq TO anon;
+GRANT ALL ON SEQUENCE public.app_errors_id_seq TO authenticated;
+GRANT ALL ON SEQUENCE public.app_errors_id_seq TO service_role;
 
 --
 -- Name: TABLE booking_checkout_reservations; Type: ACL; Schema: public; Owner: -

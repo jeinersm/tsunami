@@ -40,6 +40,7 @@ this notice is published. The app has no advertising feature.
 Some records are deleted automatically, every night, once they reach their limit:
 
 - Emails and phone alerts the app wrote to you: 90 days.
+- Errors in the app and "Report a problem" notes: 90 days after the last time each was seen.
 - Records of tries at entering a discount code: 30 days.
 - The coaches' activity log, which records changes such as refunds and membership edits: 2 years.
 
@@ -55,6 +56,10 @@ removed, and a one-way hash is retained to prevent the closed person's informati
 
 An account cannot be closed while it has upcoming signups or unpaid charges, and coaches must first be changed to
 player accounts. Closing an account ends an active membership and any remaining credits are lost.
+
+When something in the app breaks, it records the error, the screen, the app version and the kind of phone and browser,
+without the member's name or account. "Report a problem" sends what the member types with the same details and the
+screens and buttons that led up to it.
 
 ## Your choices
 
