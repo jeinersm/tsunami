@@ -343,10 +343,12 @@ Small and low risk. Each item is its own pull request.
     limit.
   - **Built Dec 23**, with the limits as proposed (James, Dec 23): `prune_old_records()`, nightly. Emails and alerts
     that never went out go after 90 days too. Payments are never deleted automatically; the oldest reach 7 years in
-    2033 at the earliest. Attendance and inactive members' profiles have no limit yet.
+    2033 at the earliest. Attendance and inactive members' profiles have none (James, Dec 24).
 - **F17, privacy policy.** You approve `PRIVACY_POLICY_DRAFT.md` with the limits above, and it is published in Coach
   Setup.
   - *Done when:* players see it at sign-up, and a member's data download matches what it promises.
+  - **Rewritten Dec 24** with James's answers and checked against the code; it waits for James's final read. Attendance,
+    inactive members' profiles and the club Gmail's copies have no limit: James doesn't plan to delete them.
 
 ## Phase 6: Proof and people
 
