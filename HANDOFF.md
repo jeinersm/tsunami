@@ -107,8 +107,8 @@ version (the test endpoint is 2020-08-27); `handler.ts` reads that and the 2025-
 
 ## Open questions for James
 
-- **Privacy policy**: `PRIVACY_POLICY_DRAFT.md` has James's answers (Dec 24) and matches the app; it needs a final read,
-  then publishing. Accepting it stays optional. Secretary contact: `secretary@tsunamipolo.org`.
+- **Privacy policy**: `PRIVACY_POLICY_DRAFT.md` is approved by James (Dec 24) and matches the app. What's left is
+  publishing it. Accepting it stays optional. Secretary contact: `secretary@tsunamipolo.org`.
 - **Tiers**: Drop In, Member, Comp and Blocked exist. Add others (for example Student or Coach) once you decide.
 - **Going live with Stripe**: when, and who sets the live keys. Test mode is connected and tested.
 - **Google sign-in**: keep it off or add it (needs a Google OAuth client).

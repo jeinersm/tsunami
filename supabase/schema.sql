@@ -5823,6 +5823,17 @@ CREATE FUNCTION public.is_staff() RETURNS boolean
 $$;
 
 --
+-- Name: is_under_18(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.is_under_18(p_user uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select coalesce((select public.under_18(birthday) from public.profiles where id = p_user), false)
+$$;
+
+--
 -- Name: join_problem(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -6140,17 +6151,20 @@ CREATE FUNCTION public.membership_terms_before_codes(p_user uuid, p_plan uuid) R
     AS $$
 declare pl public.plans; m public.memberships; cur public.plans; covering boolean;
 begin
+  if public.is_under_18(p_user) then return jsonb_build_object('problem', public.under_18_message()); end if;
   select * into pl from public.plans where id = p_plan and active and billing <> 'coach';
   if not found then return jsonb_build_object('problem', 'That plan is not available.'); end if;
   select * into m from public.memberships where user_id = p_user;
   if not found then return jsonb_build_object('problem', null, 'starts_at', null); end if;
   select * into cur from public.plans where id = m.plan_id;
   if m.stripe_subscription_id is not null and m.status in ('past_due', 'incomplete', 'unpaid') then
-    return jsonb_build_object('problem', 'Your membership payment has not gone through. Update it with Manage billing on your Account page.');
+    return jsonb_build_object('problem', 'Your membership payment has not gone through. '
+                                         || 'Update it with Manage billing on your Account page.');
   end if;
   if m.stripe_subscription_id is not null and m.status in ('active', 'trialing') and not m.cancel_at_period_end then
-    return jsonb_build_object('problem', 'Your membership renews by itself. To switch plans, cancel it with Manage billing; '
-                                         || 'a new one bought after that starts when the current one ends.');
+    return jsonb_build_object('problem', 'Your membership renews by itself. To switch plans, cancel it with '
+                                         || 'Manage billing; a new one bought after that starts when the current '
+                                         || 'one ends.');
   end if;
   covering := public.member_covers(p_user, now());
   if covering and cur.billing = 'coach' then
@@ -6267,11 +6281,14 @@ CREATE FUNCTION public.my_data() RETURNS jsonb
     AS $$
 declare base jsonb := public.my_data_before_credit();
 begin
+  base := base || jsonb_build_object('about', (base ->> 'about') || ' It leaves out coaches'' notes and the coaches'' '
+    || 'log of changes. To ask about those, email secretary@tsunamipolo.org.');
   return base || jsonb_build_object('account_credit', public.my_account_credit())
               || jsonb_build_object('usa_water_polo', jsonb_build_object(
                    'status', (select p.usaw_status from public.profiles p where p.id = auth.uid()),
                    'status_as_of', (select p.usaw_status_as_of from public.profiles p where p.id = auth.uid()),
-                   'answers', coalesce((select jsonb_agg(jsonb_build_object('member_number', a.member_number, 'answer', a.answer,
+                   'answers', coalesce((select jsonb_agg(jsonb_build_object('member_number', a.member_number,
+                                                                           'answer', a.answer,
                                                                            'answered_at', a.answered_at)
                                                          order by a.answered_at, a.member_number)
                                         from usawp.answers a where a.profile_id = auth.uid()), '[]'::jsonb),
@@ -6772,7 +6789,8 @@ CREATE FUNCTION public.pack_problem(p_user uuid) RETURNS text
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-  select case when not (select pack_on_sale from public.settings) then 'The bootcamp pack is not on sale right now.'
+  select case when public.is_under_18(p_user) then public.under_18_message()
+              when not (select pack_on_sale from public.settings) then 'The bootcamp pack is not on sale right now.'
               when not public.bootcamp_scheduled() then 'The bootcamp pack goes on sale when a bootcamp is scheduled.'
               else public.pack_owned(p_user) end;
 $$;
@@ -7291,6 +7309,21 @@ end;
 $$;
 
 --
+-- Name: profile_adults_only(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.profile_adults_only() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if new.id = auth.uid() and new.birthday <= current_date and public.under_18(new.birthday) then
+    raise exception '%', public.under_18_message();
+  end if;
+  return new;
+end $$;
+
+--
 -- Name: profile_coc_accept(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7365,6 +7398,7 @@ CREATE FUNCTION public.profile_problem(p_user uuid) RETURNS text
     AS $$
 declare missing text[] := public.profile_missing(p_user);
 begin
+  if public.is_under_18(p_user) then return public.under_18_message(); end if;
   if cardinality(missing) > 0 then
     return 'Complete your details on your Account page first (missing: ' || array_to_string(missing, ', ') || ').';
   end if;
@@ -9046,6 +9080,22 @@ CREATE FUNCTION public.shift_membership_end(p_user uuid, p_days integer) RETURNS
 $$;
 
 --
+-- Name: signup_adults_only(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.signup_adults_only() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if public.is_under_18(new.user_id) then
+    raise exception 'Their birthday says they are under 18. If it is wrong, ask them to correct it on their Account '
+      'page.';
+  end if;
+  return new;
+end $$;
+
+--
 -- Name: signup_cancellation_matches(uuid, uuid, jsonb, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -9571,6 +9621,29 @@ begin
   end if;
   return s.credit_cents;
 end;
+$$;
+
+--
+-- Name: under_18(date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.under_18(p_birthday date) RETURNS boolean
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  select coalesce(p_birthday > ((now() at time zone 'America/Los_Angeles')::date - interval '18 years')::date, false)
+$$;
+
+--
+-- Name: under_18_message(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.under_18_message() RETURNS text
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  select 'Your birthday says you''re under 18, and this app is for adults only. If it''s wrong, correct it on your '
+    || 'Account page. If it''s right, email secretary@tsunamipolo.org.'
 $$;
 
 --
@@ -13829,6 +13902,12 @@ CREATE TRIGGER settings_guard_bookings_pause BEFORE UPDATE ON public.settings FO
 CREATE TRIGGER settings_stamp BEFORE UPDATE ON public.settings FOR EACH ROW EXECUTE FUNCTION public.stamp_change();
 
 --
+-- Name: signups signup_adults_only; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER signup_adults_only BEFORE INSERT ON public.signups FOR EACH ROW WHEN ((NOT new.from_teamup)) EXECUTE FUNCTION public.signup_adults_only();
+
+--
 -- Name: signups signups_credit_back; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -13941,6 +14020,12 @@ CREATE TRIGGER zz_activity AFTER INSERT OR DELETE OR UPDATE ON public.tiers FOR 
 --
 
 CREATE TRIGGER zz_activity AFTER INSERT OR DELETE OR UPDATE ON public.venues FOR EACH ROW EXECUTE FUNCTION public.activity_trigger();
+
+--
+-- Name: profiles zz_adults_only; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER zz_adults_only BEFORE UPDATE ON public.profiles FOR EACH ROW WHEN ((new.birthday IS DISTINCT FROM old.birthday)) EXECUTE FUNCTION public.profile_adults_only();
 
 --
 -- Name: customers aa_forget_aliases; Type: TRIGGER; Schema: teamup; Owner: -
@@ -16569,6 +16654,12 @@ GRANT ALL ON FUNCTION public.is_staff() TO service_role;
 GRANT ALL ON FUNCTION public.is_staff() TO authenticated;
 
 --
+-- Name: FUNCTION is_under_18(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.is_under_18(p_user uuid) FROM PUBLIC;
+
+--
 -- Name: FUNCTION join_problem(p_user uuid, p_practice uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -17206,6 +17297,12 @@ REVOKE ALL ON FUNCTION public.process_teamup_import_queue() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.process_teamup_import_queue() TO service_role;
 
 --
+-- Name: FUNCTION profile_adults_only(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.profile_adults_only() FROM PUBLIC;
+
+--
 -- Name: FUNCTION profile_coc_accept(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -17681,6 +17778,12 @@ REVOKE ALL ON FUNCTION public.shift_membership_end(p_user uuid, p_days integer) 
 GRANT ALL ON FUNCTION public.shift_membership_end(p_user uuid, p_days integer) TO service_role;
 
 --
+-- Name: FUNCTION signup_adults_only(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.signup_adults_only() FROM PUBLIC;
+
+--
 -- Name: FUNCTION signup_cancellation_matches(p_signup uuid, p_actor uuid, p_quote jsonb, p_session text, p_status text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -17837,6 +17940,18 @@ GRANT ALL ON FUNCTION public.tier_of(p_user uuid, p_at timestamp with time zone)
 
 REVOKE ALL ON FUNCTION public.true_up_credit(p_signup uuid, p_card integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.true_up_credit(p_signup uuid, p_card integer) TO service_role;
+
+--
+-- Name: FUNCTION under_18(p_birthday date); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.under_18(p_birthday date) FROM PUBLIC;
+
+--
+-- Name: FUNCTION under_18_message(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.under_18_message() FROM PUBLIC;
 
 --
 -- Name: FUNCTION update_checkout_refund_state(p_refund text, p_state text); Type: ACL; Schema: public; Owner: -

@@ -1281,7 +1281,7 @@ export function createAccount({
       dataPanel(me, admin),
     ].filter(Boolean);
   }
-  // Download everything the app holds about you, or close your account (015_my_data.sql and the close-account
+  // Download what the app holds about you, or close your account (015_my_data.sql and the close-account
   // function).
   function dataPanel(me, admin) {
     if (!me) return null;
@@ -1289,7 +1289,7 @@ export function createAccount({
       "section",
       { class: "panel", id: "your-data" },
       h("h2", { text: "Your data" }),
-      h("p", { class: "sub", text: "Download everything this app holds about you, or close your account." }),
+      h("p", { class: "sub", text: "Download what this app holds about you, or close your account." }),
       h(
         "div",
         { class: "row" },

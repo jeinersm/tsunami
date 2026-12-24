@@ -347,7 +347,8 @@ Small and low risk. Each item is its own pull request.
 - **F17, privacy policy.** You approve `PRIVACY_POLICY_DRAFT.md` with the limits above, and it is published in Coach
   Setup.
   - *Done when:* players see it at sign-up, and a member's data download matches what it promises.
-  - **Rewritten Dec 24** with James's answers and checked against the code; it waits for James's final read. Attendance,
+  - **Rewritten Dec 24** with James's answers and checked against the code, and approved by James. Left: publishing it. The
+    app refuses birthdays under 18 (`20261224180000_adults_only.sql`). Attendance,
     inactive members' profiles and the club Gmail's copies have no limit: James doesn't plan to delete them.
 
 ## Phase 6: Proof and people
