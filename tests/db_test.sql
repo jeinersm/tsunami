@@ -9033,6 +9033,7 @@ rollback;
 \i supabase/migrations/20261223080000_preferred_cap_numbers.sql
 \i supabase/migrations/20261223200000_data_retention.sql
 \i supabase/migrations/20261223230000_app_errors.sql
+\i supabase/migrations/20261224000000_checkout_attempts_row_security.sql
 select pg_temp.chk('rule: signed-out visitors can run two database functions: the schedule, and reporting an app error',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))

@@ -622,6 +622,7 @@ export function createCoachCheckin({
     const duplicates = new Set(field.filter((s, i) => field.findIndex((x) => short(s) === short(x)) !== i).map(short));
     function person(s) {
       const name = fullName(s), compact = (c.count === 3 || !s.team) && !duplicates.has(short(s));
+      const shown = compact ? short(s) : name;
       return h(
         "button",
         {
@@ -631,11 +632,17 @@ export function createCoachCheckin({
           disabled: locked,
           title: name,
           "aria-pressed": String(s === selected),
-          "aria-label": [name, pronounsOf(s), s.cohort && "Cohort " + s.cohort, teamOf(s.team)?.[1] || "Unassigned"]
-            .filter(Boolean).join(", "),
+          // Starts with the name as shown, so voice control finds the button by the words on it.
+          "aria-label": [
+            shown,
+            shown !== name && name,
+            pronounsOf(s),
+            s.cohort && "Cohort " + s.cohort,
+            teamOf(s.team)?.[1] || "Unassigned",
+          ].filter(Boolean).join(", "),
         },
-        h("span", { class: "team-level", text: s.cohort || "–" }),
-        h("span", { class: "team-name", text: compact ? short(s) : name }),
+        h("span", { class: "team-level", "aria-hidden": "true", text: s.cohort || "–" }),
+        h("span", { class: "team-name", text: shown }),
         h("span", { class: "team-grip", "aria-hidden": "true" }),
       );
     }

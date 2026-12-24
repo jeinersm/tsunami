@@ -1,0 +1,86 @@
+# Every night: does production's database still match the migrations on main? (docs/deployment.md, "Nightly drift check")
+# A difference opens a GitHub issue, or updates the open one, and fails the run. A match closes the issue.
+# GitHub turns off scheduled runs in a public repo after 60 days with no commits: turn it back on under Actions if so.
+name: Database drift check
+
+on:
+  schedule:
+    - cron: "27 12 * * *"   # 4:27 AM Pacific in winter, 5:27 AM in summer: after the backup
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: drift
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  drift:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-bookworm   # production's major version; the check stops if they differ
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare production with the migrations
+        id: compare
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if ! command -v psql || ! command -v createdb; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+          code=0
+          python3 scripts/schema_drift.py report.md || code=$?
+          # 0 matches, 1 differs; anything else means it could not check, which says nothing about production.
+          [ "$code" -le 1 ] || exit "$code"
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          echo "differs=$code" >> "$GITHUB_OUTPUT"
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DIFFERS: ${{ steps.compare.outputs.differs }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Production's database doesn't match main"
+          # Only an issue this workflow opened: anyone can open one with the same title.
+          issue=$(gh issue list --state open --app github-actions --limit 100 --json number,title \
+            | jq -r --arg title "$title" 'map(select(.title == $title)) | .[0].number // empty')
+          if [ "$DIFFERS" = 0 ]; then
+            [ -z "$issue" ] || gh issue close "$issue" --comment "Production matches main again: $RUN"
+            exit 0
+          fi
+          { cat report.md; printf '\nFound by %s. What to do: docs/deployment.md, "Nightly drift check".\n' "$RUN"; } > body.md
+          if [ -n "$issue" ]; then
+            gh issue edit "$issue" --body-file body.md
+          else
+            gh issue create --title "$title" --body-file body.md
+          fi
+          echo "::error::Production's database does not match main. See the issue."
+          exit 1

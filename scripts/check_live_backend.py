@@ -161,7 +161,7 @@ def main(argv=None):
         return 0
     problems = check(ROOT, db_url)
     if problems:
-        print("Not publishing: production must have what this site needs (HANDOFF.md). Approve the Deploy to production "
+        print("Not publishing: production must have what this site needs (HANDOFF.md). Wait for the Deploy to production "
               "run, or fix these, then publish again:", file=sys.stderr)
         for problem in problems:
             print(f"- {problem}", file=sys.stderr)
