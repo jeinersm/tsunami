@@ -3,7 +3,7 @@
 // gets filled in and every answer live in the database.
 import { parseCsv } from "./csv.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
-import { countWord, explain, h, ms, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
+import { countWord, explain, h, loading, ms, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
 
 // runId: the upload this browser is working on, if any. Its preview is shown only while it can still be applied;
 // stale says it can't any more (applied, replaced by a newer upload, or gone), so the browser can forget it.
@@ -431,7 +431,7 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
   }
 
   function view(data) {
-    if (!data) return [h("div", { class: "empty", text: "Loading USA Water Polo import…" })];
+    if (!data) return [loading("Loading USA Water Polo import…")];
     if (data.stale && latestRun()) {
       keepRun(null);
       ui.note =
