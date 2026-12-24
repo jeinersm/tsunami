@@ -214,6 +214,7 @@ export function createAccount({
   onClosed,
   isIOS,
   isStandalone,
+  installButton,
   vapidPublicKey,
   minimumPassword,
   passwordProblem,
@@ -1028,10 +1029,13 @@ export function createAccount({
       add(
         box,
         isIOS() && !isStandalone()
-          ? explain(
-            "On iPhone, add this site to your Home Screen first.",
-            "Tap Share, then Add to Home Screen. Open it from there and turn alerts on here.",
-          )
+          ? [
+            h("p", {
+              class: "sub",
+              text: "On iPhone, add this site to your Home Screen first.",
+            }),
+            installButton(),
+          ]
           : h("p", {
             class: "muted",
             text: "This browser can't show alerts. Chrome, Edge, Firefox and Safari can.",

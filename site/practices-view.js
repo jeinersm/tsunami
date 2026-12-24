@@ -263,16 +263,11 @@ export function installButton() {
           return;
         } catch (_) { /* use the browser menu if the prompt is no longer available */ }
       }
-      const steps = isIOS()
-        ? "Open this page in Safari. Tap Share, then Add to Home Screen. If you see Open as Web App, turn it on. Tap Add."
-        : /Android/.test(navigator.userAgent)
-        ? "Open this page in Chrome. Open the ⋮ menu, choose Install and create shortcut or Add to Home screen, then tap Install."
-        : "Open your browser’s menu and look for the option to install this site as an app.";
-      const close = modal([
-        h("h3", { text: "Install Tsunami" }),
-        h("p", { text: steps }),
-        h("div", { class: "row end" }, h("button", { class: "btn", text: "Close", onclick: () => close() })),
-      ]);
+      try {
+        (await import("./install-help.js?v=__BUILD__")).installHelp();
+      } catch (_) {
+        toast("Couldn't load the steps. Check your connection and try again.", true);
+      }
     },
   });
 }

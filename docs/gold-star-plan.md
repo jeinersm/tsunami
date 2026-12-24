@@ -488,6 +488,9 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
   Instagram, so the arrow appears only where it is sure to be right. Android keeps Chrome's own install box.
   - *Done when:* installed on an iPhone and an Android phone, it opens without browser bars and looks right in light
     and dark.
+  - Built: `site/install-help.js` (the steps), `scripts/startup_images.py` (what an iPhone shows while the app opens) and
+    the manifest. The arrow appears only in Safari before iOS 26, upright, with its bar showing. Since iOS 26, Share is
+    behind ⋯, so the steps show a picture of that instead. Still to do: look at it installed on a real iPhone and Android.
 - **F43, motion that explains.** Screen changes slide or fade (the View Transitions API, where supported), loading shows
   grey shapes of the content instead of spinners, and a tapped button responds at once. Nothing moves for people who
   turn on Reduce Motion.
