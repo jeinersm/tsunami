@@ -681,6 +681,12 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   const inPlace = !!S.session && !S.me?.closed_at && !S.toTop &&
     (checkinInPlace || (updatePractices && S.readyScreen === "practices" && !S.focus));
   drawMe(inPlace);
+  if (location.hash === "#styleguide") {
+    import("./styleguide.js?v=__BUILD__").then((guide) => {
+      if (location.hash === "#styleguide" && !$(".guide")) fill(app, ...guide.styleguideView());
+    });
+    return;
+  }
   if (!sb) {
     fill(
       app,
