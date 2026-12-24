@@ -91,7 +91,14 @@
     then(ok, bad) {
       const r = this.run();
       const d = this.kind === "select" && F.slowReads;
-      return (d ? new Promise((res) => setTimeout(() => res(r), d)) : Promise.resolve(r)).then(ok, bad);
+      if (!d) return Promise.resolve(r).then(ok, bad);
+      window.__SLOW_READS = (window.__SLOW_READS || 0) + 1; // still on their way: screens.cjs waits for them
+      return new Promise((res) =>
+        setTimeout(() => {
+          window.__SLOW_READS--;
+          res(r);
+        }, d)
+      ).then(ok, bad);
     }
     run() {
       record({

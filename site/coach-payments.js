@@ -1,4 +1,5 @@
 // Coach tools Payments, including failed renewals, outstanding charges, and refund dialogs.
+import { showProblem } from "./problems.js?v=__BUILD__";
 import { allRows, client as sb, fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   F,
@@ -337,7 +338,7 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
             // 029: account credit instead of the card. Nothing goes to Stripe; it pays for their next bookings.
             const cents = Math.round(+v.amount * 100);
             if (!(cents > 0) || cents > left) {
-              toast("Enter an amount up to " + money(left) + ".", true);
+              showProblem("Enter an amount up to " + money(left) + ".", "r_amount");
               return;
             }
             close();
@@ -354,7 +355,7 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
           onclick: () => {
             const cents = Math.round(+v.amount * 100);
             if (!(cents > 0) || cents > left) {
-              toast("Enter an amount up to " + money(left) + ".", true);
+              showProblem("Enter an amount up to " + money(left) + ".", "r_amount");
               return;
             }
             close();

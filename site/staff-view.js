@@ -1,5 +1,6 @@
 // Staff tools on the schedule and the Coach tools shell: two-step sign-in, a practice's roster and attendance, adding
 // a player after a session, what is owed, and loading Coach tools' code (only for staff) and wiring its tabs.
+import { fieldError } from "./problems.js?v=__BUILD__";
 import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   ask,
@@ -75,7 +76,7 @@ async function startEnroll() {
 }
 async function verifyCode(factorId, code) {
   const c = String(code || "").replace(/\s+/g, "");
-  if (!/^\d{6}$/.test(c)) throw new Error("Enter the 6-digit code from your authenticator app.");
+  if (!/^\d{6}$/.test(c)) throw fieldError("Enter the 6-digit code from your authenticator app.", "6-digit code");
   // Supabase refuses a code when the two steps of checking it reach it from different internet addresses, which a VPN
   // or iCloud Private Relay can cause. The code was not used up, so ask again (at most 3 tries in all).
   const moved = (e) => e && (e.code === "mfa_ip_address_mismatch" || /IP address(es)? mismatch/i.test(e.message || ""));
@@ -90,10 +91,11 @@ async function verifyCode(factorId, code) {
     );
   }
   if (error) {
-    throw new Error(
+    throw fieldError(
       /invalid|expired/i.test(error.message)
         ? "That code did not work. Check the time on your phone and try the newest code."
         : error.message,
+      "6-digit code",
     );
   }
   S.mfa = { factors: null, enrolling: null };
@@ -1099,7 +1101,7 @@ function createCoachTools(mods) {
     birthdayText,
   });
 
-  coachSetup = mods.setup.createCoachSetup({ act, ask, modal, toast, pname, tiersEnabled: TIERS_ON, now: () => S.now });
+  coachSetup = mods.setup.createCoachSetup({ act, ask, modal, pname, tiersEnabled: TIERS_ON, now: () => S.now });
   coachTeamUp = mods.teamup.createCoachTeamUp({
     currentUser: () => S.session?.user.id,
     act,
