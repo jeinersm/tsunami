@@ -26,6 +26,8 @@ every step and part in light and dark. Nothing in the app links to that page.
 - An error goes where it happened and stays: under its field (`showProblem(message, field)`, or throw `fieldError` inside
   `act()`), otherwise beside the button that was tapped. A toast only confirms something short. `site/problems.js` does
   the placing.
+- An explanation before a screen's content is one line, two at most on a phone. The rest goes behind "How this works":
+  `explain(line, more)` in `site/view-helpers.js`. Keep what costs someone money or a spot in the visible line.
 - An inline style is only for something worked out as the app runs, such as the width of a bar. Anything else is a class.
 - To hide something, use the `hidden` attribute.
 - A new kind of part goes in `site/styleguide.js` too.

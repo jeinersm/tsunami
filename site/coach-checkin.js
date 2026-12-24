@@ -813,7 +813,7 @@ export function createCoachCheckin({
         h("p", {
           class: "sub",
           text: missing.length
-            ? "Untick anyone who was there but didn't check in. The rest are marked as no-shows."
+            ? "Untick anyone who was there. The rest become no-shows."
             : "Everyone on the list was checked in.",
         }),
         missing.map((s) =>

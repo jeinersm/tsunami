@@ -516,8 +516,7 @@ function publicSchedule() {
     h("h2", { text: "Coming up" }),
     h("p", {
       class: "sub",
-      text:
-        "The next four weeks. Sign in or create an account to sign up. Members get 8 practices a month; anyone can drop in.",
+      text: "The next four weeks. Sign in or create an account to sign up.",
     }),
     S.pub.length
       ? h("div", { class: "list" }, S.pub.map(row))
@@ -541,7 +540,7 @@ function recoveryCodeView() {
     "form",
     { class: "panel auth", onsubmit: submit },
     h("h2", { text: "Enter your reset code" }),
-    h("p", { class: "sub", text: "Use the email address on your account and the code from your newest reset email." }),
+    h("p", { class: "sub", text: "Enter your account's email and the code from your newest reset email." }),
     h("label", { class: "f" }, "Email", email),
     h("label", { class: "f" }, "Reset code", code),
     h("button", { class: "btn primary block", type: "submit", disabled: busy, text: "Verify code" }),
