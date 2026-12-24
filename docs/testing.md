@@ -127,7 +127,8 @@ attached to the run. Appium does the tapping. On a Mac with Xcode, do what the w
 `npm ci` in `tests/site/iphone`, then `node tests/site/safari.cjs`. Without a Mac, `DRIVER=chromedriver` runs the same
 journeys in Chromium. It runs after each merge that touches the site and every night, not on pull requests. For a change
 Safari might treat differently, start it on the branch first (Actions, iPhone Safari, Run workflow). GitHub sometimes has
-no Mac free and gives up after 15 minutes: the result job then passes and says "Not tested".
+no Apple-chip Mac free and gives up after 15 minutes; an Intel one is tried next. If there is none either, the result job
+passes and says "Not tested".
 
 **Errors from phones** (`tests/site/app-errors.cjs`, part of the browser suite): `site/errors.js` sends an error in the
 app's own code once, without the player's sign-in, and ignores lost connections and browser extensions. Only a published
