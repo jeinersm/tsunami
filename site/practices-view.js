@@ -949,7 +949,7 @@ const owedNeeds = () =>
       "owed:" + o.signup_id,
       "bad owed",
       "You owe " + money(o.amount) + ".",
-      "A coach added you to " + o.label + "." + (i ? "" : " Pay it to sign up for more."),
+      i ? "For " + o.label + "." : "A coach added you to " + o.label + ". Pay it to sign up for more.",
       h("button", {
         class: "btn sm",
         text: "Pay " + money(o.amount),
