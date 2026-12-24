@@ -126,6 +126,9 @@ of colours needs a line there. The suite also fails on a screen with two main bu
 The same file checks the sizes: every text size, padding, margin, gap and corner in `styles.css` is one of the named
 steps, and no inline style could be a class. The rules are in [design-system.md](design-system.md).
 
+**Tap sizes** (`tests/site/taps.cjs`, part of the browser suite): at the end of every scenario, everything you can tap is
+at least 44 by 44 pixels (24 in the team picker). Links inside a sentence are left out.
+
 **Real iPhone Safari** (`tests/site/safari.cjs`, the iPhone Safari workflow): creating an account, booking and paying,
 Back from Stripe, claiming a waitlist spot, cancelling, the keyboard and touch scrolling, in Mobile Safari on the newest
 iPhone simulator. It uses the browser suite's fake database and a stand-in for Stripe. Pictures of each journey are

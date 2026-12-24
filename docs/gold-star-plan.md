@@ -380,6 +380,7 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
 - **F32, thumb-sized targets.** Every button, chip that acts, and link in a list is at least 44 by 44 points (24 at the
   very least, WCAG 2.2's floor, for dense coach tables).
   - *Done when:* the browser suite measures every tappable element on every screen and fails under the limit.
+  - Built: `tests/site/taps.cjs`. Only the team picker, with 2 to 4 teams side by side, uses the 24-point floor.
 - **F33, a first-run checklist.** One card for a new player: "Before your first practice: 2 of 4 done", with each step
   linked. Banners for those steps stop once the card shows.
   - *Done when:* a new player sees every remaining step on one screen.
