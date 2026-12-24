@@ -36,7 +36,7 @@ jobs:
   intel:
     name: Intel Mac
     needs: apple
-    if: always() && needs.apple.outputs.started != 'true'
+    if: ${{ !cancelled() && needs.apple.outputs.started != 'true' }}
     uses: ./.github/workflows/safari-on-a-mac.yml
     with:
       mac: macos-15-intel
@@ -45,7 +45,8 @@ jobs:
   result:
     name: iPhone Safari result
     needs: [apple, intel]
-    if: always()
+    # Not when a newer merge has replaced this run: that one gives the result.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

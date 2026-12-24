@@ -55,11 +55,11 @@ header.top{position:sticky;top:0;z-index:5;background:var(--head);border-bottom:
 .brand .nw{white-space:nowrap}
 .brand small{display:block;font:500 var(--fs-2)/1.2 var(--body);color:var(--head-muted);margin-top:var(--sp-1)}
 /* On phones the header scrolls away so it cannot cover tap targets. */
-@media (max-width:560px){header.top{position:static}.brand .sf{display:none}.brand .nw{display:block}.brand b{font-size:var(--fs-3);line-height:1.15}.mebtn{max-width:46vw}}
+@media (max-width:560px){header.top{position:static}.brand .sf{display:none}.brand .nw{display:block}.brand b{font-size:var(--fs-3);line-height:1.15}.mebtn{max-width:50vw}}
 .me{position:relative;flex:0 1000 auto;min-width:0;display:flex}
-.mebtn{display:flex;min-width:0;align-items:center;gap:var(--sp-4);border:1px solid var(--line);background:var(--card);border-radius:var(--r-2);padding:var(--sp-4) var(--sp-5);font-weight:600;max-width:210px}
+.mebtn{display:flex;min-width:0;align-items:center;gap:var(--sp-4);border:1px solid var(--line);background:var(--card);border-radius:var(--r-2);padding:var(--sp-4) var(--sp-5);font-weight:600;max-width:232px}
 .mebtn span.n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tag{font:700 var(--fs-1)/1 var(--body);letter-spacing:.1em;text-transform:uppercase;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-1);background:var(--foam);color:var(--wave);flex:none}
+.tag{font:700 var(--fs-1)/1 var(--body);letter-spacing:.04em;text-transform:uppercase;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-1);background:var(--foam);color:var(--wave);flex:none}
 .tag.coach{background:var(--buoy);color:var(--buoy-ink)}
 .menu{position:absolute;right:0;top:calc(100% + 6px);min-width:190px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-2);box-shadow:0 12px 30px rgb(0 0 0/.18);padding:var(--sp-3);display:none}
 .menu.open{display:block}
@@ -332,7 +332,7 @@ ul.plain li{margin:var(--sp-2) 0}
 /* Read by screen readers only */
 .sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 /* Most phones: a little less space in the header, so a name like "Alexandria M." fits next to the team name. */
-@media (max-width:400px){.top .in{gap:var(--sp-4)}.brand{gap:var(--sp-4)}.brand img{width:36px}.mebtn{gap:var(--sp-3);padding:var(--sp-4) var(--sp-4);font-size:var(--fs-3)}.mebtn .tag{padding:var(--sp-2) var(--sp-2);letter-spacing:.04em}}
+@media (max-width:400px){.top .in{gap:var(--sp-4)}.brand{gap:var(--sp-4)}.brand img{width:36px}.mebtn{gap:var(--sp-3);padding:var(--sp-4);font-size:var(--fs-2)}.mebtn .tag{padding:var(--sp-2) var(--sp-2);letter-spacing:.04em}}
 /* The smallest phones (320px wide): the header keeps the team name readable. */
 @media (max-width:360px){.tile .you-tag{display:inline-block}.top .in{gap:var(--sp-4)}.mebtn .tag{display:none}.mebtn{max-width:112px}.brand{gap:var(--sp-4)}.brand img{width:36px}.brand b{font-size:var(--fs-2)}.brand small{font-size:var(--fs-1)}}
 /* Check-in at the pool (migration 026): big tap targets, readable in sun on a phone. */
