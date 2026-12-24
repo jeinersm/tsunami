@@ -9036,6 +9036,7 @@ rollback;
 \i supabase/migrations/20261224000000_checkout_attempts_row_security.sql
 \i supabase/migrations/20261224010000_app_alerts.sql
 \i supabase/migrations/20261224040000_free_plan_limits.sql
+\i supabase/migrations/20261224180000_adults_only.sql
 select pg_temp.chk('rule: signed-out visitors can run two database functions: the schedule, and reporting an app error',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
@@ -9393,6 +9394,56 @@ select pg_temp.chk('alerts: nobody can call them but the scheduled job', not exi
     unnest(array['public.app_problems()', 'public.check_app_health()', 'public.database_bytes()',
       'public.prune_old_records()']) f
   where has_function_privilege(r, f, 'execute')));
+rollback;
+
+-- ---- Adults only (James, Dec 24 2026) -----------------------------------------------------------------------------
+begin;
+\set MI 18000000-0000-0000-0000-0000000000a1
+\set PF 18000000-0000-0000-0000-0000000000f1
+\set PP 18000000-0000-0000-0000-0000000000f2
+select pg_temp.acct(:'MI', 'Mina', 'Young', date '1990-01-01');
+update public.profiles set usaw_number = '1234567', usaw_expires = current_date + 400 where id = :'MI';
+insert into public.agreement_acceptances (user_id, agreement_id)
+  select :'MI', id from public.current_agreements on conflict do nothing;
+insert into public.practices (id, title, starts_at, ends_at, field_cap, goalie_cap, fee_cents) values
+  (:'PF', 'MLK Pool', now() + interval '1 day', now() + interval '1 day 2 hours', 10, 2, 1500),
+  (:'PP', 'MLK Pool', now() - interval '3 hours', now() - interval '1 hour', 10, 2, 1500);
+select (now() at time zone 'America/Los_Angeles')::date - interval '18 years' as adult \gset
+select pg_temp.as_user(:'MI');
+select pg_temp.fails('adults: a birthday that makes the player 17 is refused when they confirm their details',
+  format('select public.confirm_my_profile(jsonb_build_object(''birthday'', %L::date + 1))', :'adult'), 'under 18');
+select pg_temp.fails('...and when it is saved directly',
+  format('update public.profiles set birthday = %L::date + 1 where id = auth.uid()', :'adult'), 'under 18');
+select pg_temp.chk('...so it is not kept', (select birthday = '1990-01-01' from public.profiles where id = :'MI'));
+select pg_temp.fails('adults: a birthday in the future still asks for the date',
+  format('select public.confirm_my_profile(jsonb_build_object(''birthday'', %L::date + 9999))', :'adult'),
+  'date of birth');
+select pg_temp.chk('adults: someone who turns 18 today is let in',
+  (select profile_confirmed_at is not null
+   from public.confirm_my_profile(jsonb_build_object('birthday', :'adult'::date))));
+select pg_temp.chk('...and can book', (public.my_price(:'PF') ->> 'problem') is null);
+-- An import can still bring in a birthday under 18; nobody typed it, so it must not stop the whole import.
+select pg_temp.as_user(null);
+update public.profiles set birthday = :'adult'::date + 1 where id = :'MI';
+select pg_temp.as_user(:'MI');
+select pg_temp.chk('adults: a player under 18 is told so, and how to put it right',
+  (public.my_price(:'PF') ->> 'problem') like '%under 18%Account page%secretary@tsunamipolo.org%');
+select pg_temp.fails('...cannot book', format('select public.claim_spot(%L, ''field'')', :'PF'), 'under 18');
+select pg_temp.chk('...or buy a membership', (public.membership_purchase_terms(:'MI',
+  '11111111-1111-1111-1111-111111111111') ->> 'problem') like '%under 18%');
+select pg_temp.chk('...or a bootcamp pack', public.pack_problem(:'MI') like '%under 18%');
+select pg_temp.as_user(:'D');
+select pg_temp.fails('...and a coach cannot add them at the pool',
+  format('select public.coach_add_player(%L, %L, ''field'')', :'PP', :'MI'), 'under 18');
+select pg_temp.as_user(:'MI');
+update public.profiles set phone = '4155550111' where id = :'MI';
+select pg_temp.chk('adults: they can still change other details',
+  (select phone = '4155550111' from public.profiles where id = :'MI'));
+update public.profiles set birthday = '1990-01-01' where id = :'MI';
+select pg_temp.chk('...and correct a wrong birthday, which clears the way',
+  (public.my_price(:'PF') ->> 'problem') is null);
+select pg_temp.chk('the data download says what is not in it',
+  public.my_data() ->> 'about' like '%coaches'' notes%secretary@tsunamipolo.org%');
 rollback;
 
 \echo ALL DB TESTS PASSED
