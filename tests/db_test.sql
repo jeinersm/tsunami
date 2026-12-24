@@ -9034,6 +9034,7 @@ rollback;
 \i supabase/migrations/20261223200000_data_retention.sql
 \i supabase/migrations/20261223230000_app_errors.sql
 \i supabase/migrations/20261224000000_checkout_attempts_row_security.sql
+\i supabase/migrations/20261224010000_app_alerts.sql
 select pg_temp.chk('rule: signed-out visitors can run two database functions: the schedule, and reporting an app error',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
@@ -9274,6 +9275,106 @@ select pg_temp.chk('retention: nobody can call it but the scheduled job',
   not has_function_privilege('anon', 'public.prune_old_records()', 'execute')
   and not has_function_privilege('authenticated', 'public.prune_old_records()', 'execute')
   and not has_function_privilege('service_role', 'public.prune_old_records()', 'execute'));
+rollback;
+
+-- ---- alerts when something stops working (20261224010000_app_alerts.sql, gold star plan F12) ----
+begin;
+reset role;
+-- Stand-in for pg_net: each request is noted, and the test writes the answers.
+create table net._http_response (id bigint, status_code int, content text);
+create table net.asked (id bigint generated always as identity, url text);
+create function net.http_get(url text, timeout_milliseconds int) returns bigint language sql as $$
+  insert into net.asked (url) values (url) returning id $$;
+create function pg_temp.answer(p_site int, p_page text, p_functions int) returns void language sql as $$
+  insert into net._http_response
+  select max(id), p_site, p_page from net.asked where url not like '%/functions/%'
+  union all select max(id), p_functions, '' from net.asked where url like '%/functions/%' $$;
+create function pg_temp.good() returns void language sql as $$
+  select pg_temp.answer(200, '<script src="app.js">', 405) $$;
+update public.profiles set role = 'coach' where role = 'admin';
+update public.profiles set role = 'admin' where id in (:'A1', :'SC_ADMIN');
+delete from public.push_subscriptions;
+insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values
+  (:'A1', 'https://push.example/alerts', 'k', 'a');
+delete from public.email_outbox;
+delete from public.push_outbox;
+delete from public.money_checks;
+insert into public.money_checks (days) values (3);
+
+select public.check_app_health()::text as health \gset
+select pg_temp.chk('alerts: the first check asks the site and a function, and reports nothing',
+  :'health' = '{}' and (select array_agg(url order by id) from net.asked)
+  = array['https://signup.tsunamipolo.org/', 'https://project.test/functions/v1/stripe-webhook']);
+select pg_temp.good();
+select pg_temp.chk('alerts: good answers are no problem', public.check_app_health() = '{}');
+select pg_temp.answer(500, 'app.js', 405);
+select pg_temp.chk('alerts: one bad answer is not a problem yet', public.check_app_health() = '{}');
+select pg_temp.answer(200, 'Some other page', 405);
+select pg_temp.chk('alerts: two in a row are, even when the page loads without the app',
+  public.check_app_health() = array['site']);
+select pg_temp.chk('...and every admin gets one email',
+  (select count(*) = 2 and bool_and(kind = 'app_alert' and body like '%The site isn''t loading.%')
+   from public.email_outbox));
+select pg_temp.chk('...and a phone alert where it is on',
+  (select count(*) = 1 and bool_and(user_id = :'A1' and body = 'The site isn''t loading.')
+   from public.push_outbox));
+select pg_temp.answer(0, '', 405);
+select public.check_app_health()::text as health \gset
+select pg_temp.chk('alerts: a problem that goes on is told once',
+  :'health' = '{site}' and (select count(*) = 2 from public.email_outbox));
+select pg_temp.good();
+select public.check_app_health()::text as health \gset
+select pg_temp.chk('alerts: when it works again admins get an email and no phone alert',
+  :'health' = '{}'
+  and (select count(*) = 2 from public.email_outbox where body like '%Working again: the site.%')
+  and (select count(*) = 1 from public.push_outbox));
+select public.check_app_health();
+select pg_temp.chk('alerts: no answer at all counts as a bad one',
+  public.check_app_health() = array['functions', 'site']);
+select pg_temp.good();
+select public.check_app_health();
+
+delete from public.email_outbox;
+insert into public.email_outbox (to_email, kind, subject, body, created_at) values
+  ('a@example.com', 'x', 'x', 'x', now() - interval '29 minutes');
+select pg_temp.chk('alerts: an email waiting 29 minutes is fine', public.app_problems() = '{}');
+update public.email_outbox set created_at = now() - interval '31 minutes';
+select pg_temp.chk('...31 minutes is not', public.app_problems() = array['emails']);
+update public.email_outbox set kind = 'app_alert';
+select pg_temp.chk('...unless it is one of these alerts, which would keep the problem open',
+  public.app_problems() = '{}');
+update public.email_outbox set kind = 'x', attempts = 5, last_error = '550 5.1.1 No such user';
+select pg_temp.chk('alerts: a refused address is not the app''s fault', public.app_problems() = '{}');
+update public.email_outbox set last_error = '421 4.7.0 Try again later';
+select pg_temp.chk('alerts: an email given up on counts', public.app_problems() = array['emails']);
+update public.email_outbox set created_at = now() - interval '25 hours';
+select pg_temp.chk('...for a day', public.app_problems() = '{}');
+
+insert into public.money_checks (days, problems) values (3, '[{"kind": "undelivered", "stripe_id": "pi_alert"}]');
+select pg_temp.chk('alerts: a money check that found something', public.app_problems() = array['money']);
+insert into public.money_check_reviewed (stripe_id) values ('pi_alert');
+select pg_temp.chk('...until it is marked as looked at', public.app_problems() = '{}');
+update public.money_checks set ran_at = now() - interval '27 hours';
+select pg_temp.chk('alerts: a money check that stopped running', public.app_problems() = array['money_late']);
+update public.money_checks set ran_at = now();
+delete from public.app_errors;
+insert into public.app_errors (kind, fingerprint, message, place, screen, build, browser, details, times, first_at)
+  values ('error', 'new', 'x', 'x', 'x', 'x', 'x', '', 19, now() - interval '50 minutes'),
+    ('error', 'old', 'x', 'x', 'x', 'x', 'x', '', 500, now() - interval '61 minutes'),
+    ('note', 'note', 'x', 'x', 'x', 'x', 'x', '', 5, now());
+select pg_temp.chk('alerts: a few new errors on phones are not a burst, whatever old ones and notes add up to',
+  public.app_problems() = '{}');
+update public.app_errors set times = 20 where fingerprint = 'new';
+select pg_temp.chk('...20 within an hour are', public.app_problems() = array['errors']);
+delete from public.app_errors;
+update public.money_checks set ran_at = now() - interval '27 hours';
+select pg_temp.chk('alerts: a problem in the database is told at the first check',
+  public.check_app_health() = array['money_late']);
+
+select pg_temp.chk('alerts: nobody can call them but the scheduled job', not exists (
+  select 1 from unnest(array['anon', 'authenticated', 'service_role']) r,
+    unnest(array['public.app_problems()', 'public.check_app_health()']) f
+  where has_function_privilege(r, f, 'execute')));
 rollback;
 
 \echo ALL DB TESTS PASSED

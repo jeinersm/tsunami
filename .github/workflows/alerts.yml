@@ -1,0 +1,43 @@
+# Is the app working, seen from outside? (docs/deployment.md, "Alerts") The database checks itself every 5 minutes and
+# tells admins (check_app_health); this catches Supabase itself being down, and failed backups. A problem opens a GitHub
+# issue. The run stays green when it has reported a problem; a red one couldn't report.
+# It asks for every 15 minutes, but GitHub starts scheduled runs late, sometimes by hours, and turns them off after 60
+# days with no commits: turn this back on under Actions if so.
+name: Alerts
+
+on:
+  schedule:
+    - cron: "4,19,34,49 * * * *"   # off the hour, when GitHub is busiest
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+  issues: write
+
+# One at a time: the open issue is the memory between runs.
+concurrency:
+  group: alerts
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check, and report what is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if ! command -v psql; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+          python3 scripts/check_alerts.py

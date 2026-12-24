@@ -301,6 +301,11 @@ Small and low risk. Each item is its own pull request.
     backup-freshness and money-check workflows, also open a GitHub issue when they fail.
   - Alerts reach admins by phone alert and email, not only GitHub.
   - *Done when:* each failure, faked on staging, reaches an admin within 15 minutes.
+  - **Built Dec 24, not finished:** GitHub's nightly runs here start 5 to 9 hours late, so the main check runs in the
+    database every 5 minutes (`check_app_health`), with a burst of phone errors (F40) as a fifth thing to watch.
+    `alerts.yml` watches from outside for what the database can't report. Each failure is faked in the tests; the try
+    on staging waits for the staging project. If Supabase itself is down, the alert depends on GitHub's late schedule: a
+    free outside monitor would close that gap.
 - **F13, staying on Free, safely.** Decided: the club stays on the Free plan. The app exists to save the club money,
   and Supabase Pro would cut those savings by about a quarter. That means:
   - **Pausing:** Supabase pauses Free projects after about a week of low activity. Before launch, check with Supabase's
@@ -417,7 +422,7 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
   personal data) in a database table on the Free plan, and a "Report a problem" link sends the page's debug log.
   - *Done when:* a deliberate error on staging appears in the coach view within a minute, and the Phase 4 alerts warn
     on a burst of them.
-    Built (`site/errors.js`, `app_errors`) without the burst warning, which comes with the Phase 4 alerts. The note
+    Built (`site/errors.js`, `app_errors`). The burst warning is one of the Phase 4 alerts (F12). The note
     sends the screens and buttons that led up to it, never names or typed text. Until staging exists it is tested
     locally (`tests/site/app-errors.cjs`).
 
