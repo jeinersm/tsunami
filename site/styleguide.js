@@ -1,7 +1,7 @@
 // The style guide (#styleguide): every colour, size and part the app is built from, in light and dark, side by side on
 // a wide screen. Nothing links to it; it is for whoever changes the look. It holds made-up names only and its buttons
 // do nothing. The rules behind it are in docs/design-system.md.
-import { h } from "./view-helpers.js?v=__BUILD__";
+import { explain, h } from "./view-helpers.js?v=__BUILD__";
 
 const COLOURS = [
   "bg",
@@ -140,6 +140,7 @@ function parts() {
       ),
       h("div", { class: "toast", text: "Saved." }),
       h("div", { class: "empty", text: "Nothing here yet." }),
+      explain("One line about what this is.", "The rest, for whoever wants it."),
     ),
     part(
       "Fields",

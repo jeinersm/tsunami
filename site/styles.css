@@ -251,6 +251,11 @@ label.f textarea{min-height:80px;resize:vertical}
 table.mini{width:100%;border-collapse:collapse;font-size:var(--fs-2)}
 table.mini td,table.mini th{text-align:left;padding:var(--sp-3) var(--sp-2);border-bottom:1px solid var(--line)}
 .muted{color:var(--muted)}
+/* The rest of an explanation, behind "How this works". */
+.more-info{margin-top:calc(-1*var(--sp-5));color:var(--muted)}
+.more-info summary{display:inline-flex;align-items:center;min-height:44px;padding:0;color:var(--wave);font-size:var(--fs-2);text-decoration:underline;list-style:none}
+.more-info summary::-webkit-details-marker{display:none}
+.more-info p{margin-bottom:var(--sp-4)}
 .qr{background:var(--white);border-radius:var(--r-2);padding:var(--sp-4)}
 
 /* events, agreements, coach tabs */

@@ -188,9 +188,27 @@ const add = (scenario, kind, items) => {
   }
 };
 
+// Gold star plan F34: the text between a section's heading and its content takes at most two lines on a phone. The rest
+// goes behind "How this works" (explain() in site/view-helpers.js). Messages about this person or an error are banners.
+const longExplanations = (page) =>
+  page.evaluate(() => {
+    const found = [];
+    for (const panel of document.querySelectorAll("#app .panel")) {
+      for (const el of panel.children) {
+        if (el.matches("p:not(.banner, [aria-live])")) {
+          const lines = Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
+          if (lines > 2) found.push(`${lines} lines: "${el.textContent.slice(0, 70)}"`);
+        } else if (!el.matches("h2, h3, .more-info, .row:has(h2)")) break;
+      }
+    }
+    return found;
+  });
+
 async function checkLayout(page, scenario) {
   add(scenario, "moves by itself", await page.evaluate(() => window.__shifts));
   add(scenario, "moves when the screen redraws", await movedByRedraw(page));
+  await page.setViewportSize({ width: 375, height: 667 });
+  add(scenario, "explanation before the content", await longExplanations(page));
   // The stand-in for supabase-js gives every name, title and address a long version from here on.
   await page.evaluate(() => {
     window.__LONG = true;

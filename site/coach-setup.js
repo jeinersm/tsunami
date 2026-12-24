@@ -2,7 +2,7 @@
 import { planCovers, planEvery } from "./account.js?v=__BUILD__";
 import { fieldError, showProblem } from "./problems.js?v=__BUILD__";
 import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
-import { dt, h, money, ms, pacificDate, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
+import { dt, explain, h, money, ms, pacificDate, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
 
 export async function readCoachSetup(current, {
   readSettings,
@@ -85,11 +85,10 @@ export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) 
       "section",
       { class: "panel", id: "codes" },
       h("h2", { text: "Discount codes" }),
-      h("p", {
-        class: "sub",
-        text:
-          "Codes are hidden: players only see a box to add one. A code is never used for Olympic Club. Memberships bought with a code are discounted on every renewal while the code lasts; when it ends, they stop renewing at the end of their paid period and the member is emailed 14 days before.",
-      }),
+      explain(
+        "Codes are hidden: players only see a box to add one.",
+        "A code is never used for Olympic Club. Memberships bought with a code are discounted on every renewal while the code lasts; when it ends, they stop renewing at the end of their paid period and the member is emailed 14 days before.",
+      ),
       codes.length
         ? h(
           "div",
@@ -281,11 +280,10 @@ export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) 
             (st.bookings_paused_by ? " by " + pname(st.bookings_paused_by) : "") +
             ". Players cannot book, join or claim from a waitlist, switch role, pay, or buy a membership or pack.",
         })
-        : h("p", {
-          class: "sub",
-          text:
-            "For the switch from TeamUp, or if something goes wrong: stops players booking, joining or claiming from a waitlist, switching role, paying, and buying a membership or pack. Payments Stripe already took are still recorded, refunds and emails still go out, cancelling and check-in still work, and coaches can still add people. Nobody loses a spot: the waitlist waits, and held spots get back the time they lost when you resume.",
-        }),
+        : explain(
+          "Stops new bookings and payments. Nobody loses a spot.",
+          "For the switch from TeamUp, or if something goes wrong. It stops players booking, joining or claiming from a waitlist, switching role, paying, and buying a membership or pack. Payments Stripe already took are still recorded, refunds and emails still go out, cancelling and check-in still work, and coaches can still add people. The waitlist waits, and held spots get back the time they lost when you resume.",
+        ),
       h(
         "label",
         { class: "f" },
@@ -382,11 +380,10 @@ export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) 
       "section",
       { class: "panel" },
       h("h2", { text: "Prices and rules" }),
-      h("p", {
-        class: "sub",
-        text:
-          "Changes apply to practices added from now on. A practice's price and refund rules are locked once someone signs up.",
-      }),
+      explain(
+        "Changes apply to practices added from now on.",
+        "A practice's price and refund rules are locked once someone signs up.",
+      ),
       h(
         "div",
         { class: "grid2" },
@@ -677,11 +674,10 @@ export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) 
       "section",
       { class: "panel" },
       h("h2", { text: "Tiers" }),
-      h("p", {
-        class: "sub",
-        text:
-          "Set a player's tier on the Members page. Tiers decide price, included practices, early access, and who can sign up.",
-      }),
+      explain(
+        "Set a player's tier on the Members page.",
+        "Tiers decide price, included practices, early access, and who can sign up.",
+      ),
       h(
         "div",
         { class: "list" },
@@ -862,11 +858,10 @@ export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) 
       "section",
       { class: "panel" },
       h("h2", { text: "Agreements" }),
-      h("p", {
-        class: "sub",
-        text:
-          "Players agree on their Account page before they can sign up. Each agreement records the version and date.",
-      }),
+      explain(
+        "Players agree to these before they can sign up.",
+        "They do it on their Account page. Each agreement records the version and date.",
+      ),
       h(
         "div",
         { class: "list" },
@@ -1020,11 +1015,10 @@ export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) 
           ),
         )
         : null,
-      h("p", {
-        class: "sub",
-        text:
-          "Admins can do everything. Coaches see rosters (with phone, emergency contact and medical notes), mark no-shows and see attendance; they can't see payments or change practices. To change someone's access, open them on the Members page. To add someone before they have an account, add them by email.",
-      }),
+      explain(
+        "Admins can do everything. Coaches run practices.",
+        "Coaches see rosters (with phone, emergency contact and medical notes), mark no-shows and see attendance; they can't see payments or change practices. To change someone's access, open them on the Members page. To add someone before they have an account, add them by email.",
+      ),
       h("div", { class: "row" }, h("button", { class: "btn", text: "Add staff by email", onclick: addStaff })),
     );
   }

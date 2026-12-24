@@ -4,6 +4,7 @@ import {
   downloadCsv,
   dropList,
   dt,
+  explain,
   F,
   h,
   isoDay,
@@ -138,7 +139,7 @@ export function createCoachReports(
         h("h2", { text: "Renewals coming up" }),
         h("p", {
           class: "sub",
-          text: "Memberships that renew or end in the next 30 days, and what each renewal will charge.",
+          text: "The next 30 days, and what each renewal will charge.",
         }),
         r.renewals.length
           ? h(
@@ -191,11 +192,7 @@ export function createCoachReports(
         "section",
         { class: "panel" },
         h("h2", { text: "Pauses" }),
-        h("p", {
-          class: "sub",
-          text:
-            "Memberships paused now or soon, and pauses that ended in the last 60 days. Change them from the member's details.",
-        }),
+        explain("Paused now or soon, or ended in the last 60 days.", "Change a pause from the member's details."),
         r.pauses.length
           ? h(
             "div",
@@ -217,11 +214,10 @@ export function createCoachReports(
       "section",
       { class: "panel", id: "app-errors" },
       h("h2", { text: "The app itself" }),
-      h("p", {
-        class: "sub",
-        text:
-          'Errors on people\'s phones, and what they sent with "Report a problem". The app never adds a name, so you only see one if the person typed it. Each is kept for 90 days.',
-      }),
+      explain(
+        "Errors on people's phones, and problems they reported.",
+        'What people sent with "Report a problem" is here too. The app never adds a name, so you only see one if the person typed it. Each is kept for 90 days.',
+      ),
       errors.length
         ? h(
           "div",
@@ -267,11 +263,10 @@ export function createCoachReports(
         "section",
         { class: "panel" },
         h("h2", { text: "Problems" }),
-        h("p", {
-          class: "sub",
-          text:
-            "Things a coach should look at: payments that don't match Stripe, refunds that failed, and background jobs that stopped.",
-        }),
+        explain(
+          "Things a coach should look at.",
+          "Payments that don't match Stripe, refunds that failed, and background jobs that stopped.",
+        ),
         ps.length
           ? h(
             "div",
@@ -316,11 +311,10 @@ export function createCoachReports(
         "section",
         { class: "panel" },
         h("h2", { text: "Money check" }),
-        h("p", {
-          class: "sub",
-          text:
-            "Every night the app compares the last 3 days of Stripe charges and refunds with the payments it recorded, and saves Stripe's fees for the treasurer.",
-        }),
+        explain(
+          "A nightly check of our payments against Stripe.",
+          "Every night the app compares the last 3 days of Stripe charges and refunds with the payments it recorded, and saves Stripe's fees for the treasurer.",
+        ),
         checks.length
           ? h(
             "div",
@@ -515,11 +509,10 @@ export function createCoachReports(
         "section",
         { class: "panel" },
         h("h2", { text: "Money" }),
-        h("p", {
-          class: "sub",
-          text:
-            "Money taken in through the app, by month and by what it paid for. Net is what the club keeps after refunds and Stripe's fees.",
-        }),
+        explain(
+          "Money taken in through the app, by month and kind.",
+          "Net is what the club keeps after refunds and Stripe's fees.",
+        ),
         h(
           "div",
           { class: "seg", role: "group", "aria-label": "Period" },
@@ -699,11 +692,10 @@ export function createCoachReports(
         "section",
         { class: "panel" },
         h("h2", { text: "Attendance" }),
-        h("p", {
-          class: "sub",
-          text:
-            "How many players attended each week, over the last 26 weeks, counting goalies and field players together. Sessions before the switch come from TeamUp's history.",
-        }),
+        explain(
+          "Players who came each week, over the last 26 weeks.",
+          "Goalies and field players are counted together. Sessions before the switch come from TeamUp's history.",
+        ),
         h(
           "div",
           { class: "stat" },
@@ -775,11 +767,10 @@ export function createCoachReports(
         "section",
         { class: "panel" },
         h("h2", { text: "By time slot" }),
-        h("p", {
-          class: "sub",
-          text:
-            "Each weekly session over the last 90 days (TeamUp's history before the switch): how many come, how full it runs, and how many were left on the waitlist. Use it to plan pool time.",
-        }),
+        explain(
+          "How full each weekly session ran, over 90 days.",
+          "For each session: how many come, how full it runs, and how many were left on the waitlist. Use it to plan pool time. Sessions before the switch come from TeamUp's history.",
+        ),
         report.slots.length
           ? h(
             "div",
@@ -945,11 +936,10 @@ export function createCoachReports(
         "section",
         { class: "panel" },
         h("h2", { text: "What coaches changed" }),
-        h("p", {
-          class: "sub",
-          text:
-            "Newest first: practices, players, refunds, credits, settings and TeamUp imports. Players' own signups and cancels are not listed here.",
-        }),
+        explain(
+          "What coaches changed, newest first.",
+          "Practices, players, refunds, credits, settings and TeamUp imports. Players' own signups and cancels are not listed here.",
+        ),
         subject
           ? h(
             "div",

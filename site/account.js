@@ -5,6 +5,7 @@ import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   add,
   countWord,
+  explain,
   F,
   fill,
   h,
@@ -366,10 +367,7 @@ export function createAccount({
             : "Fill these in and confirm before signing up.",
         )
         : null,
-      h("p", {
-        class: "sub",
-        text: "Teammates see your first name and last initial. Only you and the coaches see the rest.",
-      }),
+      explain("Teammates see only your first name and last initial.", "Only you and the coaches see the rest."),
       h(
         "div",
         { class: "grid2" },
@@ -527,11 +525,10 @@ export function createAccount({
       "section",
       { class: "panel", id: "agreements" },
       h("h2", { text: "Agreements" }),
-      h("p", {
-        class: "sub",
-        text:
-          "Agree to the latest version of each before signing up (the privacy policy is optional). When a coach publishes a new version you are asked again.",
-      }),
+      explain(
+        "Needed before you sign up. The privacy policy is optional.",
+        "When a coach publishes a new version, you are asked to agree again.",
+      ),
       h(
         "div",
         { class: "list" },
@@ -844,11 +841,10 @@ export function createAccount({
               h("i", { style: "width:" + (allow ? Math.min(100, used / allow * 100) : 0) + "%" }),
             ),
           ),
-          h("p", {
-            class: "muted",
-            text: "Past " + allow +
-              " in a calendar month, practices are charged at the drop-in price. Cancel in time and the practice goes back into your allowance; a late cancel still counts. Events, Olympic Club and bootcamps are paid separately.",
-          }),
+          explain(
+            "Past " + allow + " in a calendar month, you pay the drop-in price.",
+            "Cancel in time and the practice goes back into your allowance; a late cancel still counts. Events, Olympic Club and bootcamps are paid separately.",
+          ),
         );
       }
       if (m.stripe) {
@@ -859,11 +855,10 @@ export function createAccount({
       // A membership that does not renew by itself (TeamUp, the annual plan): renew now, starting when it ends.
       if (!comp && !(m.stripe && !m.ends) && forSale.length) {
         kids.push(
-          h("p", {
-            class: "sub",
-            text:
-              "Renew any time: a new membership starts when this one ends, so you never pay twice for the same days.",
-          }),
+          explain(
+            "Renew any time. You never pay twice for the same days.",
+            "A new membership starts when this one ends.",
+          ),
           planCards(forSale, terms, now),
         );
       }
@@ -885,12 +880,12 @@ export function createAccount({
         );
       }
       kids.push(
-        h("p", {
-          class: "sub",
-          text: forSale.length
-            ? "A membership covers your practices while it is active. Bank transfer (ACH) is offered first because it costs the team far less in fees."
-            : "Memberships are not on sale yet.",
-        }),
+        forSale.length
+          ? explain(
+            "Covers your practices while it is active.",
+            "Bank transfer (ACH) is offered first because it costs the team far less in fees.",
+          )
+          : h("p", { class: "sub", text: "Memberships are not on sale yet." }),
       );
       if (forSale.length) kids.push(planCards(forSale, terms, now));
       if (me?.stripe_customer_id) {
@@ -958,8 +953,9 @@ export function createAccount({
       h("h2", { text: k.bootcamp ? k.bootcamp + " bootcamp pack" : "Bootcamp pack" }),
       h("p", {
         text: k.sessions + " bootcamp sessions for " + money(k.price_cents) +
-          ". They never expire. One pack per person per bootcamp.",
+          ". They never expire.",
       }),
+      h("p", { class: "muted", text: "One pack per person per bootcamp." }),
       credit && credit.balance > 0 ? h("p", { class: "muted", text: "Your account credit pays first." }) : null,
       h("button", {
         class: "btn",
@@ -1022,12 +1018,15 @@ export function createAccount({
     if (!pushSupported()) {
       add(
         box,
-        h("p", {
-          class: "muted",
-          text: isIOS() && !isStandalone()
-            ? "On iPhone, add this site to your Home Screen first: tap Share, then Add to Home Screen. Open it from there and turn alerts on here."
-            : "This browser can't show alerts. Chrome, Edge, Firefox and Safari can.",
-        }),
+        isIOS() && !isStandalone()
+          ? explain(
+            "On iPhone, add this site to your Home Screen first.",
+            "Tap Share, then Add to Home Screen. Open it from there and turn alerts on here.",
+          )
+          : h("p", {
+            class: "muted",
+            text: "This browser can't show alerts. Chrome, Edge, Firefox and Safari can.",
+          }),
       );
       return box;
     }
@@ -1058,7 +1057,7 @@ export function createAccount({
       Notification.permission === "denied"
         ? h("p", {
           class: "muted",
-          text: "Notifications are blocked for this site. Allow them in your browser's settings, then turn alerts on.",
+          text: "Notifications are blocked. Allow them in your browser's settings.",
         })
         : null,
     );
@@ -1073,7 +1072,7 @@ export function createAccount({
       h("p", {
         class: "sub",
         text: (hist.totals || {}).from_teamup
-          ? "Every session you booked, here and in TeamUp before the switch."
+          ? "Every session you booked, here and in TeamUp."
           : "Every session you booked.",
       }),
       ...sessionsBlock(hist, ui.histView, render),
@@ -1100,7 +1099,7 @@ export function createAccount({
       h("p", {
         class: "sub",
         text: all.some((x) => x.source === "teamup")
-          ? "Every payment and refund, here (with Stripe receipts) and in TeamUp."
+          ? "Every payment and refund, here and in TeamUp."
           : "Every payment and refund, with Stripe receipts.",
       }),
       h(
@@ -1234,11 +1233,10 @@ export function createAccount({
       "section",
       { class: "panel", id: "cap-numbers" },
       h("h2", { text: "Cap numbers" }),
-      h("p", {
-        class: "sub",
-        text:
-          "For tournaments only. We want to accommodate preferences as well as we can, so we're asking for your top 3 in case multiple people want the same number. Field players wear 2 to 15. Goalies wear 1, 1A or 13.",
-      }),
+      explain(
+        "For tournaments only. Pick your top 3 numbers.",
+        "We want to accommodate preferences as well as we can, so we ask for three in case multiple people want the same number. Field players wear 2 to 15. Goalies wear 1, 1A or 13.",
+      ),
       h(
         "div",
         { class: "grid3" },
