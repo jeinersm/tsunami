@@ -493,6 +493,8 @@
     }),
     my_account_closing: () => F.closing || { closed: false, blockers: [], warnings: [] },
     coach_problems: () => F.problems || [],
+    coach_app_errors: () => F.appErrors || [],
+    report_app_error: () => !F.reportsFull,
     coach_pack_checkout_holds: () => F.packCheckoutHolds || [],
     coach_refunds_due: () => F.refundsDue || [],
     coach_edit_practices: (a) => a.p_token ? { count: 1 } : F.scheduleEdit,

@@ -1,7 +1,7 @@
 // The app's shared state and the small helpers every screen uses: who is signed in and what they may do, practice
 // labels and timings, the busy flag, toasts and dialogs, and the plain database reads. Nothing here draws a screen
 // or decides a rule: the database decides (see docs/architecture.md).
-import { client as sb, q } from "./supabase-client.js?v=__BUILD__";
+import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { add, F, fill, h, ms, upcomingTime, usawPrompting } from "./view-helpers.js?v=__BUILD__";
 
 // Which published version this is. When Cloudflare Pages publishes the site, .github/workflows/pages.yml stamps the
@@ -346,6 +346,52 @@ export function ask(title, body, ok, danger) {
     ]);
   });
 }
+
+// "Report a problem": a note to the coaches, with the screens and buttons that led up to it (site/errors.js).
+export function reportProblem() {
+  const text = h("textarea", { rows: 4, maxLength: 1000 });
+  const problem = h("p", { class: "sub", role: "alert" });
+  const send = h("button", {
+    class: "btn primary",
+    text: "Send",
+    onclick: async () => {
+      if (!text.value.trim()) {
+        problem.textContent = "Say what went wrong first.";
+        text.focus();
+        return;
+      }
+      send.disabled = true;
+      try {
+        const about = window.TSUNAMI_ERRORS.about();
+        const kept = await rpc("report_app_error", { p_kind: "note", p_message: text.value, p_place: "", ...about });
+        close();
+        toast(kept ? "Thanks. The coaches can see it now." : "Too many reports today. Tell a coach instead.", !kept);
+      } catch (_) {
+        send.disabled = false;
+        problem.textContent = "That didn't send. Check your connection and try again.";
+      }
+    },
+  });
+  const close = modal([
+    h("h3", { text: "Report a problem" }),
+    h("label", { class: "f" }, "What went wrong?", text),
+    h("p", {
+      class: "sub",
+      text:
+        "The coaches also get the screens you opened, the buttons you tapped, any errors and the kind of phone. They don't get your name, so add it if you'd like an answer.",
+    }),
+    problem,
+    h(
+      "div",
+      { class: "row end" },
+      h("button", { class: "btn ghost", text: "Cancel", onclick: () => close() }),
+      send,
+    ),
+  ]);
+  text.focus();
+}
+export const reportProblemButton = () =>
+  h("button", { class: "linkish", text: "Report a problem", onclick: reportProblem });
 
 /* ---------- home-screen install ---------- */
 export const isIOS = () =>

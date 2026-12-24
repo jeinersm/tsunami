@@ -27,6 +27,7 @@ public.coach_account_credit(uuid) | authenticated | admin
 public.coach_activity(uuid,bigint,integer) | authenticated | coach
 public.coach_add_player(uuid,uuid,text,text) | authenticated | admin,coach,own
 public.coach_add_practices(uuid,time without time zone,time without time zone,integer,integer,date,date,integer[],date[],text) | authenticated | admin
+public.coach_app_errors() | authenticated | coach
 public.coach_attendance_sessions(integer) | authenticated | coach
 public.coach_attendance_slots(integer) | authenticated | coach
 public.coach_attendance_weeks(integer) | authenticated | coach
@@ -119,6 +120,9 @@ public.my_teamup_history() | authenticated | own
 public.practice_card_summaries(uuid[]) | authenticated | own
 # The public practice list for the signed-out home page: times, places, fees and spot counts, no names.
 public.public_schedule(integer) | anon | public
+# Errors and "Report a problem" notes from the app, the sign-in page included. Only adds, up to a daily limit, and
+# returns whether it was kept.
+public.report_app_error(text,text,text,text,text,text,text) | anon | public
 public.remove_push_subscription(text) | authenticated | own
 public.save_my_cap_numbers(text[]) | authenticated | own
 public.save_push_subscription(text,text,text) | authenticated | own

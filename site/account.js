@@ -214,6 +214,7 @@ export function createAccount({
   vapidPublicKey,
   minimumPassword,
   passwordProblem,
+  reportProblemButton,
 }) {
   const initialView = () => ({
     draft: null,
@@ -1279,6 +1280,7 @@ export function createAccount({
         h("button", { class: "btn", text: "Download my data", onclick: downloadMyData }),
         admin ? null : h("button", { class: "btn ghost", text: "Close my account…", onclick: closeAccountDialog }),
       ),
+      h("div", { class: "row" }, reportProblemButton()),
     );
   }
   async function downloadMyData() {
