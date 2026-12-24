@@ -665,11 +665,37 @@ async function done(t) {
       "home-screen icon: manifest, icons and Apple touch icon are in place",
     );
 
-    const iosInstall = (standalone) => (p) =>
-      p.addInitScript((standalone) => {
-        Object.defineProperty(navigator, "userAgent", { value: "iPhone" });
+    // While the installed app opens, iOS shows a picture of exactly the phone's size.
+    const pictures = [...html.matchAll(
+      /apple-touch-startup-image" href="(icons\/startup\/(\d+)x(\d+)\.png)" media="\(device-width: (\d+)px\) and \(device-height: (\d+)px\) and \(-webkit-device-pixel-ratio: (\d)\)"/g,
+    )];
+    ok(
+      pictures.length === fs.readdirSync(path.join(SITE, "icons/startup")).length &&
+        pictures.every(([, file, w, h, width, height, scale]) => {
+          const png = fs.readFileSync(path.join(SITE, file)); // a PNG's own size is at bytes 16 and 20
+          return +w === width * scale && +h === height * scale && png.readUInt32BE(16) === +w &&
+            png.readUInt32BE(20) === +h;
+        }),
+      "home-screen app: each opening picture is the size its phone needs",
+    );
+
+    const IOS = {
+      safari18:
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1",
+      safari26:
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1",
+      ipad:
+        "Mozilla/5.0 (iPad; CPU OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1",
+      chrome:
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/141.0.0.0 Mobile/15E148 Safari/604.1",
+      instagram:
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22F76 Instagram 390.0.0.28.85",
+    };
+    const iosInstall = (standalone, agent = IOS.safari26) => (p) =>
+      p.addInitScript(([standalone, agent]) => {
+        Object.defineProperty(navigator, "userAgent", { value: agent });
         Object.defineProperty(navigator, "standalone", { value: standalone });
-      }, standalone);
+      }, [standalone, agent]);
     let t = await page(
       browser,
       base,
@@ -681,10 +707,12 @@ async function done(t) {
     const install = t.p.getByRole("button", { name: "Install Tsunami" });
     await install.click();
     const installHelp = t.p.getByRole("dialog", { name: "Install Tsunami" });
+    await installHelp.waitFor();
     ok(
-      await installHelp.getByText(/Safari.+Add to Home Screen.+Open as Web App/)
-        .isVisible(),
-      "iPhone install instructions are available before sign-in",
+      /at the bottom right.*Share.*Add to Home Screen.*Open as Web App/s.test(await installHelp.innerText()) &&
+        await installHelp.locator(".safari-bar .here").isVisible() &&
+        !(await installHelp.locator(".share-arrow").count()),
+      "iPhone install instructions are available before sign-in, with a picture of where Share hides since iOS 26",
     );
     await t.p.keyboard.press("Escape");
     ok(
@@ -693,6 +721,35 @@ async function done(t) {
       "closing install instructions returns focus to the button",
     );
     await done(t);
+
+    // An arrow at the Share button only where it is sure to be right: Safari before iOS 26, upright, with its bar showing.
+    const installSteps = {};
+    for (const agent of ["safari18", "ipad", "chrome", "instagram"]) {
+      t = await page(browser, base, fixtures({ session: null }), "", "", iosInstall(false, IOS[agent]));
+      await t.p.getByRole("button", { name: "Install Tsunami" }).click();
+      const steps = t.p.getByRole("dialog", { name: "Install Tsunami" });
+      await steps.waitFor();
+      installSteps[agent] = await steps.innerText();
+      if (agent === "safari18") {
+        const arrow = steps.locator(".share-arrow svg");
+        const { x, y, width, height } = await arrow.boundingBox(), size = t.p.viewportSize();
+        ok(
+          Math.abs(x + width / 2 - size.width / 2) < 2 && size.height - y - height < 40,
+          "iPhone before iOS 26: an arrow at the foot of the screen points at Safari's Share button",
+        );
+        await t.p.setViewportSize({ width: 844, height: 390 });
+        ok(!await arrow.isVisible(), "on its side, where Safari's Share is at the top, there is no arrow");
+        await t.p.setViewportSize(size);
+      } else ok(!await steps.locator(".share-arrow").count(), "no arrow where Share could be elsewhere: " + agent);
+      await done(t);
+    }
+    ok(
+      /at the top of Safari/.test(installSteps.ipad) &&
+        [installSteps.chrome, installSteps.instagram].every((text) =>
+          /Copy the link, then open it in Safari/.test(text) && !/Add to Home Screen/.test(text)
+        ),
+      "install steps fit an iPad, and other browsers and apps are sent to Safari",
+    );
 
     t = await page(browser, base, fixtures(), "", "", iosInstall(true));
     await t.p.locator("#p-p-open").waitFor();
@@ -708,6 +765,7 @@ async function done(t) {
       }));
     const androidInstall = t.p.getByRole("button", { name: "Install Tsunami" });
     await androidInstall.click();
+    await t.p.getByRole("dialog", { name: "Install Tsunami" }).waitFor();
     ok(
       await t.p.getByRole("dialog").getByText(
         /Chrome.+Install and create shortcut/,
