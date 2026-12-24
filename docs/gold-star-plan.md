@@ -499,6 +499,14 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
   warm, and always saying what to do next.
   - *Done when:* every message in the site sits in one reviewed list, and none ends without a next step.
 
+Also picked by James, Dec 23, to build after F48:
+
+- **Golden Gate mode.** The app turns International Orange on Olympic Club days. Big tournament weeks follow with T2.
+- **"We have a game."** When enough field players and goalies have signed up for a full scrimmage, everyone going sees it.
+- **Goalie love.** A special thank-you when a goalie signs up, since practice depends on them.
+- **Welcome back.** A warm note for someone returning after a long break, with no guilt about the gap.
+- **The hidden wave.** Pull down to refresh, and a small tsunami rolls through. Skipped under Reduce Motion.
+
 Left out: Apple and Google Wallet passes, because Apple charges $99 a year, against the savings goal.
 
 ## Phase 8: Tournaments
