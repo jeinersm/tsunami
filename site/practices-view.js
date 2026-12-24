@@ -27,6 +27,7 @@ import {
   isStandalone,
   label,
   lateOpen,
+  leaveFor,
   missingAgreements,
   modal,
   named,
@@ -43,6 +44,7 @@ import {
   toast,
   until,
   what,
+  working,
 } from "./app-state.js?v=__BUILD__";
 import { manageBlock, staffBlock } from "./staff-view.js?v=__BUILD__";
 import {
@@ -67,37 +69,46 @@ export function connectPracticesView(app) {
   ({ act, refresh, render, account } = app);
 }
 
-async function startCheckout(signupId) {
+async function startCheckout(signupId, practiceId) {
   refuseIfPaused();
+  const price = S.prices[practiceId];
+  working(price && price.credit >= price.amount ? "Paying with your credit…" : "Opening secure checkout…");
   const r = await fn("create-checkout", { signup_id: signupId });
   if (r.paid) return "Paid from your account credit. You're in."; // 029: no Checkout needed
-  location.assign(r.url);
-  return "Opening secure checkout…";
+  return leaveFor(r.url);
 }
 
 function claim(p, role) {
-  act(async () => {
-    refuseIfPaused();
-    const s = await rpc("claim_spot", { p_practice: p.id, p_role: role });
-    if (s.status === "pending") return await startCheckout(s.id);
-    if (s.status === "waitlist") {
-      return "You are on the " + role + " waitlist. If a spot opens you get first chance at it.";
-    }
-    return {
-      membership: "You're in. Covered by your membership.",
-      comp: "You're in (Complimentary).",
-      credit: "You're in. Paid with a credit.",
-      credit_account: "Paid from your account credit. You're in.",
-    }[s.paid_via] || "You're in.";
-  }, (m) => m);
+  act(
+    async () => {
+      refuseIfPaused();
+      const s = await rpc("claim_spot", { p_practice: p.id, p_role: role });
+      if (s.status === "pending") return await startCheckout(s.id, p.id);
+      if (s.status === "waitlist") {
+        return "You are on the " + role + " waitlist. If a spot opens you get first chance at it.";
+      }
+      return {
+        membership: "You're in. Covered by your membership.",
+        comp: "You're in (Complimentary).",
+        credit: "You're in. Paid with a credit.",
+        credit_account: "Paid from your account credit. You're in.",
+      }[s.paid_via] || "You're in.";
+    },
+    (m) => m,
+    { doing: full(build(p), role) ? "Joining the waitlist…" : "Saving your spot…" },
+  );
 }
 // A spot opened for you and your membership, Complimentary plan or a credit covers it: claim it before the window ends.
 const claimHeld = (s) =>
-  act(() => {
-    refuseIfPaused();
-    return rpc("claim_held_spot", { p_signup: s.id });
-  }, "You're in.");
-const pay = (s) => act(() => startCheckout(s.id), (m) => m);
+  act(
+    () => {
+      refuseIfPaused();
+      return rpc("claim_held_spot", { p_signup: s.id });
+    },
+    "You're in.",
+    { doing: "Saving your spot…" },
+  );
+const pay = (s) => act(() => startCheckout(s.id, s.practice_id), (m) => m);
 const switchRole = (s) =>
   act(() => {
     refuseIfPaused();

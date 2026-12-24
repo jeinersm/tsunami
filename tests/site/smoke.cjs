@@ -296,14 +296,15 @@ let shot = 0;
 // needs. Booking went just past 133 KB, so that budget is now 135; the times didn't change.
 // Also Dec 24: the "needs you" area and first-run checklist (F29, F33) took coach tools just past 193 KB, now 195.
 // Also Dec 24: coach navigation as four groups (F30). Its styles are in the one stylesheet everyone loads, so booking
-// went just past 135 KB, now 137, and coach tools to 197.
+// went just past 135 KB, now 137, and coach tools to 197. The
+// "Check your email" screen and the words shown while checkout opens took it to 138.
 const BUDGETS = [
   {
     name: "Booking screen",
     hash: "#practices",
     ready: "#p-p-open",
     files: 16,
-    kb: 137,
+    kb: 138,
     ms: 1500,
     playerOnly: true,
   },
@@ -921,12 +922,46 @@ async function done(t) {
         "sign-up: a leaked password is refused, and only the first 5 characters of its hash were sent, padded",
       );
       await tryPassword(t.p, "Tsunami-river-7-otter");
-      await t.p.getByText(
-        "Check your email to confirm your account, then sign in.",
-      ).waitFor();
+      await t.p.getByRole("heading", { name: "Check your email" }).waitFor();
       ok(
         await signUps(t.p) === 1,
         "sign-up: a password that is long enough, mixed and not leaked creates the account",
+      );
+      await done(t);
+
+      // The form used to stay up with only a short message, so people pressed "Create account" again and were told to
+      // wait a minute (found on staging, Dec 24).
+      t = await page(browser, base, fixtures({ session: null }), "", "", (p) => p.clock.install());
+      await t.p.getByRole("button", { name: "Create an account" }).click();
+      await t.p.getByLabel("First name").fill("Pat");
+      await t.p.getByLabel("Email").fill("pat@example.test");
+      await tryPassword(t.p, "Tsunami-river-7-otter");
+      const sent = t.p.locator("#check-email"), again = sent.getByRole("button", { name: "Send it again" });
+      await sent.waitFor();
+      ok(
+        /pat@example\.test/.test(await sent.innerText()) && /spam/.test(await sent.innerText()) &&
+          /If you already have an account, no email comes/.test(await sent.innerText()) &&
+          await again.isDisabled() && !(await t.p.getByRole("button", { name: "Create account", exact: true }).count()),
+        "sign-up: the form gives way to where the email went, what to do if it's missing, and no second try for a minute",
+      );
+      await t.p.clock.fastForward(61000);
+      await again.click();
+      await t.p.getByText("Sent again. Open the newest email.").waitFor();
+      ok(
+        await again.isDisabled() &&
+          (await t.p.evaluate(() => window.__CALLS.filter((c) => c.name === "resend"))).map((c) => c.for + c.email)
+              .join() === "signuppat@example.test",
+        "sign-up: after a minute the email can be sent again, once a minute",
+      );
+      await t.p.evaluate(() => window.__FIXTURES.resendTooSoon = true);
+      await t.p.clock.fastForward(61000);
+      await again.click();
+      await t.p.locator(".fault").getByText(/An email went out less than a minute ago/).waitFor();
+      await sent.getByRole("button", { name: "Use a different email" }).click();
+      ok(
+        await t.p.getByLabel("Email").inputValue() === "pat@example.test" &&
+          await t.p.getByRole("button", { name: "Create account", exact: true }).isVisible(),
+        "sign-up: a mistyped address can be fixed, with the rest of the form still filled in",
       );
       await done(t);
 
@@ -939,9 +974,7 @@ async function done(t) {
       await t.p.getByLabel("First name").fill("Pat");
       await t.p.getByLabel("Email").fill("pat@example.test");
       await tryPassword(t.p, "Password1234");
-      await t.p.getByText(
-        "Check your email to confirm your account, then sign in.",
-      ).waitFor();
+      await t.p.getByRole("heading", { name: "Check your email" }).waitFor();
       ok(
         await signUps(t.p) === 1,
         "sign-up: if the leaked-password list can't be reached, the password is allowed",
@@ -1106,6 +1139,17 @@ async function done(t) {
         !(await t.p.getByText(/Could not load everything/).count()),
       "Back from Stripe Checkout gives a working page: buttons enabled and no error",
     );
+    await done(t);
+
+    // Stripe took over 4 seconds to answer a first-time customer, with nothing on screen (found on staging, Dec 24).
+    t = await page(browser, base, { ...fixtures(), checkoutWaits: true });
+    await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).click();
+    const doing = t.p.locator("#toast .working");
+    await doing.getByText("Opening secure checkout…").waitFor();
+    await t.p.waitForTimeout(4500); // longer than other messages stay
+    ok(await doing.isVisible(), "from the tap until Stripe's page opens, the screen says that checkout is opening");
+    await t.p.evaluate(() => window.__stripeAnswers());
+    await t.p.waitForURL(/checkout\.stripe\.test/);
     await done(t);
 
     // 2b. 028: a session that ended within 3 days can still be booked (and paid for) by someone who went.
