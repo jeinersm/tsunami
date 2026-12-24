@@ -111,6 +111,10 @@ jobs:
         if: matrix.suite == 'database'
         run: python3 -m unittest discover -s tests -p test_alerts.py
 
+      - name: Test the coverage floor for the Edge Functions
+        if: matrix.suite == 'database'
+        run: python3 -m unittest discover -s tests -p test_function_coverage.py
+
       - name: Test database
         if: matrix.suite == 'database'
         run: |
@@ -140,7 +144,10 @@ jobs:
           deno task check 2>&1 | tee "$RUNNER_TEMP/tsunami-test/deno-check.log"
           deno task lint 2>&1 | tee "$RUNNER_TEMP/tsunami-test/deno-lint.log"
           deno fmt --check 2>&1 | tee "$RUNNER_TEMP/tsunami-test/deno-fmt.log"
-          deno task test:functions 2>&1 | tee "$RUNNER_TEMP/tsunami-test/edge.log"
+          deno task test:functions --coverage="$RUNNER_TEMP/coverage" 2>&1 | tee "$RUNNER_TEMP/tsunami-test/edge.log"
+          deno coverage --lcov "$RUNNER_TEMP/coverage" > "$RUNNER_TEMP/coverage.lcov"
+          python3 tests/check_function_coverage.py < "$RUNNER_TEMP/coverage.lcov" 2>&1 \
+            | tee "$RUNNER_TEMP/tsunami-test/coverage.log"
           git diff --exit-code -- deno.lock
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
