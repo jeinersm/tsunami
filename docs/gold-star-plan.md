@@ -457,6 +457,9 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
     moments that use them (F44, F45, F47).
 - **F42, feels like an app.** Added to a home screen it opens full screen, with the new colours in the status bar, a
   splash screen and an icon that fits iPhone and Android masks.
+  On an iPhone, "Install Tsunami" shows a picture of Safari's Share button and an arrow to where it sits, in place of
+  today's text-only steps. That place differs by iOS version, on iPad, and in other browsers or inside apps such as
+  Instagram, so the arrow appears only where it is sure to be right. Android keeps Chrome's own install box.
   - *Done when:* installed on an iPhone and an Android phone, it opens without browser bars and looks right in light
     and dark.
 - **F43, motion that explains.** Screen changes slide or fade (the View Transitions API, where supported), loading shows
