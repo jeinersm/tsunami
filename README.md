@@ -29,6 +29,7 @@ Open **Tsunami** from your Home Screen and sign in. Practice signup and payment 
 | The tables and how they connect | [docs/data-model.md](docs/data-model.md), and the whole current database in `supabase/schema.sql` |
 | What each Coach tools screen does | [docs/coach-tools.md](docs/coach-tools.md) |
 | Stripe, secrets, hosting, email, sign-in settings, the test-mode checklist, going live | [docs/deployment.md](docs/deployment.md) |
+| What to do when something breaks | [docs/runbook.md](docs/runbook.md) |
 | Nightly backups and restoring one | [docs/backups.md](docs/backups.md) |
 | Every test suite in detail, including the live checks | [docs/testing.md](docs/testing.md) |
 | What has been verified, and what has not | [docs/verification.md](docs/verification.md) |

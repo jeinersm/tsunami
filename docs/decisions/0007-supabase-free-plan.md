@@ -11,7 +11,10 @@ and more room.
 
 **What it costs, and how each gap is covered.**
 - Backups: our own nightly backup to GitHub, a restore rehearsal, and (Phase 4) an alert if a backup is stale.
-- Pausing after a quiet week: the every-minute jobs keep the database busy; Phase 4 adds a site check that alerts if
-  it pauses anyway.
+- Pausing after a quiet week: Supabase says a few requests a day are enough, and doesn't say whether the database's own
+  jobs count. So the Alerts workflow also reads the schedule as a visitor does. Supabase emails a warning about a week
+  before, and Alerts reports a paused project.
 - Leaked passwords: checked in the site instead ([0008](0008-leaked-password-check-in-site.md)).
-- Limits (database size, function calls, email): a monthly check in Phase 4 warns at 80%.
+- Limits: admins are alerted at 80% of the database size, and the app stops at 400 of Gmail's 500 emails a day.
+  Function calls and data sent out are far from their limits, and Supabase emails before acting on those.
+  [The runbook](../runbook.md#free-plan-limits) has the numbers.

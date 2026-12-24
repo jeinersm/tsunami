@@ -31,10 +31,12 @@ TITLE = "Something in the app needs a look"
 PROBLEMS = {
     "site": "The site isn't loading.",
     "functions": "The server functions aren't answering, so paying and cancelling may fail.",
+    "schedule": "The app can't read the schedule, though the database answers.",
     "database": "The database isn't answering, so nobody can sign in or book. Supabase may have paused the project.",
     "alerts": "The database's own 5-minute check has stopped, so admins aren't being alerted.",
     "emails": "Emails aren't going out. At least one has waited over 30 minutes or was given up on.",
     "errors": "The app is failing on people's phones: 20 or more new errors in an hour. See Coach tools, Reports.",
+    "space": "The database is over 80% full. At 500 MB Supabase may stop the app.",
     "money": "The money check found a difference between Stripe and the app. See Coach tools, Reports.",
     "money_late": "The nightly money check hasn't run for over a day.",
     "backup": "The last nightly backup failed, or there is no recent one.",
@@ -43,10 +45,12 @@ PROBLEMS = {
 NAMES = {
     "site": "the site",
     "functions": "the server functions",
+    "schedule": "the schedule",
     "database": "the database",
     "alerts": "the 5-minute check",
     "emails": "emails",
     "errors": "the app on phones",
+    "space": "database space",
     "money": "the money check",
     "money_late": "the nightly money check",
     "backup": "the nightly backup",
@@ -108,6 +112,24 @@ def functions_work(root, probe=live.probe):
     return all(status not in (0, 401, 404) and status < 500 for status in statuses)
 
 
+def read_status(url, key):
+    request = urllib.request.Request(url, headers={"User-Agent": "tsunami-alerts", "apikey": key})
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            return response.status
+    except urllib.error.HTTPError as error:
+        error.close()
+        return error.code
+    except (urllib.error.URLError, OSError):
+        return 0
+
+
+def schedule_works(root, read=read_status):
+    """What a visitor's phone does. It also counts as use, which keeps Supabase from pausing the project (the database's
+    own scheduled jobs may not)."""
+    return read(f"{live.site_backend(root)}/rest/v1/rpc/public_schedule", live.site_anon_key(root)) == 200
+
+
 def holds_up(works, wait=time.sleep):
     """True if it works on any of three tries over a minute, so one lost request alerts nobody."""
     for pause in (20, 40, 0):
@@ -166,7 +188,7 @@ def remembered(body):
 def issue_body(problems, run):
     lines = [f"- {PROBLEMS[name]}" for name in problems]
     return "\n".join([*lines, "", f"Last change found by {run}. This closes itself when everything works again. "
-                      "What to do: docs/deployment.md, \"Alerts\".", "", f"<!-- open: {', '.join(problems)} -->", ""])
+                      "What to do: docs/runbook.md.", "", f"<!-- open: {', '.join(problems)} -->", ""])
 
 
 def report(problems, issues, run):
@@ -203,7 +225,10 @@ def main():
     if not holds_up(lambda: functions_work(ROOT)):
         problems.append("functions")
     in_database = database_problems(db) if holds_up(lambda: psql(db, "select 1") is not None) else None
-    problems += ["database"] if in_database is None else in_database
+    if in_database is None:
+        problems.append("database")
+    else:
+        problems += in_database + ([] if holds_up(lambda: schedule_works(ROOT)) else ["schedule"])
     try:
         problems += failed_workflows(conclusions)
         report(problems, Issues(), os.environ.get("RUN", "a run by hand"))

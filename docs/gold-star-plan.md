@@ -317,6 +317,10 @@ Small and low risk. Each item is its own pull request.
     monthly check below warns at 80% of each.
   - *Done when:* the decision log records Free with these safeguards, the pause question is answered, and the limits
     check runs.
+  - **Built Dec 24:** the numbers are in `docs/runbook.md`. The database warns at 80% all the time, not monthly. Function
+    calls and data sent out have no check of ours: Supabase emails first. Measuring found `pg_cron`'s log growing about
+    0.9 MB a day with nothing trimming it; it is now kept 14 days. The restore every 90 days is
+    started by hand (Actions, Backup restore rehearsal); nothing reminds anyone yet.
 - **F14, separate test environment.**
   - Beta testers and payment rehearsals move to staging, which is already set up.
   - The pilot accounts and test payments come out of production with `clear_test_mode_data` at go-live.
@@ -324,6 +328,7 @@ Small and low risk. Each item is its own pull request.
 - **F15, runbook, `docs/runbook.md`.** One page per bad day: site down, payments failing, emails in spam or not sending,
   a member double-charged, a bad deploy (roll back, or pause bookings), a lost admin phone.
   - *Done when:* the second admin follows two of the pages on staging without help.
+  - **Written Dec 24, not tried:** it waits for the second admin.
 
 ## Phase 5: Data kept only as long as needed
 

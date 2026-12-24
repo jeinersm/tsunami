@@ -38,6 +38,7 @@ Dec 22, 2026, without changes to the wording.
 | `20261223230000_app_errors.sql` | Script errors on people's phones are recorded without who they came from (`app_errors`, 90 days), and "Report a problem" sends a note. `report_app_error` is the second function signed-out visitors can call; it only adds, up to a daily limit. Coaches read both in Reports, Problems. |
 | `20261224000000_checkout_attempts_row_security.sql` | Turns on row security for `signup_checkout_attempts` and `membership_checkout_attempts`. Production already had it from a Supabase setting; the migrations didn't say so. Changes nothing in production. |
 | `20261224010000_app_alerts.sql` | Every 5 minutes the database checks the site, the Edge Functions, stuck emails, the money check and bursts of errors on phones (`check_app_health`), and tells admins by email and phone alert. |
+| `20261224040000_free_plan_limits.sql` | Keeps `pg_cron`'s log 14 days (it grew about 0.9 MB a day), alerts admins when the database passes 400 MB, and links alerts to the runbook. |
 
 ## Status log (from HANDOFF.md, Dec 13 to Dec 22, 2026)
 

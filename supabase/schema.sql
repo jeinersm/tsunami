@@ -518,7 +518,8 @@ CREATE FUNCTION public.app_problems() RETURNS text[]
     -- Each version of the site counts its errors afresh, so a bad release shows up here.
     ('errors', (
       select coalesce(sum(times), 0) >= 20 from public.app_errors
-      where kind = 'error' and first_at > now() - interval '1 hour'))
+      where kind = 'error' and first_at > now() - interval '1 hour')),
+    ('space', public.database_bytes() >= 400 * 1024 * 1024::bigint)
   ) as c(name, wrong)
 $$;
 
@@ -971,7 +972,7 @@ begin
 
   insert into public.app_health as h (name, failing)
     select n, case when n = any (wrong) then 2 else 0 end
-    from public.app_problems() wrong, unnest(array['emails', 'errors', 'money', 'money_late']) n
+    from public.app_problems() wrong, unnest(array['emails', 'errors', 'money', 'money_late', 'space']) n
     on conflict (name) do update set failing = excluded.failing, checked_at = now();
 
   with new as (
@@ -983,6 +984,7 @@ begin
       when 'emails' then 'Emails aren''t going out: one has waited over 30 minutes or was given up on.'
       when 'errors' then 'The app is failing on people''s phones: 20 or more new errors in an hour. See Coach tools, '
         'Reports.'
+      when 'space' then 'The database is over 80% full. At 500 MB Supabase may stop the app.'
       when 'money' then 'The money check found a difference between Stripe and the app. See Coach tools, Reports.'
       else 'The nightly money check hasn''t run for over a day.' end, ' ' order by name)
     into started from new;
@@ -991,7 +993,7 @@ begin
   )
   select string_agg(case name when 'site' then 'the site' when 'functions' then 'the server functions'
       when 'emails' then 'emails' when 'errors' then 'the app on phones'
-      when 'money' then 'the money check' else 'the nightly money check' end,
+      when 'space' then 'database space' when 'money' then 'the money check' else 'the nightly money check' end,
       ', ' order by name)
     into over from fixed;
 
@@ -5155,6 +5157,17 @@ CREATE FUNCTION public.current_actor() RETURNS uuid
 $$;
 
 --
+-- Name: database_bytes(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.database_bytes() RETURNS bigint
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select sum(pg_database_size(oid))::bigint from pg_database
+$$;
+
+--
 -- Name: describe_changes(jsonb, jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7469,7 +7482,7 @@ $$;
 CREATE FUNCTION public.prune_old_records() RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
-    AS $$
+    AS $_$
 declare n bigint; gone jsonb := '{}'::jsonb;
 begin
   delete from public.email_outbox where created_at < now() - interval '90 days';
@@ -7480,9 +7493,14 @@ begin
   get diagnostics n = row_count; gone := gone || jsonb_build_object('discount_code_tries', n);
   delete from public.activity_log where at < now() - interval '2 years';
   get diagnostics n = row_count; gone := gone || jsonb_build_object('activity_log', n);
+  -- pg_cron's own log, which nothing else trims. It only exists where pg_cron does.
+  if to_regclass('cron.job_run_details') is not null then
+    execute $q$ delete from cron.job_run_details where start_time < now() - interval '14 days' $q$;
+    get diagnostics n = row_count; gone := gone || jsonb_build_object('job_runs', n);
+  end if;
   return gone;
 end;
-$$;
+$_$;
 
 --
 -- Name: prune_teamup_imports(); Type: FUNCTION; Schema: public; Owner: -
@@ -9471,7 +9489,7 @@ CREATE FUNCTION public.tell_admins(p_subject text, p_text text, p_phone boolean)
     AS $$
 begin
   perform public.queue_email(id, 'app_alert', p_subject, p_text || E'\n\n'
-      || 'What to do: docs/deployment.md in the app''s GitHub repository, "Alerts".')
+      || 'What to do: https://github.com/jeinersm/tsunami/blob/main/docs/runbook.md')
     from public.profiles where role = 'admin';
   if p_phone then
     perform public.queue_push(id, 'app_alert', p_subject, p_text, '/') from public.profiles where role = 'admin';
@@ -16219,6 +16237,12 @@ GRANT ALL ON FUNCTION public.crypt(text, text) TO service_role;
 
 REVOKE ALL ON FUNCTION public.current_actor() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.current_actor() TO service_role;
+
+--
+-- Name: FUNCTION database_bytes(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.database_bytes() FROM PUBLIC;
 
 --
 -- Name: FUNCTION dearmor(text); Type: ACL; Schema: public; Owner: -
