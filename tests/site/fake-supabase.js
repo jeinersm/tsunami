@@ -804,6 +804,8 @@
           invoke: async (name, { body }) => {
             record({ type: "function", name, body });
             const r = (F.functions || {})[name];
+            // F.checkoutWaits: Stripe takes its time until the test lets it go.
+            if (name === "create-checkout" && F.checkoutWaits) await new Promise((go) => (window.__stripeAnswers = go));
             if (r && r.status) {
               return { data: null, error: { context: new Response(JSON.stringify(r.body), { status: r.status }) } };
             }
@@ -851,6 +853,19 @@
           signUp: async () => {
             record({ type: "auth", name: "signUp" });
             return { data: { session: null }, error: null };
+          },
+          // F.resendTooSoon: what Supabase answers within a minute of the last email.
+          resend: async ({ type, email }) => {
+            record({ type: "auth", name: "resend", for: type, email });
+            return {
+              data: {},
+              error: F.resendTooSoon
+                ? {
+                  code: "over_email_send_rate_limit",
+                  message: "For security purposes, you can only request this after 40 seconds.",
+                }
+                : null,
+            };
           },
           // F.signOutMissing: act like supabase-js 2.49 when the server no longer has the session (a closed account,
           // or a sign-out elsewhere): it returns AuthSessionMissingError and keeps the session.

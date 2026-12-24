@@ -12,6 +12,7 @@ import {
   byId,
   cfg,
   DIRECTORY_COLUMNS,
+  doneWorking,
   isActive,
   isAdmin,
   isCoachOnly,
@@ -21,6 +22,8 @@ import {
   isStaffRole,
   isStandalone,
   lateOpen,
+  leaveFor,
+  LEAVING,
   MIN_PASSWORD,
   modal,
   nextSession,
@@ -45,6 +48,7 @@ import {
   setBusy,
   STAMPED,
   toast,
+  working,
 } from "./app-state.js?v=__BUILD__";
 import {
   afterCheckout,
@@ -88,18 +92,22 @@ async function signOutHere(scope) {
   await signOut(scope);
 }
 
-async function act(work, ok, { updateRoster = false } = {}) {
+async function act(work, ok, { updateRoster = false, doing = null } = {}) {
   if (busy) return;
   const place = whereTapped();
   clearProblems(place);
   setBusy(true);
+  if (doing) working(doing);
   render({ updatePractices: updateRoster, updateCheckin: true });
   try {
     const r = await work();
+    if (r === LEAVING) return;
+    doneWorking();
     const t = ok ? (typeof ok === "function" ? ok(r) : ok) : null;
     if (t?.err) showProblem(t.text, null, place);
     else if (t) toast(t.text || t);
   } catch (e) {
+    doneWorking();
     window.TSUNAMI_ERRORS?.caught(e);
     // With no answer, the request may or may not have reached the server.
     showProblem(
@@ -367,6 +375,69 @@ function refresh({ background = false, replace = false, updateRoster = false } =
   return request.promise;
 }
 /* ---------- sign in ---------- */
+// Supabase sends one confirmation email a minute to an address.
+const EMAIL_EVERY = 60000;
+const tooSoon = (error) =>
+  error.code === "over_email_send_rate_limit" || /only request this after/.test(error.message)
+    ? new Error("An email went out less than a minute ago. Look for it, or wait a minute and try again.")
+    : error;
+function linkSent(email) {
+  const sent = S.signUpSent = { email, again: false };
+  setTimeout(() => {
+    sent.again = true;
+    if (S.signUpSent === sent && !busy) render();
+  }, EMAIL_EVERY);
+}
+// After "Create account". Supabase answers the same whether or not the address already has an account, so nobody can
+// find out who plays here; this says what to do in both cases.
+function checkEmailPanel() {
+  const { email, again } = S.signUpSent;
+  const back = (mode) => () => {
+    S.signUpSent = null;
+    S.authMode = mode;
+    clearProblems();
+    render();
+  };
+  return h(
+    "section",
+    { class: "panel auth", id: "check-email" },
+    h("h2", { text: "Check your email" }),
+    h("p", { class: "ask" }, "Open the link we sent to ", h("b", { text: email }), " to finish creating your account."),
+    h(
+      "ul",
+      { class: "tips" },
+      h("li", { text: "It can take a minute. If you have more than one, open the newest." }),
+      h("li", { text: "Not there? Look in spam. In Gmail, mark it as not spam first, or the link won't work." }),
+      h("li", { text: "If you already have an account, no email comes. Sign in instead." }),
+    ),
+    h("button", {
+      class: "btn block",
+      text: "Send it again",
+      disabled: !again,
+      onclick: () =>
+        act(
+          async () => {
+            const { error } = await sb.auth.resend({
+              type: "signup",
+              email,
+              options: { emailRedirectTo: cfg.siteUrl },
+            });
+            if (error) throw tooSoon(error);
+            linkSent(email);
+          },
+          "Sent again. Open the newest email.",
+          { doing: "Sending…" },
+        ),
+    }),
+    again ? null : h("p", { class: "sub", text: "You can send it again after a minute." }),
+    h(
+      "div",
+      { class: "row between" },
+      h("button", { class: "linkish", text: "Use a different email", onclick: back("signup") }),
+      h("button", { class: "linkish", text: "Go to sign in", onclick: back("signin") }),
+    ),
+  );
+}
 function authView() {
   const d = S.authDraft || (S.authDraft = { email: "", password: "", first: "", last: "" });
   const inp = (label, key, type, ac) =>
@@ -400,8 +471,12 @@ function authView() {
             data: { first_name: d.first.trim(), last_name: d.last.trim(), full_name: (d.first + " " + d.last).trim() },
           },
         });
-        if (error) throw error;
-        if (!data.session) return "Check your email to confirm your account, then sign in.";
+        if (error) throw tooSoon(error);
+        if (!data.session) {
+          linkSent(d.email.trim());
+          scrollTo(0, 0);
+          return null;
+        }
         return "Welcome to SF Tsunami.";
       }
       const { error } = await sb.auth.signInWithPassword({ email: d.email.trim(), password: d.password });
@@ -415,7 +490,9 @@ function authView() {
         );
       }
       return null;
-    }, (m) => m);
+    }, (m) =>
+      m, { doing: creating ? "Creating your account…" : "Signing in…" });
+  if (S.signUpSent) return [checkEmailPanel(), h("div", { class: "row" }, reportProblemButton())];
   return [
     S.closedNotice
       ? h("div", {
@@ -1092,6 +1169,7 @@ async function main() {
         readyScreen: null,
         err: null,
         me: null,
+        signUpSent: null,
         membership: null,
         aal: null,
         aalNext: null,
@@ -1182,6 +1260,7 @@ const account = createAccount({
   isBusy: () => busy,
   setBusy,
   signOutHere,
+  leaveFor,
   onClosed: () => {
     S.closedNotice = true;
   },

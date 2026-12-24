@@ -61,6 +61,7 @@ export const S = {
   practicePayments: [],
   managedPractices: [],
   authMode: "signin",
+  signUpSent: null,
   recovery: false,
   aal: null,
   aalNext: null,
@@ -107,6 +108,17 @@ export function toast(t, err) {
   const n = h("div", { class: "toast", text: t });
   fill($("#toast"), n);
   setTimeout(() => n.remove(), 4200);
+}
+// What the app is doing, at the foot of the screen from the tap until there is an answer: act({ doing }) clears it.
+export const working = (t) => fill($("#toast"), h("div", { class: "toast working", text: t }));
+export const doneWorking = () => document.querySelector("#toast .working")?.remove();
+// Off to Stripe. The words stay up while its page loads; act() is told, by LEAVING, to leave them there.
+export const LEAVING = Symbol("leaving");
+export function leaveFor(url) {
+  location.assign(url);
+  setTimeout(doneWorking, 15000);
+  addEventListener("pageshow", doneWorking, { once: true }); // Back from Stripe can show this page as it was left
+  return LEAVING;
 }
 /* ---------- loading ---------- */
 export const normPractice = (r) => ({

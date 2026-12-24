@@ -28,6 +28,8 @@ every step and part in light and dark. Nothing in the app links to that page.
   the placing.
 - An explanation before a screen's content is one line, two at most on a phone. The rest goes behind "How this works":
   `explain(line, more)` in `site/view-helpers.js`. Keep what costs someone money or a spot in the visible line.
+- Anything that takes more than a moment says what it is doing from the tap: `act(work, done, { doing: "Saving your spot…" })`.
+  Leaving for Stripe goes through `leaveFor(url)`, which keeps the words up while its page loads.
 - An inline style is only for something worked out as the app runs, such as the width of a bar. Anything else is a class.
 - To hide something, use the `hidden` attribute.
 - A new kind of part goes in `site/styleguide.js` too.
