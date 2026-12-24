@@ -11,6 +11,11 @@ on:
   schedule:
     - cron: "23 9 * * *"   # 1:23 AM Pacific in winter, 2:23 AM in summer
   workflow_dispatch:
+    inputs:
+      intel:
+        description: Go straight to an Intel Mac
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -22,6 +27,7 @@ concurrency:
 jobs:
   apple:
     name: Apple-chip Mac
+    if: inputs.intel != true
     uses: ./.github/workflows/safari-on-a-mac.yml
     with:
       mac: macos-15
