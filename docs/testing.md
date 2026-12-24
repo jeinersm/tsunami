@@ -28,6 +28,10 @@ line, or a function whose check no longer appears in its body, fails CI and prin
 ([deployment.md](deployment.md#nightly-drift-check)). It needs the same local Postgres as `tests/db_test.sql`:
 `python3 -m unittest discover -s tests -p test_schema_drift.py`.
 
+`tests/test_alerts.py` tests the check from GitHub that opens an issue when something stops working
+([deployment.md](deployment.md#alerts)), and also needs the local Postgres. The database's own 5-minute check is tested at
+the end of `tests/db_test.sql`, with stand-ins for the answers from the site and the functions.
+
 Every GitHub Action in `.github/workflows` is pinned to a full commit SHA with its version in a comment
 (`actions/checkout@<sha> # v5`), so a moved tag can't change what CI runs; `python3 tests/check_actions_pinned.py`
 checks this in CI. Dependabot (`.github/dependabot.yml`) opens a weekly pull request for action and Playwright updates.

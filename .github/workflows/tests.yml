@@ -103,6 +103,10 @@ jobs:
         if: matrix.suite == 'database'
         run: python3 -m unittest discover -s tests -p test_schema_drift.py
 
+      - name: Test the alerts from outside
+        if: matrix.suite == 'database'
+        run: python3 -m unittest discover -s tests -p test_alerts.py
+
       - name: Test database
         if: matrix.suite == 'database'
         run: |
