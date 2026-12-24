@@ -81,22 +81,7 @@ Two checks watch the app:
   which GitHub emails to James, and closes it when all is well. GitHub starts scheduled runs late, sometimes by hours. To
   look right away, start **Alerts** by hand from Actions.
 
-What to do for each:
-
-- **The site isn't loading:** open it yourself. If it is down, look at the last "Deploy site to Cloudflare Pages" run and at
-  Cloudflare Pages.
-- **The server functions aren't answering:** look at Supabase, Edge Functions, `stripe-webhook`, Logs, and at the last
-  Deploy to production run. Stripe sends missed payment messages again by itself.
-- **The database isn't answering:** open the Supabase dashboard. A paused project has a Restore button.
-- **The 5-minute check has stopped:** in the SQL editor, `select * from cron.job_run_details order by start_time desc
-  limit 20;` shows why.
-- **Emails aren't going out:** `select last_error from public.email_outbox where sent_at is null order by id desc limit
-  5;` says why. Usually Gmail's daily limit or a revoked app password (step 4).
-- **The money check:** Coach tools, Reports lists each difference. Mark one as looked at to clear the alert.
-- **The nightly money check hasn't run:** look at the `money-check` function's logs, then run it from Reports.
-- **The app is failing on people's phones:** Coach tools, Reports, Problems shows the errors. If they began with a
-  release, undo it.
-- **Backup or drift:** open the failed run from Actions.
+What to do for each is in [runbook.md](runbook.md).
 
 ## Remaining setup
 
