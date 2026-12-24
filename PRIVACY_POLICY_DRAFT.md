@@ -1,6 +1,6 @@
 # SF Tsunami Signup App Privacy Notice
 
-**Final draft for James's approval. Not published yet.** Everything between the two lines is the text players will read.
+**Approved by James, Dec 24, 2026. Not published yet.** Everything between the two lines is the text players will read.
 
 ---
 
@@ -101,7 +101,6 @@ The download doesn't include notes coaches write or their log of changes. For th
 
 - Answered by James, Dec 24, 2026: the name and address (from the bylaws), no accounts for players under 18, and no plan
   to delete attendance records, the profiles of people who stop playing, or the emails in the club's Gmail.
-- The app asks for a birthday but doesn't refuse someone under 18 yet.
-- The Account page still says the download has "everything this app holds about you". Coaches' notes aren't in it.
+- The app refuses a birthday under 18, and stops anyone whose birthday says so from booking or buying anything.
 - To publish: Coach tools, Setup, Agreements, Privacy policy, with the date it takes effect. Accepting it is optional for
   players.
