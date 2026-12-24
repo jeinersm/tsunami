@@ -19,6 +19,7 @@ const { testCapNumbers } = require("./cap-numbers.cjs");
 const { testPasswordRecovery } = require("./password-recovery.cjs");
 const { checkLayout, layoutProblems, longAnswers, watchShifts } = require("./layout.cjs");
 const { paletteChecks } = require("./palette.cjs");
+const { checkTaps, smallTaps } = require("./taps.cjs");
 const { FIXED_NOW, freezeClock, photograph, screenName } = require("./screens.cjs");
 const {
   DETAILS,
@@ -359,6 +360,7 @@ async function done(t) {
         .filter((el) => el.getClientRects().length).map((el) => el.textContent.trim());
     });
     if (main.length > 1) crowded.set(main.join(" | "), name);
+    await checkTaps(t.p, name);
   }
   firstCheck = "";
   if (process.env.LAYOUT && !t.p.url().includes("stripe.test")) await checkLayout(t.p, name);
@@ -10041,6 +10043,11 @@ async function done(t) {
     crowded.size === 0,
     "every screen has one main button at most" +
       (crowded.size ? ": " + [...crowded].map(([main, name]) => name + " (" + main + ")").join("; ") : ""),
+  );
+  ok(
+    smallTaps.size === 0,
+    "everything you tap is at least 44 by 44 pixels (24 in the team picker)" +
+      (smallTaps.size ? ":\n  " + [...smallTaps.values()].join("\n  ") : ""),
   );
   ok(
     badText.size === 0,

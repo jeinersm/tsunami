@@ -46,7 +46,7 @@ header.top{position:sticky;top:0;z-index:5;background:var(--head);border-bottom:
 .update{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:var(--sp-3) var(--sp-5);padding:var(--sp-4) var(--sp-6);background:var(--foam);color:var(--text);font-size:var(--fs-2);font-weight:600;border-top:1px solid var(--line)}
 .update[hidden]{display:none}
 /* The minimum height is the account button's, so the page doesn't jump when the button arrives. */
-.top .in{min-height:62px;max-width:680px;margin:0 auto;padding:var(--sp-5) var(--sp-6);display:flex;align-items:center;gap:var(--sp-5);justify-content:space-between}
+.top .in{min-height:68px;max-width:680px;margin:0 auto;padding:var(--sp-5) var(--sp-6);display:flex;align-items:center;gap:var(--sp-5);justify-content:space-between}
 /* The team name never gets cut off: on a phone it is always "Tsunami / Water Polo" on two lines, so it doesn't jump when the account button arrives, and the button gives up room first. */
 .brand{display:flex;align-items:center;gap:var(--sp-5);text-decoration:none;color:var(--head-ink)}
 .brand:focus-visible,.mebtn:focus-visible{outline-color:var(--head-ink)}
@@ -57,7 +57,7 @@ header.top{position:sticky;top:0;z-index:5;background:var(--head);border-bottom:
 /* On phones the header scrolls away so it cannot cover tap targets. */
 @media (max-width:560px){header.top{position:static}.brand .sf{display:none}.brand .nw{display:block}.brand b{font-size:var(--fs-3);line-height:1.15}.mebtn{max-width:50vw}}
 .me{position:relative;flex:0 1000 auto;min-width:0;display:flex}
-.mebtn{display:flex;min-width:0;align-items:center;gap:var(--sp-4);border:1px solid var(--line);background:var(--card);border-radius:var(--r-2);padding:var(--sp-4) var(--sp-5);font-weight:600;max-width:232px}
+.mebtn{display:flex;min-width:0;min-height:44px;align-items:center;gap:var(--sp-4);border:1px solid var(--line);background:var(--card);border-radius:var(--r-2);padding:var(--sp-4) var(--sp-5);font-weight:600;max-width:232px}
 .mebtn span.n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tag{font:700 var(--fs-1)/1 var(--body);letter-spacing:.04em;text-transform:uppercase;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-1);background:var(--foam);color:var(--wave);flex:none}
 .tag.coach{background:var(--buoy);color:var(--buoy-ink)}
@@ -110,7 +110,7 @@ main{max-width:680px;margin:0 auto;padding:var(--sp-6) var(--sp-6) var(--sp-8);d
 .avs{display:flex}
 .av{width:26px;height:26px;border-radius:var(--r-pill);display:grid;place-items:center;font:700 var(--fs-1)/1 var(--body);color:var(--white);border:2px solid var(--card);margin-left:calc(-1*var(--sp-4))}
 .avs .av:first-child{margin-left:0}
-.link{border:0;background:none;padding:var(--sp-2) var(--sp-3);font-weight:700;color:var(--text);border-radius:var(--r-1)}
+.link{display:inline-flex;align-items:center;min-width:44px;min-height:44px;border:0;background:none;padding:0 var(--sp-3);font-weight:700;color:var(--text);border-radius:var(--r-1)}
 .link:hover{background:var(--bg)}
 .roster{padding:0 var(--sp-6) var(--sp-5);display:grid;gap:var(--sp-3)}
 .roster .r{display:flex;justify-content:space-between;gap:var(--sp-5);font-size:var(--fs-3);padding:var(--sp-3) 0;border-bottom:1px solid var(--line)}
@@ -130,7 +130,7 @@ button.tile:hover:not(:disabled){border-color:var(--panel-accent)}
 .bar i{display:block;height:100%;background:var(--panel-accent)}
 .bar i.full{background:var(--panel-full)}
 .acts{display:flex;gap:var(--sp-5);justify-content:flex-end;flex-wrap:wrap}
-.btn{border:1.5px solid var(--line);background:var(--card);color:var(--text);border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5);font-weight:600;text-decoration:none;display:inline-block;text-align:center}
+.btn{border:1.5px solid var(--line);background:var(--card);color:var(--text);border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5);font-weight:600;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;text-align:center;min-width:44px;min-height:44px}
 .btn:hover{border-color:var(--wave)}
 /* Three styles: one main button to a screen (tests/site/smoke.cjs checks), the plain one, and the quiet one (.ghost). */
 .btn.primary{background:var(--primary);border-color:var(--primary);color:var(--primary-ink)}
@@ -171,9 +171,10 @@ button.tile:hover:not(:disabled){border-color:var(--panel-accent)}
 @media (max-width:480px){.grid2{grid-template-columns:1fr}}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-5);align-items:end}
 label.f{display:flex;flex-direction:column;gap:var(--sp-2);font-weight:600;font-size:var(--fs-2)}
-label.f input,label.f select,label.f textarea{font:400 var(--fs-3) var(--body);color:var(--text);background:var(--bg);border:1.5px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5);width:100%}
+label.f input,label.f select,label.f textarea,.row>input,.row>select{font:400 var(--fs-3) var(--body);color:var(--text);background:var(--bg);border:1.5px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5);width:100%}
+.row>input,.row>select{width:auto;max-width:100%}
 label.f textarea{min-height:80px;resize:vertical}
-.check{display:flex;gap:var(--sp-5);align-items:flex-start;font-size:var(--fs-3)}
+.check{display:flex;gap:var(--sp-5);align-items:flex-start;padding:var(--sp-5) 0;font-size:var(--fs-3)}
 .check input{width:20px;height:20px;margin-top:var(--sp-1)}
 .row{display:flex;gap:var(--sp-5);align-items:center;flex-wrap:wrap}
 .row.low{align-items:flex-end}
@@ -191,7 +192,7 @@ label.f textarea{min-height:80px;resize:vertical}
 .schedule-fields h4{margin:0}
 .schedule-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--sp-2);text-align:center}
 .schedule-calendar span{font-size:var(--fs-1);color:var(--muted)}
-.schedule-calendar .btn{padding:0;min-height:36px}
+.schedule-calendar .btn{padding:0;min-width:0}
 .schedule-preview{max-height:32vh;overflow:auto;margin:0;padding:0;list-style:none}
 .schedule-preview-row{display:grid;gap:var(--sp-2);padding:var(--sp-4) 0;border-bottom:1px solid var(--line)}
 .list{display:flex;flex-direction:column}
@@ -214,7 +215,9 @@ label.f textarea{min-height:80px;resize:vertical}
 .auth .or{display:flex;align-items:center;gap:var(--sp-5);color:var(--muted);font-size:var(--fs-2)}
 .auth .or::before,.auth .or::after{content:"";flex:1;height:1px;background:var(--line)}
 .btn.block{width:100%}
-.btn.google{display:flex;align-items:center;justify-content:center;gap:var(--sp-5)}
+.btn.google{gap:var(--sp-5)}
+/* On its own, a link is as tall as a button. Inside a sentence it stays as tall as the line. */
+:is(.row,.msg,.cal)>:is(.linkish,a:not(.btn,.link)),.ci-more a{display:inline-flex;align-items:center;min-width:44px;min-height:44px}
 .linkish{border:0;background:none;padding:0;color:var(--wave);font-weight:600;text-decoration:underline;cursor:pointer}
 .banner{display:flex;flex-direction:column;gap:var(--sp-5)}
 .banner .row{gap:var(--sp-4)}
@@ -239,10 +242,10 @@ table.mini td,table.mini th{text-align:left;padding:var(--sp-3) var(--sp-2);bord
 .tiles.one{grid-template-columns:1fr}
 .agreement-text{white-space:pre-wrap;max-height:220px;overflow:auto;background:var(--bg);border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5);font-size:var(--fs-2)}
 .tabs.four{grid-template-columns:repeat(4,1fr)}
-.tabs a{text-align:center;border-radius:var(--r-1);padding:var(--sp-5) var(--sp-2);font-weight:600;color:var(--muted);text-decoration:none}
+.tabs a{display:flex;align-items:center;justify-content:center;min-height:44px;text-align:center;border-radius:var(--r-1);padding:var(--sp-5) var(--sp-2);font-weight:600;color:var(--muted);text-decoration:none}
 .tabs a[aria-current=page]{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgb(0 0 0/.15)}
 .filters{display:flex;gap:var(--sp-3);flex-wrap:wrap}
-.fchip{border:1.5px solid var(--line);background:var(--card);color:var(--muted);border-radius:var(--r-pill);padding:var(--sp-3) var(--sp-5);font:600 var(--fs-2) var(--body);cursor:pointer}
+.fchip{min-width:44px;min-height:44px;border:1.5px solid var(--line);background:var(--card);color:var(--muted);border-radius:var(--r-pill);padding:var(--sp-3) var(--sp-5);font:600 var(--fs-2) var(--body);cursor:pointer}
 .fchip[aria-pressed=true]{background:var(--wave);border-color:var(--wave);color:var(--solid-ink)}
 button.li{width:100%;background:none;border:0;border-bottom:1px solid var(--line);text-align:left;font:inherit;color:inherit;cursor:pointer}
 button.li:hover{background:var(--bg)}
@@ -252,17 +255,18 @@ button.li:hover{background:var(--bg)}
 .kv{display:flex;justify-content:space-between;gap:var(--sp-5);font-size:var(--fs-2);border-bottom:1px solid var(--line);padding-bottom:var(--sp-3)}
 .kv span{color:var(--muted)}
 .kv b{text-align:right;font-weight:600}
-details summary{cursor:pointer;font-weight:600;padding:var(--sp-4) 0}
+details summary{cursor:pointer;font-weight:600;padding:var(--sp-5) 0}
 #app-errors p{overflow-wrap:anywhere}
 #app-errors pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-size:var(--fs-1);color:var(--muted)}
-.chip .x{border:0;background:none;padding:0 0 0 var(--sp-2);font:700 var(--fs-2) var(--body);color:inherit;cursor:pointer}
+.chip:has(.x){display:inline-flex;align-items:center;padding-block:0;padding-right:0}
+.chip .x{min-width:44px;min-height:44px;border:0;background:none;padding:0;font:700 var(--fs-2) var(--body);color:inherit;cursor:pointer}
 textarea#emails_out{width:100%;font:var(--fs-2) var(--body)}
 
 /* your details: gender and pronouns as any-number choices */
 fieldset.multi{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-4)}
 fieldset.multi legend{font-weight:600;padding:0;margin-bottom:var(--sp-1)}
 .choices{display:flex;flex-wrap:wrap;gap:var(--sp-3)}
-.choice{display:inline-flex;align-items:center;gap:var(--sp-3);border:1.5px solid var(--line);background:var(--card);border-radius:var(--r-pill);padding:var(--sp-3) var(--sp-5);font:600 var(--fs-2) var(--body);cursor:pointer}
+.choice{min-height:44px;display:inline-flex;align-items:center;gap:var(--sp-3);border:1.5px solid var(--line);background:var(--card);border-radius:var(--r-pill);padding:var(--sp-3) var(--sp-5);font:600 var(--fs-2) var(--body);cursor:pointer}
 .choice input{width:16px;height:16px;margin:0}
 .choice.on{border-color:var(--wave);background:var(--foam)}
 .choice:focus-within{outline:2px solid var(--wave);outline-offset:2px}
@@ -355,7 +359,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .ci-row{background:var(--card);border:1px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5) var(--sp-5) var(--sp-5);display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--sp-5);align-items:center}
 .ci-av{width:40px;height:40px;border-radius:var(--r-pill);display:grid;place-items:center;color:var(--white);font-weight:700;font-size:var(--fs-2)}
 .ci-who{min-width:0;display:flex;flex-direction:column;gap:var(--sp-2)}
-.ci-name{border:0;background:none;padding:0;text-align:left;color:var(--text);font-size:var(--fs-3);cursor:pointer}
+.ci-name{min-height:44px;border:0;background:none;padding:0;text-align:left;color:var(--text);font-size:var(--fs-3);cursor:pointer}
 .ci-name span{color:var(--muted);font-size:var(--fs-2)}
 .ci-chips{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .ci-chips .chip{font-size:var(--fs-1);padding:var(--sp-2) var(--sp-4)}
@@ -371,7 +375,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .ci-more a{font-weight:700;white-space:nowrap}
 .ci-none{text-align:center;padding:var(--sp-6)}
 .ci-others{display:flex;flex-direction:column;gap:var(--sp-4)}
-.ci-others summary{cursor:pointer;font-weight:700;padding:var(--sp-4) 0}
+.ci-others summary{font-weight:700}
 .ci-others .ci-row{margin-top:var(--sp-4)}
 .ci-foot{position:sticky;bottom:0;display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-4);background:var(--bg);padding:var(--sp-5) 0 calc(var(--sp-5) + env(safe-area-inset-bottom))}
 .ci-foot .btn{min-height:50px}
@@ -385,7 +389,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .team-panel .seg button{min-height:34px;padding:var(--sp-2) var(--sp-4)}
 .team-toolbar{display:flex;align-items:center;gap:var(--sp-4);font-size:var(--fs-2)}
 .team-toolbar .seg button{min-width:32px}
-.team-toolbar .btn{margin-left:auto;min-height:38px;padding:var(--sp-4) var(--sp-5)}
+.team-toolbar .btn{margin-left:auto;padding:var(--sp-4) var(--sp-5)}
 .team-panel .row small{font-size:var(--fs-2);min-width:0;flex:1;overflow-wrap:anywhere}
 .team-panel .link:disabled{opacity:.5}
 .team-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4)}

@@ -19,9 +19,12 @@ every step and part in light and dark. Nothing in the app links to that page.
 
 - Every text size, padding, margin, gap and corner uses a step. If none fits, use the nearest one.
 - A screen has one main button (`.btn.primary`) at most. Everything else is plain or quiet (`.ghost`).
+- Everything you tap is at least 44 by 44 px, except links inside a sentence. The team picker, where 2 to 4 teams share a
+  phone's width, may go down to 24.
 - An inline style is only for something worked out as the app runs, such as the width of a bar. Anything else is a class.
 - To hide something, use the `hidden` attribute.
 - A new kind of part goes in `site/styleguide.js` too.
 
-`tests/site/palette.cjs` checks the steps, the contrast and the inline styles. The browser suite checks the main button.
+`tests/site/palette.cjs` checks the steps, the contrast and the inline styles. The browser suite checks the main button, and
+`tests/site/taps.cjs` the tap sizes.
 The few fixed measurements it allows are listed, with the reason, in that file.
