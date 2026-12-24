@@ -99,7 +99,8 @@ jobs:
           token=$(psql -X -qAt -v ON_ERROR_STOP=1 -v site_url="$SITE" -v project_url="https://$REF.supabase.co" \
             -d "$SUPABASE_DB_URL" -f scripts/staging_setup.sql)
           echo "::add-mask::$token"
-          supabase secrets set --yes --remote="$REF" "SITE_URL=$SITE" "MONEY_CHECK_TOKEN=$token"
+          supabase secrets set --yes --remote="$REF" "SITE_URL=$SITE" "MONEY_CHECK_TOKEN=$token" \
+            "EMAIL_FROM_NAME=TEST SF Tsunami"
           supabase functions deploy --remote="$REF" --yes
       - name: Check staging has this commit's migrations and Edge Functions
         if: steps.ready.outputs.yes && inputs.backend
