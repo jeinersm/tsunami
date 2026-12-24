@@ -65,7 +65,7 @@ later step refuses a database that isn't the one the site names.
 
 Until both of these repository secrets exist, it is skipped and deploys go straight to production:
 
-- `STAGING_DB_URL`: staging's session pooler address, with its database password.
+- `STAGING_DB_PASSWORD`: staging's database password, just as Supabase shows it. The workflow builds the address.
 - `STAGING_ACCESS_TOKEN`: a Supabase token limited to the staging project, with **Edge Functions** and **Edge function
   secrets**, both read and write. Replace it before it expires.
 

@@ -7,11 +7,13 @@ that isn't staging's. Don't commit what it changes. Run: python3 scripts/staging
 
 import json
 import re
+import urllib.parse
 from pathlib import Path
 
 import check_live_backend as live
 
 PROJECT = "itiytjxbshskghtlicbk"   # "SF Tsunami Staging"
+DB_HOST = "aws-0-us-west-2.pooler.supabase.com:5432"   # Connect, Session pooler
 SITE_URL = "https://staging.sf-tsunami-signup.pages.dev"
 # Public by design, like the one in site/config.js: row-level security protects the data.
 ANON_KEY = (
@@ -21,6 +23,11 @@ ANON_KEY = (
     "3X4ULo9UO-42mNuhmUVfoVfgK6H7xitBHo55VJWyqaI")
 BANNER = ('<p style="margin:0;padding:8px 12px;background:#ff4f00;color:#000;text-align:center;font:600 15px sans-serif">'
           "Test site. Bookings and payments here aren't real.</p>")
+
+
+def db_url(password):
+    """Staging's database address. Symbols in the password are encoded, so any password works as it was copied."""
+    return f"postgresql://postgres.{PROJECT}:{urllib.parse.quote(password.strip(), safe='')}@{DB_HOST}/postgres"
 
 
 def rewrite(site):

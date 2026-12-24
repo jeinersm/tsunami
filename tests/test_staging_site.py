@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,6 +53,11 @@ class StagingSiteTests(unittest.TestCase):
         config.write_text(config.read_text().replace("supabaseAnonKey", "anonKey"))
         with self.assertRaises(ValueError):
             staging.rewrite(self.root / "site")
+
+    def test_any_password_makes_an_address_for_staging(self):
+        address = staging.db_url(" p@ss:w/rd#%?\n")
+        self.assertEqual(live.project_from_db_url(address), staging.PROJECT)
+        self.assertEqual(urllib.parse.unquote(urllib.parse.urlsplit(address).password), "p@ss:w/rd#%?")
 
     def test_it_can_still_be_stamped_and_published(self):
         staging.rewrite(self.root / "site")
