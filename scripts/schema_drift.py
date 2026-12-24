@@ -6,7 +6,7 @@ Supabase) and is missing from the code, the tests and a rebuilt database. drift.
 
 It builds a throwaway local database from the migrations production has recorded, then compares every table, column,
 index, trigger, policy, function, grant and scheduled job (scripts/schema_drift.sql) with production's, read in one
-read-only transaction. A merged migration that is still waiting for approval is listed, but is not a difference.
+read-only transaction. A merged migration that has not been deployed yet is listed, but is not a difference.
 
 Needs SUPABASE_DB_URL, and a local Postgres of production's major version through the usual PG* variables.
 Run: SUPABASE_DB_URL=... python3 scripts/schema_drift.py report.md
@@ -131,8 +131,8 @@ def report(result):
     else:
         lines.append("Production's database matches the migrations on `main`.")
     if result.waiting:
-        lines += ["", "Merged but not in production yet, which is fine while a Deploy to production run waits for "
-                      "approval: " + ", ".join(result.waiting)]
+        lines += ["", "Merged but not in production yet, which is fine while its Deploy to production run is going: "
+                      + ", ".join(result.waiting)]
     return "\n".join(lines) + "\n"
 
 

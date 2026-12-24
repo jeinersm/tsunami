@@ -282,8 +282,8 @@ Small and low risk. Each item is its own pull request.
   - *Done when:* a pull request with a migration and a function change reaches production through the pipeline only,
     and the publish pre-check passes.
   - **Built Dec 23, not finished:** `deploy.yml` does all of this except the staging run, which needs the staging
-    project's own secrets. It counts as done after its first real migration and function change. James chose that only
-    migrations wait for his approval; functions deploy once he merges.
+    project's own secrets. It counts as done after its first real migration and function change. James chose
+    that nothing waits for a second approval: his OK to merge is the go-ahead.
 - **F11, a nightly drift check.**
   - Each night, production is compared with a database built from the migrations. Any difference opens a GitHub issue.
   - *Done when:* a deliberate harmless change made on staging, the only place it is tried, is reported the next morning.
@@ -415,6 +415,9 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
   personal data) in a database table on the Free plan, and a "Report a problem" link sends the page's debug log.
   - *Done when:* a deliberate error on staging appears in the coach view within a minute, and the Phase 4 alerts warn
     on a burst of them.
+    Built (`site/errors.js`, `app_errors`) without the burst warning, which comes with the Phase 4 alerts. The note
+    sends the screens and buttons that led up to it, never names or typed text. Until staging exists it is tested
+    locally (`tests/site/app-errors.cjs`).
 
 ### A real visual identity
 
@@ -560,8 +563,8 @@ Each reviewer gives an A or better when all of this is true:
 
 ## Decisions for you
 
-1. **Pipeline access (F10):** done Dec 23. James made the Supabase access token and the two GitHub environments, and
-   approves only runs with migrations.
+1. **Pipeline access (F10):** done Dec 23. James made the Supabase access token. His OK to merge is the go-ahead to
+   deploy, with no second approval.
 2. **Retention limits (F16):** done Dec 23. James accepted the limits above.
 3. **Second maintainer (F20):** who.
 4. **Required password characters (F2):** done Dec 22. James set Supabase's password requirements to lowercase,
@@ -579,7 +582,7 @@ since it touches only the site; F26 first, because coaches see it now. Phase 8 c
 |---|---|---|
 | 1 | 4 | Password-characters toggle |
 | 2 | 5, including one formatting-only | Review the doc cuts |
-| 3 | 2 | Nothing more: access token and approval set up Dec 23 |
+| 3 | 2 | Nothing more: access token set up Dec 23 |
 | 4 | 3 | Second admin for the runbook test |
 | 5 | 2 | Retention limits; privacy policy approval |
 | 6 | 3 | A second maintainer |

@@ -14,6 +14,7 @@
 //   LAYOUT=1                                 also check that nothing moves by itself and that every screen holds up with
 //                                            very long names, a 320-pixel phone and large text (layout.cjs)
 const { chromium, devices } = require("playwright");
+const { testAppErrors, testSentErrors } = require("./app-errors.cjs");
 const { testCapNumbers } = require("./cap-numbers.cjs");
 const { testPasswordRecovery } = require("./password-recovery.cjs");
 const { checkLayout, layoutProblems, longAnswers, watchShifts } = require("./layout.cjs");
@@ -268,13 +269,15 @@ let shot = 0;
 // 2.1 s. The size budgets are unchanged.
 // Dec 23: one more file on both, saved-schedule.js (the last practices, shown with no connection: gold star plan F38). 1.4 KB
 // took coach tools just past 185 KB, so that budget is now 190.
+// Dec 23: and errors.js (2 KB), which has to load by itself, first, to catch what breaks in the others (F40). With the
+// "Report a problem" note, booking went just past 130 KB and coach tools to 190, so those budgets are now 133 and 193.
 const BUDGETS = [
   {
     name: "Booking screen",
     hash: "#practices",
     ready: "#p-p-open",
-    files: 14,
-    kb: 130,
+    files: 15,
+    kb: 133,
     ms: 1500,
     playerOnly: true,
   },
@@ -283,8 +286,8 @@ const BUDGETS = [
     hash: "#coach",
     ready: "nav[aria-label='Coach tools']",
     coach: true,
-    files: 22,
-    kb: 190,
+    files: 23,
+    kb: 193,
     ms: 2100,
   },
 ];
@@ -3078,6 +3081,7 @@ async function done(t) {
     await done(t);
 
     await testCapNumbers({ browser, base, page, done, ok, fixtures, practice, OTHER });
+    await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
 
     // 12. Event card for a player: name, tags, dates, and the database's reason they cannot sign up.
     const ev = practice("p-event", 10, {
@@ -9470,6 +9474,8 @@ async function done(t) {
         "a stamped copy says nothing when the published version matches",
       );
       await done(t);
+
+      await testSentErrors({ browser, base: stampedBase, page, done, ok, fixtures, build: first });
 
       // F38: a font server that takes 3 seconds to answer doesn't leave the screen blank until then.
       t = await page(browser, stampedBase, fixtures(), "#practices", "", async (p) => {

@@ -128,6 +128,12 @@ attached to the run. Appium does the tapping. On a Mac with Xcode, do what the w
 journeys in Chromium. GitHub sometimes has no Mac free and cancels the job after 15 minutes without starting it: that
 says nothing about the app, so run it again.
 
+**Errors from phones** (`tests/site/app-errors.cjs`, part of the browser suite): `site/errors.js` sends an error in the
+app's own code once, without the player's sign-in, and ignores lost connections and browser extensions. Only a published
+(stamped) copy sends them. To see it for real, open the live site, run
+`setTimeout(() => import("/view-helpers.js").then((m) => m.F(NaN, {})))` in the browser's console, and look at Coach
+tools, Reports, Problems.
+
 **No connection.** The browser suite cuts the connection while the app is open, and stops the server before opening a
 published copy, to check `site/sw.js`, `site/offline.html` and `site/saved-schedule.js`. Local copies never install
 `sw.js` by themselves; only a published (stamped) copy does.

@@ -36,7 +36,7 @@ flowchart LR
 | Edge Functions | `supabase/functions/` | Talk to Stripe, Gmail and phones. They pass facts to database functions and do what those functions answer. |
 | Scheduled jobs | `pg_cron` in the database | Release unpaid holds, send email and phone alerts, retry refunds, send reminders, check money against Stripe nightly. |
 | Stripe | test mode until James says otherwise | Checkout pages, subscriptions, refunds, the billing portal. Stripe is the record of whether money moved. |
-| CI | `.github/workflows/` | Tests on every pull request; publishes `site/` after a merge, only if production has every migration and function; takes functions to production after a merge, and migrations once James approves (`deploy.yml`). |
+| CI | `.github/workflows/` | Tests on every pull request; publishes `site/` after a merge, only if production has every migration and function; takes migrations and functions to production after a merge (`deploy.yml`). |
 
 ## Where each kind of rule lives
 
@@ -93,7 +93,8 @@ older than 2 days and sends at most 400 emails a day.
 
 ## Who can do what
 
-- **Signed-out visitors** can call one function, `public_schedule`, which returns counts only.
+- **Signed-out visitors** can call two functions: `public_schedule`, which returns counts only, and `report_app_error`,
+  which only adds an error report, up to a daily limit.
 - **Players** read and change their own rows. Row policies limit reads; changes go through functions that check
   `auth.uid()`.
 - **Coaches and admins** need two-step sign-in in every session; `is_coach()` and `is_admin()` check it in the

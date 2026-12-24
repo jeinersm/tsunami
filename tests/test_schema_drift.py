@@ -109,7 +109,7 @@ class SchemaDriftTests(unittest.TestCase):
                "revoke all on function public.rls_auto_enable() from public, anon, authenticated")
         self.assertEqual(self.drift_after(sql).differences, [])
 
-    def test_a_merged_migration_waiting_for_approval_is_not_a_difference(self):
+    def test_a_merged_migration_not_deployed_yet_is_not_a_difference(self):
         db = f"{TEMPLATE}_behind"
         self.addCleanup(subprocess.run, ["dropdb", "--if-exists", db], check=True, capture_output=True)
         drift.build_database(ROOT, db, VERSIONS[:-1])
