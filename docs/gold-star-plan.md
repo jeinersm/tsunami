@@ -354,6 +354,9 @@ Small and low risk. Each item is its own pull request.
   - `deno test --coverage` runs for the Edge Functions, and CI reports it.
   - A floor is set at today's number, so coverage can rise but not fall.
   - *Done when:* CI fails if function coverage drops below the floor.
+  - **Built Dec 24:** measuring showed that no test ran any function's own `index.ts`, where the sign-in checks are.
+    `tests/functions/endpoints_test.ts` now calls all 15 as deployed. The floors, 90% of lines and 83% of branches, are in
+    `tests/check_function_coverage.py`, which also fails for a function no test loads.
 - **F20, a second maintainer.**
   - Someone other than you sets up the repo from the README alone and runs every test suite.
   - They then ship one small change through the Phase 3 pipeline.
