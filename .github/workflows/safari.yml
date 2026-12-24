@@ -1,6 +1,8 @@
 # The main journeys in real Mobile Safari. GitHub is often short of Macs and gives up on a job after about 15 minutes, so
 # this runs after a merge and every night, not on pull requests, where it would hold up a merge or look like a broken app.
-# If no Apple-chip Mac comes free, an Intel one is asked (GitHub offers those until fall 2027).
+# An Intel Mac goes first: it is slower, but one is nearly always free. An Apple-chip one is asked only if the Intel one
+# gave no answer, because when none comes free GitHub marks the whole run as failed, even if the tests then pass
+# elsewhere. GitHub offers Intel Macs until fall 2027.
 # For a change that Safari might treat differently, start it by hand on the branch before merging.
 name: iPhone Safari
 
@@ -12,8 +14,8 @@ on:
     - cron: "23 9 * * *"   # 1:23 AM Pacific in winter, 2:23 AM in summer
   workflow_dispatch:
     inputs:
-      intel:
-        description: Go straight to an Intel Mac
+      apple:
+        description: Go straight to an Apple-chip Mac (faster, if one is free)
         type: boolean
         default: false
 
@@ -26,27 +28,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  apple:
-    name: Apple-chip Mac
-    if: inputs.intel != true
-    uses: ./.github/workflows/safari-on-a-mac.yml
-    with:
-      mac: macos-15
-      minutes: 30
-
   intel:
     name: Intel Mac
-    needs: apple
-    if: ${{ !cancelled() && needs.apple.outputs.started != 'true' }}
+    if: inputs.apple != true
     uses: ./.github/workflows/safari-on-a-mac.yml
     with:
       mac: macos-15-intel
       minutes: 60
       slow: true
 
+  apple:
+    name: Apple-chip Mac
+    needs: intel
+    if: ${{ !cancelled() && !contains(fromJSON('["success", "failure"]'), needs.intel.outputs.tests) }}
+    uses: ./.github/workflows/safari-on-a-mac.yml
+    with:
+      mac: macos-15
+      minutes: 30
+
   result:
     name: iPhone Safari result
-    needs: [apple, intel]
+    needs: [intel, apple]
     # Not when a newer merge has replaced this run: that one gives the result.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
@@ -55,12 +57,12 @@ jobs:
       - name: Fail only if a Mac ran the tests and something broke
         env:
           STARTED: ${{ needs.apple.outputs.started || needs.intel.outputs.started }}
-          INTEL: ${{ needs.apple.outputs.started != 'true' }}
+          APPLE: ${{ needs.apple.outputs.started }}
           TESTS: ${{ needs.apple.outputs.tests || needs.intel.outputs.tests }}
         run: |
           if [ "$TESTS" = success ]; then
             echo "Every journey passed in iPhone Safari."
-          elif [ "$STARTED" = true ] && [ "$INTEL" = true ] && [ "$TESTS" != failure ]; then
+          elif [ "$STARTED" = true ] && [ "$APPLE" != true ] && [ "$TESTS" != failure ]; then
             echo "::notice::Not tested: only a slow Intel Mac was free, and it stopped answering or ran out of time."
           elif [ "$STARTED" = true ]; then
             echo "::error::The iPhone Safari tests failed, or couldn't be set up. See the job above."

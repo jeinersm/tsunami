@@ -303,6 +303,17 @@ textarea{font:inherit;width:100%;border:1.5px solid var(--line);border-radius:va
 /* coach tools: five tabs, TeamUp upload, roster notes */
 .tabs.five{grid-template-columns:repeat(5,1fr)}
 .tabs.five a{font-size:var(--fs-2);padding:var(--sp-5) var(--sp-1)}
+/* How to install on an iPhone (install-help.js). */
+.ios-icon{width:1.3em;height:1.3em;vertical-align:-.25em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ios-icon.more{stroke-width:3.4;border:1.5px solid currentColor;border-radius:var(--r-pill)}
+.safari-bar{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:var(--sp-4);align-items:center;padding:var(--sp-5);border-radius:var(--r-2);background:var(--bg);color:var(--muted);text-align:center}
+.safari-bar>span{line-height:44px;border-radius:var(--r-pill);background:var(--card);border:1px solid var(--line);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.safari-bar>.here{color:var(--wave);border:2px solid var(--wave)}
+.safari-bar .more{border:0}
+.bar-probe{position:fixed;top:0;height:100vh;height:100svh;visibility:hidden}
+.share-arrow{display:flex;flex-direction:column;align-items:center;gap:var(--sp-3);color:var(--wave);font-weight:700}
+.share-arrow svg{width:32px;height:32px}
+@media (orientation:landscape){.share-arrow{display:none}}
 ol.steps{margin:0;padding-left:var(--sp-7);display:flex;flex-direction:column;gap:var(--sp-3);font-size:var(--fs-3)}
 .btn.upload{position:relative;overflow:hidden;align-self:flex-start;cursor:pointer}
 .btn.upload input{position:absolute;inset:0;opacity:0;cursor:pointer}
