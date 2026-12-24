@@ -99,6 +99,10 @@ jobs:
         if: matrix.suite == 'database'
         run: python3 -m unittest discover -s tests -p test_check_live_backend.py
 
+      - name: Test the nightly check that production matches the migrations
+        if: matrix.suite == 'database'
+        run: python3 -m unittest discover -s tests -p test_schema_drift.py
+
       - name: Test database
         if: matrix.suite == 'database'
         run: |

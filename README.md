@@ -47,7 +47,7 @@ Open **Tsunami** from your Home Screen and sign in. Practice signup and payment 
 | `site/` | The app shell and views in `app.js`, client setup and requests in `supabase-client.js`, staff scheduling in `practice-scheduling.js`, the player account in `account.js`, and the Coach tools Members, Payments, Reports, Setup, TeamUp and USA Water Polo workflows in `coach-members.js`, `coach-payments.js`, `coach-reports.js`, `coach-setup.js`, `coach-teamup.js` and `coach-usawp.js` (the last loads only when its tab opens), with the CSV reader they share in `csv.js`. The pinned Supabase SDK is in `vendor/`. |
 | `PRIVACY_POLICY_DRAFT.md` | Review-only draft matching the current data and account-closure behavior. It is not published in the app; confirm the listed open items before publishing through Coach tools, Setup. |
 | `tests/` | Database tests, function tests, browser checks, a rush test, and live checks against the real project (see Testing). |
-| `scripts/` | Backups and restore, the schema snapshot, the pre-publish production check, SQL through the Management API. |
+| `scripts/` | Backups and restore, the schema snapshot, the pre-publish production check, the nightly drift check, SQL through the Management API. |
 | `prototype/artifact-index.html` | The earlier claude.ai prototype the site was ported from. Reference only. |
 
 ## Setup
