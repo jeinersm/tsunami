@@ -21,6 +21,8 @@ every step and part in light and dark. Nothing in the app links to that page.
 - A screen has one main button (`.btn.primary`) at most. Everything else is plain or quiet (`.ghost`).
 - Everything you tap is at least 44 by 44 px, except links inside a sentence. The team picker, where 2 to 4 teams share a
   phone's width, may go down to 24.
+- Something waiting for the player is a row in the "needs you" area (`need(...)` in `site/practices-view.js`): what, by when,
+  and one button. A banner is only for something they can do nothing about, or that belongs to one page.
 - An error goes where it happened and stays: under its field (`showProblem(message, field)`, or throw `fieldError` inside
   `act()`), otherwise beside the button that was tapped. A toast only confirms something short. `site/problems.js` does
   the placing.

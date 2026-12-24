@@ -275,6 +275,7 @@ let shot = 0;
 // "Report a problem" note, booking went just past 130 KB and coach tools to 190, so those budgets are now 133 and 193.
 // Dec 24: one more file on both, problems.js (2.5 KB: errors beside their cause, gold star plan F27), which every screen
 // needs. Booking went just past 133 KB, so that budget is now 135; the times didn't change.
+// Also Dec 24: the "needs you" area and first-run checklist (F29, F33) took coach tools just past 193 KB, now 195.
 const BUDGETS = [
   {
     name: "Booking screen",
@@ -291,7 +292,7 @@ const BUDGETS = [
     ready: "nav[aria-label='Coach tools']",
     coach: true,
     files: 24,
-    kb: 193,
+    kb: 195,
     ms: 2100,
   },
 ];
@@ -1649,7 +1650,7 @@ async function done(t) {
         .isVisible(),
       "card also shows the opened spot",
     );
-    await t.p.locator(".banner").getByRole("button", { name: "Pay $15" })
+    await t.p.locator(".need").getByRole("button", { name: "Pay $15" })
       .click();
     await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-promo/);
     ok(true, "Pay on the banner opens Checkout for the promoted signup");
@@ -3195,11 +3196,9 @@ async function done(t) {
         },
       }),
     );
-    await t.p.getByText(
-      /Before you can sign up, agree to the Team code of conduct on your/,
-    ).waitFor();
-    ok(true, "a new version asks the player to agree again");
-    await t.p.getByRole("link", { name: "Account page" }).click();
+    await t.p.locator(".need").getByText("Agree to the Team code of conduct.").waitFor();
+    ok(!(await t.p.locator("#first-run").count()), "a new version asks the player to agree again, with no checklist");
+    await t.p.locator("#needs-you").getByRole("link", { name: /^Read/ }).click();
     await t.p.locator("#agreements").getByText(
       "Team code of conduct · version 2",
     ).waitFor();
@@ -3237,9 +3236,15 @@ async function done(t) {
         },
       }),
     );
-    await t.p.getByText(
-      /Before you can sign up, fill in and confirm your details, and agree to the Team code of conduct/,
-    ).waitFor();
+    const first = t.p.locator("#first-run");
+    await first.getByText("Before your first practice: 1 of 3 done").waitFor();
+    ok(
+      (await first.locator("li").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim()).join(" | ") ===
+          "✓ Create your account (done) | Fill in and confirm your details Fill in | Agree to the Team code of conduct Read" &&
+        !(await t.p.locator(".need").count()) &&
+        await first.getByRole("link", { name: "Fill in: your details" }).evaluate((el) => el.matches(".primary")),
+      "a new player sees every step on one card, the next one as the main button, and no rows repeating them",
+    );
     const newCard = t.p.locator("#p-p-open");
     ok(
       await newCard.getByText(
@@ -3249,6 +3254,14 @@ async function done(t) {
         await newCard.getByRole("link", { name: "Open Account" }).isVisible(),
       "a new player's card says to finish setting up the account, not just the code of conduct, with a link to Account",
     );
+    await first.getByRole("link", { name: "Read: Team code of conduct" }).click();
+    await t.p.locator("#agreements").waitFor();
+    await t.p.waitForFunction(() => {
+      const { top } = document.querySelector("#agreements").getBoundingClientRect();
+      const end = scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
+      return top >= document.querySelector("header.top").offsetHeight && (end || top < 120) && top < innerHeight;
+    });
+    ok(true, "a step opens the Account page at its own section, below the header");
     await done(t);
     // With only the code of conduct left, the card names it.
     t = await page(
@@ -3269,9 +3282,7 @@ async function done(t) {
         },
       }),
     );
-    await t.p.getByText(
-      /Before you can sign up, agree to the Team code of conduct on your/,
-    ).waitFor();
+    await t.p.locator(".need").getByText("Agree to the Team code of conduct.").waitFor();
     ok(
       await t.p.locator("#p-p-open").getByText(coc).isVisible(),
       "with one step left, the card names it",
@@ -4435,13 +4446,13 @@ async function done(t) {
       fixtures({ membership: pastDue }),
       "#practices",
     );
-    const warn = t.p.locator(".banner.bad").filter({
+    const warn = t.p.locator(".need.bad").filter({
       hasText: "Your membership payment didn't go through",
     });
     await warn.waitFor();
     ok(
       /covers practices until/.test(await warn.innerText()) &&
-        await warn.getByRole("link", { name: "Account page" }).isVisible(),
+        await warn.getByRole("link", { name: "Fix it" }).isVisible(),
       "practices page: payment failed, covered until when, and where to fix it",
     );
     await done(t);
@@ -4505,13 +4516,13 @@ async function done(t) {
       fixtures({ membership: carryOver }),
       "#practices",
     );
-    const bankWarn = t.p.locator(".banner.bad").filter({
+    const bankWarn = t.p.locator(".need.bad").filter({
       hasText: "bank payment for your Annual membership didn't go through",
     });
     await bankWarn.waitFor();
     ok(
       /hasn't started/.test(await bankWarn.innerText()) &&
-        await bankWarn.getByRole("link", { name: "Account page" }).isVisible(),
+        await bankWarn.getByRole("link", { name: "Buy again" }).isVisible(),
       "practices page: the Annual bank payment failed, the membership hasn't started, and where to buy it again",
     );
     await done(t);
@@ -4989,14 +5000,12 @@ async function done(t) {
         },
       }),
     );
-    await t.p.getByText(
-      /check the details we brought over from TeamUp and confirm them/,
-    ).waitFor();
+    await t.p.locator("#first-run").getByText("Check the details we brought over from TeamUp").waitFor();
     ok(
       !(await t.p.getByText(/Connect your TeamUp/i).count()),
       "TeamUp history is connected without asking",
     );
-    await t.p.getByRole("link", { name: "Account page" }).click();
+    await t.p.getByRole("link", { name: "Check: your details" }).click();
     await t.p.locator("#details").getByText(/We brought these over from TeamUp/)
       .waitFor();
     ok(
@@ -5348,11 +5357,11 @@ async function done(t) {
     );
     await t.p.getByText("A spot opened, claim it.").waitFor();
     ok(
-      !(await t.p.locator(".banner").getByRole("button", { name: /Pay/ })
+      !(await t.p.locator(".need").getByRole("button", { name: /Pay/ })
         .count()),
       "a covered spot asks to claim, not pay",
     );
-    await t.p.locator(".banner").getByRole("button", { name: "Claim spot" })
+    await t.p.locator(".need").getByRole("button", { name: "Claim spot" })
       .click();
     await t.p.getByText("You're in.", { exact: true }).waitFor();
     ok(
@@ -5570,10 +5579,10 @@ async function done(t) {
       return fx;
     };
     const choiceText = "USA Water Polo has two memberships for you. Which one is yours?";
-    const pointerText = "USA Water Polo has two memberships for you. Choose yours on your Account page.";
+    const pointerText = "USA Water Polo has two memberships for you. Which one is yours? Choose";
     t = await page(browser, base, withChoice(fixtures()), "#practices");
     await t.p.locator("#p-p-open").waitFor();
-    const pointer = t.p.locator(".banner").filter({
+    const pointer = t.p.locator(".need").filter({
       hasText: "USA Water Polo has two memberships for you",
     });
     ok(
@@ -5581,7 +5590,7 @@ async function done(t) {
       "booking screen: the pointer reads word for word",
     );
     ok(
-      await pointer.getByRole("link", { name: "Account page" }).getAttribute(
+      await pointer.getByRole("link", { name: /^Choose/ }).getAttribute(
         "href",
       ) === "#account",
       "booking screen: the pointer links to the Account page",
@@ -5612,14 +5621,14 @@ async function done(t) {
     };
     t = await page(browser, base, withChoice3(fixtures()), "#practices");
     await t.p.locator("#p-p-open").waitFor();
-    const pointer3 = t.p.locator('.banner[data-k="usawchoice"]');
+    const pointer3 = t.p.locator('.need[data-k="usawchoice"]');
     ok(
       (await pointer3.innerText()).replace(/\s+/g, " ").trim() ===
-        "USA Water Polo has three memberships for you. Choose yours on your Account page.",
+        "USA Water Polo has three memberships for you. Which one is yours? Choose",
       "booking screen: with three memberships the pointer says three, word for word",
     );
     ok(
-      await pointer3.getByRole("link", { name: "Account page" }).getAttribute(
+      await pointer3.getByRole("link", { name: /^Choose/ }).getAttribute(
         "href",
       ) === "#account",
       "booking screen: the three-membership pointer links to the Account page",
@@ -7935,14 +7944,14 @@ async function done(t) {
       amount: 1500,
     }];
     t = await page(browser, base, fixtures({ owed: OWED }));
-    await t.p.locator(".banner.owed").getByText("You owe $15.").waitFor();
+    await t.p.locator(".need.owed").getByText("You owe $15.").waitFor();
     ok(
       /A coach added you to Martin Luther King Jr\. Pool, Friday Dec 11\./.test(
-        await t.p.locator(".banner.owed").innerText(),
+        await t.p.locator(".need.owed").innerText(),
       ),
       "a player sees what they owe",
     );
-    await t.p.locator(".banner.owed").getByRole("button", { name: "Pay $15" })
+    await t.p.locator(".need.owed").getByRole("button", { name: "Pay $15" })
       .click();
     await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-ow/);
     ok(true, "Pay opens Stripe Checkout for what they owe");
@@ -7972,7 +7981,7 @@ async function done(t) {
     ok(
       /A coach added you to Martin Luther King Jr\. Pool, Friday Dec 11\. Pay it to sign up for more\./
         .test(
-          await t.p.locator(".banner.owed").innerText(),
+          await t.p.locator(".need.owed").innerText(),
         ),
       "the owed banner says paying lets them sign up again",
     );
@@ -8017,12 +8026,54 @@ async function done(t) {
     await t.p.locator("#p-p-open").getByRole("button", {
       name: "See what you owe",
     }).click();
-    await t.p.waitForFunction(() => document.activeElement && !!document.activeElement.closest(".banner.owed"));
+    await t.p.waitForFunction(() => document.activeElement && !!document.activeElement.closest(".need.owed"));
     ok(
-      (await t.p.locator(".banner.owed").count()) === 2,
+      (await t.p.locator(".need.owed").count()) === 2,
       "with two sessions owed, See what you owe goes to the list at the top",
     );
     await done(t);
+    // Gold star plan F29: three things owed on an iPhone SE (what Safari shows of it), and the practices still start on
+    // the first screen. With more, the rest open on a tap.
+    const owedMany = (n) =>
+      Array.from({ length: n }, (_, i) => ({
+        signup_id: "s-many" + i,
+        practice_id: "p-past",
+        label: "Martin Luther King Jr. Pool, Friday Dec " + (4 + i),
+        amount: 1500,
+      }));
+    for (const n of [3, 5]) {
+      t = await page(browser, base, fixtures({ owed: owedMany(n) }));
+      await t.p.setViewportSize({ width: 375, height: 667 });
+      await t.p.locator(".need.owed").first().waitFor();
+      // Measured as on the live site once it takes real money: without the test-version notice.
+      const seen = await t.p.locator("article.card .head").first().evaluate((el) => {
+        document.querySelector("#test-notice")?.remove();
+        const { bottom } = el.getBoundingClientRect();
+        return {
+          name: Math.round(el.querySelector("h3").getBoundingClientRect().top),
+          bottom: Math.round(bottom),
+          y: scrollY,
+        };
+      });
+      ok(
+        seen.y === 0 && seen.name <= 525 && seen.bottom <= 647,
+        n + " things owed on an iPhone SE: the first practice shows without scrolling, its name in Safari and its " +
+          `whole heading in the Home Screen app (${seen.name} and ${seen.bottom} px)`,
+      );
+      ok(
+        (await t.p.locator(".need").count()) === (n > 3 ? 2 : 3),
+        n > 3 ? "with more than three, two show and a button opens the rest" : "all three show",
+      );
+      if (n > 3) {
+        await t.p.getByRole("button", { name: "Show 3 more" }).click();
+        ok(
+          (await t.p.locator(".need").count()) === 5 &&
+            await t.p.getByRole("button", { name: "Show less" }).getAttribute("aria-expanded") === "true",
+          "the rest of the list opens on a tap",
+        );
+      }
+      await done(t);
+    }
     // 027: a spot held for someone who owes: they pay what they owe first, then claim or pay for the spot.
     const heldEnd = new Date(Date.now() + 25 * 6e4).toISOString();
     t = await page(
@@ -8040,7 +8091,7 @@ async function done(t) {
         },
       }),
     );
-    const hb = t.p.locator(".banner:not(.owed)");
+    const hb = t.p.locator(".need.held");
     await hb.getByText(
       "A spot opened. Pay what you owe first, then pay for it.",
     ).waitFor();
@@ -8081,7 +8132,7 @@ async function done(t) {
         },
       }),
     );
-    await t.p.locator(".banner:not(.owed)").getByText(
+    await t.p.locator(".need.held").getByText(
       "A spot opened. Pay what you owe first, then claim it.",
     )
       .waitFor();
@@ -9330,7 +9381,7 @@ async function done(t) {
       amount: 1500,
     }];
     t = await page(browser, base, fixtures({ owed: due }), "#practices");
-    const secondDue = t.p.locator(".banner.owed").filter({
+    const secondDue = t.p.locator(".need.owed").filter({
       hasText: "the second session",
     }).getByRole("button", {
       name: "Pay $15",
@@ -9341,7 +9392,7 @@ async function done(t) {
     });
     await t.p.evaluate(() => window.__FIXTURES.owed.shift());
     await refreshVisible(t.p);
-    await t.p.locator(".banner.owed").filter({ hasText: "the first session" })
+    await t.p.locator(".need.owed").filter({ hasText: "the first session" })
       .waitFor({ state: "detached" });
     ok(
       await secondDue.evaluate((el) => el === window.__paymentAction && el === document.activeElement),

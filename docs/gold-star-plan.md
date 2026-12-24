@@ -380,6 +380,9 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
 - **F29, one "needs you" area.** Action banners merge into one list at the top, most urgent first (pay before a hold
   runs out, then owed, then profile), each with one button. The practice list starts on the first screen.
   - *Done when:* with three things owed, the first practice still shows without scrolling on an iPhone SE.
+  - Built: `needsYou()` in `site/practices-view.js`. With more than three things, two show and a button opens the rest.
+    Notices with nothing to do (bookings paused, payment being confirmed) stay outside it. "Give it up" is on the
+    practice card only. The test-version notice takes some of the first screen until real payments start.
 - **F30, simpler coach navigation.** Group the seven sections into four (Today, People, Money, Setup) with the rest
   one tap down, and Reports as a list rather than a second tab grid.
   - *Done when:* coach navigation takes one row on a 375-pixel-wide phone.
@@ -398,6 +401,8 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
 - **F33, a first-run checklist.** One card for a new player: "Before your first practice: 2 of 4 done", with each step
   linked. Banners for those steps stop once the card shows.
   - *Done when:* a new player sees every remaining step on one screen.
+  - Built: `setupSteps()` and `firstRun()` in `site/practices-view.js`. Each step opens its own section of the Account
+    page. Someone already set up who has a new version to agree to gets one "needs you" row instead.
 - **F34, shorter explanations.** Each long paragraph becomes one line plus "How this works", opened on tap.
   - *Done when:* no explanation before a screen's main content runs longer than two lines on a phone.
 - **F35, test with players.** Five players and two coaches, on their own phones, each try: sign up, book and pay, join

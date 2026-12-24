@@ -592,7 +592,11 @@ function payOwedButton() {
     class: "btn sm",
     text: "See what you owe",
     onclick: () => {
-      const el = document.querySelector(".banner.owed");
+      if (!S.allNeeds) {
+        S.allNeeds = true;
+        render();
+      }
+      const el = document.querySelector(".need.owed");
       if (el) {
         el.scrollIntoView({ behavior: "smooth", block: "center" });
         const b = el.querySelector("button");
@@ -871,199 +875,231 @@ function laterRow(p) {
   );
 }
 
-function heldBanners() {
-  const out = [];
-  if (pausedNote()) {
-    out.push(
-      h("div", { class: "banner bad", id: "paused-banner", "data-k": "paused" }, h("span", { text: pausedNote() })),
-    );
-  }
-  if (S.confirming) {
-    out.push(
-      h(
+// What is happening, with nothing to do about it.
+function statusBanners() {
+  return [
+    pausedNote()
+      ? h("div", { class: "banner bad", id: "paused-banner", "data-k": "paused" }, h("span", { text: pausedNote() }))
+      : null,
+    S.confirming
+      ? h(
         "div",
         { class: "banner info", "data-k": "confirming:" + S.confirming.kind + ":" + S.confirming.id },
         h("b", { text: S.confirming.kind === "member" ? "Confirming your membership…" : "Confirming payment…" }),
         "Stripe is telling us about your payment. This usually takes a few seconds.",
-      ),
-    );
-  }
-  for (const p of S.practices) {
-    const s = S.mine[p.id];
-    if (!s || s.status !== "pending" || p.cancelled || isPast(p) || S.bookingErrors?.owed) continue;
-    if (paymentConfirming(s)) continue;
-    const payIt = heldNeedsPay(s), owes = (S.owed || []).length > 0;
-    out.push(
-      h(
-        "div",
-        { class: "banner", "data-k": "held:" + s.id },
-        h(
-          "span",
-          {},
-          h("b", {
-            text: owes
-              ? (s.promoted_at ? "A spot opened. " : "Your spot is held. ") + "Pay what you owe first, then " +
-                (payIt ? "pay for" : "claim") + " it. "
-              : s.promoted_at
-              ? (payIt ? "A spot opened, pay to claim it. " : "A spot opened, claim it. ")
-              : "Finish paying to keep your spot. ",
-          }),
-          (p.goalieCap === 0 ? "Spot" : roleName(s.role) + " spot") + " at " + label(p) + ", " +
-            F(p.start, { weekday: "short", month: "short", day: "numeric" }) + ". Held until " +
-            until(ms(s.hold_expires_at)) + ".",
-        ),
-        h(
-          "div",
-          { class: "row" },
-          owes
-            ? payOwedButton()
-            : payIt
-            ? h("button", { class: "btn sm", text: "Pay " + money(s.amount_cents), onclick: () => pay(s) })
-            : h("button", { class: "btn sm", text: "Claim spot", onclick: () => claimHeld(s) }),
-          h("button", {
-            class: "btn sm ghost",
-            text: "Give it up",
-            onclick: () => cancelMine(s),
-          }),
-        ),
-      ),
-    );
-  }
-  for (const o of S.owed || []) {
-    if (paymentConfirming(o)) continue;
-    out.push(
-      h(
-        "div",
-        { class: "banner bad owed", "data-k": "owed:" + o.signup_id },
-        h(
-          "span",
-          {},
-          h("b", { text: "You owe " + money(o.amount) + ". " }),
-          "A coach added you to " + o.label + ". Pay it to sign up for more.",
-        ),
-        h("button", {
-          class: "btn sm",
-          text: "Pay " + money(o.amount),
-          onclick: () => act(() => startCheckout(o.signup_id), (r) => r),
-        }),
-      ),
-    );
-  }
-  for (const p of S.practices) {
-    if (!S.invites[p.id] || S.mine[p.id] || p.cancelled || isPast(p)) continue;
-    out.push(
-      h(
-        "div",
-        { class: "banner info", "data-k": "invite:" + p.id },
-        h(
-          "span",
-          {},
-          h("b", { text: "You're invited: " }),
-          label(p) + ", " + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + ". ",
-        ),
-        h("button", {
-          class: "btn sm",
-          text: "See it",
-          onclick: () => {
-            S.tab = "all";
-            render();
-            const el = document.getElementById("p-" + p.id);
-            if (el) el.scrollIntoView({ behavior: "smooth" });
-          },
-        }),
-      ),
-    );
-  }
-  const m = S.membership || {};
+      )
+      : null,
+  ].filter(Boolean);
+}
+
+// The "needs you" area (gold star plan F29): everything waiting for the player in one list, most urgent first, each
+// with one button. Up to three show; of more, two and a button for the rest, so the practices start on the first screen.
+const NEEDS_SHOWN = 3;
+const need = (key, cls, title, detail, button) =>
+  h(
+    "div",
+    { class: "need" + (cls ? " " + cls : ""), "data-k": key },
+    h("div", {}, h("b", { text: title }), " ", h("span", { text: detail })),
+    button,
+  );
+// A button to one section of the Account page.
+const toAccount = (section, text, about) =>
+  h("a", {
+    class: "btn sm",
+    href: "#account",
+    text,
+    "aria-label": about ? text + ": " + about : null,
+    onclick: () => {
+      S.goTo = section;
+    },
+  });
+
+function heldNeeds() {
+  const owes = (S.owed || []).length > 0;
+  return S.practices.map((p) => [p, S.mine[p.id]])
+    .filter(([p, s]) =>
+      s && s.status === "pending" && !p.cancelled && !isPast(p) && !S.bookingErrors?.owed && !paymentConfirming(s)
+    )
+    .sort((x, y) => ms(x[1].hold_expires_at) - ms(y[1].hold_expires_at))
+    .map(([p, s]) => {
+      const payIt = heldNeedsPay(s);
+      return need(
+        "held:" + s.id,
+        "held",
+        owes
+          ? (s.promoted_at ? "A spot opened. " : "Your spot is held. ") + "Pay what you owe first, then " +
+            (payIt ? "pay for" : "claim") + " it."
+          : s.promoted_at
+          ? (payIt ? "A spot opened, pay to claim it." : "A spot opened, claim it.")
+          : "Finish paying to keep your spot.",
+        (p.goalieCap === 0 ? "Spot" : roleName(s.role) + " spot") + " at " + label(p) + ", " +
+          F(p.start, { weekday: "short", month: "short", day: "numeric" }) + ". Held until " +
+          until(ms(s.hold_expires_at)) + ".",
+        owes
+          ? payOwedButton()
+          : payIt
+          ? h("button", { class: "btn sm", text: "Pay " + money(s.amount_cents), onclick: () => pay(s) })
+          : h("button", { class: "btn sm", text: "Claim spot", onclick: () => claimHeld(s) }),
+      );
+    });
+}
+const owedNeeds = () =>
+  (S.owed || []).filter((o) => !paymentConfirming(o)).map((o, i) =>
+    need(
+      "owed:" + o.signup_id,
+      "bad owed",
+      "You owe " + money(o.amount) + ".",
+      "A coach added you to " + o.label + "." + (i ? "" : " Pay it to sign up for more."),
+      h("button", {
+        class: "btn sm",
+        text: "Pay " + money(o.amount),
+        onclick: () => act(() => startCheckout(o.signup_id), (r) => r),
+      }),
+    )
+  );
+function membershipNeeds() {
+  const m = S.membership || {}, out = [];
   if (m.status === "past_due" && m.stripe) {
-    out.push(
-      h(
-        "div",
-        { class: "banner bad" },
-        h(
-          "span",
-          {},
-          h("b", { text: "Your membership payment didn't go through. " }),
-          (m.active && m.covered_until
-            ? "Your membership covers practices until " + until(ms(m.covered_until)) + ". "
-            : "Your membership isn't covering practices until a payment goes through. ") +
-            "Update your card or bank account on your ",
-          h("a", { href: "#account", text: "Account page" }),
-          " (Manage billing).",
-        ),
-      ),
-    );
+    out.push(need(
+      "past-due",
+      "bad",
+      "Your membership payment didn't go through.",
+      m.active && m.covered_until
+        ? "It covers practices until " + until(ms(m.covered_until)) + ". Update your card or bank account."
+        : "It isn't covering practices until a payment goes through. Update your card or bank account.",
+      toAccount("membership", "Fix it", "membership payment"),
+    ));
   }
   // An Annual bought by bank whose payment failed days later: they left Checkout believing they had paid.
   if (m.bank_failed) {
-    out.push(
-      h(
-        "div",
-        { class: "banner bad" },
-        h(
-          "span",
-          {},
-          h("b", {
-            text: "The bank payment for your " + (m.bank_failed.plan || "") + " membership didn't go through, ",
-          }),
-          "so it hasn't started. Buy it again with a card or another bank account on your ",
-          h("a", { href: "#account", text: "Account page" }),
-          ".",
-        ),
-      ),
-    );
+    out.push(need(
+      "bank-failed",
+      "bad",
+      "The bank payment for your " + (m.bank_failed.plan || "") + " membership didn't go through.",
+      "So it hasn't started. Buy it again with a card or another bank account.",
+      toAccount("membership", "Buy again", "membership"),
+    ));
   }
-  // Two (or more) USA Water Polo memberships: only a pointer to the Account page. It never blocks booking, so it is not
-  // in setupTodo.
-  if (Array.isArray(S.me?.usaw_choice) && S.me.usaw_choice.length) {
-    out.push(
-      h(
-        "div",
-        { class: "banner info", "data-k": "usawchoice" },
-        h(
-          "span",
-          {},
-          "USA Water Polo has " + countWord(S.me.usaw_choice.length) + " memberships for you. Choose yours on your ",
-          h("a", { href: "#account", text: "Account page" }),
-          ".",
-        ),
-      ),
-    );
-  }
-  const todo = setupTodo();
-  if (todo.length) {
-    out.push(
-      h(
-        "div",
-        { class: "banner" },
-        h(
-          "span",
-          {},
-          "Before you can sign up, " + todo.join(", and ") + " on your ",
-          h("a", { href: "#account", text: "Account page" }),
-          ".",
-        ),
-      ),
-    );
-  }
-  // One main button to a screen: the most urgent thing here. The same action on a practice card stays plain.
-  const first = out.map((b) => b.querySelector(".btn:not(.ghost)")).find(Boolean);
-  if (first) first.classList.add("primary");
   return out;
 }
-// What a player still has to do on their Account page before they can sign up (the database checks the same things).
-function setupTodo() {
-  const todo = [];
-  if (S.me && !S.me.profile_confirmed_at) {
-    todo.push(
-      S.teamupLinked
-        ? "check the details we brought over from TeamUp and confirm them"
-        : "fill in and confirm your details",
-    );
+const inviteNeeds = () =>
+  S.practices.filter((p) => S.invites[p.id] && !S.mine[p.id] && !p.cancelled && !isPast(p)).map((p) =>
+    need(
+      "invite:" + p.id,
+      "",
+      "You're invited:",
+      label(p) + ", " + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + ".",
+      h("button", {
+        class: "btn sm",
+        text: "See it",
+        onclick: () => {
+          S.tab = "all";
+          render();
+          const el = document.getElementById("p-" + p.id);
+          if (el) el.scrollIntoView({ behavior: "smooth" });
+        },
+      }),
+    )
+  );
+function needsYou() {
+  const steps = setupSteps(), todo = steps.filter((x) => !x.done);
+  const rows = [
+    ...heldNeeds(),
+    ...owedNeeds(),
+    ...membershipNeeds(),
+    ...(todo.length && isFirstRun()
+      ? [firstRun(steps)]
+      : todo.map((x) => need("setup:" + x.name, "", x.name + ".", "Needed before you can sign up.", x.button()))),
+  ];
+  // Two (or more) USA Water Polo memberships: only a pointer to the Account page. It never blocks booking, so it is not
+  // a setup step.
+  const choices = Array.isArray(S.me?.usaw_choice) ? S.me.usaw_choice.length : 0;
+  if (choices) {
+    rows.push(need(
+      "usawchoice",
+      "",
+      "USA Water Polo has " + countWord(choices) + " memberships for you.",
+      "Which one is yours?",
+      toAccount("usaw-choice", "Choose", "your USA Water Polo membership"),
+    ));
   }
+  rows.push(...inviteNeeds());
+  if (!rows.length) return null;
+  const more = rows.length > NEEDS_SHOWN ? rows.length - NEEDS_SHOWN + 1 : 0;
+  const list = h(
+    "section",
+    { class: "needs", id: "needs-you", "aria-labelledby": "needs-title" },
+    h("h2", { class: "eyebrow", id: "needs-title", text: "Needs you" }),
+    S.allNeeds ? rows : rows.slice(0, rows.length - more),
+    more > 0
+      ? h("button", {
+        class: "linkish",
+        "data-k": "more-needs",
+        "aria-expanded": String(!!S.allNeeds),
+        text: S.allNeeds ? "Show less" : "Show " + more + " more",
+        onclick: () => {
+          S.allNeeds = !S.allNeeds;
+          render();
+        },
+      })
+      : null,
+  );
+  // One main button to a screen: the most urgent thing here. The same action on a practice card stays plain.
+  list.querySelector(".btn")?.classList.add("primary");
+  return list;
+}
+
+// What a player does on their Account page before they can sign up (the database checks the same things).
+function setupSteps() {
+  if (!S.me) return [];
   const missing = missingAgreements();
-  if (S.me && missing.length) todo.push("agree to the " + missing.map((a) => agreementName(a)).join(" and "));
-  return todo;
+  const details = S.teamupLinked ? "Check the details we brought over from TeamUp" : "Fill in and confirm your details";
+  return [
+    {
+      section: "details",
+      name: details,
+      done: !!S.me.profile_confirmed_at,
+      button: () => toAccount("details", S.teamupLinked ? "Check" : "Fill in", "your details"),
+    },
+    ...S.agreements.filter((a) => a.kind !== "privacy").map((a) => ({
+      section: "agreements",
+      name: "Agree to the " + agreementName(a),
+      done: !missing.includes(a),
+      button: () => toAccount("agreements", "Read", agreementName(a)),
+    })),
+  ];
+}
+const setupTodo = () => setupSteps().filter((x) => !x.done);
+// Someone who finished setting up before a new version of an agreement came out has only that left: no checklist.
+function isFirstRun() {
+  if (S.myHistory.length) return false;
+  const confirmed = S.me.profile_confirmed_at;
+  return !confirmed || missingAgreements().some((a) => ms(a.published_at) <= ms(confirmed));
+}
+// The first-run checklist (gold star plan F33): every step on one card, done or not.
+function firstRun(steps) {
+  const all = [{ name: "Create your account", done: true }, ...steps];
+  return h(
+    "div",
+    { class: "first-steps", id: "first-run" },
+    h("h3", {
+      text: (S.teamupLinked ? "Before you sign up here: " : "Before your first practice: ") +
+        all.filter((x) => x.done).length + " of " + all.length + " done",
+    }),
+    h(
+      "ol",
+      {},
+      all.map((x) =>
+        h(
+          "li",
+          { class: x.done ? "done" : "", "data-k": "step:" + x.name },
+          h("span", { class: "tick", "aria-hidden": "true", text: x.done ? "✓" : "" }),
+          h("span", {}, x.name, x.done ? h("span", { class: "sr", text: " (done)" }) : null),
+          x.done ? null : x.button(),
+        )
+      ),
+    ),
+  );
 }
 // The booking hints already shown on the schedule being drawn (see spotPanel).
 const shownHints = new Set();
@@ -1116,7 +1152,8 @@ export function practicesView() {
   const out = [
     lock,
     bookingWarning,
-    ...heldBanners(),
+    ...statusBanners(),
+    needsYou(),
     install ? h("div", { class: "practice-tabs" }, tabs, install) : tabs,
   ];
   const list = S.tab === "all" ? up : up.filter(mineOf);
