@@ -69,9 +69,9 @@ function forget(problem) {
   problem.node.remove();
   untie(problem);
 }
-// With a place, only what is shown there; without one, everything.
+// With a place, what is shown there, and what lost its own place and moved to the top; without one, everything.
 export function clearProblems(...at) {
-  for (const x of shown) if (!at.length || samePlace(x.place, at[0])) forget(x);
+  for (const x of shown) if (!at.length || x.lost || samePlace(x.place, at[0])) forget(x);
 }
 // After the page is redrawn: put each one back, without announcing it again.
 export function keepProblems() {
@@ -111,6 +111,7 @@ function put(problem) {
   const { place, field, node } = problem, root = place?.sheet || app();
   untie(problem);
   problem.input = null;
+  problem.lost = false;
   node.remove();
   const boxes = (place?.keys || []).map((k) => [...root.querySelectorAll(KEYED)].find((el) => keyOf(el) === k))
     .filter(Boolean);
@@ -142,5 +143,8 @@ function put(problem) {
   // The button is gone (the card changed): the end of its box, or the top of the page if that went too.
   const box = boxes.find(seen);
   if (box) add(box, node);
-  else root.insertBefore(node, root.firstChild);
+  else {
+    problem.lost = !!place && !place.sheet;
+    root.insertBefore(node, root.firstChild);
+  }
 }

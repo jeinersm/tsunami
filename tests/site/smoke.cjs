@@ -7078,6 +7078,7 @@ async function done(t) {
       .waitFor();
     await uwApply();
     await t.p.locator("#uw_result").waitFor();
+    ok(await t.p.locator(".fault").count() === 0, "an error whose place is gone doesn't stay beside a later success");
     const uwResult = await t.p.locator("#uw_result").innerText();
     ok(
       t.calls.some((c) => c.name === "coach_usawp_apply" && c.values.p_run === "uw-run-1") &&
