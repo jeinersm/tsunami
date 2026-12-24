@@ -1,80 +1,107 @@
-# SF Tsunami Signup App Privacy Notice — Draft
+# SF Tsunami Signup App Privacy Notice
 
-**For club review only. Do not publish until the club confirms the open items at the end of this draft.**
+**Final draft for James's approval. Not published yet.** Everything between the two lines is the text players will read.
 
-SF Tsunami Water Polo ("the club") uses the signup app to manage practices, events, memberships, attendance, and
-payments. This notice describes information handled by the app and how it is used.
+---
 
-## Information the app handles
+SF Tsunami Water Polo ("the club") is a California nonprofit public benefit corporation. Its address is 1539 Fulton
+Street, San Francisco, CA 94117. The club uses this app to run practices, events, memberships, attendance and payments.
+This notice says what the app keeps about you, who can see it and how long it is kept.
 
-The app may hold your name, email address, phone number, postal address, date of birth, gender, pronouns, USA Water
-Polo membership number and expiration date, emergency-contact details, and optional medical notes and preferred cap
-numbers. It also records your profile and agreement confirmations, signups, waitlist activity, cancellations,
-attendance and no-shows, membership and credit history, discount-code use, team-news preferences, saved-card charge
-consent, and payment and refund records. Some membership and attendance history may have been imported from TeamUp
-and connected to your account after your email was verified.
+## Who can have an account
 
-Supabase provides the app's sign-in and database services. A sign-in session is stored in your browser's local
-storage. The app does not store full card or bank-account numbers. Stripe processes payments and stores payment
-methods when you choose to save a card for an expressly enabled coach charge; the app retains Stripe identifiers,
-payment amounts, and receipt links. The app also requests fonts from Google Fonts, which receives the usual
-information sent by your browser when it requests those files.
+The app is for adults. Players under 18 can't have an account.
 
-## How information is used and who can see it
+## What the app keeps
 
-The club uses this information to administer accounts, verify required agreements and membership details, manage
-signups and attendance, provide emergency and accommodation information to coaches, calculate memberships and
-credits, and process payments, refunds, and financial records.
+- **Your profile:** name, email address, phone number, postal address, date of birth, gender, pronouns, USA Water Polo
+  number, status and expiry date, emergency contact, medical notes, allergies, email preference and preferred cap
+  numbers. Some of these are optional.
+- **What you do in the app:** sign-ups, waitlists, cancellations, check-ins, attendance and no-shows, memberships and
+  pauses, credits, discount codes, payments and refunds, the agreements you accepted, and whether coaches may charge
+  your saved card.
+- **What the club adds:** notes coaches write about you, and a log of changes coaches make, such as refunds and
+  membership edits.
+- **From other systems:** membership, payment and attendance history from TeamUp, connected to your account once your
+  email address is confirmed, and the club's membership report from USA Water Polo, which is matched to your account.
 
-You can see your own account information and history. Authorized coaches can see member profiles, including emergency
-contacts and medical notes, and can manage signups, attendance, memberships, and payments. Other players see only the
-limited roster display used by the app, such as a first name and last initial, role, and signup or waitlist status.
-Coaches may copy member email addresses to use with the team's Google Groups or other team communications.
+The app never sees or stores full card or bank account numbers. Stripe takes payments and keeps your saved card. The app
+keeps Stripe's reference numbers, amounts and receipt links.
 
-Supabase and Stripe process information needed to provide their respective services. The website is currently hosted
-on GitHub Pages; the club is preparing a move to Cloudflare Pages, so the hosting provider should be confirmed before
-this notice is published. The app has no advertising feature.
+Your browser or phone stores your sign-in and the practice schedule you last loaded. Signing out removes both.
 
-## Retention and account closure
+## Who can see it
 
-Some records are deleted automatically, every night, once they reach their limit:
+- **You** can see and update your profile, and see your own history.
+- **Other signed-in players** see your first name, last initial, position and place on the list for sessions you sign up
+  for.
+- **Coaches** see, for the people signed up for a session, what they need to run it: full name, pronouns, phone, email,
+  emergency contact, medical notes, allergies, USA Water Polo status, attendance, coaches' notes, whether a birthday is
+  close, and anything owed for that session.
+- **Admins** see everything above for every member, and manage memberships, payments and refunds.
 
-- Emails and phone alerts the app wrote to you: 90 days.
-- Errors in the app and "Report a problem" notes: 90 days after the last time each was seen.
-- Records of tries at entering a discount code: 30 days.
-- The coaches' activity log, which records changes such as refunds and membership edits: 2 years.
+Coaches and admins must sign in with a code from an authenticator app as well as a password. The club may use your email
+address for its Google Groups and other team messages. The club doesn't sell your information, and the app has no
+advertising.
 
-Payment and refund records are kept for at least 7 years for the club's tax records. There is currently no automatic
-deletion schedule for signup, attendance, profile, or agreement records. Encrypted backups are kept for 90 days, so a
-deleted record can remain in a backup for up to 90 days more.
+## Companies that help run the app
 
-When an account is closed, the app blanks profile details such as contact information, birthday, address, emergency
-contact, and medical notes, and deletes the associated Stripe customer. Past signup and attendance history, financial
-records, and agreement acceptances remain for club recordkeeping. The remaining records continue to be associated
-internally with the closed account; closing an account does not erase those records. Imported TeamUp history is
-removed, and a one-way hash is retained to prevent the closed person's information from being re-imported.
+- **Supabase** stores the app's data and handles sign-in.
+- **Stripe** handles payments.
+- **Google** sends the app's emails through the club's Gmail account, and provides the app's fonts.
+- **Cloudflare** hosts the website.
+- **GitHub** stores encrypted backups that can't be opened without the club's passphrase.
+- **Apple, Google or Mozilla** delivers phone alerts, if you turn them on. Alerts are encrypted on the way.
+- **Have I Been Pwned** checks that a new password isn't in a known leak. It gets the first 5 characters of a scrambled
+  version of the password, never the password itself.
 
-An account cannot be closed while it has upcoming signups or unpaid charges, and coaches must first be changed to
-player accounts. Closing an account ends an active membership and any remaining credits are lost.
+As with any website, these companies can see your internet address when your browser contacts them.
 
-When something in the app breaks, it records the error, the screen, the app version and the kind of phone and browser,
-without the member's name or account. "Report a problem" sends what the member types with the same details and the
-screens and buttons that led up to it.
+## How long it is kept
+
+These are deleted automatically:
+
+- The app's copies of the emails and phone alerts it sent you: after 90 days.
+- Reports of errors in the app, and "Report a problem" notes: 90 days after each was last seen.
+- Records of tries at entering a discount code: after 30 days.
+- The log of changes coaches make: after 2 years.
+- Backups: after 90 days, so something deleted can stay in a backup for up to 90 days more.
+
+The rest has no end date. The club doesn't plan to delete profiles, sign-ups, attendance, agreements, payment records, or
+the copies of the app's emails in its Gmail account. Your profile stays if you stop playing, unless you close your
+account. Payment and refund records are kept for at least 7 years for the club's taxes.
+
+## Closing your account
+
+You can close your account on the Account page. First cancel any upcoming sign-ups and pay anything you owe. Closing ends
+your membership, and unused credits are lost.
+
+- **Removed:** your name, contact details, birthday, address, emergency contact, medical notes, allergies, cap numbers,
+  coaches' notes about you, phone alerts and history from TeamUp. Your customer record at Stripe is deleted too, with your
+  saved cards. Stripe keeps its own records of past payments.
+- **Kept, without your name:** past sign-ups and attendance, payment records and the agreements you accepted. The club's
+  USA Water Polo report isn't changed.
+- **Also kept:** a scrambled code made from your email address, so that TeamUp history isn't imported again, and emails
+  already in the club's Gmail account.
+
+## When something breaks
+
+The app records the error, the screen, the app version and the kind of phone and browser, without your name or account.
+"Report a problem" sends what you type with the same details and the screens and buttons that led up to it.
 
 ## Your choices
 
-You can review and update your profile in the app, download a copy of the information the app holds about you, and
-request account closure from the Account page. Account closure may be delayed while you have an upcoming signup or
-unsettled amount. Questions or requests can also be sent to **secretary@tsunamipolo.org**.
+You can update your profile, download a copy of your profile and history, or close your account on the Account page.
+The download doesn't include notes coaches write or their log of changes. For those, or any question or request, write to
+**secretary@tsunamipolo.org**.
 
-## Review before publication
+---
 
-- Confirm the club's legal name and whether a mailing address should be included.
-- Confirm how the club handles accounts and consent for players under 18; the app does not have family accounts.
-- Confirm the hosting provider and any email or other service providers in use when this notice is published.
-- The app sends email through the club's Gmail account, which keeps its own copy of what it sent. Decide how long that
-  is kept; the 90 days above covers only the app's copy.
-- Decide how long signup and attendance records, and the profiles of members who stop playing, are kept.
-- Have the club review whether the described information, uses, retention, and contact process are complete.
+## For the club, not part of the notice
 
-**Effective date:** to be set after club review.
+- Answered by James, Dec 24, 2026: the name and address (from the bylaws), no accounts for players under 18, and no plan
+  to delete attendance records, the profiles of people who stop playing, or the emails in the club's Gmail.
+- The app asks for a birthday but doesn't refuse someone under 18 yet.
+- The Account page still says the download has "everything this app holds about you". Coaches' notes aren't in it.
+- To publish: Coach tools, Setup, Agreements, Privacy policy, with the date it takes effect. Accepting it is optional for
+  players.

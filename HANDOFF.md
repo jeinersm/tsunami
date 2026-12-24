@@ -107,17 +107,15 @@ version (the test endpoint is 2020-08-27); `handler.ts` reads that and the 2025-
 
 ## Open questions for James
 
-- **Privacy policy**: `PRIVACY_POLICY_DRAFT.md` reflects the current retention behavior and lists the remaining items
-  for club review. It is not published; privacy acceptance remains optional. Secretary contact:
-  `secretary@tsunamipolo.org`.
+- **Privacy policy**: `PRIVACY_POLICY_DRAFT.md` has James's answers (Dec 24) and matches the app; it needs a final read,
+  then publishing. Accepting it stays optional. Secretary contact: `secretary@tsunamipolo.org`.
 - **Tiers**: Drop In, Member, Comp and Blocked exist. Add others (for example Student or Coach) once you decide.
 - **Going live with Stripe**: when, and who sets the live keys. Test mode is connected and tested.
 - **Google sign-in**: keep it off or add it (needs a Google OAuth client).
 - **Saturdays at CCSF** are intermittent, so none are seeded; coaches add them in Coach tools (CCSF is in the pool list).
-- **Retention limits** for attendance and inactive members' profiles. Emails, alerts, code tries and the activity log
-  have theirs (James, Dec 23) and are in the privacy policy draft.
 
-Answered, kept for the record: payment methods (practices and events take cards and Link; memberships take ACH and
+Answered, kept for the record: attendance, inactive members' profiles and the club Gmail's copies are never deleted, and
+players under 18 can't have accounts (James, Dec 24); payment methods (practices and events take cards and Link; memberships take ACH and
 cards; decided Dec 12, Link allowed again Dec 15); the email sender (the club's Gmail account, Dec 21; group messages
 still use Google Groups); the TeamUp migration (imported Dec 16 from James's exports, kept out of this repo; players
 connect their history by email, and duplicates were reviewed with James); staying on the Supabase Free plan (Dec 22);
