@@ -29,9 +29,11 @@ steps below.
 1. The full test suite runs, and the run's summary lists the migrations it would apply.
 2. If the tests pass, it goes straight on. Nothing waits for an approval, migrations included: James's OK to merge is
    the go-ahead (James, Dec 23). So a pull request with a migration must say so when asking him to merge.
-3. It applies the new migrations, each in one transaction and recorded under its file's version, then redeploys the
-   functions whose code changed, then checks that production has everything.
-4. It starts the site publish from the tip of `main`.
+3. Staging gets the same migrations and functions, alongside the tests (see [Staging](#staging)). If that fails,
+   production isn't touched.
+4. It applies the new migrations to production, each in one transaction and recorded under its file's version, then
+   redeploys the functions whose code changed, then checks that production has everything.
+5. It starts the site publish from the tip of `main`.
 
 If a merge changes the site as well, the site's own publish usually fails first, because production isn't ready yet.
 That is expected: the deploy starts it again.
@@ -39,6 +41,8 @@ That is expected: the deploy starts it again.
 - **A migration fails:** that migration is rolled back and the run stops; earlier ones stay applied. Fix it in a new
   pull request.
 - **A later step fails:** re-run the failed job. What is already in place is skipped.
+- **Staging fails:** open its log. If staging is only paused, press **Resume project** in Supabase and re-run the failed
+  jobs. If a fix can't wait, start **Deploy to production** by hand with **Skip staging** ticked.
 - **"main has moved on":** use the newest run instead.
 - **"inserted before the last migration":** a migration with an earlier timestamp merged after a later one was applied.
   Rename it with a new timestamp.
@@ -46,8 +50,38 @@ That is expected: the deploy starts it again.
   merge the pull request.
 
 It uses one GitHub environment, `prod`, for `main` only and with no reviewer. It holds the secret `SUPABASE_ACCESS_TOKEN`, a Supabase token limited to this project with Edge Functions read and write. It lasts at most a year: replace it before
-it expires. Migrations use the repository secret `SUPABASE_DB_URL`, the same one the backups use. No staging run yet
-(gold star plan F10).
+it expires. Migrations use the repository secret `SUPABASE_DB_URL`, the same one the backups use.
+
+## Staging
+
+The test copy of the app, for testers, test payments and rehearsals: <https://staging.sf-tsunami-signup.pages.dev>. It
+has its own Supabase project, "SF Tsunami Staging" (`itiytjxbshskghtlicbk`), and holds only test accounts and test
+payments. Never put a production backup, member data or a live key in it.
+
+`.github/workflows/staging.yml` keeps it up to date. The deploy runs it before production; a merge that only changes the
+site publishes just the test site; and it can be started by hand from Actions, **Staging**. It never has production's
+secrets: `scripts/staging_site.py` points that run's copy of the site at staging and adds the "Test site" line, and every
+later step refuses a database that isn't the one the site names.
+
+Until both of these repository secrets exist, it is skipped and deploys go straight to production:
+
+- `STAGING_DB_URL`: staging's session pooler address, with its database password.
+- `STAGING_ACCESS_TOKEN`: a Supabase token limited to the staging project, with **Edge Functions** and **Edge function
+  secrets**, both read and write. Replace it before it expires.
+
+Set these up before adding the two secrets, because the run stops if the webhook has no signing secret:
+
+1. **Stripe:** a sandbox of its own. In the shared test account, the live app would receive staging's payments too. Give it
+   a webhook endpoint at `https://itiytjxbshskghtlicbk.supabase.co/functions/v1/stripe-webhook` with the events listed
+   under Remaining setup, step 1. Its secret key and signing secret go in staging's Edge Function secrets as
+   `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
+2. **Email:** a Gmail app password of its own, in staging's `SMTP_USER` and `SMTP_PASSWORD`, and in its Authentication SMTP
+   settings.
+3. **Sign-in links:** Authentication, URL Configuration: the test site as Site URL, and
+   `https://staging.sf-tsunami-signup.pages.dev/**` as the redirect URL.
+
+The workflow sets the rest: `SITE_URL`, `MONEY_CHECK_TOKEN`, the Vault entries and the address in emails. Phone alerts are
+off there until it has its own VAPID keys.
 
 ## Nightly drift check
 

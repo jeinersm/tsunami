@@ -1,0 +1,111 @@
+# Keeps the test copy of the app up to date: https://staging.sf-tsunami-signup.pages.dev (docs/deployment.md, Staging).
+# deploy.yml runs it before production, so a migration or function that fails here never reaches the live app.
+# A merge that only changes the site just publishes the test site again.
+name: Staging
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "scripts/staging_site.py"]
+  workflow_dispatch:
+    inputs:
+      backend:
+        description: Update the database and Edge Functions too
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      backend:
+        type: boolean
+        required: true
+    secrets:
+      STAGING_DB_URL:
+        required: false
+      STAGING_ACCESS_TOKEN:
+        required: false
+      CLOUDFLARE_API_TOKEN:
+        required: false
+      CLOUDFLARE_ACCOUNT_ID:
+        required: false
+
+permissions:
+  contents: read
+
+# Named, so a failure anywhere in a pipe stops the step (GitHub's default shell only looks at the last command).
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  staging:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # One at a time in each lane. github.workflow is the caller's name here, so a site-only run can never push a
+    # waiting deploy out of the queue.
+    concurrency:
+      group: staging-${{ github.workflow }}
+      cancel-in-progress: false
+    env:
+      SUPABASE_DB_URL: ${{ secrets.STAGING_DB_URL }}
+    steps:
+      - name: Is staging set up?
+        id: ready
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_ACCESS_TOKEN }}
+        run: |
+          if [ -n "$SUPABASE_DB_URL" ] && [ -n "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Staging was skipped: add the secrets STAGING_DB_URL and STAGING_ACCESS_TOKEN (docs/deployment.md)."
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.ready.outputs.yes
+        with:
+          persist-credentials: false
+      # First, because every later step takes the project from site/config.js and refuses a database that isn't its own.
+      - name: Point this checkout at staging
+        id: target
+        if: steps.ready.outputs.yes
+        run: |
+          python3 scripts/staging_site.py
+          ref=$(python3 scripts/check_live_backend.py --project-ref)
+          site=$(PYTHONPATH=scripts python3 -c 'import staging_site; print(staging_site.SITE_URL)')
+          printf 'ref=%s\nsite=%s\n' "$ref" "$site" >> "$GITHUB_OUTPUT"
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v1
+        if: steps.ready.outputs.yes && inputs.backend
+        with:
+          version: 3.7.0   # the same release as deploy.yml; raise them together
+      - name: Update staging's database
+        if: steps.ready.outputs.yes && inputs.backend
+        run: supabase db push --yes --skip-vault --remote="$SUPABASE_DB_URL"
+      - name: Update staging's Edge Functions and settings
+        if: steps.ready.outputs.yes && inputs.backend
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_ACCESS_TOKEN }}
+          REF: ${{ steps.target.outputs.ref }}
+          SITE: ${{ steps.target.outputs.site }}
+        run: |
+          if ! command -v psql; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+          token=$(psql -X -qAt -v ON_ERROR_STOP=1 -v site_url="$SITE" -v project_url="https://$REF.supabase.co" \
+            -d "$SUPABASE_DB_URL" -f scripts/staging_setup.sql)
+          echo "::add-mask::$token"
+          supabase secrets set --yes --remote="$REF" "SITE_URL=$SITE" "MONEY_CHECK_TOKEN=$token"
+          supabase functions deploy --remote="$REF" --yes
+      - name: Check staging has this commit's migrations and Edge Functions
+        if: steps.ready.outputs.yes && inputs.backend
+        run: python3 scripts/check_live_backend.py
+      - name: Stamp the version
+        if: steps.ready.outputs.yes
+        run: node scripts/stamp-site.cjs site "${GITHUB_SHA::12}"
+      # A branch other than main is a preview in Cloudflare: it never replaces the live site.
+      - name: Publish the test site
+        if: steps.ready.outputs.yes
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy site --project-name=sf-tsunami-signup --branch=staging

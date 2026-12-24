@@ -281,9 +281,9 @@ Small and low risk. Each item is its own pull request.
   - This ends the manual "fix the version number" step.
   - *Done when:* a pull request with a migration and a function change reaches production through the pipeline only,
     and the publish pre-check passes.
-  - **Built Dec 23, not finished:** `deploy.yml` does all of this except the staging run, which needs the staging
-    project's own secrets. It counts as done after its first real migration and function change. James chose
-    that nothing waits for a second approval: his OK to merge is the go-ahead.
+  - **Built Dec 23, not finished:** `deploy.yml` does all of this. The staging run (Dec 24) is skipped until the staging
+    project's two secrets are added. James chose that nothing waits for a second approval: his OK to merge is the
+    go-ahead.
 - **F11, a nightly drift check.**
   - Each night, production is compared with a database built from the migrations. Any difference opens a GitHub issue.
   - *Done when:* a deliberate harmless change made on staging, the only place it is tried, is reported the next morning.
@@ -325,6 +325,8 @@ Small and low risk. Each item is its own pull request.
   - Beta testers and payment rehearsals move to staging, which is already set up.
   - The pilot accounts and test payments come out of production with `clear_test_mode_data` at go-live.
   - *Done when:* production holds only real members, and the run sheet points testers at staging.
+  - **Started Dec 24:** `staging.yml` keeps a marked test site and its project up to date
+    ([deployment.md](deployment.md#staging)). Left: its Stripe sandbox, email and secrets, then moving the testers.
 - **F15, runbook, `docs/runbook.md`.** One page per bad day: site down, payments failing, emails in spam or not sending,
   a member double-charged, a bad deploy (roll back, or pause bookings), a lost admin phone.
   - *Done when:* the second admin follows two of the pages on staging without help.
