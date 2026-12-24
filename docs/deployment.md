@@ -166,8 +166,7 @@ paste one into a chat: secrets go only in the Supabase dashboard.
      tag remains as an additional policy.
    - `siteUrl` in `site/config.js`, Authentication, URL Configuration (Site URL and redirect URLs), and the `SITE_URL`
      secret must continue to point at `https://signup.tsunamipolo.org`.
-   - Review `PRIVACY_POLICY_DRAFT.md`, confirm the club's legal name, under-18 process, hosting and service providers,
-     and approve the wording. Then publish it as an optional privacy policy in Coach tools, Setup, Agreements.
+   - Read `PRIVACY_POLICY_DRAFT.md` and approve the wording. Then publish it as an optional privacy policy in Coach tools, Setup, Agreements.
    - **Left, at launch:** the menu link. Appearance, Editor, Navigation, menu "Navigation" (the header). On the New
      Players dropdown, ⋮, Add submenu link: "Practice signup", `https://signup.tsunamipolo.org`; then ⋮, Move up once so
      it follows Join Tsunami; Save.
