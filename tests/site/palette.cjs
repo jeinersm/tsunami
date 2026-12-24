@@ -1,4 +1,4 @@
-// The colours in site/styles.css (gold star plan F41): every one is named at the top of the file, each pair of text and
+// The colours and sizes in site/styles.css (gold star plan F41 and F31): every one is named at the top of the file, each pair of text and
 // background that the app uses is readable in light and dark, and the club's old blues stay out of everyday controls.
 // Needs no browser; smoke.cjs runs it.
 const fs = require("fs");
@@ -34,6 +34,9 @@ const SHAPES = [
   ["buoy", ["panel"]],
 ];
 
+// Room for something of a fixed size (an icon, the chart's numbers), and the trick that hides text from sighted readers.
+const FIXED = ["padding-left:44px", "padding-left:34px", "margin:-1px"];
+
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 function light(hex) {
   const [r, g, b] = rgb(hex).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
@@ -53,8 +56,8 @@ const names = (block) =>
 
 function paletteChecks(site) {
   const css = fs.readFileSync(path.join(site, "styles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  const from = css.indexOf(":root{"), rest = css.indexOf("*{box-sizing");
-  const roots = [...css.slice(from, rest).matchAll(/:root[^{]*\{([^}]*)\}/g)].map((m) => m[1]);
+  const from = css.indexOf(":root,"), rest = css.indexOf("*{box-sizing");
+  const roots = [...css.slice(from, rest).matchAll(/(?::root|\[data-theme)[^{]*\{([^}]*)\}/g)].map((m) => m[1]);
   const day = names(roots[0]), night = { ...day, ...names(roots[1]) };
   const out = [];
   const check = (bad, label) => out.push([!bad.length, label + (bad.length ? ": " + bad.join(", ") : "")]);
@@ -73,6 +76,27 @@ function paletteChecks(site) {
     check(weak(TEXT, 4.5), "colours: text and all three button styles have 4.5:1 contrast in " + mode + " mode");
     check(weak(SHAPES, 3), "colours: buttons, bars and focus rings stand out 3:1 in " + mode + " mode");
   }
+  const rules = css.slice(rest);
+  check(
+    [...rules.matchAll(
+      /(?:^|[;{\s])((?:font-size|font|border-radius|(?:row-|column-)?gap|(?:padding|margin)(?:-[a-z]+)?):[^;}]+)/g,
+    )].map((m) => m[1].trim()).filter((d) => /\d(?:px|r?em|%)/.test(d.replace(/\/\d+px/, "")) && !FIXED.includes(d)),
+    "sizes: every text size, padding, margin, gap and corner in styles.css is a named step",
+  );
+  check(
+    [...new Set(rules.match(/var\(--(?:fs|sp|r)-[a-z0-9]+\)/g))].filter((v) =>
+      !roots[0].includes(v.slice(4, -1) + ":")
+    ),
+    "sizes: every step used in styles.css exists",
+  );
+  // Inline styles are only for what the code works out as it runs, such as the width of a bar.
+  const inline = fs.readdirSync(site).filter((f) => /\.(js|html)$/.test(f) && f !== "debug.js").flatMap((f) =>
+    (fs.readFileSync(path.join(site, f), "utf8").match(
+      /\bstyle: *(?:"[^"]*"(?! *\+)|(?![ "]).+)|<[^>]*\sstyle="[^"]*"|\.style\.(?!left|top)\w+ *=.*/g,
+    ) ||
+      []).map((x) => f + " " + x)
+  );
+  check(inline, "sizes: no inline style that could be a class");
   // Initials circles take a colour from the person's account id, so the scenarios (fixed ids) never see most of them.
   const list = (/const hues = \[([^\]]+)\]/.exec(fs.readFileSync(path.join(site, "app-state.js"), "utf8")) || [])[1];
   const hues = (list || "").match(/#[0-9a-f]{6}/gi) || [];

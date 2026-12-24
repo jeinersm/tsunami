@@ -372,6 +372,8 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
   - A `docs/design-system.md` page, plus a hidden `#styleguide` screen showing every component in light and dark.
   - *Done when:* a test fails on a font size, padding or radius in `styles.css` that isn't a token, and on any inline
     style outside the few that must be computed.
+  - Built: the steps, `#styleguide` and `docs/design-system.md`. `tests/site/palette.cjs` is the test. The debug log
+    (`?debug=1`) keeps its own styles, because it has to work when the app's don't.
 - **F32, thumb-sized targets.** Every button, chip that acts, and link in a list is at least 44 by 44 points (24 at the
   very least, WCAG 2.2's floor, for dense coach tables).
   - *Done when:* the browser suite measures every tappable element on every screen and fails under the limit.

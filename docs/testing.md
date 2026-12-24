@@ -119,6 +119,8 @@ club's web fonts, which the tests don't download.
 **Colours** (`tests/site/palette.cjs`, part of the browser suite): every colour is a name from the top of `styles.css`,
 the listed pairs of text and background have 4.5:1 contrast in light and dark, and no blue is in everyday use. A new pair
 of colours needs a line there. The suite also fails on a screen with two main buttons.
+The same file checks the sizes: every text size, padding, margin, gap and corner in `styles.css` is one of the named
+steps, and no inline style could be a class. The rules are in [design-system.md](design-system.md).
 
 **Real iPhone Safari** (`tests/site/safari.cjs`, the iPhone Safari workflow): creating an account, booking and paying,
 Back from Stripe, claiming a waitlist spot, cancelling, the keyboard and touch scrolling, in Mobile Safari on the newest
