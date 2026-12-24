@@ -189,13 +189,13 @@ const add = (scenario, kind, items) => {
 };
 
 // Gold star plan F34: the text between a section's heading and its content takes at most two lines on a phone. The rest
-// goes behind "How this works" (explain() in site/view-helpers.js). Messages about this person or an error are banners.
+// goes behind "How this works" (explain() in site/view-helpers.js). Banners, and the question a section asks (.ask), are content.
 const longExplanations = (page) =>
   page.evaluate(() => {
     const found = [];
     for (const panel of document.querySelectorAll("#app .panel")) {
       for (const el of panel.children) {
-        if (el.matches("p:not(.banner, [aria-live])")) {
+        if (el.matches("p:not(.banner, .ask, [aria-live])")) {
           const lines = Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
           if (lines > 2) found.push(`${lines} lines: "${el.textContent.slice(0, 70)}"`);
         } else if (!el.matches("h2, h3, .more-info, .row:has(h2)")) break;

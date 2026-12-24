@@ -270,7 +270,7 @@ export function createAccount({
       { class: "panel", id: "usaw-choice" },
       h("h2", { text: "USA Water Polo" }),
       h("p", {
-        class: "sub",
+        class: "ask",
         text: "USA Water Polo has " + countWord(mems.length) + " memberships for you. Which one is yours?",
       }),
       h(
