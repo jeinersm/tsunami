@@ -1,0 +1,83 @@
+# One try at the iPhone Safari tests, on the kind of Mac that safari.yml asks for. It never fails by itself: it says
+# whether a Mac started it and how the tests went, and safari.yml decides.
+name: iPhone Safari on one Mac
+
+on:
+  workflow_call:
+    inputs:
+      mac:
+        type: string
+        required: true
+      minutes:
+        type: number
+        required: true
+    outputs:
+      started:
+        value: ${{ jobs.safari.outputs.started }}
+      tests:
+        value: ${{ jobs.safari.outputs.tests }}
+
+permissions:
+  contents: read
+
+jobs:
+  safari:
+    name: Real Safari on an iPhone simulator
+    runs-on: ${{ inputs.mac }}
+    timeout-minutes: ${{ inputs.minutes }}
+    continue-on-error: true
+    outputs:
+      started: ${{ steps.started.outputs.yes }}
+      tests: ${{ steps.tests.outcome }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: started
+        run: echo "yes=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Start the newest iPhone
+        run: |
+          # Show the on-screen keyboard, as on a phone, not a Mac's.
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          read -r udid version < <(xcrun simctl list devices available --json | python3 -c '
+          import json, re, sys
+          found = [(tuple(map(int, re.findall(r"\d+", runtime.rsplit(".", 1)[1]))), phone["name"], phone["udid"])
+                   for runtime, phones in json.load(sys.stdin)["devices"].items() if ".iOS-" in runtime
+                   for phone in phones if re.fullmatch(r"iPhone \d+", phone["name"])]
+          version, _, udid = max(found)
+          print(udid, ".".join(map(str, version)))')
+          xcrun simctl bootstatus "$udid" -b
+          open -a Simulator --args -CurrentDeviceUDID "$udid"
+          xcrun simctl launch "$udid" com.apple.mobilesafari
+          echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
+          echo "IOS_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Install Appium
+        working-directory: tests/site/iphone
+        run: |
+          npm ci --no-audit --no-fund
+          echo "APPIUM_HOME=$PWD" >> "$GITHUB_ENV"
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Sign up, book, claim, cancel and scroll
+        id: tests
+        env:
+          SHOTS: ${{ runner.temp }}/safari
+        run: node tests/site/safari.cjs
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: safari-screens-${{ inputs.mac }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/safari
+          if-no-files-found: ignore
+          retention-days: 7

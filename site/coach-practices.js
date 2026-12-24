@@ -136,7 +136,11 @@ export function renderCoachPractices({ practices, coachSignups, refundIssues, no
       h(
         "div",
         { class: "row wrap" },
-        h("button", { class: "btn primary", text: "Add practice", onclick: () => practiceForm(null, "practice") }),
+        h("button", {
+          class: issues.length ? "btn" : "btn primary",
+          text: "Add practice",
+          onclick: () => practiceForm(null, "practice"),
+        }),
         h("button", { class: "btn", text: "Add multiple practices", onclick: () => practiceScheduleDialog(false) }),
         h("button", { class: "btn", text: "Bulk edit practices", onclick: () => practiceScheduleDialog(true) }),
         h("button", { class: "btn", text: "Add Olympic Club", onclick: () => practiceForm(null, "olympic_club") }),

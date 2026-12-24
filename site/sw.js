@@ -8,7 +8,7 @@ const OFFLINE_FILES = [
   "saved-schedule.js?v=__BUILD__",
   "view-helpers.js?v=__BUILD__",
   "styles.css?v=__BUILD__",
-  "icons/logo.png",
+  "icons/logo-light.png",
 ];
 self.addEventListener("install", (e) => {
   self.skipWaiting();

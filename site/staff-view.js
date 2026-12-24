@@ -365,7 +365,7 @@ export function manageBlock(p) {
             { class: "btns" },
             s.status !== "confirmed"
               ? h("button", {
-                class: "btn sm primary",
+                class: "btn sm",
                 text: "Mark paid",
                 onclick: () =>
                   act(() => rpc("coach_mark_paid", { p_signup: s.id }), "Marked paid.", { updateRoster: true }),
@@ -836,9 +836,7 @@ function addedMessage(r) {
 }
 function owedButtons(signupId, card, name) {
   return [
-    card
-      ? h("button", { class: "btn sm primary", text: "Charge card", onclick: () => chargeCard(signupId, name) })
-      : null,
+    card ? h("button", { class: "btn sm", text: "Charge card", onclick: () => chargeCard(signupId, name) }) : null,
     h("button", {
       class: "btn sm",
       text: "Copy Pay link",
