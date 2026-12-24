@@ -38,7 +38,7 @@ import {
   usawRosterLine,
   what,
 } from "./app-state.js?v=__BUILD__";
-import { add, downloadCsv, fill, h, money, ms, pacificDate, plural } from "./view-helpers.js?v=__BUILD__";
+import { add, downloadCsv, dropList, fill, h, money, ms, pacificDate, plural } from "./view-helpers.js?v=__BUILD__";
 
 // The app's save, reload and redraw, handed over by app.js at startup (connectStaffView).
 let act, refresh, render;
@@ -911,14 +911,12 @@ async function removePlayer(s) {
   );
 }
 /* ---------- coach tools: Practices, Members, Payments, Setup ---------- */
-const COACH_TABS = [
-  ["practices", "Practices"],
-  ["members", "Members"],
-  ["payments", "Payments"],
-  ["reports", "Reports"],
-  ["teamup", "TeamUp"],
-  ["usawp", "USA Water Polo"],
-  ["setup", "Setup"],
+// Four groups in one row (gold star plan F30). A group with one section opens it; the others open a short list.
+const COACH_GROUPS = [
+  ["Today", [["practices", "Practices"]]],
+  ["People", [["members", "Members"], ["usawp", "USA Water Polo"], ["teamup", "TeamUp"]]],
+  ["Money", [["payments", "Payments"], ["reports", "Reports"]]],
+  ["Setup", [["setup", "Setup"]]],
 ];
 // Coach tools' code loads only for coaches and admins (when their role is known), or when someone opens coach tools or
 // check-in, so a player's phone never downloads it. The controllers below are set once it has loaded.
@@ -1131,15 +1129,19 @@ function createCoachTools(mods) {
 }
 
 export function coachNav() {
+  const link = ([k], text) =>
+    h("a", {
+      href: "#coach" + (k === "practices" ? "" : "/" + k),
+      "aria-current": S.coachTab === k ? "page" : null,
+      text,
+    });
   return h(
     "nav",
-    { class: "tabs seven", "aria-label": "Coach tools" },
-    COACH_TABS.map(([k, t]) =>
-      h("a", {
-        href: "#coach" + (k === "practices" ? "" : "/" + k),
-        "aria-current": S.coachTab === k ? "page" : null,
-        text: t,
-      })
+    { class: "tabs coach-tabs", "aria-label": "Coach tools" },
+    COACH_GROUPS.map(([name, sections]) =>
+      sections.length === 1
+        ? link(sections[0], name)
+        : dropList(name, sections.some(([k]) => k === S.coachTab), sections.map((x) => link(x, x[1])))
     ),
   );
 }

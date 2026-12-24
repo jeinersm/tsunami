@@ -20,7 +20,7 @@ signs up):
 - Later: a late cancel with no refund. For members it counts against their 8 practices that month.
 - A coach removing someone, or cancelling the practice, always refunds in full. Events can be set to "No refunds".
 - A refund that doesn't go through is tried again every hour, without refunding twice. Until then it is listed under
-  Coach tools, Practices, Needs attention.
+  Coach tools, Today, Needs attention.
 - Stripe can also take back a refund it accepted, up to 30 days later (a closed card, for example). The app then stops
   showing it as refunded and lists it under Reports, Problems. It isn't sent to the same card again by itself: an admin
   refunds it from Payments, as account credit or to the card.

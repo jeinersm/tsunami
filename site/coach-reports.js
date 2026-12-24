@@ -1,11 +1,26 @@
 // Coach Reports loaders, charts, tables, and exports. The shell selects the reports each staff role can access.
 import { allRows, client as sb, fn, rpc } from "./supabase-client.js?v=__BUILD__";
-import { downloadCsv, dt, F, h, isoDay, money, ms, plural, reportDayText, tm } from "./view-helpers.js?v=__BUILD__";
+import {
+  downloadCsv,
+  dropList,
+  dt,
+  F,
+  h,
+  isoDay,
+  money,
+  ms,
+  plural,
+  reportDayText,
+  tm,
+} from "./view-helpers.js?v=__BUILD__";
 
-const REPORTS = [["problems", "Problems"], ["money", "Money"], ["attendance", "Attendance"], ["members", "Members"], [
-  "activity",
-  "Activity",
-]];
+const REPORTS = [
+  ["problems", "Problems", "What needs a look, and the money check"],
+  ["money", "Money", "What came in, and what was refunded"],
+  ["attendance", "Attendance", "How many come, by week and by session"],
+  ["members", "Members", "Renewals, birthdays, account credit and pauses"],
+  ["activity", "Activity", "Who changed what, and when"],
+];
 const dollars = (c) => (c / 100).toFixed(2);
 
 export function createCoachReports(
@@ -85,23 +100,31 @@ export function createCoachReports(
     return { problems: problems || [], checks: checks || [], packHolds, appErrors: appErrors || [] };
   }
   function view(report) {
-    const seg = h(
+    const list = h(
       "div",
-      { class: "seg", role: "group", "aria-label": "Report" },
-      REPORTS.map(([k, t]) =>
-        h("button", {
-          text: t,
-          "aria-pressed": selectedView === k,
-          onclick: () => {
-            if (selectedView === k) return;
-            selectedView = k;
-            reload();
-          },
-        })
+      { class: "reports", role: "group", "aria-label": "Report" },
+      dropList(
+        "Report: " + REPORTS.find(([k]) => k === selectedView)[1],
+        false,
+        REPORTS.map(([k, t, about]) =>
+          h(
+            "button",
+            {
+              "aria-pressed": selectedView === k,
+              onclick: () => {
+                if (selectedView === k) return;
+                selectedView = k;
+                reload();
+              },
+            },
+            h("b", { text: t }),
+            h("small", { text: about }),
+          )
+        ),
       ),
     );
     const body = report ? sections[selectedView](report) : [h("div", { class: "empty", text: "Loading…" })];
-    return [seg, ...body];
+    return [list, ...body];
   }
   // 032: renewals and endings in the next 30 days, birthdays in the next 14 (never the year), account credit, pauses.
   function membersReport(r) {

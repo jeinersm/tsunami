@@ -386,6 +386,8 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
 - **F30, simpler coach navigation.** Group the seven sections into four (Today, People, Money, Setup) with the rest
   one tap down, and Reports as a list rather than a second tab grid.
   - *Done when:* coach navigation takes one row on a 375-pixel-wide phone.
+  - Built: `coachNav()` in `site/staff-view.js`. Today opens the practices and Setup opens setup. People (Members, USA
+    Water Polo, TeamUp) and Money (Payments, Reports) open a short list. Addresses such as `#coach/members` are the same.
 - **F31, a design system you can see.**
   - A type scale (6 sizes), a spacing scale (8 steps) and 4 radii as tokens; every size in `styles.css` uses one.
   - The inline styles move into classes.

@@ -680,7 +680,7 @@ export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) 
       h("p", {
         class: "sub",
         text:
-          "Set a player's tier on the Members tab. Tiers decide price, included practices, early access, and who can sign up.",
+          "Set a player's tier on the Members page. Tiers decide price, included practices, early access, and who can sign up.",
       }),
       h(
         "div",
@@ -1023,7 +1023,7 @@ export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) 
       h("p", {
         class: "sub",
         text:
-          "Admins can do everything. Coaches see rosters (with phone, emergency contact and medical notes), mark no-shows and see attendance; they can't see payments or change practices. To change someone's access, open them on the Members tab. To add someone before they have an account, add them by email.",
+          "Admins can do everything. Coaches see rosters (with phone, emergency contact and medical notes), mark no-shows and see attendance; they can't see payments or change practices. To change someone's access, open them on the Members page. To add someone before they have an account, add them by email.",
       }),
       h("div", { class: "row" }, h("button", { class: "btn", text: "Add staff by email", onclick: addStaff })),
     );
@@ -1145,7 +1145,7 @@ export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) 
                   {},
                   h("b", { text: pl.name + " · free" }),
                   h("small", {
-                    text: "Given by a coach on the Members tab · " + planCovers(pl) +
+                    text: "Given by a coach on the Members page · " + planCovers(pl) +
                       ", Olympic Club and bootcamps · never for sale",
                   }),
                 ),

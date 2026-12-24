@@ -2,6 +2,9 @@
 
 What each Coach tools screen does. Moved from README.md on Dec 22, 2026.
 
+The row at the top has four groups: **Today** (Practices), **People** (Members, USA Water Polo, TeamUp), **Money**
+(Payments, Reports) and **Setup**. People and Money open a list to pick from.
+
 - **Practices**: add practices and events or tournaments, edit them, see what needs attention (refunds that
   have not gone through, with **Send refunds now**, and open holds). On each card: the roster with phone, emergency contact and USAWP number, Mark paid, No-show (after it ends),
   Remove, Invite, Copy emails (for a Google Group or Bcc), and Cancel. Once a session has started, **Add player** adds

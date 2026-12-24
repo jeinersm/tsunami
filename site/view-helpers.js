@@ -135,3 +135,27 @@ export function downloadCsv(name, head, rows) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
+
+// A button that opens a short list below it: coach tools' groups, and the reports. Choosing something closes it, and so
+// does a tap elsewhere or Escape (closeDrops).
+export function dropList(name, current, items) {
+  return h(
+    "details",
+    {
+      class: "drop",
+      "data-k": "drop:" + name,
+      onclick: (e) => {
+        if (e.target.closest("a, button")) e.currentTarget.open = false;
+      },
+    },
+    h("summary", { "aria-current": current ? "true" : null, text: name }),
+    h("div", { class: "drop-list" }, items),
+  );
+}
+export function closeDrops(e) {
+  for (const el of document.querySelectorAll("details.drop[open]")) {
+    if (e.type === "click" ? el.contains(e.target) : e.key !== "Escape") continue;
+    el.open = false;
+    if (e.type !== "click" && el.contains(document.activeElement)) el.querySelector("summary").focus();
+  }
+}

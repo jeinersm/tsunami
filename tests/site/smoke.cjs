@@ -110,6 +110,25 @@ function serve(directory = SITE, port = 0) {
   return new Promise((r) => server.listen(port, "127.0.0.1", () => r(server)));
 }
 
+// Coach tools' navigation: four groups, two of them with a list of sections. And the list of reports.
+async function openCoach(p, section) {
+  const nav = p.getByRole("navigation", { name: "Coach tools" });
+  const group = {
+    Members: "People",
+    "USA Water Polo": "People",
+    TeamUp: "People",
+    Payments: "Money",
+    Reports: "Money",
+  };
+  if (group[section]) await nav.getByText(group[section], { exact: true }).click();
+  await nav.getByRole("link", { name: section === "Practices" ? "Today" : section, exact: true }).click();
+}
+async function openReport(p, name) {
+  const reports = p.getByRole("group", { name: "Report" });
+  await reports.getByText(/^Report: /).click();
+  await reports.getByRole("button", { name: new RegExp("^" + name + " ") }).click();
+}
+
 // ---- browser ----
 async function page(browser, base, fx, hash = "", query = "", before = null) {
   const ctx = await browser.newContext({
@@ -276,13 +295,15 @@ let shot = 0;
 // Dec 24: one more file on both, problems.js (2.5 KB: errors beside their cause, gold star plan F27), which every screen
 // needs. Booking went just past 133 KB, so that budget is now 135; the times didn't change.
 // Also Dec 24: the "needs you" area and first-run checklist (F29, F33) took coach tools just past 193 KB, now 195.
+// Also Dec 24: coach navigation as four groups (F30). Its styles are in the one stylesheet everyone loads, so booking
+// went just past 135 KB, now 137, and coach tools to 197.
 const BUDGETS = [
   {
     name: "Booking screen",
     hash: "#practices",
     ready: "#p-p-open",
     files: 16,
-    kb: 135,
+    kb: 137,
     ms: 1500,
     playerOnly: true,
   },
@@ -292,7 +313,7 @@ const BUDGETS = [
     ready: "nav[aria-label='Coach tools']",
     coach: true,
     files: 24,
-    kb: 195,
+    kb: 197,
     ms: 2100,
   },
 ];
@@ -2231,11 +2252,7 @@ async function done(t) {
       await refundReads() === 0,
       "the Members tab does not request the Coach Practices refund queue",
     );
-    await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole(
-      "link",
-      { name: "Practices", exact: true },
-    )
-      .click();
+    await openCoach(t.p, "Practices");
     await t.p.getByRole("heading", { name: "Needs attention" }).waitFor();
     ok(
       await refundReads() === 1,
@@ -2283,17 +2300,26 @@ async function done(t) {
     booked.tables.practices.find((p) => p.id === "p-open").fee_cents = 1700;
     t = await page(browser, base, booked, "#coach");
     await t.p.getByRole("heading", { name: "Needs attention" }).waitFor();
-    for (
-      const name of ["Practices", "Members", "Payments", "TeamUp", "Setup"]
-    ) {
-      ok(
-        await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole(
-          "link",
-          { name, exact: true },
-        ).isVisible(),
-        "coach tab: " + name,
-      );
-    }
+    const nav = t.p.getByRole("navigation", { name: "Coach tools" });
+    await t.p.setViewportSize({ width: 375, height: 667 });
+    ok(
+      await nav.evaluate((el) =>
+        el.children.length === 4 && el.offsetHeight < 60 &&
+        new Set([...el.children].map((x) => Math.round(x.getBoundingClientRect().top))).size === 1
+      ),
+      "coach navigation is four groups in one row on a 375-pixel phone",
+    );
+    const sections = async (group) => {
+      await nav.getByText(group, { exact: true }).click();
+      return (await nav.locator("details[open] a").allInnerTexts()).join(", ");
+    };
+    ok(
+      await sections("People") === "Members, USA Water Polo, TeamUp" &&
+        await sections("Money") === "Payments, Reports",
+      "a group's other sections open in a list, one list at a time",
+    );
+    await t.p.keyboard.press("Escape");
+    ok(!(await nav.locator("details[open]").count()), "Escape closes the list");
     ok(
       await t.p.getByRole("heading", { name: "Practices and events" })
         .isVisible(),
@@ -3621,11 +3647,7 @@ async function done(t) {
       !t.calls.some((c) => c.name === "coach_members"),
       "Coach Practices defers the Members directory",
     );
-    await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole(
-      "link",
-      { name: "Members", exact: true },
-    )
-      .click();
+    await openCoach(t.p, "Members");
     await t.p.locator("#memberlist").getByText("Alex Park").waitFor();
     const firstDirectoryRead = t.calls.filter((c) => c.name === "coach_members");
     ok(
@@ -4021,10 +4043,7 @@ async function done(t) {
       ),
       "Coach Practices defers all Payments reads",
     );
-    await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole(
-      "link",
-      { name: "Payments" },
-    ).click();
+    await openCoach(t.p, "Payments");
     await t.p.locator("#paylist").getByText("#1001 · Alex Park · $15")
       .waitFor();
     const paymentReads = t.calls.filter((c) => c.table === "payment_list").length;
@@ -4584,10 +4603,7 @@ async function done(t) {
       !t.calls.some((c) => c.name === "coach_staff_invites" || c.name === "coach_discount_codes"),
       "Coach Practices defers Setup-only requests",
     );
-    await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole(
-      "link",
-      { name: "Setup" },
-    ).click();
+    await openCoach(t.p, "Setup");
     await t.p.getByRole("heading", { name: "Prices and rules" }).waitFor();
     ok(
       t.calls.some((c) => c.name === "coach_staff_invites") &&
@@ -5903,11 +5919,7 @@ async function done(t) {
     );
     await done(t);
     t = await page(browser, base, sfx, "#coach");
-    await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole(
-      "link",
-      { name: "Members", exact: true },
-    )
-      .click();
+    await openCoach(t.p, "Members");
     await t.p.locator("#memberlist").getByText("Blair Chen").waitFor();
     await t.p.locator("#memberlist").getByText("Alex Park").click();
     const sdet = await t.p.getByRole("dialog").innerText();
@@ -6205,10 +6217,7 @@ async function done(t) {
     });
     await t.p.locator("#tulist").getByText("No Email Person").click();
     await t.p.waitForFunction(() => window.__heldRpcs.coach_members?.length === 1);
-    await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole(
-      "link",
-      { name: "Practices" },
-    ).click();
+    await openCoach(t.p, "Practices");
     await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
     await t.p.evaluate(() => {
       window.__FIXTURES.holdRpc = null;
@@ -6218,10 +6227,7 @@ async function done(t) {
       !(await t.p.getByRole("dialog").count()),
       "a delayed TeamUp lookup cannot reopen the person dialog after navigation",
     );
-    await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole(
-      "link",
-      { name: "TeamUp" },
-    ).click();
+    await openCoach(t.p, "TeamUp");
     await t.p.getByRole("heading", { name: "Bring over TeamUp" }).waitFor();
     await t.p.locator("#tu_files").setInputFiles([
       {
@@ -6601,10 +6607,9 @@ async function done(t) {
       ),
       "a coach can merge a person with any other TeamUp record from their details",
     );
-    const coachNav = t.p.getByRole("navigation", { name: "Coach tools" });
-    await coachNav.getByRole("link", { name: "Practices" }).click();
+    await openCoach(t.p, "Practices");
     await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
-    await coachNav.getByRole("link", { name: "TeamUp" }).click();
+    await openCoach(t.p, "TeamUp");
     await t.p.locator("#tu_status").getByText(
       /The TeamUp publication worker is stalled/,
     ).waitFor();
@@ -6856,8 +6861,7 @@ async function done(t) {
       "#coach",
     );
     await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
-    const uwNav = t.p.getByRole("navigation", { name: "Coach tools" });
-    await uwNav.getByRole("link", { name: "USA Water Polo" }).click();
+    await openCoach(t.p, "USA Water Polo");
     await t.p.getByRole("heading", { name: "USA Water Polo memberships" })
       .waitFor();
     ok(
@@ -6970,9 +6974,9 @@ async function done(t) {
         said.p_answer === "same",
       "Same person saves the answer for that candidate straight away and the card shows it selected",
     );
-    await uwNav.getByRole("link", { name: "Practices" }).click();
+    await openCoach(t.p, "Practices");
     await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
-    await uwNav.getByRole("link", { name: "USA Water Polo" }).click();
+    await openCoach(t.p, "USA Water Polo");
     await t.p.locator("#uw_preview .uw-card button[aria-pressed=true]", {
       hasText: "Same person",
     }).waitFor();
@@ -7515,15 +7519,9 @@ async function done(t) {
     await t.p.evaluate(() => {
       window.__FIXTURES.rpcErrors = {};
     });
-    await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole(
-      "link",
-      { name: "Practices" },
-    ).click();
+    await openCoach(t.p, "Practices");
     await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
-    await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole(
-      "link",
-      { name: "USA Water Polo" },
-    ).click();
+    await openCoach(t.p, "USA Water Polo");
     await t.p.locator("#uw_note").waitFor();
     ok(
       await t.p.evaluate(
@@ -8444,7 +8442,7 @@ async function done(t) {
       coachFixtures({ moneyReport, moneyLines }),
       "#coach/reports",
     );
-    await t.p.getByRole("button", { name: "Money", exact: true }).click();
+    await openReport(t.p, "Money");
     await t.p.getByRole("heading", { name: "December 2026" }).waitFor();
     const stat = await t.p.locator(".stat.four").innerText();
     ok(
@@ -8645,7 +8643,7 @@ async function done(t) {
       }),
       "#coach/reports",
     );
-    await t.p.getByRole("button", { name: "Attendance", exact: true }).click();
+    await openReport(t.p, "Attendance");
     await t.p.getByRole("heading", { name: "By time slot" }).waitFor();
     ok(
       await t.p.locator(".chart .col").count() === 26 &&
@@ -8774,7 +8772,7 @@ async function done(t) {
       }),
       "#coach/reports",
     );
-    await t.p.getByRole("button", { name: "Members", exact: true }).click();
+    await openReport(t.p, "Members");
     await t.p.getByRole("heading", { name: "Renewals coming up" }).waitFor();
     const memRep = await t.p.locator("main").innerText();
     ok(
@@ -9625,19 +9623,13 @@ async function done(t) {
           .isVisible(),
         "the stamped release can open the extracted Members workflow",
       );
-      await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole(
-        "link",
-        { name: "TeamUp" },
-      ).click();
+      await openCoach(t.p, "TeamUp");
       await t.p.getByRole("heading", { name: "Bring over TeamUp" }).waitFor();
       ok(
         await t.p.locator("#tu_files").isVisible(),
         "the stamped release can open the extracted TeamUp workflow",
       );
-      await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole(
-        "link",
-        { name: "USA Water Polo" },
-      ).click();
+      await openCoach(t.p, "USA Water Polo");
       await t.p.getByRole("heading", { name: "USA Water Polo memberships" })
         .waitFor();
       ok(
@@ -9645,21 +9637,13 @@ async function done(t) {
           await hasVersion(t.p, next, TAB_MODULES),
         "the stamped release opens the USA Water Polo tab, loading its code and the CSV reader at the new version",
       );
-      await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole(
-        "link",
-        { name: "Reports" },
-      ).click();
+      await openCoach(t.p, "Reports");
       await t.p.getByRole("heading", { name: "Money check" }).waitFor();
       ok(
-        await t.p.getByRole("group", { name: "Report" }).getByRole("button", {
-          name: "Problems",
-        }).isVisible(),
+        await t.p.getByRole("group", { name: "Report" }).getByText("Report: Problems").isVisible(),
         "the stamped release can open the extracted Reports workflow",
       );
-      await t.p.getByRole("navigation", { name: "Coach tools" }).getByRole(
-        "link",
-        { name: "Setup" },
-      ).click();
+      await openCoach(t.p, "Setup");
       await t.p.getByRole("heading", { name: "Prices and rules" }).waitFor();
       ok(
         await t.p.locator("#c_drop_in").isVisible(),

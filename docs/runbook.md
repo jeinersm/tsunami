@@ -49,7 +49,7 @@ nobody loses their spot. Turn it off when you are done.
    the errors began with an update, follow [A bad update](#a-bad-update).
 4. In Stripe, open the webhook endpoint and look at its recent deliveries. Failed ones can be sent again there. Sending
    one twice is safe: the app records each message once.
-5. Refunds that didn't go through are in Coach tools, Practices. They are tried again every hour, or press **Send
+5. Refunds that didn't go through are in Coach tools, Today. They are tried again every hour, or press **Send
    refunds now**.
 6. In Coach tools, Reports, run the money check. It lists every difference between Stripe and the app.
 7. When the list is empty, turn bookings back on.
