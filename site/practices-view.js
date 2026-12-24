@@ -488,9 +488,9 @@ function spotPanel(p, b) {
           owes
             ? payOwedButton()
             : payIt
-            ? h("button", { class: "btn sm primary", text: "Pay " + money(s.amount_cents), onclick: () => pay(s) })
+            ? h("button", { class: "btn sm", text: "Pay " + money(s.amount_cents), onclick: () => pay(s) })
             : h("button", {
-              class: "btn sm primary",
+              class: "btn sm",
               text: "Claim spot",
               onclick: () => claimHeld(s),
             }),
@@ -583,13 +583,13 @@ function payOwedButton() {
   if (owed.length === 0) return null;
   if (owed.length === 1) {
     return h("button", {
-      class: "btn sm primary",
+      class: "btn sm",
       text: "Pay " + money(owed[0].amount),
       onclick: () => act(() => startCheckout(owed[0].signup_id), (r) => r),
     });
   }
   return h("button", {
-    class: "btn sm primary",
+    class: "btn sm",
     text: "See what you owe",
     onclick: () => {
       const el = document.querySelector(".banner.owed");
@@ -918,8 +918,8 @@ function heldBanners() {
           owes
             ? payOwedButton()
             : payIt
-            ? h("button", { class: "btn sm primary", text: "Pay " + money(s.amount_cents), onclick: () => pay(s) })
-            : h("button", { class: "btn sm primary", text: "Claim spot", onclick: () => claimHeld(s) }),
+            ? h("button", { class: "btn sm", text: "Pay " + money(s.amount_cents), onclick: () => pay(s) })
+            : h("button", { class: "btn sm", text: "Claim spot", onclick: () => claimHeld(s) }),
           h("button", {
             class: "btn sm ghost",
             text: "Give it up",
@@ -942,7 +942,7 @@ function heldBanners() {
           "A coach added you to " + o.label + ". Pay it to sign up for more.",
         ),
         h("button", {
-          class: "btn sm primary",
+          class: "btn sm",
           text: "Pay " + money(o.amount),
           onclick: () => act(() => startCheckout(o.signup_id), (r) => r),
         }),
@@ -1046,6 +1046,9 @@ function heldBanners() {
       ),
     );
   }
+  // One main button to a screen: the most urgent thing here. The same action on a practice card stays plain.
+  const first = out.map((b) => b.querySelector(".btn:not(.ghost)")).find(Boolean);
+  if (first) first.classList.add("primary");
   return out;
 }
 // What a player still has to do on their Account page before they can sign up (the database checks the same things).

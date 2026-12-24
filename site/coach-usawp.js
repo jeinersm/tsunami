@@ -210,7 +210,7 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
     );
   const answerButton = (text, on, go, label) =>
     h("button", {
-      class: "btn sm" + (on ? " primary" : ""),
+      class: "btn sm",
       "aria-pressed": on ? "true" : "false",
       "aria-label": label,
       text,
@@ -451,7 +451,7 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
         }),
         h(
           "label",
-          { class: "btn primary upload" + (isBusy() ? " disabled" : "") },
+          { class: "btn upload" + (latestRun() ? "" : " primary") + (isBusy() ? " disabled" : "") },
           "Choose the export (CSV)…",
           h("input", {
             type: "file",

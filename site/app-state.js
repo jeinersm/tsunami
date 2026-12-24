@@ -398,7 +398,7 @@ export const isIOS = () =>
   /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 export const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 // Initials circles: each colour has at least 4.5:1 contrast with the white letters (WCAG AA).
-const hues = ["#3a7259", "#1f6f8b", "#a35c0f", "#7a4fb0", "#c0392b", "#3b6fb6"];
+const hues = ["#436e5b", "#294d3e", "#8a5200", "#6d5a41", "#8d3a2c", "#4a4a4a"];
 // A steady colour per person. TeamUp bookings carried onto a session have no account yet (user_id null): their
 // name picks the colour instead, and nothing here may throw, or the whole schedule fails to draw.
 export const hue = (key) => hues[[...String(key || "")].reduce((a, c) => a + c.charCodeAt(0), 0) % hues.length];

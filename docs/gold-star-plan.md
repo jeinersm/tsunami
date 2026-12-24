@@ -362,6 +362,7 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
 - **F28, one clear primary button per screen.** A solid, high-contrast primary style (the deep club teal with white
   text, 5.8:1; see F41), with secondary and quiet styles beneath it.
   - *Done when:* each screen has at most one primary button, and the colour check covers all three styles.
+    Built: `tests/site/smoke.cjs` fails on a screen with two, and `tests/site/palette.cjs` checks the styles.
 - **F29, one "needs you" area.** Action banners merge into one list at the top, most urgent first (pay before a hold
   runs out, then owed, then profile), each with one button. The practice list starts on the first screen.
   - *Done when:* with three things owed, the first practice still shows without scrolling on an iPhone SE.
@@ -410,7 +411,8 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
 - **F39, real iPhone Safari.** The main journeys also run in Mobile Safari in the iOS Simulator: the keyboard over a
   field, the notch and home bar, bouncy scrolling, Back from Stripe.
   - *Done when:* sign up, book and pay, claim a waitlist spot and cancel pass in Mobile Safari before each release.
-    Built in `tests/site/safari.cjs`, run by the iPhone Safari workflow on every pull request that touches the site.
+    Built in `tests/site/safari.cjs`, run by the iPhone Safari workflow after each merge that touches the site and
+    every night. GitHub runs short of Macs too often for it to hold up pull requests; run it by hand for a risky one.
 - **F40, errors from real phones.** A script error on a player's phone is recorded (message, screen, version; no
   personal data) in a database table on the Free plan, and a "Report a problem" link sends the page's debug log.
   - *Done when:* a deliberate error on staging appears in the coach view within a minute, and the Phase 4 alerts warn
@@ -448,6 +450,8 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
   - *Done when:* every colour in `styles.css` is a token from this palette or a checked shade of it, blue appears only
     in the heritage places listed, the contrast test covers every text and button style in both modes, and James
     approves screenshots of the main screens.
+    Built in `site/styles.css`, checked by `tests/site/palette.cjs`. Block letters and International Orange come with the
+    moments that use them (F44, F45, F47).
 - **F42, feels like an app.** Added to a home screen it opens full screen, with the new colours in the status bar, a
   splash screen and an icon that fits iPhone and Android masks.
   - *Done when:* installed on an iPhone and an Android phone, it opens without browser bars and looks right in light

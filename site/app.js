@@ -835,7 +835,7 @@ function practiceNodeKey(node) {
   const action = ["a", "button", "summary"].includes(localName);
   return JSON.stringify([
     localName,
-    node.className,
+    node.className.replace(/ ?\bprimary\b/, ""), // the same button when it becomes, or stops being, the main one
     action ? node.getAttribute("href") : null,
     action ? node.getAttribute("aria-label") || node.textContent : null,
   ]);
