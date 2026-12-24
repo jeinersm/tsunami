@@ -1833,9 +1833,7 @@ async function done(t) {
     await done(t);
 
     // 6. Waitlist promotion: "A spot opened, pay to claim it" banner with Pay.
-    t = await page(
-      browser,
-      base,
+    const promoted = () =>
       fixtures({
         tables: {
           signups: [
@@ -1845,7 +1843,11 @@ async function done(t) {
             }),
           ],
         },
-      }),
+      });
+    t = await page(
+      browser,
+      base,
+      promoted(),
     );
     await t.p.getByText("A spot opened, pay to claim it.").waitFor();
     ok(
@@ -1862,6 +1864,8 @@ async function done(t) {
         await offer.locator(".wave").count() === 1,
       "an opened spot says it's their turn, and until when it's held",
     );
+    await done(t);
+    t = await page(browser, base, promoted());
     await t.p.locator(".need").getByRole("button", { name: "Pay $15" })
       .click();
     await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-promo/);
