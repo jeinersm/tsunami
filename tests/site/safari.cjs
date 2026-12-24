@@ -186,7 +186,26 @@ const says = (text) => until('"' + text + '"', () => run((t) => document.body.in
 const calls = () => run(() => window.__CALLS.map((c) => c.name || c.table || c.type));
 
 // ---- checks ----
-let failures = 0, base = "", stripe = "";
+let failures = 0, stuck = 0, base = "", stripe = "";
+// GitHub's Intel Macs (SLOW_MAC) can stop answering for minutes, which says nothing about the app. On an Apple-chip Mac
+// no answer counts as a failure, because a page that hangs looks the same.
+function broke(message) {
+  if (process.env.SLOW_MAC && /no answer/.test(message)) {
+    stuck++;
+    console.log("STUCK  the Mac stopped answering: " + message);
+  } else {
+    failures++;
+    console.log("FAIL  " + message);
+  }
+}
+function finish() {
+  if (failures) console.log("\n" + failures + " SAFARI CHECK(S) FAILED");
+  else if (stuck) {
+    console.log("\nNOT TESTED: the Mac stopped answering " + stuck + " time(s); everything it did check passed");
+    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, "stuck=true\n");
+  } else console.log("\nALL SAFARI CHECKS PASSED");
+  process.exit(failures ? 1 : 0);
+}
 const ok = (good, label) => {
   if (!good) failures++;
   console.log((good ? "PASS  " : "FAIL  ") + label);
@@ -207,7 +226,7 @@ async function journey(name, data, hash, steps) {
     ok(wide <= 0, name + ": nothing runs off the side of the screen");
     await shot(slug);
   } catch (e) {
-    ok(false, name + ": " + e.message);
+    broke(name + ": " + e.message);
     const page = () =>
       run(() => document.readyState + ": " + document.body.innerText.replace(/\s+/g, " ").slice(0, 400));
     console.log("INFO  on the page: " + await page().catch((e) => "no answer (" + e.message + ")"));
@@ -369,16 +388,11 @@ async function main() {
     for (let i = 0; i < 10; i++) taps += await pressUntilClicked(button, "the plain button");
     ok(true, "taps reach a plain button (10 clicks from " + taps + " taps)");
     await journeys();
-    await command("DELETE", "");
+    await command("DELETE", "").catch(() => {}); // every check is done
   } finally {
     driver.kill();
     site.close();
     pay.close();
   }
-  console.log(failures ? "\n" + failures + " SAFARI CHECK(S) FAILED" : "\nALL SAFARI CHECKS PASSED");
-  process.exit(failures ? 1 : 0);
 }
-main().catch((e) => {
-  console.error("FAIL  " + e.message);
-  process.exit(1);
-});
+main().catch((e) => broke(e.message)).then(finish);

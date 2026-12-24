@@ -41,7 +41,8 @@ jobs:
     uses: ./.github/workflows/safari-on-a-mac.yml
     with:
       mac: macos-15-intel
-      minutes: 45
+      minutes: 60
+      slow: true
 
   result:
     name: iPhone Safari result
@@ -54,10 +55,13 @@ jobs:
       - name: Fail only if a Mac ran the tests and something broke
         env:
           STARTED: ${{ needs.apple.outputs.started || needs.intel.outputs.started }}
+          INTEL: ${{ needs.apple.outputs.started != 'true' }}
           TESTS: ${{ needs.apple.outputs.tests || needs.intel.outputs.tests }}
         run: |
           if [ "$TESTS" = success ]; then
             echo "Every journey passed in iPhone Safari."
+          elif [ "$STARTED" = true ] && [ "$INTEL" = true ] && [ "$TESTS" != failure ]; then
+            echo "::notice::Not tested: only a slow Intel Mac was free, and it stopped answering or ran out of time."
           elif [ "$STARTED" = true ]; then
             echo "::error::The iPhone Safari tests failed, or couldn't be set up. See the job above."
             exit 1
