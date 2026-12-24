@@ -493,6 +493,36 @@ CREATE FUNCTION public.app_error_clean(p_text text, p_max integer) RETURNS text
 $_$;
 
 --
+-- Name: app_problems(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.app_problems() RETURNS text[]
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select coalesce(array_agg(name order by name) filter (where wrong), '{}') from (values
+    -- An email is given up on after 5 quick tries, so those count for a day. A refused address (5.1.x) is that
+    -- address's fault. Our own alerts are left out: one that can't be sent would keep the problem open.
+    ('emails', exists (
+      select 1 from public.email_outbox
+      where sent_at is null and kind <> 'app_alert' and (
+        (attempts < 5 and created_at < now() - interval '30 minutes')
+        or (attempts >= 5 and created_at > now() - interval '24 hours'
+            and coalesce(last_error, '') !~ '\m5\.1\.\d')))),
+    ('money', exists (
+      select 1 from (select problems from public.money_checks order by id desc limit 1) m,
+        jsonb_array_elements(m.problems) p
+      where not exists (select 1 from public.money_check_reviewed v where v.stripe_id = p ->> 'stripe_id'))),
+    ('money_late', not exists (
+      select 1 from public.money_checks where ran_at > now() - interval '26 hours')),
+    -- Each version of the site counts its errors afresh, so a bad release shows up here.
+    ('errors', (
+      select coalesce(sum(times), 0) >= 20 from public.app_errors
+      where kind = 'error' and first_at > now() - interval '1 hour'))
+  ) as c(name, wrong)
+$$;
+
+--
 -- Name: apply_subscription(uuid, text, uuid, text, text, timestamp with time zone, boolean); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -904,6 +934,75 @@ CREATE FUNCTION public.cancellation_refund_status(p_signup uuid, p_refund text D
     'pending_id', (select pending_cancellation_refund_id from public.signups where id = p_signup),
     'failed', exists (select 1 from public.refund_failures where refund_id = p_refund)
   );
+$$;
+
+--
+-- Name: check_app_health(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.check_app_health() RETURNS text[]
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  base text; c record; good boolean; started text; over text;
+begin
+  -- Two runs at once would both tell admins.
+  perform pg_advisory_xact_lock(hashtext('check_app_health'));
+
+  select rtrim(decrypted_secret, '/') into base from vault.decrypted_secrets where name = 'project_url';
+  for c in
+    select w.name, w.url, h.request_id
+    from (values ('site', (select site_url || '/' from public.settings)),
+                 -- Refuses a GET with 405 from its own code, so the answer shows that functions run.
+                 ('functions', base || '/functions/v1/stripe-webhook')) as w(name, url)
+    left join public.app_health h on h.name = w.name
+    where w.url is not null order by w.name desc
+  loop
+    select c.request_id is null or exists (
+      select 1 from net._http_response r where r.id = c.request_id
+        and case c.name when 'site' then r.status_code = 200 and r.content like '%app.js%'
+                        else r.status_code = 405 end) into good;
+    insert into public.app_health as h (name, request_id)
+      values (c.name, net.http_get(url := c.url, timeout_milliseconds := 20000))
+      on conflict (name) do update set request_id = excluded.request_id, checked_at = now(),
+        failing = case when good then 0 else h.failing + 1 end;
+  end loop;
+
+  insert into public.app_health as h (name, failing)
+    select n, case when n = any (wrong) then 2 else 0 end
+    from public.app_problems() wrong, unnest(array['emails', 'errors', 'money', 'money_late']) n
+    on conflict (name) do update set failing = excluded.failing, checked_at = now();
+
+  with new as (
+    update public.app_health set down_since = now() where failing >= 2 and down_since is null returning name
+  )
+  select string_agg(case name
+      when 'site' then 'The site isn''t loading.'
+      when 'functions' then 'The server functions aren''t answering, so paying and cancelling may fail.'
+      when 'emails' then 'Emails aren''t going out: one has waited over 30 minutes or was given up on.'
+      when 'errors' then 'The app is failing on people''s phones: 20 or more new errors in an hour. See Coach tools, '
+        'Reports.'
+      when 'money' then 'The money check found a difference between Stripe and the app. See Coach tools, Reports.'
+      else 'The nightly money check hasn''t run for over a day.' end, ' ' order by name)
+    into started from new;
+  with fixed as (
+    update public.app_health set down_since = null where failing = 0 and down_since is not null returning name
+  )
+  select string_agg(case name when 'site' then 'the site' when 'functions' then 'the server functions'
+      when 'emails' then 'emails' when 'errors' then 'the app on phones'
+      when 'money' then 'the money check' else 'the nightly money check' end,
+      ', ' order by name)
+    into over from fixed;
+
+  if started is not null then
+    perform public.tell_admins('SF Tsunami app: something needs a look', started, true);
+  end if;
+  if over is not null then
+    perform public.tell_admins('SF Tsunami app: working again', 'Working again: ' || over || '.', false);
+  end if;
+  return (select coalesce(array_agg(name order by name), '{}') from public.app_health where down_since is not null);
+end;
 $$;
 
 --
@@ -9363,6 +9462,24 @@ CREATE FUNCTION public.teamup_credit_cents(p_user uuid) RETURNS integer
 $$;
 
 --
+-- Name: tell_admins(text, text, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.tell_admins(p_subject text, p_text text, p_phone boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  perform public.queue_email(id, 'app_alert', p_subject, p_text || E'\n\n'
+      || 'What to do: docs/deployment.md in the app''s GitHub repository, "Alerts".')
+    from public.profiles where role = 'admin';
+  if p_phone then
+    perform public.queue_push(id, 'app_alert', p_subject, p_text, '/') from public.profiles where role = 'admin';
+  end if;
+end;
+$$;
+
+--
 -- Name: tiers; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -11317,6 +11434,24 @@ ALTER TABLE public.app_errors ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
 );
 
 --
+-- Name: app_health; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.app_health (
+    name text NOT NULL,
+    request_id bigint,
+    failing integer DEFAULT 0 NOT NULL,
+    down_since timestamp with time zone,
+    checked_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: TABLE app_health; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.app_health IS 'What check_app_health looks at: bad checks in a row, and since when admins have been told it is down.';
+
+--
 -- Name: booking_checkout_reservations; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -12510,6 +12645,13 @@ ALTER TABLE ONLY public.app_errors
 
 ALTER TABLE ONLY public.app_errors
     ADD CONSTRAINT app_errors_pkey PRIMARY KEY (id);
+
+--
+-- Name: app_health app_health_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_health
+    ADD CONSTRAINT app_health_pkey PRIMARY KEY (name);
 
 --
 -- Name: booking_checkout_reservations booking_checkout_reservations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -14446,6 +14588,12 @@ CREATE POLICY agreements_read ON public.agreements FOR SELECT TO authenticated U
 ALTER TABLE public.app_errors ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: app_health; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.app_health ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: booking_checkout_reservations; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -14953,6 +15101,12 @@ REVOKE ALL ON FUNCTION public.app_error_clean(p_text text, p_max integer) FROM P
 GRANT ALL ON FUNCTION public.app_error_clean(p_text text, p_max integer) TO service_role;
 
 --
+-- Name: FUNCTION app_problems(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.app_problems() FROM PUBLIC;
+
+--
 -- Name: FUNCTION apply_subscription(p_user uuid, p_customer text, p_plan uuid, p_sub text, p_status text, p_period_end timestamp with time zone, p_cancel_at_end boolean); Type: ACL; Schema: public; Owner: -
 --
 
@@ -15050,6 +15204,12 @@ GRANT ALL ON FUNCTION public.cancellation_quote_for(p_signup uuid, p_user uuid) 
 
 REVOKE ALL ON FUNCTION public.cancellation_refund_status(p_signup uuid, p_refund text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.cancellation_refund_status(p_signup uuid, p_refund text) TO service_role;
+
+--
+-- Name: FUNCTION check_app_health(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.check_app_health() FROM PUBLIC;
 
 --
 -- Name: FUNCTION checkin_closes(p_end timestamp with time zone); Type: ACL; Schema: public; Owner: -
@@ -17627,6 +17787,12 @@ REVOKE ALL ON FUNCTION public.teamup_credit_cents(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.teamup_credit_cents(p_user uuid) TO service_role;
 
 --
+-- Name: FUNCTION tell_admins(p_subject text, p_text text, p_phone boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.tell_admins(p_subject text, p_text text, p_phone boolean) FROM PUBLIC;
+
+--
 -- Name: TABLE tiers; Type: ACL; Schema: public; Owner: -
 --
 
@@ -18043,6 +18209,12 @@ GRANT ALL ON TABLE public.app_errors TO service_role;
 GRANT ALL ON SEQUENCE public.app_errors_id_seq TO anon;
 GRANT ALL ON SEQUENCE public.app_errors_id_seq TO authenticated;
 GRANT ALL ON SEQUENCE public.app_errors_id_seq TO service_role;
+
+--
+-- Name: TABLE app_health; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.app_health TO service_role;
 
 --
 -- Name: TABLE booking_checkout_reservations; Type: ACL; Schema: public; Owner: -

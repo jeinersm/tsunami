@@ -10,7 +10,7 @@ Moved from README.md on Dec 22, 2026. The deployed state below is as of Dec 18; 
 |---|---|
 | Database | Supabase has applied the scheduling and TeamUp payment updates listed above, staff added by email (20261218022434, applied Dec 18), and the pack only while a bootcamp is scheduled (20261218023554, applied Dec 18). Practice limits (20261219011511), refunds owed (20261219011538), one membership Checkout with reserved pack refunds (20261219021304) and late refund failures (20261219024344) were applied on Dec 18, Pacific. The prior migration ledger covers 001–038 (038, faster TeamUp tab, applied Dec 16; 037, Olympic Club name, applied Dec 16; 036, TeamUp names, applied Dec 16; 035, no marketing question, applied Dec 16; 034, attendance by session, applied Dec 16; 033, TeamUp sessions in the Members counts, applied Dec 16; 032, TeamUp emails that aren't addresses, applied Dec 16; 031, TeamUp's new report layouts, applied Dec 16; 030, merging TeamUp records, applied Dec 16; 029, the public schedule, applied Dec 16; 028, the per-member lock, applied Dec 15 after the bug audit; PR #6's 023–026 and the held-spot fix 027 applied Dec 15 2026, with all ten Edge Functions redeployed and the site published from the same commit; every function and access rule on the project matches the tested build). The supported CLI repair recorded `005`–`016` and the previously applied `018` after their schema effects were checked; a dry run identified only `017_security.sql`, which was then applied to production using `db push --include-all`. Live checks confirm `is_coach()` requires JWT `aal2`; coach promotion requires confirmed email and preserves the last coach; payment and agreement records are protected from account deletion; practice/TeamUp deletion and cancellation guards are installed; and agreement URLs require HTTPS. Authenticated users still cannot update `profiles.code_of_conduct_at` (`has_column_privilege` is false). 24 practices, Tue Dec 15 2026 to Thu Mar 4 2027; Dec 24 and Dec 31 are cancelled for the holidays. |
 | Settings | Drop-in $15, Olympic Club $20. Signups open 7 days ahead. Full refund until 2 hours before, none after. Unpaid holds last 35 minutes, waitlist claims 30. A member is promoted automatically more than 3 hours before. Quiet hours 8 PM to 9 AM. 28 field and 4 goalie spots. Plans: Monthly $60, Quarterly $165 and Annual $600 (one payment), each 8 practices a month, practices only; Complimentary, which only coaches assign (unlimited practices, Olympic Club and bootcamps). Agreements: code of conduct and USA Water Polo, version 1 each. |
-| Cron | `expire-holds` every 5 minutes; `push-alerts` and `email-send` every minute; `refund-retry` hourly at :41; `membership-reminders` daily at 17:17 UTC; `old-records-retention` daily at 11:47 UTC; `money-check` daily at 11:23 UTC (3:23 AM PST), through `pg_net`, with the project address and token in Vault (`project_url`, `money_check_token`). |
+| Cron | `expire-holds` every 5 minutes; `push-alerts` and `email-send` every minute; `refund-retry` hourly at :41; `membership-reminders` daily at 17:17 UTC; `app-health` every 5 minutes; `old-records-retention` daily at 11:47 UTC; `money-check` daily at 11:23 UTC (3:23 AM PST), through `pg_net`, with the project address and token in Vault (`project_url`, `money_check_token`). |
 | Edge Functions | All fifteen are deployed (two-step sign-in is checked in `_shared/claims.ts`). `stripe-webhook` (Stripe signs it) and `money-check`, `send-push`, `send-email` and `send-refunds` (the cron token or an admin) have Supabase's JWT check off; the other ten require a signed-in user. |
 | Secrets | `SITE_URL=https://signup.tsunamipolo.org`, `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` (test mode), `MONEY_CHECK_TOKEN` (the same value as Vault's `money_check_token`). Stripe sends payers back to the page they started from when that is the live site or a local copy (`http://localhost` or `http://127.0.0.1`, any port), and to `SITE_URL` otherwise (`_shared/return_url.ts`). |
 | Auth | Email and password on, Google off. Confirm email on, minimum password length 10, secure password change on (Dec 13). Authenticator-app two-step (TOTP) on, and a user with one is signed out if they do not enter the code within 15 minutes. Site URL is `https://signup.tsunamipolo.org`; redirect URLs allow it and `http://localhost:8080` (plus `127.0.0.1:8080`) for local testing. Sign-up and password emails go through custom SMTP: the club's Gmail account (`smtp.gmail.com`, a Google app password), set Dec 2026; see step 4. |
@@ -68,6 +68,35 @@ with no differences. A failed run with no issue means it couldn't check: read it
 - **A scheduled job:** the expected list is in `scripts/restore_extras.sql`. A migration that adds or changes a job
   must change it there too.
 - **"Production runs Postgres ...":** Supabase upgraded the database. Raise the Postgres image in `drift.yml` to match.
+
+## Alerts
+
+Two checks watch the app:
+
+- **Every 5 minutes, from the database** (`check_app_health`, scheduled job `app-health`). Admins get an email, and a
+  phone alert if they turned those on under Account, when a problem starts, and an email when it is over. The site and
+  the functions must fail twice in a row first, so an alert comes 5 to 15 minutes after they stop.
+- **From GitHub** (`.github/workflows/alerts.yml`), for what the database can't report: Supabase down or paused, the
+  5-minute check stopped, or a failed backup or drift check. It opens the issue "Something in the app needs a look",
+  which GitHub emails to James, and closes it when all is well. GitHub starts scheduled runs late, sometimes by hours. To
+  look right away, start **Alerts** by hand from Actions.
+
+What to do for each:
+
+- **The site isn't loading:** open it yourself. If it is down, look at the last "Deploy site to Cloudflare Pages" run and at
+  Cloudflare Pages.
+- **The server functions aren't answering:** look at Supabase, Edge Functions, `stripe-webhook`, Logs, and at the last
+  Deploy to production run. Stripe sends missed payment messages again by itself.
+- **The database isn't answering:** open the Supabase dashboard. A paused project has a Restore button.
+- **The 5-minute check has stopped:** in the SQL editor, `select * from cron.job_run_details order by start_time desc
+  limit 20;` shows why.
+- **Emails aren't going out:** `select last_error from public.email_outbox where sent_at is null order by id desc limit
+  5;` says why. Usually Gmail's daily limit or a revoked app password (step 4).
+- **The money check:** Coach tools, Reports lists each difference. Mark one as looked at to clear the alert.
+- **The nightly money check hasn't run:** look at the `money-check` function's logs, then run it from Reports.
+- **The app is failing on people's phones:** Coach tools, Reports, Problems shows the errors. If they began with a
+  release, undo it.
+- **Backup or drift:** open the failed run from Actions.
 
 ## Remaining setup
 
