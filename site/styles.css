@@ -320,11 +320,21 @@ fieldset.f legend{font-weight:600;margin-bottom:var(--sp-3)}
 ul.plain{margin:var(--sp-3) 0 var(--sp-5);padding-left:var(--sp-7)}
 ul.plain li{margin:var(--sp-2) 0}
 
-/* Coach tools: seven tabs (rows of four and three on a phone; columns shrink and long names wrap so a 320-pixel phone fits), and Reports */
-.tabs.seven{grid-template-columns:repeat(4,minmax(0,1fr))}
-.tabs.seven a{font-size:var(--fs-2);padding:var(--sp-4) var(--sp-1);overflow-wrap:anywhere}
-@media (max-width:359px){.tabs.seven a{font-size:var(--fs-1)}}
-@media (min-width:560px){.tabs.seven{grid-template-columns:repeat(7,minmax(0,1fr))}.tabs.seven a{font-size:var(--fs-2)}}
+/* Coach tools: four groups in one row. A group's sections, and the reports, open as a list under the row. */
+.coach-tabs{grid-template-columns:repeat(4,auto)}
+.tabs.coach-tabs,.reports{position:relative}
+.coach-tabs>a,.coach-tabs summary{display:flex;align-items:center;justify-content:center;gap:var(--sp-2);padding:var(--sp-4) var(--sp-1)}
+.drop summary{min-height:44px;cursor:pointer;list-style:none}
+.drop summary::-webkit-details-marker{display:none}
+.drop summary::after{content:"▾";content:"▾"/"";font-size:var(--fs-1)}
+.coach-tabs summary{border-radius:var(--r-1);font-weight:600;color:var(--muted)}
+.coach-tabs summary[aria-current]{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgb(0 0 0/.15)}
+@media (max-width:359px){.coach-tabs>a,.coach-tabs summary{font-size:var(--fs-2);gap:var(--sp-1)}}
+.drop-list{position:absolute;z-index:4;left:0;right:0;top:calc(100% + 6px);display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:var(--r-2);box-shadow:0 12px 30px rgb(0 0 0/.18);padding:var(--sp-3)}
+.drop-list>*,.tabs .drop-list a{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;min-height:44px;padding:var(--sp-4) var(--sp-5);border:0;border-radius:var(--r-1);background:none;color:var(--text);font-weight:600;text-align:left;text-decoration:none;box-shadow:none;cursor:pointer}
+.drop-list small{color:var(--muted);font-weight:400}
+.drop-list>:hover,.drop-list>[aria-pressed=true],.tabs .drop-list a[aria-current]{background:var(--foam)}
+.reports summary{display:flex;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:var(--r-2);padding:var(--sp-4) var(--sp-5);font-weight:600}
 .stat.four{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media (min-width:560px){.stat.four{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .li.problem>div:first-child{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-3);flex:1 1 260px}

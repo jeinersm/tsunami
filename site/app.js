@@ -80,7 +80,7 @@ import {
   savedSchedule,
   saveSchedule,
 } from "./saved-schedule.js?v=__BUILD__";
-import { fill, h, money, refreshViewHandlers } from "./view-helpers.js?v=__BUILD__";
+import { closeDrops, fill, h, money, refreshViewHandlers } from "./view-helpers.js?v=__BUILD__";
 
 /* ---------- Supabase calls ---------- */
 async function signOutHere(scope) {
@@ -1041,6 +1041,8 @@ async function main() {
     if (document.visibilityState === "hidden") savePlace();
   });
   addEventListener("hashchange", route);
+  addEventListener("click", closeDrops);
+  addEventListener("keydown", closeDrops);
   addEventListener("click", () => {
     if (S.menu) {
       S.menu = false;
