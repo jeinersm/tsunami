@@ -29,6 +29,8 @@ export const S = {
   counts: {},
   mine: {},
   myHistory: [],
+  allNeeds: false, // every row of the "needs you" area, not only the first few
+  goTo: null, // the section of the Account page to open at
   prices: {},
   membership: null,
   accountData: null,

@@ -132,6 +132,12 @@ function parts() {
       h("div", { class: "banner bad" }, h("span", { text: "Something went wrong, and what to do about it." })),
       h("div", { class: "banner ok", text: "It worked." }),
       h("div", { class: "banner info", text: "Good to know." }),
+      h(
+        "div",
+        { class: "need" },
+        h("div", {}, h("b", { text: "Something needs you." }), " ", "What, and by when."),
+        button("btn sm", "Do it"),
+      ),
       h("div", { class: "toast", text: "Saved." }),
       h("div", { class: "empty", text: "Nothing here yet." }),
     ),

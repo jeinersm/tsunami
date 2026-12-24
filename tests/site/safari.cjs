@@ -287,7 +287,7 @@ async function journeys() {
   const opened = signup("s-claim", "p-open", { promoted_at: soon(0), amount_cents: 0, hold_expires_at: soon(30) });
   await journey("Claim a waitlist spot", fixtures({ tables: { signups: [opened] } }), "#practices", async () => {
     await says("A spot opened, claim it.");
-    await tap(".banner button", "Claim spot");
+    await tap(".need button", "Claim spot");
     await says("You're in.");
     ok((await calls()).includes("claim_held_spot"), "claiming a spot from the waitlist confirms it");
   });
