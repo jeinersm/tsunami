@@ -30,6 +30,11 @@ every step and part in light and dark. Nothing in the app links to that page.
   `explain(line, more)` in `site/view-helpers.js`. Keep what costs someone money or a spot in the visible line.
 - Anything that takes more than a moment says what it is doing from the tap: `act(work, done, { doing: "Saving your spot…" })`.
   Leaving for Stripe goes through `leaveFor(url)`, which keeps the words up while its page loads.
+- While something loads, show grey shapes of it: `loading(words, rows)` in `site/view-helpers.js`. The words are for screen
+  readers. No spinners.
+- Motion says what happened, in 0.2 seconds or less: a new screen fades in, a dialog or message rises from the foot of the
+  screen, a pressed button gives a little. Redrawing the same screen moves nothing, and neither does anything with Reduce
+  Motion on. Motion started from JavaScript has to check that setting itself.
 - An inline style is only for something worked out as the app runs, such as the width of a bar. Anything else is a class.
 - To hide something, use the `hidden` attribute.
 - A new kind of part goes in `site/styleguide.js` too.

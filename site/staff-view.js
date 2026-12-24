@@ -45,6 +45,7 @@ import {
   explain,
   fill,
   h,
+  loading,
   money,
   ms,
   pacificDate,
@@ -1171,7 +1172,7 @@ export function coachView() {
         class: "muted",
         text: "Rosters, with no-show marking, are under each practice (Roster and attendance).",
       }),
-      ...(S.rep && S.rep.weeks ? coachReports.attendanceView(S.rep) : [h("div", { class: "empty", text: "Loading…" })]),
+      ...(S.rep && S.rep.weeks ? coachReports.attendanceView(S.rep) : [loading("Loading…")]),
     ];
   }
   const body = S.coachTab === "members"
@@ -1193,7 +1194,7 @@ export function coachView() {
     : S.coachTab === "teamup"
     ? coachTeamUp.view(S.tu)
     : S.coachTab === "usawp"
-    ? (coachUsawp ? coachUsawp.view(S.usawp) : [h("div", { class: "empty", text: "Loading…" })])
+    ? (coachUsawp ? coachUsawp.view(S.usawp) : [loading("Loading…")])
     : S.coachTab === "setup"
     ? setupTab()
     : practicesTab();

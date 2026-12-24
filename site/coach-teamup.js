@@ -9,6 +9,7 @@ import {
   h,
   kindsText,
   liveList,
+  loading,
   money,
   ms,
   plural,
@@ -404,7 +405,7 @@ export function createCoachTeamUp({
     }
   }
   function view(data) {
-    if (!data) return [h("div", { class: "empty", text: "Loading TeamUp import…" })];
+    if (!data) return [loading("Loading TeamUp import…")];
     const sm = data.summary, imports = sm.imports || [];
     const rep = data.lastImport?.published ? data.lastImport : ui.report;
     const draw = () => tuRows(data.people);

@@ -8,6 +8,7 @@ import {
   h,
   kindsText,
   liveList,
+  loading,
   money,
   ms,
   pacificDate,
@@ -87,7 +88,7 @@ export function createCoachMembers({
     return f;
   }
   function memberRows(list, openMember) {
-    if (list === null) return h("div", { class: "empty", text: "Loading members…" });
+    if (list === null) return loading("Loading members…");
     if (!list.length) return h("div", { class: "empty", text: "Nobody matches." });
     return [
       h("small", { class: "muted", text: plural(list.length, "person").replace("persons", "people") }),

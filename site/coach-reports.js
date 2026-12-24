@@ -8,6 +8,7 @@ import {
   F,
   h,
   isoDay,
+  loading,
   money,
   ms,
   plural,
@@ -124,7 +125,7 @@ export function createCoachReports(
         ),
       ),
     );
-    const body = report ? sections[selectedView](report) : [h("div", { class: "empty", text: "Loading…" })];
+    const body = report ? sections[selectedView](report) : [loading("Loading…")];
     return [list, ...body];
   }
   // 032: renewals and endings in the next 30 days, birthdays in the next 14 (never the year), account credit, pauses.

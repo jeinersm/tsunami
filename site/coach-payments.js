@@ -6,6 +6,7 @@ import {
   F,
   h,
   liveList,
+  loading,
   money,
   ms,
   pacificDate,
@@ -39,7 +40,7 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
   }
 
   function payRows(paymentsList) {
-    if (paymentsList === null) return h("div", { class: "empty", text: "Loading payments…" });
+    if (paymentsList === null) return loading("Loading payments…");
     const search = query.trim().toLowerCase().replace(/^#/, "");
     const list = paymentsList.filter((x) =>
       (filter === "all" || x.status === filter) &&

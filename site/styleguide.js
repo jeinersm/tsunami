@@ -1,7 +1,7 @@
 // The style guide (#styleguide): every colour, size and part the app is built from, in light and dark, side by side on
 // a wide screen. Nothing links to it; it is for whoever changes the look. It holds made-up names only and its buttons
 // do nothing. The rules behind it are in docs/design-system.md.
-import { explain, h } from "./view-helpers.js?v=__BUILD__";
+import { explain, h, loading } from "./view-helpers.js?v=__BUILD__";
 
 const COLOURS = [
   "bg",
@@ -150,6 +150,7 @@ function parts() {
       field("Position", h("select", {}, h("option", { text: "Field" }), h("option", { text: "Goalie" }))),
       h("label", { class: "check" }, h("input", { type: "checkbox", checked: true }), h("span", { text: "I agree" })),
     ),
+    part("Loading", loading("Loading practices…", false), loading("Loading members…")),
     part(
       "Numbers and lists",
       h(
