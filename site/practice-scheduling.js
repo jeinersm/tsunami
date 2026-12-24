@@ -244,7 +244,7 @@ export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnable
           },
         }, opts.map(([val, t]) => h("option", { value: val, text: t, selected: String(v[key]) === String(val) }))),
       );
-    const err = h("p", { class: "banner bad", style: "display:none" });
+    const err = h("p", { class: "banner bad", hidden: true });
     const title = inp(ev || oc ? "Where" : "Title", "title");
     const address = inp("Address", "address");
     const venuePick = venues.length
@@ -273,7 +273,7 @@ export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnable
       : null;
     const tierBox = h(
       "div",
-      { class: "f", style: v.eligibility === "tiers" ? "" : "display:none" },
+      { class: "f", hidden: v.eligibility !== "tiers" },
       "Which tiers",
       h(
         "div",
@@ -340,7 +340,7 @@ export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnable
             ...(tiersEnabled || v.eligibility === "tiers" ? [["tiers", "Certain tiers"]] : []),
             ["invite", "Invite only"],
           ], () => {
-            tierBox.style.display = v.eligibility === "tiers" ? "" : "none";
+            tierBox.hidden = v.eligibility !== "tiers";
           }),
           tiersEnabled
             ? pick("Signups open", "byTier", [["false", "Right away for everyone"], ["true", "By tier (early access)"]])
@@ -395,7 +395,7 @@ export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnable
             const end = p && endDate === init.endDate && v.to === init.to ? p.end : pacificToUtc(endDate, v.to);
             const bad = (t) => {
               err.textContent = t;
-              err.style.display = "block";
+              err.hidden = false;
             };
             if (ev && !String(v.name).trim()) return bad("Give the event a name.");
             if (!String(v.title).trim() || !start || !end || end <= start) {

@@ -1,0 +1,27 @@
+# Design system
+
+The look is built from a small set of named steps at the top of `site/styles.css`. Open the app at `#styleguide` to see
+every step and part in light and dark. Nothing in the app links to that page.
+
+## Steps
+
+| Kind    | Names              | Sizes                               |
+| ------- | ------------------ | ----------------------------------- |
+| Text    | `--fs-1` to `-6`   | 12, 14, 16, 20, 28, 36 px           |
+| Space   | `--sp-1` to `-8`   | 2, 4, 6, 8, 12, 16, 24, 64 px       |
+| Corners | `--r-1` to `-3`    | 8 px small parts, 12 px boxes, 16 px cards |
+| Corners | `--r-pill`         | badges, bars and round things       |
+
+- Text people read is 16 px, small print 14 px. 12 px is only for labels and badges.
+- The colours and what each is for are in the comment at the top of `site/styles.css`.
+
+## Rules
+
+- Every text size, padding, margin, gap and corner uses a step. If none fits, use the nearest one.
+- A screen has one main button (`.btn.primary`) at most. Everything else is plain or quiet (`.ghost`).
+- An inline style is only for something worked out as the app runs, such as the width of a bar. Anything else is a class.
+- To hide something, use the `hidden` attribute.
+- A new kind of part goes in `site/styleguide.js` too.
+
+`tests/site/palette.cjs` checks the steps, the contrast and the inline styles. The browser suite checks the main button.
+The few fixed measurements it allows are listed, with the reason, in that file.
