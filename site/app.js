@@ -1266,6 +1266,7 @@ const account = createAccount({
   },
   isIOS,
   isStandalone,
+  installButton,
   vapidPublicKey: cfg.vapidPublicKey,
   minimumPassword: MIN_PASSWORD,
   passwordProblem,

@@ -5,7 +5,7 @@
   "start_url": "./#practices",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#fffaf2",
+  "background_color": "#436e5b",
   "theme_color": "#436e5b",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
