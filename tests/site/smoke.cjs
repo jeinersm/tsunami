@@ -134,6 +134,8 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
   const ctx = await browser.newContext({
     ...(process.env.DEVICE ? devices[process.env.DEVICE] : { viewport: { width: 420, height: 900 } }),
     colorScheme: process.env.DARK ? "dark" : "light",
+    // The phone runs are of someone who turned motion off, so every screen is checked with it and without it.
+    reducedMotion: process.env.DEVICE ? "reduce" : "no-preference",
     timezoneId: "America/New_York",
     permissions: ["clipboard-read", "clipboard-write"],
     // The page's security policy only runs its own scripts; the accessibility checker is injected, so let it in (AXE
@@ -298,13 +300,14 @@ let shot = 0;
 // Also Dec 24: coach navigation as four groups (F30). Its styles are in the one stylesheet everyone loads, so booking
 // went just past 135 KB, now 137, and coach tools to 197. The
 // "Check your email" screen and the words shown while checkout opens took it to 138.
+// Also Dec 24: grey shapes while loading, and motion (F43): one more KB each, now 139 and 199.
 const BUDGETS = [
   {
     name: "Booking screen",
     hash: "#practices",
     ready: "#p-p-open",
     files: 16,
-    kb: 138,
+    kb: 139,
     ms: 1500,
     playerOnly: true,
   },
@@ -314,11 +317,11 @@ const BUDGETS = [
     ready: "nav[aria-label='Coach tools']",
     coach: true,
     files: 24,
-    kb: 197,
+    kb: 199,
     ms: 2100,
   },
 ];
-const axeFound = new Map(), sideways = new Set(), crowded = new Map(), badText = new Set();
+const axeFound = new Map(), sideways = new Set(), crowded = new Map(), moved = new Map(), badText = new Set();
 const setupSeen = new Set();
 // Nothing on the page should be wider than the screen, so nobody has to scroll sideways on a phone. Null if it fits,
 // else the page and the first element that sticks out.
@@ -386,6 +389,12 @@ async function done(t) {
     });
     if (main.length > 1) crowded.set(main.join(" | "), name);
     await checkTaps(t.p, name);
+    if (process.env.DEVICE) {
+      const moving = await t.p.evaluate(() =>
+        document.getAnimations().map((a) => a.effect.target?.className || a.effect.target?.id || "?")
+      );
+      if (moving.length) moved.set(name, moving.join(", "));
+    }
   }
   firstCheck = "";
   if (process.env.LAYOUT && !t.p.url().includes("stripe.test")) await checkLayout(t.p, name);
@@ -1066,6 +1075,46 @@ async function done(t) {
       await t.p.getByRole("button", { name: "Change password" }).click();
       await t.p.waitForFunction(() => window.__CALLS.some((c) => c.name === "updateUser"));
       ok(await updates() === 1, "Account: a good new password is saved");
+      await done(t);
+    }
+
+    // 1b3. While the practices load, grey shapes of them show, with the words for screen readers. Then the screen fades
+    // in, but not when the same screen is drawn again, and never with Reduce Motion on (gold star plan F43).
+    for (const motion of ["no-preference", "reduce"]) {
+      t = await page(browser, base, fixtures({ slowReads: 700 }), "", "", async (p) => {
+        await p.emulateMedia({ reducedMotion: motion });
+        await p.addInitScript(() => {
+          window.__moves = 0;
+          const animate = Element.prototype.animate;
+          Element.prototype.animate = function (...args) {
+            if (this.id === "app") window.__moves++;
+            return animate.apply(this, args);
+          };
+        });
+      });
+      const shapes = t.p.locator("#app .loading"), moves = () => t.p.evaluate(() => window.__moves);
+      const breathing = () => shapes.evaluate((el) => el.getAnimations().length), still = motion === "reduce";
+      await shapes.waitFor();
+      ok(
+        await shapes.locator("i").count() === 3 && /Loading practices/.test(await shapes.textContent()) &&
+          (await breathing() > 0) === !still,
+        "grey shapes stand in for the practices while they load" + (still ? ", still with Reduce Motion on" : ""),
+      );
+      await t.p.locator("#p-p-open").waitFor();
+      ok(
+        !await shapes.count() && await moves() === (still ? 0 : 1),
+        still ? "with Reduce Motion on, the practices just appear" : "the practices fade in",
+      );
+      await t.p.evaluate(() => {
+        location.hash = "#account";
+      });
+      await t.p.getByRole("heading", { name: "Your details" }).waitFor();
+      const after = await moves();
+      ok(still ? after === 0 : after === 2, still ? "changing screen moves nothing" : "a new screen fades in too");
+      await t.p.evaluate(() => dispatchEvent(new Event("online")));
+      await t.p.waitForFunction(() => !window.__SLOW_READS);
+      await t.p.waitForTimeout(300);
+      ok(await moves() === after, "loading the same screen again moves nothing" + (still ? " (Reduce Motion)" : ""));
       await done(t);
     }
 
@@ -10249,6 +10298,13 @@ async function done(t) {
     "everything you tap is at least 44 by 44 pixels (24 in the team picker)" +
       (smallTaps.size ? ":\n  " + [...smallTaps.values()].join("\n  ") : ""),
   );
+  if (process.env.DEVICE) {
+    ok(
+      !moved.size,
+      "nothing moves on any screen with Reduce Motion on" +
+        [...moved].map(([at, what]) => `\n      ${at}: ${what}`).join(""),
+    );
+  }
   ok(
     badText.size === 0,
     'no screen ever shows "null", "undefined", "NaN", "[object ...]", "Invalid Date" or a 1969 date' +

@@ -41,7 +41,13 @@ h2,h3{text-wrap:balance}
 button{font:inherit;color:inherit;cursor:pointer}
 a{color:var(--wave)}
 :focus-visible{outline:3px solid var(--wave);outline-offset:2px}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* Motion says what happened: a screen fades in when it changes (comeIn in app.js), a dialog or message rises from the foot of the screen, a pressed button gives a little. With Reduce Motion on, nothing moves. */
+@keyframes rise{from{opacity:0;transform:translateY(16px)}}
+@keyframes appear{from{opacity:0}}
+@keyframes breathe{50%{opacity:.55}}
+:is(.btn,.tile,.link,.mebtn,.tabs button){transition:transform .1s;-webkit-tap-highlight-color:transparent}
+:is(.btn,button.tile,.link,.mebtn,.tabs button):active:not(:disabled){transform:scale(.97);filter:brightness(.92)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}:active{transform:none!important}}
 header.top{position:sticky;top:0;z-index:5;background:var(--head);border-bottom:1px solid var(--line)}
 .update{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:var(--sp-3) var(--sp-5);padding:var(--sp-4) var(--sp-6);background:var(--foam);color:var(--text);font-size:var(--fs-2);font-weight:600;border-top:1px solid var(--line)}
 .update[hidden]{display:none}
@@ -77,6 +83,16 @@ main{max-width:680px;margin:0 auto;padding:var(--sp-6) var(--sp-6) var(--sp-8);d
 .banner.bad{position:relative;padding-left:44px}
 .banner.bad::before{position:absolute;left:14px;top:13px}
 .empty{background:var(--card);border:1px dashed var(--line);border-radius:var(--r-3);padding:var(--sp-7) var(--sp-6);text-align:center;color:var(--muted)}
+/* Grey shapes of what is coming: a practice's date, name and panel, or plain rows. */
+.loading{display:grid;gap:var(--sp-6);animation:breathe 1.6s ease-in-out infinite}
+.loading i{position:relative;height:320px;border:1px solid var(--line);border-radius:var(--r-3);background:linear-gradient(var(--line) 0 0) 86px 22px/45% 16px no-repeat,linear-gradient(var(--line) 0 0) 86px 50px/30% 12px no-repeat,var(--card);overflow:hidden}
+.loading i::before{content:"";position:absolute;left:16px;top:16px;width:54px;height:62px;border-radius:var(--r-2);background:var(--line)}
+.loading i::after{content:"";position:absolute;inset:auto 0 0;height:180px;background:var(--line)}
+.loading.rows{gap:var(--sp-4)}
+.loading.rows i{height:96px}
+.loading.rows i::after{content:none}
+.roster .loading i{height:28px;border:0;background:var(--line);border-radius:var(--r-1)}
+.roster .loading i::before{content:none}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-3);overflow:hidden;scroll-margin-top:72px}
 .card.past{filter:saturate(.45)}
 /* Short rows: practices that haven't opened for signups yet, and the schedule people see before signing in. */
@@ -183,9 +199,9 @@ label.f textarea{min-height:80px;resize:vertical}
 .row.low{align-items:flex-end}
 .row.end{justify-content:flex-end}
 .row.between{justify-content:space-between}
-.back{position:fixed;inset:0;background:var(--veil);z-index:20;display:flex;align-items:flex-end;justify-content:center;padding:0}
+.back{animation:appear .2s ease-out;position:fixed;inset:0;background:var(--veil);z-index:20;display:flex;align-items:flex-end;justify-content:center;padding:0}
 @media (min-width:600px){.back{align-items:center;padding:var(--sp-7)}}
-.sheet{background:var(--card);width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:var(--r-3) var(--r-3) 0 0;padding:var(--sp-7);display:flex;flex-direction:column;gap:var(--sp-5)}
+.sheet{animation:rise .2s ease-out;background:var(--card);width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:var(--r-3) var(--r-3) 0 0;padding:var(--sp-7);display:flex;flex-direction:column;gap:var(--sp-5)}
 /* On a short screen the dialog scrolls; its parts keep their height instead of squashing on top of each other. */
 .sheet>*{flex-shrink:0}
 @media (min-width:600px){.sheet{border-radius:var(--r-3)}}
@@ -206,7 +222,7 @@ label.f textarea{min-height:80px;resize:vertical}
 .seg button{border:0;background:none;border-radius:var(--r-1);padding:var(--sp-3) var(--sp-5);font-weight:600;color:var(--muted)}
 .seg button[aria-pressed=true]{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgb(0 0 0/.15)}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:30;width:max-content;max-width:90vw}
-.toast{background:var(--text);color:var(--bg);padding:var(--sp-5) var(--sp-6);border-radius:var(--r-2);font-weight:600;box-shadow:0 8px 24px rgb(0 0 0/.3)}
+.toast{animation:rise .2s ease-out;background:var(--text);color:var(--bg);padding:var(--sp-5) var(--sp-6);border-radius:var(--r-2);font-weight:600;box-shadow:0 8px 24px rgb(0 0 0/.3)}
 .toast.working{pointer-events:none}
 .stat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-5)}
 .stat div{background:var(--bg);border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5)}

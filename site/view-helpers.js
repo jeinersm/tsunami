@@ -56,6 +56,11 @@ export function add(box, ...kids) {
   return box;
 }
 
+// Shapes of what is coming, while it loads (.loading in styles.css). Screen readers get the words. "rows" is for screens
+// that aren't a list of practices.
+export const loading = (text, rows = true) =>
+  h("div", { class: rows ? "loading rows" : "loading" }, h("span", { class: "sr", text }), h("i"), h("i"), h("i"));
+
 export const TZ = "America/Los_Angeles";
 export const F = (ms, o) => new Intl.DateTimeFormat("en-US", { timeZone: TZ, ...o }).format(new Date(ms));
 export const tm = (ms) => F(ms, { hour: "numeric", minute: "2-digit" });

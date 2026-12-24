@@ -493,6 +493,8 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
   turn on Reduce Motion.
   - *Done when:* no spinner remains on the player screens, and the suite checks the reduced-motion version of each
     screen too.
+  - Built: `loading()` in `site/view-helpers.js` and `comeIn()` in `site/app.js`. A plain fade does the screen changes, not
+    the View Transitions API, which holds up taps while it runs. The phone runs of the suite have Reduce Motion on.
 
 ### Moments that delight
 

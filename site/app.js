@@ -84,7 +84,7 @@ import {
   savedSchedule,
   saveSchedule,
 } from "./saved-schedule.js?v=__BUILD__";
-import { closeDrops, fill, h, money, refreshViewHandlers } from "./view-helpers.js?v=__BUILD__";
+import { closeDrops, fill, h, loading, money, refreshViewHandlers } from "./view-helpers.js?v=__BUILD__";
 
 /* ---------- Supabase calls ---------- */
 async function signOutHere(scope) {
@@ -783,7 +783,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     return;
   }
   if (!S.authKnown) {
-    fill(app, h("div", { class: "empty", text: "Loading practices…" }));
+    fill(app, loading("Loading practices…", false));
     return;
   }
   if (location.hash === "#reset-password") {
@@ -799,7 +799,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     return;
   }
   if ((S.view === "coach" || S.view === "checkin") && !coachLoaded()) {
-    fill(app, h("div", { class: "empty", text: "Loading…" }));
+    fill(app, loading("Loading…"));
     loadCoach().then(() => render(), () => {});
     return;
   }
@@ -816,7 +816,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     )
     : null;
   if (!ready) {
-    const loading = {
+    const words = {
       practices: "Loading practices…",
       account: "Loading your account…",
       coach: "Loading coach tools…",
@@ -826,7 +826,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     const nav = S.view === "coach" && isAdmin() ? coachNav() : null;
     fill(
       app,
-      ...[testNotice(), back, nav, loadError || h("div", { class: "empty", text: loading[S.view] }), list]
+      ...[testNotice(), back, nav, loadError || loading(words[S.view], S.view !== "practices"), list]
         .filter(Boolean),
     );
     return;
@@ -877,7 +877,16 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     S.goTo = null;
   } else if (place) backTo(app, place, savedPlace || S.toTop ? 0 : y);
   else scrollTo(0, S.toTop ? 0 : y);
+  if (S.toTop || drawn !== screen) comeIn(app);
+  drawn = screen;
   S.toTop = false;
+}
+// A screen that has just changed fades in, unless the phone is set to reduce motion. Redraws of the same screen don't.
+// It only fades: sliding it would shift what someone is reading or about to tap.
+let drawn = null;
+function comeIn(app) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  app.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
 }
 // The element being read: the highest one with a stable key (an id or data-k) that is on screen, and how far it is
 // from the top of the window.
@@ -1125,6 +1134,8 @@ async function main() {
       drawMe();
     }
   });
+  // iPhones only show a pressed button (:active in styles.css) on a page that listens for touches.
+  document.addEventListener("touchstart", () => {}, { passive: true });
   const editingField = (el) => el?.matches("input, textarea, select") && !el.matches('#ci-wrap input[type="checkbox"]');
   document.addEventListener("focusin", (e) => {
     if (editingField(e.target) && e.target.closest("#app")) S.editing = true;

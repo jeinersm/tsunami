@@ -54,6 +54,7 @@ import {
   dt,
   F,
   h,
+  loading,
   money,
   ms,
   pacificDate,
@@ -771,7 +772,7 @@ function card(p) {
       Object.hasOwn(S.roster, p.id) ? rosterBlock(p, b) : h(
         "div",
         { class: "roster", role: "status" },
-        S.bookingErrors?.rosters ? "Could not load the roster." : "Loading the roster…",
+        S.bookingErrors?.rosters ? "Could not load the roster." : loading("Loading the roster…"),
         S.bookingErrors?.rosters
           ? h("button", { class: "btn sm", text: "Retry roster", onclick: () => refresh({ updateRoster: true }) })
           : null,
