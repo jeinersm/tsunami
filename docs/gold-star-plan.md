@@ -371,6 +371,8 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
 - **F27, errors where they happen.** Form errors under the field, tied to it for screen readers (`aria-describedby`)
   and kept until fixed; errors about a practice on its card; toasts only for short confirmations ("Saved").
   - *Done when:* no error toast is longer than one line, and every form error is announced and stays visible.
+  - Built: `site/problems.js`. There are no error toasts any more. A dialog that closes before its work fails hands the
+    error to the card or panel it was opened from.
 - **F28, one clear primary button per screen.** A solid, high-contrast primary style (the deep club teal with white
   text, 5.8:1; see F41), with secondary and quiet styles beneath it.
   - *Done when:* each screen has at most one primary button, and the colour check covers all three styles.
@@ -498,6 +500,14 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
 - **F48, words like a teammate.** Every empty state, error and confirmation rewritten in the club's voice: short,
   warm, and always saying what to do next.
   - *Done when:* every message in the site sits in one reviewed list, and none ends without a next step.
+
+Also picked by James, Dec 23, to build after F48:
+
+- **Golden Gate mode.** The app turns International Orange on Olympic Club days. Big tournament weeks follow with T2.
+- **"We have a game."** When enough field players and goalies have signed up for a full scrimmage, everyone going sees it.
+- **Goalie love.** A special thank-you when a goalie signs up, since practice depends on them.
+- **Welcome back.** A warm note for someone returning after a long break, with no guilt about the gap.
+- **The hidden wave.** Pull down to refresh, and a small tsunami rolls through. Skipped under Reduce Motion.
 
 Left out: Apple and Google Wallet passes, because Apple charges $99 a year, against the savings goal.
 

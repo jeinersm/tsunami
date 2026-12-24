@@ -50,6 +50,16 @@ function screenName(label) {
 async function photograph(page, folder, name) {
   fs.mkdirSync(folder, { recursive: true });
   await page.mouse.move(0, 0);
+  // A scenario can end while the page is still loading again. Wait for that, or it lands between two pictures.
+  await page.waitForFunction(
+    () => {
+      const loading = window.__SLOW_READS || document.querySelector("#app.busy");
+      window.__quietFrames = loading ? 0 : (window.__quietFrames || 0) + 1;
+      return window.__quietFrames > 5;
+    },
+    null,
+    { timeout: 5000 },
+  ).catch(() => {});
   let first = true;
   for (const [size, viewport] of Object.entries(SIZES)) {
     await page.setViewportSize(viewport);
@@ -116,7 +126,7 @@ function compare(before, after, report) {
   );
   writeReport(changes, before, after, report, code);
   for (const c of changes) {
-    console.log(`${c.kind.toUpperCase().padEnd(8)} ${c.name}`);
+    console.log(`${c.kind.toUpperCase().padEnd(8)} ${c.name} ${c.hash.slice(0, 8)}`);
   }
   const approved = fs.existsSync(APPROVED) &&
     fs.readFileSync(APPROVED, "utf8").trim() === code;

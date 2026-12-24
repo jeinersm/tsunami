@@ -3,6 +3,7 @@
 // decision is made by the database (claim_spot, switch_role, cancel_signup_db, ...) or by the Edge Functions;
 // this file only shows data and calls them.
 import { createAccount, readAccount } from "./account.js?v=__BUILD__";
+import { clearProblems, fieldError, keepProblems, showProblem, whereTapped } from "./problems.js?v=__BUILD__";
 import { allRows, client as sb, initializeSupabase, q, rpc, signOut } from "./supabase-client.js?v=__BUILD__";
 import {
   $,
@@ -89,20 +90,24 @@ async function signOutHere(scope) {
 
 async function act(work, ok, { updateRoster = false } = {}) {
   if (busy) return;
+  const place = whereTapped();
+  clearProblems(place);
   setBusy(true);
   render({ updatePractices: updateRoster, updateCheckin: true });
   try {
     const r = await work();
     const t = ok ? (typeof ok === "function" ? ok(r) : ok) : null;
-    if (t) toast(t.text || t, !!t.err);
+    if (t?.err) showProblem(t.text, null, place);
+    else if (t) toast(t.text || t);
   } catch (e) {
     window.TSUNAMI_ERRORS?.caught(e);
     // With no answer, the request may or may not have reached the server.
-    toast(
+    showProblem(
       noAnswer(e.message)
         ? "We couldn't reach the server. Check your connection, then check this page before trying again."
         : e.message || "Could not save. Try again.",
-      true,
+      e.field,
+      place,
     );
   } finally {
     setBusy(false);
@@ -381,11 +386,12 @@ function authView() {
   const creating = S.authMode === "signup";
   const submit = () =>
     act(async () => {
-      if (!d.email.trim() || !d.password) throw new Error("Enter your email and password.");
+      if (!d.email.trim()) throw fieldError("Enter your email and password.", "Email");
+      if (!d.password) throw fieldError("Enter your password.", "Password");
       if (creating) {
-        if (!d.first.trim()) throw new Error("Enter your first name.");
+        if (!d.first.trim()) throw fieldError("Enter your first name.", "First name");
         const problem = await passwordProblem(d.password);
-        if (problem) throw new Error(problem);
+        if (problem) throw fieldError(problem, "Password");
         const { data, error } = await sb.auth.signUp({
           email: d.email.trim(),
           password: d.password,
@@ -400,10 +406,12 @@ function authView() {
       }
       const { error } = await sb.auth.signInWithPassword({ email: d.email.trim(), password: d.password });
       if (error) {
-        throw new Error(
-          error.message === "Invalid login credentials"
+        const mismatch = error.message === "Invalid login credentials";
+        throw fieldError(
+          mismatch
             ? 'That email and password don\'t match. New here? Your TeamUp password doesn\'t work in this app, so choose "Create an account" first. Already signed up? Use "Forgot password?".'
             : error.message,
+          mismatch ? "Password" : null,
         );
       }
       return null;
@@ -418,7 +426,7 @@ function authView() {
       : null,
     h(
       "section",
-      { class: "panel auth" },
+      { class: "panel auth", id: "auth" },
       h("h2", { text: creating ? "Create account" : "Sign in" }),
       h("p", { class: "sub", text: "Sign up for SF Tsunami practices and pay online." }),
       cfg.google
@@ -447,6 +455,7 @@ function authView() {
           text: creating ? "I already have an account" : "Create an account",
           onclick: () => {
             S.authMode = creating ? "signin" : "signup";
+            clearProblems();
             render();
           },
         }),
@@ -456,7 +465,7 @@ function authView() {
             text: "Forgot password?",
             onclick: () =>
               act(async () => {
-                if (!d.email.trim()) throw new Error("Enter your email first.");
+                if (!d.email.trim()) throw fieldError("Enter your email first.", "Email");
                 await q(sb.auth.resetPasswordForEmail(d.email.trim(), { redirectTo: cfg.siteUrl }));
               }, "Check your email for a reset link."),
           })
@@ -523,7 +532,7 @@ function recoveryCodeView() {
     const token = code.value.trim();
     const address = email.value.trim();
     act(async () => {
-      if (!/^\d{6,10}$/.test(token)) throw new Error("Enter the code from your newest reset email.");
+      if (!/^\d{6,10}$/.test(token)) throw fieldError("Enter the code from your newest reset email.", "Reset code");
       await q(sb.auth.verifyOtp({ email: address, token, type: "recovery" }));
       location.hash = "";
     });
@@ -565,7 +574,7 @@ function recoveryDialog() {
         onclick: async () => {
           const problem = await passwordProblem(v.pw);
           if (problem) {
-            toast(problem, true);
+            showProblem(problem, "New password");
             return;
           }
           close();
@@ -703,12 +712,14 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   }
   if (location.hash === "#reset-password") {
     fill(app, recoveryCodeView());
+    keepProblems();
     return;
   }
   if (!S.session) {
     const saved = S.pubOffline && !S.pub ? savedSchedule() : null, list = savedList(saved);
     const offline = S.pubOffline ? offlineBanner(S.pub ? S.pubAt : list && saved.at, () => refresh()) : null;
     fill(app, ...[testNotice(), offline, ...authView(), list].filter(Boolean));
+    keepProblems();
     return;
   }
   if ((S.view === "coach" || S.view === "checkin") && !coachLoaded()) {
@@ -776,6 +787,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   firstDraw = false;
   const y = scrollY, keep = S.toTop ? null : remember(app), place = savedPlace || (S.toTop ? null : placeOf(app));
   fill(app, ...content);
+  keepProblems();
   if (keep) restore(app, keep);
   if (S.view === "practices" && S.focus) {
     const el = document.getElementById("p-" + S.focus);
@@ -915,6 +927,7 @@ function updateRosterView(app, content, checkinRows, teams) {
   const y = scrollY;
 
   updatePracticeChildren(app, content);
+  keepProblems(); // before the place on the page is worked out below, so an error on a card moves nothing
   if (active && (active !== document.activeElement || active.disabled)) {
     const roster = activeCard?.isConnected && activeCard.querySelector(".going button");
     const nextRow = neighbors.find((row) => row.isConnected && !row.disabled);
@@ -997,6 +1010,7 @@ function route() {
     ? tab
     : "practices";
   if (screenKey() !== page) {
+    clearProblems();
     S.toTop = true;
     S.readyScreen = null;
   } // another page starts at the top

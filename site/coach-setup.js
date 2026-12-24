@@ -1,5 +1,6 @@
 // Coach Setup settings and forms. The shell handles admin access and screen refreshes.
 import { planCovers, planEvery } from "./account.js?v=__BUILD__";
+import { fieldError, showProblem } from "./problems.js?v=__BUILD__";
 import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { dt, h, money, ms, pacificDate, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
 
@@ -58,7 +59,7 @@ const AGREEMENT_KINDS = [["code_of_conduct", "Code of conduct"], ["privacy", "Pr
   "USA Water Polo membership",
 ]];
 
-export function createCoachSetup({ act, ask, modal, toast, pname, tiersEnabled, now }) {
+export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) {
   let draft = null;
 
   function clearDraft() {
@@ -501,7 +502,10 @@ export function createCoachSetup({ act, ask, modal, toast, pname, tiersEnabled, 
             act(async () => {
               const n = (x, min) => Math.max(min, Math.round(+x || 0));
               if (n(d.full_refund_hours, 0) < n(d.cancel_hours, 0)) {
-                throw new Error("Full refunds must end before (or when) refunds end.");
+                throw fieldError(
+                  "Full refunds must end before (or when) refunds end.",
+                  "Full refund until (hours before)",
+                );
               }
               await q(
                 sb.from("settings").update({
@@ -656,7 +660,7 @@ export function createCoachSetup({ act, ask, modal, toast, pname, tiersEnabled, 
                 sort: +v.sort || 0,
               };
               if (!row.name) {
-                toast("Give the tier a name.", true);
+                showProblem("Give the tier a name.", "Name");
                 return;
               }
               close();
@@ -953,7 +957,7 @@ export function createCoachSetup({ act, ask, modal, toast, pname, tiersEnabled, 
             onclick: () => {
               const email = v.email.trim().toLowerCase();
               if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-                toast("Enter an email address.", true);
+                showProblem("Enter an email address.", "Email");
                 return;
               }
               close();
@@ -1110,7 +1114,7 @@ export function createCoachSetup({ act, ask, modal, toast, pname, tiersEnabled, 
                 active: v.active,
               };
               if (!row.name || !(row.amount_cents > 0)) {
-                toast("Add a name and a price.", true);
+                showProblem("Add a name and a price.", row.name ? "Price ($)" : "Name (e.g. Monthly)");
                 return;
               }
               close();

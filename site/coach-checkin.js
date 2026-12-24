@@ -1,4 +1,5 @@
 // Staff check-in, team assignments, walk-ins, and end-of-practice attendance.
+import { showProblem } from "./problems.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   add,
@@ -1012,7 +1013,7 @@ export function createCoachCheckin({
           text: "Add and check in",
           onclick: () => {
             if (!v.user) {
-              toast("Pick the player first.", true);
+              showProblem("Pick the player first.", "wi_search");
               return;
             }
             close();

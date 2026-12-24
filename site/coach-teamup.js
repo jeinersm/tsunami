@@ -1,5 +1,6 @@
 // Coach tools TeamUp import, account linking, and record review.
 import { historyInto } from "./history-view.js?v=__BUILD__";
+import { showProblem } from "./problems.js?v=__BUILD__";
 import { allRows, client as sb, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   downloadCsv,
@@ -815,7 +816,7 @@ export function createCoachTeamUp({
                 if (x.email) {
                   const m = members.find((mm) => (mm.email || "").toLowerCase() === v.account.trim().toLowerCase());
                   if (!m) {
-                    toast("No account with that email yet. They need to sign up first.", true);
+                    showProblem("No account with that email yet. They need to sign up first.", "tu_account");
                     return;
                   }
                   const has = people.find((o) => o.linked_user === m.id && o.id !== x.id);
@@ -842,7 +843,7 @@ export function createCoachTeamUp({
                     });
                 } else {
                   if (!/^\S+@\S+\.\S+$/.test(v.email.trim())) {
-                    toast("Enter an email.", true);
+                    showProblem("Enter an email.", "tu_email");
                     return;
                   }
                   close();
@@ -892,11 +893,11 @@ export function createCoachTeamUp({
             onclick: () => {
               const o = people.find((p) => p.id !== x.id && tuWho(p) === (v.other || "").trim());
               if (!o) {
-                toast("Choose a record from the list.", true);
+                showProblem("Choose a record from the list.", "tu_merge_with");
                 return;
               }
               if (o.linked_user && x.linked_user && o.linked_user !== x.linked_user) {
-                toast("They are connected to two different accounts. Disconnect one first.", true);
+                showProblem("They are connected to two different accounts. Disconnect one first.", "tu_merge_with");
                 return;
               }
               close();

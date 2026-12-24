@@ -1,5 +1,6 @@
 // Members directory and detail actions for Coach tools. Member rules remain in the database.
 import { creditEntries, historyInto } from "./history-view.js?v=__BUILD__";
+import { showProblem } from "./problems.js?v=__BUILD__";
 import { allRows, client as sb, fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   countWord,
@@ -402,7 +403,9 @@ export function createCoachMembers({
             class: "btn sm",
             text: "Pause membership",
             onclick: () => {
-              if (!v.start || !v.end) return toast("Pick the first and last day.", true);
+              if (!v.start || !v.end) {
+                return showProblem("Pick the first and last day.", v.start ? "pz_end" : "pz_start");
+              }
               act2(
                 () =>
                   rpc("coach_save_pause", { p_user: m.id, p_starts: v.start, p_ends: v.end, p_note: v.note.trim() }),
@@ -433,8 +436,8 @@ export function createCoachMembers({
       const v = { amount: "", note: "" };
       const change = (sign) => {
         const cents = Math.round(+v.amount * 100);
-        if (!(cents > 0)) return toast("Enter an amount.", true);
-        if (!v.note.trim()) return toast("Add a note saying why.", true);
+        if (!(cents > 0)) return showProblem("Enter an amount.", "ac_amount");
+        if (!v.note.trim()) return showProblem("Add a note saying why.", "ac_note");
         close();
         invalidateMembers();
         act(
@@ -717,7 +720,7 @@ export function createCoachMembers({
             text: "Give credits",
             onclick: () => {
               if (!g.kinds.length) {
-                toast("Tick what the credits pay for.", true);
+                showProblem("Tick what the credits pay for.");
                 return;
               }
               close();

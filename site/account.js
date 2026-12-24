@@ -1,5 +1,6 @@
 // Player Account screen and its actions. Membership, credit, and close-account decisions come from the server.
 import { creditEntries, payRow, sessionsBlock, teamupMemberships } from "./history-view.js?v=__BUILD__";
+import { fieldError } from "./problems.js?v=__BUILD__";
 import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   add,
@@ -685,7 +686,8 @@ export function createAccount({
   }
   async function addCode(text) {
     const r = await rpc("set_my_discount_code", { p_code: text });
-    if (!r || !r.ok) throw new Error((r && r.message) || "That code isn't valid.");
+    if (!r || !r.ok) throw fieldError((r && r.message) || "That code isn't valid.", "code_input");
+    ui.codeText = "";
     return "Code " + r.code.code + " added: " + codeWhat(r.code) + ".";
   }
   function codePanel(c) {
@@ -706,7 +708,7 @@ export function createAccount({
         }),
       );
     }
-    const v = { code: "" };
+    const v = { code: ui.codeText || "" }; // kept, so a code that was refused can be corrected
     return h(
       "details",
       {
@@ -726,8 +728,9 @@ export function createAccount({
           "aria-label": "Discount code",
           autocomplete: "off",
           autocapitalize: "characters",
+          value: v.code,
           oninput: (e) => {
-            v.code = e.target.value;
+            v.code = ui.codeText = e.target.value;
           },
         }),
         h("button", { class: "btn sm", text: "Add", onclick: () => act(() => addCode(v.code), (x) => x) }),
@@ -1176,7 +1179,7 @@ export function createAccount({
             onclick: () =>
               act(async () => {
                 const problem = await passwordProblem(d.pw);
-                if (problem) throw new Error(problem);
+                if (problem) throw fieldError(problem, "New password");
                 await q(sb.auth.updateUser({ password: d.pw })).catch((e) => {
                   throw /reauth/i.test(e.message)
                     ? new Error("For safety, sign out and sign in again, then change your password.")

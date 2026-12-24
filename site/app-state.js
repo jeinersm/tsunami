@@ -2,6 +2,7 @@
 // labels and timings, the busy flag, toasts and dialogs, and the plain database reads. Nothing here draws a screen
 // or decides a rule: the database decides (see docs/architecture.md).
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
+import { dialogOpened, showProblem } from "./problems.js?v=__BUILD__";
 import { add, F, fill, h, ms, upcomingTime, usawPrompting } from "./view-helpers.js?v=__BUILD__";
 
 // Which published version this is. When Cloudflare Pages publishes the site, .github/workflows/pages.yml stamps the
@@ -95,8 +96,13 @@ export function rel(ms) {
 // one list (e.g. Olympic Club): no field/goalie split
 export const roleName = (r, p) => (r === "goalie" ? "Goalie" : p && p.goalieCap === 0 ? "Spot" : "Field");
 
+// A short confirmation at the foot of the screen. An error goes beside what was tapped, and stays (problems.js).
 export function toast(t, err) {
-  const n = h("div", { class: "toast" + (err ? " err" : ""), text: t });
+  if (err) {
+    showProblem(t);
+    return;
+  }
+  const n = h("div", { class: "toast", text: t });
   fill($("#toast"), n);
   setTimeout(() => n.remove(), 4200);
 }
@@ -309,6 +315,7 @@ export function modal(content) {
     title.id = "dialog-title-" + ++dialogs;
     sheet.setAttribute("aria-labelledby", title.id);
   }
+  dialogOpened(sheet);
   add($("#modal"), back);
   const f = back.querySelector("input,select,textarea,button");
   if (f) f.focus();
@@ -350,14 +357,12 @@ export function ask(title, body, ok, danger) {
 // "Report a problem": a note to the coaches, with the screens and buttons that led up to it (site/errors.js).
 export function reportProblem() {
   const text = h("textarea", { rows: 4, maxLength: 1000 });
-  const problem = h("p", { class: "sub", role: "alert" });
   const send = h("button", {
     class: "btn primary",
     text: "Send",
     onclick: async () => {
       if (!text.value.trim()) {
-        problem.textContent = "Say what went wrong first.";
-        text.focus();
+        showProblem("Say what went wrong first.", "What went wrong?");
         return;
       }
       send.disabled = true;
@@ -368,7 +373,7 @@ export function reportProblem() {
         toast(kept ? "Thanks. The coaches can see it now." : "Too many reports today. Tell a coach instead.", !kept);
       } catch (_) {
         send.disabled = false;
-        problem.textContent = "That didn't send. Check your connection and try again.";
+        showProblem("That didn't send. Check your connection and try again.");
       }
     },
   });
@@ -380,7 +385,6 @@ export function reportProblem() {
       text:
         "The coaches also get the screens you opened, the buttons you tapped, any errors and the kind of phone. They don't get your name, so add it if you'd like an answer.",
     }),
-    problem,
     h(
       "div",
       { class: "row end" },
