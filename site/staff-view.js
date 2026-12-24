@@ -129,7 +129,7 @@ function twoStepPanel() {
       ),
       h(
         "div",
-        { class: "row", style: "align-items:flex-end" },
+        { class: "row low" },
         h("button", {
           class: "btn primary",
           text: label,
@@ -208,7 +208,7 @@ function twoStepPanel() {
       alt: "QR code for your authenticator app",
       width: 180,
       height: 180,
-      style: "background:#fff;border-radius:12px;padding:8px",
+      class: "qr",
     }),
     h(
       "details",

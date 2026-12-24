@@ -355,7 +355,7 @@ async function done(t) {
   if (!t.p.url().includes("stripe.test")) {
     const main = await t.p.evaluate(() => {
       const dialog = document.querySelector("#modal"), app = document.querySelector("#app");
-      return [...(dialog?.childElementCount ? dialog : app)?.querySelectorAll(".btn.primary") || []]
+      return [...(dialog?.childElementCount ? dialog : app)?.querySelectorAll(".btn.primary:not(.guide *)") || []]
         .filter((el) => el.getClientRects().length).map((el) => el.textContent.trim());
     });
     if (main.length > 1) crowded.set(main.join(" | "), name);
@@ -9565,6 +9565,18 @@ async function done(t) {
       fs.rmSync(stampedSite, { recursive: true, force: true });
     }
     photographing = !!SCREENS;
+
+    // 34b. The style guide: every part in light and in dark, whichever the phone is set to, and nobody has to sign in.
+    t = await page(browser, base, {}, "#styleguide");
+    await t.p.locator(".guide-side").first().waitFor();
+    const guide = await t.p.evaluate(() =>
+      [...document.querySelectorAll(".guide-side")].map((el) => getComputedStyle(el).backgroundColor)
+    );
+    ok(
+      guide.join(" ") === "rgb(255, 250, 242) rgb(16, 24, 20)",
+      "style guide: every part is shown in light and in dark",
+    );
+    await done(t);
 
     // 35. Two-step sign-in: a coach signed in with only a password sets up an authenticator app before coach tools
     // open.

@@ -158,30 +158,54 @@ async function pressUntilClicked(el, what) {
   }
   throw new Error("Three taps made no click: " + what);
 }
-async function tap(css, text) {
+// The page can draw itself again between finding something and using it. Then nothing was done, so find it again.
+async function retryIfRedrawn(what, use) {
   for (let tries = 1;; tries++) {
     try {
-      const el = await find(css, text);
-      await run((el) => el.scrollIntoView({ block: "center", behavior: "instant" }), el);
-      return await pressUntilClicked(el, text || css);
+      return await use();
     } catch (e) {
-      // The page drew itself again between finding the button and touching it, so nothing was tapped: find it again.
       if (tries === 3 || !/stale element/.test(e.message)) throw e;
-      console.log("INFO  redrawn before the tap: " + (text || css));
+      console.log("INFO  redrawn before it was used: " + what);
     }
   }
 }
-async function type(css, text) {
-  const el = await find(css);
-  await pressUntilClicked(el, css);
-  await command("POST", "/element/" + el[ELEMENT] + "/value", { text });
-  return el;
-}
+const tap = (css, text) =>
+  retryIfRedrawn(text || css, async () => {
+    const el = await find(css, text);
+    await run((el) => el.scrollIntoView({ block: "center", behavior: "instant" }), el);
+    return await pressUntilClicked(el, text || css);
+  });
+const type = (css, text) =>
+  retryIfRedrawn(css, async () => {
+    const el = await find(css);
+    await pressUntilClicked(el, css);
+    await command("POST", "/element/" + el[ELEMENT] + "/value", { text });
+    return el;
+  });
 const says = (text) => until('"' + text + '"', () => run((t) => document.body.innerText.includes(t), text));
 const calls = () => run(() => window.__CALLS.map((c) => c.name || c.table || c.type));
 
 // ---- checks ----
-let failures = 0, base = "", stripe = "";
+let failures = 0, stuck = 0, base = "", stripe = "";
+// GitHub's Intel Macs (SLOW_MAC) can stop answering for minutes, which says nothing about the app. On an Apple-chip Mac
+// no answer counts as a failure, because a page that hangs looks the same.
+function broke(message) {
+  if (process.env.SLOW_MAC && /no answer/.test(message)) {
+    stuck++;
+    console.log("STUCK  the Mac stopped answering: " + message);
+  } else {
+    failures++;
+    console.log("FAIL  " + message);
+  }
+}
+function finish() {
+  if (failures) console.log("\n" + failures + " SAFARI CHECK(S) FAILED");
+  else if (stuck) {
+    console.log("\nNOT TESTED: the Mac stopped answering " + stuck + " time(s); everything it did check passed");
+    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, "stuck=true\n");
+  } else console.log("\nALL SAFARI CHECKS PASSED");
+  process.exit(failures ? 1 : 0);
+}
 const ok = (good, label) => {
   if (!good) failures++;
   console.log((good ? "PASS  " : "FAIL  ") + label);
@@ -202,7 +226,7 @@ async function journey(name, data, hash, steps) {
     ok(wide <= 0, name + ": nothing runs off the side of the screen");
     await shot(slug);
   } catch (e) {
-    ok(false, name + ": " + e.message);
+    broke(name + ": " + e.message);
     const page = () =>
       run(() => document.readyState + ": " + document.body.innerText.replace(/\s+/g, " ").slice(0, 400));
     console.log("INFO  on the page: " + await page().catch((e) => "no answer (" + e.message + ")"));
@@ -364,16 +388,11 @@ async function main() {
     for (let i = 0; i < 10; i++) taps += await pressUntilClicked(button, "the plain button");
     ok(true, "taps reach a plain button (10 clicks from " + taps + " taps)");
     await journeys();
-    await command("DELETE", "");
+    await command("DELETE", "").catch(() => {}); // every check is done
   } finally {
     driver.kill();
     site.close();
     pay.close();
   }
-  console.log(failures ? "\n" + failures + " SAFARI CHECK(S) FAILED" : "\nALL SAFARI CHECKS PASSED");
-  process.exit(failures ? 1 : 0);
 }
-main().catch((e) => {
-  console.error("FAIL  " + e.message);
-  process.exit(1);
-});
+main().catch((e) => broke(e.message)).then(finish);

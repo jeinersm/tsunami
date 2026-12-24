@@ -283,7 +283,6 @@ export function createAccount({
               {},
               h("b", { text: m.number }),
               h("small", {
-                style: "display:block",
                 text: [
                   m.birthday ? "Birthday " + dayText(m.birthday) : "",
                   m.expires ? "Expires " + dayText(m.expires) : "",
@@ -838,7 +837,7 @@ export function createAccount({
             h("b", { text: used + " of " + allow + " practices used this month" }),
             h(
               "div",
-              { class: "meter", style: "margin-top:8px" },
+              { class: "meter" },
               h("i", { style: "width:" + (allow ? Math.min(100, used / allow * 100) : 0) + "%" }),
             ),
           ),
@@ -1170,7 +1169,7 @@ export function createAccount({
         ),
         h(
           "div",
-          { class: "row", style: "align-items:flex-end" },
+          { class: "row low" },
           h("button", {
             class: "btn",
             text: "Change password",

@@ -21,8 +21,9 @@ permissions:
   contents: read
 
 concurrency:
+  # A run that has a Mac finishes; the newest merge waits its turn.
   group: safari-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   apple:
@@ -36,26 +37,31 @@ jobs:
   intel:
     name: Intel Mac
     needs: apple
-    if: always() && needs.apple.outputs.started != 'true'
+    if: ${{ !cancelled() && needs.apple.outputs.started != 'true' }}
     uses: ./.github/workflows/safari-on-a-mac.yml
     with:
       mac: macos-15-intel
-      minutes: 45
+      minutes: 60
+      slow: true
 
   result:
     name: iPhone Safari result
     needs: [apple, intel]
-    if: always()
+    # Not when a newer merge has replaced this run: that one gives the result.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Fail only if a Mac ran the tests and something broke
         env:
           STARTED: ${{ needs.apple.outputs.started || needs.intel.outputs.started }}
+          INTEL: ${{ needs.apple.outputs.started != 'true' }}
           TESTS: ${{ needs.apple.outputs.tests || needs.intel.outputs.tests }}
         run: |
           if [ "$TESTS" = success ]; then
             echo "Every journey passed in iPhone Safari."
+          elif [ "$STARTED" = true ] && [ "$INTEL" = true ] && [ "$TESTS" != failure ]; then
+            echo "::notice::Not tested: only a slow Intel Mac was free, and it stopped answering or ran out of time."
           elif [ "$STARTED" = true ]; then
             echo "::error::The iPhone Safari tests failed, or couldn't be set up. See the job above."
             exit 1

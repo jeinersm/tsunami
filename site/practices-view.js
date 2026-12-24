@@ -794,7 +794,7 @@ function card(p) {
     kids.push(
       h(
         "div",
-        { class: "going", style: "border-top:1px solid var(--line)" },
+        { class: "going" },
         h("button", {
           class: "link",
           "data-k": "manage:" + p.id,
@@ -815,7 +815,7 @@ function card(p) {
     kids.push(
       h(
         "div",
-        { class: "going", style: "border-top:1px solid var(--line)" },
+        { class: "going" },
         h("button", {
           class: "link",
           "data-k": "manage:" + p.id,
