@@ -103,6 +103,10 @@ jobs:
         if: matrix.suite == 'database'
         run: python3 -m unittest discover -s tests -p test_schema_drift.py
 
+      - name: Test that the test copy of the site never reaches the live app
+        if: matrix.suite == 'database'
+        run: python3 -m unittest discover -s tests -p test_staging_site.py
+
       - name: Test the alerts from outside
         if: matrix.suite == 'database'
         run: python3 -m unittest discover -s tests -p test_alerts.py
