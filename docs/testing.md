@@ -81,6 +81,17 @@ webhook signatures are made and verified with Stripe's own library. Connects to
 `postgres://postgres:postgres@127.0.0.1:5432` unless `TEST_DATABASE_URL` is set, and creates scratch databases
 `tsunami_fn_test` and `tsunami_fn_refunds`.
 
+`endpoints_test.ts` runs each deployed function itself, with its sign-in checks: who may call it, and that a request
+reaches the right rule. A new function needs a place on its lists of who may call what.
+
+```bash
+deno task test:functions --coverage=/tmp/cov
+deno coverage --lcov /tmp/cov | python3 tests/check_function_coverage.py
+```
+
+Shows how much of each function the tests run. CI fails below the floors set in that file, or for a function no test
+loads.
+
 The [practice checkout and refund transitions](payment-state-transitions.md) document the lifecycle invariants and
 the generated event-ordering and credit-conservation cases covered by the refund tests.
 The [practice booking transitions](booking-state-transitions.md) list the booking states, the rules that hold
