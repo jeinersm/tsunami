@@ -125,8 +125,9 @@ Back from Stripe, claiming a waitlist spot, cancelling, the keyboard and touch s
 iPhone simulator. It uses the browser suite's fake database and a stand-in for Stripe. Pictures of each journey are
 attached to the run. Appium does the tapping. On a Mac with Xcode, do what the workflow's steps do: start an iPhone, run
 `npm ci` in `tests/site/iphone`, then `node tests/site/safari.cjs`. Without a Mac, `DRIVER=chromedriver` runs the same
-journeys in Chromium. GitHub sometimes has no Mac free and cancels the job after 15 minutes without starting it: that
-says nothing about the app, so run it again.
+journeys in Chromium. It runs after each merge that touches the site and every night, not on pull requests. For a change
+Safari might treat differently, start it on the branch first (Actions, iPhone Safari, Run workflow). GitHub sometimes has
+no Mac free and gives up after 15 minutes: the result job then passes and says "Not tested".
 
 **Errors from phones** (`tests/site/app-errors.cjs`, part of the browser suite): `site/errors.js` sends an error in the
 app's own code once, without the player's sign-in, and ignores lost connections and browser extensions. Only a published
