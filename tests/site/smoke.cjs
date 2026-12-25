@@ -718,10 +718,12 @@ async function done(t) {
     const installHelp = t.p.getByRole("dialog", { name: "Install Tsunami" });
     await installHelp.waitFor();
     ok(
-      /at the bottom right.*Share.*Add to Home Screen.*Open as Web App/s.test(await installHelp.innerText()) &&
-        await installHelp.locator(".safari-bar .here").isVisible() &&
+      /left of the address, or.*right of it.*Share.*Add to Home Screen.*View More.*Open as Web App/s
+        .test(await installHelp.innerText()) &&
+        await installHelp.locator(".safari-bar .here").count() === 2 &&
+        await installHelp.locator(".safari-bar .here").first().isVisible() &&
         !(await installHelp.locator(".share-arrow").count()),
-      "iPhone install instructions are available before sign-in, with a picture of where Share hides since iOS 26",
+      "iPhone install instructions are available before sign-in, with both places Share hides since iOS 26",
     );
     await t.p.keyboard.press("Escape");
     ok(

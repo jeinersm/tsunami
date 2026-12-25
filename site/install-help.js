@@ -11,6 +11,11 @@ const DRAWN = {
     "M8.5 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5h-2",
   ],
   more: ["M5 12h.01", "M12 12h.01", "M19 12h.01"],
+  page: ["M5 5h7v5H5Z", "M4 15h16", "M4 20h10"],
+  windows: [
+    "M8 16H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2",
+    "M10 8h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z",
+  ],
   add: ["M12 8v8", "M8 12h8", "M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z"],
   down: ["M12 4v16", "M5 13l7 7 7-7"],
 };
@@ -66,19 +71,30 @@ function iosSteps() {
     h("b", { text: "Add to Home Screen" }),
     " ",
     icon("add"),
-    ". Scroll down if you don't see it.",
+    version >= 26 ? ". Don't see it? Tap " : ". Scroll down if you don't see it.",
+    version >= 26 ? h("b", { text: "View More" }) : null,
+    version >= 26 ? " first." : null,
   );
   const elsewhere = h("p", {
     class: "muted",
     text: "Came here from an email or another app? Copy the link and open it in Safari first.",
   });
-  // Since iOS 26, Share is behind a ⋯ button, unless someone has changed how Safari's tabs look. A page can't tell which.
+  // Since iOS 26, Share is behind a menu: a page icon at the left of the address, or a ⋯ button at the right. It depends
+  // on the version and on how someone has set Safari's tabs, and a page can't tell which, so the picture shows both.
   if (iPhone && version >= 26) {
     return [
       h(
         "ol",
         { class: "steps" },
-        h("li", {}, "Tap ", icon("more", "the button with three dots"), " at the bottom right."),
+        h(
+          "li",
+          {},
+          "In Safari's bar, tap ",
+          icon("page", "the page menu"),
+          " left of the address, or ",
+          icon("more", "the button with three dots"),
+          " right of it.",
+        ),
         h("li", {}, "Tap ", h("b", { text: "Share" }), " ", icon("Share"), "."),
         addStep,
         h("li", {}, "Leave ", h("b", { text: "Open as Web App" }), " on, then tap ", h("b", { text: "Add" }), "."),
@@ -87,10 +103,14 @@ function iosSteps() {
         "div",
         { class: "safari-bar", "aria-hidden": "true" },
         h("span", { text: "‹" }),
-        h("span", { text: location.hostname }),
+        h("span", { class: "address" }, h("span", { class: "here" }, icon("page")), h("span", { text: "Address" })),
+        h("span", {}, icon("windows")),
+        h("b", { text: "or" }),
+        h("span", { text: "‹" }),
+        h("span", { text: "Address" }),
         h("span", { class: "here" }, icon("more")),
       ),
-      h("p", { class: "muted" }, "No three dots? Tap ", icon("Share", "Share"), " in Safari's bar instead."),
+      h("p", { class: "muted" }, "See ", icon("Share", "Share"), " in the bar? Tap it, then go to step 3."),
       elsewhere,
     ];
   }

@@ -324,7 +324,9 @@ textarea{font:inherit;width:100%;border:1.5px solid var(--line);border-radius:va
 .ios-icon.more{stroke-width:3.4;border:1.5px solid currentColor;border-radius:var(--r-pill)}
 .safari-bar{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:var(--sp-4);align-items:center;padding:var(--sp-5);border-radius:var(--r-2);background:var(--bg);color:var(--muted);text-align:center}
 .safari-bar>span{line-height:44px;border-radius:var(--r-pill);background:var(--card);border:1px solid var(--line);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.safari-bar>.here{color:var(--wave);border:2px solid var(--wave)}
+.safari-bar>b{grid-column:1/-1}
+.safari-bar>.address{display:grid;grid-template-columns:44px 1fr 22px}
+.safari-bar .here{color:var(--wave);border:2px solid var(--wave);border-radius:var(--r-pill)}
 .safari-bar .more{border:0}
 .bar-probe{position:fixed;top:0;height:100vh;height:100svh;visibility:hidden}
 .share-arrow{display:flex;flex-direction:column;align-items:center;gap:var(--sp-3);color:var(--wave);font-weight:700}
