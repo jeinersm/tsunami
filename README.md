@@ -5,13 +5,13 @@ spot confirms automatically. Members (monthly, quarterly, annual; 8 practices a 
 Coaches run practices, events and tournaments, member tiers, payments and refunds from Coach tools.
 
 Stack: **Supabase** (Postgres, Auth, Edge Functions) + **Stripe Checkout** + a static site in `site/` using supabase-js.
-Supabase project: `vpmfdpfyziyjyicebbcc`. Live at https://signup.tsunamipolo.org.
+Supabase project: `vpmfdpfyziyjyicebbcc`. Live at https://app.tsunamipolo.org.
 
 This file is setup and running the tests. Current status and what is left are in [HANDOFF.md](HANDOFF.md).
 
 ## Install on a phone
 
-Open [SF Tsunami Practice Signup](https://signup.tsunamipolo.org/) and tap **Install Tsunami** on the sign-in or Practices screen.
+Open [SF Tsunami Practice Signup](https://app.tsunamipolo.org/) and tap **Install Tsunami** on the sign-in or Practices screen.
 
 - **iPhone or iPad** — In Safari, tap **Share**, then **Add to Home Screen**. If **Open as Web App** appears, turn it on, then tap **Add**. [Apple’s instructions](https://support.apple.com/guide/iphone/iphea86e5236/ios)
 - **Android** — Follow Chrome’s install prompt. You can also open Chrome’s **More** menu and choose **Install and create shortcut**. [Chrome’s instructions](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid)

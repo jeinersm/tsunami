@@ -9039,6 +9039,7 @@ rollback;
 \i supabase/migrations/20261224180000_adults_only.sql
 \i supabase/migrations/20261225040000_season.sql
 \i supabase/migrations/20261225160000_welcome_back.sql
+\i supabase/migrations/20261225210000_app_address.sql
 select pg_temp.chk('rule: signed-out visitors can run two database functions: the schedule, and reporting an app error',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
@@ -9308,7 +9309,7 @@ insert into public.money_checks (days) values (3);
 select public.check_app_health()::text as health \gset
 select pg_temp.chk('alerts: the first check asks the site and a function, and reports nothing',
   :'health' = '{}' and (select array_agg(url order by id) from net.asked)
-  = array['https://signup.tsunamipolo.org/', 'https://project.test/functions/v1/stripe-webhook']);
+  = array['https://app.tsunamipolo.org/', 'https://project.test/functions/v1/stripe-webhook']);
 select pg_temp.good();
 select pg_temp.chk('alerts: good answers are no problem', public.check_app_health() = '{}');
 select pg_temp.answer(500, 'app.js', 405);

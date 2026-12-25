@@ -45,7 +45,8 @@ def rewrite(site):
     edit("config.js",
          (re.escape(production), backend),
          (re.escape(live.site_anon_key(site.parent)), ANON_KEY),
-         (r"https://signup\.tsunamipolo\.org", SITE_URL),
+         (r"https://app\.tsunamipolo\.org", SITE_URL),
+         (r'movedFrom: "[^"]*"', 'movedFrom: ""'),
          # Phone alerts need staging's own key pair. Empty hides them.
          (r'vapidPublicKey: "[^"]*"', 'vapidPublicKey: ""'))
     edit("_headers", (re.escape(production), backend))

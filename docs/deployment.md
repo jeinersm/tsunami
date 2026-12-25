@@ -12,12 +12,12 @@ Moved from README.md on Dec 22, 2026. The deployed state below is as of Dec 18; 
 | Settings | Drop-in $15, Olympic Club $20. Signups open 7 days ahead. Full refund until 2 hours before, none after. Unpaid holds last 35 minutes, waitlist claims 30. A member is promoted automatically more than 3 hours before. Quiet hours 8 PM to 9 AM. 28 field and 4 goalie spots. Plans: Monthly $60, Quarterly $165 and Annual $600 (one payment), each 8 practices a month, practices only; Complimentary, which only coaches assign (unlimited practices, Olympic Club and bootcamps). Agreements: code of conduct and USA Water Polo, version 1 each. |
 | Cron | `expire-holds` every 5 minutes; `push-alerts` and `email-send` every minute; `refund-retry` hourly at :41; `membership-reminders` daily at 17:17 UTC; `app-health` every 5 minutes; `old-records-retention` daily at 11:47 UTC; `money-check` daily at 11:23 UTC (3:23 AM PST), through `pg_net`, with the project address and token in Vault (`project_url`, `money_check_token`). |
 | Edge Functions | All fifteen are deployed (two-step sign-in is checked in `_shared/claims.ts`). `stripe-webhook` (Stripe signs it) and `money-check`, `send-push`, `send-email` and `send-refunds` (the cron token or an admin) have Supabase's JWT check off; the other ten require a signed-in user. |
-| Secrets | `SITE_URL=https://signup.tsunamipolo.org`, `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` (test mode), `MONEY_CHECK_TOKEN` (the same value as Vault's `money_check_token`). Stripe sends payers back to the page they started from when that is the live site or a local copy (`http://localhost` or `http://127.0.0.1`, any port), and to `SITE_URL` otherwise (`_shared/return_url.ts`). |
-| Auth | Email and password on, Google off. Confirm email on, minimum password length 10, secure password change on (Dec 13). Authenticator-app two-step (TOTP) on, and a user with one is signed out if they do not enter the code within 15 minutes. Site URL is `https://signup.tsunamipolo.org`; redirect URLs allow it and `http://localhost:8080` (plus `127.0.0.1:8080`) for local testing. Sign-up and password emails go through custom SMTP: the club's Gmail account (`smtp.gmail.com`, a Google app password), set Dec 2026; see step 4. |
-| Site | `site/config.js` has the project's public anon key, and `siteUrl` is `https://signup.tsunamipolo.org` (the local address when run on localhost). `.github/workflows/pages.yml` targets Cloudflare Pages and `site/_headers` sets browser security headers. GitHub Actions secrets are configured; workflow run 16 succeeded at commit `58bb277` after the GitHub Actions secret was updated. The `pages.dev` signup page loads with HTTP 200 and expected security headers. On Dec 14, both Google and Cloudflare DNS returned `sf-tsunami-signup.pages.dev` for the `signup` CNAME. The live signup URL returned HTTP 200 through Cloudflare with the expected headers. The WordPress root returned HTTP 200; Google Workspace MX still points to `smtp.google.com`, though mail delivery was not tested. See step 3. |
+| Secrets | `SITE_URL=https://app.tsunamipolo.org`, `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` (test mode), `MONEY_CHECK_TOKEN` (the same value as Vault's `money_check_token`). Stripe sends payers back to the page they started from when that is the live site or a local copy (`http://localhost` or `http://127.0.0.1`, any port), and to `SITE_URL` otherwise (`_shared/return_url.ts`). |
+| Auth | Email and password on, Google off. Confirm email on, minimum password length 10, secure password change on (Dec 13). Authenticator-app two-step (TOTP) on, and a user with one is signed out if they do not enter the code within 15 minutes. Site URL is `https://app.tsunamipolo.org`; redirect URLs allow it and `http://localhost:8080` (plus `127.0.0.1:8080`) for local testing. Sign-up and password emails go through custom SMTP: the club's Gmail account (`smtp.gmail.com`, a Google app password), set Dec 2026; see step 4. |
+| Site | `site/config.js` has the project's public anon key, and `siteUrl` is `https://app.tsunamipolo.org` (the local address when run on localhost). `.github/workflows/pages.yml` targets Cloudflare Pages and `site/_headers` sets browser security headers. GitHub Actions secrets are configured; workflow run 16 succeeded at commit `58bb277` after the GitHub Actions secret was updated. The `pages.dev` signup page loads with HTTP 200 and expected security headers. On Dec 14, both Google and Cloudflare DNS returned `sf-tsunami-signup.pages.dev` for the `signup` CNAME. The live signup URL returned HTTP 200 through Cloudflare with the expected headers. The WordPress root returned HTTP 200; Google Workspace MX still points to `smtp.google.com`, though mail delivery was not tested. See step 3. |
 | Plan | Free. James does not plan to upgrade. Free-plan pause and backup limits are documented in step 4b. |
 
-To try it now: open https://signup.tsunamipolo.org, or run it locally with `cd site && python3 -m http.server 8080`
+To try it now: open https://app.tsunamipolo.org, or run it locally with `cd site && python3 -m http.server 8080`
 and open http://localhost:8080. Paying needs the Stripe
 steps below.
 
@@ -165,10 +165,13 @@ paste one into a chat: secrets go only in the Supabase dashboard.
      These were confirmed on both the `pages.dev` deployment and the live custom-host response; the existing CSP meta
      tag remains as an additional policy.
    - `siteUrl` in `site/config.js`, Authentication, URL Configuration (Site URL and redirect URLs), and the `SITE_URL`
-     secret must continue to point at `https://signup.tsunamipolo.org`.
+     secret must continue to point at `https://app.tsunamipolo.org`.
+   - **The old address, `signup.tsunamipolo.org`,** stays on the same Pages project, with its CNAME. Browsers that open it
+     go to the same page on the new one (`movedFrom` in `site/config.js`); an app installed from it
+     keeps working and says to install again. Keep both records: links in emails already sent use it.
    - Read `PRIVACY_POLICY_DRAFT.md` and approve the wording. Then publish it as an optional privacy policy in Coach tools, Setup, Agreements.
    - **Left, at launch:** the menu link. Appearance, Editor, Navigation, menu "Navigation" (the header). On the New
-     Players dropdown, ⋮, Add submenu link: "Practice signup", `https://signup.tsunamipolo.org`; then ⋮, Move up once so
+     Players dropdown, ⋮, Add submenu link: "Practice signup", `https://app.tsunamipolo.org`; then ⋮, Move up once so
      it follows Join Tsunami; Save.
 4. **Email.** Sign-up confirmation and password emails use custom SMTP (Authentication, Emails, SMTP settings):
    host `smtp.gmail.com`, sent from the club's Gmail account with a Google app password. A Gmail account sends about
@@ -194,8 +197,9 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    - Multi-Factor: TOTP (App Authenticator) enroll and verify **on**. Coach tools depend on it. "Limit duration of
      AAL1 sessions" **on**: someone with an authenticator app who does not enter the code within 15 minutes of
      signing in is signed out. SMS codes need the Pro plan and an SMS provider.
-   - URL Configuration: Site URL `https://signup.tsunamipolo.org`; redirect URLs only that and the localhost testing
-     addresses above (with `/**` for paths on those hosts), no other hosts.
+   - URL Configuration: Site URL `https://app.tsunamipolo.org`; redirect URLs only that,
+     `https://signup.tsunamipolo.org` (the old address) and the localhost testing addresses above (with `/**` for paths
+     on those hosts), no other hosts.
 4b. **Nightly backup (needed on the Free plan).** Add the two GitHub secrets in "Backups" below, then run the
    workflow once by hand. James decided Dec 15 to stay on the Free plan: it keeps no backups, pauses a project after a
    quiet week, and has no leaked-password check. So `site/password.js` refuses leaked passwords itself, on sign-up,

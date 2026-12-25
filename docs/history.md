@@ -42,6 +42,7 @@ Dec 22, 2026, without changes to the wording.
 | `20261224180000_adults_only.sql` | Refuses a birthday under 18, and stops anyone whose birthday says so from booking, being added at the pool, or buying a membership or pack. The data download says what it leaves out. |
 | `20261225040000_season.sql` | Milestones and a season recap from attendance here and in TeamUp (`my_season`): practices, favourite pool and weeks in a row, for the player alone. A season is a calendar year. `set_my_season_notes` turns them off (`profiles.season_notes_off`). |
 | `20261225160000_welcome_back.sql` | `my_season` also says when a player's last practice was over 60 days ago, so the site can welcome them back when they book again. |
+| `20261225210000_app_address.sql` | Links in emails and phone alerts use `https://app.tsunamipolo.org`, the app's address since the move from `signup.tsunamipolo.org`. |
 
 ## Status log (from HANDOFF.md, Dec 13 to Dec 22, 2026)
 

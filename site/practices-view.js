@@ -12,6 +12,7 @@ import {
   checkinOpen,
   checkinOpens,
   checkinShown,
+  copyText,
   full,
   hasTeams,
   heldNeedsPay,
@@ -372,6 +373,23 @@ export function listenForInstall() {
     installPrompt = null;
     render();
   });
+}
+// In an app installed from the old address (config.js, movedFrom). Browsers there have already been sent on.
+function movedNotice() {
+  if (!cfg.movedFrom || location.origin !== cfg.movedFrom) return null;
+  return h(
+    "div",
+    { class: "banner info", "data-k": "moved" },
+    h("span", {
+      text: "Tsunami has a new address: " + new URL(cfg.siteUrl).host +
+        ". Open it in your browser, sign in and install it from there, then delete this app. If you use phone alerts, turn them on again in the new one.",
+    }),
+    h("button", {
+      class: "btn sm",
+      text: "Copy link",
+      onclick: () => copyText(cfg.siteUrl, "Link copied. Paste it into your browser."),
+    }),
+  );
 }
 export function installButton() {
   if (installedHere || isStandalone() || (!installPrompt && !isIOS() && !/Android/.test(navigator.userAgent))) {
@@ -1344,6 +1362,7 @@ export function practicesView() {
     : null;
   const out = [
     lock,
+    movedNotice(),
     bookingWarning,
     ...statusBanners(),
     needsYou(),

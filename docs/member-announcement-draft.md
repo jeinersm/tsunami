@@ -11,7 +11,7 @@ Hi everyone,
 
 Starting **[DATE]**, we're signing up for practices on our own site instead of TeamUp:
 
-**https://signup.tsunamipolo.org**
+**https://app.tsunamipolo.org**
 
 TeamUp stops taking bookings at **[TIME, DATE]**. Please don't book or pay there after that.
 

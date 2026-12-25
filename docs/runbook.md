@@ -26,12 +26,12 @@ nobody loses their spot. Turn it off when you are done.
 
 ## The site is down
 
-1. Open <https://signup.tsunamipolo.org> on a phone with Wi-Fi off. If it loads, the problem was your connection.
+1. Open <https://app.tsunamipolo.org> on a phone with Wi-Fi off. If it loads, the problem was your connection.
 2. Check <https://www.cloudflarestatus.com>. If Cloudflare is down, wait. Tell players which practices are on.
 3. In GitHub, Actions, look at the last **Deploy site to Cloudflare Pages** run. If the site broke after it, follow
    [A bad update](#a-bad-update).
 4. If only our address fails, open Cloudflare, Workers & Pages, `sf-tsunami-signup`, **Custom domains**, and check that
-   `signup.tsunamipolo.org` says Active.
+   `app.tsunamipolo.org` says Active.
 
 ## Supabase is down or paused
 

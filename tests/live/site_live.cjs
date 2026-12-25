@@ -87,7 +87,7 @@ const signups = (user) =>
   sql(`select practice_id, role, status, paid_via from public.signups where user_id = '${user}' order by created_at`);
 
 (async () => {
-  // SITE=https://signup.tsunamipolo.org tests the hosted site; otherwise site/ is served locally.
+  // SITE=https://app.tsunamipolo.org tests the hosted site; otherwise site/ is served locally.
   const server = process.env.SITE ? null : await serve();
   const base = (process.env.SITE || "http://127.0.0.1:8080").replace(/\/$/, "");
   const browser = await chromium.launch(launchOptions());

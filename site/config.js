@@ -8,7 +8,10 @@ window.TSUNAMI_CONFIG = {
   // Where this site is hosted, without a trailing slash: sign-up, password-reset and Google sign-in emails link back
   // here. Running locally (localhost or 127.0.0.1) uses the local address instead, so testing keeps working. Must be in
   // Supabase > Authentication > URL Configuration > Redirect URLs. The SITE_URL secret is set separately.
-  siteUrl: ["localhost", "127.0.0.1"].includes(location.hostname) ? location.origin : "https://signup.tsunamipolo.org",
+  siteUrl: ["localhost", "127.0.0.1"].includes(location.hostname) ? location.origin : "https://app.tsunamipolo.org",
+  // The address before December 2026. It serves this same site: the end of this file sends browsers on to siteUrl, and
+  // an app installed from it keeps working and says to install again (movedNotice in practices-view.js).
+  movedFrom: "https://signup.tsunamipolo.org",
   // Show "Continue with Google" (needs a Google OAuth client in Supabase > Authentication > Providers).
   google: false,
   // Stripe dashboard links in Coach tools: "test" until you switch to live keys.
@@ -16,3 +19,11 @@ window.TSUNAMI_CONFIG = {
   // Phone alerts: the public VAPID key (the private one is the send-push secret VAPID_PRIVATE_KEY). Empty hides alerts.
   vapidPublicKey: "BP-daWOH_aTRaEfIIkbRtGsG0ewoefFOlmPY9D7Ix0crniPtjsmk1DX38ZbKJhHzPvknD8iUGotNMerrqAgRnl0",
 };
+
+// On the old address, a browser goes to the same page on the new one, so links in old emails and bookmarks keep working.
+// An installed app stays: a phone would open the new address inside it as a web page with a browser bar.
+(({ siteUrl, movedFrom }) => {
+  if (!movedFrom || location.origin !== movedFrom) return;
+  if (navigator.standalone === true || matchMedia("(display-mode: standalone)").matches) return;
+  location.replace(siteUrl + location.pathname + location.search + location.hash);
+})(window.TSUNAMI_CONFIG);

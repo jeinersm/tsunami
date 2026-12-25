@@ -229,7 +229,7 @@ node tests/live/site_live.cjs /tmp/live.json vpmfdpfyziyjyicebbcc
 python3 tests/live/accounts.py cleanup vpmfdpfyziyjyicebbcc
 ```
 
-Both live checks take `SITE=https://signup.tsunamipolo.org` to test the hosted site instead of a local copy, and
+Both live checks take `SITE=https://app.tsunamipolo.org` to test the hosted site instead of a local copy, and
 `STEPS=I,J` runs only some of the payment steps.
 
 **Real Stripe test-mode payments against the real project** (needs the Stripe test keys set on the project and network
@@ -258,7 +258,7 @@ own `tsunami-e2e-*` practices and probe rows; cleanup removes what's left.
 ```bash
 python3 tests/live/accounts.py setup vpmfdpfyziyjyicebbcc /tmp/live.json
 python3 tests/live/roles_live.py /tmp/live.json vpmfdpfyziyjyicebbcc
-SITE=https://signup.tsunamipolo.org node tests/live/staff_live.cjs /tmp/live.json vpmfdpfyziyjyicebbcc
+SITE=https://app.tsunamipolo.org node tests/live/staff_live.cjs /tmp/live.json vpmfdpfyziyjyicebbcc
 python3 tests/live/accounts.py cleanup vpmfdpfyziyjyicebbcc
 ```
 
@@ -279,7 +279,7 @@ python3 tests/live/teamup_volume.py /tmp/staging-live.json <staging-ref> \
 database into an empty one: every table's row count, every function, policy and trigger matched.
 
 **A problem only someone else can see:** ask them to open the site with `?debug=1` (for example
-`https://signup.tsunamipolo.org/?debug=1`), do what goes wrong, press **Copy log** in the yellow panel and paste it.
+`https://app.tsunamipolo.org/?debug=1`), do what goes wrong, press **Copy log** in the yellow panel and paste it.
 `site/debug.js` records their browser and window size, each tap, each scroll or focus change the app's code asks for
 (with where in the code), and any jump in the scroll position they didn't make themselves, with its likely cause.
 It records no names or contact details, and keeps the log in the tab until it is closed.
