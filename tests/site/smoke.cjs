@@ -305,7 +305,8 @@ let shot = 0;
 // Dec 25: "Same as last Tuesday?" (F46), just past both: 141 and 200.
 // Dec 25: milestones and the season recap (F47), whose picture loads only when opened: 142 and 201.
 // Also Dec 25: enough for a full scrimmage, and thanks to goalies. Coach tools went just past 201, now 202.
-// Dec 25: config.js sends browsers on from the old address. Booking went just past 142, now 143.
+// Dec 25: config.js sends browsers on from the old address. With the hidden wave below,
+// that and the notice in an app installed from there took coach tools just past 202, now 203.
 // Also Dec 25: the hidden wave. Its code loads only in the installed app, but its styles took booking just past 142, now 143.
 const BUDGETS = [
   {
@@ -323,7 +324,7 @@ const BUDGETS = [
     ready: "nav[aria-label='Coach tools']",
     coach: true,
     files: 24,
-    kb: 202,
+    kb: 203,
     ms: 2100,
   },
 ];
