@@ -896,6 +896,21 @@ function rosterBlock(p, b) {
   }
   return h("div", { class: "roster" }, rows.length ? rows : h("span", { class: "eyebrow", text: "No one yet" }));
 }
+// The plays a coach attached (site/plays.js opens them). Only those who may see plays get any from my_plays.
+function planBlock(p) {
+  const { plays, plans } = S.plays || {};
+  const plan = (plans?.[p.id] || []).map((id) => plays.find((x) => x.id === id)).filter(Boolean);
+  if (!plan.length || p.cancelled) return null;
+  const today = pacificDate(p.start) === pacificDate(S.now);
+  const evening = Number(F(p.start, { hour: "numeric", hourCycle: "h23" })) >= 16;
+  return h(
+    "div",
+    { class: "note plan-note", "data-k": "plan:" + p.id },
+    h("b", { text: today ? (evening ? "Plan for tonight" : "Plan for today") : "The plan" }),
+    plan.map((x) => h("a", { class: "play-link", href: "#plays/" + x.id, text: x.title })),
+  );
+}
+
 function toggleManage(p) {
   S.manage[p.id] = !S.manage[p.id];
   render();
@@ -921,6 +936,7 @@ function card(p) {
     ),
     tagsLine(p),
     p.note ? h("div", { class: "note" }, h("b", { text: "Coach note" }), p.note) : null,
+    planBlock(p),
     h(
       "div",
       { class: "going" },

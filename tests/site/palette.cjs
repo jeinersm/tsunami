@@ -22,6 +22,7 @@ const TEXT = [
   ["panel-muted", ["panel", "panel2", "panel-you"]],
   ["panel-accent", ["panel", "panel2"]],
   ["panel-bad", ["panel"]],
+  ["water-ink", ["water"]], // the lines and labels in a play
 ];
 // Shapes that carry meaning need 3:1: the main button against the page, chart columns, bars and focus rings.
 const SHAPES = [
@@ -35,7 +36,15 @@ const SHAPES = [
 ];
 
 // Room for something of a fixed size (an icon, the chart's numbers), and the trick that hides text from sighted readers.
-const FIXED = ["padding-left:44px", "padding-left:34px", "margin:-1px"];
+// Inside a play's drawing, sizes are in the drawing's own units, which scale with it.
+const FIXED = [
+  "padding-left:44px",
+  "padding-left:34px",
+  "margin:-1px",
+  "font:700 30px var(--body)",
+  "font-size:25px",
+  "font-size:22px",
+];
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 function light(hex) {

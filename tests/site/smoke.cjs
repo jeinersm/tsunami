@@ -16,6 +16,7 @@
 const { chromium, devices } = require("playwright");
 const { testAppErrors, testSentErrors } = require("./app-errors.cjs");
 const { testCapNumbers } = require("./cap-numbers.cjs");
+const { testPlays } = require("./plays.cjs");
 const { testPasswordRecovery } = require("./password-recovery.cjs");
 const { checkLayout, layoutProblems, longAnswers, watchShifts } = require("./layout.cjs");
 const { paletteChecks } = require("./palette.cjs");
@@ -3562,6 +3563,7 @@ async function done(t) {
     await done(t);
 
     await testCapNumbers({ browser, base, page, done, ok, fixtures, practice, OTHER });
+    await testPlays({ browser, base, page, done, ok, fixtures, practice });
     await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
 
     // 12. Event card for a player: name, tags, dates, and the database's reason they cannot sign up.
