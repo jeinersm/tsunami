@@ -21,13 +21,13 @@ As of December 25, 2026. "Left" also covers items that are built but not yet pro
 | 6. Proof and people | F18 | F20: a second maintainer |
 | 7. Easy and a pleasure to use | F26 to F34, F36 to F48, and James's five extra moments | The recap's rank and match, phone checks, F35 |
 | 8. Tournaments | The saved top three cap numbers | Everything else, when James says so |
-| 9. Player development | D1 is built, in PR 124 | D1: merge it. D2 to D9 |
+| 9. Player development | D1 is merged (PR 124) | D1: use it at a practice. D2 to D9 |
 
 **To build**
 
 - [ ] The season recap's rank and match (Phase 7, later still).
 - [ ] Tournaments (Phase 8), after James's go-ahead.
-- [ ] Player development (Phase 9), from D2, once PR 124 is merged.
+- [ ] Player development (Phase 9), from D2, the play editor.
 
 **To try or check**
 
@@ -45,7 +45,7 @@ As of December 25, 2026. "Left" also covers items that are built but not yet pro
 - [ ] F15: the second admin follows two pages of the runbook on staging.
 - [ ] F35: five players and two coaches try the main tasks on their own phones.
 - [ ] Phase 8: confirm or correct the four guesses about tournaments.
-- [ ] Phase 9: confirm the order of D2 to D8, and answer the questions listed there.
+- [ ] Phase 9: confirm the order of D2 to D8.
 
 What must happen before launch is separate: see "Left before launch" in [HANDOFF.md](../HANDOFF.md).
 
@@ -684,18 +684,20 @@ Decided by James, Dec 25:
 
 - Plays are for anyone who has been to a practice, TeamUp history included. Coaches always see them.
 - All of D1 to D9 are wanted. Game stats come last and are not a priority.
+- In our games, wings may go inside 2 m if they stay outside the box in front of the goal.
 - The skills checklist goes by tier: more fundamentals for rec players, more advanced skills for competitive players.
   Every player can see all of it.
 
-**This repo is public.** The club's own plays go in the database through the app, never in the code, tests or docs.
+**This repo is public.** The club's plays go in the database through the app. James asked for the first two to be kept here
+as well, in [tsunami-plays.json](plays/tsunami-plays.json). Ask James before adding any other play.
 
 ### What to build
 
 The order of D2 to D8 is Claude's suggestion, and so is every "Done when".
 
 - **D1, plays and Plan for tonight.** Step through a play or follow one spot, and see the plays a coach put on a practice.
-  Built in PR 124.
-  - *Done when:* it is merged, the club's first two plays are added in the app, and a coach has put one on a practice.
+  Merged in PR 124.
+  - *Done when:* the club's first two plays are added in the app, and a coach has put one on a practice.
 - **D2, play editor.** A coach draws or changes a play on a phone, instead of adding a file.
   - *Done when:* a coach who has never seen the file format adds a play alone.
 - **D3, position quizzes.** "The ball is at 6. Where does X2 go?" Made from the plays already in the app.
@@ -739,12 +741,9 @@ Found but not opened yet, so check them first:
 - More places to look: our own coaches' whiteboards and practice plans, other masters clubs' sites, and clips of our own
   games. No good source for masters swim sets has turned up yet.
 
-### Questions for James
+### Question for James
 
-1. Do our games use the newer 2 m rule, where wings may go inside 2 m if they stay outside the box? It changes what some
-   plays say.
-2. Are X3's and X5's places in the club's defense play right? They mirror X1 and X4.
-3. Is the order of D2 to D8 right?
+- Is the order of D2 to D8 right?
 
 ## What gold star means
 
@@ -772,7 +771,7 @@ Each reviewer gives an A or better when all of this is true:
 4. **Required password characters (F2):** done Dec 22. James set Supabase's password requirements to lowercase,
    uppercase letters and digits.
 5. **Tournaments (Phase 8):** confirm or correct the four guesses listed there, before T4 is built.
-6. **Player development (Phase 9):** the three questions listed there.
+6. **Player development (Phase 9):** the order of D2 to D8.
 
 Decided: stay on the Supabase Free plan (F13), because Pro would cut the app's savings by about a quarter.
 
@@ -780,7 +779,7 @@ Decided: stay on the Supabase Free plan (F13), because Pro would cut the app's s
 
 Suggested order: Phase 1, then Phase 2, then 3 and 4 together, then 5 and 6. Phase 7 can run alongside any of them,
 since it touches only the site; F26 first, because coaches see it now. Phase 8 comes later, when James says so.
-Phase 9 has James's go-ahead and starts with D1.
+Phase 9 has James's go-ahead and continues with D2.
 
 | Phase | Pull requests | Needs you |
 |---|---|---|
@@ -792,6 +791,6 @@ Phase 9 has James's go-ahead and starts with D1.
 | 6 | 3 | A second maintainer |
 | 7 | about 20 | Approve the new colours on screenshots; five players and two coaches for the usability test |
 | 8 | about 3: T1 and T2, T3 and T4, T5 | The four guesses; a go-ahead to start |
-| 9 | D1 is PR 124; about one each for D2 to D9 | OK to merge; the three questions |
+| 9 | D1 is PR 124; about one each for D2 to D9 | The order of D2 to D8 |
 
 Phases 1 and 2 need almost nothing from you and can start right away.

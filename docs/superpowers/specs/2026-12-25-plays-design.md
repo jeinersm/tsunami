@@ -13,7 +13,8 @@ said to build it, with plays shown to anyone who has been to a practice.
 
 ## Rules
 
-- The repo is public and plays are private. No play, not even a name, goes in the code, tests, docs or a migration.
+- The repo is public. No play goes in the code, tests or a migration. James later asked for the first two to be kept in
+  `docs/plays/`; ask before adding others.
   Tests use made-up ones. A coach adds a play by opening a file in the app; a play editor comes next.
 - **Who can see plays:** coaches and admins after two-step sign-in, and any player who has been to a practice, here or in
   TeamUp. Being there means what it means for season milestones: confirmed, not a no-show, not cancelled, over, and
