@@ -1805,6 +1805,7 @@ async function done(t) {
       await done(t);
     }
 
+    const quietLine = (x) => x.p.locator(".need.again");
     // 4c. Milestones and the season recap (F47): one quiet line, a picture with the player's own numbers, and a switch.
     const recap = { season: 2026, practices: 42, pool: "Martin Luther King Jr. Pool", pool_practices: 30, streak: 9 };
     const seasonOf = (over) => fixtures({ season: { on: true, milestone: null, recap: null, ...over } });
@@ -1914,6 +1915,37 @@ async function done(t) {
       await t.p.locator("#p-p-free .just-in").getByText("Thank you for playing goalie. We can't play without you.")
         .waitFor().then(() => true),
       "a goalie who signs up gets a thank-you of their own",
+    );
+    await done(t);
+
+    // 4e. Welcome back: booking again after a long break, then a quiet line until they've been.
+    const away = (over) =>
+      fixtures({ season: { on: true, milestone: null, recap: { ...recap, ready: true }, back: true }, ...over });
+    t = await page(
+      browser,
+      base,
+      away({
+        prices: { "p-free": { via: "free", amount: 0 } },
+        claims: { field: going(null, { id: "s-back", paid_via: "free", amount_cents: 0 }) },
+      }),
+    );
+    await t.p.locator("#p-p-free").waitFor();
+    ok(
+      !await t.p.getByText("Welcome back!").count(),
+      "someone who has been away sees nothing about it until they book",
+    );
+    await t.p.locator("#p-p-free").getByRole("button", { name: "Reserve a field spot" }).click();
+    const hello = "Welcome back! It's good to have you in the water again.";
+    await t.p.locator("#p-p-free .just-in").getByText(hello).waitFor();
+    ok(await t.p.getByText("Welcome back!").count() === 1, "booking again after a break says welcome back, once");
+    await done(t);
+    const returning = away();
+    returning.tables.signups = [going("p-member")];
+    t = await page(browser, base, returning);
+    await quietLine(t).waitFor();
+    ok(
+      await quietLine(t).count() === 1 && await quietLine(t).textContent() === hello,
+      "until they've been, one quiet line says it, and the recap waits its turn",
     );
     await done(t);
 

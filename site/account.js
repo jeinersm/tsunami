@@ -1119,7 +1119,10 @@ export function createAccount({
             );
           },
         }),
-        h("span", { text: "Show me milestones, like my 10th practice, and a season recap. Only I see them." }),
+        h("span", {
+          text:
+            "Show me milestones, like my 10th practice, a welcome back after a break, and a season recap. Only I see them.",
+        }),
       ),
     );
   }
