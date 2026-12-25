@@ -19,13 +19,12 @@ As of December 25, 2026. "Left" also covers items that are built but not yet pro
 | 4. Someone notices | F13. F12, F14 and F15 are built | F12, F15: try them. F14: move the testers |
 | 5. Data kept only as needed | F16 | F17: publish the policy |
 | 6. Proof and people | F18 | F20: a second maintainer |
-| 7. Easy and a pleasure to use | F26 to F34, F36 to F48, and four of James's five extra moments | Golden Gate mode, phone checks, F35 |
+| 7. Easy and a pleasure to use | F26 to F34, F36 to F48, and James's five extra moments | The recap's rank and match, phone checks, F35 |
 | 8. Tournaments | The saved top three cap numbers | Everything else, when James says so |
 | 9. Player development | D1 is built, in PR 124 | D1: merge it. D2 to D9 |
 
 **To build**
 
-- [ ] Golden Gate mode: International Orange on Olympic Club days (Phase 7).
 - [ ] The season recap's rank and match (Phase 7, later still).
 - [ ] Tournaments (Phase 8), after James's go-ahead.
 - [ ] Player development (Phase 9), from D2, once PR 124 is merged.
@@ -585,6 +584,9 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
 Also picked by James, Dec 23, to build after F48:
 
 - **Golden Gate mode.** The app turns International Orange on Olympic Club days. Big tournament weeks follow with T2.
+  - Built: `goldenGate()` in `site/app.js` and `.gate` in `site/styles.css`, all day in San Francisco time, for everyone signed
+    in who can see the session. The header says "Olympic Club day". The main button is the club's black, and links are a
+    burnt orange, so neither looks like an error. `tests/site/palette.cjs` checks its contrast too.
 - **"We have a game."** When enough people have signed up for a full scrimmage, everyone going sees it.
   - Built: `gameOn()` in `site/practices-view.js`, at 15 people in any mix (James): six in the field and one in goal a
     side, and a rotating referee. Practices only, not events or bootcamps.

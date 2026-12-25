@@ -3,7 +3,7 @@
    for small text on cream, so links, the header and the main button use a deeper step of Dark Teal, #436e5b (5.6:1 on
    cream, 5.8:1 with white text). In dark mode Light Teal carries them. The dark panels are deeper steps of the same teal.
    Every colour below this list is one of these names (tests/site/palette.cjs checks that, and the contrast of each pair).
-   Blue is kept for the club's history, and International Orange for special moments; neither is used yet. Errors are crimson
+   Blue is kept for the club's history, and is not used yet; International Orange is for Olympic Club days (.gate). Errors are crimson
    with a "!" so they never look like either orange. Cream page and near-black text, Playfair Display headings, Jost text,
    as on tsunamipolo.org. Single column, 680px, phone first.
    Sizes: six for text (--fs), eight for space (--sp), four for corners (--r). Every font size, padding, margin, gap and
@@ -30,6 +30,20 @@
   --panel:#0b120f;--panel2:#1c2b24;--panel-you:#24382f;
   --wave:#6aaa92;--primary:#6aaa92;--primary-ink:#101814;--foam:#1a2f26;--chart:#6aaa92;
   --good:#6fd39a;--good-bg:#123b27;--warn:#f0b955;--warn-bg:#3d2c0a;--bad:#ff8fa6;--bad-bg:#451a27;--solid-ink:#101814;color-scheme:dark}
+/* Golden Gate mode (goldenGate in app.js): International Orange, #c0362c, with the club's black for the main button, so
+   that it never looks like the crimson of an error. Links are a burnt orange for the same reason. */
+.gate{
+  --head:#c0362c;--head-ink:#ffffff;--head-muted:#ffe9e4;
+  --panel:#1f1512;--panel2:#37241f;--panel-you:#4a2c25;--panel-muted:#d9bfb8;--panel-accent:#f0e0cf;
+  --wave:#a83a17;--primary:#111111;--primary-ink:#ffffff;--buoy:#f0917f;--foam:#f7e9dd;--chart:#c0362c}
+@media (prefers-color-scheme:dark){.gate:not([data-theme="light"]){
+  --bg:#161110;--card:#211917;--head:#9c2b22;--head-ink:#ffffff;--head-muted:#ffd9d1;--muted:#b9aaa5;--line:#3d2e2a;
+  --panel:#120c0a;--panel2:#2b1b17;--panel-you:#3b241e;--panel-muted:#d9bfb8;--panel-accent:#f0e0cf;
+  --wave:#ffa680;--primary:#ffe9e0;--primary-ink:#1a1210;--buoy:#f0917f;--foam:#38231a;--chart:#ffa680;--solid-ink:#161110}}
+.gate[data-theme="dark"]{
+  --bg:#161110;--card:#211917;--head:#9c2b22;--head-ink:#ffffff;--head-muted:#ffd9d1;--muted:#b9aaa5;--line:#3d2e2a;
+  --panel:#120c0a;--panel2:#2b1b17;--panel-you:#3b241e;--panel-muted:#d9bfb8;--panel-accent:#f0e0cf;
+  --wave:#ffa680;--primary:#ffe9e0;--primary-ink:#1a1210;--buoy:#f0917f;--foam:#38231a;--chart:#ffa680;--solid-ink:#161110}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font:400 var(--fs-3)/1.45 var(--body);-webkit-text-size-adjust:100%;overflow-wrap:break-word}
 /* Text that can hold a long name, email or place breaks anywhere, so it never widens its box past the screen. Short words (table headings, counts, the check-in code) keep their full width instead. */
@@ -119,6 +133,7 @@ main{max-width:680px;margin:0 auto;padding:var(--sp-6) var(--sp-6) var(--sp-8);d
 .chip.warn{background:var(--warn-bg);color:var(--warn)}
 .chip.bad{background:var(--bad-bg);color:var(--bad)}
 .chip.blue{background:var(--foam);color:var(--wave)}
+.gate .chip.blue{color:var(--text)}
 .note{margin:0 var(--sp-6) var(--sp-5);background:var(--foam);border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5);font-size:var(--fs-3)}
 .note b{display:block;font:700 var(--fs-1)/1 var(--body);letter-spacing:.12em;text-transform:uppercase;margin-bottom:var(--sp-3)}
 .going{display:flex;align-items:center;gap:var(--sp-5);padding:var(--sp-5) var(--sp-6);border-top:1px solid var(--line);flex-wrap:wrap}
