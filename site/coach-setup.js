@@ -278,7 +278,7 @@ export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) 
           class: "banner bad",
           text: "Paused since " + dt(ms(st.bookings_paused_at)) +
             (st.bookings_paused_by ? " by " + pname(st.bookings_paused_by) : "") +
-            ". Players cannot book, join or claim from a waitlist, switch role, pay, or buy a membership or pack.",
+            ". Players can't book, join or claim from a waitlist, switch role, pay, or buy a membership or pack.",
         })
         : explain(
           "Stops new bookings and payments. Nobody loses a spot.",

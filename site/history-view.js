@@ -91,7 +91,7 @@ export function sessionsBlock(hist, st, redraw) {
           )
         ),
       )
-      : h("div", { class: "empty", text: "Nothing here." }),
+      : h("div", { class: "empty", text: "Nothing here yet. Try another filter." }),
     rows.length > st.shown
       ? h("button", {
         class: "link",
@@ -210,7 +210,7 @@ export function historyInto(box, load) {
         }),
         pays.length
           ? h("div", { class: "list" }, pays.slice(0, pay.shown).map(payRow))
-          : h("div", { class: "empty", text: "No payments." }),
+          : h("div", { class: "empty", text: "No payments yet." }),
         ...(pays.length > pay.shown
           ? [
             h("button", {

@@ -174,7 +174,7 @@ export function createCoachCheckin({
       c.pairs = pairs;
     } catch (e) {
       c.undo = null;
-      toast(e.message || "Could not save the teams.", true);
+      toast(e.message || "Couldn't save the teams. Check your connection and try again.", true);
       await loadCheckin(c, p, () => isCurrent(c));
     } finally {
       setBusy(false);
@@ -239,14 +239,20 @@ export function createCoachCheckin({
   function view(c, p) {
     const back = h("a", { href: p ? "#practice-" + p.id : "#practices", class: "link", text: "← Practices" });
     if (isStaffRole() && !isStaff()) return [back, twoStepPanel()];
-    if (!isStaff()) return [back, h("div", { class: "empty", text: "Check-in is for coaches." })];
-    if (!p) return [back, h("div", { class: "empty", text: "That session isn't in the list any more." })];
+    if (!isStaff()) {
+      return [back, h("div", { class: "empty", text: "Check-in is for coaches. Need it? Ask an admin to add you." })];
+    }
+    if (!p) {
+      return [back, h("div", { class: "empty", text: "That session isn't in the list any more. Pick another one." })];
+    }
     if (!c.rows) {
       return [
         back,
         h("div", {
           class: "empty",
-          text: c.err ? "Could not load the roster (" + c.err + "). Check your connection." : "Loading the roster…",
+          text: c.err
+            ? "Couldn't load the roster (" + c.err + "). Check your connection and try again."
+            : "Loading the roster…",
         }),
       ];
     }

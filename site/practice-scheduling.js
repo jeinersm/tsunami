@@ -673,7 +673,7 @@ export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnable
         title.focus();
       } catch (e) {
         clearPreview();
-        error.textContent = e.message || "Could not load the practice schedule.";
+        error.textContent = e.message || "Couldn't load the practice schedule. Close this and try again.";
         error.hidden = false;
       } finally {
         fields.disabled =

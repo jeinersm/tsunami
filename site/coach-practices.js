@@ -27,7 +27,7 @@ function sendRefundsNow(act) {
     (r.pending ? " " + r.pending + " awaiting Stripe." : "") +
     (r.needs_review ? " " + r.needs_review + " failed; check Reports." : "") +
     (r.failed
-      ? " " + r.failed + " did not go through; " + (r.failed === 1 ? "it" : "they") + " will be tried again."
+      ? " " + r.failed + " didn't go through; " + (r.failed === 1 ? "it" : "they") + " will be tried again."
       : ""));
 }
 export function renderCoachPractices({ practices, coachSignups, refundIssues, now }, {
@@ -110,7 +110,7 @@ export function renderCoachPractices({ practices, coachSignups, refundIssues, no
       h("h2", { text: "Needs attention" }),
       issues.length
         ? h("div", { class: "list" }, issues)
-        : h("div", { class: "empty", text: "Nothing waiting. Refunds that have not gone through show up here." }),
+        : h("div", { class: "empty", text: "Nothing waiting. Refunds that haven't gone through show up here." }),
       holds.length
         ? h("p", {
           class: "muted",
@@ -147,7 +147,9 @@ export function renderCoachPractices({ practices, coachSignups, refundIssues, no
         h("button", { class: "btn", text: "Add bootcamp", onclick: () => practiceForm(null, "bootcamp") }),
         h("button", { class: "btn", text: "Add event or tournament", onclick: () => practiceForm(null, "event") }),
       ),
-      up.length ? h("div", { class: "list" }, up.map(row)) : h("div", { class: "empty", text: "Nothing scheduled." }),
+      up.length
+        ? h("div", { class: "list" }, up.map(row))
+        : h("div", { class: "empty", text: "Nothing scheduled. Add a practice to get started." }),
       past.length
         ? h(
           "details",

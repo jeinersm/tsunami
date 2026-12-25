@@ -405,7 +405,8 @@ const signups = (user) =>
       await t.p.getByRole("dialog", { name: "Close your account?" }).waitFor();
       await t.p.locator("#close_confirm").fill("CLOSE");
       await t.p.getByRole("dialog").getByRole("button", { name: "Close my account" }).click();
-      await t.p.getByText("Your account is closed. Thanks for playing with SF Tsunami.").waitFor({ timeout: 30000 });
+      await t.p.getByText("Your account is closed. Thanks for playing with SF Tsunami.")
+        .waitFor({ timeout: 30000 });
       const pr = sql(
         "select closed_at is not null closed, email, first_name, phone is null and birthday is null no_details from public.profiles where id = '" +
           leaver.id + "'",

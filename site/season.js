@@ -90,7 +90,7 @@ export async function seasonRecap(r) {
     try {
       await navigator.share({ files: [file] });
     } catch (e) {
-      if (e?.name !== "AbortError") toast("Couldn't open sharing. Try again.", true);
+      if (e?.name !== "AbortError") toast("Couldn't open sharing. Try again, or take a screenshot.", true);
     }
   };
   const close = modal([

@@ -83,6 +83,10 @@ jobs:
         if: matrix.suite == 'database'
         run: python3 tests/check_sql_lines.py 2>&1 | tee "$RUNNER_TEMP/tsunami-test/sql-lines.log"
 
+      - name: Check the list of messages is current
+        if: matrix.suite == 'database'
+        run: python3 scripts/list_messages.py --check
+
       - name: Check the schema snapshot matches the migrations
         if: matrix.suite == 'database'
         run: scripts/schema_snapshot.sh --check 2>&1 | tee "$RUNNER_TEMP/tsunami-test/schema.log"

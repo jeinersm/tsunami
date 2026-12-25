@@ -82,7 +82,7 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
       try {
         rows = parseCsv(await file.text()).rows.map(withoutGender);
       } catch (e) {
-        throw new Error((e.message || "The file could not be read.") + " Nothing was changed.");
+        throw new Error((e.message || "Couldn't read the file.") + " Nothing was changed.");
       }
       const preview = await rpc("coach_usawp_stage", { p_file: file.name, p_rows: rows });
       if (state !== ui) return false;
@@ -108,7 +108,7 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
         }
         if (state === ui) ui.error = null;
       } catch (e) {
-        if (state === ui) ui.error = e.message || "Could not save the answer.";
+        if (state === ui) ui.error = e.message || "Couldn't save that answer. Try again.";
         throw e;
       }
     });
@@ -134,7 +134,7 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
         ui.error = null;
         return true;
       } catch (e) {
-        if (state === ui) ui.error = e.message || "Could not apply the import.";
+        if (state === ui) ui.error = e.message || "Couldn't apply the import. Try again.";
         throw e;
       }
     }, (shown) => shown && "Import applied.");

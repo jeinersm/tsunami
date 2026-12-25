@@ -359,7 +359,7 @@ export function createCoachReports(
       ? h(
         "div",
         { class: "row" },
-        h("p", { text: "Could not load the bootcamp checkout holds." }),
+        h("p", { text: "Couldn't load the bootcamp checkout holds. Reload the page to try again." }),
         h("button", { class: "btn sm", text: "Retry", onclick: reload }),
       )
       : h(
@@ -662,7 +662,7 @@ export function createCoachReports(
         ]),
       );
     } catch (e) {
-      toast(e.message || "Could not download. Try again.", true);
+      toast(e.message || "Couldn't download that. Check your connection and try again.", true);
     }
   }
 
@@ -1003,7 +1003,9 @@ export function createCoachReports(
                   report.more = more.length === 100;
                   render();
                 } catch (e) {
-                  if (isCurrent(report)) toast(e.message || "Could not load more.", true);
+                  if (isCurrent(report)) {
+                    toast(e.message || "Couldn't load more. Check your connection and try again.", true);
+                  }
                 } finally {
                   button.disabled = false;
                 }

@@ -278,7 +278,7 @@ async function journeys() {
       () => run(() => [...document.querySelectorAll("#p-p-member button")].some((b) => !b.disabled)),
     );
     ok(
-      !(await run(() => /Could not load|not set up/.test(document.body.innerText))),
+      !(await run(() => /Couldn't load|not set up/.test(document.body.innerText))),
       "Back from Stripe: the practices are there and their buttons work",
     );
   });

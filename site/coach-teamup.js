@@ -190,7 +190,7 @@ export function createCoachTeamUp({
         const { head, rows } = parseCsv(await file.text());
         const kind = tuKind(head);
         if (!kind) {
-          toast(file.name + " does not look like a TeamUp export. Nothing was imported.", true);
+          toast(file.name + " doesn't look like a TeamUp export. Nothing was imported.", true);
           return;
         }
         if (parsed.some((p) => p.kind === kind)) {
@@ -250,7 +250,7 @@ export function createCoachTeamUp({
           await rpc("coach_teamup_import_fail", { p_run: runId, p_error: result.failure }).catch(() => {});
         }
         say("");
-        toast(result.failure || "TeamUp publication failed.", true);
+        toast(result.failure || "TeamUp publication failed. Check the TeamUp summary before trying again.", true);
       }
     } catch (e) {
       if (runId) {
@@ -276,7 +276,11 @@ export function createCoachTeamUp({
             );
           } else if (progress.status === "failed") {
             say("");
-            toast(progress.failure || e.message || "TeamUp publication failed.", true);
+            toast(
+              progress.failure || e.message ||
+                "TeamUp publication failed. Check the TeamUp summary before trying again.",
+              true,
+            );
           } else {
             await rpc("coach_teamup_import_fail", { p_run: runId, p_error: e.message || "Import failed." }).catch(
               () => {},
@@ -286,7 +290,7 @@ export function createCoachTeamUp({
           }
         } catch (_) {
           say("");
-          toast("The import status could not be confirmed. Check the TeamUp summary before retrying.", true);
+          toast("Couldn't confirm the import's status. Check the TeamUp summary before retrying.", true);
         }
         return;
       }
@@ -320,7 +324,10 @@ export function createCoachTeamUp({
           .some((v) => v && String(v).toLowerCase().includes(qy)))
     );
     if (!list.length) {
-      return h("div", { class: "empty", text: people.length ? "Nobody matches." : "Nothing imported yet." });
+      return h("div", {
+        class: "empty",
+        text: people.length ? "Nobody matches. Try part of a name or email." : "Nothing imported yet.",
+      });
     }
     return [
       h("small", { class: "muted", text: plural(list.length, "person").replace("persons", "people") }),
@@ -401,7 +408,7 @@ export function createCoachTeamUp({
             : "."),
       );
     } catch (e) {
-      toast(e.message || "Could not download. Try again.", true);
+      toast(e.message || "Couldn't download that. Check your connection and try again.", true);
     }
   }
   function view(data) {
@@ -494,7 +501,7 @@ export function createCoachTeamUp({
               h(
                 "details",
                 {},
-                h("summary", { text: "Emails that did not match anyone" }),
+                h("summary", { text: "Emails that didn't match anyone" }),
                 h("div", { class: "list" }, [
                   ...r.unmatched.map((u) =>
                     h("small", {
@@ -892,7 +899,7 @@ export function createCoachTeamUp({
             onclick: () => {
               const o = people.find((p) => p.id !== x.id && tuWho(p) === (v.other || "").trim());
               if (!o) {
-                showProblem("Choose a record from the list.", "tu_merge_with");
+                showProblem("Pick a record from the list.", "tu_merge_with");
                 return;
               }
               if (o.linked_user && x.linked_user && o.linked_user !== x.linked_user) {
@@ -916,7 +923,7 @@ export function createCoachTeamUp({
               if (
                 !(await ask(
                   "Disconnect " + (x.name || "them") + "?",
-                  "Their TeamUp history no longer shows on that account and they are not connected again automatically. The membership, unused credits and future bookings that came from TeamUp are taken back from that account.",
+                  "Their TeamUp history no longer shows on that account and they aren't connected again automatically. The membership, unused credits and future bookings that came from TeamUp are taken back from that account.",
                   "Disconnect",
                   true,
                 ))
