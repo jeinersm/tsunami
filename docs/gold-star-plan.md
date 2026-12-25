@@ -518,6 +518,8 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
   - Built: "It's your turn!" with the hold's end while it's theirs to claim, then "You got the spot!".
 - **F46, one-tap rebook.** For regulars: "Same as last Tuesday? Field, MLK Pool" on the next open practice.
   - *Done when:* a player who booked the same weekday three weeks running books the next one in one tap and a confirm.
+  - Built: `rebook()` in `site/practices-view.js`, from the three weeks of practices already on the page. It offers the
+    next open one at last week's place, in last week's role, if it has room and they haven't booked or cancelled it.
 - **F47, milestones and a season recap.** Quiet notes such as "Your 10th practice this season", and an end-of-season
   card (practices, favourite pool, longest streak) that's easy to share. Players can turn them off.
   - *Done when:* milestones come from the attendance the database already keeps, and the recap image holds no one
