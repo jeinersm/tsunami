@@ -464,6 +464,26 @@
       F.season = p_on ? { on: true, milestone: null, recap: null } : { on: false };
       return null;
     },
+    my_plays: () => {
+      const all = (F.plays || []).map(({ body, ...p }) => ({ ...p, steps: body.steps.length }));
+      return F.playsClosed
+        ? { allowed: false, plays: [], plans: {} }
+        : { allowed: true, plays: all, plans: F.plans || {} };
+    },
+    play_details: ({ p_play }) => (F.plays || []).find((p) => p.id === p_play),
+    coach_save_play: ({ p_title, p_kind, p_body }) => {
+      F.plays = (F.plays || []).filter((p) => p.title !== p_title)
+        .concat([{ id: "play-" + p_title, title: p_title, kind: p_kind, body: p_body }]);
+      return "play-" + p_title;
+    },
+    coach_remove_play: ({ p_play }) => {
+      F.plays = F.plays.filter((p) => p.id !== p_play);
+      return null;
+    },
+    coach_set_plan: ({ p_practice, p_plays }) => {
+      F.plans = { ...F.plans, [p_practice]: p_plays };
+      return null;
+    },
     my_owed: () => F.owed || [],
     public_schedule: (a) => {
       (F.log = F.log || []).push(["public_schedule", a]);

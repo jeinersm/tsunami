@@ -16,30 +16,25 @@ This file is the current status and what is left. Read it first, then:
   change did, the hosted rehearsals, the TeamUp import and duplicate review, hosting and DNS).
 - [docs/gold-star-plan.md](docs/gold-star-plan.md): the findings, what is done and what is left.
 
-## Pick up here (December 25, 2026, 2:20 PM Central)
+## Pick up here (December 25, 2026, 3 PM Central)
 
-For any agent or person taking over. Three pieces of work are open, each on its own branch. Check each pull request on
-GitHub first, because it may have moved on since this was written.
+For any agent or person taking over. Two pieces of work are open. Check each pull request on GitHub first, because it may
+have moved on since this was written.
 
-1. **Golden Gate mode**: pull request 123, branch `claude/project-thread-cgar7a`. It turns the app International Orange
-   on Olympic Club days. James approved it and its pictures on December 25, to merge once every check passes. If you are
-   reading this on `main`, it has merged: check that the deploy finished. No database change.
-2. **The move to app.tsunamipolo.org**: pull request 122, merged on December 25 with James's OK. What is left are
+1. **The move to app.tsunamipolo.org**: pull request 122, merged on December 25 with James's OK. What is left are
    settings outside the code and a test: its description on GitHub is a checklist of the exact steps.
    https://signup.tsunamipolo.org stays and sends browsers on, so old links keep working.
-3. **Plays and "Plan for tonight"**: branch `claude/project-thread-8l5cz3`. A play viewer, and coaches attaching plays to
-   a practice. James said yes to building it; merging it still needs James's OK. What is done, what is left and what
-   James hasn't answered yet is in `docs/superpowers/plans/2026-12-25-plays.md` on that branch. It has a database
-   change, which needs a later timestamp than `20261225210000`, the latest applied: check that before
-   merging. The club's play diagrams are confidential and this repo is public: never commit their content. James has the
-   originals.
+2. **Plays and "Plan for tonight"**: pull request 124, branch `claude/project-thread-8l5cz3`. A play viewer, and coaches
+   attaching plays to a practice. James said yes to building it; merging it still needs James's OK. It has a database
+   change. What is done and left is in [the plays status note](docs/superpowers/plans/2026-12-25-plays.md). If you are
+   reading this on `main`, it has merged: check that the deploy finished, then follow "Left" there. This repo is public,
+   so never commit the club's own plays: James has the originals.
 
 **After those**, the plan's [Done and left](docs/gold-star-plan.md#done-and-left) section has every remaining item.
 What James wants built next, in the order proposed to James:
 
-- Player development, after plays: a play editor for coaches, position quizzes, a skills checklist (fundamentals for
-  rec players, more advanced for competitive ones, all of it visible to everyone), a new player path, swim sets and
-  dryland, video clips, team news. Game stats come last and are low priority.
+- Player development: [Phase 9 of the plan](docs/gold-star-plan.md#phase-9-player-development) has each piece in order,
+  where to find ideas, and the questions James hasn't answered. The play editor for coaches (D2) comes next.
 - The season recap's rank and match (Phase 7, "later still").
 - Tournaments (Phase 8), only after James's go-ahead.
 

@@ -672,6 +672,26 @@ CREATE FUNCTION public.attendance_sessions(p_from timestamp with time zone) RETU
 $$;
 
 --
+-- Name: been_to_practice(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.been_to_practice(p_user uuid) RETURNS boolean
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if exists (select 1 from public.signups s join public.practices pr on pr.id = s.practice_id
+             where s.user_id = p_user and s.status = 'confirmed' and not s.no_show and not pr.cancelled
+               and pr.kind <> 'event' and pr.ends_at <= now()) then
+    return true;
+  end if;
+  return exists (select 1 from jsonb_array_elements(teamup.history_parts(coalesce((select array_agg(c.email)
+      from teamup.customers c where c.linked_user = p_user and c.email is not null), '{}'), p_user) -> 'sessions') x
+    where x ->> 'status' = 'came' and (x ->> 'starts_at')::timestamptz <= now());
+end;
+$$;
+
+--
 -- Name: birthday_days(date, date); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -724,6 +744,18 @@ CREATE FUNCTION public.bootcamp_scheduled() RETURNS boolean
     SET search_path TO 'public'
     AS $$
   select exists (select 1 from public.practices where kind = 'bootcamp' and not cancelled and starts_at > now());
+$$;
+
+--
+-- Name: can_see_plays(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.can_see_plays() RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select auth.uid() is not null and (public.is_staff()
+    or (coalesce((public.tier_of(auth.uid())).can_sign_up, true) and public.been_to_practice(auth.uid())));
 $$;
 
 --
@@ -3148,6 +3180,24 @@ end;
 $$;
 
 --
+-- Name: coach_remove_play(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_remove_play(p_play uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare name text;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  update public.plays set removed_at = now() where id = p_play and removed_at is null returning title into name;
+  if name is null then return; end if;
+  delete from public.practice_plays where play_id = p_play;
+  perform public.log_action(auth.uid(), 'play_remove', null, null, 'Removed the play ' || name);
+end;
+$$;
+
+--
 -- Name: coach_renewal_handoff(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3402,6 +3452,31 @@ end;
 $$;
 
 --
+-- Name: coach_save_play(text, text, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare name text := trim(coalesce(p_title, '')); why text; saved uuid; replaced boolean;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  if length(name) not between 1 and 80 then raise exception 'Give the play a name of up to 80 letters.'; end if;
+  if p_kind is null or p_kind not in ('steps', 'ball') then raise exception 'This isn''t a play file.'; end if;
+  why := public.play_problem(p_body);
+  if why is not null then raise exception '%', why; end if;
+  insert into public.plays as p (title, kind, body) values (name, p_kind, p_body)
+  on conflict (lower(title)) where removed_at is null
+    do update set title = excluded.title, kind = excluded.kind, body = excluded.body, updated_at = now()
+  returning p.id, p.xmax <> 0 into saved, replaced;
+  perform public.log_action(auth.uid(), 'play_save', null, null,
+    case when replaced then 'Replaced the play ' else 'Added the play ' end || name);
+  return saved;
+end;
+$$;
+
+--
 -- Name: coach_set_blocked(uuid, boolean, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3539,6 +3614,34 @@ CREATE FUNCTION public.coach_set_no_show(p_signup uuid, p_value boolean) RETURNS
 begin
   if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
   update public.signups set no_show = p_value where id = p_signup;
+end;
+$$;
+
+--
+-- Name: coach_set_plan(uuid, uuid[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_set_plan(p_practice uuid, p_plays uuid[]) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare names text;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  perform 1 from public.practices where id = p_practice for update;
+  if not found then raise exception 'Practice not found.'; end if;
+  if cardinality(p_plays) > 10 then raise exception 'Choose up to 10 plays.'; end if;
+  if exists (select 1 from unnest(p_plays) x where not exists
+    (select 1 from public.plays where id = x and removed_at is null)) then
+    raise exception 'One of those plays was removed. Reload and choose again.';
+  end if;
+  delete from public.practice_plays where practice_id = p_practice;
+  insert into public.practice_plays (practice_id, play_id, sort)
+    select p_practice, x, min(n) from unnest(p_plays) with ordinality as l(x, n) group by x;
+  select string_agg(p.title, ', ' order by pp.sort) into names
+  from public.practice_plays pp join public.plays p on p.id = pp.play_id where pp.practice_id = p_practice;
+  perform public.log_action(auth.uid(), 'plan', null, p_practice,
+    case when names is null then 'Cleared the plan' else 'Set the plan: ' || names end);
 end;
 $$;
 
@@ -6513,6 +6616,31 @@ CREATE FUNCTION public.my_pack() RETURNS jsonb
 $$;
 
 --
+-- Name: my_plays(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_plays() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  if not public.can_see_plays() then
+    return jsonb_build_object('allowed', false, 'plays', '[]'::jsonb, 'plans', '{}'::jsonb);
+  end if;
+  return jsonb_build_object('allowed', true,
+    'plays', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'title', title, 'kind', kind,
+        'steps', jsonb_array_length(body -> 'steps')) order by lower(title)), '[]'::jsonb)
+      from public.plays where removed_at is null),
+    'plans', (select coalesce(jsonb_object_agg(practice_id, ids), '{}'::jsonb) from (
+      select pp.practice_id, jsonb_agg(pp.play_id order by pp.sort) as ids
+      from public.practice_plays pp join public.plays p on p.id = pp.play_id and p.removed_at is null
+        join public.practices pr on pr.id = pp.practice_id and pr.ends_at > now() - interval '1 day'
+      group by pp.practice_id) x));
+end;
+$$;
+
+--
 -- Name: my_price(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7004,6 +7132,89 @@ CREATE FUNCTION public.person_name(p uuid) RETURNS text
   select coalesce((select nullif(trim(first_name || ' ' || last_name), '') from public.profiles where id = p),
                   (select email from public.profiles where id = p), 'someone');
 $$;
+
+--
+-- Name: play_details(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.play_details(p_play uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare found jsonb;
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  if not public.can_see_plays() then raise exception 'Plays open up after your first practice.'; end if;
+  select jsonb_build_object('id', id, 'title', title, 'kind', kind, 'body', body) into found
+  from public.plays where id = p_play and removed_at is null;
+  if found is null then raise exception 'That play isn''t here any more.'; end if;
+  return found;
+end;
+$$;
+
+--
+-- Name: play_problem(jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.play_problem(p_body jsonb) RETURNS text
+    LANGUAGE plpgsql IMMUTABLE
+    SET search_path TO 'public'
+    AS $_$
+declare step jsonb; n int := 0; part record; point jsonb;
+  spot constant text := '^(X?[1-6]|G)$';
+begin
+  if jsonb_typeof(p_body) is distinct from 'object' or jsonb_typeof(p_body -> 'steps') is distinct from 'array' then
+    return 'This isn''t a play file.';
+  end if;
+  if length(p_body::text) > 60000 then return 'This play is too big.'; end if;
+  if jsonb_array_length(p_body -> 'steps') not between 1 and 40 then return 'A play needs 1 to 40 steps.'; end if;
+  for step in select jsonb_array_elements(p_body -> 'steps') loop
+    n := n + 1;
+    if jsonb_typeof(step) <> 'object' or jsonb_typeof(step -> 'at') is distinct from 'object'
+      or step -> 'at' = '{}' then
+      return format('Step %s has no players.', n);
+    end if;
+    for part in select key, value from jsonb_each(step) loop
+      if part.key in ('say', 'name', 'shooter') then
+        if jsonb_typeof(part.value) <> 'string' or length(part.value #>> '{}') > 300 then
+          return format('Step %s has text that is too long or isn''t text.', n);
+        end if;
+      elsif part.key = 'line' then
+        if jsonb_typeof(part.value) <> 'array' or jsonb_array_length(part.value) not between 2 and 6 then
+          return format('Step %s has an arrow that can''t be drawn.', n);
+        end if;
+      elsif part.key in ('at', 'jobs') then
+        if jsonb_typeof(part.value) <> 'object'
+          or exists (select 1 from jsonb_object_keys(part.value) k where k !~ spot) then
+          return format('Step %s names a player that isn''t 1 to 6, X1 to X6 or G.', n);
+        end if;
+        if part.key = 'jobs' and exists (select 1 from jsonb_each(part.value) j
+          where jsonb_typeof(j.value) <> 'string' or length(j.value #>> '{}') > 300) then
+          return format('Step %s has text that is too long or isn''t text.', n);
+        end if;
+      elsif part.key <> 'ball' then
+        return format('Step %s has something this app doesn''t know: %s.', n, left(part.key, 20));
+      end if;
+    end loop;
+    if step ? 'shooter' and step ->> 'shooter' !~ spot then
+      return format('Step %s names a player that isn''t 1 to 6, X1 to X6 or G.', n);
+    end if;
+    for point in select value from jsonb_each(step -> 'at')
+      union all select step -> 'ball' where step ? 'ball'
+      union all select jsonb_array_elements(step -> 'line') where step ? 'line'
+    loop
+      if jsonb_typeof(point) <> 'array' or jsonb_array_length(point) <> 2 or jsonb_typeof(point -> 0) <> 'number'
+        or jsonb_typeof(point -> 1) <> 'number' then
+        return format('Step %s has a position that isn''t two numbers.', n);
+      end if;
+      if (point ->> 0)::numeric not between 0 and 720 or (point ->> 1)::numeric not between 0 and 415 then
+        return format('Step %s puts something outside the pool.', n);
+      end if;
+    end loop;
+  end loop;
+  return null;
+end;
+$_$;
 
 --
 -- Name: plural_minutes(interval); Type: FUNCTION; Schema: public; Owner: -
@@ -12111,6 +12322,44 @@ CREATE TABLE public.player_cohorts (
 );
 
 --
+-- Name: plays; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.plays (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    title text NOT NULL,
+    kind text NOT NULL,
+    body jsonb NOT NULL,
+    removed_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT plays_kind_check CHECK ((kind = ANY (ARRAY['steps'::text, 'ball'::text]))),
+    CONSTRAINT plays_title_check CHECK (((length(title) >= 1) AND (length(title) <= 80)))
+);
+
+--
+-- Name: TABLE plays; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.plays IS 'Plays the site draws. Private to the club: read only through my_plays and play_details.';
+
+--
+-- Name: practice_plays; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.practice_plays (
+    practice_id uuid NOT NULL,
+    play_id uuid NOT NULL,
+    sort integer NOT NULL
+);
+
+--
+-- Name: TABLE practice_plays; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.practice_plays IS 'The plays a coach attached to a practice: its Plan for tonight.';
+
+--
 -- Name: attendances; Type: TABLE; Schema: teamup; Owner: -
 --
 
@@ -13029,6 +13278,20 @@ ALTER TABLE ONLY public.player_cohorts
     ADD CONSTRAINT player_cohorts_pkey PRIMARY KEY (user_id);
 
 --
+-- Name: plays plays_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.plays
+    ADD CONSTRAINT plays_pkey PRIMARY KEY (id);
+
+--
+-- Name: practice_plays practice_plays_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.practice_plays
+    ADD CONSTRAINT practice_plays_pkey PRIMARY KEY (practice_id, play_id);
+
+--
 -- Name: practices practices_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13599,6 +13862,18 @@ CREATE INDEX payments_signup_id_idx ON public.payments USING btree (signup_id);
 --
 
 CREATE INDEX payments_user_idx ON public.payments USING btree (user_id, created_at DESC);
+
+--
+-- Name: plays_title; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX plays_title ON public.plays USING btree (lower(title)) WHERE (removed_at IS NULL);
+
+--
+-- Name: practice_plays_play; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX practice_plays_play ON public.practice_plays USING btree (play_id);
 
 --
 -- Name: practices_one_per_slot; Type: INDEX; Schema: public; Owner: -
@@ -14465,6 +14740,20 @@ ALTER TABLE ONLY public.player_cohorts
     ADD CONSTRAINT player_cohorts_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
+-- Name: practice_plays practice_plays_play_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.practice_plays
+    ADD CONSTRAINT practice_plays_play_id_fkey FOREIGN KEY (play_id) REFERENCES public.plays(id) ON DELETE CASCADE;
+
+--
+-- Name: practice_plays practice_plays_practice_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.practice_plays
+    ADD CONSTRAINT practice_plays_practice_id_fkey FOREIGN KEY (practice_id) REFERENCES public.practices(id) ON DELETE CASCADE;
+
+--
 -- Name: practices practices_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14980,6 +15269,18 @@ CREATE POLICY plans_update ON public.plans FOR UPDATE TO authenticated USING (( 
 ALTER TABLE public.player_cohorts ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: plays; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.plays ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: practice_plays; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.practice_plays ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: practices; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -15333,6 +15634,12 @@ REVOKE ALL ON FUNCTION public.attendance_sessions(p_from timestamp with time zon
 GRANT ALL ON FUNCTION public.attendance_sessions(p_from timestamp with time zone) TO service_role;
 
 --
+-- Name: FUNCTION been_to_practice(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.been_to_practice(p_user uuid) FROM PUBLIC;
+
+--
 -- Name: FUNCTION birthday_days(p_birthday date, p_on date); Type: ACL; Schema: public; Owner: -
 --
 
@@ -15360,6 +15667,12 @@ GRANT ALL ON FUNCTION public.bookings_paused_message() TO authenticated;
 
 REVOKE ALL ON FUNCTION public.bootcamp_scheduled() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.bootcamp_scheduled() TO service_role;
+
+--
+-- Name: FUNCTION can_see_plays(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.can_see_plays() FROM PUBLIC;
 
 --
 -- Name: FUNCTION cancel_practice_db(p_practice uuid, p_actor uuid); Type: ACL; Schema: public; Owner: -
@@ -15994,6 +16307,14 @@ GRANT ALL ON FUNCTION public.coach_refunds_due() TO service_role;
 GRANT ALL ON FUNCTION public.coach_refunds_due() TO authenticated;
 
 --
+-- Name: FUNCTION coach_remove_play(p_play uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_remove_play(p_play uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_remove_play(p_play uuid) TO service_role;
+GRANT ALL ON FUNCTION public.coach_remove_play(p_play uuid) TO authenticated;
+
+--
 -- Name: FUNCTION coach_renewal_handoff(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -16042,6 +16363,14 @@ GRANT ALL ON FUNCTION public.coach_save_pause(p_user uuid, p_starts date, p_ends
 GRANT ALL ON FUNCTION public.coach_save_pause(p_user uuid, p_starts date, p_ends date, p_note text) TO authenticated;
 
 --
+-- Name: FUNCTION coach_save_play(p_title text, p_kind text, p_body jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb) TO service_role;
+GRANT ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb) TO authenticated;
+
+--
 -- Name: FUNCTION coach_set_blocked(p_user uuid, p_blocked boolean, p_note text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -16072,6 +16401,14 @@ GRANT ALL ON FUNCTION public.coach_set_complimentary(p_user uuid, p_on boolean, 
 REVOKE ALL ON FUNCTION public.coach_set_no_show(p_signup uuid, p_value boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_set_no_show(p_signup uuid, p_value boolean) TO service_role;
 GRANT ALL ON FUNCTION public.coach_set_no_show(p_signup uuid, p_value boolean) TO authenticated;
+
+--
+-- Name: FUNCTION coach_set_plan(p_practice uuid, p_plays uuid[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_set_plan(p_practice uuid, p_plays uuid[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_set_plan(p_practice uuid, p_plays uuid[]) TO service_role;
+GRANT ALL ON FUNCTION public.coach_set_plan(p_practice uuid, p_plays uuid[]) TO authenticated;
 
 --
 -- Name: FUNCTION coach_set_role(p_email text, p_role public.app_role); Type: ACL; Schema: public; Owner: -
@@ -16996,6 +17333,14 @@ GRANT ALL ON FUNCTION public.my_pack() TO service_role;
 GRANT ALL ON FUNCTION public.my_pack() TO authenticated;
 
 --
+-- Name: FUNCTION my_plays(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_plays() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_plays() TO service_role;
+GRANT ALL ON FUNCTION public.my_plays() TO authenticated;
+
+--
 -- Name: FUNCTION my_price(p_practice uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -17313,6 +17658,20 @@ GRANT ALL ON FUNCTION public.pgp_sym_encrypt_bytea(bytea, text) TO service_role;
 
 REVOKE ALL ON FUNCTION public.pgp_sym_encrypt_bytea(bytea, text, text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.pgp_sym_encrypt_bytea(bytea, text, text) TO service_role;
+
+--
+-- Name: FUNCTION play_details(p_play uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.play_details(p_play uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.play_details(p_play uuid) TO service_role;
+GRANT ALL ON FUNCTION public.play_details(p_play uuid) TO authenticated;
+
+--
+-- Name: FUNCTION play_problem(p_body jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.play_problem(p_body jsonb) FROM PUBLIC;
 
 --
 -- Name: FUNCTION plural_minutes(p interval); Type: ACL; Schema: public; Owner: -
@@ -18645,6 +19004,18 @@ GRANT ALL ON TABLE public.plans TO service_role;
 
 GRANT ALL ON TABLE public.player_cohorts TO service_role;
 GRANT SELECT,INSERT,UPDATE ON TABLE public.player_cohorts TO authenticated;
+
+--
+-- Name: TABLE plays; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.plays TO service_role;
+
+--
+-- Name: TABLE practice_plays; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.practice_plays TO service_role;
 
 --
 -- Name: TABLE practice_roster; Type: ACL; Schema: public; Owner: -

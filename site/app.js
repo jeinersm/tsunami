@@ -87,6 +87,14 @@ import {
 } from "./saved-schedule.js?v=__BUILD__";
 import { closeDrops, fill, h, isoDay, loading, money, refreshViewHandlers } from "./view-helpers.js?v=__BUILD__";
 
+// The Plays page loads when it is opened (site/plays.js).
+let playsPage = null;
+async function readPlaysScreen(id) {
+  const plays = await import("./plays.js?v=__BUILD__");
+  playsPage = plays.playsPage;
+  return plays.readPlays(id);
+}
+
 /* ---------- Supabase calls ---------- */
 async function signOutHere(scope) {
   await account.alertsOff().catch(() => {}); // 033: a shared device stops getting this person's alerts
@@ -203,17 +211,19 @@ function goldenGate() {
 }
 
 async function readPracticeScreen(uid, managed, opened, current) {
-  const [settings, practices, tiers, agreements, accepted, invites, owed, teamupLinked, season] = await Promise.all([
-    readSettings(),
-    readPractices(),
-    readTiers(),
-    readAgreements(),
-    readAccepted(uid),
-    q(sb.from("invites").select("practice_id").eq("user_id", uid)),
-    rpc("my_owed").catch(() => null),
-    readTeamupLink(),
-    rpc("my_season").catch(() => null),
-  ]);
+  const [settings, practices, tiers, agreements, accepted, invites, owed, teamupLinked, season, plays] = await Promise
+    .all([
+      readSettings(),
+      readPractices(),
+      readTiers(),
+      readAgreements(),
+      readAccepted(uid),
+      q(sb.from("invites").select("practice_id").eq("user_id", uid)),
+      rpc("my_owed").catch(() => null),
+      readTeamupLink(),
+      rpc("my_season").catch(() => null),
+      rpc("my_plays").catch(() => null),
+    ]);
   if (!current()) return {};
   rememberGate(practices);
   const ids = practices.map((p) => p.id);
@@ -250,6 +260,7 @@ async function readPracticeScreen(uid, managed, opened, current) {
     teamupLinked,
     owed: owed || [],
     season,
+    plays,
     invites: Object.fromEntries(invites.map((i) => [i.practice_id, true])),
     roster,
     counts: Object.fromEntries((counts || []).map((c) => [c.practice_id, c])),
@@ -338,7 +349,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
   }
   const uid = S.session?.user.id, revision = sessionRevision;
   const screen = screenKey();
-  const { view, coachTab, ci } = S;
+  const { view, coachTab, ci, playId } = S;
   const managed = Object.keys(S.manage).filter((id) => S.manage[id]).sort();
   const opened = Object.keys(S.open).filter((id) => S.open[id]).sort();
   // Two entry points can ask for the same refresh. Match their screen and options, including any expanded tools.
@@ -382,6 +393,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         if (view === "account") data = await readAccount(uid, current, accountQueries);
         else if (view === "coach") data = await readCoachScreen(coachTab, background, current);
         else if (view === "checkin") data = await coachCheckin.readScreen(ci, current, checkinQueries);
+        else if (view === "plays") data = await readPlaysScreen(playId);
         else data = await readPracticeScreen(uid, managed, opened, current);
       }
       if (!current()) return;
@@ -743,6 +755,7 @@ function drawMe(updateInPlace = false) {
       "div",
       { class: "menu" + (S.menu ? " open" : "") },
       link("#practices", "Practices"),
+      link("#plays", "Plays"),
       link("#account", "Account and receipts"),
       isStaffRole() ? link("#coach", "Coach tools") : null,
     ),
@@ -855,6 +868,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       account: "Loading your account…",
       coach: "Loading coach tools…",
       checkin: "Loading check-in…",
+      plays: "Loading plays…",
     };
     const back = S.view === "practices" ? null : h("a", { href: "#practices", class: "link", text: "← Practices" });
     const nav = S.view === "coach" && isAdmin() ? coachNav() : null;
@@ -885,6 +899,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     ? coachView()
     : S.view === "checkin"
     ? coachCheckin.view(S.ci, S.practices.find((p) => p.id === S.ci?.id))
+    : S.view === "plays"
+    ? playsPage(act)
     : practicesView();
   const content = [testNotice(), loadError, ...v].filter(Boolean);
   if (inPlace) {
@@ -1120,13 +1136,14 @@ function restore(root, keep) {
 function route() {
   const [x, tab] = location.hash.slice(1).split("/");
   const page = screenKey();
-  S.view = ["account", "coach", "checkin"].includes(x) ? x : "practices";
+  S.view = ["account", "coach", "checkin", "plays"].includes(x) ? x : "practices";
   if (S.view === "coach" || S.view === "checkin") loadCoach().catch(() => {}); // start now, while signing in
   account.clearDraft(S.view !== "account");
   if (S.view !== "account") S.goTo = null;
   if (S.view === "checkin" && (!S.ci || S.ci.id !== tab)) {
     S.ci = { id: tab, mode: "checkin", filter: "todo", q: "", open: {}, keep: {}, wrap: false, rows: null, code: null };
   }
+  S.playId = S.view === "plays" ? tab || null : null;
   if (/^practice-/.test(x || "")) {
     S.focus = x.slice(9);
     S.tab = "all";
@@ -1228,6 +1245,8 @@ async function main() {
         myCode: null,
         owed: [],
         season: null,
+        plays: null,
+        play: null,
         profiles: {},
         staffRows: [],
         coachSignups: [],

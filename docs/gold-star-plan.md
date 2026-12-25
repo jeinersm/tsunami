@@ -21,11 +21,13 @@ As of December 25, 2026. "Left" also covers items that are built but not yet pro
 | 6. Proof and people | F18 | F20: a second maintainer |
 | 7. Easy and a pleasure to use | F26 to F34, F36 to F48, and James's five extra moments | The recap's rank and match, phone checks, F35 |
 | 8. Tournaments | The saved top three cap numbers | Everything else, when James says so |
+| 9. Player development | D1 is built, in PR 124 | D1: merge it. D2 to D9 |
 
 **To build**
 
 - [ ] The season recap's rank and match (Phase 7, later still).
 - [ ] Tournaments (Phase 8), after James's go-ahead.
+- [ ] Player development (Phase 9), from D2, once PR 124 is merged.
 
 **To try or check**
 
@@ -43,6 +45,7 @@ As of December 25, 2026. "Left" also covers items that are built but not yet pro
 - [ ] F15: the second admin follows two pages of the runbook on staging.
 - [ ] F35: five players and two coaches try the main tasks on their own phones.
 - [ ] Phase 8: confirm or correct the four guesses about tournaments.
+- [ ] Phase 9: confirm the order of D2 to D8, and answer the questions listed there.
 
 What must happen before launch is separate: see "Left before launch" in [HANDOFF.md](../HANDOFF.md).
 
@@ -671,6 +674,78 @@ These are guesses about how the club runs tournaments. Settle them before buildi
    waitlist takes the spot.
 4. Travel, hotels, game schedules and scores stay out of the first version.
 
+## Phase 9: Player development
+
+A later feature, like Phase 8: nothing here counts toward the grades. James asked for it on December 25: the app should do
+more than sign-ups. D1's design is in [the plays spec](superpowers/specs/2026-12-25-plays-design.md), and what is done and
+left on it is in [the plays status note](superpowers/plans/2026-12-25-plays.md).
+
+Decided by James, Dec 25:
+
+- Plays are for anyone who has been to a practice, TeamUp history included. Coaches always see them.
+- All of D1 to D9 are wanted. Game stats come last and are not a priority.
+- The skills checklist goes by tier: more fundamentals for rec players, more advanced skills for competitive players.
+  Every player can see all of it.
+
+**This repo is public.** The club's own plays go in the database through the app, never in the code, tests or docs.
+
+### What to build
+
+The order of D2 to D8 is Claude's suggestion, and so is every "Done when".
+
+- **D1, plays and Plan for tonight.** Step through a play or follow one spot, and see the plays a coach put on a practice.
+  Built in PR 124.
+  - *Done when:* it is merged, the club's first two plays are added in the app, and a coach has put one on a practice.
+- **D2, play editor.** A coach draws or changes a play on a phone, instead of adding a file.
+  - *Done when:* a coach who has never seen the file format adds a play alone.
+- **D3, position quizzes.** "The ball is at 6. Where does X2 go?" Made from the plays already in the app.
+  - *Done when:* a new play gets its quiz with no extra work from the coach.
+- **D4, skills checklist.** By tier, as decided above, with private notes from a coach. Write "Competitive" in full,
+  because "Comp" already means Complimentary in the app.
+  - *Done when:* database tests show that only the player and coaches can read a player's notes.
+- **D5, new player path.** Rules, positions and basic terms, in short pages.
+  - *Done when:* someone new can say what 6-on-5, set and the 2 m line mean before their first practice.
+- **D6, swim sets and dryland.** Sets a player can open at the pool, by level.
+  - *Done when:* a set reads at arm's length on a phone and stays open with no signal.
+- **D7, video clips.** A link, such as YouTube, beside the play or skill it shows, so hosting stays free.
+  - *Done when:* a coach can add and remove a link, and nothing loads from the video site until a player taps it.
+- **D8, team news.** Announcements and the club's socials.
+  - *Done when:* a coach posts one and it goes away by itself after a date.
+- **D9, game stats.** From games, not scrimmages. Fits best after tournaments (Phase 8), which would hold the games.
+
+### Where to find ideas
+
+These belong to their authors. Link to them, or write our own version: don't copy their text, pictures or animations into
+the app. Anything taken from them needs a coach's OK before players see it.
+
+Read on December 25:
+
+| Source | Good for |
+|---|---|
+| [Five Player Defense, part 2](http://www.waterpoloplanet.com/HTML_Monte_pages/mn07_Five_Player_Defense2.html), Monte Nitzkowski | D1, D3: each back-line defender's three moves |
+| [Water Polo Tactics](https://www.waterpoloplanet.com/water-polo-tactics/), Terry Schroeder | D1, D4: 6-on-5 and 5-man fundamentals, post play, shot blocking, using the clock |
+| [Game strategy](https://waterpoloauthority.com/game-strategy/), Water Polo Authority | D1: animated plays, including 6 in, 1 in, 2 post pop out, 3-3 man up, 4-1 man down, M zone, split defense |
+| [Practice drills](https://waterpoloauthority.com/practice-drills/), Water Polo Authority | D1's plan for tonight, D4: animated passing, shooting and man-up drills |
+| [Water Polo for Players and Teachers of Aquatics](https://collegiatewaterpolo.org/wp-content/uploads/2023/05/Snyder-water-polo-book.pdf), Pete Snyder (148 pages, only parts read) | D4: skills in teaching order. D5: rules and referee signals. D6: swim and eggbeater drills, stretching, strength. 6-on-5 is chapter 8 |
+| [TISCA High School Coaching Manual](https://www.txwaterpolo.com/wp-content/uploads/2019/09/TISCA-Water-Polo-High-School-Coaching-Manual.pdf) (28 pages, only parts read) | D4, D6: conditioning, passing, shooting and goalie drills, and timed practice plans |
+| [Rule changes since 2023](https://waterpoloauthority.com/are-the-latest-rule-changes-helping-the-game/), Water Polo Authority | D5: the box in front of the goal that replaced the full-width 2 m rule |
+
+Found but not opened yet, so check them first:
+
+- [USA Water Polo's coaching manual](https://usawaterpolo.org/sports/2018/11/28/resources-coaching-manual-html.aspx) and its
+  [coach education page](https://usawaterpolo.org/sports/2018/12/19/professional-development-education.aspx). Some of it may
+  need a membership.
+- YouTube channels for D7: KAP7 International, Shaquatics Water Polo, David Farkas, and Joey Frantz for goalies.
+- More places to look: our own coaches' whiteboards and practice plans, other masters clubs' sites, and clips of our own
+  games. No good source for masters swim sets has turned up yet.
+
+### Questions for James
+
+1. Do our games use the newer 2 m rule, where wings may go inside 2 m if they stay outside the box? It changes what some
+   plays say.
+2. Are X3's and X5's places in the club's defense play right? They mirror X1 and X4.
+3. Is the order of D2 to D8 right?
+
 ## What gold star means
 
 Each reviewer gives an A or better when all of this is true:
@@ -697,6 +772,7 @@ Each reviewer gives an A or better when all of this is true:
 4. **Required password characters (F2):** done Dec 22. James set Supabase's password requirements to lowercase,
    uppercase letters and digits.
 5. **Tournaments (Phase 8):** confirm or correct the four guesses listed there, before T4 is built.
+6. **Player development (Phase 9):** the three questions listed there.
 
 Decided: stay on the Supabase Free plan (F13), because Pro would cut the app's savings by about a quarter.
 
@@ -704,6 +780,7 @@ Decided: stay on the Supabase Free plan (F13), because Pro would cut the app's s
 
 Suggested order: Phase 1, then Phase 2, then 3 and 4 together, then 5 and 6. Phase 7 can run alongside any of them,
 since it touches only the site; F26 first, because coaches see it now. Phase 8 comes later, when James says so.
+Phase 9 has James's go-ahead and starts with D1.
 
 | Phase | Pull requests | Needs you |
 |---|---|---|
@@ -715,5 +792,6 @@ since it touches only the site; F26 first, because coaches see it now. Phase 8 c
 | 6 | 3 | A second maintainer |
 | 7 | about 20 | Approve the new colours on screenshots; five players and two coaches for the usability test |
 | 8 | about 3: T1 and T2, T3 and T4, T5 | The four guesses; a go-ahead to start |
+| 9 | D1 is PR 124; about one each for D2 to D9 | OK to merge; the three questions |
 
 Phases 1 and 2 need almost nothing from you and can start right away.

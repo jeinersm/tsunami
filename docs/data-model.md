@@ -33,6 +33,8 @@ erDiagram
   public__payments
   public__plans
   public__player_cohorts
+  public__plays
+  public__practice_plays
   public__practices
   public__profiles
   public__push_outbox
@@ -106,6 +108,8 @@ erDiagram
   public__signups |o--o{ public__payments : "signup_id"
   public__profiles ||--o{ public__payments : "user_id"
   public__profiles ||--o{ public__player_cohorts : "user_id"
+  public__plays ||--o{ public__practice_plays : "play_id"
+  public__practices ||--o{ public__practice_plays : "practice_id"
   public__profiles |o--o{ public__practices : "updated_by"
   public__discount_codes |o--o{ public__profiles : "discount_code_id"
   public__tiers |o--o{ public__profiles : "tier_id"

@@ -97,6 +97,9 @@ Migration from TeamUp
 - **Adults only** (James, Dec 24 2026). A player can't save a birthday under 18. If one came in with an import, they
   can't book, be added at the pool, or buy a membership or pack until it's corrected. A membership they already have
   goes on, and an admin decides what to do about it.
+- **Plays** (`my_plays`, `play_details`): coaches and admins after two-step sign-in, and players who have been to a
+  practice here or in TeamUp (James, Dec 25 2026). It counts as for the season below. Not a blocked player, and not
+  someone with only an account: anyone can make one, other teams included.
 - **Season** (`my_season`): a calendar year, Pacific time (Claude's choice, Dec 25 2026; James can change it). Practices,
   Olympic Club sessions and bootcamps count once they end, unless marked a no-show; events don't.
   Someone whose last one was over 60 days ago (also Claude's choice) gets a "Welcome back!" when they book again.

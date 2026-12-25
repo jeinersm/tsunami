@@ -79,16 +79,19 @@ export interface DbFunctions {
   coach_refund_pack_as_credit: { p_purchase: string | null };
   coach_refund_plan: { p_payment: string | null; p_actor: string | null; p_amount: number | null };
   coach_refunds_due: Record<string, never>;
+  coach_remove_play: { p_play: string | null };
   coach_renewal_handoff: Record<string, never>;
   coach_renewals: { p_days?: number | null };
   coach_review_money_problem: { p_stripe_id: string | null; p_note: string | null };
   coach_revoke_credits: { p_credit: string | null };
   coach_save_discount_code: { p_id: string | null; p_code: string | null; p_percent: number | null; p_starts: string | null; p_ends: string | null; p_max_uses: number | null; p_practices: boolean | null; p_plans: string[] | null; p_active: boolean | null; p_note: string | null };
   coach_save_pause: { p_user: string | null; p_starts: string | null; p_ends: string | null; p_note: string | null };
+  coach_save_play: { p_title: string | null; p_kind: string | null; p_body: Json | null };
   coach_set_blocked: { p_user: string | null; p_blocked: boolean | null; p_note: string | null };
   coach_set_bookings_paused: { p_paused: boolean | null; p_note?: string | null };
   coach_set_complimentary: { p_user: string | null; p_on: boolean | null; p_note: string | null };
   coach_set_no_show: { p_signup: string | null; p_value: boolean | null };
+  coach_set_plan: { p_practice: string | null; p_plays: string[] | null };
   coach_set_role: { p_email: string | null; p_role: "player" | "coach" | "admin" | null };
   coach_set_staff_note: { p_user: string | null; p_note: string | null };
   coach_set_tier: { p_user: string | null; p_tier: string | null; p_until: string | null; p_note: string | null };
@@ -196,6 +199,7 @@ export interface DbFunctions {
   my_membership_terms: Record<string, never>;
   my_owed: Record<string, never>;
   my_pack: Record<string, never>;
+  my_plays: Record<string, never>;
   my_price: { p_practice: string | null };
   my_prices: { p_practices: string[] | null };
   my_season: Record<string, never>;
@@ -221,6 +225,7 @@ export interface DbFunctions {
   paused_on: { p_user: string | null; p_at: string | null };
   pay_problem: { p_signup: string | null };
   person_name: { p: string | null };
+  play_details: { p_play: string | null };
   plural_minutes: { p: string | null };
   plural_text: { n: number | null; word: string | null };
   practice_cancel_guard: Record<string, never>;

@@ -232,6 +232,17 @@ function twoStepPanel() {
   );
 }
 
+// Which plays the practice will work on (site/plays.js).
+const planButton = (p) =>
+  isPast(p) || p.cancelled ? null : h("button", {
+    class: "btn sm",
+    text: "Plan",
+    onclick: () =>
+      import("./plays.js?v=__BUILD__").then((m) => m.choosePlan(p, act)).catch(() =>
+        toast("Couldn't load the plays. Check your connection and try again.", true)
+      ),
+  });
+
 export function manageBlock(p) {
   const rows = S.coachSignups.filter((s) => s.practice_id === p.id).sort((
     a,
@@ -253,6 +264,7 @@ export function manageBlock(p) {
         "span",
         { class: "row wrap" },
         h("button", { class: "btn sm", text: "Edit", onclick: () => practiceForm(p) }),
+        planButton(p),
         !isPast(p) && !p.cancelled
           ? h("button", { class: "btn sm", text: "Invite", onclick: () => inviteForm(p) })
           : null,
@@ -510,6 +522,7 @@ export function staffBlock(p) {
       { class: "row between" },
       h("span", { class: "eyebrow", text: "Roster and attendance" }),
       h("small", { class: "muted", text: plural(going.length, "player") }),
+      planButton(p),
     ),
     rosterTools(rows, p),
     isPast(p) && going.length

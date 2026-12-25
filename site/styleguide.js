@@ -1,6 +1,7 @@
 // The style guide (#styleguide): every colour, size and part the app is built from, in light and dark, side by side on
 // a wide screen. Nothing links to it; it is for whoever changes the look. It holds made-up names only and its buttons
 // do nothing. The rules behind it are in docs/design-system.md.
+import { playView } from "./plays.js?v=__BUILD__";
 import { explain, h, loading } from "./view-helpers.js?v=__BUILD__";
 
 const COLOURS = [
@@ -37,6 +38,25 @@ const CORNERS = [["1", "Small parts"], ["2", "Buttons, fields, boxes"], ["3", "C
 const size = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const part = (title, ...kids) => h("section", { class: "panel" }, h("h3", { text: title }), ...kids);
 const button = (cls, text, more) => h("button", { type: "button", class: cls, text, ...more });
+
+// Made up: the club's plays are never in this public code.
+const EXAMPLE_PLAY = {
+  title: "An example play",
+  kind: "steps",
+  body: {
+    steps: [
+      { say: "1 has the ball.", at: { 1: [120, 120], 2: [520, 160], X1: [180, 170] }, ball: [146, 110] },
+      {
+        say: "1 passes to 2, who shoots.",
+        at: { 1: [200, 150], 2: [440, 220], X1: [240, 190] },
+        ball: [226, 140],
+        line: [[226, 140], [430, 200], [360, 370]],
+        shooter: "2",
+        jobs: { 2: "Shoot." },
+      },
+    ],
+  },
+};
 
 function parts() {
   const field = (label, control) => h("label", { class: "f" }, label, control);
@@ -150,6 +170,7 @@ function parts() {
       field("Position", h("select", {}, h("option", { text: "Field" }), h("option", { text: "Goalie" }))),
       h("label", { class: "check" }, h("input", { type: "checkbox", checked: true }), h("span", { text: "I agree" })),
     ),
+    part("A play", playView(EXAMPLE_PLAY)),
     part("Loading", loading("Loading practices…", false), loading("Loading members…")),
     part(
       "Numbers and lists",

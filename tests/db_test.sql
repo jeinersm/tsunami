@@ -9040,6 +9040,7 @@ rollback;
 \i supabase/migrations/20261225040000_season.sql
 \i supabase/migrations/20261225160000_welcome_back.sql
 \i supabase/migrations/20261225210000_app_address.sql
+\i supabase/migrations/20261225220000_plays.sql
 select pg_temp.chk('rule: signed-out visitors can run two database functions: the schedule, and reporting an app error',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
@@ -9523,6 +9524,121 @@ reset role;
 select pg_temp.as_user(null);
 select pg_temp.fails('season: signed out, there is nothing', 'select public.my_season()', 'Sign in first');
 select pg_temp.fails('season: ...and nothing to switch', 'select public.set_my_season_notes(true)', 'Sign in first');
+rollback;
+
+-- Plays and the plan for a practice (20261225220000). Made-up plays: the real ones never go in this repo.
+begin;
+\set PL_NEW 91a70000-0000-0000-0000-0000000000a1
+\set PL_WAS 91a70000-0000-0000-0000-0000000000a2
+\set PL_TU 91a70000-0000-0000-0000-0000000000a3
+\set PL_COACH 91a70000-0000-0000-0000-0000000000a4
+\set PL_SOON 91a70000-0000-0000-0000-0000000000b1
+\set PL_OLD 91a70000-0000-0000-0000-0000000000b2
+\set PL_PARTY 91a70000-0000-0000-0000-0000000000b3
+select pg_temp.acct(:'PL_NEW', 'Nia', 'New', date '1990-01-01');
+select pg_temp.acct(:'PL_WAS', 'Wes', 'Was', date '1990-01-01');
+select pg_temp.acct(:'PL_TU', 'Tia', 'Teamup', date '1990-01-01');
+select pg_temp.acct(:'PL_COACH', 'Cam', 'Coach', date '1990-01-01');
+update public.profiles set role = 'coach' where id = :'PL_COACH';
+insert into public.practices (id, title, starts_at, ends_at, fee_cents, kind, name) values
+  (:'PL_SOON', 'MLK Pool', now() + interval '1 day', now() + interval '26 hours', 0, 'practice', ''),
+  (:'PL_OLD', 'MLK Pool', now() - interval '3 days', now() - interval '70 hours', 0, 'practice', ''),
+  (:'PL_PARTY', 'City Hall', now() - interval '3 days', now() - interval '70 hours', 0, 'event', 'Party');
+insert into public.signups (practice_id, user_id, role, status, paid_via) values
+  (:'PL_OLD', :'PL_WAS', 'field', 'confirmed', 'free'), (:'PL_SOON', :'PL_NEW', 'field', 'confirmed', 'free'),
+  (:'PL_PARTY', :'PL_NEW', 'field', 'confirmed', 'free');
+\set PL_BODY '{"steps": [{"say": "Go", "at": {"1": [10, 20], "X1": [30, 40]}, "ball": [12, 22], "jobs": {"1": "Go"}}]}'
+
+select pg_temp.as_user(:'PL_COACH');
+select public.coach_save_play(' Test wheel ', 'steps', :'PL_BODY') as wheel \gset
+select public.coach_save_play('Test press', 'ball', :'PL_BODY') as press \gset
+select public.coach_set_plan(:'PL_SOON', array[:'wheel', :'press', :'wheel']::uuid[]);
+select public.coach_set_plan(:'PL_OLD', array[:'wheel']::uuid[]);
+select pg_temp.chk('plays: a coach sees the plays, and the plan in the order chosen, without a finished practice''s',
+  public.my_plays() = jsonb_build_object('allowed', true, 'plays', jsonb_build_array(
+      jsonb_build_object('id', :'press', 'title', 'Test press', 'kind', 'ball', 'steps', 1),
+      jsonb_build_object('id', :'wheel', 'title', 'Test wheel', 'kind', 'steps', 'steps', 1)),
+    'plans', jsonb_build_object(:'PL_SOON', jsonb_build_array(:'wheel', :'press'))));
+select pg_temp.chk('plays: saving the same name again replaces the play and keeps it in the plan',
+  public.coach_save_play('TEST WHEEL', 'steps', :'PL_BODY') = :'wheel'
+  and jsonb_array_length(public.my_plays() #> array['plans', :'PL_SOON']) = 2);
+select pg_temp.chk('plays: each change is in the activity log',
+  (select array_agg(summary order by id) from public.activity_log where actor = :'PL_COACH')
+  = array['Added the play Test wheel', 'Added the play Test press', 'Set the plan: Test wheel, Test press',
+    'Set the plan: Test wheel', 'Replaced the play TEST WHEEL']);
+select pg_temp.fails('plays: a plan can''t name a play that isn''t there',
+  format('select public.coach_set_plan(%L, array[gen_random_uuid()])', :'PL_SOON'), 'was removed');
+select pg_temp.fails('plays: a play needs a name', format('select public.coach_save_play('' '', ''steps'', %L)',
+  :'PL_BODY'), 'Give the play a name');
+select pg_temp.chk('plays: a file the site couldn''t draw is refused, with the step', bool_and(coalesce(
+    public.play_problem(body::jsonb) like want, false))) from (values
+  ('[]', '%play file%'), ('null', '%play file%'),
+  ('{"steps": []}', '%1 to 40%'), ('{"steps": [{}]}', 'Step 1 has no pl%'),
+  ('{"steps": [{"at": {"1": [1, 2]}}, {"at": {"9": [1, 2]}}]}', 'Step 2 names%'),
+  ('{"steps": [{"at": {"1": [1]}}]}', '%two numbers%'), ('{"steps": [{"at": {"1": [1, "2"]}}]}', '%two numbers%'),
+  ('{"steps": [{"at": {"1": 5}}]}', '%two numbers%'), ('{"steps": [{"at": {"1": [1, 900]}}]}', '%outside%'),
+  ('{"steps": [{"at": {"1": [1, 2]}, "ball": null}]}', '%two numbers%'),
+  ('{"steps": [{"at": {"1": [1, 2]}, "line": [[1, 2]]}]}', '%arrow%'),
+  ('{"steps": [{"at": {"1": [1, 2]}, "shooter": "Bob"}]}', '%names a player%'),
+  ('{"steps": [{"at": {"1": [1, 2]}, "jobs": {"1": 7}}]}', '%text%'),
+  ('{"steps": [{"at": {"1": [1, 2]}, "html": "x"}]}', '%doesn''t know: html%')) t(body, want);
+
+select pg_temp.as_user(:'PL_COACH', 'aal1');
+select pg_temp.fails('plays: a coach without two-step sign-in can''t change them',
+  format('select public.coach_remove_play(%L)', :'wheel'), 'Coaches only');
+select pg_temp.chk('plays: ...or see them', not (public.my_plays() ->> 'allowed')::boolean);
+
+select pg_temp.as_user(:'PL_WAS');
+select pg_temp.chk('plays: a player who has been to a practice sees the plays, the plan and a play',
+  (public.my_plays() ->> 'allowed')::boolean
+  and jsonb_array_length(public.my_plays() #> array['plans', :'PL_SOON']) = 2
+  and public.play_details(:'wheel') -> 'body' = (:'PL_BODY')::jsonb);
+select pg_temp.fails('plays: ...but can''t change them', format('select public.coach_set_plan(%L, ''{}'')', :'PL_SOON'),
+  'Coaches only');
+select pg_temp.fails('plays: ...or add one',
+  format('select public.coach_save_play(''Mine'', ''steps'', %L)', :'PL_BODY'),
+  'Coaches only');
+select pg_temp.fails('plays: ...or remove one',
+  format('select public.coach_remove_play(%L)', :'wheel'), 'Coaches only');
+select pg_temp.fails('plays: nobody reads the table directly', 'select * from public.plays', 'permission denied');
+select pg_temp.fails('plays: ...or the plans', 'select * from public.practice_plays', 'permission denied');
+update public.signups set no_show = true where user_id = :'PL_WAS';
+select pg_temp.chk('plays: a no-show doesn''t count', not (public.my_plays() ->> 'allowed')::boolean);
+update public.signups set no_show = false where user_id = :'PL_WAS';
+update public.practices set cancelled = true where id = :'PL_OLD';
+select pg_temp.chk('plays: ...nor a cancelled practice', not (public.my_plays() ->> 'allowed')::boolean);
+update public.practices set cancelled = false where id = :'PL_OLD';
+update public.profiles set tier_id = (select id from public.tiers where not can_sign_up limit 1) where id = :'PL_WAS';
+select pg_temp.chk('plays: a blocked player can''t see them', not (public.my_plays() ->> 'allowed')::boolean);
+
+select pg_temp.as_user(:'PL_NEW');
+select pg_temp.chk('plays: booked for a first practice, and been to a party, is not enough, and says nothing else',
+  public.my_plays() = '{"allowed": false, "plays": [], "plans": {}}');
+select pg_temp.fails('plays: ...even with a play''s address', format('select public.play_details(%L)', :'wheel'),
+  'after your first practice');
+
+insert into teamup.customers (email, name, linked_user) values ('tia.teamup@example.com', 'Tia Teamup', :'PL_TU');
+insert into teamup.attendances (email, starts_at, venue, status) values
+  ('tia.teamup@example.com', now() - interval '90 days', 'MLK Pool', 'No Show');
+select pg_temp.as_user(:'PL_TU');
+select pg_temp.chk('plays: a TeamUp no-show doesn''t count', not (public.my_plays() ->> 'allowed')::boolean);
+insert into teamup.attendances (email, starts_at, venue, status) values
+  ('tia.teamup@example.com', now() - interval '80 days', 'MLK Pool', 'Attended');
+select pg_temp.chk('plays: a practice in TeamUp does', (public.my_plays() ->> 'allowed')::boolean);
+
+select pg_temp.as_user(:'PL_COACH');
+select public.coach_remove_play(:'wheel');
+select pg_temp.chk('plays: a removed play leaves the list and the plan',
+  jsonb_array_length(public.my_plays() -> 'plays') = 1
+  and public.my_plays() #> array['plans', :'PL_SOON'] = jsonb_build_array(:'press'));
+select pg_temp.fails('plays: ...and can''t be opened', format('select public.play_details(%L)', :'wheel'), 'any more');
+select pg_temp.chk('plays: ...and its name can be used again',
+  public.coach_save_play('Test wheel', 'steps', :'PL_BODY') <> :'wheel');
+select public.coach_set_plan(:'PL_SOON', '{}');
+select pg_temp.chk('plays: an empty plan clears it', public.my_plays() -> 'plans' = '{}');
+select pg_temp.as_user(null);
+select pg_temp.fails('plays: signed out, there is nothing', 'select public.my_plays()', 'Sign in first');
+select pg_temp.fails('plays: ...and a visitor can''t ask', 'select public.my_plays()', 'permission denied', 'anon');
 rollback;
 
 \echo ALL DB TESTS PASSED

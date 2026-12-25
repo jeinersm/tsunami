@@ -51,6 +51,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't read the file.… Nothing was changed. _(coach-usawp.js)_
 - CSV record … has a different number of fields than its header. _(csv.js)_
 - The CSV ends inside a quoted field. _(csv.js)_
+- Couldn't read that file. Choose a play file, which ends in .json. _(plays.js)_
+- play… before it saved. _(plays.js)_
 - Add a place, a date, and a start before the end. _(practice-scheduling.js)_
 - Give the event a name. _(practice-scheduling.js)_
 - Pick at least one tier, or let everyone sign up. _(practice-scheduling.js)_
@@ -171,6 +173,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't open sharing. Try again, or take a screenshot. _(season.js)_
 - Copied … email _(staff-view.js)_
 - Couldn't load coach tools. Check your connection and try again. _(staff-view.js)_
+- Couldn't load the plays. Check your connection and try again. _(staff-view.js)_
 - No emails to copy yet. _(staff-view.js)_
 - Pick the player first. _(staff-view.js)_
 - s…. Paste them into Bcc. _(staff-view.js)_
@@ -266,6 +269,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Forgotten. Details already filled in stay. _(coach-usawp.js)_
 - Import applied. _(coach-usawp.js)_
 - Preview ready. Nothing changes until you press Apply. _(coach-usawp.js)_
+- Plan cleared. _(plays.js)_
+- Plan saved. Players see it on the practice. _(plays.js)_
+- Play removed. _(plays.js)_
 - Bootcamp added. _(practice-scheduling.js)_
 - Cancelled. … refund _(practice-scheduling.js)_
 - Deleted. _(practice-scheduling.js)_
@@ -323,6 +329,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - This fills in details for … under Will fill in _(coach-usawp.js)_
 - card… marked Same person _(coach-usawp.js)_
 - …, and updates membership statuses. It can't be undone here. _(coach-usawp.js)_
+- Remove this play?… also leaves any practice plan it's in. _(plays.js)_
 - Cancel this …? _(practice-scheduling.js)_
 - Delete this …? _(practice-scheduling.js)_
 - Everyone signed up is cancelled. Card payments are refunded in full and members get the practice back. _(practice-scheduling.js)_
@@ -369,6 +376,10 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No memberships yet. _(coach-setup.js)_
 - Nothing imported yet. _(coach-teamup.js)_
 - Nothing here yet. Try another filter. _(history-view.js)_
+- Add some on the Plays page _(plays.js)_
+- No plays yet. _(plays.js)_
+- No plays yet. Check back soon. _(plays.js)_
+- Plays open up after your first practice. See you in the water. _(plays.js)_
 - No practices up yet. Check back soon. _(practices-view.js)_
 - No practices yet. Add one in Coach tools. _(practices-view.js)_
 - You're not signed up for anything yet. Pick a practice under All. _(practices-view.js)_
