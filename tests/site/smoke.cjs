@@ -302,13 +302,14 @@ let shot = 0;
 // "Check your email" screen and the words shown while checkout opens took it to 138.
 // Also Dec 24: grey shapes while loading, and motion (F43): one more KB each, now 139 and 199.
 // And "You're in!" (F44): booking just past 139, now 140.
+// Dec 25: "Same as last Tuesday?" (F46), just past both: 141 and 200.
 const BUDGETS = [
   {
     name: "Booking screen",
     hash: "#practices",
     ready: "#p-p-open",
     files: 16,
-    kb: 140,
+    kb: 141,
     ms: 1500,
     playerOnly: true,
   },
@@ -318,7 +319,7 @@ const BUDGETS = [
     ready: "nav[aria-label='Coach tools']",
     coach: true,
     files: 24,
-    kb: 199,
+    kb: 200,
     ms: 2100,
   },
 ];
@@ -1740,6 +1741,66 @@ async function done(t) {
     await t.p.locator("#p-p-free .cal").waitFor();
     ok(!await justIn.count(), "coming back to the practices shows the ordinary card");
     await done(t);
+
+    // 4b. "Same as last Tuesday?" (F46): three weeks running on one weekday, and the next is a tap and a confirm.
+    const regular = (weeks, over = {}, mine = []) => {
+      const base = fixtures(), next = base.tables.practices.find((p) => p.id === "p-member");
+      const back = (iso, n) => new Date(Date.parse(iso) - n * 7 * 864e5).toISOString();
+      const before = weeks.map((n) => ({
+        ...next,
+        id: "p-week" + n,
+        starts_at: back(next.starts_at, n),
+        ends_at: back(next.ends_at, n),
+      }));
+      const went = { status: "confirmed", paid_via: "stripe", hold_expires_at: null };
+      return fixtures({
+        tables: {
+          practices: [...before, ...base.tables.practices],
+          signups: [...weeks.map((n) => signup("s-week" + n, "p-week" + n, went)), ...mine],
+        },
+        ...over,
+      });
+    };
+    t = await page(browser, base, regular([1, 2, 3]));
+    const offered = t.p.locator(".need.again");
+    await offered.waitFor();
+    ok(
+      /^Same as last \w+day\? Field at Martin Luther King Jr\. Pool, \w{3}, \w{3} \d+ at 6:45 PM\.Book it$/
+        .test(await offered.textContent()),
+      "a regular is offered the same practice as last week",
+    );
+    await done(t);
+    t = await page(browser, base, regular([1, 2, 3]));
+    const bookAgain = t.p.locator(".need.again").getByRole("button", { name: /^Book it/ });
+    await bookAgain.click();
+    const sure = t.p.getByRole("dialog", { name: /^Book \w+day\?$/ });
+    ok(/\$15 · pay now\./.test(await sure.textContent()), "it says what it costs before booking");
+    await sure.getByRole("button", { name: "Not now" }).click();
+    ok(!t.calls.some((c) => c.name === "claim_spot"), "Not now books nothing");
+    await bookAgain.click();
+    await sure.getByRole("button", { name: "Book it" }).click();
+    await t.p.waitForURL(/checkout\.stripe\.test/);
+    ok(
+      t.calls.some((c) => c.name === "claim_spot" && c.values.p_practice === "p-member" && c.values.p_role === "field"),
+      "one tap and a confirm book it, through claim_spot like any other",
+    );
+    await done(t);
+    for (
+      const [why, data] of [
+        ["after only two weeks", regular([1, 2])],
+        ["after a week off", regular([1, 3])],
+        [
+          "for one they cancelled",
+          regular([1, 2, 3], {}, [signup("s-off", "p-member", { status: "cancelled", hold_expires_at: null })]),
+        ],
+        ["for one they can't book", regular([1, 2, 3], { prices: { "p-member": { via: "blocked", problem: "No." } } })],
+      ]
+    ) {
+      t = await page(browser, base, data);
+      await t.p.locator("#p-p-member").waitFor();
+      ok(!await t.p.locator(".need.again").count(), "no rebooking offer " + why);
+      await done(t);
+    }
 
     // 5. Full list: joining the waitlist; database errors are shown as written.
     t = await page(
