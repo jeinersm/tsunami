@@ -7,9 +7,51 @@ December 22, 2026, against `main` at `42102c5`.
 Nothing here blocks launch. Launch blockers stay in the gold-standard plan, and the people items there (second admin,
 waitlist owner, club approvals) are not repeated here.
 
-## Where it stands
+## Done and left
 
-| Reviewer | Grade now | What it looks at |
+As of December 25, 2026. "Left" also covers items that are built but not yet proved the way their "Done when" asks.
+
+| Phase | Done | Left |
+|---|---|---|
+| 1. Safety nets | All: F1 to F4 | |
+| 2. Easy to read and review | All: F5 to F9, F19, F21 to F25 | |
+| 3. Safe deploys | F10 and F11 are built and run on every merge and every night | F10, F11: the last proofs |
+| 4. Someone notices | F13. F12, F14 and F15 are built | F12, F15: try them. F14: move the testers |
+| 5. Data kept only as needed | F16 | F17: publish the policy |
+| 6. Proof and people | F18 | F20: a second maintainer |
+| 7. Easy and a pleasure to use | F26 to F34, F36 to F48, and four of James's five extra moments | Golden Gate mode, phone checks, F35 |
+| 8. Tournaments | The saved top three cap numbers | Everything else, when James says so |
+
+**To build**
+
+- [ ] Golden Gate mode: International Orange on Olympic Club days (Phase 7).
+- [ ] The season recap's rank and match (Phase 7, later still).
+- [ ] Tournaments (Phase 8), after James's go-ahead.
+
+**To try or check**
+
+- [ ] F10: see a real Edge Function change go through staging and production. Migrations already have.
+- [ ] F11: make a harmless change on staging and see it reported the next morning.
+- [ ] F12: fake the rest of the failures on staging. A burst of errors and an overdue money check have sent their emails.
+- [ ] F42: look at the installed app on a real iPhone and a real Android phone.
+- [ ] F44: open the calendar file on a real iPhone.
+
+**Needs James or the club**
+
+- [ ] F17: publish the approved privacy policy in Coach tools, Setup, Agreements.
+- [ ] F14: say when the beta testers move to the test site, and when test data comes out of the live app.
+- [ ] F20: name a second maintainer, who then sets up the repo and ships one change.
+- [ ] F15: the second admin follows two pages of the runbook on staging.
+- [ ] F35: five players and two coaches try the main tasks on their own phones.
+- [ ] Phase 8: confirm or correct the four guesses about tournaments.
+
+What must happen before launch is separate: see "Left before launch" in [HANDOFF.md](../HANDOFF.md).
+
+## Where it stood on December 22
+
+The grades and reviews below are from before this work and have not been redone.
+
+| Reviewer | Grade then | What it looks at |
 |---|---|---|
 | Senior staff engineer | B+ | Whether a team could run, change and ship this safely |
 | Stanford CS professor | A− | Whether the design is correct, explained and provable |
@@ -97,7 +139,9 @@ each of its scenarios (65 distinct screens), plus `site/styles.css` and the view
 10. **Not yet tested with players.** The beta testers use it, but no one has watched five players try the main tasks
     and timed them.
 
-## Every open finding
+## Every finding
+
+What is still open is under [Done and left](#done-and-left).
 
 | # | Finding | From | Phase |
 |---|---|---|---|
@@ -282,7 +326,7 @@ Small and low risk. Each item is its own pull request.
   - *Done when:* a pull request with a migration and a function change reaches production through the pipeline only,
     and the publish pre-check passes.
   - **Built Dec 23, not finished:** `deploy.yml` does all of this, staging included since Dec 24. It counts as
-    done after its next real migration and function change. James chose that nothing waits for a second approval: his OK to merge is the
+    done after its next real function change; real migrations have gone through since. James chose that nothing waits for a second approval: his OK to merge is the
     go-ahead.
 - **F11, a nightly drift check.**
   - Each night, production is compared with a database built from the migrations. Any difference opens a GitHub issue.
