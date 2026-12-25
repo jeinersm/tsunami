@@ -306,8 +306,10 @@ let shot = 0;
 // Dec 25: "Same as last Tuesday?" (F46), just past both: 141 and 200.
 // Dec 25: milestones and the season recap (F47), whose picture loads only when opened: 142 and 201.
 // Also Dec 25: enough for a full scrimmage, and thanks to goalies. Coach tools went just past 201, now 202.
+// Dec 25: config.js sends browsers on from the old address. With the hidden wave below,
+// that and the notice in an app installed from there took coach tools just past 202, now 203.
 // Also Dec 25: the hidden wave. Its code loads only in the installed app, but its styles took booking just past 142, now 143.
-// And plays: their code loads only when opened, but the plan on a card and the styles took both just past: 145 and 204.
+// And plays: their code loads only when opened, but the plan on a card and the styles took both just past: 145 and 205.
 const BUDGETS = [
   {
     name: "Booking screen",
@@ -324,7 +326,7 @@ const BUDGETS = [
     ready: "nav[aria-label='Coach tools']",
     coach: true,
     files: 24,
-    kb: 204,
+    kb: 205,
     ms: 2100,
   },
 ];
@@ -777,6 +779,38 @@ async function done(t) {
     );
     await done(t);
 
+    // The move to a new address (movedFrom in site/config.js): here base is the old one.
+    const oldAddress = (standalone) => async (p) => {
+      await iosInstall(standalone)(p);
+      await p.route("https://new.test/**", (r) => r.fulfill({ contentType: "text/html", body: "New address" }));
+      await p.route(
+        /\/config\.js(\?|$)/,
+        (r) =>
+          r.fulfill({
+            contentType: "text/javascript",
+            body: fs.readFileSync(path.join(SITE, "config.js"), "utf8")
+              .replace(/siteUrl: \[.*/, 'siteUrl: "https://new.test",')
+              .replace(/movedFrom: ".*"/, "movedFrom: location.origin")
+              .replace(/supabaseUrl: ".*"/, 'supabaseUrl: "https://test.supabase.test"'),
+          }),
+      );
+    };
+    t = await page(browser, base, fixtures(), "#practice-p-open", "?pay=s1", oldAddress(false));
+    await t.p.waitForURL("https://new.test/**");
+    const landed = t.p.url();
+    await t.ctx.close(); // not done(t): the stand-in for the new address isn't one of the app's screens
+    t = await page(browser, base, fixtures(), "", "", oldAddress(true));
+    await t.p.locator("#p-p-open").waitFor();
+    ok(
+      t.p.url().startsWith(base) && await t.p.getByText(/new address: new\.test/).isVisible() &&
+        await t.p.getByRole("button", { name: "Copy link" }).isVisible(),
+      "an app installed from the old address still opens, and says where to install the new one",
+    );
+    ok(
+      landed === "https://new.test/?pay=s1#practice-p-open",
+      "a browser on the old address goes to the same page on the new one",
+    );
+    await done(t);
     {
       // The hidden wave: only the installed app has its own pull to refresh, since a browser tab already has one.
       const pull = (p, ...moves) =>

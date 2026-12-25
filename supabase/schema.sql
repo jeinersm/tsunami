@@ -12608,7 +12608,7 @@ CREATE TABLE public.settings (
     quiet_start time without time zone DEFAULT '20:00:00'::time without time zone,
     quiet_end time without time zone DEFAULT '09:00:00'::time without time zone,
     olympic_club_cents integer DEFAULT 2000 NOT NULL,
-    site_url text DEFAULT 'https://signup.tsunamipolo.org'::text NOT NULL,
+    site_url text DEFAULT 'https://app.tsunamipolo.org'::text NOT NULL,
     late_booking_hours integer DEFAULT 72 NOT NULL,
     pack_price_cents integer DEFAULT 6500 NOT NULL,
     pack_sessions integer DEFAULT 4 NOT NULL,

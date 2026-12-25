@@ -21,7 +21,7 @@ const ROOT = path.resolve(__dirname, "../..");
 const SITE = path.join(ROOT, "site");
 const live = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 const REF = process.argv[3];
-// SITE=https://signup.tsunamipolo.org tests the hosted site (Stripe returns payers to SITE_URL); otherwise site/ is
+// SITE=https://app.tsunamipolo.org tests the hosted site (Stripe returns payers to SITE_URL); otherwise site/ is
 // served on localhost.
 const BASE = (process.env.SITE || "http://localhost:8080").replace(/\/$/, "");
 const [P1, P2] = live.practices;

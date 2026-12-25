@@ -30,7 +30,7 @@ class StagingSiteTests(unittest.TestCase):
         for file in (self.root / "site").rglob("*"):
             if file.is_file():
                 data = file.read_bytes()
-                for live_address in (production, "signup.tsunamipolo.org"):
+                for live_address in (production, "app.tsunamipolo.org", "signup.tsunamipolo.org"):
                     self.assertNotIn(live_address.encode(), data, file.name)
 
     def test_it_reaches_staging_with_staging_s_public_key(self):

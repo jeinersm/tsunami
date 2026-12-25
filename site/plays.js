@@ -76,8 +76,8 @@ export function playView(play, state = { step: 0, spot: null }) {
     { viewBox: "0 0 720 415", class: "pool", role: "img" },
     svg("path", { class: "marks", d: "M0 73H720M0 298H720" }),
     svg("path", { class: "goal", d: "M241 354v40h237v-40" }),
-    svg("text", { class: "mark", x: 695, y: 55 }, "5m"),
-    svg("text", { class: "mark", x: 695, y: 320 }, "2m"),
+    svg("text", { class: "mark", x: 710, y: 55 }, "5m"),
+    svg("text", { class: "mark", x: 710, y: 320 }, "2m"),
     line,
     Object.values(movers),
     ball,
@@ -231,7 +231,7 @@ function coachPanel(act, plays) {
     h("h2", { text: "For coaches" }),
     h("p", {
       class: "sub",
-      text: "To put plays on a practice, open its coach tools and tap Plan. A play with the same name is replaced.",
+      text: "To put plays on a practice, open its coach tools and tap Plan.",
     }),
     h("label", { class: "btn upload" }, "Add plays from a file", upload),
     plays.length
@@ -241,8 +241,8 @@ function coachPanel(act, plays) {
         plays.map((p) =>
           h(
             "div",
-            { class: "li fixed" },
-            h("div", {}, h("b", { text: p.title })),
+            { class: "li" },
+            h("b", { text: p.title }),
             h("button", {
               class: "btn sm",
               text: "Remove",
