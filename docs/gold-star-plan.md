@@ -544,6 +544,8 @@ Also picked by James, Dec 23, to build after F48:
 - **Goalie love.** A special thank-you when a goalie signs up, since practice depends on them.
   - Built: a line of thanks in "You're in!" (`justInBlock()`).
 - **Welcome back.** A warm note for someone returning after a long break, with no guilt about the gap.
+  - Built: `my_season()` says when the last practice, here or in TeamUp, was over 60 days ago
+    (`20261225160000_welcome_back.sql`). "You're in!" says it when they book, then a quiet line until they've been.
 - **The hidden wave.** Pull down to refresh, and a small tsunami rolls through. Skipped under Reduce Motion.
 
 Later still (James, Dec 25), added to the season recap:

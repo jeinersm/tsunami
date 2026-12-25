@@ -180,8 +180,19 @@ function recapSeen(season) {
     return false;
   }
 }
+// Booked again after 60 days away (my_season's back): in "You're in!" as it happens, then a quiet line until they've been.
+const WELCOME = "It's good to have you in the water again.";
+const welcomeBack = () =>
+  !!S.season?.back && S.practices.some((p) => !p.cancelled && !isPast(p) && S.mine[p.id]?.status === "confirmed");
 function seasonRow() {
   const { milestone, recap } = S.season || {};
+  if (welcomeBack()) {
+    return S.justIn ? null : h(
+      "div",
+      { class: "need again", "data-k": "back" },
+      h("div", {}, h("b", { text: "Welcome back!" }), " ", h("span", { text: WELCOME })),
+    );
+  }
   if (milestone) {
     return h(
       "div",
@@ -529,6 +540,7 @@ function justInBlock(p, s) {
     wave(),
     h("h4", { text: won ? "You got the spot!" : "You're in!" }),
     h("p", { text: spot + " at " + label(p) + ", " + F(p.start, { weekday: "long" }) + " at " + tm(p.start) + "." }),
+    welcomeBack() ? h("p", { text: "Welcome back! " + WELCOME }) : null,
     s.role === "goalie" ? h("p", { text: "Thank you for playing goalie. We can't play without you." }) : null,
     h(
       "div",
