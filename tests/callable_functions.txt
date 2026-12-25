@@ -61,16 +61,19 @@ public.coach_publish_agreement(text,text,text,text,text[],text[],boolean) | auth
 public.coach_refund_as_credit(uuid,integer,text) | authenticated | admin,own
 public.coach_refund_pack_as_credit(uuid) | authenticated | admin,own
 public.coach_refunds_due() | authenticated | admin
+public.coach_remove_play(uuid) | authenticated | coach,own
 public.coach_renewal_handoff() | authenticated | coach
 public.coach_renewals(integer) | authenticated | admin
 public.coach_review_money_problem(text,text) | authenticated | coach,own
 public.coach_revoke_credits(uuid) | authenticated | coach
 public.coach_save_discount_code(uuid,text,integer,date,date,integer,boolean,uuid[],boolean,text) | authenticated | coach,own
 public.coach_save_pause(uuid,date,date,text) | authenticated | admin,own
+public.coach_save_play(text,text,jsonb) | authenticated | coach,own
 public.coach_set_blocked(uuid,boolean,text) | authenticated | coach
 public.coach_set_bookings_paused(boolean,text) | authenticated | admin,own
 public.coach_set_complimentary(uuid,boolean,text) | authenticated | coach,own
 public.coach_set_no_show(uuid,boolean) | authenticated | coach
+public.coach_set_plan(uuid,uuid[]) | authenticated | coach,own
 public.coach_set_role(text,public.app_role) | authenticated | admin
 public.coach_set_staff_note(uuid,text) | authenticated | admin,own
 public.coach_set_tier(uuid,uuid,date,text) | authenticated | coach
@@ -114,10 +117,13 @@ public.my_membership_terms() | authenticated | own
 public.my_membership() | authenticated | own
 public.my_owed() | authenticated | own
 public.my_pack() | authenticated | own
+# Whether they may see plays is checked by can_see_plays: a coach, or someone who has been to a practice.
+public.my_plays() | authenticated | own
 public.my_price(uuid) | authenticated | own
 public.my_prices(uuid[]) | authenticated | delegates:public.my_price
 public.my_season() | authenticated | own
 public.my_teamup_history() | authenticated | own
+public.play_details(uuid) | authenticated | own
 public.practice_card_summaries(uuid[]) | authenticated | own
 # The public practice list for the signed-out home page: times, places, fees and spot counts, no names.
 public.public_schedule(integer) | anon | public
