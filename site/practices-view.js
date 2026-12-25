@@ -287,6 +287,8 @@ function openState(p, b) {
   if (p.cancelled) return ["Cancelled", "bad"];
   if (isPast(p)) return ["Done", ""];
   if (b.mine === "going") return ["✓ You're in", "good"];
+  // As wide as "You're in", so the card keeps its height when the payment comes through.
+  if (b.mine === "held" && paymentConfirming(b.me)) return ["Confirming…", "warn"];
   if (b.mine === "held") return ["Pay to confirm", "warn"];
   if (b.mine === "wait") return [b.place ? "Waitlist #" + b.place : "Waitlist", "warn"];
   if (S.bookingErrors?.counts) return ["Availability unavailable", "warn"];

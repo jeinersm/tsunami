@@ -1908,6 +1908,10 @@ async function done(t) {
         .count()),
       "the payment banner and practice card offer no second Pay action while Stripe confirmation is delayed",
     );
+    ok(
+      /Confirming…/.test(await t.p.locator("#p-p-open .head .chip").textContent()),
+      "the practice doesn't ask them to pay again either",
+    );
     await t.p.evaluate(() => {
       window.__FIXTURES.holdRpc = null;
       window.__releaseRpc("checkout_status");
@@ -1919,7 +1923,6 @@ async function done(t) {
       !t.p.url().includes("paid="),
       "removes ?paid from the address after confirming",
     );
-    await refreshVisible(t.p); // the test database confirms the spot a read later than the payment
     ok(
       await t.p.locator("#p-p-open .just-in").getByRole("heading", { name: "You're in!" }).waitFor().then(() => true),
       'back from Stripe, the practice says "You\'re in!"',
