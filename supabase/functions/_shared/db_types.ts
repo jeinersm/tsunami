@@ -198,6 +198,7 @@ export interface DbFunctions {
   my_pack: Record<string, never>;
   my_price: { p_practice: string | null };
   my_prices: { p_practices: string[] | null };
+  my_season: Record<string, never>;
   my_teamup_history: Record<string, never>;
   on_auth_user_staff_invite: Record<string, never>;
   opens_for: { p_user: string | null; p_practice: string | null };
@@ -293,6 +294,7 @@ export interface DbFunctions {
   set_actor: { p_actor: string | null };
   set_card_charge_ok: { p_ok: boolean | null };
   set_my_discount_code: { p_code: string | null };
+  set_my_season_notes: { p_on: boolean | null };
   shift_counting: { p_at: string | null; p_minutes: number | null };
   shift_membership_end: { p_user: string | null; p_days: number | null };
   signup_cancellation_matches: { p_signup: string | null; p_actor: string | null; p_quote: Json | null; p_session: string | null; p_status: string | null };

@@ -40,6 +40,7 @@ Dec 22, 2026, without changes to the wording.
 | `20261224010000_app_alerts.sql` | Every 5 minutes the database checks the site, the Edge Functions, stuck emails, the money check and bursts of errors on phones (`check_app_health`), and tells admins by email and phone alert. |
 | `20261224040000_free_plan_limits.sql` | Keeps `pg_cron`'s log 14 days (it grew about 0.9 MB a day), alerts admins when the database passes 400 MB, and links alerts to the runbook. |
 | `20261224180000_adults_only.sql` | Refuses a birthday under 18, and stops anyone whose birthday says so from booking, being added at the pool, or buying a membership or pack. The data download says what it leaves out. |
+| `20261225040000_season.sql` | Milestones and a season recap from attendance here and in TeamUp (`my_season`): practices, favourite pool and weeks in a row, for the player alone. A season is a calendar year. `set_my_season_notes` turns them off (`profiles.season_notes_off`). |
 
 ## Status log (from HANDOFF.md, Dec 13 to Dec 22, 2026)
 
