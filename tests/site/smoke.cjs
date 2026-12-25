@@ -301,13 +301,14 @@ let shot = 0;
 // went just past 135 KB, now 137, and coach tools to 197. The
 // "Check your email" screen and the words shown while checkout opens took it to 138.
 // Also Dec 24: grey shapes while loading, and motion (F43): one more KB each, now 139 and 199.
+// And "You're in!" (F44): booking just past 139, now 140.
 const BUDGETS = [
   {
     name: "Booking screen",
     hash: "#practices",
     ready: "#p-p-open",
     files: 16,
-    kb: 139,
+    kb: 140,
     ms: 1500,
     playerOnly: true,
   },
@@ -1710,6 +1711,34 @@ async function done(t) {
       !(await t.p.evaluate(() => window.__CALLS.some((c) => c.name === "create-checkout"))),
       "free practice confirms without Stripe",
     );
+    // "You're in!" on the card, with the ways to the calendar and the pool, until they leave the page (F44).
+    const justIn = t.p.locator("#p-p-free .just-in");
+    ok(
+      /You're in!.*Field at .+, \w+day at \d+:\d\d [AP]M\./.test(await justIn.textContent()) &&
+        await justIn.getByRole("link", { name: "Google Calendar" }).isVisible() &&
+        !await t.p.locator("#p-p-free .cal").count(),
+      'booking shows "You\'re in!" on the card, with Add to calendar',
+    );
+    const [calendarFile] = await Promise.all([
+      t.p.waitForEvent("download"),
+      justIn.getByRole("button", { name: "Add to calendar" }).click(),
+    ]);
+    ok(/^sf-tsunami-.+\.ics$/.test(calendarFile.suggestedFilename()), "its Add to calendar gives the calendar file");
+    const rolls = () =>
+      justIn.evaluate((el) => [el, ...el.children].some((e) => getComputedStyle(e).animationName !== "none"));
+    ok(await rolls() === !process.env.DEVICE, "its wave rolls in, and not with Reduce Motion on");
+    await t.p.waitForTimeout(1500);
+    await refreshVisible(t.p);
+    ok(await justIn.isVisible() && !await rolls(), "a later redraw keeps the news without rolling the wave again");
+    await t.p.evaluate(() => {
+      location.hash = "#account";
+    });
+    await t.p.getByRole("heading", { name: "Your details" }).waitFor();
+    await t.p.evaluate(() => {
+      location.hash = "#practices";
+    });
+    await t.p.locator("#p-p-free .cal").waitFor();
+    ok(!await justIn.count(), "coming back to the practices shows the ordinary card");
     await done(t);
 
     // 5. Full list: joining the waitlist; database errors are shown as written.
@@ -1804,9 +1833,7 @@ async function done(t) {
     await done(t);
 
     // 6. Waitlist promotion: "A spot opened, pay to claim it" banner with Pay.
-    t = await page(
-      browser,
-      base,
+    const promoted = () =>
       fixtures({
         tables: {
           signups: [
@@ -1816,7 +1843,11 @@ async function done(t) {
             }),
           ],
         },
-      }),
+      });
+    t = await page(
+      browser,
+      base,
+      promoted(),
     );
     await t.p.getByText("A spot opened, pay to claim it.").waitFor();
     ok(
@@ -1824,6 +1855,17 @@ async function done(t) {
         .isVisible(),
       "card also shows the opened spot",
     );
+    // The waitlist win reads as good news, with how long they have (F45).
+    const offer = t.p.locator("#p-p-open .pay");
+    ok(
+      /It's your turn!.*Your field spot is held until .+\. Pay before then to keep it\./.test(
+        await offer.textContent(),
+      ) &&
+        await offer.locator(".wave").count() === 1,
+      "an opened spot says it's their turn, and until when it's held",
+    );
+    await done(t);
+    t = await page(browser, base, promoted());
     await t.p.locator(".need").getByRole("button", { name: "Pay $15" })
       .click();
     await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-promo/);
@@ -1866,6 +1908,10 @@ async function done(t) {
         .count()),
       "the payment banner and practice card offer no second Pay action while Stripe confirmation is delayed",
     );
+    ok(
+      /Confirming…/.test(await t.p.locator("#p-p-open .head .chip").textContent()),
+      "the practice doesn't ask them to pay again either",
+    );
     await t.p.evaluate(() => {
       window.__FIXTURES.holdRpc = null;
       window.__releaseRpc("checkout_status");
@@ -1876,6 +1922,10 @@ async function done(t) {
     ok(
       !t.p.url().includes("paid="),
       "removes ?paid from the address after confirming",
+    );
+    ok(
+      await t.p.locator("#p-p-open .just-in").getByRole("heading", { name: "You're in!" }).waitFor().then(() => true),
+      'back from Stripe, the practice says "You\'re in!"',
     );
     await done(t);
 
@@ -5530,12 +5580,31 @@ async function done(t) {
         .count()),
       "a covered spot asks to claim, not pay",
     );
+    ok(
+      /Claim it before then to keep it\. That's (29|30) minutes from now\./.test(
+        await t.p.locator("#p-p-open .pay").textContent(),
+      ),
+      "a short hold says how many minutes are left",
+    );
     await t.p.locator(".need").getByRole("button", { name: "Claim spot" })
       .click();
     await t.p.getByText("You're in.", { exact: true }).waitFor();
     ok(
       t.calls.some((c) => c.type === "rpc" && c.name === "claim_held_spot"),
       "Claim spot goes through claim_held_spot",
+    );
+    await t.p.locator("#p-p-open .just-in").getByRole("heading", { name: "You got the spot!" }).waitFor();
+    ok(
+      await t.p.locator("#p-p-open").evaluate((el) => {
+        const top = el.getBoundingClientRect().top;
+        return top >= 0 && top < innerHeight / 2;
+      }),
+      'claiming from the top of the page brings the practice into view, with "You got the spot!"',
+    );
+    const way = await t.p.locator("#p-p-open").getByRole("link", { name: "Directions" }).getAttribute("href");
+    ok(
+      /^https:\/\/(maps\.apple\.com\/\?daddr=|www\.google\.com\/maps\/dir\/\?api=1&destination=)\S+$/.test(way),
+      "Directions opens the phone's maps at the pool's address",
     );
     await done(t);
 

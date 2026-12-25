@@ -70,11 +70,18 @@ export function connectPracticesView(app) {
   ({ act, refresh, render, account } = app);
 }
 
+// Its "You're in!" shows on the practice's card. "show" brings that card into view, when the tap was somewhere else.
+function youreIn(signupId, show = false) {
+  S.justIn = { id: signupId };
+  const at = show && S.practices.find((p) => S.mine[p.id]?.id === signupId);
+  if (at && S.view === "practices") S.focus = at.id;
+}
 async function startCheckout(signupId, practiceId) {
   refuseIfPaused();
   const price = S.prices[practiceId];
   working(price && price.credit >= price.amount ? "Paying with your credit…" : "Opening secure checkout…");
   const r = await fn("create-checkout", { signup_id: signupId });
+  if (r.paid) youreIn(signupId);
   if (r.paid) return "Paid from your account credit. You're in."; // 029: no Checkout needed
   return leaveFor(r.url);
 }
@@ -88,6 +95,7 @@ function claim(p, role) {
       if (s.status === "waitlist") {
         return "You are on the " + role + " waitlist. If a spot opens you get first chance at it.";
       }
+      youreIn(s.id);
       return {
         membership: "You're in. Covered by your membership.",
         comp: "You're in (Complimentary).",
@@ -100,11 +108,12 @@ function claim(p, role) {
   );
 }
 // A spot opened for you and your membership, Complimentary plan or a credit covers it: claim it before the window ends.
-const claimHeld = (s) =>
+const claimHeld = (s, show) =>
   act(
-    () => {
+    async () => {
       refuseIfPaused();
-      return rpc("claim_held_spot", { p_signup: s.id });
+      await rpc("claim_held_spot", { p_signup: s.id });
+      youreIn(s.id, show);
     },
     "You're in.",
     { doing: "Saving your spot…" },
@@ -278,6 +287,8 @@ function openState(p, b) {
   if (p.cancelled) return ["Cancelled", "bad"];
   if (isPast(p)) return ["Done", ""];
   if (b.mine === "going") return ["✓ You're in", "good"];
+  // As wide as "You're in", so the card keeps its height when the payment comes through.
+  if (b.mine === "held" && paymentConfirming(b.me)) return ["Confirming…", "warn"];
   if (b.mine === "held") return ["Pay to confirm", "warn"];
   if (b.mine === "wait") return [b.place ? "Waitlist #" + b.place : "Waitlist", "warn"];
   if (S.bookingErrors?.counts) return ["Availability unavailable", "warn"];
@@ -396,6 +407,32 @@ function paymentConfirming(signup) {
     (S.confirming.id === (signup.signup_id || signup.id) || S.confirming.id === signup.stripe_session_id);
 }
 
+const directionsUrl = (p) =>
+  (isIOS() ? "https://maps.apple.com/?daddr=" : "https://www.google.com/maps/dir/?api=1&destination=") +
+  encodeURIComponent([p.title, p.address].filter(Boolean).join(", "));
+const wave = () => h("div", { class: "wave", "aria-hidden": "true" });
+// Just booked, paid for or claimed: good news first, then what people do next.
+function justInBlock(p, s) {
+  const won = !!s.promoted_at, spot = p.goalieCap === 0 ? "Your spot" : roleName(s.role);
+  // The wave rolls once, not again each time the page is drawn.
+  S.justIn.shown ??= performance.now();
+  return h(
+    "div",
+    { class: "just-in" + (performance.now() - S.justIn.shown < 1500 ? " new" : ""), "data-k": "just-in" },
+    wave(),
+    h("h4", { text: won ? "You got the spot!" : "You're in!" }),
+    h("p", { text: spot + " at " + label(p) + ", " + F(p.start, { weekday: "long" }) + " at " + tm(p.start) + "." }),
+    h(
+      "div",
+      { class: "acts" },
+      h("button", { class: "btn sm", text: "Add to calendar", onclick: () => downloadIcs(p, s) }),
+      h("a", { class: "btn sm", href: googleCalUrl(p, s), target: "_blank", rel: "noopener", text: "Google Calendar" }),
+      p.address
+        ? h("a", { class: "btn sm", href: directionsUrl(p), target: "_blank", rel: "noopener", text: "Directions" })
+        : null,
+    ),
+  );
+}
 function spotPanel(p, b) {
   const noGoalies = p.goalieCap === 0 && !b.goalie.taken && !b.goalie.waiting;
   const kids = [
@@ -434,7 +471,8 @@ function spotPanel(p, b) {
     );
   }
   if (b.mine === "going") {
-    const other = s.role === "goalie" ? "field" : "goalie";
+    const other = s.role === "goalie" ? "field" : "goalie", justIn = S.justIn?.id === s.id;
+    if (justIn) kids.push(justInBlock(p, s)); // under the tiles, so they stay where they were tapped
     kids.push(
       h(
         "div",
@@ -452,16 +490,20 @@ function spotPanel(p, b) {
     kids.push(myCheckinLine(p, s));
     kids.push(paidLine(s));
     kids.push(refundLine(p, s));
-    kids.push(
-      h(
-        "div",
-        { class: "cal" },
-        h("span", { text: "Add to calendar: " }),
-        h("button", { class: "linkish", text: "Apple or Outlook", onclick: () => downloadIcs(p, s) }),
-        " · ",
-        h("a", { href: googleCalUrl(p, s), target: "_blank", rel: "noopener", text: "Google" }),
-      ),
-    );
+    if (!justIn) {
+      kids.push(
+        h(
+          "div",
+          { class: "cal" },
+          h("span", { text: "Add to calendar: " }),
+          h("button", { class: "linkish", text: "Apple or Outlook", onclick: () => downloadIcs(p, s) }),
+          " · ",
+          h("a", { href: googleCalUrl(p, s), target: "_blank", rel: "noopener", text: "Google" }),
+          p.address ? " · " : null,
+          p.address ? h("a", { href: directionsUrl(p), target: "_blank", rel: "noopener", text: "Directions" }) : null,
+        ),
+      );
+    }
   } else if (b.mine === "held" && S.bookingErrors?.owed && !paymentConfirming(s)) {
     kids.push(h("button", { class: "btn sm out", text: "Give up spot", onclick: () => cancelMine(s) }));
   } else if (b.mine === "held" && paymentConfirming(s)) {
@@ -469,16 +511,24 @@ function spotPanel(p, b) {
   } else if (b.mine === "held") {
     const payIt = heldNeedsPay(s), spot = p.goalieCap === 0 ? "spot" : roleName(s.role).toLowerCase() + " spot";
     // 027: while they owe for a session, the database won't let them claim or pay for it: pay what they owe first.
-    const owes = (S.owed || []).length > 0;
+    const owes = (S.owed || []).length > 0, won = s.promoted_at && !owes;
+    const left = Math.round((ms(s.hold_expires_at) - S.now) / 60000);
     kids.push(
       h(
         "div",
         { class: "pay" },
+        won ? wave() : null,
         h(
           "div",
           { class: "top" },
           h("b", {
-            text: owes ? "Pay what you owe first" : payIt ? "Pay " + money(s.amount_cents) : "Claim your spot",
+            text: owes
+              ? "Pay what you owe first"
+              : won
+              ? "It's your turn!"
+              : payIt
+              ? "Pay " + money(s.amount_cents)
+              : "Claim your spot",
           }),
           h("span", { class: "chip warn", text: s.promoted_at ? "A spot opened for you" : "Held for you" }),
         ),
@@ -486,7 +536,8 @@ function spotPanel(p, b) {
           text: "Your " + spot + " is held until " + until(ms(s.hold_expires_at)) + ". " +
             (owes
               ? "Pay what you owe, then " + (payIt ? "pay for" : "claim") + " it before then."
-              : (payIt ? "Pay" : "Claim it") + " before then to keep it."),
+              : (payIt ? "Pay" : "Claim it") + " before then to keep it.") +
+            (won && left > 0 && left < 120 ? " That's " + plural(left, "minute") + " from now." : ""),
         }),
         h(
           "div",
@@ -946,7 +997,7 @@ function heldNeeds() {
           ? payOwedButton()
           : payIt
           ? h("button", { class: "btn sm", text: "Pay " + money(s.amount_cents), onclick: () => pay(s) })
-          : h("button", { class: "btn sm", text: "Claim spot", onclick: () => claimHeld(s) }),
+          : h("button", { class: "btn sm", text: "Claim spot", onclick: () => claimHeld(s, true) }),
       );
     });
 }
@@ -1355,7 +1406,9 @@ export async function afterCheckout() {
     }
     history.replaceState(null, "", next.pathname + next.search + next.hash);
   }
+  const booked = result === "confirmed" && Object.values(S.mine).find(paymentConfirming);
   S.confirming = null;
+  if (booked) youreIn(booked.id, true);
   await refresh({ replace: true });
   if (!current()) return;
   if (result === "refund_failed") {

@@ -574,7 +574,11 @@
       if (a.p_kind === "practice") {
         if (F.flip?.table === "signups" && (F.flip.checkout || F.flip.id) === a.p_ref) {
           F.checkoutStatusReads = (F.checkoutStatusReads || 0) + 1;
-          if (F.checkoutStatusReads >= (F.flip.afterReads || 1)) return { status: "confirmed" };
+          if (F.checkoutStatusReads >= (F.flip.afterReads || 1)) {
+            // Stripe's webhook confirms the spot first, so the signup already says so.
+            Object.assign(F.tables.signups.find((x) => x.id === F.flip.id) || {}, F.flip.set);
+            return { status: "confirmed" };
+          }
         }
         const s = (F.tables?.signups || []).find((x) => x.id === a.p_ref);
         return s?.status === "confirmed"
