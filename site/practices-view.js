@@ -86,7 +86,7 @@ async function startCheckout(signupId, practiceId) {
   return leaveFor(r.url);
 }
 
-function claim(p, role) {
+function claim(p, role, show) {
   act(
     async () => {
       refuseIfPaused();
@@ -95,7 +95,7 @@ function claim(p, role) {
       if (s.status === "waitlist") {
         return "You are on the " + role + " waitlist. If a spot opens you get first chance at it.";
       }
-      youreIn(s.id);
+      youreIn(s.id, show);
       return {
         membership: "You're in. Covered by your membership.",
         comp: "You're in (Complimentary).",
@@ -105,6 +105,57 @@ function claim(p, role) {
     },
     (m) => m,
     { doing: full(build(p), role) ? "Joining the waitlist…" : "Saving your spot…" },
+  );
+}
+// "Same as last Tuesday?" (F46): the next open practice for someone who went to one on that weekday in each of the last
+// three weeks, the latest at the same place. The practices loaded go back 21 days, which is just enough. Only a shortcut:
+// booking it is the same claim_spot as tapping the tile, so the database still decides.
+function rebook() {
+  if (S.bookingErrors?.counts || S.bookingErrors?.owed || S.bookingErrors?.prices || S.owed?.length) return null;
+  const went = S.myHistory.filter((s) => s.status === "confirmed" && !s.no_show)
+    .map((s) => [S.practices.find((p) => p.id === s.practice_id), s]).filter(([p]) => p && !p.cancelled && isPast(p));
+  for (const p of S.practices) {
+    if (isPast(p) || p.start <= S.now || p.cancelled || isEvent(p) || S.now < opensFor(p) || problemOf(p)) continue;
+    // Booked already, waiting, or cancelled: they have made up their mind.
+    if (S.myHistory.some((s) => s.practice_id === p.id)) continue;
+    const weeksAgo = (n) => {
+      const day = new Date(pacificDate(p.start) + "T12:00:00Z");
+      day.setUTCDate(day.getUTCDate() - 7 * n);
+      return went.filter(([x]) => pacificDate(x.start) === day.toISOString().slice(0, 10));
+    };
+    const last = weeksAgo(1).find(([x]) => x.title === p.title && x.kind === p.kind);
+    if (!last || !weeksAgo(2).length || !weeksAgo(3).length) continue;
+    const role = last[1].role, b = build(p);
+    if (b[role].taken < b[role].cap) return { p, role, price: priceLine(p, role, b) };
+  }
+  return null;
+}
+function rebookRow() {
+  const again = rebook();
+  if (!again) return null;
+  const { p, role, price } = again, day = F(p.start, { weekday: "long" });
+  const spot = (p.goalieCap === 0 ? "A spot" : roleName(role)) + " at " + label(p);
+  const when = F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " at " + tm(p.start);
+  return h(
+    "div",
+    { class: "need again", "data-k": "again:" + p.id },
+    h("div", {}, h("b", { text: "Same as last " + day + "?" }), " ", h("span", { text: spot + ", " + when + "." })),
+    h("button", {
+      class: "btn sm",
+      text: "Book it",
+      "aria-label": "Book it: " + spot + ", " + when,
+      onclick: async () => {
+        const revision = sessionRevision;
+        const yes = await ask(
+          "Book " + day + "?",
+          spot + ", " + when + ". " + (price ? price + "." : ""),
+          "Book it",
+          false,
+          "Not now",
+        );
+        if (yes && revision === sessionRevision) claim(p, role, true);
+      },
+    }),
   );
 }
 // A spot opened for you and your membership, Complimentary plan or a credit covers it: claim it before the window ends.
@@ -1212,6 +1263,7 @@ export function practicesView() {
     bookingWarning,
     ...statusBanners(),
     needsYou(),
+    rebookRow(),
     install ? h("div", { class: "practice-tabs" }, tabs, install) : tabs,
   ];
   const list = S.tab === "all" ? up : up.filter(mineOf);

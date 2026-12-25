@@ -340,7 +340,7 @@ export function modal(content) {
   }
   return close;
 }
-export function ask(title, body, ok, danger) {
+export function ask(title, body, ok, danger, no = "Keep") {
   return new Promise((res) => {
     const close = modal([
       h("h3", { text: title }),
@@ -350,7 +350,7 @@ export function ask(title, body, ok, danger) {
         { class: "row end" },
         h("button", {
           class: "btn ghost",
-          text: "Keep",
+          text: no,
           onclick: () => {
             close();
             res(false);
