@@ -89,7 +89,7 @@ export function createCoachMembers({
   }
   function memberRows(list, openMember) {
     if (list === null) return loading("Loading members…");
-    if (!list.length) return h("div", { class: "empty", text: "Nobody matches." });
+    if (!list.length) return h("div", { class: "empty", text: "Nobody matches. Try part of a name or email." });
     return [
       h("small", { class: "muted", text: plural(list.length, "person").replace("persons", "people") }),
       h(
@@ -311,7 +311,7 @@ export function createCoachMembers({
       try {
         await fn("pause-membership", { user_id: m.id });
       } catch (e) {
-        throw new Error("Saved, but Stripe's renewal date did not move: " + e.message);
+        throw new Error("Saved, but Stripe's renewal date didn't move: " + e.message);
       }
     }
     return r;
@@ -758,7 +758,7 @@ export function createCoachMembers({
               m.can_sign_up &&
               !(await ask(
                 "Block " + name + "?",
-                "They can still sign in but cannot sign up for anything. Spots they already have stay.",
+                "They can still sign in but can't sign up for anything. Spots they already have stay.",
                 "Block",
                 true,
               ))

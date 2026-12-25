@@ -56,6 +56,7 @@ import {
   forgetPayLink,
   installButton,
   listenForInstall,
+  openSeason,
   payFromLink,
   practicesView,
   shortCard,
@@ -113,7 +114,7 @@ async function act(work, ok, { updateRoster = false, doing = null } = {}) {
     showProblem(
       noAnswer(e.message)
         ? "We couldn't reach the server. Check your connection, then check this page before trying again."
-        : e.message || "Could not save. Try again.",
+        : e.message || "Couldn't save that. Check your connection and try again.",
       e.field,
       place,
     );
@@ -173,7 +174,7 @@ async function readManagedPractices(managed) {
 }
 
 async function readPracticeScreen(uid, managed, opened, current) {
-  const [settings, practices, tiers, agreements, accepted, invites, owed, teamupLinked] = await Promise.all([
+  const [settings, practices, tiers, agreements, accepted, invites, owed, teamupLinked, season] = await Promise.all([
     readSettings(),
     readPractices(),
     readTiers(),
@@ -182,6 +183,7 @@ async function readPracticeScreen(uid, managed, opened, current) {
     q(sb.from("invites").select("practice_id").eq("user_id", uid)),
     rpc("my_owed").catch(() => null),
     readTeamupLink(),
+    rpc("my_season").catch(() => null),
   ]);
   if (!current()) return {};
   const ids = practices.map((p) => p.id);
@@ -217,6 +219,7 @@ async function readPracticeScreen(uid, managed, opened, current) {
     accepted,
     teamupLinked,
     owed: owed || [],
+    season,
     invites: Object.fromEntries(invites.map((i) => [i.practice_id, true])),
     roster,
     counts: Object.fromEntries((counts || []).map((c) => [c.practice_id, c])),
@@ -597,7 +600,7 @@ function publicSchedule() {
     }),
     S.pub.length
       ? h("div", { class: "list" }, S.pub.map(row))
-      : h("div", { class: "empty", text: "Nothing posted for the next four weeks yet. Check back soon." }),
+      : h("div", { class: "empty", text: "Nothing on the schedule for the next four weeks. Check back soon." }),
   );
 }
 function recoveryCodeView() {
@@ -811,7 +814,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     ? h(
       "div",
       { class: "banner bad", role: "status" },
-      h("span", { text: "Could not load this page (" + error + ")." }),
+      h("span", { text: "Couldn't load this page (" + error + ")." }),
       h("button", { class: "btn sm", text: "Try again", onclick: () => refresh() }),
     )
     : null;
@@ -841,6 +844,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       membership: S.membership,
       tiers: S.tiers,
       myCode: S.myCode,
+      season: S.season,
       email: S.session.user.email,
       staffRole: isStaffRole(),
       staff: isStaff(),
@@ -1191,6 +1195,7 @@ async function main() {
         teamupLinked: null,
         myCode: null,
         owed: [],
+        season: null,
         profiles: {},
         staffRows: [],
         coachSignups: [],
@@ -1280,6 +1285,7 @@ const account = createAccount({
   isIOS,
   isStandalone,
   installButton,
+  openSeason,
   vapidPublicKey: cfg.vapidPublicKey,
   minimumPassword: MIN_PASSWORD,
   passwordProblem,

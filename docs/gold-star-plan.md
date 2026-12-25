@@ -524,9 +524,16 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
   card (practices, favourite pool, longest streak) that's easy to share. Players can turn them off.
   - *Done when:* milestones come from the attendance the database already keeps, and the recap image holds no one
     else's data.
+  - Built: `my_season()` counts from attendance here and in TeamUp (`20261225040000_season.sql`): one quiet line on
+    Practices for a week at 5, 10, 25, 50, 75, 100, 150 and 200 practices, and from December 15 to the end of January a
+    recap (practices, favorite pool, most weeks in a row) as a picture to share (`site/season.js`), drawn on the phone
+    with no names. A season is a calendar year. A switch on Account turns both off.
 - **F48, words like a teammate.** Every empty state, error and confirmation rewritten in the club's voice: short,
   warm, and always saying what to do next.
   - *Done when:* every message in the site sits in one reviewed list, and none ends without a next step.
+  - Built: `docs/messages.md` lists every message, kept current by `scripts/list_messages.py` in CI, which also refuses
+    stiff wording such as "cannot". The stiff ones and the dead ends were rewritten. The database's own messages are not
+    in the list and are unchanged.
 
 Also picked by James, Dec 23, to build after F48:
 
@@ -535,6 +542,14 @@ Also picked by James, Dec 23, to build after F48:
 - **Goalie love.** A special thank-you when a goalie signs up, since practice depends on them.
 - **Welcome back.** A warm note for someone returning after a long break, with no guilt about the gap.
 - **The hidden wave.** Pull down to refresh, and a small tsunami rolls through. Skipped under Reduce Motion.
+
+Later still (James, Dec 25), added to the season recap:
+
+- **Your rank.** "5th most practices this season", shown to that player alone.
+- **Your match.** The player whose attendance looked most like theirs: most likely to come on the same days, a similar
+  count, the same busy months. It can name them without asking first, since players all know each other (James, Dec 25).
+  Claude's proposals: leave out anyone who turned the recap off, and keep names out of the shared picture. The switch
+  on Account says "Only I see them", so its wording changes with this.
 
 Left out: Apple and Google Wallet passes, because Apple charges $99 a year, against the savings goal.
 

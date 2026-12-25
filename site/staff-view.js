@@ -105,7 +105,7 @@ async function verifyCode(factorId, code) {
   if (error) {
     throw fieldError(
       /invalid|expired/i.test(error.message)
-        ? "That code did not work. Check the time on your phone and try the newest code."
+        ? "That code didn't work. Check the time on your phone and try the newest code."
         : error.message,
       "6-digit code",
     );
@@ -886,7 +886,7 @@ async function waiveOwed(signupId, name) {
 async function copyEmails(list) {
   const emails = [...new Set(list.filter(Boolean))];
   if (!emails.length) {
-    toast("No emails to copy.", true);
+    toast("No emails to copy yet.", true);
     return;
   }
   const text = emails.join(", ");
@@ -982,7 +982,7 @@ const withCoach =
   ) => (coachLoaded()
     ? go(...args)
     : loadCoach().then(() => go(...args), () =>
-      toast("Could not load coach tools. Check your connection and try again.", true)));
+      toast("Couldn't load coach tools. Check your connection and try again.", true)));
 const cancelPractice = withCoach((p) => scheduling.cancelPractice(p));
 const deletePractice = withCoach((p) => scheduling.deletePractice(p));
 const reopenPractice = withCoach((p) => scheduling.reopenPractice(p));
@@ -1162,7 +1162,7 @@ export function coachView() {
   if (!isStaff()) {
     return [
       h("a", { href: "#practices", class: "link", text: "← Practices" }),
-      h("div", { class: "empty", text: "Coach tools are for coaches." }),
+      h("div", { class: "empty", text: "Coach tools are for coaches. Need them? Ask an admin to add you." }),
     ];
   }
   if (isCoachOnly()) {

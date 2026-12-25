@@ -326,7 +326,7 @@ async function step(name, p, fn) {
       );
       await payOnCheckout(pl);
       await backOnSite(pl);
-      await toast(pl, "Payment confirmed. You're in!");
+      await toast(pl, "You're in! See you at the pool.");
       const s = lastSignup(P1);
       pi1 = s.pi;
       ok(
@@ -368,7 +368,7 @@ async function step(name, p, fn) {
       await pl.locator("#p-" + SOON).getByRole("button", { name: "Reserve a field spot" }).click();
       await payOnCheckout(pl);
       await backOnSite(pl);
-      await toast(pl, "Payment confirmed. You're in!");
+      await toast(pl, "You're in! See you at the pool.");
       const pi = lastSignup(SOON).pi;
       await pl.locator("#p-" + SOON).getByRole("button", { name: "Cancel spot" }).click();
       ok(
@@ -397,7 +397,7 @@ async function step(name, p, fn) {
       await pl.locator("#p-" + P2).getByRole("button", { name: "Reserve a field spot" }).click();
       await payOnCheckout(pl);
       await backOnSite(pl);
-      await toast(pl, "Payment confirmed. You're in!");
+      await toast(pl, "You're in! See you at the pool.");
       pi2 = lastSignup(P2).pi;
       const no = payment(pi2).receipt_no;
       await coach.goto(BASE + "/#coach/payments");
@@ -457,7 +457,7 @@ async function step(name, p, fn) {
       await pl.locator(".banner").filter({ hasText: "A spot opened" }).getByRole("button", { name: "Pay $15" }).click();
       await payOnCheckout(pl);
       await backOnSite(pl);
-      await toast(pl, "Payment confirmed. You're in!");
+      await toast(pl, "You're in! See you at the pool.");
       const after = lastSignup(FULL);
       ok(
         after.status === "confirmed" && after.paid_via === "stripe",
@@ -498,7 +498,10 @@ async function step(name, p, fn) {
       ok(lastSignup(LATE).status === "cancelled", "the unpaid hold expired and someone else took the only spot");
       await payOnCheckout(pl);
       await backOnSite(pl);
-      await toast(pl, "This spot was no longer available when your payment arrived, so it was refunded in full.");
+      await toast(
+        pl,
+        "That spot was gone by the time your payment arrived, so we refunded you in full. Pick another practice, or join the waitlist.",
+      );
       const paid = await until(
         "the late payment",
         () =>
@@ -530,7 +533,7 @@ async function step(name, p, fn) {
         );
         await payByBankOnCheckout(pl);
         await backOnSite(pl);
-        await toast(pl, "Membership active. Welcome!");
+        await toast(pl, "Your membership is on. Welcome! Go book a practice.");
         const m = await until("the membership", () => {
           const r = one(
             `select m.status, pl.name, m.stripe_subscription_id from public.memberships m join public.plans pl on pl.id = m.plan_id where m.user_id = '${PLAYER}'`,
@@ -590,7 +593,7 @@ async function step(name, p, fn) {
         ok(await checkoutSays(pl, /SF Tsunami event: tsunami-e2e-event-paid/), "Checkout names the event");
         await payOnCheckout(pl);
         await backOnSite(pl);
-        await toast(pl, "Payment confirmed. You're in!");
+        await toast(pl, "You're in! See you at the pool.");
         const s = lastSignup(EVENT);
         ok(
           s.status === "confirmed" && s.paid_via === "stripe" && payment(s.pi).amount_cents === 2500,
@@ -626,7 +629,7 @@ async function step(name, p, fn) {
       await card.getByRole("button", { name: "Reserve a field spot" }).click();
       await payOnCheckout(pl);
       await backOnSite(pl);
-      await toast(pl, "Payment confirmed. You're in!");
+      await toast(pl, "You're in! See you at the pool.");
       const s = lastSignup(NOREF);
       ok(s.status === "confirmed" && payment(s.pi).amount_cents === 2500, "the No refunds event is paid: $25");
       await pl.reload();
@@ -711,7 +714,7 @@ async function step(name, p, fn) {
         await p2.locator("#p-" + SAVEP).getByRole("button", { name: "Reserve a field spot" }).click();
         await payOnCheckout(p2);
         await backOnSite(p2);
-        await toast(p2, "Payment confirmed. You're in!");
+        await toast(p2, "You're in! See you at the pool.");
         ok(lastSignup(SAVEP, FRESH).status === "confirmed", "paid for a practice by card (saving the card)");
         // A session that already happened: the coach adds the player and charges the saved card.
         const PAST1 = testPractice("tsunami-e2e-after1", "-3 hours");
@@ -767,7 +770,7 @@ async function step(name, p, fn) {
         ok(await checkoutSays(p2, /\$15\.00/), "the Pay link opens Checkout for $15");
         await payOnCheckout(p2);
         await backOnSite(p2);
-        await toast(p2, "Payment received. Thank you!");
+        await toast(p2, "Got it, thank you! That one's paid.");
         const paid2 = await until("the owed payment", () => {
           const r = one(
             `select paid_via, owed_since, stripe_payment_intent as pi from public.signups where id = '${s2.id}'`,
@@ -820,7 +823,7 @@ async function step(name, p, fn) {
         ok(await checkoutSays(p2, /\$7\.50/), "Checkout charges $7.50");
         await payOnCheckout(p2);
         await backOnSite(p2);
-        await toast(p2, "Payment confirmed. You're in!");
+        await toast(p2, "You're in! See you at the pool.");
         const s = lastSignup(CODEP, FRESH);
         const code = one(`select id from public.discount_codes where code = '${name}'`);
         ok(

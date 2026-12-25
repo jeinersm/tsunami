@@ -158,6 +158,62 @@ function rebookRow() {
     }),
   );
 }
+// Milestones and the season recap (F47), from my_season: one quiet line at most, and none once the recap was opened.
+const RECAP_STORE = "tsunami.recap";
+export async function openSeason() {
+  const recap = S.season?.recap;
+  if (!recap) return;
+  try {
+    localStorage.setItem(RECAP_STORE, String(recap.season));
+  } catch (_) { /* private mode */ }
+  try {
+    await (await import("./season.js?v=__BUILD__")).seasonRecap(recap);
+    render();
+  } catch (_) {
+    toast("Couldn't load your season. Check your connection and try again.", true);
+  }
+}
+function recapSeen(season) {
+  try {
+    return localStorage.getItem(RECAP_STORE) === String(season);
+  } catch (_) {
+    return false;
+  }
+}
+function seasonRow() {
+  const { milestone, recap } = S.season || {};
+  if (milestone) {
+    return h(
+      "div",
+      { class: "need again", "data-k": "milestone" },
+      h(
+        "div",
+        {},
+        h("b", { text: "Your " + milestone + "th practice this season." }),
+        " ",
+        h("span", { text: "Nice work." }),
+      ),
+    );
+  }
+  if (!recap?.ready || recap.practices < 3 || recapSeen(recap.season)) return null;
+  return h(
+    "div",
+    { class: "need again", "data-k": "recap" },
+    h(
+      "div",
+      {},
+      h("b", { text: "Your " + recap.season + " season." }),
+      " ",
+      h("span", { text: recap.practices + " practices, and a picture to share." }),
+    ),
+    h("button", {
+      class: "btn sm",
+      text: "See it",
+      "aria-label": "See your " + recap.season + " season",
+      onclick: openSeason,
+    }),
+  );
+}
 // A spot opened for you and your membership, Complimentary plan or a credit covers it: claim it before the window ends.
 const claimHeld = (s, show) =>
   act(
@@ -186,7 +242,7 @@ async function cancelMine(s) {
   }
   if (revision !== sessionRevision) return;
   if (quote && (!quote.text || !quote.status || quote.status === "cancelled")) {
-    toast(quote?.text || "Could not check the cancellation details. Please try again.", true);
+    toast(quote?.text || "Couldn't check what you'd get back. Check your connection and try again.", true);
     return;
   }
   const wait = quote?.status === "waitlist", held = quote?.status === "pending";
@@ -874,7 +930,9 @@ function card(p) {
       Object.hasOwn(S.roster, p.id) ? rosterBlock(p, b) : h(
         "div",
         { class: "roster", role: "status" },
-        S.bookingErrors?.rosters ? "Could not load the roster." : loading("Loading the roster…"),
+        S.bookingErrors?.rosters
+          ? "Couldn't load the roster. Check your connection and try again."
+          : loading("Loading the roster…"),
         S.bookingErrors?.rosters
           ? h("button", { class: "btn sm", text: "Retry roster", onclick: () => refresh({ updateRoster: true }) })
           : null,
@@ -1254,7 +1312,7 @@ export function practicesView() {
     ? h(
       "div",
       { class: "banner warn", "data-k": "booking-load-error" },
-      h("span", { text: "Could not load " + missingDetails.join(", ") + "." }),
+      h("span", { text: "Couldn't load " + missingDetails.join(", ") + "." }),
       h("button", { class: "btn sm", text: "Reload booking details", onclick: () => refresh({ replace: true }) }),
     )
     : null;
@@ -1264,6 +1322,7 @@ export function practicesView() {
     ...statusBanners(),
     needsYou(),
     rebookRow(),
+    seasonRow(),
     install ? h("div", { class: "practice-tabs" }, tabs, install) : tabs,
   ];
   const list = S.tab === "all" ? up : up.filter(mineOf);
@@ -1273,8 +1332,8 @@ export function practicesView() {
       "div",
       { class: "empty" },
       S.tab === "all"
-        ? (isAdmin() ? "No practices yet. Add one in Coach tools." : "No practices posted yet. Check back soon.")
-        : "You are not signed up for anything. Pick a practice under All.",
+        ? (isAdmin() ? "No practices yet. Add one in Coach tools." : "No practices up yet. Check back soon.")
+        : "You're not signed up for anything yet. Pick a practice under All.",
     ));}
   // 028: sessions that ended in the last 3 days, which the player can still book (or is paying for).
   const late = past.filter((p) => lateOpen(p) && (!S.mine[p.id] || S.mine[p.id].status === "pending"));
@@ -1367,7 +1426,7 @@ export function payFromLink() {
   if (!want) return;
   payChecked = true;
   if ((S.owed || []).some((o) => o.signup_id === want)) act(() => startCheckout(want), (r) => r);
-  else toast("Nothing to pay there: it is already paid, or it was for a different account.");
+  else toast("Nothing to pay here. It's already paid, or the link was for another account.");
 }
 // Back from Stripe: poll the purchase itself. A signup payment may be for an old session that is no longer on screen.
 export async function afterCheckout() {
@@ -1388,14 +1447,14 @@ export async function afterCheckout() {
     }
     history.replaceState(null, "", u.pathname + u.search + u.hash);
     if (!pack && !member && !paid && !cancelled) {
-      toast("This older checkout link can’t confirm a payment. Check your Account for payment status.", true);
+      toast("That link is too old to confirm a payment. Your Account page shows what you've paid.", true);
       return;
     }
   }
   if (cancelled && !pack) {
     u.searchParams.delete("checkout");
     history.replaceState(null, "", u.pathname + u.search + u.hash);
-    toast("Checkout cancelled. Your spot stays held for a little while if you want to pay.");
+    toast("No payment taken. We'll hold your spot a little longer: tap Pay when you're ready.");
     return;
   }
 
@@ -1464,31 +1523,46 @@ export async function afterCheckout() {
   await refresh({ replace: true });
   if (!current()) return;
   if (result === "refund_failed") {
-    toast("Your payment was taken, but the refund failed. Contact the club before paying again.", true);
-  } else if (pack && result === "pack") toast("Bootcamp pack purchase confirmed.");
+    toast(
+      "We took your payment but the refund didn't go through. Email secretary@tsunamipolo.org before you pay again.",
+      true,
+    );
+  } else if (pack && result === "pack") toast("Your bootcamp pack is ready. Go book a session.");
   else if (pack && result === "refunded") {
-    toast("This pack was no longer available when your payment arrived, so it was refunded.", true);
-  } else if (pack && result === "failed") toast("The pack purchase did not finish.", true);
-  else if (pack) toast("Still confirming your pack purchase. Refresh in a minute.", true);
-  else if (result === "member") toast("Membership active. Welcome!");
-  else if (result === "owed") toast("Payment received. Thank you!");
-  else if (result === "confirmed") toast("Payment confirmed. You're in!");
+    toast(
+      "That pack was gone by the time your payment arrived, so we refunded it. You can still book sessions one at a time.",
+      true,
+    );
+  } else if (pack && result === "failed") toast("Your pack didn't go through. Try again from your Account page.", true);
+  else if (pack) toast("Still confirming your pack. Refresh in a minute; you won't be charged twice.", true);
+  else if (result === "member") toast("Your membership is on. Welcome! Go book a practice.");
+  else if (result === "owed") toast("Got it, thank you! That one's paid.");
+  else if (result === "confirmed") toast("You're in! See you at the pool.");
   else if (member && result === "failed") {
-    toast("Membership payment didn't go through. Check your Account for membership status and try again.", true);
+    toast("Your membership payment didn't go through. Try again from your Account page.", true);
   } else if (member && result === "refunded") {
-    toast("Your membership payment was refunded. Check your Account for details.", true);
+    toast("We refunded your membership payment. Your Account page has the details.", true);
   } else if (member && result === "partially_refunded") {
-    toast("Your membership payment was partially refunded. Check your Account for details.", true);
+    toast("We refunded part of your membership payment. Your Account page has the details.", true);
   } else if (result === "refunded") {
-    toast("This spot was no longer available when your payment arrived, so it was refunded in full.", true);
+    toast(
+      "That spot was gone by the time your payment arrived, so we refunded you in full. Pick another practice, or join the waitlist.",
+      true,
+    );
   } else if (result === "partially_refunded") {
-    toast("This spot was no longer available. The payment was only partially refunded.", true);
+    toast(
+      "That spot was gone, and only part of your payment came back. Email secretary@tsunamipolo.org and we'll fix it.",
+      true,
+    );
   } else if (result === "not_confirmed") {
-    toast("This spot could not be confirmed. Check your Account for payment and signup status.", true);
+    toast(
+      "We couldn't confirm that spot. Your Account page shows whether you paid and what you're signed up for.",
+      true,
+    );
   } else {toast(
       member
-        ? "Still confirming your membership. Refresh in a minute."
-        : "Still confirming your payment. Refresh in a minute; you will not be charged twice.",
+        ? "Still confirming your membership. Refresh in a minute; you won't be charged twice."
+        : "Still confirming your payment. Refresh in a minute; you won't be charged twice.",
       true,
     );}
 }

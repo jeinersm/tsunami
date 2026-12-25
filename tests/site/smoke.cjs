@@ -303,13 +303,14 @@ let shot = 0;
 // Also Dec 24: grey shapes while loading, and motion (F43): one more KB each, now 139 and 199.
 // And "You're in!" (F44): booking just past 139, now 140.
 // Dec 25: "Same as last Tuesday?" (F46), just past both: 141 and 200.
+// Dec 25: milestones and the season recap (F47), whose picture loads only when opened: 142 and 201.
 const BUDGETS = [
   {
     name: "Booking screen",
     hash: "#practices",
     ready: "#p-p-open",
     files: 16,
-    kb: 141,
+    kb: 142,
     ms: 1500,
     playerOnly: true,
   },
@@ -319,7 +320,7 @@ const BUDGETS = [
     ready: "nav[aria-label='Coach tools']",
     coach: true,
     files: 24,
-    kb: 200,
+    kb: 201,
     ms: 2100,
   },
 ];
@@ -506,14 +507,14 @@ async function done(t) {
         "#account",
       );
       await broken.p.getByText(
-        /Could not load this page.*Plans temporarily unavailable/,
+        /Couldn't load this page.*Plans temporarily unavailable/,
       ).waitFor();
       await broken.p.evaluate(() => {
         location.hash = "practices";
       });
       await broken.p.locator("#p-p-open").waitFor();
       ok(
-        !(await broken.p.getByText(/Could not load this page/).count()),
+        !(await broken.p.getByText(/Couldn't load this page/).count()),
         "an Account error leaves Practices usable",
       );
       await done(broken);
@@ -531,7 +532,7 @@ async function done(t) {
       ok(
         /This is what loaded at \d+:\d\d [AP]M/.test(await dropped.p.locator("#offline").innerText()) &&
           await dropped.p.locator("#p-p-open").isVisible() &&
-          !(await dropped.p.getByText(/Could not load|Failed to fetch/).count()),
+          !(await dropped.p.getByText(/Couldn't load|Failed to fetch/).count()),
         "losing the connection keeps the practices on screen and says when they loaded",
       );
       await dropped.p.evaluate(() => {
@@ -1247,7 +1248,7 @@ async function done(t) {
       await t.p.locator("#p-p-member").getByRole("button", {
         name: "Reserve a field spot",
       }).isEnabled() &&
-        !(await t.p.getByText(/Could not load everything/).count()),
+        !(await t.p.getByText(/Couldn't load everything/).count()),
       "Back from Stripe Checkout gives a working page: buttons enabled and no error",
     );
     await done(t);
@@ -1497,7 +1498,7 @@ async function done(t) {
         "#account",
         "?pack=cs_test_pack",
       );
-      await t.p.getByText(/Bootcamp pack purchase confirmed/).waitFor();
+      await t.p.getByText(/Your bootcamp pack is ready. Go book a session/).waitFor();
       ok(
         !/pack=cs_test_pack/.test(t.p.url()),
         "031: back from Checkout, the page confirms the exact purchase and tidies the address",
@@ -1802,6 +1803,68 @@ async function done(t) {
       await done(t);
     }
 
+    // 4c. Milestones and the season recap (F47): one quiet line, a picture with the player's own numbers, and a switch.
+    const recap = { season: 2026, practices: 42, pool: "Martin Luther King Jr. Pool", pool_practices: 30, streak: 9 };
+    const seasonOf = (over) => fixtures({ season: { on: true, milestone: null, recap: null, ...over } });
+    t = await page(browser, base, seasonOf({ milestone: 10, recap: { ...recap, ready: true } }));
+    const quiet = t.p.locator(".need.again");
+    await quiet.waitFor();
+    ok(
+      await quiet.count() === 1 && await quiet.textContent() === "Your 10th practice this season. Nice work.",
+      "a milestone is one quiet line, and the recap waits its turn",
+    );
+    await done(t);
+    t = await page(browser, base, seasonOf({ recap: { ...recap, ready: true } }));
+    await t.p.getByRole("button", { name: "See your 2026 season" }).click();
+    const season = t.p.getByRole("dialog", { name: "Your 2026 season" });
+    const picture = season.getByRole("img");
+    await picture.waitFor();
+    ok(
+      await picture.getAttribute("aria-label") ===
+        "My 2026 season: 42 (practices), Martin Luther King Jr. Pool (favorite pool, 30 times), " +
+          "9 weeks in a row (longest streak)",
+      "the season recap says what is in the picture, and names nobody",
+    );
+    const kept = t.p.waitForEvent("download");
+    await season.getByRole("button", { name: "Save picture" }).click();
+    ok((await kept).suggestedFilename() === "tsunami-2026.png", "the picture can be saved where it can't be shared");
+    await t.p.evaluate(() => {
+      navigator.canShare = () => true;
+      navigator.share = (what) => (window.__shared = what.files.map((f) => f.type + " " + f.name), Promise.resolve());
+    });
+    await season.getByRole("button", { name: "Close" }).click();
+    ok(!await t.p.locator(".need.again").count(), "once opened, the recap leaves Practices");
+    await t.p.evaluate(() => {
+      location.hash = "account";
+    });
+    await t.p.locator("#season").getByRole("button", { name: "See your season" }).click();
+    await season.getByRole("button", { name: "Share picture" }).click();
+    ok(
+      await t.p.evaluate(() => window.__shared.join()) === "image/png tsunami-2026.png",
+      "...stays on Account, and opens the phone's share sheet",
+    );
+    await done(t);
+    t = await page(browser, base, seasonOf({ recap: { ...recap, practices: 1, ready: false } }), "#account");
+    await t.p.locator("#season_on").click();
+    await t.p.waitForFunction(() => !document.querySelector("#season_on").checked);
+    ok(
+      t.calls.some((c) => c.name === "set_my_season_notes" && c.values.p_on === false) &&
+        await t.p.locator("#season button").count() === 0,
+      "milestones and the recap can be turned off on Account",
+    );
+    await done(t);
+    for (
+      const [why, over] of [["before December 15", { ready: false }], ["after two practices", {
+        practices: 2,
+        ready: true,
+      }]]
+    ) {
+      t = await page(browser, base, seasonOf({ recap: { ...recap, ...over } }));
+      await t.p.locator("#p-p-member").waitFor();
+      ok(!await t.p.locator(".need.again").count(), "no season recap on Practices " + why);
+      await done(t);
+    }
+
     // 5. Full list: joining the waitlist; database errors are shown as written.
     t = await page(
       browser,
@@ -1977,7 +2040,7 @@ async function done(t) {
       window.__FIXTURES.holdRpc = null;
       window.__releaseRpc("checkout_status");
     });
-    await t.p.getByText("Payment confirmed. You're in!").waitFor({
+    await t.p.getByText("You're in! See you at the pool.").waitFor({
       timeout: 15000,
     });
     ok(
@@ -1994,11 +2057,11 @@ async function done(t) {
       const [status, message] of [
         [
           "failed",
-          "Membership payment didn't go through. Check your Account for membership status and try again.",
+          "Your membership payment didn't go through. Try again from your Account page.",
         ],
         [
           "refunded",
-          "Your membership payment was refunded. Check your Account for details.",
+          "We refunded your membership payment. Your Account page has the details.",
         ],
       ]
     ) {
@@ -2038,12 +2101,12 @@ async function done(t) {
       "?member=cs_test_refund_failed",
     );
     await t.p.getByText(
-      "Your payment was taken, but the refund failed. Contact the club before paying again.",
+      "We took your payment but the refund didn't go through. Email secretary@tsunamipolo.org before you pay again.",
     )
       .waitFor();
     ok(
       !t.p.url().includes("member=") &&
-        !(await t.p.getByText("Membership active. Welcome!").count()),
+        !(await t.p.getByText("Your membership is on. Welcome! Go book a practice.").count()),
       "the returned membership checkout's refund failure takes precedence over an older active membership",
     );
     await done(t);
@@ -2056,7 +2119,7 @@ async function done(t) {
         "?" + marker,
       );
       await t.p.getByText(
-        "This older checkout link can’t confirm a payment. Check your Account for payment status.",
+        "That link is too old to confirm a payment. Your Account page shows what you've paid.",
       )
         .waitFor();
       ok(
@@ -2097,7 +2160,7 @@ async function done(t) {
       window.__FIXTURES.holdRpc = null;
       window.__releaseRpc("checkout_status");
     });
-    await t.p.getByText("Payment received. Thank you!").waitFor();
+    await t.p.getByText("Got it, thank you! That one's paid.").waitFor();
     await done(t);
 
     // 8. Membership panel: plans for sale, then an active membership with its allowance.
@@ -2162,7 +2225,7 @@ async function done(t) {
     }).click();
     await t.p.getByLabel("Phone", { exact: true }).fill("415-555-0100");
     await t.p.getByRole("button", { name: "Save and confirm" }).click();
-    await t.p.getByText("Thanks, your details are confirmed.").waitFor();
+    await t.p.getByText("Thanks, you're all set. Go pick a practice.").waitFor();
     await t.p.locator("#details").getByRole("button", {
       name: "Edit my details",
     }).waitFor();
@@ -2346,7 +2409,7 @@ async function done(t) {
       }),
     );
     await t.p.getByText(
-      "Could not load outstanding payments, prices, availability.",
+      "Couldn't load outstanding payments, prices, availability.",
     ).waitFor();
     const unavailableCard = t.p.locator("#p-p-open");
     ok(
@@ -2365,7 +2428,7 @@ async function done(t) {
       .waitFor();
     ok(
       !await t.p.getByText(
-        "Could not load outstanding payments, prices, availability.",
+        "Couldn't load outstanding payments, prices, availability.",
       ).count(),
       "a successful retry restores availability, prices and booking actions",
     );
@@ -2550,7 +2613,7 @@ async function done(t) {
     const sendNow = t.p.getByRole("button", { name: "Send refunds now" });
     if (await sendNow.count()) await sendNow.click();
     const refundToast = t.p.getByText(
-      "1 refund sent. 1 awaiting Stripe. 1 did not go through; it will be tried again.",
+      "1 refund sent. 1 awaiting Stripe. 1 didn't go through; it will be tried again.",
     );
     await refundToast.waitFor({ timeout: 5000 }).catch(() => {});
     ok(
@@ -3004,7 +3067,7 @@ async function done(t) {
     const playerCheckin = checkinFx(20);
     playerCheckin.tables.profiles[0].role = "player";
     t = await page(browser, base, playerCheckin, "#checkin/p-now");
-    await t.p.getByText("Check-in is for coaches.").waitFor();
+    await t.p.getByText("Check-in is for coaches. Need it? Ask an admin to add you.").waitFor();
     ok(
       !t.calls.some((c) => c.name === "staff_roster" || c.name === "staff_checkin_code"),
       "a player following a Coach Check-in link cannot load its roster or code",
@@ -5363,7 +5426,7 @@ async function done(t) {
       await t.p.locator("#a_usaw_expires").blur();
       await t.p.getByRole("button", { name: "Confirm my details" }).click();
     }
-    await t.p.getByText("Thanks, your details are confirmed.").waitFor();
+    await t.p.getByText("Thanks, you're all set. Go pick a practice.").waitFor();
     await t.p.evaluate(() => {
       window.__FIXTURES.slowReads = 0;
     });
@@ -6525,7 +6588,7 @@ async function done(t) {
       },
     ]);
     await t.p.getByText(
-      "unrecognized.csv does not look like a TeamUp export. Nothing was imported.",
+      "unrecognized.csv doesn't look like a TeamUp export. Nothing was imported.",
     ).waitFor();
     ok(
       !t.calls.some((c) => c.name === "coach_teamup_import" || c.name === "coach_teamup_sync"),
@@ -6750,7 +6813,7 @@ async function done(t) {
       "the TeamUp status check distinguishes a stalled worker from a healthy queued run",
     );
     ok(
-      await t.p.getByText(/Emails that did not match anyone/).isVisible() &&
+      await t.p.getByText(/Emails that didn't match anyone/).isVisible() &&
         await t.p.getByText("All Attendances: 1,201 rows").isVisible(),
       "emails that matched nobody are listed; counts read 1,201",
     );
@@ -7858,7 +7921,7 @@ async function done(t) {
     );
     await t.p.locator("#my-code").getByRole("button", { name: "Remove" })
       .click();
-    await t.p.getByText("Code removed.").waitFor();
+    await t.p.getByText("Code removed. You can add another any time.").waitFor();
     ok(
       (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k]) => k === "clear_code"),
       "a player can remove their code",
@@ -8463,7 +8526,7 @@ async function done(t) {
       "",
       "?paid=s-owed",
     );
-    await t.p.getByText("Payment received. Thank you!").waitFor();
+    await t.p.getByText("Got it, thank you! That one's paid.").waitFor();
     ok(
       true,
       "back from paying what they owed (Stripe confirmed it first): payment received",
@@ -8471,7 +8534,7 @@ async function done(t) {
     await done(t);
     t = await page(browser, base, fixtures({ owed: [] }), "", "?pay=s-gone");
     await t.p.getByText(
-      "Nothing to pay there: it is already paid, or it was for a different account.",
+      "Nothing to pay here. It's already paid, or the link was for another account.",
     ).waitFor();
     ok(
       !t.p.url().includes("pay="),
@@ -9989,7 +10052,7 @@ async function done(t) {
     await t.p.getByAltText("QR code for your authenticator app").waitFor();
     await t.p.getByLabel("6-digit code").fill("000000");
     await t.p.getByRole("button", { name: "Turn on" }).click();
-    await t.p.getByText(/That code did not work/).waitFor();
+    await t.p.getByText(/That code didn't work/).waitFor();
     ok(true, "a wrong code is refused with a plain message");
     await t.p.getByLabel("6-digit code").fill("123 456");
     await t.p.getByRole("button", { name: "Turn on" }).click();

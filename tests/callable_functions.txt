@@ -116,6 +116,7 @@ public.my_owed() | authenticated | own
 public.my_pack() | authenticated | own
 public.my_price(uuid) | authenticated | own
 public.my_prices(uuid[]) | authenticated | delegates:public.my_price
+public.my_season() | authenticated | own
 public.my_teamup_history() | authenticated | own
 public.practice_card_summaries(uuid[]) | authenticated | own
 # The public practice list for the signed-out home page: times, places, fees and spot counts, no names.
@@ -129,6 +130,7 @@ public.save_push_subscription(text,text,text) | authenticated | own
 public.self_check_in(uuid,text) | authenticated | own
 public.set_card_charge_ok(boolean) | authenticated | own
 public.set_my_discount_code(text) | authenticated | own
+public.set_my_season_notes(boolean) | authenticated | own
 public.staff_check_in(uuid,boolean) | authenticated | coach,own
 public.staff_checkin_code(uuid) | authenticated | coach
 public.staff_find_players(text) | authenticated | coach
