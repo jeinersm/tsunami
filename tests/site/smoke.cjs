@@ -793,17 +793,18 @@ async function done(t) {
     };
     t = await page(browser, base, fixtures(), "#practice-p-open", "?pay=s1", oldAddress(false));
     await t.p.waitForURL("https://new.test/**");
-    ok(
-      t.p.url() === "https://new.test/?pay=s1#practice-p-open",
-      "a browser on the old address goes to the same page on the new one",
-    );
-    await done(t);
+    const landed = t.p.url();
+    await t.ctx.close(); // not done(t): the stand-in for the new address isn't one of the app's screens
     t = await page(browser, base, fixtures(), "", "", oldAddress(true));
     await t.p.locator("#p-p-open").waitFor();
     ok(
       t.p.url().startsWith(base) && await t.p.getByText(/new address: new\.test/).isVisible() &&
         await t.p.getByRole("button", { name: "Copy link" }).isVisible(),
       "an app installed from the old address still opens, and says where to install the new one",
+    );
+    ok(
+      landed === "https://new.test/?pay=s1#practice-p-open",
+      "a browser on the old address goes to the same page on the new one",
     );
     await done(t);
 
