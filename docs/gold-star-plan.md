@@ -741,6 +741,49 @@ Each play uses the app's existing `steps` or `ball` model so coaches can approve
   - Early wing-out before the shot lands: `1` and `5` break wide to the sidelines with heads up; goalie outlets safely to a wide wing.
   - Fill all three lanes hard (two wide wings ~5–6 m outside the posts, middle driving toward 5 m).
   - Read the two defenders: if one steps to middle, hit the open wing to slide inside; if they stay wide, middle fakes and slides across cage for the 1v0. If the advantage dies, pull back to 4 m and set up 6-on-6.
+### Priority play outlines (Batch 2, coach review)
+
+Next wave of plays after Batch 1, using standard US numbering (6-on-6: `1` LW, `2` LF, `3` Point, `4` RF, `5` RW, `6` Hole set; 6-on-5: separate 4-2) and the 2 m box rule for wings.
+
+- **`6 on 5: Fast Snap (3-3 -> 4-2)` (`steps`)**:
+  - Trigger: exclusion of the hole D. Ball goes immediately to a safe perimeter hand.
+  - One-mover transition rule: **Point (`3`) drives straight down to the right post**, Hole Set (`6`) slides to the left post, and Flats (`2`, `4`) adjust into the top spots of the 4-2 box. Wings hold wide outside the 2 m box.
+  - Drill pairing: Red Cap Game (one player wears a red cap and always plays offense so both sides rep instant transitions into 4-2).
+- **`6 on 5: 2-Post Pop-Out` (`steps`)**:
+  - Set in 4-2 with the ball on a wing. Opposite post pops out toward 4–5 m on the ball side to create a clean dry pass lane.
+  - Read: if the back-line defender follows the pop-out, hit the weak-side post for a tip-in; if they stay pinned low, the popping post catches and shoots immediately.
+- **`6 on 5: 3-3 Man-Up` (`steps`) & `4-1 Man-Down` (`ball`)**:
+  - `3-3 Man-Up`: three attackers along the 2 m line (two wings outside the box + one center post) and three shooters along the 5–6 m arc. Stretches a tight 3-2 box and opens outside catch-and-shoot lanes; include a step showing the shift from 4-2 into 3-3.
+  - `4-1 Man-Down`: four perimeter/lane defenders form a tight shell around one deep post defender (`X2`) to choke inside passes against a 3-3; ball-side top defender steps out to shot-block while the opposite three pinch passing lanes.
+- **`6 on 6: 2-1 Pick Play` (`steps`)**:
+  - Standard US 6-on-6 umbrella, ball at `3` (Point) or `4` (Right flat).
+  - Left flat (`2`) swims down to set a legal screen on `X1` (or `1` screens for `2` curling up), freeing the strong-side right-handed shooter at `2` or opening a clean ballside drive into the vacated lane.
+  - Read: hit the shooter coming off the pick if defenders get caught; if defenders switch cleanly, hit the screener rolling inside.
+- **`6 on 6: Driving Through a Stuck Set` (`steps`)**:
+  - Trigger: hole set (`6`) is fronted or locked up by a strong hole D with no clean entry lane.
+  - `2` or `3` drives hard *through* the middle toward the cage, clearing the defender out; original set (`6`) releases out to the perimeter while a fresh attacker posts up on the ball-side shoulder of the open lane.
+- **`6 on 6: 4-5 Drop` (`ball`)**:
+  - `X6` plays behind set by default; strong side (`X1`, `X2`, `X3`) presses tight with hips up while the weak-side right flat/wing (`X4` or `X5`) drops deep in front of set to double-team.
+  - Ball at `1`, `2`, or `3`: `X4` drops in front of set's shoulder; `X5` cheats high into the `4–5` gap to discourage cross-pool skips. Ball swings to `4` or `5`: `X4`/`X5` close out immediately to shot-block while `X2` stunts from the weak side.
+
+### Curated video clip map (for D7, coach review)
+
+All links stay click-to-load (nothing fetched from YouTube until tapped) and need a coach's OK before players see them. Note: Shaquatics Water Polo and David Farkas are the same channel (`@Shaquatics`).
+
+| Play or skill | Video | Source |
+| --- | --- | --- |
+| M Zone (attacking & reading) | [Chalk Talk: Attacking an M-Zone](https://www.youtube.com/watch?v=-QeSIEvByP0) | KAP7 / CWPA |
+| Press, Zone & Drops overview | [The Ultimate Guide To Water Polo Defense](https://www.youtube.com/watch?v=wW3NXsYWaVo) | Shaquatics (David Farkas) |
+| Defense 101 (Press, Zone, Drops) | [Water Polo Defense 101: Press, Zone, and Drops Explained](https://www.youtube.com/watch?v=MnCnE7U5ChE) | Smarter Polo / Shaquatics |
+| Shot blocking (6-on-5 & perimeter) | [Shot Blocking Tips](https://www.youtube.com/watch?v=bLtNH46R6_A) | KAP7 / CWPA |
+| 1-2 Iso & Ballside Drives | [Ball Side Drive Technique](https://www.youtube.com/watch?v=tZ4Ah4enKsI) | KAP7 / CWPA |
+| Pressure pass release | [Chop Stroke Release](https://www.youtube.com/watch?v=vPunQYcer10) | Shaquatics (David Farkas) |
+| Counter-attack 2v1 | [2 on 1 Counter-Attack: Rotations and Fundamentals](https://www.youtube.com/watch?v=BLWSmBKeGbI) | Shaquatics (David Farkas) |
+| Counter-attack 3v2 | [3 on 2 Counter-Attack Rotations](https://www.youtube.com/watch?v=KSCFsLq9xBQ) | Shaquatics (David Farkas) |
+| Counter-attack 1v0 finish | [One on Goalie](https://www.youtube.com/watch?v=OCyp5F3uiAI) | KAP7 / CWPA |
+| Goalie fundamentals (D4/D5) | [Priorities For Training A Beginner Goalie](https://www.youtube.com/watch?v=IY3U0pT6haQ) & [Base Position For Beginners](https://www.youtube.com/watch?v=vIaUfYYKr1s) | Joey Frantz |
+| Goalie passing & outlets | [Goalie Passing Technique](https://www.youtube.com/watch?v=iy-M5JTOcrc) | KAP7 / CWPA |
+| Goalie advanced movement | [Sacrifice The Distance of Your Steps (Advanced)](https://www.youtube.com/watch?v=HEHg98DJyGA) | Joey Frantz |
 
 ### Detailed specs (D2 to D8)
 
@@ -782,15 +825,20 @@ Read on December 25:
 | [Water Polo for Players and Teachers of Aquatics](https://collegiatewaterpolo.org/wp-content/uploads/2023/05/Snyder-water-polo-book.pdf), Pete Snyder (148 pages, only parts read) | D4: skills in teaching order. D5: rules and referee signals. D6: swim and eggbeater drills, stretching, strength. 6-on-5 is chapter 8 |
 | [TISCA High School Coaching Manual](https://www.txwaterpolo.com/wp-content/uploads/2019/09/TISCA-Water-Polo-High-School-Coaching-Manual.pdf) (28 pages, only parts read) | D4, D6: conditioning, passing, shooting and goalie drills, and timed practice plans |
 | [Rule changes since 2023](https://waterpoloauthority.com/are-the-latest-rule-changes-helping-the-game/), Water Polo Authority | D5: the box in front of the goal that replaced the full-width 2 m rule |
+| [Water Polo NSW Pre-Season Swim Sets](https://www.waterpolonsw.org.au/news/pre-season-swim-set-training) | D6: 5 polo-specific swim/eggbeater sessions scalable for masters Rec vs. Competitive lanes |
+| [Conditioning Players, Monte Nitzkowski](http://www.waterpoloplanet.com/html_monte_pages2mn10_learning_the_basics1-html/) | D6: short explosive polo quickness sets (High Elbows, Bursts of 4/2, In-and-Out, Follow the Flag) |
+| [Water Polo Planet Drill Library (Bill Anttila)](http://www.waterpoloplanet.com/polo_articles.html) | D1 Plan for tonight, D4, D6: 11-category drill catalog (passing, spinning, breaking, goalie, offense patterns) |
+| [Simple 6 on 5 & Red Cap Game](http://www.waterpoloplanet.com/HTML_guest_pages/46_guest_water_polo_6_on_5.html) | D1, D4: one-mover 3-3 to 4-2 transition rule and Red Cap practice drill |
+| [USA Water Polo Professional Development & Digital Coaching Manual](https://usawaterpolo.org/sports/2018/12/19/professional-development-education.aspx) | D4, D5, D6: coach education resources (check with club coach login) |
 
 Found but not opened yet, so check them first:
 
 - [USA Water Polo's coaching manual](https://usawaterpolo.org/sports/2018/11/28/resources-coaching-manual-html.aspx) and its
   [coach education page](https://usawaterpolo.org/sports/2018/12/19/professional-development-education.aspx). Some of it may
   need a membership.
-- YouTube channels for D7: KAP7 International, Shaquatics Water Polo, David Farkas, and Joey Frantz for goalies.
+- Checked above: YouTube channels for D7 (KAP7 International, Shaquatics Water Polo / David Farkas, and Joey Frantz for goalies) and masters swim set sources.
 - More places to look: our own coaches' whiteboards and practice plans, other masters clubs' sites, and clips of our own
-  games. No good source for masters swim sets has turned up yet.
+  games. 
 
 ## What gold star means
 
