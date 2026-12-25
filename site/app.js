@@ -1268,6 +1268,10 @@ async function main() {
   // sheet, and closing it returns here without reloading the page.
   const quiet = () =>
     busy || S.ci?.dragging || document.querySelector("#modal .back") || editingField(document.activeElement);
+  if (isStandalone()) {
+    import("./pull.js?v=__BUILD__").then((pull) => pull.watchPull({ quiet, refresh: () => refresh({ replace: true }) }))
+      .catch(() => {}); // the page still refreshes by itself
+  }
   setInterval(() => {
     S.now = Date.now();
     if (document.visibilityState === "hidden") return;

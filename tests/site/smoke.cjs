@@ -306,13 +306,15 @@ let shot = 0;
 // Dec 25: "Same as last Tuesday?" (F46), just past both: 141 and 200.
 // Dec 25: milestones and the season recap (F47), whose picture loads only when opened: 142 and 201.
 // Also Dec 25: enough for a full scrimmage, and thanks to goalies. Coach tools went just past 201, now 202.
+// Also Dec 25: the hidden wave. Its code loads only in the installed app, but its styles took booking just past 142, now 143.
+// And plays: their code loads only when opened, but the plan on a card and the styles took both just past: 145 and 204.
 const BUDGETS = [
   {
     name: "Booking screen",
     hash: "#practices",
     ready: "#p-p-open",
     files: 16,
-    kb: 142,
+    kb: 145,
     ms: 1500,
     playerOnly: true,
   },
@@ -322,7 +324,7 @@ const BUDGETS = [
     ready: "nav[aria-label='Coach tools']",
     coach: true,
     files: 24,
-    kb: 202,
+    kb: 204,
     ms: 2100,
   },
 ];
@@ -774,6 +776,87 @@ async function done(t) {
       "the installed home-screen app hides the install button",
     );
     await done(t);
+
+    {
+      // The hidden wave: only the installed app has its own pull to refresh, since a browser tab already has one.
+      const pull = (p, ...moves) =>
+        p.evaluate((moves) => {
+          const target = document.querySelector("#p-p-open");
+          const send = (type, [x, y]) =>
+            target.dispatchEvent(
+              new TouchEvent(type, {
+                bubbles: true,
+                touches: type === "touchend" ? [] : [new Touch({ identifier: 1, target, clientX: x, clientY: y })],
+              }),
+            );
+          send("touchstart", [180, 200]);
+          for (const at of moves) send("touchmove", at);
+          const open = document.querySelector(".tide")?.style.getPropertyValue("--open");
+          send("touchend", moves.at(-1));
+          return open;
+        }, moves);
+      const loads = (p) => p.evaluate(() => window.__CALLS.filter((c) => c.name === "my_prices").length);
+      t = await page(browser, base, fixtures(), "", "", iosInstall(false));
+      await t.p.locator("#p-p-open").waitFor();
+      await pull(t.p, [180, 300], [180, 400]);
+      ok(!await t.p.locator(".tide i").count(), "a browser tab keeps its own pull to refresh");
+      await done(t);
+
+      t = await page(browser, base, fixtures(), "", "", iosInstall(true));
+      await t.p.locator("#p-p-open").waitFor();
+      await t.p.locator(".tide i").waitFor({ state: "attached" });
+      let loaded = await loads(t.p);
+      const small = await pull(t.p, [180, 240], [180, 280]);
+      const sideways = await pull(t.p, [300, 240], [180, 400]);
+      await t.p.evaluate(() => {
+        document.body.style.minHeight = "3000px";
+        scrollTo(0, 200);
+      });
+      const midPage = await pull(t.p, [180, 300], [180, 400]);
+      await t.p.evaluate(() => {
+        scrollTo(0, 0);
+        document.body.style.minHeight = "";
+      });
+      ok(
+        small === "40" && sideways === "0" && !Number(midPage) && await loads(t.p) === loaded &&
+          !await t.p.locator(".tide.rolling").count(),
+        "a short pull, a sideways swipe and a pull from the middle of the page refresh nothing",
+      );
+      const opened = await pull(t.p, [180, 300], [180, 400]);
+      await t.p.locator(".tide.rolling").waitFor();
+      const said = await t.p.locator(".tide [role=status]").innerText();
+      await t.p.waitForFunction(
+        (n) => window.__CALLS.filter((c) => c.name === "my_prices").length > n,
+        loaded,
+      );
+      await t.p.waitForFunction(() => {
+        const tide = document.querySelector(".tide");
+        return !tide.matches(".rolling") && tide.offsetHeight === 0 && !tide.innerText;
+      });
+      ok(
+        opened === "96" && said === "Refreshing…",
+        "pulling down in the installed app rolls the wave, says it is refreshing, loads again and closes",
+      );
+      await t.p.emulateMedia({ reducedMotion: "reduce" });
+      loaded = await loads(t.p);
+      await pull(t.p, [180, 300], [180, 400]);
+      ok(
+        !await t.p.locator(".tide i").isVisible() &&
+          await t.p.locator(".tide [role=status]").evaluate((el) => getComputedStyle(el).opacity) === "1",
+        "with Reduce Motion on, pulling down shows words and no wave",
+      );
+      await t.p.waitForFunction(
+        (n) => window.__CALLS.filter((c) => c.name === "my_prices").length > n,
+        loaded,
+      );
+      await t.p.waitForFunction(() => {
+        const tide = document.querySelector(".tide");
+        return !tide.matches(".rolling") && tide.offsetHeight === 0;
+      });
+      // The pulls above opened the page on purpose; checkLayout is for what moves by itself.
+      await t.p.evaluate(() => new Promise((done) => setTimeout(done, 100)).then(() => window.__shifts?.splice(0)));
+      await done(t);
+    }
 
     t = await page(browser, base, fixtures(), "", "", (p) =>
       p.addInitScript(() => {
