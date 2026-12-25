@@ -16,25 +16,23 @@ This file is the current status and what is left. Read it first, then:
   change did, the hosted rehearsals, the TeamUp import and duplicate review, hosting and DNS).
 - [docs/gold-star-plan.md](docs/gold-star-plan.md): the findings, what is done and what is left.
 
-## Pick up here (December 25, 2026, 3 PM Central)
+## Pick up here (December 25, 2026, 3:20 PM Central)
 
-For any agent or person taking over. Two pieces of work are open. Check each pull request on GitHub first, because it may
-have moved on since this was written.
+For any agent or person taking over. Two pieces of work have a last step left.
 
 1. **The move to app.tsunamipolo.org**: pull request 122, merged on December 25 with James's OK. What is left are
    settings outside the code and a test: its description on GitHub is a checklist of the exact steps.
    https://signup.tsunamipolo.org stays and sends browsers on, so old links keep working.
-2. **Plays and "Plan for tonight"**: pull request 124, branch `claude/project-thread-8l5cz3`. A play viewer, and coaches
-   attaching plays to a practice. James said yes to building it; merging it still needs James's OK. It has a database
-   change. What is done and left is in [the plays status note](docs/superpowers/plans/2026-12-25-plays.md). If you are
-   reading this on `main`, it has merged: check that the deploy finished, then follow "Left" there. This repo is public,
-   so never commit the club's own plays: James has the originals.
+2. **Plays and "Plan for tonight"**: merged on December 25 as pull request 124, with a database change. Check that its
+   "Deploy to production" run succeeded. Then a coach adds the club's first two plays in the app: Plays in the menu, "Add
+   plays from a file", and [tsunami-plays.json](docs/plays/tsunami-plays.json). James asked for that file to be in this
+   public repo. Ask James before adding any other play here.
 
 **After those**, the plan's [Done and left](docs/gold-star-plan.md#done-and-left) section has every remaining item.
 What James wants built next, in the order proposed to James:
 
 - Player development: [Phase 9 of the plan](docs/gold-star-plan.md#phase-9-player-development) has each piece in order,
-  where to find ideas, and the questions James hasn't answered. The play editor for coaches (D2) comes next.
+  where to find ideas, and one question James hasn't answered. The play editor for coaches (D2) comes next.
 - The season recap's rank and match (Phase 7, "later still").
 - Tournaments (Phase 8), only after James's go-ahead.
 
