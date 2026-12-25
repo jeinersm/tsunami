@@ -97,6 +97,8 @@ Migration from TeamUp
 - **Adults only** (James, Dec 24 2026). A player can't save a birthday under 18. If one came in with an import, they
   can't book, be added at the pool, or buy a membership or pack until it's corrected. A membership they already have
   goes on, and an admin decides what to do about it.
+- **Season** (`my_season`): a calendar year, Pacific time (Claude's choice, Dec 25 2026; James can change it). Practices,
+  Olympic Club sessions and bootcamps count once they end, unless marked a no-show; events don't.
 - Each practice has a Field list (default 28) and a Goalie list (default 4) with separate caps.
 - Memberships: **annual, quarterly and monthly** plans (`plans`: `interval` month/year + `interval_count`, so quarterly is 1 x 3 months). Each covers **8 practices per calendar month (Pacific)** (was 10 in the first brief; corrected by James) while active (`plans.practices_per_month`). Past the allowance, drop-in price applies. Cancelling in time gives the credit back; a late cancel still uses it. A membership set to end before the practice does not cover it.
 - Tiers (`tiers`, `profiles.tier_id`): a coach-set tier wins until `tier_until`; otherwise Member with an active

@@ -158,6 +158,62 @@ function rebookRow() {
     }),
   );
 }
+// Milestones and the season recap (F47), from my_season: one quiet line at most, and none once the recap was opened.
+const RECAP_STORE = "tsunami.recap";
+export async function openSeason() {
+  const recap = S.season?.recap;
+  if (!recap) return;
+  try {
+    localStorage.setItem(RECAP_STORE, String(recap.season));
+  } catch (_) { /* private mode */ }
+  try {
+    await (await import("./season.js?v=__BUILD__")).seasonRecap(recap);
+    render();
+  } catch (_) {
+    toast("Couldn't load your season. Check your connection and try again.", true);
+  }
+}
+function recapSeen(season) {
+  try {
+    return localStorage.getItem(RECAP_STORE) === String(season);
+  } catch (_) {
+    return false;
+  }
+}
+function seasonRow() {
+  const { milestone, recap } = S.season || {};
+  if (milestone) {
+    return h(
+      "div",
+      { class: "need again", "data-k": "milestone" },
+      h(
+        "div",
+        {},
+        h("b", { text: "Your " + milestone + "th practice this season." }),
+        " ",
+        h("span", { text: "Nice work." }),
+      ),
+    );
+  }
+  if (!recap?.ready || recap.practices < 3 || recapSeen(recap.season)) return null;
+  return h(
+    "div",
+    { class: "need again", "data-k": "recap" },
+    h(
+      "div",
+      {},
+      h("b", { text: "Your " + recap.season + " season." }),
+      " ",
+      h("span", { text: recap.practices + " practices, and a picture to share." }),
+    ),
+    h("button", {
+      class: "btn sm",
+      text: "See it",
+      "aria-label": "See your " + recap.season + " season",
+      onclick: openSeason,
+    }),
+  );
+}
 // A spot opened for you and your membership, Complimentary plan or a credit covers it: claim it before the window ends.
 const claimHeld = (s, show) =>
   act(
@@ -1264,6 +1320,7 @@ export function practicesView() {
     ...statusBanners(),
     needsYou(),
     rebookRow(),
+    seasonRow(),
     install ? h("div", { class: "practice-tabs" }, tabs, install) : tabs,
   ];
   const list = S.tab === "all" ? up : up.filter(mineOf);

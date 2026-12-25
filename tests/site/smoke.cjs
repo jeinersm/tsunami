@@ -303,13 +303,14 @@ let shot = 0;
 // Also Dec 24: grey shapes while loading, and motion (F43): one more KB each, now 139 and 199.
 // And "You're in!" (F44): booking just past 139, now 140.
 // Dec 25: "Same as last Tuesday?" (F46), just past both: 141 and 200.
+// Dec 25: milestones and the season recap (F47), whose picture loads only when opened: 142 and 201.
 const BUDGETS = [
   {
     name: "Booking screen",
     hash: "#practices",
     ready: "#p-p-open",
     files: 16,
-    kb: 141,
+    kb: 142,
     ms: 1500,
     playerOnly: true,
   },
@@ -319,7 +320,7 @@ const BUDGETS = [
     ready: "nav[aria-label='Coach tools']",
     coach: true,
     files: 24,
-    kb: 200,
+    kb: 201,
     ms: 2100,
   },
 ];
@@ -1799,6 +1800,68 @@ async function done(t) {
       t = await page(browser, base, data);
       await t.p.locator("#p-p-member").waitFor();
       ok(!await t.p.locator(".need.again").count(), "no rebooking offer " + why);
+      await done(t);
+    }
+
+    // 4c. Milestones and the season recap (F47): one quiet line, a picture with the player's own numbers, and a switch.
+    const recap = { season: 2026, practices: 42, pool: "Martin Luther King Jr. Pool", pool_practices: 30, streak: 9 };
+    const seasonOf = (over) => fixtures({ season: { on: true, milestone: null, recap: null, ...over } });
+    t = await page(browser, base, seasonOf({ milestone: 10, recap: { ...recap, ready: true } }));
+    const quiet = t.p.locator(".need.again");
+    await quiet.waitFor();
+    ok(
+      await quiet.count() === 1 && await quiet.textContent() === "Your 10th practice this season. Nice work.",
+      "a milestone is one quiet line, and the recap waits its turn",
+    );
+    await done(t);
+    t = await page(browser, base, seasonOf({ recap: { ...recap, ready: true } }));
+    await t.p.getByRole("button", { name: "See your 2026 season" }).click();
+    const season = t.p.getByRole("dialog", { name: "Your 2026 season" });
+    const picture = season.getByRole("img");
+    await picture.waitFor();
+    ok(
+      await picture.getAttribute("aria-label") ===
+        "My 2026 season: 42 (practices), Martin Luther King Jr. Pool (favorite pool, 30 times), " +
+          "9 weeks in a row (longest streak)",
+      "the season recap says what is in the picture, and names nobody",
+    );
+    const kept = t.p.waitForEvent("download");
+    await season.getByRole("button", { name: "Save picture" }).click();
+    ok((await kept).suggestedFilename() === "tsunami-2026.png", "the picture can be saved where it can't be shared");
+    await t.p.evaluate(() => {
+      navigator.canShare = () => true;
+      navigator.share = (what) => (window.__shared = what.files.map((f) => f.type + " " + f.name), Promise.resolve());
+    });
+    await season.getByRole("button", { name: "Close" }).click();
+    ok(!await t.p.locator(".need.again").count(), "once opened, the recap leaves Practices");
+    await t.p.evaluate(() => {
+      location.hash = "account";
+    });
+    await t.p.locator("#season").getByRole("button", { name: "See your season" }).click();
+    await season.getByRole("button", { name: "Share picture" }).click();
+    ok(
+      await t.p.evaluate(() => window.__shared.join()) === "image/png tsunami-2026.png",
+      "...stays on Account, and opens the phone's share sheet",
+    );
+    await done(t);
+    t = await page(browser, base, seasonOf({ recap: { ...recap, practices: 1, ready: false } }), "#account");
+    await t.p.locator("#season_on").click();
+    await t.p.waitForFunction(() => !document.querySelector("#season_on").checked);
+    ok(
+      t.calls.some((c) => c.name === "set_my_season_notes" && c.values.p_on === false) &&
+        await t.p.locator("#season button").count() === 0,
+      "milestones and the recap can be turned off on Account",
+    );
+    await done(t);
+    for (
+      const [why, over] of [["before December 15", { ready: false }], ["after two practices", {
+        practices: 2,
+        ready: true,
+      }]]
+    ) {
+      t = await page(browser, base, seasonOf({ recap: { ...recap, ...over } }));
+      await t.p.locator("#p-p-member").waitFor();
+      ok(!await t.p.locator(".need.again").count(), "no season recap on Practices " + why);
       await done(t);
     }
 
