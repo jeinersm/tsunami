@@ -547,6 +547,8 @@ Also picked by James, Dec 23, to build after F48:
   - Built: `my_season()` says when the last practice, here or in TeamUp, was over 60 days ago
     (`20261225160000_welcome_back.sql`). "You're in!" says it when they book, then a quiet line until they've been.
 - **The hidden wave.** Pull down to refresh, and a small tsunami rolls through. Skipped under Reduce Motion.
+  - Built: `site/pull.js`, loaded only by the app opened from the Home Screen, since a browser tab has its own pull to
+    refresh. With Reduce Motion on, it says "Refreshing…" instead.
 
 Later still (James, Dec 25), added to the season recap:
 
