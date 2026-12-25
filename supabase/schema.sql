@@ -8955,7 +8955,7 @@ CREATE FUNCTION public.season_for(p_user uuid, p_now timestamp with time zone) R
     SET search_path TO 'public'
     AS $$
 declare today date := (p_now at time zone 'America/Los_Angeles')::date;
-  this_year int := extract(year from today); recap_year int; mine jsonb; milestone int; recap jsonb;
+  this_year int := extract(year from today); recap_year int; mine jsonb; milestone int; recap jsonb; back boolean;
 begin
   if not coalesce((select not season_notes_off from public.profiles where id = p_user), false) then
     return jsonb_build_object('on', false);
@@ -8980,6 +8980,9 @@ begin
     > p_now - interval '7 days' then count(*) end into milestone
   from jsonb_array_elements(mine) x where extract(year from (x ->> 'day')::date) = this_year;
 
+  select coalesce(max((x ->> 'at')::timestamptz) < p_now - interval '60 days', false) into back
+  from jsonb_array_elements(mine) x;
+
   with days as (
     select (x ->> 'day')::date as day, nullif(trim(x ->> 'pool'), '') as pool from jsonb_array_elements(mine) x
     where extract(year from (x ->> 'day')::date) = recap_year
@@ -8997,7 +9000,7 @@ begin
     'ready', today >= make_date(recap_year, 12, 15)) into recap
   from days having count(*) > 0;
 
-  return jsonb_build_object('on', true, 'milestone', milestone, 'recap', recap);
+  return jsonb_build_object('on', true, 'milestone', milestone, 'recap', recap, 'back', back);
 end;
 $$;
 
