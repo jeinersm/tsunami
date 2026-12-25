@@ -393,7 +393,6 @@ ul.plain li{margin:var(--sp-2) 0}
 .chart .xl span{white-space:nowrap;text-align:center;overflow:visible;width:0;justify-self:center}
 .chart .tip{position:absolute;top:-6px;transform:translate(-50%,-100%);background:var(--text);color:var(--card);font-size:var(--fs-2);line-height:1.35;padding:var(--sp-3) var(--sp-5);border-radius:var(--r-1);width:max-content;max-width:220px;text-align:center;pointer-events:none;z-index:2}
 .chart .tip[hidden]{display:none}
-.li>b{min-width:0;overflow-wrap:anywhere}
 .li.fixed{flex-wrap:nowrap}
 .li.fixed>div{min-width:0}
 .scrollx{overflow-x:auto;-webkit-overflow-scrolling:touch}
@@ -425,6 +424,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .play-link small{color:var(--muted);font-weight:400}
 .plan-note{display:grid;gap:var(--sp-3)}
 .plan-note b{margin:0}
+#coach-plays .li>b{min-width:0;overflow-wrap:anywhere}
 .page-title{font:400 var(--fs-5)/1.15 var(--display)}
 .pool{display:block;width:100%;height:auto;border-radius:var(--r-2);background:var(--water)}
 .pool text{font:700 30px var(--body);text-anchor:middle;dominant-baseline:central}
