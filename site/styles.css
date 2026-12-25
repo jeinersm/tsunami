@@ -14,7 +14,7 @@
   --panel-line:rgb(255 255 255/.7);--panel-track:rgb(255 255 255/.18);--panel-full:#ffb59c;--panel-bad:#ffb3c4;
   --wave:#436e5b;--primary:#436e5b;--primary-ink:#ffffff;--buoy:#6aaa92;--buoy-ink:#111111;--foam:#e6f0eb;--chart:#548972;
   --good:#17703f;--good-bg:#dff3e7;--warn:#8a5200;--warn-bg:#fdecc8;--bad:#a3123f;--bad-bg:#fbe0e8;--solid-ink:#ffffff;
-  --white:#ffffff;--veil:rgb(17 17 17/.55);
+  --water:#eaf4f0;--water-ink:#4c6358;--white:#ffffff;--veil:rgb(17 17 17/.55);
   --fs-1:12px;--fs-2:14px;--fs-3:16px;--fs-4:20px;--fs-5:28px;--fs-6:36px;
   --sp-1:2px;--sp-2:4px;--sp-3:6px;--sp-4:8px;--sp-5:12px;--sp-6:16px;--sp-7:24px;--sp-8:64px;
   --r-1:8px;--r-2:12px;--r-3:16px;--r-pill:999px;
@@ -432,6 +432,30 @@ ul.plain li{margin:var(--sp-2) 0}
 @keyframes roll{from{-webkit-mask-position-x:-320px;mask-position-x:-320px}}
 .spot .cal{font-size:var(--fs-2);color:var(--panel-muted)}
 .spot .cal a,.spot .cal .linkish{color:var(--panel-text);font-size:var(--fs-2)}
+/* Plays (plays.js). The water is the same in light and dark, as the players' colors are. */
+.play-list{display:grid;gap:var(--sp-4)}
+.play-link{display:flex;flex-direction:column;justify-content:center;min-height:44px;padding:var(--sp-5);border:1px solid var(--line);border-radius:var(--r-2);background:var(--card);color:var(--text);font-weight:600;text-decoration:none;overflow-wrap:anywhere}
+.play-link:hover{border-color:var(--wave)}
+.play-link small{color:var(--muted);font-weight:400}
+.plan-note{display:grid;gap:var(--sp-3)}
+.plan-note b{margin:0}
+#coach-plays .li>b{min-width:0;overflow-wrap:anywhere}
+.page-title{font:400 var(--fs-5)/1.15 var(--display)}
+.pool{display:block;width:100%;height:auto;border-radius:var(--r-2);background:var(--water)}
+.pool text{font:700 30px var(--body);text-anchor:middle;dominant-baseline:central}
+.pool .small{font-size:25px}
+.pool .mark{font-size:22px;text-anchor:end;fill:var(--water-ink)}
+.pool .marks{fill:none;stroke:var(--water-ink);stroke-width:2;stroke-dasharray:12 9;opacity:.5}
+.pool .goal{fill:none;stroke:var(--water-ink);stroke-width:5}
+.mover{transition:transform .8s ease-in-out,opacity .3s}
+.mover.dim{opacity:.35}
+.mover.gone{opacity:0}
+.pick-row{display:grid;gap:var(--sp-3)}
+.spots{display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));gap:var(--sp-3)}
+.spots .btn{padding:var(--sp-4) var(--sp-1);min-width:0}
+.play .msg b{display:inline}
+.play-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-4)}
+.check .chip{margin-left:auto}
 /* Read by screen readers only */
 .sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 /* Most phones: a little less space in the header, so a name like "Alexandria M." fits next to the team name. */

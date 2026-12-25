@@ -31,6 +31,9 @@ export const S = {
   myHistory: [],
   allNeeds: false, // every row of the "needs you" area, not only the first few
   justIn: null, // the signup just confirmed, for its "You're in!" (practices-view.js); gone on leaving the page
+  plays: null, // the plays they may see and each practice's plan (my_plays)
+  playId: null, // the play that is open on the Plays page
+  play: null,
   goTo: null, // the section of the Account page to open at
   prices: {},
   membership: null,
@@ -229,6 +232,7 @@ export const readCoachSignups = (ids, columns = "*") =>
 export function screenKey() {
   if (S.view === "coach") return "coach/" + S.coachTab;
   if (S.view === "checkin") return "checkin/" + S.ci?.id;
+  if (S.view === "plays") return "plays/" + (S.playId || "");
   return S.view;
 }
 
