@@ -152,15 +152,17 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   const flat = (p) => ({ title: p.title, kind: p.kind, steps: p.body.steps });
   await input.setInputFiles(file("b.json", JSON.stringify({ plays: [flat(steps), flat(byBall)] })));
   await t.p.getByText("Saved 2 plays.").waitFor();
+  const listed = (n) => t.p.waitForFunction((n) => document.querySelectorAll(".play-link").length === n, n);
+  await listed(2); // the confirmation shows before the list has reloaded
   ok(
-    await t.p.locator(".play-link").count() === 2 &&
-      t.calls.filter((c) => c.name === "coach_save_play")[1].values.p_body.steps.length === 2,
+    t.calls.filter((c) => c.name === "coach_save_play")[1].values.p_body.steps.length === 2,
     "plays: a coach adds plays from a file, and one that can't be read says so",
   );
   await t.p.getByRole("button", { name: "Remove Test press" }).click();
   await t.p.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
   await t.p.getByText("Play removed.").waitFor();
-  ok(await t.p.locator(".play-link").count() === 1, "plays: ...and removes one");
+  await listed(1);
+  ok(await t.p.getByRole("link", { name: /Test wheel/ }).isVisible(), "plays: ...and removes one");
   await done(t);
 }
 module.exports = { testPlays };
