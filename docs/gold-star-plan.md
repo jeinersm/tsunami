@@ -538,8 +538,11 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
 Also picked by James, Dec 23, to build after F48:
 
 - **Golden Gate mode.** The app turns International Orange on Olympic Club days. Big tournament weeks follow with T2.
-- **"We have a game."** When enough field players and goalies have signed up for a full scrimmage, everyone going sees it.
+- **"We have a game."** When enough people have signed up for a full scrimmage, everyone going sees it.
+  - Built: `gameOn()` in `site/practices-view.js`, at 15 people in any mix (James): six in the field and one in goal a
+    side, and a rotating referee. Practices only, not events or bootcamps.
 - **Goalie love.** A special thank-you when a goalie signs up, since practice depends on them.
+  - Built: a line of thanks in "You're in!" (`justInBlock()`).
 - **Welcome back.** A warm note for someone returning after a long break, with no guilt about the gap.
 - **The hidden wave.** Pull down to refresh, and a small tsunami rolls through. Skipped under Reduce Motion.
 

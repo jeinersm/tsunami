@@ -529,6 +529,7 @@ function justInBlock(p, s) {
     wave(),
     h("h4", { text: won ? "You got the spot!" : "You're in!" }),
     h("p", { text: spot + " at " + label(p) + ", " + F(p.start, { weekday: "long" }) + " at " + tm(p.start) + "." }),
+    s.role === "goalie" ? h("p", { text: "Thank you for playing goalie. We can't play without you." }) : null,
     h(
       "div",
       { class: "acts" },
@@ -538,6 +539,18 @@ function justInBlock(p, s) {
         ? h("a", { class: "btn sm", href: directionsUrl(p), target: "_blank", rel: "noopener", text: "Directions" })
         : null,
     ),
+  );
+}
+// James's rule: 15 people make a full scrimmage, six in the field and one in goal a side and a rotating referee. Any mix
+// counts, since field players can play goal and goalies field. The counts include spots held while people pay, so it
+// says "so far". Events and bootcamps aren't scrimmages.
+function gameOn(p, b) {
+  if (isEvent(p) || p.kind === "bootcamp" || S.bookingErrors?.counts || b.total < 15) return null;
+  return h(
+    "div",
+    { class: "msg game" },
+    h("b", { text: "We have enough for a full scrimmage" }),
+    b.total + " signed up so far.",
   );
 }
 function spotPanel(p, b) {
@@ -580,6 +593,7 @@ function spotPanel(p, b) {
   if (b.mine === "going") {
     const other = s.role === "goalie" ? "field" : "goalie", justIn = S.justIn?.id === s.id;
     if (justIn) kids.push(justInBlock(p, s)); // under the tiles, so they stay where they were tapped
+    kids.push(gameOn(p, b));
     kids.push(
       h(
         "div",

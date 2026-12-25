@@ -1721,6 +1721,7 @@ async function done(t) {
         !await t.p.locator("#p-p-free .cal").count(),
       'booking shows "You\'re in!" on the card, with Add to calendar',
     );
+    ok(!await justIn.getByText("goalie").count(), "a field player isn't thanked for playing goalie");
     const [calendarFile] = await Promise.all([
       t.p.waitForEvent("download"),
       justIn.getByRole("button", { name: "Add to calendar" }).click(),
@@ -1864,6 +1865,56 @@ async function done(t) {
       ok(!await t.p.locator(".need.again").count(), "no season recap on Practices " + why);
       await done(t);
     }
+
+    // 4d. "We have a game" and goalie love: 15 signed up in any mix, for people going to a practice only.
+    const going = (id, extra) => signup("s-game", id, { status: "confirmed", hold_expires_at: null, ...extra });
+    const signedUp = (field, goalies, mine = [going("p-member")], over = {}) => {
+      const f = fixtures();
+      Object.assign(f.tables.practices.find((x) => x.id === "p-member"), over);
+      f.tables.signups = mine;
+      f.tables.practice_signup_counts = [
+        { practice_id: "p-member", field_taken: field, goalie_taken: goalies, field_waitlist: 0, goalie_waitlist: 0 },
+      ];
+      return f;
+    };
+    t = await page(browser, base, signedUp(14, 1));
+    const game = t.p.locator("#p-p-member .game");
+    await game.waitFor();
+    ok(
+      await game.textContent() === "We have enough for a full scrimmage15 signed up so far.",
+      "15 signed up, with one goalie: everyone going sees there are enough for a full scrimmage",
+    );
+    await done(t);
+    for (
+      const [why, data] of [
+        ["with 14 signed up", signedUp(12, 2)],
+        ["to someone who isn't going", signedUp(12, 3, [])],
+        ["at a bootcamp", signedUp(12, 3, undefined, { kind: "bootcamp" })],
+        ["at an event", signedUp(12, 3, undefined, { kind: "event" })],
+      ]
+    ) {
+      t = await page(browser, base, data);
+      await t.p.locator("#p-p-member .spot").waitFor();
+      ok(!await t.p.locator(".game").count(), "no game is promised " + why);
+      await done(t);
+    }
+    t = await page(
+      browser,
+      base,
+      fixtures({
+        prices: { "p-free": { via: "free", amount: 0 } },
+        claims: {
+          goalie: going(null, { id: "s-goal", role: "goalie", paid_via: "free", amount_cents: 0 }),
+        },
+      }),
+    );
+    await t.p.locator("#p-p-free").getByRole("button", { name: "Reserve a goalie spot" }).click();
+    ok(
+      await t.p.locator("#p-p-free .just-in").getByText("Thank you for playing goalie. We can't play without you.")
+        .waitFor().then(() => true),
+      "a goalie who signs up gets a thank-you of their own",
+    );
+    await done(t);
 
     // 5. Full list: joining the waitlist; database errors are shown as written.
     t = await page(
