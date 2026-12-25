@@ -38,7 +38,7 @@ This file is the current status and what is left. Read it first, then:
 **Production** (project `vpmfdpfyziyjyicebbcc`, Free plan) matches `main`:
 - All 77 migrations are applied and recorded under their file versions, the latest `20261222090000`.
 - All 15 Edge Functions are deployed from `main`, so the pinned Stripe API version (`2025-02-24.acacia`) is live.
-- The site at https://signup.tsunamipolo.org (Cloudflare Pages) serves build `5ba1613`. It publishes from `main` only
+- The site at https://app.tsunamipolo.org (Cloudflare Pages) serves build `5ba1613`. It publishes from `main` only
   after the tests pass and production has every migration and function.
 
 **Stripe** is in test mode. The test webhook endpoint has all 11 events. Beta testers have used the site since Dec 18;

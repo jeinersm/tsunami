@@ -8,7 +8,7 @@
 // It makes two short practices of its own, named tsunami-e2e-*, which accounts.py cleanup removes with the rest.
 //
 //   SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py setup <ref> /tmp/live.json
-//   SUPABASE_ACCESS_TOKEN=... SITE=https://signup.tsunamipolo.org node tests/live/staff_live.cjs /tmp/live.json <ref>
+//   SUPABASE_ACCESS_TOKEN=... SITE=https://app.tsunamipolo.org node tests/live/staff_live.cjs /tmp/live.json <ref>
 //   SUPABASE_ACCESS_TOKEN=... python3 tests/live/accounts.py cleanup <ref>
 //
 // Each screen is also checked for sideways scrolling at phone width, and with AXE=/path/to/axe.min.js scanned with

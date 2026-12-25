@@ -305,13 +305,14 @@ let shot = 0;
 // Dec 25: "Same as last Tuesday?" (F46), just past both: 141 and 200.
 // Dec 25: milestones and the season recap (F47), whose picture loads only when opened: 142 and 201.
 // Also Dec 25: enough for a full scrimmage, and thanks to goalies. Coach tools went just past 201, now 202.
+// Dec 25: config.js sends browsers on from the old address. Booking went just past 142, now 143.
 const BUDGETS = [
   {
     name: "Booking screen",
     hash: "#practices",
     ready: "#p-p-open",
     files: 16,
-    kb: 142,
+    kb: 143,
     ms: 1500,
     playerOnly: true,
   },
@@ -771,6 +772,38 @@ async function done(t) {
     ok(
       !await t.p.getByRole("button", { name: "Install Tsunami" }).count(),
       "the installed home-screen app hides the install button",
+    );
+    await done(t);
+
+    // The move to a new address (movedFrom in site/config.js): here base is the old one.
+    const oldAddress = (standalone) => async (p) => {
+      await iosInstall(standalone)(p);
+      await p.route("https://new.test/**", (r) => r.fulfill({ contentType: "text/html", body: "New address" }));
+      await p.route(
+        /\/config\.js(\?|$)/,
+        (r) =>
+          r.fulfill({
+            contentType: "text/javascript",
+            body: fs.readFileSync(path.join(SITE, "config.js"), "utf8")
+              .replace(/siteUrl: \[.*/, 'siteUrl: "https://new.test",')
+              .replace(/movedFrom: ".*"/, "movedFrom: location.origin")
+              .replace(/supabaseUrl: ".*"/, 'supabaseUrl: "https://test.supabase.test"'),
+          }),
+      );
+    };
+    t = await page(browser, base, fixtures(), "#practice-p-open", "?pay=s1", oldAddress(false));
+    await t.p.waitForURL("https://new.test/**");
+    ok(
+      t.p.url() === "https://new.test/?pay=s1#practice-p-open",
+      "a browser on the old address goes to the same page on the new one",
+    );
+    await done(t);
+    t = await page(browser, base, fixtures(), "", "", oldAddress(true));
+    await t.p.locator("#p-p-open").waitFor();
+    ok(
+      t.p.url().startsWith(base) && await t.p.getByText(/new address: new\.test/).isVisible() &&
+        await t.p.getByRole("button", { name: "Copy link" }).isVisible(),
+      "an app installed from the old address still opens, and says where to install the new one",
     );
     await done(t);
 

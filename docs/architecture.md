@@ -25,7 +25,7 @@ flowchart LR
   EF -->|SMTP| GM[Club Gmail]
   EF -->|Web Push| PH[Phones]
   AUTH -->|sign-up and reset codes| GM
-  GH[GitHub Actions] -->|publish site/| CF[Cloudflare Pages<br/>signup.tsunamipolo.org]
+  GH[GitHub Actions] -->|publish site/| CF[Cloudflare Pages<br/>app.tsunamipolo.org]
   CF --> P
 ```
 
