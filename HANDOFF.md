@@ -24,14 +24,13 @@ GitHub first, because it may have moved on since this was written.
 1. **Golden Gate mode**: pull request 123, branch `claude/project-thread-cgar7a`. It turns the app International Orange
    on Olympic Club days. James approved it and its pictures on December 25, to merge once every check passes. If you are
    reading this on `main`, it has merged: check that the deploy finished. No database change.
-2. **The move to app.tsunamipolo.org**: pull request 122, branch `claude/project-thread-lqulhd`. Its description is a
-   checklist of what is done and the exact next steps. James said yes on December 25 to every step in it. **Don't merge
-   it until https://app.tsunamipolo.org loads.** Merging changes the live database. When the move is finished, change
-   signup.tsunamipolo.org to the new address in this file.
+2. **The move to app.tsunamipolo.org**: pull request 122, merged on December 25 with James's OK. What is left are
+   settings outside the code and a test: its description on GitHub is a checklist of the exact steps.
+   https://signup.tsunamipolo.org stays and sends browsers on, so old links keep working.
 3. **Plays and "Plan for tonight"**: branch `claude/project-thread-8l5cz3`. A play viewer, and coaches attaching plays to
    a practice. James said yes to building it; merging it still needs James's OK. What is done, what is left and what
    James hasn't answered yet is in `docs/superpowers/plans/2026-12-25-plays.md` on that branch. It has a database
-   change, which needs a later timestamp than pull request 122's `20261225210000`: check that before
+   change, which needs a later timestamp than `20261225210000`, the latest applied: check that before
    merging. The club's play diagrams are confidential and this repo is public: never commit their content. James has the
    originals.
 
@@ -72,9 +71,9 @@ What James wants built next, in the order proposed to James:
 ## Status (Dec 25, 2026)
 
 **Production** (project `vpmfdpfyziyjyicebbcc`, Free plan) matches `main`:
-- All 87 migrations are applied and recorded under their file versions, the latest `20261225160000`.
+- All 88 migrations are applied and recorded under their file versions, the latest `20261225210000`.
 - All 15 Edge Functions are deployed from `main`, so the pinned Stripe API version (`2025-02-24.acacia`) is live.
-- The site at https://signup.tsunamipolo.org (Cloudflare Pages) serves `main`: the `?v=` on its
+- The site at https://app.tsunamipolo.org (Cloudflare Pages) serves `main`: the `?v=` on its
   scripts is the start of the commit it was built from. It publishes from `main` only
   after the tests pass and production has every migration and function.
 
