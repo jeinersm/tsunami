@@ -21,18 +21,19 @@ This file is the current status and what is left. Read it first, then:
 For any agent or person taking over. Three pieces of work are open, each on its own branch. Check each pull request on
 GitHub first, because it may have moved on since this was written.
 
-1. **Golden Gate mode**: pull request 123, branch `claude/project-thread-cgar7a`. Built and tested. It turns the app
-   International Orange on Olympic Club days. "Screenshot comparison" stays red until the new pictures are approved.
-   Next: get James's OK, approve the pictures (`node tests/site/screens.cjs approve <code>`, where the code is in that
-   check's log), commit, wait for every check to pass, merge. No database change.
+1. **Golden Gate mode**: pull request 123, branch `claude/project-thread-cgar7a`. It turns the app International Orange
+   on Olympic Club days. James approved it and its pictures on December 25, to merge once every check passes. If you are
+   reading this on `main`, it has merged: check that the deploy finished. No database change.
 2. **The move to app.tsunamipolo.org**: pull request 122, branch `claude/project-thread-lqulhd`. Its description is a
    checklist of what is done and the exact next steps. James said yes on December 25 to every step in it. **Don't merge
    it until https://app.tsunamipolo.org loads.** Merging changes the live database. When the move is finished, change
    signup.tsunamipolo.org to the new address in this file.
-3. **Plays and "Plan for tonight"**: a play viewer, and coaches attaching plays to a practice. James said yes to
-   building it. It is on its own `claude/project-thread-…` branch, the newest one not named above, with a note there on
-   what is done and left. It has a database change. The club's play diagrams are confidential and this repo is public:
-   never commit their content. James has the originals.
+3. **Plays and "Plan for tonight"**: branch `claude/project-thread-8l5cz3`. A play viewer, and coaches attaching plays to
+   a practice. James said yes to building it; merging it still needs James's OK. What is done, what is left and what
+   James hasn't answered yet is in `docs/superpowers/plans/2026-12-25-plays.md` on that branch. It has a database
+   change, which needs a later timestamp than pull request 122's `20261225210000`: check that before
+   merging. The club's play diagrams are confidential and this repo is public: never commit their content. James has the
+   originals.
 
 **After those**, the plan's [Done and left](docs/gold-star-plan.md#done-and-left) section has every remaining item.
 What James wants built next, in the order proposed to James:
