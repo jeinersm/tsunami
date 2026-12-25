@@ -105,7 +105,10 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
             );
           }),
         )
-        : h("div", { class: "empty", text: paymentsList.length ? "No payments match." : "No payments yet." }),
+        : h("div", {
+          class: "empty",
+          text: paymentsList.length ? "No payments match. Try another filter." : "No payments yet.",
+        }),
     ];
   }
   // Membership renewals that failed: Stripe retries them for a week or two, then cancels the membership.

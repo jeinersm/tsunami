@@ -1,0 +1,373 @@
+# Messages
+
+Every short message the site shows, written by `scripts/list_messages.py`; run it after changing one, and read
+the new line here. CI checks the list is current.
+
+How they sound (gold star plan, F48): like a teammate. Short and plain, "can't" rather than "cannot", never
+blaming the player. An error says what to do next. If money is involved, it says where the money is.
+
+`…` is filled in as the app runs, such as a name or a price, and a message built from parts is listed in parts.
+Messages from the database (`raise exception` in `supabase/schema.sql`) are shown as they are and aren't here.
+
+## Errors
+
+- Alerts weren't allowed. To turn them on, allow notifications for this site in your browser's settings. _(account.js)_
+- For safety, sign out and sign in again, then change your password. _(account.js)_
+- That code didn't work. Check the spelling, or ask a coach. _(account.js)_
+- New password _(account.js, app.js)_
+- Say what went wrong first. _(app-state.js)_
+- That didn't send. Check your connection and try again. _(app-state.js)_
+- What went wrong? _(app-state.js)_
+- An email went out less than a minute ago. Look for it, or wait a minute and try again. _(app.js)_
+- Couldn't save that. Check your connection and try again. _(app.js)_
+- Enter the code from your newest reset email. _(app.js)_
+- Enter your email and password. _(app.js)_
+- Enter your email first. _(app.js)_
+- Enter your first name. _(app.js)_
+- Enter your password. _(app.js)_
+- First name _(app.js)_
+- Reset code _(app.js)_
+- That email and password don't match. New here? Your TeamUp password doesn't work in this app, so choose "Create an account" first. Already signed up? Use "Forgot password?". _(app.js)_
+- We couldn't reach the server. Check your connection, then check this page before trying again. _(app.js)_
+- Pick the player first. _(coach-checkin.js)_
+- Add a note saying why. _(coach-members.js)_
+- Enter an amount. _(coach-members.js)_
+- Pick the first and last day. _(coach-members.js)_
+- Saved, but Stripe's renewal date didn't move: _(coach-members.js)_
+- Tick what the credits pay for. _(coach-members.js)_
+- Enter an amount up to …. _(coach-payments.js)_
+- Add a name and a price. _(coach-setup.js)_
+- Enter an email address. _(coach-setup.js)_
+- Full refund until (hours before) _(coach-setup.js)_
+- Give the tier a name. _(coach-setup.js)_
+- Name (e.g. Monthly) _(coach-setup.js)_
+- Price ($) _(coach-setup.js)_
+- Full refunds must end before (or when) refunds end. _(coach-setup.js, practice-scheduling.js)_
+- Enter an email. _(coach-teamup.js)_
+- No account with that email yet. They need to sign up first. _(coach-teamup.js)_
+- Pick a record from the list. _(coach-teamup.js)_
+- Publication is still queued. Check the TeamUp import status before trying again. _(coach-teamup.js)_
+- They are connected to two different accounts. Disconnect one first. _(coach-teamup.js)_
+- Couldn't read the file.… Nothing was changed. _(coach-usawp.js)_
+- CSV record … has a different number of fields than its header. _(csv.js)_
+- The CSV ends inside a quoted field. _(csv.js)_
+- Add a place, a date, and a start before the end. _(practice-scheduling.js)_
+- Give the event a name. _(practice-scheduling.js)_
+- Pick at least one tier, or let everyone sign up. _(practice-scheduling.js)_
+- Set a price (0 for free). _(practice-scheduling.js)_
+- 6-digit code _(staff-view.js)_
+- Enter the 6-digit code from your authenticator app. _(staff-view.js)_
+- That code didn't work. Check the time on your phone and try the newest code. _(staff-view.js)_
+- Your internet address kept changing while the code was checked (a VPN or iCloud Private Relay can do this). Turn it off for a moment, or try another network, then enter the newest code. _(staff-view.js)_
+- That didn't work. Try again in a minute. _(supabase-client.js)_
+- We couldn't confirm that went through. The page has been refreshed, so check it before trying again. _(supabase-client.js)_
+
+## Banners
+
+- Fill these in and confirm before signing up. _(account.js)_
+- Paused until _(account.js)_
+- Paused … to …. Practices on those days aren't covered, and your renewal moved _(account.js)_
+- The bank payment for your _(account.js)_
+- We brought these over from TeamUp. Check them, fill in anything missing, and confirm before signing up. _(account.js)_
+- You can't sign up right now. Talk to a coach and they'll sort it out. _(account.js)_
+- Your last payment didn't go through. Stripe will try again, but your membership only covers practices until _(account.js)_
+- Your membership is _(account.js)_
+- Your membership payment didn't go through, so it isn't covering practices right now. Stripe will try again; open Manage billing to update your card or bank account, and it covers practices again as soon as a payment goes through. _(account.js)_
+- day… later. _(account.js)_
+- tomorrow… unless a payment goes through. Open Manage billing to update your card or bank account. _(account.js)_
+- … membership didn't go through, so it hasn't started. Buy it again below with a card or another bank account. _(account.js)_
+- …. Open Manage billing to fix your payment. _(account.js)_
+- Couldn't load this page (…). _(app.js)_
+- Test version: no real money is taken. _(app.js)_
+- This site is not set up yet: add the Supabase URL and anon key to config.js. _(app.js)_
+- To pay at Stripe's checkout, use card 4242 4242 4242 4242 with any future expiry date and any 3-digit security code. _(app.js)_
+- Your account is closed. Thanks for playing with SF Tsunami. _(app.js)_
+- Try again _(app.js, saved-schedule.js)_
+- Check-in for this has closed. _(coach-checkin.js)_
+- Check-in opens at … (… minutes before). _(coach-checkin.js)_
+- Still owed _(coach-checkin.js)_
+- You can pick teams now. _(coach-checkin.js)_
+- span… owes …. They have a Pay link in the app. _(coach-checkin.js)_
+- Paused since _(coach-setup.js)_
+- …. Players can't book, join or claim from a waitlist, switch role, pay, or buy a membership or pack. _(coach-setup.js)_
+- (no name)… · … · no one by that name without an email _(coach-teamup.js)_
+- (no name)… · … · … people have that name; set it by hand below _(coach-teamup.js)_
+- , … already used by another TeamUp person (see Possible duplicates) _(coach-teamup.js)_
+- , … match more than one person _(coach-teamup.js)_
+- , … not found _(coach-teamup.js)_
+- Emails that didn't match anyone _(coach-teamup.js)_
+- Import finished _(coach-teamup.js)_
+- account… newly connected · … connected people brought up to date. _(coach-teamup.js)_
+- future booking… matched to sessions · _(coach-teamup.js)_
+- row… for people with no email left out: give them an email below, then upload … again _(coach-teamup.js)_
+- · … matched _(coach-teamup.js)_
+- Filled in details for _(coach-usawp.js)_
+- Import applied _(coach-usawp.js)_
+- card… confirmed _(coach-usawp.js)_
+- card… left for the next import _(coach-usawp.js)_
+- player… to choose their membership… skipped: clashed with another row _(coach-usawp.js)_
+- Coach tools are locked until you finish two-step sign-in. _(practices-view.js)_
+- Confirming payment… _(practices-view.js)_
+- Confirming your membership… _(practices-view.js)_
+- Couldn't load _(practices-view.js)_
+- Enter your two-step code to open coach tools. Do it within 15 minutes of signing in, or you will be signed out. _(practices-view.js)_
+- Open coach tools _(practices-view.js)_
+- Reload booking details _(practices-view.js)_
+- Stripe is telling us about your payment. This usually takes a few seconds. _(practices-view.js)_
+- Check your connection and try again. _(saved-schedule.js)_
+- This is what loaded …, so it may have changed. _(saved-schedule.js)_
+- We can't reach the server. _(saved-schedule.js)_
+- You're offline. _(saved-schedule.js)_
+- Open Reports _(staff-view.js)_
+- need… a look. _(staff-view.js)_
+
+## Notes at the foot of the screen
+
+- Couldn't check your account. Check your connection and try again. _(account.js)_
+- Couldn't close your account. Try again, or email secretary@tsunamipolo.org. _(account.js)_
+- Couldn't download your data. Check your connection and try again. _(account.js)_
+- Your data is downloading. Look in your downloads. _(account.js)_
+- Thanks. The coaches can see it now. _(app-state.js)_
+- Too many reports today. Tell a coach instead. _(app-state.js)_
+- Couldn't save the teams. Check your connection and try again. _(coach-checkin.js)_
+- Staff note saved. _(coach-members.js)_
+- Couldn't load more. Check your connection and try again. _(coach-reports.js)_
+- Couldn't download that. Check your connection and try again. _(coach-reports.js, coach-teamup.js)_
+- , … needing attention. _(coach-teamup.js)_
+- Choose only one … report at a time. Nothing was imported. _(coach-teamup.js)_
+- Couldn't confirm the import's status. Check the TeamUp summary before retrying. _(coach-teamup.js)_
+- Import failed.… Nothing was imported. _(coach-teamup.js)_
+- Import failed.… The live import was not changed. _(coach-teamup.js)_
+- Published … _(coach-teamup.js)_
+- TeamUp publication failed. Check the TeamUp summary before trying again. _(coach-teamup.js)_
+- The import is still queued for atomic publication. Check TeamUp before trying again. _(coach-teamup.js)_
+- member… in the renewal handoff _(coach-teamup.js)_
+- … doesn't look like a TeamUp export. Nothing was imported. _(coach-teamup.js)_
+- Couldn't check what you'd get back. Check your connection and try again. _(practices-view.js)_
+- Couldn't load the steps. Check your connection and try again. _(practices-view.js)_
+- Couldn't load your season. Check your connection and try again. _(practices-view.js)_
+- Got it, thank you! That one's paid. _(practices-view.js)_
+- No payment taken. We'll hold your spot a little longer: tap Pay when you're ready. _(practices-view.js)_
+- Nothing to pay here. It's already paid, or the link was for another account. _(practices-view.js)_
+- Still confirming your membership. Refresh in a minute; you won't be charged twice. _(practices-view.js)_
+- Still confirming your pack. Refresh in a minute; you won't be charged twice. _(practices-view.js)_
+- Still confirming your payment. Refresh in a minute; you won't be charged twice. _(practices-view.js)_
+- That link is too old to confirm a payment. Your Account page shows what you've paid. _(practices-view.js)_
+- That pack was gone by the time your payment arrived, so we refunded it. You can still book sessions one at a time. _(practices-view.js)_
+- That spot was gone by the time your payment arrived, so we refunded you in full. Pick another practice, or join the waitlist. _(practices-view.js)_
+- That spot was gone, and only part of your payment came back. Email secretary@tsunamipolo.org and we'll fix it. _(practices-view.js)_
+- We couldn't confirm that spot. Your Account page shows whether you paid and what you're signed up for. _(practices-view.js)_
+- We refunded part of your membership payment. Your Account page has the details. _(practices-view.js)_
+- We refunded your membership payment. Your Account page has the details. _(practices-view.js)_
+- We took your payment but the refund didn't go through. Email secretary@tsunamipolo.org before you pay again. _(practices-view.js)_
+- You're in! See you at the pool. _(practices-view.js)_
+- Your bootcamp pack is ready. Go book a session. _(practices-view.js)_
+- Your membership is on. Welcome! Go book a practice. _(practices-view.js)_
+- Your membership payment didn't go through. Try again from your Account page. _(practices-view.js)_
+- Your pack didn't go through. Try again from your Account page. _(practices-view.js)_
+- Couldn't open sharing. Try again, or take a screenshot. _(season.js)_
+- Copied … email _(staff-view.js)_
+- Couldn't load coach tools. Check your connection and try again. _(staff-view.js)_
+- No emails to copy yet. _(staff-view.js)_
+- Pick the player first. _(staff-view.js)_
+- s…. Paste them into Bcc. _(staff-view.js)_
+
+## Confirmations
+
+- Coaches can charge your saved card now. _(account.js)_
+- Coaches can no longer charge your card. _(account.js)_
+- Code removed. You can add another any time. _(account.js)_
+- For safety, sign out and sign in again, then change your password. _(account.js)_
+- Milestones and your season recap are off. _(account.js)_
+- Milestones and your season recap are on. _(account.js)_
+- New password _(account.js)_
+- Opening billing… _(account.js)_
+- Opening secure checkout… _(account.js)_
+- Paid from your account credit. Your … bootcamp sessions are on your account. _(account.js)_
+- Password changed. _(account.js)_
+- Paying with your credit… _(account.js)_
+- Thanks, saved. _(account.js)_
+- Thanks, you're all set. Go pick a practice. _(account.js)_
+- Thanks. Your USA Water Polo membership is saved. _(account.js)_
+- Your cap numbers are cleared. _(account.js)_
+- Your cap numbers are saved. _(account.js)_
+- Check your email for a reset link. _(app.js)_
+- Creating your account… _(app.js)_
+- Enter the code from your newest reset email. _(app.js)_
+- Enter your email and password. _(app.js)_
+- Enter your email first. _(app.js)_
+- Enter your first name. _(app.js)_
+- Enter your password. _(app.js)_
+- First name _(app.js)_
+- Invalid login credentials _(app.js)_
+- Password saved. _(app.js)_
+- Reset code _(app.js)_
+- Sent again. Open the newest email. _(app.js)_
+- Signing in… _(app.js)_
+- That email and password don't match. New here? Your TeamUp password doesn't work in this app, so choose "Create an account" first. Already signed up? Use "Forgot password?". _(app.js)_
+- Welcome to SF Tsunami. _(app.js)_
+- Practice cohort saved. _(coach-checkin.js)_
+- Saved. No no-shows. _(coach-checkin.js)_
+- … Checked in. _(coach-checkin.js)_
+- Blocked. _(coach-members.js)_
+- Complimentary ended. _(coach-members.js)_
+- Complimentary given. _(coach-members.js)_
+- Credits given. _(coach-members.js)_
+- Staff access removed. _(coach-members.js)_
+- Stripe's renewal date is up to date. _(coach-members.js)_
+- Their account credit is now …. _(coach-members.js)_
+- Unblocked. _(coach-members.js)_
+- Unused credits taken back. _(coach-members.js)_
+- Done. They see their tools after a refresh and two-step sign-in. _(coach-members.js, coach-setup.js)_
+- Tier saved. _(coach-members.js, coach-setup.js)_
+- Refunded … as account credit. _(coach-payments.js)_
+- Refunded …. Stripe emails the receipt. _(coach-payments.js)_
+- refund… sent. _(coach-practices.js)_
+- they… will be tried again. _(coach-practices.js)_
+- … didn't go through; _(coach-practices.js)_
+- … failed; check Reports. _(coach-practices.js)_
+- … awaiting Stripe. _(coach-practices.js, practice-scheduling.js)_
+- : everything matches. _(coach-reports.js)_
+- Checkout hold released. The player can try again. _(coach-reports.js)_
+- Marked. It won't be listed again. _(coach-reports.js)_
+- problem… to look at. _(coach-reports.js)_
+- Added. … becomes _(coach-setup.js)_
+- Cancelled. _(coach-setup.js)_
+- Full refund until (hours before) _(coach-setup.js)_
+- Full refunds must end before (or when) refunds end. _(coach-setup.js)_
+- Membership saved. _(coach-setup.js)_
+- Note updated. _(coach-setup.js)_
+- Paused. _(coach-setup.js)_
+- Pool removed. _(coach-setup.js)_
+- Pool saved. _(coach-setup.js)_
+- Published. Earlier agreements still count; new players agree to this version. _(coach-setup.js)_
+- Published. Players are asked to agree next time. _(coach-setup.js)_
+- Resumed. _(coach-setup.js)_
+- Saved …. _(coach-setup.js)_
+- Tier deleted. _(coach-setup.js)_
+- a coach… after signing up and confirming that email. _(coach-setup.js)_
+- held spot… got back the time lost. _(coach-setup.js)_
+- membership… bought with it will end at the end of the paid period; the members are emailed 14 days before. _(coach-setup.js)_
+- membership… will renew again. _(coach-setup.js)_
+- Saved. _(coach-setup.js, practice-scheduling.js)_
+- Connected. They confirm their details next time they open the app. _(coach-teamup.js)_
+- Disconnected. _(coach-teamup.js)_
+- Email saved. _(coach-teamup.js)_
+- Merged into one record: _(coach-teamup.js)_
+- Noted. They won't be suggested again. _(coach-teamup.js)_
+- booking… matched to sessions. _(coach-teamup.js)_
+- people… newly connected, _(coach-teamup.js)_
+- Couldn't apply the import. Try again. _(coach-usawp.js)_
+- Couldn't read the file.… Nothing was changed. _(coach-usawp.js)_
+- Couldn't save that answer. Try again. _(coach-usawp.js)_
+- Forgotten. Details already filled in stay. _(coach-usawp.js)_
+- Import applied. _(coach-usawp.js)_
+- Preview ready. Nothing changes until you press Apply. _(coach-usawp.js)_
+- Bootcamp added. _(practice-scheduling.js)_
+- Cancelled. … refund _(practice-scheduling.js)_
+- Deleted. _(practice-scheduling.js)_
+- Event added. _(practice-scheduling.js)_
+- Olympic Club session added. _(practice-scheduling.js)_
+- Practice added. _(practice-scheduling.js)_
+- Reopened. Signups stay cancelled. _(practice-scheduling.js)_
+- s… sent. _(practice-scheduling.js)_
+- … failed; check Practices or Reports. _(practice-scheduling.js)_
+- Joining the waitlist… _(practices-view.js)_
+- Paid from your account credit. You're in. _(practices-view.js)_
+- Saving your spot… _(practices-view.js)_
+- Spot cancelled. _(practices-view.js)_
+- Spot cancelled. Your refund is on its way. _(practices-view.js)_
+- Spot cancelled. … is on its way back to your card. _(practices-view.js)_
+- Switched to _(practices-view.js)_
+- You are on the … waitlist. If a spot opens you get first chance at it. _(practices-view.js)_
+- You're checked in. Have a good …! _(practices-view.js)_
+- You're in (Complimentary). _(practices-view.js)_
+- You're in. _(practices-view.js)_
+- You're in. Covered by your membership. _(practices-view.js)_
+- You're in. Paid with a credit. _(practices-view.js)_
+- Invite removed. _(staff-view.js)_
+- Invited …. They see it next time they open the app. _(staff-view.js)_
+- Marked paid. _(staff-view.js)_
+- Paid from their account credit. _(staff-view.js)_
+- Removed and refunded. _(staff-view.js)_
+- Removed. _(staff-view.js)_
+- Two-step sign-in done. Coach tools are open. _(staff-view.js)_
+- Waived. _(staff-view.js)_
+- to their _(staff-view.js)_
+
+## Questions before doing something
+
+- Balance … teams? _(coach-checkin.js)_
+- Switch to … teams? _(coach-checkin.js)_
+- This replaces current assignments and includes everyone in Unassigned. _(coach-checkin.js)_
+- player… from the removed teams to Unassigned? _(coach-checkin.js)_
+- Block …? _(coach-members.js)_
+- They can still sign in but can't sign up for anything. Spots they already have stay. _(coach-members.js)_
+- Anyone on it goes back to automatic (Member or Drop In). _(coach-setup.js)_
+- Delete the … tier? _(coach-setup.js)_
+- Pause bookings and payments? _(coach-setup.js)_
+- Players can't book or pay until you resume. Payments already made are still recorded. _(coach-setup.js)_
+- An empty replacement report will clear its existing rows. _(coach-teamup.js)_
+- Combine with their other TeamUp record? _(coach-teamup.js)_
+- Merge and connect _(coach-teamup.js)_
+- Merge these two TeamUp records?… and … become one record with both sets of sessions, payments and memberships. Later uploads, and signing up with either email, go to that record. This can't be undone here. _(coach-teamup.js)_
+- Publish TeamUp reports?…. _(coach-teamup.js)_
+- Publish reports _(coach-teamup.js)_
+- That account already has TeamUp history from …. Connecting … too merges the two records into one. Only do this if they are the same person. _(coach-teamup.js)_
+- Their TeamUp history no longer shows on that account and they aren't connected again automatically. The membership, unused credits and future bookings that came from TeamUp are taken back from that account. _(coach-teamup.js)_
+- …Publish these reports together? _(coach-teamup.js)_
+- Apply this import? _(coach-usawp.js)_
+- This fills in details for … under Will fill in _(coach-usawp.js)_
+- card… marked Same person _(coach-usawp.js)_
+- …, and updates membership statuses. It can't be undone here. _(coach-usawp.js)_
+- Cancel this …? _(practice-scheduling.js)_
+- Delete this …? _(practice-scheduling.js)_
+- Everyone signed up is cancelled. Card payments are refunded in full and members get the practice back. _(practice-scheduling.js)_
+- Nobody has signed up, so it is simply removed. _(practice-scheduling.js)_
+- Book it _(practices-view.js)_
+- Book …?…, …. …. _(practices-view.js)_
+- Cancel spot _(practices-view.js)_
+- Cancel your spot? _(practices-view.js)_
+- Give up this spot? _(practices-view.js)_
+- Leave the waitlist? _(practices-view.js)_
+- Leave waitlist _(practices-view.js)_
+- Not now _(practices-view.js)_
+- Charge …'s saved card? _(staff-view.js)_
+- Remove …? _(staff-view.js)_
+- Their … payment is refunded. _(staff-view.js)_
+- They allowed coach charges, and they get an email receipt from Stripe. _(staff-view.js)_
+- They lose their spot and the next person in line moves up. _(staff-view.js)_
+- They stay on the list and pay nothing. _(staff-view.js)_
+- Waive what … owes? _(staff-view.js)_
+
+## Empty screens
+
+- Nothing here yet. Your payments will show up here. _(account.js)_
+- Nothing on the schedule for the next four weeks. Check back soon. _(app.js)_
+- Check-in is for coaches. Need it? Ask an admin to add you. _(coach-checkin.js)_
+- Couldn't load the roster (…). Check your connection and try again. _(coach-checkin.js)_
+- Loading the roster… _(coach-checkin.js)_
+- That session isn't in the list any more. Pick another one. _(coach-checkin.js)_
+- Nobody matches. Try part of a name or email. _(coach-members.js, coach-teamup.js)_
+- No payments match. Try another filter. _(coach-payments.js)_
+- No payments yet. _(coach-payments.js, history-view.js)_
+- Nothing scheduled. Add a practice to get started. _(coach-practices.js)_
+- Nothing waiting. Refunds that haven't gone through show up here. _(coach-practices.js)_
+- It hasn't run yet. _(coach-reports.js)_
+- No errors or reports. _(coach-reports.js)_
+- No pauses. _(coach-reports.js)_
+- No payments in this period. _(coach-reports.js)_
+- No sessions in the last 90 days. _(coach-reports.js)_
+- Nobody has account credit. _(coach-reports.js)_
+- None in the next 14 days. _(coach-reports.js)_
+- None in the next 30 days. _(coach-reports.js)_
+- Nothing needs a look. _(coach-reports.js)_
+- Nothing yet. _(coach-reports.js)_
+- No memberships yet. _(coach-setup.js)_
+- Nothing imported yet. _(coach-teamup.js)_
+- Nothing here yet. Try another filter. _(history-view.js)_
+- No practices up yet. Check back soon. _(practices-view.js)_
+- No practices yet. Add one in Coach tools. _(practices-view.js)_
+- You're not signed up for anything yet. Pick a practice under All. _(practices-view.js)_
+- Checking two-step sign-in… _(staff-view.js)_
+- Coach tools are for coaches. Need them? Ask an admin to add you. _(staff-view.js)_

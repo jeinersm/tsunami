@@ -114,7 +114,7 @@ async function act(work, ok, { updateRoster = false, doing = null } = {}) {
     showProblem(
       noAnswer(e.message)
         ? "We couldn't reach the server. Check your connection, then check this page before trying again."
-        : e.message || "Could not save. Try again.",
+        : e.message || "Couldn't save that. Check your connection and try again.",
       e.field,
       place,
     );
@@ -600,7 +600,7 @@ function publicSchedule() {
     }),
     S.pub.length
       ? h("div", { class: "list" }, S.pub.map(row))
-      : h("div", { class: "empty", text: "Nothing posted for the next four weeks yet. Check back soon." }),
+      : h("div", { class: "empty", text: "Nothing on the schedule for the next four weeks. Check back soon." }),
   );
 }
 function recoveryCodeView() {
@@ -814,7 +814,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     ? h(
       "div",
       { class: "banner bad", role: "status" },
-      h("span", { text: "Could not load this page (" + error + ")." }),
+      h("span", { text: "Couldn't load this page (" + error + ")." }),
       h("button", { class: "btn sm", text: "Try again", onclick: () => refresh() }),
     )
     : null;
