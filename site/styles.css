@@ -401,7 +401,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .wave{height:20px;background:var(--panel-accent);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='20'%3E%3Cpath d='M0 12Q20 -4 40 12T80 12V20H0Z'/%3E%3C/svg%3E") 0 0/80px 20px repeat-x;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='20'%3E%3Cpath d='M0 12Q20 -4 40 12T80 12V20H0Z'/%3E%3C/svg%3E") 0 0/80px 20px repeat-x}
 .just-in,.pay:has(.wave){border-radius:var(--r-2);overflow:hidden;background:var(--panel-you);padding:0 var(--sp-5) var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-4)}
 :is(.just-in,.pay)>.wave{margin:0 calc(-1*var(--sp-5));transform:scaleY(-1)}
-.just-in h4{margin:0;font:500 var(--fs-5)/1.1 var(--display)}
+.game b,.just-in h4{margin:0;font:500 var(--fs-5)/1.1 var(--display)}
 .just-in .acts{justify-content:flex-start}
 .just-in.new{animation:appear .2s ease-out}
 .just-in.new .wave{animation:roll 1.4s ease-out}
