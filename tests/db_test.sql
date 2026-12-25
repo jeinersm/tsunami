@@ -9039,7 +9039,7 @@ rollback;
 \i supabase/migrations/20261224180000_adults_only.sql
 \i supabase/migrations/20261225040000_season.sql
 \i supabase/migrations/20261225160000_welcome_back.sql
-\i supabase/migrations/20261225210000_plays.sql
+\i supabase/migrations/20261225220000_plays.sql
 select pg_temp.chk('rule: signed-out visitors can run two database functions: the schedule, and reporting an app error',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
@@ -9525,7 +9525,7 @@ select pg_temp.fails('season: signed out, there is nothing', 'select public.my_s
 select pg_temp.fails('season: ...and nothing to switch', 'select public.set_my_season_notes(true)', 'Sign in first');
 rollback;
 
--- Plays and the plan for a practice (20261225210000). Made-up plays: the real ones never go in this repo.
+-- Plays and the plan for a practice (20261225220000). Made-up plays: the real ones never go in this repo.
 begin;
 \set PL_NEW 91a70000-0000-0000-0000-0000000000a1
 \set PL_WAS 91a70000-0000-0000-0000-0000000000a2
