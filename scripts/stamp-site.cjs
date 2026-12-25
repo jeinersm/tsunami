@@ -34,6 +34,7 @@ const imports = {
   "history-view.js": ["view-helpers.js"],
   "install-help.js": ["app-state.js", "view-helpers.js"],
   "season.js": ["app-state.js", "view-helpers.js"],
+  "pull.js": ["app-state.js", "view-helpers.js"],
   "offline-page.js": ["saved-schedule.js", "view-helpers.js"],
   "saved-schedule.js": ["view-helpers.js"],
   "problems.js": ["view-helpers.js"],
@@ -42,6 +43,7 @@ const imports = {
 // Coach tools' code loads only when it is needed (staff-view.js, loadCoach and loadUsawp; the CSV reader when TeamUp
 // files are chosen), and so do the steps for installing, with import("./<file>?v=<build>").
 const loadedLater = {
+  "app.js": ["pull.js"],
   "practices-view.js": ["install-help.js", "season.js"],
   "staff-view.js": [
     "coach-checkin.js",
