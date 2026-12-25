@@ -109,11 +109,14 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Coach tools are locked until you finish two-step sign-in. _(practices-view.js)_
 - Confirming payment… _(practices-view.js)_
 - Confirming your membership… _(practices-view.js)_
+- Copy link _(practices-view.js)_
 - Couldn't load _(practices-view.js)_
 - Enter your two-step code to open coach tools. Do it within 15 minutes of signing in, or you will be signed out. _(practices-view.js)_
+- Link copied. Paste it into your browser. _(practices-view.js)_
 - Open coach tools _(practices-view.js)_
 - Reload booking details _(practices-view.js)_
 - Stripe is telling us about your payment. This usually takes a few seconds. _(practices-view.js)_
+- Tsunami has a new address: …. Open it in your browser, sign in and install it from there, then delete this app. If you use phone alerts, turn them on again in the new one. _(practices-view.js)_
 - Check your connection and try again. _(saved-schedule.js)_
 - This is what loaded …, so it may have changed. _(saved-schedule.js)_
 - We can't reach the server. _(saved-schedule.js)_
