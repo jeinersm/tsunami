@@ -308,13 +308,14 @@ let shot = 0;
 // Dec 25: config.js sends browsers on from the old address. With the hidden wave below,
 // that and the notice in an app installed from there took coach tools just past 202, now 203.
 // Also Dec 25: the hidden wave. Its code loads only in the installed app, but its styles took booking just past 142, now 143.
+// Also Dec 25: Golden Gate mode, colours and all, took both just past: 144 and 204.
 const BUDGETS = [
   {
     name: "Booking screen",
     hash: "#practices",
     ready: "#p-p-open",
     files: 16,
-    kb: 143,
+    kb: 144,
     ms: 1500,
     playerOnly: true,
   },
@@ -324,7 +325,7 @@ const BUDGETS = [
     ready: "nav[aria-label='Coach tools']",
     coach: true,
     files: 24,
-    kb: 203,
+    kb: 204,
     ms: 2100,
   },
 ];
@@ -776,6 +777,59 @@ async function done(t) {
       "the installed home-screen app hides the install button",
     );
     await done(t);
+
+    // Golden Gate mode: International Orange all day on Olympic Club days, in San Francisco time.
+    {
+      const wears = (p) =>
+        p.evaluate(() => ({
+          orange: getComputedStyle(document.querySelector("header.top")).backgroundColor === "rgb(192, 54, 44)" ||
+            getComputedStyle(document.querySelector("header.top")).backgroundColor === "rgb(156, 43, 34)",
+          words: document.querySelector(".brand small").textContent,
+          bar: document.querySelector('meta[name="theme-color"]').content,
+        }));
+      const clubNight = (over) => {
+        const fx = fixtures();
+        const today = new Date();
+        fx.tables.practices.push(practice("p-club", 0, {
+          kind: "olympic_club",
+          title: "The Olympic Club",
+          starts_at: new Date(today.getTime() - 60e3).toISOString(),
+          ends_at: new Date(today.getTime() + 36e5).toISOString(),
+          field_cap: 14,
+          goalie_cap: 0,
+          ...over,
+        }));
+        return fx;
+      };
+      t = await page(browser, base, clubNight(), "#practices");
+      await t.p.locator("#p-p-open").waitFor();
+      let look = await wears(t.p);
+      ok(
+        look.orange && look.words === "Olympic Club day" && look.bar === "#c0362c",
+        "on an Olympic Club day the app wears International Orange and says why",
+      );
+      await t.p.goto(base + "/#account");
+      await t.p.locator("#your-data").waitFor();
+      ok((await wears(t.p)).orange, "Golden Gate mode lasts from screen to screen");
+      await done(t);
+
+      for (
+        const [why, over] of [
+          ["a cancelled Olympic Club session", { cancelled: true }],
+          ["an ordinary practice", { kind: "practice" }],
+          ["the day before Olympic Club", {
+            starts_at: new Date(Date.now() + 864e5).toISOString(),
+            ends_at: new Date(Date.now() + 864e5 + 36e5).toISOString(),
+          }],
+        ]
+      ) {
+        t = await page(browser, base, clubNight(over), "#practices");
+        await t.p.locator("#p-p-open").waitFor();
+        look = await wears(t.p);
+        ok(!look.orange && look.words === "Practice signup" && look.bar === "#436e5b", "the usual colours on " + why);
+        await done(t);
+      }
+    }
 
     // The move to a new address (movedFrom in site/config.js): here base is the old one.
     const oldAddress = (standalone) => async (p) => {

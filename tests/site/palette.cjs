@@ -57,8 +57,12 @@ const names = (block) =>
 function paletteChecks(site) {
   const css = fs.readFileSync(path.join(site, "styles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const from = css.indexOf(":root,"), rest = css.indexOf("*{box-sizing");
-  const roots = [...css.slice(from, rest).matchAll(/(?::root|\[data-theme)[^{]*\{([^}]*)\}/g)].map((m) => m[1]);
+  const top = css.slice(from, rest), gateBlock = /\.gate[^{]*\{([^}]*)\}/g;
+  const roots = [...top.replace(gateBlock, "").matchAll(/(?::root|\[data-theme)[^{]*\{([^}]*)\}/g)].map((m) => m[1]);
   const day = names(roots[0]), night = { ...day, ...names(roots[1]) };
+  // Golden Gate mode changes some of the names on Olympic Club days.
+  const gates = [...top.matchAll(gateBlock)].map((m) => m[1]);
+  const gate = { ...day, ...names(gates[0]) }, gateNight = { ...night, ...names(gates[0]), ...names(gates[1]) };
   const out = [];
   const check = (bad, label) => out.push([!bad.length, label + (bad.length ? ": " + bad.join(", ") : "")]);
 
@@ -67,7 +71,13 @@ function paletteChecks(site) {
     "colours: every one is a name from the top of styles.css (shadows aside)",
   );
   check(roots.length === 3 && roots[1].trim() === roots[2].trim() ? [] : ["they differ"], "colours: one dark mode");
-  for (const [mode, c] of [["light", day], ["dark", night]]) {
+  check(
+    gates.length === 3 && gates[1].trim() === gates[2].trim() ? [] : ["they differ"],
+    "colours: one dark mode in Golden Gate mode too",
+  );
+  for (
+    const [mode, c] of [["light", day], ["dark", night], ["light Golden Gate", gate], ["dark Golden Gate", gateNight]]
+  ) {
     const weak = (pairs, least) =>
       pairs.flatMap(([a, backs]) =>
         backs.filter((b) => !(contrast(c[a], c[b]) >= least))
