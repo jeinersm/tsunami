@@ -304,6 +304,7 @@ let shot = 0;
 // And "You're in!" (F44): booking just past 139, now 140.
 // Dec 25: "Same as last Tuesday?" (F46), just past both: 141 and 200.
 // Dec 25: milestones and the season recap (F47), whose picture loads only when opened: 142 and 201.
+// Also Dec 25: enough for a full scrimmage, and thanks to goalies. Coach tools went just past 201, now 202.
 const BUDGETS = [
   {
     name: "Booking screen",
@@ -320,7 +321,7 @@ const BUDGETS = [
     ready: "nav[aria-label='Coach tools']",
     coach: true,
     files: 24,
-    kb: 201,
+    kb: 202,
     ms: 2100,
   },
 ];
