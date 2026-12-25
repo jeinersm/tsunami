@@ -405,6 +405,15 @@ ul.plain li{margin:var(--sp-2) 0}
 .just-in .acts{justify-content:flex-start}
 .just-in.new{animation:appear .2s ease-out}
 .just-in.new .wave{animation:roll 1.4s ease-out}
+/* Pull down to refresh (pull.js): the page opens under the header, a crest rises with the pull, then rolls across. */
+.pulls{overscroll-behavior-y:none}
+.tide{height:calc(1px*var(--open,0));overflow:hidden;position:relative;background:var(--foam);transition:height .25s ease-out}
+.tide.held{transition:none}
+.tide i{position:absolute;bottom:0;left:0;width:150px;height:56px;background:var(--wave);-webkit-mask:var(--crest) no-repeat;mask:var(--crest) no-repeat;transform:translate(calc(-150px + 110px*var(--at,0)),calc(40px*(1 - var(--at,0))));--crest:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 150 56'%3E%3Cpath d='M0 56C44 54 52 6 100 4C126 3 140 18 137 34C131 22 117 19 108 26C99 34 106 50 128 56Z'/%3E%3C/svg%3E")}
+.tide.rolling i{animation:surge 1.4s ease-in infinite}
+@keyframes surge{from{transform:translateX(-40px)}to{transform:translateX(100vw)}}
+.tide span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:var(--fs-2);font-weight:600;opacity:0}
+@media (prefers-reduced-motion:reduce){.tide i{display:none}.tide span{opacity:1}}
 @keyframes roll{from{-webkit-mask-position-x:-320px;mask-position-x:-320px}}
 .spot .cal{font-size:var(--fs-2);color:var(--panel-muted)}
 .spot .cal a,.spot .cal .linkish{color:var(--panel-text);font-size:var(--fs-2)}

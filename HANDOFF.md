@@ -14,7 +14,7 @@ This file is the current status and what is left. Read it first, then:
 - [docs/decisions/](docs/decisions/): why it is built this way.
 - [docs/history.md](docs/history.md): every migration in one line and the full status log to Dec 22, 2026 (what each
   change did, the hosted rehearsals, the TeamUp import and duplicate review, hosting and DNS).
-- [docs/gold-star-plan.md](docs/gold-star-plan.md): the open findings and the plan to close them.
+- [docs/gold-star-plan.md](docs/gold-star-plan.md): the findings, what is done and what is left.
 
 ## Working rules
 
@@ -38,7 +38,7 @@ This file is the current status and what is left. Read it first, then:
 **Production** (project `vpmfdpfyziyjyicebbcc`, Free plan) matches `main`:
 - All 77 migrations are applied and recorded under their file versions, the latest `20261222090000`.
 - All 15 Edge Functions are deployed from `main`, so the pinned Stripe API version (`2025-02-24.acacia`) is live.
-- The site at https://app.tsunamipolo.org (Cloudflare Pages) serves build `5ba1613`. It publishes from `main` only
+- The site at https://signup.tsunamipolo.org (Cloudflare Pages) serves build `5ba1613`. It publishes from `main` only
   after the tests pass and production has every migration and function.
 
 **Stripe** is in test mode. The test webhook endpoint has all 11 events. Beta testers have used the site since Dec 18;
@@ -66,8 +66,8 @@ DNS has SPF and DMARC; DKIM waits for a key.
 (Supabase and the site), and the site refuses leaked passwords. Coach tools need two-step sign-in. No captcha until the
 sign-in logs show a need ([docs/decisions/0009-no-captcha-yet.md](docs/decisions/0009-no-captcha-yet.md)).
 
-**Quality work.** Gold star plan Phase 1 is done (#66 to #71): reviewed list of callable functions, pinned CI actions
-with Dependabot, foreign-key indexes, the leaked-password check. Phase 2 (readable code and docs) is under way.
+**Quality work.** What is done and what is left is at the top of the
+[gold star plan](docs/gold-star-plan.md#done-and-left).
 
 ## Left before launch
 
