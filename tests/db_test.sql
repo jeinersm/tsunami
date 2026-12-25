@@ -9037,6 +9037,7 @@ rollback;
 \i supabase/migrations/20261224010000_app_alerts.sql
 \i supabase/migrations/20261224040000_free_plan_limits.sql
 \i supabase/migrations/20261224180000_adults_only.sql
+\i supabase/migrations/20261225040000_season.sql
 select pg_temp.chk('rule: signed-out visitors can run two database functions: the schedule, and reporting an app error',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
@@ -9444,6 +9445,71 @@ select pg_temp.chk('...and correct a wrong birthday, which clears the way',
   (public.my_price(:'PF') ->> 'problem') is null);
 select pg_temp.chk('the data download says what is not in it',
   public.my_data() ->> 'about' like '%coaches'' notes%secretary@tsunamipolo.org%');
+rollback;
+
+-- Milestones and the season recap (20261225040000), at fixed dates in 2025 and 2026.
+begin;
+\set SE_P 5ea50000-0000-0000-0000-0000000000a1
+\set SE_O 5ea50000-0000-0000-0000-0000000000a2
+select pg_temp.acct(:'SE_P', 'Sam', 'Season', date '1990-01-01');
+select pg_temp.acct(:'SE_O', 'Olly', 'Other', date '1990-01-01');
+create function pg_temp.went(p_user uuid, p_at timestamptz, p_title text default 'MLK Pool',
+  p_kind text default 'practice', p_no_show boolean default false) returns void language sql as $f$
+  with p as (insert into public.practices (title, starts_at, ends_at, kind, name, fee_cents)
+    values (p_title, p_at, p_at + interval '2 hours', p_kind, case p_kind when 'event' then 'Party' else '' end, 0)
+    returning id)
+  insert into public.signups (practice_id, user_id, role, status, paid_via, no_show)
+    select id, p_user, 'field', 'confirmed', 'free', p_no_show from p $f$;
+select pg_temp.chk('season: nothing to say before the first practice',
+  public.season_for(:'SE_P', '2026-03-01 12:00-08') = '{"on": true, "milestone": null, "recap": null}');
+-- Four Tuesdays in a row in February, one at another pool; then what must not count.
+select pg_temp.went(:'SE_P', '2026-02-03 19:00-08'), pg_temp.went(:'SE_P', '2026-02-10 19:00-08'),
+  pg_temp.went(:'SE_P', '2026-02-17 19:00-08'), pg_temp.went(:'SE_P', '2026-02-24 19:00-08', 'Balboa Pool');
+select pg_temp.went(:'SE_P', '2026-03-03 19:00-08', 'MLK Pool', 'practice', true),
+  pg_temp.went(:'SE_P', '2026-03-04 19:00-08', 'City Hall', 'event'),
+  pg_temp.went(:'SE_P', '2025-12-30 19:00-08', 'Balboa Pool'), pg_temp.went(:'SE_O', '2026-03-05 19:00-08');
+select pg_temp.chk('season: counts practices, the favourite pool and the weeks in a row; no no-shows, events or others',
+  public.season_for(:'SE_P', '2026-03-06 12:00-08') = '{"on": true, "milestone": null, "recap": {"season": 2026,
+    "practices": 4, "pool": "MLK Pool", "pool_practices": 3, "streak": 4, "ready": false}}');
+select pg_temp.went(:'SE_P', '2026-03-10 19:00-07', 'MLK Pool', 'olympic_club');
+select pg_temp.chk('season: a practice still going on is not counted',
+  (public.season_for(:'SE_P', '2026-03-10 20:00-07') #>> '{recap,practices}')::int = 4);
+select pg_temp.chk('season: the 5th practice is a milestone',
+  (public.season_for(:'SE_P', '2026-03-10 21:30-07') ->> 'milestone')::int = 5);
+select pg_temp.chk('season: ...for a week', public.season_for(:'SE_P', '2026-03-18 12:00-07') ->> 'milestone' is null);
+select pg_temp.chk('season: a week off starts the run again, and the longest stays',
+  (public.season_for(:'SE_P', '2026-03-18 12:00-07') #>> '{recap,streak}')::int = 4);
+select pg_temp.went(:'SE_P', '2026-03-11 19:00-07');
+select pg_temp.chk('season: ...or until the next practice',
+  public.season_for(:'SE_P', '2026-03-12 12:00-07') ->> 'milestone' is null);
+select pg_temp.chk('season: the recap is ready from December 15',
+  not (public.season_for(:'SE_P', '2026-12-14 23:00-08') #>> '{recap,ready}')::boolean
+  and (public.season_for(:'SE_P', '2026-12-15 00:30-08') #>> '{recap,ready}')::boolean);
+select pg_temp.chk('season: in January it is still last year''s',
+  public.season_for(:'SE_P', '2027-01-31 23:00-08') -> 'recap' @> '{"season": 2026, "practices": 6, "ready": true}'
+  and public.season_for(:'SE_P', '2026-01-10 12:00-08') -> 'recap' @> '{"season": 2025, "practices": 1}');
+select pg_temp.chk('season: from February it is the new one',
+  public.season_for(:'SE_P', '2027-02-01 00:30-08') -> 'recap' = 'null');
+insert into teamup.customers (email, name, linked_user) values ('sam.season@example.com', 'Sam Season', :'SE_P');
+insert into teamup.attendances (email, starts_at, venue, status) values
+  ('sam.season@example.com', '2026-01-06 19:00-08', 'MLK Pool', 'Attended'),
+  ('sam.season@example.com', '2026-01-13 19:00-08', 'MLK Pool', 'No Show');
+select pg_temp.chk('season: practices booked in TeamUp count too',
+  public.season_for(:'SE_P', '2026-12-20 12:00-08') -> 'recap' @> '{"practices": 7, "pool_practices": 6}');
+select pg_temp.as_user(:'SE_P');
+select pg_temp.chk('season: my_season is the caller''s own', public.my_season() ->> 'on' = 'true');
+select public.set_my_season_notes(false);
+select pg_temp.chk('season: turned off, it says nothing else', public.my_season() = '{"on": false}');
+select pg_temp.chk('season: ...for them alone', (select not season_notes_off from public.profiles where id = :'SE_O'));
+select public.set_my_season_notes(true);
+select pg_temp.chk('season: ...and back on', public.my_season() ->> 'on' = 'true');
+set local role authenticated;
+select pg_temp.fails('season: nobody can ask for someone else''s',
+  format('select public.season_for(%L, now())', :'SE_O'), 'permission denied');
+reset role;
+select pg_temp.as_user(null);
+select pg_temp.fails('season: signed out, there is nothing', 'select public.my_season()', 'Sign in first');
+select pg_temp.fails('season: ...and nothing to switch', 'select public.set_my_season_notes(true)', 'Sign in first');
 rollback;
 
 \echo ALL DB TESTS PASSED

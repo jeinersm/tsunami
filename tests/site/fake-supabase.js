@@ -459,6 +459,11 @@
       (F.log = F.log || []).push(["save_code", a]);
       return "code-new";
     },
+    my_season: () => F.season || { on: true, milestone: null, recap: null },
+    set_my_season_notes: ({ p_on }) => {
+      F.season = p_on ? { on: true, milestone: null, recap: null } : { on: false };
+      return null;
+    },
     my_owed: () => F.owed || [],
     public_schedule: (a) => {
       (F.log = F.log || []).push(["public_schedule", a]);

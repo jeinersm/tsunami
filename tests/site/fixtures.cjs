@@ -250,6 +250,7 @@ function fixtures(over = {}) {
         usaw_choice: null,
         cap_numbers: null,
         cap_numbers_added: null,
+        season_notes_off: false,
       }],
       settings: [{
         id: 1,

@@ -524,6 +524,10 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
   card (practices, favourite pool, longest streak) that's easy to share. Players can turn them off.
   - *Done when:* milestones come from the attendance the database already keeps, and the recap image holds no one
     else's data.
+  - Built: `my_season()` counts from attendance here and in TeamUp (`20261225040000_season.sql`): one quiet line on
+    Practices for a week at 5, 10, 25, 50, 75, 100, 150 and 200 practices, and from December 15 to the end of January a
+    recap (practices, favorite pool, most weeks in a row) as a picture to share (`site/season.js`), drawn on the phone
+    with no names. A season is a calendar year. A switch on Account turns both off.
 - **F48, words like a teammate.** Every empty state, error and confirmation rewritten in the club's voice: short,
   warm, and always saying what to do next.
   - *Done when:* every message in the site sits in one reviewed list, and none ends without a next step.

@@ -56,6 +56,7 @@ import {
   forgetPayLink,
   installButton,
   listenForInstall,
+  openSeason,
   payFromLink,
   practicesView,
   shortCard,
@@ -173,7 +174,7 @@ async function readManagedPractices(managed) {
 }
 
 async function readPracticeScreen(uid, managed, opened, current) {
-  const [settings, practices, tiers, agreements, accepted, invites, owed, teamupLinked] = await Promise.all([
+  const [settings, practices, tiers, agreements, accepted, invites, owed, teamupLinked, season] = await Promise.all([
     readSettings(),
     readPractices(),
     readTiers(),
@@ -182,6 +183,7 @@ async function readPracticeScreen(uid, managed, opened, current) {
     q(sb.from("invites").select("practice_id").eq("user_id", uid)),
     rpc("my_owed").catch(() => null),
     readTeamupLink(),
+    rpc("my_season").catch(() => null),
   ]);
   if (!current()) return {};
   const ids = practices.map((p) => p.id);
@@ -217,6 +219,7 @@ async function readPracticeScreen(uid, managed, opened, current) {
     accepted,
     teamupLinked,
     owed: owed || [],
+    season,
     invites: Object.fromEntries(invites.map((i) => [i.practice_id, true])),
     roster,
     counts: Object.fromEntries((counts || []).map((c) => [c.practice_id, c])),
@@ -841,6 +844,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       membership: S.membership,
       tiers: S.tiers,
       myCode: S.myCode,
+      season: S.season,
       email: S.session.user.email,
       staffRole: isStaffRole(),
       staff: isStaff(),
@@ -1191,6 +1195,7 @@ async function main() {
         teamupLinked: null,
         myCode: null,
         owed: [],
+        season: null,
         profiles: {},
         staffRows: [],
         coachSignups: [],
@@ -1280,6 +1285,7 @@ const account = createAccount({
   isIOS,
   isStandalone,
   installButton,
+  openSeason,
   vapidPublicKey: cfg.vapidPublicKey,
   minimumPassword: MIN_PASSWORD,
   passwordProblem,

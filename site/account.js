@@ -45,18 +45,20 @@ export async function readAccount(uid, current, {
   readTeamupLink,
   readPayments,
 }) {
-  const [plans, tiers, agreements, accepted, terms, myCode, hist, credit, pack, teamupLinked] = await Promise.all([
-    readPlans(),
-    readTiers(),
-    readAgreements(),
-    readAccepted(uid),
-    rpc("my_membership_terms").catch(() => ({})),
-    rpc("my_discount_code").catch(() => null),
-    rpc("my_history").catch(() => null),
-    rpc("my_account_credit").catch(() => null),
-    rpc("my_pack").catch(() => null),
-    readTeamupLink(),
-  ]);
+  const [plans, tiers, agreements, accepted, terms, myCode, hist, credit, pack, teamupLinked, season] = await Promise
+    .all([
+      readPlans(),
+      readTiers(),
+      readAgreements(),
+      readAccepted(uid),
+      rpc("my_membership_terms").catch(() => ({})),
+      rpc("my_discount_code").catch(() => null),
+      rpc("my_history").catch(() => null),
+      rpc("my_account_credit").catch(() => null),
+      rpc("my_pack").catch(() => null),
+      readTeamupLink(),
+      rpc("my_season").catch(() => null),
+    ]);
   if (!current()) return {};
   // The history RPC normally provides receipts for both apps. Keep the local payments fallback.
   const payments = hist ? [] : await q(readPayments(uid).order("created_at", { ascending: false }));
@@ -66,6 +68,7 @@ export async function readAccount(uid, current, {
     accepted,
     teamupLinked,
     myCode,
+    season,
     accountData: { plans: plans.filter((p) => p.active), terms: terms || {}, hist, credit, pack, payments },
   };
 }
@@ -215,6 +218,7 @@ export function createAccount({
   isIOS,
   isStandalone,
   installButton,
+  openSeason,
   vapidPublicKey,
   minimumPassword,
   passwordProblem,
@@ -1076,6 +1080,42 @@ export function createAccount({
     );
     return box;
   }
+  // Milestones and the season recap (20261225040000). The numbers come from my_season.
+  function seasonPanel(season) {
+    if (!season) return null;
+    const recap = season.recap;
+    return h(
+      "section",
+      { class: "panel", id: "season" },
+      h("h2", { text: "Your season" }),
+      recap
+        ? h(
+          "div",
+          { class: "row" },
+          h("span", { text: plural(recap.practices, "practice") + " in " + recap.season + "." }),
+          h("button", { class: "btn", text: "See your season", onclick: openSeason }),
+        )
+        : null,
+      h(
+        "label",
+        { class: "check" },
+        h("input", {
+          type: "checkbox",
+          id: "season_on",
+          checked: season.on,
+          onchange: (e) => {
+            const on = e.target.checked;
+            e.target.blur();
+            act(
+              () => rpc("set_my_season_notes", { p_on: on }),
+              on ? "Milestones and your season recap are on." : "Milestones and your season recap are off.",
+            );
+          },
+        }),
+        h("span", { text: "Show me milestones, like my 10th practice, and a season recap. Only I see them." }),
+      ),
+    );
+  }
   function practiceHistoryPanel(hist) {
     if (!hist) return null;
     return h(
@@ -1275,6 +1315,7 @@ export function createAccount({
       packPanel(pack, credit),
       alertsPanel(),
       cardChargePanel(me),
+      seasonPanel(context.season),
       practiceHistoryPanel(hist),
       historyPanel(hist, payments),
       signInPanel(context),

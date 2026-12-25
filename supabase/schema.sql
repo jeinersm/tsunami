@@ -1189,6 +1189,7 @@ CREATE TABLE public.profiles (
     usaw_choice jsonb,
     cap_numbers text[],
     cap_numbers_added jsonb,
+    season_notes_off boolean DEFAULT false NOT NULL,
     CONSTRAINT profiles_allergies_check CHECK ((char_length(allergies) <= 1000)),
     CONSTRAINT profiles_cap_numbers_added_check CHECK (((cap_numbers IS NULL) = (cap_numbers_added IS NULL))),
     CONSTRAINT profiles_cap_numbers_check CHECK (((array_ndims(cap_numbers) = 1) AND (array_lower(cap_numbers, 1) = 1) AND ((cardinality(cap_numbers) >= 1) AND (cardinality(cap_numbers) <= 3)) AND (array_position(cap_numbers, NULL::text) IS NULL) AND (cap_numbers <@ ARRAY['1'::text, '1A'::text, '2'::text, '3'::text, '4'::text, '5'::text, '6'::text, '7'::text, '8'::text, '9'::text, '10'::text, '11'::text, '12'::text, '13'::text, '14'::text, '15'::text]) AND ((cardinality(cap_numbers) < 2) OR (cap_numbers[1] <> cap_numbers[2])) AND ((cardinality(cap_numbers) < 3) OR ((cap_numbers[1] <> cap_numbers[3]) AND (cap_numbers[2] <> cap_numbers[3]))))),
@@ -1255,6 +1256,12 @@ COMMENT ON COLUMN public.profiles.cap_numbers IS 'Up to three favourite cap numb
 --
 
 COMMENT ON COLUMN public.profiles.cap_numbers_added IS 'When each number in cap_numbers was added, by number: {"7": "2026-12-23T08:00:00+00:00"}.';
+
+--
+-- Name: COLUMN profiles.season_notes_off; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.profiles.season_notes_off IS 'True when the player turned off milestones and the season recap. Set by set_my_season_notes.';
 
 --
 -- Name: choose_usawp_membership(text); Type: FUNCTION; Schema: public; Owner: -
@@ -6534,6 +6541,20 @@ CREATE FUNCTION public.my_prices(p_practices uuid[]) RETURNS jsonb
 $$;
 
 --
+-- Name: my_season(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_season() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  return public.season_for(auth.uid(), now());
+end;
+$$;
+
+--
 -- Name: my_teamup_history(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -8926,6 +8947,61 @@ CREATE FUNCTION public.saves_card(p_user uuid) RETURNS boolean
 $$;
 
 --
+-- Name: season_for(uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.season_for(p_user uuid, p_now timestamp with time zone) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare today date := (p_now at time zone 'America/Los_Angeles')::date;
+  this_year int := extract(year from today); recap_year int; mine jsonb; milestone int; recap jsonb;
+begin
+  if not coalesce((select not season_notes_off from public.profiles where id = p_user), false) then
+    return jsonb_build_object('on', false);
+  end if;
+  recap_year := case when extract(month from today) = 1 then this_year - 1 else this_year end;
+
+  select coalesce(jsonb_agg(jsonb_build_object('at', at, 'day', (at at time zone 'America/Los_Angeles')::date,
+    'pool', pool)), '[]'::jsonb) into mine
+  from (
+    select pr.starts_at as at, pr.title as pool
+    from public.signups s join public.practices pr on pr.id = s.practice_id
+    where s.user_id = p_user and s.status = 'confirmed' and not s.no_show and not pr.cancelled
+      and pr.kind <> 'event' and pr.ends_at <= p_now
+    union all
+    select (x ->> 'starts_at')::timestamptz, x ->> 'venue'
+    from jsonb_array_elements(teamup.history_parts(coalesce((select array_agg(c.email) from teamup.customers c
+      where c.linked_user = p_user and c.email is not null), '{}'), p_user) -> 'sessions') x
+    where x ->> 'status' = 'came' and (x ->> 'starts_at')::timestamptz <= p_now
+  ) went;
+
+  select case when count(*) in (5, 10, 25, 50, 75, 100, 150, 200) and max((x ->> 'at')::timestamptz)
+    > p_now - interval '7 days' then count(*) end into milestone
+  from jsonb_array_elements(mine) x where extract(year from (x ->> 'day')::date) = this_year;
+
+  with days as (
+    select (x ->> 'day')::date as day, nullif(trim(x ->> 'pool'), '') as pool from jsonb_array_elements(mine) x
+    where extract(year from (x ->> 'day')::date) = recap_year
+  ), pools as (
+    select pool, count(*) as n from days where pool is not null group by pool order by n desc, max(day) desc limit 1
+  ), weeks as (
+    select distinct date_trunc('week', day)::date as week from days
+  ), runs as (
+    select count(*) as n from (select week - 7 * (row_number() over (order by week))::int as run from weeks) w
+    group by run
+  )
+  select jsonb_build_object('season', recap_year, 'practices', count(*),
+    'pool', (select pool from pools), 'pool_practices', (select n from pools),
+    'streak', (select max(n) from runs),
+    'ready', today >= make_date(recap_year, 12, 15)) into recap
+  from days having count(*) > 0;
+
+  return jsonb_build_object('on', true, 'milestone', milestone, 'recap', recap);
+end;
+$$;
+
+--
 -- Name: self_check_in(uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -9019,6 +9095,22 @@ begin
   update public.profiles set discount_code_id = c.id where id = uid;
   perform public.reprice_my_holds(uid);
   return jsonb_build_object('ok', true, 'code', public.code_summary(c));
+end;
+$$;
+
+--
+-- Name: set_my_season_notes(boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_my_season_notes(p_on boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  if p_on is null then raise exception 'Choose on or off.'; end if;
+  update public.profiles set season_notes_off = not p_on where id = auth.uid() and closed_at is null;
+  if not found then raise exception 'Account not found.'; end if;
 end;
 $$;
 
@@ -16917,6 +17009,14 @@ GRANT ALL ON FUNCTION public.my_prices(p_practices uuid[]) TO authenticated;
 GRANT ALL ON FUNCTION public.my_prices(p_practices uuid[]) TO service_role;
 
 --
+-- Name: FUNCTION my_season(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_season() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_season() TO service_role;
+GRANT ALL ON FUNCTION public.my_season() TO authenticated;
+
+--
 -- Name: FUNCTION my_teamup_history(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -17726,6 +17826,12 @@ REVOKE ALL ON FUNCTION public.saves_card(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.saves_card(p_user uuid) TO service_role;
 
 --
+-- Name: FUNCTION season_for(p_user uuid, p_now timestamp with time zone); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.season_for(p_user uuid, p_now timestamp with time zone) FROM PUBLIC;
+
+--
 -- Name: FUNCTION self_check_in(p_practice uuid, p_code text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -17762,6 +17868,14 @@ GRANT ALL ON FUNCTION public.set_card_charge_ok(p_ok boolean) TO authenticated;
 REVOKE ALL ON FUNCTION public.set_my_discount_code(p_code text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_my_discount_code(p_code text) TO service_role;
 GRANT ALL ON FUNCTION public.set_my_discount_code(p_code text) TO authenticated;
+
+--
+-- Name: FUNCTION set_my_season_notes(p_on boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.set_my_season_notes(p_on boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_my_season_notes(p_on boolean) TO service_role;
+GRANT ALL ON FUNCTION public.set_my_season_notes(p_on boolean) TO authenticated;
 
 --
 -- Name: FUNCTION shift_counting(p_at timestamp with time zone, p_minutes numeric); Type: ACL; Schema: public; Owner: -
