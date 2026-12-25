@@ -510,9 +510,12 @@ foundations (F41 to F43, with F27 to F34 built on them); then the moments (F44 t
   address) and Directions.
   - *Done when:* the calendar file opens in Apple and Google Calendar with the right Pacific time, and the animation is
     skipped under Reduce Motion.
+  - Built: `justInBlock()` in `site/practices-view.js`, on the practice's own card, so there is nothing to close. It goes
+    when they leave the page. Directions is on every spot. Still to do: open the calendar file on a real iPhone.
 - **F45, the waitlist win.** When a spot opens and the player claims it, it reads as good news: what they got, and how
   long they have to pay.
   - *Done when:* a claimed spot shows its own celebratory card with the hold's end time.
+  - Built: "It's your turn!" with the hold's end while it's theirs to claim, then "You got the spot!".
 - **F46, one-tap rebook.** For regulars: "Same as last Tuesday? Field, MLK Pool" on the next open practice.
   - *Done when:* a player who booked the same weekday three weeks running books the next one in one tap and a confirm.
 - **F47, milestones and a season recap.** Quiet notes such as "Your 10th practice this season", and an end-of-season

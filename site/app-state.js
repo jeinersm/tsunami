@@ -30,6 +30,7 @@ export const S = {
   mine: {},
   myHistory: [],
   allNeeds: false, // every row of the "needs you" area, not only the first few
+  justIn: null, // the signup just confirmed, for its "You're in!" (practices-view.js); gone on leaving the page
   goTo: null, // the section of the Account page to open at
   prices: {},
   membership: null,

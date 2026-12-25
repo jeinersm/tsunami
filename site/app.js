@@ -1101,6 +1101,7 @@ function route() {
     : "practices";
   if (screenKey() !== page) {
     clearProblems();
+    S.justIn = null;
     S.toTop = true;
     S.readyScreen = null;
   } // another page starts at the top
@@ -1208,6 +1209,7 @@ async function main() {
         confirming: null,
         mine: {},
         myHistory: [],
+        justIn: null,
         practicePayments: [],
         manage: {},
         open: {},
