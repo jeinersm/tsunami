@@ -16,6 +16,41 @@ This file is the current status and what is left. Read it first, then:
   change did, the hosted rehearsals, the TeamUp import and duplicate review, hosting and DNS).
 - [docs/gold-star-plan.md](docs/gold-star-plan.md): the findings, what is done and what is left.
 
+## Pick up here (December 25, 2026, 2:20 PM Central)
+
+For any agent or person taking over. Three pieces of work are open, each on its own branch. Check each pull request on
+GitHub first, because it may have moved on since this was written.
+
+1. **Golden Gate mode**: pull request 123, branch `claude/project-thread-cgar7a`. It turns the app International Orange
+   on Olympic Club days. James approved it and its pictures on December 25, to merge once every check passes. If you are
+   reading this on `main`, it has merged: check that the deploy finished. No database change.
+2. **The move to app.tsunamipolo.org**: pull request 122, merged on December 25 with James's OK. What is left are
+   settings outside the code and a test: its description on GitHub is a checklist of the exact steps.
+   https://signup.tsunamipolo.org stays and sends browsers on, so old links keep working.
+3. **Plays and "Plan for tonight"**: branch `claude/project-thread-8l5cz3`. A play viewer, and coaches attaching plays to
+   a practice. James said yes to building it; merging it still needs James's OK. What is done, what is left and what
+   James hasn't answered yet is in `docs/superpowers/plans/2026-12-25-plays.md` on that branch. It has a database
+   change, which needs a later timestamp than `20261225210000`, the latest applied: check that before
+   merging. The club's play diagrams are confidential and this repo is public: never commit their content. James has the
+   originals.
+
+**After those**, the plan's [Done and left](docs/gold-star-plan.md#done-and-left) section has every remaining item.
+What James wants built next, in the order proposed to James:
+
+- Player development, after plays: a play editor for coaches, position quizzes, a skills checklist (fundamentals for
+  rec players, more advanced for competitive ones, all of it visible to everyone), a new player path, swim sets and
+  dryland, video clips, team news. Game stats come last and are low priority.
+- The season recap's rank and match (Phase 7, "later still").
+- Tournaments (Phase 8), only after James's go-ahead.
+
+**How James works**
+
+- James approves every merge, usually from a phone. Say plainly what changes, show a before and after picture, and ask
+  once. Merging to `main` publishes the live site by itself and applies any migration to the live database, so say so
+  when there is one.
+- Keep each pull request small, and update "Done and left" in the plan in the same pull request.
+- Keep pull requests that have migrations in timestamp order: a deploy refuses one older than the latest applied.
+
 ## Working rules
 
 - All signup, capacity, waitlist, membership and refund rules live in the database. Do not re-implement them in the
@@ -33,13 +68,17 @@ This file is the current status and what is left. Read it first, then:
   deploy, so say when a pull request has a migration ([docs/deployment.md](docs/deployment.md)). Never change production's database by
   hand: `drift.yml` compares it with the migrations every night and opens an issue if they differ.
 
-## Status (Dec 22, 2026)
+## Status (Dec 25, 2026)
 
 **Production** (project `vpmfdpfyziyjyicebbcc`, Free plan) matches `main`:
-- All 77 migrations are applied and recorded under their file versions, the latest `20261222090000`.
+- All 88 migrations are applied and recorded under their file versions, the latest `20261225210000`.
 - All 15 Edge Functions are deployed from `main`, so the pinned Stripe API version (`2025-02-24.acacia`) is live.
-- The site at https://signup.tsunamipolo.org (Cloudflare Pages) serves build `5ba1613`. It publishes from `main` only
+- The site at https://app.tsunamipolo.org (Cloudflare Pages) serves `main`: the `?v=` on its
+  scripts is the start of the commit it was built from. It publishes from `main` only
   after the tests pass and production has every migration and function.
+
+**The test site** is https://staging.sf-tsunami-signup.pages.dev, with its own Supabase project and Stripe sandbox. It
+updates itself after every merge, before production does ([docs/deployment.md](docs/deployment.md)).
 
 **Stripe** is in test mode. The test webhook endpoint has all 11 events. Beta testers have used the site since Dec 18;
 they were told test bookings and payments are cleared before launch, while their accounts stay.
@@ -79,14 +118,14 @@ Each needs James, or something only James can do. In rough order:
    Admin (Apps, Google Workspace, Gmail, Authenticate email); publish it at `google._domainkey`, then move the Supabase
    SMTP settings and the `SMTP_USER` / `SMTP_PASSWORD` secrets to that mailbox. Also check Supabase's email rate limit
    (Authentication, Rate Limits) is about 30 an hour.
-3. **Nightly backup secrets.** Add `SUPABASE_DB_URL` and `BACKUP_PASSPHRASE` to GitHub ([docs/backups.md](docs/backups.md)),
-   then run the workflow once. On the Free plan these are the only backups.
+3. **Nightly backups: done.** They have run every night since December 23 ([docs/backups.md](docs/backups.md)). On the
+   Free plan these are the only backups.
 4. **Rehearsals only James can do:** the pause switch (Coach tools, Setup: pause with a note, check the banner,
    resume) and a phone alert arriving on a real iPhone.
 5. **People:** a second admin with their own two-step sign-in, and a waitlist duty owner with a backup. Each does a
    short rehearsal (a test refund, an account recovery).
 6. **Recovery targets:** accept the longest the site may be down after a failure and how much recent data may be lost.
-7. **Club approvals:** the privacy policy (`PRIVACY_POLICY_DRAFT.md`, then publish it in Coach tools, Setup,
+7. **Club approvals:** the privacy policy (approved by James; publish `PRIVACY_POLICY_DRAFT.md` in Coach tools, Setup,
    Agreements), the liability waiver (`docs/waiver-draft.md`, legal review), and the pool schedule, dates, capacities
    and cancellation terms, including the Olympic Club schedule.
 8. **Private records:** keep the DNS backup (`/Users/jamesmeiners/Documents/Codex/2026-12-13/i-x20/work/

@@ -85,7 +85,7 @@ import {
   savedSchedule,
   saveSchedule,
 } from "./saved-schedule.js?v=__BUILD__";
-import { closeDrops, fill, h, loading, money, refreshViewHandlers } from "./view-helpers.js?v=__BUILD__";
+import { closeDrops, fill, h, isoDay, loading, money, refreshViewHandlers } from "./view-helpers.js?v=__BUILD__";
 
 /* ---------- Supabase calls ---------- */
 async function signOutHere(scope) {
@@ -173,6 +173,35 @@ async function readManagedPractices(managed) {
   };
 }
 
+// Golden Gate mode: the app wears International Orange all day, in San Francisco, on a day with an Olympic Club session.
+// The days are kept on the phone, so the next visit starts in the right colours instead of changing as it loads.
+const GATE = "tsunami.gate";
+let gateDays = [];
+try {
+  gateDays = JSON.parse(localStorage.getItem(GATE)) || [];
+} catch { /* storage off: the colours come with the practices */ }
+function rememberGate(practices) {
+  const today = isoDay(S.now);
+  gateDays = [
+    ...new Set(
+      practices.filter((p) => p.kind === "olympic_club" && !p.cancelled).map((p) => isoDay(p.start)),
+    ),
+  ].filter((day) => day >= today);
+  try {
+    localStorage.setItem(GATE, JSON.stringify(gateDays));
+  } catch { /* as above */ }
+}
+function goldenGate() {
+  const on = !(S.authKnown && !S.session) && gateDays.includes(isoDay(S.now)), root = document.documentElement;
+  if (root.classList.contains("gate") === on) return;
+  root.classList.toggle("gate", on);
+  $(".brand small").textContent = on ? "Olympic Club day" : "Practice signup";
+  for (const bar of document.querySelectorAll('meta[name="theme-color"]')) { // the phone's status bar
+    bar.dataset.usual ||= bar.content;
+    bar.content = on ? (bar.media.includes("dark") ? "#9c2b22" : "#c0362c") : bar.dataset.usual;
+  }
+}
+
 async function readPracticeScreen(uid, managed, opened, current) {
   const [settings, practices, tiers, agreements, accepted, invites, owed, teamupLinked, season] = await Promise.all([
     readSettings(),
@@ -186,6 +215,7 @@ async function readPracticeScreen(uid, managed, opened, current) {
     rpc("my_season").catch(() => null),
   ]);
   if (!current()) return {};
+  rememberGate(practices);
   const ids = practices.map((p) => p.id);
   const rosterIds = opened.filter((id) => ids.includes(id));
   const priceable = practices.filter((p) => !p.cancelled && (!isPast(p) || lateOpen(p, settings))).map((p) => p.id);
@@ -755,6 +785,7 @@ const testNotice = () =>
     ),
   );
 function render({ updatePractices = false, updateCheckin = false } = {}) {
+  goldenGate();
   if (S.editing || (S.view === "checkin" && S.ci?.dragging)) {
     S.pending = true;
     return;
@@ -1122,6 +1153,7 @@ function route() {
 async function main() {
   const fonts = $("#fonts"); // index.html: loaded without holding up the first draw
   if (fonts) fonts.media = "all";
+  goldenGate();
   listenForInstall();
   // The app puts the page back itself (render() and savePlace()): the browser's own attempt runs before the
   // practices load, so it would land on a short page.
