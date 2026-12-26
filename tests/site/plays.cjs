@@ -249,10 +249,18 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
       await sets.getByRole("button", { name: "Competitive" }).isVisible(),
     "swim-sets: opens on Recreational Fundamentals without requiring sign-in",
   );
+  ok(
+    /Eggbeater with a ball/.test(await sets.innerText()) && /25 yd or 25 m/.test(await sets.innerText()),
+    "swim-sets: recreational training includes a ball set and explains yard or meter distances",
+  );
   await sets.getByRole("button", { name: "Competitive" }).click();
   ok(/Explosive polo quickness/.test(await sets.innerText()), "swim-sets: switches to Competitive sets");
   await sets.getByRole("button", { name: "Dryland" }).click();
-  ok(/12-minute pool-deck AMRAP/.test(await sets.innerText()), "swim-sets: shows Dryland circuits");
+  ok(
+    /12-minute pool-deck AMRAP/.test(await sets.innerText()) &&
+      /Hip mobility & upper-back rotation/.test(await sets.innerText()),
+    "swim-sets: shows Dryland circuits and mobility",
+  );
   await sets.getByRole("button", { name: "Arm's-length text" }).click();
   ok(
     await sets.evaluate((el) => el.classList.contains("deck-big")),
@@ -268,6 +276,11 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     /Pool warm-up & hip pivots/.test(await off.locator("#swim-sets").innerText()) &&
       await off.getByRole("button", { name: "← Back to schedule" }).isVisible(),
     "swim-sets: offline page auto-opens #sets with a back-to-schedule button",
+  );
+  await off.getByRole("button", { name: "Goalie", exact: true }).click();
+  ok(
+    await off.getByRole("heading", { name: "Goalie legs & corner lunges" }).isVisible(),
+    "swim-sets: opens the goalie conditioning set offline",
   );
   await off.getByRole("button", { name: "← Back to schedule" }).click();
   ok(
@@ -286,8 +299,9 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   );
   await np.getByRole("button", { name: "Next" }).click();
   ok(
-    /2m box/.test(await np.locator("svg").textContent()),
-    "new-player: card 2 shows the 2 m box diagram",
+    /6m/.test(await np.locator("svg").textContent()) && /2m box/.test(await np.locator("svg").textContent()) &&
+      /outside 6 m/.test(await np.innerText()) && /behind the ball/.test(await np.innerText()),
+    "new-player: card 2 distinguishes the 6 m direct shot, 5 m penalty mark, and 2 m box",
   );
   await np.getByRole("button", { name: "3. Positions" }).click();
   await np.getByRole("button", { name: "6-on-5 (4-2)" }).click();
@@ -296,7 +310,11 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     "new-player: card 3 toggles between 6-on-6 and 6-on-5 US numbering",
   );
   await np.getByRole("button", { name: "4. Glossary" }).click();
-  ok(/Hole set/.test(await np.innerText()), "new-player: card 4 shows the plain-English glossary");
+  ok(
+    /Hole set/.test(await np.innerText()) && /30 seconds/.test(await np.innerText()) &&
+      /at least 20/.test(await np.innerText()) && /visibly leave your hand/.test(await np.innerText()),
+    "new-player: card 4 explains the shot clock and taking a free throw",
+  );
   await np.getByRole("button", { name: "5. Whistles" }).click();
   ok(
     /CWPA referee education video/.test(await np.innerText()) &&

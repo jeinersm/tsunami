@@ -16,7 +16,7 @@ function poolBase(ariaLabel, ...extras) {
     svg("path", { class: "marks", d: "M0 73H720M0 298H720" }),
     svg("path", { class: "goal", d: "M241 354v40h237v-40" }),
     svg("text", { class: "mark", x: 710, y: 55 }, "5m"),
-    svg("text", { class: "mark", x: 710, y: 320 }, "2m"),
+    svg("text", { class: "mark", x: 710, y: 289 }, "2m"),
     ...extras,
   );
 }
@@ -35,11 +35,14 @@ function capNode(spot, [x, y]) {
 
 function boxDiagram() {
   return poolBase(
-    "Pool lines showing the 5 meter line, 2 meter line, and the 2 meter box in front of the goal",
+    "Pool diagram showing the 6 m direct-shot line, the 5 m penalty mark, and the 2 m goal area",
+    svg("path", { class: "marks", d: "M0 28H720" }),
+    svg("text", { class: "mark", x: 710, y: 22 }, "6m"),
+    svg("circle", { cx: 360, cy: 73, r: 6, fill: "#ffffff", stroke: "#111111", "stroke-width": 2 }),
     svg("rect", {
-      x: 241,
+      x: 83,
       y: 298,
-      width: 237,
+      width: 553,
       height: 56,
       fill: "#c9362c",
       "fill-opacity": "0.18",
@@ -48,8 +51,8 @@ function boxDiagram() {
       "stroke-dasharray": "8 6",
     }),
     svg("text", { x: 360, y: 328, class: "small", fill: "#c9362c" }, "2m box"),
-    capNode("1", [125, 326]),
-    capNode("5", [595, 326]),
+    capNode("1", [45, 326]),
+    capNode("5", [675, 326]),
     capNode("G", [360, 354]),
   );
 }
@@ -123,7 +126,10 @@ const GLOSSARY = [
     "The center forward posted right in front of the goal (spot 6 in 6-on-6), holding position with their back to the cage.",
   ],
   ["Hole D", "The defender guarding hole set, working to deny entry passes or steal the ball."],
-  ["6-on-5 (Man-up)", "A 20-second power play after a defender is excluded (kicked out)."],
+  [
+    "6-on-5 (Man-up)",
+    "A power play after a defender is excluded. Count down the 20-second exclusion and watch for re-entry after a turnover.",
+  ],
   [
     "Press vs. Drop / Zone",
     "Press means guarding tightly 1-on-1; drop (or zone) means sagging off a perimeter player to help double-team hole set.",
@@ -131,7 +137,15 @@ const GLOSSARY = [
   ["Counter", "Fast break swimming the other way right after a turnover or save."],
   [
     "Ordinary foul vs. Exclusion",
-    "An ordinary foul stops play briefly for a quick free pass. An exclusion (kickout) sends the defender to the corner for 20 seconds.",
+    "An ordinary foul stops play briefly for a quick free pass. An exclusion (kickout) sends the defender to the re-entry corner for up to 20 seconds of play.",
+  ],
+  [
+    "Shot clock",
+    "USA Water Polo gives you 30 seconds on a new possession. A corner throw or a rebound your team recovers resets it to 20. A defensive exclusion gives you at least 20. Shoot before the horn.",
+  ],
+  [
+    "Taking a free throw",
+    "Restart promptly. Pass or let the ball visibly leave your hand onto the water in front of you, then pick it up or dribble. Put it in play before you fake a shot.",
   ],
   [
     "Dry pass vs. Wet pass",
@@ -141,7 +155,10 @@ const GLOSSARY = [
 
 const WHISTLES = [
   ["1 short whistle", "Ordinary foul — player who was fouled gets a quick free pass."],
-  ["Multiple short whistles", "Exclusion (kickout) — defender swims to the re-entry corner for 20 seconds (6-on-5)."],
+  [
+    "Multiple short whistles",
+    "Exclusion (kickout) — defender swims to the re-entry corner for up to 20 seconds (6-on-5).",
+  ],
   ["1 long whistle", "Goal, 5 m penalty throw, or end of the quarter."],
   ["Ball under", "Turnover if you push or hold the ball underwater while a defender is guarding you."],
   ["Offensive foul", "Turnover for pushing off a defender with your free arm or swimming over them."],
@@ -225,19 +242,25 @@ export function newPlayerView() {
             "li",
             {},
             h("b", { text: "5 m line: " }),
-            "penalty throws are shot here. If you're fouled outside 5 m, you can shoot directly in one motion.",
+            "take penalty throws from the center mark.",
+          ),
+          h(
+            "li",
+            {},
+            h("b", { text: "6 m line: " }),
+            "if the ball is outside 6 m when an ordinary foul is called, you can take an immediate shot from there.",
           ),
           h(
             "li",
             {},
             h("b", { text: "2 m box (shaded): " }),
-            "no offensive player without the ball may enter the box in front of the goal.",
+            "stay behind the ball if you enter the box without it. Think of a post player coming in behind the ball for a tip-in.",
           ),
           h(
             "li",
             {},
             h("b", { text: "Wings inside 2 m: " }),
-            "wings (like 1 and 5 above) may swim inside the 2 m line as long as they stay outside the goal-mouth box.",
+            "wings 1 and 5 show how you can swim inside 2 m while staying wide of the box.",
           ),
         ),
       );

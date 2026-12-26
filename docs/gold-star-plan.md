@@ -21,13 +21,13 @@ As of December 25, 2026. "Left" also covers items that are built but not yet pro
 | 6. Proof and people | F18 | F20: a second maintainer |
 | 7. Easy and a pleasure to use | F26 to F34, F36 to F48, and James's five extra moments | The recap's rank and match, phone checks, F35 |
 | 8. Tournaments | The saved top three cap numbers | Everything else, when James says so |
-| 9. Player development | D1 is merged (PR 124) | D1: use it at a practice. D2 to D9 |
+| 9. Player development | D1 to D6 merged. Coach review corrected the playbook, rules guide and deck sets. | Wave 2, D7 to D9, and on-deck rehearsal |
 
 **To build**
 
 - [ ] The season recap's rank and match (Phase 7, later still).
 - [ ] Tournaments (Phase 8), after James's go-ahead.
-- [ ] Player development (Phase 9), from D2, the play editor.
+- [ ] Player development (Phase 9). Wave 1, D1 to D6, is merged. Wave 2 polish and D7 to D9 are next.
 
 **To try or check**
 
@@ -709,8 +709,12 @@ The order of D2 to D8 is Claude's suggestion, and so is every "Done when".
   - *Done when:* database tests show that only the player and coaches can read a player's notes.
 - **D5, new player path.** Rules, positions and basic terms, in short pages.
   - *Done when:* someone new can say what 6-on-5, set and the 2 m line mean before their first practice.
+  - Rules reference for the guide: [USA Water Polo Playing Rules](https://usawaterpolo.org/sports/2018/12/19/playing-rules.aspx).
 - **D6, swim sets and dryland.** Sets a player can open at the pool, by level.
   - *Done when:* a set reads at arm's length on a phone and stays open with no signal.
+- **Later on-deck workflow.** Let coaches assemble warm-up or swim set, drills, system or play focus, and scrimmage in
+  **Plan for tonight**. At check-in, give staff a skills-tier and goalie mix for planning balanced scrimmage teams.
+  Keep personal skill notes on the private skills screen.
 - **D7, video clips.** A link, such as YouTube, beside the play or skill it shows, so hosting stays free.
   - *Done when:* a coach can add and remove a link, and nothing loads from the video site until a player taps it.
 - **D8, team news.** Announcements and the club's socials.

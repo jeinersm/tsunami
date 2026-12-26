@@ -5,7 +5,7 @@
    "kind": "steps",
    "steps": [
     {
-     "say": "Positions! 6 has the ball.",
+     "say": "Positions! 6 has the ball. Count down the 20-second exclusion, take the first clean look, and call the returning defender at re-entry.",
      "at": {
       "1": [
        665,
