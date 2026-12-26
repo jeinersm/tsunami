@@ -188,7 +188,7 @@ function canQuiz(play) {
     for (const text of Object.values(s.jobs || {})) {
       const k = String(text || "").trim().toLowerCase().replace(/\.+$/, "");
       if (k) seenJobs.add(k);
-      if (seenJobs.size >= 2) return true;
+      if (seenJobs.size >= 3) return true;
     }
   }
   return false;
