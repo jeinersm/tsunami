@@ -22,7 +22,8 @@ create table public.player_skill_status (
   primary key (user_id, skill_id)
 );
 comment on table public.player_skill_status is
-  'A player''s self-check status for each skill. Read and updated only via my_skills, set_my_skill_status, and coach_player_skills.';
+  'A player''s self-check status for each skill. '
+  'Read and updated only via my_skills, set_my_skill_status, and coach_player_skills.';
 
 create table public.player_skill_notes (
   player_id uuid not null references public.profiles(id) on delete cascade,
@@ -82,7 +83,8 @@ insert into public.skills (id, tier, category, title, summary, sort) values
   ('comp-release', 'competitive', 'Offense', 'Pressure pass release & turning defenders',
     'Step out cleanly from tight press and turn hips-down defenders into inside water.', 210),
   ('comp-set-od', 'competitive', 'Center play', 'Hole set offense & fronting vs. drop D',
-    'Hold deep position, draw exclusions or seal for wet entry, and transition smoothly between fronting and behind.', 220),
+    'Hold deep position, draw exclusions or seal for wet entry, '
+    'and transition smoothly between fronting and behind.', 220),
   ('comp-6on5', 'competitive', 'Team systems', '6-on-5 plays (6 in / 1 in & quick reads)',
     'Execute 6 in / 1 in timing, read middle-defender commitment, and finish quick-release or cross-post shots.', 230),
   ('comp-6on6', 'competitive', 'Team systems', '6-on-6 systems (M Zone, 2/4 Drop, 1-2 iso)',
