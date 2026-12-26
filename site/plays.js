@@ -233,7 +233,12 @@ function coachPanel(act, plays, onEdit) {
       class: "sub",
       text: "To put plays on a practice, open its coach tools and tap Plan.",
     }),
-h("div", { class: "row" }, h("button", { class: "btn primary", text: "New play", onclick: () => onEdit(null) }), h("label", { class: "btn upload" }, "Add plays from a file", upload)),
+    h(
+      "div",
+      { class: "row" },
+      h("button", { class: "btn primary", text: "New play", onclick: () => onEdit(null) }),
+      h("label", { class: "btn upload" }, "Add plays from a file", upload),
+    ),
     plays.length
       ? h(
         "div",
@@ -243,12 +248,22 @@ h("div", { class: "row" }, h("button", { class: "btn primary", text: "New play",
             "div",
             { class: "li" },
             h("b", { text: p.title }),
-            h("div", { class: "row" }, h("button", { class: "btn sm", text: "Edit", "aria-label": "Edit " + p.title, onclick: () => onEdit(p.id) }), h("button", {
-              class: "btn sm",
-              text: "Remove",
-              "aria-label": "Remove " + p.title,
-              onclick: () => remove(p),
-            })),
+            h(
+              "div",
+              { class: "row" },
+              h("button", {
+                class: "btn sm",
+                text: "Edit",
+                "aria-label": "Edit " + p.title,
+                onclick: () => onEdit(p.id),
+              }),
+              h("button", {
+                class: "btn sm",
+                text: "Remove",
+                "aria-label": "Remove " + p.title,
+                onclick: () => remove(p),
+              }),
+            ),
           )
         ),
       )
@@ -270,14 +285,17 @@ export function playsPage(act) {
     if (seen.id !== S.play.id) Object.assign(seen, { id: S.play.id, step: 0, spot: null });
     return [link("#plays", "← Plays"), playView(S.play, seen)];
   }
-  const host = h("div", { class: "plays-host" }); const renderList = () => fill(host,
-    link("#practices", "← Practices"),
-    h("h2", { class: "page-title", text: "Plays" }),
-    plays.length
-      ? h("nav", { class: "play-list", "aria-label": "Plays" }, plays.map((p) => playLink(p)))
-      : h("div", { class: "empty", text: "No plays yet. Check back soon." }),
-    isStaff() ? coachPanel(act, plays, openEditor) : null,
-  );
+  const host = h("div", { class: "plays-host" });
+  const renderList = () =>
+    fill(
+      host,
+      link("#practices", "← Practices"),
+      h("h2", { class: "page-title", text: "Plays" }),
+      plays.length
+        ? h("nav", { class: "play-list", "aria-label": "Plays" }, plays.map((p) => playLink(p)))
+        : h("div", { class: "empty", text: "No plays yet. Check back soon." }),
+      isStaff() ? coachPanel(act, plays, openEditor) : null,
+    );
   async function openEditor(playId) {
     if (busy) return;
     const [{ playEditor }, fullPlay] = await Promise.all([
