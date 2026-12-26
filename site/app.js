@@ -98,6 +98,11 @@ async function readPlaysScreen(id) {
 /* ---------- Supabase calls ---------- */
 async function signOutHere(scope) {
   await account.alertsOff().catch(() => {}); // 033: a shared device stops getting this person's alerts
+  try {
+    localStorage.removeItem("tsunami_quiz_scores");
+  } catch (_) {
+    // Ignore storage errors in private browsing.
+  }
   await signOut(scope);
 }
 

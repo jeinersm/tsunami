@@ -1,0 +1,501 @@
+// Position quizzes (D3, docs/gold-star-plan.md): auto-generated from any saved play with zero extra coach work.
+// Loaded only when a player taps "Quiz me" on a play. Keeps private scores locally (no leaderboard).
+import { add, fill, h, plural } from "./view-helpers.js?v=__BUILD__";
+
+const COLORS = { 1: "#c9362c", 2: "#b85c00", 3: "#8a6d00", 4: "#2f7d1f", 5: "#1c6fb8", 6: "#8240a8", G: "#4a4a4a" };
+const STORAGE_KEY = "tsunami_quiz_scores";
+const ROUND_SIZE = 5;
+const TAP_RADIUS = 80; // ~11% of the 720px pool width
+const color = (spot) => COLORS[spot.slice(-1)];
+const isDefense = (spot) => spot[0] === "X";
+const norm = (text) => String(text || "").trim().toLowerCase().replace(/\.+$/, "");
+const isHold = (text) => norm(text) === "hold";
+
+const svg = (tag, attrs, ...kids) => {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) if (v != null) e.setAttribute(k, v);
+  return add(e, ...kids);
+};
+const place = ([x, y]) => "transform:translate(" + x + "px," + y + "px)";
+
+function formationLabel(play) {
+  const title = (play.title || "").toLowerCase();
+  if (/6[\s-]*on[\s-]*5|6v5|man[\s-]*(up|down)/.test(title)) return "6-on-5";
+  if (/6[\s-]*on[\s-]*6|6v6|zone|drop|iso|pick|set/.test(title)) return "6-on-6";
+  const hasX6 = play.body.steps.some((s) => s.at?.X6);
+  if (hasX6) return "6-on-6";
+  return null;
+}
+
+function readScores() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+  } catch (_) {
+    return {};
+  }
+}
+
+const scoreKey = (playId, spot, mode) => [playId, spot || "all", mode].join(":");
+
+function saveScore(key, right, total) {
+  try {
+    const all = readScores();
+    const prev = all[key] || { best: 0, total };
+    all[key] = {
+      last: right,
+      total,
+      best: Math.max(prev.best || 0, right),
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+  } catch (_) {
+    // Private browsing or disabled storage: ignore cleanly.
+  }
+}
+
+function shuffleList(list) {
+  const out = list.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+function uniqueJobs(list) {
+  const seen = new Set();
+  const out = [];
+  for (const text of list) {
+    const key = norm(text);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(text.trim());
+  }
+  return out;
+}
+
+function buildChoiceQuestions(play, spotFilter, shuffle = false) {
+  const steps = play.body.steps || [];
+  const byBall = play.kind === "ball";
+  const namedBallSteps = byBall ? steps.filter((s) => norm(s.name) !== "set") : [];
+  const allJobs = uniqueJobs(steps.flatMap((s) => Object.values(s.jobs || {})));
+  const items = [];
+
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i];
+    if (byBall && namedBallSteps.length >= 2 && norm(step.name) === "set") continue;
+    for (const [spot, rawJob] of Object.entries(step.jobs || {})) {
+      if (spotFilter && spot !== spotFilter) continue;
+      const answer = String(rawJob || "").trim();
+      if (!answer) continue;
+      // Pull distractors: same spot in other steps -> other spots in this step -> anywhere in play.
+      const sameSpotOther = steps.filter((_, j) => j !== i).map((s) => s.jobs?.[spot]).filter(Boolean);
+      const sameStepOther = Object.entries(step.jobs || {}).filter(([k]) => k !== spot).map(([, v]) => v);
+      const pool = uniqueJobs([...sameSpotOther, ...sameStepOther, ...allJobs])
+        .filter((opt) => norm(opt) !== norm(answer))
+        .slice(0, 3);
+      if (!pool.length) continue;
+
+      // Deterministic shuffle based on step + spot so choices aren't always in slot 0.
+      const choices = [answer, ...pool];
+      const shift = (i * 3 + spot.charCodeAt(spot.length - 1)) % choices.length;
+      const ordered = choices.slice(shift).concat(choices.slice(0, shift));
+
+      const prompt = byBall
+        ? "Ball is at " + (step.name || ("spot " + (i + 1))) + ". What is " + spot + "'s job?"
+        : "Step " + (i + 1) + " of " + steps.length + ": What does " + spot + " do?";
+
+      items.push({
+        mode: "choice",
+        stepIndex: i,
+        prevIndex: Math.max(0, i - 1),
+        spot,
+        prompt,
+        answer,
+        choices: ordered,
+        hold: isHold(answer),
+      });
+    }
+  }
+
+  // Put non-"Hold" questions first so rounds don't feel repetitive.
+  const ordered = shuffle ? shuffleList(items) : items.sort((a, b) => Number(a.hold) - Number(b.hold));
+  return ordered.slice(0, ROUND_SIZE);
+}
+
+function buildTapQuestions(play, spotFilter, shuffle = false) {
+  const steps = play.body.steps || [];
+  if (play.kind !== "steps" || steps.length < 2) return [];
+  const items = [];
+  for (let i = 1; i < steps.length; i++) {
+    const prev = steps[i - 1], cur = steps[i];
+    for (const [spot, target] of Object.entries(cur.at || {})) {
+      if (spotFilter && spot !== spotFilter) continue;
+      const from = prev.at?.[spot];
+      if (!from) continue;
+      const dist = Math.hypot(target[0] - from[0], target[1] - from[1]);
+      if (dist < 35) continue;
+      items.push({
+        mode: "tap",
+        stepIndex: i,
+        prevIndex: i - 1,
+        spot,
+        prompt: "Step " + (i + 1) + " of " + steps.length + ": Tap where " + spot + " moves next.",
+        target,
+        answer: cur.jobs?.[spot] || "Moves to the highlighted spot.",
+      });
+    }
+  }
+  return (shuffle ? shuffleList(items) : items).slice(0, ROUND_SIZE);
+}
+
+function arrowNodes(points, spot) {
+  if (!points || points.length < 2) return [];
+  const c = spot ? color(spot) : COLORS.G;
+  const [a, b] = points.slice(-2);
+  const turn = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+  return [
+    svg("polyline", {
+      points: points.map((p) => p.join(",")).join(" "),
+      fill: "none",
+      stroke: c,
+      "stroke-width": 5,
+      "stroke-dasharray": "3 9",
+      "stroke-linecap": "round",
+    }),
+    svg("path", {
+      d: "M0 0l-20-11v22z",
+      fill: c,
+      transform: "translate(" + b.join(" ") + ") rotate(" + turn + ")",
+    }),
+  ];
+}
+
+function quizPool(play, q, revealed, tapPoint, onTap) {
+  const step = play.body.steps[q.stepIndex];
+  const prev = play.body.steps[q.prevIndex];
+  const showAt = revealed ? step : prev;
+  // In ball plays, show the Set / previous defender positions before answering so the player doesn't see the answer yet.
+  const drawStep = !revealed && play.kind === "ball" ? play.body.steps[0] : showAt;
+  const ballPos = step.ball || drawStep.ball;
+  const spots = Object.keys(drawStep.at || {});
+
+  const lineGroup = svg("g", {});
+  if (revealed && step.line) fill(lineGroup, arrowNodes(step.line, step.shooter));
+
+  const pool = svg(
+    "svg",
+    {
+      viewBox: "0 0 720 415",
+      class: "pool quiz-pool" + (!revealed && q.mode === "tap" ? " tapping" : ""),
+      role: "img",
+      "aria-label": q.prompt,
+    },
+    svg("path", { class: "marks", d: "M0 73H720M0 298H720" }),
+    svg("path", { class: "goal", d: "M241 354v40h237v-40" }),
+    svg("text", { class: "mark", x: 710, y: 55 }, "5m"),
+    svg("text", { class: "mark", x: 710, y: 320 }, "2m"),
+    lineGroup,
+  );
+
+  for (const spot of spots) {
+    const pt = revealed && step.at[spot] ? step.at[spot] : drawStep.at[spot];
+    const c = color(spot), solid = isDefense(spot) || spot === "G";
+    const g = svg(
+      "g",
+      { class: "mover" + (spot !== q.spot ? " dim" : "") },
+      solid
+        ? svg("rect", { x: -24, y: -24, width: 48, height: 48, rx: 8, fill: c })
+        : svg("circle", { r: 26, fill: "#ffffff", stroke: c, "stroke-width": 5 }),
+      svg("text", { fill: solid ? "#ffffff" : c, class: isDefense(spot) ? "small" : null }, spot),
+    );
+    g.setAttribute("style", place(pt));
+    add(pool, g);
+  }
+
+  if (ballPos) {
+    const ballDot = svg("circle", {
+      class: "mover",
+      r: 14,
+      fill: "#f56cc3",
+      stroke: "#111111",
+      "stroke-width": 2,
+    });
+    ballDot.setAttribute("style", place(ballPos));
+    add(pool, ballDot);
+  }
+
+  if (revealed && q.mode === "tap" && q.target) {
+    add(
+      pool,
+      svg("circle", {
+        cx: q.target[0],
+        cy: q.target[1],
+        r: 36,
+        fill: "none",
+        stroke: "#2f7d1f",
+        "stroke-width": 4,
+        "stroke-dasharray": "6 6",
+      }),
+    );
+  }
+  if (tapPoint) {
+    add(
+      pool,
+      svg("circle", {
+        cx: tapPoint[0],
+        cy: tapPoint[1],
+        r: 10,
+        fill: "#111111",
+        stroke: "#ffffff",
+        "stroke-width": 3,
+      }),
+    );
+  }
+
+  if (!revealed && q.mode === "tap" && onTap) {
+    pool.addEventListener("click", (event) => {
+      const rect = pool.getBoundingClientRect();
+      const x = Math.round(((event.clientX - rect.left) / rect.width) * 720);
+      const y = Math.round(((event.clientY - rect.top) / rect.height) * 415);
+      onTap([x, y]);
+    });
+  }
+
+  return pool;
+}
+
+export function playQuiz(play, { onClose }) {
+  const steps = play.body.steps || [];
+  const quizSpots = [...new Set(steps.flatMap((s) => Object.keys(s.jobs || {})))].sort((a, b) =>
+    isDefense(a) - isDefense(b) || a.localeCompare(b)
+  );
+  const canTap = buildTapQuestions(play, null).length >= 1;
+  const formation = formationLabel(play);
+
+  const state = {
+    spot: null,
+    mode: "choice",
+    questions: buildChoiceQuestions(play, null),
+    index: 0,
+    right: 0,
+    picked: null,
+    tapPoint: null,
+    wasRight: null,
+    done: false,
+  };
+
+  const root = h("section", { class: "panel play-quiz", id: "play-quiz" });
+
+  function restart(nextSpot = state.spot, nextMode = state.mode, shuffle = false) {
+    state.spot = nextSpot;
+    state.mode = nextMode;
+    state.questions = nextMode === "tap"
+      ? buildTapQuestions(play, nextSpot, shuffle)
+      : buildChoiceQuestions(play, nextSpot, shuffle);
+    state.index = 0;
+    state.right = 0;
+    state.picked = null;
+    state.tapPoint = null;
+    state.wasRight = null;
+    state.done = false;
+    draw();
+  }
+
+  function answerChoice(option) {
+    if (state.wasRight !== null) return;
+    const q = state.questions[state.index];
+    state.picked = option;
+    state.wasRight = norm(option) === norm(q.answer);
+    if (state.wasRight) state.right++;
+    draw();
+  }
+
+  function answerTap(pt) {
+    if (state.wasRight !== null) return;
+    const q = state.questions[state.index];
+    state.tapPoint = pt;
+    const dist = Math.hypot(pt[0] - q.target[0], pt[1] - q.target[1]);
+    state.wasRight = dist <= TAP_RADIUS;
+    if (state.wasRight) state.right++;
+    draw();
+  }
+
+  function nextQuestion() {
+    if (state.index + 1 >= state.questions.length) {
+      state.done = true;
+      saveScore(scoreKey(play.id, state.spot, state.mode), state.right, state.questions.length);
+    } else {
+      state.index++;
+      state.picked = null;
+      state.tapPoint = null;
+      state.wasRight = null;
+    }
+    draw();
+  }
+
+  function draw() {
+    const header = h(
+      "div",
+      { class: "row quiz-bar" },
+      h("button", { class: "btn ghost sm", text: "← Back to play", onclick: onClose }),
+      formation ? h("span", { class: "chip", text: formation }) : null,
+    );
+
+    const spotRow = quizSpots.length > 1
+      ? h(
+        "div",
+        { class: "pick-row", role: "group", "aria-label": "Quiz spot" },
+        h("div", { class: "eyebrow", text: "Quiz my spot" }),
+        h(
+          "div",
+          { class: "spots" },
+          h("button", {
+            class: "btn sm",
+            text: "All",
+            "aria-pressed": String(state.spot === null),
+            onclick: () => restart(null, state.mode),
+          }),
+          quizSpots.map((spot) =>
+            h("button", {
+              class: "btn sm",
+              text: spot,
+              "aria-pressed": String(state.spot === spot),
+              onclick: () => restart(spot, state.mode),
+            })
+          ),
+        ),
+      )
+      : null;
+
+    const modeRow = canTap
+      ? h(
+        "div",
+        { class: "row quiz-modes", role: "group", "aria-label": "Quiz mode" },
+        h("button", {
+          class: "btn sm",
+          text: "Multiple choice",
+          "aria-pressed": String(state.mode === "choice"),
+          onclick: () => restart(state.spot, "choice"),
+        }),
+        h("button", {
+          class: "btn sm",
+          text: "Tap the pool",
+          "aria-pressed": String(state.mode === "tap"),
+          onclick: () => restart(state.spot, "tap"),
+        }),
+      )
+      : null;
+
+    if (!state.questions.length) {
+      fill(
+        root,
+        header,
+        h("h2", { text: "Quiz: " + play.title }),
+        spotRow,
+        modeRow,
+        h("div", {
+          class: "empty",
+          text: state.spot
+            ? "Not enough jobs for " + state.spot + " here. Try All spots."
+            : "This play doesn't have enough spot jobs for a quiz yet.",
+        }),
+      );
+      return;
+    }
+
+    if (state.done) {
+      const saved = readScores()[scoreKey(play.id, state.spot, state.mode)];
+      fill(
+        root,
+        header,
+        h("h2", { text: "Quiz complete" }),
+        h(
+          "div",
+          { class: "msg info", role: "status" },
+          h("p", {
+            text: "You got " + state.right + " of " + state.questions.length + " right on " + play.title + ".",
+          }),
+          saved && saved.best > state.right
+            ? h("p", { class: "muted", text: "Best on this device: " + saved.best + " of " + saved.total + "." })
+            : null,
+        ),
+        h(
+          "div",
+          { class: "row" },
+          h("button", {
+            class: "btn primary",
+            text: "Try again",
+            onclick: () => restart(state.spot, state.mode, true),
+          }),
+          h("button", { class: "btn", text: "View full play", onclick: onClose }),
+        ),
+      );
+      return;
+    }
+
+    const q = state.questions[state.index];
+    const revealed = state.wasRight !== null;
+    const step = steps[q.stepIndex];
+
+    const choicesBox = q.mode === "choice"
+      ? h(
+        "div",
+        { class: "quiz-choices" },
+        q.choices.map((opt) => {
+          const isRightOpt = norm(opt) === norm(q.answer);
+          const isPicked = opt === state.picked;
+          const cls = "btn quiz-opt" +
+            (revealed && isRightOpt ? " good" : revealed && isPicked && !isRightOpt ? " bad" : "");
+          return h("button", {
+            class: cls,
+            text: opt,
+            disabled: revealed,
+            onclick: () => answerChoice(opt),
+          });
+        }),
+      )
+      : null;
+
+    const feedback = revealed
+      ? h(
+        "div",
+        { class: "msg " + (state.wasRight ? "info" : "err"), role: "status" },
+        h("p", {}, h("b", { text: state.wasRight ? "Right! " : "Not quite. " }), q.spot + ": " + q.answer),
+        step.say ? h("p", { class: "muted", text: step.say }) : null,
+      )
+      : null;
+
+    fill(
+      root,
+      header,
+      h("h2", { text: "Quiz: " + play.title }),
+      spotRow,
+      modeRow,
+      h("p", {
+        class: "muted",
+        text: "Question " + (state.index + 1) + " of " + state.questions.length + " (" + plural(state.right, "right") +
+          ")",
+      }),
+      quizPool(play, q, revealed, state.tapPoint, answerTap),
+      h("p", { class: "quiz-prompt", text: q.prompt }),
+      q.mode === "tap"
+        ? h("p", {
+          class: "muted",
+          text: "Using a keyboard or screen reader? Switch to Multiple choice above.",
+        })
+        : null,
+      choicesBox,
+      feedback,
+      revealed
+        ? h("button", {
+          class: "btn primary",
+          text: state.index + 1 >= state.questions.length ? "See score" : "Next question",
+          onclick: nextQuestion,
+        })
+        : null,
+    );
+  }
+
+  draw();
+  return root;
+}

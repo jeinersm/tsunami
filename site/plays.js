@@ -182,6 +182,17 @@ export async function readPlays(id) {
 }
 
 const about = (p) => (p.kind === "ball" ? "By who has the ball" : plural(p.steps, "step"));
+function canQuiz(play) {
+  const seenJobs = new Set();
+  for (const s of play.body?.steps || []) {
+    for (const text of Object.values(s.jobs || {})) {
+      const k = String(text || "").trim().toLowerCase().replace(/\.+$/, "");
+      if (k) seenJobs.add(k);
+      if (seenJobs.size >= 3) return true;
+    }
+  }
+  return false;
+}
 const link = (href, text) => h("a", { href, class: "link", text });
 
 // A play file holds one play, or several under "plays". The database checks each one before it is kept.
@@ -265,8 +276,24 @@ export function playsPage(act) {
     ];
   }
   if (S.play) {
-    if (seen.id !== S.play.id) Object.assign(seen, { id: S.play.id, step: 0, spot: null });
-    return [link("#plays", "← Plays"), playView(S.play, seen)];
+    const current = S.play;
+    if (seen.id !== current.id) Object.assign(seen, { id: current.id, step: 0, spot: null });
+    const host = h("div", { class: "play-host" });
+    const openQuiz = async () => {
+      const { playQuiz } = await import("./play-quiz.js?v=__BUILD__");
+      fill(host, playQuiz(current, { onClose: showPlay }));
+    };
+    const showPlay = () => {
+      const top = h(
+        "div",
+        { class: "row play-top" },
+        link("#plays", "← Plays"),
+        canQuiz(current) ? h("button", { class: "btn sm", text: "Quiz me", onclick: openQuiz }) : null,
+      );
+      fill(host, top, playView(current, seen));
+    };
+    showPlay();
+    return [host];
   }
   return [
     link("#practices", "← Practices"),
