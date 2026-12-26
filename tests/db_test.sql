@@ -9042,6 +9042,7 @@ rollback;
 \i supabase/migrations/20261225210000_app_address.sql
 \i supabase/migrations/20261225220000_plays.sql
 \i supabase/migrations/20261226000000_skills_checklist.sql
+\i supabase/migrations/20261226185242_coach_reviewed_skill_progression.sql
 select pg_temp.chk('rule: signed-out visitors can run two database functions: the schedule, and reporting an app error',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
@@ -9655,6 +9656,15 @@ select pg_temp.as_user(:'SK_P1');
 select pg_temp.chk('skills: seeded with Recreational, Intermediate, Competitive, and Goalie tiers',
   (select count(distinct x ->> 'tier') from jsonb_array_elements(public.my_skills() -> 'skills') x) = 4
   and jsonb_array_length(public.my_skills() -> 'skills') >= 20);
+select pg_temp.chk('skills: coach-reviewed additions appear under the right tiers',
+  public.my_skills() -> 'skills' @> '[
+    {"id":"rec-rules","title":"2 m box, 5 m and 6 m lines"},
+    {"id":"rec-free-throw","tier":"recreational"},
+    {"id":"rec-treading-pass","tier":"recreational"},
+    {"id":"int-man-down","tier":"intermediate"},
+    {"id":"int-field-block","tier":"intermediate"},
+    {"id":"comp-draw-exclusions","tier":"competitive"},
+    {"id":"comp-man-up-clock","tier":"competitive"}]'::jsonb);
 select public.set_my_skill_status('rec-eggbeater', 'working');
 select pg_temp.chk('skills: a player saves and reads their own status',
   public.my_skills() #>> array['statuses', 'rec-eggbeater'] = 'working');
