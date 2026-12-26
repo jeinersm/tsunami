@@ -376,6 +376,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No memberships yet. _(coach-setup.js)_
 - Nothing imported yet. _(coach-teamup.js)_
 - Nothing here yet. Try another filter. _(history-view.js)_
+- Not enough jobs for … here. Try All spots. _(play-quiz.js)_
+- This play doesn't have enough spot jobs for a quiz yet. _(play-quiz.js)_
 - Add some on the Plays page _(plays.js)_
 - No plays yet. _(plays.js)_
 - No plays yet. Check back soon. _(plays.js)_
