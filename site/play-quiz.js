@@ -35,11 +35,13 @@ function readScores() {
   }
 }
 
-function saveScore(playId, right, total) {
+const scoreKey = (playId, spot, mode) => [playId, spot || "all", mode].join(":");
+
+function saveScore(key, right, total) {
   try {
     const all = readScores();
-    const prev = all[playId] || { best: 0, total };
-    all[playId] = {
+    const prev = all[key] || { best: 0, total };
+    all[key] = {
       last: right,
       total,
       best: Math.max(prev.best || 0, right),
@@ -48,6 +50,15 @@ function saveScore(playId, right, total) {
   } catch (_) {
     // Private browsing or disabled storage: ignore cleanly.
   }
+}
+
+function shuffleList(list) {
+  const out = list.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
 }
 
 function uniqueJobs(list) {
@@ -62,7 +73,7 @@ function uniqueJobs(list) {
   return out;
 }
 
-function buildChoiceQuestions(play, spotFilter) {
+function buildChoiceQuestions(play, spotFilter, shuffle = false) {
   const steps = play.body.steps || [];
   const byBall = play.kind === "ball";
   const namedBallSteps = byBall ? steps.filter((s) => norm(s.name) !== "set") : [];
@@ -107,11 +118,11 @@ function buildChoiceQuestions(play, spotFilter) {
   }
 
   // Put non-"Hold" questions first so rounds don't feel repetitive.
-  items.sort((a, b) => Number(a.hold) - Number(b.hold));
-  return items.slice(0, ROUND_SIZE);
+  const ordered = shuffle ? shuffleList(items) : items.sort((a, b) => Number(a.hold) - Number(b.hold));
+  return ordered.slice(0, ROUND_SIZE);
 }
 
-function buildTapQuestions(play, spotFilter) {
+function buildTapQuestions(play, spotFilter, shuffle = false) {
   const steps = play.body.steps || [];
   if (play.kind !== "steps" || steps.length < 2) return [];
   const items = [];
@@ -134,7 +145,7 @@ function buildTapQuestions(play, spotFilter) {
       });
     }
   }
-  return items.slice(0, ROUND_SIZE);
+  return (shuffle ? shuffleList(items) : items).slice(0, ROUND_SIZE);
 }
 
 function arrowNodes(points, spot) {
@@ -162,7 +173,7 @@ function arrowNodes(points, spot) {
 function quizPool(play, q, revealed, tapPoint, onTap) {
   const step = play.body.steps[q.stepIndex];
   const prev = play.body.steps[q.prevIndex];
-  const showAt = revealed || q.mode === "choice" && play.kind === "steps" ? step : prev;
+  const showAt = revealed ? step : prev;
   // In ball plays, show the Set / previous defender positions before answering so the player doesn't see the answer yet.
   const drawStep = !revealed && play.kind === "ball" ? play.body.steps[0] : showAt;
   const ballPos = step.ball || drawStep.ball;
@@ -275,10 +286,12 @@ export function playQuiz(play, { onClose }) {
 
   const root = h("section", { class: "panel play-quiz", id: "play-quiz" });
 
-  function restart(nextSpot = state.spot, nextMode = state.mode) {
+  function restart(nextSpot = state.spot, nextMode = state.mode, shuffle = false) {
     state.spot = nextSpot;
     state.mode = nextMode;
-    state.questions = nextMode === "tap" ? buildTapQuestions(play, nextSpot) : buildChoiceQuestions(play, nextSpot);
+    state.questions = nextMode === "tap"
+      ? buildTapQuestions(play, nextSpot, shuffle)
+      : buildChoiceQuestions(play, nextSpot, shuffle);
     state.index = 0;
     state.right = 0;
     state.picked = null;
@@ -310,7 +323,7 @@ export function playQuiz(play, { onClose }) {
   function nextQuestion() {
     if (state.index + 1 >= state.questions.length) {
       state.done = true;
-      saveScore(play.id, state.right, state.questions.length);
+      saveScore(scoreKey(play.id, state.spot, state.mode), state.right, state.questions.length);
     } else {
       state.index++;
       state.picked = null;
@@ -391,7 +404,7 @@ export function playQuiz(play, { onClose }) {
     }
 
     if (state.done) {
-      const saved = readScores()[play.id];
+      const saved = readScores()[scoreKey(play.id, state.spot, state.mode)];
       fill(
         root,
         header,
@@ -409,7 +422,11 @@ export function playQuiz(play, { onClose }) {
         h(
           "div",
           { class: "row" },
-          h("button", { class: "btn primary", text: "Try again", onclick: () => restart(state.spot, state.mode) }),
+          h("button", {
+            class: "btn primary",
+            text: "Try again",
+            onclick: () => restart(state.spot, state.mode, true),
+          }),
           h("button", { class: "btn", text: "View full play", onclick: onClose }),
         ),
       );
@@ -461,6 +478,12 @@ export function playQuiz(play, { onClose }) {
       }),
       quizPool(play, q, revealed, state.tapPoint, answerTap),
       h("p", { class: "quiz-prompt", text: q.prompt }),
+      q.mode === "tap"
+        ? h("p", {
+          class: "muted",
+          text: "Using a keyboard or screen reader? Switch to Multiple choice above.",
+        })
+        : null,
       choicesBox,
       feedback,
       revealed
