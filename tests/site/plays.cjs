@@ -409,14 +409,21 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await t.p.getByText("Play saved.").waitFor();
   const savedCall = t.calls.find((c) => c.name === "coach_save_play");
   ok(
-    savedCall && savedCall.values.p_title === "Test 6-in" && savedCall.values.p_body.steps.length === 2,
-    "plays: a coach builds, previews, and saves a new play in the editor",
+    savedCall && savedCall.values.p_title === "Test 6-in" && savedCall.values.p_formation === "6v6" &&
+      savedCall.values.p_body.steps.length === 2,
+    "plays: a coach builds, previews, and saves a new play with formation in the editor",
   );
   await t.p.getByRole("button", { name: "Edit Test wheel" }).click();
   await editor.waitFor();
+  await editor.getByLabel("Play name").fill("Test wheel v2");
+  await editor.getByRole("button", { name: "6-on-5", exact: true }).click();
+  await editor.getByRole("button", { name: "Save play" }).click();
+  await t.p.getByText("Play saved.").waitFor();
+  const renameCall = t.calls.filter((c) => c.name === "coach_save_play")[1];
   ok(
-    await editor.getByLabel("Play name").inputValue() === "Test wheel",
-    "plays: ...and opens an existing play in the editor",
+    renameCall && renameCall.values.p_id === "play-wheel" && renameCall.values.p_title === "Test wheel v2" &&
+      renameCall.values.p_formation === "6v5",
+    "plays: ...and edits, renames by p_id, and updates formation on an existing play",
   );
   await done(t);
 }

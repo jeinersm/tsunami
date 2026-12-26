@@ -9042,6 +9042,7 @@ rollback;
 \i supabase/migrations/20261225210000_app_address.sql
 \i supabase/migrations/20261225220000_plays.sql
 \i supabase/migrations/20261226000000_skills_checklist.sql
+\i supabase/migrations/20261226010000_plays_formation_and_rename.sql
 select pg_temp.chk('rule: signed-out visitors can run two database functions: the schedule, and reporting an app error',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
@@ -9557,8 +9558,8 @@ select public.coach_set_plan(:'PL_SOON', array[:'wheel', :'press', :'wheel']::uu
 select public.coach_set_plan(:'PL_OLD', array[:'wheel']::uuid[]);
 select pg_temp.chk('plays: a coach sees the plays, and the plan in the order chosen, without a finished practice''s',
   public.my_plays() = jsonb_build_object('allowed', true, 'plays', jsonb_build_array(
-      jsonb_build_object('id', :'press', 'title', 'Test press', 'kind', 'ball', 'steps', 1),
-      jsonb_build_object('id', :'wheel', 'title', 'Test wheel', 'kind', 'steps', 'steps', 1)),
+      jsonb_build_object('id', :'press', 'title', 'Test press', 'kind', 'ball', 'formation', '6v6', 'steps', 1),
+      jsonb_build_object('id', :'wheel', 'title', 'Test wheel', 'kind', 'steps', 'formation', '6v6', 'steps', 1)),
     'plans', jsonb_build_object(:'PL_SOON', jsonb_build_array(:'wheel', :'press'))));
 select pg_temp.chk('plays: saving the same name again replaces the play and keeps it in the plan',
   public.coach_save_play('TEST WHEEL', 'steps', :'PL_BODY') = :'wheel'
@@ -9571,6 +9572,18 @@ select pg_temp.fails('plays: a plan can''t name a play that isn''t there',
   format('select public.coach_set_plan(%L, array[gen_random_uuid()])', :'PL_SOON'), 'was removed');
 select pg_temp.fails('plays: a play needs a name', format('select public.coach_save_play('' '', ''steps'', %L)',
   :'PL_BODY'), 'Give the play a name');
+select pg_temp.fails('plays: formation must be valid',
+  format('select public.coach_save_play(''Bad'', ''steps'', %L, ''7v7'')', :'PL_BODY'), 'Formation must be');
+select public.coach_save_play('Test wheel renamed', 'steps', :'PL_BODY', '6v5', :'wheel') as renamed \gset
+select pg_temp.chk('plays: renaming by p_id keeps id, plan attachment, and updates formation',
+  :'renamed' = :'wheel'
+  and public.play_details(:'wheel') ->> 'title' = 'Test wheel renamed'
+  and public.play_details(:'wheel') ->> 'formation' = '6v5'
+  and jsonb_array_length(public.my_plays() #> array['plans', :'PL_SOON']) = 2);
+select pg_temp.fails('plays: renaming onto another active play name is refused',
+  format('select public.coach_save_play(''Test press'', ''steps'', %L, ''6v5'', %L)', :'PL_BODY', :'wheel'),
+  'Another play already has that name');
+select public.coach_save_play('TEST WHEEL', 'steps', :'PL_BODY', '6v6', :'wheel');
 select pg_temp.chk('plays: a file the site couldn''t draw is refused, with the step', bool_and(coalesce(
     public.play_problem(body::jsonb) like want, false))) from (values
   ('[]', '%play file%'), ('null', '%play file%'),
