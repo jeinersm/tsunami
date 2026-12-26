@@ -215,8 +215,9 @@ create or replace function public.my_data() returns jsonb
 language plpgsql stable security definer set search_path = public, usawp as $$
 declare base jsonb := public.my_data_before_credit();
 begin
-  base := base || jsonb_build_object('about', (base ->> 'about') || ' It leaves out coaches'' notes and the coaches'' '
-    || 'log of changes. To ask about those, email secretary@tsunamipolo.org.');
+  base := base || jsonb_build_object('about', (base ->> 'about') || ' It leaves out coaches'' notes on your profile '
+    || 'and the coaches'' log of changes (skill notes you can see on your Skills page are included). '
+    || 'To ask about those, email secretary@tsunamipolo.org.');
   return base || jsonb_build_object('account_credit', public.my_account_credit())
               || jsonb_build_object('usa_water_polo', jsonb_build_object(
                    'status', (select p.usaw_status from public.profiles p where p.id = auth.uid()),
