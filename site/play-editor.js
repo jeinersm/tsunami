@@ -21,19 +21,19 @@ const TEMPLATES = {
     steps: [{
       say: "Set up in 4-2.",
       at: {
-        1: [60, 255],
-        2: [240, 255],
-        3: [480, 255],
-        4: [240, 55],
-        5: [480, 55],
-        6: [660, 255],
-        X1: [240, 310],
+        1: [665, 255],
+        2: [477, 255],
+        3: [241, 255],
+        4: [478, 55],
+        5: [241, 55],
+        6: [54, 255],
+        X1: [478, 310],
         X2: [360, 255],
-        X3: [480, 310],
-        X4: [240, 135],
-        X5: [480, 135],
+        X3: [241, 310],
+        X4: [478, 135],
+        X5: [241, 135],
       },
-      ball: [95, 240],
+      ball: [90, 240],
       jobs: {},
     }],
   },
@@ -135,7 +135,8 @@ function cleanSteps(steps, kind) {
 }
 
 function wingInBox(step) {
-  for (const spot of ["1", "5", "6"]) {
+  const is6v6 = Boolean(step.at?.X6) || (step.at?.["5"] && step.at["5"][0] > 520 && step.at["5"][1] > 180);
+  for (const spot of is6v6 ? ["1", "5"] : ["1", "6"]) {
     const pt = step.at?.[spot];
     if (pt && pt[0] > 241 && pt[0] < 478 && pt[1] > 298 && pt[1] < 354) return spot;
   }
@@ -197,6 +198,12 @@ export function playEditor({ play, act, playView, onClose }) {
     const title = state.title.trim();
     if (!title) {
       state.error = "Give the play a name first.";
+      draw();
+      return;
+    }
+    const shortArrow = state.steps.findIndex((s) => s.line?.length === 1);
+    if (shortArrow !== -1) {
+      state.error = "Step " + (shortArrow + 1) + " has a 1-point arrow — add a second point or clear it.";
       draw();
       return;
     }
@@ -419,9 +426,11 @@ export function playEditor({ play, act, playView, onClose }) {
       type: "text",
       maxLength: 80,
       value: state.title,
+      readOnly: !isNew,
       placeholder: "e.g., 6 on 5: 6 in",
       "aria-label": "Play name",
       oninput: (e) => {
+        if (!isNew) return;
         state.title = e.target.value;
         touch();
       },
@@ -492,6 +501,17 @@ export function playEditor({ play, act, playView, onClose }) {
           draw();
         },
       }),
+      step.line?.length > 1
+        ? h("button", {
+          class: "btn sm ghost",
+          text: "Undo point",
+          onclick: () => {
+            step.line.pop();
+            touch();
+            draw();
+          },
+        })
+        : null,
       step.line?.length
         ? h("button", {
           class: "btn sm ghost",
