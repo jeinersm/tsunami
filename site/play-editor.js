@@ -2,14 +2,12 @@
 // Loaded only when a coach opens "New play" or "Edit" from site/plays.js.
 // Saves through coach_save_play, which runs the database's play_problem checks.
 import { ask, busy } from "./app-state.js?v=__BUILD__";
+import { arrowNodes, ballNode, capNode, isDefense, place, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { add, fill, h } from "./view-helpers.js?v=__BUILD__";
 
-const COLORS = { 1: "#c9362c", 2: "#b85c00", 3: "#8a6d00", 4: "#2f7d1f", 5: "#1c6fb8", 6: "#8240a8", G: "#4a4a4a" };
 const ALL_SPOTS = ["1", "2", "3", "4", "5", "6", "X1", "X2", "X3", "X4", "X5", "X6", "G"];
 const QUICK_JOBS = ["Hold.", "Curl up.", "Clear out.", "Shot block.", "Passing lane.", "Drop to set."];
-const color = (spot) => COLORS[spot.slice(-1)];
-const isDefense = (spot) => spot[0] === "X";
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, Math.round(n)));
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
@@ -79,13 +77,6 @@ const TEMPLATES = {
   },
 };
 
-const svg = (tag, attrs, ...kids) => {
-  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [k, v] of Object.entries(attrs)) if (v != null) e.setAttribute(k, v);
-  return add(e, ...kids);
-};
-const place = ([x, y]) => "transform:translate(" + x + "px," + y + "px)";
-
 function swapSides(text) {
   if (!text) return text;
   return text.replace(/\b(left|right)\b/gi, (m) => {
@@ -141,28 +132,6 @@ function wingInBox(step) {
     if (pt && pt[0] > 241 && pt[0] < 478 && pt[1] > 298 && pt[1] < 354) return spot;
   }
   return null;
-}
-
-function arrowNodes(points, spot) {
-  if (!points || points.length < 2) return [];
-  const c = spot ? color(spot) : COLORS.G;
-  const [a, b] = points.slice(-2);
-  const turn = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
-  return [
-    svg("polyline", {
-      points: points.map((p) => p.join(",")).join(" "),
-      fill: "none",
-      stroke: c,
-      "stroke-width": 5,
-      "stroke-dasharray": "3 9",
-      "stroke-linecap": "round",
-    }),
-    svg("path", {
-      d: "M0 0l-20-11v22z",
-      fill: c,
-      transform: "translate(" + b.join(" ") + ") rotate(" + turn + ")",
-    }),
-  ];
 }
 
 export function playEditor({ play, act, playView, onClose }) {
@@ -304,19 +273,12 @@ export function playEditor({ play, act, playView, onClose }) {
       svg("circle", { cx: x, cy: y, r: 6, fill: "#111111", opacity: state.drawingArrow ? "0.7" : "0" })
     );
 
-    const pool = svg(
-      "svg",
+    const pool = poolSvg(
       {
-        viewBox: "0 0 720 415",
-        class: "pool editor-pool" + (state.drawingArrow ? " drawing" : ""),
-        role: "img",
-        "aria-label": "Play pool canvas. Drag players or the ball to move them.",
+        className: "pool editor-pool" + (state.drawingArrow ? " drawing" : ""),
+        ariaLabel: "Play pool canvas. Drag players or the ball to move them.",
+        showBox: true,
       },
-      svg("path", { class: "marks", d: "M0 73H720M0 298H720" }),
-      svg("path", { class: "marks box-mark", d: "M241 298V354H478V298" }),
-      svg("path", { class: "goal", d: "M241 354v40h237v-40" }),
-      svg("text", { class: "mark", x: 710, y: 55 }, "5m"),
-      svg("text", { class: "mark", x: 710, y: 320 }, "2m"),
       lineGroup,
       draftDots,
     );
@@ -335,31 +297,17 @@ export function playEditor({ play, act, playView, onClose }) {
     };
 
     for (const [spot, pt] of Object.entries(step.at)) {
-      const c = color(spot), solid = isDefense(spot) || spot === "G";
-      const g = svg(
-        "g",
-        {
-          class: "editor-cap" + (state.selected === spot ? " selected" : ""),
-          "data-spot": spot,
-        },
-        solid
-          ? svg("rect", { x: -24, y: -24, width: 48, height: 48, rx: 8, fill: c })
-          : svg("circle", { r: 26, fill: "#ffffff", stroke: c, "stroke-width": 5 }),
-        svg("text", { fill: solid ? "#ffffff" : c, class: isDefense(spot) ? "small" : null }, spot),
-      );
+      const g = capNode(spot, {
+        class: "editor-cap" + (state.selected === spot ? " selected" : ""),
+        "data-spot": spot,
+      });
       g.setAttribute("style", place(pt));
       g.addEventListener("pointerdown", startDrag(spot, g));
       add(pool, g);
     }
 
     if (step.ball) {
-      const ball = svg("circle", {
-        class: "editor-ball",
-        r: 16,
-        fill: "#f56cc3",
-        stroke: "#111111",
-        "stroke-width": 2,
-      });
+      const ball = ballNode({ className: "editor-ball", r: 16 });
       ball.setAttribute("style", place(step.ball));
       ball.addEventListener("pointerdown", startDrag("ball", ball));
       add(pool, ball);
