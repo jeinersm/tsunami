@@ -6,14 +6,22 @@ import { fill, h } from "./view-helpers.js?v=__BUILD__";
 const again = () => location.reload();
 const app = document.getElementById("app");
 const saved = savedSchedule(), list = savedList(saved);
-const openSets = async () => {
+const showSchedule = () =>
+  fill(
+    app,
+    offlineBanner(list && saved.at, again),
+    h("button", { class: "btn", text: "Open swim sets & dryland", onclick: openSets }),
+    list,
+  );
+async function openSets() {
   const { swimSetsView } = await import("./swim-sets.js?v=__BUILD__");
-  fill(app, offlineBanner(list && saved.at, again), ...swimSetsView({ offline: true }));
-};
-fill(
-  app,
-  offlineBanner(list && saved.at, again),
-  h("button", { class: "btn", text: "Open swim sets & dryland", onclick: openSets }),
-  list,
-);
+  fill(
+    app,
+    offlineBanner(list && saved.at, again),
+    h("button", { class: "btn ghost sm", text: "← Back to schedule", onclick: showSchedule }),
+    ...swimSetsView({ offline: true }),
+  );
+}
+if (location.hash === "#sets") openSets();
+else showSchedule();
 addEventListener("online", again);
