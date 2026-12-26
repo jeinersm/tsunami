@@ -168,9 +168,27 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   // D4: Skills checklist — 3 tiers (Recreational Fundamentals, Intermediate, Competitive) + Goalie, self-checks, private coach notes.
   const skillFixture = {
     skills: [
-      { id: "rec-eggbeater", tier: "recreational", category: "Legs", title: "Steady eggbeater", summary: "Hold steady hips." },
-      { id: "int-dribbling", tier: "intermediate", category: "Legs", title: "Head-up dribbling", summary: "Scan while swimming." },
-      { id: "comp-6on5", tier: "competitive", category: "Systems", title: "6-on-5 reads", summary: "Read the middle defender." },
+      {
+        id: "rec-eggbeater",
+        tier: "recreational",
+        category: "Legs",
+        title: "Steady eggbeater",
+        summary: "Hold steady hips.",
+      },
+      {
+        id: "int-dribbling",
+        tier: "intermediate",
+        category: "Legs",
+        title: "Head-up dribbling",
+        summary: "Scan while swimming.",
+      },
+      {
+        id: "comp-6on5",
+        tier: "competitive",
+        category: "Systems",
+        title: "6-on-5 reads",
+        summary: "Read the middle defender.",
+      },
     ],
     statuses: { "rec-eggbeater": "working" },
     notes: { "rec-eggbeater": { note: "Keep knees wide on pivots.", updated_at: "2026-12-25T18:00:00Z" } },
@@ -186,6 +204,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     "skills: shows Recreational Fundamentals, private coach note, Intermediate, and Competitive tiers",
   );
   await sk.getByRole("button", { name: "Comfortable" }).click();
+  await sk.getByText("1 of 1 comfortable").waitFor();
   ok(
     t.calls.some((c) => c.name === "set_my_skill_status" && c.values.p_status === "comfortable") &&
       /1 of 1 comfortable/.test(await sk.innerText()),
