@@ -269,6 +269,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Forgotten. Details already filled in stay. _(coach-usawp.js)_
 - Import applied. _(coach-usawp.js)_
 - Preview ready. Nothing changes until you press Apply. _(coach-usawp.js)_
+- Play saved. _(play-editor.js)_
 - Plan cleared. _(plays.js)_
 - Plan saved. Players see it on the practice. _(plays.js)_
 - Play removed. _(plays.js)_
@@ -329,6 +330,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - This fills in details for … under Will fill in _(coach-usawp.js)_
 - card… marked Same person _(coach-usawp.js)_
 - …, and updates membership statuses. It can't be undone here. _(coach-usawp.js)_
+- Leave play editor? _(play-editor.js)_
+- Unsaved changes to this play will be lost. _(play-editor.js)_
 - Remove this play?… also leaves any practice plan it's in. _(plays.js)_
 - Cancel this …? _(practice-scheduling.js)_
 - Delete this …? _(practice-scheduling.js)_
