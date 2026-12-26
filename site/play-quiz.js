@@ -191,30 +191,26 @@ function quizPool(play, q, revealed, tapPoint, onTap) {
     const c = color(spot), solid = isDefense(spot) || spot === "G";
     const g = svg(
       "g",
-      {
-        class: "mover" + (spot !== q.spot ? " dim" : ""),
-        style: place(pt),
-      },
+     { class: "mover" + (spot !== q.spot ? " dim" : "") },
       solid
         ? svg("rect", { x: -24, y: -24, width: 48, height: 48, rx: 8, fill: c })
         : svg("circle", { r: 26, fill: "#ffffff", stroke: c, "stroke-width": 5 }),
       svg("text", { fill: solid ? "#ffffff" : c, class: isDefense(spot) ? "small" : null }, spot),
     );
+    g.setAttribute("style", place(pt));
     add(pool, g);
   }
 
   if (ballPos) {
-    add(
-      pool,
-      svg("circle", {
-        class: "mover",
-        r: 14,
-        fill: "#f56cc3",
-        stroke: "#111111",
-        "stroke-width": 2,
-        style: place(ballPos),
-      }),
-    );
+   const ballDot = svg("circle", {
+      class: "mover",
+      r: 14,
+      fill: "#f56cc3",
+      stroke: "#111111",
+      "stroke-width": 2,
+    });
+    ballDot.setAttribute("style", place(ballPos));
+    add(pool, ballDot);
   }
 
   if (revealed && q.mode === "tap" && q.target) {
@@ -282,9 +278,7 @@ export function playQuiz(play, { onClose }) {
   function restart(nextSpot = state.spot, nextMode = state.mode) {
     state.spot = nextSpot;
     state.mode = nextMode;
-    state.questions = nextMode === "tap"
-      ? buildTapQuestions(play, nextSpot)
-      : buildChoiceQuestions(play, nextSpot);
+   state.questions = nextMode === "tap" ? buildTapQuestions(play, nextSpot) : buildChoiceQuestions(play, nextSpot);
     state.index = 0;
     state.right = 0;
     state.picked = null;
@@ -462,7 +456,8 @@ export function playQuiz(play, { onClose }) {
       modeRow,
       h("p", {
         class: "muted",
-        text: "Question " + (state.index + 1) + " of " + state.questions.length + " (" + plural(state.right, "right") + ")",
+        text: "Question " + (state.index + 1) + " of " + state.questions.length + " (" + plural(state.right, "right") +
+          ")",
       }),
       quizPool(play, q, revealed, state.tapPoint, answerTap),
       h("p", { class: "quiz-prompt", text: q.prompt }),
