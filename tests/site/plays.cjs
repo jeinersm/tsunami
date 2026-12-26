@@ -245,6 +245,37 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     /Ball is at/.test(await t.p.locator("#play-quiz").innerText()) &&
       !await t.p.locator("#play-quiz").getByRole("button", { name: "Tap the pool" }).count(),
     "plays: by-ball plays quiz by who has the ball without Tap the pool mode",
+    ); await done(t);
+  // D2: coach play editor (create, template, + Step, Mirror L/R, quick job, preview, save, edit)
+  t = await page(browser, base, staff("admin", { plays: [steps] }), "#plays");
+  await t.p.getByRole("button", { name: "New play", exact: true }).click();
+  const editor = t.p.locator("#play-editor");
+  await editor.waitFor();
+  await editor.getByLabel("Play name").fill("Test 6-in");
+  await editor.getByRole("button", { name: "6-on-6 (Umbrella)" }).click();
+  await editor.getByRole("button", { name: "+ Step" }).click();
+  await editor.getByLabel("What happens in this step").fill("Drive left.");
+  await editor.getByRole("button", { name: "Curl up." }).click();
+  await editor.getByRole("button", { name: "Mirror L/R" }).click();
+  ok(
+    await editor.getByLabel("What happens in this step").inputValue() === "Drive right.",
+    "plays: editor adds steps and Mirror L/R flips left/right text and positions",
+  );
+  await editor.getByRole("button", { name: "Preview" }).click();
+  await editor.locator(".play").waitFor();
+  await editor.getByRole("button", { name: "Back to edit" }).click();
+  await editor.getByRole("button", { name: "Save play" }).click();
+  await t.p.getByText("Play saved.").waitFor();
+  const savedCall = t.calls.find((c) => c.name === "coach_save_play");
+  ok(
+    savedCall && savedCall.values.p_title === "Test 6-in" && savedCall.values.p_body.steps.length === 2,
+    "plays: a coach builds, previews, and saves a new play in the editor",
+  );
+  await t.p.getByRole("button", { name: "Edit Test wheel" }).click();
+  await editor.waitFor();
+  ok(
+    await editor.getByLabel("Play name").inputValue() === "Test wheel",
+    "plays: ...and opens an existing play in the editor",
   );
   await done(t);
 }
