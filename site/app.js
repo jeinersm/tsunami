@@ -756,6 +756,7 @@ function drawMe(updateInPlace = false) {
       { class: "menu" + (S.menu ? " open" : "") },
       link("#practices", "Practices"),
       link("#plays", "Plays"),
+      link("#new-player", "New player guide"),
       link("#account", "Account and receipts"),
       isStaffRole() ? link("#coach", "Coach tools") : null,
     ),
@@ -816,6 +817,12 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   if (location.hash === "#styleguide") {
     import("./styleguide.js?v=__BUILD__").then((guide) => {
       if (location.hash === "#styleguide" && !$(".guide")) fill(app, ...guide.styleguideView());
+    });
+    return;
+  }
+  if (location.hash === "#new-player") {
+    import("./new-player.js?v=__BUILD__").then((np) => {
+      if (location.hash === "#new-player" && !$("#new-player")) fill(app, ...np.newPlayerView());
     });
     return;
   }
