@@ -343,7 +343,7 @@ const checkinQueries = {
 
 let activeRefresh = null;
 function refresh({ background = false, replace = false, updateRoster = false } = {}) {
-  if (!sb || !S.authKnown) {
+  if (!sb || !S.authKnown || S.view === "new-player") {
     render();
     return Promise.resolve();
   }
@@ -820,9 +820,9 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     });
     return;
   }
-  if (location.hash === "#new-player") {
+  if (S.view === "new-player") {
     import("./new-player.js?v=__BUILD__").then((np) => {
-      if (location.hash === "#new-player" && !$("#new-player")) fill(app, ...np.newPlayerView());
+      if (S.view === "new-player" && !$("#new-player")) fill(app, ...np.newPlayerView());
     });
     return;
   }
@@ -1143,7 +1143,7 @@ function restore(root, keep) {
 function route() {
   const [x, tab] = location.hash.slice(1).split("/");
   const page = screenKey();
-  S.view = ["account", "coach", "checkin", "plays"].includes(x) ? x : "practices";
+  S.view = ["account", "coach", "checkin", "plays", "new-player"].includes(x) ? x : "practices";
   if (S.view === "coach" || S.view === "checkin") loadCoach().catch(() => {}); // start now, while signing in
   account.clearDraft(S.view !== "account");
   if (S.view !== "account") S.goTo = null;
