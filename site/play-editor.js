@@ -372,6 +372,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
                   root,
                   topBar,
                   playQuiz(previewPlay, {
+                    recordScores: false,
                     onClose: () => {
                       state.preview = false;
                       draw();

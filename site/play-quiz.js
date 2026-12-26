@@ -253,7 +253,7 @@ function quizPool(play, q, revealed, tapPoint, onTap) {
   return pool;
 }
 
-export function playQuiz(play, { onClose }) {
+export function playQuiz(play, { onClose, recordScores = true }) {
   const steps = play.body.steps || [];
   const quizSpots = [...new Set(steps.flatMap((s) => Object.keys(s.jobs || {})))].sort((a, b) =>
     isDefense(a) - isDefense(b) || a.localeCompare(b)
@@ -312,7 +312,7 @@ export function playQuiz(play, { onClose }) {
   function nextQuestion() {
     if (state.index + 1 >= state.questions.length) {
       state.done = true;
-      saveScore(scoreKey(play.id, state.spot, state.mode), state.right, state.questions.length);
+      if (recordScores) saveScore(scoreKey(play.id, state.spot, state.mode), state.right, state.questions.length);
     } else {
       state.index++;
       state.picked = null;
@@ -393,7 +393,7 @@ export function playQuiz(play, { onClose }) {
     }
 
     if (state.done) {
-      const saved = readScores()[scoreKey(play.id, state.spot, state.mode)];
+      const saved = recordScores ? readScores()[scoreKey(play.id, state.spot, state.mode)] : null;
       fill(
         root,
         header,

@@ -401,7 +401,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   ok(
     await editor.getByLabel("What happens in this step").inputValue() === "Drive right." &&
       await editor.getByLabel("Job for 5").inputValue() === "Curl up.",
-    "plays: editor adds steps and full-play Mirror L/R flips left/right text and swaps formation caps",
+    "plays: editor adds steps and Mirror L/R flips left/right text and positions",
   );
   await editor.getByRole("button", { name: "Preview", exact: true }).click();
   await editor.locator(".play").waitFor();
