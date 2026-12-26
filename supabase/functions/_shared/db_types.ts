@@ -73,6 +73,7 @@ export interface DbFunctions {
   coach_pack_checkout_holds: Record<string, never>;
   coach_pack_refund_quote: { p_credit: string | null; p_payment: string | null };
   coach_pauses: { p_user?: string | null };
+  coach_player_skills: { p_player: string | null };
   coach_problems: Record<string, never>;
   coach_publish_agreement: { p_kind: string | null; p_title: string | null; p_body: string | null; p_url: string | null; p_statements?: string[] | null; p_trial_statements?: string[] | null; p_ask_again?: boolean | null };
   coach_refund_as_credit: { p_payment: string | null; p_cents: number | null; p_note: string | null };
@@ -93,6 +94,7 @@ export interface DbFunctions {
   coach_set_no_show: { p_signup: string | null; p_value: boolean | null };
   coach_set_plan: { p_practice: string | null; p_plays: string[] | null };
   coach_set_role: { p_email: string | null; p_role: "player" | "coach" | "admin" | null };
+  coach_set_skill_note: { p_player: string | null; p_skill: string | null; p_note: string | null };
   coach_set_staff_note: { p_user: string | null; p_note: string | null };
   coach_set_tier: { p_user: string | null; p_tier: string | null; p_until: string | null; p_note: string | null };
   coach_staff_invites: Record<string, never>;
@@ -157,6 +159,7 @@ export interface DbFunctions {
   forget_closed_booking_checkouts: Record<string, never>;
   forget_closed_cap_numbers: Record<string, never>;
   forget_closed_recurring_checkout: Record<string, never>;
+  forget_closed_skills: Record<string, never>;
   guard_bookings_pause: Record<string, never>;
   guard_pack_credit: Record<string, never>;
   handle_new_user: Record<string, never>;
@@ -203,6 +206,7 @@ export interface DbFunctions {
   my_price: { p_practice: string | null };
   my_prices: { p_practices: string[] | null };
   my_season: Record<string, never>;
+  my_skills: Record<string, never>;
   my_teamup_history: Record<string, never>;
   on_auth_user_staff_invite: Record<string, never>;
   opens_for: { p_user: string | null; p_practice: string | null };
@@ -300,6 +304,7 @@ export interface DbFunctions {
   set_card_charge_ok: { p_ok: boolean | null };
   set_my_discount_code: { p_code: string | null };
   set_my_season_notes: { p_on: boolean | null };
+  set_my_skill_status: { p_skill: string | null; p_status: string | null };
   shift_counting: { p_at: string | null; p_minutes: number | null };
   shift_membership_end: { p_user: string | null; p_days: number | null };
   signup_cancellation_matches: { p_signup: string | null; p_actor: string | null; p_quote: Json | null; p_session: string | null; p_status: string | null };

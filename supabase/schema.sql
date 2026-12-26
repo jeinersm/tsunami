@@ -2889,6 +2889,33 @@ end;
 $$;
 
 --
+-- Name: coach_player_skills(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_player_skills(p_player uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  if not exists (select 1 from public.profiles where id = p_player) then
+    raise exception 'Player not found.';
+  end if;
+  return jsonb_build_object(
+    'player_id', p_player,
+    'skills', (select coalesce(jsonb_agg(jsonb_build_object(
+        'id', s.id, 'tier', s.tier, 'category', s.category, 'title', s.title, 'summary', s.summary
+      ) order by s.sort), '[]'::jsonb) from public.skills s),
+    'statuses', (select coalesce(jsonb_object_agg(st.skill_id, st.status), '{}'::jsonb)
+      from public.player_skill_status st where st.user_id = p_player),
+    'notes', (select coalesce(jsonb_object_agg(n.skill_id, jsonb_build_object(
+        'note', n.note, 'updated_at', n.updated_at
+      )), '{}'::jsonb) from public.player_skill_notes n where n.player_id = p_player)
+  );
+end;
+$$;
+
+--
 -- Name: coach_problems(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3669,6 +3696,39 @@ begin
     raise exception 'This is the only admin. Make someone else an admin first.';
   end if;
   update public.profiles set role = p_role where id = target;
+end;
+$$;
+
+--
+-- Name: coach_set_skill_note(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_set_skill_note(p_player uuid, p_skill text, p_note text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare cleaned text := trim(coalesce(p_note, ''));
+declare skill_title text;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  if not exists (select 1 from public.profiles where id = p_player) then
+    raise exception 'Player not found.';
+  end if;
+  select title into skill_title from public.skills where id = p_skill;
+  if skill_title is null then raise exception 'Skill not found.'; end if;
+  if cleaned = '' then
+    delete from public.player_skill_notes where player_id = p_player and skill_id = p_skill;
+    perform public.log_action(auth.uid(), 'skill_note', p_player, null, 'Cleared coach note on ' || skill_title);
+    return;
+  end if;
+  if length(cleaned) > 600 then
+    raise exception 'Keep coach notes to 600 characters or fewer.';
+  end if;
+  insert into public.player_skill_notes (player_id, skill_id, note, author_id, updated_at)
+  values (p_player, p_skill, cleaned, auth.uid(), now())
+  on conflict (player_id, skill_id) do update
+    set note = excluded.note, author_id = excluded.author_id, updated_at = now();
+  perform public.log_action(auth.uid(), 'skill_note', p_player, null, 'Updated coach note on ' || skill_title);
 end;
 $$;
 
@@ -5745,6 +5805,22 @@ end;
 $$;
 
 --
+-- Name: forget_closed_skills(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.forget_closed_skills() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  delete from public.player_skill_status where user_id = new.id;
+  delete from public.player_skill_notes where player_id = new.id;
+  update public.player_skill_notes set author_id = null where author_id = new.id;
+  return new;
+end;
+$$;
+
+--
 -- Name: guard_bookings_pause(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -6391,8 +6467,9 @@ CREATE FUNCTION public.my_data() RETURNS jsonb
     AS $$
 declare base jsonb := public.my_data_before_credit();
 begin
-  base := base || jsonb_build_object('about', (base ->> 'about') || ' It leaves out coaches'' notes and the coaches'' '
-    || 'log of changes. To ask about those, email secretary@tsunamipolo.org.');
+  base := base || jsonb_build_object('about', (base ->> 'about') || ' It leaves out coaches'' notes on your profile '
+    || 'and the coaches'' log of changes (skill notes you can see on your Skills page are included). '
+    || 'To ask about those, email secretary@tsunamipolo.org.');
   return base || jsonb_build_object('account_credit', public.my_account_credit())
               || jsonb_build_object('usa_water_polo', jsonb_build_object(
                    'status', (select p.usaw_status from public.profiles p where p.id = auth.uid()),
@@ -6405,7 +6482,13 @@ begin
                    'agreed_as', (select case x.on_trial when true then 'trial' else 'member' end
                                  from public.agreement_acceptances x join public.agreements b on b.id = x.agreement_id
                                  where x.user_id = auth.uid() and b.kind = 'usa_water_polo' and x.on_trial is not null
-                                 order by b.version desc limit 1)));
+                                 order by b.version desc limit 1)))
+              || jsonb_build_object('skills', jsonb_build_object(
+                   'statuses', coalesce((select jsonb_object_agg(st.skill_id, st.status)
+                     from public.player_skill_status st where st.user_id = auth.uid()), '{}'::jsonb),
+                   'notes', coalesce((select jsonb_object_agg(n.skill_id, jsonb_build_object(
+                     'note', n.note, 'updated_at', n.updated_at
+                   )) from public.player_skill_notes n where n.player_id = auth.uid()), '{}'::jsonb)));
 end;
 $$;
 
@@ -6679,6 +6762,29 @@ CREATE FUNCTION public.my_season() RETURNS jsonb
 begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
   return public.season_for(auth.uid(), now());
+end;
+$$;
+
+--
+-- Name: my_skills(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_skills() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  return jsonb_build_object(
+    'skills', (select coalesce(jsonb_agg(jsonb_build_object(
+        'id', s.id, 'tier', s.tier, 'category', s.category, 'title', s.title, 'summary', s.summary
+      ) order by s.sort), '[]'::jsonb) from public.skills s),
+    'statuses', (select coalesce(jsonb_object_agg(st.skill_id, st.status), '{}'::jsonb)
+      from public.player_skill_status st where st.user_id = auth.uid()),
+    'notes', (select coalesce(jsonb_object_agg(n.skill_id, jsonb_build_object(
+        'note', n.note, 'updated_at', n.updated_at
+      )), '{}'::jsonb) from public.player_skill_notes n where n.player_id = auth.uid())
+  );
 end;
 $$;
 
@@ -9325,6 +9431,29 @@ begin
   if p_on is null then raise exception 'Choose on or off.'; end if;
   update public.profiles set season_notes_off = not p_on where id = auth.uid() and closed_at is null;
   if not found then raise exception 'Account not found.'; end if;
+end;
+$$;
+
+--
+-- Name: set_my_skill_status(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_my_skill_status(p_skill text, p_status text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  if p_status is null or p_status not in ('not_yet', 'working', 'comfortable') then
+    raise exception 'Choose Not yet, Working on it, or Comfortable.';
+  end if;
+  if not exists (select 1 from public.skills where id = p_skill) then
+    raise exception 'Skill not found.';
+  end if;
+  insert into public.player_skill_status (user_id, skill_id, status, updated_at)
+  values (auth.uid(), p_skill, p_status, now())
+  on conflict (user_id, skill_id) do update
+    set status = excluded.status, updated_at = now();
 end;
 $$;
 
@@ -12322,6 +12451,43 @@ CREATE TABLE public.player_cohorts (
 );
 
 --
+-- Name: player_skill_notes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.player_skill_notes (
+    player_id uuid NOT NULL,
+    skill_id text NOT NULL,
+    note text NOT NULL,
+    author_id uuid,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT player_skill_notes_note_check CHECK (((length(note) >= 1) AND (length(note) <= 600)))
+);
+
+--
+-- Name: TABLE player_skill_notes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.player_skill_notes IS 'Private coach notes per player and skill. Readable only by that player and staff via security definer functions.';
+
+--
+-- Name: player_skill_status; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.player_skill_status (
+    user_id uuid NOT NULL,
+    skill_id text NOT NULL,
+    status text NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT player_skill_status_status_check CHECK ((status = ANY (ARRAY['not_yet'::text, 'working'::text, 'comfortable'::text])))
+);
+
+--
+-- Name: TABLE player_skill_status; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.player_skill_status IS 'A player''s self-check status for each skill. Read and updated only via my_skills, set_my_skill_status, and coach_player_skills.';
+
+--
 -- Name: plays; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -12693,6 +12859,30 @@ CREATE TABLE public.signup_checkout_attempts (
     signup_id uuid NOT NULL,
     refund_id text
 );
+
+--
+-- Name: skills; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.skills (
+    id text NOT NULL,
+    tier text NOT NULL,
+    category text NOT NULL,
+    title text NOT NULL,
+    summary text NOT NULL,
+    sort integer NOT NULL,
+    CONSTRAINT skills_category_check CHECK (((length(category) >= 1) AND (length(category) <= 60))),
+    CONSTRAINT skills_id_check CHECK (((id ~ '^[a-z0-9-]+$'::text) AND ((length(id) >= 2) AND (length(id) <= 60)))),
+    CONSTRAINT skills_summary_check CHECK (((length(summary) >= 1) AND (length(summary) <= 300))),
+    CONSTRAINT skills_tier_check CHECK ((tier = ANY (ARRAY['recreational'::text, 'intermediate'::text, 'competitive'::text, 'goalie'::text]))),
+    CONSTRAINT skills_title_check CHECK (((length(title) >= 1) AND (length(title) <= 120)))
+);
+
+--
+-- Name: TABLE skills; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.skills IS 'Club water polo skill progression across Recreational Fundamentals, Intermediate, Competitive, and Goalie tracks.';
 
 --
 -- Name: staff_invites; Type: TABLE; Schema: public; Owner: -
@@ -13278,6 +13468,20 @@ ALTER TABLE ONLY public.player_cohorts
     ADD CONSTRAINT player_cohorts_pkey PRIMARY KEY (user_id);
 
 --
+-- Name: player_skill_notes player_skill_notes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.player_skill_notes
+    ADD CONSTRAINT player_skill_notes_pkey PRIMARY KEY (player_id, skill_id);
+
+--
+-- Name: player_skill_status player_skill_status_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.player_skill_status
+    ADD CONSTRAINT player_skill_status_pkey PRIMARY KEY (user_id, skill_id);
+
+--
 -- Name: plays plays_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13381,6 +13585,13 @@ ALTER TABLE ONLY public.signup_checkout_attempts
 
 ALTER TABLE ONLY public.signups
     ADD CONSTRAINT signups_pkey PRIMARY KEY (id);
+
+--
+-- Name: skills skills_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.skills
+    ADD CONSTRAINT skills_pkey PRIMARY KEY (id);
 
 --
 -- Name: staff_invites staff_invites_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -13864,6 +14075,24 @@ CREATE INDEX payments_signup_id_idx ON public.payments USING btree (signup_id);
 CREATE INDEX payments_user_idx ON public.payments USING btree (user_id, created_at DESC);
 
 --
+-- Name: player_skill_notes_author_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX player_skill_notes_author_idx ON public.player_skill_notes USING btree (author_id);
+
+--
+-- Name: player_skill_notes_skill_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX player_skill_notes_skill_idx ON public.player_skill_notes USING btree (skill_id);
+
+--
+-- Name: player_skill_status_skill_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX player_skill_status_skill_idx ON public.player_skill_status USING btree (skill_id);
+
+--
 -- Name: plays_title; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -14240,6 +14469,12 @@ CREATE TRIGGER profiles_closed_cap_numbers BEFORE UPDATE OF closed_at ON public.
 --
 
 CREATE TRIGGER profiles_closed_recurring_checkout BEFORE UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN (((old.closed_at IS NULL) AND (new.closed_at IS NOT NULL))) EXECUTE FUNCTION public.forget_closed_recurring_checkout();
+
+--
+-- Name: profiles profiles_closed_skills; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER profiles_closed_skills BEFORE UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN (((old.closed_at IS NULL) AND (new.closed_at IS NOT NULL))) EXECUTE FUNCTION public.forget_closed_skills();
 
 --
 -- Name: profiles profiles_coc_accept; Type: TRIGGER; Schema: public; Owner: -
@@ -14738,6 +14973,41 @@ ALTER TABLE ONLY public.payments
 
 ALTER TABLE ONLY public.player_cohorts
     ADD CONSTRAINT player_cohorts_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
+-- Name: player_skill_notes player_skill_notes_author_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.player_skill_notes
+    ADD CONSTRAINT player_skill_notes_author_id_fkey FOREIGN KEY (author_id) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
+-- Name: player_skill_notes player_skill_notes_player_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.player_skill_notes
+    ADD CONSTRAINT player_skill_notes_player_id_fkey FOREIGN KEY (player_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
+-- Name: player_skill_notes player_skill_notes_skill_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.player_skill_notes
+    ADD CONSTRAINT player_skill_notes_skill_id_fkey FOREIGN KEY (skill_id) REFERENCES public.skills(id) ON DELETE CASCADE;
+
+--
+-- Name: player_skill_status player_skill_status_skill_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.player_skill_status
+    ADD CONSTRAINT player_skill_status_skill_id_fkey FOREIGN KEY (skill_id) REFERENCES public.skills(id) ON DELETE CASCADE;
+
+--
+-- Name: player_skill_status player_skill_status_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.player_skill_status
+    ADD CONSTRAINT player_skill_status_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
 -- Name: practice_plays practice_plays_play_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -15269,6 +15539,18 @@ CREATE POLICY plans_update ON public.plans FOR UPDATE TO authenticated USING (( 
 ALTER TABLE public.player_cohorts ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: player_skill_notes; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.player_skill_notes ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: player_skill_status; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.player_skill_status ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: plays; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -15393,6 +15675,12 @@ ALTER TABLE public.signups ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY signups_read ON public.signups FOR SELECT TO authenticated USING (((user_id = ( SELECT auth.uid() AS uid)) OR ( SELECT public.is_coach() AS is_coach)));
+
+--
+-- Name: skills; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.skills ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: staff_invites; Type: ROW SECURITY; Schema: public; Owner: -
@@ -16252,6 +16540,14 @@ GRANT ALL ON FUNCTION public.coach_pauses(p_user uuid) TO service_role;
 GRANT ALL ON FUNCTION public.coach_pauses(p_user uuid) TO authenticated;
 
 --
+-- Name: FUNCTION coach_player_skills(p_player uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_player_skills(p_player uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_player_skills(p_player uuid) TO service_role;
+GRANT ALL ON FUNCTION public.coach_player_skills(p_player uuid) TO authenticated;
+
+--
 -- Name: FUNCTION coach_problems(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -16417,6 +16713,14 @@ GRANT ALL ON FUNCTION public.coach_set_plan(p_practice uuid, p_plays uuid[]) TO 
 REVOKE ALL ON FUNCTION public.coach_set_role(p_email text, p_role public.app_role) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_set_role(p_email text, p_role public.app_role) TO service_role;
 GRANT ALL ON FUNCTION public.coach_set_role(p_email text, p_role public.app_role) TO authenticated;
+
+--
+-- Name: FUNCTION coach_set_skill_note(p_player uuid, p_skill text, p_note text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_set_skill_note(p_player uuid, p_skill text, p_note text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_set_skill_note(p_player uuid, p_skill text, p_note text) TO service_role;
+GRANT ALL ON FUNCTION public.coach_set_skill_note(p_player uuid, p_skill text, p_note text) TO authenticated;
 
 --
 -- Name: FUNCTION coach_set_staff_note(p_user uuid, p_note text); Type: ACL; Schema: public; Owner: -
@@ -16978,6 +17282,13 @@ REVOKE ALL ON FUNCTION public.forget_closed_recurring_checkout() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.forget_closed_recurring_checkout() TO service_role;
 
 --
+-- Name: FUNCTION forget_closed_skills(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.forget_closed_skills() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_closed_skills() TO service_role;
+
+--
 -- Name: FUNCTION gen_random_bytes(integer); Type: ACL; Schema: public; Owner: -
 --
 
@@ -17363,6 +17674,14 @@ GRANT ALL ON FUNCTION public.my_prices(p_practices uuid[]) TO service_role;
 REVOKE ALL ON FUNCTION public.my_season() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_season() TO service_role;
 GRANT ALL ON FUNCTION public.my_season() TO authenticated;
+
+--
+-- Name: FUNCTION my_skills(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_skills() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_skills() TO service_role;
+GRANT ALL ON FUNCTION public.my_skills() TO authenticated;
 
 --
 -- Name: FUNCTION my_teamup_history(); Type: ACL; Schema: public; Owner: -
@@ -18240,6 +18559,14 @@ GRANT ALL ON FUNCTION public.set_my_season_notes(p_on boolean) TO service_role;
 GRANT ALL ON FUNCTION public.set_my_season_notes(p_on boolean) TO authenticated;
 
 --
+-- Name: FUNCTION set_my_skill_status(p_skill text, p_status text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.set_my_skill_status(p_skill text, p_status text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_my_skill_status(p_skill text, p_status text) TO service_role;
+GRANT ALL ON FUNCTION public.set_my_skill_status(p_skill text, p_status text) TO authenticated;
+
+--
 -- Name: FUNCTION shift_counting(p_at timestamp with time zone, p_minutes numeric); Type: ACL; Schema: public; Owner: -
 --
 
@@ -19006,6 +19333,18 @@ GRANT ALL ON TABLE public.player_cohorts TO service_role;
 GRANT SELECT,INSERT,UPDATE ON TABLE public.player_cohorts TO authenticated;
 
 --
+-- Name: TABLE player_skill_notes; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.player_skill_notes TO service_role;
+
+--
+-- Name: TABLE player_skill_status; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.player_skill_status TO service_role;
+
+--
 -- Name: TABLE plays; Type: ACL; Schema: public; Owner: -
 --
 
@@ -19090,6 +19429,12 @@ GRANT ALL ON TABLE public.settings TO service_role;
 --
 
 GRANT ALL ON TABLE public.signup_checkout_attempts TO service_role;
+
+--
+-- Name: TABLE skills; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.skills TO service_role;
 
 --
 -- Name: TABLE staff_invites; Type: ACL; Schema: public; Owner: -

@@ -89,3 +89,19 @@ stateDiagram-v2
   staged --> applied: coach_usawp_apply
   staged --> superseded: a newer upload was staged
 ```
+
+**A player's skill self-check**, `public.player_skill_status.status`. Players can move freely between all three states via `set_my_skill_status`.
+
+<!-- states: public.player_skill_status.status -->
+```mermaid
+stateDiagram-v2
+  [*] --> not_yet: default before first check
+  [*] --> working: player sets Working on it
+  [*] --> comfortable: player sets Comfortable
+  not_yet --> working: set_my_skill_status
+  not_yet --> comfortable: set_my_skill_status
+  working --> not_yet: set_my_skill_status
+  working --> comfortable: set_my_skill_status
+  comfortable --> working: set_my_skill_status
+  comfortable --> not_yet: set_my_skill_status
+```

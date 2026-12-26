@@ -95,6 +95,14 @@ async function readPlaysScreen(id) {
   return plays.readPlays(id);
 }
 
+// The Skills checklist loads when opened (site/skills.js).
+let skillsPage = null;
+async function readSkillsScreen() {
+  const mod = await import("./skills.js?v=__BUILD__");
+  skillsPage = mod.skillsPage;
+  return { skills: await mod.readSkills() };
+}
+
 /* ---------- Supabase calls ---------- */
 async function signOutHere(scope) {
   await account.alertsOff().catch(() => {}); // 033: a shared device stops getting this person's alerts
@@ -399,6 +407,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         else if (view === "coach") data = await readCoachScreen(coachTab, background, current);
         else if (view === "checkin") data = await coachCheckin.readScreen(ci, current, checkinQueries);
         else if (view === "plays") data = await readPlaysScreen(playId);
+        else if (view === "skills") data = await readSkillsScreen();
         else data = await readPracticeScreen(uid, managed, opened, current);
       }
       if (!current()) return;
@@ -761,6 +770,7 @@ function drawMe(updateInPlace = false) {
       { class: "menu" + (S.menu ? " open" : "") },
       link("#practices", "Practices"),
       link("#plays", "Plays"),
+      link("#skills", "Skills"),
       link("#sets", "Swim sets"),
       link("#new-player", "New player guide"),
       link("#account", "Account and receipts"),
@@ -888,6 +898,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       coach: "Loading coach tools…",
       checkin: "Loading check-in…",
       plays: "Loading plays…",
+      skills: "Loading skills…",
     };
     const back = S.view === "practices" ? null : h("a", { href: "#practices", class: "link", text: "← Practices" });
     const nav = S.view === "coach" && isAdmin() ? coachNav() : null;
@@ -920,6 +931,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     ? coachCheckin.view(S.ci, S.practices.find((p) => p.id === S.ci?.id))
     : S.view === "plays"
     ? playsPage(act)
+    : S.view === "skills"
+    ? skillsPage(act)
     : practicesView();
   const content = [testNotice(), loadError, ...v].filter(Boolean);
   if (inPlace) {
@@ -1155,7 +1168,7 @@ function restore(root, keep) {
 function route() {
   const [x, tab] = location.hash.slice(1).split("/");
   const page = screenKey();
-  S.view = ["account", "coach", "checkin", "plays", "new-player", "sets"].includes(x) ? x : "practices";
+  S.view = ["account", "coach", "checkin", "plays", "skills", "new-player", "sets"].includes(x) ? x : "practices";
   if (S.view === "coach" || S.view === "checkin") loadCoach().catch(() => {}); // start now, while signing in
   account.clearDraft(S.view !== "account");
   if (S.view !== "account") S.goTo = null;
