@@ -157,7 +157,7 @@ const CARDS = [
 
 export function newPlayerView() {
   const state = { index: 0, formation: "6v6" };
-  let startX = null;
+  let startX = null, startY = null;
   const host = h("section", { class: "panel np-card", id: "new-player" });
 
   function go(next) {
@@ -167,12 +167,14 @@ export function newPlayerView() {
 
   host.addEventListener("touchstart", (e) => {
     startX = e.touches[0]?.clientX ?? null;
+    startY = e.touches[0]?.clientY ?? null;
   }, { passive: true });
   host.addEventListener("touchend", (e) => {
-    if (startX === null) return;
+    if (startX === null || startY === null) return;
     const dx = (e.changedTouches[0]?.clientX ?? startX) - startX;
-    startX = null;
-    if (Math.abs(dx) >= 48) go(state.index + (dx < 0 ? 1 : -1));
+    const dy = (e.changedTouches[0]?.clientY ?? startY) - startY;
+    startX = startY = null;
+    if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.5) go(state.index + (dx < 0 ? 1 : -1));
   }, { passive: true });
 
   function cardContent() {
@@ -278,7 +280,7 @@ export function newPlayerView() {
           rel: "noopener noreferrer",
           text: "CWPA referee education video",
         }),
-        " (opens in a new tab).",
+        " (opens in a new tab; requires a connection).",
       ),
     );
   }
