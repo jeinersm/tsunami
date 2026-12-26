@@ -3479,10 +3479,10 @@ end;
 $$;
 
 --
--- Name: coach_save_play(text, text, jsonb, text, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: coach_save_play(text, text, jsonb, text, uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text DEFAULT '6v6'::text, p_id uuid DEFAULT NULL::uuid) RETURNS uuid
+CREATE FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text DEFAULT '6v6'::text, p_id uuid DEFAULT NULL::uuid, p_allow_replace boolean DEFAULT true) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -3513,7 +3513,9 @@ begin
     on conflict (lower(title)) where removed_at is null
       do update set title = excluded.title, kind = excluded.kind, formation = excluded.formation,
         body = excluded.body, updated_at = now()
+      where p_allow_replace
     returning p.id, p.xmax <> 0 into saved, replaced;
+    if not found then raise exception 'Another play already has that name.'; end if;
   end if;
   perform public.log_action(auth.uid(), 'play_save', null, null,
     case
@@ -16684,12 +16686,12 @@ GRANT ALL ON FUNCTION public.coach_save_pause(p_user uuid, p_starts date, p_ends
 GRANT ALL ON FUNCTION public.coach_save_pause(p_user uuid, p_starts date, p_ends date, p_note text) TO authenticated;
 
 --
--- Name: FUNCTION coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid, p_allow_replace boolean); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid) TO service_role;
-GRANT ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid, p_allow_replace boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid, p_allow_replace boolean) TO service_role;
+GRANT ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid, p_allow_replace boolean) TO authenticated;
 
 --
 -- Name: FUNCTION coach_set_blocked(p_user uuid, p_blocked boolean, p_note text); Type: ACL; Schema: public; Owner: -

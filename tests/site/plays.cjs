@@ -410,6 +410,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   const savedCall = t.calls.find((c) => c.name === "coach_save_play");
   ok(
     savedCall && savedCall.values.p_title === "Test 6-in" && savedCall.values.p_formation === "6v6" &&
+      savedCall.values.p_allow_replace === false &&
       savedCall.values.p_body.steps.length === 2,
     "plays: a coach builds, previews, and saves a new play with formation in the editor",
   );

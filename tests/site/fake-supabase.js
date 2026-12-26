@@ -471,7 +471,7 @@
         : { allowed: true, plays: all, plans: F.plans || {} };
     },
     play_details: ({ p_play }) => (F.plays || []).find((p) => p.id === p_play),
-    coach_save_play: ({ p_title, p_kind, p_body, p_formation, p_id }) => {
+    coach_save_play: ({ p_title, p_kind, p_body, p_formation, p_id, p_allow_replace = true }) => {
       const formation = p_formation || "6v6";
       if (p_id) {
         F.plays = (F.plays || []).map((p) =>
@@ -479,9 +479,12 @@
         );
         return p_id;
       }
-      F.plays = (F.plays || []).filter((p) => p.title !== p_title)
-        .concat([{ id: "play-" + p_title, title: p_title, kind: p_kind, formation, body: p_body }]);
-      return "play-" + p_title;
+      const existing = (F.plays || []).find((p) => p.title.toLowerCase() === p_title.toLowerCase());
+      if (existing && !p_allow_replace) return { error: { message: "Another play already has that name." } };
+      const id = existing?.id || "play-" + p_title;
+      F.plays = (F.plays || []).filter((p) => p.id !== id)
+        .concat([{ id, title: p_title, kind: p_kind, formation, body: p_body }]);
+      return id;
     },
     my_skills: () => F.skills || { skills: [], statuses: {}, notes: {} },
     set_my_skill_status: ({ p_skill, p_status }) => {

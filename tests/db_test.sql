@@ -9561,6 +9561,12 @@ select pg_temp.chk('plays: a coach sees the plays, and the plan in the order cho
       jsonb_build_object('id', :'press', 'title', 'Test press', 'kind', 'ball', 'formation', '6v6', 'steps', 1),
       jsonb_build_object('id', :'wheel', 'title', 'Test wheel', 'kind', 'steps', 'formation', '6v6', 'steps', 1)),
     'plans', jsonb_build_object(:'PL_SOON', jsonb_build_array(:'wheel', :'press'))));
+select pg_temp.fails('plays: creating a duplicate name with replacement disabled is refused',
+  format('select public.coach_save_play(''TEST WHEEL'', ''ball'', %L, ''6v5'', null, false)', :'PL_BODY'),
+  'Another play already has that name');
+select pg_temp.chk('plays: refusing a duplicate leaves the original formation, diagram and plan intact',
+  public.play_details(:'wheel') @> jsonb_build_object('kind', 'steps', 'formation', '6v6', 'body', (:'PL_BODY')::jsonb)
+  and public.my_plays() #> array['plans', :'PL_SOON'] = jsonb_build_array(:'wheel', :'press'));
 select pg_temp.chk('plays: saving the same name again replaces the play and keeps it in the plan',
   public.coach_save_play('TEST WHEEL', 'steps', :'PL_BODY') = :'wheel'
   and jsonb_array_length(public.my_plays() #> array['plans', :'PL_SOON']) = 2);

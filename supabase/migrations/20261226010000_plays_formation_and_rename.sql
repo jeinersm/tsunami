@@ -45,14 +45,15 @@ $$;
 
 drop function public.coach_save_play(text, text, jsonb);
 
--- Adds a play, replaces one with the same name, or updates/renames an existing play by p_id
--- while keeping it attached to its practice plans.
+-- Updates and renames keep practice-plan links. File imports and older clients can still replace by title.
+-- The editor refuses a duplicate when creating a new play.
 create function public.coach_save_play(
   p_title text,
   p_kind text,
   p_body jsonb,
   p_formation text default '6v6',
-  p_id uuid default null
+  p_id uuid default null,
+  p_allow_replace boolean default true
 ) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare name text := trim(coalesce(p_title, '')); why text; saved uuid; replaced boolean := false;
@@ -82,7 +83,9 @@ begin
     on conflict (lower(title)) where removed_at is null
       do update set title = excluded.title, kind = excluded.kind, formation = excluded.formation,
         body = excluded.body, updated_at = now()
+      where p_allow_replace
     returning p.id, p.xmax <> 0 into saved, replaced;
+    if not found then raise exception 'Another play already has that name.'; end if;
   end if;
   perform public.log_action(auth.uid(), 'play_save', null, null,
     case
@@ -95,5 +98,5 @@ begin
 end;
 $$;
 
-revoke execute on function public.coach_save_play(text, text, jsonb, text, uuid) from public, anon;
-grant execute on function public.coach_save_play(text, text, jsonb, text, uuid) to authenticated;
+revoke execute on function public.coach_save_play(text, text, jsonb, text, uuid, boolean) from public, anon;
+grant execute on function public.coach_save_play(text, text, jsonb, text, uuid, boolean) to authenticated;

@@ -194,6 +194,7 @@ export function playEditor({ play, act, playView, onClose }) {
           p_body: { steps },
           p_formation: state.formation,
           p_id: play?.id || null,
+          p_allow_replace: false,
         });
         state.dirty = false;
         saved = true;

@@ -167,6 +167,7 @@ async function addPlays(file) {
         p_kind: play?.kind,
         p_body: { steps: play?.steps },
         p_formation: formation,
+        p_allow_replace: true,
       });
       saved++;
     } catch (e) {
