@@ -476,6 +476,26 @@
         .concat([{ id: "play-" + p_title, title: p_title, kind: p_kind, body: p_body }]);
       return "play-" + p_title;
     },
+    my_skills: () => F.skills || { skills: [], statuses: {}, notes: {} },
+    set_my_skill_status: ({ p_skill, p_status }) => {
+      F.skills = F.skills || { skills: [], statuses: {}, notes: {} };
+      F.skills.statuses = { ...(F.skills.statuses || {}), [p_skill]: p_status };
+      return null;
+    },
+    coach_player_skills: ({ p_player }) => ({
+      player_id: p_player,
+      skills: (F.skills || {}).skills || [],
+      statuses: (F.skillsByPlayer?.[p_player]?.statuses) || {},
+      notes: (F.skillsByPlayer?.[p_player]?.notes) || {},
+    }),
+    coach_set_skill_note: ({ p_player, p_skill, p_note }) => {
+      F.skillsByPlayer = F.skillsByPlayer || {};
+      F.skillsByPlayer[p_player] = F.skillsByPlayer[p_player] || { statuses: {}, notes: {} };
+      const cleaned = String(p_note || "").trim();
+      if (!cleaned) delete F.skillsByPlayer[p_player].notes[p_skill];
+      else F.skillsByPlayer[p_player].notes[p_skill] = { note: cleaned, updated_at: new Date().toISOString() };
+      return null;
+    },
     coach_remove_play: ({ p_play }) => {
       F.plays = F.plays.filter((p) => p.id !== p_play);
       return null;
