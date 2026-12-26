@@ -49,8 +49,8 @@ const GROUPS = [
         time: "15 min · ~600 yd",
         steps: [
           "3 rounds (30 s rest between rounds):",
-          "  2 × 50 yd on :55 — strong counter pace",
-          "  2 × 25 yd on :30 — all-out sprint, head up last 5 yd",
+          "↳ 2 × 50 yd on :55 — strong counter pace",
+          "↳ 2 × 25 yd on :30 — all-out sprint, head up last 5 yd",
           "100 yd easy choice cool-down",
         ],
       },
@@ -117,7 +117,7 @@ const GROUPS = [
     sets: [
       {
         title: "Passing & shooting warm-up drills",
-        time: "Plan for tonight",
+        time: "Practice drill bank",
         steps: [
           "3s passing: groups of 3 in a line — catch dry, turn hips, deliver crisp pass under light pressure",
           "Monkey in the middle: 2 passers vs. 1 defender working passing lanes & fakes (swap on steal)",
@@ -128,7 +128,7 @@ const GROUPS = [
       },
       {
         title: "Transition & game-IQ drills",
-        time: "Plan for tonight",
+        time: "Practice drill bank",
         steps: [
           "1v0 → 2v1 → 3v2 with chaser: attack downhill at game speed while trailing defender sprints back",
           "Follow the whistle: react immediately on whistle to sprint, hip-pivot, or drop to ball-side",
