@@ -215,5 +215,28 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await sk.getByRole("button", { name: "Competitive" }).click();
   ok(/6-on-5 reads/.test(await sk.innerText()), "skills: switches to Competitive tier");
   await done(t);
+  t = await page(
+    browser,
+    base,
+    staff("admin", {
+      skills: skillFixture,
+      findPlayers: [{ id: "u-pat", first_name: "Pat", last_name: "One" }],
+    }),
+    "#skills",
+  );
+  const csk = t.p.locator("#skills-page");
+  await csk.waitFor();
+  await csk.getByLabel("Search player for coach notes").fill("Pat");
+  await csk.getByRole("button", { name: "Find player" }).click();
+  await csk.getByRole("button", { name: "Pat One" }).click();
+  await csk.getByText("Reviewing Pat One").waitFor();
+  await csk.getByLabel("Coach note for Steady eggbeater").fill("Higher hips on pivot.");
+  await csk.getByRole("button", { name: "Save note" }).click();
+  await t.p.getByText("Private coach note saved.").waitFor();
+  ok(
+    t.calls.some((c) => c.name === "coach_set_skill_note" && c.values.p_player === "u-pat"),
+    "skills: coach searches a player and saves a private skill note",
+  );
+  await done(t);
 }
 module.exports = { testPlays };
