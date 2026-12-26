@@ -9674,6 +9674,10 @@ select pg_temp.chk('skills: coach reads player status and private note',
 select pg_temp.as_user(:'SK_P1');
 select pg_temp.chk('skills: the player reads their own private coach note',
   public.my_skills() #>> array['notes', 'rec-eggbeater', 'note'] = 'Keep hips high on pivots.');
+select pg_temp.chk('skills: my_data exports skills statuses and notes while keeping about text',
+  public.my_data() #>> array['skills', 'statuses', 'rec-eggbeater'] = 'working'
+  and public.my_data() #>> array['skills', 'notes', 'rec-eggbeater', 'note'] = 'Keep hips high on pivots.'
+  and (public.my_data() ->> 'about') like '%coaches'' notes%secretary@tsunamipolo.org%');
 
 select pg_temp.as_user(:'SK_P2');
 select pg_temp.chk('skills: another player sees none of player 1''s notes or statuses',
@@ -9686,11 +9690,20 @@ select pg_temp.fails('skills: nobody reads player_skill_status directly',
 select pg_temp.as_user(:'SK_COACH', 'aal1');
 select pg_temp.fails('skills: coach without two-step sign-in cannot read or write notes',
   format('select public.coach_player_skills(%L)', :'SK_P1'), 'Coaches only');
+select pg_temp.fails('skills: coach without two-step sign-in cannot write notes',
+  format('select public.coach_set_skill_note(%L, ''rec-eggbeater'', ''hi'')', :'SK_P1'), 'Coaches only');
 
 select pg_temp.as_user(:'SK_COACH');
 select public.coach_set_skill_note(:'SK_P1', 'rec-eggbeater', '   ');
 select pg_temp.chk('skills: blank note clears it',
   public.coach_player_skills(:'SK_P1') -> 'notes' = '{}'::jsonb);
+select pg_temp.as_user(:'SK_COACH');
+select public.coach_set_skill_note(:'SK_P1', 'rec-eggbeater', 'Cleanup check.');
+select pg_temp.as_user(null);
+update public.profiles set closed_at = now() where id = :'SK_P1';
+select pg_temp.chk('skills: closing an account removes skill statuses and notes',
+  not exists (select 1 from public.player_skill_status where user_id = :'SK_P1')
+  and not exists (select 1 from public.player_skill_notes where player_id = :'SK_P1'));
 
 select pg_temp.as_user(null);
 select pg_temp.fails('skills: signed out cannot call my_skills', 'select public.my_skills()', 'Sign in first');
