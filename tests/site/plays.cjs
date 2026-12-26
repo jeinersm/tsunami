@@ -238,7 +238,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     "skills: coach searches a player and saves a private skill note",
   );
   await done(t);
-  
+
   // D6: Swim sets & dryland — Recreational Fundamentals, Intermediate, Competitive, Dryland, Drill bank + Arm's-length mode.
   t = await page(browser, base, {}, "#sets");
   const sets = t.p.locator("#swim-sets");
