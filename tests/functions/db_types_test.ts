@@ -27,5 +27,22 @@ GRANT ALL ON FUNCTION public.hidden(p uuid) TO authenticated;
     `  f: { p_id: string | null; p_n?: number | null; p_mood: "happy" | "sad" | null; p_tags: string[] | null };`,
   );
   assertStringIncludes(out, "  g: Record<string, never>;");
+  assertStringIncludes(out, "export interface DbFunctionReturns {");
+  assertStringIncludes(out, "  f: unknown;");
+  assertStringIncludes(out, "  g: null;");
   assertEquals(out.includes("hidden"), false);
+});
+
+Deno.test("the generator reads TABLE, SETOF, and scalar return shapes", () => {
+  const out = generate(`
+CREATE FUNCTION public.scalar_fn() RETURNS boolean
+CREATE FUNCTION public.rows_fn() RETURNS TABLE(id uuid, count integer)
+CREATE FUNCTION public.list_fn() RETURNS SETOF text
+GRANT ALL ON FUNCTION public.scalar_fn() TO service_role;
+GRANT ALL ON FUNCTION public.rows_fn() TO service_role;
+GRANT ALL ON FUNCTION public.list_fn() TO service_role;
+`);
+  assertStringIncludes(out, "  scalar_fn: boolean | null;");
+  assertStringIncludes(out, "  rows_fn: { id: string | null; count: number | null }[];");
+  assertStringIncludes(out, "  list_fn: (string | null)[];");
 });
