@@ -210,7 +210,7 @@ async function addPlays(file) {
   return saved;
 }
 
-function coachPanel(act, plays) {
+function coachPanel(act, plays, onEdit) {
   const upload = h("input", {
     type: "file",
     accept: ".json,application/json",
@@ -233,7 +233,12 @@ function coachPanel(act, plays) {
       class: "sub",
       text: "To put plays on a practice, open its coach tools and tap Plan.",
     }),
-    h("label", { class: "btn upload" }, "Add plays from a file", upload),
+    h(
+      "div",
+      { class: "row" },
+      h("button", { class: "btn primary", text: "New play", onclick: () => onEdit(null) }),
+      h("label", { class: "btn upload" }, "Add plays from a file", upload),
+    ),
     plays.length
       ? h(
         "div",
@@ -243,39 +248,81 @@ function coachPanel(act, plays) {
             "div",
             { class: "li" },
             h("b", { text: p.title }),
-            h("button", {
-              class: "btn sm",
-              text: "Remove",
-              "aria-label": "Remove " + p.title,
-              onclick: () => remove(p),
-            }),
+            h(
+              "div",
+              { class: "row" },
+              h("button", {
+                class: "btn sm",
+                text: "Edit",
+                "aria-label": "Edit " + p.title,
+                onclick: () => onEdit(p.id),
+              }),
+              h("button", {
+                class: "btn sm",
+                text: "Remove",
+                "aria-label": "Remove " + p.title,
+                onclick: () => remove(p),
+              }),
+            ),
           )
         ),
       )
       : null,
   );
 }
-
+let activeEditor = null;
+let editorHost = null;
 export function playsPage(act) {
   const { allowed, plays } = S.plays;
   if (!allowed) {
+    activeEditor = null;
+    editorHost = null;
     return [
       link("#practices", "← Practices"),
       h("div", { class: "empty", text: "Plays open up after your first practice. See you in the water." }),
     ];
   }
   if (S.play) {
+    activeEditor = null;
+    editorHost = null;
     if (seen.id !== S.play.id) Object.assign(seen, { id: S.play.id, step: 0, spot: null });
     return [link("#plays", "← Plays"), playView(S.play, seen)];
   }
-  return [
-    link("#practices", "← Practices"),
-    h("h2", { class: "page-title", text: "Plays" }),
-    plays.length
-      ? h("nav", { class: "play-list", "aria-label": "Plays" }, plays.map((p) => playLink(p)))
-      : h("div", { class: "empty", text: "No plays yet. Check back soon." }),
-    isStaff() ? coachPanel(act, plays) : null,
-  ];
+  if (activeEditor && editorHost && isStaff()) return [editorHost];
+  activeEditor = null;
+  editorHost = null;
+  const host = h("div", { class: "plays-host" });
+  const renderList = () =>
+    fill(
+      host,
+      link("#practices", "← Practices"),
+      h("h2", { class: "page-title", text: "Plays" }),
+      plays.length
+        ? h("nav", { class: "play-list", "aria-label": "Plays" }, plays.map((p) => playLink(p)))
+        : h("div", { class: "empty", text: "No plays yet. Check back soon." }),
+      isStaff() ? coachPanel(act, plays, openEditor) : null,
+    );
+  async function openEditor(playId) {
+    if (busy) return;
+    const [{ playEditor }, fullPlay] = await Promise.all([
+      import("./play-editor.js?v=__BUILD__"),
+      playId ? rpc("play_details", { p_play: playId }) : Promise.resolve(null),
+    ]);
+    editorHost = host;
+    activeEditor = playEditor({
+      play: fullPlay,
+      act,
+      playView,
+      onClose: () => {
+        activeEditor = null;
+        editorHost = null;
+        renderList();
+      },
+    });
+    fill(host, activeEditor);
+  }
+  renderList();
+  return [host];
 }
 const playLink = (p) =>
   h("a", { class: "play-link", href: "#plays/" + p.id }, h("b", { text: p.title }), h("small", { text: about(p) }));
