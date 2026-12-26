@@ -25,8 +25,8 @@ For any agent or person taking over. Two pieces of work have a last step left.
    https://signup.tsunamipolo.org stays and sends browsers on, so old links keep working.
 2. **Plays and "Plan for tonight"**: merged on December 25 as pull request 124, with a database change. Check that its
    "Deploy to production" run succeeded. Then a coach adds the club's first two plays in the app: Plays in the menu, "Add
-   plays from a file", and [tsunami-plays.json](docs/plays/tsunami-plays.json). James asked for that file to be in this
-   public repo. Ask James before adding any other play here.
+   plays from a file", and [tsunami-plays.json](docs/plays/tsunami-plays.json) (plus Batches 1–2 in
+   [tsunami-plays-batches-1-2.json](docs/plays/tsunami-plays-batches-1-2.json), which James also approved for this public repo). Ask James before adding any other play here.
 
 **After those**, the plan's [Done and left](docs/gold-star-plan.md#done-and-left) section has every remaining item.
 What James wants built next, in the order proposed to James:
