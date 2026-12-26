@@ -294,6 +294,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - You're in. _(practices-view.js)_
 - You're in. Covered by your membership. _(practices-view.js)_
 - You're in. Paid with a credit. _(practices-view.js)_
+- Coach note cleared. _(skills.js)_
+- Private coach note saved. _(skills.js)_
 - Invite removed. _(staff-view.js)_
 - Invited …. They see it next time they open the app. _(staff-view.js)_
 - Marked paid. _(staff-view.js)_
@@ -383,5 +385,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No practices up yet. Check back soon. _(practices-view.js)_
 - No practices yet. Add one in Coach tools. _(practices-view.js)_
 - You're not signed up for anything yet. Pick a practice under All. _(practices-view.js)_
+- No skills in this tier yet. _(skills.js)_
 - Checking two-step sign-in… _(staff-view.js)_
 - Coach tools are for coaches. Need them? Ask an admin to add you. _(staff-view.js)_
