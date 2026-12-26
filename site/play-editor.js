@@ -320,9 +320,7 @@ export function playEditor({ play, act, playView, onClose }) {
       drag = { target, el };
       if (target !== "ball" && state.selected !== target) {
         state.selected = target;
-        pool.querySelectorAll(".editor-cap").forEach((g) =>
-          g.classList.toggle("selected", g.dataset.spot === target)
-        );
+        pool.querySelectorAll(".editor-cap").forEach((g) => g.classList.toggle("selected", g.dataset.spot === target));
       }
       el.setPointerCapture?.(event.pointerId);
     };
@@ -334,13 +332,13 @@ export function playEditor({ play, act, playView, onClose }) {
         {
           class: "editor-cap" + (state.selected === spot ? " selected" : ""),
           "data-spot": spot,
-          style: place(pt),
         },
         solid
           ? svg("rect", { x: -24, y: -24, width: 48, height: 48, rx: 8, fill: c })
           : svg("circle", { r: 26, fill: "#ffffff", stroke: c, "stroke-width": 5 }),
         svg("text", { fill: solid ? "#ffffff" : c, class: isDefense(spot) ? "small" : null }, spot),
       );
+      g.setAttribute("style", place(pt));
       g.addEventListener("pointerdown", startDrag(spot, g));
       add(pool, g);
     }
@@ -352,8 +350,8 @@ export function playEditor({ play, act, playView, onClose }) {
         fill: "#f56cc3",
         stroke: "#111111",
         "stroke-width": 2,
-        style: place(step.ball),
       });
+      ball.setAttribute("style", place(step.ball));
       ball.addEventListener("pointerdown", startDrag("ball", ball));
       add(pool, ball);
     }
@@ -506,7 +504,12 @@ export function playEditor({ play, act, playView, onClose }) {
           },
         })
         : null,
-      h("button", { class: "btn sm ghost", text: "Delete step", disabled: state.steps.length <= 1, onclick: deleteStep }),
+      h("button", {
+        class: "btn sm ghost",
+        text: "Delete step",
+        disabled: state.steps.length <= 1,
+        onclick: deleteStep,
+      }),
     );
 
     const shooterSelect = step.line?.length >= 2
@@ -526,9 +529,7 @@ export function playEditor({ play, act, playView, onClose }) {
             },
           },
           h("option", { value: "", text: "Neutral" }),
-          Object.keys(step.at).map((spot) =>
-            h("option", { value: spot, text: spot, selected: step.shooter === spot })
-          ),
+          Object.keys(step.at).map((spot) => h("option", { value: spot, text: spot, selected: step.shooter === spot })),
         ),
       )
       : null;
