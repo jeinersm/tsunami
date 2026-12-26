@@ -139,6 +139,7 @@ public.save_push_subscription(text,text,text) | authenticated | own
 public.self_check_in(uuid,text) | authenticated | own
 public.set_card_charge_ok(boolean) | authenticated | own
 public.set_my_discount_code(text) | authenticated | own
+public.set_my_season_match(boolean) | authenticated | own
 public.set_my_season_notes(boolean) | authenticated | own
 public.set_my_skill_status(text,text) | authenticated | own
 public.staff_check_in(uuid,boolean) | authenticated | coach,own

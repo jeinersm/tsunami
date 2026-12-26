@@ -464,6 +464,10 @@
       F.season = p_on ? { on: true, milestone: null, recap: null } : { on: false };
       return null;
     },
+    set_my_season_match: ({ p_on }) => {
+      F.season = { ...F.season, match_on: p_on };
+      return null;
+    },
     my_plays: () => {
       const all = (F.plays || []).map(({ body, ...p }) => ({ ...p, steps: body.steps.length }));
       return F.playsClosed

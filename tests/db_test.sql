@@ -9042,6 +9042,7 @@ rollback;
 \i supabase/migrations/20261225210000_app_address.sql
 \i supabase/migrations/20261225220000_plays.sql
 \i supabase/migrations/20261226000000_skills_checklist.sql
+\i supabase/migrations/20261226020000_season_rank_match.sql
 select pg_temp.chk('rule: signed-out visitors can run two database functions: the schedule, and reporting an app error',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
@@ -9465,16 +9466,20 @@ create function pg_temp.went(p_user uuid, p_at timestamptz, p_title text default
   insert into public.signups (practice_id, user_id, role, status, paid_via, no_show)
     select id, p_user, 'field', 'confirmed', 'free', p_no_show from p $f$;
 select pg_temp.chk('season: nothing to say before the first practice',
-  public.season_for(:'SE_P', '2026-03-01 12:00-08') = '{"on": true, "milestone": null, "recap": null, "back": false}');
+  public.season_for(:'SE_P', '2026-03-01 12:00-08') =
+    '{"on": true, "milestone": null, "recap": null, "back": false, "match_on": false}');
 -- Four Tuesdays in a row in February, one at another pool; then what must not count.
 select pg_temp.went(:'SE_P', '2026-02-03 19:00-08'), pg_temp.went(:'SE_P', '2026-02-10 19:00-08'),
   pg_temp.went(:'SE_P', '2026-02-17 19:00-08'), pg_temp.went(:'SE_P', '2026-02-24 19:00-08', 'Balboa Pool');
 select pg_temp.went(:'SE_P', '2026-03-03 19:00-08', 'MLK Pool', 'practice', true),
   pg_temp.went(:'SE_P', '2026-03-04 19:00-08', 'City Hall', 'event'),
   pg_temp.went(:'SE_P', '2025-12-30 19:00-08', 'Balboa Pool'), pg_temp.went(:'SE_O', '2026-03-05 19:00-08');
-select pg_temp.chk('season: counts practices, the favourite pool and the weeks in a row; no no-shows, events or others',
+select pg_temp.chk('season: recap includes the ranked practice count, favourite pool and streak',
   public.season_for(:'SE_P', '2026-03-06 12:00-08') = '{"on": true, "milestone": null, "recap": {"season": 2026,
-    "practices": 4, "pool": "MLK Pool", "pool_practices": 3, "streak": 4, "ready": false}, "back": false}');
+    "practices": 4, "pool": "MLK Pool", "pool_practices": 3, "streak": 4, "rank": 1, "match": null, "ready": false},
+    "back": false, "match_on": false}');
+select pg_temp.chk('season: private rank uses dense_rank across active players',
+  (public.season_for(:'SE_O', '2026-03-06 12:00-08') #>> '{recap,rank}')::int = 2);
 select pg_temp.went(:'SE_P', '2026-03-10 19:00-07', 'MLK Pool', 'olympic_club');
 select pg_temp.chk('season: a practice still going on is not counted',
   (public.season_for(:'SE_P', '2026-03-10 20:00-07') #>> '{recap,practices}')::int = 4);
@@ -9516,7 +9521,24 @@ select pg_temp.chk('season: my_season is the caller''s own', public.my_season() 
 select public.set_my_season_notes(false);
 select pg_temp.chk('season: turned off, it says nothing else', public.my_season() = '{"on": false}');
 select pg_temp.chk('season: ...for them alone', (select not season_notes_off from public.profiles where id = :'SE_O'));
+-- Two shared days qualify only when both players have opted in.
+insert into public.signups (practice_id, user_id, role, status, paid_via)
+  select id, :'SE_O', 'field', 'confirmed', 'free'
+  from public.practices where title = 'MLK Pool' and starts_at in ('2026-02-03 19:00-08', '2026-02-10 19:00-08');
 select public.set_my_season_notes(true);
+select pg_temp.chk('season: private recaps alone do not enable matching',
+  public.season_for(:'SE_P', '2026-03-06 12:00-08') #> '{recap,match}' = 'null');
+select public.set_my_season_match(true);
+select pg_temp.chk('season: a player who has not opted in cannot appear as a match',
+  public.season_for(:'SE_P', '2026-03-06 12:00-08') #> '{recap,match}' = 'null');
+select pg_temp.as_user(:'SE_O');
+select public.set_my_season_match(true);
+select pg_temp.chk('season: practice match shows first name and last initial after two shared days',
+  public.season_for(:'SE_P', '2026-03-06 12:00-08') #> '{recap,match}' = '{"name":"Olly O.","shared_days":2}');
+select public.set_my_season_match(false);
+select pg_temp.chk('season: a player who opts out stops appearing in matches',
+  public.season_for(:'SE_P', '2026-03-06 12:00-08') #> '{recap,match}' = 'null');
+select pg_temp.as_user(:'SE_P');
 select pg_temp.chk('season: ...and back on', public.my_season() ->> 'on' = 'true');
 set local role authenticated;
 select pg_temp.fails('season: nobody can ask for someone else''s',

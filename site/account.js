@@ -1103,27 +1103,39 @@ export function createAccount({
           h("button", { class: "btn", text: "See your season", onclick: openSeason }),
         )
         : null,
-      h(
-        "label",
-        { class: "check" },
-        h("input", {
-          type: "checkbox",
-          id: "season_on",
-          checked: season.on,
-          onchange: (e) => {
-            const on = e.target.checked;
-            e.target.blur();
-            act(
-              () => rpc("set_my_season_notes", { p_on: on }),
-              on ? "Milestones and your season recap are on." : "Milestones and your season recap are off.",
-            );
-          },
-        }),
-        h("span", {
-          text:
-            "Show me milestones, like my 10th practice, a welcome back after a break, and a season recap. Only I see them.",
-        }),
+      seasonToggle(
+        "season_on",
+        season.on,
+        "set_my_season_notes",
+        "Show milestones, a welcome back after a break, and your private season recap.",
+        "Milestones and your season recap",
       ),
+      season.on
+        ? seasonToggle(
+          "season_match_on",
+          season.match_on,
+          "set_my_season_match",
+          "Include my first name and last initial in practice matches with other players who opt in.",
+          "Practice matches",
+        )
+        : null,
+    );
+  }
+  function seasonToggle(id, checked, action, label, name) {
+    return h(
+      "label",
+      { class: "check" },
+      h("input", {
+        type: "checkbox",
+        id,
+        checked: !!checked,
+        onchange: (event) => {
+          const on = event.target.checked;
+          event.target.blur();
+          act(() => rpc(action, { p_on: on }), name + (on ? " are on." : " are off."));
+        },
+      }),
+      h("span", { text: label }),
     );
   }
   function practiceHistoryPanel(hist) {

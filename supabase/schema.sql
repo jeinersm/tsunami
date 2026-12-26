@@ -1222,6 +1222,7 @@ CREATE TABLE public.profiles (
     cap_numbers text[],
     cap_numbers_added jsonb,
     season_notes_off boolean DEFAULT false NOT NULL,
+    season_match_on boolean DEFAULT false NOT NULL,
     CONSTRAINT profiles_allergies_check CHECK ((char_length(allergies) <= 1000)),
     CONSTRAINT profiles_cap_numbers_added_check CHECK (((cap_numbers IS NULL) = (cap_numbers_added IS NULL))),
     CONSTRAINT profiles_cap_numbers_check CHECK (((array_ndims(cap_numbers) = 1) AND (array_lower(cap_numbers, 1) = 1) AND ((cardinality(cap_numbers) >= 1) AND (cardinality(cap_numbers) <= 3)) AND (array_position(cap_numbers, NULL::text) IS NULL) AND (cap_numbers <@ ARRAY['1'::text, '1A'::text, '2'::text, '3'::text, '4'::text, '5'::text, '6'::text, '7'::text, '8'::text, '9'::text, '10'::text, '11'::text, '12'::text, '13'::text, '14'::text, '15'::text]) AND ((cardinality(cap_numbers) < 2) OR (cap_numbers[1] <> cap_numbers[2])) AND ((cardinality(cap_numbers) < 3) OR ((cap_numbers[1] <> cap_numbers[3]) AND (cap_numbers[2] <> cap_numbers[3]))))),
@@ -1294,6 +1295,12 @@ COMMENT ON COLUMN public.profiles.cap_numbers_added IS 'When each number in cap_
 --
 
 COMMENT ON COLUMN public.profiles.season_notes_off IS 'True when the player turned off milestones and the season recap. Set by set_my_season_notes.';
+
+--
+-- Name: COLUMN profiles.season_match_on; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.profiles.season_match_on IS 'The player opted in to appearing in practice matches.';
 
 --
 -- Name: choose_usawp_membership(text); Type: FUNCTION; Schema: public; Owner: -
@@ -9273,8 +9280,11 @@ CREATE FUNCTION public.season_for(p_user uuid, p_now timestamp with time zone) R
     AS $$
 declare today date := (p_now at time zone 'America/Los_Angeles')::date;
   this_year int := extract(year from today); recap_year int; mine jsonb; milestone int; recap jsonb; back boolean;
+  my_rank int; my_match jsonb; match_on boolean;
 begin
-  if not coalesce((select not season_notes_off from public.profiles where id = p_user), false) then
+  select p.season_match_on into match_on
+    from public.profiles p where p.id = p_user and p.closed_at is null and not p.season_notes_off;
+  if not found then
     return jsonb_build_object('on', false);
   end if;
   recap_year := case when extract(month from today) = 1 then this_year - 1 else this_year end;
@@ -9300,6 +9310,68 @@ begin
   select coalesce(max((x ->> 'at')::timestamptz) < p_now - interval '60 days', false) into back
   from jsonb_array_elements(mine) x;
 
+  -- All club attendances in recap_year for active (non-closed) profiles, used for private rank and opted-in match.
+  with all_went as (
+    select s.user_id, (pr.starts_at at time zone 'America/Los_Angeles')::date as day
+    from public.signups s
+    join public.practices pr on pr.id = s.practice_id
+    join public.profiles pf on pf.id = s.user_id and pf.closed_at is null
+    where s.status = 'confirmed' and not s.no_show and not pr.cancelled
+      and pr.kind <> 'event' and pr.ends_at <= p_now
+      and extract(year from (pr.starts_at at time zone 'America/Los_Angeles')::date) = recap_year
+    union all
+    select c.linked_user as user_id, (a.starts_at at time zone 'America/Los_Angeles')::date as day
+    from teamup.attendances a
+    join teamup.customers c on lower(c.email) = lower(a.email) and c.linked_user is not null
+    join public.profiles pf on pf.id = c.linked_user and pf.closed_at is null
+    where a.status = 'Attended' and a.starts_at <= p_now
+      and extract(year from (a.starts_at at time zone 'America/Los_Angeles')::date) = recap_year
+  ), totals as (
+    select user_id, count(*) as n from all_went group by user_id
+  ), ranked as (
+    select user_id, dense_rank() over (order by n desc) as rk from totals
+  )
+  select rk into my_rank from ranked where user_id = p_user;
+
+  if match_on then
+    with my_days as (
+      select distinct (x ->> 'day')::date as day
+      from jsonb_array_elements(mine) x
+      where extract(year from (x ->> 'day')::date) = recap_year
+    ), other_days as (
+      select distinct s.user_id, (pr.starts_at at time zone 'America/Los_Angeles')::date as day
+      from public.signups s
+      join public.practices pr on pr.id = s.practice_id
+      join public.profiles pf on pf.id = s.user_id and pf.closed_at is null
+        and not pf.season_notes_off and pf.season_match_on
+      where s.user_id <> p_user and s.status = 'confirmed' and not s.no_show and not pr.cancelled
+        and pr.kind <> 'event' and pr.ends_at <= p_now
+        and extract(year from (pr.starts_at at time zone 'America/Los_Angeles')::date) = recap_year
+      union
+      select distinct c.linked_user as user_id, (a.starts_at at time zone 'America/Los_Angeles')::date as day
+      from teamup.attendances a
+      join teamup.customers c on lower(c.email) = lower(a.email)
+        and c.linked_user is not null and c.linked_user <> p_user
+      join public.profiles pf on pf.id = c.linked_user and pf.closed_at is null
+        and not pf.season_notes_off and pf.season_match_on
+      where a.status = 'Attended' and a.starts_at <= p_now
+        and extract(year from (a.starts_at at time zone 'America/Los_Angeles')::date) = recap_year
+    ), shared as (
+      select o.user_id, count(*) as shared_days, max(o.day) as last_day
+      from other_days o join my_days m on m.day = o.day
+      group by o.user_id
+      having count(*) >= 2
+      order by count(*) desc, max(o.day) desc, o.user_id asc
+      limit 1
+    )
+    select jsonb_build_object(
+      'name', trim(coalesce(pf.first_name, '') || case when nullif(trim(pf.last_name), '') is not null
+        then ' ' || left(trim(pf.last_name), 1) || '.' else '' end),
+      'shared_days', s.shared_days
+    ) into my_match
+    from shared s join public.profiles pf on pf.id = s.user_id;
+  end if;
+
   with days as (
     select (x ->> 'day')::date as day, nullif(trim(x ->> 'pool'), '') as pool from jsonb_array_elements(mine) x
     where extract(year from (x ->> 'day')::date) = recap_year
@@ -9314,10 +9386,12 @@ begin
   select jsonb_build_object('season', recap_year, 'practices', count(*),
     'pool', (select pool from pools), 'pool_practices', (select n from pools),
     'streak', (select max(n) from runs),
+    'rank', my_rank,
+    'match', my_match,
     'ready', today >= make_date(recap_year, 12, 15)) into recap
   from days having count(*) > 0;
 
-  return jsonb_build_object('on', true, 'milestone', milestone, 'recap', recap, 'back', back);
+  return jsonb_build_object('on', true, 'milestone', milestone, 'recap', recap, 'back', back, 'match_on', match_on);
 end;
 $$;
 
@@ -9415,6 +9489,23 @@ begin
   update public.profiles set discount_code_id = c.id where id = uid;
   perform public.reprice_my_holds(uid);
   return jsonb_build_object('ok', true, 'code', public.code_summary(c));
+end;
+$$;
+
+--
+-- Name: set_my_season_match(boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_my_season_match(p_on boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  if p_on is null then raise exception 'Choose on or off.'; end if;
+  update public.profiles set season_match_on = p_on
+    where id = auth.uid() and closed_at is null and (not p_on or not season_notes_off);
+  if not found then raise exception 'Turn on your season recap first.'; end if;
 end;
 $$;
 
@@ -18549,6 +18640,14 @@ GRANT ALL ON FUNCTION public.set_card_charge_ok(p_ok boolean) TO authenticated;
 REVOKE ALL ON FUNCTION public.set_my_discount_code(p_code text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_my_discount_code(p_code text) TO service_role;
 GRANT ALL ON FUNCTION public.set_my_discount_code(p_code text) TO authenticated;
+
+--
+-- Name: FUNCTION set_my_season_match(p_on boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.set_my_season_match(p_on boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_my_season_match(p_on boolean) TO service_role;
+GRANT ALL ON FUNCTION public.set_my_season_match(p_on boolean) TO authenticated;
 
 --
 -- Name: FUNCTION set_my_season_notes(p_on boolean); Type: ACL; Schema: public; Owner: -
