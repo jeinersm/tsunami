@@ -76,9 +76,9 @@ const GROUPS = [
         time: "18 min · ~700 yd",
         steps: [
           "4 rounds (45 s rest between rounds):",
-          "  1 × 25 yd sprint from dead stop on :30",
-          "  :20 hands-high eggbeater in deep end (or with ball)",
-          "  1 × 50 yd game-pace counter on :55",
+          "↳ 1 × 25 yd sprint from dead stop on :30",
+          "↳ :20 hands-high eggbeater in deep end (or with ball)",
+          "↳ 1 × 50 yd game-pace counter on :55",
           "100 yd easy swim down",
         ],
       },
