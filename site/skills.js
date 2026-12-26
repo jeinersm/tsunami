@@ -25,7 +25,10 @@ export function skillsPage(act) {
   const data = S.skills || { skills: [], statuses: {}, notes: {} };
   const state = {
     tier: "recreational",
+    coachQuery: "",
+    coachHits: [],
     coachPlayerId: "",
+    coachPlayerName: "",
     coachData: null,
     coachError: null,
   };
@@ -39,8 +42,31 @@ export function skillsPage(act) {
     });
   }
 
-  async function loadCoachPlayer(playerId) {
+  async function findCoachPlayers() {
+    const q = state.coachQuery.trim();
+    state.coachError = null;
+    if (q.length < 2) {
+      state.coachHits = [];
+      state.coachError = "Type at least 2 characters to search.";
+      draw();
+      return;
+    }
+    try {
+      state.coachHits = (await rpc("staff_find_players", { p_query: q })) || [];
+      if (!state.coachHits.length) {
+        state.coachError = "No matching players found.";
+      }
+    } catch (e) {
+      state.coachHits = [];
+      state.coachError = e.message || "Couldn't search players.";
+    }
+    draw();
+  }
+
+  async function loadCoachPlayer(playerId, playerName = "") {
     state.coachPlayerId = playerId;
+    state.coachPlayerName = playerName;
+    state.coachHits = [];
     state.coachError = null;
     if (!playerId) {
       state.coachData = null;
@@ -134,7 +160,7 @@ export function skillsPage(act) {
               })
               : null,
             h("button", {
-              class: "btn sm primary",
+              class: "btn sm",
               text: "Save note",
               onclick: () => saveCoachNote(state.coachPlayerId, skill.id, noteInput.value),
             }),
@@ -163,18 +189,18 @@ export function skillsPage(act) {
           { class: "row skill-coach-row" },
           h("input", {
             class: "skill-id-in",
-            type: "text",
-            placeholder: "Player ID (UUID) to review & leave private notes",
-            value: state.coachPlayerId,
-            "aria-label": "Player ID for coach notes",
-            onchange: (e) => {
-              state.coachPlayerId = e.target.value.trim();
+            type: "search",
+            placeholder: "Search player by name or email",
+            value: state.coachQuery,
+            "aria-label": "Search player for coach notes",
+            oninput: (e) => {
+              state.coachQuery = e.target.value;
             },
           }),
           h("button", {
             class: "btn sm",
-            text: "Load player",
-            onclick: () => loadCoachPlayer(state.coachPlayerId),
+            text: "Find player",
+            onclick: findCoachPlayers,
           }),
           state.coachData
             ? h("button", {
@@ -184,6 +210,23 @@ export function skillsPage(act) {
             })
             : null,
         ),
+        state.coachHits.length
+          ? h(
+            "div",
+            { class: "row" },
+            state.coachHits.map((p) => {
+              const name = [p.first_name, p.last_name].filter(Boolean).join(" ").trim() || p.email || p.id;
+              return h("button", {
+                class: "btn sm ghost",
+                text: name,
+                onclick: () => loadCoachPlayer(p.id, name),
+              });
+            }),
+          )
+          : null,
+        state.coachData && state.coachPlayerName
+          ? h("p", { class: "muted", text: "Reviewing " + state.coachPlayerName })
+          : null,
         state.coachError ? h("p", { class: "msg err", text: state.coachError }) : null,
       )
       : null;
