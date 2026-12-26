@@ -9041,6 +9041,7 @@ rollback;
 \i supabase/migrations/20261225160000_welcome_back.sql
 \i supabase/migrations/20261225210000_app_address.sql
 \i supabase/migrations/20261225220000_plays.sql
+\i supabase/migrations/20261226000000_skills_checklist.sql
 select pg_temp.chk('rule: signed-out visitors can run two database functions: the schedule, and reporting an app error',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
