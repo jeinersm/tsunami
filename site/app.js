@@ -828,7 +828,10 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   }
   if (S.view === "sets") {
     import("./swim-sets.js?v=__BUILD__").then((sets) => {
-      if (S.view === "sets" && !$("#swim-sets")) fill(app, ...sets.swimSetsView()); }); return; }
+      if (S.view === "sets" && !$("#swim-sets")) fill(app, ...sets.swimSetsView());
+    });
+    return;
+  }
   if (S.view === "new-player") {
     import("./new-player.js?v=__BUILD__").then((np) => {
       if (S.view === "new-player" && !$("#new-player")) fill(app, ...np.newPlayerView());
