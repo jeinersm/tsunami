@@ -166,13 +166,42 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await done(t);
 
   // D3: Position quizzes — multiple choice on both step and ball plays, plus Tap the pool mode.
-  t = await page(browser, base, fixtures({ plays }), "#plays/play-wheel");
+  const quizSteps = {
+    ...steps,
+    id: "play-quiz-wheel",
+    body: {
+      steps: [
+        steps.body.steps[0],
+        { ...steps.body.steps[1], jobs: { 2: "Shoot.", X1: "Drop to set." } },
+      ],
+    },
+  };
+  const quizByBall = {
+    ...byBall,
+    id: "play-quiz-press",
+    body: {
+      steps: [
+        ...byBall.body.steps,
+        { name: "1", at: { 1: [600, 200], 6: [100, 200], X1: [560, 230] }, ball: [574, 190], jobs: { X1: "Press." } },
+      ],
+    },
+  };
+  const quizPlays = [steps, byBall, quizSteps, quizByBall];
+  t = await page(browser, base, fixtures({ plays: quizPlays }), "#plays/play-wheel");
+  await t.p.locator(".play").waitFor();
+  ok(
+    !await t.p.getByRole("button", { name: "Quiz me" }).count(),
+    "plays: hides Quiz me when a play has fewer than 3 distinct spot jobs",
+  );
+  await done(t);
+
+  t = await page(browser, base, fixtures({ plays: quizPlays }), "#plays/play-quiz-wheel");
   await t.p.locator(".play").waitFor();
   await t.p.getByRole("button", { name: "Quiz me" }).click();
   const quiz = t.p.locator("#play-quiz");
   await quiz.waitFor();
   ok(
-    /Question 1 of 2/.test(await quiz.innerText()) &&
+    /Question 1 of 3/.test(await quiz.innerText()) &&
       await quiz.getByRole("button", { name: "Look for 2." }).isVisible() &&
       await quiz.getByRole("button", { name: "Shoot." }).isVisible(),
     "plays: Quiz me opens auto-generated multiple-choice questions for a step play",
@@ -184,9 +213,11 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   );
   await quiz.getByRole("button", { name: "Next question" }).click();
   await quiz.getByRole("button", { name: "Shoot." }).click();
+  await quiz.getByRole("button", { name: "Next question" }).click();
+  await quiz.getByRole("button", { name: "Drop to set." }).click();
   await quiz.getByRole("button", { name: "See score" }).click();
   ok(
-    /You got 2 of 2 right on Test wheel\./.test(await quiz.getByRole("status").innerText()),
+    /You got 3 of 3 right on Test wheel\./.test(await quiz.getByRole("status").innerText()),
     "plays: finishing a quiz shows the local score",
   );
   await quiz.getByRole("button", { name: "Try again" }).click();
@@ -206,7 +237,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   ok(await t.p.locator(".play").isVisible(), "plays: Back to play returns to the diagram");
   await done(t);
 
-  t = await page(browser, base, fixtures({ plays }), "#plays/play-press");
+  t = await page(browser, base, fixtures({ plays: quizPlays }), "#plays/play-quiz-press");
   await t.p.locator(".play").waitFor();
   await t.p.getByRole("button", { name: "Quiz me" }).click();
   await t.p.locator("#play-quiz").waitFor();
