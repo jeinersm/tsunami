@@ -9,7 +9,7 @@ waitlist owner, club approvals) are not repeated here.
 
 ## Done and left
 
-As of December 25, 2026. "Left" also covers items that are built but not yet proved the way their "Done when" asks.
+As of December 26, 2026. "Left" also covers items that are built but not yet proved the way their "Done when" asks.
 
 | Phase | Done | Left |
 |---|---|---|
@@ -21,13 +21,13 @@ As of December 25, 2026. "Left" also covers items that are built but not yet pro
 | 6. Proof and people | F18 | F20: a second maintainer |
 | 7. Easy and a pleasure to use | F26 to F34, F36 to F48, and James's five extra moments | The recap's rank and match, phone checks, F35 |
 | 8. Tournaments | The saved top three cap numbers | Everything else, when James says so |
-| 9. Player development | D1 is merged (PR 124) | D1: use it at a practice. D2 to D9 |
+| 9. Player development | D1 to D6 are merged (PRs 124, 126 to 131); shared pool SVG helper extracted | D1 to D6: use at practice. Wave 2 polish and D7 to D9 |
 
 **To build**
 
 - [ ] The season recap's rank and match (Phase 7, later still).
 - [ ] Tournaments (Phase 8), after James's go-ahead.
-- [ ] Player development (Phase 9), from D2, the play editor.
+- [ ] Player development (Phase 9): Wave 2 polish (formation, craft loop, #training hub) and D7 to D9.
 
 **To try or check**
 
