@@ -452,7 +452,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .mover.gone{opacity:0}
 .pick-row{display:grid;gap:var(--sp-3)}
 .spots{display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));gap:var(--sp-3)}
-.spots .btn{padding:var(--sp-4) var(--sp-1);min-width:0}
+.spots .btn{padding:var(--sp-4) var(--sp-1);min-width:0;white-space:normal;overflow-wrap:anywhere}
 .play .msg b{display:inline}
 .play-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-4)}
 /* Position quizzes (play-quiz.js, D3): auto-generated from saved plays. */
@@ -464,7 +464,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .quiz-pool.tapping{cursor:crosshair}
 .quiz-prompt{font-weight:600;font-size:var(--fs-3)}
 .quiz-choices{display:grid;gap:var(--sp-3)}
-.quiz-opt{text-align:left;justify-content:flex-start;min-height:44px;white-space:normal}
+.quiz-opt{text-align:left;justify-content:flex-start;min-height:44px;white-space:normal;overflow-wrap:anywhere}
 .quiz-opt.good{background:var(--good-bg);border-color:var(--good);color:var(--good);opacity:1}
 .quiz-opt.bad{background:var(--bad-bg);border-color:var(--bad);color:var(--bad);opacity:1}
 .play-quiz .msg b{display:inline}
