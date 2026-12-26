@@ -294,7 +294,7 @@ export function playsPage(act) {
     ];
   }
   if (S.play) {
-activeEditor = null;
+    activeEditor = null;
     editorHost = null;
     const current = S.play;
     if (seen.id !== current.id) Object.assign(seen, { id: current.id, step: 0, spot: null });
