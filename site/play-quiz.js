@@ -111,6 +111,41 @@ function buildChoiceQuestions(play, spotFilter, shuffle = false) {
     }
   }
 
+  // Reverse questions on ball plays: ask which cap challenges/blocks the shot or drops to set.
+  if (byBall && !spotFilter) {
+    const allJobSpots = [...new Set(steps.flatMap((s) => Object.keys(s.jobs || {})))];
+    for (let i = 0; i < steps.length; i++) {
+      const step = steps[i];
+      if (namedBallSteps.length >= 2 && norm(step.name) === "set") continue;
+      const entries = Object.entries(step.jobs || {});
+      const rules = [
+        [/\b(challenge|block|shot\s*block|press|close\s*out)\b/i, "Who challenges or blocks the shot?"],
+        [/\b(drop|help|slough|crash)\b/i, "Who drops to set?"],
+      ];
+      for (const [pattern, question] of rules) {
+        const matches = entries.filter(([, text]) => pattern.test(String(text || "")));
+        if (matches.length !== 1) continue;
+        const [answer] = matches[0];
+        const distractors = allJobSpots.filter((s) => s !== answer).slice(0, 3);
+        if (!distractors.length) continue;
+        const choices = [answer, ...distractors];
+        const shift = (i * 2 + answer.charCodeAt(answer.length - 1)) % choices.length;
+        const orderedChoices = choices.slice(shift).concat(choices.slice(0, shift));
+        items.push({
+          mode: "choice",
+          reverse: true,
+          stepIndex: i,
+          prevIndex: Math.max(0, i - 1),
+          spot: answer,
+          prompt: "Ball is at " + (step.name || ("spot " + (i + 1))) + ". " + question,
+          answer,
+          choices: orderedChoices,
+          hold: false,
+        });
+      }
+    }
+  }
+
   // Put non-"Hold" questions first so rounds don't feel repetitive.
   const ordered = shuffle
     ? [...shuffleList(items.filter((x) => !x.hold)), ...shuffleList(items.filter((x) => x.hold))]
@@ -166,7 +201,8 @@ function quizPool(play, q, revealed, tapPoint, onTap) {
 
   for (const spot of spots) {
     const pt = revealed && step.at[spot] ? step.at[spot] : drawStep.at[spot];
-    const g = capNode(spot, { class: "mover" + (spot !== q.spot ? " dim" : "") });
+    const dim = (!q.reverse || revealed) && spot !== q.spot;
+    const g = capNode(spot, { class: "mover" + (dim ? " dim" : "") });
     g.setAttribute("style", place(pt));
     add(pool, g);
   }
