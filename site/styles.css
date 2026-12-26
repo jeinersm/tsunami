@@ -455,6 +455,15 @@ ul.plain li{margin:var(--sp-2) 0}
 .spots .btn{padding:var(--sp-4) var(--sp-1);min-width:0}
 .play .msg b{display:inline}
 .play-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-4)}
+/* Swim sets and dryland (swim-sets.js, D6): high contrast, arm's-length deck view. */
+.sets-panel{display:flex;flex-direction:column;gap:var(--sp-5)}
+.sets-top,.sets-head{justify-content:space-between;align-items:center;flex-wrap:wrap;gap:var(--sp-3)}
+.sets-tabs{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.set-card{background:var(--bg);border:1px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5);display:grid;gap:var(--sp-3)}
+.set-steps{margin:0;padding-left:var(--sp-6);display:grid;gap:var(--sp-2)}
+.sets-panel.deck-big .set-card{padding:var(--sp-6);gap:var(--sp-4)}
+.sets-panel.deck-big h3{font-size:var(--fs-5)}
+.sets-panel.deck-big .set-steps{font-size:var(--fs-4);gap:var(--sp-4)}
 .check .chip{margin-left:auto}
 /* Read by screen readers only */
 .sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
