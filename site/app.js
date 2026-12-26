@@ -106,6 +106,11 @@ async function readSkillsScreen() {
 /* ---------- Supabase calls ---------- */
 async function signOutHere(scope) {
   await account.alertsOff().catch(() => {}); // 033: a shared device stops getting this person's alerts
+  try {
+    localStorage.removeItem("tsunami_quiz_scores");
+  } catch (_) {
+    // Ignore storage errors in private browsing.
+  }
   await signOut(scope);
 }
 
@@ -351,7 +356,7 @@ const checkinQueries = {
 
 let activeRefresh = null;
 function refresh({ background = false, replace = false, updateRoster = false } = {}) {
-  if (!sb || !S.authKnown) {
+  if (!sb || !S.authKnown || S.view === "sets" || S.view === "new-player") {
     render();
     return Promise.resolve();
   }
@@ -766,6 +771,8 @@ function drawMe(updateInPlace = false) {
       link("#practices", "Practices"),
       link("#plays", "Plays"),
       link("#skills", "Skills"),
+      link("#sets", "Swim sets"),
+      link("#new-player", "New player guide"),
       link("#account", "Account and receipts"),
       isStaffRole() ? link("#coach", "Coach tools") : null,
     ),
@@ -826,6 +833,18 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   if (location.hash === "#styleguide") {
     import("./styleguide.js?v=__BUILD__").then((guide) => {
       if (location.hash === "#styleguide" && !$(".guide")) fill(app, ...guide.styleguideView());
+    });
+    return;
+  }
+  if (S.view === "sets") {
+    import("./swim-sets.js?v=__BUILD__").then((sets) => {
+      if (S.view === "sets" && !$("#swim-sets")) fill(app, ...sets.swimSetsView());
+    });
+    return;
+  }
+  if (S.view === "new-player") {
+    import("./new-player.js?v=__BUILD__").then((np) => {
+      if (S.view === "new-player" && !$("#new-player")) fill(app, ...np.newPlayerView());
     });
     return;
   }
@@ -1149,7 +1168,7 @@ function restore(root, keep) {
 function route() {
   const [x, tab] = location.hash.slice(1).split("/");
   const page = screenKey();
-  S.view = ["account", "coach", "checkin", "plays", "skills"].includes(x) ? x : "practices";
+  S.view = ["account", "coach", "checkin", "plays", "skills", "new-player", "sets"].includes(x) ? x : "practices";
   if (S.view === "coach" || S.view === "checkin") loadCoach().catch(() => {}); // start now, while signing in
   account.clearDraft(S.view !== "account");
   if (S.view !== "account") S.goTo = null;

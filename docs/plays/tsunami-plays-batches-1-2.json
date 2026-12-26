@@ -1,0 +1,3451 @@
+{
+  "plays": [
+    {
+      "title": "6 on 5: 6 in",
+      "kind": "steps",
+      "steps": [
+        {
+          "say": "Set up in 4-2. 6 has the ball on the left wing.",
+          "at": {
+            "1": [
+              665,
+              253
+            ],
+            "2": [
+              477,
+              253
+            ],
+            "3": [
+              241,
+              254
+            ],
+            "4": [
+              478,
+              49
+            ],
+            "5": [
+              241,
+              49
+            ],
+            "6": [
+              54,
+              253
+            ],
+            "X1": [
+              476,
+              311
+            ],
+            "X2": [
+              362,
+              256
+            ],
+            "X3": [
+              239,
+              311
+            ],
+            "X4": [
+              476,
+              132
+            ],
+            "X5": [
+              242,
+              132
+            ]
+          },
+          "ball": [
+            92,
+            239
+          ],
+          "jobs": {
+            "6": "Hold on left wing with the ball, eyes on middle and 2.",
+            "5": "Top left, ready to slide toward the ball.",
+            "4": "Top right, ready to shift toward the ball.",
+            "3": "Left post, pinned low.",
+            "2": "Right post, ready to slide across.",
+            "1": "Right wing, ready to curl up."
+          }
+        },
+        {
+          "say": "6 drives hard into the pocket (outside the 2m box). 3 pops up to the elbow; 2 slides across; 4 and 5 shift left.",
+          "at": {
+            "6": [
+              155,
+              330
+            ],
+            "3": [
+              235,
+              185
+            ],
+            "2": [
+              415,
+              315
+            ],
+            "5": [
+              205,
+              82
+            ],
+            "4": [
+              395,
+              72
+            ],
+            "1": [
+              625,
+              200
+            ],
+            "X3": [
+              210,
+              336
+            ],
+            "X2": [
+              288,
+              258
+            ],
+            "X1": [
+              468,
+              290
+            ],
+            "X5": [
+              218,
+              155
+            ],
+            "X4": [
+              395,
+              165
+            ]
+          },
+          "ball": [
+            174,
+            314
+          ],
+          "jobs": {
+            "6": "Attack the pocket outside the 2m box to force X3 and X2 to collapse.",
+            "3": "Pop up to the left elbow for the quick shot.",
+            "2": "Slide across toward the middle-right post for a tip-in.",
+            "5": "Shift left to keep a short outlet angle.",
+            "4": "Shift toward the ball into the shooting window.",
+            "1": "Curl up slightly to occupy X1 and stay open backdoor."
+          }
+        },
+        {
+          "say": "Read 1: If X2 commits to 6, hit 3 at the elbow for a quick release.",
+          "at": {
+            "6": [
+              155,
+              330
+            ],
+            "3": [
+              235,
+              185
+            ],
+            "2": [
+              415,
+              315
+            ],
+            "5": [
+              205,
+              82
+            ],
+            "4": [
+              395,
+              72
+            ],
+            "1": [
+              625,
+              200
+            ],
+            "X3": [
+              205,
+              336
+            ],
+            "X2": [
+              260,
+              275
+            ],
+            "X1": [
+              468,
+              290
+            ],
+            "X5": [
+              218,
+              155
+            ],
+            "X4": [
+              395,
+              165
+            ]
+          },
+          "ball": [
+            174,
+            314
+          ],
+          "line": [
+            [
+              174,
+              314
+            ],
+            [
+              235,
+              210
+            ],
+            [
+              285,
+              348
+            ]
+          ],
+          "shooter": "3",
+          "jobs": {
+            "6": "Crisp dry pass up to 3.",
+            "3": "Catch and shoot immediately before X5 recovers."
+          }
+        },
+        {
+          "say": "Read 2: If X1 stays wide or cheats up, drive the skip pass across to 2.",
+          "at": {
+            "6": [
+              155,
+              330
+            ],
+            "3": [
+              235,
+              185
+            ],
+            "2": [
+              415,
+              315
+            ],
+            "5": [
+              205,
+              82
+            ],
+            "4": [
+              395,
+              72
+            ],
+            "1": [
+              625,
+              200
+            ],
+            "X3": [
+              210,
+              336
+            ],
+            "X2": [
+              288,
+              258
+            ],
+            "X1": [
+              515,
+              265
+            ],
+            "X5": [
+              218,
+              155
+            ],
+            "X4": [
+              395,
+              165
+            ]
+          },
+          "ball": [
+            174,
+            314
+          ],
+          "line": [
+            [
+              174,
+              314
+            ],
+            [
+              410,
+              320
+            ],
+            [
+              435,
+              352
+            ]
+          ],
+          "shooter": "2",
+          "jobs": {
+            "6": "Drive a hard pass across the cage face to 2.",
+            "2": "Immediate tip-in or quick wrist shot."
+          }
+        },
+        {
+          "say": "Read 3: If the middle collapses completely, kick up to 4 for the catch-and-shoot.",
+          "at": {
+            "6": [
+              155,
+              330
+            ],
+            "3": [
+              235,
+              185
+            ],
+            "2": [
+              415,
+              315
+            ],
+            "5": [
+              205,
+              82
+            ],
+            "4": [
+              395,
+              72
+            ],
+            "1": [
+              625,
+              200
+            ],
+            "X3": [
+              210,
+              336
+            ],
+            "X2": [
+              288,
+              258
+            ],
+            "X1": [
+              468,
+              290
+            ],
+            "X5": [
+              235,
+              175
+            ],
+            "X4": [
+              415,
+              205
+            ]
+          },
+          "ball": [
+            174,
+            314
+          ],
+          "line": [
+            [
+              174,
+              314
+            ],
+            [
+              385,
+              95
+            ],
+            [
+              450,
+              348
+            ]
+          ],
+          "shooter": "4",
+          "jobs": {
+            "6": "Kick the ball up to 4 in the open window.",
+            "4": "Catch and shoot high corner while the goalie moves across."
+          }
+        }
+      ]
+    },
+    {
+      "title": "6 on 5: 1 in",
+      "kind": "steps",
+      "steps": [
+        {
+          "at": {
+            "6": [
+              55,
+              253
+            ],
+            "3": [
+              243,
+              253
+            ],
+            "2": [
+              479,
+              254
+            ],
+            "5": [
+              242,
+              49
+            ],
+            "4": [
+              479,
+              49
+            ],
+            "1": [
+              666,
+              253
+            ],
+            "X3": [
+              244,
+              311
+            ],
+            "X2": [
+              358,
+              256
+            ],
+            "X1": [
+              481,
+              311
+            ],
+            "X5": [
+              244,
+              132
+            ],
+            "X4": [
+              478,
+              132
+            ]
+          },
+          "ball": [
+            628,
+            239
+          ],
+          "say": "Set up in 5-3. 1 has the ball on the right wing.",
+          "jobs": {
+            "1": "Hold on right wing with the ball, eyes on middle and 3.",
+            "4": "Top right, ready to slide toward the ball.",
+            "5": "Top left, ready to shift toward the ball.",
+            "2": "Right post, pinned low.",
+            "3": "Left post, ready to slide across.",
+            "6": "Left wing, ready to curl up."
+          }
+        },
+        {
+          "at": {
+            "1": [
+              565,
+              330
+            ],
+            "2": [
+              485,
+              185
+            ],
+            "3": [
+              305,
+              315
+            ],
+            "4": [
+              515,
+              82
+            ],
+            "5": [
+              325,
+              72
+            ],
+            "6": [
+              95,
+              200
+            ],
+            "X1": [
+              510,
+              336
+            ],
+            "X2": [
+              432,
+              258
+            ],
+            "X3": [
+              252,
+              290
+            ],
+            "X4": [
+              502,
+              155
+            ],
+            "X5": [
+              325,
+              165
+            ]
+          },
+          "ball": [
+            546,
+            314
+          ],
+          "say": "1 drives hard into the pocket (outside the 2m box). 2 pops up to the elbow; 3 slides across; 5 and 4 shift right.",
+          "jobs": {
+            "1": "Attack the pocket outside the 2m box to force X1 and X2 to collapse.",
+            "2": "Pop up to the right elbow for the quick shot.",
+            "3": "Slide across toward the middle-left post for a tip-in.",
+            "4": "Shift right to keep a short outlet angle.",
+            "5": "Shift toward the ball into the shooting window.",
+            "6": "Curl up slightly to occupy X3 and stay open backdoor."
+          }
+        },
+        {
+          "at": {
+            "1": [
+              565,
+              330
+            ],
+            "2": [
+              485,
+              185
+            ],
+            "3": [
+              305,
+              315
+            ],
+            "4": [
+              515,
+              82
+            ],
+            "5": [
+              325,
+              72
+            ],
+            "6": [
+              95,
+              200
+            ],
+            "X1": [
+              515,
+              336
+            ],
+            "X2": [
+              460,
+              275
+            ],
+            "X3": [
+              252,
+              290
+            ],
+            "X4": [
+              502,
+              155
+            ],
+            "X5": [
+              325,
+              165
+            ]
+          },
+          "ball": [
+            546,
+            314
+          ],
+          "line": [
+            [
+              546,
+              314
+            ],
+            [
+              485,
+              210
+            ],
+            [
+              435,
+              348
+            ]
+          ],
+          "shooter": "2",
+          "say": "Read 6: If X2 commits to 1, hit 2 at the elbow for a quick release.",
+          "jobs": {
+            "1": "Crisp dry pass up to 2.",
+            "2": "Catch and shoot immediately before X4 recovers."
+          }
+        },
+        {
+          "at": {
+            "1": [
+              565,
+              330
+            ],
+            "2": [
+              485,
+              185
+            ],
+            "3": [
+              305,
+              315
+            ],
+            "4": [
+              515,
+              82
+            ],
+            "5": [
+              325,
+              72
+            ],
+            "6": [
+              95,
+              200
+            ],
+            "X1": [
+              510,
+              336
+            ],
+            "X2": [
+              432,
+              258
+            ],
+            "X3": [
+              205,
+              265
+            ],
+            "X4": [
+              502,
+              155
+            ],
+            "X5": [
+              325,
+              165
+            ]
+          },
+          "ball": [
+            546,
+            314
+          ],
+          "line": [
+            [
+              546,
+              314
+            ],
+            [
+              310,
+              320
+            ],
+            [
+              285,
+              352
+            ]
+          ],
+          "shooter": "3",
+          "say": "Read 3: If X3 stays wide or cheats up, drive the skip pass across to 3.",
+          "jobs": {
+            "1": "Drive a hard pass across the cage face to 3.",
+            "3": "Immediate tip-in or quick wrist shot."
+          }
+        },
+        {
+          "at": {
+            "1": [
+              565,
+              330
+            ],
+            "2": [
+              485,
+              185
+            ],
+            "3": [
+              305,
+              315
+            ],
+            "4": [
+              515,
+              82
+            ],
+            "5": [
+              325,
+              72
+            ],
+            "6": [
+              95,
+              200
+            ],
+            "X1": [
+              510,
+              336
+            ],
+            "X2": [
+              432,
+              258
+            ],
+            "X3": [
+              252,
+              290
+            ],
+            "X4": [
+              485,
+              175
+            ],
+            "X5": [
+              305,
+              205
+            ]
+          },
+          "ball": [
+            546,
+            314
+          ],
+          "line": [
+            [
+              546,
+              314
+            ],
+            [
+              335,
+              95
+            ],
+            [
+              270,
+              348
+            ]
+          ],
+          "shooter": "5",
+          "say": "Read 2: If the middle collapses completely, kick up to 5 for the catch-and-shoot.",
+          "jobs": {
+            "1": "Kick the ball up to 5 in the open window.",
+            "5": "Catch and shoot high corner while the goalie moves across."
+          }
+        }
+      ]
+    },
+    {
+      "title": "1-2 (set clear-out) iso",
+      "kind": "steps",
+      "steps": [
+        {
+          "say": "Standard US 6-on-6 umbrella. 3 has the ball up top; 1 and 2 are on the strong left side.",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              360,
+              55
+            ],
+            "4": [
+              535,
+              115
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              360,
+              275
+            ],
+            "X1": [
+              108,
+              255
+            ],
+            "X2": [
+              215,
+              150
+            ],
+            "X3": [
+              360,
+              105
+            ],
+            "X4": [
+              505,
+              150
+            ],
+            "X5": [
+              612,
+              255
+            ],
+            "X6": [
+              360,
+              312
+            ]
+          },
+          "ball": [
+            360,
+            82
+          ],
+          "jobs": {
+            "6": "Hold set inside 2-4m, ready to clear right.",
+            "3": "Hold ball at point, read the clear-out.",
+            "1": "Left wing, ready to drive ballside.",
+            "2": "Left flat, ready to drive or fill behind.",
+            "4": "Right flat, hold width.",
+            "5": "Right wing, hold width."
+          }
+        },
+        {
+          "say": "Set (6) swims out to the 4-5 side, pulling X6 out of the middle to open the lane.",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              360,
+              55
+            ],
+            "4": [
+              565,
+              105
+            ],
+            "5": [
+              665,
+              265
+            ],
+            "6": [
+              495,
+              225
+            ],
+            "X1": [
+              108,
+              255
+            ],
+            "X2": [
+              215,
+              150
+            ],
+            "X3": [
+              360,
+              105
+            ],
+            "X4": [
+              535,
+              145
+            ],
+            "X5": [
+              620,
+              265
+            ],
+            "X6": [
+              485,
+              265
+            ]
+          },
+          "ball": [
+            360,
+            82
+          ],
+          "jobs": {
+            "6": "Swim out deliberately toward 4-5 to pull X6 out of the middle.",
+            "4": "Hold high on the right to keep X4 from dropping into the lane.",
+            "5": "Stay wide on the right wing.",
+            "3": "Hold ball patiently, eyes on the vacated left-middle space.",
+            "2": "Set up your defender to drive hard ballside."
+          }
+        },
+        {
+          "say": "2 drives hard ballside into the empty middle; 1 fills up to the flat.",
+          "at": {
+            "1": [
+              155,
+              155
+            ],
+            "2": [
+              295,
+              255
+            ],
+            "3": [
+              340,
+              62
+            ],
+            "4": [
+              565,
+              105
+            ],
+            "5": [
+              665,
+              265
+            ],
+            "6": [
+              495,
+              225
+            ],
+            "X1": [
+              185,
+              185
+            ],
+            "X2": [
+              260,
+              225
+            ],
+            "X3": [
+              345,
+              112
+            ],
+            "X4": [
+              535,
+              145
+            ],
+            "X5": [
+              620,
+              265
+            ],
+            "X6": [
+              485,
+              265
+            ]
+          },
+          "ball": [
+            332,
+            88
+          ],
+          "line": [
+            [
+              332,
+              88
+            ],
+            [
+              308,
+              240
+            ],
+            [
+              335,
+              348
+            ]
+          ],
+          "shooter": "2",
+          "jobs": {
+            "2": "Hard ballside drive with hips up, inside hand ready for the dry entry pass.",
+            "3": "Lead 2 with a dry pass ahead of their shoulder.",
+            "1": "Fill up to the left flat to hold X1 and give a safety outlet.",
+            "6": "Stay wide on 4-5 side so X6 cannot help."
+          }
+        }
+      ]
+    },
+    {
+      "title": "M Zone",
+      "kind": "ball",
+      "steps": [
+        {
+          "name": "Set",
+          "say": "Protect set first. X6 stays behind set; X3 drops permanently in front to form the M.",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              360,
+              55
+            ],
+            "4": [
+              535,
+              115
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              360,
+              275
+            ],
+            "X1": [
+              112,
+              248
+            ],
+            "X2": [
+              240,
+              165
+            ],
+            "X3": [
+              360,
+              232
+            ],
+            "X4": [
+              480,
+              165
+            ],
+            "X5": [
+              608,
+              248
+            ],
+            "X6": [
+              360,
+              314
+            ]
+          },
+          "jobs": {
+            "X6": "Stay behind hole set (6) and shift to the ball side.",
+            "X3": "Drop in front of set to double-team and shut down entry passes.",
+            "X2": "Hold the left gap between 2 and 3, ready to challenge strong side.",
+            "X4": "Hold the right gap between 3 and 4, ready to challenge strong side.",
+            "X1": "Watch left wing (1) and cut off wet entry passes.",
+            "X5": "Watch right wing (5) and track weak-side backdoor drives."
+          }
+        },
+        {
+          "name": "1",
+          "say": "Ball at 1 (left wing). Deny the wet entry into set and clog the left lane.",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              360,
+              55
+            ],
+            "4": [
+              535,
+              115
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              360,
+              275
+            ],
+            "X1": [
+              100,
+              252
+            ],
+            "X2": [
+              210,
+              195
+            ],
+            "X3": [
+              335,
+              238
+            ],
+            "X4": [
+              440,
+              175
+            ],
+            "X5": [
+              560,
+              235
+            ],
+            "X6": [
+              345,
+              314
+            ]
+          },
+          "ball": [
+            90,
+            245
+          ],
+          "jobs": {
+            "X1": "Light press with hands up to take away the wet pass into set.",
+            "X2": "Drop into the 1-2 passing lane and help on set.",
+            "X3": "Hold the front double-team on set's left shoulder.",
+            "X6": "Shift slightly left behind set.",
+            "X4": "Sag toward the middle to discourage top skip passes.",
+            "X5": "Tuck off 5 to watch the backdoor drive."
+          }
+        },
+        {
+          "name": "2",
+          "say": "Ball at 2 (left flat). X2 challenges the shooter's strong side while X3 stays dropped.",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              360,
+              55
+            ],
+            "4": [
+              535,
+              115
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              360,
+              275
+            ],
+            "X1": [
+              118,
+              240
+            ],
+            "X2": [
+              212,
+              145
+            ],
+            "X3": [
+              348,
+              232
+            ],
+            "X4": [
+              455,
+              155
+            ],
+            "X5": [
+              575,
+              238
+            ],
+            "X6": [
+              352,
+              314
+            ]
+          },
+          "ball": [
+            205,
+            132
+          ],
+          "jobs": {
+            "X2": "Step up and challenge 2 on their shooting arm; live shot block.",
+            "X1": "Stay slightly sagged to stop a wing drive.",
+            "X3": "Stay dropped in front of set.",
+            "X4": "Shift into the 3-4 gap to guard against the swing pass.",
+            "X5": "Track weak-side backdoor cuts.",
+            "X6": "Hold behind set."
+          }
+        },
+        {
+          "name": "3",
+          "say": "Ball at 3 (point). Strong-side gap defender challenges while X3 holds the M drop.",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              360,
+              55
+            ],
+            "4": [
+              535,
+              115
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              360,
+              275
+            ],
+            "X1": [
+              128,
+              235
+            ],
+            "X2": [
+              258,
+              150
+            ],
+            "X3": [
+              360,
+              232
+            ],
+            "X4": [
+              415,
+              115
+            ],
+            "X5": [
+              592,
+              235
+            ],
+            "X6": [
+              360,
+              314
+            ]
+          },
+          "ball": [
+            360,
+            82
+          ],
+          "jobs": {
+            "X4": "Step up to challenge 3 from their strong side with a blocking arm.",
+            "X2": "Hold the 2-3 gap and watch for a drive from 2.",
+            "X3": "Stay dropped in front of set to complete the M.",
+            "X1": "Tuck slightly off 1 to jump cross-pool skips.",
+            "X5": "Tuck slightly off 5 to jump skips.",
+            "X6": "Hold behind set."
+          }
+        },
+        {
+          "name": "4",
+          "say": "Ball at 4 (right flat). X4 challenges 4 while X2 shifts into the 2-3 gap.",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              360,
+              55
+            ],
+            "4": [
+              535,
+              115
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              360,
+              275
+            ],
+            "X1": [
+              145,
+              238
+            ],
+            "X2": [
+              265,
+              155
+            ],
+            "X3": [
+              372,
+              232
+            ],
+            "X4": [
+              508,
+              145
+            ],
+            "X5": [
+              602,
+              240
+            ],
+            "X6": [
+              368,
+              314
+            ]
+          },
+          "ball": [
+            515,
+            132
+          ],
+          "jobs": {
+            "X4": "Challenge 4 with a live shot-blocking arm.",
+            "X5": "Stay slightly sagged to stop a wing drive.",
+            "X3": "Stay dropped in front of set.",
+            "X2": "Shift into the 2-3 gap.",
+            "X1": "Track weak-side backdoor cuts.",
+            "X6": "Hold behind set."
+          }
+        },
+        {
+          "name": "5",
+          "say": "Ball at 5 (right wing). Mirror of spot 1: deny the wet entry and clog the right lane.",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              360,
+              55
+            ],
+            "4": [
+              535,
+              115
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              360,
+              275
+            ],
+            "X1": [
+              160,
+              235
+            ],
+            "X2": [
+              280,
+              175
+            ],
+            "X3": [
+              385,
+              238
+            ],
+            "X4": [
+              510,
+              195
+            ],
+            "X5": [
+              620,
+              252
+            ],
+            "X6": [
+              375,
+              314
+            ]
+          },
+          "ball": [
+            630,
+            245
+          ],
+          "jobs": {
+            "X5": "Light press with hands up to deny the wet entry into set.",
+            "X4": "Drop into the 4-5 passing lane and help on set.",
+            "X3": "Hold the front double-team on set's right shoulder.",
+            "X6": "Shift slightly right behind set.",
+            "X2": "Sag toward the middle to discourage skips.",
+            "X1": "Watch weak-side backdoor drive."
+          }
+        }
+      ]
+    },
+    {
+      "title": "2/4 Drop",
+      "kind": "ball",
+      "steps": [
+        {
+          "name": "Set",
+          "say": "Press wings and point; the weak-side flat (X2 or X4) drops off to double set. Talk loud!",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              360,
+              55
+            ],
+            "4": [
+              535,
+              115
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              360,
+              275
+            ],
+            "X1": [
+              105,
+              255
+            ],
+            "X2": [
+              215,
+              148
+            ],
+            "X3": [
+              360,
+              96
+            ],
+            "X4": [
+              505,
+              148
+            ],
+            "X5": [
+              615,
+              255
+            ],
+            "X6": [
+              360,
+              314
+            ]
+          },
+          "jobs": {
+            "X6": "Play behind hole set (6).",
+            "X2": "Drop to set when ball is on the right (4 or 5); press when ball is at 2.",
+            "X4": "Drop to set when ball is on the left (1, 2, or 3); press when ball is at 4.",
+            "X1": "Press 1 tightly with hips up, no foul.",
+            "X3": "Press 3 tightly with hips up, no foul.",
+            "X5": "Press 5 tightly with hips up, no foul."
+          }
+        },
+        {
+          "name": "1",
+          "say": "Ball at 1 (left wing). X4 drops deep in front of set's shoulder; X1, X2, X3 press.",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              360,
+              55
+            ],
+            "4": [
+              535,
+              115
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              360,
+              275
+            ],
+            "X1": [
+              102,
+              255
+            ],
+            "X2": [
+              212,
+              145
+            ],
+            "X3": [
+              360,
+              96
+            ],
+            "X4": [
+              388,
+              232
+            ],
+            "X5": [
+              600,
+              248
+            ],
+            "X6": [
+              350,
+              314
+            ]
+          },
+          "ball": [
+            90,
+            245
+          ],
+          "jobs": {
+            "X4": "Call 'I got drop!' and sit deep in front of set with hands high.",
+            "X1": "Press 1 tightly with arms up.",
+            "X2": "Press 2 and stunt toward the passing lane.",
+            "X3": "Press 3 tightly.",
+            "X5": "Watch 5 and cheat slightly toward 4 if the ball swings.",
+            "X6": "Stay behind set, ball-side."
+          }
+        },
+        {
+          "name": "2",
+          "say": "Ball at 2 (left flat). X2 presses and blocks the shot; opposite flat X4 drops into set.",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              360,
+              55
+            ],
+            "4": [
+              535,
+              115
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              360,
+              275
+            ],
+            "X1": [
+              105,
+              255
+            ],
+            "X2": [
+              208,
+              140
+            ],
+            "X3": [
+              360,
+              96
+            ],
+            "X4": [
+              388,
+              232
+            ],
+            "X5": [
+              600,
+              248
+            ],
+            "X6": [
+              355,
+              314
+            ]
+          },
+          "ball": [
+            205,
+            132
+          ],
+          "jobs": {
+            "X2": "Never leave the ball: step up hard to press and block 2's shot.",
+            "X4": "Drop deep into set; be ready to sprint out if the ball swings to 4.",
+            "X1": "Press 1.",
+            "X3": "Press 3.",
+            "X5": "Press 5.",
+            "X6": "Hold behind set."
+          }
+        },
+        {
+          "name": "3",
+          "say": "Ball at 3 (point). X3 presses with blocking arm up; X4 drops into set.",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              360,
+              55
+            ],
+            "4": [
+              535,
+              115
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              360,
+              275
+            ],
+            "X1": [
+              105,
+              255
+            ],
+            "X2": [
+              215,
+              148
+            ],
+            "X3": [
+              360,
+              92
+            ],
+            "X4": [
+              385,
+              232
+            ],
+            "X5": [
+              605,
+              248
+            ],
+            "X6": [
+              360,
+              314
+            ]
+          },
+          "ball": [
+            360,
+            82
+          ],
+          "jobs": {
+            "X3": "Press 3 with live shot-blocking arm.",
+            "X4": "Hold the drop in front of set.",
+            "X2": "Press 2 and stay ready to switch drop if ball goes right.",
+            "X1": "Press 1.",
+            "X5": "Press 5.",
+            "X6": "Hold behind set."
+          }
+        },
+        {
+          "name": "4",
+          "say": "Ball at 4 (right flat). X4 closes out fast to press; opposite flat X2 drops into set.",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              360,
+              55
+            ],
+            "4": [
+              535,
+              115
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              360,
+              275
+            ],
+            "X1": [
+              120,
+              248
+            ],
+            "X2": [
+              332,
+              232
+            ],
+            "X3": [
+              360,
+              96
+            ],
+            "X4": [
+              512,
+              140
+            ],
+            "X5": [
+              615,
+              255
+            ],
+            "X6": [
+              365,
+              314
+            ]
+          },
+          "ball": [
+            515,
+            132
+          ],
+          "jobs": {
+            "X4": "Close out fast on 4 with blocking arm up.",
+            "X2": "Call 'I got drop!' and drop deep in front of set.",
+            "X3": "Press 3.",
+            "X5": "Press 5.",
+            "X1": "Press 1.",
+            "X6": "Hold behind set."
+          }
+        },
+        {
+          "name": "5",
+          "say": "Ball at 5 (right wing). X2 drops into set; X4 tightens up on 4.",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              360,
+              55
+            ],
+            "4": [
+              535,
+              115
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              360,
+              275
+            ],
+            "X1": [
+              120,
+              248
+            ],
+            "X2": [
+              332,
+              232
+            ],
+            "X3": [
+              360,
+              96
+            ],
+            "X4": [
+              508,
+              145
+            ],
+            "X5": [
+              618,
+              255
+            ],
+            "X6": [
+              370,
+              314
+            ]
+          },
+          "ball": [
+            630,
+            245
+          ],
+          "jobs": {
+            "X2": "Drop deep in front of set's shoulder.",
+            "X4": "Tighten up on 4 to stop a quick catch-and-shoot.",
+            "X5": "Press 5 tightly.",
+            "X3": "Press 3.",
+            "X1": "Watch 1 and cheat slightly toward 2 on a swing.",
+            "X6": "Stay behind set, ball-side."
+          }
+        }
+      ]
+    },
+    {
+      "title": "Wing Out & Counter-Attack 3v2",
+      "kind": "steps",
+      "steps": [
+        {
+          "say": "Early wing-out: before the shot even lands, wings 1 and 5 break wide with heads up.",
+          "at": {
+            "1": [
+              85,
+              65
+            ],
+            "3": [
+              360,
+              45
+            ],
+            "5": [
+              635,
+              65
+            ],
+            "X2": [
+              275,
+              155
+            ],
+            "X4": [
+              445,
+              155
+            ],
+            "G": [
+              360,
+              368
+            ]
+          },
+          "ball": [
+            360,
+            70
+          ],
+          "jobs": {
+            "1": "Break wide toward the left sideline early, head up.",
+            "5": "Break wide toward the right sideline early, head up.",
+            "3": "Drive straight down the middle lane with eyes on both wings.",
+            "G": "On defense: protect cage and talk to your two defenders."
+          }
+        },
+        {
+          "say": "Fill all three lanes hard: wide wings at 5-6m outside the posts, middle attacking 5m.",
+          "at": {
+            "1": [
+              110,
+              190
+            ],
+            "3": [
+              360,
+              145
+            ],
+            "5": [
+              610,
+              190
+            ],
+            "X2": [
+              265,
+              225
+            ],
+            "X4": [
+              455,
+              225
+            ],
+            "G": [
+              360,
+              368
+            ]
+          },
+          "ball": [
+            360,
+            170
+          ],
+          "jobs": {
+            "1": "Stay wide to stretch X2\u2014don't bunch into the middle.",
+            "5": "Stay wide to stretch X4.",
+            "3": "Attack straight at the 5m line until a defender commits."
+          }
+        },
+        {
+          "say": "Read 1: Defender steps to middle\u2014hit the open wing to slide inside and shoot.",
+          "at": {
+            "1": [
+              145,
+              250
+            ],
+            "3": [
+              360,
+              165
+            ],
+            "5": [
+              595,
+              235
+            ],
+            "X2": [
+              315,
+              210
+            ],
+            "X4": [
+              475,
+              235
+            ],
+            "G": [
+              335,
+              368
+            ]
+          },
+          "ball": [
+            360,
+            188
+          ],
+          "line": [
+            [
+              360,
+              188
+            ],
+            [
+              170,
+              250
+            ],
+            [
+              285,
+              350
+            ]
+          ],
+          "shooter": "1",
+          "jobs": {
+            "3": "As soon as X2 commits, make a crisp pass to 1 (no risky cross-pool heave).",
+            "1": "Slide inside with ball and finish high corner.",
+            "5": "Crash for the rebound."
+          }
+        },
+        {
+          "say": "Read 2: Both defenders stay wide\u2014middle drives to 5m, fakes once, and slides across cage.",
+          "at": {
+            "1": [
+              125,
+              240
+            ],
+            "3": [
+              360,
+              215
+            ],
+            "5": [
+              595,
+              240
+            ],
+            "X2": [
+              205,
+              235
+            ],
+            "X4": [
+              515,
+              235
+            ],
+            "G": [
+              360,
+              368
+            ]
+          },
+          "ball": [
+            360,
+            238
+          ],
+          "line": [
+            [
+              360,
+              238
+            ],
+            [
+              395,
+              260
+            ],
+            [
+              420,
+              350
+            ]
+          ],
+          "shooter": "3",
+          "jobs": {
+            "3": "Take the open lane to 5m, fake once, slide across cage for the 1v0 finish.",
+            "1": "Stay wide to keep X2 from crashing.",
+            "5": "Stay wide to keep X4 from crashing."
+          }
+        }
+      ]
+    },
+    {
+      "title": "6 on 5: Fast Snap (3-3 to 4-2)",
+      "kind": "steps",
+      "steps": [
+        {
+          "say": "Exclusion called on X6! Ball goes immediately to a safe perimeter hand (2).",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              360,
+              55
+            ],
+            "4": [
+              535,
+              115
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              360,
+              275
+            ],
+            "X1": [
+              110,
+              255
+            ],
+            "X2": [
+              215,
+              148
+            ],
+            "X3": [
+              360,
+              110
+            ],
+            "X4": [
+              505,
+              148
+            ],
+            "X5": [
+              610,
+              255
+            ]
+          },
+          "ball": [
+            205,
+            132
+          ],
+          "jobs": {
+            "2": "Secure the ball safely on the perimeter\u2014don't rush a bad pass.",
+            "3": "Get ready to sprint straight down to the right post (the one big move).",
+            "6": "Prepare to slide to the left post.",
+            "1": "Hold wide on the left wing outside the 2m box.",
+            "5": "Hold wide on the right wing outside the 2m box."
+          }
+        },
+        {
+          "say": "One-mover rule: Point (3) drives straight to the right post; 6 slides left post; 2 and 4 set the top.",
+          "at": {
+            "1": [
+              60,
+              253
+            ],
+            "2": [
+              241,
+              60
+            ],
+            "3": [
+              477,
+              253
+            ],
+            "4": [
+              478,
+              60
+            ],
+            "5": [
+              660,
+              253
+            ],
+            "6": [
+              241,
+              254
+            ],
+            "X1": [
+              239,
+              311
+            ],
+            "X2": [
+              362,
+              256
+            ],
+            "X3": [
+              476,
+              311
+            ],
+            "X4": [
+              242,
+              132
+            ],
+            "X5": [
+              476,
+              132
+            ]
+          },
+          "ball": [
+            250,
+            82
+          ],
+          "line": [
+            [
+              360,
+              55
+            ],
+            [
+              477,
+              230
+            ]
+          ],
+          "shooter": "3",
+          "jobs": {
+            "3": "Sprint straight down to the right post\u2014only you have a long swim.",
+            "6": "Slide to the left post.",
+            "2": "Slide into top-left of the 4-2 box with the ball.",
+            "4": "Slide into top-right of the 4-2 box.",
+            "1": "Hold left wing outside the 2m box.",
+            "5": "Hold right wing outside the 2m box."
+          }
+        },
+        {
+          "say": "Snapped into 4-2 in under 3 seconds. Swing to the wing and run your 6-on-5.",
+          "at": {
+            "1": [
+              665,
+              253
+            ],
+            "2": [
+              477,
+              253
+            ],
+            "3": [
+              241,
+              254
+            ],
+            "4": [
+              478,
+              49
+            ],
+            "5": [
+              241,
+              49
+            ],
+            "6": [
+              54,
+              253
+            ],
+            "X1": [
+              476,
+              311
+            ],
+            "X2": [
+              362,
+              256
+            ],
+            "X3": [
+              239,
+              311
+            ],
+            "X4": [
+              476,
+              132
+            ],
+            "X5": [
+              242,
+              132
+            ]
+          },
+          "ball": [
+            92,
+            239
+          ],
+          "jobs": {
+            "6": "Catch cleanly on the left wing (now 6-spot in 4-2) and start the stagger or 6-in.",
+            "5": "Top left, balanced and ready.",
+            "4": "Top right, balanced and ready.",
+            "3": "Left post, hands ready.",
+            "2": "Right post, hands ready.",
+            "1": "Right wing, balanced and ready."
+          }
+        }
+      ]
+    },
+    {
+      "title": "6 on 5: 2-Post Pop-Out",
+      "kind": "steps",
+      "steps": [
+        {
+          "say": "4-2 man-up: 6 has the ball on the left wing; defense is packed low.",
+          "at": {
+            "1": [
+              665,
+              253
+            ],
+            "2": [
+              477,
+              253
+            ],
+            "3": [
+              241,
+              254
+            ],
+            "4": [
+              478,
+              49
+            ],
+            "5": [
+              241,
+              49
+            ],
+            "6": [
+              54,
+              253
+            ],
+            "X1": [
+              476,
+              311
+            ],
+            "X2": [
+              362,
+              256
+            ],
+            "X3": [
+              239,
+              311
+            ],
+            "X4": [
+              476,
+              132
+            ],
+            "X5": [
+              242,
+              132
+            ]
+          },
+          "ball": [
+            92,
+            239
+          ],
+          "jobs": {
+            "6": "Hold on left wing, look across at 2.",
+            "2": "Right post, get ready to pop up into the 4-5m gap.",
+            "3": "Left post, seal X3 low.",
+            "4": "Top right, shift slightly right to clear space for 2.",
+            "5": "Top left, hold X5 high.",
+            "1": "Right wing, hold wide."
+          }
+        },
+        {
+          "say": "2 pops out toward 4-5m on the ball-side gap; 4 shifts wide to pull X4 away.",
+          "at": {
+            "6": [
+              85,
+              275
+            ],
+            "3": [
+              241,
+              275
+            ],
+            "2": [
+              410,
+              175
+            ],
+            "5": [
+              225,
+              55
+            ],
+            "4": [
+              535,
+              65
+            ],
+            "1": [
+              665,
+              253
+            ],
+            "X3": [
+              230,
+              325
+            ],
+            "X2": [
+              325,
+              260
+            ],
+            "X1": [
+              476,
+              305
+            ],
+            "X5": [
+              230,
+              145
+            ],
+            "X4": [
+              495,
+              145
+            ]
+          },
+          "ball": [
+            112,
+            265
+          ],
+          "line": [
+            [
+              112,
+              265
+            ],
+            [
+              395,
+              180
+            ],
+            [
+              430,
+              348
+            ]
+          ],
+          "shooter": "2",
+          "jobs": {
+            "2": "Pop out with hips up; catch dry and shoot immediately if X1 stays low.",
+            "6": "Deliver a flat, dry pass into 2's shooting hand.",
+            "4": "Pull X4 wider to open the pop-out lane.",
+            "3": "Pin X3 low for a rebound or quick dish."
+          }
+        },
+        {
+          "say": "Read 2: If X1 follows 2 out high, 6 or 2 hits 1 sneaking into the open right post.",
+          "at": {
+            "6": [
+              85,
+              275
+            ],
+            "3": [
+              241,
+              275
+            ],
+            "2": [
+              410,
+              175
+            ],
+            "5": [
+              225,
+              55
+            ],
+            "4": [
+              535,
+              65
+            ],
+            "1": [
+              565,
+              315
+            ],
+            "X3": [
+              230,
+              325
+            ],
+            "X2": [
+              325,
+              260
+            ],
+            "X1": [
+              445,
+              225
+            ],
+            "X5": [
+              230,
+              145
+            ],
+            "X4": [
+              515,
+              145
+            ]
+          },
+          "ball": [
+            395,
+            180
+          ],
+          "line": [
+            [
+              395,
+              180
+            ],
+            [
+              545,
+              310
+            ],
+            [
+              472,
+              352
+            ]
+          ],
+          "shooter": "1",
+          "jobs": {
+            "2": "If X1 follows you up, touch-pass down to 1.",
+            "1": "Step in outside the 2m box for the quick finish."
+          }
+        }
+      ]
+    },
+    {
+      "title": "6 on 5: 3-3 Man-Up",
+      "kind": "steps",
+      "steps": [
+        {
+          "say": "3-3 Man-Up: three players on the 2m line (wings outside the box + center post) and three shooters at 5-6m.",
+          "at": {
+            "6": [
+              60,
+              260
+            ],
+            "3": [
+              360,
+              270
+            ],
+            "1": [
+              660,
+              260
+            ],
+            "5": [
+              195,
+              78
+            ],
+            "4": [
+              360,
+              52
+            ],
+            "2": [
+              525,
+              78
+            ],
+            "X3": [
+              235,
+              305
+            ],
+            "X2": [
+              360,
+              298
+            ],
+            "X1": [
+              485,
+              305
+            ],
+            "X5": [
+              250,
+              148
+            ],
+            "X4": [
+              470,
+              148
+            ]
+          },
+          "ball": [
+            360,
+            78
+          ],
+          "jobs": {
+            "4": "Point shooter at 5-6m: swing ball fast to stretch the top defenders.",
+            "5": "Left perimeter shooter: step in on a dry pass.",
+            "2": "Right perimeter shooter: step in on a dry pass.",
+            "3": "Center post: hold inside water to pin X2 and grab rebounds.",
+            "6": "Left wing: stay outside the 2m box, ready for a skip or step-in.",
+            "1": "Right wing: stay outside the 2m box, ready for a skip or step-in."
+          }
+        },
+        {
+          "say": "Quick perimeter swing stretches X5 and X4 wide, opening the catch-and-shoot at 5.",
+          "at": {
+            "6": [
+              75,
+              285
+            ],
+            "3": [
+              360,
+              270
+            ],
+            "1": [
+              645,
+              285
+            ],
+            "5": [
+              195,
+              95
+            ],
+            "4": [
+              360,
+              58
+            ],
+            "2": [
+              525,
+              95
+            ],
+            "X3": [
+              225,
+              310
+            ],
+            "X2": [
+              360,
+              298
+            ],
+            "X1": [
+              495,
+              310
+            ],
+            "X5": [
+              285,
+              142
+            ],
+            "X4": [
+              495,
+              142
+            ]
+          },
+          "ball": [
+            205,
+            118
+          ],
+          "line": [
+            [
+              360,
+              78
+            ],
+            [
+              205,
+              118
+            ],
+            [
+              290,
+              350
+            ]
+          ],
+          "shooter": "5",
+          "jobs": {
+            "4": "Snap a crisp dry pass to 5 while X5 is shaded middle.",
+            "5": "Step in and shoot before X5 can recover.",
+            "3": "Hold X2 deep so they can't step up to block.",
+            "6": "Stay ready for a quick dump-down if X3 jumps up."
+          }
+        }
+      ]
+    },
+    {
+      "title": "6 on 5: 4-1 Man-Down",
+      "kind": "ball",
+      "steps": [
+        {
+          "name": "Set",
+          "say": "4-1 Man-Down vs 3-3: four lane defenders form a tight shell around deep post defender X2.",
+          "at": {
+            "6": [
+              60,
+              260
+            ],
+            "3": [
+              360,
+              270
+            ],
+            "1": [
+              660,
+              260
+            ],
+            "5": [
+              195,
+              78
+            ],
+            "4": [
+              360,
+              52
+            ],
+            "2": [
+              525,
+              78
+            ],
+            "X2": [
+              360,
+              310
+            ],
+            "X3": [
+              220,
+              250
+            ],
+            "X1": [
+              500,
+              250
+            ],
+            "X5": [
+              255,
+              145
+            ],
+            "X4": [
+              465,
+              145
+            ]
+          },
+          "jobs": {
+            "X2": "Anchor deep behind center post (3) and protect the goal mouth.",
+            "X5": "Guard top-left shooter (5) and top passing lanes.",
+            "X4": "Guard top-right shooter (2) and top passing lanes.",
+            "X3": "Cover left wing (6) and left post entry lane.",
+            "X1": "Cover right wing (1) and right post entry lane."
+          }
+        },
+        {
+          "name": "4",
+          "say": "Ball at 4 (point). X5 and X4 pinch up to block; X3 and X1 choke the inside lanes.",
+          "at": {
+            "6": [
+              60,
+              260
+            ],
+            "3": [
+              360,
+              270
+            ],
+            "1": [
+              660,
+              260
+            ],
+            "5": [
+              195,
+              78
+            ],
+            "4": [
+              360,
+              52
+            ],
+            "2": [
+              525,
+              78
+            ],
+            "X2": [
+              360,
+              310
+            ],
+            "X3": [
+              240,
+              240
+            ],
+            "X1": [
+              480,
+              240
+            ],
+            "X5": [
+              305,
+              125
+            ],
+            "X4": [
+              415,
+              125
+            ]
+          },
+          "ball": [
+            360,
+            78
+          ],
+          "jobs": {
+            "X5": "Pinch toward 4 with shot-blocking arm up.",
+            "X4": "Pinch toward 4 with shot-blocking arm up.",
+            "X3": "Stay in the passing lane between 5/6 and 3.",
+            "X1": "Stay in the passing lane between 2/1 and 3.",
+            "X2": "Hold center post (3) and block cross-cage looks."
+          }
+        },
+        {
+          "name": "5",
+          "say": "Ball at 5 (left top). X5 steps out to shot-block; X3, X4, X1 shift ball-side.",
+          "at": {
+            "6": [
+              60,
+              260
+            ],
+            "3": [
+              360,
+              270
+            ],
+            "1": [
+              660,
+              260
+            ],
+            "5": [
+              195,
+              78
+            ],
+            "4": [
+              360,
+              52
+            ],
+            "2": [
+              525,
+              78
+            ],
+            "X2": [
+              345,
+              310
+            ],
+            "X3": [
+              195,
+              255
+            ],
+            "X1": [
+              465,
+              240
+            ],
+            "X5": [
+              225,
+              125
+            ],
+            "X4": [
+              395,
+              145
+            ]
+          },
+          "ball": [
+            205,
+            105
+          ],
+          "jobs": {
+            "X5": "Step out to 5 with blocking arm high.",
+            "X3": "Cover 6 and block the wing dump-down.",
+            "X4": "Shift left into the middle lane to stop the pass to 3 or 4.",
+            "X1": "Slide in slightly to watch the cross-pool skip to 1.",
+            "X2": "Shift slightly left on 3."
+          }
+        },
+        {
+          "name": "2",
+          "say": "Ball at 2 (right top). Mirror of 5: X4 steps out to block; X1, X5, X3 shift right.",
+          "at": {
+            "6": [
+              60,
+              260
+            ],
+            "3": [
+              360,
+              270
+            ],
+            "1": [
+              660,
+              260
+            ],
+            "5": [
+              195,
+              78
+            ],
+            "4": [
+              360,
+              52
+            ],
+            "2": [
+              525,
+              78
+            ],
+            "X2": [
+              375,
+              310
+            ],
+            "X3": [
+              255,
+              240
+            ],
+            "X1": [
+              525,
+              255
+            ],
+            "X5": [
+              325,
+              145
+            ],
+            "X4": [
+              495,
+              125
+            ]
+          },
+          "ball": [
+            515,
+            105
+          ],
+          "jobs": {
+            "X4": "Step out to 2 with blocking arm high.",
+            "X1": "Cover 1 and block the wing dump-down.",
+            "X5": "Shift right into the middle lane.",
+            "X3": "Slide in slightly to watch the skip to 6.",
+            "X2": "Shift slightly right on 3."
+          }
+        }
+      ]
+    },
+    {
+      "title": "6 on 6: 2-1 Pick Play",
+      "kind": "steps",
+      "steps": [
+        {
+          "say": "US 6-on-6 umbrella, ball at 3 (point). 1 and 2 set up the strong-side pick.",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              360,
+              55
+            ],
+            "4": [
+              535,
+              115
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              360,
+              275
+            ],
+            "X1": [
+              105,
+              255
+            ],
+            "X2": [
+              215,
+              148
+            ],
+            "X3": [
+              360,
+              100
+            ],
+            "X4": [
+              505,
+              148
+            ],
+            "X5": [
+              615,
+              255
+            ],
+            "X6": [
+              360,
+              314
+            ]
+          },
+          "ball": [
+            360,
+            82
+          ],
+          "jobs": {
+            "3": "Hold ball at point, read whether X1/X2 switch or get caught on the pick.",
+            "1": "Left wing: curl up toward 2 to set a legal screen on X2.",
+            "2": "Left flat: wait for 1's screen, then pop out or drive hard ballside.",
+            "6": "Hold set low to keep X6 pinned."
+          }
+        },
+        {
+          "say": "1 sets a clean screen on X2; 2 curls around the pick into an open strong-side shooting lane.",
+          "at": {
+            "1": [
+              195,
+              165
+            ],
+            "2": [
+              135,
+              190
+            ],
+            "3": [
+              360,
+              55
+            ],
+            "4": [
+              535,
+              115
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              360,
+              275
+            ],
+            "X1": [
+              185,
+              215
+            ],
+            "X2": [
+              225,
+              155
+            ],
+            "X3": [
+              360,
+              100
+            ],
+            "X4": [
+              505,
+              148
+            ],
+            "X5": [
+              615,
+              255
+            ],
+            "X6": [
+              360,
+              314
+            ]
+          },
+          "ball": [
+            360,
+            82
+          ],
+          "line": [
+            [
+              360,
+              82
+            ],
+            [
+              155,
+              190
+            ],
+            [
+              285,
+              348
+            ]
+          ],
+          "shooter": "2",
+          "jobs": {
+            "1": "Hold your legal screen (no grabbing) on X2.",
+            "2": "Pop around the screen with hips up for the catch-and-shoot.",
+            "3": "Hit 2 on the dry hand as soon as X2 is screened."
+          }
+        },
+        {
+          "say": "Read 2: If defenders switch cleanly, 1 rolls inside off the pick for the entry pass.",
+          "at": {
+            "1": [
+              245,
+              235
+            ],
+            "2": [
+              135,
+              175
+            ],
+            "3": [
+              350,
+              62
+            ],
+            "4": [
+              535,
+              115
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              395,
+              275
+            ],
+            "X1": [
+              165,
+              195
+            ],
+            "X2": [
+              255,
+              195
+            ],
+            "X3": [
+              355,
+              105
+            ],
+            "X4": [
+              505,
+              148
+            ],
+            "X5": [
+              615,
+              255
+            ],
+            "X6": [
+              395,
+              314
+            ]
+          },
+          "ball": [
+            345,
+            86
+          ],
+          "line": [
+            [
+              345,
+              86
+            ],
+            [
+              255,
+              230
+            ],
+            [
+              310,
+              348
+            ]
+          ],
+          "shooter": "1",
+          "jobs": {
+            "1": "Roll inside with inside water after the switch.",
+            "3": "Feed 1 rolling down the open lane.",
+            "6": "Slide slightly right to give 1 room inside."
+          }
+        }
+      ]
+    },
+    {
+      "title": "6 on 6: Driving Through a Stuck Set",
+      "kind": "steps",
+      "steps": [
+        {
+          "say": "Hole set (6) is fronted and locked up by X6. Don't force a bad entry\u2014drive through.",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              360,
+              55
+            ],
+            "4": [
+              535,
+              115
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              360,
+              275
+            ],
+            "X1": [
+              105,
+              255
+            ],
+            "X2": [
+              215,
+              148
+            ],
+            "X3": [
+              360,
+              100
+            ],
+            "X4": [
+              505,
+              148
+            ],
+            "X5": [
+              615,
+              255
+            ],
+            "X6": [
+              360,
+              235
+            ]
+          },
+          "ball": [
+            205,
+            132
+          ],
+          "jobs": {
+            "2": "Ball at left flat: read that 6 is fronted and hold patiently.",
+            "3": "Get ready to drive hard straight through the middle.",
+            "6": "Prepare to release out to the right wing/flat as 3 drives through."
+          }
+        },
+        {
+          "say": "3 drives hard through the middle to clear X6; 6 releases out right; 4 slides to point.",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              355,
+              255
+            ],
+            "4": [
+              425,
+              65
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              545,
+              155
+            ],
+            "X1": [
+              105,
+              255
+            ],
+            "X2": [
+              215,
+              148
+            ],
+            "X3": [
+              335,
+              215
+            ],
+            "X4": [
+              430,
+              115
+            ],
+            "X5": [
+              615,
+              255
+            ],
+            "X6": [
+              515,
+              195
+            ]
+          },
+          "ball": [
+            205,
+            132
+          ],
+          "line": [
+            [
+              360,
+              55
+            ],
+            [
+              355,
+              240
+            ]
+          ],
+          "shooter": "3",
+          "jobs": {
+            "3": "Drive through set with inside water and post up as the fresh hole set.",
+            "6": "Swim out cleanly to the right flat to pull X6 out of the hole.",
+            "4": "Rotate up to point to keep the umbrella balanced.",
+            "2": "Hold ball and look for 3 sealing inside."
+          }
+        },
+        {
+          "say": "Fresh set (3) seals inside water on the ball-side shoulder; 2 delivers the dry entry pass.",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              355,
+              275
+            ],
+            "4": [
+              360,
+              55
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              535,
+              115
+            ],
+            "X1": [
+              105,
+              255
+            ],
+            "X2": [
+              215,
+              148
+            ],
+            "X3": [
+              355,
+              312
+            ],
+            "X4": [
+              360,
+              100
+            ],
+            "X5": [
+              615,
+              255
+            ],
+            "X6": [
+              505,
+              148
+            ]
+          },
+          "ball": [
+            205,
+            132
+          ],
+          "line": [
+            [
+              205,
+              132
+            ],
+            [
+              340,
+              265
+            ]
+          ],
+          "shooter": "3",
+          "jobs": {
+            "2": "Deliver the entry pass to the fresh set (3).",
+            "3": "Seal X3 behind you and finish or draw the exclusion.",
+            "6": "Rest on the right flat and stay ready to shoot."
+          }
+        }
+      ]
+    },
+    {
+      "title": "6 on 6: 4-5 Drop",
+      "kind": "ball",
+      "steps": [
+        {
+          "name": "Set",
+          "say": "Press the strong left side (1, 2, 3); weak-side right flat/wing (X4/X5) drops to double set.",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              360,
+              55
+            ],
+            "4": [
+              535,
+              115
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              360,
+              275
+            ],
+            "X1": [
+              105,
+              255
+            ],
+            "X2": [
+              215,
+              148
+            ],
+            "X3": [
+              360,
+              96
+            ],
+            "X4": [
+              400,
+              232
+            ],
+            "X5": [
+              575,
+              210
+            ],
+            "X6": [
+              360,
+              314
+            ]
+          },
+          "jobs": {
+            "X6": "Stay behind hole set (6).",
+            "X4": "Drop deep in front of set's right shoulder when ball is left/top.",
+            "X5": "Cheat high into the 4-5 gap to discourage cross-pool skips.",
+            "X1": "Press 1 tightly with hips up.",
+            "X2": "Press 2 tightly with hips up.",
+            "X3": "Press 3 tightly with hips up."
+          }
+        },
+        {
+          "name": "1",
+          "say": "Ball at 1 (left wing). X1, X2, X3 stay tight; X4 sits deep in front of set.",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              360,
+              55
+            ],
+            "4": [
+              535,
+              115
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              360,
+              275
+            ],
+            "X1": [
+              102,
+              255
+            ],
+            "X2": [
+              215,
+              148
+            ],
+            "X3": [
+              360,
+              96
+            ],
+            "X4": [
+              388,
+              235
+            ],
+            "X5": [
+              565,
+              215
+            ],
+            "X6": [
+              350,
+              314
+            ]
+          },
+          "ball": [
+            90,
+            245
+          ],
+          "jobs": {
+            "X1": "Tight press on 1, arms up.",
+            "X4": "Hold the front double-team on set.",
+            "X5": "Split the 4-5 gap and watch for a skip pass.",
+            "X6": "Shift ball-side behind set."
+          }
+        },
+        {
+          "name": "2",
+          "say": "Ball at 2 (left flat). X2 presses hard and blocks; X4 holds the drop on set.",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              360,
+              55
+            ],
+            "4": [
+              535,
+              115
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              360,
+              275
+            ],
+            "X1": [
+              105,
+              255
+            ],
+            "X2": [
+              208,
+              140
+            ],
+            "X3": [
+              360,
+              96
+            ],
+            "X4": [
+              388,
+              232
+            ],
+            "X5": [
+              565,
+              215
+            ],
+            "X6": [
+              355,
+              314
+            ]
+          },
+          "ball": [
+            205,
+            132
+          ],
+          "jobs": {
+            "X2": "Press 2 with a live shot-blocking arm.",
+            "X4": "Hold the drop in front of set.",
+            "X5": "Stay in the 4-5 gap.",
+            "X6": "Hold behind set."
+          }
+        },
+        {
+          "name": "4",
+          "say": "Ball swings to 4! X4 sprints out immediately to shot-block; X5 recovers to 5; X2 stunts.",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              360,
+              55
+            ],
+            "4": [
+              535,
+              115
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              360,
+              275
+            ],
+            "X1": [
+              118,
+              248
+            ],
+            "X2": [
+              255,
+              175
+            ],
+            "X3": [
+              360,
+              96
+            ],
+            "X4": [
+              512,
+              142
+            ],
+            "X5": [
+              612,
+              250
+            ],
+            "X6": [
+              368,
+              314
+            ]
+          },
+          "ball": [
+            515,
+            132
+          ],
+          "jobs": {
+            "X4": "Close out fast on 4 with blocking arm up.",
+            "X5": "Recover cleanly to 5.",
+            "X2": "Stunt toward the middle to slow down any entry while X4 closes out.",
+            "X6": "Hold behind set, right shoulder."
+          }
+        },
+        {
+          "name": "5",
+          "say": "Ball at 5 (right wing). X5 presses 5; X4 stays tight on 4; X2 stunts weak side.",
+          "at": {
+            "1": [
+              64,
+              255
+            ],
+            "2": [
+              185,
+              115
+            ],
+            "3": [
+              360,
+              55
+            ],
+            "4": [
+              535,
+              115
+            ],
+            "5": [
+              656,
+              255
+            ],
+            "6": [
+              360,
+              275
+            ],
+            "X1": [
+              125,
+              248
+            ],
+            "X2": [
+              275,
+              195
+            ],
+            "X3": [
+              360,
+              96
+            ],
+            "X4": [
+              508,
+              148
+            ],
+            "X5": [
+              618,
+              255
+            ],
+            "X6": [
+              372,
+              314
+            ]
+          },
+          "ball": [
+            630,
+            245
+          ],
+          "jobs": {
+            "X5": "Press 5 tightly with arms up.",
+            "X4": "Stay tight on 4.",
+            "X2": "Stunt toward set from the weak side.",
+            "X6": "Hold behind set, right shoulder."
+          }
+        }
+      ]
+    }
+  ]
+}

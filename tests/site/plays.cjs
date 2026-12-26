@@ -238,5 +238,186 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     "skills: coach searches a player and saves a private skill note",
   );
   await done(t);
+  
+  // D6: Swim sets & dryland — Recreational Fundamentals, Intermediate, Competitive, Dryland, Drill bank + Arm's-length mode.
+  t = await page(browser, base, {}, "#sets");
+  const sets = t.p.locator("#swim-sets");
+  await sets.waitFor();
+  ok(
+    /Pool warm-up & hip pivots/.test(await sets.innerText()) &&
+      await sets.getByRole("button", { name: "Intermediate" }).isVisible() &&
+      await sets.getByRole("button", { name: "Competitive" }).isVisible(),
+    "swim-sets: opens on Recreational Fundamentals without requiring sign-in",
+  );
+  await sets.getByRole("button", { name: "Competitive" }).click();
+  ok(/Explosive polo quickness/.test(await sets.innerText()), "swim-sets: switches to Competitive sets");
+  await sets.getByRole("button", { name: "Dryland" }).click();
+  ok(/12-minute pool-deck AMRAP/.test(await sets.innerText()), "swim-sets: shows Dryland circuits");
+  await sets.getByRole("button", { name: "Arm's-length text" }).click();
+  ok(
+    await sets.evaluate((el) => el.classList.contains("deck-big")),
+    "swim-sets: Arm's-length text toggles larger high-contrast deck mode",
+  );
+  await done(t);
+
+  // D6 offline: opening offline.html#sets auto-opens swim sets and offers a back-to-schedule button.
+  const off = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await off.goto(base + "/offline.html#sets");
+  await off.locator("#swim-sets").waitFor();
+  ok(
+    /Pool warm-up & hip pivots/.test(await off.locator("#swim-sets").innerText()) &&
+      await off.getByRole("button", { name: "← Back to schedule" }).isVisible(),
+    "swim-sets: offline page auto-opens #sets with a back-to-schedule button",
+  );
+  await off.getByRole("button", { name: "← Back to schedule" }).click();
+  ok(
+    await off.getByRole("button", { name: "Open swim sets & dryland" }).isVisible(),
+    "swim-sets: offline back button returns to the saved schedule view",
+  );
+  await off.close();
+  // D5: New player guide — 5 short cards, 2 m box diagram, 6-on-6 / 6-on-5 position toggle, glossary, whistles.
+  t = await page(browser, base, {}, "#new-player");
+  const np = t.p.locator("#new-player");
+  await np.waitFor();
+  ok(
+    /What to expect at practice #1/.test(await np.innerText()) &&
+      await np.getByRole("button", { name: "Back" }).isDisabled(),
+    "new-player: opens on card 1 without requiring sign-in",
+  );
+  await np.getByRole("button", { name: "Next" }).click();
+  ok(
+    /2m box/.test(await np.locator("svg").textContent()),
+    "new-player: card 2 shows the 2 m box diagram",
+  );
+  await np.getByRole("button", { name: "3. Positions" }).click();
+  await np.getByRole("button", { name: "6-on-5 (4-2)" }).click();
+  ok(
+    /Top left/.test(await np.innerText()) && /Left post/.test(await np.innerText()),
+    "new-player: card 3 toggles between 6-on-6 and 6-on-5 US numbering",
+  );
+  await np.getByRole("button", { name: "4. Glossary" }).click();
+  ok(/Hole set/.test(await np.innerText()), "new-player: card 4 shows the plain-English glossary");
+  await np.getByRole("button", { name: "5. Whistles" }).click();
+  ok(
+    /CWPA referee education video/.test(await np.innerText()) &&
+      await np.getByRole("link", { name: "Back to practices" }).isVisible(),
+    "new-player: card 5 shows whistles and links back to practices",
+  );
+  await done(t);
+
+  // D3: Position quizzes — multiple choice on both step and ball plays, plus Tap the pool mode.
+  const quizSteps = {
+    ...steps,
+    id: "play-quiz-wheel",
+    body: {
+      steps: [
+        steps.body.steps[0],
+        { ...steps.body.steps[1], jobs: { 2: "Shoot.", X1: "Drop to set." } },
+      ],
+    },
+  };
+  const quizByBall = {
+    ...byBall,
+    id: "play-quiz-press",
+    body: {
+      steps: [
+        ...byBall.body.steps,
+        { name: "1", at: { 1: [600, 200], 6: [100, 200], X1: [560, 230] }, ball: [574, 190], jobs: { X1: "Press." } },
+      ],
+    },
+  };
+  const quizPlays = [steps, byBall, quizSteps, quizByBall];
+  t = await page(browser, base, fixtures({ plays: quizPlays }), "#plays/play-wheel");
+  await t.p.locator(".play").waitFor();
+  ok(
+    !await t.p.getByRole("button", { name: "Quiz me" }).count(),
+    "plays: hides Quiz me when a play has fewer than 3 distinct spot jobs",
+  );
+  await done(t);
+
+  t = await page(browser, base, fixtures({ plays: quizPlays }), "#plays/play-quiz-wheel");
+  await t.p.locator(".play").waitFor();
+  await t.p.getByRole("button", { name: "Quiz me" }).click();
+  const quiz = t.p.locator("#play-quiz");
+  await quiz.waitFor();
+  ok(
+    /Question 1 of 3/.test(await quiz.innerText()) &&
+      await quiz.getByRole("button", { name: "Look for 2." }).isVisible() &&
+      await quiz.getByRole("button", { name: "Shoot." }).isVisible(),
+    "plays: Quiz me opens auto-generated multiple-choice questions for a step play",
+  );
+  await quiz.getByRole("button", { name: "Look for 2." }).click();
+  ok(
+    /Right!/.test(await quiz.getByRole("status").innerText()),
+    "plays: answering a quiz question reveals immediate feedback",
+  );
+  await quiz.getByRole("button", { name: "Next question" }).click();
+  await quiz.getByRole("button", { name: "Shoot." }).click();
+  await quiz.getByRole("button", { name: "Next question" }).click();
+  await quiz.getByRole("button", { name: "Drop to set." }).click();
+  await quiz.getByRole("button", { name: "See score" }).click();
+  ok(
+    /You got 3 of 3 right on Test wheel\./.test(await quiz.getByRole("status").innerText()),
+    "plays: finishing a quiz shows the local score",
+  );
+  await quiz.getByRole("button", { name: "Try again" }).click();
+  await quiz.getByRole("button", { name: "Tap the pool" }).click();
+  ok(
+    /Tap where 1 moves next\./.test(await quiz.innerText()),
+    "plays: Tap the pool switches to spatial movement questions",
+  );
+  const poolBox = await quiz.locator("svg.quiz-pool").boundingBox();
+  await t.p.mouse.click(poolBox.x + poolBox.width * (100 / 720), poolBox.y + poolBox.height * (200 / 415));
+  ok(
+    /Right!/.test(await quiz.getByRole("status").innerText()),
+    "plays: tapping the destination on the pool scores right",
+  );
+  await quiz.getByRole("button", { name: "← Back to play" }).click();
+  await t.p.locator(".play").waitFor();
+  ok(await t.p.locator(".play").isVisible(), "plays: Back to play returns to the diagram");
+  await done(t);
+
+  t = await page(browser, base, fixtures({ plays: quizPlays }), "#plays/play-quiz-press");
+  await t.p.locator(".play").waitFor();
+  await t.p.getByRole("button", { name: "Quiz me" }).click();
+  await t.p.locator("#play-quiz").waitFor();
+  ok(
+    /Ball is at/.test(await t.p.locator("#play-quiz").innerText()) &&
+      !await t.p.locator("#play-quiz").getByRole("button", { name: "Tap the pool" }).count(),
+    "plays: by-ball plays quiz by who has the ball without Tap the pool mode",
+  );
+  await done(t);
+  // D2: coach play editor (create, template, + Step, Mirror L/R, quick job, preview, save, edit)
+  t = await page(browser, base, staff("admin", { plays: [steps] }), "#plays");
+  await t.p.getByRole("button", { name: "New play", exact: true }).click();
+  const editor = t.p.locator("#play-editor");
+  await editor.waitFor();
+  await editor.getByLabel("Play name").fill("Test 6-in");
+  await editor.getByRole("button", { name: "6-on-6 (Umbrella)" }).click();
+  await editor.getByRole("button", { name: "+ Step" }).click();
+  await editor.getByLabel("What happens in this step").fill("Drive left.");
+  await editor.getByRole("button", { name: "Curl up." }).click();
+  await editor.getByRole("button", { name: "Mirror L/R" }).click();
+  ok(
+    await editor.getByLabel("What happens in this step").inputValue() === "Drive right.",
+    "plays: editor adds steps and Mirror L/R flips left/right text and positions",
+  );
+  await editor.getByRole("button", { name: "Preview" }).click();
+  await editor.locator(".play").waitFor();
+  await editor.getByRole("button", { name: "Back to edit" }).click();
+  await editor.getByRole("button", { name: "Save play" }).click();
+  await t.p.getByText("Play saved.").waitFor();
+  const savedCall = t.calls.find((c) => c.name === "coach_save_play");
+  ok(
+    savedCall && savedCall.values.p_title === "Test 6-in" && savedCall.values.p_body.steps.length === 2,
+    "plays: a coach builds, previews, and saves a new play in the editor",
+  );
+  await t.p.getByRole("button", { name: "Edit Test wheel" }).click();
+  await editor.waitFor();
+  ok(
+    await editor.getByLabel("Play name").inputValue() === "Test wheel",
+    "plays: ...and opens an existing play in the editor",
+  );
+  await done(t);
 }
 module.exports = { testPlays };
