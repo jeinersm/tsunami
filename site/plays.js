@@ -288,9 +288,7 @@ export function playsPage(act) {
         "div",
         { class: "row play-top" },
         link("#plays", "← Plays"),
-        canQuiz(current)
-          ? h("button", { class: "btn sm", text: "Quiz me", onclick: openQuiz })
-          : null,
+        canQuiz(current) ? h("button", { class: "btn sm", text: "Quiz me", onclick: openQuiz }) : null,
       );
       fill(host, top, playView(current, seen));
     };
