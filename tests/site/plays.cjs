@@ -245,7 +245,8 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     /Ball is at/.test(await t.p.locator("#play-quiz").innerText()) &&
       !await t.p.locator("#play-quiz").getByRole("button", { name: "Tap the pool" }).count(),
     "plays: by-ball plays quiz by who has the ball without Tap the pool mode",
-    ); await done(t);
+  );
+  await done(t);
   // D2: coach play editor (create, template, + Step, Mirror L/R, quick job, preview, save, edit)
   t = await page(browser, base, staff("admin", { plays: [steps] }), "#plays");
   await t.p.getByRole("button", { name: "New play", exact: true }).click();
