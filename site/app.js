@@ -343,7 +343,7 @@ const checkinQueries = {
 
 let activeRefresh = null;
 function refresh({ background = false, replace = false, updateRoster = false } = {}) {
-  if (!sb || !S.authKnown) {
+  if (!sb || !S.authKnown || S.view === "sets") {
     render();
     return Promise.resolve();
   }
@@ -820,9 +820,9 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     });
     return;
   }
-  if (location.hash === "#sets") {
+  if (S.view === "sets") {
     import("./swim-sets.js?v=__BUILD__").then((sets) => {
-      if (location.hash === "#sets" && !$("#swim-sets")) fill(app, ...sets.swimSetsView());
+      if (S.view === "sets" && !$("#swim-sets")) fill(app, ...sets.swimSetsView());
     });
     return;
   }
@@ -1143,7 +1143,7 @@ function restore(root, keep) {
 function route() {
   const [x, tab] = location.hash.slice(1).split("/");
   const page = screenKey();
-  S.view = ["account", "coach", "checkin", "plays"].includes(x) ? x : "practices";
+  S.view = ["account", "coach", "checkin", "plays", "sets"].includes(x) ? x : "practices";
   if (S.view === "coach" || S.view === "checkin") loadCoach().catch(() => {}); // start now, while signing in
   account.clearDraft(S.view !== "account");
   if (S.view !== "account") S.goTo = null;
