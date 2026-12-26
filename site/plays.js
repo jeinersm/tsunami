@@ -292,16 +292,16 @@ export function playsPage(act) {
   activeEditor = null;
   editorHost = null;
   const host = h("div", { class: "plays-host" });
-  const renderList = () =>
+  const renderList = () => { const list = S.plays?.plays || plays;
     fill(
       host,
       link("#practices", "← Practices"),
       h("h2", { class: "page-title", text: "Plays" }),
-      plays.length
-        ? h("nav", { class: "play-list", "aria-label": "Plays" }, plays.map((p) => playLink(p)))
+      list.length
+        ? h("nav", { class: "play-list", "aria-label": "Plays" }, list.map((p) => playLink(p)))
         : h("div", { class: "empty", text: "No plays yet. Check back soon." }),
-      isStaff() ? coachPanel(act, plays, openEditor) : null,
-    );
+      isStaff() ? coachPanel(act, list, openEditor) : null,
+    ); };
   async function openEditor(playId) {
     if (busy) return;
     const [{ playEditor }, fullPlay] = await Promise.all([
