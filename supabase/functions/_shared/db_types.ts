@@ -87,7 +87,7 @@ export interface DbFunctions {
   coach_revoke_credits: { p_credit: string | null };
   coach_save_discount_code: { p_id: string | null; p_code: string | null; p_percent: number | null; p_starts: string | null; p_ends: string | null; p_max_uses: number | null; p_practices: boolean | null; p_plans: string[] | null; p_active: boolean | null; p_note: string | null };
   coach_save_pause: { p_user: string | null; p_starts: string | null; p_ends: string | null; p_note: string | null };
-  coach_save_play: { p_title: string | null; p_kind: string | null; p_body: Json | null };
+  coach_save_play: { p_title: string | null; p_kind: string | null; p_body: Json | null; p_formation?: string | null; p_id?: string | null; p_allow_replace?: boolean | null };
   coach_set_blocked: { p_user: string | null; p_blocked: boolean | null; p_note: string | null };
   coach_set_bookings_paused: { p_paused: boolean | null; p_note?: string | null };
   coach_set_complimentary: { p_user: string | null; p_on: boolean | null; p_note: string | null };

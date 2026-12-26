@@ -125,9 +125,9 @@ function cleanSteps(steps, kind) {
   });
 }
 
-function wingInBox(step) {
-  const is6v6 = Boolean(step.at?.X6) || (step.at?.["5"] && step.at["5"][0] > 520 && step.at["5"][1] > 180);
-  for (const spot of is6v6 ? ["1", "5"] : ["1", "6"]) {
+function wingInBox(step, formation) {
+  const wings = formation === "6v5" ? ["1", "6"] : formation === "6v6" ? ["1", "5"] : [];
+  for (const spot of wings) {
     const pt = step.at?.[spot];
     if (pt && pt[0] > 241 && pt[0] < 478 && pt[1] > 298 && pt[1] < 354) return spot;
   }
@@ -139,6 +139,7 @@ export function playEditor({ play, act, playView, onClose }) {
   const state = {
     title: play?.title || "",
     kind: play?.kind || "steps",
+    formation: play?.formation || (isNew ? "6v5" : "6v6"),
     steps: play?.body?.steps?.length ? clone(play.body.steps) : clone(TEMPLATES["6v5"].steps),
     index: 0,
     selected: "1",
@@ -187,7 +188,14 @@ export function playEditor({ play, act, playView, onClose }) {
     let saved = false;
     await act(
       async () => {
-        await rpc("coach_save_play", { p_title: title, p_kind: state.kind, p_body: { steps } });
+        await rpc("coach_save_play", {
+          p_title: title,
+          p_kind: state.kind,
+          p_body: { steps },
+          p_formation: state.formation,
+          p_id: play?.id || null,
+          p_allow_replace: false,
+        });
         state.dirty = false;
         saved = true;
       },
@@ -207,6 +215,7 @@ export function playEditor({ play, act, playView, onClose }) {
   function applyTemplate(key) {
     const tpl = TEMPLATES[key];
     state.kind = tpl.kind;
+    state.formation = key;
     state.steps = clone(tpl.steps);
     state.index = 0;
     state.selected = firstSpot(state.steps[0]);
@@ -366,6 +375,7 @@ export function playEditor({ play, act, playView, onClose }) {
         id: play?.id || "draft",
         title: state.title.trim() || "Untitled play",
         kind: state.kind,
+        formation: state.formation,
         body: { steps: cleanSteps(state.steps, state.kind) },
       };
       fill(root, topBar, playView(previewPlay, { step: 0, spot: null }));
@@ -376,11 +386,9 @@ export function playEditor({ play, act, playView, onClose }) {
       type: "text",
       maxLength: 80,
       value: state.title,
-      readOnly: !isNew,
       placeholder: "e.g., 6 on 5: 6 in",
       "aria-label": "Play name",
       oninput: (e) => {
-        if (!isNew) return;
         state.title = e.target.value;
         touch();
       },
@@ -393,6 +401,18 @@ export function playEditor({ play, act, playView, onClose }) {
         "aria-pressed": String(state.kind === value),
         onclick: () => {
           state.kind = value;
+          touch();
+          draw();
+        },
+      });
+
+    const formationBtn = (value, text) =>
+      h("button", {
+        class: "btn sm",
+        text,
+        "aria-pressed": String(state.formation === value),
+        onclick: () => {
+          state.formation = value;
           touch();
           draw();
         },
@@ -598,7 +618,7 @@ export function playEditor({ play, act, playView, onClose }) {
       ),
     );
 
-    const boxSpot = wingInBox(step);
+    const boxSpot = wingInBox(step, state.formation);
     const boxHint = boxSpot
       ? h("p", {
         class: "muted editor-hint",
@@ -612,14 +632,18 @@ export function playEditor({ play, act, playView, onClose }) {
       h("h2", { text: isNew ? "New play" : "Edit play" }),
       state.error ? h("div", { class: "msg err", role: "alert", text: state.error }) : null,
       h("label", { class: "f editor-field" }, h("span", { class: "eyebrow", text: "Play name" }), titleInput),
-      isNew
-        ? null
-        : h("small", { class: "muted", text: "Play names stay locked while editing so practice plans stay linked." }),
       h(
         "div",
         { class: "row editor-kind", role: "group", "aria-label": "Play kind" },
         kindBtn("steps", "Steps"),
         kindBtn("ball", "By ball"),
+      ),
+      h(
+        "div",
+        { class: "row editor-kind", role: "group", "aria-label": "Formation" },
+        formationBtn("6v5", "6-on-5"),
+        formationBtn("6v6", "6-on-6"),
+        formationBtn("transition", "Transition"),
       ),
       isNew ? templateRow : null,
       buildPool(step),
