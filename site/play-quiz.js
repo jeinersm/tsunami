@@ -118,7 +118,7 @@ function buildChoiceQuestions(play, spotFilter, shuffle = false) {
   }
 
   // Put non-"Hold" questions first so rounds don't feel repetitive.
-  const ordered = shuffle ? shuffleList(items) : items.sort((a, b) => Number(a.hold) - Number(b.hold));
+  const ordered = shuffle ? [...shuffleList(items.filter((x) => !x.hold)), ...shuffleList(items.filter((x) => x.hold))] : items.sort((a, b) => Number(a.hold) - Number(b.hold));
   return ordered.slice(0, ROUND_SIZE);
 }
 
