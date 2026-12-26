@@ -164,5 +164,35 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await listed(1);
   ok(await t.p.getByRole("link", { name: /Test wheel/ }).isVisible(), "plays: ...and removes one");
   await done(t);
+
+  // D5: New player guide — 5 short cards, 2 m box diagram, 6-on-6 / 6-on-5 position toggle, glossary, whistles.
+  t = await page(browser, base, {}, "#new-player");
+  const np = t.p.locator("#new-player");
+  await np.waitFor();
+  ok(
+    /What to expect at practice #1/.test(await np.innerText()) &&
+      await np.getByRole("button", { name: "Back" }).isDisabled(),
+    "new-player: opens on card 1 without requiring sign-in",
+  );
+  await np.getByRole("button", { name: "Next" }).click();
+  ok(
+    /2m box/.test(await np.locator("svg").textContent()),
+    "new-player: card 2 shows the 2 m box diagram",
+  );
+  await np.getByRole("button", { name: "3. Positions" }).click();
+  await np.getByRole("button", { name: "6-on-5 (4-2)" }).click();
+  ok(
+    /Top left/.test(await np.innerText()) && /Left post/.test(await np.innerText()),
+    "new-player: card 3 toggles between 6-on-6 and 6-on-5 US numbering",
+  );
+  await np.getByRole("button", { name: "4. Glossary" }).click();
+  ok(/Hole set/.test(await np.innerText()), "new-player: card 4 shows the plain-English glossary");
+  await np.getByRole("button", { name: "5. Whistles" }).click();
+  ok(
+    /CWPA referee education video/.test(await np.innerText()) &&
+      await np.getByRole("link", { name: "Back to practices" }).isVisible(),
+    "new-player: card 5 shows whistles and links back to practices",
+  );
+  await done(t);
 }
 module.exports = { testPlays };

@@ -261,7 +261,12 @@ export function playsPage(act) {
   if (!allowed) {
     return [
       link("#practices", "← Practices"),
-      h("div", { class: "empty", text: "Plays open up after your first practice. See you in the water." }),
+      h(
+        "div",
+        { class: "empty" },
+        "Plays open up after your first practice. See you in the water. ",
+        link("#new-player", "Read the new player guide"),
+      ),
     ];
   }
   if (S.play) {

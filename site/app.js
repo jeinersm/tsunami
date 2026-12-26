@@ -343,7 +343,7 @@ const checkinQueries = {
 
 let activeRefresh = null;
 function refresh({ background = false, replace = false, updateRoster = false } = {}) {
-  if (!sb || !S.authKnown) {
+  if (!sb || !S.authKnown || S.view === "new-player") {
     render();
     return Promise.resolve();
   }
@@ -756,6 +756,7 @@ function drawMe(updateInPlace = false) {
       { class: "menu" + (S.menu ? " open" : "") },
       link("#practices", "Practices"),
       link("#plays", "Plays"),
+      link("#new-player", "New player guide"),
       link("#account", "Account and receipts"),
       isStaffRole() ? link("#coach", "Coach tools") : null,
     ),
@@ -816,6 +817,12 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   if (location.hash === "#styleguide") {
     import("./styleguide.js?v=__BUILD__").then((guide) => {
       if (location.hash === "#styleguide" && !$(".guide")) fill(app, ...guide.styleguideView());
+    });
+    return;
+  }
+  if (S.view === "new-player") {
+    import("./new-player.js?v=__BUILD__").then((np) => {
+      if (S.view === "new-player" && !$("#new-player")) fill(app, ...np.newPlayerView());
     });
     return;
   }
@@ -1136,7 +1143,7 @@ function restore(root, keep) {
 function route() {
   const [x, tab] = location.hash.slice(1).split("/");
   const page = screenKey();
-  S.view = ["account", "coach", "checkin", "plays"].includes(x) ? x : "practices";
+  S.view = ["account", "coach", "checkin", "plays", "new-player"].includes(x) ? x : "practices";
   if (S.view === "coach" || S.view === "checkin") loadCoach().catch(() => {}); // start now, while signing in
   account.clearDraft(S.view !== "account");
   if (S.view !== "account") S.goTo = null;
