@@ -176,7 +176,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   );
   await np.getByRole("button", { name: "Next" }).click();
   ok(
-    /2m box/.test(await np.locator("svg").innerText()),
+    /2m box/.test(await np.locator("svg").textContent()),
     "new-player: card 2 shows the 2 m box diagram",
   );
   await np.getByRole("button", { name: "3. Positions" }).click();
