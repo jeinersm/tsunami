@@ -455,6 +455,14 @@ ul.plain li{margin:var(--sp-2) 0}
 .spots .btn{padding:var(--sp-4) var(--sp-1);min-width:0}
 .play .msg b{display:inline}
 .play-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-4)}
+/* Skills checklist (skills.js, D4). */
+.skills-panel,.skill-list,.skill-coach-bar,.skill-coach-edit{display:flex;flex-direction:column;gap:var(--sp-4)}
+.skill-tabs,.skill-status,.skill-coach-row{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.skill-head,.skill-summary{justify-content:space-between;align-items:center;flex-wrap:wrap;gap:var(--sp-3)}
+.skill-card{background:var(--bg);border:1px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5);display:grid;gap:var(--sp-3)}
+.skill-note b{display:inline}
+.skill-id-in,.skill-note-in{width:100%;min-height:44px;padding:var(--sp-4);border:1px solid var(--line);border-radius:var(--r-1);background:var(--card);color:var(--text);font:inherit}
+.skill-coach-row .skill-id-in{flex:1 1 200px}
 .check .chip{margin-left:auto}
 /* Read by screen readers only */
 .sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
