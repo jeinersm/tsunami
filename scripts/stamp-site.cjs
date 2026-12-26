@@ -35,6 +35,8 @@ const imports = {
   "install-help.js": ["app-state.js", "view-helpers.js"],
   "plays.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "new-player.js": ["view-helpers.js"],
+  "play-quiz.js": ["view-helpers.js"],
+  "play-editor.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "season.js": ["app-state.js", "view-helpers.js"],
   "pull.js": ["app-state.js", "view-helpers.js"],
   "offline-page.js": ["saved-schedule.js", "view-helpers.js"],
@@ -60,6 +62,7 @@ const loadedLater = {
     "practice-scheduling.js",
   ],
   "coach-teamup.js": ["csv.js"],
+  "plays.js": ["play-editor.js", "play-quiz.js"],
 };
 const files = ["index.html", "offline.html", "sw.js", ...Object.keys(imports)];
 const source = Object.fromEntries(
