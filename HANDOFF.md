@@ -16,25 +16,38 @@ This file is the current status and what is left. Read it first, then:
   change did, the hosted rehearsals, the TeamUp import and duplicate review, hosting and DNS).
 - [docs/gold-star-plan.md](docs/gold-star-plan.md): the findings, what is done and what is left.
 
-## Pick up here (December 25, 2026, 3:20 PM Central)
+## Pick up here (December 26, 2026)
 
-For any agent or person taking over. Two pieces of work have a last step left.
+For any agent or person taking over. **Phase 9 Wave 1 (D1–D6) is 100% merged into `main`** (`1887a7d`):
+- `#124` (D1 plays & practice plan), `#126` (`fd6fc93`, Phase 9 docs + 13 plays JSON), `#127` (`1a79c4c`, D2 play editor), `#128` (`4f90a21`, D3 position quizzes), `#129` (`2fc64ba`, D5 new player guide), `#130` (`5e8261f`, D6 swim sets & dryland), `#131` (`1887a7d`, D4 skills checklist with migration `20261226000000_skills_checklist.sql`, 16/16 green).
 
-1. **The move to app.tsunamipolo.org**: pull request 122, merged on December 25 with James's OK. What is left are
-   settings outside the code and a test: its description on GitHub is a checklist of the exact steps.
-   https://signup.tsunamipolo.org stays and sends browsers on, so old links keep working.
-2. **Plays and "Plan for tonight"**: merged on December 25 as pull request 124, with a database change. Check that its
-   "Deploy to production" run succeeded. Then a coach adds the club's first two plays in the app: Plays in the menu, "Add
-   plays from a file", and [tsunami-plays.json](docs/plays/tsunami-plays.json) (plus Batches 1–2 in
-   [tsunami-plays-batches-1-2.json](docs/plays/tsunami-plays-batches-1-2.json), which James also approved for this public repo). Ask James before adding any other play here.
+### Wave 2 merge order
 
-**After those**, the plan's [Done and left](docs/gold-star-plan.md#done-and-left) section has every remaining item.
-What James wants built next, in the order proposed to James:
+1. [PR #132](https://github.com/jeinersm/tsunami/pull/132) was squash-merged as `7fa0d7d` with James's approval.
+   It shares the pool drawing code across the training screens and has zero database migrations.
+2. Review drafts and get James's approval for each merge. Rebase or retarget the dependent draft after each parent merges.
+   - [#133](https://github.com/jeinersm/tsunami/pull/133) is based on `main` and adds explicit play formations and
+     in-place rename. **Migration `20261226010000_plays_formation_and_rename.sql`.**
+   - [#134](https://github.com/jeinersm/tsunami/pull/134) stacks on #133 and adds full-play mirroring, quiz preview,
+     and reverse ball-play quiz prompts. [#135](https://github.com/jeinersm/tsunami/pull/135) stacks on #134 and
+     adds the Training hub. Both have zero migrations in their own diffs.
+   - [#136](https://github.com/jeinersm/tsunami/pull/136) adds private season rank and a separate practice-match
+     opt-in. **Migration `20261226020000_season_rank_match.sql`.** Refresh its schema snapshot against `main`
+     after #133 and merge only after the formation migration is applied.
+   - [#137](https://github.com/jeinersm/tsunami/pull/137) adds typed RPC returns. [#138](https://github.com/jeinersm/tsunami/pull/138)
+     records the Phase 9 invariants and adds the quarterly restore rehearsal reminder.
+     [#139](https://github.com/jeinersm/tsunami/pull/139) updates this handoff. All three have zero migrations.
+3. **Ops Run 8** follows Wave 2. Set up the external uptime monitor, run the F12 alert drills on staging, and rehearse
+   a refund that fails before settlement and a renewal event that arrives before the first-charge event. Use Stripe test mode.
 
-- Player development: [Phase 9 of the plan](docs/gold-star-plan.md#phase-9-player-development) has each piece in order,
-  where to find ideas, and one question James hasn't answered. The play editor for coaches (D2) comes next.
-- The season recap's rank and match (Phase 7, "later still").
-- Tournaments (Phase 8), only after James's go-ahead.
+4. **Queued after Wave 2:**
+   - **D7 (`feat/video-clips`) & D8 (`feat/team-news`):** Patches are built; bump their migration timestamps strictly above `20261226020000` before applying, then run `scripts/schema_snapshot.sh`.
+   - **Coaching corrections:** `fix/coach-reviewed-training` has the corrected playbook, guide, and deck sets.
+     `fix/coach-reviewed-skills` adds the skills progression and stays after the two Wave 2 migrations.
+     If we merge the skills update first, give D7 and D8 timestamps newer than that migration as well.
+   - **PR #122 checklist:** The app domain is live. A real sign-in and Stripe test payment at the new address remain.
+   - **Load club plays in the app:** Plays in the menu → "Add plays from a file" → [tsunami-plays.json](docs/plays/tsunami-plays.json) and [tsunami-plays-batches-1-2.json](docs/plays/tsunami-plays-batches-1-2.json).
+   - **Tournaments (Phase 8):** Only after James confirms the four open guesses.
 
 **How James works**
 
@@ -61,10 +74,10 @@ What James wants built next, in the order proposed to James:
   deploy, so say when a pull request has a migration ([docs/deployment.md](docs/deployment.md)). Never change production's database by
   hand: `drift.yml` compares it with the migrations every night and opens an issue if they differ.
 
-## Status (Dec 25, 2026)
+## Status (Dec 26, 2026)
 
-**Production** (project `vpmfdpfyziyjyicebbcc`, Free plan) matches `main`:
-- All 88 migrations are applied and recorded under their file versions, the latest `20261225210000`.
+**Production** (project `vpmfdpfyziyjyicebbcc`, Free plan) matches `main` (`1887a7d`):
+- All migrations through `20261226000000_skills_checklist.sql` (including `20261225220000_plays.sql` and `20261226000000_skills_checklist.sql`) are merged on `main`.
 - All 15 Edge Functions are deployed from `main`, so the pinned Stripe API version (`2025-02-24.acacia`) is live.
 - The site at https://app.tsunamipolo.org (Cloudflare Pages) serves `main`: the `?v=` on its
   scripts is the start of the commit it was built from. It publishes from `main` only
