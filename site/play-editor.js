@@ -220,10 +220,11 @@ export function playEditor({ play, act, playView, onClose }) {
       async () => {
         await rpc("coach_save_play", { p_title: title, p_kind: state.kind, p_body: { steps } });
         state.dirty = false;
-       saved = true;
+        saved = true;
       },
       "Play saved.",
-    ); if (saved) onClose();
+    );
+    if (saved) onClose();
   }
 
   async function cancel() {
@@ -663,7 +664,9 @@ export function playEditor({ play, act, playView, onClose }) {
       h("h2", { text: isNew ? "New play" : "Edit play" }),
       state.error ? h("div", { class: "msg err", role: "alert", text: state.error }) : null,
       h("label", { class: "f editor-field" }, h("span", { class: "eyebrow", text: "Play name" }), titleInput),
-    isNew ? null : h("small", { class: "muted", text: "Play names stay locked while editing so practice plans stay linked." }),
+      isNew
+        ? null
+        : h("small", { class: "muted", text: "Play names stay locked while editing so practice plans stay linked." }),
       h(
         "div",
         { class: "row editor-kind", role: "group", "aria-label": "Play kind" },
