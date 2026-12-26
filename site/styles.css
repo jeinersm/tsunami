@@ -455,6 +455,14 @@ ul.plain li{margin:var(--sp-2) 0}
 .spots .btn{padding:var(--sp-4) var(--sp-1);min-width:0}
 .play .msg b{display:inline}
 .play-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-4)}
+/* New player guide (new-player.js, D5). */
+.np-card,.np-body{display:flex;flex-direction:column;gap:var(--sp-5)}
+.np-steps,.np-toggle{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.np-nav{justify-content:space-between;align-items:center;gap:var(--sp-4)}
+.np-list{display:grid;gap:var(--sp-3);padding:0;margin:0;list-style:none}
+.np-dl{display:grid;gap:var(--sp-2);margin:0}
+.np-dl dt{font-weight:700;margin-top:var(--sp-2)}
+.np-dl dd{margin:0;color:var(--muted)}
 .check .chip{margin-left:auto}
 /* Read by screen readers only */
 .sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
