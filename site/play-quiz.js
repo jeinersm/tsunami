@@ -191,7 +191,7 @@ function quizPool(play, q, revealed, tapPoint, onTap) {
     const c = color(spot), solid = isDefense(spot) || spot === "G";
     const g = svg(
       "g",
-     { class: "mover" + (spot !== q.spot ? " dim" : "") },
+      { class: "mover" + (spot !== q.spot ? " dim" : "") },
       solid
         ? svg("rect", { x: -24, y: -24, width: 48, height: 48, rx: 8, fill: c })
         : svg("circle", { r: 26, fill: "#ffffff", stroke: c, "stroke-width": 5 }),
@@ -202,7 +202,7 @@ function quizPool(play, q, revealed, tapPoint, onTap) {
   }
 
   if (ballPos) {
-   const ballDot = svg("circle", {
+    const ballDot = svg("circle", {
       class: "mover",
       r: 14,
       fill: "#f56cc3",
@@ -278,7 +278,7 @@ export function playQuiz(play, { onClose }) {
   function restart(nextSpot = state.spot, nextMode = state.mode) {
     state.spot = nextSpot;
     state.mode = nextMode;
-   state.questions = nextMode === "tap" ? buildTapQuestions(play, nextSpot) : buildChoiceQuestions(play, nextSpot);
+    state.questions = nextMode === "tap" ? buildTapQuestions(play, nextSpot) : buildChoiceQuestions(play, nextSpot);
     state.index = 0;
     state.right = 0;
     state.picked = null;
