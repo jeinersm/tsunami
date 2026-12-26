@@ -690,8 +690,8 @@ Decided by James, Dec 25:
 - Use standard US numbering for both 6-on-5 and 6-on-6, with each formation keeping its own numbering (6-on-6: 1 Left wing, 2 Left flat, 3 Point, 4 Right flat, 5 Right wing, 6 Hole set).
 - Preferred play names: "6 on 5: 6 in" (and mirrored "6 on 5: 1 in") and "1-2 (set clear-out) iso".
 
-**This repo is public.** The club's plays go in the database through the app. James asked for the first two to be kept here
-as well, in [tsunami-plays.json](plays/tsunami-plays.json). Ask James before adding any other play.
+**This repo is public.** The club's plays go in the database through the app. James approved keeping the starter plays and
+Batches 1–2 here as well, in [tsunami-plays.json](plays/tsunami-plays.json) and [tsunami-plays-batches-1-2.json](plays/tsunami-plays-batches-1-2.json). Ask James before adding any other play.
 
 ### What to build
 
