@@ -164,5 +164,26 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await listed(1);
   ok(await t.p.getByRole("link", { name: /Test wheel/ }).isVisible(), "plays: ...and removes one");
   await done(t);
+
+  // D6: Swim sets & dryland — Recreational Fundamentals, Intermediate, Competitive, Dryland, Drill bank + Arm's-length mode.
+  t = await page(browser, base, {}, "#sets");
+  const sets = t.p.locator("#swim-sets");
+  await sets.waitFor();
+  ok(
+    /Pool warm-up & hip pivots/.test(await sets.innerText()) &&
+      await sets.getByRole("button", { name: "Intermediate" }).isVisible() &&
+      await sets.getByRole("button", { name: "Competitive" }).isVisible(),
+    "swim-sets: opens on Recreational Fundamentals without requiring sign-in",
+  );
+  await sets.getByRole("button", { name: "Competitive" }).click();
+  ok(/Explosive polo quickness/.test(await sets.innerText()), "swim-sets: switches to Competitive sets");
+  await sets.getByRole("button", { name: "Dryland" }).click();
+  ok(/12-minute pool-deck AMRAP/.test(await sets.innerText()), "swim-sets: shows Dryland circuits");
+  await sets.getByRole("button", { name: "Arm's-length text" }).click();
+  ok(
+    await sets.evaluate((el) => el.classList.contains("deck-big")),
+    "swim-sets: Arm's-length text toggles larger high-contrast deck mode",
+  );
+  await done(t);
 }
 module.exports = { testPlays };
