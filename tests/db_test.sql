@@ -9041,6 +9041,7 @@ rollback;
 \i supabase/migrations/20261225160000_welcome_back.sql
 \i supabase/migrations/20261225210000_app_address.sql
 \i supabase/migrations/20261225220000_plays.sql
+\i supabase/migrations/20261226000000_skills_checklist.sql
 select pg_temp.chk('rule: signed-out visitors can run two database functions: the schedule, and reporting an app error',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
@@ -9640,5 +9641,74 @@ select pg_temp.as_user(null);
 select pg_temp.fails('plays: signed out, there is nothing', 'select public.my_plays()', 'Sign in first');
 select pg_temp.fails('plays: ...and a visitor can''t ask', 'select public.my_plays()', 'permission denied', 'anon');
 rollback;
+-- Skills checklist and private coach notes (20261226000000).
+begin;
+\set SK_P1 91a80000-0000-0000-0000-0000000000a1
+\set SK_P2 91a80000-0000-0000-0000-0000000000a2
+\set SK_COACH 91a80000-0000-0000-0000-0000000000a3
+select pg_temp.acct(:'SK_P1', 'Pat', 'One', date '1990-01-01');
+select pg_temp.acct(:'SK_P2', 'Sam', 'Two', date '1990-01-01');
+select pg_temp.acct(:'SK_COACH', 'Cam', 'Coach', date '1990-01-01');
+update public.profiles set role = 'coach' where id = :'SK_COACH';
+
+select pg_temp.as_user(:'SK_P1');
+select pg_temp.chk('skills: seeded with Recreational, Intermediate, Competitive, and Goalie tiers',
+  (select count(distinct x ->> 'tier') from jsonb_array_elements(public.my_skills() -> 'skills') x) = 4
+  and jsonb_array_length(public.my_skills() -> 'skills') >= 20);
+select public.set_my_skill_status('rec-eggbeater', 'working');
+select pg_temp.chk('skills: a player saves and reads their own status',
+  public.my_skills() #>> array['statuses', 'rec-eggbeater'] = 'working');
+select pg_temp.fails('skills: invalid status is rejected',
+  $$select public.set_my_skill_status('rec-eggbeater', 'expert')$$, 'Choose Not yet');
+select pg_temp.fails('skills: a player cannot leave coach notes',
+  format('select public.coach_set_skill_note(%L, ''rec-eggbeater'', ''hi'')', :'SK_P1'), 'Coaches only');
+select pg_temp.fails('skills: a player cannot read another player''s skills',
+  format('select public.coach_player_skills(%L)', :'SK_P2'), 'Coaches only');
+
+select pg_temp.as_user(:'SK_COACH');
+select public.coach_set_skill_note(:'SK_P1', 'rec-eggbeater', 'Keep hips high on pivots.');
+select pg_temp.chk('skills: coach reads player status and private note',
+  public.coach_player_skills(:'SK_P1') #>> array['statuses', 'rec-eggbeater'] = 'working'
+  and public.coach_player_skills(:'SK_P1') #>> array['notes', 'rec-eggbeater', 'note'] = 'Keep hips high on pivots.');
+
+select pg_temp.as_user(:'SK_P1');
+select pg_temp.chk('skills: the player reads their own private coach note',
+  public.my_skills() #>> array['notes', 'rec-eggbeater', 'note'] = 'Keep hips high on pivots.');
+select pg_temp.chk('skills: my_data exports skills statuses and notes while keeping about text',
+  public.my_data() #>> array['skills', 'statuses', 'rec-eggbeater'] = 'working'
+  and public.my_data() #>> array['skills', 'notes', 'rec-eggbeater', 'note'] = 'Keep hips high on pivots.'
+  and (public.my_data() ->> 'about') like '%coaches'' notes%secretary@tsunamipolo.org%');
+
+select pg_temp.as_user(:'SK_P2');
+select pg_temp.chk('skills: another player sees none of player 1''s notes or statuses',
+  public.my_skills() -> 'notes' = '{}'::jsonb and public.my_skills() -> 'statuses' = '{}'::jsonb);
+select pg_temp.fails('skills: nobody reads player_skill_notes directly',
+  'select * from public.player_skill_notes', 'permission denied');
+select pg_temp.fails('skills: nobody reads player_skill_status directly',
+  'select * from public.player_skill_status', 'permission denied');
+
+select pg_temp.as_user(:'SK_COACH', 'aal1');
+select pg_temp.fails('skills: coach without two-step sign-in cannot read or write notes',
+  format('select public.coach_player_skills(%L)', :'SK_P1'), 'Coaches only');
+select pg_temp.fails('skills: coach without two-step sign-in cannot write notes',
+  format('select public.coach_set_skill_note(%L, ''rec-eggbeater'', ''hi'')', :'SK_P1'), 'Coaches only');
+
+select pg_temp.as_user(:'SK_COACH');
+select public.coach_set_skill_note(:'SK_P1', 'rec-eggbeater', '   ');
+select pg_temp.chk('skills: blank note clears it',
+  public.coach_player_skills(:'SK_P1') -> 'notes' = '{}'::jsonb);
+select pg_temp.as_user(:'SK_COACH');
+select public.coach_set_skill_note(:'SK_P1', 'rec-eggbeater', 'Cleanup check.');
+select pg_temp.as_user(null);
+update public.profiles set closed_at = now() where id = :'SK_P1';
+select pg_temp.chk('skills: closing an account removes skill statuses and notes',
+  not exists (select 1 from public.player_skill_status where user_id = :'SK_P1')
+  and not exists (select 1 from public.player_skill_notes where player_id = :'SK_P1'));
+
+select pg_temp.as_user(null);
+select pg_temp.fails('skills: signed out cannot call my_skills', 'select public.my_skills()', 'Sign in first');
+select pg_temp.fails('skills: anon cannot call my_skills', 'select public.my_skills()', 'permission denied', 'anon');
+rollback;
+
 
 \echo ALL DB TESTS PASSED

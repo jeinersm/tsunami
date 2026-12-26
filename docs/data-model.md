@@ -33,6 +33,8 @@ erDiagram
   public__payments
   public__plans
   public__player_cohorts
+  public__player_skill_notes
+  public__player_skill_status
   public__plays
   public__practice_plays
   public__practices
@@ -45,6 +47,7 @@ erDiagram
   public__settings
   public__signup_checkout_attempts
   public__signups
+  public__skills
   public__staff_invites
   public__staff_notes
   public__tiers
@@ -108,6 +111,11 @@ erDiagram
   public__signups |o--o{ public__payments : "signup_id"
   public__profiles ||--o{ public__payments : "user_id"
   public__profiles ||--o{ public__player_cohorts : "user_id"
+  public__profiles |o--o{ public__player_skill_notes : "author_id"
+  public__profiles ||--o{ public__player_skill_notes : "player_id"
+  public__skills ||--o{ public__player_skill_notes : "skill_id"
+  public__skills ||--o{ public__player_skill_status : "skill_id"
+  public__profiles ||--o{ public__player_skill_status : "user_id"
   public__plays ||--o{ public__practice_plays : "play_id"
   public__practices ||--o{ public__practice_plays : "practice_id"
   public__profiles |o--o{ public__practices : "updated_by"

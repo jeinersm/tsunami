@@ -56,6 +56,7 @@ public.coach_owed() | authenticated | coach
 public.coach_pack_checkout_holds() | authenticated | admin
 public.coach_pack_refund_quote(uuid,uuid) | authenticated | admin
 public.coach_pauses(uuid) | authenticated | admin
+public.coach_player_skills(uuid) | authenticated | coach
 public.coach_problems() | authenticated | coach
 public.coach_publish_agreement(text,text,text,text,text[],text[],boolean) | authenticated | coach,own
 public.coach_refund_as_credit(uuid,integer,text) | authenticated | admin,own
@@ -75,6 +76,7 @@ public.coach_set_complimentary(uuid,boolean,text) | authenticated | coach,own
 public.coach_set_no_show(uuid,boolean) | authenticated | coach
 public.coach_set_plan(uuid,uuid[]) | authenticated | coach,own
 public.coach_set_role(text,public.app_role) | authenticated | admin
+public.coach_set_skill_note(uuid,text,text) | authenticated | coach,own
 public.coach_set_staff_note(uuid,text) | authenticated | admin,own
 public.coach_set_tier(uuid,uuid,date,text) | authenticated | coach
 public.coach_staff_invites() | authenticated | admin
@@ -122,6 +124,7 @@ public.my_plays() | authenticated | own
 public.my_price(uuid) | authenticated | own
 public.my_prices(uuid[]) | authenticated | delegates:public.my_price
 public.my_season() | authenticated | own
+public.my_skills() | authenticated | own
 public.my_teamup_history() | authenticated | own
 public.play_details(uuid) | authenticated | own
 public.practice_card_summaries(uuid[]) | authenticated | own
@@ -137,6 +140,7 @@ public.self_check_in(uuid,text) | authenticated | own
 public.set_card_charge_ok(boolean) | authenticated | own
 public.set_my_discount_code(text) | authenticated | own
 public.set_my_season_notes(boolean) | authenticated | own
+public.set_my_skill_status(text,text) | authenticated | own
 public.staff_check_in(uuid,boolean) | authenticated | coach,own
 public.staff_checkin_code(uuid) | authenticated | coach
 public.staff_find_players(text) | authenticated | coach
