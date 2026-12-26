@@ -1,22 +1,13 @@
 // Position quizzes (D3, docs/gold-star-plan.md): auto-generated from any saved play with zero extra coach work.
 // Loaded only when a player taps "Quiz me" on a play. Keeps private scores locally (no leaderboard).
+import { arrowNodes, ballNode, capNode, isDefense, place, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
 import { add, fill, h, plural } from "./view-helpers.js?v=__BUILD__";
 
-const COLORS = { 1: "#c9362c", 2: "#b85c00", 3: "#8a6d00", 4: "#2f7d1f", 5: "#1c6fb8", 6: "#8240a8", G: "#4a4a4a" };
 const STORAGE_KEY = "tsunami_quiz_scores";
 const ROUND_SIZE = 5;
 const TAP_RADIUS = 80; // ~11% of the 720px pool width
-const color = (spot) => COLORS[spot.slice(-1)];
-const isDefense = (spot) => spot[0] === "X";
 const norm = (text) => String(text || "").trim().toLowerCase().replace(/\.+$/, "");
 const isHold = (text) => norm(text) === "hold";
-
-const svg = (tag, attrs, ...kids) => {
-  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [k, v] of Object.entries(attrs)) if (v != null) e.setAttribute(k, v);
-  return add(e, ...kids);
-};
-const place = ([x, y]) => "transform:translate(" + x + "px," + y + "px)";
 
 function formationLabel(play) {
   const title = (play.title || "").toLowerCase();
@@ -150,28 +141,6 @@ function buildTapQuestions(play, spotFilter, shuffle = false) {
   return (shuffle ? shuffleList(items) : items).slice(0, ROUND_SIZE);
 }
 
-function arrowNodes(points, spot) {
-  if (!points || points.length < 2) return [];
-  const c = spot ? color(spot) : COLORS.G;
-  const [a, b] = points.slice(-2);
-  const turn = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
-  return [
-    svg("polyline", {
-      points: points.map((p) => p.join(",")).join(" "),
-      fill: "none",
-      stroke: c,
-      "stroke-width": 5,
-      "stroke-dasharray": "3 9",
-      "stroke-linecap": "round",
-    }),
-    svg("path", {
-      d: "M0 0l-20-11v22z",
-      fill: c,
-      transform: "translate(" + b.join(" ") + ") rotate(" + turn + ")",
-    }),
-  ];
-}
-
 function quizPool(play, q, revealed, tapPoint, onTap) {
   const step = play.body.steps[q.stepIndex];
   const prev = play.body.steps[q.prevIndex];
@@ -184,44 +153,23 @@ function quizPool(play, q, revealed, tapPoint, onTap) {
   const lineGroup = svg("g", {});
   if (revealed && step.line) fill(lineGroup, arrowNodes(step.line, step.shooter));
 
-  const pool = svg(
-    "svg",
+  const pool = poolSvg(
     {
-      viewBox: "0 0 720 415",
-      class: "pool quiz-pool" + (!revealed && q.mode === "tap" ? " tapping" : ""),
-      role: "img",
-      "aria-label": q.prompt,
+      className: "pool quiz-pool" + (!revealed && q.mode === "tap" ? " tapping" : ""),
+      ariaLabel: q.prompt,
     },
-    svg("path", { class: "marks", d: "M0 73H720M0 298H720" }),
-    svg("path", { class: "goal", d: "M241 354v40h237v-40" }),
-    svg("text", { class: "mark", x: 710, y: 55 }, "5m"),
-    svg("text", { class: "mark", x: 710, y: 320 }, "2m"),
     lineGroup,
   );
 
   for (const spot of spots) {
     const pt = revealed && step.at[spot] ? step.at[spot] : drawStep.at[spot];
-    const c = color(spot), solid = isDefense(spot) || spot === "G";
-    const g = svg(
-      "g",
-      { class: "mover" + (spot !== q.spot ? " dim" : "") },
-      solid
-        ? svg("rect", { x: -24, y: -24, width: 48, height: 48, rx: 8, fill: c })
-        : svg("circle", { r: 26, fill: "#ffffff", stroke: c, "stroke-width": 5 }),
-      svg("text", { fill: solid ? "#ffffff" : c, class: isDefense(spot) ? "small" : null }, spot),
-    );
+    const g = capNode(spot, { class: "mover" + (spot !== q.spot ? " dim" : "") });
     g.setAttribute("style", place(pt));
     add(pool, g);
   }
 
   if (ballPos) {
-    const ballDot = svg("circle", {
-      class: "mover",
-      r: 14,
-      fill: "#f56cc3",
-      stroke: "#111111",
-      "stroke-width": 2,
-    });
+    const ballDot = ballNode();
     ballDot.setAttribute("style", place(ballPos));
     add(pool, ballDot);
   }
