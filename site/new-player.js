@@ -112,21 +112,31 @@ function formationCard(mode, onMode) {
     h(
       "ul",
       { class: "plain np-list" },
-      f.spots.filter(([s]) => s !== "G").map(([spot, , name]) =>
-        h("li", {}, h("b", { text: spot + " — " }), name)
-      ),
+      f.spots.filter(([s]) => s !== "G").map(([spot, , name]) => h("li", {}, h("b", { text: spot + " — " }), name)),
     ),
   );
 }
 
 const GLOSSARY = [
-  ["Hole set (Set)", "The center forward posted right in front of the goal (spot 6 in 6-on-6), holding position with their back to the cage."],
+  [
+    "Hole set (Set)",
+    "The center forward posted right in front of the goal (spot 6 in 6-on-6), holding position with their back to the cage.",
+  ],
   ["Hole D", "The defender guarding hole set, working to deny entry passes or steal the ball."],
   ["6-on-5 (Man-up)", "A 20-second power play after a defender is excluded (kicked out)."],
-  ["Press vs. Drop / Zone", "Press means guarding tightly 1-on-1; drop (or zone) means sagging off a perimeter player to help double-team hole set."],
+  [
+    "Press vs. Drop / Zone",
+    "Press means guarding tightly 1-on-1; drop (or zone) means sagging off a perimeter player to help double-team hole set.",
+  ],
   ["Counter", "Fast break swimming the other way right after a turnover or save."],
-  ["Ordinary foul vs. Exclusion", "An ordinary foul stops play briefly for a quick free pass. An exclusion (kickout) sends the defender to the corner for 20 seconds."],
-  ["Dry pass vs. Wet pass", "A dry pass lands directly in your hand in the air; a wet pass lands on the water just in front of you to pick up."],
+  [
+    "Ordinary foul vs. Exclusion",
+    "An ordinary foul stops play briefly for a quick free pass. An exclusion (kickout) sends the defender to the corner for 20 seconds.",
+  ],
+  [
+    "Dry pass vs. Wet pass",
+    "A dry pass lands directly in your hand in the air; a wet pass lands on the water just in front of you to pick up.",
+  ],
 ];
 
 const WHISTLES = [
@@ -174,10 +184,30 @@ export function newPlayerView() {
         h(
           "ul",
           { class: "plain np-list" },
-          h("li", {}, h("b", { text: "What to bring: " }), "swimsuit, goggles, towel, and water. The club provides caps and balls."),
-          h("li", {}, h("b", { text: "Typical flow: " }), "short swim warm-up, eggbeater & passing drills, then a balanced scrimmage."),
-          h("li", {}, h("b", { text: "One hand on the ball: " }), "field players use only one hand at a time (goalies can use two)."),
-          h("li", {}, h("b", { text: "Plays unlock after #1: " }), "once you check in to your first practice, the team Plays tab opens up automatically."),
+          h(
+            "li",
+            {},
+            h("b", { text: "What to bring: " }),
+            "swimsuit, goggles, towel, and water. The club provides caps and balls.",
+          ),
+          h(
+            "li",
+            {},
+            h("b", { text: "Typical flow: " }),
+            "short swim warm-up, eggbeater & passing drills, then a balanced scrimmage.",
+          ),
+          h(
+            "li",
+            {},
+            h("b", { text: "One hand on the ball: " }),
+            "field players use only one hand at a time (goalies can use two).",
+          ),
+          h(
+            "li",
+            {},
+            h("b", { text: "Plays unlock after #1: " }),
+            "once you check in to your first practice, the team Plays tab opens up automatically.",
+          ),
         ),
       );
     }
@@ -189,9 +219,24 @@ export function newPlayerView() {
         h(
           "ul",
           { class: "plain np-list" },
-          h("li", {}, h("b", { text: "5 m line: " }), "penalty throws are shot here. If you're fouled outside 5 m, you can shoot directly in one motion."),
-          h("li", {}, h("b", { text: "2 m box (shaded): " }), "no offensive player without the ball may enter the box in front of the goal."),
-          h("li", {}, h("b", { text: "Wings inside 2 m: " }), "wings (like 1 and 5 above) may swim inside the 2 m line as long as they stay outside the goal-mouth box."),
+          h(
+            "li",
+            {},
+            h("b", { text: "5 m line: " }),
+            "penalty throws are shot here. If you're fouled outside 5 m, you can shoot directly in one motion.",
+          ),
+          h(
+            "li",
+            {},
+            h("b", { text: "2 m box (shaded): " }),
+            "no offensive player without the ball may enter the box in front of the goal.",
+          ),
+          h(
+            "li",
+            {},
+            h("b", { text: "Wings inside 2 m: " }),
+            "wings (like 1 and 5 above) may swim inside the 2 m line as long as they stay outside the goal-mouth box.",
+          ),
         ),
       );
     }
