@@ -44,9 +44,6 @@ alter table public.player_skill_notes enable row level security;
 -- Defense-in-depth policies alongside revoke all from anon, authenticated.
 create policy player_skill_notes_read on public.player_skill_notes
   for select using (auth.uid() = player_id or public.is_staff());
-create policy player_skill_notes_write on public.player_skill_notes
-  for all using (public.is_staff()) with check (public.is_staff());
-
 revoke all on public.skills, public.player_skill_status, public.player_skill_notes from anon, authenticated;
 
 -- Seed skills across Recreational Fundamentals, Intermediate, Competitive, and Goalie.
