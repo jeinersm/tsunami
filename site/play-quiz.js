@@ -10,6 +10,9 @@ const norm = (text) => String(text || "").trim().toLowerCase().replace(/\.+$/, "
 const isHold = (text) => norm(text) === "hold";
 
 function formationLabel(play) {
+  if (play.formation === "6v5") return "6-on-5";
+  if (play.formation === "6v6") return "6-on-6";
+  if (play.formation === "transition") return "Transition";
   const title = (play.title || "").toLowerCase();
   if (/6[\s-]*on[\s-]*5|6v5|man[\s-]*(up|down)/.test(title)) return "6-on-5";
   if (/6[\s-]*on[\s-]*6|6v6|zone|drop|iso|pick|set/.test(title)) return "6-on-6";
