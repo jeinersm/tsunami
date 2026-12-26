@@ -185,5 +185,21 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     "swim-sets: Arm's-length text toggles larger high-contrast deck mode",
   );
   await done(t);
+
+  // D6 offline: opening offline.html#sets auto-opens swim sets and offers a back-to-schedule button.
+  const off = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await off.goto(base + "/offline.html#sets");
+  await off.locator("#swim-sets").waitFor();
+  ok(
+    /Pool warm-up & hip pivots/.test(await off.locator("#swim-sets").innerText()) &&
+      await off.getByRole("button", { name: "← Back to schedule" }).isVisible(),
+    "swim-sets: offline page auto-opens #sets with a back-to-schedule button",
+  );
+  await off.getByRole("button", { name: "← Back to schedule" }).click();
+  ok(
+    await off.getByRole("button", { name: "Open swim sets & dryland" }).isVisible(),
+    "swim-sets: offline back button returns to the saved schedule view",
+  );
+  await off.close();
 }
 module.exports = { testPlays };
