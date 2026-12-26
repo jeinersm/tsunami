@@ -185,8 +185,14 @@ export function skillsPage(act) {
         { class: "skill-coach-bar" },
         h("div", { class: "eyebrow", text: "Coach private notes" }),
         h(
-          "div",
-          { class: "row skill-coach-row" },
+          "form",
+          {
+            class: "row skill-coach-row",
+            onsubmit: (e) => {
+              e.preventDefault();
+              findCoachPlayers();
+            },
+          },
           h("input", {
             class: "skill-id-in",
             type: "search",
@@ -199,12 +205,13 @@ export function skillsPage(act) {
           }),
           h("button", {
             class: "btn sm",
+            type: "submit",
             text: "Find player",
-            onclick: findCoachPlayers,
           }),
           state.coachData
             ? h("button", {
               class: "btn sm ghost",
+              type: "button",
               text: "My checklist",
               onclick: () => loadCoachPlayer(""),
             })
