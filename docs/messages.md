@@ -380,6 +380,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No plays yet. _(plays.js)_
 - No plays yet. Check back soon. _(plays.js)_
 - Plays open up after your first practice. See you in the water. _(plays.js)_
+- Read the new player guide _(plays.js)_
 - No practices up yet. Check back soon. _(practices-view.js)_
 - No practices yet. Add one in Coach tools. _(practices-view.js)_
 - You're not signed up for anything yet. Pick a practice under All. _(practices-view.js)_
