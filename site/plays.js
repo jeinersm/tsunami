@@ -271,10 +271,12 @@ function coachPanel(act, plays, onEdit) {
   );
 }
 let activeEditor = null;
+let editorHost = null;
 export function playsPage(act) {
   const { allowed, plays } = S.plays;
   if (!allowed) {
     activeEditor = null;
+    editorHost = null;
     return [
       link("#practices", "← Practices"),
       h("div", { class: "empty", text: "Plays open up after your first practice. See you in the water." }),
@@ -282,9 +284,13 @@ export function playsPage(act) {
   }
   if (S.play) {
     activeEditor = null;
+    editorHost = null;
     if (seen.id !== S.play.id) Object.assign(seen, { id: S.play.id, step: 0, spot: null });
     return [link("#plays", "← Plays"), playView(S.play, seen)];
   }
+  if (activeEditor && editorHost && isStaff()) return [editorHost];
+  activeEditor = null;
+  editorHost = null;
   const host = h("div", { class: "plays-host" });
   const renderList = () =>
     fill(
@@ -302,22 +308,20 @@ export function playsPage(act) {
       import("./play-editor.js?v=__BUILD__"),
       playId ? rpc("play_details", { p_play: playId }) : Promise.resolve(null),
     ]);
+    editorHost = host;
     activeEditor = playEditor({
       play: fullPlay,
       act,
       playView,
       onClose: () => {
         activeEditor = null;
+        editorHost = null;
         renderList();
       },
     });
     fill(host, activeEditor);
   }
-  if (activeEditor && isStaff()) fill(host, activeEditor);
-  else {
-    activeEditor = null;
-    renderList();
-  }
+  renderList();
   return [host];
 }
 const playLink = (p) =>
