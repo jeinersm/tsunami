@@ -73,6 +73,8 @@ service role and the Stripe and Gmail secrets; players never see those.
 | A bot floods sign-up or password-reset emails. | Accepted risk for now ([0009](decisions/0009-no-captcha-yet.md)): Supabase's per-address limits and the email rate limit cap it. Revisit if the logs show a burst. | — |
 | Production is also where testers try things. | Accepted risk until staging takes the testers (gold star plan, Phase 4). Test data is cleared at go-live by `clear_test_mode_data`. | — |
 | One person knows how it all works. | Accepted risk until a second maintainer sets up from the README alone (gold star plan, Phase 6). | — |
+| Someone creates an account to read club plays before attending a practice. | `plays` and `practice_plays` have no direct read access; `my_plays` and `play_details` require a completed practice or staff two-step sign-in. | `tests/db_test.sql` › "plays: booked for a first practice, and been to a party, is not enough, and says nothing else"; `tests/db_test.sql` › "plays: nobody reads the table directly" |
+| A player reads another player's skill statuses or private coach notes. | `player_skill_status` and `player_skill_notes` are deny-by-default; `my_skills` scopes to `auth.uid()` and coach RPCs require two-step sign-in. | `tests/db_test.sql` › "skills: another player sees none of player 1''s notes or statuses"; `tests/db_test.sql` › "skills: nobody reads player_skill_notes directly" |
 
 ## What this doesn't cover
 
