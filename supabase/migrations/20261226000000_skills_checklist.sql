@@ -35,15 +35,14 @@ create table public.player_skill_notes (
 );
 comment on table public.player_skill_notes is
   'Private coach notes per player and skill. Readable only by that player and staff via security definer functions.';
-create index player_skill_notes_player on public.player_skill_notes (player_id);
+create index player_skill_status_skill_idx on public.player_skill_status (skill_id);
+create index player_skill_notes_skill_idx on public.player_skill_notes (skill_id);
+create index player_skill_notes_author_idx on public.player_skill_notes (author_id);
 
 alter table public.skills enable row level security;
 alter table public.player_skill_status enable row level security;
 alter table public.player_skill_notes enable row level security;
 
--- Defense-in-depth policies alongside revoke all from anon, authenticated.
-create policy player_skill_notes_read on public.player_skill_notes
-  for select using (auth.uid() = player_id or public.is_staff());
 revoke all on public.skills, public.player_skill_status, public.player_skill_notes from anon, authenticated;
 
 -- Seed skills across Recreational Fundamentals, Intermediate, Competitive, and Goalie.
@@ -192,3 +191,50 @@ revoke execute on function public.my_skills(), public.set_my_skill_status(text, 
   public.coach_player_skills(uuid), public.coach_set_skill_note(uuid, text, text) from public, anon;
 grant execute on function public.my_skills(), public.set_my_skill_status(text, text),
   public.coach_player_skills(uuid), public.coach_set_skill_note(uuid, text, text) to authenticated;
+
+-- F16/F17: scrub skills statuses and coach notes when a profile is closed (close_account sets closed_at).
+create function public.forget_closed_skills() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.player_skill_status where user_id = new.id;
+  delete from public.player_skill_notes where player_id = new.id;
+  update public.player_skill_notes set author_id = null where author_id = new.id;
+  return new;
+end;
+$$;
+revoke all on function public.forget_closed_skills() from public;
+grant all on function public.forget_closed_skills() to service_role;
+
+create trigger profiles_closed_skills
+  before update of closed_at on public.profiles
+  for each row when (old.closed_at is null and new.closed_at is not null)
+  execute function public.forget_closed_skills();
+
+-- Include skills self-checks and player-visible skill notes in my_data() export, preserving the 'about' notice.
+create or replace function public.my_data() returns jsonb
+language plpgsql stable security definer set search_path = public, usawp as $$
+declare base jsonb := public.my_data_before_credit();
+begin
+  base := base || jsonb_build_object('about', (base ->> 'about') || ' It leaves out coaches'' notes and the coaches'' '
+    || 'log of changes. To ask about those, email secretary@tsunamipolo.org.');
+  return base || jsonb_build_object('account_credit', public.my_account_credit())
+              || jsonb_build_object('usa_water_polo', jsonb_build_object(
+                   'status', (select p.usaw_status from public.profiles p where p.id = auth.uid()),
+                   'status_as_of', (select p.usaw_status_as_of from public.profiles p where p.id = auth.uid()),
+                   'answers', coalesce((select jsonb_agg(jsonb_build_object('member_number', a.member_number,
+                                                                           'answer', a.answer,
+                                                                           'answered_at', a.answered_at)
+                                                         order by a.answered_at, a.member_number)
+                                        from usawp.answers a where a.profile_id = auth.uid()), '[]'::jsonb),
+                   'agreed_as', (select case x.on_trial when true then 'trial' else 'member' end
+                                 from public.agreement_acceptances x join public.agreements b on b.id = x.agreement_id
+                                 where x.user_id = auth.uid() and b.kind = 'usa_water_polo' and x.on_trial is not null
+                                 order by b.version desc limit 1)))
+              || jsonb_build_object('skills', jsonb_build_object(
+                   'statuses', coalesce((select jsonb_object_agg(st.skill_id, st.status)
+                     from public.player_skill_status st where st.user_id = auth.uid()), '{}'::jsonb),
+                   'notes', coalesce((select jsonb_object_agg(n.skill_id, jsonb_build_object(
+                     'note', n.note, 'updated_at', n.updated_at
+                   )) from public.player_skill_notes n where n.player_id = auth.uid()), '{}'::jsonb)));
+end;
+$$;
