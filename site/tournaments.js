@@ -1,5 +1,5 @@
 // The calendar also supplies the Pacific date ranges for Golden Gate mode.
-import { isStaff } from "./app-state.js?v=__BUILD__";
+import { isStaff, S } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { F, fill, h, money } from "./view-helpers.js?v=__BUILD__";
 
@@ -73,6 +73,14 @@ export function tournamentsPage(tournaments, act) {
   return [
     h("a", { class: "link", href: "#practices", text: "← Practices" }),
     h("h2", { class: "page-title", text: "Tournaments" }),
+    S.me?.cap_numbers?.length
+      ? h(
+        "div",
+        { class: "cap-pill" },
+        h("span", { text: "Your tournament cap picks: " + S.me.cap_numbers.join(", ") }),
+        h("a", { class: "link", href: "#account", text: "Change" }),
+      )
+      : null,
     isStaff() ? h("button", { class: "btn", text: "Add tournament", onclick: () => open({}) }) : null,
     editor,
     tournaments.length
