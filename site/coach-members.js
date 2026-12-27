@@ -617,8 +617,7 @@ export function createCoachMembers({
       h("h4", { text: "Complimentary" }),
       h("p", {
         class: "muted",
-        text:
-          "Covers practices, Olympic Club, and bootcamps for financial aid. Assigned by coaches only.",
+        text: "Covers practices, Olympic Club, and bootcamps for financial aid. Assigned by coaches only.",
       }),
       h(
         "div",
