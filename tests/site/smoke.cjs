@@ -1187,7 +1187,7 @@ async function done(t) {
       await sent.waitFor();
       ok(
         /pat@example\.test/.test(await sent.innerText()) && /spam/.test(await sent.innerText()) &&
-          /If you already have an account, no email comes/.test(await sent.innerText()) &&
+          /If you already have an account, we won't send a confirmation email/.test(await sent.innerText()) &&
           await again.isDisabled() && !(await t.p.getByRole("button", { name: "Create account", exact: true }).count()),
         "sign-up: the form gives way to where the email went, what to do if it's missing, and no second try for a minute",
       );
@@ -2003,7 +2003,7 @@ async function done(t) {
       "the season recap says what is in the picture, and names nobody",
     );
     const kept = t.p.waitForEvent("download");
-    await season.getByRole("button", { name: "Save picture" }).click();
+    await season.getByRole("button", { name: "Save image" }).click();
     ok((await kept).suggestedFilename() === "tsunami-2026.png", "the picture can be saved where it can't be shared");
     await t.p.evaluate(() => {
       navigator.canShare = () => true;
@@ -2015,7 +2015,7 @@ async function done(t) {
       location.hash = "account";
     });
     await t.p.locator("#season").getByRole("button", { name: "See your season" }).click();
-    await season.getByRole("button", { name: "Share picture" }).click();
+    await season.getByRole("button", { name: "Share image" }).click();
     ok(
       await t.p.evaluate(() => window.__shared.join()) === "image/png tsunami-2026.png",
       "...stays on Account, and opens the phone's share sheet",
@@ -3331,7 +3331,7 @@ async function done(t) {
     const playerCheckin = checkinFx(20);
     playerCheckin.tables.profiles[0].role = "player";
     t = await page(browser, base, playerCheckin, "#checkin/p-now");
-    await t.p.getByText("Check-in is for coaches. Need it? Ask an admin to add you.").waitFor();
+    await t.p.getByText("Check-in is for coaches. Ask an admin if you need access.").waitFor();
     ok(
       !t.calls.some((c) => c.name === "staff_roster" || c.name === "staff_checkin_code"),
       "a player following a Coach Check-in link cannot load its roster or code",
@@ -4652,7 +4652,7 @@ async function done(t) {
       ),
       "totals add up collected, refunded and net",
     );
-    await t.p.getByRole("button", { name: "Partly refunded" }).click();
+    await t.p.getByRole("button", { name: "Partially refunded" }).click();
     ok(
       (await t.p.locator("#paylist .li").count()) === 1 &&
         (await t.p.locator("#paylist .chip").getByText("Refunded $10")
@@ -5029,7 +5029,7 @@ async function done(t) {
       "a renewal Stripe is still retrying: attempts, reason, next try, and that it no longer covers practices",
     );
     ok(
-      /Stripe gave up .* membership ended/.test(fp) &&
+      /Retries ended .* membership ended/.test(fp) &&
         /Casey Diaz[\s\S]*Paid /.test(fp),
       "given up and paid in the end are shown too",
     );
@@ -7656,7 +7656,7 @@ async function done(t) {
         "Upload the export again: a newer one was uploaded since.",
       )
         .isVisible() &&
-        /can't be applied any more/.test(
+        /can't be applied anymore/.test(
           await t.p.locator("#uw_note").innerText(),
         ) &&
         !(await t.p.locator("#uw_preview").count()) &&
@@ -7786,7 +7786,7 @@ async function done(t) {
       "a card with two possible matches lists both, each with its own Same person",
     );
     ok(
-      /point at the same player or share a member number, so neither is filled\. Fix the record by hand, or leave them for the next import\./
+      /point at the same player or share a member number, so neither is filled\. Fix the record manually, or leave them for the next import\./
         .test(await several.innerText()) &&
         /Skipped at Apply: 1 person in a clash with another row in the file \(the same player, or a shared member number\)\./
           .test(await t.p.locator("#uw_preview").innerText()),
@@ -8904,17 +8904,17 @@ async function done(t) {
             "href",
           ) ===
           "https://dashboard.stripe.com/test/payments/pi_returned" &&
-        await returned.getByRole("button", { name: "Mark as looked at" })
+        await returned.getByRole("button", { name: "Mark reviewed" })
           .isVisible(),
       "a refund that failed later links to its payment in Stripe, and can be marked as looked at",
     );
     await t.p.locator(".problem").filter({ hasText: "Stripe took $20" })
       .getByRole("button", {
-        name: "Mark as looked at",
+        name: "Mark reviewed",
       }).click();
     await t.p.locator("#review_note").fill("Charge from before the switch");
     await t.p.getByRole("dialog").getByRole("button", {
-      name: "Mark as looked at",
+      name: "Mark reviewed",
     }).click();
     await t.p.getByText("Marked. It won't be listed again.").waitFor();
     ok(
