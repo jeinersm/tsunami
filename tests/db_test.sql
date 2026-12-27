@@ -53,7 +53,6 @@
 \i supabase/migrations/20261219182000_teamup_staged_import.sql
 \i supabase/migrations/20261219183000_checkout_status.sql
 \i supabase/migrations/20261219184000_browser_authority.sql
-\i supabase/migrations/20261227070000_close_account_wipe_allergies.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
@@ -9786,7 +9785,7 @@ update public.profiles set role = 'coach' where id = :'W3_COACH';
   select pg_temp.chk('video clips: removed clip is gone',
     jsonb_array_length(public.my_video_clips()) = 0);
 rollback;
-
+\i supabase/migrations/20261227070000_close_account_wipe_allergies.sql
 -- Hotfix: close_account() wipes allergies, cap_numbers, season flags, and push queues, and fails if a new
 -- non-structural column is added to public.profiles without being handled in close_account().
 begin;
