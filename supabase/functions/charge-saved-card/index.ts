@@ -9,11 +9,12 @@ import {
   stripe,
   stripeNotReady,
   TWO_STEP_NEEDED,
+  withCors,
 } from "../_shared/lib.ts";
 import { actorHash, createLogger, requestIdFrom } from "../_shared/log.ts";
 import { chargeOwed, ChargeProblem } from "../_shared/coach_charge.ts";
 
-Deno.serve(async (req) => {
+async function handle(req: Request): Promise<Response> {
   const early = preflight(req);
   if (early) return early;
   const started = Date.now();
@@ -50,4 +51,6 @@ Deno.serve(async (req) => {
       502,
     );
   }
-});
+}
+
+Deno.serve(async (req) => withCors(req, await handle(req)));

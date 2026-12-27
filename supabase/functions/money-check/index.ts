@@ -8,28 +8,23 @@ import {
   json,
   preflight,
   rpc,
+  sameToken,
   stripe,
   stripeNotReady,
   TWO_STEP_NEEDED,
+  withCors,
 } from "../_shared/lib.ts";
 import { moneyCheck } from "../_shared/money_check.ts";
 
 const TOKEN = Deno.env.get("MONEY_CHECK_TOKEN") ?? "";
 
-function sameToken(given: string): boolean {
-  if (!TOKEN || given.length !== TOKEN.length) return false;
-  let diff = 0;
-  for (let i = 0; i < given.length; i++) diff |= given.charCodeAt(i) ^ TOKEN.charCodeAt(i);
-  return diff === 0;
-}
-
-Deno.serve(async (req) => {
+async function handle(req: Request): Promise<Response> {
   const early = preflight(req);
   if (early) return early;
   const notReady = stripeNotReady();
   if (notReady) return notReady;
   let ranBy: string | null = null;
-  if (!sameToken(req.headers.get("x-money-check-token") ?? "")) {
+  if (!sameToken(TOKEN, req.headers.get("x-cron-token") || req.headers.get("x-money-check-token") || "")) {
     const caller = await callerFromRequest(req);
     if (!caller) return fail("Sign in first.", 401);
     // Coaches need two-step sign-in (017_security.sql); the nightly job uses its token instead.
@@ -44,4 +39,6 @@ Deno.serve(async (req) => {
     console.error("money-check failed", e);
     return fail("The money check could not finish. Try again in a few minutes.", 502);
   }
-});
+}
+
+Deno.serve(async (req) => withCors(req, await handle(req)));

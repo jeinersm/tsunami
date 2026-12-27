@@ -4,22 +4,15 @@
 // one also goes in site/config.js as vapidPublicKey) and VAPID_SUBJECT (mailto: or https: address for the club).
 // The cron token is the money check's (secret MONEY_CHECK_TOKEN, Vault money_check_token).
 import webpush from "npm:web-push@3.6.7";
-import { callerFromRequest, fail, json, preflight, rpc, TWO_STEP_NEEDED } from "../_shared/lib.ts";
+import { callerFromRequest, fail, json, preflight, rpc, sameToken, TWO_STEP_NEEDED, withCors } from "../_shared/lib.ts";
 import { type PushSub, sendPushBatch, type SendResult } from "../_shared/push.ts";
 
-const TOKEN = Deno.env.get("MONEY_CHECK_TOKEN") ?? "";
+const TOKEN = Deno.env.get("SEND_PUSH_TOKEN") ?? Deno.env.get("MONEY_CHECK_TOKEN") ?? "";
 const VAPID = {
   subject: Deno.env.get("VAPID_SUBJECT") ?? "",
   publicKey: Deno.env.get("VAPID_PUBLIC_KEY") ?? "",
   privateKey: Deno.env.get("VAPID_PRIVATE_KEY") ?? "",
 };
-
-function sameToken(given: string): boolean {
-  if (!TOKEN || given.length !== TOKEN.length) return false;
-  let diff = 0;
-  for (let i = 0; i < TOKEN.length; i++) diff |= TOKEN.charCodeAt(i) ^ given.charCodeAt(i);
-  return diff === 0;
-}
 
 // Encrypts and signs with web-push, then posts with fetch. The push service keeps an alert up to 6 hours.
 async function send(sub: PushSub, payload: string): Promise<SendResult> {
@@ -40,10 +33,10 @@ async function send(sub: PushSub, payload: string): Promise<SendResult> {
   return { ok: false, gone: res.status === 404 || res.status === 410, error: `${res.status} ${res.statusText}`.trim() };
 }
 
-Deno.serve(async (req) => {
+async function handle(req: Request): Promise<Response> {
   const early = preflight(req);
   if (early) return early;
-  if (!sameToken(req.headers.get("x-cron-token") ?? "")) {
+  if (!sameToken(TOKEN, req.headers.get("x-cron-token") ?? "")) {
     const caller = await callerFromRequest(req);
     if (!caller) return fail("Sign in first.", 401);
     if (!caller.isAdmin) return fail(caller.needsTwoStep ? TWO_STEP_NEEDED : "Admins only.", 403);
@@ -57,4 +50,6 @@ Deno.serve(async (req) => {
     console.error("send-push failed", e);
     return fail("Could not send the alerts. They will be tried again.", 502);
   }
-});
+}
+
+Deno.serve(async (req) => withCors(req, await handle(req)));

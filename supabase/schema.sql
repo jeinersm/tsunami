@@ -516,10 +516,13 @@ CREATE FUNCTION public.app_problems() RETURNS text[]
       where not exists (select 1 from public.money_check_reviewed v where v.stripe_id = p ->> 'stripe_id'))),
     ('money_late', not exists (
       select 1 from public.money_checks where ran_at > now() - interval '26 hours')),
-    -- Each version of the site counts its errors afresh, so a bad release shows up here.
+    -- Signed-in error bursts page at 15 hits/hour; unauthenticated errors require >= 5 distinct fingerprints and
+    -- >= 30 hits/hour so a single anonymous spam loop cannot page admins while a broken sign-in page still does.
     ('errors', (
-      select coalesce(sum(times), 0) >= 20 from public.app_errors
-      where kind = 'error' and first_at > now() - interval '1 hour')),
+      (select coalesce(sum(auth_times), 0) >= 15 from public.app_errors
+       where kind = 'error' and from_auth and first_at > now() - interval '1 hour')
+      or (select count(*) >= 5 and coalesce(sum(times), 0) >= 30 from public.app_errors
+          where kind = 'error' and not from_auth and first_at > now() - interval '1 hour'))),
     ('space', public.database_bytes() >= 400 * 1024 * 1024::bigint)
   ) as c(name, wrong)
 $$;
@@ -979,7 +982,7 @@ CREATE FUNCTION public.check_app_health() RETURNS text[]
     SET search_path TO 'public'
     AS $$
 declare
-  base text; c record; good boolean; started text; over text;
+  base text; c record; good boolean; started text; over text; emails_fixed boolean := false;
 begin
   -- Two runs at once would both tell admins.
   perform pg_advisory_xact_lock(hashtext('check_app_health'));
@@ -1015,7 +1018,8 @@ begin
       when 'site' then 'The site isn''t loading.'
       when 'functions' then 'The server functions aren''t answering, so paying and cancelling may fail.'
       when 'emails' then 'Emails aren''t going out: one has waited over 30 minutes or was given up on.'
-      when 'errors' then 'The app is failing on people''s phones: 20 or more new errors in an hour. See Coach tools, '
+      when 'errors' then 'The app is failing on people''s phones: a burst of new errors in the last hour. '
+        'See Coach tools, '
         'Reports.'
       when 'space' then 'The database is over 80% full. At 500 MB Supabase may stop the app.'
       when 'money' then 'The money check found a difference between Stripe and the app. See Coach tools, Reports.'
@@ -1027,14 +1031,15 @@ begin
   select string_agg(case name when 'site' then 'the site' when 'functions' then 'the server functions'
       when 'emails' then 'emails' when 'errors' then 'the app on phones'
       when 'space' then 'database space' when 'money' then 'the money check' else 'the nightly money check' end,
-      ', ' order by name)
-    into over from fixed;
+      ', ' order by name),
+    coalesce(bool_or(name = 'emails'), false)
+    into over, emails_fixed from fixed;
 
   if started is not null then
     perform public.tell_admins('SF Tsunami app: something needs a look', started, true);
   end if;
   if over is not null then
-    perform public.tell_admins('SF Tsunami app: working again', 'Working again: ' || over || '.', false);
+    perform public.tell_admins('SF Tsunami app: working again', 'Working again: ' || over || '.', emails_fixed);
   end if;
   return (select coalesce(array_agg(name order by name), '{}') from public.app_health where down_since is not null);
 end;
@@ -2924,6 +2929,54 @@ end;
 $$;
 
 --
+-- Name: coach_post_team_news(text, text, date, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text DEFAULT NULL::text, p_link_label text DEFAULT NULL::text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  clean_title text := trim(coalesce(p_title, ''));
+  clean_body text := trim(coalesce(p_body, ''));
+  clean_url text := nullif(trim(coalesce(p_link_url, '')), '');
+  clean_label text := nullif(trim(coalesce(p_link_label, '')), '');
+  new_id uuid;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  if clean_title = '' or length(clean_title) > 120 then
+    raise exception 'Enter a headline (120 characters or fewer).';
+  end if;
+  if clean_body = '' or length(clean_body) > 600 then
+    raise exception 'Enter announcement text (600 characters or fewer).';
+  end if;
+  if p_expires_on is null then
+    raise exception 'Choose an expiry date.';
+  end if;
+  if p_expires_on < (now() at time zone 'America/Los_Angeles')::date then
+    raise exception 'Choose today or a future expiry date.';
+  end if;
+  if clean_url is not null and (clean_url !~ '^https://[A-Za-z0-9.-]+' or length(clean_url) > 400) then
+    raise exception 'Enter a valid https:// link.';
+  end if;
+  if clean_label is not null and length(clean_label) > 60 then
+    raise exception 'Keep link labels to 60 characters or fewer.';
+  end if;
+  insert into public.team_news (title, body, link_url, link_label, expires_on, created_by)
+  values (clean_title, clean_body, clean_url, clean_label, p_expires_on, auth.uid())
+  returning id into new_id;
+  perform public.log_action(auth.uid(), 'team_news', null, null, 'Posted team news: ' || clean_title);
+  return new_id;
+end;
+$$;
+
+--
+-- Name: FUNCTION coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text) IS 'Coach-only: posts a club announcement that automatically expires after p_expires_on.';
+
+--
 -- Name: coach_problems(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3374,6 +3427,29 @@ end;
 $$;
 
 --
+-- Name: coach_remove_team_news(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_remove_team_news(p_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare post_title text;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  delete from public.team_news where id = p_id returning title into post_title;
+  if post_title is null then raise exception 'Announcement not found.'; end if;
+  perform public.log_action(auth.uid(), 'team_news', null, null, 'Removed team news: ' || post_title);
+end;
+$$;
+
+--
+-- Name: FUNCTION coach_remove_team_news(p_id uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.coach_remove_team_news(p_id uuid) IS 'Coach-only: removes a club announcement early.';
+
+--
 -- Name: coach_remove_video_clip(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3699,6 +3775,60 @@ begin
   return saved;
 end;
 $$;
+
+--
+-- Name: coach_save_tournament(text, date, date, uuid, text, integer, date, date, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid DEFAULT NULL::uuid, p_pool_name text DEFAULT NULL::text, p_price_cents integer DEFAULT NULL::integer, p_response_due_on date DEFAULT NULL::date, p_payment_due_on date DEFAULT NULL::date, p_is_big boolean DEFAULT false) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  chosen_name text := nullif(btrim(p_name), '');
+  chosen_pool text := nullif(btrim(p_pool_name), '');
+  tournament_id uuid;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  if chosen_name is null or length(chosen_name) > 120 then
+    raise exception 'Enter a tournament name (120 characters or fewer).';
+  end if;
+  if p_starts_on is null or p_ends_on is null or p_ends_on < p_starts_on then
+    raise exception 'Enter a start date and an end date on or after it.';
+  end if;
+  if length(chosen_pool) > 120 then raise exception 'Enter a pool name of 120 characters or fewer.'; end if;
+  if p_price_cents < 0 then raise exception 'Enter a nonnegative tournament price.'; end if;
+
+  if p_id is null then
+    insert into public.tournaments (
+      name, starts_on, ends_on, pool_name, price_cents, response_due_on, payment_due_on, is_big, created_by
+    ) values (
+      chosen_name, p_starts_on, p_ends_on, chosen_pool, p_price_cents,
+      p_response_due_on, p_payment_due_on, coalesce(p_is_big, false), auth.uid()
+    ) returning id into tournament_id;
+  else
+    update public.tournaments t set
+      name = chosen_name,
+      starts_on = p_starts_on,
+      ends_on = p_ends_on,
+      pool_name = chosen_pool,
+      price_cents = p_price_cents,
+      response_due_on = p_response_due_on,
+      payment_due_on = p_payment_due_on,
+      is_big = coalesce(p_is_big, false)
+    where t.id = p_id returning t.id into tournament_id;
+    if tournament_id is null then raise exception 'Tournament not found.'; end if;
+  end if;
+  perform public.log_action(auth.uid(), 'tournament', null, null, 'Saved tournament: ' || chosen_name);
+  return tournament_id;
+end;
+$$;
+
+--
+-- Name: FUNCTION coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean) IS 'Coach-only: add a tournament with its name and dates, or edit its calendar information.';
 
 --
 -- Name: coach_save_video_clip(text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
@@ -9078,28 +9208,46 @@ CREATE FUNCTION public.report_app_error(p_kind text, p_message text, p_place tex
     AS $$
 declare
   is_note boolean := p_kind = 'note';
+  is_auth boolean := auth.uid() is not null;
   msg text := case when p_kind = 'note' then left(btrim(coalesce(p_message, '')), 1000)
                    else public.app_error_clean(p_message, 300) end;
   at_place text := public.app_error_clean(p_place, 200);
   on_screen text := public.app_error_clean(p_screen, 40);
   ver text := public.app_error_clean(p_build, 20);
+  daily_cap int := case
+    when is_note and is_auth then 50
+    when is_note then 10
+    when is_auth then 200
+    else 40
+  end;
   mark text;
 begin
   if p_kind is null or p_kind not in ('error', 'note') then raise exception 'Unknown kind of report.'; end if;
   if msg = '' then raise exception 'Say what went wrong.'; end if;
   mark := case when is_note then gen_random_uuid()::text else md5(concat_ws('|', msg, at_place, ver)) end;
-  update public.app_errors set times = least(times + 1, 1000000), last_at = now(), screen = on_screen
+  update public.app_errors
+    set times = least(times + 1, 1000000),
+        last_at = now(),
+        screen = on_screen,
+        from_auth = app_errors.from_auth or is_auth,
+        auth_times = least(auth_times + is_auth::integer, 1000000)
     where fingerprint = mark;
   if found then return true; end if;
   perform pg_advisory_xact_lock(hashtext('app_errors')); -- one at a time, so the limit holds
-  if (select count(*) from public.app_errors where kind = p_kind and first_at > now() - interval '24 hours')
-     >= (case when is_note then 50 else 200 end) then
+  if (select count(*) from public.app_errors
+      where kind = p_kind and from_auth = is_auth and first_at > now() - interval '24 hours')
+     >= daily_cap then
     return false;
   end if;
-  insert into public.app_errors (kind, fingerprint, message, place, screen, build, browser, details)
+  insert into public.app_errors (kind, fingerprint, message, place, screen, build, browser, details,
+    from_auth, auth_times)
     values (p_kind, mark, msg, at_place, on_screen, ver, public.app_error_clean(p_browser, 80),
-            public.app_error_clean(p_details, 2000))
-    on conflict (fingerprint) do update set times = least(app_errors.times + 1, 1000000), last_at = now();
+            public.app_error_clean(p_details, 2000), is_auth, is_auth::integer)
+    on conflict (fingerprint) do update
+      set times = least(app_errors.times + 1, 1000000),
+          last_at = now(),
+          from_auth = app_errors.from_auth or excluded.from_auth,
+          auth_times = least(app_errors.auth_times + excluded.auth_times, 1000000);
   return true;
 end;
 $$;
@@ -9149,7 +9297,10 @@ begin
     return null;
   end if;
   select decrypted_secret into url from vault.decrypted_secrets where name = 'project_url';
-  select decrypted_secret into token from vault.decrypted_secrets where name = 'money_check_token';
+  select coalesce(
+    (select decrypted_secret from vault.decrypted_secrets where name = 'send_email_token'),
+    (select decrypted_secret from vault.decrypted_secrets where name = 'money_check_token')
+  ) into token;
   if url is null or token is null then return null; end if;
   select net.http_post(url := rtrim(url, '/') || '/functions/v1/send-email',
                        headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-token', token),
@@ -9170,9 +9321,13 @@ declare url text; token text; req bigint;
 begin
   select decrypted_secret into url from vault.decrypted_secrets where name = 'project_url';
   select decrypted_secret into token from vault.decrypted_secrets where name = 'money_check_token';
-  if url is null or token is null then raise exception 'Vault has no project_url or money_check_token; see README.'; end if;
+  if url is null or token is null then
+    raise exception 'Vault has no project_url or money_check_token; see README.';
+  end if;
   select net.http_post(url := rtrim(url, '/') || '/functions/v1/money-check',
-                       headers := jsonb_build_object('Content-Type', 'application/json', 'x-money-check-token', token),
+                       headers := jsonb_build_object(
+                         'Content-Type', 'application/json', 'x-cron-token', token, 'x-money-check-token', token
+                       ),
                        body := '{"days": 3}'::jsonb, timeout_milliseconds := 60000) into req;
   return req;
 end;
@@ -9193,7 +9348,10 @@ begin
     return null;
   end if;
   select decrypted_secret into url from vault.decrypted_secrets where name = 'project_url';
-  select decrypted_secret into token from vault.decrypted_secrets where name = 'money_check_token';
+  select coalesce(
+    (select decrypted_secret from vault.decrypted_secrets where name = 'send_push_token'),
+    (select decrypted_secret from vault.decrypted_secrets where name = 'money_check_token')
+  ) into token;
   if url is null or token is null then return null; end if;
   select net.http_post(url := rtrim(url, '/') || '/functions/v1/send-push',
                        headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-token', token),
@@ -9212,9 +9370,14 @@ CREATE FUNCTION public.request_refund_send() RETURNS bigint
     AS $$
 declare url text; token text; req bigint;
 begin
-  if not exists (select 1 from public.refunds_due() d where d.cancelled_at < now() - interval '5 minutes') then return null; end if;
+  if not exists (
+    select 1 from public.refunds_due() d where d.cancelled_at < now() - interval '5 minutes'
+  ) then return null; end if;
   select decrypted_secret into url from vault.decrypted_secrets where name = 'project_url';
-  select decrypted_secret into token from vault.decrypted_secrets where name = 'money_check_token';
+  select coalesce(
+    (select decrypted_secret from vault.decrypted_secrets where name = 'send_refunds_token'),
+    (select decrypted_secret from vault.decrypted_secrets where name = 'money_check_token')
+  ) into token;
   if url is null or token is null then return null; end if;   -- the problems list reports the refund after 2 hours
   select net.http_post(url := rtrim(url, '/') || '/functions/v1/send-refunds',
                        headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-token', token),
@@ -10353,6 +10516,39 @@ end;
 $$;
 
 --
+-- Name: team_news_feed(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.team_news_feed() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare today date := (now() at time zone 'America/Los_Angeles')::date;
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', n.id,
+      'title', n.title,
+      'body', n.body,
+      'link_url', n.link_url,
+      'link_label', n.link_label,
+      'expires_on', n.expires_on,
+      'created_at', n.created_at
+    ) order by n.created_at desc, n.id desc)
+    from public.team_news n
+    where n.expires_on >= today
+  ), '[]'::jsonb);
+end;
+$$;
+
+--
+-- Name: FUNCTION team_news_feed(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.team_news_feed() IS 'Returns non-expired club announcements for signed-in members.';
+
+--
 -- Name: teamup_credit_cents(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -10427,6 +10623,34 @@ begin
   return t;
 end;
 $$;
+
+--
+-- Name: tournament_calendar(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.tournament_calendar() RETURNS TABLE(id uuid, name text, starts_on date, ends_on date, pool_name text, price_cents integer, response_due_on date, payment_due_on date, is_big boolean, golden_gate_from date)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if not exists (select 1 from public.profiles p where p.id = auth.uid() and p.closed_at is null) then
+    raise exception 'Sign in to view tournaments.';
+  end if;
+  return query
+    select t.id, t.name, t.starts_on, t.ends_on, t.pool_name, t.price_cents,
+      t.response_due_on, t.payment_due_on, t.is_big,
+      case when t.is_big then date_trunc('week', t.starts_on::timestamp)::date end
+    from public.tournaments t
+    where t.ends_on >= (now() at time zone 'America/Los_Angeles')::date
+    order by t.starts_on, t.ends_on, t.name, t.id;
+end;
+$$;
+
+--
+-- Name: FUNCTION tournament_calendar(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.tournament_calendar() IS 'Upcoming tournaments for signed-in players, with the Monday of each flagged tournament week.';
 
 --
 -- Name: true_up_credit(uuid, integer); Type: FUNCTION; Schema: public; Owner: -
@@ -12338,6 +12562,8 @@ CREATE TABLE public.app_errors (
     times integer DEFAULT 1 NOT NULL,
     first_at timestamp with time zone DEFAULT now() NOT NULL,
     last_at timestamp with time zone DEFAULT now() NOT NULL,
+    from_auth boolean DEFAULT false NOT NULL,
+    auth_times integer DEFAULT 0 NOT NULL,
     CONSTRAINT app_errors_kind_check CHECK ((kind = ANY (ARRAY['error'::text, 'note'::text])))
 );
 
@@ -13338,6 +13564,58 @@ CREATE TABLE public.staff_notes (
 COMMENT ON TABLE public.staff_notes IS 'A staff-only general note about a person. Read through staff_roster and coach_member_note only.';
 
 --
+-- Name: team_news; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.team_news (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    title text NOT NULL,
+    body text NOT NULL,
+    link_url text,
+    link_label text,
+    expires_on date NOT NULL,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT team_news_body_check CHECK (((length(body) >= 1) AND (length(body) <= 600))),
+    CONSTRAINT team_news_link_label_check CHECK (((link_label IS NULL) OR ((length(link_label) >= 1) AND (length(link_label) <= 60)))),
+    CONSTRAINT team_news_link_url_check CHECK (((link_url IS NULL) OR ((link_url ~ '^https://[A-Za-z0-9.-]+'::text) AND (length(link_url) <= 400)))),
+    CONSTRAINT team_news_title_check CHECK (((length(title) >= 1) AND (length(title) <= 120)))
+);
+
+--
+-- Name: TABLE team_news; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.team_news IS 'Coach-posted club announcements that disappear automatically after expires_on.';
+
+--
+-- Name: tournaments; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.tournaments (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    name text NOT NULL,
+    starts_on date NOT NULL,
+    ends_on date NOT NULL,
+    pool_name text,
+    price_cents integer,
+    response_due_on date,
+    payment_due_on date,
+    is_big boolean DEFAULT false NOT NULL,
+    created_by uuid,
+    CONSTRAINT tournaments_check CHECK ((ends_on >= starts_on)),
+    CONSTRAINT tournaments_name_check CHECK (((length(name) >= 1) AND (length(name) <= 120))),
+    CONSTRAINT tournaments_pool_name_check CHECK (((length(pool_name) >= 1) AND (length(pool_name) <= 120))),
+    CONSTRAINT tournaments_price_cents_check CHECK ((price_cents >= 0))
+);
+
+--
+-- Name: TABLE tournaments; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.tournaments IS 'Calendar for club tournaments, separate from practices and events.';
+
+--
 -- Name: venues; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -14068,6 +14346,13 @@ ALTER TABLE ONLY public.staff_notes
     ADD CONSTRAINT staff_notes_pkey PRIMARY KEY (user_id);
 
 --
+-- Name: team_news team_news_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.team_news
+    ADD CONSTRAINT team_news_pkey PRIMARY KEY (id);
+
+--
 -- Name: tiers tiers_auto_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14087,6 +14372,13 @@ ALTER TABLE ONLY public.tiers
 
 ALTER TABLE ONLY public.tiers
     ADD CONSTRAINT tiers_pkey PRIMARY KEY (id);
+
+--
+-- Name: tournaments tournaments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tournaments
+    ADD CONSTRAINT tournaments_pkey PRIMARY KEY (id);
 
 --
 -- Name: venues venues_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -14294,6 +14586,12 @@ CREATE INDEX agreement_acceptances_agreement_id_idx ON public.agreement_acceptan
 --
 
 CREATE INDEX agreements_published_by_idx ON public.agreements USING btree (published_by);
+
+--
+-- Name: app_errors_kind_auth_first_at_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX app_errors_kind_auth_first_at_idx ON public.app_errors USING btree (kind, from_auth, first_at);
 
 --
 -- Name: app_errors_last_at_idx; Type: INDEX; Schema: public; Owner: -
@@ -14714,6 +15012,24 @@ CREATE INDEX signups_user_idx ON public.signups USING btree (user_id);
 --
 
 CREATE INDEX staff_notes_updated_by_idx ON public.staff_notes USING btree (updated_by);
+
+--
+-- Name: team_news_author_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX team_news_author_idx ON public.team_news USING btree (created_by);
+
+--
+-- Name: team_news_expires_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX team_news_expires_idx ON public.team_news USING btree (expires_on, created_at DESC);
+
+--
+-- Name: tournaments_calendar_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX tournaments_calendar_idx ON public.tournaments USING btree (ends_on, starts_on);
 
 --
 -- Name: video_clips_author_idx; Type: INDEX; Schema: public; Owner: -
@@ -15663,6 +15979,20 @@ ALTER TABLE ONLY public.staff_notes
     ADD CONSTRAINT staff_notes_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
+-- Name: team_news team_news_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.team_news
+    ADD CONSTRAINT team_news_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
+-- Name: tournaments tournaments_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tournaments
+    ADD CONSTRAINT tournaments_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
 -- Name: video_clips video_clips_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -16207,6 +16537,12 @@ ALTER TABLE public.staff_invites ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.staff_notes ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: team_news; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.team_news ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: tiers; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -16235,6 +16571,12 @@ CREATE POLICY tiers_read ON public.tiers FOR SELECT TO authenticated USING (true
 --
 
 CREATE POLICY tiers_update ON public.tiers FOR UPDATE TO authenticated USING (( SELECT public.is_coach() AS is_coach)) WITH CHECK (( SELECT public.is_coach() AS is_coach));
+
+--
+-- Name: tournaments; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.tournaments ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: venues; Type: ROW SECURITY; Schema: public; Owner: -
@@ -16561,8 +16903,8 @@ GRANT ALL ON FUNCTION public.checkout_status(p_kind text, p_ref text) TO authent
 -- Name: TABLE profiles; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,MAINTAIN ON TABLE public.profiles TO anon;
-GRANT SELECT,INSERT,DELETE,MAINTAIN ON TABLE public.profiles TO authenticated;
+GRANT SELECT,INSERT,DELETE ON TABLE public.profiles TO anon;
+GRANT SELECT,INSERT,DELETE ON TABLE public.profiles TO authenticated;
 GRANT ALL ON TABLE public.profiles TO service_role;
 
 --
@@ -16697,8 +17039,8 @@ GRANT ALL ON FUNCTION public.choose_usawp_membership(p_number text) TO authentic
 -- Name: TABLE signups; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,MAINTAIN ON TABLE public.signups TO anon;
-GRANT SELECT,MAINTAIN ON TABLE public.signups TO authenticated;
+GRANT SELECT ON TABLE public.signups TO anon;
+GRANT SELECT ON TABLE public.signups TO authenticated;
 GRANT ALL ON TABLE public.signups TO service_role;
 
 --
@@ -16933,8 +17275,8 @@ GRANT ALL ON FUNCTION public.coach_find_walk_in_players(p_practice uuid, p_query
 -- Name: TABLE credits; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,MAINTAIN ON TABLE public.credits TO anon;
-GRANT SELECT,MAINTAIN ON TABLE public.credits TO authenticated;
+GRANT SELECT ON TABLE public.credits TO anon;
+GRANT SELECT ON TABLE public.credits TO authenticated;
 GRANT ALL ON TABLE public.credits TO service_role;
 
 --
@@ -17066,6 +17408,14 @@ GRANT ALL ON FUNCTION public.coach_player_skills(p_player uuid) TO service_role;
 GRANT ALL ON FUNCTION public.coach_player_skills(p_player uuid) TO authenticated;
 
 --
+-- Name: FUNCTION coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text) TO service_role;
+GRANT ALL ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text) TO authenticated;
+
+--
 -- Name: FUNCTION coach_problems(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -17157,6 +17507,14 @@ GRANT ALL ON FUNCTION public.coach_remove_play(p_play uuid) TO service_role;
 GRANT ALL ON FUNCTION public.coach_remove_play(p_play uuid) TO authenticated;
 
 --
+-- Name: FUNCTION coach_remove_team_news(p_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_remove_team_news(p_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_remove_team_news(p_id uuid) TO service_role;
+GRANT ALL ON FUNCTION public.coach_remove_team_news(p_id uuid) TO authenticated;
+
+--
 -- Name: FUNCTION coach_remove_video_clip(p_id uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -17219,6 +17577,14 @@ GRANT ALL ON FUNCTION public.coach_save_pause(p_user uuid, p_starts date, p_ends
 REVOKE ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid, p_allow_replace boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid, p_allow_replace boolean) TO service_role;
 GRANT ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid, p_allow_replace boolean) TO authenticated;
+
+--
+-- Name: FUNCTION coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean) TO service_role;
+GRANT ALL ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean) TO authenticated;
 
 --
 -- Name: FUNCTION coach_save_video_clip(p_kind text, p_target text, p_title text, p_url text); Type: ACL; Schema: public; Owner: -
@@ -19288,6 +19654,14 @@ GRANT ALL ON FUNCTION public.switch_role(p_signup uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.switch_role_before_pause(p_signup uuid) FROM PUBLIC;
 
 --
+-- Name: FUNCTION team_news_feed(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.team_news_feed() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.team_news_feed() TO service_role;
+GRANT ALL ON FUNCTION public.team_news_feed() TO authenticated;
+
+--
 -- Name: FUNCTION teamup_credit_cents(p_user uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -19314,6 +19688,14 @@ GRANT ALL ON TABLE public.tiers TO service_role;
 
 REVOKE ALL ON FUNCTION public.tier_of(p_user uuid, p_at timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.tier_of(p_user uuid, p_at timestamp with time zone) TO service_role;
+
+--
+-- Name: FUNCTION tournament_calendar(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.tournament_calendar() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.tournament_calendar() TO service_role;
+GRANT ALL ON FUNCTION public.tournament_calendar() TO authenticated;
 
 --
 -- Name: FUNCTION true_up_credit(p_signup uuid, p_card integer); Type: ACL; Schema: public; Owner: -
@@ -20031,6 +20413,18 @@ GRANT ALL ON TABLE public.staff_invites TO service_role;
 --
 
 GRANT ALL ON TABLE public.staff_notes TO service_role;
+
+--
+-- Name: TABLE team_news; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.team_news TO service_role;
+
+--
+-- Name: TABLE tournaments; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.tournaments TO service_role;
 
 --
 -- Name: TABLE venues; Type: ACL; Schema: public; Owner: -

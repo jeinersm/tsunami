@@ -17,9 +17,9 @@ import {
 } from "./view-helpers.js?v=__BUILD__";
 
 const REPORTS = [
-  ["problems", "Problems", "What needs a look, and the money check"],
-  ["money", "Money", "What came in, and what was refunded"],
-  ["attendance", "Attendance", "How many come, by week and by session"],
+  ["problems", "Problems", "Items to review and payment sync"],
+  ["money", "Money", "Revenue and refunds"],
+  ["attendance", "Attendance", "Attendance by week and session"],
   ["members", "Members", "Renewals, birthdays, account credit and pauses"],
   ["activity", "Activity", "Who changed what, and when"],
 ];
@@ -214,10 +214,10 @@ export function createCoachReports(
     return h(
       "section",
       { class: "panel", id: "app-errors" },
-      h("h2", { text: "The app itself" }),
+      h("h2", { text: "App errors & bug reports" }),
       explain(
         "Errors on people's phones, and problems they reported.",
-        'What people sent with "Report a problem" is here too. The app never adds a name, so you only see one if the person typed it. Each is kept for 90 days.',
+        'Reports from "Report a problem" appear here too. Reports are anonymous unless the player includes their name, and are kept for 90 days.',
       ),
       errors.length
         ? h(
@@ -246,7 +246,7 @@ export function createCoachReports(
                 h(
                   "details",
                   {},
-                  h("summary", { "data-k": "app-error:" + e.id, text: "Details for whoever fixes it" }),
+                  h("summary", { "data-k": "app-error:" + e.id, text: "Technical details" }),
                   h("pre", {
                     text: [e.place, "version " + (e.build || "not published"), e.details].filter(Boolean).join("\n"),
                   }),
@@ -281,7 +281,7 @@ export function createCoachReports(
                   {},
                   h("span", {
                     class: "chip " + (x.level === "bad" ? "bad" : "warn"),
-                    text: x.level === "bad" ? "Needs a look" : "Heads up",
+                    text: x.level === "bad" ? "Needs review" : "Heads up",
                   }),
                   h("p", { text: x.message }),
                 ),
@@ -296,7 +296,7 @@ export function createCoachReports(
                       rel: "noopener",
                       text: "Open in Stripe",
                     }),
-                    h("button", { class: "btn sm", text: "Mark as looked at", onclick: () => reviewProblem(x) }),
+                    h("button", { class: "btn sm", text: "Mark reviewed", onclick: () => reviewProblem(x) }),
                   )
                   : null,
               )
@@ -304,7 +304,7 @@ export function createCoachReports(
           )
           : packHolds?.length
           ? null
-          : h("div", { class: "empty", text: "Nothing needs a look." }),
+          : h("div", { class: "empty", text: "Nothing to review." }),
       ),
       packHolds === null || packHolds?.length ? packCheckoutReport(packHolds) : null,
       appErrorsReport(appErrors || []),
@@ -461,7 +461,7 @@ export function createCoachReports(
   function reviewProblem(x) {
     const v = { note: "" };
     const close = modal([
-      h("h3", { text: "Mark as looked at" }),
+      h("h3", { text: "Mark reviewed" }),
       h("p", { text: x.message }),
       h(
         "label",
@@ -481,7 +481,7 @@ export function createCoachReports(
         h("button", { class: "btn ghost", text: "Cancel", onclick: () => close() }),
         h("button", {
           class: "btn primary",
-          text: "Mark as looked at",
+          text: "Mark reviewed",
           onclick: () => {
             close();
             act(async () => {
@@ -511,7 +511,7 @@ export function createCoachReports(
         { class: "panel" },
         h("h2", { text: "Money" }),
         explain(
-          "Money taken in through the app, by month and kind.",
+          "App revenue by month and category.",
           "Net is what the club keeps after refunds and Stripe's fees.",
         ),
         h(
