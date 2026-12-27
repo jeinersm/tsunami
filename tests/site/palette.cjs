@@ -85,7 +85,13 @@ function paletteChecks(site) {
     "colours: one dark mode in Golden Gate mode too",
   );
   for (
-    const [mode, c, textMin, shapeMin] of [["light", day, 4.5, 3], ["dark", night, 4.5, 3], ["sun", sun, 7, 4.5], ["light Golden Gate", gate, 4.5, 3], ["dark Golden Gate", gateNight, 4.5, 3]]
+    const [mode, c, textMin, shapeMin] of [
+      ["light", day, 4.5, 3],
+      ["dark", night, 4.5, 3],
+      ["sun", sun, 7, 4.5],
+      ["light Golden Gate", gate, 4.5, 3],
+      ["dark Golden Gate", gateNight, 4.5, 3],
+    ]
   ) {
     const weak = (pairs, least) =>
       pairs.flatMap(([a, backs]) =>
