@@ -106,10 +106,9 @@ function cleanSteps(steps, kind) {
   });
 }
 
-function wingInBox(step, formation) {
-  const wings = formation === "6v5" ? ["1", "6"] : formation === "6v6" ? ["1", "5"] : [];
-  for (const spot of wings) {
-    const pt = step.at?.[spot];
+function offenseInBox(step) {
+  for (const [spot, pt] of Object.entries(step.at || {})) {
+    if (spot.startsWith("X") || spot === "G") continue;
     if (pt && pt[0] > 241 && pt[0] < 478 && pt[1] > 298 && pt[1] < 354) return spot;
   }
   return null;
@@ -637,11 +636,11 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
       ),
     );
 
-    const boxSpot = wingInBox(step, state.formation);
+    const boxSpot = offenseInBox(step);
     const boxHint = boxSpot
       ? h("p", {
         class: "muted editor-hint",
-        text: "Note: Wing " + boxSpot + " is inside the 2m goal box (wings stay outside the box).",
+        text: "Note: Player " + boxSpot + " is inside the 2m goal box. Check that they are behind the ball.",
       })
       : null;
 
