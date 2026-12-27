@@ -77,6 +77,26 @@ export const S = {
   problems: [],
 };
 // Tiers stay off until the team decides what they are (Dec 12). The database keeps them; the screens hide them.
+// Explicit partition of S into server-cached data vs. screen-local transient UI state.
+export const S_UI_KEYS = Object.freeze([
+  "allNeeds",
+  "justIn",
+  "playId",
+  "goTo",
+  "coachTab",
+  "view",
+  "tab",
+  "open",
+  "manage",
+  "menu",
+  "readyScreen",
+  "err",
+  "confirming",
+  "authMode",
+  "signUpSent",
+  "recovery",
+  "problems",
+]);
 export const TIERS_ON = false;
 export let busy = false;
 // While something is saving, buttons are off. That shows through a class on #app, switched on and off directly, not
