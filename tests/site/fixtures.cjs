@@ -251,7 +251,7 @@ function fixtures(over = {}) {
         cap_numbers: null,
         cap_numbers_added: null,
         season_notes_off: false,
-        season_match_on: false,
+        season_match_on: true,
       }],
       settings: [{
         id: 1,
