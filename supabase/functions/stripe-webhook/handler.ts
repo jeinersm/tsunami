@@ -419,6 +419,7 @@ async function recordSucceededRefunds(intent: string, deps: Deps) {
         p_intent: intent,
         p_refund: refund.id,
         p_amount: refund.amount,
+        ...(refund.metadata?.request_id ? { p_request_id: refund.metadata.request_id } : {}),
       });
       if (
         refund.metadata?.signup_id || refund.metadata?.kind === "membership_once" || refund.metadata?.kind === "pack"
@@ -457,6 +458,7 @@ async function refundChanged(refund: Stripe.Refund, deps: Deps) {
       p_intent: idOf(refund.payment_intent),
       p_refund: refund.id,
       p_amount: refund.amount,
+      ...(refund.metadata?.request_id ? { p_request_id: refund.metadata.request_id } : {}),
     });
   }
   if (refundFailed(refund)) {
