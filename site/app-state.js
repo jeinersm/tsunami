@@ -306,10 +306,10 @@ export function modal(content) {
     }
   };
   const dismiss = () => {
-    const keep = sheet.querySelector("button[data-dismiss]") ||
+    const keep = sheet.querySelector("[data-dismiss]") ||
       [...sheet.querySelectorAll("button")].find((b) =>
-      /^(Close|Cancel|Keep|Keep my account|Not now)$/.test(b.textContent.trim())
-    );
+        /^(Close|Cancel|Keep|Keep my account|Not now)$/.test(b.textContent.trim())
+      );
     if (keep) keep.click();
     else close();
   };
