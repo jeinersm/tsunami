@@ -175,3 +175,21 @@ export const explain = (line, more) => [
     h("p", { text: more }),
   ),
 ];
+
+// Immutable startup context shared by view modules (replaces mutable connect* setters).
+let _appCtx = null;
+export function initAppCtx(ctx) {
+  if (_appCtx) throw new Error("App context is already initialized.");
+  if (!ctx || typeof ctx.act !== "function" || typeof ctx.refresh !== "function" || typeof ctx.render !== "function") {
+    throw new Error("App context requires act, refresh, and render functions.");
+  }
+  _appCtx = Object.freeze({ ...ctx });
+  return _appCtx;
+}
+export function getAppCtx() {
+  if (!_appCtx) throw new Error("App context accessed before initAppCtx().");
+  return _appCtx;
+}
+export function _resetAppCtxForTests() {
+  _appCtx = null;
+}
