@@ -130,7 +130,17 @@ function paletteChecks(site) {
   // Every static CSS class token referenced in site JS/HTML must be defined in styles.css (catches typos like .msg.err).
   const definedClasses = new Set([...css.matchAll(/\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g)].map((m) => m[1]));
   // Semantic / DOM query hook classes intentionally unstyled in styles.css (keep minimal; never add visual state classes here).
-  const JS_HOOK_CLASSES = new Set(["wrap", "ci-filter", "member", "staff-note-box", "mhist", "paused", "tu-merge", "cap-numbers"]);
+  const JS_HOOK_CLASSES = new Set([
+    "wrap",
+    "ci-filter",
+    "member",
+    "staff-note-box",
+    "mhist",
+    "paused",
+    "tu-merge",
+    "cap-numbers",
+    "video-clips",
+  ]);
   const missingClasses = [];
   for (const f of fs.readdirSync(site).filter((f) => /\.(js|html)$/.test(f) && f !== "debug.js")) {
     const src = fs.readFileSync(path.join(site, f), "utf8");
