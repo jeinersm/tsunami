@@ -1,6 +1,6 @@
 -- Private season rank and practice matching between players who have opted in to matching.
-alter table public.profiles add column season_match_on boolean not null default false;
-comment on column public.profiles.season_match_on is 'The player opted in to appearing in practice matches.';
+alter table public.profiles add column season_match_on boolean not null default true;
+comment on column public.profiles.season_match_on is 'The player has not opted out of practice matches.';
 
 create function public.set_my_season_match(p_on boolean) returns void
 language plpgsql security definer set search_path = public as $$
