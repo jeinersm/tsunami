@@ -9052,6 +9052,7 @@ rollback;
 \i supabase/migrations/20261227020000_tournament_calendar.sql
 \i supabase/migrations/20261227030000_split_cron_tokens.sql
 \i supabase/migrations/20261227040000_harden_app_errors_and_alerts.sql
+\i supabase/migrations/20261227050000_copy_polish.sql
 select pg_temp.chk('rule: signed-out visitors can run two database functions: the schedule, and reporting an app error',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
@@ -9806,6 +9807,46 @@ update public.profiles set role = 'coach' where id = :'W3_COACH';
   select public.coach_remove_video_clip(:'skill_clip');
   select pg_temp.chk('video clips: removed clip is gone',
     jsonb_array_length(public.my_video_clips()) = 0);
+rollback;
+\i supabase/migrations/20261227070000_close_account_wipe_allergies.sql
+-- Hotfix: close_account() wipes allergies, cap_numbers, season flags, and push queues, and fails if a new
+-- non-structural column is added to public.profiles without being handled in close_account().
+begin;
+\set CA_P 92aa0000-0000-0000-0000-0000000000a1
+select pg_temp.acct(:'CA_P', 'Close', 'Test', date '1990-01-01');
+update public.profiles
+  set allergies = 'Peanuts',
+      medical_notes = 'Asthma',
+      cap_numbers = array['7', '12'],
+      cap_numbers_added = '{"7":"2026-12-01","12":"2026-12-01"}'::jsonb,
+      season_notes_off = true,
+      season_match_on = true
+  where id = :'CA_P';
+insert into public.push_subscriptions (user_id, endpoint, p256dh, auth)
+  values (:'CA_P', 'https://push.example.test/close-account', 'k', 'a');
+insert into public.push_outbox (user_id, kind, title, body)
+  values (:'CA_P', 'test', 'Hello', 'World');
+
+select public.close_account(:'CA_P');
+
+select pg_temp.chk('close_account: allergies, cap_numbers, season flags, and push queues are wiped',
+  (select allergies is null and medical_notes is null and cap_numbers is null and cap_numbers_added is null
+          and not season_notes_off and not season_match_on
+     from public.profiles where id = :'CA_P')
+  and not exists (select 1 from public.push_subscriptions where user_id = :'CA_P')
+  and not exists (select 1 from public.push_outbox where user_id = :'CA_P'));
+
+-- Guard against future profile columns silently leaking PII after account closure.
+select pg_temp.chk('close_account: every non-structural profiles column is explicitly handled',
+  not exists (
+    select 1
+    from information_schema.columns c
+    where c.table_schema = 'public'
+      and c.table_name = 'profiles'
+      and c.column_name not in ('id', 'role', 'created_at', 'closed_at', 'stripe_customer_id',
+                                'code_of_conduct_at', 'profile_confirmed_at')
+      and position(c.column_name in pg_get_functiondef('public.close_account(uuid)'::regprocedure)) = 0
+  ));
 rollback;
 
 -- Manual refund reservations (Gold Medal Wave 0).

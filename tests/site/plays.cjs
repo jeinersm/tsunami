@@ -199,8 +199,8 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   ok(
     /Steady eggbeater/.test(await sk.innerText()) &&
       /Coach note \(private\): Keep knees wide on pivots\./.test(await sk.innerText()) &&
-      await sk.getByRole("button", { name: "Intermediate" }).isVisible() &&
-      await sk.getByRole("button", { name: "Competitive" }).isVisible(),
+      await sk.getByRole("button", { name: "Intermediate", exact: true }).isVisible() &&
+      await sk.getByRole("button", { name: "Competitive", exact: true }).isVisible(),
     "skills: shows Recreational Fundamentals, private coach note, Intermediate, and Competitive tiers",
   );
   await sk.getByRole("button", { name: "Comfortable" }).click();
@@ -210,9 +210,9 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
       /1 of 1 comfortable/.test(await sk.innerText()),
     "skills: player updates self-check status and sees updated progress count",
   );
-  await sk.getByRole("button", { name: "Intermediate" }).click();
+  await sk.getByRole("button", { name: "Intermediate", exact: true }).click();
   ok(/Head-up dribbling/.test(await sk.innerText()), "skills: switches to Intermediate tier");
-  await sk.getByRole("button", { name: "Competitive" }).click();
+  await sk.getByRole("button", { name: "Competitive", exact: true }).click();
   ok(/6-on-5 reads/.test(await sk.innerText()), "skills: switches to Competitive tier");
   await done(t);
   t = await page(
@@ -253,10 +253,10 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   ok(/Explosive polo quickness/.test(await sets.innerText()), "swim-sets: switches to Competitive sets");
   await sets.getByRole("button", { name: "Dryland" }).click();
   ok(/12-minute pool-deck AMRAP/.test(await sets.innerText()), "swim-sets: shows Dryland circuits");
-  await sets.getByRole("button", { name: "Arm's-length text" }).click();
+  await sets.getByRole("button", { name: "Large text" }).click();
   ok(
     await sets.evaluate((el) => el.classList.contains("deck-big")),
-    "swim-sets: Arm's-length text toggles larger high-contrast deck mode",
+    "swim-sets: Large text toggles larger high-contrast deck mode",
   );
   await done(t);
 
