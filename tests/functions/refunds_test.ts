@@ -2,7 +2,12 @@
 // against a real local Postgres with all migrations. Only Stripe is faked.
 // Run: deno task test:functions
 import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
-import { coachRefund, refundSignupWith, sendOwedRefunds } from "../../supabase/functions/_shared/refund_core.ts";
+import {
+  coachRefund,
+  CoachRefundConflict,
+  refundSignupWith,
+  sendOwedRefunds,
+} from "../../supabase/functions/_shared/refund_core.ts";
 import type { Rpc } from "../../supabase/functions/_shared/types.ts";
 import { makeWebhookHandler } from "../../supabase/functions/stripe-webhook/handler.ts";
 import {
@@ -131,7 +136,7 @@ Deno.test("a coach refunds part of a payment, a retried click refunds once, then
     Error,
     "left to refund",
   );
-  assertEquals(stripe.refundsMade.filter((r) => r.idempotencyKey?.startsWith("coach-refund-")).length, 3);
+  assertEquals(stripe.refundsMade.filter((r) => r.idempotencyKey?.startsWith("coach-refund-")).length, 2);
   // The activity log has one line per refund, by this coach, however many times the first click was sent.
   const log =
     await sql`select actor, summary from public.activity_log where action = 'refund' and details ->> 'payment_id' = ${pay.id}
@@ -149,7 +154,7 @@ Deno.test("a player cannot use coach refunds", opts, async () => {
   await assertRejects(
     () => coachRefund(deps, { paymentId: pay.id, amount: 100, requestId: "req-dddddddd", actor: who }),
     Error,
-    "Coaches only",
+    "Admins only",
   );
 });
 
@@ -469,7 +474,7 @@ Deno.test(
 
     // The admin tries the card again from Payments.
     const [pay] = await sql`select id from public.payments where stripe_id = ${pi}`;
-    await coachRefund(deps, { paymentId: pay.id, amount: 750, requestId: uniq("req-again"), actor: await coach() });
+    await coachRefund(deps, { paymentId: pay.id, amount: 750, requestId: crypto.randomUUID(), actor: await coach() });
     assertEquals(await listed(pi), { status: "partly_refunded", refunded_cents: 750 });
     assertEquals(await problem(failed.data.object.id as string), []);
   },
@@ -584,11 +589,16 @@ Deno.test("a membership refund that fails can be refunded again", opts, async ()
   await send(event("invoice.paid", inv));
   stripe.amounts.set(pi, 6000);
   const [pay] = await sql`select id from public.payments where stripe_id = ${inv.id}`;
-  await coachRefund(deps, { paymentId: pay.id, amount: 6000, requestId: uniq("req-mem"), actor: boss });
+  await coachRefund(deps, { paymentId: pay.id, amount: 6000, requestId: crypto.randomUUID(), actor: boss });
   assertEquals((await listed(inv.id)).status, "refunded");
   assertEquals(await send(stripe.refundFails(pi, "lost_or_stolen_card")), 200);
   assertEquals(await listed(inv.id), { status: "paid", refunded_cents: 0 });
-  const again = await coachRefund(deps, { paymentId: pay.id, amount: 6000, requestId: uniq("req-mem"), actor: boss });
+  const again = await coachRefund(deps, {
+    paymentId: pay.id,
+    amount: 6000,
+    requestId: crypto.randomUUID(),
+    actor: boss,
+  });
   assertEquals([again.amount, (await listed(inv.id)).status], [6000, "refunded"]);
 });
 
@@ -616,6 +626,41 @@ Deno.test(
     assertEquals(await send(stripe.refundFails(pi, "declined")), 200);
     const [message] = await problem(await refundId(stripe, pi));
     assert(message.startsWith("A $400 refund did not go through"), message);
+  },
+);
+
+Deno.test(
+  "coachRefund returns pending without posting settled ledger row and blocks concurrent over-refund with 409 conflict",
+  opts,
+  async () => {
+    const { stripe, send, deps } = setup();
+    const { pi } = await paidSpot(send, 72);
+    const [pay] = await sql`select id from public.payments where stripe_id = ${pi}`;
+    const boss = await coach();
+    stripe.nextRefundStatus = "pending";
+    const pending = await coachRefund(deps, {
+      paymentId: pay.id,
+      amount: 1000,
+      requestId: "req-pending1",
+      actor: boss,
+    });
+    assertEquals(pending.pending, true);
+    assertEquals(pending.amount, 1000);
+    assertEquals(pending.remaining, 500);
+    assertEquals(await listed(pi), { status: "paid", refunded_cents: 0 });
+    await assertRejects(
+      () => coachRefund(deps, { paymentId: pay.id, amount: 600, requestId: "req-pending2", actor: boss }),
+      CoachRefundConflict,
+      "already in progress",
+    );
+    // A synchronous Stripe failure releases the reservation immediately without writing a settled ledger row.
+    stripe.nextRefundStatus = "failed";
+    await assertRejects(
+      () => coachRefund(deps, { paymentId: pay.id, amount: 500, requestId: "req-failed01", actor: boss }),
+      Error,
+      "No money was sent back",
+    );
+    assertEquals(await listed(pi), { status: "paid", refunded_cents: 0 });
   },
 );
 

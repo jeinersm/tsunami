@@ -195,7 +195,7 @@ function twoStepPanel() {
       { class: "panel" },
       h("h2", { text: "Set up two-step sign-in" }),
       explain(
-        "Coach tools need a second step. It takes a minute.",
+        "Set up two-step sign-in to access coach tools.",
         "Coaches can see players' contact, emergency and medical details and refund payments, so coach tools need a 6-digit code from an authenticator app on your phone (1Password, Google Authenticator, Authy or Microsoft Authenticator).",
       ),
       h(
@@ -1175,7 +1175,7 @@ export function coachView() {
   if (!isStaff()) {
     return [
       h("a", { href: "#practices", class: "link", text: "← Practices" }),
-      h("div", { class: "empty", text: "Coach tools are for coaches. Need them? Ask an admin to add you." }),
+      h("div", { class: "empty", text: "Coach tools are for coaches. Ask an admin if you need access." }),
     ];
   }
   if (isCoachOnly()) {

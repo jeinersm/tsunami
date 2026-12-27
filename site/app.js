@@ -201,8 +201,8 @@ async function readManagedPractices(managed) {
   };
 }
 
-// Golden Gate mode: the app wears International Orange all day, in San Francisco, on a day with an Olympic Club session.
-// The days are kept on the phone, so the next visit starts in the right colours instead of changing as it loads.
+// Golden Gate mode follows Olympic Club dates and big tournament weeks in Pacific time.
+// Olympic Club days are kept on the phone so the next visit starts with the right colours.
 const GATE = "tsunami.gate";
 let gateDays = [];
 try {
@@ -220,10 +220,18 @@ function rememberGate(practices) {
   } catch { /* as above */ }
 }
 function goldenGate() {
-  const on = !(S.authKnown && !S.session) && gateDays.includes(isoDay(S.now)), root = document.documentElement;
+  const day = isoDay(S.now), root = document.documentElement;
+  const olympic = !(S.authKnown && !S.session) && gateDays.includes(day);
+  const tournament = !!S.session &&
+    !!S.tournaments?.some(({ golden_gate_from, ends_on }) =>
+      golden_gate_from && golden_gate_from <= day && day <= ends_on
+    );
+  const on = olympic || tournament;
+  const subtitle = $(".brand small");
+  const label = olympic ? "Olympic Club day" : tournament ? "Tournament week" : "Practice signup";
+  if (subtitle.textContent !== label) subtitle.textContent = label;
   if (root.classList.contains("gate") === on) return;
   root.classList.toggle("gate", on);
-  $(".brand small").textContent = on ? "Olympic Club day" : "Practice signup";
   for (const bar of document.querySelectorAll('meta[name="theme-color"]')) { // the phone's status bar
     bar.dataset.usual ||= bar.content;
     bar.content = on ? (bar.media.includes("dark") ? "#9c2b22" : "#c0362c") : bar.dataset.usual;
@@ -361,8 +369,30 @@ const checkinQueries = {
   readPractice: (id) => q(sb.from("practices").select("*").eq("id", id).gte("ends_at", practiceCutoff()).maybeSingle()),
 };
 
+let tournamentRefreshAt = 0, tournamentsPage;
+function syncTournamentWeeks() {
+  if (!S.session || Date.now() < tournamentRefreshAt) return;
+  const revision = sessionRevision;
+  const retryAt = tournamentRefreshAt = Date.now() + 60_000;
+  rpc("tournament_calendar").then((rows) => {
+    if (revision !== sessionRevision || retryAt !== tournamentRefreshAt) return;
+    S.tournaments = rows;
+    goldenGate();
+  }, () => {});
+}
+
+async function readTournamentScreen() {
+  const [feature, tournaments] = await Promise.all([
+    import("./tournaments.js?v=__BUILD__"),
+    rpc("tournament_calendar"),
+  ]);
+  tournamentsPage = feature.tournamentsPage;
+  return { tournaments };
+}
+
 let activeRefresh = null;
 function refresh({ background = false, replace = false, updateRoster = false } = {}) {
+  if (S.view !== "tournaments") syncTournamentWeeks();
   if (!sb || !S.authKnown || S.view === "training" || S.view === "sets" || S.view === "new-player") {
     render();
     return Promise.resolve();
@@ -415,10 +445,12 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         else if (view === "checkin") data = await coachCheckin.readScreen(ci, current, checkinQueries);
         else if (view === "plays") data = await readPlaysScreen(playId);
         else if (view === "skills") data = await readSkillsScreen();
-        else data = await readPracticeScreen(uid, managed, opened, current);
+        else if (view === "tournaments") data = await readTournamentScreen();
+        else if (view !== "news") data = await readPracticeScreen(uid, managed, opened, current);
       }
       if (!current()) return;
       Object.assign(S, data, { readyScreen: screen, err: null, loadedAt: S.now });
+      if (data.tournaments) tournamentRefreshAt = Date.now() + 60_000;
       if (view === "practices" && data.practices) saveSchedule(data.practices);
       if (view === "practices") {
         setTimeout(() => {
@@ -474,7 +506,7 @@ function checkEmailPanel() {
       { class: "tips" },
       h("li", { text: "It can take a minute. If you have more than one, open the newest." }),
       h("li", { text: "Not there? Look in spam. In Gmail, mark it as not spam first, or the link won't work." }),
-      h("li", { text: "If you already have an account, no email comes. Sign in instead." }),
+      h("li", { text: "If you already have an account, we won't send a confirmation email — sign in instead." }),
     ),
     h("button", {
       class: "btn block",
@@ -550,7 +582,7 @@ function authView() {
         const mismatch = error.message === "Invalid login credentials";
         throw fieldError(
           mismatch
-            ? 'That email and password don\'t match. New here? Your TeamUp password doesn\'t work in this app, so choose "Create an account" first. Already signed up? Use "Forgot password?".'
+            ? 'Incorrect email or password. If you\'re coming from TeamUp, choose "Create an account" first — otherwise use "Forgot password?".'
             : error.message,
           mismatch ? "Password" : null,
         );
@@ -777,6 +809,7 @@ function drawMe(updateInPlace = false) {
       { class: "menu" + (S.menu ? " open" : "") },
       link("#practices", "Practices"),
       link("#training", "Training"),
+      link("#tournaments", "Tournaments"),
       link("#account", "Account and receipts"),
       isStaffRole() ? link("#coach", "Coach tools") : null,
     ),
@@ -815,7 +848,7 @@ const testNotice = () =>
       "span",
       {},
       h("b", { text: "Test version: no real money is taken. " }),
-      "To pay at Stripe's checkout, use card 4242 4242 4242 4242 with any future expiry date and any 3-digit security code.",
+      "To pay at Stripe's checkout, use card 4242 4242 4242 4242 with any future expiration date and any 3-digit security code.",
     ),
   );
 function render({ updatePractices = false, updateCheckin = false } = {}) {
@@ -877,6 +910,10 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     keepProblems();
     return;
   }
+  if (S.view === "news" && !S.session) {
+    renderTeamNews(app);
+    return;
+  }
   if (!S.session) {
     const saved = S.pubOffline && !S.pub ? savedSchedule() : null, list = savedList(saved);
     const offline = S.pubOffline ? offlineBanner(S.pub ? S.pubAt : list && saved.at, () => refresh()) : null;
@@ -909,6 +946,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       checkin: "Loading check-in…",
       plays: "Loading plays…",
       skills: "Loading skills…",
+      news: "Loading announcements…",
+      tournaments: "Loading tournaments…",
     };
     const back = S.view === "practices" ? null : h("a", { href: "#practices", class: "link", text: "← Practices" });
     const nav = S.view === "coach" && isAdmin() ? coachNav() : null;
@@ -917,6 +956,10 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       ...[testNotice(), back, nav, loadError || loading(words[S.view], S.view !== "practices"), list]
         .filter(Boolean),
     );
+    return;
+  }
+  if (S.view === "news" && !S.me?.closed_at) {
+    renderTeamNews(app);
     return;
   }
   const v = S.me?.closed_at ? account.closingView() : S.view === "account"
@@ -943,6 +986,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     ? playsPage(act)
     : S.view === "skills"
     ? skillsPage(act)
+    : S.view === "tournaments"
+    ? tournamentsPage(S.tournaments || [], act)
     : practicesView();
   const content = [testNotice(), loadError, ...v].filter(Boolean);
   if (inPlace) {
@@ -973,6 +1018,12 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   if (S.toTop || drawn !== screen) comeIn(app);
   drawn = screen;
   S.toTop = false;
+}
+function renderTeamNews(app) {
+  const revision = sessionRevision;
+  import("./team-news.js?v=__BUILD__").then((tn) => {
+    if (S.view === "news" && revision === sessionRevision && !$("#team-news")) fill(app, ...tn.teamNewsView(act));
+  });
 }
 // A screen that has just changed fades in, unless the phone is set to reduce motion. Redraws of the same screen don't.
 // It only fades: sliding it would shift what someone is reading or about to tap.
@@ -1178,7 +1229,8 @@ function restore(root, keep) {
 function route() {
   const [x, tab] = location.hash.slice(1).split("/");
   const page = screenKey();
-  S.view = ["account", "coach", "checkin", "training", "plays", "skills", "new-player", "sets"].includes(x)
+  S.view = ["account", "coach", "checkin", "training", "plays", "skills", "new-player", "sets", "news", "tournaments"]
+      .includes(x)
     ? x
     : "practices";
   if (S.view === "coach" || S.view === "checkin") loadCoach().catch(() => {}); // start now, while signing in
@@ -1265,6 +1317,8 @@ async function main() {
     showRecovery();
     if (changed) {
       nextSession();
+      tournamentRefreshAt = 0;
+      S.tournaments = null;
       account.reset();
       coachMembers?.reset();
       coachPayments?.reset();
@@ -1274,6 +1328,7 @@ async function main() {
       coachUsawp?.reset();
       activeRefresh = null;
       forgetSchedule(); // a shared device keeps nothing of the last person's
+      if (S.view === "news") $("#team-news")?.remove();
       Object.assign(S, {
         readyScreen: null,
         err: null,
@@ -1352,9 +1407,11 @@ async function main() {
     S.now = Date.now();
     if (document.visibilityState === "hidden") return;
     checkVersion(5 * 60e3);
+    goldenGate();
     const live = !S.session || S.view === "practices" || S.view === "checkin" ||
       (S.view === "coach" && S.coachTab === "practices" && isAdmin());
     if (!quiet() && live) refresh({ background: true });
+    else syncTournamentWeeks();
   }, 15000);
   // Say so as soon as the connection drops, and load again as soon as it's back.
   for (const change of ["online", "offline"]) {
@@ -1364,6 +1421,8 @@ async function main() {
   }
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
+    S.now = Date.now();
+    goldenGate();
     checkVersion(60e3);
     if (!quiet()) refresh({ background: true });
   });

@@ -217,7 +217,7 @@ function seasonRow() {
       {},
       h("b", { text: "Your " + recap.season + " season." }),
       " ",
-      h("span", { text: recap.practices + " practices, and a picture to share." }),
+      h("span", { text: recap.practices + " practices, and a shareable recap." }),
     ),
     h("button", {
       class: "btn sm",
@@ -617,7 +617,7 @@ function spotPanel(p, b) {
         " ",
         usawPrompting(S.me?.usaw_status)
           ? null
-          : h("a", { href: "#account", text: "Update your expiry date", onclick: account.startEditing }),
+          : h("a", { href: "#account", text: "Update your expiration date", onclick: account.startEditing }),
       ),
     );
   }
@@ -1114,7 +1114,7 @@ function statusBanners() {
         "div",
         { class: "banner info", "data-k": "confirming:" + S.confirming.kind + ":" + S.confirming.id },
         h("b", { text: S.confirming.kind === "member" ? "Confirming your membership…" : "Confirming payment…" }),
-        "Stripe is telling us about your payment. This usually takes a few seconds.",
+        "Confirming your payment with Stripe. This usually takes a few seconds.",
       )
       : null,
   ].filter(Boolean);

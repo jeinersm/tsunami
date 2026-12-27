@@ -6082,6 +6082,8 @@ select pg_temp.chk('pack refund: an all-credit payment returns its pro-rata shar
   (select (q ->> 'card_cents')::int = 0 and (q ->> 'credit_cents')::int = 3250
    from public.pack_refund_quote(:'rounding_pack') q));
 
+rollback;
+
 \i supabase/migrations/20261221033000_pending_cancellation_refunds.sql
 
 begin;
@@ -9045,6 +9047,12 @@ rollback;
 \i supabase/migrations/20261226010000_plays_formation_and_rename.sql
 \i supabase/migrations/20261226020000_season_rank_match.sql
 \i supabase/migrations/20261227000000_video_clips.sql
+\i supabase/migrations/20261227003000_coach_refund_reservations.sql
+\i supabase/migrations/20261227010000_team_news.sql
+\i supabase/migrations/20261227020000_tournament_calendar.sql
+\i supabase/migrations/20261227030000_split_cron_tokens.sql
+\i supabase/migrations/20261227040000_harden_app_errors_and_alerts.sql
+\i supabase/migrations/20261227050000_copy_polish.sql
 select pg_temp.chk('rule: signed-out visitors can run two database functions: the schedule, and reporting an app error',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
@@ -9197,6 +9205,8 @@ select pg_temp.fails('errors: an empty note is refused', $q$select pg_temp.oops(
 select pg_temp.oops('TypeError: x is undefined');
 select pg_temp.chk('errors: the same one again is counted, not repeated', (select count(*) = 1 and max(times) = 2
   from public.app_errors));
+select pg_temp.chk('errors: only signed-in hits contribute to the signed-in tally',
+  (select from_auth and auth_times = 1 and times = 2 from public.app_errors));
 select pg_temp.oops('TypeError: x is undefined', 'b');
 select pg_temp.chk('errors: ...and is new again in another version', (select count(*) = 2 from public.app_errors));
 select pg_temp.oops('SyntaxError: "Dana Smith 1990" is not valid JSON, dana.smith+pool@example.com, (415) 555-0100, '
@@ -9225,11 +9235,15 @@ select pg_temp.as_user(:'AE_C', 'aal1');
 select pg_temp.fails('errors: ...but not without two-step sign-in', 'select * from public.coach_app_errors()',
   'Coaches only');
 select pg_temp.as_user(null);
-select pg_temp.chk('errors: a flood stops at 200 new ones in a day',
-  (select count(*) filter (where pg_temp.oops('flood ' || g || 'x', 'f')) = 196 from generate_series(1, 300) g));
+select pg_temp.chk('errors: an unauthenticated flood stops at 40 new ones in a day',
+  (select count(*) filter (where pg_temp.oops('anon flood ' || g || 'x', 'f')) = 40 from generate_series(1, 60) g));
 select pg_temp.chk('errors: ...one already known is still counted', pg_temp.oops('TypeError: x is undefined'));
-select pg_temp.chk('errors: ...and notes have their own limit of 50',
-  (select count(*) filter (where pg_temp.oops('note ' || g, 'f', 'note')) = 49 from generate_series(1, 80) g));
+select pg_temp.as_user(:'AE_P');
+select pg_temp.chk('errors: ...while signed-in players keep their own 200/day budget',
+  (select count(*) filter (where pg_temp.oops('auth flood ' || g || 'x', 'f')) = 196 from generate_series(1, 250) g));
+select pg_temp.as_user(null);
+select pg_temp.chk('errors: anonymous notes have their own limit of 10',
+  (select count(*) filter (where pg_temp.oops('note ' || g, 'f', 'note')) = 10 from generate_series(1, 80) g));
 update public.app_errors set first_at = now() - interval '25 hours' where build = 'f';
 select pg_temp.chk('errors: the next day they are taken again', pg_temp.oops('a new day', 'g'));
 update public.app_errors set last_at = now() - interval '90 days 1 hour' where build = 'c';
@@ -9368,14 +9382,23 @@ update public.money_checks set ran_at = now() - interval '27 hours';
 select pg_temp.chk('alerts: a money check that stopped running', public.app_problems() = array['money_late']);
 update public.money_checks set ran_at = now();
 delete from public.app_errors;
-insert into public.app_errors (kind, fingerprint, message, place, screen, build, browser, details, times, first_at)
-  values ('error', 'new', 'x', 'x', 'x', 'x', 'x', '', 19, now() - interval '50 minutes'),
-    ('error', 'old', 'x', 'x', 'x', 'x', 'x', '', 500, now() - interval '61 minutes'),
-    ('note', 'note', 'x', 'x', 'x', 'x', 'x', '', 5, now());
-select pg_temp.chk('alerts: a few new errors on phones are not a burst, whatever old ones and notes add up to',
+insert into public.app_errors (kind, fingerprint, message, place, screen, build, browser, details,
+  times, first_at, from_auth, auth_times)
+  values ('error', 'anon_spam', 'x', 'x', 'x', 'x', 'x', '', 25, now() - interval '50 minutes', false, 0),
+    ('error', 'auth_new', 'x', 'x', 'x', 'x', 'x', '', 14, now() - interval '50 minutes', true, 14),
+    ('error', 'old', 'x', 'x', 'x', 'x', 'x', '', 500, now() - interval '61 minutes', true, 500),
+    ('note', 'note', 'x', 'x', 'x', 'x', 'x', '', 5, now(), true, 5);
+select pg_temp.chk('alerts: one anonymous fingerprint or < 15 signed-in errors are not a burst',
   public.app_problems() = '{}');
-update public.app_errors set times = 20 where fingerprint = 'new';
-select pg_temp.chk('...20 within an hour are', public.app_problems() = array['errors']);
+update public.app_errors set times = 15, auth_times = 15 where fingerprint = 'auth_new';
+select pg_temp.chk('...15 signed-in errors within an hour are', public.app_problems() = array['errors']);
+delete from public.app_errors;
+insert into public.app_errors (kind, fingerprint, message, place, screen, build, browser, details,
+  times, first_at, from_auth)
+  select 'error', 'anon_' || g, 'x', 'x', 'x', 'x', 'x', '', 6, now() - interval '30 minutes', false
+  from generate_series(1, 5) g;
+select pg_temp.chk('...and 5 distinct anonymous fingerprints totaling 30 hits also alert',
+  public.app_problems() = array['errors']);
 delete from public.app_errors;
 update public.money_checks set ran_at = now() - interval '27 hours';
 select pg_temp.chk('alerts: a problem in the database is told at the first check',
@@ -9786,4 +9809,171 @@ update public.profiles set role = 'coach' where id = :'W3_COACH';
     jsonb_array_length(public.my_video_clips()) = 0);
 rollback;
 
+-- Manual refund reservations (Gold Medal Wave 0).
+begin;
+\set RS_ADMIN 91a90000-0000-0000-0000-0000000000b1
+\set RS_PLAYER 91a90000-0000-0000-0000-0000000000b2
+select pg_temp.acct(:'RS_ADMIN', 'Refund', 'Admin', date '1990-01-01');
+select pg_temp.acct(:'RS_PLAYER', 'Refund', 'Player', date '1990-01-01');
+update public.profiles set role = 'admin' where id = :'RS_ADMIN';
+insert into public.payments(user_id, kind, description, amount_cents, stripe_id)
+values (:'RS_PLAYER', 'membership', 'Refund reservation fixture', 1500, 'pi_reservation_test')
+returning id as rs_payment \gset
+
+set local role service_role;
+select public.coach_refund_reserve(:'rs_payment', :'RS_ADMIN', 1000, 'reserve-one') as rs_plan \gset
+select pg_temp.chk('reservation: reserves once and is idempotent',
+  public.coach_refund_reserve(:'rs_payment', :'RS_ADMIN', 1000, 'reserve-one') = :'rs_plan'::jsonb);
+select pg_temp.fails('reservation: a competing request cannot over-refund',
+  format('select public.coach_refund_reserve(%L, %L, 600, %L)', :'rs_payment', :'RS_ADMIN', 'reserve-two'),
+  'already in progress', 'service_role');
+select public.coach_refund_mark_pending('reserve-one', 're_reservation_pending');
+reset role;
+select pg_temp.chk('reservation: pending holds the amount without a settled ledger entry',
+  public.coach_refund_reserved(:'rs_payment') = 1000 and public.refunded_so_far('pi_reservation_test') = 0);
+select pg_temp.as_user(:'RS_ADMIN');
+select pg_temp.fails('reservation: account credit cannot consume a pending card refund',
+  format('select public.coach_refund_as_credit(%L, 600, %L)', :'rs_payment', ''),
+  'Only $5.00', 'authenticated');
+set local role service_role;
+select public.coach_refund_release('reserve-one', 'processor refused', 're_reservation_pending');
+select public.record_refund_failed('re_reservation_pending', 'pi_reservation_test', 1000, 'failed', '{}');
+reset role;
+select pg_temp.chk('reservation: a failed pending refund never writes settlement ledger rows',
+  not exists (select 1 from public.payments
+    where stripe_id in ('re_reservation_pending', 're_reservation_pending-failed')));
+set local role service_role;
+select public.coach_refund_reserve(:'rs_payment', :'RS_ADMIN', 1200, 'reserve-next');
+select public.record_refund_for_intent('pi_reservation_test', 're_reservation_success', 1200, 'reserve-next');
+select public.record_refund_for_intent('pi_reservation_test', 're_reservation_success', 1200, 'reserve-next');
+select pg_temp.chk('reservation: a webhook settles an interrupted request and retries reuse the refund',
+  (public.coach_refund_reserve(:'rs_payment', :'RS_ADMIN', 1200, 'reserve-next') ->> 'already_succeeded')::boolean);
+reset role;
+select pg_temp.chk('reservation: settlement is recorded once and releases the reservation',
+  public.coach_refund_reserved(:'rs_payment') = 0
+  and public.refunded_so_far('pi_reservation_test') = 1200
+  and (select count(*) = 1 from public.payments where stripe_id = 're_reservation_success'));
+set local role service_role;
+select public.record_refund_failed('re_reservation_success', 'pi_reservation_test', 1200, 'failed', '{}');
+select pg_temp.fails('reservation: a later failure invalidates the previous successful response',
+  format('select public.coach_refund_reserve(%L, %L, 1200, %L)', :'rs_payment', :'RS_ADMIN', 'reserve-next'),
+  'attempt failed in Stripe', 'service_role');
+reset role;
+select pg_temp.chk('reservation: the reversal restores the refundable balance',
+  public.refunded_so_far('pi_reservation_test') = 0);
+select pg_temp.chk('reservation: browser roles cannot execute the service RPCs',
+  not has_function_privilege('anon', 'public.coach_refund_reserve(uuid,uuid,integer,text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.coach_refund_release(text,text,text)', 'execute'));
+rollback;
+
+-- Team news (D8): coach posts announcements that auto-expire after expires_on.
+begin;
+\set W3_COACH 91a90000-0000-0000-0000-0000000000a1
+\set W3_PLAYER 91a90000-0000-0000-0000-0000000000a2
+select pg_temp.acct(:'W3_COACH', 'Wave', 'Coach', date '1990-01-01');
+select pg_temp.acct(:'W3_PLAYER', 'Wave', 'Player', date '1990-01-01');
+update public.profiles set role = 'coach' where id = :'W3_COACH';
+  select pg_temp.as_user(:'W3_COACH');
+  select public.coach_post_team_news(
+    'Spring mixer', 'Meet at 7pm after practice.',
+    (now() at time zone 'America/Los_Angeles')::date, 'https://www.tsunamipolo.org', 'Details'
+  ) as post_id \gset
+  select pg_temp.fails('team news: reject a past Pacific expiry date',
+    $$select public.coach_post_team_news('Expired', 'Body', (now() at time zone 'America/Los_Angeles')::date - 1)$$,
+    'Choose today or a future expiry date');
+  select pg_temp.fails('team news: reject non-https link',
+    $$select public.coach_post_team_news(
+      'Bad', 'Body', (now() at time zone 'America/Los_Angeles')::date, 'http://example.com'
+    )$$, 'Enter a valid https:// link');
+  select pg_temp.as_user(:'W3_PLAYER');
+  select pg_temp.fails('team news: non-coach cannot post',
+    $$select public.coach_post_team_news('Hi', 'Body', (now() at time zone 'America/Los_Angeles')::date)$$,
+    'Coaches only');
+  select pg_temp.chk('team news: visible on expiry date',
+    jsonb_array_length(public.team_news_feed()) = 1);
+  update public.team_news set expires_on = (now() at time zone 'America/Los_Angeles')::date - 1
+    where id = :'post_id';
+  select pg_temp.chk('team news: disappears automatically the day after expiry',
+    jsonb_array_length(public.team_news_feed()) = 0);
+  select pg_temp.as_user(:'W3_COACH');
+  select public.coach_remove_team_news(:'post_id');
+  select pg_temp.chk('team news: removed post is gone',
+    jsonb_array_length(public.team_news_feed()) = 0);
+rollback;
+
+-- Tournament calendar and Golden Gate weeks (20261227020000).
+begin;
+\set TC_PLAYER 91a80000-0000-0000-0000-0000000000c1
+\set TC_COACH 91a80000-0000-0000-0000-0000000000c2
+select pg_temp.acct(:'TC_PLAYER', 'Pat', 'Player', date '1990-01-01');
+select pg_temp.acct(:'TC_COACH', 'Cam', 'Coach', date '1990-01-01');
+update public.profiles set role = 'coach' where id = :'TC_COACH';
+select date_trunc('week', (now() at time zone 'America/Los_Angeles')::date + 21)::date as tc_monday \gset
+
+select pg_temp.as_user(:'TC_COACH');
+select public.coach_save_tournament(' Bay Open ', :'tc_monday'::date + 5, :'tc_monday'::date + 6) as tc_id \gset
+select pg_temp.fails('tournaments: coach cannot save an invalid date range',
+  $$select public.coach_save_tournament('Bad dates', '2026-07-15', '2026-07-14')$$, 'Enter a start date');
+select public.coach_save_tournament('Past', current_date - 10, current_date - 9);
+
+select pg_temp.as_user(:'TC_PLAYER');
+select pg_temp.chk('tournaments: a signed-in player sees an upcoming name-and-date-only entry',
+  (select name = 'Bay Open' and price_cents is null and golden_gate_from is null
+     and response_due_on is null and payment_due_on is null from public.tournament_calendar() where id = :'tc_id'));
+select pg_temp.chk('tournaments: past entries stay out of the calendar',
+  not exists (select 1 from public.tournament_calendar() where name = 'Past'));
+select pg_temp.fails('tournaments: player cannot create a tournament',
+  $$select public.coach_save_tournament('Unauthorized', current_date, current_date)$$, 'Coaches only');
+
+select pg_temp.as_user(:'TC_COACH');
+select public.coach_save_tournament(
+  'Bay Open', :'tc_monday'::date + 5, :'tc_monday'::date + 6, :'tc_id', 'MLK', 6000,
+  :'tc_monday'::date - 7, :'tc_monday'::date, true
+);
+select pg_temp.as_user(:'TC_PLAYER');
+select pg_temp.chk('tournaments: big tournaments show their Monday and final day',
+  (select golden_gate_from = :'tc_monday'::date and ends_on = :'tc_monday'::date + 6
+    and price_cents = 6000 and pool_name = 'MLK' from public.tournament_calendar() where id = :'tc_id'));
+select pg_temp.chk('tournaments: raw rows are private',
+  not has_table_privilege('authenticated', 'public.tournaments', 'select, insert, update, delete'));
+select pg_temp.as_user(null);
+select pg_temp.fails('tournaments: visitors cannot ask for the calendar',
+  'select * from public.tournament_calendar()', 'permission denied', 'anon');
+select pg_temp.chk('tournaments: visitors cannot execute saves',
+  not has_function_privilege('anon',
+    'public.coach_save_tournament(text,date,date,uuid,text,integer,date,date,boolean)', 'execute'));
+rollback;
+
+-- Browser roles should not have maintenance rights from earlier GRANT ALL statements.
+do $$
+begin
+  if current_setting('server_version_num')::integer >= 170000 and exists (
+    select 1 from unnest(array['public.profiles', 'public.signups', 'public.credits']) as t(name)
+    cross join unnest(array['anon', 'authenticated']) as role(name)
+    where has_table_privilege(role.name, t.name, 'MAINTAIN')
+  ) then
+    raise exception 'Browser roles cannot maintain payment and signup tables';
+  end if;
+end;
+$$;
+
+-- Dedicated cron secrets and a database-first rollout.
+begin;
+delete from net.sent;
+select public.request_money_check();
+select pg_temp.chk('cron tokens: money-check sends both headers while the old worker is still deployed',
+  (select count(*) = 1 and bool_and(headers ->> 'x-cron-token' = 'cron-token'
+    and headers ->> 'x-money-check-token' = 'cron-token') from net.sent));
+delete from public.email_outbox;
+select public.queue_email(:'A1', 'owed', 'Cron token fixture', 'Test.');
+delete from net.sent;
+select public.request_email_send();
+select pg_temp.chk('cron tokens: email falls back to the shared token',
+  (select count(*) = 1 and bool_and(headers ->> 'x-cron-token' = 'cron-token') from net.sent));
+insert into vault.decrypted_secrets (name, decrypted_secret) values ('send_email_token', 'fixture-email-only');
+delete from net.sent;
+select public.request_email_send();
+select pg_temp.chk('cron tokens: email prefers the dedicated token',
+  (select count(*) = 1 and bool_and(headers ->> 'x-cron-token' = 'fixture-email-only') from net.sent));
+rollback;
 \echo ALL DB TESTS PASSED
