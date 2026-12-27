@@ -633,6 +633,7 @@ export interface DbFunctionReturns {
   set_actor: null;
   set_card_charge_ok: string | null;
   set_my_discount_code: Json;
+  set_my_season_match: null;
   set_my_season_notes: null;
   set_my_skill_status: null;
   shift_counting: string | null;
