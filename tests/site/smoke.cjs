@@ -2021,10 +2021,10 @@ async function done(t) {
     await done(t);
     t = await page(browser, base, seasonOf({ recap: { ...recap, practices: 1, ready: false } }), "#account");
     const matching = t.p.locator("#season_match_on");
-    ok(!await matching.isChecked(), "practice matching starts off independently of the season recap");
-    await matching.check();
+    ok(await matching.isChecked(), "practice matching starts on by default (opt-out)");
+    await matching.uncheck();
     await t.p.waitForFunction(() =>
-      window.__CALLS.some((c) => c.name === "set_my_season_match" && c.values.p_on === true)
+      window.__CALLS.some((c) => c.name === "set_my_season_match" && c.values.p_on === false)
     );
     await t.p.locator("#season_on").click();
     await t.p.waitForFunction(() => !document.querySelector("#season_on").checked);
