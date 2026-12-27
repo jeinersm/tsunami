@@ -480,14 +480,43 @@ async function refundChanged(refund: Stripe.Refund, deps: Deps) {
   }
   return { ignored: `refund ${refund.status}` };
 }
-// Record Stripe charge disputes (chargebacks) in the admin audit log so coaches and the treasurer see them immediately with the dispute ID, amount, reason, status, and evidence deadline.
-async function disputeChanged(eventType: "charge.dispute.created" | "charge.dispute.closed", dispute: Stripe.Dispute, deps: Deps) {
+// Record Stripe charge disputes (chargebacks) in the admin audit log so coaches and the treasurer see
+// them immediately with the dispute ID, amount, reason, status, and evidence deadline.
+async function disputeChanged(
+  eventType: "charge.dispute.created" | "charge.dispute.closed",
+  dispute: Stripe.Dispute,
+  deps: Deps,
+) {
   const action = eventType === "charge.dispute.created" ? "stripe_dispute_created" : "stripe_dispute_closed";
   const amount = `$${(dispute.amount / 100).toFixed(2)} ${(dispute.currency ?? "usd").toUpperCase()}`;
-  const dueBy = dispute.evidence_details?.due_by ? new Date(dispute.evidence_details.due_by * 1000).toISOString() : null;
-  const chargeId = idOf(dispute.charge); const paymentIntent = idOf(dispute.payment_intent);
-  const summary = eventType === "charge.dispute.created" ? `Stripe dispute opened (${dispute.id}): ${amount} — ${dispute.reason}${dueBy ? ` (evidence due ${dueBy.slice(0, 10)})` : ""}` : `Stripe dispute closed (${dispute.id}): ${amount} — ${dispute.status}`;
-  const details = { dispute_id: dispute.id, charge_id: chargeId, payment_intent: paymentIntent, amount_cents: dispute.amount, currency: dispute.currency, reason: dispute.reason, status: dispute.status, evidence_due_by: dueBy };
-  await deps.rpc("log_action", { p_actor: null, p_action: action, p_subject: null, p_practice: null, p_summary: summary, p_details: details });
-  deps.log?.(summary, details); return { dispute: dispute.id, status: dispute.status, action };
+  const dueBy = dispute.evidence_details?.due_by
+    ? new Date(dispute.evidence_details.due_by * 1000).toISOString()
+    : null;
+  const chargeId = idOf(dispute.charge);
+  const paymentIntent = idOf(dispute.payment_intent);
+  const summary = eventType === "charge.dispute.created"
+    ? `Stripe dispute opened (${dispute.id}): ${amount} — ${dispute.reason}${
+      dueBy ? ` (evidence due ${dueBy.slice(0, 10)})` : ""
+    }`
+    : `Stripe dispute closed (${dispute.id}): ${amount} — ${dispute.status}`;
+  const details = {
+    dispute_id: dispute.id,
+    charge_id: chargeId,
+    payment_intent: paymentIntent,
+    amount_cents: dispute.amount,
+    currency: dispute.currency,
+    reason: dispute.reason,
+    status: dispute.status,
+    evidence_due_by: dueBy,
+  };
+  await deps.rpc("log_action", {
+    p_actor: null,
+    p_action: action,
+    p_subject: null,
+    p_practice: null,
+    p_summary: summary,
+    p_details: details,
+  });
+  deps.log?.(summary, details);
+  return { dispute: dispute.id, status: dispute.status, action };
 }
