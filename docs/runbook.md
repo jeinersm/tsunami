@@ -164,3 +164,10 @@ from pg_class where relkind = 'r' order by pg_total_relation_size(oid) desc limi
 
 Don't delete anything by hand. Shorten how long it is kept, in a migration (`prune_old_records`).
 Usage so far this month is in Supabase, under the organization's **Usage** page.
+
+
+## Staging canary
+
+The nightly staging canary checks the app, the Stripe webhook’s signature requirement, and the staging money check.
+Configure `STAGING_MONEY_CHECK_TOKEN` in GitHub Actions to enable the last probe. The workflow reports failures in a
+staging canary issue. It sends neither real payments nor production email.

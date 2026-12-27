@@ -17,6 +17,7 @@ const { chromium, devices } = require("playwright");
 const { testAppErrors, testSentErrors } = require("./app-errors.cjs");
 const { testCapNumbers } = require("./cap-numbers.cjs");
 const { testPlays } = require("./plays.cjs");
+const { testTournaments } = require("./tournaments.cjs");
 const { testPasswordRecovery } = require("./password-recovery.cjs");
 const { checkLayout, layoutProblems, longAnswers, watchShifts } = require("./layout.cjs");
 const { paletteChecks } = require("./palette.cjs");
@@ -311,13 +312,14 @@ let shot = 0;
 // Also Dec 25: the hidden wave. Its code loads only in the installed app, but its styles took booking just past 142, now 143.
 // Also Dec 25: Golden Gate mode, colours and all, took both just past: 144 and 204.
 // And plays: their code loads only when opened, but the plan on a card and the styles took both just past: 146 and 206.
+// Big tournament weeks add the Pacific-date check to the shared shell. Booking now uses 147 KB of budget.
 const BUDGETS = [
   {
     name: "Booking screen",
     hash: "#practices",
     ready: "#p-p-open",
     files: 16,
-    kb: 146,
+    kb: 147,
     ms: 1500,
     playerOnly: true,
   },
@@ -1087,11 +1089,11 @@ async function done(t) {
     await t.p.getByLabel("Password").fill("my-teamup-pw");
     await t.p.getByRole("button", { name: "Sign in", exact: true }).click();
     await t.p.getByText(
-      /That email and password don't match\. New here\? Your TeamUp password doesn't work in this app/,
+      /Incorrect email or password\. If you're coming from TeamUp/,
     ).waitFor();
     ok(
       await t.p.getByText(
-        /choose "Create an account" first\. Already signed up\? Use "Forgot password\?"/,
+        /choose "Create an account" first — otherwise use "Forgot password\?"/,
       )
         .isVisible() &&
         await t.p.getByRole("heading", { name: "Sign in" }).isVisible(),
@@ -1185,7 +1187,7 @@ async function done(t) {
       await sent.waitFor();
       ok(
         /pat@example\.test/.test(await sent.innerText()) && /spam/.test(await sent.innerText()) &&
-          /If you already have an account, no email comes/.test(await sent.innerText()) &&
+          /If you already have an account, we won't send a confirmation email/.test(await sent.innerText()) &&
           await again.isDisabled() && !(await t.p.getByRole("button", { name: "Create account", exact: true }).count()),
         "sign-up: the form gives way to where the email went, what to do if it's missing, and no second try for a minute",
       );
@@ -2001,7 +2003,7 @@ async function done(t) {
       "the season recap says what is in the picture, and names nobody",
     );
     const kept = t.p.waitForEvent("download");
-    await season.getByRole("button", { name: "Save picture" }).click();
+    await season.getByRole("button", { name: "Save image" }).click();
     ok((await kept).suggestedFilename() === "tsunami-2026.png", "the picture can be saved where it can't be shared");
     await t.p.evaluate(() => {
       navigator.canShare = () => true;
@@ -2013,7 +2015,7 @@ async function done(t) {
       location.hash = "account";
     });
     await t.p.locator("#season").getByRole("button", { name: "See your season" }).click();
-    await season.getByRole("button", { name: "Share picture" }).click();
+    await season.getByRole("button", { name: "Share image" }).click();
     ok(
       await t.p.evaluate(() => window.__shared.join()) === "image/png tsunami-2026.png",
       "...stays on Account, and opens the phone's share sheet",
@@ -3329,7 +3331,7 @@ async function done(t) {
     const playerCheckin = checkinFx(20);
     playerCheckin.tables.profiles[0].role = "player";
     t = await page(browser, base, playerCheckin, "#checkin/p-now");
-    await t.p.getByText("Check-in is for coaches. Need it? Ask an admin to add you.").waitFor();
+    await t.p.getByText("Check-in is for coaches. Ask an admin if you need access.").waitFor();
     ok(
       !t.calls.some((c) => c.name === "staff_roster" || c.name === "staff_checkin_code"),
       "a player following a Coach Check-in link cannot load its roster or code",
@@ -3741,6 +3743,7 @@ async function done(t) {
 
     await testCapNumbers({ browser, base, page, done, ok, fixtures, practice, OTHER });
     await testPlays({ browser, base, page, done, ok, fixtures, practice });
+    await testTournaments({ browser, base, page, done, ok, fixtures });
     await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
 
     // 12. Event card for a player: name, tags, dates, and the database's reason they cannot sign up.
@@ -4649,7 +4652,7 @@ async function done(t) {
       ),
       "totals add up collected, refunded and net",
     );
-    await t.p.getByRole("button", { name: "Partly refunded" }).click();
+    await t.p.getByRole("button", { name: "Partially refunded" }).click();
     ok(
       (await t.p.locator("#paylist .li").count()) === 1 &&
         (await t.p.locator("#paylist .chip").getByText("Refunded $10")
@@ -5026,7 +5029,7 @@ async function done(t) {
       "a renewal Stripe is still retrying: attempts, reason, next try, and that it no longer covers practices",
     );
     ok(
-      /Stripe gave up .* membership ended/.test(fp) &&
+      /Retries ended .* membership ended/.test(fp) &&
         /Casey Diaz[\s\S]*Paid /.test(fp),
       "given up and paid in the end are shown too",
     );
@@ -6413,7 +6416,7 @@ async function done(t) {
     );
     await t.p.locator("#p-p-open").getByText(statusWarning).waitFor();
     ok(
-      !(await t.p.locator("#p-p-open").getByText("Update your expiry date")
+      !(await t.p.locator("#p-p-open").getByText("Update your expiration date")
         .count()),
       "practice card: the status warning has no expiry-date link",
     );
@@ -6431,7 +6434,7 @@ async function done(t) {
         prices: { "p-open": { via: "stripe", amount: 1500, warning } },
       }),
     );
-    await t.p.locator("#p-p-open").getByText("Update your expiry date")
+    await t.p.locator("#p-p-open").getByText("Update your expiration date")
       .waitFor();
     await done(t);
     const sfx = coachFixtures({
@@ -7653,7 +7656,7 @@ async function done(t) {
         "Upload the export again: a newer one was uploaded since.",
       )
         .isVisible() &&
-        /can't be applied any more/.test(
+        /can't be applied anymore/.test(
           await t.p.locator("#uw_note").innerText(),
         ) &&
         !(await t.p.locator("#uw_preview").count()) &&
@@ -7783,7 +7786,7 @@ async function done(t) {
       "a card with two possible matches lists both, each with its own Same person",
     );
     ok(
-      /point at the same player or share a member number, so neither is filled\. Fix the record by hand, or leave them for the next import\./
+      /point at the same player or share a member number, so neither is filled\. Fix the record manually, or leave them for the next import\./
         .test(await several.innerText()) &&
         /Skipped at Apply: 1 person in a clash with another row in the file \(the same player, or a shared member number\)\./
           .test(await t.p.locator("#uw_preview").innerText()),
@@ -8901,17 +8904,17 @@ async function done(t) {
             "href",
           ) ===
           "https://dashboard.stripe.com/test/payments/pi_returned" &&
-        await returned.getByRole("button", { name: "Mark as looked at" })
+        await returned.getByRole("button", { name: "Mark reviewed" })
           .isVisible(),
       "a refund that failed later links to its payment in Stripe, and can be marked as looked at",
     );
     await t.p.locator(".problem").filter({ hasText: "Stripe took $20" })
       .getByRole("button", {
-        name: "Mark as looked at",
+        name: "Mark reviewed",
       }).click();
     await t.p.locator("#review_note").fill("Charge from before the switch");
     await t.p.getByRole("dialog").getByRole("button", {
-      name: "Mark as looked at",
+      name: "Mark reviewed",
     }).click();
     await t.p.getByText("Marked. It won't be listed again.").waitFor();
     ok(
