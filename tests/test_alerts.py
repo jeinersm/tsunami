@@ -130,6 +130,13 @@ class OutsideTests(unittest.TestCase):
             self.assertTrue((ROOT / ".github" / "workflows" / name).exists(), name)
 
 
+class SiteUrlTests(unittest.TestCase):
+    def test_extracts_primary_site_url_and_legacy_redirect(self):
+        primary, moved = alerts.site_urls(ROOT)
+        self.assertEqual(primary, "https://app.tsunamipolo.org")
+        self.assertEqual(moved, "https://signup.tsunamipolo.org")
+
+
 class DatabaseTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
