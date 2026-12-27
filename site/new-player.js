@@ -198,13 +198,13 @@ export function newPlayerView() {
             "li",
             {},
             h("b", { text: "5 m line: " }),
-            "penalty throws are shot here. If you're fouled outside 5 m, you can shoot directly in one motion.",
+            "penalty throws are taken from 5 m. Direct shots after an ordinary foul are taken from outside 6 m in one motion.",
           ),
           h(
             "li",
             {},
             h("b", { text: "2 m box (shaded): " }),
-            "no offensive player without the ball may enter the box in front of the goal.",
+            "no offensive player may enter the 2 m box ahead of the ball (an offside turnover).",
           ),
           h(
             "li",
