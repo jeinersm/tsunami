@@ -32,11 +32,13 @@ const payKind = (x) => (x.kind === "membership" ? "Membership" : x.practice_id ?
 
 export function createCoachPayments({ act, modal, render, toast, owedButtons, invalidatePayments, invalidateMembers }) {
   let query = "", filter = "all", practiceDate = "";
+  const refundRequests = new Map();
 
   function reset() {
     query = "";
     filter = "all";
     practiceDate = "";
+    refundRequests.clear();
   }
 
   function payRows(paymentsList) {
@@ -275,7 +277,6 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
   }
   function refundDialog(x, left = x.amount_cents - x.refunded_cents - (x.credit_refunded_cents || 0)) {
     const v = { amount: String(left / 100), note: "" };
-    const requestId = crypto.randomUUID(); // the same id on a retry, so a double click cannot refund twice
     const close = modal([
       h("h3", { text: "Refund #" + x.receipt_no }),
       h("p", {
@@ -363,11 +364,27 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
               return;
             }
             close();
-            act(async () => {
-              const r = await fn("refund-payment", { payment_id: x.id, amount_cents: cents, request_id: requestId });
-              invalidatePayments();
-              return r;
-            }, (r) => "Refunded " + money((r && r.amount) || cents) + ". Stripe emails the receipt.");
+            act(
+              async () => {
+                const key = x.id + ":" + cents;
+                const requestId = refundRequests.get(key) || crypto.randomUUID();
+                refundRequests.set(key, requestId);
+                let retry = false;
+                try {
+                  return await fn("refund-payment", { payment_id: x.id, amount_cents: cents, request_id: requestId });
+                } catch (error) {
+                  retry = error.lost || error.extra?.retry_same_request;
+                  throw error;
+                } finally {
+                  if (!retry && refundRequests.get(key) === requestId) refundRequests.delete(key);
+                  invalidatePayments();
+                }
+              },
+              (r) =>
+                r && r.pending
+                  ? "Refund of " + money((r && r.amount) || cents) + " accepted by Stripe and still processing."
+                  : "Refunded " + money((r && r.amount) || cents) + ". Stripe emails the receipt.",
+            );
           },
         }),
       ),

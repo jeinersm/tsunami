@@ -77,8 +77,12 @@ export interface DbFunctions {
   coach_problems: Record<string, never>;
   coach_publish_agreement: { p_kind: string | null; p_title: string | null; p_body: string | null; p_url: string | null; p_statements?: string[] | null; p_trial_statements?: string[] | null; p_ask_again?: boolean | null };
   coach_refund_as_credit: { p_payment: string | null; p_cents: number | null; p_note: string | null };
+  coach_refund_mark_pending: { p_request_id: string | null; p_refund: string | null };
   coach_refund_pack_as_credit: { p_purchase: string | null };
   coach_refund_plan: { p_payment: string | null; p_actor: string | null; p_amount: number | null };
+  coach_refund_release: { p_request_id: string | null; p_error: string | null; p_refund?: string | null };
+  coach_refund_reserve: { p_payment: string | null; p_actor: string | null; p_amount: number | null; p_request_id: string | null };
+  coach_refund_reserved: { p_payment: string | null };
   coach_refunds_due: Record<string, never>;
   coach_remove_play: { p_play: string | null };
   coach_remove_video_clip: { p_id: string | null };
@@ -267,10 +271,10 @@ export interface DbFunctions {
   record_money_check: { p_since: string | null; p_days: number | null; p_charges: Json | null; p_undelivered: Json | null; p_ran_by?: string | null };
   record_pack_refund: { p_purchase: string | null; p_actor: string | null; p_refund: string | null; p_card: number | null };
   record_payment_failed: { p_user: string | null; p_customer: string | null; p_invoice: string | null; p_sub: string | null; p_plan: string | null; p_amount: number | null; p_attempts: number | null; p_next_attempt: string | null; p_reason: string | null };
-  record_payment_refund: { p_payment: string | null; p_refund: string | null; p_amount: number | null };
+  record_payment_refund: { p_payment: string | null; p_refund: string | null; p_amount: number | null; p_request_id?: string | null };
   record_refund: { p_signup: string | null; p_refund: string | null; p_amount: number | null; p_ok: boolean | null };
   record_refund_failed: { p_refund: string | null; p_intent: string | null; p_amount: number | null; p_reason: string | null; p_meta: Json | null };
-  record_refund_for_intent: { p_intent: string | null; p_refund: string | null; p_amount: number | null };
+  record_refund_for_intent: { p_intent: string | null; p_refund: string | null; p_amount: number | null; p_request_id?: string | null };
   record_refund_refused: { p_signup: string | null; p_try: number | null };
   record_rejected_pack_checkout: { p_purchase: string | null; p_intent: string | null; p_refund: string | null; p_state?: string | null };
   record_signup_checkout_refund: { p_session: string | null; p_refund: string | null; p_state: string | null };
@@ -410,8 +414,12 @@ export interface DbFunctionReturns {
   coach_problems: Json;
   coach_publish_agreement: unknown;
   coach_refund_as_credit: number | null;
+  coach_refund_mark_pending: null;
   coach_refund_pack_as_credit: Json;
   coach_refund_plan: Json;
+  coach_refund_release: null;
+  coach_refund_reserve: Json;
+  coach_refund_reserved: number | null;
   coach_refunds_due: { signup_id: string | null; player: string | null; amount_cents: number | null; failed: boolean | null; payment_intent: string | null; starts_at: string | null; title: string | null; pending: boolean | null }[];
   coach_remove_play: null;
   coach_remove_video_clip: null;

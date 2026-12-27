@@ -17,6 +17,7 @@ erDiagram
   public__checkin_codes
   public__checkout_refund_states
   public__coach_charge_attempts
+  public__coach_refund_attempts
   public__credits
   public__discount_code_tries
   public__discount_codes
@@ -82,6 +83,8 @@ erDiagram
   public__practices ||--o{ public__checkin_codes : "practice_id"
   public__profiles ||--o{ public__coach_charge_attempts : "actor"
   public__signups ||--o{ public__coach_charge_attempts : "signup_id"
+  public__profiles ||--o{ public__coach_refund_attempts : "actor_id"
+  public__payments ||--o{ public__coach_refund_attempts : "payment_id"
   public__profiles |o--o{ public__credits : "created_by"
   teamup__customers |o--o{ public__credits : "teamup_customer"
   public__profiles ||--o{ public__credits : "user_id"
