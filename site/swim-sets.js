@@ -213,7 +213,7 @@ export function swimSetsView({ offline = false } = {}) {
 
   draw();
   return [
-    offline ? null : h("a", { href: "#practices", class: "link", text: "← Practices" }),
+    offline ? null : h("a", { href: "#training", class: "link", text: "← Training" }),
     h("h2", { class: "page-title", text: "Swim sets & dryland" }),
     host,
   ];
