@@ -40,9 +40,9 @@ async function handle(req: Request): Promise<Response> {
 
   if (RESEND_API_KEY) {
     const from = resolveResendFrom(EMAIL_FROM, SMTP.user, FROM_NAME);
-if (!from) return fail("Email is not set up: set EMAIL_FROM with RESEND_API_KEY.", 503);
-const send = createResendSender({ apiKey: RESEND_API_KEY, from, replyTo: REPLY_TO });
-return json(await sendEmailBatch({ rpc, send }, 20));
+    if (!from) return fail("Email is not set up: set EMAIL_FROM with RESEND_API_KEY.", 503);
+    const send = createResendSender({ apiKey: RESEND_API_KEY, from, replyTo: REPLY_TO });
+    return json(await sendEmailBatch({ rpc, send }, 20));
   }
 
   if (!SMTP.user || !SMTP.password) {
