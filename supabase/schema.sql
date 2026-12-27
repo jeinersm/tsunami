@@ -2924,6 +2924,54 @@ end;
 $$;
 
 --
+-- Name: coach_post_team_news(text, text, date, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text DEFAULT NULL::text, p_link_label text DEFAULT NULL::text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  clean_title text := trim(coalesce(p_title, ''));
+  clean_body text := trim(coalesce(p_body, ''));
+  clean_url text := nullif(trim(coalesce(p_link_url, '')), '');
+  clean_label text := nullif(trim(coalesce(p_link_label, '')), '');
+  new_id uuid;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  if clean_title = '' or length(clean_title) > 120 then
+    raise exception 'Enter a headline (120 characters or fewer).';
+  end if;
+  if clean_body = '' or length(clean_body) > 600 then
+    raise exception 'Enter announcement text (600 characters or fewer).';
+  end if;
+  if p_expires_on is null then
+    raise exception 'Choose an expiry date.';
+  end if;
+  if p_expires_on < (now() at time zone 'America/Los_Angeles')::date then
+    raise exception 'Choose today or a future expiry date.';
+  end if;
+  if clean_url is not null and (clean_url !~ '^https://[A-Za-z0-9.-]+' or length(clean_url) > 400) then
+    raise exception 'Enter a valid https:// link.';
+  end if;
+  if clean_label is not null and length(clean_label) > 60 then
+    raise exception 'Keep link labels to 60 characters or fewer.';
+  end if;
+  insert into public.team_news (title, body, link_url, link_label, expires_on, created_by)
+  values (clean_title, clean_body, clean_url, clean_label, p_expires_on, auth.uid())
+  returning id into new_id;
+  perform public.log_action(auth.uid(), 'team_news', null, null, 'Posted team news: ' || clean_title);
+  return new_id;
+end;
+$$;
+
+--
+-- Name: FUNCTION coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text) IS 'Coach-only: posts a club announcement that automatically expires after p_expires_on.';
+
+--
 -- Name: coach_problems(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3372,6 +3420,29 @@ begin
   perform public.log_action(auth.uid(), 'play_remove', null, null, 'Removed the play ' || name);
 end;
 $$;
+
+--
+-- Name: coach_remove_team_news(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_remove_team_news(p_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare post_title text;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  delete from public.team_news where id = p_id returning title into post_title;
+  if post_title is null then raise exception 'Announcement not found.'; end if;
+  perform public.log_action(auth.uid(), 'team_news', null, null, 'Removed team news: ' || post_title);
+end;
+$$;
+
+--
+-- Name: FUNCTION coach_remove_team_news(p_id uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.coach_remove_team_news(p_id uuid) IS 'Coach-only: removes a club announcement early.';
 
 --
 -- Name: coach_remove_video_clip(uuid); Type: FUNCTION; Schema: public; Owner: -
@@ -10353,6 +10424,39 @@ end;
 $$;
 
 --
+-- Name: team_news_feed(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.team_news_feed() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare today date := (now() at time zone 'America/Los_Angeles')::date;
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', n.id,
+      'title', n.title,
+      'body', n.body,
+      'link_url', n.link_url,
+      'link_label', n.link_label,
+      'expires_on', n.expires_on,
+      'created_at', n.created_at
+    ) order by n.created_at desc, n.id desc)
+    from public.team_news n
+    where n.expires_on >= today
+  ), '[]'::jsonb);
+end;
+$$;
+
+--
+-- Name: FUNCTION team_news_feed(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.team_news_feed() IS 'Returns non-expired club announcements for signed-in members.';
+
+--
 -- Name: teamup_credit_cents(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -13338,6 +13442,31 @@ CREATE TABLE public.staff_notes (
 COMMENT ON TABLE public.staff_notes IS 'A staff-only general note about a person. Read through staff_roster and coach_member_note only.';
 
 --
+-- Name: team_news; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.team_news (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    title text NOT NULL,
+    body text NOT NULL,
+    link_url text,
+    link_label text,
+    expires_on date NOT NULL,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT team_news_body_check CHECK (((length(body) >= 1) AND (length(body) <= 600))),
+    CONSTRAINT team_news_link_label_check CHECK (((link_label IS NULL) OR ((length(link_label) >= 1) AND (length(link_label) <= 60)))),
+    CONSTRAINT team_news_link_url_check CHECK (((link_url IS NULL) OR ((link_url ~ '^https://[A-Za-z0-9.-]+'::text) AND (length(link_url) <= 400)))),
+    CONSTRAINT team_news_title_check CHECK (((length(title) >= 1) AND (length(title) <= 120)))
+);
+
+--
+-- Name: TABLE team_news; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.team_news IS 'Coach-posted club announcements that disappear automatically after expires_on.';
+
+--
 -- Name: venues; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -14068,6 +14197,13 @@ ALTER TABLE ONLY public.staff_notes
     ADD CONSTRAINT staff_notes_pkey PRIMARY KEY (user_id);
 
 --
+-- Name: team_news team_news_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.team_news
+    ADD CONSTRAINT team_news_pkey PRIMARY KEY (id);
+
+--
 -- Name: tiers tiers_auto_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14714,6 +14850,18 @@ CREATE INDEX signups_user_idx ON public.signups USING btree (user_id);
 --
 
 CREATE INDEX staff_notes_updated_by_idx ON public.staff_notes USING btree (updated_by);
+
+--
+-- Name: team_news_author_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX team_news_author_idx ON public.team_news USING btree (created_by);
+
+--
+-- Name: team_news_expires_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX team_news_expires_idx ON public.team_news USING btree (expires_on, created_at DESC);
 
 --
 -- Name: video_clips_author_idx; Type: INDEX; Schema: public; Owner: -
@@ -15663,6 +15811,13 @@ ALTER TABLE ONLY public.staff_notes
     ADD CONSTRAINT staff_notes_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
+-- Name: team_news team_news_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.team_news
+    ADD CONSTRAINT team_news_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
 -- Name: video_clips video_clips_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -16205,6 +16360,12 @@ ALTER TABLE public.staff_invites ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.staff_notes ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: team_news; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.team_news ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: tiers; Type: ROW SECURITY; Schema: public; Owner: -
@@ -17066,6 +17227,14 @@ GRANT ALL ON FUNCTION public.coach_player_skills(p_player uuid) TO service_role;
 GRANT ALL ON FUNCTION public.coach_player_skills(p_player uuid) TO authenticated;
 
 --
+-- Name: FUNCTION coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text) TO service_role;
+GRANT ALL ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text) TO authenticated;
+
+--
 -- Name: FUNCTION coach_problems(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -17155,6 +17324,14 @@ GRANT ALL ON FUNCTION public.coach_refunds_due() TO authenticated;
 REVOKE ALL ON FUNCTION public.coach_remove_play(p_play uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_remove_play(p_play uuid) TO service_role;
 GRANT ALL ON FUNCTION public.coach_remove_play(p_play uuid) TO authenticated;
+
+--
+-- Name: FUNCTION coach_remove_team_news(p_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_remove_team_news(p_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_remove_team_news(p_id uuid) TO service_role;
+GRANT ALL ON FUNCTION public.coach_remove_team_news(p_id uuid) TO authenticated;
 
 --
 -- Name: FUNCTION coach_remove_video_clip(p_id uuid); Type: ACL; Schema: public; Owner: -
@@ -19288,6 +19465,14 @@ GRANT ALL ON FUNCTION public.switch_role(p_signup uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.switch_role_before_pause(p_signup uuid) FROM PUBLIC;
 
 --
+-- Name: FUNCTION team_news_feed(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.team_news_feed() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.team_news_feed() TO service_role;
+GRANT ALL ON FUNCTION public.team_news_feed() TO authenticated;
+
+--
 -- Name: FUNCTION teamup_credit_cents(p_user uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -20031,6 +20216,12 @@ GRANT ALL ON TABLE public.staff_invites TO service_role;
 --
 
 GRANT ALL ON TABLE public.staff_notes TO service_role;
+
+--
+-- Name: TABLE team_news; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.team_news TO service_role;
 
 --
 -- Name: TABLE venues; Type: ACL; Schema: public; Owner: -

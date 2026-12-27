@@ -9048,6 +9048,7 @@ rollback;
 \i supabase/migrations/20261226020000_season_rank_match.sql
 \i supabase/migrations/20261227000000_video_clips.sql
 \i supabase/migrations/20261227003000_coach_refund_reservations.sql
+\i supabase/migrations/20261227010000_team_news.sql
 select pg_temp.chk('rule: signed-out visitors can run two database functions: the schedule, and reporting an app error',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
@@ -9844,6 +9845,41 @@ select pg_temp.chk('reservation: the reversal restores the refundable balance',
 select pg_temp.chk('reservation: browser roles cannot execute the service RPCs',
   not has_function_privilege('anon', 'public.coach_refund_reserve(uuid,uuid,integer,text)', 'execute')
   and not has_function_privilege('authenticated', 'public.coach_refund_release(text,text,text)', 'execute'));
+rollback;
+
+-- Team news (D8): coach posts announcements that auto-expire after expires_on.
+begin;
+\set W3_COACH 91a90000-0000-0000-0000-0000000000a1
+\set W3_PLAYER 91a90000-0000-0000-0000-0000000000a2
+select pg_temp.acct(:'W3_COACH', 'Wave', 'Coach', date '1990-01-01');
+select pg_temp.acct(:'W3_PLAYER', 'Wave', 'Player', date '1990-01-01');
+update public.profiles set role = 'coach' where id = :'W3_COACH';
+  select pg_temp.as_user(:'W3_COACH');
+  select public.coach_post_team_news(
+    'Spring mixer', 'Meet at 7pm after practice.',
+    (now() at time zone 'America/Los_Angeles')::date, 'https://www.tsunamipolo.org', 'Details'
+  ) as post_id \gset
+  select pg_temp.fails('team news: reject a past Pacific expiry date',
+    $$select public.coach_post_team_news('Expired', 'Body', (now() at time zone 'America/Los_Angeles')::date - 1)$$,
+    'Choose today or a future expiry date');
+  select pg_temp.fails('team news: reject non-https link',
+    $$select public.coach_post_team_news(
+      'Bad', 'Body', (now() at time zone 'America/Los_Angeles')::date, 'http://example.com'
+    )$$, 'Enter a valid https:// link');
+  select pg_temp.as_user(:'W3_PLAYER');
+  select pg_temp.fails('team news: non-coach cannot post',
+    $$select public.coach_post_team_news('Hi', 'Body', (now() at time zone 'America/Los_Angeles')::date)$$,
+    'Coaches only');
+  select pg_temp.chk('team news: visible on expiry date',
+    jsonb_array_length(public.team_news_feed()) = 1);
+  update public.team_news set expires_on = (now() at time zone 'America/Los_Angeles')::date - 1
+    where id = :'post_id';
+  select pg_temp.chk('team news: disappears automatically the day after expiry',
+    jsonb_array_length(public.team_news_feed()) = 0);
+  select pg_temp.as_user(:'W3_COACH');
+  select public.coach_remove_team_news(:'post_id');
+  select pg_temp.chk('team news: removed post is gone',
+    jsonb_array_length(public.team_news_feed()) = 0);
 rollback;
 
 \echo ALL DB TESTS PASSED
