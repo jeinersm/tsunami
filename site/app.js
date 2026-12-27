@@ -85,7 +85,16 @@ import {
   savedSchedule,
   saveSchedule,
 } from "./saved-schedule.js?v=__BUILD__";
-import { applySavedTheme, closeDrops, fill, h, isoDay, loading, money, refreshViewHandlers } from "./view-helpers.js?v=__BUILD__";
+import {
+  applySavedTheme,
+  closeDrops,
+  fill,
+  h,
+  isoDay,
+  loading,
+  money,
+  refreshViewHandlers,
+} from "./view-helpers.js?v=__BUILD__";
 
 // The Plays page loads when it is opened (site/plays.js).
 let playsPage = null;
