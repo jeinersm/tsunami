@@ -274,7 +274,7 @@ export function skillsPage(act) {
             nextTier
               ? h("button", {
                 class: "btn sm",
-                text: "Next: " + nextTier.label,
+                text: "Next tier",
                 onclick: () => {
                   state.tier = nextTier.id;
                   draw();
