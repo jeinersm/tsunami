@@ -716,6 +716,7 @@ The order of D2 to D8 is Claude's suggestion, and so is every "Done when".
   - [x] Implementation and local verification. Practice rehearsal is pending deployment.
 - **D8, team news.** Announcements and the club's socials.
   - *Done when:* a coach posts one and it goes away by itself after a date.
+  - [x] Implementation and local verification. Practice rehearsal is pending deployment.
 - **D9, game stats.** From games, not scrimmages. Fits best after tournaments (Phase 8), which would hold the games.
 
 ### Coach review follow-ups

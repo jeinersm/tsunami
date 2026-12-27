@@ -23,6 +23,11 @@ const CARDS = [
     title: "New player guide",
     desc: "Five quick cards on the 2 m box, US position numbers, glossary, and whistles.",
   },
+  {
+    href: "#news",
+    title: "Team news & socials",
+    desc: "Club announcements (auto-expiring) and SF Tsunami links.",
+  },
 ];
 
 export function trainingView() {
