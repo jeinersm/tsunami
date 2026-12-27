@@ -3,6 +3,7 @@
 // Saves through coach_save_play, which runs the database's play_problem checks.
 import { ask, busy } from "./app-state.js?v=__BUILD__";
 import { arrowNodes, ballNode, capNode, isDefense, place, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
+import { mirrorStep, swapSpot } from "./play-mirror.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { add, fill, h } from "./view-helpers.js?v=__BUILD__";
 
@@ -77,26 +78,6 @@ const TEMPLATES = {
   },
 };
 
-function swapSides(text) {
-  if (!text) return text;
-  return text.replace(/\b(left|right)\b/gi, (m) => {
-    const lower = m.toLowerCase() === "left" ? "right" : "left";
-    return m[0] === m[0].toUpperCase() ? lower[0].toUpperCase() + lower.slice(1) : lower;
-  });
-}
-
-function mirrorStep(step) {
-  const next = clone(step);
-  for (const spot of Object.keys(next.at)) next.at[spot] = [clamp(720 - next.at[spot][0], 0, 720), next.at[spot][1]];
-  if (next.ball) next.ball = [clamp(720 - next.ball[0], 0, 720), next.ball[1]];
-  if (next.line) next.line = next.line.map(([x, y]) => [clamp(720 - x, 0, 720), y]);
-  if (next.say) next.say = swapSides(next.say);
-  if (next.jobs) {
-    for (const spot of Object.keys(next.jobs)) next.jobs[spot] = swapSides(next.jobs[spot]);
-  }
-  return next;
-}
-
 // Clean a draft step down to the exact shape play_problem() expects in Postgres.
 function cleanSteps(steps, kind) {
   return steps.map((s) => {
@@ -134,7 +115,7 @@ function wingInBox(step, formation) {
   return null;
 }
 
-export function playEditor({ play, act, playView, onClose }) {
+export function playEditor({ play, act, playView, loadQuiz, onClose }) {
   const isNew = !play;
   const state = {
     title: play?.title || "",
@@ -360,17 +341,53 @@ export function playEditor({ play, act, playView, onClose }) {
         { class: "row" },
         h("button", {
           class: "btn sm",
-          text: state.preview ? "Back to edit" : "Preview",
+          text: state.preview === "play" ? "Back to edit" : "Preview",
           onclick: () => {
-            state.preview = !state.preview;
+            state.preview = state.preview === "play" ? false : "play";
             draw();
           },
         }),
+        loadQuiz
+          ? h("button", {
+            class: "btn sm",
+            text: state.preview === "quiz" ? "Back to edit" : "Preview quiz",
+            onclick: async (event) => {
+              if (state.preview === "quiz") {
+                state.preview = false;
+                draw();
+                return;
+              }
+              state.preview = "quiz";
+              event.currentTarget.textContent = "Back to edit";
+              const { playQuiz } = await loadQuiz();
+              const previewPlay = {
+                id: play?.id || "draft",
+                title: state.title.trim() || "Untitled play",
+                kind: state.kind,
+                formation: state.formation,
+                body: { steps: cleanSteps(state.steps, state.kind) },
+              };
+              if (state.preview === "quiz") {
+                fill(
+                  root,
+                  topBar,
+                  playQuiz(previewPlay, {
+                    recordScores: false,
+                    onClose: () => {
+                      state.preview = false;
+                      draw();
+                    },
+                  }),
+                );
+              }
+            },
+          })
+          : null,
         h("button", { class: "btn primary sm", text: "Save play", onclick: save }),
       ),
     );
 
-    if (state.preview) {
+    if (state.preview === "play") {
       const previewPlay = {
         id: play?.id || "draft",
         title: state.title.trim() || "Untitled play",
@@ -457,7 +474,9 @@ export function playEditor({ play, act, playView, onClose }) {
         class: "btn sm",
         text: "Mirror L/R",
         onclick: () => {
-          state.steps[state.index] = mirrorStep(step);
+          state.steps = state.steps.map((s) => mirrorStep(s, state.formation));
+          state.selected = swapSpot(state.selected, state.formation);
+          if (!state.steps[state.index].at[state.selected]) state.selected = firstSpot(state.steps[state.index]);
           touch();
           draw();
         },
