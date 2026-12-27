@@ -516,10 +516,13 @@ CREATE FUNCTION public.app_problems() RETURNS text[]
       where not exists (select 1 from public.money_check_reviewed v where v.stripe_id = p ->> 'stripe_id'))),
     ('money_late', not exists (
       select 1 from public.money_checks where ran_at > now() - interval '26 hours')),
-    -- Each version of the site counts its errors afresh, so a bad release shows up here.
+    -- Signed-in error bursts page at 15 hits/hour; unauthenticated errors require >= 5 distinct fingerprints and
+    -- >= 30 hits/hour so a single anonymous spam loop cannot page admins while a broken sign-in page still does.
     ('errors', (
-      select coalesce(sum(times), 0) >= 20 from public.app_errors
-      where kind = 'error' and first_at > now() - interval '1 hour')),
+      (select coalesce(sum(auth_times), 0) >= 15 from public.app_errors
+       where kind = 'error' and from_auth and first_at > now() - interval '1 hour')
+      or (select count(*) >= 5 and coalesce(sum(times), 0) >= 30 from public.app_errors
+          where kind = 'error' and not from_auth and first_at > now() - interval '1 hour'))),
     ('space', public.database_bytes() >= 400 * 1024 * 1024::bigint)
   ) as c(name, wrong)
 $$;
@@ -979,7 +982,7 @@ CREATE FUNCTION public.check_app_health() RETURNS text[]
     SET search_path TO 'public'
     AS $$
 declare
-  base text; c record; good boolean; started text; over text;
+  base text; c record; good boolean; started text; over text; emails_fixed boolean := false;
 begin
   -- Two runs at once would both tell admins.
   perform pg_advisory_xact_lock(hashtext('check_app_health'));
@@ -1015,7 +1018,8 @@ begin
       when 'site' then 'The site isn''t loading.'
       when 'functions' then 'The server functions aren''t answering, so paying and cancelling may fail.'
       when 'emails' then 'Emails aren''t going out: one has waited over 30 minutes or was given up on.'
-      when 'errors' then 'The app is failing on people''s phones: 20 or more new errors in an hour. See Coach tools, '
+      when 'errors' then 'The app is failing on people''s phones: a burst of new errors in the last hour. '
+        'See Coach tools, '
         'Reports.'
       when 'space' then 'The database is over 80% full. At 500 MB Supabase may stop the app.'
       when 'money' then 'The money check found a difference between Stripe and the app. See Coach tools, Reports.'
@@ -1027,14 +1031,15 @@ begin
   select string_agg(case name when 'site' then 'the site' when 'functions' then 'the server functions'
       when 'emails' then 'emails' when 'errors' then 'the app on phones'
       when 'space' then 'database space' when 'money' then 'the money check' else 'the nightly money check' end,
-      ', ' order by name)
-    into over from fixed;
+      ', ' order by name),
+    coalesce(bool_or(name = 'emails'), false)
+    into over, emails_fixed from fixed;
 
   if started is not null then
     perform public.tell_admins('SF Tsunami app: something needs a look', started, true);
   end if;
   if over is not null then
-    perform public.tell_admins('SF Tsunami app: working again', 'Working again: ' || over || '.', false);
+    perform public.tell_admins('SF Tsunami app: working again', 'Working again: ' || over || '.', emails_fixed);
   end if;
   return (select coalesce(array_agg(name order by name), '{}') from public.app_health where down_since is not null);
 end;
@@ -9203,28 +9208,46 @@ CREATE FUNCTION public.report_app_error(p_kind text, p_message text, p_place tex
     AS $$
 declare
   is_note boolean := p_kind = 'note';
+  is_auth boolean := auth.uid() is not null;
   msg text := case when p_kind = 'note' then left(btrim(coalesce(p_message, '')), 1000)
                    else public.app_error_clean(p_message, 300) end;
   at_place text := public.app_error_clean(p_place, 200);
   on_screen text := public.app_error_clean(p_screen, 40);
   ver text := public.app_error_clean(p_build, 20);
+  daily_cap int := case
+    when is_note and is_auth then 50
+    when is_note then 10
+    when is_auth then 200
+    else 40
+  end;
   mark text;
 begin
   if p_kind is null or p_kind not in ('error', 'note') then raise exception 'Unknown kind of report.'; end if;
   if msg = '' then raise exception 'Say what went wrong.'; end if;
   mark := case when is_note then gen_random_uuid()::text else md5(concat_ws('|', msg, at_place, ver)) end;
-  update public.app_errors set times = least(times + 1, 1000000), last_at = now(), screen = on_screen
+  update public.app_errors
+    set times = least(times + 1, 1000000),
+        last_at = now(),
+        screen = on_screen,
+        from_auth = app_errors.from_auth or is_auth,
+        auth_times = least(auth_times + is_auth::integer, 1000000)
     where fingerprint = mark;
   if found then return true; end if;
   perform pg_advisory_xact_lock(hashtext('app_errors')); -- one at a time, so the limit holds
-  if (select count(*) from public.app_errors where kind = p_kind and first_at > now() - interval '24 hours')
-     >= (case when is_note then 50 else 200 end) then
+  if (select count(*) from public.app_errors
+      where kind = p_kind and from_auth = is_auth and first_at > now() - interval '24 hours')
+     >= daily_cap then
     return false;
   end if;
-  insert into public.app_errors (kind, fingerprint, message, place, screen, build, browser, details)
+  insert into public.app_errors (kind, fingerprint, message, place, screen, build, browser, details,
+    from_auth, auth_times)
     values (p_kind, mark, msg, at_place, on_screen, ver, public.app_error_clean(p_browser, 80),
-            public.app_error_clean(p_details, 2000))
-    on conflict (fingerprint) do update set times = least(app_errors.times + 1, 1000000), last_at = now();
+            public.app_error_clean(p_details, 2000), is_auth, is_auth::integer)
+    on conflict (fingerprint) do update
+      set times = least(app_errors.times + 1, 1000000),
+          last_at = now(),
+          from_auth = app_errors.from_auth or excluded.from_auth,
+          auth_times = least(app_errors.auth_times + excluded.auth_times, 1000000);
   return true;
 end;
 $$;
@@ -12539,6 +12562,8 @@ CREATE TABLE public.app_errors (
     times integer DEFAULT 1 NOT NULL,
     first_at timestamp with time zone DEFAULT now() NOT NULL,
     last_at timestamp with time zone DEFAULT now() NOT NULL,
+    from_auth boolean DEFAULT false NOT NULL,
+    auth_times integer DEFAULT 0 NOT NULL,
     CONSTRAINT app_errors_kind_check CHECK ((kind = ANY (ARRAY['error'::text, 'note'::text])))
 );
 
@@ -14561,6 +14586,12 @@ CREATE INDEX agreement_acceptances_agreement_id_idx ON public.agreement_acceptan
 --
 
 CREATE INDEX agreements_published_by_idx ON public.agreements USING btree (published_by);
+
+--
+-- Name: app_errors_kind_auth_first_at_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX app_errors_kind_auth_first_at_idx ON public.app_errors USING btree (kind, from_auth, first_at);
 
 --
 -- Name: app_errors_last_at_idx; Type: INDEX; Schema: public; Owner: -
