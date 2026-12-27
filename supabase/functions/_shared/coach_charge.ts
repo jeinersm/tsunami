@@ -269,5 +269,5 @@ async function record(deps: ChargeDeps, signupId: string, pi: Stripe.PaymentInte
       p_status: refund.status,
     });
   }
-  throw new ChargeProblem("That spot was already settled, so the charge was refunded straight away.", 409);
+  throw new ChargeProblem("That spot was already settled, so the charge was refunded immediately.", 409);
 }
