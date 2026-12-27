@@ -21,22 +21,11 @@ This file is the current status and what is left. Read it first, then:
 For any agent or person taking over. **Phase 9 Wave 1 (D1–D6) is 100% merged into `main`** (`1887a7d`):
 - `#124` (D1 plays & practice plan), `#126` (`fd6fc93`, Phase 9 docs + 13 plays JSON), `#127` (`1a79c4c`, D2 play editor), `#128` (`4f90a21`, D3 position quizzes), `#129` (`2fc64ba`, D5 new player guide), `#130` (`5e8261f`, D6 swim sets & dryland), `#131` (`1887a7d`, D4 skills checklist with migration `20261226000000_skills_checklist.sql`, 16/16 green).
 
-### Wave 2 merge order
+### Wave 2
 
-1. [PR #132](https://github.com/jeinersm/tsunami/pull/132) was squash-merged as `7fa0d7d` with James's approval.
-   It shares the pool drawing code across the training screens and has zero database migrations.
-2. Review drafts and get James's approval for each merge. Rebase or retarget the dependent draft after each parent merges.
-   - [#133](https://github.com/jeinersm/tsunami/pull/133) is based on `main` and adds explicit play formations and
-     in-place rename. **Migration `20261226010000_plays_formation_and_rename.sql`.**
-   - [#134](https://github.com/jeinersm/tsunami/pull/134) stacks on #133 and adds full-play mirroring, quiz preview,
-     and reverse ball-play quiz prompts. [#135](https://github.com/jeinersm/tsunami/pull/135) stacks on #134 and
-     adds the Training hub. Both have zero migrations in their own diffs.
-   - [#136](https://github.com/jeinersm/tsunami/pull/136) adds private season rank and a separate practice-match
-     opt-in. **Migration `20261226020000_season_rank_match.sql`.** Refresh its schema snapshot against `main`
-     after #133 and merge only after the formation migration is applied.
-   - [#137](https://github.com/jeinersm/tsunami/pull/137) adds typed RPC returns. [#138](https://github.com/jeinersm/tsunami/pull/138)
-     records the Phase 9 invariants and adds the quarterly restore rehearsal reminder.
-     [#139](https://github.com/jeinersm/tsunami/pull/139) updates this handoff. All three have zero migrations.
+**Wave 2 is 100% merged into `main`** (`#132` pool SVG, `#133` formation & rename `20261226010000`, `#134` play craft loop, `#135` `#training` hub `592b9f0`, `#136` private season rank & opt-out practice matching `20261226020000`, `#137` `DbFunctionReturns` `eecb421`, `#138` Phase 9 invariants/threat model & quarterly restore drill `5dd86d4`).
+
+
 3. **Ops Run 8** follows Wave 2. Set up the external uptime monitor, run the F12 alert drills on staging, and rehearse
    a refund that fails before settlement and a renewal event that arrives before the first-charge event. Use Stripe test mode.
 
@@ -77,7 +66,7 @@ For any agent or person taking over. **Phase 9 Wave 1 (D1–D6) is 100% merged i
 ## Status (Dec 26, 2026)
 
 **Production** (project `vpmfdpfyziyjyicebbcc`, Free plan) matches `main` (`1887a7d`):
-- All migrations through `20261226000000_skills_checklist.sql` (including `20261225220000_plays.sql` and `20261226000000_skills_checklist.sql`) are merged on `main`.
+- All migrations through `20261226020000_season_rank_match.sql` (including `20261225220000_plays.sql` and `20261226000000_skills_checklist.sql`) are merged on `main`.
 - All 15 Edge Functions are deployed from `main`, so the pinned Stripe API version (`2025-02-24.acacia`) is live.
 - The site at https://app.tsunamipolo.org (Cloudflare Pages) serves `main`: the `?v=` on its
   scripts is the start of the commit it was built from. It publishes from `main` only
@@ -154,7 +143,7 @@ version (the test endpoint is 2020-08-27); `handler.ts` reads that and the 2025-
 
 - **Privacy policy**: `PRIVACY_POLICY_DRAFT.md` is approved by James (Dec 24) and matches the app. What's left is
   publishing it. Accepting it stays optional. Secretary contact: `secretary@tsunamipolo.org`.
-- **Tiers**: Drop In, Member, Comp and Blocked exist. Add others (for example Student or Coach) once you decide.
+- **Tiers**: Drop In, Member, Competitive and Blocked exist. Add others (for example Student or Coach) once you decide.
 - **Going live with Stripe**: when, and who sets the live keys. Test mode is connected and tested.
 - **Google sign-in**: keep it off or add it (needs a Google OAuth client).
 - **Saturdays at CCSF** are intermittent, so none are seeded; coaches add them in Coach tools (CCSF is in the pool list).
