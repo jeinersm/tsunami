@@ -83,7 +83,7 @@ export async function reconcileExpiredPackCheckout(
 
   if (!session) {
     if (review?.stripeCase && state.reservation_id && state.stripe_customer_id && state.created_at) {
-      const released = await deps.rpc<boolean>("release_uncreated_pack_checkout", {
+      const released = await deps.rpc("release_uncreated_pack_checkout", {
         p_purchase: purchaseId,
         p_reservation: state.reservation_id,
         p_actor: review.actor,
@@ -122,7 +122,7 @@ export async function reconcileExpiredPackCheckout(
     };
   }
 
-  const released = await deps.rpc<boolean>("finish_expired_pack_checkout", {
+  const released = await deps.rpc("finish_expired_pack_checkout", {
     p_purchase: purchaseId,
     p_reservation: state.reservation_id,
     p_session: session.id,

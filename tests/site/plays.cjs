@@ -399,24 +399,49 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await editor.getByRole("button", { name: "Curl up." }).click();
   await editor.getByRole("button", { name: "Mirror L/R" }).click();
   ok(
-    await editor.getByLabel("What happens in this step").inputValue() === "Drive right.",
+    await editor.getByLabel("What happens in this step").inputValue() === "Drive right." &&
+      await editor.getByLabel("Job for 5").inputValue() === "Curl up.",
     "plays: editor adds steps and Mirror L/R flips left/right text and positions",
   );
-  await editor.getByRole("button", { name: "Preview" }).click();
+  await editor.getByRole("button", { name: "Preview", exact: true }).click();
   await editor.locator(".play").waitFor();
+  await editor.getByRole("button", { name: "Back to edit" }).click();
+  await editor.getByRole("button", { name: "Preview quiz" }).click();
+  await editor.locator("#play-quiz").waitFor();
   await editor.getByRole("button", { name: "Back to edit" }).click();
   await editor.getByRole("button", { name: "Save play" }).click();
   await t.p.getByText("Play saved.").waitFor();
   const savedCall = t.calls.find((c) => c.name === "coach_save_play");
   ok(
-    savedCall && savedCall.values.p_title === "Test 6-in" && savedCall.values.p_body.steps.length === 2,
-    "plays: a coach builds, previews, and saves a new play in the editor",
+    savedCall && savedCall.values.p_title === "Test 6-in" && savedCall.values.p_formation === "6v6" &&
+      savedCall.values.p_allow_replace === false &&
+      savedCall.values.p_body.steps.length === 2,
+    "plays: a coach builds, previews, and saves a new play with formation in the editor",
   );
   await t.p.getByRole("button", { name: "Edit Test wheel" }).click();
   await editor.waitFor();
+  await editor.getByLabel("Play name").fill("Test wheel v2");
+  await editor.getByRole("button", { name: "6-on-5", exact: true }).click();
+  await editor.getByRole("button", { name: "Save play" }).click();
+  await t.p.getByText("Play saved.").waitFor();
+  const renameCall = t.calls.filter((c) => c.name === "coach_save_play")[1];
   ok(
-    await editor.getByLabel("Play name").inputValue() === "Test wheel",
-    "plays: ...and opens an existing play in the editor",
+    renameCall && renameCall.values.p_id === "play-wheel" && renameCall.values.p_title === "Test wheel v2" &&
+      renameCall.values.p_formation === "6v5",
+    "plays: ...and edits, renames by p_id, and updates formation on an existing play",
+  );
+  await done(t);
+
+  // Wave 2 PR 4: #training hub accessible signed-out with all 4 training links.
+  t = await page(browser, base, {}, "#training");
+  const hub = t.p.locator("#training-hub");
+  await hub.waitFor();
+  ok(
+    await hub.getByRole("link", { name: /Plays & quizzes/ }).isVisible() &&
+      await hub.getByRole("link", { name: /Skills checklist/ }).isVisible() &&
+      await hub.getByRole("link", { name: /Swim sets & dryland/ }).isVisible() &&
+      await hub.getByRole("link", { name: /New player guide/ }).isVisible(),
+    "training: #training hub opens signed-out and links to all four training tools",
   );
   await done(t);
 }

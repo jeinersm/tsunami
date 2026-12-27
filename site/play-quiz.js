@@ -10,6 +10,9 @@ const norm = (text) => String(text || "").trim().toLowerCase().replace(/\.+$/, "
 const isHold = (text) => norm(text) === "hold";
 
 function formationLabel(play) {
+  if (play.formation === "6v5") return "6-on-5";
+  if (play.formation === "6v6") return "6-on-6";
+  if (play.formation === "transition") return "Transition";
   const title = (play.title || "").toLowerCase();
   if (/6[\s-]*on[\s-]*5|6v5|man[\s-]*(up|down)/.test(title)) return "6-on-5";
   if (/6[\s-]*on[\s-]*6|6v6|zone|drop|iso|pick|set/.test(title)) return "6-on-6";
@@ -108,6 +111,41 @@ function buildChoiceQuestions(play, spotFilter, shuffle = false) {
     }
   }
 
+  // Reverse questions on ball plays: ask which cap challenges/blocks the shot or drops to set.
+  if (byBall && !spotFilter) {
+    const allJobSpots = [...new Set(steps.flatMap((s) => Object.keys(s.jobs || {})))];
+    for (let i = 0; i < steps.length; i++) {
+      const step = steps[i];
+      if (namedBallSteps.length >= 2 && norm(step.name) === "set") continue;
+      const entries = Object.entries(step.jobs || {});
+      const rules = [
+        [/\b(challenge|block|shot\s*block|press|close\s*out)\b/i, "Who challenges or blocks the shot?"],
+        [/\b(drop|help|slough|crash)\b/i, "Who drops to set?"],
+      ];
+      for (const [pattern, question] of rules) {
+        const matches = entries.filter(([, text]) => pattern.test(String(text || "")));
+        if (matches.length !== 1) continue;
+        const [answer] = matches[0];
+        const distractors = allJobSpots.filter((s) => s !== answer).slice(0, 3);
+        if (!distractors.length) continue;
+        const choices = [answer, ...distractors];
+        const shift = (i * 2 + answer.charCodeAt(answer.length - 1)) % choices.length;
+        const orderedChoices = choices.slice(shift).concat(choices.slice(0, shift));
+        items.push({
+          mode: "choice",
+          reverse: true,
+          stepIndex: i,
+          prevIndex: Math.max(0, i - 1),
+          spot: answer,
+          prompt: "Ball is at " + (step.name || ("spot " + (i + 1))) + ". " + question,
+          answer,
+          choices: orderedChoices,
+          hold: false,
+        });
+      }
+    }
+  }
+
   // Put non-"Hold" questions first so rounds don't feel repetitive.
   const ordered = shuffle
     ? [...shuffleList(items.filter((x) => !x.hold)), ...shuffleList(items.filter((x) => x.hold))]
@@ -163,7 +201,8 @@ function quizPool(play, q, revealed, tapPoint, onTap) {
 
   for (const spot of spots) {
     const pt = revealed && step.at[spot] ? step.at[spot] : drawStep.at[spot];
-    const g = capNode(spot, { class: "mover" + (spot !== q.spot ? " dim" : "") });
+    const dim = (!q.reverse || revealed) && spot !== q.spot;
+    const g = capNode(spot, { class: "mover" + (dim ? " dim" : "") });
     g.setAttribute("style", place(pt));
     add(pool, g);
   }
@@ -214,7 +253,7 @@ function quizPool(play, q, revealed, tapPoint, onTap) {
   return pool;
 }
 
-export function playQuiz(play, { onClose }) {
+export function playQuiz(play, { onClose, recordScores = true }) {
   const steps = play.body.steps || [];
   const quizSpots = [...new Set(steps.flatMap((s) => Object.keys(s.jobs || {})))].sort((a, b) =>
     isDefense(a) - isDefense(b) || a.localeCompare(b)
@@ -273,7 +312,7 @@ export function playQuiz(play, { onClose }) {
   function nextQuestion() {
     if (state.index + 1 >= state.questions.length) {
       state.done = true;
-      saveScore(scoreKey(play.id, state.spot, state.mode), state.right, state.questions.length);
+      if (recordScores) saveScore(scoreKey(play.id, state.spot, state.mode), state.right, state.questions.length);
     } else {
       state.index++;
       state.picked = null;
@@ -354,7 +393,7 @@ export function playQuiz(play, { onClose }) {
     }
 
     if (state.done) {
-      const saved = readScores()[scoreKey(play.id, state.spot, state.mode)];
+      const saved = recordScores ? readScores()[scoreKey(play.id, state.spot, state.mode)] : null;
       fill(
         root,
         header,

@@ -291,7 +291,7 @@ export function newPlayerView() {
 
   draw();
   return [
-    h("a", { href: "#practices", class: "link", text: "← Practices" }),
+    h("a", { href: "#training", class: "link", text: "← Training" }),
     h("h2", { class: "page-title", text: "New player guide" }),
     host,
   ];

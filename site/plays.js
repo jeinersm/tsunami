@@ -155,10 +155,19 @@ async function addPlays(file) {
   let saved = 0;
   for (const play of all) {
     try {
+      const t = String(play?.title || "").toLowerCase();
+      const formation = play?.formation ||
+        (/6[\s-]*on[\s-]*5|6v5|man[\s-]*(up|down)/.test(t)
+          ? "6v5"
+          : /transition|counter|3[\s-]*on[\s-]*2|3v2|fast\s*break/.test(t)
+          ? "transition"
+          : "6v6");
       await rpc("coach_save_play", {
         p_title: play?.title,
         p_kind: play?.kind,
         p_body: { steps: play?.steps },
+        p_formation: formation,
+        p_allow_replace: true,
       });
       saved++;
     } catch (e) {
@@ -237,7 +246,7 @@ export function playsPage(act) {
     activeEditor = null;
     editorHost = null;
     return [
-      link("#practices", "← Practices"),
+      link("#training", "← Training"),
       h(
         "div",
         { class: "empty" },
@@ -276,7 +285,7 @@ export function playsPage(act) {
     const list = S.plays?.plays || plays;
     fill(
       host,
-      link("#practices", "← Practices"),
+      link("#training", "← Training"),
       h("h2", { class: "page-title", text: "Plays" }),
       list.length
         ? h("nav", { class: "play-list", "aria-label": "Plays" }, list.map((p) => playLink(p)))
@@ -295,6 +304,7 @@ export function playsPage(act) {
       play: fullPlay,
       act,
       playView,
+      loadQuiz: () => import("./play-quiz.js?v=__BUILD__"),
       onClose: () => {
         activeEditor = null;
         editorHost = null;

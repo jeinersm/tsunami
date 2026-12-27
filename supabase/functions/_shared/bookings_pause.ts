@@ -4,5 +4,5 @@
 import type { Rpc } from "./types.ts";
 
 export async function checkoutRefusal(rpc: Rpc): Promise<string | null> {
-  return (await rpc<string | null>("bookings_paused_message", {})) ?? null;
+  return (await rpc("bookings_paused_message", {})) ?? null;
 }
