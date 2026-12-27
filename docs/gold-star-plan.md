@@ -21,7 +21,7 @@ As of December 26, 2026. "Left" also covers items that are built but not yet pro
 | 6. Proof and people | F18 | F20: a second maintainer |
 | 7. Easy and a pleasure to use | F26 to F34, F36 to F48, James's five extra moments, and the recap's rank and match | Phone checks, F35 |
 | 8. Tournaments | The saved top three cap numbers | Everything else, when James says so |
-| 9. Player development | D1 to D6 are merged (PRs 124, 126 to 131); pool SVG, formation & rename, craft loop | D1 to D6: use at practice. #training hub and D7 to D9 |
+| 9. Player development | D1 to D6 are merged (PRs 124, 126 to 131); pool SVG, formation & rename, craft loop, #training hub | D1 to D6: use at practice. D7 to D9 |
 
 **To build**
 

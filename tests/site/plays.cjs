@@ -431,5 +431,18 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     "plays: ...and edits, renames by p_id, and updates formation on an existing play",
   );
   await done(t);
+
+  // Wave 2 PR 4: #training hub accessible signed-out with all 4 training links.
+  t = await page(browser, base, {}, "#training");
+  const hub = t.p.locator("#training-hub");
+  await hub.waitFor();
+  ok(
+    await hub.getByRole("link", { name: /Plays & quizzes/ }).isVisible() &&
+      await hub.getByRole("link", { name: /Skills checklist/ }).isVisible() &&
+      await hub.getByRole("link", { name: /Swim sets & dryland/ }).isVisible() &&
+      await hub.getByRole("link", { name: /New player guide/ }).isVisible(),
+    "training: #training hub opens signed-out and links to all four training tools",
+  );
+  await done(t);
 }
 module.exports = { testPlays };

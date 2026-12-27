@@ -246,7 +246,7 @@ export function playsPage(act) {
     activeEditor = null;
     editorHost = null;
     return [
-      link("#practices", "← Practices"),
+      link("#training", "← Training"),
       h(
         "div",
         { class: "empty" },
@@ -285,7 +285,7 @@ export function playsPage(act) {
     const list = S.plays?.plays || plays;
     fill(
       host,
-      link("#practices", "← Practices"),
+      link("#training", "← Training"),
       h("h2", { class: "page-title", text: "Plays" }),
       list.length
         ? h("nav", { class: "play-list", "aria-label": "Plays" }, list.map((p) => playLink(p)))
