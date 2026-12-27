@@ -87,6 +87,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Try again _(app.js, saved-schedule.js)_
 - Check-in for this has closed. _(coach-checkin.js)_
 - Check-in opens at … (… minutes before). _(coach-checkin.js)_
+- Showing saved offline copy (auto-clears after practice). _(coach-checkin.js)_
 - Still owed _(coach-checkin.js)_
 - You can pick teams now. _(coach-checkin.js)_
 - span… owes …. They have a Pay link in the app. _(coach-checkin.js)_
@@ -134,7 +135,10 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Your data is downloading. Look in your downloads. _(account.js)_
 - Thanks. The coaches can see it now. _(app-state.js)_
 - Too many reports today. Tell a coach instead. _(app-state.js)_
+- Couldn't save offline on this device. _(coach-checkin.js)_
 - Couldn't save the teams. Check your connection and try again. _(coach-checkin.js)_
+- Offline emergency sheet cleared. _(coach-checkin.js)_
+- Saved for offline use on this device (auto-clears after practice). _(coach-checkin.js)_
 - Staff note saved. _(coach-members.js)_
 - Couldn't load more. Check your connection and try again. _(coach-reports.js)_
 - Couldn't download that. Check your connection and try again. _(coach-reports.js, coach-teamup.js)_
@@ -370,6 +374,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Check-in is for coaches. Ask an admin if you need access. _(coach-checkin.js)_
 - Couldn't load the roster (…). Check your connection and try again. _(coach-checkin.js)_
 - Loading the roster… _(coach-checkin.js)_
+- No confirmed players on this roster. _(coach-checkin.js)_
 - That session isn't in the list anymore. Pick another one. _(coach-checkin.js)_
 - Nobody matches. Try part of a name or email. _(coach-members.js, coach-teamup.js)_
 - No payments match. Try another filter. _(coach-payments.js)_
