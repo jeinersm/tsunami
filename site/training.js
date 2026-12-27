@@ -21,12 +21,12 @@ const CARDS = [
   {
     href: "#new-player",
     title: "New player guide",
-    desc: "Five quick cards on the 2 m box, US position numbers, glossary, and whistles.",
+    desc: "Pool lines, position numbers, common terms, and ref signals.",
   },
   {
     href: "#news",
     title: "Team news & socials",
-    desc: "Club announcements (auto-expiring) and SF Tsunami links.",
+    desc: "Club announcements and SF Tsunami links.",
   },
 ];
 
@@ -34,7 +34,7 @@ export function trainingView() {
   return [
     h("a", { href: "#practices", class: "link", text: "← Practices" }),
     h("h2", { class: "page-title", text: "Training" }),
-    h("p", { class: "sub", text: "Everything to study on deck or between practices." }),
+    h("p", { class: "sub", text: "Plays, skills, swim sets, and club news." }),
     h(
       "nav",
       { class: "play-list", id: "training-hub", "aria-label": "Training" },
