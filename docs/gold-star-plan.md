@@ -713,6 +713,7 @@ The order of D2 to D8 is Claude's suggestion, and so is every "Done when".
   - *Done when:* a set reads at arm's length on a phone and stays open with no signal.
 - **D7, video clips.** A link, such as YouTube, beside the play or skill it shows, so hosting stays free.
   - *Done when:* a coach can add and remove a link, and nothing loads from the video site until a player taps it.
+  - [x] Implementation and local verification. Practice rehearsal is pending deployment.
 - **D8, team news.** Announcements and the club's socials.
   - *Done when:* a coach posts one and it goes away by itself after a date.
 - **D9, game stats.** From games, not scrimmages. Fits best after tournaments (Phase 8), which would hold the games.

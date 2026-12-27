@@ -2,6 +2,7 @@
 // Competitive) plus Goalie, player self-check statuses, and private coach notes per player/skill.
 import { isStaff, S } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
+import { videoClipsBlock } from "./video-clips.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
 const TIERS = [
@@ -167,6 +168,7 @@ export function skillsPage(act) {
           ),
         )
         : null,
+      videoClipsBlock({ kind: "skill", targetId: skill.id, act }),
     );
   }
 

@@ -6,6 +6,7 @@ import { ask, busy, isStaff, label, modal, S } from "./app-state.js?v=__BUILD__"
 import { arrowNodes, ballNode, capNode, isDefense, place, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { F, fill, h, plural } from "./view-helpers.js?v=__BUILD__";
+import { videoClipsBlock } from "./video-clips.js?v=__BUILD__";
 
 const STEP_MS = 2600;
 
@@ -272,7 +273,7 @@ export function playsPage(act) {
         link("#plays", "← Plays"),
         canQuiz(current) ? h("button", { class: "btn sm", text: "Quiz me", onclick: openQuiz }) : null,
       );
-      fill(host, top, playView(current, seen));
+      fill(host, top, playView(current, seen), videoClipsBlock({ kind: "play", targetId: current.id, act }));
     };
     showPlay();
     return [host];

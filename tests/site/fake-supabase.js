@@ -502,6 +502,19 @@
       statuses: (F.skillsByPlayer?.[p_player]?.statuses) || {},
       notes: (F.skillsByPlayer?.[p_player]?.notes) || {},
     }),
+    my_video_clips: () => (F.videoClips || []),
+    coach_save_video_clip: (a) => {
+      if (!F.staff) return { error: { message: "Coaches only." } };
+      F.videoClips = F.videoClips || [];
+      const id = "clip-" + (F.videoClips.length + 1);
+      F.videoClips.push({ id, target_kind: a.p_kind, target_id: a.p_target, title: a.p_title, url: a.p_url });
+      return id;
+    },
+    coach_remove_video_clip: (a) => {
+      if (!F.staff) return { error: { message: "Coaches only." } };
+      F.videoClips = (F.videoClips || []).filter((c) => c.id !== a.p_id);
+      return null;
+    },
     coach_set_skill_note: ({ p_player, p_skill, p_note }) => {
       F.skillsByPlayer = F.skillsByPlayer || {};
       F.skillsByPlayer[p_player] = F.skillsByPlayer[p_player] || { statuses: {}, notes: {} };
