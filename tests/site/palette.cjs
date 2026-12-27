@@ -68,7 +68,7 @@ function paletteChecks(site) {
   const from = css.indexOf(":root,"), rest = css.indexOf("*{box-sizing");
   const top = css.slice(from, rest), gateBlock = /\.gate[^{]*\{([^}]*)\}/g;
   const roots = [...top.replace(gateBlock, "").matchAll(/(?::root|\[data-theme)[^{]*\{([^}]*)\}/g)].map((m) => m[1]);
-  const day = names(roots[0]), night = { ...day, ...names(roots[1]) };
+  const day = names(roots[0]), night = { ...day, ...names(roots[1]) }, sun = { ...day, ...names(roots[3] || "") };
   // Golden Gate mode changes some of the names on Olympic Club days.
   const gates = [...top.matchAll(gateBlock)].map((m) => m[1]);
   const gate = { ...day, ...names(gates[0]) }, gateNight = { ...night, ...names(gates[0]), ...names(gates[1]) };
@@ -79,21 +79,21 @@ function paletteChecks(site) {
     [...new Set(css.slice(rest).match(/#[0-9a-f]{3,8}\b(?=[^{}]*\})|(?:rgb|hsl)a?\((?!0 0 0)[^)]*\)/gi) || [])],
     "colours: every one is a name from the top of styles.css (shadows aside)",
   );
-  check(roots.length === 3 && roots[1].trim() === roots[2].trim() ? [] : ["they differ"], "colours: one dark mode");
+  check(roots.length === 4 && roots[1].trim() === roots[2].trim() ? [] : ["they differ"], "colours: one dark mode");
   check(
     gates.length === 3 && gates[1].trim() === gates[2].trim() ? [] : ["they differ"],
     "colours: one dark mode in Golden Gate mode too",
   );
   for (
-    const [mode, c] of [["light", day], ["dark", night], ["light Golden Gate", gate], ["dark Golden Gate", gateNight]]
+    const [mode, c, textMin, shapeMin] of [["light", day, 4.5, 3], ["dark", night, 4.5, 3], ["sun", sun, 7, 4.5], ["light Golden Gate", gate, 4.5, 3], ["dark Golden Gate", gateNight, 4.5, 3]]
   ) {
     const weak = (pairs, least) =>
       pairs.flatMap(([a, backs]) =>
         backs.filter((b) => !(contrast(c[a], c[b]) >= least))
           .map((b) => a + " on " + b + " " + contrast(c[a], c[b]).toFixed(2))
       );
-    check(weak(TEXT, 4.5), "colours: text and all three button styles have 4.5:1 contrast in " + mode + " mode");
-    check(weak(SHAPES, 3), "colours: buttons, bars and focus rings stand out 3:1 in " + mode + " mode");
+    check(weak(TEXT, textMin), `colours: text and all three button styles have ${textMin}:1 contrast in ${mode} mode`);
+    check(weak(SHAPES, shapeMin), `colours: buttons, bars and focus rings stand out ${shapeMin}:1 in ${mode} mode`);
   }
   const rules = css.slice(rest);
   check(
@@ -124,7 +124,7 @@ function paletteChecks(site) {
     "every initials colour has 4.5:1 contrast with white letters",
   );
   check(
-    [...Object.values(day), ...Object.values(night), ...hues].filter(isBlue),
+    [...Object.values(day), ...Object.values(night), ...Object.values(sun), ...hues].filter(isBlue),
     "colours: no blue in everyday controls",
   );
   // Every static CSS class token referenced in site JS/HTML must be defined in styles.css (catches typos like .msg.err).
