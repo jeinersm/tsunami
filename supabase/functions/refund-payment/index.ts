@@ -1,5 +1,5 @@
 // POST /functions/v1/refund-payment   body: {payment_id, amount_cents, request_id}   (admins only)
-// Refunds some or all of a payment from Coach tools, Payments. coach_refund_reserve checks the amount against what is
+// Refunds some or all of a payment from Coach tools, Payments. coach_refund_plan checks the amount against what is
 // left. body: {pack_purchase_id} refunds a bootcamp pack pro-rata instead (031): the database works out the amount.
 import {
   callerFromRequest,
@@ -11,12 +11,14 @@ import {
   stripeNotReady,
   TWO_STEP_NEEDED,
 } from "../_shared/lib.ts";
+import { actorHash, createLogger, requestIdFrom } from "../_shared/log.ts";
 import { packRefund, PackRefundOpen } from "../_shared/pack.ts";
-import { coachRefund, CoachRefundConflict } from "../_shared/refund_core.ts";
+import { coachRefund } from "../_shared/refund_core.ts";
 
 Deno.serve(async (req) => {
   const early = preflight(req);
   if (early) return early;
+  const started = Date.now();
   const notReady = stripeNotReady();
   if (notReady) return notReady;
   const caller = await callerFromRequest(req);
@@ -24,6 +26,10 @@ Deno.serve(async (req) => {
   // A coach, signed in with two-step verification in this session (see _shared/claims.ts).
   if (!caller.isAdmin) return fail(caller.needsTwoStep ? TWO_STEP_NEEDED : "Admins only.", 403);
   const user = caller.user;
+  const log = createLogger("refund-payment", {
+    request_id: requestIdFrom(req),
+    actor_hash: await actorHash(user.id),
+  });
   const body = await req.json().catch(() => ({})) as {
     payment_id?: string;
     amount_cents?: number;
@@ -33,16 +39,15 @@ Deno.serve(async (req) => {
   if (body.pack_purchase_id !== undefined) {
     if (!/^[0-9a-f-]{36}$/i.test(body.pack_purchase_id)) return fail("Send pack_purchase_id.");
     try {
-      return json({
-        ok: true,
-        ...await packRefund({ stripe, rpc }, { purchaseId: body.pack_purchase_id, actor: user.id }),
-      });
+      const res = await packRefund({ stripe, rpc }, { purchaseId: body.pack_purchase_id, actor: user.id });
+      log.info("pack_refund", { duration_ms: Date.now() - started, outcome: "ok" });
+      return json({ ok: true, ...res });
     } catch (e) {
       const msg = (e as Error).message ?? "";
       // The plan's reasons (already refunded, nothing unused) are for the admin. Anything after it is retried.
       if (msg.startsWith("pack_refund_plan: ")) return fail(msg.slice("pack_refund_plan: ".length), 400);
       if (e instanceof PackRefundOpen) return fail(msg, 409);
-      console.error("pack refund failed", e);
+      log.error("pack_refund_failed", { duration_ms: Date.now() - started, outcome: "error", error: e });
       const stripeMsg = (e as { type?: string }).type?.startsWith("Stripe") ? ` Stripe said: ${msg}` : "";
       return fail(`The refund did not go through.${stripeMsg} Try again; it will not refund twice.`, 502);
     }
@@ -57,15 +62,13 @@ Deno.serve(async (req) => {
       requestId: body.request_id!,
       actor: user.id,
     });
-    return json({ ok: true, ...r }, r.pending ? 202 : 200);
+    log.info("coach_refund", { duration_ms: Date.now() - started, outcome: "ok" });
+    return json({ ok: true, ...r });
   } catch (e) {
     const msg = (e as Error).message ?? "";
-    if (e instanceof CoachRefundConflict) return fail(msg, 409);
-    if (msg.startsWith("coach_refund_reserve: ")) return fail(msg.slice("coach_refund_reserve: ".length), 400);
-    console.error("refund-payment failed", e);
+    if (msg.startsWith("coach_refund_plan: ")) return fail(msg.slice("coach_refund_plan: ".length), 400);
+    log.error("coach_refund_failed", { duration_ms: Date.now() - started, outcome: "error", error: e });
     const stripeMsg = (e as { type?: string }).type?.startsWith("Stripe") ? ` Stripe said: ${msg}` : "";
-    const status = (e as { statusCode?: number }).statusCode;
-    const retrySameRequest = !status || status >= 500 || status === 409 || status === 429;
-    return fail(`The refund did not go through.${stripeMsg}`, 502, { retry_same_request: retrySameRequest });
+    return fail(`The refund did not go through.${stripeMsg}`, 502);
   }
 });
