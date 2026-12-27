@@ -36,6 +36,7 @@ const imports = {
   "pool-svg.js": ["view-helpers.js"],
   "plays.js": ["app-state.js", "pool-svg.js", "supabase-client.js", "video-clips.js", "view-helpers.js"],
   "skills.js": ["app-state.js", "supabase-client.js", "video-clips.js", "view-helpers.js"],
+  "tournaments.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "training.js": ["view-helpers.js"],
   "team-news.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "video-clips.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
@@ -54,7 +55,16 @@ const imports = {
 // Coach tools' code loads only when it is needed (staff-view.js, loadCoach and loadUsawp; the CSV reader when TeamUp
 // files are chosen), and so do the steps for installing, with import("./<file>?v=<build>").
 const loadedLater = {
-  "app.js": ["new-player.js", "plays.js", "pull.js", "skills.js", "swim-sets.js", "team-news.js", "training.js"],
+  "app.js": [
+    "new-player.js",
+    "plays.js",
+    "pull.js",
+    "skills.js",
+    "swim-sets.js",
+    "team-news.js",
+    "tournaments.js",
+    "training.js",
+  ],
   "practices-view.js": ["install-help.js", "season.js"],
   "staff-view.js": [
     "coach-checkin.js",

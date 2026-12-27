@@ -9049,6 +9049,8 @@ rollback;
 \i supabase/migrations/20261227000000_video_clips.sql
 \i supabase/migrations/20261227003000_coach_refund_reservations.sql
 \i supabase/migrations/20261227010000_team_news.sql
+\i supabase/migrations/20261227020000_tournament_calendar.sql
+\i supabase/migrations/20261227030000_split_cron_tokens.sql
 select pg_temp.chk('rule: signed-out visitors can run two database functions: the schedule, and reporting an app error',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
@@ -9882,4 +9884,79 @@ update public.profiles set role = 'coach' where id = :'W3_COACH';
     jsonb_array_length(public.team_news_feed()) = 0);
 rollback;
 
+-- Tournament calendar and Golden Gate weeks (20261227020000).
+begin;
+\set TC_PLAYER 91a80000-0000-0000-0000-0000000000c1
+\set TC_COACH 91a80000-0000-0000-0000-0000000000c2
+select pg_temp.acct(:'TC_PLAYER', 'Pat', 'Player', date '1990-01-01');
+select pg_temp.acct(:'TC_COACH', 'Cam', 'Coach', date '1990-01-01');
+update public.profiles set role = 'coach' where id = :'TC_COACH';
+select date_trunc('week', (now() at time zone 'America/Los_Angeles')::date + 21)::date as tc_monday \gset
+
+select pg_temp.as_user(:'TC_COACH');
+select public.coach_save_tournament(' Bay Open ', :'tc_monday'::date + 5, :'tc_monday'::date + 6) as tc_id \gset
+select pg_temp.fails('tournaments: coach cannot save an invalid date range',
+  $$select public.coach_save_tournament('Bad dates', '2026-07-15', '2026-07-14')$$, 'Enter a start date');
+select public.coach_save_tournament('Past', current_date - 10, current_date - 9);
+
+select pg_temp.as_user(:'TC_PLAYER');
+select pg_temp.chk('tournaments: a signed-in player sees an upcoming name-and-date-only entry',
+  (select name = 'Bay Open' and price_cents is null and golden_gate_from is null
+     and response_due_on is null and payment_due_on is null from public.tournament_calendar() where id = :'tc_id'));
+select pg_temp.chk('tournaments: past entries stay out of the calendar',
+  not exists (select 1 from public.tournament_calendar() where name = 'Past'));
+select pg_temp.fails('tournaments: player cannot create a tournament',
+  $$select public.coach_save_tournament('Unauthorized', current_date, current_date)$$, 'Coaches only');
+
+select pg_temp.as_user(:'TC_COACH');
+select public.coach_save_tournament(
+  'Bay Open', :'tc_monday'::date + 5, :'tc_monday'::date + 6, :'tc_id', 'MLK', 6000,
+  :'tc_monday'::date - 7, :'tc_monday'::date, true
+);
+select pg_temp.as_user(:'TC_PLAYER');
+select pg_temp.chk('tournaments: big tournaments show their Monday and final day',
+  (select golden_gate_from = :'tc_monday'::date and ends_on = :'tc_monday'::date + 6
+    and price_cents = 6000 and pool_name = 'MLK' from public.tournament_calendar() where id = :'tc_id'));
+select pg_temp.chk('tournaments: raw rows are private',
+  not has_table_privilege('authenticated', 'public.tournaments', 'select, insert, update, delete'));
+select pg_temp.as_user(null);
+select pg_temp.fails('tournaments: visitors cannot ask for the calendar',
+  'select * from public.tournament_calendar()', 'permission denied', 'anon');
+select pg_temp.chk('tournaments: visitors cannot execute saves',
+  not has_function_privilege('anon',
+    'public.coach_save_tournament(text,date,date,uuid,text,integer,date,date,boolean)', 'execute'));
+rollback;
+
+-- Browser roles should not have maintenance rights from earlier GRANT ALL statements.
+do $$
+begin
+  if current_setting('server_version_num')::integer >= 170000 and exists (
+    select 1 from unnest(array['public.profiles', 'public.signups', 'public.credits']) as t(name)
+    cross join unnest(array['anon', 'authenticated']) as role(name)
+    where has_table_privilege(role.name, t.name, 'MAINTAIN')
+  ) then
+    raise exception 'Browser roles cannot maintain payment and signup tables';
+  end if;
+end;
+$$;
+
+-- Dedicated cron secrets and a database-first rollout.
+begin;
+delete from net.sent;
+select public.request_money_check();
+select pg_temp.chk('cron tokens: money-check sends both headers while the old worker is still deployed',
+  (select count(*) = 1 and bool_and(headers ->> 'x-cron-token' = 'cron-token'
+    and headers ->> 'x-money-check-token' = 'cron-token') from net.sent));
+delete from public.email_outbox;
+select public.queue_email(:'A1', 'owed', 'Cron token fixture', 'Test.');
+delete from net.sent;
+select public.request_email_send();
+select pg_temp.chk('cron tokens: email falls back to the shared token',
+  (select count(*) = 1 and bool_and(headers ->> 'x-cron-token' = 'cron-token') from net.sent));
+insert into vault.decrypted_secrets (name, decrypted_secret) values ('send_email_token', 'fixture-email-only');
+delete from net.sent;
+select public.request_email_send();
+select pg_temp.chk('cron tokens: email prefers the dedicated token',
+  (select count(*) = 1 and bool_and(headers ->> 'x-cron-token' = 'fixture-email-only') from net.sent));
+rollback;
 \echo ALL DB TESTS PASSED
