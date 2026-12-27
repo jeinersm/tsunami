@@ -1113,9 +1113,9 @@ export function createAccount({
       season.on
         ? seasonToggle(
           "season_match_on",
-          season.match_on,
+          season.match_on !== false,
           "set_my_season_match",
-          "Include my first name and last initial in practice matches with other players who opt in.",
+          "Include my first name and last initial in practice matches. Turn off to opt out.",
           "Practice matches",
         )
         : null,
