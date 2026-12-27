@@ -5,6 +5,7 @@
 SET statement_timeout = 0;
 SET lock_timeout = 0;
 SET idle_in_transaction_session_timeout = 0;
+SET transaction_timeout = 0;
 SET client_encoding = 'UTF8';
 SET standard_conforming_strings = on;
 SELECT pg_catalog.set_config('search_path', '', false);
@@ -2923,6 +2924,54 @@ end;
 $$;
 
 --
+-- Name: coach_post_team_news(text, text, date, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text DEFAULT NULL::text, p_link_label text DEFAULT NULL::text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  clean_title text := trim(coalesce(p_title, ''));
+  clean_body text := trim(coalesce(p_body, ''));
+  clean_url text := nullif(trim(coalesce(p_link_url, '')), '');
+  clean_label text := nullif(trim(coalesce(p_link_label, '')), '');
+  new_id uuid;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  if clean_title = '' or length(clean_title) > 120 then
+    raise exception 'Enter a headline (120 characters or fewer).';
+  end if;
+  if clean_body = '' or length(clean_body) > 600 then
+    raise exception 'Enter announcement text (600 characters or fewer).';
+  end if;
+  if p_expires_on is null then
+    raise exception 'Choose an expiry date.';
+  end if;
+  if p_expires_on < (now() at time zone 'America/Los_Angeles')::date then
+    raise exception 'Choose today or a future expiry date.';
+  end if;
+  if clean_url is not null and (clean_url !~ '^https://[A-Za-z0-9.-]+' or length(clean_url) > 400) then
+    raise exception 'Enter a valid https:// link.';
+  end if;
+  if clean_label is not null and length(clean_label) > 60 then
+    raise exception 'Keep link labels to 60 characters or fewer.';
+  end if;
+  insert into public.team_news (title, body, link_url, link_label, expires_on, created_by)
+  values (clean_title, clean_body, clean_url, clean_label, p_expires_on, auth.uid())
+  returning id into new_id;
+  perform public.log_action(auth.uid(), 'team_news', null, null, 'Posted team news: ' || clean_title);
+  return new_id;
+end;
+$$;
+
+--
+-- Name: FUNCTION coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text) IS 'Coach-only: posts a club announcement that automatically expires after p_expires_on.';
+
+--
 -- Name: coach_problems(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3122,16 +3171,22 @@ begin
     and s.stripe_payment_intent = pay.stripe_id and s.refund_status = 'pending') then
     raise exception 'Stripe is still processing the cancellation refund for this payment.';
   end if;
-  lft := case when pay.kind = 'pack' then public.refund_failed_left(pay.id) else pay.amount_cents - public.refunded_so_far(pay.stripe_id) end;
+  lft := case when pay.kind = 'pack' then public.refund_failed_left(pay.id)
+    else pay.amount_cents - public.refunded_so_far(pay.stripe_id)
+  end;
   if pay.kind = 'pack' and lft = 0 then
     raise exception 'Refund a bootcamp pack with its own Refund, so its unused sessions come off too.';
   end if;
+  lft := lft - public.coach_refund_reserved(pay.id);
   if pay.user_id is null then raise exception 'This payment has no account to credit.'; end if;
   if coalesce(p_cents, 0) <= 0 then raise exception 'Enter an amount to refund.'; end if;
-  if p_cents > lft then raise exception 'Only $% of this payment is left to refund.', to_char(greatest(lft, 0) / 100.0, 'FM999990.00'); end if;
+  if p_cents > lft then
+    raise exception 'Only $% of this payment is left to refund.', to_char(greatest(lft, 0) / 100.0, 'FM999990.00');
+  end if;
   perform public.lock_account_credit(pay.user_id);
   insert into public.account_credit (user_id, cents, reason, note, payment_id, signup_id, created_by)
-    values (pay.user_id, p_cents, 'refund', coalesce(n, 'Refund as credit: ' || pay.description), pay.id, pay.signup_id, auth.uid());
+    values (pay.user_id, p_cents, 'refund', coalesce(n, 'Refund as credit: ' || pay.description),
+            pay.id, pay.signup_id, auth.uid());
   bal := public.account_balance(pay.user_id);
   perform public.log_action(auth.uid(), 'account_credit', pay.user_id, null,
     'Refunded $' || to_char(p_cents / 100.0, 'FM999990.00') || ' of "' || pay.description || '" as account credit for '
@@ -3139,6 +3194,23 @@ begin
   return bal;
 end;
 $_$;
+
+--
+-- Name: coach_refund_mark_pending(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_refund_mark_pending(p_request_id text, p_refund text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  update public.coach_refund_attempts
+    set status = 'pending',
+        stripe_refund_id = coalesce(stripe_refund_id, p_refund),
+        updated_at = now()
+    where request_id = p_request_id and status = 'reserved';
+end;
+$$;
 
 --
 -- Name: coach_refund_pack_as_credit(uuid); Type: FUNCTION; Schema: public; Owner: -
@@ -3197,6 +3269,124 @@ end;
 $_$;
 
 --
+-- Name: coach_refund_release(text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_refund_release(p_request_id text, p_error text, p_refund text DEFAULT NULL::text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  update public.coach_refund_attempts
+    set status = 'failed',
+        stripe_refund_id = coalesce(stripe_refund_id, p_refund),
+        error_message = left(coalesce(p_error, 'failed'), 300),
+        updated_at = now()
+    where request_id = p_request_id and status in ('reserved', 'pending');
+end;
+$$;
+
+--
+-- Name: coach_refund_reserve(uuid, uuid, integer, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_refund_reserve(p_payment uuid, p_actor uuid, p_amount integer, p_request_id text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+declare
+  pay public.payments;
+  existing public.coach_refund_attempts;
+  base_left int;
+  reserved int;
+  lft int;
+begin
+  if not exists (select 1 from public.profiles where id = p_actor and role = 'admin') then
+    raise exception 'Admins only.';
+  end if;
+  if p_request_id is null or p_request_id !~ '^[A-Za-z0-9-]{8,64}$' then
+    raise exception 'Invalid refund request id.';
+  end if;
+
+  select * into pay from public.payments where id = p_payment for update;
+  if not found or pay.kind = 'refund' then raise exception 'Payment not found.'; end if;
+  if exists (select 1 from public.signups s where s.id = pay.signup_id
+    and s.stripe_payment_intent = pay.stripe_id and s.refund_status = 'pending') then
+    raise exception 'Stripe is still processing the cancellation refund for this payment.';
+  end if;
+  if pay.stripe_id is null then raise exception 'This payment was not made through Stripe.'; end if;
+  if p_amount is null or p_amount <= 0 then raise exception 'Enter an amount to refund.'; end if;
+
+  base_left := case when pay.kind = 'pack'
+    then public.refund_failed_left(pay.id)
+    else pay.amount_cents - public.refunded_so_far(pay.stripe_id)
+  end;
+  if pay.kind = 'pack' and base_left = 0 then
+    raise exception 'Refund a bootcamp pack with its own Refund, so its unused sessions come off too.';
+  end if;
+
+  -- Idempotent retry for the same request_id under the payment lock.
+  select * into existing from public.coach_refund_attempts where request_id = p_request_id for update;
+  if found then
+    if existing.payment_id <> pay.id or existing.amount_cents <> p_amount then
+      raise exception 'That refund request id was already used for another refund.';
+    end if;
+    if existing.status = 'failed' then
+      raise exception 'That refund attempt failed in Stripe. Start a new refund.';
+    end if;
+    reserved := public.coach_refund_reserved(pay.id);
+    return jsonb_build_object(
+      'payment_id', pay.id,
+      'kind', pay.kind,
+      'stripe_id', pay.stripe_id,
+      'payment_intent', coalesce(pay.payment_intent, case when pay.stripe_id like 'pi\_%' then pay.stripe_id end),
+      'amount', existing.amount_cents,
+      'remaining', greatest(base_left - reserved, 0),
+      'already_succeeded', existing.status = 'succeeded',
+      'stripe_refund_id', existing.stripe_refund_id
+    );
+  end if;
+
+  reserved := public.coach_refund_reserved(pay.id);
+  lft := base_left - reserved;
+  if p_amount > lft then
+    if reserved > 0 and p_amount <= base_left then
+      raise exception 'Another refund of $% is already in progress for this payment.',
+        to_char(reserved / 100.0, 'FM999990.00') using errcode = 'P0002';
+    end if;
+    raise exception 'Only $% of this payment is left to refund.', to_char(greatest(lft, 0) / 100.0, 'FM999990.00');
+  end if;
+
+  insert into public.coach_refund_attempts (request_id, payment_id, actor_id, amount_cents, status)
+    values (p_request_id, pay.id, p_actor, p_amount, 'reserved');
+
+  return jsonb_build_object(
+    'payment_id', pay.id,
+    'kind', pay.kind,
+    'stripe_id', pay.stripe_id,
+    'payment_intent', coalesce(pay.payment_intent, case when pay.stripe_id like 'pi\_%' then pay.stripe_id end),
+    'amount', p_amount,
+    'remaining', lft - p_amount,
+    'already_succeeded', false,
+    'stripe_refund_id', null
+  );
+end;
+$_$;
+
+--
+-- Name: coach_refund_reserved(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_refund_reserved(p_payment uuid) RETURNS integer
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select coalesce(sum(amount_cents), 0)::integer
+  from public.coach_refund_attempts
+  where payment_id = p_payment and status in ('reserved', 'pending');
+$$;
+
+--
 -- Name: coach_refunds_due(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3230,6 +3420,29 @@ begin
   perform public.log_action(auth.uid(), 'play_remove', null, null, 'Removed the play ' || name);
 end;
 $$;
+
+--
+-- Name: coach_remove_team_news(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_remove_team_news(p_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare post_title text;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  delete from public.team_news where id = p_id returning title into post_title;
+  if post_title is null then raise exception 'Announcement not found.'; end if;
+  perform public.log_action(auth.uid(), 'team_news', null, null, 'Removed team news: ' || post_title);
+end;
+$$;
+
+--
+-- Name: FUNCTION coach_remove_team_news(p_id uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.coach_remove_team_news(p_id uuid) IS 'Coach-only: removes a club announcement early.';
 
 --
 -- Name: coach_remove_video_clip(uuid); Type: FUNCTION; Schema: public; Owner: -
@@ -3557,6 +3770,60 @@ begin
   return saved;
 end;
 $$;
+
+--
+-- Name: coach_save_tournament(text, date, date, uuid, text, integer, date, date, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid DEFAULT NULL::uuid, p_pool_name text DEFAULT NULL::text, p_price_cents integer DEFAULT NULL::integer, p_response_due_on date DEFAULT NULL::date, p_payment_due_on date DEFAULT NULL::date, p_is_big boolean DEFAULT false) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  chosen_name text := nullif(btrim(p_name), '');
+  chosen_pool text := nullif(btrim(p_pool_name), '');
+  tournament_id uuid;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  if chosen_name is null or length(chosen_name) > 120 then
+    raise exception 'Enter a tournament name (120 characters or fewer).';
+  end if;
+  if p_starts_on is null or p_ends_on is null or p_ends_on < p_starts_on then
+    raise exception 'Enter a start date and an end date on or after it.';
+  end if;
+  if length(chosen_pool) > 120 then raise exception 'Enter a pool name of 120 characters or fewer.'; end if;
+  if p_price_cents < 0 then raise exception 'Enter a nonnegative tournament price.'; end if;
+
+  if p_id is null then
+    insert into public.tournaments (
+      name, starts_on, ends_on, pool_name, price_cents, response_due_on, payment_due_on, is_big, created_by
+    ) values (
+      chosen_name, p_starts_on, p_ends_on, chosen_pool, p_price_cents,
+      p_response_due_on, p_payment_due_on, coalesce(p_is_big, false), auth.uid()
+    ) returning id into tournament_id;
+  else
+    update public.tournaments t set
+      name = chosen_name,
+      starts_on = p_starts_on,
+      ends_on = p_ends_on,
+      pool_name = chosen_pool,
+      price_cents = p_price_cents,
+      response_due_on = p_response_due_on,
+      payment_due_on = p_payment_due_on,
+      is_big = coalesce(p_is_big, false)
+    where t.id = p_id returning t.id into tournament_id;
+    if tournament_id is null then raise exception 'Tournament not found.'; end if;
+  end if;
+  perform public.log_action(auth.uid(), 'tournament', null, null, 'Saved tournament: ' || chosen_name);
+  return tournament_id;
+end;
+$$;
+
+--
+-- Name: FUNCTION coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean) IS 'Coach-only: add a tournament with its name and dates, or edit its calendar information.';
 
 --
 -- Name: coach_save_video_clip(text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
@@ -8485,10 +8752,10 @@ end;
 $_$;
 
 --
--- Name: record_payment_refund(uuid, text, integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: record_payment_refund(uuid, text, integer, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.record_payment_refund(p_payment uuid, p_refund text, p_amount integer) RETURNS void
+CREATE FUNCTION public.record_payment_refund(p_payment uuid, p_refund text, p_amount integer, p_request_id text DEFAULT NULL::text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -8497,11 +8764,19 @@ begin
   select * into pay from public.payments where id = p_payment for no key update;
   if not found then return; end if;
   insert into public.payments (user_id, signup_id, kind, description, amount_cents, stripe_id, refund_for)
-    values (pay.user_id, pay.signup_id, 'refund', 'Refund: ' || pay.description, -abs(p_amount), p_refund, pay.stripe_id)
+    values (pay.user_id, pay.signup_id, 'refund', 'Refund: ' || pay.description,
+            -abs(p_amount), p_refund, pay.stripe_id)
     on conflict (stripe_id) do nothing;
   if exists (select 1 from public.refund_failures where refund_id = p_refund) then
     raise exception 'This refund failed in Stripe, so the money did not go back.';
   end if;
+  update public.coach_refund_attempts
+    set status = 'succeeded',
+        stripe_refund_id = coalesce(stripe_refund_id, p_refund),
+        updated_at = now()
+    where payment_id = pay.id
+      and (request_id = p_request_id or stripe_refund_id = p_refund)
+      and status in ('reserved', 'pending');
   if pay.kind = 'drop_in' and public.refunded_so_far(pay.stripe_id) >= pay.amount_cents then
     update public.signups set refunded_at = coalesce(refunded_at, now()), refund_id = coalesce(refund_id, p_refund),
         refund_status = 'refunded'
@@ -8546,8 +8821,12 @@ CREATE FUNCTION public.record_refund_failed(p_refund text, p_intent text, p_amou
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare pay public.payments; pack public.pack_purchases; back int;
+declare
+  pay public.payments;
+  pack public.pack_purchases;
+  back int;
   unposted_cancellation boolean;
+  unposted_coach boolean;
 begin
   select * into pay from public.payments p
     where p.kind <> 'refund' and (p.stripe_id = p_intent or p.payment_intent = p_intent
@@ -8555,12 +8834,10 @@ begin
     order by p.created_at limit 1;
 
   if pay.id is null then
-    -- TeamUp's refunds, until the switch: the same Stripe account, and nothing to do with this app.
     if not (coalesce(p_meta, '{}') ?| array['signup_id', 'payment_id', 'pack_purchase_id']
             or coalesce(p_meta ->> 'kind', '') in ('membership_once', 'pack')) then
       return jsonb_build_object('known', false);
     end if;
-    -- This app made the refund but never recorded the payment: a membership or a pack it turned down.
     insert into public.refund_failures (refund_id, payment_intent, amount_cents, reason)
       values (p_refund, p_intent, p_amount, p_reason) on conflict (refund_id) do nothing;
     if not found then return jsonb_build_object('known', true, 'already', true); end if;
@@ -8570,8 +8847,6 @@ begin
     return jsonb_build_object('known', true, 'already', false);
   end if;
 
-  -- The pack's row, then the payment's, as the pack refund functions do, so they never wait on each other. The payment's
-  -- lock makes other refunds of it wait, but not rows that only refer to it.
   if pay.kind = 'pack' then
     select * into pack from public.pack_purchases where payment_intent = pay.stripe_id for update;
   end if;
@@ -8581,42 +8856,61 @@ begin
     return jsonb_build_object('known', true, 'already', true);
   end if;
 
-  -- A cancellation refund that never settled has no money movement to reverse.
   select exists (
     select 1 from public.signups s where s.id = pay.signup_id and s.status = 'cancelled'
       and s.stripe_payment_intent = pay.stripe_id and s.refund_owed_cents > 0
       and (s.pending_cancellation_refund_id = p_refund or p_meta ->> 'signup_id' = s.id::text)
   ) and not exists (select 1 from public.payments where stripe_id = p_refund) into unposted_cancellation;
 
-  if not unposted_cancellation then
+  select exists (
+    select 1 from public.coach_refund_attempts a
+    where a.payment_id = pay.id and a.status in ('reserved', 'pending', 'failed')
+      and (a.stripe_refund_id = p_refund or a.request_id = p_meta ->> 'request_id')
+  ) and not exists (select 1 from public.payments where stripe_id = p_refund) into unposted_coach;
+
+  if not unposted_cancellation and not unposted_coach then
     insert into public.payments (user_id, signup_id, kind, description, amount_cents, stripe_id, refund_for)
-      values (pay.user_id, pay.signup_id, 'refund', 'Refund: ' || pay.description, -abs(p_amount), p_refund, pay.stripe_id)
+      values (pay.user_id, pay.signup_id, 'refund', 'Refund: ' || pay.description,
+            -abs(p_amount), p_refund, pay.stripe_id)
       on conflict (stripe_id) do nothing;
   end if;
+
   back := least(public.refunded_so_far(pay.stripe_id), pay.amount_cents);
   insert into public.refund_failures (refund_id, payment_id, payment_intent, amount_cents, reason, back_cents)
     values (p_refund, pay.id, p_intent, p_amount, p_reason, case when pack.status is distinct from 'paid' then back end)
     on conflict (refund_id) do nothing;
   if not found then return jsonb_build_object('known', true, 'already', true); end if;
 
-  if not unposted_cancellation then
+  if not unposted_cancellation and not unposted_coach then
     insert into public.payments (user_id, signup_id, kind, description, amount_cents, stripe_id, refund_for)
       values (pay.user_id, pay.signup_id, 'refund', 'Refund failed: ' || pay.description, abs(p_amount),
               p_refund || '-failed', pay.stripe_id);
   end if;
 
-  update public.signups set refunded_at = null, refund_id = null, refund_status = 'failed', pending_cancellation_refund_id = null, pending_cancellation_refund_checked_at = null
+  update public.coach_refund_attempts
+    set status = 'failed',
+        stripe_refund_id = coalesce(stripe_refund_id, p_refund),
+        error_message = left(coalesce(p_reason, 'failed'), 300),
+        updated_at = now()
+    where payment_id = pay.id
+      and (stripe_refund_id = p_refund or request_id = p_meta ->> 'request_id')
+      and status in ('reserved', 'pending', 'succeeded');
+
+  update public.signups set refunded_at = null, refund_id = null, refund_status = 'failed',
+    pending_cancellation_refund_id = null, pending_cancellation_refund_checked_at = null
     where id = pay.signup_id and stripe_payment_intent = pay.stripe_id
       and (refunded_at is not null or (status = 'cancelled' and refund_owed_cents > 0))
       and public.refunded_so_far(pay.stripe_id) < coalesce(refund_owed_cents, amount_cents);
 
   if pack.status = 'paid' then
-    perform public.release_failed_pack_refund(pack.id, p_meta ->> 'pack_refund_key');   -- if this refund was the one in progress
+    perform public.release_failed_pack_refund(pack.id, p_meta ->> 'pack_refund_key');
   elsif pack.stripe_refund_id = p_refund then
-    update public.pack_purchases set refund_cents = greatest(refund_cents - p_amount, 0), stripe_refund_id = null where id = pack.id;
+    update public.pack_purchases set refund_cents = greatest(refund_cents - p_amount, 0), stripe_refund_id = null
+      where id = pack.id;
   end if;
 
-  perform public.log_action(null, 'refund_failed', pay.user_id, (select practice_id from public.signups where id = pay.signup_id),
+  perform public.log_action(null, 'refund_failed', pay.user_id,
+    (select practice_id from public.signups where id = pay.signup_id),
     public.fmt_money(p_amount) || ' refund to ' || public.person_name(pay.user_id) || ' failed: '
       || public.refund_failed_why(p_reason) || ' (' || pay.description || ')',
     jsonb_build_object('payment_id', pay.id, 'refund', p_refund, 'amount', p_amount, 'reason', p_reason));
@@ -8625,10 +8919,10 @@ end;
 $$;
 
 --
--- Name: record_refund_for_intent(text, text, integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: record_refund_for_intent(text, text, integer, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.record_refund_for_intent(p_intent text, p_refund text, p_amount integer) RETURNS void
+CREATE FUNCTION public.record_refund_for_intent(p_intent text, p_refund text, p_amount integer, p_request_id text DEFAULT NULL::text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -8639,17 +8933,27 @@ begin
   order by created_at limit 1 for no key update;
   if not found or exists (select 1 from public.refund_failures where refund_id = p_refund) then return; end if;
   insert into public.payments (user_id, signup_id, kind, description, amount_cents, stripe_id, refund_for)
-    values (pay.user_id, pay.signup_id, 'refund', 'Refund: ' || pay.description, -abs(p_amount), p_refund, pay.stripe_id)
+    values (pay.user_id, pay.signup_id, 'refund', 'Refund: ' || pay.description,
+            -abs(p_amount), p_refund, pay.stripe_id)
     on conflict (stripe_id) do nothing;
+  update public.coach_refund_attempts
+    set status = 'succeeded',
+        stripe_refund_id = coalesce(stripe_refund_id, p_refund),
+        updated_at = now()
+    where payment_id = pay.id
+      and (stripe_refund_id = p_refund or (request_id = p_request_id and amount_cents = abs(p_amount)))
+      and status in ('reserved', 'pending');
   if pay.kind = 'drop_in' then
     update public.signups
       set refunded_at = coalesce(refunded_at, now()), refund_id = coalesce(refund_id, p_refund),
-          refund_status = 'refunded', pending_cancellation_refund_id = null, pending_cancellation_refund_checked_at = null
+          refund_status = 'refunded',
+          pending_cancellation_refund_id = null, pending_cancellation_refund_checked_at = null
       where id = pay.signup_id and stripe_payment_intent = p_intent
         and public.refunded_so_far(pay.stripe_id) >=
           case when status = 'cancelled' and refund_owed_cents > 0 then refund_owed_cents else pay.amount_cents end;
     if not found then
-      update public.signups set pending_cancellation_refund_id = null, pending_cancellation_refund_checked_at = null, refund_status = null
+      update public.signups set pending_cancellation_refund_id = null,
+        pending_cancellation_refund_checked_at = null, refund_status = null
         where id = pay.signup_id and pending_cancellation_refund_id = p_refund and refund_status = 'pending';
     end if;
   end if;
@@ -10189,6 +10493,39 @@ end;
 $$;
 
 --
+-- Name: team_news_feed(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.team_news_feed() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare today date := (now() at time zone 'America/Los_Angeles')::date;
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', n.id,
+      'title', n.title,
+      'body', n.body,
+      'link_url', n.link_url,
+      'link_label', n.link_label,
+      'expires_on', n.expires_on,
+      'created_at', n.created_at
+    ) order by n.created_at desc, n.id desc)
+    from public.team_news n
+    where n.expires_on >= today
+  ), '[]'::jsonb);
+end;
+$$;
+
+--
+-- Name: FUNCTION team_news_feed(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.team_news_feed() IS 'Returns non-expired club announcements for signed-in members.';
+
+--
 -- Name: teamup_credit_cents(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -10263,6 +10600,34 @@ begin
   return t;
 end;
 $$;
+
+--
+-- Name: tournament_calendar(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.tournament_calendar() RETURNS TABLE(id uuid, name text, starts_on date, ends_on date, pool_name text, price_cents integer, response_due_on date, payment_due_on date, is_big boolean, golden_gate_from date)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if not exists (select 1 from public.profiles p where p.id = auth.uid() and p.closed_at is null) then
+    raise exception 'Sign in to view tournaments.';
+  end if;
+  return query
+    select t.id, t.name, t.starts_on, t.ends_on, t.pool_name, t.price_cents,
+      t.response_due_on, t.payment_due_on, t.is_big,
+      case when t.is_big then date_trunc('week', t.starts_on::timestamp)::date end
+    from public.tournaments t
+    where t.ends_on >= (now() at time zone 'America/Los_Angeles')::date
+    order by t.starts_on, t.ends_on, t.name, t.id;
+end;
+$$;
+
+--
+-- Name: FUNCTION tournament_calendar(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.tournament_calendar() IS 'Upcoming tournaments for signed-in players, with the Monday of each flagged tournament week.';
 
 --
 -- Name: true_up_credit(uuid, integer); Type: FUNCTION; Schema: public; Owner: -
@@ -12269,6 +12634,25 @@ CREATE TABLE public.coach_charge_attempts (
 );
 
 --
+-- Name: coach_refund_attempts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.coach_refund_attempts (
+    request_id text NOT NULL,
+    payment_id uuid NOT NULL,
+    actor_id uuid NOT NULL,
+    amount_cents integer NOT NULL,
+    status text DEFAULT 'reserved'::text NOT NULL,
+    stripe_refund_id text,
+    error_message text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT coach_refund_attempts_amount_cents_check CHECK ((amount_cents > 0)),
+    CONSTRAINT coach_refund_attempts_request_id_check CHECK ((request_id ~ '^[A-Za-z0-9-]{8,64}$'::text)),
+    CONSTRAINT coach_refund_attempts_status_check CHECK ((status = ANY (ARRAY['reserved'::text, 'pending'::text, 'succeeded'::text, 'failed'::text])))
+);
+
+--
 -- Name: discount_code_tries; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -13155,6 +13539,58 @@ CREATE TABLE public.staff_notes (
 COMMENT ON TABLE public.staff_notes IS 'A staff-only general note about a person. Read through staff_roster and coach_member_note only.';
 
 --
+-- Name: team_news; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.team_news (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    title text NOT NULL,
+    body text NOT NULL,
+    link_url text,
+    link_label text,
+    expires_on date NOT NULL,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT team_news_body_check CHECK (((length(body) >= 1) AND (length(body) <= 600))),
+    CONSTRAINT team_news_link_label_check CHECK (((link_label IS NULL) OR ((length(link_label) >= 1) AND (length(link_label) <= 60)))),
+    CONSTRAINT team_news_link_url_check CHECK (((link_url IS NULL) OR ((link_url ~ '^https://[A-Za-z0-9.-]+'::text) AND (length(link_url) <= 400)))),
+    CONSTRAINT team_news_title_check CHECK (((length(title) >= 1) AND (length(title) <= 120)))
+);
+
+--
+-- Name: TABLE team_news; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.team_news IS 'Coach-posted club announcements that disappear automatically after expires_on.';
+
+--
+-- Name: tournaments; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.tournaments (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    name text NOT NULL,
+    starts_on date NOT NULL,
+    ends_on date NOT NULL,
+    pool_name text,
+    price_cents integer,
+    response_due_on date,
+    payment_due_on date,
+    is_big boolean DEFAULT false NOT NULL,
+    created_by uuid,
+    CONSTRAINT tournaments_check CHECK ((ends_on >= starts_on)),
+    CONSTRAINT tournaments_name_check CHECK (((length(name) >= 1) AND (length(name) <= 120))),
+    CONSTRAINT tournaments_pool_name_check CHECK (((length(pool_name) >= 1) AND (length(pool_name) <= 120))),
+    CONSTRAINT tournaments_price_cents_check CHECK ((price_cents >= 0))
+);
+
+--
+-- Name: TABLE tournaments; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.tournaments IS 'Calendar for club tournaments, separate from practices and events.';
+
+--
 -- Name: venues; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -13584,6 +14020,20 @@ ALTER TABLE ONLY public.coach_charge_attempts
     ADD CONSTRAINT coach_charge_attempts_stripe_refund_id_key UNIQUE (stripe_refund_id);
 
 --
+-- Name: coach_refund_attempts coach_refund_attempts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.coach_refund_attempts
+    ADD CONSTRAINT coach_refund_attempts_pkey PRIMARY KEY (request_id);
+
+--
+-- Name: coach_refund_attempts coach_refund_attempts_stripe_refund_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.coach_refund_attempts
+    ADD CONSTRAINT coach_refund_attempts_stripe_refund_id_key UNIQUE (stripe_refund_id);
+
+--
 -- Name: credits credits_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13871,6 +14321,13 @@ ALTER TABLE ONLY public.staff_notes
     ADD CONSTRAINT staff_notes_pkey PRIMARY KEY (user_id);
 
 --
+-- Name: team_news team_news_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.team_news
+    ADD CONSTRAINT team_news_pkey PRIMARY KEY (id);
+
+--
 -- Name: tiers tiers_auto_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13890,6 +14347,13 @@ ALTER TABLE ONLY public.tiers
 
 ALTER TABLE ONLY public.tiers
     ADD CONSTRAINT tiers_pkey PRIMARY KEY (id);
+
+--
+-- Name: tournaments tournaments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tournaments
+    ADD CONSTRAINT tournaments_pkey PRIMARY KEY (id);
 
 --
 -- Name: venues venues_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -14121,6 +14585,12 @@ CREATE INDEX coach_charge_attempts_actor_idx ON public.coach_charge_attempts USI
 --
 
 CREATE UNIQUE INDEX coach_charge_one_pending ON public.coach_charge_attempts USING btree (signup_id) WHERE (state = 'pending'::text);
+
+--
+-- Name: coach_refund_attempts_payment_open_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX coach_refund_attempts_payment_open_idx ON public.coach_refund_attempts USING btree (payment_id) WHERE (status = ANY (ARRAY['reserved'::text, 'pending'::text]));
 
 --
 -- Name: credits_created_by_idx; Type: INDEX; Schema: public; Owner: -
@@ -14511,6 +14981,24 @@ CREATE INDEX signups_user_idx ON public.signups USING btree (user_id);
 --
 
 CREATE INDEX staff_notes_updated_by_idx ON public.staff_notes USING btree (updated_by);
+
+--
+-- Name: team_news_author_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX team_news_author_idx ON public.team_news USING btree (created_by);
+
+--
+-- Name: team_news_expires_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX team_news_expires_idx ON public.team_news USING btree (expires_on, created_at DESC);
+
+--
+-- Name: tournaments_calendar_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX tournaments_calendar_idx ON public.tournaments USING btree (ends_on, starts_on);
 
 --
 -- Name: video_clips_author_idx; Type: INDEX; Schema: public; Owner: -
@@ -15047,6 +15535,20 @@ ALTER TABLE ONLY public.coach_charge_attempts
     ADD CONSTRAINT coach_charge_attempts_signup_id_fkey FOREIGN KEY (signup_id) REFERENCES public.signups(id);
 
 --
+-- Name: coach_refund_attempts coach_refund_attempts_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.coach_refund_attempts
+    ADD CONSTRAINT coach_refund_attempts_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.profiles(id);
+
+--
+-- Name: coach_refund_attempts coach_refund_attempts_payment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.coach_refund_attempts
+    ADD CONSTRAINT coach_refund_attempts_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES public.payments(id) ON DELETE CASCADE;
+
+--
 -- Name: credits credits_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -15446,6 +15948,20 @@ ALTER TABLE ONLY public.staff_notes
     ADD CONSTRAINT staff_notes_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
+-- Name: team_news team_news_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.team_news
+    ADD CONSTRAINT team_news_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
+-- Name: tournaments tournaments_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tournaments
+    ADD CONSTRAINT tournaments_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
 -- Name: video_clips video_clips_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -15662,6 +16178,12 @@ ALTER TABLE public.checkout_refund_states ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.coach_charge_attempts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: coach_refund_attempts; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.coach_refund_attempts ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: player_cohorts cohort_admin; Type: POLICY; Schema: public; Owner: -
@@ -15984,6 +16506,12 @@ ALTER TABLE public.staff_invites ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.staff_notes ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: team_news; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.team_news ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: tiers; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -16012,6 +16540,12 @@ CREATE POLICY tiers_read ON public.tiers FOR SELECT TO authenticated USING (true
 --
 
 CREATE POLICY tiers_update ON public.tiers FOR UPDATE TO authenticated USING (( SELECT public.is_coach() AS is_coach)) WITH CHECK (( SELECT public.is_coach() AS is_coach));
+
+--
+-- Name: tournaments; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.tournaments ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: venues; Type: ROW SECURITY; Schema: public; Owner: -
@@ -16338,8 +16872,8 @@ GRANT ALL ON FUNCTION public.checkout_status(p_kind text, p_ref text) TO authent
 -- Name: TABLE profiles; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE ON TABLE public.profiles TO anon;
-GRANT SELECT,INSERT,DELETE ON TABLE public.profiles TO authenticated;
+GRANT SELECT,INSERT,DELETE,MAINTAIN ON TABLE public.profiles TO anon;
+GRANT SELECT,INSERT,DELETE,MAINTAIN ON TABLE public.profiles TO authenticated;
 GRANT ALL ON TABLE public.profiles TO service_role;
 
 --
@@ -16474,8 +17008,8 @@ GRANT ALL ON FUNCTION public.choose_usawp_membership(p_number text) TO authentic
 -- Name: TABLE signups; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT ON TABLE public.signups TO anon;
-GRANT SELECT ON TABLE public.signups TO authenticated;
+GRANT SELECT,MAINTAIN ON TABLE public.signups TO anon;
+GRANT SELECT,MAINTAIN ON TABLE public.signups TO authenticated;
 GRANT ALL ON TABLE public.signups TO service_role;
 
 --
@@ -16710,8 +17244,8 @@ GRANT ALL ON FUNCTION public.coach_find_walk_in_players(p_practice uuid, p_query
 -- Name: TABLE credits; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT ON TABLE public.credits TO anon;
-GRANT SELECT ON TABLE public.credits TO authenticated;
+GRANT SELECT,MAINTAIN ON TABLE public.credits TO anon;
+GRANT SELECT,MAINTAIN ON TABLE public.credits TO authenticated;
 GRANT ALL ON TABLE public.credits TO service_role;
 
 --
@@ -16843,6 +17377,14 @@ GRANT ALL ON FUNCTION public.coach_player_skills(p_player uuid) TO service_role;
 GRANT ALL ON FUNCTION public.coach_player_skills(p_player uuid) TO authenticated;
 
 --
+-- Name: FUNCTION coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text) TO service_role;
+GRANT ALL ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text) TO authenticated;
+
+--
 -- Name: FUNCTION coach_problems(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -16854,8 +17396,8 @@ GRANT ALL ON FUNCTION public.coach_problems() TO authenticated;
 -- Name: TABLE agreements; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT ON TABLE public.agreements TO anon;
-GRANT SELECT ON TABLE public.agreements TO authenticated;
+GRANT SELECT,MAINTAIN ON TABLE public.agreements TO anon;
+GRANT SELECT,MAINTAIN ON TABLE public.agreements TO authenticated;
 GRANT ALL ON TABLE public.agreements TO service_role;
 
 --
@@ -16875,6 +17417,13 @@ GRANT ALL ON FUNCTION public.coach_refund_as_credit(p_payment uuid, p_cents inte
 GRANT ALL ON FUNCTION public.coach_refund_as_credit(p_payment uuid, p_cents integer, p_note text) TO authenticated;
 
 --
+-- Name: FUNCTION coach_refund_mark_pending(p_request_id text, p_refund text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_refund_mark_pending(p_request_id text, p_refund text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_refund_mark_pending(p_request_id text, p_refund text) TO service_role;
+
+--
 -- Name: FUNCTION coach_refund_pack_as_credit(p_purchase uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -16888,6 +17437,27 @@ GRANT ALL ON FUNCTION public.coach_refund_pack_as_credit(p_purchase uuid) TO aut
 
 REVOKE ALL ON FUNCTION public.coach_refund_plan(p_payment uuid, p_actor uuid, p_amount integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_refund_plan(p_payment uuid, p_actor uuid, p_amount integer) TO service_role;
+
+--
+-- Name: FUNCTION coach_refund_release(p_request_id text, p_error text, p_refund text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_refund_release(p_request_id text, p_error text, p_refund text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_refund_release(p_request_id text, p_error text, p_refund text) TO service_role;
+
+--
+-- Name: FUNCTION coach_refund_reserve(p_payment uuid, p_actor uuid, p_amount integer, p_request_id text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_refund_reserve(p_payment uuid, p_actor uuid, p_amount integer, p_request_id text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_refund_reserve(p_payment uuid, p_actor uuid, p_amount integer, p_request_id text) TO service_role;
+
+--
+-- Name: FUNCTION coach_refund_reserved(p_payment uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_refund_reserved(p_payment uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_refund_reserved(p_payment uuid) TO service_role;
 
 --
 -- Name: FUNCTION coach_refunds_due(); Type: ACL; Schema: public; Owner: -
@@ -16904,6 +17474,14 @@ GRANT ALL ON FUNCTION public.coach_refunds_due() TO authenticated;
 REVOKE ALL ON FUNCTION public.coach_remove_play(p_play uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_remove_play(p_play uuid) TO service_role;
 GRANT ALL ON FUNCTION public.coach_remove_play(p_play uuid) TO authenticated;
+
+--
+-- Name: FUNCTION coach_remove_team_news(p_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_remove_team_news(p_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_remove_team_news(p_id uuid) TO service_role;
+GRANT ALL ON FUNCTION public.coach_remove_team_news(p_id uuid) TO authenticated;
 
 --
 -- Name: FUNCTION coach_remove_video_clip(p_id uuid); Type: ACL; Schema: public; Owner: -
@@ -16968,6 +17546,14 @@ GRANT ALL ON FUNCTION public.coach_save_pause(p_user uuid, p_starts date, p_ends
 REVOKE ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid, p_allow_replace boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid, p_allow_replace boolean) TO service_role;
 GRANT ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid, p_allow_replace boolean) TO authenticated;
+
+--
+-- Name: FUNCTION coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean) TO service_role;
+GRANT ALL ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean) TO authenticated;
 
 --
 -- Name: FUNCTION coach_save_video_clip(p_kind text, p_target text, p_title text, p_url text); Type: ACL; Schema: public; Owner: -
@@ -17281,8 +17867,8 @@ GRANT ALL ON FUNCTION public.code_live_at(c public.discount_codes, p_at timestam
 -- Name: TABLE memberships; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT ON TABLE public.memberships TO anon;
-GRANT SELECT ON TABLE public.memberships TO authenticated;
+GRANT SELECT,MAINTAIN ON TABLE public.memberships TO anon;
+GRANT SELECT,MAINTAIN ON TABLE public.memberships TO authenticated;
 GRANT ALL ON TABLE public.memberships TO service_role;
 
 --
@@ -18571,11 +19157,11 @@ REVOKE ALL ON FUNCTION public.record_payment_failed(p_user uuid, p_customer text
 GRANT ALL ON FUNCTION public.record_payment_failed(p_user uuid, p_customer text, p_invoice text, p_sub text, p_plan uuid, p_amount integer, p_attempts integer, p_next_attempt timestamp with time zone, p_reason text) TO service_role;
 
 --
--- Name: FUNCTION record_payment_refund(p_payment uuid, p_refund text, p_amount integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION record_payment_refund(p_payment uuid, p_refund text, p_amount integer, p_request_id text); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.record_payment_refund(p_payment uuid, p_refund text, p_amount integer) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.record_payment_refund(p_payment uuid, p_refund text, p_amount integer) TO service_role;
+REVOKE ALL ON FUNCTION public.record_payment_refund(p_payment uuid, p_refund text, p_amount integer, p_request_id text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_payment_refund(p_payment uuid, p_refund text, p_amount integer, p_request_id text) TO service_role;
 
 --
 -- Name: FUNCTION record_refund(p_signup uuid, p_refund text, p_amount integer, p_ok boolean); Type: ACL; Schema: public; Owner: -
@@ -18592,11 +19178,11 @@ REVOKE ALL ON FUNCTION public.record_refund_failed(p_refund text, p_intent text,
 GRANT ALL ON FUNCTION public.record_refund_failed(p_refund text, p_intent text, p_amount integer, p_reason text, p_meta jsonb) TO service_role;
 
 --
--- Name: FUNCTION record_refund_for_intent(p_intent text, p_refund text, p_amount integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION record_refund_for_intent(p_intent text, p_refund text, p_amount integer, p_request_id text); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.record_refund_for_intent(p_intent text, p_refund text, p_amount integer) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.record_refund_for_intent(p_intent text, p_refund text, p_amount integer) TO service_role;
+REVOKE ALL ON FUNCTION public.record_refund_for_intent(p_intent text, p_refund text, p_amount integer, p_request_id text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_refund_for_intent(p_intent text, p_refund text, p_amount integer, p_request_id text) TO service_role;
 
 --
 -- Name: FUNCTION record_refund_refused(p_signup uuid, p_try integer); Type: ACL; Schema: public; Owner: -
@@ -19037,6 +19623,14 @@ GRANT ALL ON FUNCTION public.switch_role(p_signup uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.switch_role_before_pause(p_signup uuid) FROM PUBLIC;
 
 --
+-- Name: FUNCTION team_news_feed(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.team_news_feed() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.team_news_feed() TO service_role;
+GRANT ALL ON FUNCTION public.team_news_feed() TO authenticated;
+
+--
 -- Name: FUNCTION teamup_credit_cents(p_user uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -19053,8 +19647,8 @@ REVOKE ALL ON FUNCTION public.tell_admins(p_subject text, p_text text, p_phone b
 -- Name: TABLE tiers; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tiers TO anon;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tiers TO authenticated;
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.tiers TO anon;
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.tiers TO authenticated;
 GRANT ALL ON TABLE public.tiers TO service_role;
 
 --
@@ -19063,6 +19657,14 @@ GRANT ALL ON TABLE public.tiers TO service_role;
 
 REVOKE ALL ON FUNCTION public.tier_of(p_user uuid, p_at timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.tier_of(p_user uuid, p_at timestamp with time zone) TO service_role;
+
+--
+-- Name: FUNCTION tournament_calendar(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.tournament_calendar() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.tournament_calendar() TO service_role;
+GRANT ALL ON FUNCTION public.tournament_calendar() TO authenticated;
 
 --
 -- Name: FUNCTION true_up_credit(p_signup uuid, p_card integer); Type: ACL; Schema: public; Owner: -
@@ -19447,8 +20049,8 @@ GRANT ALL ON SEQUENCE public.activity_log_id_seq TO service_role;
 -- Name: TABLE agreement_acceptances; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT ON TABLE public.agreement_acceptances TO anon;
-GRANT SELECT ON TABLE public.agreement_acceptances TO authenticated;
+GRANT SELECT,MAINTAIN ON TABLE public.agreement_acceptances TO anon;
+GRANT SELECT,MAINTAIN ON TABLE public.agreement_acceptances TO authenticated;
 GRANT ALL ON TABLE public.agreement_acceptances TO service_role;
 
 --
@@ -19510,6 +20112,12 @@ GRANT ALL ON TABLE public.checkout_refund_states TO service_role;
 GRANT ALL ON TABLE public.coach_charge_attempts TO service_role;
 
 --
+-- Name: TABLE coach_refund_attempts; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.coach_refund_attempts TO service_role;
+
+--
 -- Name: TABLE discount_code_tries; Type: ACL; Schema: public; Owner: -
 --
 
@@ -19541,8 +20149,8 @@ GRANT ALL ON SEQUENCE public.discount_uses_id_seq TO service_role;
 -- Name: TABLE email_outbox; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT ON TABLE public.email_outbox TO anon;
-GRANT SELECT ON TABLE public.email_outbox TO authenticated;
+GRANT SELECT,MAINTAIN ON TABLE public.email_outbox TO anon;
+GRANT SELECT,MAINTAIN ON TABLE public.email_outbox TO authenticated;
 GRANT ALL ON TABLE public.email_outbox TO service_role;
 
 --
@@ -19557,8 +20165,8 @@ GRANT ALL ON SEQUENCE public.email_outbox_id_seq TO service_role;
 -- Name: TABLE invites; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.invites TO anon;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.invites TO authenticated;
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.invites TO anon;
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.invites TO authenticated;
 GRANT ALL ON TABLE public.invites TO service_role;
 
 --
@@ -19617,16 +20225,16 @@ GRANT ALL ON SEQUENCE public.payment_failures_id_seq TO service_role;
 -- Name: TABLE payments; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT ON TABLE public.payments TO anon;
-GRANT SELECT ON TABLE public.payments TO authenticated;
+GRANT SELECT,MAINTAIN ON TABLE public.payments TO anon;
+GRANT SELECT,MAINTAIN ON TABLE public.payments TO authenticated;
 GRANT ALL ON TABLE public.payments TO service_role;
 
 --
 -- Name: TABLE practices; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.practices TO anon;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.practices TO authenticated;
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.practices TO anon;
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.practices TO authenticated;
 GRANT ALL ON TABLE public.practices TO service_role;
 
 --
@@ -19648,8 +20256,8 @@ GRANT ALL ON SEQUENCE public.payments_receipt_no_seq TO service_role;
 -- Name: TABLE plans; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.plans TO anon;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.plans TO authenticated;
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.plans TO anon;
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.plans TO authenticated;
 GRANT ALL ON TABLE public.plans TO service_role;
 
 --
@@ -19747,8 +20355,8 @@ GRANT ALL ON TABLE public.rejected_pack_checkouts TO service_role;
 -- Name: TABLE settings; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.settings TO anon;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.settings TO authenticated;
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.settings TO anon;
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.settings TO authenticated;
 GRANT ALL ON TABLE public.settings TO service_role;
 
 --
@@ -19776,11 +20384,23 @@ GRANT ALL ON TABLE public.staff_invites TO service_role;
 GRANT ALL ON TABLE public.staff_notes TO service_role;
 
 --
+-- Name: TABLE team_news; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.team_news TO service_role;
+
+--
+-- Name: TABLE tournaments; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.tournaments TO service_role;
+
+--
 -- Name: TABLE venues; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.venues TO anon;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.venues TO authenticated;
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.venues TO anon;
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.venues TO authenticated;
 GRANT ALL ON TABLE public.venues TO service_role;
 
 --
@@ -19807,8 +20427,8 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIO
 -- Name: DEFAULT PRIVILEGES FOR TABLES; Type: DEFAULT ACL; Schema: public; Owner: -
 --
 
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT,INSERT,DELETE,UPDATE ON TABLES TO anon;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT,INSERT,DELETE,UPDATE ON TABLES TO authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLES TO anon;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLES TO authenticated;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO service_role;
 
 --

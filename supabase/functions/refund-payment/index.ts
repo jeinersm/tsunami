@@ -1,5 +1,5 @@
 // POST /functions/v1/refund-payment   body: {payment_id, amount_cents, request_id}   (admins only)
-// Refunds some or all of a payment from Coach tools, Payments. coach_refund_plan checks the amount against what is
+// Refunds some or all of a payment from Coach tools, Payments. coach_refund_reserve checks the amount against what is
 // left. body: {pack_purchase_id} refunds a bootcamp pack pro-rata instead (031): the database works out the amount.
 import {
   callerFromRequest,
@@ -13,7 +13,7 @@ import {
   withCors,
 } from "../_shared/lib.ts";
 import { packRefund, PackRefundOpen } from "../_shared/pack.ts";
-import { coachRefund } from "../_shared/refund_core.ts";
+import { coachRefund, CoachRefundConflict } from "../_shared/refund_core.ts";
 
 async function handle(req: Request): Promise<Response> {
   const early = preflight(req);
@@ -58,13 +58,16 @@ async function handle(req: Request): Promise<Response> {
       requestId: body.request_id!,
       actor: user.id,
     });
-    return json({ ok: true, ...r });
+    return json({ ok: true, ...r }, r.pending ? 202 : 200);
   } catch (e) {
     const msg = (e as Error).message ?? "";
-    if (msg.startsWith("coach_refund_plan: ")) return fail(msg.slice("coach_refund_plan: ".length), 400);
+    if (e instanceof CoachRefundConflict) return fail(msg, 409);
+    if (msg.startsWith("coach_refund_reserve: ")) return fail(msg.slice("coach_refund_reserve: ".length), 400);
     console.error("refund-payment failed", e);
     const stripeMsg = (e as { type?: string }).type?.startsWith("Stripe") ? ` Stripe said: ${msg}` : "";
-    return fail(`The refund did not go through.${stripeMsg}`, 502);
+    const status = (e as { statusCode?: number }).statusCode;
+    const retrySameRequest = !status || status >= 500 || status === 409 || status === 429;
+    return fail(`The refund did not go through.${stripeMsg}`, 502, { retry_same_request: retrySameRequest });
   }
 }
 

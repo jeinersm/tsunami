@@ -26,7 +26,7 @@ As of December 26, 2026. "Left" also covers items that are built but not yet pro
 **To build**
 
 - [x] The season recap's rank and match (Phase 7).
-- [ ] Tournaments (Phase 8), after James's go-ahead.
+- [ ] Tournaments (Phase 8). T1 and T2 are in draft review. Rosters, payments and cap numbers follow.
 - [ ] Player development (Phase 9): finish Wave 2 (#135–#139), apply the coach-review fixes below (`fix/coach-reviewed-training` and `fix/coach-reviewed-skills`), then D7 to D9 and the on-deck practice-plan upgrades.
 
 **To try or check**
@@ -610,10 +610,8 @@ Left out: Apple and Google Wallet passes, because Apple charges $99 a year, agai
 
 ## Phase 8: Tournaments
 
-A later feature, not a finding: nothing here counts toward the grades, and nothing is built until James says so. Today
-a coach can only add a tournament as a general event (a name, dates, a price and a first-come signup list). This phase
-makes a tournament its own type, so its rosters, payment and cap numbers never touch practices, Olympic Club or
-bootcamps.
+James approved starting with the tournament calendar and Golden Gate weeks. In production, coaches can still add
+a tournament as a general event. This phase gives tournaments their own calendar, rosters, payments and cap numbers.
 
 Decided by James, Dec 23:
 
@@ -637,9 +635,11 @@ What a player sees:
   and dates, and fill in the pool, price and deadlines later.
   - *Done when:* a tournament with only a name and dates shows to members and can't be answered or paid for until its
     deadlines are set.
+  - [x] Calendar implementation is ready for draft review.
 - **T2, Golden Gate weeks.** A coach ticks "Big tournament", and the app wears the Golden Gate look from that Monday
   until the tournament ends. The look itself, and Olympic Club days, belong to Phase 7 and don't wait for this.
   - *Done when:* the look turns on and off by itself at the right Pacific times.
+  - [x] Golden Gate week logic is ready for draft review.
 - **T3, rosters.** Players answer In, Maybe or Out by a deadline. Spots go in the order players said In, with separate
   field and goalie limits, and everyone after that is on a waitlist in the same order. Maybe doesn't hold a spot. A coach
   can change the roster by hand, as on any signup list; nothing more is built for that.
@@ -716,6 +716,7 @@ The order of D2 to D8 is Claude's suggestion, and so is every "Done when".
   - [x] Implementation and local verification. Practice rehearsal is pending deployment.
 - **D8, team news.** Announcements and the club's socials.
   - *Done when:* a coach posts one and it goes away by itself after a date.
+  - [x] Implementation and local verification. Practice rehearsal is pending deployment.
 - **D9, game stats.** From games, not scrimmages. Fits best after tournaments (Phase 8), which would hold the games.
 
 ### Coach review follow-ups
