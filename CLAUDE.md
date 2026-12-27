@@ -12,3 +12,10 @@ Working rules for this repo:
 - After adding a migration, run `scripts/schema_snapshot.sh` and commit `supabase/schema.sql`, `docs/data-model.md` and `supabase/functions/_shared/db_types.ts` (CI checks they are current).
 - Test Stripe only in test mode until James says otherwise.
 - Do not copy Fog Water Polo's logo or branding. This is SF Tsunami.
+
+Copy and voice rules (for all UI text, emails, push alerts, and SQL error messages):
+- Write in US English (`color`, `check`/`uncheck`, `expiration`, `manually`, `anymore`, `immediately`, `coverage`, `partially refunded`) — no Britishisms (`colour`, `tick`/`untick`, `expiry`, `by hand`, `any more`, `straight away`, `sort it out`, `paid cover`).
+- Avoid AI-style antithesis and preemptive moralizing (`"Only X, never Y"`, `"Nothing changes until..."`, defending what the app does not do). State plainly what the feature or button does.
+- Use standard, direct UI labels rather than overly quaint euphemisms or anthropomorphism (`"Needs review"` not `"Needs a look"`, `"Mark reviewed"` not `"Mark as looked at"`, `"Share image"` not `"Share picture"`, `"a payment fails"` not `"a payment needs you"`, `"Confirming your payment with Stripe"` not `"Stripe is telling us"`).
+- Avoid rhetorical micro-questions (`"Need it?"`, `"New here? ... Already signed up? ..."`), redundant checkbox filler (`"Turn off to opt out."`), leaked implementation jargon (`"(auto-expiring)"`), and meta-labels (`"Plain-English glossary"`, `"Five quick cards"`).
+- Keep water polo and training copy grounded in how coaches actually talk on deck — avoid generic AI sports crutches (`"deliver crisp passes"`, `"hold crisp spacing"`, `"communicate and execute"`, `"maintain a balanced..."`).
