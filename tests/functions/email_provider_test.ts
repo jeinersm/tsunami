@@ -1,6 +1,6 @@
 // Pure unit tests for the Resend HTTPS transactional email adapter in _shared/email.ts (no database required).
 import { assertEquals } from "jsr:@std/assert@1";
-import { createResendSender, resendFailure } from "../../supabase/functions/_shared/email.ts";
+import { createResendSender, resendFailure, resolveResendFrom } from "../../supabase/functions/_shared/email.ts";
 
 const sample = {
   id: 1,
@@ -50,4 +50,14 @@ Deno.test("resendFailure marks 422 as permanent and 401/429/500 as retryable", (
     assertEquals(r.permanent, false);
     assertEquals(r.error, `Resend ${status}: try later`);
   }
+});
+
+Deno.test("resolveResendFrom formats sender address, falls back to SMTP_USER, and rejects empty", () => {
+  assertEquals(resolveResendFrom("alerts@tsunamipolo.org", "", "SF Tsunami"), "SF Tsunami <alerts@tsunamipolo.org>");
+  assertEquals(
+    resolveResendFrom("SF Tsunami <alerts@tsunamipolo.org>", "", "Other"),
+    "SF Tsunami <alerts@tsunamipolo.org>",
+  );
+  assertEquals(resolveResendFrom("", "club@tsunamipolo.org", "SF Tsunami"), "SF Tsunami <club@tsunamipolo.org>");
+  assertEquals(resolveResendFrom("   ", "", "SF Tsunami"), null);
 });
