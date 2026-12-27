@@ -143,7 +143,7 @@ const CARDS = [
   { short: "1. Practice", title: "What to expect at practice #1" },
   { short: "2. 2 m box", title: "Pool lines & the 2 m box" },
   { short: "3. Positions", title: "US position numbers" },
-  { short: "4. Glossary", title: "Plain-English glossary" },
+  { short: "4. Glossary", title: "Glossary" },
   { short: "5. Whistles", title: "Whistles & hand signals" },
 ];
 

@@ -233,7 +233,7 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
         ? h("div", {
           class: "msg warn",
           text:
-            "This row and another in the file point at the same player or share a member number, so neither is filled. Fix the record by hand, or leave them for the next import.",
+            "This row and another in the file point at the same player or share a member number, so neither is filled. Fix the record manually, or leave them for the next import.",
         })
         : null,
       h(
@@ -435,7 +435,7 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
     if (data.stale && latestRun()) {
       keepRun(null);
       ui.note =
-        "The upload you were working on can't be applied any more: it was applied, or someone uploaded a newer one." +
+        "The upload you were working on can't be applied anymore: it was applied, or someone uploaded a newer one." +
         " Your answers on cards are kept. Choose the export again for a fresh preview.";
     }
     return [
@@ -445,8 +445,8 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
         h("h2", { text: "USA Water Polo memberships" }),
         h("p", { class: "muted", id: "uw_last", "aria-live": "polite", text: lastLine(data.last) }),
         explain(
-          "Upload the club's membership report. You check it first.",
-          "Download the membership status report from USA Water Polo as CSV and choose it here. It fills in missing member numbers, expiry dates, birthdays and pronouns, and keeps expiry dates current. You see what would change before anything is saved.",
+          "Upload the USA Water Polo membership CSV to preview changes before applying.",
+          "Download the membership status report from USA Water Polo as CSV and choose it here. It fills in missing member numbers, expiration dates, birthdays, and pronouns, and keeps expiration dates current. You see what would change before anything is saved.",
         ),
         h(
           "label",
