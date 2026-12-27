@@ -87,7 +87,7 @@ export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) 
       h("h2", { text: "Discount codes" }),
       explain(
         "Codes are hidden: players only see a box to add one.",
-        "A code is never used for Olympic Club. Memberships bought with a code are discounted on every renewal while the code lasts; when it ends, they stop renewing at the end of their paid period and the member is emailed 14 days before.",
+        "Discount codes don't apply to Olympic Club. Memberships bought with a code are discounted on every renewal while the code lasts; when it ends, they stop renewing at the end of their paid period and the member is emailed 14 days before.",
       ),
       codes.length
         ? h(
@@ -281,8 +281,8 @@ export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) 
             ". Players can't book, join or claim from a waitlist, switch role, pay, or buy a membership or pack.",
         })
         : explain(
-          "Stops new bookings and payments. Nobody loses a spot.",
-          "For the switch from TeamUp, or if something goes wrong. It stops players booking, joining or claiming from a waitlist, switching role, paying, and buying a membership or pack. Payments Stripe already took are still recorded, refunds and emails still go out, cancelling and check-in still work, and coaches can still add people. The waitlist waits, and held spots get back the time they lost when you resume.",
+          "Pauses new bookings and payments without cancelling existing spots.",
+          "For the switch from TeamUp, or if something goes wrong. It stops players booking, joining or claiming from a waitlist, switching role, paying, and buying a membership or pack. Payments Stripe already took are still recorded, refunds and emails still go out, cancelling and check-in still work, and coaches can still add people. Waitlists are paused, and any held spots have their timers extended when you resume.",
         ),
       h(
         "label",
@@ -735,14 +735,14 @@ export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) 
       const statementsFields = fix
         ? (statements.length || trial.length
           ? [
-            shown(usaw ? "Statements for members" : "Statements to tick", statements),
+            shown(usaw ? "Statements for members" : "Statements to check", statements),
             shown("Statements for players on a trial", trial),
             h("small", { class: "muted", text: "To change the statements, publish a new version." }),
           ]
           : [])
         : [
           box(
-            usaw ? "Statements for members, one per line" : "Statements to tick, one per line",
+            usaw ? "Statements for members, one per line" : "Statements to check, one per line",
             "ag_statements",
             "statements",
           ),
@@ -1016,7 +1016,7 @@ export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) 
         )
         : null,
       explain(
-        "Admins can do everything. Coaches run practices.",
+        "Admins have full access; coaches manage rosters and check-in.",
         "Coaches see rosters (with phone, emergency contact and medical notes), mark no-shows and see attendance; they can't see payments or change practices. To change someone's access, open them on the Members page. To add someone before they have an account, add them by email.",
       ),
       h("div", { class: "row" }, h("button", { class: "btn", text: "Add staff by email", onclick: addStaff })),
