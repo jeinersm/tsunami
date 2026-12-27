@@ -52,6 +52,7 @@ erDiagram
   public__staff_notes
   public__tiers
   public__venues
+  public__video_clips
   teamup__account_credits
   teamup__aliases
   teamup__attendances
@@ -156,4 +157,5 @@ erDiagram
   usawp__runs ||--o{ usawp__run_people : "run_id"
   public__profiles |o--o{ usawp__runs : "applied_by"
   public__profiles |o--o{ usawp__runs : "staged_by"
+  public__profiles |o--o{ public__video_clips : "created_by"
 ```

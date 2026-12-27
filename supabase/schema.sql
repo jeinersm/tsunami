@@ -3232,6 +3232,29 @@ end;
 $$;
 
 --
+-- Name: coach_remove_video_clip(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_remove_video_clip(p_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare clip_title text;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  delete from public.video_clips where id = p_id returning title into clip_title;
+  if clip_title is null then raise exception 'Clip not found.'; end if;
+  perform public.log_action(auth.uid(), 'video_clip', null, null, 'Removed video clip: ' || clip_title);
+end;
+$$;
+
+--
+-- Name: FUNCTION coach_remove_video_clip(p_id uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.coach_remove_video_clip(p_id uuid) IS 'Coach-only: removes a video clip link.';
+
+--
 -- Name: coach_renewal_handoff(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3534,6 +3557,53 @@ begin
   return saved;
 end;
 $$;
+
+--
+-- Name: coach_save_video_clip(text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_save_video_clip(p_kind text, p_target text, p_title text, p_url text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+declare
+  clean_title text := trim(coalesce(p_title, ''));
+  clean_url text := trim(coalesce(p_url, ''));
+  new_id uuid;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  if p_kind is null or p_kind not in ('play', 'skill') then
+    raise exception 'Clip must attach to a play or skill.';
+  end if;
+  if clean_title = '' or length(clean_title) > 120 then
+    raise exception 'Enter a clip title (120 characters or fewer).';
+  end if;
+  if clean_url !~ '^https://[A-Za-z0-9.-]+' or length(clean_url) > 400 then
+    raise exception 'Enter a valid https:// video link.';
+  end if;
+  if p_kind = 'play' then
+    if p_target is null or p_target !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then
+      raise exception 'Play not found.';
+    end if;
+    if not exists (select 1 from public.plays where id = p_target::uuid and removed_at is null) then
+      raise exception 'Play not found.';
+    end if;
+  elsif not exists (select 1 from public.skills where id = p_target) then
+    raise exception 'Skill not found.';
+  end if;
+  insert into public.video_clips (target_kind, target_id, title, url, created_by)
+  values (p_kind, p_target, clean_title, clean_url, auth.uid())
+  returning id into new_id;
+  perform public.log_action(auth.uid(), 'video_clip', null, null, 'Added video clip: ' || clean_title);
+  return new_id;
+end;
+$_$;
+
+--
+-- Name: FUNCTION coach_save_video_clip(p_kind text, p_target text, p_title text, p_url text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.coach_save_video_clip(p_kind text, p_target text, p_title text, p_url text) IS 'Coach-only: attaches an external https:// video clip link to a play or skill.';
 
 --
 -- Name: coach_set_blocked(uuid, boolean, text); Type: FUNCTION; Schema: public; Owner: -
@@ -6831,6 +6901,42 @@ CREATE FUNCTION public.my_teamup_history() RETURNS jsonb
   select coalesce(jsonb_agg(teamup.history(c.id) || jsonb_build_object('name', c.name, 'email', c.email) order by c.linked_at), '[]'::jsonb)
   from teamup.customers c where c.linked_user = auth.uid();
 $$;
+
+--
+-- Name: my_video_clips(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_video_clips() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare can_plays boolean;
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  can_plays := public.can_see_plays();
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', v.id,
+      'target_kind', v.target_kind,
+      'target_id', v.target_id,
+      'title', v.title,
+      'url', v.url
+    ) order by v.created_at, v.id)
+    from public.video_clips v
+    where v.target_kind = 'skill' or (
+      v.target_kind = 'play' and can_plays and exists (
+        select 1 from public.plays p where p.id::text = v.target_id and p.removed_at is null
+      )
+    )
+  ), '[]'::jsonb);
+end;
+$$;
+
+--
+-- Name: FUNCTION my_video_clips(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.my_video_clips() IS 'Returns video clip links visible to the caller (skill clips for all members; play clips only if plays are open).';
 
 --
 -- Name: on_auth_user_staff_invite(); Type: FUNCTION; Schema: public; Owner: -
@@ -13045,6 +13151,30 @@ CREATE TABLE public.venues (
 );
 
 --
+-- Name: video_clips; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.video_clips (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    target_kind text NOT NULL,
+    target_id text NOT NULL,
+    title text NOT NULL,
+    url text NOT NULL,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT video_clips_target_id_check CHECK (((length(target_id) >= 1) AND (length(target_id) <= 80))),
+    CONSTRAINT video_clips_target_kind_check CHECK ((target_kind = ANY (ARRAY['play'::text, 'skill'::text]))),
+    CONSTRAINT video_clips_title_check CHECK (((length(title) >= 1) AND (length(title) <= 120))),
+    CONSTRAINT video_clips_url_check CHECK (((url ~ '^https://[A-Za-z0-9.-]+'::text) AND (length(url) <= 400)))
+);
+
+--
+-- Name: TABLE video_clips; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.video_clips IS 'External video clip links attached to a play or skill. Opened only when a player taps the link.';
+
+--
 -- Name: account_credits; Type: TABLE; Schema: teamup; Owner: -
 --
 
@@ -13754,6 +13884,13 @@ ALTER TABLE ONLY public.venues
     ADD CONSTRAINT venues_pkey PRIMARY KEY (id);
 
 --
+-- Name: video_clips video_clips_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.video_clips
+    ADD CONSTRAINT video_clips_pkey PRIMARY KEY (id);
+
+--
 -- Name: account_credits account_credits_pkey; Type: CONSTRAINT; Schema: teamup; Owner: -
 --
 
@@ -14359,6 +14496,18 @@ CREATE INDEX signups_user_idx ON public.signups USING btree (user_id);
 --
 
 CREATE INDEX staff_notes_updated_by_idx ON public.staff_notes USING btree (updated_by);
+
+--
+-- Name: video_clips_author_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX video_clips_author_idx ON public.video_clips USING btree (created_by);
+
+--
+-- Name: video_clips_target_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX video_clips_target_idx ON public.video_clips USING btree (target_kind, target_id, created_at);
 
 --
 -- Name: customers_linked_by_idx; Type: INDEX; Schema: teamup; Owner: -
@@ -15282,6 +15431,13 @@ ALTER TABLE ONLY public.staff_notes
     ADD CONSTRAINT staff_notes_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
+-- Name: video_clips video_clips_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.video_clips
+    ADD CONSTRAINT video_clips_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
 -- Name: aliases aliases_added_by_fkey; Type: FK CONSTRAINT; Schema: teamup; Owner: -
 --
 
@@ -15871,6 +16027,12 @@ CREATE POLICY venues_read ON public.venues FOR SELECT TO authenticated USING (tr
 --
 
 CREATE POLICY venues_update ON public.venues FOR UPDATE TO authenticated USING (( SELECT public.is_coach() AS is_coach)) WITH CHECK (( SELECT public.is_coach() AS is_coach));
+
+--
+-- Name: video_clips; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.video_clips ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: aliases; Type: ROW SECURITY; Schema: teamup; Owner: -
@@ -16729,6 +16891,14 @@ GRANT ALL ON FUNCTION public.coach_remove_play(p_play uuid) TO service_role;
 GRANT ALL ON FUNCTION public.coach_remove_play(p_play uuid) TO authenticated;
 
 --
+-- Name: FUNCTION coach_remove_video_clip(p_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_remove_video_clip(p_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_remove_video_clip(p_id uuid) TO service_role;
+GRANT ALL ON FUNCTION public.coach_remove_video_clip(p_id uuid) TO authenticated;
+
+--
 -- Name: FUNCTION coach_renewal_handoff(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -16783,6 +16953,14 @@ GRANT ALL ON FUNCTION public.coach_save_pause(p_user uuid, p_starts date, p_ends
 REVOKE ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid, p_allow_replace boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid, p_allow_replace boolean) TO service_role;
 GRANT ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid, p_allow_replace boolean) TO authenticated;
+
+--
+-- Name: FUNCTION coach_save_video_clip(p_kind text, p_target text, p_title text, p_url text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_save_video_clip(p_kind text, p_target text, p_title text, p_url text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_save_video_clip(p_kind text, p_target text, p_title text, p_url text) TO service_role;
+GRANT ALL ON FUNCTION public.coach_save_video_clip(p_kind text, p_target text, p_title text, p_url text) TO authenticated;
 
 --
 -- Name: FUNCTION coach_set_blocked(p_user uuid, p_blocked boolean, p_note text); Type: ACL; Schema: public; Owner: -
@@ -17808,6 +17986,14 @@ GRANT ALL ON FUNCTION public.my_skills() TO authenticated;
 REVOKE ALL ON FUNCTION public.my_teamup_history() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_teamup_history() TO authenticated;
 GRANT ALL ON FUNCTION public.my_teamup_history() TO service_role;
+
+--
+-- Name: FUNCTION my_video_clips(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_video_clips() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_video_clips() TO service_role;
+GRANT ALL ON FUNCTION public.my_video_clips() TO authenticated;
 
 --
 -- Name: FUNCTION on_auth_user_staff_invite(); Type: ACL; Schema: public; Owner: -
@@ -19581,6 +19767,12 @@ GRANT ALL ON TABLE public.staff_notes TO service_role;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.venues TO anon;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.venues TO authenticated;
 GRANT ALL ON TABLE public.venues TO service_role;
+
+--
+-- Name: TABLE video_clips; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.video_clips TO service_role;
 
 --
 -- Name: DEFAULT PRIVILEGES FOR SEQUENCES; Type: DEFAULT ACL; Schema: public; Owner: -

@@ -306,6 +306,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Two-step sign-in done. Coach tools are open. _(staff-view.js)_
 - Waived. _(staff-view.js)_
 - to their _(staff-view.js)_
+- Video clip added. _(video-clips.js)_
+- Video clip removed. _(video-clips.js)_
 
 ## Questions before doing something
 

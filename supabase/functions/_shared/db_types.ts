@@ -81,6 +81,7 @@ export interface DbFunctions {
   coach_refund_plan: { p_payment: string | null; p_actor: string | null; p_amount: number | null };
   coach_refunds_due: Record<string, never>;
   coach_remove_play: { p_play: string | null };
+  coach_remove_video_clip: { p_id: string | null };
   coach_renewal_handoff: Record<string, never>;
   coach_renewals: { p_days?: number | null };
   coach_review_money_problem: { p_stripe_id: string | null; p_note: string | null };
@@ -88,6 +89,7 @@ export interface DbFunctions {
   coach_save_discount_code: { p_id: string | null; p_code: string | null; p_percent: number | null; p_starts: string | null; p_ends: string | null; p_max_uses: number | null; p_practices: boolean | null; p_plans: string[] | null; p_active: boolean | null; p_note: string | null };
   coach_save_pause: { p_user: string | null; p_starts: string | null; p_ends: string | null; p_note: string | null };
   coach_save_play: { p_title: string | null; p_kind: string | null; p_body: Json | null; p_formation?: string | null; p_id?: string | null; p_allow_replace?: boolean | null };
+  coach_save_video_clip: { p_kind: string | null; p_target: string | null; p_title: string | null; p_url: string | null };
   coach_set_blocked: { p_user: string | null; p_blocked: boolean | null; p_note: string | null };
   coach_set_bookings_paused: { p_paused: boolean | null; p_note?: string | null };
   coach_set_complimentary: { p_user: string | null; p_on: boolean | null; p_note: string | null };
@@ -208,6 +210,7 @@ export interface DbFunctions {
   my_season: Record<string, never>;
   my_skills: Record<string, never>;
   my_teamup_history: Record<string, never>;
+  my_video_clips: Record<string, never>;
   on_auth_user_staff_invite: Record<string, never>;
   opens_for: { p_user: string | null; p_practice: string | null };
   owed_charge: { p_signup: string | null; p_actor: string | null };
@@ -411,6 +414,7 @@ export interface DbFunctionReturns {
   coach_refund_plan: Json;
   coach_refunds_due: { signup_id: string | null; player: string | null; amount_cents: number | null; failed: boolean | null; payment_intent: string | null; starts_at: string | null; title: string | null; pending: boolean | null }[];
   coach_remove_play: null;
+  coach_remove_video_clip: null;
   coach_renewal_handoff: { name: string | null; email: string | null; teamup_membership: string | null; teamup_type: string | null; teamup_next_charge: string | null; covered_until: string | null; connected: boolean | null; tsunami_plan: string | null; tsunami_status: string | null; tsunami_until: string | null; tsunami_renews: boolean | null; billing_owner: string | null; action: string | null; needs_attention: boolean | null }[];
   coach_renewals: { user_id: string | null; name: string | null; plan: string | null; amount_cents: number | null; renews_on: string | null; ends: boolean | null; source: string | null }[];
   coach_review_money_problem: null;
@@ -418,6 +422,7 @@ export interface DbFunctionReturns {
   coach_save_discount_code: string | null;
   coach_save_pause: Json;
   coach_save_play: string | null;
+  coach_save_video_clip: string | null;
   coach_set_blocked: null;
   coach_set_bookings_paused: Json;
   coach_set_complimentary: null;
@@ -538,6 +543,7 @@ export interface DbFunctionReturns {
   my_season: Json;
   my_skills: Json;
   my_teamup_history: Json;
+  my_video_clips: Json;
   on_auth_user_staff_invite: unknown;
   opens_for: string | null;
   owed_charge: Json;
