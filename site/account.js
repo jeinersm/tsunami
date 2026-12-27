@@ -1033,6 +1033,20 @@ export function createAccount({
     state.pushOn = false;
     return "Alerts are off for this device.";
   }
+  const DISCREET_CACHE = "tsunami-prefs", DISCREET_KEY = "/__prefs/discreet-push";
+  async function getDiscreetPush() {
+    try {
+      const c = await caches.open(DISCREET_CACHE);
+      return Boolean(await c.match(DISCREET_KEY));
+    } catch (_) {
+      return false;
+    }
+  }
+  async function setDiscreetPush(on) {
+    const c = await caches.open(DISCREET_CACHE);
+    if (on) await c.put(DISCREET_KEY, new Response("1"));
+    else await c.delete(DISCREET_KEY);
+  }
   function alertsPanel() {
     if (!vapidPublicKey) return null;
     const box = h("section", { class: "panel", id: "phone-alerts" }, h("h2", { text: "Phone alerts" }));
@@ -1057,12 +1071,14 @@ export function createAccount({
     const state = ui;
     if (state.pushOn === undefined) {
       state.pushOn = null;
-      const update = (enabled) => {
+      state.pushDiscreet = null;
+      const update = (enabled, discreet) => {
         if (ui !== state) return;
         state.pushOn = enabled;
+        state.pushDiscreet = discreet;
         render();
       };
-      pushSub().then((s) => update(!!s), () => update(false));
+      Promise.all([pushSub().then((s) => !!s, () => false), getDiscreetPush()]).then(([on, d]) => update(on, d));
     }
     add(
       box,
@@ -1078,6 +1094,28 @@ export function createAccount({
         }),
         " Alert me on this device when a spot opens for you, a practice you're in is cancelled or moved, or a payment needs you.",
       ),
+      state.pushOn
+        ? h(
+          "label",
+          { class: "check" },
+          h("input", {
+            type: "checkbox",
+            id: "push_discreet",
+            checked: !!state.pushDiscreet,
+            disabled: isBusy() || state.pushDiscreet === null,
+            onchange: (e) =>
+              act(async () => {
+                const on = e.target.checked;
+                await setDiscreetPush(on);
+                state.pushDiscreet = on;
+                return on
+                  ? "Lock-screen alerts will show a neutral preview on this device."
+                  : "Lock-screen alerts will show full details on this device.";
+              }, (x) => x),
+          }),
+          " Use neutral lock-screen previews on this device (hides club name and details until you open the app).",
+        )
+        : null,
       Notification.permission === "denied"
         ? h("p", {
           class: "muted",
