@@ -1169,7 +1169,7 @@ export function createAccount({
     );
     return h(
       "section",
-      { class: "panel" },
+      { class: "panel", id: "payments" },
       h("h2", { text: "Payment history" }),
       h("p", {
         class: "sub",
@@ -1217,7 +1217,7 @@ export function createAccount({
     const d = { pw: "" };
     return h(
       "section",
-      { class: "panel" },
+      { class: "panel", id: "sign-in" },
       h("h2", { text: "Sign-in" }),
       h("p", { class: "sub", text: "Signed in as " + (email || "") }),
       staffRole
@@ -1322,12 +1322,12 @@ export function createAccount({
       h("div", { class: "row end" }, h("button", { class: "btn", text: "Save cap numbers", onclick: save })),
     );
   }
-  function accountView(context, data) {
+  function accountJumpBar() { const items = [["details", "Profile"], ["membership", "Membership"], ["history", "History"], ["sign-in", "Sign-in & data"]]; return h("nav", { class: "jump-bar", "aria-label": "Account sections" }, items.map(([id, text]) => h("button", { type: "button", class: "jump-pill", text, onclick: () => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }) }))); } function accountView(context, data) {
     const { me, now, teamupLinked, agreements, accepted, admin } = context;
     const { hist, payments, credit, pack } = data;
     return [
       h("a", { href: "#practices", class: "link", text: "← Practices" }),
-      usawStatusNotice(me),
+      accountJumpBar(), usawStatusNotice(me),
       usawChoiceCard(me),
       detailsPanel(me, now, teamupLinked),
       capNumbersPanel(me),
