@@ -218,7 +218,7 @@ Deno.test("a coach charge stays unresolved until Stripe confirms its refund succ
   refund.status = "succeeded";
   stripe.refunds.create = create;
   const settled = await assertRejects(() => chargeOwed(depsOf(stripe), p.signupId, coach), ChargeProblem);
-  assert(settled.message.includes("refunded straight away"), settled.message);
+  assert(settled.message.includes("refunded immediately"), settled.message);
   const [completed] =
     await sql`select state, stripe_refund_status from public.coach_charge_attempts where id = ${attempt.id}`;
   assertEquals([completed.state, completed.stripe_refund_status], ["completed", "succeeded"]);

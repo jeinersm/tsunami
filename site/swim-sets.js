@@ -119,7 +119,7 @@ const GROUPS = [
         title: "Passing & shooting warm-up drills",
         time: "Practice drill bank",
         steps: [
-          "3s passing: groups of 3 in a line — catch dry, turn hips, deliver crisp pass under light pressure",
+          "3s passing: groups of 3 in a line — catch dry, turn hips, make a sharp pass under light pressure",
           "Monkey in the middle: 2 passers vs. 1 defender working passing lanes & fakes (swap on steal)",
           "UCLA triangle: 3-spot quick-release triangle emphasizing hips up before catching",
           "2-line shots with blockers: perimeter catch-and-shoot over an active 1-arm field block",
@@ -167,7 +167,7 @@ export function swimSetsView({ offline = false } = {}) {
         h("span", { class: "chip", text: offline ? "Offline ready" : "Works offline" }),
         h("button", {
           class: "btn sm",
-          text: "Arm's-length text",
+          text: "Large text",
           "aria-pressed": String(state.big),
           onclick: () => {
             state.big = !state.big;
