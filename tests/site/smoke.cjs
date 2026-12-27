@@ -17,6 +17,7 @@ const { chromium, devices } = require("playwright");
 const { testAppErrors, testSentErrors } = require("./app-errors.cjs");
 const { testCapNumbers } = require("./cap-numbers.cjs");
 const { testPlays } = require("./plays.cjs");
+const { testTournaments } = require("./tournaments.cjs");
 const { testPasswordRecovery } = require("./password-recovery.cjs");
 const { checkLayout, layoutProblems, longAnswers, watchShifts } = require("./layout.cjs");
 const { paletteChecks } = require("./palette.cjs");
@@ -312,13 +313,14 @@ let shot = 0;
 // Also Dec 25: Golden Gate mode, colours and all, took both just past: 144 and 204.
 // And plays: their code loads only when opened, but the plan on a card and the styles took both just past: 146 and 206.
 // Sun high-contrast pool-deck mode tokens and theme helpers took coach tools just past 206, now 207.
+// Big tournament weeks add the Pacific-date check to the shared shell. Booking now uses 147 KB of budget.
 const BUDGETS = [
   {
     name: "Booking screen",
     hash: "#practices",
     ready: "#p-p-open",
     files: 16,
-    kb: 146,
+    kb: 147,
     ms: 1500,
     playerOnly: true,
   },
@@ -3742,6 +3744,7 @@ async function done(t) {
 
     await testCapNumbers({ browser, base, page, done, ok, fixtures, practice, OTHER });
     await testPlays({ browser, base, page, done, ok, fixtures, practice });
+    await testTournaments({ browser, base, page, done, ok, fixtures });
     await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
 
     // 12. Event card for a player: name, tags, dates, and the database's reason they cannot sign up.

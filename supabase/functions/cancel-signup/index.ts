@@ -11,10 +11,11 @@ import {
   stripe,
   stripeNotReady,
   TWO_STEP_NEEDED,
+  withCors,
 } from "../_shared/lib.ts";
 import { refundSignup } from "../_shared/refunds.ts";
 
-Deno.serve(async (req) => {
+async function handle(req: Request): Promise<Response> {
   const early = preflight(req);
   if (early) return early;
   const caller = await callerFromRequest(req);
@@ -108,4 +109,6 @@ Deno.serve(async (req) => {
       ? undefined
       : "Your spot is cancelled, but the refund has not gone through yet. It will be tried again every hour, and the coaches can see it.",
   });
-});
+}
+
+Deno.serve(async (req) => withCors(req, await handle(req)));

@@ -1,10 +1,10 @@
 // POST /functions/v1/cancel-practice   body: {practice_id}   (coaches only)
 // cancel_practice_db cancels the practice and every signup, and returns the Stripe payments to refund. If this stops
 // partway, send-refunds finishes the rest within the hour.
-import { callerFromRequest, fail, json, preflight, rpc, TWO_STEP_NEEDED } from "../_shared/lib.ts";
+import { callerFromRequest, fail, json, preflight, rpc, TWO_STEP_NEEDED, withCors } from "../_shared/lib.ts";
 import { refundSignup } from "../_shared/refunds.ts";
 
-Deno.serve(async (req) => {
+async function handle(req: Request): Promise<Response> {
   const early = preflight(req);
   if (early) return early;
   const caller = await callerFromRequest(req);
@@ -30,4 +30,6 @@ Deno.serve(async (req) => {
     else if (!outcome.ok) failed.push(r.signup_id);
   }
   return json({ ok: true, refunded: res.refunds.length - failed.length - pending, pending, failed });
-});
+}
+
+Deno.serve(async (req) => withCors(req, await handle(req)));
