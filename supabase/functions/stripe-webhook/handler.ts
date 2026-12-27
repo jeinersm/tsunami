@@ -23,7 +23,8 @@ type ConfirmResult = { ok: boolean; already?: boolean; reason?: string };
 
 export function makeWebhookHandler(deps: Deps) {
   return async (req: Request): Promise<Response> => {
-    const started = Date.now(); const slog = createLogger("stripe-webhook", { request_id: requestIdFrom(req) }, deps.logSink);
+    const started = Date.now();
+    const slog = createLogger("stripe-webhook", { request_id: requestIdFrom(req) }, deps.logSink);
     if (req.method !== "POST") return fail("Use POST.", 405);
     const signature = req.headers.get("Stripe-Signature");
     if (!signature) return fail("Missing Stripe-Signature.", 400);
@@ -47,7 +48,12 @@ export function makeWebhookHandler(deps: Deps) {
       return json({ received: true, ...result });
     } catch (e) {
       // A 500 makes Stripe retry the event later; every step below is safe to repeat.
-      slog.error(event.type, { stripe_event_id: event.id, duration_ms: Date.now() - started, outcome: "error", error: e });
+      slog.error(event.type, {
+        stripe_event_id: event.id,
+        duration_ms: Date.now() - started,
+        outcome: "error",
+        error: e,
+      });
       deps.log?.(`stripe-webhook ${event.type} ${event.id} failed`, e instanceof Error ? e.message : e);
       return fail("Webhook handling failed; Stripe will retry.", 500);
     }
