@@ -44,6 +44,7 @@ PROBLEMS = {
     "drift": "The nightly check of the database against the code failed or found a difference.",
 }
 NAMES = {
+    "site_redirect": "legacy signup redirect",
     "site": "the site",
     "functions": "the server functions",
     "schedule": "the schedule",

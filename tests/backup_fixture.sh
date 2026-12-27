@@ -16,6 +16,8 @@ end
 $ownership$;
 create schema teamup;
 create function public.handle_new_user() returns trigger language plpgsql as $$ begin return new; end $$;
+create function public.on_auth_user_staff_invite() returns trigger language plpgsql as $$
+begin return new; end $$;
 create function teamup.on_auth_user() returns trigger language plpgsql as $$ begin return new; end $$;
 create function public.expire_holds() returns int language sql as $$ select 0 $$;
 create function public.queue_membership_reminders() returns int language sql as $$ select 0 $$;
