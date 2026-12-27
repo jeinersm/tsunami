@@ -1371,7 +1371,7 @@ export function practicesView() {
   const bookingWarning = missingDetails.length
     ? h(
       "div",
-      { class: "banner warn", "data-k": "booking-load-error" },
+      { class: "banner", "data-k": "booking-load-error" },
       h("span", { text: "Couldn't load " + missingDetails.join(", ") + "." }),
       h("button", { class: "btn sm", text: "Reload booking details", onclick: () => refresh({ replace: true }) }),
     )
