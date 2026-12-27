@@ -50,7 +50,6 @@ import {
   toast,
   working,
 } from "./app-state.js?v=__BUILD__";
-import { applySavedTheme } from "./theme.js?v=__BUILD__";
 import {
   afterCheckout,
   connectPracticesView,
@@ -86,7 +85,7 @@ import {
   savedSchedule,
   saveSchedule,
 } from "./saved-schedule.js?v=__BUILD__";
-import { closeDrops, fill, h, isoDay, loading, money, refreshViewHandlers } from "./view-helpers.js?v=__BUILD__";
+import { applySavedTheme, closeDrops, fill, h, isoDay, loading, money, refreshViewHandlers } from "./view-helpers.js?v=__BUILD__";
 
 // The Plays page loads when it is opened (site/plays.js).
 let playsPage = null;
