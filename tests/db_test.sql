@@ -9046,6 +9046,7 @@ rollback;
 \i supabase/migrations/20261226020000_season_rank_match.sql
 \i supabase/migrations/20261227000000_video_clips.sql
 \i supabase/migrations/20261227030000_split_cron_tokens.sql
+\i supabase/migrations/20261227040000_harden_app_errors_and_alerts.sql
 select pg_temp.chk('rule: signed-out visitors can run two database functions: the schedule, and reporting an app error',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
@@ -9198,6 +9199,8 @@ select pg_temp.fails('errors: an empty note is refused', $q$select pg_temp.oops(
 select pg_temp.oops('TypeError: x is undefined');
 select pg_temp.chk('errors: the same one again is counted, not repeated', (select count(*) = 1 and max(times) = 2
   from public.app_errors));
+select pg_temp.chk('errors: only signed-in hits contribute to the signed-in tally',
+  (select from_auth and auth_times = 1 and times = 2 from public.app_errors));
 select pg_temp.oops('TypeError: x is undefined', 'b');
 select pg_temp.chk('errors: ...and is new again in another version', (select count(*) = 2 from public.app_errors));
 select pg_temp.oops('SyntaxError: "Dana Smith 1990" is not valid JSON, dana.smith+pool@example.com, (415) 555-0100, '
@@ -9226,11 +9229,15 @@ select pg_temp.as_user(:'AE_C', 'aal1');
 select pg_temp.fails('errors: ...but not without two-step sign-in', 'select * from public.coach_app_errors()',
   'Coaches only');
 select pg_temp.as_user(null);
-select pg_temp.chk('errors: a flood stops at 200 new ones in a day',
-  (select count(*) filter (where pg_temp.oops('flood ' || g || 'x', 'f')) = 196 from generate_series(1, 300) g));
+select pg_temp.chk('errors: an unauthenticated flood stops at 40 new ones in a day',
+  (select count(*) filter (where pg_temp.oops('anon flood ' || g || 'x', 'f')) = 40 from generate_series(1, 60) g));
 select pg_temp.chk('errors: ...one already known is still counted', pg_temp.oops('TypeError: x is undefined'));
-select pg_temp.chk('errors: ...and notes have their own limit of 50',
-  (select count(*) filter (where pg_temp.oops('note ' || g, 'f', 'note')) = 49 from generate_series(1, 80) g));
+select pg_temp.as_user(:'AE_P');
+select pg_temp.chk('errors: ...while signed-in players keep their own 200/day budget',
+  (select count(*) filter (where pg_temp.oops('auth flood ' || g || 'x', 'f')) = 196 from generate_series(1, 250) g));
+select pg_temp.as_user(null);
+select pg_temp.chk('errors: anonymous notes have their own limit of 10',
+  (select count(*) filter (where pg_temp.oops('note ' || g, 'f', 'note')) = 10 from generate_series(1, 80) g));
 update public.app_errors set first_at = now() - interval '25 hours' where build = 'f';
 select pg_temp.chk('errors: the next day they are taken again', pg_temp.oops('a new day', 'g'));
 update public.app_errors set last_at = now() - interval '90 days 1 hour' where build = 'c';
@@ -9369,14 +9376,23 @@ update public.money_checks set ran_at = now() - interval '27 hours';
 select pg_temp.chk('alerts: a money check that stopped running', public.app_problems() = array['money_late']);
 update public.money_checks set ran_at = now();
 delete from public.app_errors;
-insert into public.app_errors (kind, fingerprint, message, place, screen, build, browser, details, times, first_at)
-  values ('error', 'new', 'x', 'x', 'x', 'x', 'x', '', 19, now() - interval '50 minutes'),
-    ('error', 'old', 'x', 'x', 'x', 'x', 'x', '', 500, now() - interval '61 minutes'),
-    ('note', 'note', 'x', 'x', 'x', 'x', 'x', '', 5, now());
-select pg_temp.chk('alerts: a few new errors on phones are not a burst, whatever old ones and notes add up to',
+insert into public.app_errors (kind, fingerprint, message, place, screen, build, browser, details,
+  times, first_at, from_auth, auth_times)
+  values ('error', 'anon_spam', 'x', 'x', 'x', 'x', 'x', '', 25, now() - interval '50 minutes', false, 0),
+    ('error', 'auth_new', 'x', 'x', 'x', 'x', 'x', '', 14, now() - interval '50 minutes', true, 14),
+    ('error', 'old', 'x', 'x', 'x', 'x', 'x', '', 500, now() - interval '61 minutes', true, 500),
+    ('note', 'note', 'x', 'x', 'x', 'x', 'x', '', 5, now(), true, 5);
+select pg_temp.chk('alerts: one anonymous fingerprint or < 15 signed-in errors are not a burst',
   public.app_problems() = '{}');
-update public.app_errors set times = 20 where fingerprint = 'new';
-select pg_temp.chk('...20 within an hour are', public.app_problems() = array['errors']);
+update public.app_errors set times = 15, auth_times = 15 where fingerprint = 'auth_new';
+select pg_temp.chk('...15 signed-in errors within an hour are', public.app_problems() = array['errors']);
+delete from public.app_errors;
+insert into public.app_errors (kind, fingerprint, message, place, screen, build, browser, details,
+  times, first_at, from_auth)
+  select 'error', 'anon_' || g, 'x', 'x', 'x', 'x', 'x', '', 6, now() - interval '30 minutes', false
+  from generate_series(1, 5) g;
+select pg_temp.chk('...and 5 distinct anonymous fingerprints totaling 30 hits also alert',
+  public.app_problems() = array['errors']);
 delete from public.app_errors;
 update public.money_checks set ran_at = now() - interval '27 hours';
 select pg_temp.chk('alerts: a problem in the database is told at the first check',
