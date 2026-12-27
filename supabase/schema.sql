@@ -1765,6 +1765,8 @@ begin
   -- What only matters to an open account.
   delete from public.invites where user_id = p_user;
   delete from public.email_outbox where user_id = p_user;
+  delete from public.push_outbox where user_id = p_user;
+  delete from public.push_subscriptions where user_id = p_user;
   delete from public.discount_code_tries where user_id = p_user;
   update public.memberships set status = 'canceled', cancel_at_period_end = true,
     current_period_end = least(coalesce(current_period_end, now()), now()), updated_at = now()
@@ -1777,6 +1779,8 @@ begin
     birthday = null, emergency_name = null, emergency_relationship = null, emergency_phone = null, gender = null,
     pronouns = null, address_line1 = null, address_line2 = null, city = null, region = null, postcode = null,
     country = null, marketing_preference = null, medical_notes = null, tier_id = null, tier_until = null, tier_note = '',
+    allergies = null, cap_numbers = null, cap_numbers_added = null,
+    season_notes_off = false, season_match_on = false,
     discount_code_id = null, card_charge_ok_at = null, closed_at = now()
   where id = p_user;
 
