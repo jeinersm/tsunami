@@ -197,8 +197,14 @@ export function newPlayerView() {
           h(
             "li",
             {},
+            h("b", { text: "6 m line: " }),
+            "after an ordinary foul outside 6 m, you can shoot directly in one continuous motion.",
+          ),
+          h(
+            "li",
+            {},
             h("b", { text: "5 m line: " }),
-            "penalty throws are taken from 5 m. Direct shots after an ordinary foul are taken from outside 6 m in one motion.",
+            "penalty throws are taken from 5 m.",
           ),
           h(
             "li",
