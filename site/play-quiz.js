@@ -394,10 +394,32 @@ export function playQuiz(play, { onClose, recordScores = true }) {
 
     if (state.done) {
       const saved = recordScores ? readScores()[scoreKey(play.id, state.spot, state.mode)] : null;
+      const perfect = state.right === state.questions.length;
+      const stamp = perfect
+        ? h(
+          "div",
+          { class: "stamp" },
+          svg(
+            "svg",
+            { viewBox: "0 0 28 28", width: 28, height: 28, "aria-hidden": "true" },
+            svg("circle", { cx: 14, cy: 14, r: 12, fill: "currentColor", opacity: "0.15" }),
+            svg("path", {
+              d: "M8.5 14.5 12 18l7.5-8",
+              fill: "none",
+              stroke: "currentColor",
+              "stroke-width": "2.4",
+              "stroke-linecap": "round",
+              "stroke-linejoin": "round",
+            }),
+          ),
+          h("b", { text: "Perfect round — locked in." }),
+        )
+        : null;
       fill(
         root,
         header,
         h("h2", { text: "Quiz complete" }),
+        stamp,
         h(
           "div",
           { class: "msg info", role: "status" },
