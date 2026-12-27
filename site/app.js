@@ -50,9 +50,9 @@ import {
   toast,
   working,
 } from "./app-state.js?v=__BUILD__";
+import { initAppCtx } from "./app-ctx.js?v=__BUILD__";
 import {
   afterCheckout,
-  connectPracticesView,
   forgetPayLink,
   installButton,
   listenForInstall,
@@ -73,7 +73,6 @@ import {
   coachTeamUp,
   coachUsawp,
   coachView,
-  connectStaffView,
   loadCoach,
   loadUsawp,
 } from "./staff-view.js?v=__BUILD__";
@@ -1383,6 +1382,5 @@ const account = createAccount({
   passwordProblem,
   reportProblemButton,
 });
-connectPracticesView({ act, refresh, render, account });
-connectStaffView({ act, refresh, render });
+initAppCtx({ act, refresh, render, account });
 main();
