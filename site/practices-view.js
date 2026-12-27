@@ -47,6 +47,7 @@ import {
   what,
   working,
 } from "./app-state.js?v=__BUILD__";
+import { getAppCtx } from "./app-ctx.js?v=__BUILD__";
 import { manageBlock, staffBlock } from "./staff-view.js?v=__BUILD__";
 import {
   add,
@@ -65,11 +66,11 @@ import {
   whenText,
 } from "./view-helpers.js?v=__BUILD__";
 
-// The app's save, reload and redraw, and the account screens, handed over by app.js at startup (connectPracticesView).
-let act, refresh, render, account;
-export function connectPracticesView(app) {
-  ({ act, refresh, render, account } = app);
-}
+// The app's frozen startup helpers (bound once in app.js via initAppCtx).
+const act = (...a) => getAppCtx().act(...a);
+const refresh = (...a) => getAppCtx().refresh(...a);
+const render = (...a) => getAppCtx().render(...a);
+const account = new Proxy({}, { get: (_, k) => getAppCtx().account[k] });
 
 // Its "You're in!" shows on the practice's card. "show" brings that card into view, when the tap was somewhere else.
 function youreIn(signupId, show = false) {
