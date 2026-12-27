@@ -27,7 +27,7 @@ As of December 26, 2026. "Left" also covers items that are built but not yet pro
 
 - [x] The season recap's rank and match (Phase 7).
 - [ ] Tournaments (Phase 8), after James's go-ahead.
-- [ ] Player development (Phase 9): Wave 2 polish (formation, craft loop, #training hub) and D7 to D9.
+- [ ] Player development (Phase 9): finish Wave 2 (#135–#139), apply the coach-review fixes below (`fix/coach-reviewed-training` and `fix/coach-reviewed-skills`), then D7 to D9 and the on-deck practice-plan upgrades.
 
 **To try or check**
 
@@ -716,6 +716,37 @@ The order of D2 to D8 is Claude's suggestion, and so is every "Done when".
 - **D8, team news.** Announcements and the club's socials.
   - *Done when:* a coach posts one and it goes away by itself after a date.
 - **D9, game stats.** From games, not scrimmages. Fits best after tournaments (Phase 8), which would hold the games.
+
+### Coach review follow-ups
+
+Tactical, rules, and coaching-workflow improvements identified in the water polo coach review (December 26, 2026).
+
+**Playbook & rules fixes (`fix/coach-reviewed-training`)**
+
+- **Playbook JSON (`docs/plays/tsunami-plays-batches-1-2.json`):**
+  - Fix `6 on 5: 1 in` mirror typos (`"Set up in 5-3"` → `"4-2"`; `"Read 6"` / `"Read 3"` / `"Read 2"` → `Read 1` / `Read 2` / `Read 3`).
+  - Add a **Ball at `3` (Point)** step to `6 on 6: 4-5 Drop`.
+  - Keep the same human cap moving through `6 on 5: Fast Snap (3-3 to 4-2)` (noting the destination 4-2 role in text rather than teleporting cap numbers on Step 3).
+  - Add **handedness / strong-side** notes (e.g., righty vs. lefty adjustments on `1-2 iso` and `4-5 Drop`), **goalie (`G`) communication & corner-split cues** on half-court zone/drop plays (and fix `G`'s offensive outlet role in `Wing Out & Counter-Attack 3v2`), and **20-second 6-on-5 patience / exclusion re-entry** cues.
+- **New player guide (D5, `site/new-player.js`):**
+  - Update Card 2 to current World Aquatics / USA Water Polo rules: **6 m** direct-shot line after an ordinary foul (keeping **5 m** for penalty throws) and the **behind-the-line-of-the-ball** exception for the 2 m box (`"ahead of the ball"`).
+  - Add **30-second shot clock / 20-second reset** and **taking a free pass cleanly** (no faking a free throw; okay to swim/dribble it in) to Cards 4–5.
+- **Swim sets, dryland & drill bank (D6, `site/swim-sets.js`):**
+  - Label distances `yd / m` so sets work in both 25-yard and 25-meter pools.
+  - Add **hip/groin mobility** and **thoracic rotation** to the dryland warm-up.
+  - Add a **ball-in-hand / eggbeater-with-ball** set and a **goalie leg/lunge conditioning** block.
+  - Add setup and a 1-line coaching cue to each Drill bank entry so any coach can run it on deck.
+
+**Skills progression (`fix/coach-reviewed-skills`, migration timestamp after Wave 2)**
+
+- **Recreational Fundamentals:** Add taking a free pass under light pressure and catching/passing while treading.
+- **Intermediate:** Add 5-man (man-down) defense & field-blocking lane basics alongside 6-on-5 offense.
+- **Competitive:** Add drawing exclusions legally (sealing hips at set/drives) and 6-on-5 re-entry & shot-clock management.
+
+**Later-wave on-deck coaching workflow**
+
+- **Unified "Plan for tonight":** Allow coaches to attach a D6 swim set and 1–2 drills alongside tonight's plays on a practice card.
+- **Roster mix on check-in:** Show the recreational / intermediate / competitive and goalie breakdown on the coach check-in screen to speed up balanced scrimmage team splits.
 
 ### Priority play outlines (Batch 1, coach review)
 
