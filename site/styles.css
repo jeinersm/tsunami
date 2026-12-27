@@ -502,6 +502,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .editor-cap,.editor-ball{cursor:grab}
 .editor-cap.selected circle,.editor-cap.selected rect{filter:drop-shadow(0 0 6px var(--text))}
 .pool .box-mark{opacity:.35;stroke-dasharray:6 6}
+.pool .six-mark{opacity:.4;stroke-dasharray:6 6}
 .editor-field{display:grid;gap:var(--sp-2)}
 .editor-field input,.editor-field select{font:400 var(--fs-3) var(--body);color:var(--text);background:var(--bg);border:1.5px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5);width:100%;min-height:44px}
 .editor-steps{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
