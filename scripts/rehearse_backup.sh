@@ -114,6 +114,12 @@ begin
       and tgname in ('on_auth_user_created', 'zz_teamup_auto_link')) <> 2 then
     raise exception 'Expected Auth triggers did not restore';
   end if;
+  if to_regprocedure('public.on_auth_user_staff_invite()') is not null
+    and not exists (select 1 from pg_trigger
+      where tgrelid = 'auth.users'::regclass and tgenabled in ('O', 'A')
+        and tgname = 'zzz_staff_invite') then
+    raise exception 'Expected zzz_staff_invite trigger did not restore';
+  end if;
   if exists (
     select name from (values
       ('expire-holds', 'public.expire_holds()'),
