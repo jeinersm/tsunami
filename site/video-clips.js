@@ -34,7 +34,7 @@ async function loadClips(force = false) {
 }
 
 export function videoClipsBlock({ kind, targetId, act }) {
-  const host = h("div", { class: "video-clips" });
+  const host = h("div", { class: "video-clips", hidden: true });
   let adding = false;
   let titleText = "";
   let urlText = "";
@@ -44,10 +44,8 @@ export function videoClipsBlock({ kind, targetId, act }) {
     if (revision !== sessionRevision) return;
     const items = (rows || []).filter((c) => c.target_kind === kind && c.target_id === String(targetId));
     const coach = isStaff();
-    if (!items.length && !coach) {
-      fill(host);
-      return;
-    }
+    host.hidden = !items.length && !coach;
+    if (host.hidden) return;
     const list = items.length
       ? h(
         "div",
