@@ -1,5 +1,5 @@
 // The calendar also supplies the Pacific date ranges for Golden Gate mode.
-import { isStaff, S} from "./app-state.js?v=__BUILD__";
+import { isStaff, S } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { F, fill, h, money } from "./view-helpers.js?v=__BUILD__";
 
