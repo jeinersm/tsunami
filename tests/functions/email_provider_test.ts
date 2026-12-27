@@ -1,6 +1,12 @@
 // Pure unit tests for the Resend HTTPS transactional email adapter in _shared/email.ts (no database required).
 import { assertEquals } from "jsr:@std/assert@1";
-import { createResendSender, resendFailure, resolveResendFrom } from "../../supabase/functions/_shared/email.ts";
+import {
+  createResendSender,
+  resendFailure,
+  resolveResendFrom,
+  sendEmailBatch,
+  smtpFailure,
+} from "../../supabase/functions/_shared/email.ts";
 
 const sample = {
   id: 1,
@@ -60,4 +66,36 @@ Deno.test("resolveResendFrom formats sender address, falls back to SMTP_USER, an
   );
   assertEquals(resolveResendFrom("", "club@tsunamipolo.org", "SF Tsunami"), "SF Tsunami <club@tsunamipolo.org>");
   assertEquals(resolveResendFrom("   ", "", "SF Tsunami"), null);
+});
+
+Deno.test("smtpFailure and sendEmailBatch handle string errors and blank failures", async () => {
+  assertEquals(smtpFailure("plain failure"), { ok: false, permanent: false, error: "plain failure" });
+  assertEquals(smtpFailure({ responseCode: 550, message: "5.1.1 user unknown" }), {
+    ok: false,
+    permanent: true,
+    error: "5.1.1 user unknown",
+  });
+  const done: unknown[] = [];
+  const rpc = <T>(name: string, args?: Record<string, unknown>) => {
+    if (name === "email_batch") {
+      return Promise.resolve([
+        { id: 1, to_email: "a@example.test", subject: "A", body: "x" },
+        { id: 2, to_email: "b@example.test", subject: "B", body: "y" },
+      ] as T);
+    }
+    done.push(args);
+    return Promise.resolve(null as T);
+  };
+  const res = await sendEmailBatch({
+    rpc,
+    send: (e) => {
+      if (e.id === 1) throw "raw throw";
+      return Promise.resolve({ ok: false });
+    },
+  });
+  assertEquals(res, { emails: 2, sent: 0, failed: 2, given_up: 0 });
+  assertEquals(done, [
+    { p_id: 1, p_ok: false, p_error: "raw throw", p_permanent: false },
+    { p_id: 2, p_ok: false, p_error: "Not sent.", p_permanent: false },
+  ]);
 });
