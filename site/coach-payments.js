@@ -27,7 +27,7 @@ export async function readCoachPayments() {
   return { paymentsList, failedPayments: failedPayments || [], coachOwed: coachOwed || [] };
 }
 
-const PAY_STATUS = [["all", "All"], ["paid", "Paid"], ["partly_refunded", "Partly refunded"], ["refunded", "Refunded"]];
+const PAY_STATUS = [["all", "All"], ["paid", "Paid"], ["partly_refunded", "Partially refunded"], ["refunded", "Refunded"]];
 const payKind = (x) => (x.kind === "membership" ? "Membership" : x.practice_id ? "Signup" : x.kind);
 
 export function createCoachPayments({ act, modal, render, toast, owedButtons, invalidatePayments, invalidateMembers }) {
@@ -121,7 +121,7 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
       f.status === "paid"
         ? h("span", { class: "chip good", text: "Paid " + date(f.resolved_at) })
         : f.status === "gave_up"
-        ? h("span", { class: "chip bad", text: "Stripe gave up " + date(f.resolved_at) + " · membership ended" })
+        ? h("span", { class: "chip bad", text: "Retries ended " + date(f.resolved_at) + " · membership ended" })
         : h("span", {
           class: "chip warn",
           text: f.next_attempt_at
