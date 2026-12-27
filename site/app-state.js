@@ -402,7 +402,7 @@ export function reportProblem() {
     h("p", {
       class: "sub",
       text:
-        "The coaches also get the screens you opened, the buttons you tapped, any errors and the kind of phone. They don't get your name, so add it if you'd like an answer.",
+        "The coaches also get the screens you opened, the buttons you tapped, any errors and the kind of phone. They don't get your name, so add it if you'd like an answer. Don't include passwords, card numbers, or medical details.",
     }),
     h(
       "div",

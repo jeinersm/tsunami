@@ -253,10 +253,10 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   ok(/Explosive polo quickness/.test(await sets.innerText()), "swim-sets: switches to Competitive sets");
   await sets.getByRole("button", { name: "Dryland" }).click();
   ok(/12-minute pool-deck AMRAP/.test(await sets.innerText()), "swim-sets: shows Dryland circuits");
-  await sets.getByRole("button", { name: "Arm's-length text" }).click();
+  await sets.getByRole("button", { name: "Large text" }).click();
   ok(
     await sets.evaluate((el) => el.classList.contains("deck-big")),
-    "swim-sets: Arm's-length text toggles larger high-contrast deck mode",
+    "swim-sets: Large text toggles larger high-contrast deck mode",
   );
   await done(t);
 
