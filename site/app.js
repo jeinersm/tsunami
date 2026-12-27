@@ -50,6 +50,7 @@ import {
   toast,
   working,
 } from "./app-state.js?v=__BUILD__";
+import { applySavedTheme } from "./theme.js?v=__BUILD__";
 import {
   afterCheckout,
   connectPracticesView,
@@ -1403,4 +1404,5 @@ const account = createAccount({
 });
 connectPracticesView({ act, refresh, render, account });
 connectStaffView({ act, refresh, render });
+applySavedTheme();
 main();
