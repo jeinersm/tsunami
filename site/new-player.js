@@ -8,10 +8,10 @@ const placedCap = (spot, [x, y]) => capNode(spot, { transform: "translate(" + x 
 
 function boxDiagram() {
   return poolBase(
-    "Pool lines showing the 5 meter line, 2 meter line, and the 2 meter box in front of the goal",
+    "Pool lines showing the 6 meter line, 5 meter line, 2 meter line, and the 2 meter box",
     svg("rect", {
       x: 241,
-      y: 298,
+      y: 61,
       width: 237,
       height: 56,
       fill: "#c9362c",
@@ -20,10 +20,10 @@ function boxDiagram() {
       "stroke-width": 3,
       "stroke-dasharray": "8 6",
     }),
-    svg("text", { x: 360, y: 328, class: "small", fill: "#c9362c" }, "2m box"),
-    placedCap("1", [125, 326]),
-    placedCap("5", [595, 326]),
-    placedCap("G", [360, 354]),
+    svg("text", { x: 360, y: 87, class: "small", fill: "#c9362c" }, "2m box"),
+    placedCap("1", [125, 89]),
+    placedCap("5", [595, 89]),
+    placedCap("G", [360, 61]),
   );
 }
 
@@ -32,26 +32,26 @@ const FORMATIONS = {
     label: "6-on-6",
     note: "Standard US 6-on-6 numbering: 1–5 arc around the perimeter left to right, and 6 is hole set.",
     spots: [
-      ["1", [110, 310], "Left wing"],
-      ["2", [185, 165], "Left flat"],
-      ["3", [360, 115], "Point"],
-      ["4", [535, 165], "Right flat"],
-      ["5", [610, 310], "Right wing"],
-      ["6", [360, 250], "Hole set"],
-      ["G", [360, 354], "Goalie"],
+      ["1", [110, 105], "Left wing"],
+      ["2", [185, 250], "Left flat"],
+      ["3", [360, 300], "Point"],
+      ["4", [535, 250], "Right flat"],
+      ["5", [610, 105], "Right wing"],
+      ["6", [360, 165], "Hole set"],
+      ["G", [360, 61], "Goalie"],
     ],
   },
   "6v5": {
     label: "6-on-5 (4-2)",
-    note: "Standard US 6-on-5 numbering counts right-to-left on the 2 m line (1, 2, 3, 6) with 4 and 5 up top.",
+    note: "Standard US 6-on-5 numbering counts left-to-right on the 2 m line (1, 2, 3, 6) with 4 and 5 up top.",
     spots: [
-      ["6", [115, 315], "Left wing"],
-      ["3", [225, 290], "Left post"],
-      ["2", [495, 290], "Right post"],
-      ["1", [605, 315], "Right wing"],
-      ["5", [245, 150], "Top left"],
-      ["4", [475, 150], "Top right"],
-      ["G", [360, 354], "Goalie"],
+      ["1", [115, 100], "Left wing"],
+      ["2", [225, 125], "Left post"],
+      ["3", [495, 125], "Right post"],
+      ["6", [605, 100], "Right wing"],
+      ["4", [245, 265], "Top left"],
+      ["5", [475, 265], "Top right"],
+      ["G", [360, 61], "Goalie"],
     ],
   },
 };

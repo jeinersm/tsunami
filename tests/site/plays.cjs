@@ -1,3 +1,5 @@
+const starterPlays = require("../../docs/plays/tsunami-plays-batches-1-2.json");
+
 // Plays: the plan on a practice, the Plays page, following a spot, and the coaches' tools. The plays here are made up:
 // the club's never go in this repo. Who may see them, and what a play may hold, is in tests/db_test.sql ("plays:").
 const steps = {
@@ -6,12 +8,12 @@ const steps = {
   kind: "steps",
   body: {
     steps: [
-      { say: "1 has the ball.", at: { 1: [100, 100], 2: [500, 100] }, ball: [126, 90], jobs: { 1: "Look for 2." } },
+      { say: "1 has the ball.", at: { 1: [100, 315], 2: [500, 315] }, ball: [126, 325], jobs: { 1: "Look for 2." } },
       {
         say: "Pass and shoot.",
-        at: { 1: [100, 200], 2: [400, 200], X1: [300, 250] },
-        ball: [126, 190],
-        line: [[126, 190], [390, 180], [360, 370]],
+        at: { 1: [100, 215], 2: [400, 215], X1: [300, 165] },
+        ball: [126, 225],
+        line: [[126, 225], [390, 235], [360, 45]],
         shooter: "2",
         jobs: { 2: "Shoot." },
       },
@@ -27,10 +29,10 @@ const byBall = {
       {
         name: "Set",
         say: "Everyone home.",
-        at: { 1: [600, 200], 6: [100, 200], X1: [560, 230] },
+        at: { 1: [120, 215], 6: [620, 215], X1: [160, 185] },
         jobs: { X1: "Wait." },
       },
-      { name: "6", at: { 1: [600, 200], 6: [100, 200], X1: [400, 230] }, ball: [126, 190], jobs: { X1: "Drop." } },
+      { name: "6", at: { 1: [120, 215], 6: [620, 215], X1: [320, 185] }, ball: [594, 225], jobs: { X1: "Drop." } },
     ],
   },
 };
@@ -57,6 +59,12 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
       await t.p.locator(".plan-note").count() === 1,
     "plays: a practice's card lists its plan in order, and other practices show none",
   );
+  const snap = starterPlays.plays.find((p) => p.title.includes("Fast Snap"));
+  ok(
+    snap?.steps.length === 3 && snap.steps.every((step) => step.at["1"][0] < 100) &&
+      snap.steps[2].at["3"][0] > 360 && snap.steps[2].at["6"][0] < 360,
+    "plays: Fast Snap keeps cap 1 on the left and both posts on their respective sides",
+  );
   await plan.getByRole("link", { name: "Test wheel" }).click();
   const play = t.p.locator(".play"), button = (name) => play.getByRole("button", { name, exact: true });
   await play.waitFor();
@@ -75,7 +83,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await button("Next").click();
   ok(
     /You're 1: follow the drawing\./.test(await status.innerText()) && await button("Next").isDisabled() &&
-      (await mover(t.p, "1")).at === "transform:translate(100px,200px)" && !(await mover(t.p, "X1")).gone &&
+      (await mover(t.p, "1")).at === "transform:translate(100px,215px)" && !(await mover(t.p, "X1")).gone &&
       await play.locator("polyline").count() === 1 &&
       /Step 2 of 2\. Pass and shoot\./.test(await play.locator("svg").getAttribute("aria-label")),
     "plays: Next moves the players, draws the shot and tells screen readers",
@@ -97,7 +105,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await t.p.getByRole("group", { name: "Follow my spot" }).getByRole("button", { name: "X1" }).click();
   ok(
     /You're X1: Drop\./.test(await t.p.locator(".play").getByRole("status").innerText()) &&
-      (await mover(t.p, "X1")).at === "transform:translate(400px,230px)" &&
+      (await mover(t.p, "X1")).at === "transform:translate(320px,185px)" &&
       await t.p.getByRole("group", { name: "Follow my spot" }).getByRole("button").count() === 1,
     "plays: tapping who has the ball moves everyone, and only spots with a job can be followed",
   );
@@ -286,13 +294,26 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   );
   await np.getByRole("button", { name: "Next" }).click();
   ok(
-    /2m box/.test(await np.locator("svg").textContent()),
+    /2m box/.test(await np.locator("svg").textContent()) &&
+      await np.locator("svg .goal").getAttribute("d") === "M241 61v-40h237v40" &&
+      await np.locator("svg .six-mark").getAttribute("d") === "M0 391H720" &&
+      await np.locator("svg > rect").getAttribute("y") === "61",
     "new-player: card 2 shows the 2 m box diagram",
   );
   await np.getByRole("button", { name: "3. Positions" }).click();
+  const guideCap = (spot) =>
+    np.locator("svg > g").filter({ hasText: new RegExp("^" + spot + "$") })
+      .getAttribute("transform");
+  ok(
+    await guideCap("1") === "translate(110 105)" && await guideCap("5") === "translate(610 105)" &&
+      await guideCap("G") === "translate(360 61)",
+    "new-player: 6-on-6 has cap 1 on the left and the goalie at the top",
+  );
   await np.getByRole("button", { name: "6-on-5 (4-2)" }).click();
   ok(
-    /Top left/.test(await np.innerText()) && /Left post/.test(await np.innerText()),
+    /Top left/.test(await np.innerText()) && /Left post/.test(await np.innerText()) &&
+      await guideCap("1") === "translate(115 100)" && await guideCap("6") === "translate(605 100)" &&
+      await guideCap("G") === "translate(360 61)",
     "new-player: card 3 toggles between 6-on-6 and 6-on-5 US numbering",
   );
   await np.getByRole("button", { name: "4. Glossary" }).click();
@@ -322,7 +343,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     body: {
       steps: [
         ...byBall.body.steps,
-        { name: "1", at: { 1: [600, 200], 6: [100, 200], X1: [560, 230] }, ball: [574, 190], jobs: { X1: "Press." } },
+        { name: "1", at: { 1: [120, 215], 6: [620, 215], X1: [160, 185] }, ball: [146, 225], jobs: { X1: "Press." } },
       ],
     },
   };
@@ -367,7 +388,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     "plays: Tap the pool switches to spatial movement questions",
   );
   const poolBox = await quiz.locator("svg.quiz-pool").boundingBox();
-  await t.p.mouse.click(poolBox.x + poolBox.width * (100 / 720), poolBox.y + poolBox.height * (200 / 415));
+  await t.p.mouse.click(poolBox.x + poolBox.width * (100 / 720), poolBox.y + poolBox.height * (215 / 415));
   ok(
     /Right!/.test(await quiz.getByRole("status").innerText()),
     "plays: tapping the destination on the pool scores right",
@@ -392,6 +413,11 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await t.p.getByRole("button", { name: "New play", exact: true }).click();
   const editor = t.p.locator("#play-editor");
   await editor.waitFor();
+  ok(
+    await editor.locator('.editor-cap[data-spot="1"]').getAttribute("style") === "transform:translate(55px,160px)" &&
+      await editor.locator(".box-mark").getAttribute("d") === "M241 117V61H478V117",
+    "plays: the 6-on-5 starter puts cap 1 on the left and marks the goal box at the top",
+  );
   await editor.getByLabel("Play name").fill("Test 6-in");
   await editor.getByRole("button", { name: "6-on-6 (Umbrella)" }).click();
   await editor.getByRole("button", { name: "+ Step" }).click();
