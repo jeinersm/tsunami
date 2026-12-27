@@ -184,8 +184,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Coaches can no longer charge your card. _(account.js)_
 - Code removed. You can add another any time. _(account.js)_
 - For safety, sign out and sign in again, then change your password. _(account.js)_
-- Milestones and your season recap are off. _(account.js)_
-- Milestones and your season recap are on. _(account.js)_
 - New password _(account.js)_
 - Opening billing… _(account.js)_
 - Opening secure checkout… _(account.js)_
@@ -197,6 +195,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Thanks. Your USA Water Polo membership is saved. _(account.js)_
 - Your cap numbers are cleared. _(account.js)_
 - Your cap numbers are saved. _(account.js)_
+- are off. _(account.js)_
+- are on. _(account.js)_
 - Check your email for a reset link. _(app.js)_
 - Creating your account… _(app.js)_
 - Enter the code from your newest reset email. _(app.js)_

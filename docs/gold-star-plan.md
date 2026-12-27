@@ -19,13 +19,13 @@ As of December 26, 2026. "Left" also covers items that are built but not yet pro
 | 4. Someone notices | F13. F12, F14 and F15 are built | F12, F15: try them. F14: move the testers |
 | 5. Data kept only as needed | F16 | F17: publish the policy |
 | 6. Proof and people | F18 | F20: a second maintainer |
-| 7. Easy and a pleasure to use | F26 to F34, F36 to F48, and James's five extra moments | The recap's rank and match, phone checks, F35 |
+| 7. Easy and a pleasure to use | F26 to F34, F36 to F48, James's five extra moments, and the recap's rank and match | Phone checks, F35 |
 | 8. Tournaments | The saved top three cap numbers | Everything else, when James says so |
 | 9. Player development | D1 to D6 are merged (PRs 124, 126 to 131); pool SVG, formation & rename, craft loop, #training hub | D1 to D6: use at practice. D7 to D9 |
 
 **To build**
 
-- [ ] The season recap's rank and match (Phase 7, later still — PR #136).
+- [x] The season recap's rank and match (Phase 7).
 - [ ] Tournaments (Phase 8), after James's go-ahead.
 - [ ] Player development (Phase 9): finish Wave 2 (#135–#139), apply the coach-review fixes below (`fix/coach-reviewed-training` and `fix/coach-reviewed-skills`), then D7 to D9 and the on-deck practice-plan upgrades.
 
