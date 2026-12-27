@@ -47,7 +47,6 @@ import {
   what,
   working,
 } from "./app-state.js?v=__BUILD__";
-import { getAppCtx } from "./app-ctx.js?v=__BUILD__";
 import { manageBlock, staffBlock } from "./staff-view.js?v=__BUILD__";
 import {
   add,
@@ -55,6 +54,7 @@ import {
   dateBox,
   dt,
   F,
+  getAppCtx,
   h,
   loading,
   money,
