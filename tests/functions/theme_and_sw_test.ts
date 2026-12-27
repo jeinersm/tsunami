@@ -8,7 +8,7 @@ import {
   saveTheme,
   THEME_KEY,
   toggleSunTheme,
-} from "../../site/theme.js";
+} from "../../site/view-helpers.js";
 
 function makeMemoryStorage(): Storage {
   const map = new Map<string, string>();
