@@ -506,7 +506,7 @@ export function createCoachMembers({
     const usaw = m.usaw_number
       ? m.usaw_number + (m.usaw_expires
         ? (m.usaw_expires < today ? " · expired " : " · expires ") + m.usaw_expires
-        : " · no expiry date") +
+        : " · no expiration date") +
         (m.usaw_status ? " · " + usawStatusText(m.usaw_status, m.usaw_status_as_of) : "")
       : "";
     const plan = m.membership_plan
@@ -618,7 +618,7 @@ export function createCoachMembers({
       h("p", {
         class: "muted",
         text:
-          "Free practices, Olympic Club and bootcamps, for financial aid. Only coaches can give it; players never see it for sale.",
+          "Covers practices, Olympic Club, and bootcamps for financial aid. Assigned by coaches only.",
       }),
       h(
         "div",
@@ -647,7 +647,7 @@ export function createCoachMembers({
       h("h4", { text: "Credits" }),
       h("p", {
         class: "muted",
-        text: "Each credit pays for one session of the kinds you tick. Cancelling in time gives it back.",
+        text: "Each credit pays for one session of the types you check. Cancelling in time gives it back.",
       }),
       creditsBox(m, () => close()),
       h(
@@ -721,7 +721,7 @@ export function createCoachMembers({
             text: "Give credits",
             onclick: () => {
               if (!g.kinds.length) {
-                showProblem("Tick what the credits pay for.");
+                showProblem("Check what the credits pay for.");
                 return;
               }
               close();
@@ -776,7 +776,7 @@ export function createCoachMembers({
       tiersEnabled
         ? h("p", {
           class: "muted",
-          text: "Tiers decide who can sign up and who gets early access. They never change the price.",
+          text: "Tiers control signup eligibility and early access (not pricing).",
         })
         : null,
       !tiersEnabled ? null : h(
