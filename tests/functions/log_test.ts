@@ -88,4 +88,4 @@ Deno.test("createLogger emits structured JSON with scrubbed fields and child inh
   assertEquals(lines[0].parsed.error_code, "card_declined");
   assertEquals(lines[0].parsed.error_message, "Card declined for [redacted-email]");
   assertEquals(errorCodeOf(err), "card_declined");
-});import { assertEquals, assertMatch, assertNotEquals } from "jsr:@std/assert@1";
+});
