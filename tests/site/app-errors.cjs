@@ -74,7 +74,7 @@ async function testAppErrors({ browser, base, page, done, ok, fixtures, coachFix
       !(await list.getByText(/practices-view\.js:640/).isVisible()),
     "coaches see each error with how often and on what phone, and the code is folded away",
   );
-  await list.getByText("Details for whoever fixes it").nth(1).click();
+  await list.getByText("Technical details").nth(1).click();
   ok(
     await list.getByText(/practices-view\.js:640:12 < app\.js:1100:3\s+version 0aa53cb12345/).isVisible(),
     "...until someone opens the details",
