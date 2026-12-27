@@ -7,6 +7,7 @@ const OFFLINE_FILES = [
   "offline-page.js?v=__BUILD__",
   "saved-schedule.js?v=__BUILD__",
   "swim-sets.js?v=__BUILD__",
+  "theme.js?v=__BUILD__",
   "view-helpers.js?v=__BUILD__",
   "styles.css?v=__BUILD__",
   "icons/logo-light.png",
@@ -58,9 +59,21 @@ self.addEventListener("push", (e) => {
   }));
 });
 
+function safeNotificationUrl(raw, scope, origin) {
+  try {
+    const parsed = new URL(raw || "/", scope);
+    if (parsed.origin === origin) return parsed.href;
+  } catch (_) { /* fall back to app root */ }
+  return new URL("/", scope).href;
+}
+
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const url = new URL((e.notification.data && e.notification.data.url) || "/", self.registration.scope).href;
+  const url = safeNotificationUrl(
+    e.notification.data && e.notification.data.url,
+    self.registration.scope,
+    self.location.origin,
+  );
   e.waitUntil((async () => {
     const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const c of open) {
