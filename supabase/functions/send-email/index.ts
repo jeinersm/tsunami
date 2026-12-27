@@ -9,12 +9,12 @@
 import nodemailer from "npm:nodemailer@10.6.7";
 import { callerFromRequest, fail, json, preflight, rpc, sameToken, TWO_STEP_NEEDED, withCors } from "../_shared/lib.ts";
 import {
-createResendSender,
-type Email,
-type EmailResult,
-resolveResendFrom,
-sendEmailBatch,
-smtpFailure,
+  createResendSender,
+  type Email,
+  type EmailResult,
+  resolveResendFrom,
+  sendEmailBatch,
+  smtpFailure,
 } from "../_shared/email.ts";
 
 const TOKEN = Deno.env.get("SEND_EMAIL_TOKEN") ?? Deno.env.get("MONEY_CHECK_TOKEN") ?? "";
