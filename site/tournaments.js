@@ -21,7 +21,7 @@ function tournamentForm(tournament, act, close) {
   const respond = h("input", { type: "date", value: tournament.response_due_on || "" });
   const pay = h("input", { type: "date", value: tournament.payment_due_on || "" });
   const big = h("input", { type: "checkbox", checked: tournament.is_big });
-  const field = (label, input) => h("label", {}, h("span", { text: label }), input);
+  const field = (label, input) => h("label", { class: "f" }, label, input);
   return h(
     "form",
     {
@@ -54,7 +54,8 @@ function tournamentForm(tournament, act, close) {
       field("Reply by (optional)", respond),
       field("Pay by (optional)", pay),
     ),
-    h("label", { class: "row" }, big, h("span", { text: "Big tournament" })),
+    h("label", { class: "check" }, big, h("span", { text: "Big tournament" })),
+    h("small", { class: "muted", text: "Turns on Golden Gate mode for tournament week." }),
     h(
       "div",
       { class: "row" },
@@ -73,12 +74,12 @@ export function tournamentsPage(tournaments, act) {
   return [
     h("a", { class: "link", href: "#practices", text: "← Practices" }),
     h("h2", { class: "page-title", text: "Tournaments" }),
-    isStaff() ? h("button", { class: "btn", text: "Add tournament", onclick: () => open({}) }) : null,
+    isStaff() ? h("div", { class: "row end" }, h("button", { class: "btn", text: "Add tournament", onclick: () => open({}) })) : null,
     editor,
     tournaments.length
       ? h(
         "div",
-        { class: "list" },
+        { class: "play-list" },
         tournaments.map((tournament) => {
           const dates = calendarDate(tournament.starts_on) +
             (tournament.starts_on === tournament.ends_on ? "" : " to " + calendarDate(tournament.ends_on));
@@ -94,12 +95,16 @@ export function tournamentsPage(tournaments, act) {
               : null,
             tournament.payment_due_on ? h("p", { text: "Pay by " + calendarDate(tournament.payment_due_on) }) : null,
             isStaff()
-              ? h("button", {
-                class: "btn",
-                text: "Edit",
-                "aria-label": "Edit " + tournament.name,
-                onclick: () => open(tournament),
-              })
+              ? h(
+                "div",
+                { class: "row end" },
+                h("button", {
+                  class: "btn",
+                  text: "Edit",
+                  "aria-label": "Edit " + tournament.name,
+                  onclick: () => open(tournament),
+                }),
+              )
               : null,
           );
         }),
