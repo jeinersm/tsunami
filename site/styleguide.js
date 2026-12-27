@@ -155,7 +155,7 @@ function parts() {
       h(
         "div",
         { class: "need" },
-        h("div", {}, h("b", { text: "Something needs you." }), " ", "What, and by when."),
+        h("div", {}, h("b", { text: "Action needed." }), " ", "What, and by when."),
         button("btn sm", "Do it"),
       ),
       h("div", { class: "toast", text: "Saved." }),
