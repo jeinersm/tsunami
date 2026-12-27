@@ -87,3 +87,10 @@ export async function sendEmailBatch(deps: EmailDeps, limit = 20) {
   }
   return { emails: emails.length, sent, failed, given_up: givenUp };
 }
+
+
+export function resolveResendFrom(emailFrom: string, smtpUser: string, fromName: string): string | null {
+  const raw = (emailFrom || smtpUser).trim();
+  if (!raw) return null;
+  return raw.includes("<") ? raw : `${fromName} <${raw}>`;
+}
