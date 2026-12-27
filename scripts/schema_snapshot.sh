@@ -9,7 +9,7 @@
 #   scripts/schema_snapshot.sh           rebuild both files after adding a migration
 #   scripts/schema_snapshot.sh --check   exit 1 if either file is out of date (CI runs this)
 #
-# Needs a local Postgres 16 that psql, createdb and pg_dump reach through the usual PG* variables (as for
+# Needs a local Postgres 17 that psql, createdb and pg_dump reach through the usual PG* variables (as for
 # tests/db_test.sql). It builds a throwaway database from tests/auth_stub.sql and the migrations, in the order
 # tests/db_test.sql loads them, and drops it afterwards.
 set -euo pipefail

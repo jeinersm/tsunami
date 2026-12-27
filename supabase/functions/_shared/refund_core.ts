@@ -1,5 +1,5 @@
 // Refund logic with Stripe and the database passed in, so tests can run it with a fake Stripe and a real database.
-// The database decides what is owed (refunds_due, coach_refund_plan); this only carries it out and records it.
+// The database decides what is owed (refunds_due, coach_refund_reserve); this only carries it out and records it.
 import type Stripe from "npm:stripe@17.7.0";
 import { idOf, type Rpc } from "./types.ts";
 
@@ -136,28 +136,102 @@ export async function sendOwedRefunds(
   return out;
 }
 
+// Thrown when another manual refund reservation is already in flight against the same payment (HTTP 409).
+export class CoachRefundConflict extends Error {}
+
 // A coach refunds some or all of any payment from the Payments screen. request_id comes from the browser, one per
-// click, so a retried request returns the same refund.
+// click, so a retried request returns the same refund and two concurrent clicks cannot over-refund.
 export async function coachRefund(
   deps: RefundDeps,
   args: { paymentId: string; amount: number; requestId: string; actor: string },
-): Promise<{ refund: string; amount: number; remaining: number }> {
-  const plan = await deps.rpc<{ stripe_id: string; payment_intent: string | null; amount: number; remaining: number }>(
-    "coach_refund_plan",
-    { p_payment: args.paymentId, p_actor: args.actor, p_amount: args.amount },
-  );
+): Promise<{ refund: string; amount: number; remaining: number; pending?: boolean }> {
+  let plan: {
+    stripe_id: string;
+    payment_intent: string | null;
+    amount: number;
+    remaining: number;
+    already_succeeded?: boolean;
+    stripe_refund_id?: string | null;
+  };
+  try {
+    plan = await deps.rpc(
+      "coach_refund_reserve",
+      { p_payment: args.paymentId, p_actor: args.actor, p_amount: args.amount, p_request_id: args.requestId },
+    );
+  } catch (e) {
+    const msg = (e as Error).message ?? "";
+    if (msg.includes("already in progress")) {
+      throw new CoachRefundConflict(msg.replace(/^coach_refund_reserve:\s*/, ""));
+    }
+    throw e;
+  }
+
+  if (plan.already_succeeded && plan.stripe_refund_id) {
+    return { refund: plan.stripe_refund_id, amount: plan.amount, remaining: plan.remaining };
+  }
+
   let intent = plan.payment_intent;
   if (!intent && plan.stripe_id.startsWith("in_")) {
     // Membership invoices recorded before payment intents were saved: ask Stripe which payment paid the invoice.
     const inv = await deps.stripe.invoices.retrieve(plan.stripe_id);
     intent = idOf((inv as unknown as { payment_intent?: string | { id: string } | null }).payment_intent);
   }
-  if (!intent) throw new Error("This payment has nothing in Stripe to refund.");
-  const refund = await deps.stripe.refunds.create(
-    { payment_intent: intent, amount: plan.amount, metadata: { payment_id: args.paymentId, refunded_by: args.actor } },
-    { idempotencyKey: `coach-refund-${args.requestId}` },
-  );
-  await deps.rpc("record_payment_refund", { p_payment: args.paymentId, p_refund: refund.id, p_amount: refund.amount });
+  if (!intent) {
+    await deps.rpc("coach_refund_release", {
+      p_request_id: args.requestId,
+      p_error: "No Stripe payment_intent on payment.",
+    }).catch(() => {});
+    throw new Error("This payment has nothing in Stripe to refund.");
+  }
+
+  // Reconcile existing Stripe refunds by request_id metadata first (survives Stripe's 24h idempotency-key expiry).
+  let refund: Stripe.Refund | undefined;
+  const listed = await deps.stripe.refunds.list({ payment_intent: intent, limit: 100 });
+  refund = listed.data.find((r) => r.metadata?.request_id === args.requestId);
+  if (!refund && listed.has_more) throw new Error("Too many existing Stripe refunds to safely retry automatically.");
+
+  if (!refund) {
+    try {
+      refund = await deps.stripe.refunds.create(
+        {
+          payment_intent: intent,
+          amount: plan.amount,
+          metadata: { payment_id: args.paymentId, refunded_by: args.actor, request_id: args.requestId },
+        },
+        { idempotencyKey: `coach-refund-${args.requestId}` },
+      );
+    } catch (e) {
+      const status = (e as { statusCode?: number }).statusCode;
+      if (status && status < 500 && refused(e)) {
+        await deps.rpc("coach_refund_release", {
+          p_request_id: args.requestId,
+          p_error: (e as Error).message ?? "Stripe refused the refund.",
+        }).catch(() => {});
+      }
+      throw e;
+    }
+  }
+
+  if (refundFailed(refund)) {
+    await deps.rpc("coach_refund_release", {
+      p_request_id: args.requestId,
+      p_error: refund.failure_reason ?? refund.status ?? "failed",
+      p_refund: refund.id,
+    });
+    throw new Error("Stripe could not complete this refund. No money was sent back.");
+  }
+
+  if (refund.status !== "succeeded") {
+    await deps.rpc("coach_refund_mark_pending", { p_request_id: args.requestId, p_refund: refund.id });
+    return { refund: refund.id, amount: refund.amount, remaining: plan.remaining, pending: true };
+  }
+
+  await deps.rpc("record_payment_refund", {
+    p_payment: args.paymentId,
+    p_refund: refund.id,
+    p_amount: refund.amount,
+    p_request_id: args.requestId,
+  });
   // Activity log for coaches (once per refund, even when the coach's click is retried).
   await deps.rpc("log_refund", {
     p_payment: args.paymentId,
