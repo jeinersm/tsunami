@@ -22,6 +22,7 @@ import {
 import { applyAccountCredit } from "../_shared/account_credit.ts";
 import { checkoutRefusal } from "../_shared/bookings_pause.ts";
 import { oneTimeCheckout, recurringCheckout } from "../_shared/membership_checkout.ts";
+import { actorHash, createLogger, requestIdFrom } from "../_shared/log.ts";
 import { packCheckout } from "../_shared/pack.ts";
 
 const MIN_SESSION_SECONDS = 31 * 60; // Stripe's minimum is 30 minutes
@@ -30,6 +31,7 @@ const MAX_SESSION_SECONDS = 23 * 60 * 60; // Stripe's maximum is 24 hours
 Deno.serve(async (req) => {
   const early = preflight(req);
   if (early) return early;
+  const started = Date.now();
   if (!SITE_URL) return fail("SITE_URL is not set on the server.", 500);
   const notReady = stripeNotReady();
   if (notReady) return notReady;
@@ -38,21 +40,25 @@ Deno.serve(async (req) => {
   if (!user) return fail("Sign in first.", 401);
   const profile = await profileOf(user.id);
   if (!profile) return fail("No profile for this account.", 400);
+  const log = createLogger("create-checkout", { request_id: requestIdFrom(req), actor_hash: await actorHash(user.id), });
   const body = await req.json().catch(() => ({})) as { signup_id?: string; plan_id?: string; pack?: boolean };
-
+  const kind = body.signup_id ? "practice" : body.plan_id ? "membership" : body.pack ? "pack" : "unknown";
+  
   try {
     const paused = await checkoutRefusal(rpc); // an admin paused bookings and payments (Coach tools, Setup)
     if (paused) return fail(paused, 409);
     const base = returnUrlFor(req);
-    if (body.signup_id) return await practiceCheckout(body.signup_id, profile, base);
-    if (body.plan_id) return await membershipCheckout(body.plan_id, profile, base);
-    if (body.pack) {
+    let res: Response;
+    if (body.signup_id) res = await practiceCheckout(body.signup_id, profile, base);
+    else if (body.plan_id) res = await membershipCheckout(body.plan_id, profile, base);
+    else if (body.pack) {
       const r = await packCheckout({ rpc, stripe, customer: () => ensureCustomer(profile) }, profile, base);
-      return r.problem ? fail(r.problem, 409) : json(r);
-    }
-    return fail("Send signup_id, plan_id or pack.");
+      res = r.problem ? fail(r.problem, 409) : json(r);
+      } else { return fail("Send signup_id, plan_id or pack."); }
+    log.info(`checkout_${kind}`, { duration_ms: Date.now() - started, outcome: res.ok ? "ok" : "rejected", details: { status: res.status }, });
+    return res;
   } catch (e) {
-    console.error("create-checkout failed", e);
+    log.error(`checkout_${kind}_failed`, { duration_ms: Date.now() - started, outcome: "error", error: e });
     return fail("Could not start checkout. Try again.", 502);
   }
 });
