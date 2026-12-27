@@ -8,6 +8,8 @@ import {
   smtpFailure,
 } from "../../supabase/functions/_shared/email.ts";
 
+import type { Rpc, RpcCall } from "../../supabase/functions/_shared/types.ts";
+
 const sample = {
   id: 1,
   to_email: "player@example.com",
@@ -76,16 +78,17 @@ Deno.test("smtpFailure and sendEmailBatch handle string errors and blank failure
     error: "5.1.1 user unknown",
   });
   const done: unknown[] = [];
-  const rpc = <T>(name: string, args?: Record<string, unknown>) => {
+  const rpc = ((...[name, args]: RpcCall) => {
     if (name === "email_batch") {
       return Promise.resolve([
         { id: 1, to_email: "a@example.test", subject: "A", body: "x" },
         { id: 2, to_email: "b@example.test", subject: "B", body: "y" },
-      ] as T);
+      ]);
     }
+    if (name !== "email_done") throw new Error(`Unexpected RPC: ${name}`);
     done.push(args);
-    return Promise.resolve(null as T);
-  };
+    return Promise.resolve(null);
+  }) as Rpc;
   const res = await sendEmailBatch({
     rpc,
     send: (e) => {
