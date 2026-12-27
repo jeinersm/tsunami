@@ -303,6 +303,7 @@ export interface DbFunctions {
   set_actor: { p_actor: string | null };
   set_card_charge_ok: { p_ok: boolean | null };
   set_my_discount_code: { p_code: string | null };
+  set_my_season_match: { p_on: boolean | null };
   set_my_season_notes: { p_on: boolean | null };
   set_my_skill_status: { p_skill: string | null; p_status: string | null };
   shift_counting: { p_at: string | null; p_minutes: number | null };
@@ -632,6 +633,7 @@ export interface DbFunctionReturns {
   set_actor: null;
   set_card_charge_ok: string | null;
   set_my_discount_code: Json;
+  set_my_season_match: null;
   set_my_season_notes: null;
   set_my_skill_status: null;
   shift_counting: string | null;
