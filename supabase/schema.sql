@@ -16872,8 +16872,8 @@ GRANT ALL ON FUNCTION public.checkout_status(p_kind text, p_ref text) TO authent
 -- Name: TABLE profiles; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,MAINTAIN ON TABLE public.profiles TO anon;
-GRANT SELECT,INSERT,DELETE,MAINTAIN ON TABLE public.profiles TO authenticated;
+GRANT SELECT,INSERT,DELETE ON TABLE public.profiles TO anon;
+GRANT SELECT,INSERT,DELETE ON TABLE public.profiles TO authenticated;
 GRANT ALL ON TABLE public.profiles TO service_role;
 
 --
@@ -17008,8 +17008,8 @@ GRANT ALL ON FUNCTION public.choose_usawp_membership(p_number text) TO authentic
 -- Name: TABLE signups; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,MAINTAIN ON TABLE public.signups TO anon;
-GRANT SELECT,MAINTAIN ON TABLE public.signups TO authenticated;
+GRANT SELECT ON TABLE public.signups TO anon;
+GRANT SELECT ON TABLE public.signups TO authenticated;
 GRANT ALL ON TABLE public.signups TO service_role;
 
 --
@@ -17244,8 +17244,8 @@ GRANT ALL ON FUNCTION public.coach_find_walk_in_players(p_practice uuid, p_query
 -- Name: TABLE credits; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,MAINTAIN ON TABLE public.credits TO anon;
-GRANT SELECT,MAINTAIN ON TABLE public.credits TO authenticated;
+GRANT SELECT ON TABLE public.credits TO anon;
+GRANT SELECT ON TABLE public.credits TO authenticated;
 GRANT ALL ON TABLE public.credits TO service_role;
 
 --
