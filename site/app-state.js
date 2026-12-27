@@ -292,13 +292,22 @@ const FOCUSABLE =
   "a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex='-1'])";
 export function modal(content) {
   const opener = document.activeElement;
+  const setInert = (on) => {
+    for (const el of [document.querySelector("header.top"), $("#app")]) {
+      if (el) el.inert = on;
+    }
+  };
   const close = () => {
     if (!back.isConnected) return;
     back.remove();
-    if (opener && opener.isConnected && !$("#modal").childNodes.length) opener.focus();
+    if (!$("#modal").childNodes.length) {
+      setInert(false);
+      if (opener && opener.isConnected) opener.focus();
+    }
   };
   const dismiss = () => {
-    const keep = [...sheet.querySelectorAll("button")].find((b) =>
+    const keep = sheet.querySelector("button[data-dismiss]") ||
+      [...sheet.querySelectorAll("button")].find((b) =>
       /^(Close|Cancel|Keep|Keep my account|Not now)$/.test(b.textContent.trim())
     );
     if (keep) keep.click();
@@ -336,6 +345,7 @@ export function modal(content) {
   }
   dialogOpened(sheet);
   add($("#modal"), back);
+  setInert(true);
   const f = back.querySelector("input,select,textarea,button");
   if (f) f.focus();
   else {
@@ -354,6 +364,7 @@ export function ask(title, body, ok, danger, no = "Keep") {
         { class: "row end" },
         h("button", {
           class: "btn ghost",
+          "data-dismiss": "true",
           text: no,
           onclick: () => {
             close();
