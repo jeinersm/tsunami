@@ -349,7 +349,7 @@ export async function choosePlan(p, act) {
     h("h3", { text: "Plan" }),
     h("p", { class: "muted", text: label(p) + ", " + F(p.start, { weekday: "long", month: "short", day: "numeric" }) }),
     plays.length
-      ? h("div", {}, h("p", { text: "Tick the plays in the order you'll run them." }), rows.map((row) => row.el))
+      ? h("div", {}, h("p", { text: "Check the plays in the order you'll run them." }), rows.map((row) => row.el))
       : h("div", { class: "empty" }, "No plays yet. ", h("a", { href: "#plays", text: "Add some on the Plays page" })),
     h(
       "div",
