@@ -10,10 +10,11 @@ import {
   stripe,
   stripeNotReady,
   TWO_STEP_NEEDED,
+  withCors,
 } from "../_shared/lib.ts";
 import { syncCodeSubscriptions } from "../_shared/discounts.ts";
 
-Deno.serve(async (req) => {
+async function handle(req: Request): Promise<Response> {
   const early = preflight(req);
   if (early) return early;
   const notReady = stripeNotReady();
@@ -31,4 +32,6 @@ Deno.serve(async (req) => {
     console.error("discount-sync failed", e);
     return fail("Could not update memberships in Stripe. Save the code again to retry.", 502);
   }
-});
+}
+
+Deno.serve(async (req) => withCors(req, await handle(req)));

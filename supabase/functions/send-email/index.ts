@@ -6,10 +6,10 @@
 // (default SF Tsunami), EMAIL_REPLY_TO.
 // The cron token is the money check's (secret MONEY_CHECK_TOKEN, Vault money_check_token).
 import nodemailer from "npm:nodemailer@10.6.7";
-import { callerFromRequest, fail, json, preflight, rpc, TWO_STEP_NEEDED } from "../_shared/lib.ts";
+import { callerFromRequest, fail, json, preflight, rpc, sameToken, TWO_STEP_NEEDED, withCors } from "../_shared/lib.ts";
 import { type Email, type EmailResult, sendEmailBatch, smtpFailure } from "../_shared/email.ts";
 
-const TOKEN = Deno.env.get("MONEY_CHECK_TOKEN") ?? "";
+const TOKEN = Deno.env.get("SEND_EMAIL_TOKEN") ?? Deno.env.get("MONEY_CHECK_TOKEN") ?? "";
 const SMTP = {
   host: Deno.env.get("SMTP_HOST") || "smtp.gmail.com",
   port: Number(Deno.env.get("SMTP_PORT") || 465),
@@ -19,17 +19,10 @@ const SMTP = {
 const FROM_NAME = Deno.env.get("EMAIL_FROM_NAME") || "SF Tsunami";
 const REPLY_TO = Deno.env.get("EMAIL_REPLY_TO") || undefined;
 
-function sameToken(given: string): boolean {
-  if (!TOKEN || given.length !== TOKEN.length) return false;
-  let diff = 0;
-  for (let i = 0; i < TOKEN.length; i++) diff |= TOKEN.charCodeAt(i) ^ given.charCodeAt(i);
-  return diff === 0;
-}
-
-Deno.serve(async (req) => {
+async function handle(req: Request): Promise<Response> {
   const early = preflight(req);
   if (early) return early;
-  if (!sameToken(req.headers.get("x-cron-token") ?? "")) {
+  if (!sameToken(TOKEN, req.headers.get("x-cron-token") ?? "")) {
     const caller = await callerFromRequest(req);
     if (!caller) return fail("Sign in first.", 401);
     if (!caller.isAdmin) return fail(caller.needsTwoStep ? TWO_STEP_NEEDED : "Admins only.", 403);
@@ -75,4 +68,6 @@ Deno.serve(async (req) => {
   } finally {
     transport.close();
   }
-});
+}
+
+Deno.serve(async (req) => withCors(req, await handle(req)));

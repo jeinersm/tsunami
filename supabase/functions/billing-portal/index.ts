@@ -8,9 +8,10 @@ import {
   stripe,
   stripeNotReady,
   userFromRequest,
+  withCors,
 } from "../_shared/lib.ts";
 
-Deno.serve(async (req) => {
+async function handle(req: Request): Promise<Response> {
   const early = preflight(req);
   if (early) return early;
   const notReady = stripeNotReady();
@@ -31,4 +32,6 @@ Deno.serve(async (req) => {
     console.error("billing-portal failed", e);
     return fail("Could not open billing. Check that the Stripe customer portal is turned on.", 502);
   }
-});
+}
+
+Deno.serve(async (req) => withCors(req, await handle(req)));

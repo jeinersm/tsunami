@@ -180,7 +180,7 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    not a one-time link, so mail scanners cannot use it up).
    Emails to players (waitlist spots, Pay links, membership reminders, failed payments, codes ending) are queued in
    `email_outbox`; the `email-send` cron job wakes `send-email` once a minute when some are waiting, using the Vault
-   entries `project_url` and `money_check_token`. It sends through the same Gmail account: set the Edge Function
+   entries `project_url` and `send_email_token`, with `money_check_token` as a fallback. It sends through the same Gmail account: set the Edge Function
    secrets `SMTP_USER` (the Gmail address) and `SMTP_PASSWORD` (an app password; the one Supabase Auth uses works,
    or make a separate one so either can be revoked alone). Optional: `EMAIL_FROM_NAME` (default SF Tsunami),
    `EMAIL_REPLY_TO`, `SMTP_HOST`/`SMTP_PORT` (default `smtp.gmail.com`, 465; Edge Functions cannot reach ports 25 or
@@ -265,3 +265,14 @@ and in Vault with `select vault.create_secret('<token>', 'money_check_token');` 
 (`supabase/config.toml` turns off the JWT check for `stripe-webhook`, `money-check`, `send-push`, `send-email`
 and `send-refunds` only), and set the
 public anon key in `site/config.js`. For phone alerts, see the Web Push configuration above.
+
+After the cron token split reaches staging, configure a matching Vault and Edge Function secret for each worker.
+Verify each pair on staging before configuring production. Until both sides agree, a worker can briefly reject
+requests. Workers use the shared money-check token while neither side has its dedicated token configured.
+
+| Worker | Vault secret | Edge Function secret |
+| --- | --- | --- |
+| Money check | `money_check_token` | `MONEY_CHECK_TOKEN` |
+| Send email | `send_email_token` | `SEND_EMAIL_TOKEN` |
+| Send push | `send_push_token` | `SEND_PUSH_TOKEN` |
+| Send refunds | `send_refunds_token` | `SEND_REFUNDS_TOKEN` |
