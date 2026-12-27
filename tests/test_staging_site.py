@@ -67,3 +67,7 @@ class StagingSiteTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_headers_include_hsts(self):
+        headers = (ROOT / "site" / "_headers").read_text()
+        self.assertRegex(headers, r"Strict-Transport-Security:\s*max-age=\d+")

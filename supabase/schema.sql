@@ -9274,7 +9274,10 @@ begin
     return null;
   end if;
   select decrypted_secret into url from vault.decrypted_secrets where name = 'project_url';
-  select decrypted_secret into token from vault.decrypted_secrets where name = 'money_check_token';
+  select coalesce(
+    (select decrypted_secret from vault.decrypted_secrets where name = 'send_email_token'),
+    (select decrypted_secret from vault.decrypted_secrets where name = 'money_check_token')
+  ) into token;
   if url is null or token is null then return null; end if;
   select net.http_post(url := rtrim(url, '/') || '/functions/v1/send-email',
                        headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-token', token),
@@ -9295,9 +9298,13 @@ declare url text; token text; req bigint;
 begin
   select decrypted_secret into url from vault.decrypted_secrets where name = 'project_url';
   select decrypted_secret into token from vault.decrypted_secrets where name = 'money_check_token';
-  if url is null or token is null then raise exception 'Vault has no project_url or money_check_token; see README.'; end if;
+  if url is null or token is null then
+    raise exception 'Vault has no project_url or money_check_token; see README.';
+  end if;
   select net.http_post(url := rtrim(url, '/') || '/functions/v1/money-check',
-                       headers := jsonb_build_object('Content-Type', 'application/json', 'x-money-check-token', token),
+                       headers := jsonb_build_object(
+                         'Content-Type', 'application/json', 'x-cron-token', token, 'x-money-check-token', token
+                       ),
                        body := '{"days": 3}'::jsonb, timeout_milliseconds := 60000) into req;
   return req;
 end;
@@ -9318,7 +9325,10 @@ begin
     return null;
   end if;
   select decrypted_secret into url from vault.decrypted_secrets where name = 'project_url';
-  select decrypted_secret into token from vault.decrypted_secrets where name = 'money_check_token';
+  select coalesce(
+    (select decrypted_secret from vault.decrypted_secrets where name = 'send_push_token'),
+    (select decrypted_secret from vault.decrypted_secrets where name = 'money_check_token')
+  ) into token;
   if url is null or token is null then return null; end if;
   select net.http_post(url := rtrim(url, '/') || '/functions/v1/send-push',
                        headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-token', token),
@@ -9337,9 +9347,14 @@ CREATE FUNCTION public.request_refund_send() RETURNS bigint
     AS $$
 declare url text; token text; req bigint;
 begin
-  if not exists (select 1 from public.refunds_due() d where d.cancelled_at < now() - interval '5 minutes') then return null; end if;
+  if not exists (
+    select 1 from public.refunds_due() d where d.cancelled_at < now() - interval '5 minutes'
+  ) then return null; end if;
   select decrypted_secret into url from vault.decrypted_secrets where name = 'project_url';
-  select decrypted_secret into token from vault.decrypted_secrets where name = 'money_check_token';
+  select coalesce(
+    (select decrypted_secret from vault.decrypted_secrets where name = 'send_refunds_token'),
+    (select decrypted_secret from vault.decrypted_secrets where name = 'money_check_token')
+  ) into token;
   if url is null or token is null then return null; end if;   -- the problems list reports the refund after 2 hours
   select net.http_post(url := rtrim(url, '/') || '/functions/v1/send-refunds',
                        headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-token', token),
@@ -16857,8 +16872,8 @@ GRANT ALL ON FUNCTION public.checkout_status(p_kind text, p_ref text) TO authent
 -- Name: TABLE profiles; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,MAINTAIN ON TABLE public.profiles TO anon;
-GRANT SELECT,INSERT,DELETE,MAINTAIN ON TABLE public.profiles TO authenticated;
+GRANT SELECT,INSERT,DELETE ON TABLE public.profiles TO anon;
+GRANT SELECT,INSERT,DELETE ON TABLE public.profiles TO authenticated;
 GRANT ALL ON TABLE public.profiles TO service_role;
 
 --
@@ -16993,8 +17008,8 @@ GRANT ALL ON FUNCTION public.choose_usawp_membership(p_number text) TO authentic
 -- Name: TABLE signups; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,MAINTAIN ON TABLE public.signups TO anon;
-GRANT SELECT,MAINTAIN ON TABLE public.signups TO authenticated;
+GRANT SELECT ON TABLE public.signups TO anon;
+GRANT SELECT ON TABLE public.signups TO authenticated;
 GRANT ALL ON TABLE public.signups TO service_role;
 
 --
@@ -17229,8 +17244,8 @@ GRANT ALL ON FUNCTION public.coach_find_walk_in_players(p_practice uuid, p_query
 -- Name: TABLE credits; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,MAINTAIN ON TABLE public.credits TO anon;
-GRANT SELECT,MAINTAIN ON TABLE public.credits TO authenticated;
+GRANT SELECT ON TABLE public.credits TO anon;
+GRANT SELECT ON TABLE public.credits TO authenticated;
 GRANT ALL ON TABLE public.credits TO service_role;
 
 --
