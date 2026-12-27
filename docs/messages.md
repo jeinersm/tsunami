@@ -226,6 +226,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Unused credits taken back. _(coach-members.js)_
 - Done. They see their tools after a refresh and two-step sign-in. _(coach-members.js, coach-setup.js)_
 - Tier saved. _(coach-members.js, coach-setup.js)_
+- Refund of … accepted by Stripe and still processing. _(coach-payments.js)_
 - Refunded … as account credit. _(coach-payments.js)_
 - Refunded …. Stripe emails the receipt. _(coach-payments.js)_
 - refund… sent. _(coach-practices.js)_

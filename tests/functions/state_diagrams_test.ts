@@ -9,6 +9,7 @@ const DOCS = ["docs/booking-state-transitions.md", "docs/payment-state-transitio
 // Every column with a fixed set of statuses has a diagram.
 const DRAWN = [
   "public.coach_charge_attempts.state",
+  "public.coach_refund_attempts.status",
   "public.membership_checkout_attempts.status",
   "public.pack_purchases.status",
   "public.payment_failures.status",
