@@ -413,11 +413,9 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await t.p.getByRole("button", { name: "New play", exact: true }).click();
   const editor = t.p.locator("#play-editor");
   await editor.waitFor();
-  ok(
+  const starterAtTop =
     await editor.locator('.editor-cap[data-spot="1"]').getAttribute("style") === "transform:translate(55px,160px)" &&
-      await editor.locator(".box-mark").getAttribute("d") === "M241 117V61H478V117",
-    "plays: the 6-on-5 starter puts cap 1 on the left and marks the goal box at the top",
-  );
+    await editor.locator(".box-mark").getAttribute("d") === "M241 117V61H478V117";
   await editor.getByLabel("Play name").fill("Test 6-in");
   await editor.getByRole("button", { name: "6-on-6 (Umbrella)" }).click();
   await editor.getByRole("button", { name: "+ Step" }).click();
@@ -429,6 +427,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
       await editor.getByLabel("Job for 5").inputValue() === "Curl up.",
     "plays: editor adds steps and Mirror L/R flips left/right text and positions",
   );
+  ok(starterAtTop, "plays: the 6-on-5 starter puts cap 1 on the left and marks the goal box at the top");
   await editor.getByRole("button", { name: "Preview", exact: true }).click();
   await editor.locator(".play").waitFor();
   await editor.getByRole("button", { name: "Back to edit" }).click();
