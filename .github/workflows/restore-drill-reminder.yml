@@ -1,0 +1,36 @@
+name: Restore drill reminder
+
+on:
+  schedule:
+    # Quarterly on the 1st of January, April, July, and October at 16:00 UTC.
+    - cron: "0 16 1 1,4,7,10 *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open quarterly backup restore drill issue
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          title="Quarterly backup restore drill ($(date -u +%Y-%m))"
+          if gh issue list --state open --search "\"$title\" in:title" --json number --jq 'length' | grep -qv '^0$'; then
+            echo "Reminder issue already open."
+            exit 0
+          fi
+          gh issue create \
+            --title "$title" \
+            --body "$(cat <<'BODY'
+          Time for the 90-day live backup restore drill (gold star plan F13, `docs/backups.md`).
+
+          Checklist:
+          - [ ] Run the Backup restore rehearsal workflow on main. See `docs/backups.md`.
+          - [ ] Review the row counts and restore checks in its summary, and record the run link and duration.
+          - [ ] Note any friction or doc drift in this issue, then close it.
+          BODY
+          )"
