@@ -74,6 +74,7 @@ export interface DbFunctions {
   coach_pack_refund_quote: { p_credit: string | null; p_payment: string | null };
   coach_pauses: { p_user?: string | null };
   coach_player_skills: { p_player: string | null };
+  coach_post_team_news: { p_title: string | null; p_body: string | null; p_expires_on: string | null; p_link_url?: string | null; p_link_label?: string | null };
   coach_problems: Record<string, never>;
   coach_publish_agreement: { p_kind: string | null; p_title: string | null; p_body: string | null; p_url: string | null; p_statements?: string[] | null; p_trial_statements?: string[] | null; p_ask_again?: boolean | null };
   coach_refund_as_credit: { p_payment: string | null; p_cents: number | null; p_note: string | null };
@@ -85,6 +86,7 @@ export interface DbFunctions {
   coach_refund_reserved: { p_payment: string | null };
   coach_refunds_due: Record<string, never>;
   coach_remove_play: { p_play: string | null };
+  coach_remove_team_news: { p_id: string | null };
   coach_remove_video_clip: { p_id: string | null };
   coach_renewal_handoff: Record<string, never>;
   coach_renewals: { p_days?: number | null };
@@ -330,6 +332,7 @@ export interface DbFunctions {
   stamp_change: Record<string, never>;
   start_pack_purchase: { p_user: string | null };
   switch_role: { p_signup: string | null };
+  team_news_feed: Record<string, never>;
   teamup_credit_cents: { p_user: string | null };
   tier_of: { p_user: string | null; p_at?: string | null };
   true_up_credit: { p_signup: string | null; p_card: number | null };
@@ -411,6 +414,7 @@ export interface DbFunctionReturns {
   coach_pack_refund_quote: Json;
   coach_pauses: Json;
   coach_player_skills: Json;
+  coach_post_team_news: string | null;
   coach_problems: Json;
   coach_publish_agreement: unknown;
   coach_refund_as_credit: number | null;
@@ -422,6 +426,7 @@ export interface DbFunctionReturns {
   coach_refund_reserved: number | null;
   coach_refunds_due: { signup_id: string | null; player: string | null; amount_cents: number | null; failed: boolean | null; payment_intent: string | null; starts_at: string | null; title: string | null; pending: boolean | null }[];
   coach_remove_play: null;
+  coach_remove_team_news: null;
   coach_remove_video_clip: null;
   coach_renewal_handoff: { name: string | null; email: string | null; teamup_membership: string | null; teamup_type: string | null; teamup_next_charge: string | null; covered_until: string | null; connected: boolean | null; tsunami_plan: string | null; tsunami_status: string | null; tsunami_until: string | null; tsunami_renews: boolean | null; billing_owner: string | null; action: string | null; needs_attention: boolean | null }[];
   coach_renewals: { user_id: string | null; name: string | null; plan: string | null; amount_cents: number | null; renews_on: string | null; ends: boolean | null; source: string | null }[];
@@ -667,6 +672,7 @@ export interface DbFunctionReturns {
   stamp_change: unknown;
   start_pack_purchase: Json;
   switch_role: unknown;
+  team_news_feed: Json;
   teamup_credit_cents: number | null;
   tier_of: unknown;
   true_up_credit: number | null;

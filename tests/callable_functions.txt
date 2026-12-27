@@ -57,12 +57,14 @@ public.coach_pack_checkout_holds() | authenticated | admin
 public.coach_pack_refund_quote(uuid,uuid) | authenticated | admin
 public.coach_pauses(uuid) | authenticated | admin
 public.coach_player_skills(uuid) | authenticated | coach
+public.coach_post_team_news(text,text,date,text,text) | authenticated | coach,own
 public.coach_problems() | authenticated | coach
 public.coach_publish_agreement(text,text,text,text,text[],text[],boolean) | authenticated | coach,own
 public.coach_refund_as_credit(uuid,integer,text) | authenticated | admin,own
 public.coach_refund_pack_as_credit(uuid) | authenticated | admin,own
 public.coach_refunds_due() | authenticated | admin
 public.coach_remove_play(uuid) | authenticated | coach,own
+public.coach_remove_team_news(uuid) | authenticated | coach,own
 public.coach_remove_video_clip(uuid) | authenticated | coach,own
 public.coach_renewal_handoff() | authenticated | coach
 public.coach_renewals(integer) | authenticated | admin
@@ -151,5 +153,6 @@ public.staff_find_players(text) | authenticated | coach
 public.staff_roster(uuid[]) | authenticated | coach
 public.staff_set_teams(jsonb,jsonb) | authenticated | coach
 public.switch_role(uuid) | authenticated | delegates:public.switch_role_before_pause
+public.team_news_feed() | authenticated | own
 # How many spots TeamUp bookings still hold at a practice; a count, no names.
 teamup.reserved(uuid,text) | authenticated | public

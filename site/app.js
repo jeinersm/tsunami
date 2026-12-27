@@ -356,7 +356,9 @@ const checkinQueries = {
 
 let activeRefresh = null;
 function refresh({ background = false, replace = false, updateRoster = false } = {}) {
-  if (!sb || !S.authKnown || S.view === "training" || S.view === "sets" || S.view === "new-player") {
+  if (
+    !sb || !S.authKnown || S.view === "training" || S.view === "sets" || S.view === "new-player"
+  ) {
     render();
     return Promise.resolve();
   }
@@ -408,7 +410,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         else if (view === "checkin") data = await coachCheckin.readScreen(ci, current, checkinQueries);
         else if (view === "plays") data = await readPlaysScreen(playId);
         else if (view === "skills") data = await readSkillsScreen();
-        else data = await readPracticeScreen(uid, managed, opened, current);
+        else if (view !== "news") data = await readPracticeScreen(uid, managed, opened, current);
       }
       if (!current()) return;
       Object.assign(S, data, { readyScreen: screen, err: null, loadedAt: S.now });
@@ -870,6 +872,10 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     keepProblems();
     return;
   }
+  if (S.view === "news" && !S.session) {
+    renderTeamNews(app);
+    return;
+  }
   if (!S.session) {
     const saved = S.pubOffline && !S.pub ? savedSchedule() : null, list = savedList(saved);
     const offline = S.pubOffline ? offlineBanner(S.pub ? S.pubAt : list && saved.at, () => refresh()) : null;
@@ -902,6 +908,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       checkin: "Loading check-in…",
       plays: "Loading plays…",
       skills: "Loading skills…",
+      news: "Loading announcements…",
     };
     const back = S.view === "practices" ? null : h("a", { href: "#practices", class: "link", text: "← Practices" });
     const nav = S.view === "coach" && isAdmin() ? coachNav() : null;
@@ -910,6 +917,10 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       ...[testNotice(), back, nav, loadError || loading(words[S.view], S.view !== "practices"), list]
         .filter(Boolean),
     );
+    return;
+  }
+  if (S.view === "news" && !S.me?.closed_at) {
+    renderTeamNews(app);
     return;
   }
   const v = S.me?.closed_at ? account.closingView() : S.view === "account"
@@ -966,6 +977,12 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   if (S.toTop || drawn !== screen) comeIn(app);
   drawn = screen;
   S.toTop = false;
+}
+function renderTeamNews(app) {
+  const revision = sessionRevision;
+  import("./team-news.js?v=__BUILD__").then((tn) => {
+    if (S.view === "news" && revision === sessionRevision && !$("#team-news")) fill(app, ...tn.teamNewsView(act));
+  });
 }
 // A screen that has just changed fades in, unless the phone is set to reduce motion. Redraws of the same screen don't.
 // It only fades: sliding it would shift what someone is reading or about to tap.
@@ -1171,7 +1188,7 @@ function restore(root, keep) {
 function route() {
   const [x, tab] = location.hash.slice(1).split("/");
   const page = screenKey();
-  S.view = ["account", "coach", "checkin", "training", "plays", "skills", "new-player", "sets"].includes(x)
+  S.view = ["account", "coach", "checkin", "training", "plays", "skills", "new-player", "sets", "news"].includes(x)
     ? x
     : "practices";
   if (S.view === "coach" || S.view === "checkin") loadCoach().catch(() => {}); // start now, while signing in
@@ -1267,6 +1284,7 @@ async function main() {
       coachUsawp?.reset();
       activeRefresh = null;
       forgetSchedule(); // a shared device keeps nothing of the last person's
+      if (S.view === "news") $("#team-news")?.remove();
       Object.assign(S, {
         readyScreen: null,
         err: null,

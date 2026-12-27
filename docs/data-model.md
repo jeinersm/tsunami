@@ -51,6 +51,7 @@ erDiagram
   public__skills
   public__staff_invites
   public__staff_notes
+  public__team_news
   public__tiers
   public__venues
   public__video_clips
@@ -141,6 +142,7 @@ erDiagram
   public__profiles ||--o{ public__signups : "user_id"
   public__profiles |o--o{ public__staff_notes : "updated_by"
   public__profiles ||--o{ public__staff_notes : "user_id"
+  public__profiles |o--o{ public__team_news : "created_by"
   public__profiles |o--o{ teamup__aliases : "added_by"
   teamup__customers ||--o{ teamup__aliases : "customer"
   public__practices |o--o{ teamup__attendances : "practice_id"
