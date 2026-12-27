@@ -313,7 +313,8 @@ let shot = 0;
 // Also Dec 25: Golden Gate mode, colours and all, took both just past: 144 and 204.
 // And plays: their code loads only when opened, but the plan on a card and the styles took both just past: 146 and 206.
 // Big tournament weeks add the Pacific-date check to the shared shell. Booking now uses 147 KB of budget.
-const BUDGETS = [
+// Primary nav strip and account jump-pills add ~0.5 KB gzipped to the shared shell. Coach tools now uses 207 KB.
+  const BUDGETS = [
   {
     name: "Booking screen",
     hash: "#practices",
@@ -329,7 +330,7 @@ const BUDGETS = [
     ready: "nav[aria-label='Coach tools']",
     coach: true,
     files: 24,
-    kb: 206,
+    kb: 207,
     ms: 2100,
   },
 ];
