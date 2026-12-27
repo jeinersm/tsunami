@@ -1089,11 +1089,11 @@ async function done(t) {
     await t.p.getByLabel("Password").fill("my-teamup-pw");
     await t.p.getByRole("button", { name: "Sign in", exact: true }).click();
     await t.p.getByText(
-      /That email and password don't match\. New here\? Your TeamUp password doesn't work in this app/,
+      /Incorrect email or password\. If you're coming from TeamUp/,
     ).waitFor();
     ok(
       await t.p.getByText(
-        /choose "Create an account" first\. Already signed up\? Use "Forgot password\?"/,
+        /choose "Create an account" first — otherwise use "Forgot password\?"/,
       )
         .isVisible() &&
         await t.p.getByRole("heading", { name: "Sign in" }).isVisible(),
@@ -6416,7 +6416,7 @@ async function done(t) {
     );
     await t.p.locator("#p-p-open").getByText(statusWarning).waitFor();
     ok(
-      !(await t.p.locator("#p-p-open").getByText("Update your expiry date")
+      !(await t.p.locator("#p-p-open").getByText("Update your expiration date")
         .count()),
       "practice card: the status warning has no expiry-date link",
     );
@@ -6434,7 +6434,7 @@ async function done(t) {
         prices: { "p-open": { via: "stripe", amount: 1500, warning } },
       }),
     );
-    await t.p.locator("#p-p-open").getByText("Update your expiry date")
+    await t.p.locator("#p-p-open").getByText("Update your expiration date")
       .waitFor();
     await done(t);
     const sfx = coachFixtures({
