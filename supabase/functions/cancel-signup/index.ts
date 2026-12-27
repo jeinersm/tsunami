@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
   const changed = "The cancellation details changed. Review the new quote and try again.";
   // If the player is still on the Stripe page for this hold, close it so it cannot be paid after cancelling.
   if (s.status === "pending" && s.stripe_session_id) {
-    if (!await rpc<boolean>("signup_cancellation_matches", cancellation)) return fail(changed, 409);
+    if (!await rpc("signup_cancellation_matches", cancellation)) return fail(changed, 409);
     const notReady = stripeNotReady();
     if (notReady) return notReady;
     try {
