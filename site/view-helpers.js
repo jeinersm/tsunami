@@ -141,6 +141,40 @@ export function downloadCsv(name, head, rows) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
+// Theme preference ("auto" | "light" | "dark" | "sun") persisted in localStorage.
+export const THEME_KEY = "tsunami.theme";
+export const THEMES = Object.freeze(["auto", "light", "dark", "sun"]);
+export const normalizeTheme = (v) => (THEMES.includes(v) ? v : "auto");
+export function readTheme(storage = globalThis.localStorage) {
+  try {
+    return normalizeTheme(storage?.getItem(THEME_KEY));
+  } catch (_) {
+    return "auto";
+  }
+}
+export function applyTheme(theme, root = globalThis.document?.documentElement) {
+  const mode = normalizeTheme(theme);
+  if (!root) return mode;
+  if (mode === "auto") root.removeAttribute("data-theme");
+  else root.setAttribute("data-theme", mode);
+  return mode;
+}
+export function saveTheme(theme, storage = globalThis.localStorage, root = globalThis.document?.documentElement) {
+  const mode = applyTheme(theme, root);
+  try {
+    if (mode === "auto") storage?.removeItem(THEME_KEY);
+    else storage?.setItem(THEME_KEY, mode);
+  } catch (_) { /* ignore when storage is disabled */ }
+  return mode;
+}
+export const applySavedTheme = (storage = globalThis.localStorage, root = globalThis.document?.documentElement) =>
+  applyTheme(readTheme(storage), root);
+export const isSunTheme = (storage = globalThis.localStorage, root = globalThis.document?.documentElement) =>
+  root ? root.getAttribute("data-theme") === "sun" : readTheme(storage) === "sun";
+export const toggleSunTheme = (storage = globalThis.localStorage, root = globalThis.document?.documentElement) =>
+  saveTheme(isSunTheme(storage, root) ? "auto" : "sun", storage, root);
+
+
 // A button that opens a short list below it: coach tools' groups, and the reports. Choosing something closes it, and so
 // does a tap elsewhere or Escape (closeDrops).
 export function dropList(name, current, items) {
