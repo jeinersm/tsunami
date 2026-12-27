@@ -9527,7 +9527,7 @@ insert into public.signups (practice_id, user_id, role, status, paid_via)
   select id, :'SE_O', 'field', 'confirmed', 'free'
   from public.practices where title = 'MLK Pool' and starts_at in ('2026-02-03 19:00-08', '2026-02-10 19:00-08');
 select public.set_my_season_notes(true);
-select pg_temp.chk('season: practice match shows first name and last initial by default (opt-out) after two shared days',
+select pg_temp.chk('season: practice match shows first name and last initial by default after two shared days',
   public.season_for(:'SE_P', '2026-03-06 12:00-08') #> '{recap,match}' = '{"name":"Olly O.","shared_days":2}');
 select pg_temp.as_user(:'SE_O');
 select public.set_my_season_match(false);
