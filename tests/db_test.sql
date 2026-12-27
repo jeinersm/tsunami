@@ -9044,6 +9044,7 @@ rollback;
 \i supabase/migrations/20261226000000_skills_checklist.sql
 \i supabase/migrations/20261226010000_plays_formation_and_rename.sql
 \i supabase/migrations/20261226020000_season_rank_match.sql
+\i supabase/migrations/20261227000000_video_clips.sql
 select pg_temp.chk('rule: signed-out visitors can run two database functions: the schedule, and reporting an app error',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
@@ -9752,5 +9753,37 @@ select pg_temp.fails('skills: signed out cannot call my_skills', 'select public.
 select pg_temp.fails('skills: anon cannot call my_skills', 'select public.my_skills()', 'permission denied', 'anon');
 rollback;
 
+
+
+-- Video clips (D7): external https:// links beside plays and skills.
+begin;
+\set W3_COACH 91a90000-0000-0000-0000-0000000000a1
+\set W3_PLAYER 91a90000-0000-0000-0000-0000000000a2
+select pg_temp.acct(:'W3_COACH', 'Wave', 'Coach', date '1990-01-01');
+select pg_temp.acct(:'W3_PLAYER', 'Wave', 'Player', date '1990-01-01');
+update public.profiles set role = 'coach' where id = :'W3_COACH';
+  select pg_temp.as_user(:'W3_COACH');
+  select public.coach_save_video_clip(
+    'skill', 'rec-eggbeater', 'Eggbeater drill', 'https://example.com/eggbeater'
+  ) as skill_clip \gset
+  select pg_temp.fails('video clips: reject non-https links',
+    $$select public.coach_save_video_clip('skill', 'rec-eggbeater', 'Bad', 'http://example.com')$$);
+  select pg_temp.fails('video clips: reject javascript links',
+    $$select public.coach_save_video_clip('skill', 'rec-eggbeater', 'Bad', 'javascript:alert(1)')$$);
+  select pg_temp.chk('video clips: coach sees added skill clip',
+    jsonb_array_length(public.my_video_clips()) = 1
+    and public.my_video_clips() -> 0 ->> 'title' = 'Eggbeater drill');
+  select pg_temp.as_user(:'W3_PLAYER');
+  select pg_temp.fails('video clips: non-coach cannot add clip',
+    $$select public.coach_save_video_clip('skill', 'rec-eggbeater', 'X', 'https://youtu.be/abc')$$);
+  select pg_temp.fails('video clips: non-coach cannot remove clip',
+    format('select public.coach_remove_video_clip(%L)', :'skill_clip'));
+  select pg_temp.chk('video clips: player sees skill clip',
+    jsonb_array_length(public.my_video_clips()) = 1);
+  select pg_temp.as_user(:'W3_COACH');
+  select public.coach_remove_video_clip(:'skill_clip');
+  select pg_temp.chk('video clips: removed clip is gone',
+    jsonb_array_length(public.my_video_clips()) = 0);
+rollback;
 
 \echo ALL DB TESTS PASSED
