@@ -8,7 +8,14 @@
 // Cron token: secret SEND_EMAIL_TOKEN (Vault send_email_token), falling back to MONEY_CHECK_TOKEN while unset.
 import nodemailer from "npm:nodemailer@10.6.7";
 import { callerFromRequest, fail, json, preflight, rpc, sameToken, TWO_STEP_NEEDED, withCors } from "../_shared/lib.ts";
-import { createResendSender, type Email, type EmailResult, sendEmailBatch, smtpFailure } from "../_shared/email.ts";
+import {
+createResendSender,
+type Email,
+type EmailResult,
+resolveResendFrom,
+sendEmailBatch,
+smtpFailure,
+} from "../_shared/email.ts";
 
 const TOKEN = Deno.env.get("SEND_EMAIL_TOKEN") ?? Deno.env.get("MONEY_CHECK_TOKEN") ?? "";
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
@@ -32,16 +39,10 @@ async function handle(req: Request): Promise<Response> {
   }
 
   if (RESEND_API_KEY) {
-    const rawFrom = EMAIL_FROM || SMTP.user;
-    if (!rawFrom) return fail("Email is not set up: set EMAIL_FROM with RESEND_API_KEY.", 503);
-    const from = rawFrom.includes("<") ? rawFrom : `${FROM_NAME} <${rawFrom}>`;
-    const send = createResendSender({ apiKey: RESEND_API_KEY, from, replyTo: REPLY_TO });
-    try {
-      return json(await sendEmailBatch({ rpc, send }, 20));
-    } catch (e) {
-      console.error("send-email (Resend) failed", e);
-      return fail("Could not send the emails. They will be tried again.", 502);
-    }
+    const from = resolveResendFrom(EMAIL_FROM, SMTP.user, FROM_NAME);
+if (!from) return fail("Email is not set up: set EMAIL_FROM with RESEND_API_KEY.", 503);
+const send = createResendSender({ apiKey: RESEND_API_KEY, from, replyTo: REPLY_TO });
+return json(await sendEmailBatch({ rpc, send }, 20));
   }
 
   if (!SMTP.user || !SMTP.password) {
