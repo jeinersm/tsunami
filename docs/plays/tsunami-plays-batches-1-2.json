@@ -399,7 +399,7 @@
             628,
             239
           ],
-          "say": "Set up in 5-3. 1 has the ball on the right wing.",
+          "say": "Set up in 4-2. 1 has the ball on the right wing.",
           "jobs": {
             "1": "Hold on right wing with the ball, eyes on middle and 3.",
             "4": "Top right, ready to slide toward the ball.",
@@ -536,7 +536,7 @@
             ]
           ],
           "shooter": "2",
-          "say": "Read 6: If X2 commits to 1, hit 2 at the elbow for a quick release.",
+          "say": "Read 1: If X2 commits to 1, hit 2 at the elbow for a quick release.",
           "jobs": {
             "1": "Crisp dry pass up to 2.",
             "2": "Catch and shoot immediately before X4 recovers."
@@ -608,7 +608,7 @@
             ]
           ],
           "shooter": "3",
-          "say": "Read 3: If X3 stays wide or cheats up, drive the skip pass across to 3.",
+          "say": "Read 2: If X3 stays wide or cheats up, drive the skip pass across to 3.",
           "jobs": {
             "1": "Drive a hard pass across the cage face to 3.",
             "3": "Immediate tip-in or quick wrist shot."
@@ -680,7 +680,7 @@
             ]
           ],
           "shooter": "5",
-          "say": "Read 2: If the middle collapses completely, kick up to 5 for the catch-and-shoot.",
+          "say": "Read 3: If the middle collapses completely, kick up to 5 for the catch-and-shoot.",
           "jobs": {
             "1": "Kick the ball up to 5 in the open window.",
             "5": "Catch and shoot high corner while the goalie moves across."
@@ -2023,17 +2023,17 @@
           }
         },
         {
-          "say": "Snapped into 4-2 in under 3 seconds. Swing to the wing and run your 6-on-5.",
+          "say": "Snapped into 4-2 in under 3 seconds. Swing to the left wing (1, now in the 6-spot) and run your 6-on-5.",
           "at": {
-            "1": [
+            "5": [
               665,
               253
             ],
-            "2": [
+            "3": [
               477,
               253
             ],
-            "3": [
+            "6": [
               241,
               254
             ],
@@ -2041,15 +2041,15 @@
               478,
               49
             ],
-            "5": [
+            "2": [
               241,
               49
             ],
-            "6": [
+            "1": [
               54,
               253
             ],
-            "X1": [
+            "X3": [
               476,
               311
             ],
@@ -2057,15 +2057,15 @@
               362,
               256
             ],
-            "X3": [
+            "X1": [
               239,
               311
             ],
-            "X4": [
+            "X5": [
               476,
               132
             ],
-            "X5": [
+            "X4": [
               242,
               132
             ]
@@ -2075,12 +2075,12 @@
             239
           ],
           "jobs": {
-            "6": "Catch cleanly on the left wing (now 6-spot in 4-2) and start the stagger or 6-in.",
-            "5": "Top left, balanced and ready.",
+            "1": "Catch cleanly on the left wing (now the 6-spot in 4-2) and start the stagger or 6-in.",
+            "2": "Top left, balanced and ready.",
             "4": "Top right, balanced and ready.",
-            "3": "Left post, hands ready.",
-            "2": "Right post, hands ready.",
-            "1": "Right wing, balanced and ready."
+            "6": "Left post, hands ready.",
+            "3": "Right post, hands ready.",
+            "5": "Right wing, balanced and ready."
           }
         }
       ]
@@ -3317,6 +3317,7 @@
             "X6": "Hold behind set."
           }
         },
+        { "name": "3", "say": "Ball at 3 (point). X3 presses hard with hips up; X4 holds the drop in front of set.", "at": { "1": [64, 255], "2": [185, 115], "3": [360, 55], "4": [535, 115], "5": [656, 255], "6": [360, 275], "X1": [105, 255], "X2": [215, 148], "X3": [360, 92], "X4": [388, 232], "X5": [565, 215], "X6": [360, 314] }, "ball": [360, 82], "jobs": { "X3": "Press 3 with hips up and a live shot-blocking arm.", "X4": "Hold the drop in front of set.", "X5": "Split the 4-5 gap and watch the cross-pool skip.", "X6": "Stay behind set." } },
         {
           "name": "4",
           "say": "Ball swings to 4! X4 sprints out immediately to shot-block; X5 recovers to 5; X2 stunts.",
