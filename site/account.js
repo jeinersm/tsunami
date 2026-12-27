@@ -800,7 +800,7 @@ export function createAccount({
       kids.push(
         h("div", {
           class: "banner bad",
-          text: "You can't sign up right now. Talk to a coach and they'll sort it out.",
+          text: "You can't sign up right now. Talk to a coach for help.",
         }),
       );
     }
@@ -875,7 +875,7 @@ export function createAccount({
       if (!comp && !(m.stripe && !m.ends) && forSale.length) {
         kids.push(
           explain(
-            "Renew any time. You never pay twice for the same days.",
+            "Renew any time — your new period starts when the current one ends.",
             "A new membership starts when this one ends.",
           ),
           planCards(forSale, terms, now),
@@ -1092,7 +1092,7 @@ export function createAccount({
           disabled: isBusy() || state.pushOn === null,
           onchange: (e) => act(e.target.checked ? alertsOn : alertsOff, (x) => x),
         }),
-        " Alert me on this device when a spot opens for you, a practice you're in is cancelled or moved, or a payment needs you.",
+        " Alert me on this device when a spot opens for you, a practice you're in is cancelled or moved, or a payment fails.",
       ),
       state.pushOn
         ? h(
@@ -1153,7 +1153,7 @@ export function createAccount({
           "season_match_on",
           season.match_on !== false,
           "set_my_season_match",
-          "Include my first name and last initial in practice matches. Turn off to opt out.",
+          "Include my first name and last initial in practice matches.",
           "Practice matches",
         )
         : null,
