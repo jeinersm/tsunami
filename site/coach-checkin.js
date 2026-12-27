@@ -226,9 +226,11 @@ export function createCoachCheckin({
     }
   }
   // Tapping people in has to be quick at the pool: change the row at once, then tell the database (no full reload).
+  const tapBuzz = () => navigator.vibrate?.(12);
   async function ciToggle(s) {
     const was = s.checked_in_at;
     s.checked_in_at = was ? null : new Date().toISOString();
+    if (!was) tapBuzz();
     renderRows();
     try {
       s.checked_in_at = await rpc("staff_check_in", { p_signup: s.signup_id, p_here: !was });
@@ -305,6 +307,7 @@ export function createCoachCheckin({
       if (Object.keys(changes).length) {
         await rpc("staff_set_teams", { p_teams: changes, p_expected: before });
         for (const s of c.rows) if (Object.hasOwn(changes, s.signup_id)) s.team = changes[s.signup_id];
+        tapBuzz();
       }
       c.undo = undo ? null : previous;
       c.count = count;
@@ -378,10 +381,10 @@ export function createCoachCheckin({
     const back = h("a", { href: p ? "#practice-" + p.id : "#practices", class: "link", text: "← Practices" });
     if (isStaffRole() && !isStaff()) return [back, twoStepPanel()];
     if (!isStaff()) {
-      return [back, h("div", { class: "empty", text: "Check-in is for coaches. Need it? Ask an admin to add you." })];
+      return [back, h("div", { class: "empty", text: "Check-in is for coaches. Ask an admin if you need access." })];
     }
     if (!p) {
-      return [back, h("div", { class: "empty", text: "That session isn't in the list any more. Pick another one." })];
+      return [back, h("div", { class: "empty", text: "That session isn't in the list anymore. Pick another one." })];
     }
     if (!c.rows) {
       const savedIce = c.err ? readDeckIce(p.id) : null;
@@ -979,7 +982,7 @@ export function createCoachCheckin({
         h("p", {
           class: "sub",
           text: missing.length
-            ? "Untick anyone who was there. The rest become no-shows."
+            ? "Uncheck anyone who was there. The rest become no-shows."
             : "Everyone on the list was checked in.",
         }),
         missing.map((s) =>

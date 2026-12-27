@@ -7,6 +7,7 @@
     "npm:nodemailer@10.6.7": "10.6.7",
     "npm:postgres@3.4.5": "3.4.5",
     "npm:stripe@17.7.0": "17.7.0",
+    "npm:typescript@5.8.3": "5.8.3",
     "npm:web-push@3.6.7": "3.6.7"
   },
   "jsr": {
@@ -294,6 +295,10 @@
     },
     "tr46@0.0.3": {
       "integrity": "sha512-N3WMsuqV66lT30CrXNbEjx4GEwlow3v6rr4mCcv6prnfwhS01rkgyFdjPNBYd9br7LpXV1+Emh01fHnq2Gdgrw=="
+    },
+    "typescript@5.8.3": {
+      "integrity": "sha512-p1diW6TqL9L07nNxvRMM7hMMw4c5XOo/1ibL4aAIGmSAt9slTE1Xgw5KWuof2uTOvCg9BY7ZRi+GaF+7sfgPeQ==",
+      "bin": true
     },
     "undici-types@8.9.0": {
       "integrity": "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="

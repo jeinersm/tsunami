@@ -110,12 +110,31 @@ const GLOSSARY = [
     "Dry pass vs. Wet pass",
     "A dry pass lands directly in your hand in the air; a wet pass lands on the water just in front of you to pick up.",
   ],
+  [
+    "Strong side / Weak side",
+    "Relative to the ball (or right-handed shooters). Calling 'weak!' points out the open side away from the ball and goalie.",
+  ],
+  ["Inside water", "Beating your defender so your body is closer to the goal than theirs."],
+  [
+    "Ball-side defense & hips up",
+    "Staying between the ball and your player with hips near the surface so you can pivot without getting turned.",
+  ],
+  [
+    "V-out & Pick (Screen)",
+    "A short drive to commit a defender before popping back out for space (V-out), or using your hips to screen a teammate's defender (pick).",
+  ],
 ];
 
 const WHISTLES = [
   ["1 short whistle", "Ordinary foul — player who was fouled gets a quick free pass."],
-  ["Multiple short whistles", "Exclusion (kickout) — defender swims to the re-entry corner for 20 seconds (6-on-5)."],
-  ["1 long whistle", "Goal, 5 m penalty throw, or end of the quarter."],
+  [
+    "2 short + 1 long whistle (cap # signal)",
+    "Exclusion (kickout) — defender swims to the re-entry corner for 20 seconds (6-on-5). " +
+    "Three personal fouls (exclusions or penalties) and you're out for the game.",
+  ],
+  ["1 long whistle + 5 fingers", "5 m penalty throw (also counts as a personal foul)."],
+  ["1 long whistle + point to center", "Goal scored (or end of a quarter)."],
+  ["Hands in a 'T'", "Timeout — clock stops for 1 minute."],
   ["Ball under", "Turnover if you push or hold the ball underwater while a defender is guarding you."],
   ["Offensive foul", "Turnover for pushing off a defender with your free arm or swimming over them."],
 ];
@@ -124,7 +143,7 @@ const CARDS = [
   { short: "1. Practice", title: "What to expect at practice #1" },
   { short: "2. 2 m box", title: "Pool lines & the 2 m box" },
   { short: "3. Positions", title: "US position numbers" },
-  { short: "4. Glossary", title: "Plain-English glossary" },
+  { short: "4. Glossary", title: "Glossary" },
   { short: "5. Whistles", title: "Whistles & hand signals" },
 ];
 

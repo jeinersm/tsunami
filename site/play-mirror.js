@@ -1,3 +1,4 @@
+// @ts-check
 // Mirror a draft diagram and its cap roles across the middle of the pool.
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, Math.round(n)));
 const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -16,10 +17,20 @@ const MIRROR_MAP = {
   transition: { 1: "5", 5: "1", 2: "4", 4: "2", X1: "X5", X5: "X1", X2: "X4", X4: "X2" },
 };
 
+/**
+ * @param {string} spot
+ * @param {string} formation
+ * @returns {string}
+ */
 export function swapSpot(spot, formation) {
   return MIRROR_MAP[formation]?.[spot] || spot;
 }
 
+/**
+ * @param {import("./types.js").PlayStep} step
+ * @param {string} formation
+ * @returns {import("./types.js").PlayStep}
+ */
 export function mirrorStep(step, formation) {
   const next = clone(step);
   const at = {};
