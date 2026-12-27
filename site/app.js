@@ -508,7 +508,7 @@ function checkEmailPanel() {
       { class: "tips" },
       h("li", { text: "It can take a minute. If you have more than one, open the newest." }),
       h("li", { text: "Not there? Look in spam. In Gmail, mark it as not spam first, or the link won't work." }),
-      h("li", { text: "If you already have an account, no email comes. Sign in instead." }),
+      h("li", { text: "If you already have an account, we won't send a confirmation email — sign in instead." }),
     ),
     h("button", {
       class: "btn block",
@@ -584,7 +584,7 @@ function authView() {
         const mismatch = error.message === "Invalid login credentials";
         throw fieldError(
           mismatch
-            ? 'That email and password don\'t match. New here? Your TeamUp password doesn\'t work in this app, so choose "Create an account" first. Already signed up? Use "Forgot password?".'
+            ? 'Incorrect email or password. If you\'re coming from TeamUp, choose "Create an account" first — otherwise use "Forgot password?".'
             : error.message,
           mismatch ? "Password" : null,
         );
@@ -850,7 +850,7 @@ const testNotice = () =>
       "span",
       {},
       h("b", { text: "Test version: no real money is taken. " }),
-      "To pay at Stripe's checkout, use card 4242 4242 4242 4242 with any future expiry date and any 3-digit security code.",
+      "To pay at Stripe's checkout, use card 4242 4242 4242 4242 with any future expiration date and any 3-digit security code.",
     ),
   );
 function render({ updatePractices = false, updateCheckin = false } = {}) {
