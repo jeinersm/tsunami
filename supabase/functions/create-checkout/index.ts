@@ -91,7 +91,7 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
   if (!credit.checkout_in_flight) s.amount_cents = credit.amount_cents;
   if (!(s.amount_cents > 0)) return fail("Nothing to pay for this spot.", 409);
   // The database decides whether a held spot can be paid for now (027: not while the player owes for a session).
-  const problem = await rpc<string | null>("pay_problem", { p_signup: s.id });
+  const problem = await rpc("pay_problem", { p_signup: s.id });
   if (problem) return fail(problem, 409);
 
   const practice = (Array.isArray(s.practices) ? s.practices[0] : s.practices) as
@@ -109,7 +109,7 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
   const customer = await ensureCustomer(profile);
   const meta = { signup_id: s.id, user_id: profile.id };
   // Save the card for coach charges only if the player has allowed that on their Account page.
-  const saveCard = await rpc<boolean>("saves_card", { p_user: profile.id }).catch(() => false);
+  const saveCard = await rpc("saves_card", { p_user: profile.id }).catch(() => false);
 
   const result = await bookingCheckout({ stripe, rpc }, "practice", s.id, s.stripe_session_id, {
     mode: "payment",

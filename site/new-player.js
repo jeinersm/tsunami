@@ -1,37 +1,10 @@
 // New player path (D5, docs/gold-star-plan.md): 5 short cards readable in under 5 minutes before practice #1.
 // Loaded only when opened (#new-player). Zero database calls and zero auto-loaded third-party embeds.
-import { add, fill, h } from "./view-helpers.js?v=__BUILD__";
+import { capNode, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
+import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
-const COLORS = { 1: "#c9362c", 2: "#b85c00", 3: "#8a6d00", 4: "#2f7d1f", 5: "#1c6fb8", 6: "#8240a8", G: "#4a4a4a" };
-const svg = (tag, attrs, ...kids) => {
-  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [k, v] of Object.entries(attrs)) if (v != null) e.setAttribute(k, v);
-  return add(e, ...kids);
-};
-
-function poolBase(ariaLabel, ...extras) {
-  return svg(
-    "svg",
-    { viewBox: "0 0 720 415", class: "pool", role: "img", "aria-label": ariaLabel },
-    svg("path", { class: "marks", d: "M0 73H720M0 298H720" }),
-    svg("path", { class: "goal", d: "M241 354v40h237v-40" }),
-    svg("text", { class: "mark", x: 710, y: 55 }, "5m"),
-    svg("text", { class: "mark", x: 710, y: 320 }, "2m"),
-    ...extras,
-  );
-}
-
-function capNode(spot, [x, y]) {
-  const c = COLORS[spot] || COLORS.G, solid = spot === "G";
-  return svg(
-    "g",
-    { transform: "translate(" + x + " " + y + ")" },
-    solid
-      ? svg("rect", { x: -24, y: -24, width: 48, height: 48, rx: 8, fill: c })
-      : svg("circle", { r: 26, fill: "#ffffff", stroke: c, "stroke-width": 5 }),
-    svg("text", { fill: solid ? "#ffffff" : c }, spot),
-  );
-}
+const poolBase = (ariaLabel, ...extras) => poolSvg({ ariaLabel }, ...extras);
+const placedCap = (spot, [x, y]) => capNode(spot, { transform: "translate(" + x + " " + y + ")" });
 
 function boxDiagram() {
   return poolBase(
@@ -48,9 +21,9 @@ function boxDiagram() {
       "stroke-dasharray": "8 6",
     }),
     svg("text", { x: 360, y: 328, class: "small", fill: "#c9362c" }, "2m box"),
-    capNode("1", [125, 326]),
-    capNode("5", [595, 326]),
-    capNode("G", [360, 354]),
+    placedCap("1", [125, 326]),
+    placedCap("5", [595, 326]),
+    placedCap("G", [360, 354]),
   );
 }
 
@@ -106,7 +79,7 @@ function formationCard(mode, onMode) {
     ),
     poolBase(
       f.label + " standard US position numbers",
-      ...f.spots.map(([spot, pt]) => capNode(spot, pt)),
+      ...f.spots.map(([spot, pt]) => placedCap(spot, pt)),
     ),
     h("p", { class: "muted", text: f.note }),
     h(
