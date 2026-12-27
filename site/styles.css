@@ -235,7 +235,7 @@ label.f textarea{min-height:80px;resize:vertical}
 .li:last-child{border-bottom:0}
 .li small{color:var(--muted);display:block}
 .seg{display:flex;flex-wrap:wrap;max-width:100%;background:var(--line);border-radius:var(--r-2);padding:var(--sp-2);gap:var(--sp-2)}
-.seg button{flex:1 1 auto;border:0;background:transparent;border-radius:var(--r-1);padding:var(--sp-4) var(--sp-4);min-height:44px;font-weight:700;font-size:var(--fs-2);color:var(--muted)}
+.seg button{flex:1 1 auto;border:0;background:transparent;border-radius:var(--r-1);padding:var(--sp-4) var(--sp-4);min-width:44px;min-height:44px;font-weight:700;font-size:var(--fs-2);color:var(--muted)}
 .seg button[aria-pressed=true]{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgb(0 0 0/.15)}
 .seg.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 .seg.three button{padding:var(--sp-4) var(--sp-2)}
