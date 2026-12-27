@@ -1,7 +1,6 @@
 // Swim sets and dryland (D6, docs/gold-star-plan.md): pool-deck cards readable at arm's length and cached offline.
 // Zero database calls. Precached by sw.js so players can open sets on deck with no signal.
-import { isSunTheme, toggleSunTheme } from "./theme.js?v=__BUILD__";
-import { fill, h } from "./view-helpers.js?v=__BUILD__";
+import { fill, h, isSunTheme, toggleSunTheme } from "./view-helpers.js?v=__BUILD__";
 
 const DECK_KEY = "tsunami.deck_big";
 
