@@ -69,7 +69,7 @@ public.coach_review_money_problem(text,text) | authenticated | coach,own
 public.coach_revoke_credits(uuid) | authenticated | coach
 public.coach_save_discount_code(uuid,text,integer,date,date,integer,boolean,uuid[],boolean,text) | authenticated | coach,own
 public.coach_save_pause(uuid,date,date,text) | authenticated | admin,own
-public.coach_save_play(text,text,jsonb) | authenticated | coach,own
+public.coach_save_play(text,text,jsonb,text,uuid,boolean) | authenticated | coach,own
 public.coach_set_blocked(uuid,boolean,text) | authenticated | coach
 public.coach_set_bookings_paused(boolean,text) | authenticated | admin,own
 public.coach_set_complimentary(uuid,boolean,text) | authenticated | coach,own
