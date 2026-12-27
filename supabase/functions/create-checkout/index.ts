@@ -40,10 +40,13 @@ Deno.serve(async (req) => {
   if (!user) return fail("Sign in first.", 401);
   const profile = await profileOf(user.id);
   if (!profile) return fail("No profile for this account.", 400);
-  const log = createLogger("create-checkout", { request_id: requestIdFrom(req), actor_hash: await actorHash(user.id), });
+  const log = createLogger("create-checkout", {
+    request_id: requestIdFrom(req),
+    actor_hash: await actorHash(user.id),
+  });
   const body = await req.json().catch(() => ({})) as { signup_id?: string; plan_id?: string; pack?: boolean };
   const kind = body.signup_id ? "practice" : body.plan_id ? "membership" : body.pack ? "pack" : "unknown";
-  
+
   try {
     const paused = await checkoutRefusal(rpc); // an admin paused bookings and payments (Coach tools, Setup)
     if (paused) return fail(paused, 409);
@@ -54,8 +57,14 @@ Deno.serve(async (req) => {
     else if (body.pack) {
       const r = await packCheckout({ rpc, stripe, customer: () => ensureCustomer(profile) }, profile, base);
       res = r.problem ? fail(r.problem, 409) : json(r);
-      } else { return fail("Send signup_id, plan_id or pack."); }
-    log.info(`checkout_${kind}`, { duration_ms: Date.now() - started, outcome: res.ok ? "ok" : "rejected", details: { status: res.status }, });
+    } else {
+      return fail("Send signup_id, plan_id or pack.");
+    }
+    log.info(`checkout_${kind}`, {
+      duration_ms: Date.now() - started,
+      outcome: res.ok ? "ok" : "rejected",
+      details: { status: res.status },
+    });
     return res;
   } catch (e) {
     log.error(`checkout_${kind}_failed`, { duration_ms: Date.now() - started, outcome: "error", error: e });
