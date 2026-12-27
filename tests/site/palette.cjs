@@ -127,6 +127,47 @@ function paletteChecks(site) {
     [...Object.values(day), ...Object.values(night), ...hues].filter(isBlue),
     "colours: no blue in everyday controls",
   );
+  // Every static CSS class token referenced in site JS/HTML must be defined in styles.css (catches typos like .msg.err).
+  const definedClasses = new Set([...css.matchAll(/\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g)].map((m) => m[1]));
+  // Semantic / DOM query hook classes intentionally unstyled in styles.css (keep minimal; never add visual state classes here).
+  const JS_HOOK_CLASSES = new Set([
+    "wrap",
+    "ci-filter",
+    "member",
+    "staff-note-box",
+    "mhist",
+    "paused",
+    "tu-merge",
+    "cap-numbers",
+    "video-clips",
+  ]);
+  const missingClasses = [];
+  for (const f of fs.readdirSync(site).filter((f) => /\.(js|html)$/.test(f) && f !== "debug.js")) {
+    const src = fs.readFileSync(path.join(site, f), "utf8");
+    const addTokens = (str) => {
+      for (const tok of str.trim().split(/\s+/)) {
+        if (!tok || definedClasses.has(tok) || JS_HOOK_CLASSES.has(tok)) continue;
+        missingClasses.push(f + " ." + tok);
+      }
+    };
+    for (const m of src.matchAll(/\bclass:\s*"([^"]+)"/g)) addTokens(m[1]);
+    for (const m of src.matchAll(/\bclass:\s*"([^"]*)"\s*\+\s*\([^?]+\?\s*"([^"]*)"\s*:\s*"([^"]*)"\)/g)) {
+      addTokens(m[1]);
+      addTokens(m[2]);
+      addTokens(m[3]);
+    }
+    for (const m of src.matchAll(/\bclass="([^"]+)"/g)) addTokens(m[1]);
+  }
+  check([...new Set(missingClasses)], "classes: every static CSS class used in site/ exists in styles.css");
+  // Cap colors in pool-svg.js must maintain 4.5:1 contrast with white (both white offensive cap fills and white defense labels).
+  const poolSrc = fs.readFileSync(path.join(site, "pool-svg.js"), "utf8");
+  const capBlock = (/export const COLORS = \{([^}]+)\}/.exec(poolSrc) || [])[1] || "";
+  const capHexes = capBlock.match(/#[0-9a-f]{6}/gi) || [];
+  check(
+    capHexes.length < 7 ? ["too few"] : capHexes.filter((hex) => contrast(hex, "#ffffff") < 4.5)
+      .map((hex) => hex + " on #ffffff " + contrast(hex, "#ffffff").toFixed(2)),
+    "colours: every pool-svg cap colour has 4.5:1 contrast with white",
+  );
   return out;
 }
 module.exports = { paletteChecks };

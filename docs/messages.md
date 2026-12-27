@@ -226,6 +226,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Unused credits taken back. _(coach-members.js)_
 - Done. They see their tools after a refresh and two-step sign-in. _(coach-members.js, coach-setup.js)_
 - Tier saved. _(coach-members.js, coach-setup.js)_
+- Refund of … accepted by Stripe and still processing. _(coach-payments.js)_
 - Refunded … as account credit. _(coach-payments.js)_
 - Refunded …. Stripe emails the receipt. _(coach-payments.js)_
 - refund… sent. _(coach-practices.js)_
@@ -306,6 +307,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Two-step sign-in done. Coach tools are open. _(staff-view.js)_
 - Waived. _(staff-view.js)_
 - to their _(staff-view.js)_
+- Announcement posted. _(team-news.js)_
+- Announcement removed. _(team-news.js)_
+- Tournament saved. _(tournaments.js)_
 - Video clip added. _(video-clips.js)_
 - Video clip removed. _(video-clips.js)_
 
@@ -396,3 +400,5 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No skills in this tier yet. _(skills.js)_
 - Checking two-step sign-in… _(staff-view.js)_
 - Coach tools are for coaches. Need them? Ask an admin to add you. _(staff-view.js)_
+- No active announcements right now. _(team-news.js)_
+- No upcoming tournaments. _(tournaments.js)_

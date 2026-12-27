@@ -18,6 +18,7 @@ import {
   stripe,
   stripeNotReady,
   userFromRequest,
+  withCors,
 } from "../_shared/lib.ts";
 import { applyAccountCredit } from "../_shared/account_credit.ts";
 import { checkoutRefusal } from "../_shared/bookings_pause.ts";
@@ -27,7 +28,7 @@ import { packCheckout } from "../_shared/pack.ts";
 const MIN_SESSION_SECONDS = 31 * 60; // Stripe's minimum is 30 minutes
 const MAX_SESSION_SECONDS = 23 * 60 * 60; // Stripe's maximum is 24 hours
 
-Deno.serve(async (req) => {
+async function handle(req: Request): Promise<Response> {
   const early = preflight(req);
   if (early) return early;
   if (!SITE_URL) return fail("SITE_URL is not set on the server.", 500);
@@ -55,7 +56,9 @@ Deno.serve(async (req) => {
     console.error("create-checkout failed", e);
     return fail("Could not start checkout. Try again.", 502);
   }
-});
+}
+
+Deno.serve(async (req) => withCors(req, await handle(req)));
 
 type Profile = NonNullable<Awaited<ReturnType<typeof profileOf>>>;
 
@@ -109,7 +112,10 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
   const customer = await ensureCustomer(profile);
   const meta = { signup_id: s.id, user_id: profile.id };
   // Save the card for coach charges only if the player has allowed that on their Account page.
-  const saveCard = await rpc("saves_card", { p_user: profile.id }).catch(() => false);
+  const saveCard = await rpc("saves_card", { p_user: profile.id }).catch((e) => {
+    console.error("saves_card lookup failed", e);
+    return false;
+  });
 
   const result = await bookingCheckout({ stripe, rpc }, "practice", s.id, s.stripe_session_id, {
     mode: "payment",
@@ -173,7 +179,7 @@ async function membershipCheckout(planId: string, profile: Profile, base: string
   const from = startsAt && startsAt.getTime() > Date.now() ? pacificDate(startsAt.toISOString()) : null;
   const customer = await ensureCustomer(profile);
   // A discount code makes the price lower (for a subscription, every renewal) while the code is live (009).
-  const amount = t.code_id && t.amount_cents ? t.amount_cents : plan.amount_cents;
+  const amount = t.code_id && t.amount_cents != null ? t.amount_cents : plan.amount_cents;
   const codeText = t.code_id ? ` (code ${t.code}, ${t.percent_off}% off)` : "";
   const meta: Record<string, string> = {
     user_id: profile.id,
