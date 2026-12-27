@@ -399,7 +399,7 @@
             628,
             239
           ],
-          "say": "Set up in 5-3. 1 has the ball on the right wing.",
+          "say": "Set up in 4-2. 1 has the ball on the right wing.",
           "jobs": {
             "1": "Hold on right wing with the ball, eyes on middle and 3.",
             "4": "Top right, ready to slide toward the ball.",
@@ -536,7 +536,7 @@
             ]
           ],
           "shooter": "2",
-          "say": "Read 6: If X2 commits to 1, hit 2 at the elbow for a quick release.",
+          "say": "Read 1: If X2 commits to 1, hit 2 at the elbow for a quick release.",
           "jobs": {
             "1": "Crisp dry pass up to 2.",
             "2": "Catch and shoot immediately before X4 recovers."
@@ -608,7 +608,7 @@
             ]
           ],
           "shooter": "3",
-          "say": "Read 3: If X3 stays wide or cheats up, drive the skip pass across to 3.",
+          "say": "Read 2: If X3 stays wide or cheats up, drive the skip pass across to 3.",
           "jobs": {
             "1": "Drive a hard pass across the cage face to 3.",
             "3": "Immediate tip-in or quick wrist shot."
@@ -680,7 +680,7 @@
             ]
           ],
           "shooter": "5",
-          "say": "Read 2: If the middle collapses completely, kick up to 5 for the catch-and-shoot.",
+          "say": "Read 3: If the middle collapses completely, kick up to 5 for the catch-and-shoot.",
           "jobs": {
             "1": "Kick the ball up to 5 in the open window.",
             "5": "Catch and shoot high corner while the goalie moves across."
