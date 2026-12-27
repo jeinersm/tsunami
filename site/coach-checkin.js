@@ -240,10 +240,10 @@ export function createCoachCheckin({
     const back = h("a", { href: p ? "#practice-" + p.id : "#practices", class: "link", text: "← Practices" });
     if (isStaffRole() && !isStaff()) return [back, twoStepPanel()];
     if (!isStaff()) {
-      return [back, h("div", { class: "empty", text: "Check-in is for coaches. Need it? Ask an admin to add you." })];
+      return [back, h("div", { class: "empty", text: "Check-in is for coaches. Ask an admin if you need access." })];
     }
     if (!p) {
-      return [back, h("div", { class: "empty", text: "That session isn't in the list any more. Pick another one." })];
+      return [back, h("div", { class: "empty", text: "That session isn't in the list anymore. Pick another one." })];
     }
     if (!c.rows) {
       return [
@@ -819,7 +819,7 @@ export function createCoachCheckin({
         h("p", {
           class: "sub",
           text: missing.length
-            ? "Untick anyone who was there. The rest become no-shows."
+            ? "Uncheck anyone who was there. The rest become no-shows."
             : "Everyone on the list was checked in.",
         }),
         missing.map((s) =>
