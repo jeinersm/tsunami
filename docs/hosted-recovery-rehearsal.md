@@ -72,9 +72,8 @@ hosted Auth, integrations, or the app. Do not dispatch its production-backup pat
    `cron.job` is inactive before proceeding, including `expire-holds`, `membership-reminders`, `money-check`,
    `push-alerts`, `email-send`, `old-records-retention`, `refund-retry`, `teamup-import-retention`, `teamup-import-publish`, `app-errors-retention`, `app-health`, and `booking-checkout-retention`
    when present. When the worker config exists, verify its singleton row has `available = false`. Review any
-   additional schedules from the restored schema as well. The existing restore script does not recreate
-   `zzz_staff_invite`: when `public.on_auth_user_staff_invite()` exists, recreate the trigger in the same transaction:
-   `drop trigger if exists zzz_staff_invite on auth.users; create trigger zzz_staff_invite after insert or update of email, email_confirmed_at on auth.users for each row execute function public.on_auth_user_staff_invite();`
+   additional schedules from the restored schema as well. `scripts/restore_extras.sql` automatically recreates `zzz_staff_invite` whenever
+   `public.on_auth_user_staff_invite()` exists in the restored schema.
    Commit only after these changes. Verify all applicable Auth triggers exist and test the staff invite in step 4. If
    the function is absent in an older backup, mark staff invites not applicable rather than inventing it.
 4. **Human:** configure Authentication site URL and redirect allowlist for the staging site only; enable the required
