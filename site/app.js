@@ -813,7 +813,33 @@ function drawMe(updateInPlace = false) {
 // A page left open (a tab for days, or the app on a phone's home screen) keeps running the version it loaded. Every
 // few minutes, and on coming back to it, ask which version is published; if it's newer, offer a reload. The stamped
 // file addresses make that reload fetch the new files rather than cached ones.
-function primaryNav() { if (!S.session || S.me?.closed_at) return null; const items = [["#practices", "Practices", S.view === "practices"], ["#training", "Training", ["training", "plays", "skills", "sets", "new-player", "news"].includes(S.view)], ["#tournaments", "Tournaments", S.view === "tournaments"]]; if (isStaffRole()) items.push(["#coach", "Coach", S.view === "coach" || S.view === "checkin"]); return h("nav", { class: "primary-nav", "aria-label": "Primary" }, items.map(([href, text, active]) => h("a", { href, text, "aria-current": active ? "page" : null, onclick: () => { S.menu = false; coachSetup?.clearDraft(); account.clearDraft(); setTimeout(drawMe, 0); } }))); } let newVersionShown = false, versionCheckedAt = 0;
+function primaryNav() {
+  if (!S.session || S.me?.closed_at) return null;
+  const items = [
+    ["#practices", "Practices", S.view === "practices"],
+    ["#training", "Training", ["training", "plays", "skills", "sets", "new-player", "news"].includes(S.view)],
+    ["#tournaments", "Tournaments", S.view === "tournaments"],
+  ];
+  if (isStaffRole()) items.push(["#coach", "Coach", S.view === "coach" || S.view === "checkin"]);
+  return h(
+    "nav",
+    { class: "primary-nav", "aria-label": "Primary" },
+    items.map(([href, text, active]) =>
+      h("a", {
+        href,
+        text,
+        "aria-current": active ? "page" : null,
+        onclick: () => {
+          S.menu = false;
+          coachSetup?.clearDraft();
+          account.clearDraft();
+          setTimeout(drawMe, 0);
+        },
+      })
+    ),
+  );
+}
+let newVersionShown = false, versionCheckedAt = 0;
 async function checkVersion(minAgeMs) {
   if (!STAMPED || newVersionShown || Date.now() - versionCheckedAt < minAgeMs) return;
   versionCheckedAt = Date.now();
@@ -868,7 +894,9 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   }
   if (S.view === "training") {
     import("./training.js?v=__BUILD__").then((tr) => {
-      if (S.view === "training" && !$("#training-hub")) fill(app, ...[primaryNav(), ...tr.trainingView()].filter(Boolean));
+      if (S.view === "training" && !$("#training-hub")) {
+        fill(app, ...[primaryNav(), ...tr.trainingView()].filter(Boolean));
+      }
     });
     return;
   }
