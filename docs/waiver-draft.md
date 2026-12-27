@@ -8,16 +8,12 @@ join USA Water Polo. This waiver covers the club itself.
 
 ## Before publishing: questions for a reviewer
 
-1. **Insurance.** Ask USA Water Polo (insurance@usawaterpolo.org) what its club insurance covers for SF Tsunami
-   practices, and on what conditions. From USA Water Polo's insurance pages, coverage depends on sanctioned activity
-   run by a USA Water Polo-certified coach. Confirm that, and check whether the pools (MLK, CCSF, Olympic Club) need the
-   club named on a certificate.
+1. **Insurance.** Club insurance is already covered elsewhere.
 2. **California law.** Does the release hold up as written? In particular, check how it treats gross negligence, and
    whether the indemnity paragraph is reasonable for an amateur adult club.
 3. **Adults only.** The draft assumes every player is 18 or older (TeamUp birthdays under 18 were treated as
    mistakes). If minors can ever play, they need a parent or guardian to sign, which this draft doesn't cover.
-4. **Swim standard.** Paragraph 3 leaves the swim standard open: pick one (for example "swim 200 yards without
-   stopping") or delete that sentence.
+4. **Swim standard.** Settled: 200 yards without stopping.
 5. **Photos.** Not covered. Add a separate statement if the club posts photos of players.
 
 ## How it goes into the app
@@ -64,7 +60,7 @@ from other people; and harm caused by other players, spectators, the pools and t
 these risks can cause permanent disability or death. Coaches and lifeguards can't remove every risk.
 
 **3. My fitness.** I am in good enough health to take part. I can swim well enough to play safely in deep water.
-*[Swim standard to decide, for example: I can swim 200 yards without stopping.]* I will tell a coach about any
+I can swim 200 yards without stopping. I will tell a coach about any
 condition, injury, medication or allergy that could affect my safety, and keep the medical and allergy notes on my
 SF Tsunami account up to date. I will stop and tell a coach or lifeguard if I feel unwell or unsafe.
 
