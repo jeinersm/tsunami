@@ -19,7 +19,7 @@ The app is for adults. Players under 18 can't have an account.
   numbers. Some of these are optional.
 - **What you do in the app:** sign-ups, waitlists, cancellations, check-ins, attendance and no-shows, memberships and
   pauses, credits, discount codes, payments and refunds, the agreements you accepted, and whether coaches may charge
-  your saved card.
+  your saved card, your skills checklist progress, and your season recap and practice match preferences.
 - **What the club adds:** notes coaches write about you, and a log of changes coaches make, such as refunds and
   membership edits.
 - **From other systems:** membership, payment and attendance history from TeamUp, connected to your account once your
@@ -34,7 +34,7 @@ Your browser or phone stores your sign-in and the practice schedule you last loa
 
 - **You** can see and update your profile, and see your own history.
 - **Other signed-in players** see your first name, last initial, position and place on the list for sessions you sign up
-  for.
+  for, and may see your first name and last initial as a season recap practice match if you share at least two practice days and haven't opted out under Account.
 - **Coaches** see, for the people signed up for a session, what they need to run it: full name, pronouns, phone, email,
   emergency contact, medical notes, allergies, USA Water Polo status, attendance, coaches' notes, whether a birthday is
   close, and anything owed for that session.
