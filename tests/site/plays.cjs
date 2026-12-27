@@ -399,11 +399,15 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await editor.getByRole("button", { name: "Curl up." }).click();
   await editor.getByRole("button", { name: "Mirror L/R" }).click();
   ok(
-    await editor.getByLabel("What happens in this step").inputValue() === "Drive right.",
+    await editor.getByLabel("What happens in this step").inputValue() === "Drive right." &&
+      await editor.getByLabel("Job for 5").inputValue() === "Curl up.",
     "plays: editor adds steps and Mirror L/R flips left/right text and positions",
   );
-  await editor.getByRole("button", { name: "Preview" }).click();
+  await editor.getByRole("button", { name: "Preview", exact: true }).click();
   await editor.locator(".play").waitFor();
+  await editor.getByRole("button", { name: "Back to edit" }).click();
+  await editor.getByRole("button", { name: "Preview quiz" }).click();
+  await editor.locator("#play-quiz").waitFor();
   await editor.getByRole("button", { name: "Back to edit" }).click();
   await editor.getByRole("button", { name: "Save play" }).click();
   await t.p.getByText("Play saved.").waitFor();

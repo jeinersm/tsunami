@@ -304,6 +304,7 @@ export function playsPage(act) {
       play: fullPlay,
       act,
       playView,
+      loadQuiz: () => import("./play-quiz.js?v=__BUILD__"),
       onClose: () => {
         activeEditor = null;
         editorHost = null;
