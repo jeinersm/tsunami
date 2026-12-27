@@ -9045,6 +9045,7 @@ rollback;
 \i supabase/migrations/20261226010000_plays_formation_and_rename.sql
 \i supabase/migrations/20261226020000_season_rank_match.sql
 \i supabase/migrations/20261227000000_video_clips.sql
+\i supabase/migrations/20261227010000_split_cron_tokens.sql
 select pg_temp.chk('rule: signed-out visitors can run two database functions: the schedule, and reporting an app error',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
@@ -9784,6 +9785,39 @@ update public.profiles set role = 'coach' where id = :'W3_COACH';
   select public.coach_remove_video_clip(:'skill_clip');
   select pg_temp.chk('video clips: removed clip is gone',
     jsonb_array_length(public.my_video_clips()) = 0);
+rollback;
+
+-- Browser roles should not have maintenance rights from earlier GRANT ALL statements.
+do $$
+begin
+  if current_setting('server_version_num')::integer >= 170000 and exists (
+    select 1 from unnest(array['public.profiles', 'public.signups', 'public.credits']) as t(name)
+    cross join unnest(array['anon', 'authenticated']) as role(name)
+    where has_table_privilege(role.name, t.name, 'MAINTAIN')
+  ) then
+    raise exception 'Browser roles cannot maintain payment and signup tables';
+  end if;
+end;
+$$;
+
+-- Dedicated cron secrets and a database-first rollout.
+begin;
+delete from net.sent;
+select public.request_money_check();
+select pg_temp.chk('cron tokens: money-check sends both headers while the old worker is still deployed',
+  (select count(*) = 1 and bool_and(headers ->> 'x-cron-token' = 'cron-token'
+    and headers ->> 'x-money-check-token' = 'cron-token') from net.sent));
+delete from public.email_outbox;
+select public.queue_email(:'A1', 'owed', 'Cron token fixture', 'Test.');
+delete from net.sent;
+select public.request_email_send();
+select pg_temp.chk('cron tokens: email falls back to the shared token',
+  (select count(*) = 1 and bool_and(headers ->> 'x-cron-token' = 'cron-token') from net.sent));
+insert into vault.decrypted_secrets (name, decrypted_secret) values ('send_email_token', 'fixture-email-only');
+delete from net.sent;
+select public.request_email_send();
+select pg_temp.chk('cron tokens: email prefers the dedicated token',
+  (select count(*) = 1 and bool_and(headers ->> 'x-cron-token' = 'fixture-email-only') from net.sent));
 rollback;
 
 \echo ALL DB TESTS PASSED

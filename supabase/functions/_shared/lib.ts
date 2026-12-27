@@ -50,7 +50,7 @@ import { fail } from "./http.ts";
 import { returnBase } from "./return_url.ts";
 import type { Rpc, RpcCall } from "./types.ts";
 export { TWO_STEP_NEEDED } from "./claims.ts";
-export { cors, fail, json, preflight } from "./http.ts";
+export { cors, corsFor, fail, json, preflight, sameToken, withCors } from "./http.ts";
 
 // Who is calling? Reads the signed-in user's JWT from the request.
 export async function userFromRequest(req: Request) {

@@ -46,5 +46,6 @@ begin
 end;
 $$;
 
--- Set project_url and money_check_token in Vault after verifying the restored target.
--- These are shared by the money check, push dispatcher, and refund retry worker.
+-- Set project_url and per-worker cron tokens in Vault after verifying the restored target:
+--   money_check_token, send_email_token, send_push_token, send_refunds_token
+-- (send_* workers fall back to money_check_token only until their dedicated Vault secret is set).

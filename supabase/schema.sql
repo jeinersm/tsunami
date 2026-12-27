@@ -8970,7 +8970,10 @@ begin
     return null;
   end if;
   select decrypted_secret into url from vault.decrypted_secrets where name = 'project_url';
-  select decrypted_secret into token from vault.decrypted_secrets where name = 'money_check_token';
+  select coalesce(
+    (select decrypted_secret from vault.decrypted_secrets where name = 'send_email_token'),
+    (select decrypted_secret from vault.decrypted_secrets where name = 'money_check_token')
+  ) into token;
   if url is null or token is null then return null; end if;
   select net.http_post(url := rtrim(url, '/') || '/functions/v1/send-email',
                        headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-token', token),
@@ -8991,9 +8994,13 @@ declare url text; token text; req bigint;
 begin
   select decrypted_secret into url from vault.decrypted_secrets where name = 'project_url';
   select decrypted_secret into token from vault.decrypted_secrets where name = 'money_check_token';
-  if url is null or token is null then raise exception 'Vault has no project_url or money_check_token; see README.'; end if;
+  if url is null or token is null then
+    raise exception 'Vault has no project_url or money_check_token; see README.';
+  end if;
   select net.http_post(url := rtrim(url, '/') || '/functions/v1/money-check',
-                       headers := jsonb_build_object('Content-Type', 'application/json', 'x-money-check-token', token),
+                       headers := jsonb_build_object(
+                         'Content-Type', 'application/json', 'x-cron-token', token, 'x-money-check-token', token
+                       ),
                        body := '{"days": 3}'::jsonb, timeout_milliseconds := 60000) into req;
   return req;
 end;
@@ -9014,7 +9021,10 @@ begin
     return null;
   end if;
   select decrypted_secret into url from vault.decrypted_secrets where name = 'project_url';
-  select decrypted_secret into token from vault.decrypted_secrets where name = 'money_check_token';
+  select coalesce(
+    (select decrypted_secret from vault.decrypted_secrets where name = 'send_push_token'),
+    (select decrypted_secret from vault.decrypted_secrets where name = 'money_check_token')
+  ) into token;
   if url is null or token is null then return null; end if;
   select net.http_post(url := rtrim(url, '/') || '/functions/v1/send-push',
                        headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-token', token),
@@ -9033,9 +9043,14 @@ CREATE FUNCTION public.request_refund_send() RETURNS bigint
     AS $$
 declare url text; token text; req bigint;
 begin
-  if not exists (select 1 from public.refunds_due() d where d.cancelled_at < now() - interval '5 minutes') then return null; end if;
+  if not exists (
+    select 1 from public.refunds_due() d where d.cancelled_at < now() - interval '5 minutes'
+  ) then return null; end if;
   select decrypted_secret into url from vault.decrypted_secrets where name = 'project_url';
-  select decrypted_secret into token from vault.decrypted_secrets where name = 'money_check_token';
+  select coalesce(
+    (select decrypted_secret from vault.decrypted_secrets where name = 'send_refunds_token'),
+    (select decrypted_secret from vault.decrypted_secrets where name = 'money_check_token')
+  ) into token;
   if url is null or token is null then return null; end if;   -- the problems list reports the refund after 2 hours
   select net.http_post(url := rtrim(url, '/') || '/functions/v1/send-refunds',
                        headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-token', token),

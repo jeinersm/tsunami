@@ -10,11 +10,12 @@ import {
   stripe,
   stripeNotReady,
   TWO_STEP_NEEDED,
+  withCors,
 } from "../_shared/lib.ts";
 import { packRefund, PackRefundOpen } from "../_shared/pack.ts";
 import { coachRefund } from "../_shared/refund_core.ts";
 
-Deno.serve(async (req) => {
+async function handle(req: Request): Promise<Response> {
   const early = preflight(req);
   if (early) return early;
   const notReady = stripeNotReady();
@@ -65,4 +66,6 @@ Deno.serve(async (req) => {
     const stripeMsg = (e as { type?: string }).type?.startsWith("Stripe") ? ` Stripe said: ${msg}` : "";
     return fail(`The refund did not go through.${stripeMsg}`, 502);
   }
-});
+}
+
+Deno.serve(async (req) => withCors(req, await handle(req)));
