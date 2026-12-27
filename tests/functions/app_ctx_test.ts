@@ -1,7 +1,7 @@
 // Verifies immutable app-ctx lifecycle and ensures mutable connect* view wiring is gone.
 
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
-import { _resetAppCtxForTests, getAppCtx, initAppCtx } from "../../site/app-ctx.js";
+import { _resetAppCtxForTests, getAppCtx, initAppCtx } from "../../site/view-helpers.js";
 
 Deno.test("app-ctx freezes once at startup and rejects double init or uninitialized access", () => {
   _resetAppCtxForTests();
