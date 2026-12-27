@@ -62,7 +62,7 @@ const tuKind = (hs) => {
 const tuName = (k) => (TU_KINDS.find((x) => x[0] === k) || [k, k])[1];
 
 const TU_FILTERS = [
-  ["look", "Needs a look", (x) => x.flags.length > 0],
+  ["look", "Needs review", (x) => x.flags.length > 0],
   ["all", "Everyone", () => true],
   ["connected", "Connected", (x) => !!x.linked_user],
   ["waiting", "Not connected yet", (x) => !x.linked_user && !!x.email],
@@ -465,7 +465,7 @@ export function createCoachTeamUp({
           : null,
         explain(
           "Cancel TeamUp's billing at switch-over to avoid double charges.",
-          "Do it on switch-over day, or members are charged by both systems. The files stay private: only coaches can see what is imported.",
+          "Do it on switch-over day, or members are charged by both systems. Imported data is only visible to coaches.",
         ),
         rep
           ? h(
@@ -511,7 +511,7 @@ export function createCoachTeamUp({
                   ...r.ambiguous.map((u) =>
                     h("small", {
                       text: (u.name || "(no name)") + " · " + u.email + " · " + u.people +
-                        " people have that name; set it by hand below",
+                        " people have that name; set it manually below",
                     })
                   ),
                 ]),
@@ -579,7 +579,7 @@ export function createCoachTeamUp({
         h("h2", { text: "Renewal handoff" }),
         explain(
           "Who still has a TeamUp membership to stop.",
-          "Before switch-over: everyone with a TeamUp membership, when TeamUp would charge them next, how long their cover lasts here, and which system should take their next charge. Use it to stop each TeamUp renewal so nobody is charged twice or loses paid cover. Rows that need attention come first.",
+          "Before switch-over: everyone with a TeamUp membership, when TeamUp would charge them next, how long their coverage lasts here, and which system should take their next charge. Use it to stop each TeamUp renewal so nobody is charged twice or loses paid coverage. Rows that need attention come first.",
         ),
         h(
           "div",
@@ -774,7 +774,7 @@ export function createCoachTeamUp({
         ? h(
           "div",
           {},
-          h("h4", { text: x.email ? "Connect by hand" : "Give them an email" }),
+          h("h4", { text: x.email ? "Connect manually" : "Give them an email" }),
           h("p", {
             class: "muted",
             text: x.email
