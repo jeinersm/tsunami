@@ -27,7 +27,10 @@ export async function readCoachPayments() {
   return { paymentsList, failedPayments: failedPayments || [], coachOwed: coachOwed || [] };
 }
 
-const PAY_STATUS = [["all", "All"], ["paid", "Paid"], ["partly_refunded", "Partially refunded"], ["refunded", "Refunded"]];
+const PAY_STATUS = [["all", "All"], ["paid", "Paid"], ["partly_refunded", "Partially refunded"], [
+  "refunded",
+  "Refunded",
+]];
 const payKind = (x) => (x.kind === "membership" ? "Membership" : x.practice_id ? "Signup" : x.kind);
 
 export function createCoachPayments({ act, modal, render, toast, owedButtons, invalidatePayments, invalidateMembers }) {
