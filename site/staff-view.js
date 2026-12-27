@@ -38,13 +38,13 @@ import {
   usawRosterLine,
   what,
 } from "./app-state.js?v=__BUILD__";
-import { getAppCtx } from "./app-ctx.js?v=__BUILD__";
 import {
   add,
   downloadCsv,
   dropList,
   explain,
   fill,
+  getAppCtx,
   h,
   loading,
   money,
