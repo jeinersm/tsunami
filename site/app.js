@@ -203,8 +203,8 @@ async function readManagedPractices(managed) {
   };
 }
 
-// Golden Gate mode: the app wears International Orange all day, in San Francisco, on a day with an Olympic Club session.
-// The days are kept on the phone, so the next visit starts in the right colours instead of changing as it loads.
+// Golden Gate mode follows Olympic Club dates and big tournament weeks in Pacific time.
+// Olympic Club days are kept on the phone so the next visit starts with the right colours.
 const GATE = "tsunami.gate";
 let gateDays = [];
 try {
@@ -222,10 +222,18 @@ function rememberGate(practices) {
   } catch { /* as above */ }
 }
 function goldenGate() {
-  const on = !(S.authKnown && !S.session) && gateDays.includes(isoDay(S.now)), root = document.documentElement;
+  const day = isoDay(S.now), root = document.documentElement;
+  const olympic = !(S.authKnown && !S.session) && gateDays.includes(day);
+  const tournament = !!S.session &&
+    !!S.tournaments?.some(({ golden_gate_from, ends_on }) =>
+      golden_gate_from && golden_gate_from <= day && day <= ends_on
+    );
+  const on = olympic || tournament;
+  const subtitle = $(".brand small");
+  const label = olympic ? "Olympic Club day" : tournament ? "Tournament week" : "Practice signup";
+  if (subtitle.textContent !== label) subtitle.textContent = label;
   if (root.classList.contains("gate") === on) return;
   root.classList.toggle("gate", on);
-  $(".brand small").textContent = on ? "Olympic Club day" : "Practice signup";
   for (const bar of document.querySelectorAll('meta[name="theme-color"]')) { // the phone's status bar
     bar.dataset.usual ||= bar.content;
     bar.content = on ? (bar.media.includes("dark") ? "#9c2b22" : "#c0362c") : bar.dataset.usual;
@@ -363,11 +371,31 @@ const checkinQueries = {
   readPractice: (id) => q(sb.from("practices").select("*").eq("id", id).gte("ends_at", practiceCutoff()).maybeSingle()),
 };
 
+let tournamentRefreshAt = 0, tournamentsPage;
+function syncTournamentWeeks() {
+  if (!S.session || Date.now() < tournamentRefreshAt) return;
+  const revision = sessionRevision;
+  const retryAt = tournamentRefreshAt = Date.now() + 60_000;
+  rpc("tournament_calendar").then((rows) => {
+    if (revision !== sessionRevision || retryAt !== tournamentRefreshAt) return;
+    S.tournaments = rows;
+    goldenGate();
+  }, () => {});
+}
+
+async function readTournamentScreen() {
+  const [feature, tournaments] = await Promise.all([
+    import("./tournaments.js?v=__BUILD__"),
+    rpc("tournament_calendar"),
+  ]);
+  tournamentsPage = feature.tournamentsPage;
+  return { tournaments };
+}
+
 let activeRefresh = null;
 function refresh({ background = false, replace = false, updateRoster = false } = {}) {
-  if (
-    !sb || !S.authKnown || S.view === "training" || S.view === "sets" || S.view === "new-player"
-  ) {
+  if (S.view !== "tournaments") syncTournamentWeeks();
+  if (!sb || !S.authKnown || S.view === "training" || S.view === "sets" || S.view === "new-player") {
     render();
     return Promise.resolve();
   }
@@ -419,10 +447,12 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         else if (view === "checkin") data = await coachCheckin.readScreen(ci, current, checkinQueries);
         else if (view === "plays") data = await readPlaysScreen(playId);
         else if (view === "skills") data = await readSkillsScreen();
+        else if (view === "tournaments") data = await readTournamentScreen();
         else if (view !== "news") data = await readPracticeScreen(uid, managed, opened, current);
       }
       if (!current()) return;
       Object.assign(S, data, { readyScreen: screen, err: null, loadedAt: S.now });
+      if (data.tournaments) tournamentRefreshAt = Date.now() + 60_000;
       if (view === "practices" && data.practices) saveSchedule(data.practices);
       if (view === "practices") {
         setTimeout(() => {
@@ -781,6 +811,7 @@ function drawMe(updateInPlace = false) {
       { class: "menu" + (S.menu ? " open" : "") },
       link("#practices", "Practices"),
       link("#training", "Training"),
+      link("#tournaments", "Tournaments"),
       link("#account", "Account and receipts"),
       isStaffRole() ? link("#coach", "Coach tools") : null,
     ),
@@ -918,6 +949,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       plays: "Loading plays…",
       skills: "Loading skills…",
       news: "Loading announcements…",
+      tournaments: "Loading tournaments…",
     };
     const back = S.view === "practices" ? null : h("a", { href: "#practices", class: "link", text: "← Practices" });
     const nav = S.view === "coach" && isAdmin() ? coachNav() : null;
@@ -956,6 +988,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     ? playsPage(act)
     : S.view === "skills"
     ? skillsPage(act)
+    : S.view === "tournaments"
+    ? tournamentsPage(S.tournaments || [], act)
     : practicesView();
   const content = [testNotice(), loadError, ...v].filter(Boolean);
   if (inPlace) {
@@ -1197,7 +1231,8 @@ function restore(root, keep) {
 function route() {
   const [x, tab] = location.hash.slice(1).split("/");
   const page = screenKey();
-  S.view = ["account", "coach", "checkin", "training", "plays", "skills", "new-player", "sets", "news"].includes(x)
+  S.view = ["account", "coach", "checkin", "training", "plays", "skills", "new-player", "sets", "news", "tournaments"]
+      .includes(x)
     ? x
     : "practices";
   if (S.view === "coach" || S.view === "checkin") loadCoach().catch(() => {}); // start now, while signing in
@@ -1284,6 +1319,8 @@ async function main() {
     showRecovery();
     if (changed) {
       nextSession();
+      tournamentRefreshAt = 0;
+      S.tournaments = null;
       account.reset();
       coachMembers?.reset();
       coachPayments?.reset();
@@ -1372,9 +1409,11 @@ async function main() {
     S.now = Date.now();
     if (document.visibilityState === "hidden") return;
     checkVersion(5 * 60e3);
+    goldenGate();
     const live = !S.session || S.view === "practices" || S.view === "checkin" ||
       (S.view === "coach" && S.coachTab === "practices" && isAdmin());
     if (!quiet() && live) refresh({ background: true });
+    else syncTournamentWeeks();
   }, 15000);
   // Say so as soon as the connection drops, and load again as soon as it's back.
   for (const change of ["online", "offline"]) {
@@ -1384,6 +1423,8 @@ async function main() {
   }
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
+    S.now = Date.now();
+    goldenGate();
     checkVersion(60e3);
     if (!quiet()) refresh({ background: true });
   });

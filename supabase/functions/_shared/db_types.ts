@@ -95,6 +95,7 @@ export interface DbFunctions {
   coach_save_discount_code: { p_id: string | null; p_code: string | null; p_percent: number | null; p_starts: string | null; p_ends: string | null; p_max_uses: number | null; p_practices: boolean | null; p_plans: string[] | null; p_active: boolean | null; p_note: string | null };
   coach_save_pause: { p_user: string | null; p_starts: string | null; p_ends: string | null; p_note: string | null };
   coach_save_play: { p_title: string | null; p_kind: string | null; p_body: Json | null; p_formation?: string | null; p_id?: string | null; p_allow_replace?: boolean | null };
+  coach_save_tournament: { p_name: string | null; p_starts_on: string | null; p_ends_on: string | null; p_id?: string | null; p_pool_name?: string | null; p_price_cents?: number | null; p_response_due_on?: string | null; p_payment_due_on?: string | null; p_is_big?: boolean | null };
   coach_save_video_clip: { p_kind: string | null; p_target: string | null; p_title: string | null; p_url: string | null };
   coach_set_blocked: { p_user: string | null; p_blocked: boolean | null; p_note: string | null };
   coach_set_bookings_paused: { p_paused: boolean | null; p_note?: string | null };
@@ -335,6 +336,7 @@ export interface DbFunctions {
   team_news_feed: Record<string, never>;
   teamup_credit_cents: { p_user: string | null };
   tier_of: { p_user: string | null; p_at?: string | null };
+  tournament_calendar: Record<string, never>;
   true_up_credit: { p_signup: string | null; p_card: number | null };
   update_checkout_refund_state: { p_refund: string | null; p_state: string | null };
   update_coach_charge_refund_status: { p_refund: string | null; p_status: string | null };
@@ -435,6 +437,7 @@ export interface DbFunctionReturns {
   coach_save_discount_code: string | null;
   coach_save_pause: Json;
   coach_save_play: string | null;
+  coach_save_tournament: string | null;
   coach_save_video_clip: string | null;
   coach_set_blocked: null;
   coach_set_bookings_paused: Json;
@@ -675,6 +678,7 @@ export interface DbFunctionReturns {
   team_news_feed: Json;
   teamup_credit_cents: number | null;
   tier_of: unknown;
+  tournament_calendar: { id: string | null; name: string | null; starts_on: string | null; ends_on: string | null; pool_name: string | null; price_cents: number | null; response_due_on: string | null; payment_due_on: string | null; is_big: boolean | null; golden_gate_from: string | null }[];
   true_up_credit: number | null;
   update_checkout_refund_state: null;
   update_coach_charge_refund_status: null;
