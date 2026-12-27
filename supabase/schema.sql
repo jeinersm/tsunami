@@ -1222,7 +1222,7 @@ CREATE TABLE public.profiles (
     cap_numbers text[],
     cap_numbers_added jsonb,
     season_notes_off boolean DEFAULT false NOT NULL,
-    season_match_on boolean DEFAULT false NOT NULL,
+    season_match_on boolean DEFAULT true NOT NULL,
     CONSTRAINT profiles_allergies_check CHECK ((char_length(allergies) <= 1000)),
     CONSTRAINT profiles_cap_numbers_added_check CHECK (((cap_numbers IS NULL) = (cap_numbers_added IS NULL))),
     CONSTRAINT profiles_cap_numbers_check CHECK (((array_ndims(cap_numbers) = 1) AND (array_lower(cap_numbers, 1) = 1) AND ((cardinality(cap_numbers) >= 1) AND (cardinality(cap_numbers) <= 3)) AND (array_position(cap_numbers, NULL::text) IS NULL) AND (cap_numbers <@ ARRAY['1'::text, '1A'::text, '2'::text, '3'::text, '4'::text, '5'::text, '6'::text, '7'::text, '8'::text, '9'::text, '10'::text, '11'::text, '12'::text, '13'::text, '14'::text, '15'::text]) AND ((cardinality(cap_numbers) < 2) OR (cap_numbers[1] <> cap_numbers[2])) AND ((cardinality(cap_numbers) < 3) OR ((cap_numbers[1] <> cap_numbers[3]) AND (cap_numbers[2] <> cap_numbers[3]))))),
@@ -1300,7 +1300,7 @@ COMMENT ON COLUMN public.profiles.season_notes_off IS 'True when the player turn
 -- Name: COLUMN profiles.season_match_on; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.profiles.season_match_on IS 'The player opted in to appearing in practice matches.';
+COMMENT ON COLUMN public.profiles.season_match_on IS 'The player has not opted out of practice matches.';
 
 --
 -- Name: choose_usawp_membership(text); Type: FUNCTION; Schema: public; Owner: -
