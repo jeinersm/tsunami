@@ -52,6 +52,7 @@ erDiagram
   public__staff_notes
   public__team_news
   public__tiers
+  public__tournaments
   public__venues
   public__video_clips
   teamup__account_credits
@@ -153,6 +154,7 @@ erDiagram
   teamup__customers ||--o{ teamup__not_same : "a"
   teamup__customers ||--o{ teamup__not_same : "b"
   public__profiles |o--o{ teamup__not_same : "decided_by"
+  public__profiles |o--o{ public__tournaments : "created_by"
   public__profiles |o--o{ usawp__answers : "answered_by"
   teamup__customers |o--o{ usawp__answers : "customer_id"
   public__profiles |o--o{ usawp__answers : "profile_id"

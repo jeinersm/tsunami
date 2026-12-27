@@ -490,6 +490,18 @@
         .concat([{ id, title: p_title, kind: p_kind, formation, body: p_body }]);
       return id;
     },
+    tournament_calendar: () => F.tournaments || [],
+    coach_save_tournament: (args) => {
+      if (!F.staff) return { error: { message: "Coaches only." } };
+      F.tournaments ||= [];
+      const id = args.p_id || "tournament-" + (F.tournaments.length + 1);
+      const row = Object.fromEntries(Object.entries(args).map(([key, value]) => [key.slice(2), value]));
+      const monday = new Date(row.starts_on + "T12:00:00Z");
+      monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+      row.golden_gate_from = row.is_big ? monday.toISOString().slice(0, 10) : null;
+      F.tournaments = [...F.tournaments.filter((t) => t.id !== id), { ...row, id }];
+      return id;
+    },
     my_skills: () => F.skills || { skills: [], statuses: {}, notes: {} },
     set_my_skill_status: ({ p_skill, p_status }) => {
       F.skills = F.skills || { skills: [], statuses: {}, notes: {} };

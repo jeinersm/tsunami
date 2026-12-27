@@ -308,6 +308,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - to their _(staff-view.js)_
 - Announcement posted. _(team-news.js)_
 - Announcement removed. _(team-news.js)_
+- Tournament saved. _(tournaments.js)_
 - Video clip added. _(video-clips.js)_
 - Video clip removed. _(video-clips.js)_
 
@@ -399,3 +400,4 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Checking two-step sign-in… _(staff-view.js)_
 - Coach tools are for coaches. Need them? Ask an admin to add you. _(staff-view.js)_
 - No active announcements right now. _(team-news.js)_
+- No upcoming tournaments. _(tournaments.js)_
