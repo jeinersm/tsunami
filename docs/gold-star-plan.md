@@ -44,7 +44,7 @@ As of December 26, 2026. "Left" also covers items that are built but not yet pro
 - [ ] F20: name a second maintainer, who then sets up the repo and ships one change.
 - [ ] F15: the second admin follows two pages of the runbook on staging.
 - [ ] F35: five players and two coaches try the main tasks on their own phones.
-- [ ] Phase 8: confirm or correct the four guesses about tournaments.
+- [x] Phase 8: confirm or correct the four guesses about tournaments.
 
 What must happen before launch is separate: see "Left before launch" in [HANDOFF.md](../HANDOFF.md).
 
@@ -663,7 +663,7 @@ What a player sees:
   - *Done when:* no number appears twice on a team, every number is allowed for that player's position, and no cap
     number appears on any other kind of session.
 
-### Unconfirmed: guesses for James to check
+### Confirmed by James (Dec 26, 2026)
 
 These are guesses about how the club runs tournaments. Settle them before building T4.
 
@@ -671,7 +671,7 @@ These are guesses about how the club runs tournaments. Settle them before buildi
 2. Memberships and Complimentary don't cover tournaments, the same as events now.
 3. Players who drop out get a full refund until a date the coach sets. After that, they get one only if someone on the
    waitlist takes the spot.
-4. Travel, hotels, game schedules and scores stay out of the first version.
+4. Travel, hotels, game schedules and scores stay out of the first version (travel is not the team's job; optional player travel-info collection to ease planning can come after v1).
 
 ## Phase 9: Player development
 
