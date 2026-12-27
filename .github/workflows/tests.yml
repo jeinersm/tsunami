@@ -151,6 +151,7 @@ jobs:
           TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
         run: |
           deno task check 2>&1 | tee "$RUNNER_TEMP/tsunami-test/deno-check.log"
+          deno run --allow-read --allow-env scripts/check_js.ts 2>&1 | tee "$RUNNER_TEMP/tsunami-test/check-js.log"
           deno task lint 2>&1 | tee "$RUNNER_TEMP/tsunami-test/deno-lint.log"
           deno fmt --check 2>&1 | tee "$RUNNER_TEMP/tsunami-test/deno-fmt.log"
           deno task test:functions --coverage="$RUNNER_TEMP/coverage" 2>&1 | tee "$RUNNER_TEMP/tsunami-test/edge.log"
