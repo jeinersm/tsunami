@@ -16,6 +16,7 @@
 const { chromium, devices } = require("playwright");
 const { testAppErrors, testSentErrors } = require("./app-errors.cjs");
 const { testCapNumbers } = require("./cap-numbers.cjs");
+const { testClubRecords } = require("./club-records.cjs");
 const { testCoaching } = require("./coaching.cjs");
 const { testPlayMirror } = require("./play-mirror.cjs");
 const { testPlays } = require("./plays.cjs");
@@ -318,6 +319,8 @@ let shot = 0;
 // Dec 28: the Features panel in Setup (0.6 KB) took coach tools just past 210, now 212.
 // Big tournament weeks add the Pacific-date check to the shared shell. Booking now uses 147 KB of budget.
 // Primary nav strip and account jump-pills add ~0.5 KB gzipped to the shared shell. Coach tools now uses 207 KB.
+// Dec 28: the link and loader for Club records, and the switch for pinned team news, took booking just past 150, now 151.
+// Their screens load only when opened.
 // Also Dec 28: the TeamUp import (9 KB) now loads when its tab opens, which makes room in coach tools for check-in taps
 // that wait for a signal. The deck timer's styles took booking just past 150, now 151.
 const BUDGETS = [
@@ -2918,7 +2921,7 @@ async function done(t) {
       return (await nav.locator("details[open] a").allInnerTexts()).join(", ");
     };
     ok(
-      await sections("People") === "Members, USA Water Polo, TeamUp" &&
+      await sections("People") === "Members, USA Water Polo, TeamUp, Club records" &&
         await sections("Money") === "Payments, Reports",
       "a group's other sections open in a list, one list at a time",
     );
@@ -3818,6 +3821,7 @@ async function done(t) {
     await done(t);
 
     await testTournaments({ browser, base, page, done, ok, fixtures });
+    await testClubRecords({ browser, base, page, done, ok, fixtures, coachFixtures });
     await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
 
     // 12. Event card for a player: name, tags, dates, and the database's reason they cannot sign up.
@@ -5316,7 +5320,7 @@ async function done(t) {
     const featuresBox = t.p.locator("#features");
     ok(
       /Player tiers/.test(await featuresBox.innerText()) &&
-        await featuresBox.getByText("Off", { exact: true }).isVisible(),
+        await featuresBox.locator(".li", { hasText: "Player tiers" }).getByText("Off", { exact: true }).isVisible(),
       "setup: Features lists player tiers, off to begin with",
     );
     await featuresBox.getByRole("button", { name: "Turn on player tiers" }).click();
