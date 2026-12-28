@@ -1263,9 +1263,8 @@ function practicesTab() {
     stripeUrl,
     practiceForm,
     practiceScheduleDialog,
-    openFocus: () =>
-      import("./coach-focus.js?v=__BUILD__").then((m) => m.openFocus({ act, modal, now: S.now }))
-        .catch(() => toast("Couldn't open the monthly focus. Try again.", true)),
+    modal,
+    toast,
     openRoster: (id) => {
       S.open[id] = true;
       S.manage[id] = true;
