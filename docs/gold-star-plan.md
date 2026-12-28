@@ -733,11 +733,8 @@ January 1, 2027: 30-second possession, a 20-second reset that events can choose 
 throw, a live ball off the end line, minor misconduct exclusions, direct shots from outside 6 m, and a goal area that
 reaches 2 m past each post. Swim sets work in yards or meters, with a ball set, a goalie set and hip mobility added.
 
-**Skills progression (`fix/coach-reviewed-skills`, migration timestamp after Wave 2)**
-
-- **Recreational Fundamentals:** Add taking a free pass under light pressure and catching/passing while treading.
-- **Intermediate:** Add 5-man (man-down) defense & field-blocking lane basics alongside 6-on-5 offense.
-- **Competitive:** Add drawing exclusions legally (sealing hips at set/drives) and 6-on-5 re-entry & shot-clock management.
+**Skills progression: done.** Six more skills: restarting with a free throw, catching and passing while treading, five-player
+defense, field blocking, drawing exclusions legally, and the 6-on-5 clock and re-entry.
 
 **Later-wave on-deck coaching workflow**
 

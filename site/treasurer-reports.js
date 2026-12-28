@@ -1,0 +1,151 @@
+import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
+import { downloadCsv, h, money } from "./view-helpers.js?v=__BUILD__";
+
+export async function readTreasurer(from, to) {
+  const range = { p_start: from, p_end: to };
+  const [summary, deferred, pools] = await Promise.all([
+    rpc("admin_treasurer_summary", range),
+    rpc("admin_deferred_revenue", { p_as_of: to }),
+    rpc("admin_pool_permit_roi", range),
+  ]);
+  return { from, to, summary, deferred, pools };
+}
+
+const price = (cents) => cents == null ? "Unavailable" : money(cents);
+const currency = (cents) => cents == null ? "" : (cents / 100).toFixed(2);
+function metrics(s) {
+  return [
+    ["Gross charges", s.gross_cents, true],
+    ["Refunds", s.refunds_cents, true],
+    ["Direct payments to coaches", s.manual_cents, true],
+    ["Recorded Stripe fees", s.recorded_stripe_fees_cents, true],
+    ["Estimated fees on charges missing fees", s.estimated_missing_fees_cents, true],
+    ["Charges missing recorded fees", s.charges_without_fee],
+    ["Net after refunds and fees (includes estimates)", s.net_app_cents, true],
+    ["Stripe account bank payouts" + (s.payouts_live === false ? " (test mode)" : ""), s.bank_payout_cents, true],
+    ["Complimentary players", s.complimentary_players],
+    ["Complimentary practice visits", s.complimentary_visits],
+    ["Complimentary value at posted drop-in price", s.complimentary_value_cents, true],
+  ];
+}
+
+function table(title, headers, rows) {
+  const grid = h(
+    "table",
+    { class: "mini", "aria-label": title },
+    h("thead", {}, h("tr", {}, headers.map((label) => h("th", { scope: "col", text: label })))),
+    h(
+      "tbody",
+      {},
+      rows.map(([label, ...values]) =>
+        h("tr", {}, h("th", { scope: "row", text: label }), values.map((value) => h("td", { text: value })))
+      ),
+    ),
+  );
+  return h(
+    "section",
+    { class: "panel" },
+    h("h2", { text: title }),
+    headers.length === 2
+      ? grid
+      : h("div", { class: "scrollx", tabindex: "0", role: "region", "aria-label": title }, grid),
+  );
+}
+
+export function treasurerView(r, period, changePeriod, act) {
+  const download = () =>
+    downloadCsv("tsunami-treasurer-" + r.from + "-" + r.to + ".csv", [
+      "Report",
+      "From",
+      "Through",
+      "Item",
+      "Count",
+      "Estimated count",
+      "Average attendance",
+      "Amount (USD)",
+    ], [
+      ...metrics(r.summary).map((
+        [label, value, cash],
+      ) => ["Financial summary", r.from, r.to, label, cash ? "" : value, "", "", cash ? currency(value) : ""]),
+      ...r.deferred.map((
+        d,
+      ) => [
+        "Deferred revenue",
+        "",
+        r.to,
+        d.plan,
+        d.memberships,
+        d.estimated_memberships,
+        "",
+        currency(d.deferred_cents),
+      ]),
+      ...r.pools.flatMap((p) => [
+        ["Pool permits", r.from, r.to, p.pool + " practices", p.practices_held, "", "", ""],
+        [
+          "Pool permits",
+          r.from,
+          r.to,
+          p.pool + " check-ins",
+          p.checkins,
+          "",
+          p.average_attendance,
+          currency(p.revenue_cents),
+        ],
+      ]),
+    ]);
+  const periodLabels = [["this_year", "This year"], ["last_year", "Last year"], ["last_12", "Last 12 months"]];
+  return [
+    h(
+      "section",
+      { class: "panel" },
+      h("h2", { text: "Treasurer (501c3)" }),
+      h(
+        "div",
+        { class: "row between" },
+        h(
+          "label",
+          { class: "f" },
+          "Reporting period",
+          h("select", {
+            onchange: (event) => changePeriod(event.target.value),
+          }, periodLabels.map(([value, text]) => h("option", { value, text, selected: value === period }))),
+        ),
+        h("button", { class: "btn primary", text: "Download CSV", onclick: download }),
+      ),
+      h("p", { class: "muted", text: r.from + " through " + r.to }),
+      h("button", {
+        class: "btn",
+        text: "Sync Stripe payouts",
+        onclick: () =>
+          act(() => fn("money-check", { payout_from: r.from, payout_to: r.to }), "Stripe bank payouts synced."),
+      }),
+      h("p", {
+        class: "muted",
+        text:
+          "Payouts cover the Stripe account by arrival date. Missing processing fees use the observed rate for this period when available.",
+      }),
+    ),
+    table(
+      "Financial summary",
+      ["Metric", "Total"],
+      metrics(r.summary).map(([label, value, cash]) => [label, cash ? price(value) : value]),
+    ),
+    table(
+      "Deferred revenue as of " + r.to,
+      ["Plan", "Memberships", "Using plan price", "Deferred"],
+      r.deferred.map((d) => [d.plan, d.memberships, d.estimated_memberships, price(d.deferred_cents)]),
+    ),
+    h("p", {
+      class: "muted",
+      text:
+        "Current paid terms that cross December 31 are prorated by remaining days. Terms without a matching payment use the plan price.",
+    }),
+    table("Pool permit ROI", [
+      "Indoor pool",
+      "Practices held",
+      "Check-ins",
+      "Average attendance",
+      "Net practice payments",
+    ], r.pools.map((p) => [p.pool, p.practices_held, p.checkins, p.average_attendance, price(p.revenue_cents)])),
+  ];
+}
