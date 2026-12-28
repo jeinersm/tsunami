@@ -7,6 +7,7 @@ import { idOf, type Rpc } from "../_shared/types.ts";
 import { applyCodeAction } from "../_shared/discounts.ts";
 import { createLogger, type LogSink, requestIdFrom } from "../_shared/log.ts";
 import { recordRefundFailed, refundFailed } from "../_shared/refund_core.ts";
+import { refundTournamentPayment } from "../_shared/tournament.ts";
 
 export type { Rpc };
 export type StripeLike = Pick<Stripe, "webhooks" | "paymentIntents" | "refunds" | "subscriptions" | "invoices">;
@@ -104,6 +105,7 @@ async function checkoutCompleted(session: Stripe.Checkout.Session, deps: Deps) {
   if (session.mode !== "payment") return { ignored: "not a one-time payment" };
   if (session.metadata?.kind === "membership_once") return await membershipOnce(session, deps);
   if (session.metadata?.kind === "pack") return await packPaid(session, deps);
+  if (session.metadata?.kind === "tournament") return await tournamentPaid(session, deps);
   const signupId = session.metadata?.signup_id ?? session.client_reference_id;
   const intent = idOf(session.payment_intent);
   if (!signupId || !intent) return { ignored: "no signup or payment intent" };
@@ -236,6 +238,30 @@ async function packPaid(session: Stripe.Checkout.Session, deps: Deps) {
   });
   deps.log?.(`bootcamp pack ${intent} refunded: ${res.reason}`);
   return { refunded: intent, reason: res.reason, refund: refund.id };
+}
+
+// A tournament spot (20261228150000_tournament_payments.sql). If they lost the spot or had already paid, the database
+// marks the whole payment as owed back. A refund that can't be sent now is tried again every hour.
+async function tournamentPaid(session: Stripe.Checkout.Session, deps: Deps) {
+  const intent = idOf(session.payment_intent);
+  const payment = session.metadata?.tournament_payment_id ?? session.client_reference_id;
+  if (!intent || !payment) return { ignored: "no tournament payment or payment intent" };
+  if (session.payment_status !== "paid") return { waiting: session.payment_status };
+  const pi = await deps.stripe.paymentIntents.retrieve(intent, { expand: ["latest_charge"] });
+  const charge = pi.latest_charge && typeof pi.latest_charge === "object" ? pi.latest_charge : null;
+  const res = await deps.rpc<{ payment: string; refund: boolean; already: boolean }>("complete_tournament_payment", {
+    p_payment: payment,
+    p_intent: intent,
+    p_session: session.id,
+    p_amount: session.amount_total ?? pi.amount_received ?? pi.amount,
+    p_receipt: charge?.receipt_url ?? null,
+  });
+  if (!res.refund) return { tournament: res };
+  const refund = await refundTournamentPayment(deps, res.payment).catch((e) => {
+    deps.log?.(`tournament refund ${intent} not sent yet`, e instanceof Error ? e.message : e);
+    return "failed";
+  });
+  return { tournament: res, refund };
 }
 
 // Idempotent: the same key always returns the same refund, and an already refunded charge is not an error. Stripe

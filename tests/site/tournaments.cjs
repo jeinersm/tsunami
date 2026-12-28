@@ -213,6 +213,91 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
   await p.getByRole("button", { name: "Save tournament" }).waitFor({ state: "detached" });
   await done(staffView);
 
+  // Payments (20261228150000).
+  const priced = (more) =>
+    spring({
+      price_cents: 6000,
+      payment_due_on: "2027-04-01",
+      refund_until: "2027-03-20",
+      field_taken: 2,
+      my_answer: "in",
+      my_role: "field",
+      my_status: "spot",
+      my_payment: "due",
+      my_payment_cents: 6000,
+      my_pay_by: "2027-04-01",
+      ...more,
+    });
+  const payer = await page(
+    browser,
+    base,
+    fixtures({ tournaments: [priced()], tournamentRosters: { spring: names } }),
+    "#tournaments",
+    "",
+    march1,
+  );
+  await payer.p.getByText("Pay $60 by Thu, Apr 1, 2027 to keep your spot.").waitFor();
+  await payer.p.getByRole("button", { name: "Pay $60 for Spring Open" }).click();
+  await payer.p.waitForURL(/checkout\.stripe\.test\/pay\/spring/);
+  ok(
+    payer.calls.some((c) => c.name === "create-checkout" && c.body.tournament_id === "spring"),
+    "tournaments: a player with a spot pays through Stripe Checkout",
+  );
+  await done(payer);
+
+  const back = await page(
+    browser,
+    base,
+    fixtures({ tournaments: [priced()], tournamentRosters: { spring: names } }),
+    "#tournaments",
+    "?tournament=spring",
+  );
+  await back.p.getByText("Confirming your payment with Stripe…").waitFor();
+  const noButton = await back.p.getByRole("button", { name: /^Pay/ }).count() === 0;
+  await back.p.evaluate(() => (window.__FIXTURES.tournaments[0].my_payment = "paid"));
+  await back.p.getByText("You're paid for Spring Open.").waitFor();
+  ok(
+    noButton && await back.p.getByText("You paid $60.").isVisible() && !back.p.url().includes("tournament="),
+    "tournaments: back from Stripe, the page waits for the payment to be confirmed",
+  );
+  await back.p.getByRole("group", { name: "Your answer for Spring Open" }).getByRole("button", { name: "Out" }).click();
+  await back.p.getByText("Your spot goes to the next player waiting.").waitFor();
+  ok(
+    await back.p.getByText(/You'll get your \$60 back/).isVisible(),
+    "tournaments: giving up a paid spot says what happens to the money",
+  );
+  await back.p.getByRole("button", { name: "Keep" }).click();
+  await done(back);
+
+  const owing = fixtures({
+    staff: true,
+    tournaments: [priced({ my_answer: null, my_role: null, my_status: null, my_payment: null })],
+    tournamentRosters: {
+      spring: [
+        { ...roster[0], payment: "late", pay_by: "2027-02-25" },
+        { ...roster[2], status: "spot", payment: "paid" },
+        { ...roster[3], answer: "out", payment: "dropped" },
+      ],
+    },
+  });
+  owing.tables.profiles[0].role = "admin";
+  const money = await page(browser, base, owing, "#tournaments", "", march1);
+  await money.p.getByText("Roster (2)").waitFor();
+  ok(
+    await money.p.getByText("Payment missed: Ana Alpha").isVisible(),
+    "tournaments: a missed payment shows without opening the roster",
+  );
+  await money.p.getByText("Roster (2)").click();
+  await money.p.getByText("Out (1): Cy Charlie (refund if the spot is filled)").waitFor();
+  await money.p.getByRole("button", { name: "Mark paid: Ana Alpha" }).click();
+  await money.p.getByRole("button", { name: "Undo paid: Ana Alpha" }).waitFor();
+  ok(
+    await money.p.getByText("Payment missed").count() === 0 &&
+      await money.p.getByRole("button", { name: /paid: Bo Bravo/ }).count() === 0,
+    "tournaments: an admin marks a player as paid outside the app",
+  );
+  await done(money);
+
   const guest = await page(browser, base, fixtures({ session: null, tournaments: [march] }), "#tournaments");
   await guest.p.getByRole("button", { name: "Sign in", exact: true }).waitFor();
   ok(
