@@ -23,13 +23,11 @@ export function safetyView() {
       "section",
       { class: "panel" },
       h("h2", { text: "Tell the club" }),
-      club
-        ? h("p", { text: "Use the club's form to report harassment, unsafe behavior or an injury at a team event." })
-        : h("p", {
-          text: S.session
-            ? "Talk to a coach or board member you trust. The club's report form isn't linked here yet."
-            : "Sign in to see the club's report form, or talk to a coach or board member you trust.",
-        }),
+      club ? h("p", { text: "Report harassment, unsafe behavior or a team injury on the club's form." }) : h("p", {
+        text: S.session
+          ? "Talk to a coach or board member you trust."
+          : "Sign in to see the club's report form, or talk to a coach.",
+      }),
       /^https:\/\//i.test(club || "") ? out(club, "Open the club's report form") : null,
     ),
     h(
@@ -37,11 +35,10 @@ export function safetyView() {
       { class: "panel" },
       h("h2", { text: "Report outside the club" }),
       h("p", {
-        text:
-          "The U.S. Center for SafeSport takes reports of sexual misconduct and other abuse in sport. You can report anonymously.",
+        text: "For sexual misconduct and other abuse in sport. You can report anonymously.",
       }),
       out(CENTER_URL, "Report to the Center for SafeSport"),
-      h("p", { text: "USA Water Polo takes reports of other misconduct and explains who handles what." }),
+      h("p", { text: "For other misconduct, and to see who handles what." }),
       out(USAWP_URL, "USA Water Polo reporting options"),
     ),
   ];
