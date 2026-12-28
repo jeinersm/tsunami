@@ -5,7 +5,7 @@
       "kind": "steps",
       "steps": [
         {
-          "say": "Set up in 4-2. 6 has the ball on the right wing.",
+          "say": "Set up in 4-2. 6 has the ball on the right wing. Count down the 20-second exclusion, take the first clean look, and call the returning defender at re-entry.",
           "at": {
             "1": [
               55,
@@ -399,7 +399,7 @@
             92,
             176
           ],
-          "say": "Set up in 4-2. 1 has the ball on the left wing.",
+          "say": "Set up in 4-2. 1 has the ball on the left wing. Count down the 20-second exclusion, take the first clean look, and call the returning defender at re-entry.",
           "jobs": {
             "1": "Hold on left wing with the ball, eyes on middle and 3.",
             "4": "Top left, ready to slide toward the ball.",
@@ -693,7 +693,7 @@
       "kind": "steps",
       "steps": [
         {
-          "say": "Standard US 6-on-6 umbrella. 3 has the ball up top; 1 and 2 are on the strong left side.",
+          "say": "Start in the US 6-on-6 umbrella with the ball at 3. This version opens the 1-2 side for a right-handed finisher. Mirror the setup to 4-5 for a strong lefty.",
           "at": {
             "1": [
               64,
@@ -956,6 +956,10 @@
             "X6": [
               360,
               101
+            ],
+            "G": [
+              360,
+              49
             ]
           },
           "jobs": {
@@ -964,7 +968,8 @@
             "X2": "Hold the left gap between 2 and 3, ready to challenge strong side.",
             "X4": "Hold the right gap between 3 and 4, ready to challenge strong side.",
             "X1": "Watch left wing (1) and cut off wet entry passes.",
-            "X5": "Watch right wing (5) and track weak-side backdoor drives."
+            "X5": "Watch right wing (5) and track weak-side backdoor drives.",
+            "G": "Call the M drop early. Tell X3 to front set and X6 to hold behind."
           }
         },
         {
@@ -1018,6 +1023,10 @@
             "X6": [
               345,
               101
+            ],
+            "G": [
+              360,
+              49
             ]
           },
           "ball": [
@@ -1030,7 +1039,8 @@
             "X3": "Hold the front double-team on set's left shoulder.",
             "X6": "Shift slightly left behind set.",
             "X4": "Sag toward the middle to discourage top skip passes.",
-            "X5": "Tuck off 5 to watch the backdoor drive."
+            "X5": "Tuck off 5 to watch the backdoor drive.",
+            "G": "Square to the ball. Call the corner X1 blocks, take the other corner, and count down the clock."
           }
         },
         {
@@ -1084,6 +1094,10 @@
             "X6": [
               352,
               101
+            ],
+            "G": [
+              360,
+              49
             ]
           },
           "ball": [
@@ -1096,7 +1110,8 @@
             "X3": "Stay dropped in front of set.",
             "X4": "Shift into the 3-4 gap to guard against the swing pass.",
             "X5": "Track weak-side backdoor cuts.",
-            "X6": "Hold behind set."
+            "X6": "Hold behind set.",
+            "G": "Square to the ball. Call the corner X2 blocks, take the other corner, and count down the clock."
           }
         },
         {
@@ -1150,6 +1165,10 @@
             "X6": [
               360,
               101
+            ],
+            "G": [
+              360,
+              49
             ]
           },
           "ball": [
@@ -1162,7 +1181,8 @@
             "X3": "Stay dropped in front of set to complete the M.",
             "X1": "Tuck slightly off 1 to jump cross-pool skips.",
             "X5": "Tuck slightly off 5 to jump skips.",
-            "X6": "Hold behind set."
+            "X6": "Hold behind set.",
+            "G": "Square to the ball. Call the corner the gap defender blocks, take the other corner, and count down the clock."
           }
         },
         {
@@ -1216,6 +1236,10 @@
             "X6": [
               368,
               101
+            ],
+            "G": [
+              360,
+              49
             ]
           },
           "ball": [
@@ -1228,7 +1252,8 @@
             "X3": "Stay dropped in front of set.",
             "X2": "Shift into the 2-3 gap.",
             "X1": "Track weak-side backdoor cuts.",
-            "X6": "Hold behind set."
+            "X6": "Hold behind set.",
+            "G": "Square to the ball. Call the corner X4 blocks, take the other corner, and count down the clock."
           }
         },
         {
@@ -1282,6 +1307,10 @@
             "X6": [
               375,
               101
+            ],
+            "G": [
+              360,
+              49
             ]
           },
           "ball": [
@@ -1294,7 +1323,8 @@
             "X3": "Hold the front double-team on set's right shoulder.",
             "X6": "Shift slightly right behind set.",
             "X2": "Sag toward the middle to discourage skips.",
-            "X1": "Watch weak-side backdoor drive."
+            "X1": "Watch weak-side backdoor drive.",
+            "G": "Square to the ball. Call the corner X5 blocks, take the other corner, and count down the clock."
           }
         }
       ]
@@ -1354,6 +1384,10 @@
             "X6": [
               360,
               101
+            ],
+            "G": [
+              360,
+              49
             ]
           },
           "jobs": {
@@ -1362,7 +1396,8 @@
             "X4": "Drop to set when ball is on the left (1, 2, or 3); press when ball is at 4.",
             "X1": "Press 1 tightly with hips up, no foul.",
             "X3": "Press 3 tightly with hips up, no foul.",
-            "X5": "Press 5 tightly with hips up, no foul."
+            "X5": "Press 5 tightly with hips up, no foul.",
+            "G": "Call which flat drops and make sure the on-ball defender knows which corner to block."
           }
         },
         {
@@ -1416,6 +1451,10 @@
             "X6": [
               350,
               101
+            ],
+            "G": [
+              360,
+              49
             ]
           },
           "ball": [
@@ -1428,7 +1467,8 @@
             "X2": "Press 2 and stunt toward the passing lane.",
             "X3": "Press 3 tightly.",
             "X5": "Watch 5 and cheat slightly toward 4 if the ball swings.",
-            "X6": "Stay behind set, ball-side."
+            "X6": "Stay behind set, ball-side.",
+            "G": "Square to the ball. Call the corner X1 blocks, take the other corner, and count down the clock."
           }
         },
         {
@@ -1482,6 +1522,10 @@
             "X6": [
               355,
               101
+            ],
+            "G": [
+              360,
+              49
             ]
           },
           "ball": [
@@ -1494,7 +1538,8 @@
             "X1": "Press 1.",
             "X3": "Press 3.",
             "X5": "Press 5.",
-            "X6": "Hold behind set."
+            "X6": "Hold behind set.",
+            "G": "Square to the ball. Call the corner X2 blocks, take the other corner, and count down the clock."
           }
         },
         {
@@ -1548,6 +1593,10 @@
             "X6": [
               360,
               101
+            ],
+            "G": [
+              360,
+              49
             ]
           },
           "ball": [
@@ -1560,7 +1609,8 @@
             "X2": "Press 2 and stay ready to switch drop if ball goes right.",
             "X1": "Press 1.",
             "X5": "Press 5.",
-            "X6": "Hold behind set."
+            "X6": "Hold behind set.",
+            "G": "Square to the ball. Call the corner X3 blocks, take the other corner, and count down the clock."
           }
         },
         {
@@ -1614,6 +1664,10 @@
             "X6": [
               365,
               101
+            ],
+            "G": [
+              360,
+              49
             ]
           },
           "ball": [
@@ -1626,7 +1680,8 @@
             "X3": "Press 3.",
             "X5": "Press 5.",
             "X1": "Press 1.",
-            "X6": "Hold behind set."
+            "X6": "Hold behind set.",
+            "G": "Square to the ball. Call the corner X4 blocks, take the other corner, and count down the clock."
           }
         },
         {
@@ -1680,6 +1735,10 @@
             "X6": [
               370,
               101
+            ],
+            "G": [
+              360,
+              49
             ]
           },
           "ball": [
@@ -1692,7 +1751,8 @@
             "X5": "Press 5 tightly.",
             "X3": "Press 3.",
             "X1": "Watch 1 and cheat slightly toward 2 on a swing.",
-            "X6": "Stay behind set, ball-side."
+            "X6": "Stay behind set, ball-side.",
+            "G": "Square to the ball. Call the corner X5 blocks, take the other corner, and count down the clock."
           }
         }
       ]
@@ -1702,7 +1762,7 @@
       "kind": "steps",
       "steps": [
         {
-          "say": "Early wing-out: before the shot even lands, wings 1 and 5 break wide with heads up.",
+          "say": "Wings 1 and 5 break wide when our goalie secures the ball. Our goalie is off-screen at the other end and starts the break with a safe outlet to 3 here, or to a free wing.",
           "at": {
             "1": [
               85,
@@ -1737,7 +1797,7 @@
             "1": "Break wide toward the left sideline early, head up.",
             "5": "Break wide toward the right sideline early, head up.",
             "3": "Drive straight down the middle lane with eyes on both wings.",
-            "G": "On defense: protect cage and talk to your two defenders."
+            "G": "Opposing goalie: square to the ball and talk to both defenders as the break develops."
           }
         },
         {
@@ -1773,13 +1833,13 @@
             245
           ],
           "jobs": {
-            "1": "Stay wide to stretch X2\u2014don't bunch into the middle.",
+            "1": "Stay wide to stretch X2—don't bunch into the middle.",
             "5": "Stay wide to stretch X4.",
             "3": "Attack straight at the 5m line until a defender commits."
           }
         },
         {
-          "say": "Read 1: Defender steps to middle\u2014hit the open wing to slide inside and shoot.",
+          "say": "Read 1: Defender steps to middle—hit the open wing to slide inside and shoot.",
           "at": {
             "1": [
               145,
@@ -1832,7 +1892,7 @@
           }
         },
         {
-          "say": "Read 2: Both defenders stay wide\u2014middle drives to 5m, fakes once, and slides across cage.",
+          "say": "Read 2: Both defenders stay wide—middle drives to 5m, fakes once, and slides across cage.",
           "at": {
             "1": [
               125,
@@ -1891,7 +1951,7 @@
       "kind": "steps",
       "steps": [
         {
-          "say": "Exclusion called on X6! Ball goes immediately to a safe perimeter hand (2).",
+          "say": "Exclusion called on X6! Ball goes immediately to a safe perimeter hand (2). Count down the 20-second exclusion, take the first clean look, and call the returning defender at re-entry.",
           "at": {
             "1": [
               64,
@@ -1943,7 +2003,7 @@
             283
           ],
           "jobs": {
-            "2": "Secure the ball safely on the perimeter\u2014don't rush a bad pass.",
+            "2": "Secure the ball safely on the perimeter—don't rush a bad pass.",
             "3": "Get ready to drive to the right post (the one big move).",
             "6": "Prepare to slide to the left post.",
             "1": "Hold wide on the left wing outside the 2m box.",
@@ -2075,12 +2135,12 @@
             176
           ],
           "jobs": {
-            "1": "Catch cleanly on the left wing and start the stagger or 6-in.",
-            "2": "Top left, balanced and ready.",
-            "4": "Top right, balanced and ready.",
-            "6": "Left post, hands ready.",
-            "3": "Right post, hands ready.",
-            "5": "Right wing, balanced and ready."
+            "1": "Catch cleanly on the left wing (4-2 spot 1) and start the stagger or 1-in.",
+            "2": "Top left (4-2 spot 4), balanced and ready.",
+            "4": "Top right (4-2 spot 5), balanced and ready.",
+            "6": "Left post (4-2 spot 2), hands ready.",
+            "3": "Right post (4-2 spot 3), hands ready.",
+            "5": "Right wing (4-2 spot 6), balanced and ready."
           }
         }
       ]
@@ -2090,7 +2150,7 @@
       "kind": "steps",
       "steps": [
         {
-          "say": "4-2 man-up: 6 has the ball on the right wing; defense is packed low.",
+          "say": "4-2 man-up: 6 has the ball on the right wing; defense is packed low. Count down the 20-second exclusion, take the first clean look, and call the returning defender at re-entry.",
           "at": {
             "1": [
               55,
@@ -2303,7 +2363,7 @@
       "kind": "steps",
       "steps": [
         {
-          "say": "3-3 Man-Up: three players on the 2m line (wings outside the box + center post) and three shooters at 5-6m.",
+          "say": "3-3 Man-Up: three players on the 2m line (wings outside the box + center post) and three shooters at 5-6m. Count down the 20-second exclusion, take the first clean look, and call the returning defender at re-entry.",
           "at": {
             "6": [
               660,
@@ -2490,6 +2550,10 @@
             "X4": [
               255,
               270
+            ],
+            "G": [
+              360,
+              49
             ]
           },
           "jobs": {
@@ -2497,7 +2561,8 @@
             "X5": "Guard top-right shooter (5) and top passing lanes.",
             "X4": "Guard top-left shooter (2) and top passing lanes.",
             "X3": "Cover right wing (6) and right post entry lane.",
-            "X1": "Cover left wing (1) and left post entry lane."
+            "X1": "Cover left wing (1) and left post entry lane.",
+            "G": "Call the shell around X2. Count down the exclusion and call who picks up the returning player."
           }
         },
         {
@@ -2547,6 +2612,10 @@
             "X4": [
               305,
               290
+            ],
+            "G": [
+              360,
+              49
             ]
           },
           "ball": [
@@ -2558,7 +2627,8 @@
             "X4": "Pinch toward 4 with shot-blocking arm up.",
             "X3": "Stay in the passing lane between 5/6 and 3.",
             "X1": "Stay in the passing lane between 2/1 and 3.",
-            "X2": "Hold center post (3) and block cross-cage looks."
+            "X2": "Hold center post (3) and block cross-cage looks.",
+            "G": "Square to the ball. Call the corner the first blocker blocks, take the other corner, and count down the clock."
           }
         },
         {
@@ -2608,6 +2678,10 @@
             "X4": [
               325,
               270
+            ],
+            "G": [
+              360,
+              49
             ]
           },
           "ball": [
@@ -2619,7 +2693,8 @@
             "X3": "Cover 6 and block the wing dump-down.",
             "X4": "Shift right into the middle lane to stop the pass to 3 or 4.",
             "X1": "Slide in slightly to watch the cross-pool skip to 1.",
-            "X2": "Shift slightly right on 3."
+            "X2": "Shift slightly right on 3.",
+            "G": "Square to the ball. Call the corner X5 blocks, take the other corner, and count down the clock."
           }
         },
         {
@@ -2669,6 +2744,10 @@
             "X4": [
               225,
               290
+            ],
+            "G": [
+              360,
+              49
             ]
           },
           "ball": [
@@ -2680,7 +2759,8 @@
             "X1": "Cover 1 and block the wing dump-down.",
             "X5": "Shift left into the middle lane.",
             "X3": "Slide in slightly to watch the skip to 6.",
-            "X2": "Shift slightly left on 3."
+            "X2": "Shift slightly left on 3.",
+            "G": "Square to the ball. Call the corner X4 blocks, take the other corner, and count down the clock."
           }
         }
       ]
@@ -2913,7 +2993,7 @@
       "kind": "steps",
       "steps": [
         {
-          "say": "Hole set (6) is fronted and locked up by X6. Don't force a bad entry\u2014drive through.",
+          "say": "Hole set (6) is fronted and locked up by X6. Don't force a bad entry—drive through.",
           "at": {
             "1": [
               64,
@@ -3129,7 +3209,7 @@
       "steps": [
         {
           "name": "Set",
-          "say": "Press the strong left side (1, 2, 3); weak-side right flat/wing (X4/X5) drops to double set.",
+          "say": "Press 1, 2 and 3 if the main shooting threat is a right-hander on 1-2. X4 or X5 drops onto set. If a strong lefty is at 4 or 5, stay tight there and call the drop from the other side.",
           "at": {
             "1": [
               64,
@@ -3178,6 +3258,10 @@
             "X6": [
               360,
               101
+            ],
+            "G": [
+              360,
+              49
             ]
           },
           "jobs": {
@@ -3186,7 +3270,8 @@
             "X5": "Cheat high into the 4-5 gap to discourage cross-pool skips.",
             "X1": "Press 1 tightly with hips up.",
             "X2": "Press 2 tightly with hips up.",
-            "X3": "Press 3 tightly with hips up."
+            "X3": "Press 3 tightly with hips up.",
+            "G": "Call the drop side and name the shooter we need to stay tight on."
           }
         },
         {
@@ -3240,6 +3325,10 @@
             "X6": [
               350,
               101
+            ],
+            "G": [
+              360,
+              49
             ]
           },
           "ball": [
@@ -3250,7 +3339,8 @@
             "X1": "Tight press on 1, arms up.",
             "X4": "Hold the front double-team on set.",
             "X5": "Split the 4-5 gap and watch for a skip pass.",
-            "X6": "Shift ball-side behind set."
+            "X6": "Shift ball-side behind set.",
+            "G": "Square to the ball. Call the corner X1 blocks, take the other corner, and count down the clock."
           }
         },
         {
@@ -3304,6 +3394,10 @@
             "X6": [
               355,
               101
+            ],
+            "G": [
+              360,
+              49
             ]
           },
           "ball": [
@@ -3314,10 +3408,79 @@
             "X2": "Press 2 with a live shot-blocking arm.",
             "X4": "Hold the drop in front of set.",
             "X5": "Stay in the 4-5 gap.",
-            "X6": "Hold behind set."
+            "X6": "Hold behind set.",
+            "G": "Square to the ball. Call the corner X2 blocks, take the other corner, and count down the clock."
           }
         },
-        { "name": "3", "say": "Ball at 3 (point). X3 presses hard with hips up; X4 holds the drop in front of set.", "at": { "1": [64, 160], "2": [185, 300], "3": [360, 360], "4": [535, 300], "5": [656, 160], "6": [360, 140], "X1": [105, 160], "X2": [215, 267], "X3": [360, 323], "X4": [388, 183], "X5": [565, 200], "X6": [360, 101] }, "ball": [360, 333], "jobs": { "X3": "Press 3 with hips up and a live shot-blocking arm.", "X4": "Hold the drop in front of set.", "X5": "Split the 4-5 gap and watch the cross-pool skip.", "X6": "Stay behind set." } },
+        {
+          "name": "3",
+          "say": "Ball at 3 (point). X3 presses hard with hips up; X4 holds the drop in front of set.",
+          "at": {
+            "1": [
+              64,
+              160
+            ],
+            "2": [
+              185,
+              300
+            ],
+            "3": [
+              360,
+              360
+            ],
+            "4": [
+              535,
+              300
+            ],
+            "5": [
+              656,
+              160
+            ],
+            "6": [
+              360,
+              140
+            ],
+            "X1": [
+              105,
+              160
+            ],
+            "X2": [
+              215,
+              267
+            ],
+            "X3": [
+              360,
+              323
+            ],
+            "X4": [
+              388,
+              183
+            ],
+            "X5": [
+              565,
+              200
+            ],
+            "X6": [
+              360,
+              101
+            ],
+            "G": [
+              360,
+              49
+            ]
+          },
+          "ball": [
+            360,
+            333
+          ],
+          "jobs": {
+            "X3": "Press 3 with hips up and a live shot-blocking arm.",
+            "X4": "Hold the drop in front of set.",
+            "X5": "Split the 4-5 gap and watch the cross-pool skip.",
+            "X6": "Stay behind set.",
+            "G": "Square to the ball. Call the corner X3 blocks, take the other corner, and count down the clock."
+          }
+        },
         {
           "name": "4",
           "say": "Ball swings to 4! X4 sprints out immediately to shot-block; X5 recovers to 5; X2 stunts.",
@@ -3369,6 +3532,10 @@
             "X6": [
               368,
               101
+            ],
+            "G": [
+              360,
+              49
             ]
           },
           "ball": [
@@ -3379,7 +3546,8 @@
             "X4": "Close out fast on 4 with blocking arm up.",
             "X5": "Recover cleanly to 5.",
             "X2": "Stunt toward the middle to slow down any entry while X4 closes out.",
-            "X6": "Hold behind set, right shoulder."
+            "X6": "Hold behind set, right shoulder.",
+            "G": "Square to the ball. Call the corner X4 blocks, take the other corner, and count down the clock."
           }
         },
         {
@@ -3433,6 +3601,10 @@
             "X6": [
               372,
               101
+            ],
+            "G": [
+              360,
+              49
             ]
           },
           "ball": [
@@ -3443,7 +3615,8 @@
             "X5": "Press 5 tightly with arms up.",
             "X4": "Stay tight on 4.",
             "X2": "Stunt toward set from the weak side.",
-            "X6": "Hold behind set, right shoulder."
+            "X6": "Hold behind set, right shoulder.",
+            "G": "Square to the ball. Call the corner X5 blocks, take the other corner, and count down the clock."
           }
         }
       ]

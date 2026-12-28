@@ -319,6 +319,7 @@ const BUDGETS = [
     hash: "#practices",
     ready: "#p-p-open",
     files: 16,
+    // The Wave 8 shared-shell additions take the booking screen just over 147 KiB.
     kb: 148,
     ms: 1500,
     playerOnly: true,
@@ -3743,6 +3744,30 @@ async function done(t) {
 
     await testCapNumbers({ browser, base, page, done, ok, fixtures, practice, OTHER });
     await testPlays({ browser, base, page, done, ok, fixtures, practice });
+    t = await page(
+      browser,
+      base,
+      fixtures({
+        session: null,
+        tables: {
+          club_alerts: [{
+            id: "closure",
+            title: "Pool closed: MLK Jr. Pool",
+            pivot_note: "Meet at Hi Tops at 7 PM.",
+            pin_until: new Date(Date.now() + 2 * HOUR).toISOString(),
+          }],
+        },
+      }),
+    );
+    const closure = t.p.locator("#app > .banner.bad[role=alert]");
+    await closure.getByText("Pool closed: MLK Jr. Pool").waitFor();
+    ok(
+      await closure.getByText("Meet at Hi Tops at 7 PM.").isVisible() &&
+        !(await closure.getByRole("button", { name: "Dismiss alert" }).count()),
+      "pool closure: signed-out visitors see the pinned pivot note without staff controls",
+    );
+    await done(t);
+
     await testTournaments({ browser, base, page, done, ok, fixtures });
     await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
 
@@ -9499,6 +9524,47 @@ async function done(t) {
         !(await t.p.getByText(/Older staff change/).count()),
       "a delayed older activity page cannot overwrite the newly selected member's activity",
     );
+    await done(t);
+
+    t = await page(
+      browser,
+      base,
+      coachFixtures({
+        treasurerSummary: {
+          gross_cents: 21000,
+          refunds_cents: 3000,
+          manual_cents: 1000,
+          recorded_stripe_fees_cents: 600,
+          estimated_missing_fees_cents: 0,
+          charges_without_fee: 0,
+          net_app_cents: 17400,
+          bank_payout_cents: 15800,
+          payouts_live: false,
+          complimentary_players: 2,
+          complimentary_visits: 3,
+          complimentary_value_cents: 4500,
+        },
+        treasurerDeferred: [{ plan: "Annual", memberships: 1, estimated_memberships: 0, deferred_cents: 24822 }],
+        treasurerPools: [{
+          pool: "Jean E. Brink Pool",
+          practices_held: 2,
+          checkins: 23,
+          average_attendance: 11.5,
+          revenue_cents: 17300,
+        }],
+      }),
+      "#coach/reports",
+    );
+    await openReport(t.p, "Treasurer");
+    await t.p.getByRole("heading", { name: "Treasurer (501c3)", exact: true }).waitFor();
+    ok(
+      await t.p.getByRole("row", { name: /^Stripe account bank payouts .*\$158$/ }).isVisible() &&
+        await t.p.getByRole("table", { name: "Pool permit ROI" }).getByText("Jean E. Brink Pool").isVisible(),
+      "treasurer: the report shows separate bank payouts and indoor pool totals",
+    );
+    const boardCsv = t.p.waitForEvent("download");
+    await t.p.getByRole("button", { name: "Download CSV", exact: true }).click();
+    ok((await boardCsv).suggestedFilename().startsWith("tsunami-treasurer-"), "treasurer: downloads the board CSV");
     await done(t);
 
     // Your data: download it, and close the account (blocked first, then with warnings and a typed confirmation).

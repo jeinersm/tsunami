@@ -16,6 +16,7 @@ erDiagram
   public__booking_checkout_reservations
   public__checkin_codes
   public__checkout_refund_states
+  public__club_alerts
   public__coach_charge_attempts
   public__coach_refund_attempts
   public__credits
@@ -54,6 +55,7 @@ erDiagram
   public__team_news
   public__tiers
   public__tournaments
+  public__treasurer_payout_days
   public__venues
   public__video_clips
   teamup__account_credits
@@ -83,6 +85,7 @@ erDiagram
   public__profiles |o--o{ public__agreements : "published_by"
   public__profiles ||--o{ public__booking_checkout_reservations : "user_id"
   public__practices ||--o{ public__checkin_codes : "practice_id"
+  public__practices ||--o{ public__club_alerts : "practice_id"
   public__profiles ||--o{ public__coach_charge_attempts : "actor"
   public__signups ||--o{ public__coach_charge_attempts : "signup_id"
   public__profiles ||--o{ public__coach_refund_attempts : "actor_id"
