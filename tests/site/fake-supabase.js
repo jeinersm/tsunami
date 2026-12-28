@@ -626,7 +626,7 @@
       F.deadlines = F.deadlines.filter((d) => d.id !== a.p_id);
       return null;
     },
-    // Practice leads and follow-up (20261229030000_practice_leads_and_radar.sql).
+    // Practice leads and follow-up (20261229120000_practice_leads_and_radar.sql).
     coach_set_monthly_focus: (a) => {
       F.tables.monthly_focus = [{ month: a.p_month, focus: a.p_focus }];
       return null;
