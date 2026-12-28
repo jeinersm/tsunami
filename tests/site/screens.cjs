@@ -61,6 +61,7 @@ async function photograph(page, folder, name, { scrolled = null } = {}) {
     null,
     { timeout: 5000 },
   ).catch(() => {});
+  const before = page.viewportSize();
   let first = true;
   for (const [size, viewport] of Object.entries(SIZES)) {
     await page.setViewportSize(viewport);
@@ -93,6 +94,7 @@ async function photograph(page, folder, name, { scrolled = null } = {}) {
       );
     }
   }
+  await page.setViewportSize(before); // the scenario may go on, at its own size
 }
 
 const pictures = (folder) =>
