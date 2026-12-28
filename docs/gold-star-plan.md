@@ -9,7 +9,7 @@ waitlist owner, club approvals) are not repeated here.
 
 ## Done and left
 
-As of December 26, 2026. "Left" also covers items that are built but not yet proved the way their "Done when" asks.
+As of December 27, 2026. "Left" also covers items that are built but not yet proved the way their "Done when" asks.
 
 | Phase | Done | Left |
 |---|---|---|
@@ -20,14 +20,14 @@ As of December 26, 2026. "Left" also covers items that are built but not yet pro
 | 5. Data kept only as needed | F16 | F17: publish the policy |
 | 6. Proof and people | F18 | F20: a second maintainer |
 | 7. Easy and a pleasure to use | F26 to F34, F36 to F48, James's five extra moments, and the recap's rank and match | Phone checks, F35 |
-| 8. Tournaments | The saved top three cap numbers | Everything else, when James says so |
-| 9. Player development | D1 to D6 are merged (PRs 124, 126 to 131); pool SVG, formation & rename, craft loop, #training hub | D1 to D6: use at practice. D7 to D9 |
+| 8. Tournaments | The saved top three cap numbers, T1 and T2 | T3 to T5 |
+| 9. Player development | D1 to D8 | Use at practice, the coach review follow-ups, D9 |
 
 **To build**
 
 - [x] The season recap's rank and match (Phase 7).
-- [ ] Tournaments (Phase 8). T1 and T2 are in draft review. Rosters, payments and cap numbers follow.
-- [ ] Player development (Phase 9): finish Wave 2 (#135–#139), apply the coach-review fixes below (`fix/coach-reviewed-training` and `fix/coach-reviewed-skills`), then D7 to D9 and the on-deck practice-plan upgrades.
+- [ ] Tournaments (Phase 8): rosters, payments and cap numbers (T3 to T5). T1 and T2 are merged.
+- [ ] Player development (Phase 9): the coach review follow-ups below, the on-deck practice-plan upgrades, then D9.
 
 **To try or check**
 
@@ -610,8 +610,8 @@ Left out: Apple and Google Wallet passes, because Apple charges $99 a year, agai
 
 ## Phase 8: Tournaments
 
-James approved starting with the tournament calendar and Golden Gate weeks. In production, coaches can still add
-a tournament as a general event. This phase gives tournaments their own calendar, rosters, payments and cap numbers.
+James approved starting with the tournament calendar and Golden Gate weeks, which are live. Coaches can still add a
+tournament as a general event. This phase gives tournaments their own calendar, rosters, payments and cap numbers.
 
 Decided by James, Dec 23:
 
@@ -635,11 +635,11 @@ What a player sees:
   and dates, and fill in the pool, price and deadlines later.
   - *Done when:* a tournament with only a name and dates shows to members and can't be answered or paid for until its
     deadlines are set.
-  - [x] Calendar implementation is ready for draft review.
+  - [x] Merged in PR 144.
 - **T2, Golden Gate weeks.** A coach ticks "Big tournament", and the app wears the Golden Gate look from that Monday
   until the tournament ends. The look itself, and Olympic Club days, belong to Phase 7 and don't wait for this.
   - *Done when:* the look turns on and off by itself at the right Pacific times.
-  - [x] Golden Gate week logic is ready for draft review.
+  - [x] Merged in PR 144.
 - **T3, rosters.** Players answer In, Maybe or Out by a deadline. Spots go in the order players said In, with separate
   field and goalie limits, and everyone after that is on a waitlist in the same order. Maybe doesn't hold a spot. A coach
   can change the roster by hand, as on any signup list; nothing more is built for that.
@@ -665,7 +665,7 @@ What a player sees:
 
 ### Confirmed by James (Dec 26, 2026)
 
-These are guesses about how the club runs tournaments. Settle them before building T4.
+How the club runs tournaments, for T4.
 
 1. Players each pay a set price to the club, and the club pays the tournament's entry fee.
 2. Memberships and Complimentary don't cover tournaments, the same as events now.
@@ -898,8 +898,8 @@ Each reviewer gives an A or better when all of this is true:
 3. **Second maintainer (F20):** who.
 4. **Required password characters (F2):** done Dec 22. James set Supabase's password requirements to lowercase,
    uppercase letters and digits.
-5. **Tournaments (Phase 8):** confirm or correct the four guesses listed there, before T4 is built.
-6. **Player development (Phase 9):** the order of D2 to D8.
+5. **Tournaments (Phase 8):** done Dec 26. James confirmed the four guesses listed there.
+6. **Player development (Phase 9):** done. D2 to D8 are merged.
 
 Decided: stay on the Supabase Free plan (F13), because Pro would cut the app's savings by about a quarter.
 
@@ -907,7 +907,7 @@ Decided: stay on the Supabase Free plan (F13), because Pro would cut the app's s
 
 Suggested order: Phase 1, then Phase 2, then 3 and 4 together, then 5 and 6. Phase 7 can run alongside any of them,
 since it touches only the site; F26 first, because coaches see it now. Phase 8 comes later, when James says so.
-Phase 9 has James's go-ahead and continues with D2.
+Phase 9 has James's go-ahead. D1 to D8 are merged.
 
 | Phase | Pull requests | Needs you |
 |---|---|---|
@@ -918,7 +918,7 @@ Phase 9 has James's go-ahead and continues with D2.
 | 5 | 2 | Retention limits; privacy policy approval |
 | 6 | 3 | A second maintainer |
 | 7 | about 20 | Approve the new colours on screenshots; five players and two coaches for the usability test |
-| 8 | about 3: T1 and T2, T3 and T4, T5 | The four guesses; a go-ahead to start |
-| 9 | D1 is PR 124; about one each for D2 to D9 | The order of D2 to D8 |
+| 8 | about 3: T1 and T2, T3 and T4, T5 | A go-ahead for T3 to T5 |
+| 9 | D1 is PR 124; about one each for D2 to D9 | Try D1 to D8 at practice |
 
 Phases 1 and 2 need almost nothing from you and can start right away.

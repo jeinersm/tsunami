@@ -22,22 +22,47 @@ jobs:
   # The site calls the database and Edge Functions directly. Publishing it before their rollout breaks it for players,
   # so stop if production is missing a migration or function from this commit (scripts/check_live_backend.py).
   # Read-only; uses the same database secret as the backups.
+  # After a merge that changes them too, deploy.yml is still bringing them and starts this workflow again when it is done.
+  # So if production only lacks those and a deploy is running, this run ends without publishing instead of failing.
   live-backend:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check production has this commit's migrations and Edge Functions
+        id: check
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if ! command -v psql; then
             sudo apt-get update
             sudo apt-get install -y postgresql-client
           fi
-          python3 scripts/check_live_backend.py
+          code=0
+          python3 scripts/check_live_backend.py || code=$?
+          if [ "$code" = 0 ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$code" = 3 ] && [ "$GITHUB_EVENT_NAME" = push ]; then
+            active=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?branch=main&per_page=20" \
+              --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+            if [ "$active" -gt 0 ]; then
+              echo "::notice::Deploy to production is still running. It publishes the site when it finishes."
+              echo "ready=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          exit "$code"
 
   deploy:
     needs: [tests, live-backend]
+    if: needs.live-backend.outputs.ready == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

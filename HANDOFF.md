@@ -16,27 +16,35 @@ This file is the current status and what is left. Read it first, then:
   change did, the hosted rehearsals, the TeamUp import and duplicate review, hosting and DNS).
 - [docs/gold-star-plan.md](docs/gold-star-plan.md): the findings, what is done and what is left.
 
-## Pick up here (December 26, 2026)
+## Pick up here (December 27, 2026)
 
-For any agent or person taking over. **Phase 9 Wave 1 (D1–D6) is 100% merged into `main`** (`1887a7d`):
-- `#124` (D1 plays & practice plan), `#126` (`fd6fc93`, Phase 9 docs + 13 plays JSON), `#127` (`1a79c4c`, D2 play editor), `#128` (`4f90a21`, D3 position quizzes), `#129` (`2fc64ba`, D5 new player guide), `#130` (`5e8261f`, D6 swim sets & dryland), `#131` (`1887a7d`, D4 skills checklist with migration `20261226000000_skills_checklist.sql`, 16/16 green).
+For any agent or person taking over. Several agents work on this repo at once, so check the
+[open pull requests](https://github.com/jeinersm/tsunami/pulls) and their latest pushes before starting anything.
 
-### Wave 2
+**Merged and live:**
 
-**Wave 2 is 100% merged into `main`** (`#132` pool SVG, `#133` formation & rename `20261226010000`, `#134` play craft loop, `#135` `#training` hub `592b9f0`, `#136` private season rank & opt-out practice matching `20261226020000`, `#137` `DbFunctionReturns` `eecb421`, `#138` Phase 9 invariants/threat model & quarterly restore drill `5dd86d4`).
+- **Player development (Phase 9), D1 to D8:** plays, the play editor, quizzes, skills checklist, new player guide, swim
+  sets, video links and team news, plus the Training page.
+- **Tournaments (Phase 8), T1 and T2:** the calendar and Golden Gate weeks. Rosters, payment and cap numbers (T3 to T5)
+  are not built. James confirmed the four guesses about tournaments on December 26.
+- **Season recap:** rank and practice matching.
+- **Safety and operations:** coach refund reservations (#148), separate cron tokens (#150), error alerts, optional Resend
+  email and the daily staging check (#151), dispute recording (#155), and the board guide (#166).
 
+**Next:**
 
-3. **Ops Run 8** follows Wave 2. Set up the external uptime monitor, run the F12 alert drills on staging, and rehearse
-   a refund that fails before settlement and a renewal event that arrives before the first-charge event. Use Stripe test mode.
-
-4. **Queued after Wave 2:**
-   - **D7 (`feat/video-clips`) & D8 (`feat/team-news`):** Patches are built; bump their migration timestamps strictly above `20261226020000` before applying, then run `scripts/schema_snapshot.sh`.
-   - **Coaching corrections:** `fix/coach-reviewed-training` has the corrected playbook, guide, and deck sets.
-     `fix/coach-reviewed-skills` adds the skills progression and stays after the two Wave 2 migrations.
-     If we merge the skills update first, give D7 and D8 timestamps newer than that migration as well.
-   - **PR #122 checklist:** The app domain is live. A real sign-in and Stripe test payment at the new address remain.
-   - **Load club plays in the app:** Plays in the menu → "Add plays from a file" → [tsunami-plays.json](docs/plays/tsunami-plays.json) and [tsunami-plays-batches-1-2.json](docs/plays/tsunami-plays-batches-1-2.json).
-   - **Tournaments (Phase 8):** Only after James confirms the four open guesses.
+1. **Merge in timestamp order.** Several open pull requests have migrations. A deploy refuses a migration older than the
+   latest one applied, so merge the lowest timestamp first and rename any that falls behind.
+2. **Load the club plays in the app:** Plays in the menu, "Add plays from a file", then
+   [tsunami-plays.json](docs/plays/tsunami-plays.json) and
+   [tsunami-plays-batches-1-2.json](docs/plays/tsunami-plays-batches-1-2.json). Use the files from `main` after #160,
+   which put the goal at the top. Plays loaded before that must be uploaded again.
+3. **Stripe dispute events:** select `charge.dispute.created` and `charge.dispute.closed` on the test webhook endpoint and
+   on staging's ([docs/deployment.md](docs/deployment.md), step 1). Until then Stripe doesn't tell the app about disputes.
+4. **Coach review corrections:** what is left is under "Coach review follow-ups" in the plan.
+5. **Operations checks:** set up the external uptime monitor, run the F12 alert drills on staging, and rehearse a refund
+   that fails before settlement and a renewal event that arrives before the first-charge event. Use Stripe test mode.
+6. **New address:** a real sign-in and a Stripe test payment at app.tsunamipolo.org.
 
 **How James works**
 
@@ -63,10 +71,10 @@ For any agent or person taking over. **Phase 9 Wave 1 (D1–D6) is 100% merged i
   deploy, so say when a pull request has a migration ([docs/deployment.md](docs/deployment.md)). Never change production's database by
   hand: `drift.yml` compares it with the migrations every night and opens an issue if they differ.
 
-## Status (Dec 26, 2026)
+## Status (Dec 27, 2026)
 
-**Production** (project `vpmfdpfyziyjyicebbcc`, Free plan) matches `main` (`1887a7d`):
-- All migrations through `20261226020000_season_rank_match.sql` (including `20261225220000_plays.sql` and `20261226000000_skills_checklist.sql`) are merged on `main`.
+**Production** (project `vpmfdpfyziyjyicebbcc`, Free plan) follows `main`:
+- Every migration on `main` is applied, through `20261227070000_close_account_wipe_allergies.sql`.
 - All 15 Edge Functions are deployed from `main`, so the pinned Stripe API version (`2025-02-24.acacia`) is live.
 - The site at https://app.tsunamipolo.org (Cloudflare Pages) serves `main`: the `?v=` on its
   scripts is the start of the commit it was built from. It publishes from `main` only
@@ -75,7 +83,7 @@ For any agent or person taking over. **Phase 9 Wave 1 (D1–D6) is 100% merged i
 **The test site** is https://staging.sf-tsunami-signup.pages.dev, with its own Supabase project and Stripe sandbox. It
 updates itself after every merge, before production does ([docs/deployment.md](docs/deployment.md)).
 
-**Stripe** is in test mode. The test webhook endpoint has all 11 events. Beta testers have used the site since Dec 18;
+**Stripe** is in test mode. The test webhook endpoint has the first 11 events; the two dispute events still need selecting there. Beta testers have used the site since Dec 18;
 they were told test bookings and payments are cleared before launch, while their accounts stay.
 
 **Hosted rehearsals passed** on the live site with Stripe test mode (details in [docs/history.md](docs/history.md)):
@@ -107,8 +115,9 @@ sign-in logs show a need ([docs/decisions/0009-no-captcha-yet.md](docs/decisions
 
 Each needs James, or something only James can do. In rough order:
 
-1. **TeamUp's next charge is Dec 29.** Decide whether TeamUp keeps billing through the switch-over or those renewals
-   stop first. Coach tools, TeamUp, "Download renewal handoff (CSV)" lists each member's next charge and billing owner.
+1. **TeamUp keeps running until mid-January at the earliest** (James, Dec 27), so its Dec 29 charges go ahead there. Pick
+   the switch-over date, then decide which later renewals TeamUp still bills. Coach tools, TeamUp, "Download renewal
+   handoff (CSV)" lists each member's next charge and billing owner.
 2. **Email out of spam.** Choose a tsunamipolo.org mailbox in Google Workspace and generate its DKIM key in Google
    Admin (Apps, Google Workspace, Gmail, Authenticate email); publish it at `google._domainkey`, then move the Supabase
    SMTP settings and the `SMTP_USER` / `SMTP_PASSWORD` secrets to that mailbox. Also check Supabase's email rate limit
@@ -130,7 +139,7 @@ Each needs James, or something only James can do. In rough order:
    the final TeamUp upload, reconcile, open Tsunami, announce
    ([docs/member-announcement-draft.md](docs/member-announcement-draft.md)), and the WordPress menu link.
 10. **Stripe live mode**, only when James says so: run `select public.clear_test_mode_data();` (preview) and then with
-    `'CLEAR TEST-MODE DATA'`, then set the live keys, a live webhook endpoint with the same 11 events,
+    `'CLEAR TEST-MODE DATA'`, then set the live keys, a live webhook endpoint with the 13 events in step 1,
     `STRIPE_ALLOW_LIVE=true` and `stripeMode: "live"` ([docs/deployment.md](docs/deployment.md), step 7).
 
 **Stripe API version.** Pinned in `_shared/lib.ts` as `STRIPE_API_VERSION` (2025-02-24.acacia, stripe-node 17.7.0);
