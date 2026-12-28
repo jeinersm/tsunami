@@ -418,7 +418,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .chart .xl{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:var(--sp-1);margin-top:var(--sp-2);font-size:var(--fs-1);color:var(--muted)}
 .chart .xl span{white-space:nowrap;text-align:center;overflow:visible;width:0;justify-self:center}
 .chart .xl span:last-child{width:max-content;justify-self:end}
-@media (max-width:360px){.chart .xl .alt{visibility:hidden}}
+@media (max-width:560px){.chart .xl .alt{visibility:hidden}}
 .chart .tip{position:absolute;top:-6px;transform:translate(-50%,-100%);background:var(--text);color:var(--card);font-size:var(--fs-2);line-height:1.35;padding:var(--sp-3) var(--sp-5);border-radius:var(--r-1);width:max-content;max-width:220px;text-align:center;pointer-events:none;z-index:2}
 .chart .tip[hidden]{display:none}
 .li.fixed{flex-wrap:nowrap}
