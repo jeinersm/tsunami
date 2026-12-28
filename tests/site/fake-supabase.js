@@ -428,6 +428,7 @@
       (F.log = F.log || []).push(["grant", a]);
       return {
         id: "cr-granted",
+        grant_reason: a.p_grant_reason || null,
         user_id: a.p_user,
         kinds: a.p_kinds?.length ? a.p_kinds : ["practice"],
         granted: a.p_count,
@@ -440,7 +441,13 @@
         teamup_pack: null,
       };
     },
-    coach_member_credits: () => F.memberCredits || [],
+    coach_member_credits: () => (F.memberCredits || []).map((c) => ({ grant_reason: null, ...c })),
+    coach_member_standing: () => F.memberStanding || { comp_reason: null, dropins: null },
+    coach_set_new_player: (a) => {
+      (F.log = F.log || []).push(["new_player", a]);
+      return null;
+    },
+    admin_grants_by_reason: () => F.treasurerGrants || [],
     admin_treasurer_summary: () => F.treasurerSummary,
     admin_deferred_revenue: () => F.treasurerDeferred || [],
     admin_pool_permit_roi: () => F.treasurerPools || [],
@@ -457,7 +464,7 @@
       F.myCode = null;
       return null;
     },
-    coach_discount_codes: () => F.codes || [],
+    coach_discount_codes: () => (F.codes || []).map((c) => ({ grant_reason: null, ...c })),
     coach_staff_invites: () => F.staffInvites || [],
     coach_invite_staff: (a) => {
       F.staffInvites = (F.staffInvites || []).filter((x) => x.email !== a.p_email)
