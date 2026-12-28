@@ -184,6 +184,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Copied … email _(staff-view.js)_
 - Couldn't load coach tools. Check your connection and try again. _(staff-view.js)_
 - Couldn't load the plays. Check your connection and try again. _(staff-view.js)_
+- Couldn't open the monthly focus. Try again. _(staff-view.js)_
 - No emails to copy yet. _(staff-view.js)_
 - Pick the player first. _(staff-view.js)_
 - s…. Paste them into Bcc. _(staff-view.js)_
@@ -232,6 +233,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - … Checked in. _(coach-checkin.js)_
 - Deadline removed. _(coach-club.js)_
 - Deadline saved. _(coach-club.js)_
+- Monthly focus saved. _(coach-focus.js)_
 - Blocked. _(coach-members.js)_
 - Complimentary ended. _(coach-members.js)_
 - Complimentary given. _(coach-members.js)_
@@ -317,6 +319,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - You're in. _(practices-view.js)_
 - You're in. Covered by your membership. _(practices-view.js)_
 - You're in. Paid with a credit. _(practices-view.js)_
+- Referee level saved. _(referees.js)_
 - Coach note cleared. _(skills.js)_
 - Private coach note saved. _(skills.js)_
 - Invite removed. _(staff-view.js)_
@@ -406,6 +409,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 
 - Nothing here yet. Your payments will show up here. _(account.js)_
 - Nothing on the schedule for the next four weeks. Check back soon. _(app.js)_
+- Couldn't load this list. Check your connection and reload the page. _(checkin-radar.js)_
+- No one right now. _(checkin-radar.js)_
 - Check-in is for coaches. Ask an admin if you need access. _(coach-checkin.js)_
 - Couldn't load the roster (…). Check your connection and try again. _(coach-checkin.js)_
 - Loading the roster… _(coach-checkin.js)_
@@ -443,6 +448,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No practices up yet. Check back soon. _(practices-view.js)_
 - No practices yet. Add one in Coach tools. _(practices-view.js)_
 - You're not signed up for anything yet. Pick a practice under All. _(practices-view.js)_
+- Couldn't load the referee levels. Reload the page to try again. _(referees.js)_
 - No skills in this tier yet. _(skills.js)_
 - Checking two-step sign-in… _(staff-view.js)_
 - Coach tools are for coaches. Ask an admin if you need access. _(staff-view.js)_

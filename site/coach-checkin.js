@@ -32,6 +32,7 @@ export function createCoachCheckin({
   now,
   isCurrent,
   currentUser,
+  refereesOn,
   renderAtTop,
   dropInCents,
   isStaff,
@@ -535,8 +536,8 @@ export function createCoachCheckin({
       );
     }
     if (c.mode === "teams") {
-      out.push(...teamsPanel(p, c, going));
-      return out;
+      out.push(...teamsPanel(p, c, going), refereePanel(p, c, going));
+      return out.filter(Boolean);
     }
     if (c.code && now() <= p.end) {
       out.push(
@@ -757,6 +758,17 @@ export function createCoachCheckin({
         )
         : null,
     );
+  }
+  // The referee tools load only where an admin has switched them on.
+  let referees = null;
+  function refereePanel(p, c, going) {
+    if (!refereesOn()) return null;
+    if (referees?.panel) return referees.panel(p, c, going);
+    referees ??= import("./referees.js?v=__BUILD__").then((mod) => {
+      referees = mod.createReferees({ act, render });
+      render();
+    }).catch(() => referees = null);
+    return null;
   }
   function teamsPanel(p, c, going) {
     const field = going.filter((s) => s.role !== "goalie"), goalies = going.filter((s) => s.role === "goalie");

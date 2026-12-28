@@ -11,6 +11,9 @@ The row at the top has four groups: **Today** (Practices), **People** (Members, 
   someone who came without signing up: their membership, Complimentary plan or a credit covers it as usual; otherwise
   they owe it (a Pay button in their app and a Pay link to send), paid another way, no charge, or **Charge card** if
   they turned on Coach charges on their Account page.
+- **Led by**, in a practice's form, puts a coach's or admin's short name on the card. **Monthly focus** sets what the
+  club is working on for each of the next six months. Players with a spot see it, along with the pool's notes (Setup,
+  Pools).
 - **Bulk edit practices**: admins pick a start date and can narrow by end date, weekday, pool, or current start time.
   Preview the dates before changing pools, hours, or field and goalie limits. Existing bookings stay attached, and
   saving is blocked if a lower limit would displace a booked or held spot.
@@ -63,6 +66,11 @@ The row at the top has four groups: **Today** (Practices), **People** (Members, 
 - **Team news** (Training, Team news): post announcements with a first and last day. With **Pinned announcements** on in
   Setup, Features (off to begin with), a coach can also pin one to the top of Practices. Players can hide it on their
   own device.
+- **Check-in radar** (top of the attendance report, for coaches and admins; its own switch): regulars who came at least
+  8 times in 8 weeks and have been away for 30 to 60 days, and newcomers who came once, 7 to 60 days ago. Players with a
+  spot coming up, on a break, paused or blocked are left out. TeamUp history counts up to the last import.
+- **Referee levels** (check-in, Teams; off until an admin turns them on): mark a player with a spot as learning to
+  referee or as a mentor, see suggested pairs, and work out equal quarters from the minutes and the number of teams.
 - **Tiers** (off until an admin turns on Player tiers in Setup, Features): Drop In and Member are automatic (by
   membership). Add your own and put players on them. A tier controls who can sign up and early access in hours for
   practices and for events. It never changes a price. Blocking a player works whether tiers are on or off.

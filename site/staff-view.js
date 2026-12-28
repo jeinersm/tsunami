@@ -1146,6 +1146,7 @@ function createCoachTools(mods) {
     setBusy,
     isBusy: () => busy,
     now: () => S.now,
+    refereesOn: () => featureOn("referee_program"),
     isCurrent: (c) => S.view === "checkin" && S.ci === c && isStaff(),
     currentUser: () => S.session?.user.id,
     renderAtTop: () => {
@@ -1262,6 +1263,9 @@ function practicesTab() {
     stripeUrl,
     practiceForm,
     practiceScheduleDialog,
+    openFocus: () =>
+      import("./coach-focus.js?v=__BUILD__").then((m) => m.openFocus({ act, modal, now: S.now }))
+        .catch(() => toast("Couldn't open the monthly focus. Try again.", true)),
     openRoster: (id) => {
       S.open[id] = true;
       S.manage[id] = true;
