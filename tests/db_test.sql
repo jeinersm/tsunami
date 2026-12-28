@@ -9809,6 +9809,7 @@ update public.profiles set role = 'coach' where id = :'W3_COACH';
     jsonb_array_length(public.my_video_clips()) = 0);
 rollback;
 \i supabase/migrations/20261227070000_close_account_wipe_allergies.sql
+\i supabase/migrations/20261227110000_pool_closure_crisis.sql
 -- Hotfix: close_account() wipes allergies, cap_numbers, season flags, and push queues, and fails if a new
 -- non-structural column is added to public.profiles without being handled in close_account().
 begin;
@@ -10016,4 +10017,60 @@ select public.request_email_send();
 select pg_temp.chk('cron tokens: email prefers the dedicated token',
   (select count(*) = 1 and bool_and(headers ->> 'x-cron-token' = 'fixture-email-only') from net.sent));
 rollback;
+-- Pool closure is atomic, works for staff with two-step sign-in, and keeps the public alert anonymous.
+begin;
+\set CRISIS_COACH 3ba70000-0000-0000-0000-000000000001
+\set CRISIS_CONF 3ba70000-0000-0000-0000-000000000002
+\set CRISIS_WAIT 3ba70000-0000-0000-0000-000000000003
+\set CRISIS_PRACTICE 3ba70000-0000-0000-0000-000000000009
+select pg_temp.acct(:'CRISIS_COACH', 'Crisis', 'Coach', date '1990-01-01');
+select pg_temp.acct(:'CRISIS_CONF', 'Crisis', 'Booked', date '1990-01-01');
+select pg_temp.acct(:'CRISIS_WAIT', 'Crisis', 'Waiting', date '1990-01-01');
+update public.profiles set role = 'coach' where id = :'CRISIS_COACH';
+insert into public.practices (id, title, starts_at, ends_at, opens_at, cancel_by)
+  values (:'CRISIS_PRACTICE', 'MLK Jr. Pool', now() + interval '30 minutes', now() + interval '2 hours',
+          now() - interval '1 day', now() + interval '10 minutes');
+insert into public.signups (practice_id, user_id, role, status, paid_via) values
+  (:'CRISIS_PRACTICE', :'CRISIS_CONF', 'field', 'confirmed', 'membership'),
+  (:'CRISIS_PRACTICE', :'CRISIS_WAIT', 'field', 'waitlist', null);
+insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values
+  (:'CRISIS_CONF', 'https://push.example.test/closure-confirmed', 'key', 'auth'),
+  (:'CRISIS_WAIT', 'https://push.example.test/closure-waitlist', 'key', 'auth');
+select pg_temp.as_user(:'CRISIS_CONF');
+select pg_temp.fails('pool closure: a player cannot cancel', format(
+  'select public.coach_crisis_cancel_practice(%L)', :'CRISIS_PRACTICE'), 'Staff only');
+select pg_temp.as_user(:'CRISIS_COACH', 'aal1');
+select pg_temp.fails('pool closure: a coach needs two-step verification', format(
+  'select public.coach_crisis_cancel_practice(%L)', :'CRISIS_PRACTICE'), 'two-step');
+select pg_temp.as_user(:'CRISIS_COACH');
+select public.coach_crisis_cancel_practice(:'CRISIS_PRACTICE', 'Meet at Hi Tops at 7 PM.');
+select pg_temp.chk('pool closure: both confirmed and waitlisted players are cancelled',
+  (select count(*) = 2 and bool_and(status = 'cancelled') from public.signups where practice_id = :'CRISIS_PRACTICE'));
+select pg_temp.chk('pool closure: emails mention the pivot and are queued for both players',
+  (select count(*) = 2 and bool_and(body like '%Hi Tops%') from public.email_outbox
+    where practice_id = :'CRISIS_PRACTICE' and kind = 'pool_closure'));
+select pg_temp.chk('pool closure: devices get one urgent push each without a duplicate routine push',
+  (select count(*) = 2 and bool_and(kind = 'pool_closure') from public.push_outbox
+    where user_id in (:'CRISIS_CONF', :'CRISIS_WAIT')));
+select pg_temp.chk('pool closure: default pin lasts two hours beyond practice',
+  (select a.pin_until = p.ends_at + interval '2 hours' from public.club_alerts a
+    join public.practices p on a.practice_id = p.id where a.practice_id = :'CRISIS_PRACTICE'));
+select pg_temp.chk('pool closure: retry does not send another blast',
+  public.coach_crisis_cancel_practice(:'CRISIS_PRACTICE') ->> 'already' = 'true');
+select id as crisis_alert from public.club_alerts where practice_id = :'CRISIS_PRACTICE' \gset
+set local role anon;
+select pg_temp.chk('pool closure: signed-out visitors can read the active alert',
+  (select pivot_note = 'Meet at Hi Tops at 7 PM.' from public.club_alerts where id = :'crisis_alert'));
+reset role;
+select pg_temp.as_user(:'CRISIS_CONF');
+select pg_temp.fails('pool closure: a player cannot dismiss the alert',
+  format('select public.coach_dismiss_club_alert(%L)', :'crisis_alert'), 'Staff only');
+select pg_temp.as_user(:'CRISIS_COACH');
+select public.coach_dismiss_club_alert(:'crisis_alert');
+set local role authenticated;
+select pg_temp.chk('pool closure: dismissal hides the public alert immediately',
+  not exists (select 1 from public.club_alerts where id = :'crisis_alert'));
+reset role;
+rollback;
+
 \echo ALL DB TESTS PASSED
