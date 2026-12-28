@@ -11,21 +11,30 @@ const GROUPS = [
     sets: [
       {
         title: "Pool warm-up & hip pivots",
-        time: "15 min · ~500 yd",
+        time: "15 min · 400 yd / m",
         steps: [
-          "200 yd easy freestyle (every 4th length head-up polo swim)",
-          "4 × 25 yd on :45 — start on back, hip-pivot to stomach at mid-pool",
-          "4 × 25 yd on :45 — head-up dribble (or eyes-up freestyle) easy to strong",
+          "200 easy freestyle (every 4th length head-up polo swim)",
+          "4 × 25 on :45 — start on back, hip-pivot to stomach at mid-pool",
+          "4 × 25 on :45 — head-up dribble (or eyes-up freestyle) easy to strong",
           "4 × :30 eggbeater / :15 rest — hands at surface, focus on steady hips",
         ],
       },
       {
-        title: "Base leg & short sprint set",
-        time: "12 min · ~300 yd",
+        title: "Eggbeater with a ball",
+        time: "8 min · 1 ball per pair",
         steps: [
-          "6 × 25 yd on :45 — odd: fast first 10 yd into easy finish; even: easy out, fast last 10 yd",
+          "Pairs 3–4 m apart. Try 4 × :30 easy eggbeater / :15 rest, alternating the hand holding the ball.",
+          "Then 4 × :30 passing / :15 rest. Catch dry with hips up and return the ball without dipping it.",
+          "Finish with 2 × 25 easy head-up dribble, right hand out and left hand back.",
+        ],
+      },
+      {
+        title: "Base leg & short sprint set",
+        time: "12 min · 250 yd / m",
+        steps: [
+          "6 × 25 on :45 — odd: fast first half into easy finish; even: easy out, fast last half",
           "3 rounds: :20 easy eggbeater → :10 hands-up high eggbeater → :20 rest",
-          "100 yd easy cool-down",
+          "100 easy cool-down",
         ],
       },
     ],
@@ -36,22 +45,22 @@ const GROUPS = [
     sets: [
       {
         title: "Head-up transitions & turns",
-        time: "20 min · ~750 yd",
+        time: "20–22 min · 800 yd / m",
         steps: [
-          "200 yd swim + 100 yd breaststroke/eggbeater kick warm-up",
-          "8 × 25 yd on :35 — 10 yd sprint head-up, stop into eggbeater for 3 s, sprint to wall",
-          "6 × 50 yd on 1:05 — 25 yd polo freestyle + 25 yd back-to-stomach hip pivots every 5 strokes",
+          "200 swim + 100 breaststroke/eggbeater kick warm-up",
+          "8 × 25 on :35 — sprint head-up to mid-pool, stop into eggbeater for 3 s, sprint to wall",
+          "6 × 50 on 1:05 — 25 polo freestyle + 25 back-to-stomach hip pivots every 5 strokes",
           "4 × :40 eggbeater / :20 rest — wrists out, 3 quick lunges on the last 10 s",
         ],
       },
       {
         title: "Counter-attack build set",
-        time: "15 min · ~600 yd",
+        time: "15 min · 550 yd / m",
         steps: [
           "3 rounds (30 s rest between rounds):",
-          "↳ 2 × 50 yd on :55 — strong counter pace",
-          "↳ 2 × 25 yd on :30 — all-out sprint, head up last 5 yd",
-          "100 yd easy choice cool-down",
+          "↳ 2 × 50 on :55 — strong counter pace",
+          "↳ 2 × 25 on :30 — all-out sprint, head up into the wall",
+          "100 easy choice cool-down",
         ],
       },
     ],
@@ -62,24 +71,40 @@ const GROUPS = [
     sets: [
       {
         title: "Explosive polo quickness",
-        time: "22 min · ~900 yd",
+        time: "22 min · 950 yd / m",
         steps: [
-          "300 yd warm-up (mix free, back, head-up)",
-          "8 × 25 yd on :30 — Bursts of 4: 4 explosive head-up strokes, 4 easy, repeat to wall",
-          "6 × 25 yd on :35 — High Elbows: start in eggbeater, pop up and sprint 15 yd, hold 5 s at flags",
-          "6 × 50 yd on :55 — odd: fast 25 / controlled 25; even: controlled 25 / fast 25",
+          "300 warm-up (mix free, back, head-up)",
+          "8 × 25 on :30 — Bursts of 4: 4 explosive head-up strokes, 4 easy, repeat to wall",
+          "6 × 25 on :35 — High Elbows: start in eggbeater, pop up and sprint past midpoint, hold 5 s",
+          "6 × 50 on :55 — odd: fast length / controlled length; even: controlled length / fast length",
           "5 × :30 eggbeater / :15 rest — elbows out, 3 explosive jumps per round",
         ],
       },
       {
         title: "In-and-out conditioning",
-        time: "18 min · ~700 yd",
+        time: "12–15 min · 400 yd / m",
         steps: [
           "4 rounds (45 s rest between rounds):",
-          "↳ 1 × 25 yd sprint from dead stop on :30",
+          "↳ 1 × 25 sprint from dead stop on :30",
           "↳ :20 hands-high eggbeater in deep end (or with ball)",
-          "↳ 1 × 50 yd game-pace counter on :55",
-          "100 yd easy swim down",
+          "↳ 1 × 50 game-pace counter on :55",
+          "100 easy swim down",
+        ],
+      },
+    ],
+  },
+  {
+    id: "goalie",
+    label: "Goalie",
+    sets: [
+      {
+        title: "Goalie legs & corner lunges",
+        time: "10 min · 1 ball per pair",
+        steps: [
+          "2 × :30 relaxed eggbeater / :15 rest. Start square, hands at the surface.",
+          "4 × :20 side-to-side across the cage / :20 rest. Stay square to a partner on the perimeter.",
+          "4 × :20 alternating corner lunges / :25 rest. A partner points or feeds a catchable ball on each rep.",
+          "Reset to center between reps. Start low, then progress to high corners when you can land balanced.",
         ],
       },
     ],
@@ -109,6 +134,15 @@ const GROUPS = [
           "10 inchworms into 20 s plank",
         ],
       },
+      {
+        title: "Hip mobility & upper-back rotation",
+        time: "4 min · bodyweight",
+        steps: [
+          "6 side lunges each way. Sit back and shift gently until you feel the inner thigh open.",
+          "6 slow 90/90 hip switches each way, using your hands for support as needed.",
+          "6 standing upper-back rotations each way. Cross your arms and turn your ribs while keeping hips forward.",
+        ],
+      },
     ],
   },
   {
@@ -119,19 +153,19 @@ const GROUPS = [
         title: "Passing & shooting warm-up drills",
         time: "Practice drill bank",
         steps: [
-          "3s passing: groups of 3 in a line — catch dry, turn hips, make a sharp pass under light pressure",
-          "Monkey in the middle: 2 passers vs. 1 defender working passing lanes & fakes (swap on steal)",
-          "UCLA triangle: 3-spot quick-release triangle emphasizing hips up before catching",
-          "2-line shots with blockers: perimeter catch-and-shoot over an active 1-arm field block",
-          "Post-to-post at 5 m: quick skip passes across the cage into one-timer finishes",
+          "3s passing: 3 players in a line, 4–5 m apart. Pass through the middle; catch dry with hips up and elbow high.",
+          "Monkey in the middle: 2 passers 5 m apart and 1 defender between them. Show one lane, pass through the other. Rotate on a steal.",
+          "UCLA triangle: 3 players in a 4–5 m triangle, 1 ball. Pass around the triangle, then reverse on a call. Get your hips up before the catch.",
+          "2-line shots with blockers: put one line at each flat with a blocker between the shooter and goalie. Alternate sides. Call who takes each corner.",
+          "Post-to-post at 5 m: one feeder and two shooters across the face of goal. Skip the pass across the cage for a one-touch finish.",
         ],
       },
       {
         title: "Transition & game-IQ drills",
         time: "Practice drill bank",
         steps: [
-          "1v0 → 2v1 → 3v2 with chaser: attack downhill at game speed while trailing defender sprints back",
-          "Follow the whistle: react immediately on whistle to sprint, hip-pivot, or drop to ball-side",
+          "Counter with a chaser: start at mid-pool with one attacker and add players until you have 3v2. Release the chaser a stroke behind. Keep the wings wide until a defender commits.",
+          "Follow the whistle: line up across the pool. One whistle means sprint; two means hip-pivot; three means drop toward the ball. Keep your head up to see the next cue.",
         ],
       },
     ],
@@ -191,6 +225,12 @@ export function swimSetsView({ offline = false } = {}) {
           })
         ),
       ),
+      ["rec", "int", "comp"].includes(active.id)
+        ? h("p", {
+          class: "muted",
+          text: "25 is one length in a 25 yd or 25 m pool. Add rest if you need it to hold form.",
+        })
+        : null,
       ...active.sets.map((s) =>
         h(
           "article",
