@@ -925,7 +925,10 @@ export function createCoachReports(
     const xl = h(
       "div",
       { class: "xl", "aria-hidden": "true" },
-      weeks.map((w, i) => h("span", { text: (weeks.length - 1 - i) % 4 === 0 ? wk(w.week) : "" })),
+      weeks.map((w, i) => {
+        const back = weeks.length - 1 - i;
+        return h("span", { class: back % 8 === 4 ? "alt" : null, text: back % 4 === 0 ? wk(w.week) : "" });
+      }),
     );
     return h("div", { class: "chart" }, plot, xl, tip);
   }

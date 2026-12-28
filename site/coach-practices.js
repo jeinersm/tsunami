@@ -57,6 +57,7 @@ export function renderCoachPractices({ practices, coachSignups, refundIssues, no
         target: "_blank",
         rel: "noopener",
         text: "See in Stripe",
+        "aria-label": "See in Stripe: " + r.player + ", " + money(r.amount_cents),
       }),
     )
   );
@@ -64,6 +65,10 @@ export function renderCoachPractices({ practices, coachSignups, refundIssues, no
   const isPast = (p) => p.end < now;
   const up = practices.filter((p) => !isPast(p)), past = practices.filter(isPast).reverse();
   const count = (p, st = "confirmed") => coachSignups.filter((s) => s.practice_id === p.id && s.status === st).length;
+  const nameOf = (p) =>
+    (p.kind !== "practice"
+      ? (p.name || (p.kind === "olympic_club" ? "Olympic Club" : p.kind === "bootcamp" ? "Bootcamp" : p.title)) + " · "
+      : "") + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + range(p);
   const row = (p) =>
     h(
       "div",
@@ -71,12 +76,7 @@ export function renderCoachPractices({ practices, coachSignups, refundIssues, no
       h(
         "div",
         {},
-        h("b", {
-          text: (p.kind !== "practice"
-            ? (p.name || (p.kind === "olympic_club" ? "Olympic Club" : p.kind === "bootcamp" ? "Bootcamp" : p.title)) +
-              " · "
-            : "") + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + range(p),
-        }),
+        h("b", { text: nameOf(p) }),
         h("small", {
           text: [
             p.title,
@@ -98,9 +98,15 @@ export function renderCoachPractices({ practices, coachSignups, refundIssues, no
           class: "btn sm",
           href: "#practices",
           text: "Roster",
+          "aria-label": "Roster: " + nameOf(p),
           onclick: () => openRoster(p.id),
         }),
-        h("button", { class: "btn sm", text: "Edit", onclick: () => practiceForm(p) }),
+        h("button", {
+          class: "btn sm",
+          text: "Edit",
+          "aria-label": "Edit " + nameOf(p),
+          onclick: () => practiceForm(p),
+        }),
       ),
     );
   return [

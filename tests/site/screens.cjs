@@ -47,7 +47,8 @@ function screenName(label) {
   return n === 1 ? slug : `${slug}-${n}`;
 }
 
-async function photograph(page, folder, name) {
+// scrolled: how far down the page to be, for a picture of what is on screen there instead of the whole page.
+async function photograph(page, folder, name, { scrolled = null } = {}) {
   fs.mkdirSync(folder, { recursive: true });
   await page.mouse.move(0, 0);
   // A scenario can end while the page is still loading again. Wait for that, or it lands between two pictures.
@@ -66,10 +67,10 @@ async function photograph(page, folder, name) {
     for (const colorScheme of ["light", "dark"]) {
       await page.emulateMedia({ colorScheme });
       // The header sticks to wherever the page is scrolled to.
-      await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+      await page.evaluate((top) => scrollTo({ top, behavior: "instant" }), scrolled || 0);
       const picture = () =>
         page.screenshot({
-          fullPage: true,
+          fullPage: scrolled === null,
           animations: "disabled",
           // Toasts leave after 4 seconds, so whether one is still up is a matter of timing. The debug log names lines
           // of code, which move with any edit.

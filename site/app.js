@@ -809,7 +809,7 @@ function drawMe(updateInPlace = false) {
       {
         class: "mebtn",
         "data-k": "account-menu",
-        "aria-haspopup": "true",
+        "aria-controls": "account-menu",
         "aria-expanded": S.menu,
         onclick: (e) => {
           e.stopPropagation();
@@ -828,7 +828,7 @@ function drawMe(updateInPlace = false) {
     ),
     h(
       "div",
-      { class: "menu" + (S.menu ? " open" : "") },
+      { class: "menu" + (S.menu ? " open" : ""), id: "account-menu" },
       link("#practices", "Practices"),
       link("#training", "Training"),
       link("#tournaments", "Tournaments"),
@@ -1337,11 +1337,15 @@ async function main() {
   addEventListener("hashchange", route);
   addEventListener("click", closeDrops);
   addEventListener("keydown", closeDrops);
-  addEventListener("click", () => {
-    if (S.menu) {
-      S.menu = false;
-      drawMe();
-    }
+  const closeMenu = () => {
+    S.menu = false;
+    drawMe();
+  };
+  addEventListener("click", () => S.menu && closeMenu());
+  addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !S.menu) return;
+    closeMenu();
+    $(".mebtn")?.focus();
   });
   // iPhones only show a pressed button (:active in styles.css) on a page that listens for touches.
   document.addEventListener("touchstart", () => {}, { passive: true });
