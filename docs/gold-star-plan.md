@@ -26,7 +26,7 @@ As of December 27, 2026. "Left" also covers items that are built but not yet pro
 **To build**
 
 - [x] The season recap's rank and match (Phase 7).
-- [ ] Tournaments (Phase 8): rosters, payments and cap numbers (T3 to T5). T1 and T2 are merged.
+- [ ] Tournaments (Phase 8): payments and cap numbers (T4 and T5). T1 to T3 are built.
 - [ ] Player development (Phase 9): the coach review follow-ups below, the on-deck practice-plan upgrades, then D9.
 
 **To try or check**
@@ -650,6 +650,8 @@ What a player sees:
     the coach publishes them.
   - *Done when:* database tests show that spots follow the order of the Ins unless a coach changed the roster, and
     that a player can't read an unpublished team or be on two teams.
+  - [x] Built (migration `20261228120000_tournament_rosters.sql`). Players can answer once a tournament has a reply date
+    and both spot limits.
 - **T4, payment.** A player with a spot pays by a date the coach sets. That is new: a booking today holds an
   unpaid spot for 35 minutes, not days. When a player drops out or doesn't pay in time, the coach is told, and the spot
   goes to the next person on the waitlist unless the coach chooses someone else.
