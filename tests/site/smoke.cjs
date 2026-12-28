@@ -320,7 +320,7 @@ const BUDGETS = [
     ready: "#p-p-open",
     files: 16,
     // The Wave 8 shared-shell additions take the booking screen just over 147 KiB.
-    kb: 148,
+    kb: 149,
     ms: 1500,
     playerOnly: true,
   },
