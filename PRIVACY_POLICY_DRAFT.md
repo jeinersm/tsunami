@@ -1,7 +1,7 @@
 # SF Tsunami Signup App Privacy Notice
 
-**Waiting for James's OK on two additions: the emergency sheet coaches can save or print, and playing status. James
-merged the rest on Dec 28, 2026. Not published yet.** Everything between the two lines is the text players will read.
+**James merged this text on Dec 28, 2026. The emergency sheet sentence changed after that, to say that signing out
+deletes the saved copy. Not published yet.** Everything between the two lines is the text players will read.
 
 ---
 
@@ -48,8 +48,8 @@ removes all three. A few small settings, such as hiding the details in phone ale
 
 Coaches and admins can print an emergency sheet for a practice, or save it on their own phone in case the pool has no
 signal. It lists each player's name, position, emergency contact, medical notes and allergies. The saved copy stops
-opening 2 hours after it is saved, or 15 minutes after practice ends if that is sooner. It is deleted from the phone the
-next time check-in is opened there. Signing out doesn't delete it.
+opening 2 hours after it is saved, or 15 minutes after practice ends if that is sooner. It is deleted from the phone
+when they sign out, or the next time check-in is opened there.
 
 Coaches and admins must sign in with a code from an authenticator app as well as a password. The club may use your email
 address for its Google Groups and other team messages. The club doesn't sell your information, and the app has no
