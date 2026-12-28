@@ -1103,6 +1103,7 @@ function createCoachTools(mods) {
     isBusy: () => busy,
     now: () => S.now,
     isCurrent: (c) => S.view === "checkin" && S.ci === c && isStaff(),
+    currentUser: () => S.session?.user.id,
     renderAtTop: () => {
       S.toTop = true;
       render();
