@@ -150,6 +150,15 @@ Migration from TeamUp
   a spot to anyone, over the limit too, and the waitlist moves only when the roster is under the limit. Coaches sort the
   roster into up to four teams, which stay hidden until published. The database records when players could first answer
   (`tournaments.announced_at`) and when each player said In (`tournament_players.said_in_at`), for cap number clashes.
+- Tournament payments (James, Dec 26; built Dec 28 in 20261228150000): each player with a spot pays the tournament's
+  price to the club by card. Memberships, Complimentary, credits and account credit don't cover it. Players can pay once
+  the price, the pay-by date and the refund date are set. Dropping out through the refund date (the end of that day,
+  Pacific time) gives everything back. After it, the money goes back when another player takes a spot in the same
+  position; whoever dropped out first is refunded first. The same dates apply when a coach removes a player.
+- A spot always comes with at least 3 days to pay, even when it is given after the pay-by date. Each morning, a spot that
+  is past its date and unpaid goes to the next player waiting. With nobody waiting, the player keeps it. Nobody loses a
+  spot while bookings and payments are paused. Coaches hear when a player drops out or doesn't pay in time. Money that
+  arrives for a spot the player no longer has goes back in full.
 - Never edit a migration that has been applied: commit 166672a changed `001_schema.sql` after it was applied, so its
   fixes never reached the database (019 re-applies them). A missing `)` in `tests/db_test.sql` had also hidden that and
   the 60 lines of tests after it; run the tests with `-v ON_ERROR_STOP=1` so a broken line stops the run.

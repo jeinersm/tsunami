@@ -1,13 +1,37 @@
 // The tournaments page: the calendar, each player's answer, and the coach's roster and teams. The database decides who
 // has a spot (20261228120000). The calendar also supplies the Pacific date ranges for Golden Gate mode.
-import { ask, isStaff, S } from "./app-state.js?v=__BUILD__";
-import { rpc } from "./supabase-client.js?v=__BUILD__";
-import { add, F, fill, h, money } from "./view-helpers.js?v=__BUILD__";
+import { ask, isAdmin, isStaff, leaveFor, refuseIfPaused, S } from "./app-state.js?v=__BUILD__";
+import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
+import { add, F, fill, h, money, pacificDate } from "./view-helpers.js?v=__BUILD__";
 
 const calendarDate = (day) =>
   F(new Date(day + "T12:00:00Z"), { weekday: "short", month: "short", day: "numeric", year: "numeric" });
 const teamName = (n) => "Team " + "ABCD"[n - 1];
 const positionName = (role) => (role === "goalie" ? "goalie" : "field player");
+
+// Back from Stripe: read the calendar again until the payment shows. The database decides whether it paid for the spot.
+let confirming = null, reads = 0, nextRead;
+export function paymentReturn(tournaments, refresh, toast) {
+  const url = new URL(location.href), id = url.searchParams.get("tournament");
+  clearTimeout(nextRead);
+  if (!id) return;
+  const tournament = tournaments.find((one) => one.id === id), payment = tournament?.my_payment;
+  const waiting = payment === "due" || payment === "late";
+  if (waiting && ++reads <= 20) {
+    confirming = id;
+    nextRead = setTimeout(refresh, 2000);
+    return;
+  }
+  confirming = null;
+  reads = 0;
+  url.searchParams.delete("tournament");
+  history.replaceState(null, "", url.pathname + url.search + url.hash);
+  if (payment === "paid") toast("You're paid for " + tournament.name + ".");
+  else if (waiting) toast("Still confirming your payment. Refresh in a minute; you won't be charged twice.", true);
+  else if (payment) {
+    toast("Your spot was gone by the time your payment arrived, so we're refunding you in full.", true);
+  }
+}
 
 // The one coach form that is open. The same element goes back in after each redraw, so what was typed survives a save
 // that fails.
@@ -30,6 +54,7 @@ function tournamentForm(tournament, act, close) {
   });
   const respond = h("input", { type: "date", value: tournament.response_due_on || "" });
   const pay = h("input", { type: "date", value: tournament.payment_due_on || "" });
+  const refund = h("input", { type: "date", value: tournament.refund_until || "" });
   const spots = (value, max) => h("input", { type: "number", min: 0, max, step: 1, value: value ?? "" });
   const fieldCap = spots(tournament.field_cap, 200), goalieCap = spots(tournament.goalie_cap, 50);
   const teams = h(
@@ -59,6 +84,7 @@ function tournamentForm(tournament, act, close) {
             p_field_cap: fieldCap.value ? fieldCap.valueAsNumber : null,
             p_goalie_cap: goalieCap.value ? goalieCap.valueAsNumber : null,
             p_team_count: Number(teams.value),
+            p_refund_until: refund.value || null,
           });
           editor = null;
         }, () => "Tournament saved.");
@@ -72,9 +98,15 @@ function tournamentForm(tournament, act, close) {
     h(
       "div",
       { class: "grid2" },
-      field("Reply by (optional)", respond),
       field("Pay by (optional)", pay),
+      field("Full refund until (optional)", refund),
     ),
+    h("small", {
+      class: "muted",
+      text: "Players with a spot can pay once the price and both dates are set. After the refund date, a player who " +
+        "drops out gets their money back if another player takes the spot.",
+    }),
+    field("Reply by (optional)", respond),
     h("div", { class: "grid2" }, field("Field spots", fieldCap), field("Goalie spots", goalieCap)),
     h("small", {
       class: "muted",
@@ -215,6 +247,52 @@ function teamsForm(tournament, roster, act, close) {
   );
 }
 
+// Where the player's payment stands, with a Pay button while it is due.
+function myPayment(tournament, act) {
+  const { my_payment: payment, my_pay_by: payBy } = tournament, amount = money(tournament.my_payment_cents);
+  if (!payment) return null;
+  if (confirming === tournament.id) return h("p", { role: "status", text: "Confirming your payment with Stripe…" });
+  const text = {
+    due: () => "Pay " + amount + " by " + calendarDate(payBy) + " to keep your spot.",
+    late: () => "Your payment was due " + calendarDate(payBy) + ". Pay " + amount + " now to keep your spot.",
+    paid: () => "You paid " + amount + ".",
+    paid_outside: () => "A coach marked you as paid.",
+    dropped: () => "You'll get your " + amount + " back if another player takes your spot.",
+    refund: () => "Your " + amount + " refund is on its way.",
+    refunded: () => "We refunded your " + amount + ".",
+  }[payment]();
+  return [
+    h("p", { text }),
+    payment === "due" || payment === "late"
+      ? h("button", {
+        class: "btn primary",
+        type: "button",
+        text: "Pay " + amount,
+        "aria-label": "Pay " + amount + " for " + tournament.name,
+        onclick: () =>
+          act(
+            async () => {
+              refuseIfPaused();
+              return leaveFor((await fn("create-checkout", { tournament_id: tournament.id })).url);
+            },
+            null,
+            { doing: "Opening secure checkout…" },
+          ),
+      })
+      : null,
+  ];
+}
+
+// What happens to the money when a player gives up a spot they paid for.
+function moneyBack(tournament) {
+  if (tournament.my_payment === "paid_outside") return "Talk to a coach about your payment. ";
+  if (tournament.my_payment !== "paid") return "";
+  const amount = money(tournament.my_payment_cents);
+  return !tournament.refund_until || tournament.refund_until >= pacificDate(S.now)
+    ? "You'll get your " + amount + " back. "
+    : "You'll get your " + amount + " back only if another player takes your spot. ";
+}
+
 // Where the player stands, and the buttons to answer.
 function myAnswer(tournament, act) {
   const { my_answer: answer, my_status: status, my_role: role } = tournament;
@@ -223,7 +301,7 @@ function myAnswer(tournament, act) {
       const spot = status === "spot";
       const sure = await ask(
         spot ? "Give up your spot?" : "Leave the waitlist?",
-        (spot ? "Your spot goes to the next player waiting. " : "") +
+        (spot ? "Your spot goes to the next player waiting. " + moneyBack(tournament) : "") +
           "If you answer In again later, you go to the end of the line.",
         spot ? "Give up spot" : "Leave waitlist",
         true,
@@ -260,6 +338,7 @@ function myAnswer(tournament, act) {
     : null;
   return [
     standing ? h("p", {}, h("b", { text: standing })) : null,
+    myPayment(tournament, act),
     status === "spot" && tournament.teams_published
       ? h("p", {
         text: tournament.my_team ? "You're on " + teamName(tournament.my_team) + "." : "You're not on a team yet.",
@@ -320,6 +399,7 @@ function coachRoster(tournament, players, act) {
     const sure = await ask(
       "Remove " + player.name + "?",
       (spot ? "If that leaves a spot free, it goes to the next player waiting. " : "") +
+        (player.payment === "paid" ? "Their card refund follows this tournament's refund date. " : "") +
         "The app doesn't tell them, so let them know.",
       "Remove",
       true,
@@ -330,12 +410,25 @@ function coachRoster(tournament, players, act) {
       player.name + " was removed.",
     );
   };
+  const markPaid = (player, paid) =>
+    act(
+      () => rpc("coach_mark_tournament_paid", { p_tournament: tournament.id, p_user: player.user_id, p_paid: paid }),
+      player.name + (paid ? " is marked as paid." : " is no longer marked as paid."),
+    );
+  const paymentNote = {
+    due: (player) => "Unpaid, due " + calendarDate(player.pay_by),
+    late: (player) => "Payment missed, was due " + calendarDate(player.pay_by),
+    paid: () => "Paid",
+    paid_outside: () => "Paid outside the app",
+  };
+  const missed = spots.filter((player) => player.payment === "late");
   const button = (text, player, onclick) =>
     h("button", { class: "btn sm", type: "button", text, "aria-label": text + ": " + player.name, onclick });
   const row = (player) => {
     const spot = player.status === "spot", other = player.role === "goalie" ? "field" : "goalie";
     const notes = [
       spot && tournament.team_count > 1 ? (player.team ? teamName(player.team) : "No team") : null,
+      spot ? paymentNote[player.payment]?.(player) : null,
       player.cap_numbers?.length ? "Cap picks " + player.cap_numbers.join(", ") : null,
     ].filter(Boolean);
     return h(
@@ -350,6 +443,12 @@ function coachRoster(tournament, players, act) {
             ? button(other === "goalie" ? "Make goalie" : "Make field", player, () => give(player, other))
             : null
           : button("Give spot", player, () => give(player, player.role)),
+        isAdmin() && ["due", "late"].includes(player.payment)
+          ? button("Mark paid", player, () => markPaid(player, true))
+          : null,
+        isAdmin() && player.payment === "paid_outside"
+          ? button("Undo paid", player, () => markPaid(player, false))
+          : null,
         button("Remove", player, () => remove(player)),
       ),
     );
@@ -358,7 +457,9 @@ function coachRoster(tournament, players, act) {
     rows.length ? [h("p", {}, h("b", { text: title })), h("div", { class: "list" }, rows.map(row))] : [];
   const others = (title, rows) =>
     rows.length ? h("p", {}, h("b", { text: title + " (" + rows.length + "): " }), names(rows)) : null;
-  return h(
+  const refundNote = { dropped: " (refund if the spot is filled)", refund: " (refund on its way)" };
+  const out = answered("out").map((player) => ({ ...player, name: player.name + (refundNote[player.payment] || "") }));
+  const roster = h(
     "details",
     { "data-k": "roster:" + tournament.id },
     h("summary", {
@@ -370,8 +471,12 @@ function coachRoster(tournament, players, act) {
     group("Field waitlist", inPosition(waiting, "field")),
     group("Goalie waitlist", inPosition(waiting, "goalie")),
     others("Maybe", answered("maybe")),
-    others("Out", answered("out")),
+    others("Out", out),
   );
+  return [
+    missed.length ? h("p", { class: "banner bad" }, h("b", { text: "Payment missed: " }), names(missed)) : null,
+    roster,
+  ];
 }
 
 export function tournamentsPage(tournaments, act) {
@@ -474,6 +579,9 @@ export function tournamentsPage(tournaments, act) {
               ? h("p", { text: "Reply by " + calendarDate(tournament.response_due_on) })
               : null,
             tournament.payment_due_on ? h("p", { text: "Pay by " + calendarDate(tournament.payment_due_on) }) : null,
+            tournament.refund_until && tournament.price_cents
+              ? h("p", { text: "Full refund until " + calendarDate(tournament.refund_until) })
+              : null,
             tournament.field_cap != null
               ? h("p", {
                 text: "Spots taken: " +
