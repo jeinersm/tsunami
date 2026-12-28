@@ -1395,16 +1395,16 @@ CREATE TABLE public.profiles (
     cap_numbers_added jsonb,
     season_notes_off boolean DEFAULT false NOT NULL,
     season_match_on boolean DEFAULT true NOT NULL,
-    member_status text DEFAULT 'active'::text NOT NULL,
-    CONSTRAINT profiles_closed_member_status_reset CHECK (((closed_at IS NULL) OR (member_status = 'active'::text))),
-    CONSTRAINT profiles_member_status_check CHECK ((member_status = ANY (ARRAY['active'::text, 'break'::text, 'social_only'::text]))),
     legal_name text,
+    member_status text DEFAULT 'active'::text NOT NULL,
     CONSTRAINT profiles_allergies_check CHECK ((char_length(allergies) <= 1000)),
     CONSTRAINT profiles_cap_numbers_added_check CHECK (((cap_numbers IS NULL) = (cap_numbers_added IS NULL))),
     CONSTRAINT profiles_cap_numbers_check CHECK (((array_ndims(cap_numbers) = 1) AND (array_lower(cap_numbers, 1) = 1) AND ((cardinality(cap_numbers) >= 1) AND (cardinality(cap_numbers) <= 3)) AND (array_position(cap_numbers, NULL::text) IS NULL) AND (cap_numbers <@ ARRAY['1'::text, '1A'::text, '2'::text, '3'::text, '4'::text, '5'::text, '6'::text, '7'::text, '8'::text, '9'::text, '10'::text, '11'::text, '12'::text, '13'::text, '14'::text, '15'::text]) AND ((cardinality(cap_numbers) < 2) OR (cap_numbers[1] <> cap_numbers[2])) AND ((cardinality(cap_numbers) < 3) OR ((cap_numbers[1] <> cap_numbers[3]) AND (cap_numbers[2] <> cap_numbers[3]))))),
+    CONSTRAINT profiles_closed_member_status_reset CHECK (((closed_at IS NULL) OR (member_status = 'active'::text))),
     CONSTRAINT profiles_closed_without_legal_name CHECK (((closed_at IS NULL) OR (legal_name IS NULL))),
     CONSTRAINT profiles_gender_len CHECK ((char_length(gender) <= 200)),
     CONSTRAINT profiles_legal_name_check CHECK (((legal_name IS NULL) OR ((legal_name = btrim(legal_name)) AND ((char_length(legal_name) >= 1) AND (char_length(legal_name) <= 120))))),
+    CONSTRAINT profiles_member_status_check CHECK ((member_status = ANY (ARRAY['active'::text, 'break'::text, 'social_only'::text]))),
     CONSTRAINT profiles_pronouns_len CHECK ((char_length(pronouns) <= 100))
 );
 
