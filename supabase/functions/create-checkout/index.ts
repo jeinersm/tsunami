@@ -1,6 +1,6 @@
 import { bookingCheckout } from "../_shared/booking_checkout.ts";
-// POST /functions/v1/create-checkout   body: {signup_id} for a practice, {plan_id} for a membership, or {pack: true}
-// for the bootcamp pack. Returns {url}, or {paid: true} when account credit covered a practice or the pack. The
+// POST /functions/v1/create-checkout   body: {signup_id} for a practice, {plan_id} for a membership, {pack: true} for
+// the bootcamp pack, or {tournament_id}. Returns {url}, or {paid: true} when account credit covered a practice or the pack. The
 // database already decided the price and held the spot (claim_spot / promote_waitlist); this only opens Stripe
 // Checkout.
 import type Stripe from "npm:stripe@17.7.0";
@@ -25,6 +25,7 @@ import { checkoutRefusal } from "../_shared/bookings_pause.ts";
 import { oneTimeCheckout, recurringCheckout } from "../_shared/membership_checkout.ts";
 import { actorHash, createLogger, requestIdFrom } from "../_shared/log.ts";
 import { packCheckout } from "../_shared/pack.ts";
+import { tournamentCheckout } from "../_shared/tournament.ts";
 
 const MIN_SESSION_SECONDS = 31 * 60; // Stripe's minimum is 30 minutes
 const MAX_SESSION_SECONDS = 23 * 60 * 60; // Stripe's maximum is 24 hours
@@ -45,8 +46,21 @@ async function handle(req: Request): Promise<Response> {
     request_id: requestIdFrom(req),
     actor_hash: await actorHash(user.id),
   });
-  const body = await req.json().catch(() => ({})) as { signup_id?: string; plan_id?: string; pack?: boolean };
-  const kind = body.signup_id ? "practice" : body.plan_id ? "membership" : body.pack ? "pack" : "unknown";
+  const body = await req.json().catch(() => ({})) as {
+    signup_id?: string;
+    plan_id?: string;
+    pack?: boolean;
+    tournament_id?: string;
+  };
+  const kind = body.signup_id
+    ? "practice"
+    : body.plan_id
+    ? "membership"
+    : body.pack
+    ? "pack"
+    : body.tournament_id
+    ? "tournament"
+    : "unknown";
 
   try {
     const paused = await checkoutRefusal(rpc); // an admin paused bookings and payments (Coach tools, Setup)
@@ -58,8 +72,12 @@ async function handle(req: Request): Promise<Response> {
     else if (body.pack) {
       const r = await packCheckout({ rpc, stripe, customer: () => ensureCustomer(profile) }, profile, base);
       res = r.problem ? fail(r.problem, 409) : json(r);
+    } else if (body.tournament_id) {
+      const customer = () => ensureCustomer(profile);
+      const r = await tournamentCheckout({ rpc, stripe, customer }, profile, body.tournament_id, base);
+      res = r.problem ? fail(r.problem, 409) : json(r);
     } else {
-      return fail("Send signup_id, plan_id or pack.");
+      return fail("Send signup_id, plan_id, pack or tournament_id.");
     }
     log.info(`checkout_${kind}`, {
       duration_ms: Date.now() - started,

@@ -9862,6 +9862,7 @@ rollback;
 \i supabase/migrations/20261228000000_coach_reviewed_skill_progression.sql
 \i supabase/migrations/20261228090000_feature_switches.sql
 \i supabase/migrations/20261228120000_tournament_rosters.sql
+\i supabase/migrations/20261228150000_tournament_payments.sql
 -- Coach review: the new skills are on the checklist under the right tiers.
 begin;
 \set CR_P 92ab0000-0000-0000-0000-0000000000a1
@@ -10010,7 +10011,7 @@ select pg_temp.fails('tournaments: visitors cannot ask for the calendar',
   'select * from public.tournament_calendar()', 'permission denied', 'anon');
 select pg_temp.chk('tournaments: visitors cannot execute saves',
   not has_function_privilege('anon',
-    'public.coach_save_tournament(text,date,date,uuid,text,integer,date,date,boolean,integer,integer,integer)',
+    'public.coach_save_tournament(text,date,date,uuid,text,integer,date,date,boolean,integer,integer,integer,date)',
     'execute'));
 rollback;
 
@@ -10231,6 +10232,252 @@ select pg_temp.fails('rosters: answers are final once it starts',
 select pg_temp.as_user(null);
 select pg_temp.fails('rosters: visitors can''t see rosters',
   'select public.tournament_rosters()', 'permission denied', 'anon');
+rollback;
+
+-- Tournament payments (20261228150000).
+begin;
+\set TP_ADMIN 91aa0000-0000-0000-0000-0000000000c0
+\set TP_A 91aa0000-0000-0000-0000-0000000000a1
+\set TP_B 91aa0000-0000-0000-0000-0000000000a2
+\set TP_C 91aa0000-0000-0000-0000-0000000000a3
+\set TP_D 91aa0000-0000-0000-0000-0000000000a4
+select pg_temp.acct(:'TP_ADMIN', 'Ad', 'Min', date '1990-01-01');
+select pg_temp.acct(:'TP_A', 'Ana', 'Alpha', date '1990-01-01');
+select pg_temp.acct(:'TP_B', 'Bo', 'Bravo', date '1990-01-01');
+select pg_temp.acct(:'TP_C', 'Cy', 'Charlie', date '1990-01-01');
+select pg_temp.acct(:'TP_D', 'Di', 'Delta', date '1990-01-01');
+update public.profiles set role = 'admin' where id = :'TP_ADMIN';
+update public.profiles set phone = '4155550100', usaw_number = '1234567', usaw_expires = '2099-01-01', gender = 'x',
+  emergency_name = 'E', emergency_relationship = 'Friend', emergency_phone = '4155550101', address_line1 = '1 A St',
+  city = 'SF', region = 'CA', postcode = '94110', country = 'United States', profile_confirmed_at = now()
+  where id::text like '91aa0000%';
+insert into public.agreement_acceptances (user_id, agreement_id)
+  select p.id, a.id from public.profiles p cross join public.current_agreements a where p.id::text like '91aa0000%'
+  on conflict do nothing;
+select (now() at time zone 'America/Los_Angeles')::date as tp_today \gset
+create function pg_temp.tp(u uuid) returns text language sql security definer as $$
+  select string_agg(status, ' ' order by created_at, paid_at) from public.tournament_payments where user_id = u $$;
+create function pg_temp.tp_spot(u uuid) returns text language sql security definer as $$
+  select coalesce(status, answer) from public.tournament_players where user_id = u $$;
+create function pg_temp.tp_mail(u uuid, words text) returns bigint language sql security definer as $$
+  select count(*) from public.email_outbox where user_id = u and kind = 'tournament'
+    and subject || ' ' || body like '%' || words || '%' $$;
+create function pg_temp.tp_save(t uuid, today date, price int, due int, refund int) returns uuid language sql as $$
+  select public.coach_save_tournament('Bay Open', today + 30, today + 31, t, p_response_due_on => today + 5,
+    p_field_cap => 2, p_goalie_cap => 0, p_price_cents => price, p_payment_due_on => today + due,
+    p_refund_until => today + refund) $$;
+grant execute on function pg_temp.tp_save(uuid, date, int, int, int) to authenticated;
+-- Pay the way create-checkout and the webhook do. Returns the problem, or whether the money goes back.
+create function pg_temp.tp_pay(t uuid, u uuid, intent text) returns text language plpgsql as $$
+declare s jsonb := public.start_tournament_payment(u, t);
+begin
+  if s ->> 'problem' is not null then return s ->> 'problem'; end if;
+  return public.complete_tournament_payment((s ->> 'id')::uuid, intent, 'cs_' || intent, (s ->> 'amount_cents')::int,
+    null) ->> 'refund';
+end $$;
+
+select pg_temp.as_user(:'TP_ADMIN');
+select pg_temp.tp_save(null, :'tp_today', 6000, 10, null) as tp_id \gset
+select pg_temp.fails('tournament pay: the price is free or at least 50 cents',
+  format('select pg_temp.tp_save(%L, %L, 20, 10, 10)', :'tp_id', :'tp_today'), 'at least $0.50');
+select pg_temp.fails('tournament pay: the pay-by date is before the start',
+  format('select pg_temp.tp_save(%L, %L, 6000, 30, 10)', :'tp_id', :'tp_today'), 'pay-by date before');
+select pg_temp.fails('tournament pay: the refund date is before the start',
+  format('select pg_temp.tp_save(%L, %L, 6000, 10, 30)', :'tp_id', :'tp_today'), 'refund date before');
+select pg_temp.fails('tournament pay: the pay-by date can''t have passed',
+  format('select pg_temp.tp_save(%L, %L, 6000, -1, 10)', :'tp_id', :'tp_today'), 'hasn''t passed');
+select pg_temp.as_user(:'TP_A');
+select public.answer_tournament(:'tp_id', 'in', 'field');
+select pg_temp.chk('tournament pay: nothing is due until all three details are set',
+  (select my_payment is null from public.tournament_calendar() where id = :'tp_id'));
+reset role;
+select pg_temp.chk('tournament pay: checkout waits for them too',
+  pg_temp.tp_pay(:'tp_id', :'TP_A', 'pi_tp_0') like '%isn''t taking payments yet%');
+select pg_temp.as_user(:'TP_ADMIN');
+select pg_temp.tp_save(:'tp_id', :'tp_today', 6000, 10, 15);
+reset role;
+select pg_temp.chk('tournament pay: players with a spot hear that they can pay',
+  pg_temp.tp_mail(:'TP_A', 'Pay $60 by') = 1);
+select pg_temp.as_user(:'TP_A');
+select pg_temp.chk('tournament pay: the calendar shows what is due and when',
+  (select (my_payment, my_payment_cents, my_pay_by) = ('due', 6000, :'tp_today'::date + 10)
+   from public.tournament_calendar() where id = :'tp_id'));
+select pg_temp.as_user(:'TP_B');
+select public.answer_tournament(:'tp_id', 'in', 'field');
+select pg_temp.as_user(:'TP_C');
+select public.answer_tournament(:'tp_id', 'in', 'field');
+reset role;
+
+
+-- A player without a spot can't be charged.
+select pg_temp.chk('tournament pay: the waitlist can''t pay',
+  pg_temp.tp_pay(:'tp_id', :'TP_C', 'pi_tp_c0') = 'You need a spot on the roster to pay.'
+  and pg_temp.tp(:'TP_C') is null);
+select pg_temp.chk('tournament pay: someone who never answered can''t pay',
+  pg_temp.tp_pay(:'tp_id', :'TP_D', 'pi_tp_d0') = 'You need a spot on the roster to pay.');
+select pg_temp.chk('tournament pay: players can''t read or call the payment tables and functions',
+  not has_table_privilege('authenticated', 'public.tournament_payments', 'select, insert, update, delete')
+  and not has_function_privilege('authenticated', 'public.start_tournament_payment(uuid, uuid)', 'execute')
+  and not has_function_privilege('authenticated',
+    'public.complete_tournament_payment(uuid, text, text, integer, text)', 'execute'));
+
+-- Checkout is reserved for the price the database set, and only while they have the spot.
+select public.start_tournament_payment(:'TP_A', :'tp_id') ->> 'id' as tp_pay \gset
+create function pg_temp.tp_params(cents int) returns jsonb language sql as $$
+  select jsonb_build_object('customer', 'cus_tp', 'line_items',
+    jsonb_build_array(jsonb_build_object('price_data', jsonb_build_object('unit_amount', cents)))) $$;
+select pg_temp.chk('tournament pay: checkout refuses another price',
+  public.reserve_booking_checkout('tournament', :'tp_pay', pg_temp.tp_params(100)) ->> 'problem'
+    like 'Your payment details changed%');
+select public.reserve_booking_checkout('tournament', :'tp_pay', pg_temp.tp_params(6000)) ->> 'id' as tp_res \gset
+select pg_temp.chk('tournament pay: the Stripe page is saved',
+  public.save_booking_checkout('tournament', :'tp_pay', :'tp_res', 'cs_tp_open'));
+select pg_temp.chk('...as open',
+  (select checkout_open from public.tournament_payments where id = :'tp_pay'));
+select pg_temp.as_user(:'TP_A');
+select public.answer_tournament(:'tp_id', 'out');
+reset role;
+select pg_temp.chk('tournament pay: dropping out marks the open Stripe page for closing',
+  (select session_id = 'cs_tp_open' from public.tournament_checkouts_to_close())
+  and public.reserve_booking_checkout('tournament', :'tp_pay', pg_temp.tp_params(6000)) ->> 'problem'
+    = 'You need a spot on the roster to pay.');
+select pg_temp.chk('tournament pay: the next player is told what to pay', pg_temp.tp_mail(:'TP_C', 'Pay $60 by') = 1);
+select pg_temp.chk('tournament pay: coaches hear who dropped out and who got the spot',
+  pg_temp.tp_mail(:'TP_ADMIN', 'Ana Alpha dropped out and no longer has a field spot at Bay Open. Cy Charlie got') = 1);
+select pg_temp.chk('tournament pay: money that arrives after they dropped out goes back',
+  (public.complete_tournament_payment(:'tp_pay', 'pi_tp_a1', 'cs_tp_open', 6000, null) ->> 'refund')::boolean);
+select pg_temp.chk('...all of it, and they hear why',
+  (select amount_cents = 6000 from public.tournament_refunds_due(:'tp_pay'))
+  and pg_temp.tp_mail(:'TP_A', 'no longer have a spot') = 1);
+select pg_temp.chk('tournament pay: the same payment reported twice counts once',
+  (public.complete_tournament_payment(:'tp_pay', 'pi_tp_a1', 'cs_tp_open', 6000, null) ->> 'already')::boolean
+  and (select count(*) = 1 from public.payments where stripe_id = 'pi_tp_a1'));
+select public.tournament_refund_refused(:'tp_pay', 0);
+select public.tournament_refund_refused(:'tp_pay', 0);
+select pg_temp.chk('tournament pay: a refused refund counts one try',
+  (select tries = 1 from public.tournament_refunds_due(:'tp_pay')));
+select pg_temp.as_user(:'TP_ADMIN');
+select pg_temp.chk('tournament pay: coaches see a refund that hasn''t gone through',
+  public.coach_problems()::text like '%1 tournament refund has not gone through%');
+reset role;
+select public.record_refund_for_intent('pi_tp_a1', 're_tp_a1', 6000);
+select pg_temp.chk('tournament pay: a recorded refund is no longer owed',
+  not exists (select 1 from public.tournament_refunds_due()));
+
+-- Paid, then dropped out by the refund date: all of it goes back.
+select pg_temp.chk('tournament pay: a player with a spot pays',
+  pg_temp.tp_pay(:'tp_id', :'TP_B', 'pi_tp_b1') = 'false');
+select pg_temp.chk('tournament pay: once is enough',
+  pg_temp.tp_pay(:'tp_id', :'TP_B', 'pi_tp_b2') = 'You already paid for this tournament.');
+select pg_temp.chk('tournament pay: a second payment from an old page goes back',
+  (public.complete_tournament_payment((select id from public.tournament_payments where payment_intent = 'pi_tp_b1'),
+    'pi_tp_b2', 'cs_tp_b2', 6000, null) ->> 'refund')::boolean
+  and pg_temp.tp_mail(:'TP_B', 'already paid') = 1);
+select public.record_refund_for_intent('pi_tp_b2', 're_tp_b2', 6000);
+select pg_temp.as_user(:'TP_B');
+select pg_temp.chk('tournament pay: the calendar says paid',
+  (select my_payment = 'paid' from public.tournament_calendar() where id = :'tp_id'));
+select public.answer_tournament(:'tp_id', 'out');
+select pg_temp.chk('tournament pay: dropping out by the refund date starts a full refund',
+  (select my_payment = 'refund' and my_payment_cents = 6000 from public.tournament_calendar() where id = :'tp_id'));
+reset role;
+select pg_temp.chk('...which is owed in full',
+  (select (payment_intent, amount_cents) = ('pi_tp_b1', 6000) from public.tournament_refunds_due()));
+select public.record_refund_for_intent('pi_tp_b1', 're_tp_b1', 6000);
+select pg_temp.as_user(:'TP_B');
+select pg_temp.chk('...and then shows as refunded',
+  (select my_payment = 'refunded' from public.tournament_calendar() where id = :'tp_id'));
+select pg_temp.as_user(:'TP_ADMIN');
+select pg_temp.chk('tournament pay: the money report has its own line',
+  (select sum(payments) = 3 and sum(refunds_cents) = 18000
+   from public.coach_money_report(:'tp_today'::date - 1, :'tp_today'::date + 1) where category = 'Tournaments'));
+
+-- After the refund date the money goes back only when another player takes the spot.
+reset role;
+select pg_temp.tp_pay(:'tp_id', :'TP_C', 'pi_tp_c1');
+update public.tournaments set refund_until = :'tp_today'::date - 1 where id = :'tp_id';
+select pg_temp.as_user(:'TP_C');
+select public.answer_tournament(:'tp_id', 'out');
+select pg_temp.chk('tournament pay: dropping out later waits for a replacement',
+  (select my_payment = 'dropped' from public.tournament_calendar() where id = :'tp_id'));
+select public.answer_tournament(:'tp_id', 'in', 'field');
+select pg_temp.chk('tournament pay: coming back uses the money already paid',
+  (select my_payment = 'paid' from public.tournament_calendar() where id = :'tp_id'));
+select public.answer_tournament(:'tp_id', 'out');
+reset role;
+select pg_temp.chk('...and nothing is owed while the spot is free',
+  not exists (select 1 from public.tournament_refunds_due()));
+select pg_temp.as_user(:'TP_D');
+select public.answer_tournament(:'tp_id', 'in', 'field');
+reset role;
+select pg_temp.chk('tournament pay: the refund is owed once someone takes the spot',
+  (select payment_intent = 'pi_tp_c1' from public.tournament_refunds_due())
+  and pg_temp.tp_mail(:'TP_C', 'another player took your spot') = 1);
+select public.record_refund_for_intent('pi_tp_c1', 're_tp_c1', 6000);
+
+-- Pay-by dates. D and B have the two spots; C waits.
+select pg_temp.as_user(:'TP_B');
+select public.answer_tournament(:'tp_id', 'in', 'field');
+select pg_temp.as_user(:'TP_C');
+select public.answer_tournament(:'tp_id', 'in', 'field');
+reset role;
+update public.tournaments set payment_due_on = :'tp_today'::date + 1 where id = :'tp_id';
+update public.tournament_players set spot_at = now() - interval '20 days' where user_id = :'TP_B';
+select pg_temp.as_user(:'TP_D');
+select pg_temp.chk('tournament pay: a new spot always has 3 days to pay',
+  (select my_pay_by = :'tp_today'::date + 3 from public.tournament_calendar() where id = :'tp_id'));
+reset role;
+select pg_temp.chk('tournament pay: a reminder goes out 2 days before', public.run_tournament_payments() = 1
+  and pg_temp.tp_mail(:'TP_B', 'your spot can go to the next player') = 1);
+select pg_temp.chk('...once', public.run_tournament_payments() = 0);
+update public.tournaments set payment_due_on = :'tp_today'::date - 1 where id = :'tp_id';
+select pg_temp.as_user(:'TP_ADMIN');
+select pg_temp.chk('tournament pay: a missed date shows for the coach',
+  jsonb_path_exists(public.tournament_rosters() -> :'tp_id',
+    '$[*] ? (@.name == "Bo Bravo" && @.payment == "late")'));
+reset role;
+select set_config('tsunami.pause_switch', 'on', true);
+update public.settings set bookings_paused_at = now();
+select pg_temp.chk('tournament pay: nobody loses a spot while payments are paused',
+  public.run_tournament_payments() = 0 and pg_temp.tp_spot(:'TP_B') = 'spot');
+update public.settings set bookings_paused_at = null;
+select public.run_tournament_payments();
+select pg_temp.chk('tournament pay: an unpaid spot goes to the next player waiting',
+  pg_temp.tp_spot(:'TP_B') = 'out' and pg_temp.tp_spot(:'TP_C') = 'spot' and pg_temp.tp_spot(:'TP_D') = 'spot'
+  and pg_temp.tp_mail(:'TP_B', 'You no longer have a spot') = 1
+  and pg_temp.tp_mail(:'TP_ADMIN', 'Bo Bravo didn''t pay in time and no longer has') = 1);
+update public.tournament_players set spot_at = now() - interval '20 days' where user_id = :'TP_D';
+select public.run_tournament_payments();
+select public.run_tournament_payments();
+select pg_temp.chk('tournament pay: with nobody waiting they keep the spot, and coaches hear once',
+  pg_temp.tp_spot(:'TP_D') = 'spot' and pg_temp.tp_mail(:'TP_ADMIN', 'Di Delta hasn''t paid') = 1);
+
+-- Paid outside the app.
+select pg_temp.as_user(:'TP_D');
+select pg_temp.fails('tournament pay: players can''t mark themselves paid',
+  format('select public.coach_mark_tournament_paid(%L, %L)', :'tp_id', :'TP_D'), 'Coaches only');
+select pg_temp.as_user(:'TP_ADMIN');
+select public.coach_mark_tournament_paid(:'tp_id', :'TP_D');
+select pg_temp.fails('tournament pay: only a player with a spot can be marked paid',
+  format('select public.coach_mark_tournament_paid(%L, %L)', :'tp_id', :'TP_B'), 'need a spot');
+select pg_temp.as_user(:'TP_D');
+select pg_temp.chk('tournament pay: a coach records a payment made outside the app',
+  (select my_payment = 'paid_outside' from public.tournament_calendar() where id = :'tp_id'));
+select pg_temp.as_user(:'TP_ADMIN');
+select public.coach_mark_tournament_paid(:'tp_id', :'TP_D', false);
+select public.coach_mark_tournament_paid(:'tp_id', :'TP_D');
+select public.coach_remove_tournament_player(:'tp_id', :'TP_D');
+reset role;
+select pg_temp.chk('tournament pay: the app never refunds money it didn''t take',
+  not exists (select 1 from public.tournament_refunds_due())
+  and not exists (select 1 from public.payments where user_id = :'TP_D'));
+select pg_temp.tp_pay(:'tp_id', :'TP_C', 'pi_tp_c2');
+select pg_temp.as_user(:'TP_ADMIN');
+select pg_temp.fails('tournament pay: a card payment is refunded, not unmarked',
+  format('select public.coach_mark_tournament_paid(%L, %L, false)', :'tp_id', :'TP_C'), 'Refund it from Payments');
+reset role;
+select pg_temp.chk('tournament pay: the go-live clean-up removes test payments',
+  (public.clear_test_mode_data() #>> '{deleted,tournament_payments}')::int > 5);
 rollback;
 
 -- Browser roles should not have maintenance rights from earlier GRANT ALL statements.

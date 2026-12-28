@@ -391,6 +391,7 @@ async function readTournamentScreen() {
     rpc("tournament_rosters"),
   ]);
   tournamentsPage = feature.tournamentsPage;
+  feature.paymentReturn(tournaments, () => refresh({ background: true }), toast);
   return { tournaments, tournamentRosters };
 }
 
