@@ -614,7 +614,9 @@ ul.plain li{margin:var(--sp-2) 0}
 .team-mix span+span{border-left:1px solid var(--line)}
 .team-board .team-person{gap:var(--sp-2);cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;padding:var(--sp-1) var(--sp-3);font-size:var(--fs-2);font-weight:600}
 .team-person+.team-person{border-top:1px solid var(--line)}
+.team-level::before,.team-marks::before{content:attr(data-mark)}
 .team-level{flex:none;color:var(--wave);background:var(--foam);font-size:var(--fs-1);font-weight:700;min-width:17px;text-align:center;border-radius:var(--r-1);padding:var(--sp-1)}
+.team-marks{flex:none;margin-left:auto;color:var(--wave);font-size:var(--fs-1);font-weight:700}
 .team-name{min-width:0;line-height:1.1;overflow-wrap:anywhere}
 .team-grip{flex:none;width:14px;height:30px;margin-left:auto;touch-action:none;background:radial-gradient(circle,var(--muted) 1px,transparent 1.3px) center/5px 5px;opacity:.6}
 .team-free{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
