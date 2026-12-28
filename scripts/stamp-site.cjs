@@ -83,7 +83,7 @@ const loadedLater = {
   "coach-teamup.js": ["csv.js"],
   "coach-reports.js": ["treasurer-reports.js"],
   "offline-page.js": ["swim-sets.js"],
-  "plays.js": ["play-editor.js", "play-quiz.js"],
+  "plays.js": ["play-editor.js", "play-mirror.js", "play-quiz.js"],
   "practice-scheduling.js": ["pool-closure-dialog.js"],
 };
 const files = ["index.html", "offline.html", "sw.js", ...Object.keys(imports)];

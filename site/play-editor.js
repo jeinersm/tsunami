@@ -3,7 +3,7 @@
 // Saves through coach_save_play, which runs the database's play_problem checks.
 import { ask, busy } from "./app-state.js?v=__BUILD__";
 import { arrowNodes, ballNode, capNode, isDefense, place, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
-import { mirrorStep, swapSpot } from "./play-mirror.js?v=__BUILD__";
+import { handCue, mirrorPlay } from "./play-mirror.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { add, fill, h } from "./view-helpers.js?v=__BUILD__";
 
@@ -121,6 +121,8 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
     kind: play?.kind || "steps",
     formation: play?.formation || (isNew ? "6v5" : "6v6"),
     steps: play?.body?.steps?.length ? clone(play.body.steps) : clone(TEMPLATES["6v5"].steps),
+    leftyWing: play?.body?.lefty_wing === true,
+    mirrored: false,
     index: 0,
     selected: "1",
     drawingArrow: false,
@@ -138,7 +140,12 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
     state.error = null;
   };
   const pushUndo = () => {
-    state.history.push({ steps: clone(state.steps), index: state.index, selected: state.selected });
+    state.history.push({
+      steps: clone(state.steps),
+      index: state.index,
+      selected: state.selected,
+      mirrored: state.mirrored,
+    });
     if (state.history.length > 10) state.history.shift();
   };
   function undo() {
@@ -147,6 +154,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
     state.steps = snap.steps;
     state.index = snap.index;
     state.selected = snap.selected;
+    state.mirrored = snap.mirrored;
     state.drawingArrow = false;
     touch();
     draw();
@@ -158,6 +166,9 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
     const y = ((event.clientY - rect.top) / rect.height) * 415;
     return [clamp(x, 12, 708), clamp(y, 12, 403)];
   }
+
+  // Mirrored, a lefty wing's play is for a right-hander on the left wing, so the copy saved isn't tagged.
+  const draftBody = (steps) => ({ steps, ...(state.leftyWing && !state.mirrored ? { lefty_wing: true } : {}) });
 
   async function save() {
     const title = state.title.trim();
@@ -186,7 +197,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
         await rpc("coach_save_play", {
           p_title: title,
           p_kind: state.kind,
-          p_body: { steps },
+          p_body: draftBody(steps),
           p_formation: state.formation,
           p_id: play?.id || null,
           p_allow_replace: false,
@@ -212,6 +223,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
     const tpl = TEMPLATES[key];
     state.kind = tpl.kind;
     state.formation = key;
+    state.mirrored = false;
     state.steps = clone(tpl.steps);
     state.index = 0;
     state.selected = firstSpot(state.steps[0]);
@@ -279,7 +291,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
   function buildPool(step) {
     const boxWarn = svg("rect", {
       x: 241,
-      y: 298,
+      y: 61,
       width: 237,
       height: 56,
       rx: 4,
@@ -397,7 +409,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
                 title: state.title.trim() || "Untitled play",
                 kind: state.kind,
                 formation: state.formation,
-                body: { steps: cleanSteps(state.steps, state.kind) },
+                body: draftBody(cleanSteps(state.steps, state.kind)),
               };
               if (state.preview === "quiz") {
                 fill(
@@ -425,7 +437,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
         title: state.title.trim() || "Untitled play",
         kind: state.kind,
         formation: state.formation,
-        body: { steps: cleanSteps(state.steps, state.kind) },
+        body: draftBody(cleanSteps(state.steps, state.kind)),
       };
       fill(root, topBar, playView(previewPlay, { step: 0, spot: null }));
       return;
@@ -507,8 +519,14 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
         text: "Mirror L/R",
         onclick: () => {
           pushUndo();
-          state.steps = state.steps.map((s) => mirrorStep(s, state.formation));
-          state.selected = swapSpot(state.selected, state.formation);
+          const { play: flipped, swap } = mirrorPlay({
+            title: "",
+            formation: state.formation,
+            body: { steps: state.steps },
+          });
+          state.steps = flipped.body.steps;
+          state.selected = swap(state.selected);
+          state.mirrored = !state.mirrored;
           if (!state.steps[state.index].at[state.selected]) state.selected = firstSpot(state.steps[state.index]);
           touch();
           draw();
@@ -676,6 +694,24 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
       ),
     );
 
+    const cue = handCue(
+      { kind: state.kind, body: { steps: state.steps, lefty_wing: state.leftyWing } },
+      state.mirrored,
+    );
+    const leftyBox = state.mirrored ? null : h(
+      "label",
+      { class: "check" },
+      h("input", {
+        type: "checkbox",
+        checked: state.leftyWing,
+        onchange: (e) => {
+          state.leftyWing = e.target.checked;
+          touch();
+          draw();
+        },
+      }),
+      h("span", { text: "Best with a left-hander on the right wing" }),
+    );
     const boxSpot = offenseInBox(step);
     const boxHint = boxSpot
       ? h("p", {
@@ -703,6 +739,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
         formationBtn("6v6", "6-on-6"),
         formationBtn("transition", "Transition"),
       ),
+      leftyBox,
       isNew ? templateRow : null,
       buildPool(step),
       state.drawingArrow
@@ -711,6 +748,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
       boxHint,
       stepPills,
       stepActions,
+      cue ? h("p", { id: "hand-cue", class: "msg info", role: "status", text: cue }) : null,
       shooterSelect,
       spotNameField,
       sayField,
