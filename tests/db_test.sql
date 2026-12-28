@@ -9304,6 +9304,8 @@ rollback;
 -- ---- alerts when something stops working (20261224010000_app_alerts.sql, gold star plan F12) ----
 begin;
 reset role;
+-- Control database size independently of the local server and its other test databases.
+create or replace function public.database_bytes() returns bigint language sql as 'select 0::bigint';
 -- Stand-in for pg_net: each request is noted, and the test writes the answers.
 create table net._http_response (id bigint, status_code int, content text);
 create table net.asked (id bigint generated always as identity, url text);
@@ -9865,6 +9867,7 @@ rollback;
 \i supabase/migrations/20261228150000_tournament_payments.sql
 \i supabase/migrations/20261228180000_tournament_caps.sql
 \i supabase/migrations/20261228190000_consolidate_booking_functions.sql
+\i supabase/migrations/20261228200000_declarative_invariants.sql
 -- Coach review: the new skills are on the checklist under the right tiers.
 begin;
 \set CR_P 92ab0000-0000-0000-0000-0000000000a1
@@ -11025,6 +11028,36 @@ select public.confirm_paid(:'w2_uncontested', 'pi_w2_uncontested', 'cs_w2_uncont
 select pg_temp.chk('booking: a late payment can reclaim a free spot when its role has no waitlist',
   :'result'::jsonb @> '{"ok":true}' and (select status = 'confirmed' and cancel_reason is null
     and stripe_payment_intent = 'pi_w2_uncontested' from public.signups where id = :'w2_uncontested'));
+rollback;
+
+-- Wave 2 PR 09: declarative signup_status_transitions guard.
+begin;
+select pg_temp.chk('transitions: only database owners can change the allowed edges', not exists (
+  select 1 from unnest(array['anon', 'authenticated', 'service_role']) as role_name
+  where has_table_privilege(role_name, 'public.signup_status_transitions', 'INSERT,UPDATE,DELETE,TRUNCATE')
+     or has_function_privilege(role_name, 'public.check_signup_status_transition()', 'EXECUTE')));
+\set W2_T 92a90000-0000-0000-0000-0000000000a1
+select pg_temp.acct(:'W2_T', 'Trans', 'Guard', date '1990-01-01');
+insert into public.practices (id, title, starts_at, ends_at, field_cap, goalie_cap, opens_at) values
+  ('92a90000-0000-0000-0000-0000000000b1', 'PR09 Pool',
+   now() + interval '2 days', now() + interval '2 days 2 hours', 2, 1, now() - interval '1 hour');
+insert into public.signups (practice_id, user_id, role, status, hold_expires_at)
+values ('92a90000-0000-0000-0000-0000000000b1', :'W2_T', 'field', 'pending', now() + interval '5 minutes')
+returning id as st_id \gset
+
+select pg_temp.fails('transitions: pending cannot jump directly to waitlist',
+  format('update public.signups set status = %L where id = %L', 'waitlist', :'st_id'),
+  'Illegal signup status transition: pending -> waitlist', current_user);
+
+update public.signups set status = 'cancelled', cancel_reason = 'self' where id = :'st_id';
+select pg_temp.fails('transitions: self-cancelled signup cannot return to confirmed',
+  format('update public.signups set status = %L where id = %L', 'confirmed', :'st_id'),
+  'Only an expired signup may move from cancelled to confirmed', current_user);
+
+update public.signups set cancel_reason = 'expired' where id = :'st_id';
+update public.signups set status = 'confirmed' where id = :'st_id';
+select pg_temp.chk('transitions: expired signup may return to confirmed',
+  (select status = 'confirmed' from public.signups where id = :'st_id'));
 rollback;
 
 \echo ALL DB TESTS PASSED
