@@ -430,6 +430,9 @@
       };
     },
     coach_member_credits: () => F.memberCredits || [],
+    admin_treasurer_summary: () => F.treasurerSummary,
+    admin_deferred_revenue: () => F.treasurerDeferred || [],
+    admin_pool_permit_roi: () => F.treasurerPools || [],
     coach_failed_payments: () => F.failedPayments || [],
     my_discount_code: () => F.myCode || null,
     set_my_discount_code: (a) => {

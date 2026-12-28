@@ -55,6 +55,7 @@ erDiagram
   public__team_news
   public__tiers
   public__tournaments
+  public__treasurer_payout_days
   public__venues
   public__video_clips
   teamup__account_credits
