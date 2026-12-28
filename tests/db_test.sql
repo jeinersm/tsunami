@@ -9859,6 +9859,23 @@ select pg_temp.chk('close_account: every non-structural profiles column is expli
   ));
 rollback;
 
+\i supabase/migrations/20261228000000_coach_reviewed_skill_progression.sql
+-- Coach review: the new skills are on the checklist under the right tiers.
+begin;
+\set CR_P 92ab0000-0000-0000-0000-0000000000a1
+select pg_temp.acct(:'CR_P', 'Skill', 'Reader', date '1990-01-01');
+select pg_temp.as_user(:'CR_P');
+select pg_temp.chk('skills: coach-reviewed additions appear under the right tiers',
+  public.my_skills() -> 'skills' @> '[
+    {"id":"rec-rules","title":"2 m box, 5 m and 6 m lines"},
+    {"id":"rec-free-throw","tier":"recreational"},
+    {"id":"rec-treading-pass","tier":"recreational"},
+    {"id":"int-man-down","tier":"intermediate"},
+    {"id":"int-field-block","tier":"intermediate"},
+    {"id":"comp-draw-exclusions","tier":"competitive"},
+    {"id":"comp-man-up-clock","tier":"competitive"}]'::jsonb);
+rollback;
+
 -- Manual refund reservations (Gold Medal Wave 0).
 begin;
 \set RS_ADMIN 91a90000-0000-0000-0000-0000000000b1
