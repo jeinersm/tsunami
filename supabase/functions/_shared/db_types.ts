@@ -307,6 +307,7 @@ export interface DbFunctions {
   reserve_booking_checkout: { p_kind: string | null; p_booking: string | null; p_params: Json | null; p_expired?: string | null; p_uncreated?: string | null };
   reserve_coach_charge: { p_signup: string | null; p_actor: string | null; p_customer: string | null; p_card_id: string | null; p_card: string | null };
   reserve_recurring_checkout: { p_user: string | null; p_plan: string | null; p_terms: Json | null; p_params: Json | null; p_replace?: string | null };
+  reset_closed_member_status: Record<string, never>;
   reset_practice_teams: Record<string, never>;
   save_booking_checkout: { p_kind: string | null; p_booking: string | null; p_reservation: string | null; p_session: string | null };
   save_coach_charge_refund: { p_attempt: string | null; p_refund: string | null; p_status: string | null };
@@ -321,6 +322,7 @@ export interface DbFunctions {
   set_actor: { p_actor: string | null };
   set_card_charge_ok: { p_ok: boolean | null };
   set_my_discount_code: { p_code: string | null };
+  set_my_member_status: { p_status: string | null };
   set_my_season_match: { p_on: boolean | null };
   set_my_season_notes: { p_on: boolean | null };
   set_my_skill_status: { p_skill: string | null; p_status: string | null };
@@ -658,6 +660,7 @@ export interface DbFunctionReturns {
   reserve_booking_checkout: Json;
   reserve_coach_charge: Json;
   reserve_recurring_checkout: Json;
+  reset_closed_member_status: unknown;
   reset_practice_teams: unknown;
   save_booking_checkout: boolean | null;
   save_coach_charge_refund: null;
@@ -672,6 +675,7 @@ export interface DbFunctionReturns {
   set_actor: null;
   set_card_charge_ok: string | null;
   set_my_discount_code: Json;
+  set_my_member_status: string | null;
   set_my_season_match: null;
   set_my_season_notes: null;
   set_my_skill_status: null;

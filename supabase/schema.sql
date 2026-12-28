@@ -1396,12 +1396,15 @@ CREATE TABLE public.profiles (
     season_notes_off boolean DEFAULT false NOT NULL,
     season_match_on boolean DEFAULT true NOT NULL,
     legal_name text,
+    member_status text DEFAULT 'active'::text NOT NULL,
     CONSTRAINT profiles_allergies_check CHECK ((char_length(allergies) <= 1000)),
     CONSTRAINT profiles_cap_numbers_added_check CHECK (((cap_numbers IS NULL) = (cap_numbers_added IS NULL))),
     CONSTRAINT profiles_cap_numbers_check CHECK (((array_ndims(cap_numbers) = 1) AND (array_lower(cap_numbers, 1) = 1) AND ((cardinality(cap_numbers) >= 1) AND (cardinality(cap_numbers) <= 3)) AND (array_position(cap_numbers, NULL::text) IS NULL) AND (cap_numbers <@ ARRAY['1'::text, '1A'::text, '2'::text, '3'::text, '4'::text, '5'::text, '6'::text, '7'::text, '8'::text, '9'::text, '10'::text, '11'::text, '12'::text, '13'::text, '14'::text, '15'::text]) AND ((cardinality(cap_numbers) < 2) OR (cap_numbers[1] <> cap_numbers[2])) AND ((cardinality(cap_numbers) < 3) OR ((cap_numbers[1] <> cap_numbers[3]) AND (cap_numbers[2] <> cap_numbers[3]))))),
+    CONSTRAINT profiles_closed_member_status_reset CHECK (((closed_at IS NULL) OR (member_status = 'active'::text))),
     CONSTRAINT profiles_closed_without_legal_name CHECK (((closed_at IS NULL) OR (legal_name IS NULL))),
     CONSTRAINT profiles_gender_len CHECK ((char_length(gender) <= 200)),
     CONSTRAINT profiles_legal_name_check CHECK (((legal_name IS NULL) OR ((legal_name = btrim(legal_name)) AND ((char_length(legal_name) >= 1) AND (char_length(legal_name) <= 120))))),
+    CONSTRAINT profiles_member_status_check CHECK ((member_status = ANY (ARRAY['active'::text, 'break'::text, 'social_only'::text]))),
     CONSTRAINT profiles_pronouns_len CHECK ((char_length(pronouns) <= 100))
 );
 
@@ -9850,6 +9853,20 @@ end;
 $$;
 
 --
+-- Name: reset_closed_member_status(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.reset_closed_member_status() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+begin
+  new.member_status := 'active';
+  return new;
+end;
+$$;
+
+--
 -- Name: reset_practice_teams(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -10272,6 +10289,25 @@ begin
   update public.profiles set discount_code_id = c.id where id = uid;
   perform public.reprice_my_holds(uid);
   return jsonb_build_object('ok', true, 'code', public.code_summary(c));
+end;
+$$;
+
+--
+-- Name: set_my_member_status(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_my_member_status(p_status text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  if p_status is null or p_status not in ('active', 'break', 'social_only') then
+    raise exception 'Choose a valid playing status.';
+  end if;
+  update public.profiles set member_status = p_status where id = auth.uid() and closed_at is null;
+  if not found then raise exception 'Account unavailable.'; end if;
+  return p_status;
 end;
 $$;
 
@@ -15667,6 +15703,12 @@ CREATE TRIGGER profiles_coc_accept AFTER UPDATE OF code_of_conduct_at ON public.
 CREATE TRIGGER profiles_delete_guard BEFORE DELETE ON public.profiles FOR EACH ROW EXECUTE FUNCTION public.profile_delete_guard();
 
 --
+-- Name: profiles reset_closed_member_status; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER reset_closed_member_status BEFORE UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN ((new.closed_at IS NOT NULL)) EXECUTE FUNCTION public.reset_closed_member_status();
+
+--
 -- Name: practices reset_practice_teams; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -17618,6 +17660,12 @@ GRANT SELECT(season_notes_off) ON TABLE public.profiles TO authenticated;
 
 GRANT SELECT(season_match_on) ON TABLE public.profiles TO anon;
 GRANT SELECT(season_match_on) ON TABLE public.profiles TO authenticated;
+
+--
+-- Name: COLUMN profiles.member_status; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT(member_status) ON TABLE public.profiles TO authenticated;
 
 --
 -- Name: FUNCTION choose_usawp_membership(p_number text); Type: ACL; Schema: public; Owner: -
@@ -20008,6 +20056,13 @@ GRANT ALL ON FUNCTION public.reserve_recurring_checkout(p_user uuid, p_plan uuid
 REVOKE ALL ON FUNCTION public.reserve_recurring_checkout_before_pause(p_user uuid, p_plan uuid, p_terms jsonb, p_params jsonb, p_replace uuid) FROM PUBLIC;
 
 --
+-- Name: FUNCTION reset_closed_member_status(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.reset_closed_member_status() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reset_closed_member_status() TO service_role;
+
+--
 -- Name: FUNCTION reset_practice_teams(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -20115,6 +20170,14 @@ GRANT ALL ON FUNCTION public.set_card_charge_ok(p_ok boolean) TO authenticated;
 REVOKE ALL ON FUNCTION public.set_my_discount_code(p_code text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_my_discount_code(p_code text) TO service_role;
 GRANT ALL ON FUNCTION public.set_my_discount_code(p_code text) TO authenticated;
+
+--
+-- Name: FUNCTION set_my_member_status(p_status text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.set_my_member_status(p_status text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_my_member_status(p_status text) TO service_role;
+GRANT ALL ON FUNCTION public.set_my_member_status(p_status text) TO authenticated;
 
 --
 -- Name: FUNCTION set_my_season_match(p_on boolean); Type: ACL; Schema: public; Owner: -
