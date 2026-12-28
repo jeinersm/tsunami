@@ -30,6 +30,7 @@ TITLE = "Something in the app needs a look"
 
 PROBLEMS = {
     "site": "The site isn't loading.",
+    "site_redirect": "The legacy signup redirect domain isn't loading.",
     "functions": "The server functions aren't answering, so paying and cancelling may fail.",
     "schedule": "The app can't read the schedule, though the database answers.",
     "database": "The database isn't answering, so nobody can sign in or book. Supabase may have paused the project.",
@@ -43,6 +44,7 @@ PROBLEMS = {
     "drift": "The nightly check of the database against the code failed or found a difference.",
 }
 NAMES = {
+    "site_redirect": "legacy signup redirect",
     "site": "the site",
     "functions": "the server functions",
     "schedule": "the schedule",
@@ -211,6 +213,15 @@ def report(problems, issues, run):
         issues.edit(found[0], issue_body(problems, run))
 
 
+def site_urls(root):
+    text = (root / "site" / "config.js").read_text()
+    primary = re.search(r'siteUrl:[^\n]*"(https://[^"]+)"', text)
+    if not primary:
+        raise ValueError("Could not find siteUrl in site/config.js")
+    moved = re.search(r'movedFrom:\s*"(https://[^"]+)"', text)
+    return primary.group(1), (moved.group(1) if moved else None)
+
+
 def main():
     db = os.environ.get("SUPABASE_DB_URL", "")
     try:
@@ -218,10 +229,12 @@ def main():
     except ValueError as error:
         print(error, file=sys.stderr)
         return 1
-    site = re.search(r'"(https://signup\.[a-z.]+)"', (ROOT / "site" / "config.js").read_text()).group(1)
+    site, moved_from = site_urls(ROOT)
     problems = []
     if not holds_up(lambda: site_works(site)):
         problems.append("site")
+    if moved_from and not holds_up(lambda: site_works(moved_from)):
+        problems.append("site_redirect")
     if not holds_up(lambda: functions_work(ROOT)):
         problems.append("functions")
     in_database = database_problems(db) if holds_up(lambda: psql(db, "select 1") is not None) else None

@@ -18,18 +18,21 @@ import {
   stripe,
   stripeNotReady,
   userFromRequest,
+  withCors,
 } from "../_shared/lib.ts";
 import { applyAccountCredit } from "../_shared/account_credit.ts";
 import { checkoutRefusal } from "../_shared/bookings_pause.ts";
 import { oneTimeCheckout, recurringCheckout } from "../_shared/membership_checkout.ts";
+import { actorHash, createLogger, requestIdFrom } from "../_shared/log.ts";
 import { packCheckout } from "../_shared/pack.ts";
 
 const MIN_SESSION_SECONDS = 31 * 60; // Stripe's minimum is 30 minutes
 const MAX_SESSION_SECONDS = 23 * 60 * 60; // Stripe's maximum is 24 hours
 
-Deno.serve(async (req) => {
+async function handle(req: Request): Promise<Response> {
   const early = preflight(req);
   if (early) return early;
+  const started = Date.now();
   if (!SITE_URL) return fail("SITE_URL is not set on the server.", 500);
   const notReady = stripeNotReady();
   if (notReady) return notReady;
@@ -38,24 +41,39 @@ Deno.serve(async (req) => {
   if (!user) return fail("Sign in first.", 401);
   const profile = await profileOf(user.id);
   if (!profile) return fail("No profile for this account.", 400);
+  const log = createLogger("create-checkout", {
+    request_id: requestIdFrom(req),
+    actor_hash: await actorHash(user.id),
+  });
   const body = await req.json().catch(() => ({})) as { signup_id?: string; plan_id?: string; pack?: boolean };
+  const kind = body.signup_id ? "practice" : body.plan_id ? "membership" : body.pack ? "pack" : "unknown";
 
   try {
     const paused = await checkoutRefusal(rpc); // an admin paused bookings and payments (Coach tools, Setup)
     if (paused) return fail(paused, 409);
     const base = returnUrlFor(req);
-    if (body.signup_id) return await practiceCheckout(body.signup_id, profile, base);
-    if (body.plan_id) return await membershipCheckout(body.plan_id, profile, base);
-    if (body.pack) {
+    let res: Response;
+    if (body.signup_id) res = await practiceCheckout(body.signup_id, profile, base);
+    else if (body.plan_id) res = await membershipCheckout(body.plan_id, profile, base);
+    else if (body.pack) {
       const r = await packCheckout({ rpc, stripe, customer: () => ensureCustomer(profile) }, profile, base);
-      return r.problem ? fail(r.problem, 409) : json(r);
+      res = r.problem ? fail(r.problem, 409) : json(r);
+    } else {
+      return fail("Send signup_id, plan_id or pack.");
     }
-    return fail("Send signup_id, plan_id or pack.");
+    log.info(`checkout_${kind}`, {
+      duration_ms: Date.now() - started,
+      outcome: res.ok ? "ok" : "rejected",
+      details: { status: res.status },
+    });
+    return res;
   } catch (e) {
-    console.error("create-checkout failed", e);
+    log.error(`checkout_${kind}_failed`, { duration_ms: Date.now() - started, outcome: "error", error: e });
     return fail("Could not start checkout. Try again.", 502);
   }
-});
+}
+
+Deno.serve(async (req) => withCors(req, await handle(req)));
 
 type Profile = NonNullable<Awaited<ReturnType<typeof profileOf>>>;
 
@@ -91,7 +109,7 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
   if (!credit.checkout_in_flight) s.amount_cents = credit.amount_cents;
   if (!(s.amount_cents > 0)) return fail("Nothing to pay for this spot.", 409);
   // The database decides whether a held spot can be paid for now (027: not while the player owes for a session).
-  const problem = await rpc<string | null>("pay_problem", { p_signup: s.id });
+  const problem = await rpc("pay_problem", { p_signup: s.id });
   if (problem) return fail(problem, 409);
 
   const practice = (Array.isArray(s.practices) ? s.practices[0] : s.practices) as
@@ -109,7 +127,10 @@ async function practiceCheckout(signupId: string, profile: Profile, base: string
   const customer = await ensureCustomer(profile);
   const meta = { signup_id: s.id, user_id: profile.id };
   // Save the card for coach charges only if the player has allowed that on their Account page.
-  const saveCard = await rpc<boolean>("saves_card", { p_user: profile.id }).catch(() => false);
+  const saveCard = await rpc("saves_card", { p_user: profile.id }).catch((e) => {
+    console.error("saves_card lookup failed", e);
+    return false;
+  });
 
   const result = await bookingCheckout({ stripe, rpc }, "practice", s.id, s.stripe_session_id, {
     mode: "payment",
@@ -173,7 +194,7 @@ async function membershipCheckout(planId: string, profile: Profile, base: string
   const from = startsAt && startsAt.getTime() > Date.now() ? pacificDate(startsAt.toISOString()) : null;
   const customer = await ensureCustomer(profile);
   // A discount code makes the price lower (for a subscription, every renewal) while the code is live (009).
-  const amount = t.code_id && t.amount_cents ? t.amount_cents : plan.amount_cents;
+  const amount = t.code_id && t.amount_cents != null ? t.amount_cents : plan.amount_cents;
   const codeText = t.code_id ? ` (code ${t.code}, ${t.percent_off}% off)` : "";
   const meta: Record<string, string> = {
     user_id: profile.id,

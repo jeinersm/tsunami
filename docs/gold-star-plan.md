@@ -9,7 +9,7 @@ waitlist owner, club approvals) are not repeated here.
 
 ## Done and left
 
-As of December 25, 2026. "Left" also covers items that are built but not yet proved the way their "Done when" asks.
+As of December 26, 2026. "Left" also covers items that are built but not yet proved the way their "Done when" asks.
 
 | Phase | Done | Left |
 |---|---|---|
@@ -19,15 +19,15 @@ As of December 25, 2026. "Left" also covers items that are built but not yet pro
 | 4. Someone notices | F13. F12, F14 and F15 are built | F12, F15: try them. F14: move the testers |
 | 5. Data kept only as needed | F16 | F17: publish the policy |
 | 6. Proof and people | F18 | F20: a second maintainer |
-| 7. Easy and a pleasure to use | F26 to F34, F36 to F48, and James's five extra moments | The recap's rank and match, phone checks, F35 |
+| 7. Easy and a pleasure to use | F26 to F34, F36 to F48, James's five extra moments, and the recap's rank and match | Phone checks, F35 |
 | 8. Tournaments | The saved top three cap numbers | Everything else, when James says so |
-| 9. Player development | D1 is merged (PR 124) | D1: use it at a practice. D2 to D9 |
+| 9. Player development | D1 to D6 are merged (PRs 124, 126 to 131); pool SVG, formation & rename, craft loop, #training hub | D1 to D6: use at practice. D7 to D9 |
 
 **To build**
 
-- [ ] The season recap's rank and match (Phase 7, later still).
-- [ ] Tournaments (Phase 8), after James's go-ahead.
-- [ ] Player development (Phase 9), from D2, the play editor.
+- [x] The season recap's rank and match (Phase 7).
+- [ ] Tournaments (Phase 8). T1 and T2 are in draft review. Rosters, payments and cap numbers follow.
+- [ ] Player development (Phase 9): finish Wave 2 (#135–#139), apply the coach-review fixes below (`fix/coach-reviewed-training` and `fix/coach-reviewed-skills`), then D7 to D9 and the on-deck practice-plan upgrades.
 
 **To try or check**
 
@@ -44,7 +44,7 @@ As of December 25, 2026. "Left" also covers items that are built but not yet pro
 - [ ] F20: name a second maintainer, who then sets up the repo and ships one change.
 - [ ] F15: the second admin follows two pages of the runbook on staging.
 - [ ] F35: five players and two coaches try the main tasks on their own phones.
-- [ ] Phase 8: confirm or correct the four guesses about tournaments.
+- [x] Phase 8: confirm or correct the four guesses about tournaments.
 
 What must happen before launch is separate: see "Left before launch" in [HANDOFF.md](../HANDOFF.md).
 
@@ -610,10 +610,8 @@ Left out: Apple and Google Wallet passes, because Apple charges $99 a year, agai
 
 ## Phase 8: Tournaments
 
-A later feature, not a finding: nothing here counts toward the grades, and nothing is built until James says so. Today
-a coach can only add a tournament as a general event (a name, dates, a price and a first-come signup list). This phase
-makes a tournament its own type, so its rosters, payment and cap numbers never touch practices, Olympic Club or
-bootcamps.
+James approved starting with the tournament calendar and Golden Gate weeks. In production, coaches can still add
+a tournament as a general event. This phase gives tournaments their own calendar, rosters, payments and cap numbers.
 
 Decided by James, Dec 23:
 
@@ -637,9 +635,11 @@ What a player sees:
   and dates, and fill in the pool, price and deadlines later.
   - *Done when:* a tournament with only a name and dates shows to members and can't be answered or paid for until its
     deadlines are set.
+  - [x] Calendar implementation is ready for draft review.
 - **T2, Golden Gate weeks.** A coach ticks "Big tournament", and the app wears the Golden Gate look from that Monday
   until the tournament ends. The look itself, and Olympic Club days, belong to Phase 7 and don't wait for this.
   - *Done when:* the look turns on and off by itself at the right Pacific times.
+  - [x] Golden Gate week logic is ready for draft review.
 - **T3, rosters.** Players answer In, Maybe or Out by a deadline. Spots go in the order players said In, with separate
   field and goalie limits, and everyone after that is on a waitlist in the same order. Maybe doesn't hold a spot. A coach
   can change the roster by hand, as on any signup list; nothing more is built for that.
@@ -663,7 +663,7 @@ What a player sees:
   - *Done when:* no number appears twice on a team, every number is allowed for that player's position, and no cap
     number appears on any other kind of session.
 
-### Unconfirmed: guesses for James to check
+### Confirmed by James (Dec 26, 2026)
 
 These are guesses about how the club runs tournaments. Settle them before building T4.
 
@@ -671,7 +671,7 @@ These are guesses about how the club runs tournaments. Settle them before buildi
 2. Memberships and Complimentary don't cover tournaments, the same as events now.
 3. Players who drop out get a full refund until a date the coach sets. After that, they get one only if someone on the
    waitlist takes the spot.
-4. Travel, hotels, game schedules and scores stay out of the first version.
+4. Travel, hotels, game schedules and scores stay out of the first version (travel is not the team's job; optional player travel-info collection to ease planning can come after v1).
 
 ## Phase 9: Player development
 
@@ -713,9 +713,39 @@ The order of D2 to D8 is Claude's suggestion, and so is every "Done when".
   - *Done when:* a set reads at arm's length on a phone and stays open with no signal.
 - **D7, video clips.** A link, such as YouTube, beside the play or skill it shows, so hosting stays free.
   - *Done when:* a coach can add and remove a link, and nothing loads from the video site until a player taps it.
+  - [x] Implementation and local verification. Practice rehearsal is pending deployment.
 - **D8, team news.** Announcements and the club's socials.
   - *Done when:* a coach posts one and it goes away by itself after a date.
+  - [x] Implementation and local verification. Practice rehearsal is pending deployment.
 - **D9, game stats.** From games, not scrimmages. Fits best after tournaments (Phase 8), which would hold the games.
+
+### Coach review follow-ups
+
+Tactical, rules, and coaching-workflow improvements identified in the water polo coach review (December 26, 2026).
+
+**Playbook & rules fixes (`fix/coach-reviewed-training`)**
+
+- **Playbook JSON (`docs/plays/tsunami-plays-batches-1-2.json`):**
+  - Fix `6 on 5: 1 in` mirror typos (`"Set up in 5-3"` → `"4-2"`; `"Read 6"` / `"Read 3"` / `"Read 2"` → `Read 1` / `Read 2` / `Read 3`).
+  - Add a **Ball at `3` (Point)** step to `6 on 6: 4-5 Drop`.
+  - Keep the same human cap moving through `6 on 5: Fast Snap (3-3 to 4-2)` (noting the destination 4-2 role in text rather than teleporting cap numbers on Step 3).
+  - Add **handedness / strong-side** notes (e.g., righty vs. lefty adjustments on `1-2 iso` and `4-5 Drop`), **goalie (`G`) communication & corner-split cues** on half-court zone/drop plays (and fix `G`'s offensive outlet role in `Wing Out & Counter-Attack 3v2`), and **20-second 6-on-5 patience / exclusion re-entry** cues.
+- **New player guide (D5, `site/new-player.js`):**
+  - Update Card 2 to current World Aquatics / USA Water Polo rules: **6 m** direct-shot line after an ordinary foul (keeping **5 m** for penalty throws) and the **behind-the-line-of-the-ball** exception for the 2 m box (`"ahead of the ball"`).
+  - Add **30-second shot clock / 20-second reset** and **taking a free pass cleanly** (no faking a free throw; okay to swim/dribble it in) to Cards 4–5.
+- **Swim sets, dryland & drill bank (D6, `site/swim-sets.js`):**
+  - Label distances `yd / m` so sets work in both 25-yard and 25-meter pools.
+  - Add **hip/groin mobility** and **thoracic rotation** to the dryland warm-up.
+  - Add a **ball-in-hand / eggbeater-with-ball** set and a **goalie leg/lunge conditioning** block.
+  - Add setup and a 1-line coaching cue to each Drill bank entry so any coach can run it on deck.
+
+**Skills progression: done.** Six more skills: restarting with a free throw, catching and passing while treading, five-player
+defense, field blocking, drawing exclusions legally, and the 6-on-5 clock and re-entry.
+
+**Later-wave on-deck coaching workflow**
+
+- **Unified "Plan for tonight":** Allow coaches to attach a D6 swim set and 1–2 drills alongside tonight's plays on a practice card.
+- **Roster mix on check-in:** Show the recreational / intermediate / competitive and goalie breakdown on the coach check-in screen to speed up balanced scrimmage team splits.
 
 ### Priority play outlines (Batch 1, coach review)
 

@@ -55,7 +55,11 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y faketime postgresql-16 postgresql-client-16
+          if ! apt-cache show postgresql-17 >/dev/null 2>&1; then
+            sudo apt-get install -y postgresql-common
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          fi
+          sudo apt-get install -y faketime postgresql-17 postgresql-client-17
           python3 -m pip install -r tests/rush/requirements.txt
           deno cache --frozen tests/functions/*.ts
       - name: Run the suites at ${{ matrix.moment }}

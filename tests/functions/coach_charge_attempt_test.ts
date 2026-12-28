@@ -15,7 +15,6 @@ import {
   uniq,
   WEBHOOK_SECRET,
 } from "./harness.ts";
-import type { RpcCall } from "../../supabase/functions/_shared/types.ts";
 
 const sql: Sql = await freshDatabase("tsunami_fn_charge_attempt");
 const rpc = rpcFor(sql);
@@ -326,14 +325,14 @@ Deno.test("a demoted admin cannot create or search after reservation", opts, asy
     searches++;
     return await search(params);
   };
-  const demotedRpc: typeof rpc = async <T>(...call: RpcCall) => {
-    const result = await rpc<T>(...call);
+  const demotedRpc = (async (...call: Parameters<typeof rpc>) => {
+    const result = await rpc(...call);
     const [name, args] = call as [string, Record<string, unknown>];
     if (name === "reserve_coach_charge" && args.p_card_id && (result as { attempt?: unknown }).attempt) {
       await sql`update public.profiles set role = 'player' where id = ${other}`;
     }
     return result;
-  };
+  }) as typeof rpc;
   try {
     const error = await assertRejects(
       () => chargeOwed({ ...deps(s), rpc: demotedRpc }, p.signupId, other),
@@ -349,14 +348,14 @@ Deno.test("a demoted admin cannot create or search after reservation", opts, asy
 Deno.test("consent revoked after reservation but before create prevents the create", opts, async () => {
   const s = new FakeStripe(), p = await owing();
   s.cards.set(p.customer, [{ id: "pm_race_revoke", card: { brand: "visa", last4: "4242" } }]);
-  const revokedRpc: typeof rpc = async <T>(...call: RpcCall) => {
-    const result = await rpc<T>(...call);
+  const revokedRpc = (async (...call: Parameters<typeof rpc>) => {
+    const result = await rpc(...call);
     const [name, args] = call as [string, Record<string, unknown>];
     if (name === "reserve_coach_charge" && args.p_card_id && (result as { attempt?: unknown }).attempt) {
       await sql`update public.profiles set card_charge_ok_at = null where id = ${p.id}`;
     }
     return result;
-  };
+  }) as typeof rpc;
   await assertRejects(
     () => chargeOwed({ ...deps(s), rpc: revokedRpc }, p.signupId, coach),
     ChargeProblem,

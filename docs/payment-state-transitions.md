@@ -135,3 +135,18 @@ recovery and duplicate Stripe notices. They check that the returned card and
 credit shares conserve the pack value, used sessions remain used, and replayed
 events do not change balances or ledger totals. These local simulations
 complement, but do not replace, the hosted Stripe test-mode rehearsal.
+
+
+**A coach refunding a card payment**, `coach_refund_attempts.status`
+
+<!-- states: public.coach_refund_attempts.status -->
+```mermaid
+stateDiagram-v2
+  [*] --> reserved: authorize and reserve the amount
+  reserved --> pending: Stripe accepts the request
+  reserved --> succeeded: Stripe settles the refund
+  reserved --> failed: Stripe refuses or fails the refund
+  pending --> succeeded: Stripe settles the refund
+  pending --> failed: Stripe fails the refund
+  succeeded --> failed: Stripe reverses the refund
+```
