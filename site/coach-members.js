@@ -501,7 +501,8 @@ export function createCoachMembers({
     }).catch((e) => fill(box, h("small", { class: "muted", text: e.message })));
     return box;
   }
-  // Where a new player stands against the drop-in limit, while it is on. Also fills in why they have Complimentary.
+  // Whether they count as a new player and where they stand against the drop-in limit, with an admin's own choice. Also
+  // fills in why they have Complimentary.
   function dropinBox(m, g, close) {
     const box = h("div", { id: "member-dropins" });
     rpc("coach_member_standing", { p_user: m.id }).then((r) => {
@@ -512,29 +513,42 @@ export function createCoachMembers({
       const d = r.dropins;
       if (!d) return;
       const WHY = {
-        lifted: "No limit: they had an account before the limit started, or an admin lifted it.",
-        teamup: "No limit: they came over from TeamUp.",
+        lifted: "Not a new player: set by an admin.",
+        returning: "Not a new player: they came to practice while the club used TeamUp.",
         member: "No limit: they have had a membership.",
         staff: "No limit for staff.",
       };
+      const now = d.set == null ? "" : String(d.set);
       fill(
         box,
-        h("h4", { text: "New-player drop-in limit" }),
+        h("h4", { text: "New player" }),
         h("p", {
           class: "muted",
-          text: WHY[d.exempt] || d.used + " of " + plural(d.limit, "drop-in practice") + " used.",
+          text: (WHY[d.exempt] ||
+            "New player: " + d.used + " of " + plural(d.limit, "drop-in practice") + " used.") +
+            (d.on ? "" : " The drop-in limit is off."),
         }),
-        d.exempt && d.exempt !== "lifted" ? null : h("button", {
-          class: "btn sm",
-          text: d.exempt ? "Apply the limit" : "Lift the limit",
-          onclick: () => {
-            close();
-            act(
-              () => rpc("coach_set_dropin_limit", { p_user: m.id, p_lifted: !d.exempt }),
-              d.exempt ? "The limit applies to them." : "Limit lifted.",
-            );
-          },
-        }),
+        h(
+          "label",
+          { class: "f" },
+          "Counts as a new player",
+          h(
+            "select",
+            {
+              onchange: (e) => {
+                const v = e.target.value;
+                close();
+                act(
+                  () => rpc("coach_set_new_player", { p_user: m.id, p_new: v === "" ? null : v === "true" }),
+                  "Saved.",
+                );
+              },
+            },
+            [["", "Automatic"], ["true", "Yes"], ["false", "No"]].map(([value, text]) =>
+              h("option", { value, text, selected: value === now })
+            ),
+          ),
+        ),
       );
     }).catch((e) => fill(box, h("small", { class: "muted", text: e.message })));
     return box;
