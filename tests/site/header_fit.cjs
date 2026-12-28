@@ -1,5 +1,6 @@
-// Header check: at phone and desktop widths, in light and dark mode, the team name is never cut off and the page never
-// scrolls sideways. A long first name may shorten with "…" on the smallest phones (360px and under).
+// Header check: at phone and desktop widths, in light and dark mode, the team name is never cut off, the page never
+// scrolls sideways, and nothing on the page covers the open menu. A long first name may shorten with "…" on the
+// smallest phones (360px and under).
 //   node tests/site/header_fit.cjs [site folder] [screenshot folder]
 const { chromium } = require("playwright");
 const http = require("http"), fs = require("fs"), path = require("path");
@@ -44,6 +45,23 @@ const srv = http.createServer((req, res) => {
             }">${tag}</span>▾</button>`;
           await document.fonts.ready;
         }, [name, tag, coach]);
+        // The open menu is in front of the page, so every link in it can be seen and tapped. The grey loading shapes are
+        // under it here; anything that moves, fades or is positioned could cover it the same way.
+        const covered = await p.evaluate(() => {
+          const me = document.querySelector("#me");
+          me.insertAdjacentHTML(
+            "beforeend",
+            '<div class="menu open"><a href="#practices">Practices</a><a href="#account">Account and receipts</a>' +
+              '<a href="#coach">Coach tools</a></div>',
+          );
+          const links = [...me.querySelectorAll(".menu a")];
+          const found = links.filter((a) => {
+            const { x, y, width, height } = a.getBoundingClientRect();
+            return document.elementFromPoint(x + width / 2, y + height / 2) !== a;
+          }).map((a) => a.textContent);
+          me.querySelector(".menu").remove();
+          return found.join(", ");
+        });
         const r = await p.evaluate(() => {
           const t = document.querySelector(".brand b"),
             n = document.querySelector(".mebtn .n"),
@@ -58,14 +76,14 @@ const srv = http.createServer((req, res) => {
               .filter((v, i, a) => a.indexOf(v) === i).join(","),
           };
         });
-        const problem = r.titleCut || r.overflow || (r.nameCut && w >= 375);
+        const problem = covered || r.titleCut || r.overflow || (r.nameCut && w >= 375);
         if (problem) bad++;
         console.log(
           `${dark ? "dark " : "light"} ${String(w).padStart(4)} ${name.padEnd(14)} ${tag.padEnd(7)} | "${r.title}" ${
             r.titleCut ? "TITLE CUT" : ""
-          } ${r.nameCut ? "name cut" : ""} ${r.overflow ? "PAGE OVERFLOW" : ""} h=${r.headH} ${
-            problem ? " <-- problem" : ""
-          }`,
+          } ${r.nameCut ? "name cut" : ""} ${r.overflow ? "PAGE OVERFLOW" : ""} ${
+            covered ? "MENU COVERED: " + covered : ""
+          } h=${r.headH} ${problem ? " <-- problem" : ""}`,
         );
         if (OUT && name === "Jamie R." && tag === "Coach" && [320, 390, 1280].includes(w)) {
           await p.screenshot({
