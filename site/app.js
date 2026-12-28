@@ -100,29 +100,17 @@ import {
   refreshViewHandlers,
 } from "./view-helpers.js?v=__BUILD__";
 
-// The Plays page loads when it is opened (site/plays.js).
-let playsPage = null;
-async function readPlaysScreen(id) {
-  const plays = await import("./plays.js?v=__BUILD__");
-  playsPage = plays.playsPage;
-  return plays.readPlays(id);
-}
-
-// A practice's plan loads when it is opened (site/practice-plan.js).
-let planPage = null;
-async function readPlanScreen(id) {
-  const plan = await import("./practice-plan.js?v=__BUILD__");
-  planPage = plan.planPage;
-  return plan.readPlan(checkinQueries.readPractice(id).then((row) => row && normPractice(row)), readSettings());
-}
-
-// The Skills checklist loads when opened (site/skills.js).
-let skillsPage = null;
-async function readSkillsScreen() {
-  const mod = await import("./skills.js?v=__BUILD__");
-  skillsPage = mod.skillsPage;
-  return { skills: await mod.readSkills() };
-}
+// These pages load when they are opened.
+const pages = {};
+const readPlaysScreen = async (id) => (pages.plays = await import("./plays.js?v=__BUILD__")).readPlays(id);
+const readPlanScreen = async (id) =>
+  (pages.plan = await import("./practice-plan.js?v=__BUILD__")).readPlan(
+    checkinQueries.readPractice(id).then((row) => row && normPractice(row)),
+    readSettings(),
+  );
+const readSkillsScreen = async () => ({
+  skills: await (pages.skills = await import("./skills.js?v=__BUILD__")).readSkills(),
+});
 
 /* ---------- Supabase calls ---------- */
 async function signOutHere(scope) {
@@ -1063,11 +1051,11 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     : S.view === "checkin"
     ? coachCheckin.view(S.ci, S.practices.find((p) => p.id === S.ci?.id))
     : S.view === "plays"
-    ? playsPage(act)
+    ? pages.plays.playsPage(act)
     : S.view === "plan"
-    ? planPage(act)
+    ? pages.plan.planPage(act)
     : S.view === "skills"
-    ? skillsPage(act)
+    ? pages.skills.skillsPage(act)
     : S.view === "tournaments"
     ? tournamentsPage(S.tournaments || [], act)
     : practicesView();

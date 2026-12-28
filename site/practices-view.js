@@ -947,8 +947,7 @@ function rosterBlock(p, b) {
   }
   return h("div", { class: "roster" }, rows.length ? rows : h("span", { class: "eyebrow", text: "No one yet" }));
 }
-// What a coach planned, in one line that opens the whole plan (site/practice-plan.js). my_plays leaves out the plays for
-// anyone who may not see them yet.
+// The plan in short; it opens practice-plan.js. my_plays leaves out plays the person may not see.
 function planBlock(p) {
   const { plays, plans, sessions } = S.plays || {};
   const names = (plans?.[p.id] || []).map((id) => plays.find((x) => x.id === id)?.title).filter(Boolean);
@@ -959,7 +958,7 @@ function planBlock(p) {
   const parts = [
     session?.skills.length ? "Focus: " + session.skills.map((x) => x.title).join(", ") : null,
     session?.sets.length
-      ? plural(session.sets.length, "set or drill").replace("set or drills", "sets and drills")
+      ? session.sets.length + (session.sets.length > 1 ? " sets and drills" : " set or drill")
       : null,
     names.length ? "Plays: " + names.join(", ") : null,
   ].filter(Boolean);
@@ -967,7 +966,7 @@ function planBlock(p) {
     "a",
     { class: "play-link plan-note", "data-k": "plan:" + p.id, href: "#plan/" + p.id },
     h("b", { text: today ? (evening ? "Plan for tonight" : "Plan for today") : "The plan" }),
-    parts.length ? parts.map((text) => h("small", { text })) : h("small", { text: "Coach note" }),
+    (parts.length ? parts : ["Coach note"]).map((text) => h("small", { text })),
   );
 }
 // After practice, for a day: one tap for each skill the coach chose.

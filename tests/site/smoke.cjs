@@ -326,6 +326,7 @@ let shot = 0;
 // that wait for a signal. The deck timer's styles took booking just past 150, now 151.
 // Also Dec 28: index.html now preloads what app.js imports. Booking went from 1.52 s to 1.10 s and coach tools from 2.06 s
 // to 1.61 s on one machine, so the time budgets came down from 1.5 s and 2.1 s to 1.3 s and 1.8 s.
+// The forms to invite or add a player (1.6 KB) now load when tapped, which makes room for the practice plan on a card.
 const BUDGETS = [
   {
     name: "Booking screen",
