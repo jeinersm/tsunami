@@ -19,6 +19,7 @@ const { testCapNumbers } = require("./cap-numbers.cjs");
 const { testClubRecords } = require("./club-records.cjs");
 const { testCoaching } = require("./coaching.cjs");
 const { testPlayMirror } = require("./play-mirror.cjs");
+const { testPlan } = require("./plan.cjs");
 const { testPlays } = require("./plays.cjs");
 const { testTournaments } = require("./tournaments.cjs");
 const { testPasswordRecovery } = require("./password-recovery.cjs");
@@ -323,6 +324,8 @@ let shot = 0;
 // Their screens load only when opened.
 // Also Dec 28: the TeamUp import (9 KB) now loads when its tab opens, which makes room in coach tools for check-in taps
 // that wait for a signal. The deck timer's styles took booking just past 150, now 151.
+// Also Dec 28: index.html now preloads what app.js imports. Booking went from 1.52 s to 1.10 s and coach tools from 2.06 s
+// to 1.61 s on one machine, so the time budgets came down from 1.5 s and 2.1 s to 1.3 s and 1.8 s.
 const BUDGETS = [
   {
     name: "Booking screen",
@@ -331,7 +334,7 @@ const BUDGETS = [
     files: 16,
     // The Wave 8 shared-shell additions take the booking screen just over 147 KiB.
     kb: 151,
-    ms: 1500,
+    ms: 1300,
     playerOnly: true,
   },
   {
@@ -341,7 +344,7 @@ const BUDGETS = [
     coach: true,
     files: 24,
     kb: 212,
-    ms: 2100,
+    ms: 1800,
   },
 ];
 const axeFound = new Map(), sideways = new Set(), crowded = new Map(), moved = new Map(), badText = new Set();
@@ -3779,6 +3782,7 @@ async function done(t) {
 
     await testCapNumbers({ browser, base, page, done, ok, fixtures, practice, OTHER });
     await testCoaching({ browser, base, page, done, ok, coachOnly, practice });
+    await testPlan({ browser, base, page, done, ok, coachOnly, fixtures, practice });
     await testPlays({ browser, base, page, done, ok, fixtures, practice });
     await testPlayMirror({ browser, base, page, done, ok, fixtures });
     t = await page(browser, base, fixtures(), "#account");

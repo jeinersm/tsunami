@@ -97,6 +97,11 @@ Migration from TeamUp
 - **Adults only** (James, Dec 24 2026). A player can't save a birthday under 18. If one came in with an import, they
   can't book, be added at the pool, or buy a membership or pack until it's corrected. A membership they already have
   goes on, and an admin decides what to do about it.
+- **Practice plans** (`coach_save_plan`, `my_plays`; the `practice_plans` switch in Setup, Features, on to start with):
+  coaches and admins plan a practice with plays, up to 8 sets and drills, up to 3 focus skills and a note. Anyone signed
+  in sees the plan until a day after the practice, except its plays, which follow the rule below. During that day, players
+  who had a confirmed spot and weren't marked a no-show are asked to rate the focus skills they haven't rated since the
+  practice started.
 - **Plays** (`my_plays`, `play_details`): coaches and admins after two-step sign-in, and players who have been to a
   practice here or in TeamUp (James, Dec 25 2026). It counts as for the season below. Not a blocked player, and not
   someone with only an account: anyone can make one, other teams included.

@@ -79,6 +79,7 @@ public.coach_review_money_problem(text,text) | authenticated | coach,own
 public.coach_revoke_credits(uuid) | authenticated | coach
 public.coach_save_discount_code(uuid,text,integer,date,date,integer,boolean,uuid[],boolean,text) | authenticated | coach,own
 public.coach_save_pause(uuid,date,date,text) | authenticated | admin,own
+public.coach_save_plan(uuid,jsonb) | authenticated | coach,own
 public.coach_save_play(text,text,jsonb,text,uuid,boolean) | authenticated | coach,own
 public.coach_save_tournament_caps(uuid,jsonb) | authenticated | coach,own
 public.coach_save_video_clip(text,text,text,text) | authenticated | coach,own
@@ -88,7 +89,7 @@ public.coach_set_complimentary(uuid,boolean,text) | authenticated | coach,own
 public.coach_set_features(jsonb) | authenticated | admin,own
 public.coach_set_no_show(uuid,boolean) | authenticated | coach
 public.coach_set_positions(uuid,boolean,boolean,boolean) | authenticated | coach
-public.coach_set_plan(uuid,uuid[]) | authenticated | coach,own
+public.coach_set_plan(uuid,uuid[]) | authenticated | coach
 public.coach_set_role(text,public.app_role) | authenticated | admin
 public.coach_set_skill_note(uuid,text,text) | authenticated | coach,own
 public.coach_set_staff_note(uuid,text) | authenticated | admin,own

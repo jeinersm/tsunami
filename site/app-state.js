@@ -32,6 +32,8 @@ export const S = {
   allNeeds: false, // every row of the "needs you" area, not only the first few
   justIn: null, // the signup just confirmed, for its "You're in!" (practices-view.js); gone on leaving the page
   plays: null, // the plays they may see and each practice's plan (my_plays)
+  planId: null, // the practice whose plan is open (practice-plan.js)
+  planPractice: null,
   playId: null, // the play that is open on the Plays page
   play: null,
   goTo: null, // the section of the Account page to open at
@@ -89,6 +91,7 @@ export const FEATURE_DEFAULTS = Object.freeze({
   voting_standing: true,
   compliance_tracker: true,
   club_notices: false,
+  practice_plans: true,
 });
 export const featureOn = (key, settings = S.settings) => settings?.features?.[key] ?? FEATURE_DEFAULTS[key] ?? false;
 export let busy = false;
@@ -245,6 +248,7 @@ export const readCoachSignups = (ids, columns = "*") =>
 export function screenKey() {
   if (S.view === "coach") return "coach/" + S.coachTab;
   if (S.view === "checkin") return "checkin/" + S.ci?.id;
+  if (S.view === "plan") return "plan/" + S.planId;
   if (S.view === "plays") return "plays/" + (S.playId || "");
   return S.view;
 }

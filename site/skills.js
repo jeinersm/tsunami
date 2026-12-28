@@ -12,7 +12,7 @@ const TIERS = [
   { id: "goalie", label: "Goalie" },
 ];
 
-const STATUSES = [
+export const STATUSES = [
   ["not_yet", "Not yet"],
   ["working", "Working on it"],
   ["comfortable", "Comfortable"],
