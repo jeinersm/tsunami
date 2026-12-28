@@ -74,7 +74,27 @@ Pacific. For each step record who did it, when, the result, and where the eviden
 | Future bookings with no matching session | 0 | | |
 | Renewal handoff rows needing attention | 0, or each has an owner | | |
 
+- [ ] **Member-by-member checks** (second admin). Keep a private list of every difference, its owner and how it was
+  settled:
+
+| Check | What must match | OK |
+| --- | --- | --- |
+| Memberships | Member, plan, status, coverage dates, next charge and billing owner match the handoff. Complimentary memberships are still in place | |
+| Packs | Sessions left, the practice types they cover and expiration dates | |
+| Account credit | Each member's balance. Every difference has an explanation | |
+| Future bookings | Person, pool, Pacific start time and role | |
+| Open spots | Spots left at each upcoming practice | |
+| Waitlists | Order and open claims, handled the way the club agreed | |
+| Members matching more than one TeamUp record | Identity confirmed before anything is moved. Unresolved ones have an owner and a plan for the member | |
+
+- [ ] After the import is published, repeat both sets of checks against what Tsunami shows. TeamUp stays frozen and
+  Tsunami stays paused until the decision below.
+
 ## Decision
+
+Any of these means no-go: a missing sign-off, a failed import, a missing booking, an unexplained balance, a renewal
+both systems would charge, an unresolved record match that affects a booking, balance or charge coming up, or an
+unfinished item above.
 
 At the decision deadline James records one of:
 
@@ -107,6 +127,17 @@ see. It is logged in the activity log with who and when.
   book, resume, check they can. Record who did it and when here.
 
 ## Problems after opening
+
+1. **James decides** whether to stop new activity in Tsunami.
+2. **The release operator pauses** bookings and payments (see "Pausing Tsunami"). Leave the Stripe webhook on, so payments
+   already made are still recorded.
+3. **The release operator saves the records** of the affected bookings and payments to the club's restricted storage.
+4. **The billing operator and second admin reconcile** everything since opening: bookings, credit, payments, refunds and
+   unfinished checkouts.
+5. **James decides whether to return to TeamUp**, once every booking and payment since opening is accounted for and each
+   renewal has one confirmed owner, TeamUp or Tsunami. Then follow the no-go steps above.
+
+Record each problem here:
 
 | Time | What happened | Who | Decision | Records saved |
 | --- | --- | --- | --- | --- |
