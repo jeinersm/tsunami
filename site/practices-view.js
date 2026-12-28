@@ -142,7 +142,9 @@ function claim(p, role, show) {
 // "Same as last Tuesday?" (F46): the next open practice for someone who went to one on that weekday in each of the last
 // three weeks, the latest at the same place. The practices loaded go back 21 days, which is just enough. Only a shortcut:
 // booking it is the same claim_spot as tapping the tile, so the database still decides.
+const quietBookingReminders = () => ["break", "social_only"].includes(S.me?.member_status);
 function rebook() {
+  if (quietBookingReminders()) return null;
   if (S.bookingErrors?.counts || S.bookingErrors?.owed || S.bookingErrors?.prices || S.owed?.length) return null;
   const went = S.myHistory.filter((s) => s.status === "confirmed" && !s.no_show)
     .map((s) => [S.practices.find((p) => p.id === s.practice_id), s]).filter(([p]) => p && !p.cancelled && isPast(p));
@@ -635,7 +637,7 @@ function spotPanel(p, b) {
     return h("div", { class: "spot" }, kids);
   }
   const s = b.me;
-  const warn = S.prices[p.id] && S.prices[p.id].warning;
+  const warn = quietBookingReminders() ? null : S.prices[p.id]?.warning;
   // The expiry warning is fixed by editing the date; the status warning is fixed at USA Water Polo, so no link then.
   if (warn) {
     kids.push(
@@ -1272,7 +1274,7 @@ function needsYou() {
   // Two (or more) USA Water Polo memberships: only a pointer to the Account page. It never blocks booking, so it is not
   // a setup step.
   const choices = Array.isArray(S.me?.usaw_choice) ? S.me.usaw_choice.length : 0;
-  if (choices) {
+  if (choices && !quietBookingReminders()) {
     rows.push(need(
       "usawchoice",
       "",
@@ -1281,7 +1283,7 @@ function needsYou() {
       toAccount("usaw-choice", "Choose", "your USA Water Polo membership"),
     ));
   }
-  rows.push(...inviteNeeds());
+  if (!quietBookingReminders()) rows.push(...inviteNeeds());
   if (!rows.length) return null;
   const more = rows.length > NEEDS_SHOWN ? rows.length - NEEDS_SHOWN + 1 : 0;
   const list = h(
