@@ -186,6 +186,7 @@ function multiField(title, hint, m, known, id) {
 const PROFILE_KEYS = [
   "first_name",
   "last_name",
+  "legal_name",
   "phone",
   "birthday",
   "address_line1",
@@ -313,6 +314,34 @@ export function createAccount({
       }),
     );
   }
+  function playingStatus(p) {
+    return h(
+      "label",
+      { class: "f" },
+      "Playing status",
+      h(
+        "select",
+        {
+          "aria-describedby": "playing-status-help",
+          onchange: (e) => {
+            const status = e.target.value;
+            act(() => rpc("set_my_member_status", { p_status: status }), "Playing status saved.");
+          },
+        },
+        [
+          ["active", "Active"],
+          ["break", "Taking a break (injured / away)"],
+          ["social_only", "Social-only / Alumni"],
+        ].map(([value, text]) => h("option", { value, text, selected: value === (p.member_status || "active") })),
+      ),
+      h("small", {
+        id: "playing-status-help",
+        class: "muted",
+        text: "Pauses USA Water Polo and booking reminders while keeping team news, socials, and tournaments visible.",
+      }),
+    );
+  }
+
   function detailsPanel(me, now, teamupLinked) {
     const state = ui;
     const p = me || {};
@@ -364,6 +393,7 @@ export function createAccount({
           ? h("span", { class: "chip good", text: "Confirmed " + F(ms(confirmed), { month: "short", day: "numeric" }) })
           : h("span", { class: "chip warn", text: "Please confirm" }),
       ),
+      playingStatus(p),
       !confirmed
         ? h(
           "div",
@@ -386,6 +416,16 @@ export function createAccount({
         field("Phone", d, "phone", "tel", { autocomplete: "tel" }),
         field("Birthday", d, "birthday", "date", { autocomplete: "bday" }),
       ),
+      field("Legal / USA Water Polo name (optional)", d, "legal_name", "text", {
+        maxLength: 120,
+        "aria-describedby": "legal-name-help",
+      }),
+      h("p", {
+        id: "legal-name-help",
+        class: "muted",
+        text:
+          "Only used to match your USA Water Polo membership and receipts. Your chosen name above is what appears on rosters and check-in.",
+      }),
       multiField("Gender", "Choose any that fit.", d.gender, GENDERS, "a_gender"),
       multiField("Pronouns", "Choose any that fit.", d.pronouns, PRONOUNS, "a_pronouns"),
       field("Street address", d, "address_line1", "text", { autocomplete: "address-line1" }),
@@ -489,6 +529,7 @@ export function createAccount({
       h(
         "div",
         { class: "kvs" },
+        p.legal_name ? line("Legal name", p.legal_name) : null,
         line("Name", ((p.first_name || "") + " " + (p.last_name || "")).trim()),
         line("Phone", p.phone),
         line("Pronouns", p.pronouns),
@@ -499,7 +540,8 @@ export function createAccount({
         ),
         line("USA Water Polo", usaw),
       ),
-      expired
+      playingStatus(p),
+      expired && !["break", "social_only"].includes(p.member_status)
         ? h(
           "div",
           { class: "msg warn" },

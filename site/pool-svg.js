@@ -22,17 +22,17 @@ export const svg = (tag, attrs, ...kids) => {
 
 export const place = ([x, y]) => "transform:translate(" + x + "px," + y + "px)";
 
-export function poolSvg({ className = "pool", ariaLabel, showBox = false } = {}, ...kids) {
+export function poolSvg({ className = "pool", ariaLabel, showBox = false, twoLabelY = 95 } = {}, ...kids) {
   return svg(
     "svg",
     { viewBox: "0 0 720 415", class: className, role: "img", "aria-label": ariaLabel ?? null },
     svg("path", { class: "marks six-mark", d: "M0 391H720" }),
     svg("path", { class: "marks", d: "M0 117H720M0 342H720" }),
-    showBox ? svg("path", { class: "marks box-mark", d: "M241 117V61H478V117" }) : null,
+    showBox ? svg("path", { class: "marks box-mark", d: "M83 117V61H636V117" }) : null,
     svg("path", { class: "goal", d: "M241 61v-40h237v40" }),
     svg("text", { class: "mark", x: 710, y: 397 }, "6m"),
     svg("text", { class: "mark", x: 710, y: 360 }, "5m"),
-    svg("text", { class: "mark", x: 710, y: 95 }, "2m"),
+    svg("text", { class: "mark", x: 710, y: twoLabelY }, "2m"),
     ...kids,
   );
 }
