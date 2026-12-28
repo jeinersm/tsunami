@@ -20,19 +20,19 @@ const TEMPLATES = {
     steps: [{
       say: "Set up in 4-2.",
       at: {
-        1: [665, 255],
-        2: [477, 255],
-        3: [241, 255],
-        4: [478, 55],
-        5: [241, 55],
-        6: [54, 255],
-        X1: [478, 310],
-        X2: [360, 255],
-        X3: [241, 310],
-        X4: [478, 135],
-        X5: [241, 135],
+        1: [55, 160],
+        2: [243, 160],
+        3: [479, 160],
+        4: [242, 360],
+        5: [479, 360],
+        6: [666, 160],
+        X1: [242, 105],
+        X2: [360, 160],
+        X3: [479, 105],
+        X4: [242, 280],
+        X5: [479, 280],
       },
-      ball: [90, 240],
+      ball: [630, 175],
       jobs: {},
     }],
   },
@@ -42,20 +42,20 @@ const TEMPLATES = {
     steps: [{
       say: "Standard 6-on-6 umbrella.",
       at: {
-        1: [70, 250],
-        2: [185, 110],
-        3: [360, 55],
-        4: [535, 110],
-        5: [650, 250],
-        6: [360, 275],
-        X1: [115, 255],
-        X2: [220, 150],
-        X3: [360, 115],
-        X4: [500, 150],
-        X5: [605, 255],
-        X6: [360, 315],
+        1: [70, 165],
+        2: [185, 305],
+        3: [360, 360],
+        4: [535, 305],
+        5: [650, 165],
+        6: [360, 140],
+        X1: [115, 160],
+        X2: [220, 265],
+        X3: [360, 300],
+        X4: [500, 265],
+        X5: [605, 160],
+        X6: [360, 100],
       },
-      ball: [360, 85],
+      ball: [360, 330],
       jobs: {},
     }],
   },
@@ -65,14 +65,14 @@ const TEMPLATES = {
     steps: [{
       say: "Fill all three lanes.",
       at: {
-        1: [110, 170],
-        3: [360, 110],
-        5: [610, 170],
-        X2: [275, 240],
-        X4: [445, 240],
-        G: [360, 360],
+        1: [110, 245],
+        3: [360, 305],
+        5: [610, 245],
+        X2: [275, 175],
+        X4: [445, 175],
+        G: [360, 55],
       },
-      ball: [360, 140],
+      ball: [360, 275],
       jobs: {},
     }],
   },
@@ -109,7 +109,7 @@ function cleanSteps(steps, kind) {
 function offenseInBox(step) {
   for (const [spot, pt] of Object.entries(step.at || {})) {
     if (spot.startsWith("X") || spot === "G") continue;
-    if (pt && pt[0] > 241 && pt[0] < 478 && pt[1] > 298 && pt[1] < 354) return spot;
+    if (pt && pt[0] > 241 && pt[0] < 478 && pt[1] > 61 && pt[1] < 117) return spot;
   }
   return null;
 }
@@ -260,7 +260,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
       if (step.shooter === spot) delete step.shooter;
       if (state.selected === spot) state.selected = firstSpot(step);
     } else {
-      step.at[spot] = [360, isDefense(spot) ? 230 : 180];
+      step.at[spot] = [360, spot === "G" ? 61 : isDefense(spot) ? 185 : 235];
       state.selected = spot;
     }
     touch();
@@ -271,7 +271,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
     pushUndo();
     const step = state.steps[state.index];
     if (step.ball) delete step.ball;
-    else step.ball = [360, 150];
+    else step.ball = [360, 265];
     touch();
     draw();
   }
