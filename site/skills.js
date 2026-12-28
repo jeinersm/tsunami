@@ -264,6 +264,26 @@ export function skillsPage(act) {
         h("b", { text: activeTier.label }),
         h("span", { class: "muted", text: doneCount + " of " + tierSkills.length + " comfortable" }),
       ),
+      !state.coachData && tierSkills.length && doneCount === tierSkills.length
+        ? (() => {
+          const nextTier = TIERS[TIERS.findIndex((t) => t.id === state.tier) + 1];
+          return h(
+            "div",
+            { class: "stamp", role: "status" },
+            h("b", { text: activeTier.label + " complete." }),
+            nextTier
+              ? h("button", {
+                class: "btn sm",
+                text: "Next tier",
+                onclick: () => {
+                  state.tier = nextTier.id;
+                  draw();
+                },
+              })
+              : null,
+          );
+        })()
+        : null,
       tierSkills.length
         ? h("div", { class: "skill-list" }, tierSkills.map((s) => skillCard(s, statuses, notes, !!state.coachData)))
         : h("div", { class: "empty", text: "No skills in this tier yet." }),
