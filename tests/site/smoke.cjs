@@ -3365,7 +3365,7 @@ async function done(t) {
     );
     ok(
       norm(await t.p.locator(".ci-count").innerText()) === "0 of 2 here" &&
-        /Field 0\/1/.test(await t.p.locator(".ci-sub").innerText()),
+        /Field 0\/1/.test(await t.p.locator(".ci-sub").first().innerText()),
       "check-in: counts who's here, with field and goalies apart",
     );
     await t.p.getByRole("button", { name: /^All \(/ }).click();
