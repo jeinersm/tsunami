@@ -314,6 +314,7 @@ let shot = 0;
 // Also Dec 25: Golden Gate mode, colours and all, took both just past: 144 and 204.
 // And plays: their code loads only when opened, but the plan on a card and the styles took both just past: 146 and 206.
 // Sun high-contrast pool-deck mode tokens and theme helpers took coach tools just past 206, now 207.
+// Dec 28: the Features panel in Setup (0.6 KB) took coach tools just past 210, now 212.
 // Big tournament weeks add the Pacific-date check to the shared shell. Booking now uses 147 KB of budget.
 // Primary nav strip and account jump-pills add ~0.5 KB gzipped to the shared shell. Coach tools now uses 207 KB.
 const BUDGETS = [
@@ -5305,6 +5306,33 @@ async function done(t) {
     ok(
       !(await t.p.getByRole("heading", { name: "Tiers", exact: true }).count()),
       "setup: tiers hidden while they are off",
+    );
+    // Feature switches: off by default, turned on by the club's admins, and the screens follow without a reload.
+    const featuresBox = t.p.locator("#features");
+    ok(
+      /Player tiers/.test(await featuresBox.innerText()) &&
+        await featuresBox.getByText("Off", { exact: true }).isVisible(),
+      "setup: Features lists player tiers, off to begin with",
+    );
+    await featuresBox.getByRole("button", { name: "Turn on player tiers" }).click();
+    await t.p.getByRole("heading", { name: "Tiers", exact: true }).waitFor();
+    await t.p.getByRole("button", { name: "Add tier" }).click();
+    const tierForm = await t.p.getByRole("dialog").innerText();
+    ok(
+      /Can sign up/.test(tierForm) && !/price|included/i.test(tierForm),
+      "setup: a tier has no price or included practices, which the database refuses",
+    );
+    await t.p.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+    await openCoach(t.p, "Members");
+    await t.p.getByRole("button", { name: "Drop In", exact: true }).first().waitFor();
+    await openCoach(t.p, "Setup");
+    await featuresBox.getByRole("button", { name: "Turn off player tiers" }).click();
+    await featuresBox.getByRole("button", { name: "Turn on player tiers" }).waitFor();
+    const featureLog = (await t.p.evaluate(() => window.__FIXTURES.log || [])).filter((x) => x[0] === "features");
+    ok(
+      JSON.stringify(featureLog.map((x) => x[1].p_features)) === '[{"tiers":true},{"tiers":false}]' &&
+        !(await t.p.getByRole("heading", { name: "Tiers", exact: true }).count()),
+      "setup: turning player tiers off hides them again",
     );
     // Complimentary is given on the Members tab and never sold: no price, no "null practices", and no Edit that can't
     // save.
