@@ -125,12 +125,16 @@ Each needs James, or something only James can do. In rough order:
    Free plan these are the only backups.
 4. **Rehearsals only James can do:** the pause switch (Coach tools, Setup: pause with a note, check the banner,
    resume) and a phone alert arriving on a real iPhone.
-5. **People:** a second admin with their own two-step sign-in, and a waitlist duty owner with a backup. Each does a
-   short rehearsal (a test refund, an account recovery).
+5. **People:** a second admin with their own two-step sign-in, and a waitlist duty owner with a backup.
+   - The second admin rehearses a test refund, a failed refund in Reports, and an account recovery. Both admins know how
+     to remove someone's access and how to cover when the other is away.
+   - Choose a backup way to reach a waitlisted player whose email or phone alert doesn't arrive. The duty owner
+     rehearses it with the right player before the claim runs out.
 6. **Recovery targets:** accept the longest the site may be down after a failure and how much recent data may be lost.
 7. **Club approvals:** the privacy policy (approved by James; publish `PRIVACY_POLICY_DRAFT.md` in Coach tools, Setup,
-   Agreements), the liability waiver (`docs/waiver-draft.md`, legal review), and the pool schedule, dates, capacities
-   and cancellation terms, including the Olympic Club schedule.
+   Agreements), who holds coach and admin access and so sees member data, the liability waiver (`docs/waiver-draft.md`,
+   legal review), and the pool schedule, dates, permit end dates, signup opening times, capacities and cancellation
+   terms, including the Olympic Club schedule.
 8. **Private records:** keep the DNS backup (`/Users/jamesmeiners/Documents/Codex/2026-12-13/i-x20/work/
    tsunamipolo-dns-backup-2026-12-13.txt`, mode 600, never commit) and do one Google Workspace send and receive check.
 9. **Switch-over day** (James runs it): pilot with the beta testers, set the freeze and decision times, then follow
