@@ -90,7 +90,8 @@ has its own VAPID keys.
 Every night at about 4:30 AM Pacific, `.github/workflows/drift.yml` builds a database from the migrations and compares
 it with production: tables, columns, constraints, indexes, triggers, policies, functions, access and scheduled jobs
 (`scripts/schema_drift.py`). It reads production without changing it, and reads no member data. Start one by hand from
-Actions, **Database drift check**.
+Actions, **Database drift check**. Checking **staging** there checks staging instead, with an issue of its own, which is
+how to try the check out.
 
 If they differ, the run fails and opens the issue "Production's database doesn't match main", or updates the one that is
 open. It names each difference but not its content, because issues here are public. The issue closes itself after a night
