@@ -118,7 +118,7 @@ export function deckTimer({ onClose }) {
     h("button", { class: "btn", text, "aria-label": text + ", " + name, "data-s": s, onclick: () => setLength(s) })
   );
   const change = (by, text, name) =>
-    h("button", { class: "btn", text, "aria-label": name, onclick: () => setLength(seconds + by) });
+    h("button", { class: "btn", text, "aria-label": text + ", " + name, onclick: () => setLength(seconds + by) });
   const toggle = (text, get, set) =>
     h("button", {
       class: "btn sm",
