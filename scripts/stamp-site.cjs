@@ -108,6 +108,14 @@ if (
 ) {
   throw new Error("The site entry point is missing its build version.");
 }
+// index.html preloads everything app.js imports, directly or through another file, so a phone fetches them together.
+const needed = new Set(imports["app.js"]);
+for (const file of needed) for (const dependency of imports[file] || []) needed.add(dependency);
+const preloaded = [...source["index.html"].matchAll(/<link rel="modulepreload" href="([^"?]+)\?v=([0-9a-f]+)">/g)]
+  .filter(([, , version]) => version === build).map(([, file]) => file);
+if ([...preloaded].sort().join() !== [...needed].sort().join()) {
+  throw new Error(`index.html must preload exactly these files: ${[...needed].sort().join(", ")}.`);
+}
 for (const [file, dependencies] of Object.entries(imports)) {
   for (const dependency of dependencies) {
     if (!source[file].includes(`from "./${dependency}?v=${build}";`)) {
