@@ -926,10 +926,11 @@ export function createCoachCheckin({
             teamOf(s.team)?.[1] || "Unassigned",
           ].filter(Boolean).join(", "),
         },
-        h("span", { class: "team-level", "aria-hidden": "true", text: s.cohort || "–" }),
+        // The cohort and position letters are drawn by the stylesheet: the label says them in full.
+        h("span", { class: "team-level", "data-mark": s.cohort || "–" }),
         h("span", { class: "team-name", text: shown }),
         positionsOf(s).length
-          ? h("span", { class: "team-marks", "aria-hidden": "true", text: positionsOf(s).map((x) => x.mark).join(" ") })
+          ? h("span", { class: "team-marks", "data-mark": positionsOf(s).map((x) => x.mark).join(" ") })
           : null,
         h("span", { class: "team-grip", "aria-hidden": "true" }),
       );
