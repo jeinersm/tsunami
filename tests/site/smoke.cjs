@@ -16,6 +16,7 @@
 const { chromium, devices } = require("playwright");
 const { testAppErrors, testSentErrors } = require("./app-errors.cjs");
 const { testCapNumbers } = require("./cap-numbers.cjs");
+const { testPlayMirror } = require("./play-mirror.cjs");
 const { testPlays } = require("./plays.cjs");
 const { testTournaments } = require("./tournaments.cjs");
 const { testPasswordRecovery } = require("./password-recovery.cjs");
@@ -3766,6 +3767,7 @@ async function done(t) {
 
     await testCapNumbers({ browser, base, page, done, ok, fixtures, practice, OTHER });
     await testPlays({ browser, base, page, done, ok, fixtures, practice });
+    await testPlayMirror({ browser, base, page, done, ok, fixtures });
     t = await page(browser, base, fixtures(), "#account");
     const playing = t.p.getByLabel("Playing status");
     await playing.selectOption("social_only");
