@@ -243,7 +243,7 @@ function fixtures(over = {}) {
         tier_note: "",
         discount_code_id: null,
         card_charge_ok_at: null,
-        dropin_grandfathered: true,
+        new_player: null,
         closed_at: null,
         allergies: null,
         usaw_status: null,

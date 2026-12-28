@@ -104,13 +104,14 @@ async function testSafety({ browser, base, page, fixtures, coachFixtures, ok, do
   await setup.getByLabel("Link to the club's incident report form").fill(form);
   await setup.getByLabel("Email for financial aid requests").fill("aid@example.com");
   await setup.getByLabel("Drop-in practices a new player can book before a membership").fill("4");
+  await setup.getByLabel("A first practice from this day on makes someone a new player").fill("2027-02-01");
   await setup.getByRole("button", { name: "Save safety settings" }).click();
   await t.p.getByText("Saved.", { exact: true }).waitFor();
   const saved = await t.p.evaluate(() => window.__FIXTURES.tables.settings[0]);
   ok(
     saved.incident_report_url === form && saved.financial_aid_email === "aid@example.com" &&
-      saved.new_player_dropins === 4,
-    "setup: an admin saves the report form, the aid address and the drop-in limit; a plain http link is refused",
+      saved.new_player_dropins === 4 && saved.new_player_from === "2027-02-01",
+    "setup: an admin saves the report form, the aid address, the drop-in limit and its start day; a plain http link is refused",
   );
   await done(t);
 
@@ -119,23 +120,23 @@ async function testSafety({ browser, base, page, fixtures, coachFixtures, ok, do
     base,
     coachFixtures({
       members: [ALEX],
-      memberStanding: { comp_reason: null, dropins: { used: 3, limit: 3, exempt: null } },
+      memberStanding: { comp_reason: null, dropins: { on: true, used: 3, limit: 3, exempt: null, set: null } },
     }),
     "#coach/members",
   );
   await t.p.locator("#memberlist").getByText("Alex Park").click();
-  await t.p.getByText("3 of 3 drop-in practices used.").waitFor();
+  await t.p.getByText("New player: 3 of 3 drop-in practices used.").waitFor();
   await t.p.locator("#comp_reason").selectOption("scholarship");
   await t.p.getByRole("button", { name: "Give Complimentary" }).click();
   await t.p.getByText("Complimentary given.").waitFor();
   await t.p.locator("#memberlist").getByText("Alex Park").click();
-  await t.p.getByRole("button", { name: "Lift the limit" }).click();
-  await t.p.getByText("Limit lifted.").waitFor();
+  await t.p.getByLabel("Counts as a new player").selectOption("No");
+  await t.p.getByText("Saved.", { exact: true }).waitFor();
   const log = await t.p.evaluate(() => window.__FIXTURES.log);
   ok(
     log.some(([k, a]) => k === "comp" && a.p_on === true && a.p_grant_reason === "scholarship") &&
-      log.some(([k, a]) => k === "dropin_limit" && a.p_lifted === true),
-    "members: an admin records why someone has Complimentary, and lifts the new-player limit",
+      log.some(([k, a]) => k === "new_player" && a.p_new === false),
+    "members: an admin records why someone has Complimentary, and says they are not a new player",
   );
   await done(t);
 }

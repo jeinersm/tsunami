@@ -43,6 +43,7 @@ export const S = {
   coachSignups: [],
   refundIssues: [],
   profiles: {},
+  news: null, // draws the pinned team news on Practices (team-news.js)
   tiers: [],
   agreements: [],
   accepted: {},
@@ -72,6 +73,7 @@ export const S = {
   mfa: { factors: null, enrolling: null },
   tu: null,
   usawp: null,
+  club: null,
   usawWarn: {},
   rep: null,
   problems: [],
@@ -84,6 +86,9 @@ export const S_UI_KEYS = Object.freeze(
 // how the rest start. The same list as feature_defaults() in the database, which refuses changes to a feature that is off.
 export const FEATURE_DEFAULTS = Object.freeze({
   tiers: false,
+  voting_standing: true,
+  compliance_tracker: true,
+  club_notices: false,
   incident_reporting: true,
   financial_aid_signpost: true,
   new_player_dropin_cap: false,
