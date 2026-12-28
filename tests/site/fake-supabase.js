@@ -502,15 +502,59 @@
       return id;
     },
     tournament_calendar: () => F.tournaments || [],
+    tournament_rosters: () => F.tournamentRosters || {},
+    answer_tournament: ({ p_tournament, p_answer, p_role }) => {
+      const t = F.tournaments.find((x) => x.id === p_tournament);
+      const status = p_answer !== "in" ? null : t[p_role + "_taken"] < t[p_role + "_cap"] ? "spot" : "waitlist";
+      if (t.my_status === "spot") t[t.my_role + "_taken"]--;
+      if (status === "spot") t[p_role + "_taken"]++;
+      Object.assign(t, { my_answer: p_answer, my_role: p_role, my_status: status, my_place: 1, my_team: null });
+      return { answer: p_answer, status };
+    },
+    coach_find_tournament_players: () => F.tournamentSearch || [],
+    coach_give_tournament_spot: ({ p_tournament, p_user, p_role }) => {
+      const list = F.tournamentRosters[p_tournament] ||= [];
+      const found = list.find((x) => x.user_id === p_user);
+      const name = found?.name || F.tournamentSearch.find((x) => x.id === p_user).name;
+      F.tournamentRosters[p_tournament] = list.filter((x) => x !== found)
+        .concat([{ team: null, ...found, user_id: p_user, name, answer: "in", role: p_role, status: "spot" }]);
+      return null;
+    },
+    coach_remove_tournament_player: ({ p_tournament, p_user }) => {
+      const player = F.tournamentRosters[p_tournament].find((x) => x.user_id === p_user);
+      Object.assign(player, { answer: "out", role: null, status: null, team: null });
+      return null;
+    },
+    coach_set_tournament_teams: ({ p_tournament, p_teams }) => {
+      for (const player of F.tournamentRosters[p_tournament]) {
+        if (player.user_id in p_teams) player.team = p_teams[player.user_id];
+      }
+      return null;
+    },
+    coach_publish_tournament_teams: ({ p_tournament, p_published }) => {
+      if (p_published && F.tournamentRosters[p_tournament].some((x) => x.status === "spot" && !x.team)) {
+        return { error: { message: "Put every player on a team first." } };
+      }
+      F.tournaments.find((x) => x.id === p_tournament).teams_published = p_published;
+      return null;
+    },
     coach_save_tournament: (args) => {
       if (!F.staff) return { error: { message: "Coaches only." } };
+      if (args.p_field_cap != null && args.p_goalie_cap == null) {
+        return { error: { message: "Enter both the field and goalie spots. Use 0 if there are none." } };
+      }
       F.tournaments ||= [];
       const id = args.p_id || "tournament-" + (F.tournaments.length + 1);
       const row = Object.fromEntries(Object.entries(args).map(([key, value]) => [key.slice(2), value]));
       const monday = new Date(row.starts_on + "T12:00:00Z");
       monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
       row.golden_gate_from = row.is_big ? monday.toISOString().slice(0, 10) : null;
-      F.tournaments = [...F.tournaments.filter((t) => t.id !== id), { ...row, id }];
+      const before = F.tournaments.find((t) => t.id === id);
+      row.answers_open = !!row.response_due_on && row.field_cap != null;
+      F.tournaments = [
+        ...F.tournaments.filter((t) => t !== before),
+        { field_taken: 0, goalie_taken: 0, ...before, ...row, id },
+      ];
       return id;
     },
     my_skills: () => F.skills || { skills: [], statuses: {}, notes: {} },
@@ -677,6 +721,12 @@
           : { bookings_paused_at: null, bookings_paused_note: null, bookings_paused_by: null },
       );
       return a.p_paused ? { paused: true } : { paused: false, holds_restored: 2, practices_rechecked: 1 };
+    },
+    coach_set_features: (a) => {
+      (F.log = F.log || []).push(["features", a]);
+      const st = F.tables.settings[0];
+      st.features = { ...st.features, ...a.p_features };
+      return st.features;
     },
     coach_set_blocked: (a) => {
       (F.log = F.log || []).push(["block", a]);

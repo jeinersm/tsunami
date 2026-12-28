@@ -1,10 +1,20 @@
-// The calendar also supplies the Pacific date ranges for Golden Gate mode.
-import { isStaff, S } from "./app-state.js?v=__BUILD__";
+// The tournaments page: the calendar, each player's answer, and the coach's roster and teams. The database decides who
+// has a spot (20261228120000). The calendar also supplies the Pacific date ranges for Golden Gate mode.
+import { ask, isStaff, S } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
-import { F, fill, h, money } from "./view-helpers.js?v=__BUILD__";
+import { add, F, fill, h, money } from "./view-helpers.js?v=__BUILD__";
 
 const calendarDate = (day) =>
   F(new Date(day + "T12:00:00Z"), { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+const teamName = (n) => "Team " + "ABCD"[n - 1];
+const positionName = (role) => (role === "goalie" ? "goalie" : "field player");
+
+// The one coach form that is open. The same element goes back in after each redraw, so what was typed survives a save
+// that fails.
+let editor = null;
+addEventListener("hashchange", () => {
+  editor = null;
+});
 
 function tournamentForm(tournament, act, close) {
   const name = h("input", { type: "text", required: true, maxLength: 120, value: tournament.name || "" });
@@ -20,6 +30,13 @@ function tournamentForm(tournament, act, close) {
   });
   const respond = h("input", { type: "date", value: tournament.response_due_on || "" });
   const pay = h("input", { type: "date", value: tournament.payment_due_on || "" });
+  const spots = (value, max) => h("input", { type: "number", min: 0, max, step: 1, value: value ?? "" });
+  const fieldCap = spots(tournament.field_cap, 200), goalieCap = spots(tournament.goalie_cap, 50);
+  const teams = h(
+    "select",
+    {},
+    [1, 2, 3, 4].map((n) => h("option", { value: n, text: n, selected: n === (tournament.team_count || 1) })),
+  );
   const big = h("input", { type: "checkbox", checked: tournament.is_big });
   const field = (label, input) => h("label", { class: "f" }, label, input);
   return h(
@@ -39,7 +56,11 @@ function tournamentForm(tournament, act, close) {
             p_response_due_on: respond.value || null,
             p_payment_due_on: pay.value || null,
             p_is_big: big.checked,
+            p_field_cap: fieldCap.value ? fieldCap.valueAsNumber : null,
+            p_goalie_cap: goalieCap.value ? goalieCap.valueAsNumber : null,
+            p_team_count: Number(teams.value),
           });
+          editor = null;
         }, () => "Tournament saved.");
       },
     },
@@ -54,6 +75,12 @@ function tournamentForm(tournament, act, close) {
       field("Reply by (optional)", respond),
       field("Pay by (optional)", pay),
     ),
+    h("div", { class: "grid2" }, field("Field spots", fieldCap), field("Goalie spots", goalieCap)),
+    h("small", {
+      class: "muted",
+      text: "Players can answer In, Maybe or Out once the reply date and both spot limits are set.",
+    }),
+    field("Number of teams", teams),
     h("label", { class: "check" }, big, h("span", { text: "Big tournament" })),
     h("small", { class: "muted", text: "Turns on Golden Gate mode for tournament week." }),
     h(
@@ -65,11 +92,339 @@ function tournamentForm(tournament, act, close) {
   );
 }
 
+// Give a spot to anyone with an account, whatever they answered.
+function addPlayerForm(tournament, act, close) {
+  let timer, version = 0, chosen = null;
+  const results = h("div", { class: "list" });
+  const picked = h("p", { class: "muted", text: "Search for a player by name." });
+  const role = h(
+    "select",
+    {},
+    tournament.field_cap ? h("option", { value: "field", text: "Field" }) : null,
+    tournament.goalie_cap ? h("option", { value: "goalie", text: "Goalie" }) : null,
+  );
+  const save = h("button", { class: "btn primary", type: "submit", text: "Give spot", disabled: true });
+  const search = h("input", { type: "search", autocomplete: "off", maxLength: 254 });
+  search.addEventListener("input", () => {
+    clearTimeout(timer);
+    const mine = ++version, query = search.value.trim();
+    chosen = null;
+    save.disabled = true;
+    fill(results);
+    if (query.length < 2) return;
+    timer = setTimeout(async () => {
+      const found = await rpc("coach_find_tournament_players", { p_tournament: tournament.id, p_query: query })
+        .catch(() => null);
+      if (mine !== version || !results.isConnected) return;
+      if (!found?.length) {
+        const text = found ? "Nobody else matches. They need an account first." : "Couldn't search. Try again.";
+        fill(results, h("small", { class: "muted", text }));
+        return;
+      }
+      fill(
+        results,
+        found.map((person) =>
+          h(
+            "button",
+            {
+              class: "li pick",
+              type: "button",
+              onclick: () => {
+                chosen = person;
+                save.disabled = false;
+                fill(results);
+                picked.textContent = person.name + (person.email ? " · " + person.email : "");
+              },
+            },
+            h("b", { text: person.name }),
+            person.email ? h("small", { text: " " + person.email }) : null,
+          )
+        ),
+      );
+    }, 180);
+  });
+  return h(
+    "form",
+    {
+      class: "panel",
+      onsubmit: (event) => {
+        event.preventDefault();
+        if (!chosen) return;
+        act(async () => {
+          await rpc("coach_give_tournament_spot", {
+            p_tournament: tournament.id,
+            p_user: chosen.id,
+            p_role: role.value,
+          });
+          editor = null;
+        }, () => chosen.name + " has a spot.");
+      },
+    },
+    h("h3", { text: "Add a player" }),
+    h("label", { class: "f" }, "Player", search),
+    results,
+    picked,
+    h("label", { class: "f" }, "Position", role),
+    h("small", { class: "muted", text: "This works even if the roster is full. They get an email." }),
+    h("div", { class: "row" }, save, h("button", { class: "btn", type: "button", text: "Cancel", onclick: close })),
+  );
+}
+
+function teamsForm(tournament, roster, act, close) {
+  const picks = roster.map((player) => {
+    const select = h(
+      "select",
+      {},
+      h("option", { value: "", text: "No team" }),
+      Array.from(
+        { length: tournament.team_count },
+        (_, i) => h("option", { value: i + 1, text: teamName(i + 1), selected: player.team === i + 1 }),
+      ),
+    );
+    return { player, select };
+  });
+  return h(
+    "form",
+    {
+      class: "panel",
+      onsubmit: (event) => {
+        event.preventDefault();
+        const teams = {};
+        for (const { player, select } of picks) {
+          const team = select.value ? Number(select.value) : null;
+          if (team !== player.team) teams[player.user_id] = team;
+        }
+        act(async () => {
+          if (Object.keys(teams).length) {
+            await rpc("coach_set_tournament_teams", { p_tournament: tournament.id, p_teams: teams });
+          }
+          editor = null;
+        }, "Teams saved.");
+      },
+    },
+    h("h3", { text: "Sort teams" }),
+    picks.map(({ player, select }) =>
+      h("label", { class: "f" }, player.name + (player.role === "goalie" ? " (goalie)" : ""), select)
+    ),
+    h(
+      "div",
+      { class: "row" },
+      h("button", { class: "btn primary", type: "submit", text: "Save teams" }),
+      h("button", { class: "btn", type: "button", text: "Cancel", onclick: close }),
+    ),
+  );
+}
+
+// Where the player stands, and the buttons to answer.
+function myAnswer(tournament, act) {
+  const { my_answer: answer, my_status: status, my_role: role } = tournament;
+  const answerIt = async (next, position) => {
+    if (answer === "in" && next !== "in") {
+      const spot = status === "spot";
+      const sure = await ask(
+        spot ? "Give up your spot?" : "Leave the waitlist?",
+        (spot ? "Your spot goes to the next player waiting. " : "") +
+          "If you answer In again later, you go to the end of the line.",
+        spot ? "Give up spot" : "Leave waitlist",
+        true,
+      );
+      if (!sure) return;
+    }
+    act(
+      () => rpc("answer_tournament", { p_tournament: tournament.id, p_answer: next, p_role: position || null }),
+      (now) =>
+        now.status === "spot"
+          ? "You have a spot."
+          : now.status === "waitlist"
+          ? "You're on the waitlist."
+          : "Answer saved.",
+    );
+  };
+  const choices = [];
+  if (answer === "in") choices.push(["In", "in", role]);
+  else if (tournament.answers_open) {
+    const both = tournament.field_cap > 0 && tournament.goalie_cap > 0;
+    if (tournament.field_cap > 0) choices.push([both ? "In as field" : "In", "in", "field"]);
+    if (tournament.goalie_cap > 0) choices.push([both ? "In as goalie" : "In", "in", "goalie"]);
+  }
+  if (tournament.answers_open) choices.push(["Maybe", "maybe"]);
+  if (tournament.answers_open || answer === "in") choices.push(["Out", "out"]);
+  const standing = status === "spot"
+    ? "You have a spot on the roster as a " + positionName(role) + "."
+    : status === "waitlist"
+    ? "You're number " + tournament.my_place + " on the " + role + " waitlist."
+    : answer === "maybe"
+    ? "You answered Maybe. Answer In to get a spot or a place on the waitlist."
+    : answer === "out"
+    ? "You answered Out."
+    : null;
+  return [
+    standing ? h("p", {}, h("b", { text: standing })) : null,
+    status === "spot" && tournament.teams_published
+      ? h("p", {
+        text: tournament.my_team ? "You're on " + teamName(tournament.my_team) + "." : "You're not on a team yet.",
+      })
+      : null,
+    choices.length
+      ? h(
+        "div",
+        { class: "seg", role: "group", "aria-label": "Your answer for " + tournament.name },
+        choices.map(([text, next, position]) =>
+          h("button", {
+            type: "button",
+            text,
+            "aria-pressed": String(answer === next),
+            onclick: () => answer === next || answerIt(next, position),
+          })
+        ),
+      )
+      : null,
+  ];
+}
+
+const inPosition = (rows, role) => rows.filter((player) => player.role === role);
+const names = (rows) => rows.map((player) => player.name).join(", ");
+
+// What players see: who has a spot, by team once the teams are published.
+function whoIsIn(tournament, roster) {
+  if (!roster.length) return null;
+  const group = (title, rows) => rows.length ? h("p", {}, h("b", { text: title + ": " }), names(rows)) : null;
+  const byTeam = tournament.teams_published;
+  return h(
+    "details",
+    { "data-k": "in:" + tournament.id },
+    h("summary", { text: "Who's in (" + roster.length + ")" }),
+    byTeam
+      ? [
+        Array.from(
+          { length: tournament.team_count },
+          (_, i) => group(teamName(i + 1), roster.filter((player) => player.team === i + 1)),
+        ),
+        group("No team yet", roster.filter((player) => !player.team)),
+      ]
+      : [group("Field", inPosition(roster, "field")), group("Goalies", inPosition(roster, "goalie"))],
+  );
+}
+
+function coachRoster(tournament, players, act) {
+  const spots = players.filter((player) => player.status === "spot");
+  const waiting = players.filter((player) => player.status === "waitlist");
+  const answered = (answer) => players.filter((player) => player.answer === answer);
+  const give = (player, role) =>
+    act(
+      () => rpc("coach_give_tournament_spot", { p_tournament: tournament.id, p_user: player.user_id, p_role: role }),
+      player.status === "spot" ? player.name + " is now a " + positionName(role) + "." : player.name + " has a spot.",
+    );
+  const remove = async (player) => {
+    const spot = player.status === "spot";
+    const sure = await ask(
+      "Remove " + player.name + "?",
+      (spot ? "If that leaves a spot free, it goes to the next player waiting. " : "") +
+        "The app doesn't tell them, so let them know.",
+      "Remove",
+      true,
+    );
+    if (!sure) return;
+    act(
+      () => rpc("coach_remove_tournament_player", { p_tournament: tournament.id, p_user: player.user_id }),
+      player.name + " was removed.",
+    );
+  };
+  const button = (text, player, onclick) =>
+    h("button", { class: "btn sm", type: "button", text, "aria-label": text + ": " + player.name, onclick });
+  const row = (player) => {
+    const spot = player.status === "spot", other = player.role === "goalie" ? "field" : "goalie";
+    const notes = [
+      spot && tournament.team_count > 1 ? (player.team ? teamName(player.team) : "No team") : null,
+      player.cap_numbers?.length ? "Cap picks " + player.cap_numbers.join(", ") : null,
+    ].filter(Boolean);
+    return h(
+      "div",
+      { class: "li" },
+      h("span", {}, h("b", { text: player.name }), notes.length ? h("small", { text: notes.join(" · ") }) : null),
+      h(
+        "span",
+        { class: "row" },
+        spot
+          ? tournament[other + "_cap"] > 0
+            ? button(other === "goalie" ? "Make goalie" : "Make field", player, () => give(player, other))
+            : null
+          : button("Give spot", player, () => give(player, player.role)),
+        button("Remove", player, () => remove(player)),
+      ),
+    );
+  };
+  const group = (title, rows) =>
+    rows.length ? [h("p", {}, h("b", { text: title })), h("div", { class: "list" }, rows.map(row))] : [];
+  const others = (title, rows) =>
+    rows.length ? h("p", {}, h("b", { text: title + " (" + rows.length + "): " }), names(rows)) : null;
+  return h(
+    "details",
+    { "data-k": "roster:" + tournament.id },
+    h("summary", {
+      text: "Roster (" + spots.length + (waiting.length ? ", " + waiting.length + " waiting" : "") + ")",
+    }),
+    players.length ? null : h("p", { class: "muted", text: "Nobody has answered yet." }),
+    group("Field", inPosition(spots, "field")),
+    group("Goalies", inPosition(spots, "goalie")),
+    group("Field waitlist", inPosition(waiting, "field")),
+    group("Goalie waitlist", inPosition(waiting, "goalie")),
+    others("Maybe", answered("maybe")),
+    others("Out", answered("out")),
+  );
+}
+
 export function tournamentsPage(tournaments, act) {
-  const editor = h("div", { id: "tournament-editor" });
-  const open = (tournament) => {
-    fill(editor, tournamentForm(tournament, act, () => fill(editor)));
-    editor.querySelector("input").focus();
+  const rosters = S.tournamentRosters || {};
+  if (!isStaff()) editor = null;
+  const slots = new Map();
+  const slot = (key) => {
+    const box = h("div", {});
+    slots.set(key, box);
+    if (editor?.key === key) add(box, editor.form);
+    return box;
+  };
+  const close = () => {
+    editor = null;
+    for (const box of slots.values()) fill(box);
+  };
+  const open = (key, make) => {
+    close();
+    editor = { key, form: make(close) };
+    fill(slots.get(key), editor.form);
+    editor.form.querySelector("input, select").focus();
+  };
+  const coachTools = (tournament, players) => {
+    const button = (text, onclick) =>
+      h("button", { class: "btn", type: "button", text, "aria-label": text + " " + tournament.name, onclick });
+    const roster = players.filter((player) => player.status === "spot");
+    const teams = tournament.team_count > 1 && roster.length;
+    return [
+      tournament.field_cap != null ? coachRoster(tournament, players, act) : null,
+      h(
+        "div",
+        { class: "row end" },
+        tournament.field_cap != null
+          ? button("Add player", () => open(tournament.id, (done) => addPlayerForm(tournament, act, done)))
+          : null,
+        teams
+          ? button("Sort teams", () => open(tournament.id, (done) => teamsForm(tournament, roster, act, done)))
+          : null,
+        teams
+          ? button(tournament.teams_published ? "Hide teams" : "Publish teams", () =>
+            act(
+              () =>
+                rpc("coach_publish_tournament_teams", {
+                  p_tournament: tournament.id,
+                  p_published: !tournament.teams_published,
+                }),
+              tournament.teams_published ? "Teams are hidden from players." : "Players can see the teams.",
+            ))
+          : null,
+        button("Edit", () => open(tournament.id, (done) => tournamentForm(tournament, act, done))),
+      ),
+      slot(tournament.id),
+    ];
   };
   return [
     h("a", { class: "link", href: "#practices", text: "← Practices" }),
@@ -83,16 +438,31 @@ export function tournamentsPage(tournaments, act) {
       )
       : null,
     isStaff()
-      ? h("div", { class: "row end" }, h("button", { class: "btn", text: "Add tournament", onclick: () => open({}) }))
+      ? [
+        h(
+          "div",
+          { class: "row end" },
+          h("button", {
+            class: "btn",
+            text: "Add tournament",
+            onclick: () => open("new", (done) => tournamentForm({}, act, done)),
+          }),
+        ),
+        slot("new"),
+      ]
       : null,
-    editor,
     tournaments.length
       ? h(
         "div",
         { class: "play-list" },
         tournaments.map((tournament) => {
+          const players = rosters[tournament.id] || [];
           const dates = calendarDate(tournament.starts_on) +
             (tournament.starts_on === tournament.ends_on ? "" : " to " + calendarDate(tournament.ends_on));
+          const taken = (label, role) =>
+            tournament[role + "_cap"] > 0
+              ? label + " " + tournament[role + "_taken"] + " of " + tournament[role + "_cap"]
+              : null;
           return h(
             "article",
             { class: "panel" },
@@ -104,18 +474,14 @@ export function tournamentsPage(tournaments, act) {
               ? h("p", { text: "Reply by " + calendarDate(tournament.response_due_on) })
               : null,
             tournament.payment_due_on ? h("p", { text: "Pay by " + calendarDate(tournament.payment_due_on) }) : null,
-            isStaff()
-              ? h(
-                "div",
-                { class: "row end" },
-                h("button", {
-                  class: "btn",
-                  text: "Edit",
-                  "aria-label": "Edit " + tournament.name,
-                  onclick: () => open(tournament),
-                }),
-              )
+            tournament.field_cap != null
+              ? h("p", {
+                text: "Spots taken: " +
+                  [taken("field", "field"), taken("goalie", "goalie")].filter(Boolean).join(", "),
+              })
               : null,
+            myAnswer(tournament, act),
+            isStaff() ? coachTools(tournament, players) : whoIsIn(tournament, players),
           );
         }),
       )

@@ -2,15 +2,15 @@
 -- matching docs/booking-state-transitions.md exactly.
 
 create table if not exists public.signup_status_transitions (
-  from_status text not null,
-  to_status text not null,
+  from_status public.signup_status not null,
+  to_status public.signup_status not null,
   primary key (from_status, to_status)
 );
 comment on table public.signup_status_transitions is
   'Allowed (from_status, to_status) edges for public.signups.status (docs/booking-state-transitions.md).';
 
 alter table public.signup_status_transitions enable row level security;
-revoke all on public.signup_status_transitions from public, anon, authenticated;
+revoke all on public.signup_status_transitions from public, anon, authenticated, service_role;
 
 insert into public.signup_status_transitions (from_status, to_status) values
   ('waitlist', 'pending'),
@@ -23,7 +23,7 @@ insert into public.signup_status_transitions (from_status, to_status) values
 on conflict do nothing;
 
 create or replace function public.check_signup_status_transition() returns trigger
-  language plpgsql set search_path = '' as $$
+  language plpgsql security definer set search_path = '' as $$
 begin
   if new.status is not distinct from old.status then
     return new;
@@ -41,7 +41,7 @@ begin
   return new;
 end;
 $$;
-revoke all on function public.check_signup_status_transition() from public, anon, authenticated;
+revoke all on function public.check_signup_status_transition() from public, anon, authenticated, service_role;
 
 drop trigger if exists signups_check_status_transition on public.signups;
 create trigger signups_check_status_transition

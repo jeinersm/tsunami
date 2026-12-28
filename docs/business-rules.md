@@ -39,7 +39,7 @@ Pricing and plans
 - **Complimentary** plan, as in TeamUp, current members kept on it: financial aid on request, $0; only coaches assign it;
   hidden from the plans players can buy; covers unlimited practices, Olympic Club and bootcamps, all free. It is the only
   thing that makes Olympic Club free.
-- **Tiers off for now.** When added (including a future Comp tier) they only control who can sign up or get early
+- **Tiers off for now.** An admin can turn them on in Setup, Features (`tiers`). When added (including a future Comp tier) they only control who can sign up or get early
   access; they never cover fees. TeamUp's "Tsunami Member" and "Tsunami Waitlist" ($0 tags) are not migrated.
 
 Cancellations and refunds (replaces 24 h full / 50% / 3 h)
@@ -141,8 +141,15 @@ Migration from TeamUp
 - Preferred cap numbers (James, Dec 23): each player can save a ranking of up to three on their Account page. Field
   players wear 2 to 15; goalies wear 1, 1A or 13. They are only for tournaments, never practices, Olympic Club or
   bootcamps, so `staff_roster` returns them for events only. The date each number was added is kept
-  (`profiles.cap_numbers_added`), because James wants it for settling clashes. Assigning numbers waits for tournaments
-  to be built.
+  (`profiles.cap_numbers_added`), because James wants it for settling clashes. Assigning numbers is step T5
+  of Phase 8 in the plan.
+- Tournament rosters (James, Dec 23; built Dec 28 in 20261228120000): players answer In, Maybe or Out until the end of
+  the reply date, Pacific time. Spots go in the order players said In, with separate field and goalie limits, then a
+  waitlist in the same order. Maybe holds nothing. Leaving and coming back means the end of the line. After the reply
+  date a player can still answer Out, and the waitlist keeps moving until the day the tournament starts. A coach can give
+  a spot to anyone, over the limit too, and the waitlist moves only when the roster is under the limit. Coaches sort the
+  roster into up to four teams, which stay hidden until published. The database records when players could first answer
+  (`tournaments.announced_at`) and when each player said In (`tournament_players.said_in_at`), for cap number clashes.
 - Never edit a migration that has been applied: commit 166672a changed `001_schema.sql` after it was applied, so its
   fixes never reached the database (019 re-applies them). A missing `)` in `tests/db_test.sql` had also hidden that and
   the 60 lines of tests after it; run the tests with `-v ON_ERROR_STOP=1` so a broken line stops the run.

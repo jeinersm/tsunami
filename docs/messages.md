@@ -265,6 +265,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - held spot… got back the time lost. _(coach-setup.js)_
 - membership… bought with it will end at the end of the paid period; the members are emailed 14 days before. _(coach-setup.js)_
 - membership… will renew again. _(coach-setup.js)_
+- turned off. _(coach-setup.js)_
+- turned on. _(coach-setup.js)_
 - Saved. _(coach-setup.js, practice-scheduling.js)_
 - Connected. They confirm their details next time they open the app. _(coach-teamup.js)_
 - Disconnected. _(coach-teamup.js)_
@@ -321,7 +323,16 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - to their _(staff-view.js)_
 - Announcement posted. _(team-news.js)_
 - Announcement removed. _(team-news.js)_
+- Answer saved. _(tournaments.js)_
+- Players can see the teams. _(tournaments.js)_
+- Teams are hidden from players. _(tournaments.js)_
+- Teams saved. _(tournaments.js)_
 - Tournament saved. _(tournaments.js)_
+- You have a spot. _(tournaments.js)_
+- You're on the waitlist. _(tournaments.js)_
+- coach_give_tournament_spot… has a spot. _(tournaments.js)_
+- coach_remove_tournament_player… was removed. _(tournaments.js)_
+- spot… is now a ….… has a spot. _(tournaments.js)_
 - Stripe bank payouts synced. _(treasurer-reports.js)_
 - Video clip added. _(video-clips.js)_
 - Video clip removed. _(video-clips.js)_
@@ -361,16 +372,22 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Cancel spot _(practices-view.js)_
 - Cancel your spot? _(practices-view.js)_
 - Give up this spot? _(practices-view.js)_
-- Leave the waitlist? _(practices-view.js)_
-- Leave waitlist _(practices-view.js)_
 - Not now _(practices-view.js)_
+- Leave the waitlist? _(practices-view.js, tournaments.js)_
+- Leave waitlist _(practices-view.js, tournaments.js)_
 - Charge …'s saved card? _(staff-view.js)_
-- Remove …? _(staff-view.js)_
 - Their … payment is refunded. _(staff-view.js)_
 - They allowed coach charges, and they get an email receipt from Stripe. _(staff-view.js)_
 - They lose their spot and the next person in line moves up. _(staff-view.js)_
 - They stay on the list and pay nothing. _(staff-view.js)_
 - Waive what … owes? _(staff-view.js)_
+- Remove …? _(staff-view.js, tournaments.js)_
+- Give up spot _(tournaments.js)_
+- Give up your spot? _(tournaments.js)_
+- If that leaves a spot free, it goes to the next player waiting. _(tournaments.js)_
+- Your spot goes to the next player waiting. _(tournaments.js)_
+- …If you answer In again later, you go to the end of the line. _(tournaments.js)_
+- …The app doesn't tell them, so let them know. _(tournaments.js)_
 
 ## Empty screens
 
