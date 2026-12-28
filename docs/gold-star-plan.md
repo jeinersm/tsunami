@@ -39,7 +39,7 @@ As of December 27, 2026. "Left" also covers items that are built but not yet pro
 
 **Needs James or the club**
 
-- [ ] F17: publish the approved privacy policy in Coach tools, Setup, Agreements.
+- [ ] F17: read the Dec 28 changes to the privacy policy, then publish it in Coach tools, Setup, Agreements.
 - [ ] F14: say when the beta testers move to the test site, and when test data comes out of the live app.
 - [ ] F20: name a second maintainer, who then sets up the repo and ships one change.
 - [ ] F15: the second admin follows two pages of the runbook on staging.
