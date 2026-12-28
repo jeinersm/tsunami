@@ -164,8 +164,9 @@ class Issues:
     """Only an issue this workflow opened counts: anyone can open one with the same title."""
 
     def find(self):
-        found = json.loads(gh("issue", "list", "--state", "open", "--app", "github-actions", "--limit", "100",
-                              "--json", "number,title,body"))
+        # Not gh issue list --app: it finds nothing, so every run would open another issue and none would close.
+        path = f"repos/{os.environ['GH_REPO']}/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100"
+        found = json.loads(gh("api", path))
         return next(((issue["number"], issue["body"]) for issue in found if issue["title"] == TITLE), None)
 
     def create(self, body):
