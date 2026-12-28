@@ -48,6 +48,7 @@ erDiagram
   public__rejected_pack_checkouts
   public__settings
   public__signup_checkout_attempts
+  public__signup_status_transitions
   public__signups
   public__skills
   public__staff_invites
