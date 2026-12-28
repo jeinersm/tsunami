@@ -49,6 +49,143 @@ export function createCoachCheckin({
   teamChip,
   birthdayText,
 }) {
+  const ICE_PREFIX = "tsunami_deck_ice_";
+  function purgeExpiredIce() {
+    try {
+      const t = now();
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (!k || !k.startsWith(ICE_PREFIX)) continue;
+        try {
+          const d = JSON.parse(localStorage.getItem(k) || "null");
+          if (!d || !d.expiresAt || t > d.expiresAt) localStorage.removeItem(k);
+        } catch (_) {
+          localStorage.removeItem(k);
+        }
+      }
+    } catch (_) {
+      // Storage unavailable.
+    }
+  }
+  function readDeckIce(practiceId) {
+    purgeExpiredIce();
+    try {
+      const d = JSON.parse(localStorage.getItem(ICE_PREFIX + practiceId) || "null");
+      return d && d.expiresAt && now() <= d.expiresAt ? d : null;
+    } catch (_) {
+      return null;
+    }
+  }
+  function saveDeckIce(p, going) {
+    purgeExpiredIce();
+    const expiresAt = Math.min(p.end + 15 * 60_000, now() + 2 * 3600_000);
+    const payload = {
+      title: label(p),
+      when: F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + range(p),
+      expiresAt,
+      rows: going.map((s) => ({
+        name: fullName(s),
+        role: s.role,
+        medical_notes: s.medical_notes || "",
+        allergies: s.allergies || "",
+        emergency_name: s.emergency_name || "",
+        emergency_relationship: s.emergency_relationship || "",
+        emergency_phone: s.emergency_phone || "",
+      })),
+    };
+    localStorage.setItem(ICE_PREFIX + p.id, JSON.stringify(payload));
+    return payload;
+  }
+  function clearDeckIce(practiceId) {
+    try {
+      localStorage.removeItem(ICE_PREFIX + practiceId);
+    } catch (_) {
+      // Storage unavailable.
+    }
+  }
+  function openEmergencySheet(p, going, offlineCopy = null) {
+    const data = offlineCopy || {
+      title: label(p),
+      when: F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + range(p),
+      rows: going.map((s) => ({
+        name: fullName(s),
+        role: s.role,
+        medical_notes: s.medical_notes || "",
+        allergies: s.allergies || "",
+        emergency_name: s.emergency_name || "",
+        emergency_relationship: s.emergency_relationship || "",
+        emergency_phone: s.emergency_phone || "",
+      })),
+    };
+    const sorted = [...data.rows].sort((a, b) =>
+      Number(Boolean(b.medical_notes || b.allergies)) - Number(Boolean(a.medical_notes || a.allergies)) ||
+      a.name.localeCompare(b.name)
+    );
+    const saved = Boolean(readDeckIce(p.id));
+    const close = modal(
+      h(
+        "div",
+        { class: "deck-ice" },
+        h("h3", { text: "Deck emergency sheet" }),
+        h("p", { class: "sub", text: data.title + " · " + data.when }),
+        offlineCopy
+          ? h("p", { class: "banner", text: "Showing saved offline copy (auto-clears after practice)." })
+          : null,
+        sorted.length
+          ? h(
+            "div",
+            { class: "ice-list" },
+            sorted.map((r) =>
+              h(
+                "div",
+                { class: "ice-row" },
+                h("div", { class: "row" }, h("b", { text: r.name }), h("span", { class: "muted", text: r.role })),
+                r.medical_notes ? h("div", { class: "medical" }, h("b", { text: "Medical: " }), r.medical_notes) : null,
+                r.allergies ? h("div", { class: "medical" }, h("b", { text: "Allergies: " }), r.allergies) : null,
+                r.emergency_name || r.emergency_phone
+                  ? h(
+                    "div",
+                    { class: "sub" },
+                    h("b", { text: "Emergency: " }),
+                    (r.emergency_name || "") + (r.emergency_relationship ? " (" + r.emergency_relationship + ")" : "") +
+                      " ",
+                    r.emergency_phone ? tel(r.emergency_phone) : null,
+                  )
+                  : h("div", { class: "muted", text: "No emergency contact on file." }),
+              )
+            ),
+          )
+          : h("p", { class: "empty", text: "No confirmed players on this roster." }),
+        h(
+          "div",
+          { class: "row end no-print" },
+          !offlineCopy
+            ? h("button", {
+              class: "btn sm",
+              text: saved ? "Clear offline copy" : "Save offline (2h)",
+              onclick: () => {
+                if (saved) {
+                  clearDeckIce(p.id);
+                  toast("Offline emergency sheet cleared.");
+                } else {
+                  try {
+                    saveDeckIce(p, going);
+                    toast("Saved for offline use on this device (auto-clears after practice).");
+                  } catch (_) {
+                    toast("Couldn't save offline on this device.", true);
+                  }
+                }
+                close();
+                openEmergencySheet(p, going);
+              },
+            })
+            : null,
+          h("button", { class: "btn sm", text: "Print sheet", onclick: () => window.print() }),
+          h("button", { class: "btn sm primary", text: "Close", "data-dismiss": "1", onclick: () => close() }),
+        ),
+      ),
+    );
+  }
   async function readScreen(c, current, { readPractice, readSettings, normPractice }) {
     if (!isStaff() || !c?.id) return {};
     const [row, settings] = await Promise.all([
@@ -240,6 +377,7 @@ export function createCoachCheckin({
     };
   }
   function view(c, p) {
+    purgeExpiredIce();
     const back = h("a", { href: p ? "#practice-" + p.id : "#practices", class: "link", text: "← Practices" });
     if (isStaffRole() && !isStaff()) return [back, twoStepPanel()];
     if (!isStaff()) {
@@ -249,6 +387,7 @@ export function createCoachCheckin({
       return [back, h("div", { class: "empty", text: "That session isn't in the list anymore. Pick another one." })];
     }
     if (!c.rows) {
+      const savedIce = c.err ? readDeckIce(p.id) : null;
       return [
         back,
         h("div", {
@@ -257,7 +396,18 @@ export function createCoachCheckin({
             ? "Couldn't load the roster (" + c.err + "). Check your connection and try again."
             : "Loading the roster…",
         }),
-      ];
+        savedIce
+          ? h(
+            "div",
+            { class: "row end" },
+            h("button", {
+              class: "btn primary",
+              text: "Open offline emergency sheet",
+              onclick: () => openEmergencySheet(p, [], savedIce),
+            }),
+          )
+          : null,
+      ].filter(Boolean);
     }
     const byName = (a, b) => fullName(a).localeCompare(fullName(b));
     const going = c.rows.filter((s) => s.status === "confirmed").sort(byName);
@@ -315,7 +465,17 @@ export function createCoachCheckin({
       }),
       h("small", { text: field.length + " field · " + goalies.length + " goalies" }),
     );
-    const out = [back, c.mode === "teams" ? compact : head];
+    const topRow = h(
+      "div",
+      { class: "row between" },
+      back,
+      h("button", {
+        class: "btn sm ghost",
+        text: "Emergency sheet",
+        onclick: () => openEmergencySheet(p, going),
+      }),
+    );
+    const out = [topRow, c.mode === "teams" ? compact : head];
     if (!open && c.mode !== "teams") {
       out.push(h("div", {
         class: "banner info",
