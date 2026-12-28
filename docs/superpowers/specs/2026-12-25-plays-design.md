@@ -35,7 +35,7 @@ said to build it, with plays shown to anyone who has been to a practice.
 `plays.body`, checked by `play_problem` in the database:
 
 - `steps`: 1 to 40 of `{ say, at, ball, line, shooter, jobs, name }`. Only `at` is required.
-- `at`: a position `[x, y]` for each player on a 720 by 415 drawing, goal at the bottom. Offense is `1` to `6`, defense
+- `at`: a position `[x, y]` for each player on a 720 by 415 drawing, goal at the top. Offense is `1` to `6`, defense
   `X1` to `X6`, the goalie `G`. A player left out of a step isn't drawn in it.
 - `ball`: a position. `line`: 2 to 6 positions for a dotted arrow, in the color of `shooter`.
 - `jobs`: what each spot does in this step. `name`: the button's label in a play by ball.
