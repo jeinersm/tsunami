@@ -319,7 +319,8 @@ const BUDGETS = [
     hash: "#practices",
     ready: "#p-p-open",
     files: 16,
-    kb: 147,
+    // The Wave 8 shared-shell additions take the booking screen just over 147 KiB.
+    kb: 148,
     ms: 1500,
     playerOnly: true,
   },
@@ -329,7 +330,7 @@ const BUDGETS = [
     ready: "nav[aria-label='Coach tools']",
     coach: true,
     files: 24,
-    kb: 207,
+    kb: 208,
     ms: 2100,
   },
 ];
@@ -3743,6 +3744,30 @@ async function done(t) {
 
     await testCapNumbers({ browser, base, page, done, ok, fixtures, practice, OTHER });
     await testPlays({ browser, base, page, done, ok, fixtures, practice });
+    t = await page(
+      browser,
+      base,
+      fixtures({
+        session: null,
+        tables: {
+          club_alerts: [{
+            id: "closure",
+            title: "Pool closed: MLK Jr. Pool",
+            pivot_note: "Meet at Hi Tops at 7 PM.",
+            pin_until: new Date(Date.now() + 2 * HOUR).toISOString(),
+          }],
+        },
+      }),
+    );
+    const closure = t.p.locator("#app > .banner.bad[role=alert]");
+    await closure.getByText("Pool closed: MLK Jr. Pool").waitFor();
+    ok(
+      await closure.getByText("Meet at Hi Tops at 7 PM.").isVisible() &&
+        !(await closure.getByRole("button", { name: "Dismiss alert" }).count()),
+      "pool closure: signed-out visitors see the pinned pivot note without staff controls",
+    );
+    await done(t);
+
     await testTournaments({ browser, base, page, done, ok, fixtures });
     await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
 
@@ -5668,6 +5693,7 @@ async function done(t) {
       !(await t.p.locator("#a_pronouns input[value='they/them']").isChecked()),
       "Prefer not to answer clears the other choices",
     );
+    await t.p.getByLabel("Legal / USA Water Polo name (optional)").fill("  Private Example  ");
     // A first try with a field missing: the database says what's missing. They fix it and tap Confirm again, without
     // leaving the field first. The button must answer that first tap (it used to stay off until the box lost focus).
     // Reloads take 1.5 s here, as on a phone, so they type while the page is still reloading.
@@ -5700,7 +5726,7 @@ async function done(t) {
     ok(
       saved.gender === "Woman, Genderqueer, butch" &&
         saved.pronouns === "Prefer not to answer" &&
-        saved.usaw_expires === "2027-08-31",
+        saved.usaw_expires === "2027-08-31" && saved.legal_name === "Private Example",
       "several genders, own words and Prefer not to answer are saved: " +
         saved.gender + " / " + saved.pronouns,
     );

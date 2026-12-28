@@ -239,12 +239,16 @@
       });
       return null;
     },
+    my_profile: () => {
+      const me = F.tables.profiles.find((x) => x.id === F.signInAs);
+      return me ? { legal_name: null, ...me } : null;
+    },
     confirm_my_profile: (a) => {
       if (!a.p.usaw_expires) return { error: { message: "Please fill in: USA Water Polo membership expiry date." } };
       F.saved = a.p;
       const me = F.tables.profiles.find((x) => x.id === F.signInAs);
       Object.assign(me, a.p, { profile_confirmed_at: new Date().toISOString() });
-      return me;
+      return { legal_name: null, ...me };
     },
     choose_usawp_membership: (a) => {
       if (!session) return { error: { message: "Sign in first." } };
@@ -259,7 +263,7 @@
         birthday: m.birthday || me.birthday,
         usaw_choice: null,
       });
-      return me;
+      return { legal_name: null, ...me };
     },
     my_membership_terms: () => F.terms || {},
     my_teamup_history: () => F.teamup || [],
@@ -271,7 +275,7 @@
       Object.assign(s, { status: "confirmed", paid_via: "membership", hold_expires_at: null });
       return s;
     },
-    coach_members: () => F.members || [],
+    coach_members: () => (F.members || []).map((m) => ({ legal_name: null, ...m })),
     coach_set_tier: (a) => {
       const m = (F.members || []).find((x) => x.id === a.p_user);
       const t = F.tables.tiers.find((x) => x.id === a.p_tier);

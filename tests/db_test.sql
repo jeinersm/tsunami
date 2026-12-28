@@ -9809,6 +9809,8 @@ update public.profiles set role = 'coach' where id = :'W3_COACH';
     jsonb_array_length(public.my_video_clips()) = 0);
 rollback;
 \i supabase/migrations/20261227070000_close_account_wipe_allergies.sql
+\i supabase/migrations/20261227100000_legal_usawp_name.sql
+\i supabase/migrations/20261227110000_pool_closure_crisis.sql
 \i supabase/migrations/20261227130000_treasurer_reports.sql
 -- Hotfix: close_account() wipes allergies, cap_numbers, season flags, and push queues, and fails if a new
 -- non-structural column is added to public.profiles without being handled in close_account().
@@ -9847,6 +9849,12 @@ select pg_temp.chk('close_account: every non-structural profiles column is expli
       and c.column_name not in ('id', 'role', 'created_at', 'closed_at', 'stripe_customer_id',
                                 'code_of_conduct_at', 'profile_confirmed_at')
       and position(c.column_name in pg_get_functiondef('public.close_account(uuid)'::regprocedure)) = 0
+      and not exists (
+        select 1 from pg_trigger t
+        where t.tgrelid = 'public.profiles'::regclass and not t.tgisinternal and t.tgenabled in ('O', 'A')
+          and pg_get_triggerdef(t.oid) like '% BEFORE UPDATE OF closed_at ON %'
+          and pg_get_functiondef(t.tgfoid) ~ ('\mnew\.' || c.column_name || '\M\s*:=')
+      )
   ));
 rollback;
 
@@ -10087,6 +10095,100 @@ select pg_temp.chk('treasurer: MLK check-ins and net receipts are counted once',
 select pg_temp.chk('treasurer: permit reporting includes zero attendance and direct payments',
   (select practices_held = 1 and checkins = 0 and revenue_cents = 1000
    from public.admin_pool_permit_roi('2001-01-01','2001-01-04') where pool = 'Jean E. Brink Pool'));
+ rollback;  
+-- Pool closure is atomic, works for staff with two-step sign-in, and keeps the public alert anonymous.
+begin;
+\set CRISIS_COACH 3ba70000-0000-0000-0000-000000000001
+\set CRISIS_CONF 3ba70000-0000-0000-0000-000000000002
+\set CRISIS_WAIT 3ba70000-0000-0000-0000-000000000003
+\set CRISIS_PRACTICE 3ba70000-0000-0000-0000-000000000009
+select pg_temp.acct(:'CRISIS_COACH', 'Crisis', 'Coach', date '1990-01-01');
+select pg_temp.acct(:'CRISIS_CONF', 'Crisis', 'Booked', date '1990-01-01');
+select pg_temp.acct(:'CRISIS_WAIT', 'Crisis', 'Waiting', date '1990-01-01');
+update public.profiles set role = 'coach' where id = :'CRISIS_COACH';
+insert into public.practices (id, title, starts_at, ends_at, opens_at, cancel_by)
+  values (:'CRISIS_PRACTICE', 'MLK Jr. Pool', now() + interval '30 minutes', now() + interval '2 hours',
+          now() - interval '1 day', now() + interval '10 minutes');
+insert into public.signups (practice_id, user_id, role, status, paid_via) values
+  (:'CRISIS_PRACTICE', :'CRISIS_CONF', 'field', 'confirmed', 'membership'),
+  (:'CRISIS_PRACTICE', :'CRISIS_WAIT', 'field', 'waitlist', null);
+insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values
+  (:'CRISIS_CONF', 'https://push.example.test/closure-confirmed', 'key', 'auth'),
+  (:'CRISIS_WAIT', 'https://push.example.test/closure-waitlist', 'key', 'auth');
+select pg_temp.as_user(:'CRISIS_CONF');
+select pg_temp.fails('pool closure: a player cannot cancel', format(
+  'select public.coach_crisis_cancel_practice(%L)', :'CRISIS_PRACTICE'), 'Staff only');
+select pg_temp.as_user(:'CRISIS_COACH', 'aal1');
+select pg_temp.fails('pool closure: a coach needs two-step verification', format(
+  'select public.coach_crisis_cancel_practice(%L)', :'CRISIS_PRACTICE'), 'two-step');
+select pg_temp.as_user(:'CRISIS_COACH');
+select public.coach_crisis_cancel_practice(:'CRISIS_PRACTICE', 'Meet at Hi Tops at 7 PM.');
+select pg_temp.chk('pool closure: both confirmed and waitlisted players are cancelled',
+  (select count(*) = 2 and bool_and(status = 'cancelled') from public.signups where practice_id = :'CRISIS_PRACTICE'));
+select pg_temp.chk('pool closure: emails mention the pivot and are queued for both players',
+  (select count(*) = 2 and bool_and(body like '%Hi Tops%') from public.email_outbox
+    where practice_id = :'CRISIS_PRACTICE' and kind = 'pool_closure'));
+select pg_temp.chk('pool closure: devices get one urgent push each without a duplicate routine push',
+  (select count(*) = 2 and bool_and(kind = 'pool_closure') from public.push_outbox
+    where user_id in (:'CRISIS_CONF', :'CRISIS_WAIT')));
+select pg_temp.chk('pool closure: default pin lasts two hours beyond practice',
+  (select a.pin_until = p.ends_at + interval '2 hours' from public.club_alerts a
+    join public.practices p on a.practice_id = p.id where a.practice_id = :'CRISIS_PRACTICE'));
+select pg_temp.chk('pool closure: retry does not send another blast',
+  public.coach_crisis_cancel_practice(:'CRISIS_PRACTICE') ->> 'already' = 'true');
+select id as crisis_alert from public.club_alerts where practice_id = :'CRISIS_PRACTICE' \gset
+set local role anon;
+select pg_temp.chk('pool closure: signed-out visitors can read the active alert',
+  (select pivot_note = 'Meet at Hi Tops at 7 PM.' from public.club_alerts where id = :'crisis_alert'));
+reset role;
+select pg_temp.as_user(:'CRISIS_CONF');
+select pg_temp.fails('pool closure: a player cannot dismiss the alert',
+  format('select public.coach_dismiss_club_alert(%L)', :'crisis_alert'), 'Staff only');
+select pg_temp.as_user(:'CRISIS_COACH');
+select public.coach_dismiss_club_alert(:'crisis_alert');
+set local role authenticated;
+select pg_temp.chk('pool closure: dismissal hides the public alert immediately',
+  not exists (select 1 from public.club_alerts where id = :'crisis_alert'));
+reset role; rollback;
+-- A legal name is private, can match the USA Water Polo CSV, and is erased on account closure.
+begin;
+\set LEGAL_PLAYER 3ba60000-0000-0000-0000-000000000001
+\set LEGAL_ADMIN 3ba60000-0000-0000-0000-000000000002
+select pg_temp.acct(:'LEGAL_PLAYER', 'Chosen', 'Roster', date '1994-02-01', '9283747');
+select pg_temp.acct(:'LEGAL_ADMIN', 'Legal', 'Admin', date '1990-01-01');
+update public.profiles set role = 'admin' where id = :'LEGAL_ADMIN';
+select pg_temp.as_user(:'LEGAL_PLAYER');
+select public.confirm_my_profile('{"legal_name": "  Legal Example  "}');
+select pg_temp.chk('legal name is trimmed, optional, and included in the owner profile and export',
+  (public.my_profile()).legal_name = 'Legal Example'
+  and public.my_data() #>> '{profile,legal_name}' = 'Legal Example');
+select pg_temp.fails('legal name is limited to 120 characters',
+  $$select public.confirm_my_profile(jsonb_build_object('legal_name', repeat('a', 121)))$$, '120 characters');
+select pg_temp.fails('the roster table cannot expose the legal name to an authenticated reader',
+  'select legal_name from public.profiles', 'permission denied');
+select pg_temp.fails('the roster table cannot expose the legal name to a visitor',
+  'select legal_name from public.profiles', 'permission denied', 'anon');
+select pg_temp.fails('an ordinary member cannot read the private staff directory',
+  'select legal_name from public.coach_members()', 'Coaches only');
+
+select pg_temp.as_user(:'LEGAL_ADMIN');
+select pg_temp.chk('the admin membership directory reads the legal name while keeping the chosen name',
+  (select legal_name = 'Legal Example' and first_name = 'Chosen' from public.coach_members()
+    where id = :'LEGAL_PLAYER'));
+update public.profiles set usaw_number = null where id = :'LEGAL_PLAYER';
+select (public.coach_usawp_stage('legal.csv', '[
+  {"First Name":"Legal","Last Name":"Example","Date of Birth":"02/01/1994",
+   "Individual Membership Memb No.":"9283746","Individual Membership Exp Date":"12/31/2039"}
+]') #>> '{run,id}') as legal_run \gset
+select pg_temp.chk('the import matches legal name with birthday, retaining the chosen name as the candidate label',
+  public.coach_usawp_preview(:'legal_run') #>> '{fill,0,candidates,0,name}' = 'Chosen Roster'
+  and public.coach_usawp_preview(:'legal_run') #>> '{fill,0,candidates,0,legal_name_match}' = 'true');
+select public.coach_usawp_apply(:'legal_run');
+select pg_temp.chk('the import leaves roster names alone',
+  (select first_name = 'Chosen' and last_name = 'Roster' from public.profiles where id = :'LEGAL_PLAYER'));
+select public.close_account(:'LEGAL_PLAYER');
+select pg_temp.chk('close_account wipes the legal name',
+  (select legal_name is null from public.profiles where id = :'LEGAL_PLAYER'));
 rollback;
 
 \echo ALL DB TESTS PASSED

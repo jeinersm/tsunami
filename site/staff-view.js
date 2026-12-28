@@ -523,6 +523,9 @@ export function staffBlock(p) {
       h("span", { class: "eyebrow", text: "Roster and attendance" }),
       h("small", { class: "muted", text: plural(going.length, "player") }),
       planButton(p),
+      !p.cancelled && !isPast(p) && p.kind !== "event" && isStaff()
+        ? h("button", { class: "btn sm", text: "Pool closure", onclick: () => cancelPractice(p, true) })
+        : null,
     ),
     rosterTools(rows, p),
     isPast(p) && going.length
@@ -996,7 +999,10 @@ const withCoach =
     ? go(...args)
     : loadCoach().then(() => go(...args), () =>
       toast("Couldn't load coach tools. Check your connection and try again.", true)));
-const cancelPractice = withCoach((p) => scheduling.cancelPractice(p));
+const cancelPractice = withCoach((p, urgentOnly) => scheduling.cancelPractice(p, urgentOnly));
+export function dismissClubAlert(id) {
+  act(() => rpc("coach_dismiss_club_alert", { p_alert: id }), "Pool closure alert dismissed.");
+}
 const deletePractice = withCoach((p) => scheduling.deletePractice(p));
 const reopenPractice = withCoach((p) => scheduling.reopenPractice(p));
 const practiceForm = withCoach((p, kind) =>

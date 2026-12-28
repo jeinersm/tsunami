@@ -52,6 +52,7 @@ const imports = {
   "saved-schedule.js": ["view-helpers.js"],
   "problems.js": ["view-helpers.js"],
   "practice-scheduling.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
+  "pool-closure-dialog.js": ["supabase-client.js", "view-helpers.js"],
 };
 // Coach tools' code loads only when it is needed (staff-view.js, loadCoach and loadUsawp; the CSV reader when TeamUp
 // files are chosen), and so do the steps for installing, with import("./<file>?v=<build>").
@@ -83,6 +84,7 @@ const loadedLater = {
   "coach-reports.js": ["treasurer-reports.js"],
   "offline-page.js": ["swim-sets.js"],
   "plays.js": ["play-editor.js", "play-quiz.js"],
+  "practice-scheduling.js": ["pool-closure-dialog.js"],
 };
 const files = ["index.html", "offline.html", "sw.js", ...Object.keys(imports)];
 const source = Object.fromEntries(

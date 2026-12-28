@@ -186,6 +186,7 @@ function multiField(title, hint, m, known, id) {
 const PROFILE_KEYS = [
   "first_name",
   "last_name",
+  "legal_name",
   "phone",
   "birthday",
   "address_line1",
@@ -386,6 +387,16 @@ export function createAccount({
         field("Phone", d, "phone", "tel", { autocomplete: "tel" }),
         field("Birthday", d, "birthday", "date", { autocomplete: "bday" }),
       ),
+      field("Legal / USA Water Polo name (optional)", d, "legal_name", "text", {
+        maxLength: 120,
+        "aria-describedby": "legal-name-help",
+      }),
+      h("p", {
+        id: "legal-name-help",
+        class: "muted",
+        text:
+          "Only used to match your USA Water Polo membership and receipts. Your chosen name above is what appears on rosters and check-in.",
+      }),
       multiField("Gender", "Choose any that fit.", d.gender, GENDERS, "a_gender"),
       multiField("Pronouns", "Choose any that fit.", d.pronouns, PRONOUNS, "a_pronouns"),
       field("Street address", d, "address_line1", "text", { autocomplete: "address-line1" }),
@@ -489,6 +500,7 @@ export function createAccount({
       h(
         "div",
         { class: "kvs" },
+        p.legal_name ? line("Legal name", p.legal_name) : null,
         line("Name", ((p.first_name || "") + " " + (p.last_name || "")).trim()),
         line("Phone", p.phone),
         line("Pronouns", p.pronouns),
