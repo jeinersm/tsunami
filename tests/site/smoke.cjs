@@ -318,6 +318,8 @@ let shot = 0;
 // Dec 28: the Features panel in Setup (0.6 KB) took coach tools just past 210, now 212.
 // Big tournament weeks add the Pacific-date check to the shared shell. Booking now uses 147 KB of budget.
 // Primary nav strip and account jump-pills add ~0.5 KB gzipped to the shared shell. Coach tools now uses 207 KB.
+// Dec 28: Safety and new players in Setup, the drop-in limit and aid reasons (2.7 KB) took coach tools to 213, now 214.
+// Its shared part (0.7 KB) took booking just past 150, now 151; the safety page's own code loads when it is opened.
 const BUDGETS = [
   {
     name: "Booking screen",
@@ -325,7 +327,7 @@ const BUDGETS = [
     ready: "#p-p-open",
     files: 16,
     // The Wave 8 shared-shell additions take the booking screen just over 147 KiB.
-    kb: 150,
+    kb: 151,
     ms: 1500,
     playerOnly: true,
   },
@@ -335,7 +337,7 @@ const BUDGETS = [
     ready: "nav[aria-label='Coach tools']",
     coach: true,
     files: 24,
-    kb: 212,
+    kb: 214,
     ms: 2100,
   },
 ];

@@ -1,12 +1,11 @@
 // Coach Setup settings and forms. The shell handles admin access and screen refreshes.
 import { planCovers, planEvery } from "./account.js?v=__BUILD__";
+import { GRANT_REASONS, grantReasonField } from "./coach-members.js?v=__BUILD__";
 import { fieldError, showProblem } from "./problems.js?v=__BUILD__";
 import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   dt,
   explain,
-  GRANT_REASONS,
-  grantReasonField,
   h,
   money,
   ms,

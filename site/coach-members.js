@@ -5,7 +5,6 @@ import { allRows, client as sb, fn, rpc } from "./supabase-client.js?v=__BUILD__
 import {
   countWord,
   fill,
-  grantReasonField,
   h,
   kindsText,
   liveList,
@@ -20,6 +19,28 @@ import {
   usawPrompting,
   usawStatusText,
 } from "./view-helpers.js?v=__BUILD__";
+
+// Why a discount code, Complimentary or credit was given, for the Treasurer report (grant_reason in the database).
+export const GRANT_REASONS = [
+  ["scholarship", "Financial aid"],
+  ["board_50", "Board member discount"],
+  ["coach", "Coach"],
+  ["promo", "Promotion"],
+  ["other", "Other"],
+];
+export const grantReasonField = (value, onpick, id) =>
+  h(
+    "label",
+    { class: "f" },
+    "Reason (for the Treasurer report)",
+    h(
+      "select",
+      { id, onchange: (e) => onpick(e.target.value) },
+      [["", "Not set"], ...GRANT_REASONS].map(([key, text]) =>
+        h("option", { value: key, text, selected: key === (value || "") })
+      ),
+    ),
+  );
 
 export function readCoachMembers(days) {
   return allRows(() =>
