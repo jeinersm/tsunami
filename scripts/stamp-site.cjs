@@ -22,7 +22,8 @@ const imports = {
   "practices-view.js": ["account.js", "app-state.js", "staff-view.js", "supabase-client.js", "view-helpers.js"],
   "staff-view.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "account.js": ["history-view.js", "problems.js", "supabase-client.js", "view-helpers.js"],
-  "coach-checkin.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
+  "checkin-queue.js": ["saved-schedule.js"],
+  "coach-checkin.js": ["checkin-queue.js", "problems.js", "saved-schedule.js", "supabase-client.js", "view-helpers.js"],
   "coach-members.js": ["history-view.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-payments.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-reports.js": ["supabase-client.js", "view-helpers.js"],
@@ -42,11 +43,13 @@ const imports = {
   "training.js": ["view-helpers.js"],
   "team-news.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "video-clips.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
-  "swim-sets.js": ["view-helpers.js"],
+  "swim-sets.js": ["deck-timer.js", "view-helpers.js"],
+  "deck-timer.js": ["view-helpers.js"],
   "new-player.js": ["pool-svg.js", "view-helpers.js"],
   "play-quiz.js": ["pool-svg.js", "view-helpers.js"],
   "play-mirror.js": [],
   "play-editor.js": ["app-state.js", "play-mirror.js", "pool-svg.js", "supabase-client.js", "view-helpers.js"],
+  "styleguide.js": ["plays.js", "view-helpers.js"],
   "season.js": ["app-state.js", "view-helpers.js"],
   "pull.js": ["app-state.js", "view-helpers.js"],
   "offline-page.js": ["saved-schedule.js", "view-helpers.js"],
@@ -63,6 +66,7 @@ const loadedLater = {
     "plays.js",
     "pull.js",
     "skills.js",
+    "styleguide.js",
     "swim-sets.js",
     "team-news.js",
     "tournaments.js",
@@ -113,6 +117,13 @@ for (const [file, dependencies] of Object.entries(loadedLater)) {
       throw new Error(`${file} must load ${dependency} with the build version.`);
     }
     fs.accessSync(path.join(site, dependency), fs.constants.R_OK);
+  }
+}
+
+// A file left out of the lists above would load a second copy of what it imports, under the unstamped name.
+for (const file of fs.readdirSync(site).filter((name) => /\.(js|html)$/.test(name) && !files.includes(name))) {
+  if (fs.readFileSync(path.join(site, file), "utf8").includes("__BUILD__")) {
+    throw new Error(`${file} must be in the lists of files to stamp.`);
   }
 }
 

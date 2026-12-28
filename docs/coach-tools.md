@@ -43,6 +43,11 @@ The row at the top has four groups: **Today** (Practices), **People** (Members, 
   editor, **Mirror L/R** changes the play itself. Tag a play "Best with a left-hander on the right wing" when it needs
   one. Generic starter playbooks live in `docs/plays/`, and `demo-playbook.json` there has six made-up plays (press,
   zone, man-down, 5 m penalty, after a timeout, weak-side drive); keep custom or tournament-scouted club playbooks private and never commit them to this public repo.
+- **Check-in with no signal**: taps still count on the coach's screen, marked "Not sent yet". The device keeps them,
+  even if the app is closed, and sends them when the connection is back. Signing out drops any that haven't gone.
+- **Deck timer** (Training, Swim sets & dryland): 30 s, 20 s and 1:00, or any length in 5-second steps, with a beep
+  and a flash at zero. **Repeat** makes it an interval timer that counts rounds. It works with no connection. The swim
+  sets above it switch between 25 yd, 25 m and 30 m pools.
 - **Members**: search, filters (Pending agreements, USAWP needs action, USAWP: player to choose, Coaches, Paying members, each tier), practices,
   cancels, late cancels and no-shows over 90 days or all time, and a detail view with contact, USAWP, birthday with age
   on Dec 31, emergency contact and sign-in method. Set a tier (optionally until a date) and make or remove coaches here.
