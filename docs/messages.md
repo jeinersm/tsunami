@@ -327,6 +327,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Announcement posted. _(team-news.js)_
 - Announcement removed. _(team-news.js)_
 - Answer saved. _(tournaments.js)_
+- Cap numbers saved. _(tournaments.js)_
 - Players can see the teams. _(tournaments.js)_
 - Teams are hidden from players. _(tournaments.js)_
 - Teams saved. _(tournaments.js)_
