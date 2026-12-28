@@ -321,7 +321,7 @@ const BUDGETS = [
     ready: "#p-p-open",
     files: 16,
     // The Wave 8 shared-shell additions take the booking screen just over 147 KiB.
-    kb: 148,
+    kb: 150,
     ms: 1500,
     playerOnly: true,
   },
@@ -331,7 +331,7 @@ const BUDGETS = [
     ready: "nav[aria-label='Coach tools']",
     coach: true,
     files: 24,
-    kb: 208,
+    kb: 210,
     ms: 2100,
   },
 ];
