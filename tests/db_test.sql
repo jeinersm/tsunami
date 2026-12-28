@@ -10240,4 +10240,105 @@ select pg_temp.chk('close_account wipes the legal name',
   (select legal_name is null from public.profiles where id = :'LEGAL_PLAYER'));
 rollback;
 
+-- Feature switches (Wave 6, PR 17): admins only, known keys only, logged, and enforced where the feature is used.
+\i supabase/migrations/20261228090000_feature_switches.sql
+begin;
+\set FS_PLAYER f5170000-0000-0000-0000-000000000001
+\set FS_ADMIN f5170000-0000-0000-0000-000000000002
+\set FS_COACH f5170000-0000-0000-0000-000000000003
+select pg_temp.acct(:'FS_PLAYER', 'Flag', 'Player', date '1994-02-01');
+select pg_temp.acct(:'FS_ADMIN', 'Flag', 'Admin', date '1990-01-01');
+select pg_temp.acct(:'FS_COACH', 'Flag', 'Coach', date '1990-01-01');
+update public.profiles set role = 'admin' where id = :'FS_ADMIN';
+update public.profiles set role = 'coach' where id = :'FS_COACH';
+insert into public.tiers (name) values ('Switch test');
+select id as fs_tier from public.tiers where name = 'Switch test' \gset
+insert into public.practices (title, name, kind, starts_at, ends_at, opens_at, cancel_by, fee_cents,
+  eligibility, eligible_tiers)
+values ('Pool', 'Old tier event', 'event', now() + interval '9 days', now() + interval '9 days 2 hours', now(),
+  now() + interval '9 days', 0, 'tiers', array[:'fs_tier'::uuid]) returning id as fs_old \gset
+insert into public.practices (title, name, kind, starts_at, ends_at, opens_at, cancel_by, fee_cents)
+values ('Pool', 'Open event', 'event', now() + interval '10 days', now() + interval '10 days 2 hours', now(),
+  now() + interval '10 days', 0) returning id as fs_open \gset
+
+select pg_temp.chk('features: nothing is stored to begin with, and player tiers start off',
+  (select features = '{}'::jsonb from public.settings) and not public.feature_enabled('tiers'));
+select pg_temp.fails('features: an unknown key is an error, not off', 'select public.feature_enabled(''teirs'')',
+  'Unknown feature: teirs', 'postgres');
+select pg_temp.fails('features: ...and so is no key', 'select public.feature_enabled(null)', 'Unknown feature',
+  'postgres');
+select pg_temp.fails('features: visitors cannot change them', 'select public.coach_set_features(''{"tiers": true}'')',
+  'permission denied', 'anon');
+select pg_temp.as_user(:'FS_PLAYER');
+select pg_temp.fails('features: players cannot change them', 'select public.coach_set_features(''{"tiers": true}'')',
+  'Admins only');
+select pg_temp.as_user(:'FS_COACH');
+select pg_temp.fails('features: coaches who are not admins cannot either',
+  'select public.coach_set_features(''{"tiers": true}'')', 'Admins only');
+
+select pg_temp.as_user(:'FS_ADMIN');
+select pg_temp.fails('features: an unknown key is refused', 'select public.coach_set_features(''{"nope": true}'')',
+  'Unknown feature: nope');
+select pg_temp.fails('features: a value that is not on or off is refused',
+  'select public.coach_set_features(''{"tiers": "yes"}'')', 'either on or off');
+select pg_temp.fails('features: ...null included', 'select public.coach_set_features(''{"tiers": null}'')',
+  'either on or off');
+select pg_temp.fails('features: a list is refused', 'select public.coach_set_features(''["tiers"]'')',
+  'Choose a feature');
+select pg_temp.fails('features: an admin cannot write the column directly',
+  'update public.settings set features = ''{"tiers": true}'' where id = 1', 'Use Features in Coach tools');
+set role authenticated;
+update public.settings set drop_in_cents = drop_in_cents where id = 1;
+reset role;
+
+-- Off: no new tier changes, and what was set earlier still works.
+select pg_temp.fails('tiers off: a player cannot be put on a tier',
+  format('select public.coach_set_tier(%L, %L, null, %L)', :'FS_PLAYER', :'fs_tier', ''), 'Player tiers are off');
+select pg_temp.fails('tiers off: no new tier', 'insert into public.tiers (name) values (''Late'')',
+  'Player tiers are off');
+select pg_temp.fails('tiers off: no tier edits',
+  format('update public.tiers set sort = 9 where id = %L', :'fs_tier'), 'Player tiers are off');
+select pg_temp.fails('tiers off: no tier deleted', format('delete from public.tiers where id = %L', :'fs_tier'),
+  'Player tiers are off');
+select pg_temp.fails('tiers off: an open event cannot be limited to tiers',
+  format('update public.practices set eligibility = %L, eligible_tiers = array[%L::uuid] where id = %L',
+    'tiers', :'fs_tier', :'fs_open'), 'Player tiers are off');
+select pg_temp.fails('tiers off: no new event for tiers', format(
+  'insert into public.practices (title, name, kind, starts_at, ends_at, opens_at, cancel_by, fee_cents, '
+  'eligibility, eligible_tiers) values (''Pool'', ''New'', ''event'', now() + interval ''9 days'', '
+  'now() + interval ''10 days'', now(), now(), 0, ''tiers'', array[%L::uuid])', :'fs_tier'), 'Player tiers are off');
+set role authenticated;
+update public.practices set eligibility = 'tiers', note = 'Bring caps' where id = :'fs_old';
+reset role;
+select pg_temp.chk('tiers off: an event limited earlier can still be edited, and stays limited',
+  (select note = 'Bring caps' and eligibility = 'tiers' and eligible_tiers = array[:'fs_tier'::uuid]
+     from public.practices where id = :'fs_old'));
+select public.coach_set_blocked(:'FS_PLAYER', true, 'Test');
+select pg_temp.chk('tiers off: blocking a player still works', not (public.tier_of(:'FS_PLAYER')).can_sign_up);
+select public.coach_set_blocked(:'FS_PLAYER', false, '');
+
+-- On, then off again.
+select pg_temp.chk('features: an admin turns one on and gets every switch back',
+  public.coach_set_features('{"tiers": true}') = public.feature_defaults() || '{"tiers": true}');
+select pg_temp.chk('features: it is on, and logged', public.feature_enabled('tiers')
+  and exists (select 1 from public.activity_log where action = 'feature' and actor = :'FS_ADMIN'::uuid
+    and summary = 'Turned on tiers'));
+select public.coach_set_features('{"tiers": true}');
+select pg_temp.chk('features: turning on what is already on is not logged again',
+  (select count(*) = 1 from public.activity_log where action = 'feature' and actor = :'FS_ADMIN'::uuid));
+select pg_temp.fails('features: the guard is back after a change',
+  'update public.settings set features = ''{}'' where id = 1', 'Use Features in Coach tools');
+select public.coach_set_tier(:'FS_PLAYER', :'fs_tier', null, '');
+set role authenticated;
+insert into public.tiers (name) values ('While on');
+update public.practices set eligibility = 'tiers', eligible_tiers = array[:'fs_tier'::uuid] where id = :'fs_open';
+reset role;
+select public.coach_set_features('{"tiers": false}');
+select pg_temp.chk('features: turning it off keeps the tiers, who is on them and the events they limit',
+  not public.feature_enabled('tiers') and exists (select 1 from public.tiers where name = 'While on')
+  and (public.tier_of(:'FS_PLAYER')).name = 'Switch test'
+  and (select eligibility = 'tiers' from public.practices where id = :'fs_open')
+  and exists (select 1 from public.activity_log where summary = 'Turned off tiers' and actor = :'FS_ADMIN'::uuid));
+rollback;
+
 \echo ALL DB TESTS PASSED
