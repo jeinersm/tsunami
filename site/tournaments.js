@@ -82,7 +82,9 @@ export function tournamentsPage(tournaments, act) {
         h("a", { class: "link", href: "#account", text: "Change" }),
       )
       : null,
-    isStaff() ? h("div", { class: "row end" }, h("button", { class: "btn", text: "Add tournament", onclick: () => open({}) }) ): null,
+    isStaff()
+      ? h("div", { class: "row end" }, h("button", { class: "btn", text: "Add tournament", onclick: () => open({}) }))
+      : null,
     editor,
     tournaments.length
       ? h(
