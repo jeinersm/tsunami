@@ -153,6 +153,11 @@ Migration from TeamUp
   a spot to anyone, over the limit too, and the waitlist moves only when the roster is under the limit. Coaches sort the
   roster into up to four teams, which stay hidden until published. The database records when players could first answer
   (`tournaments.announced_at`) and when each player said In (`tournament_players.said_in_at`), for cap number clashes.
+- Voting members (bylaws 2.1, from the plan; built Dec 28 in 20261229020000): current dues (paid or Complimentary), a
+  valid USA Water Polo membership and the current code of conduct. The annual meeting's quorum is 40% of them, rounded
+  up. A paused membership still counts as current dues; the board has not confirmed that.
+- Club deadlines: a pool safety meeting is due again 90 days after the last one. Coaches' certifications leave with their
+  account when it closes, and are in their "Download my data".
 - Tournament payments (James, Dec 26; built Dec 28 in 20261228150000): each player with a spot pays the tournament's
   price to the club by card. Memberships, Complimentary, credits and account credit don't cover it. Players can pay once
   the price, the pay-by date and the refund date are set. Dropping out through the refund date (the end of that day,

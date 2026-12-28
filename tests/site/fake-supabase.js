@@ -603,6 +603,32 @@
       F.videoClips = (F.videoClips || []).filter((c) => c.id !== a.p_id);
       return null;
     },
+    // Club records (20261229020000_club_records.sql). F.voting and F.deadlines are what the database would return.
+    coach_voting_members: () => F.voting,
+    coach_compliance: () => F.deadlines || [],
+    coach_save_compliance: (a) => {
+      if (a.p_kind === "cpr" && !a.p_person) return { error: { message: "Choose whose certification this is." } };
+      const old = (F.deadlines || []).find((d) => d.id === a.p_id);
+      const staff = F.tables.profiles.find((p) => p.id === a.p_person);
+      const item = {
+        id: a.p_id || "deadline-new",
+        kind: a.p_kind,
+        person_id: a.p_person,
+        name: staff ? staff.first_name + " " + staff.last_name : "",
+        title: old?.title || "CPR certification",
+        label: a.p_label,
+        held_on: old?.held_on ? a.p_date : null,
+        due_on: a.p_date,
+        note: a.p_note,
+        status: "ok",
+      };
+      F.deadlines = [...(F.deadlines || []).filter((d) => d !== old), item];
+      return item.id;
+    },
+    coach_remove_compliance: (a) => {
+      F.deadlines = F.deadlines.filter((d) => d.id !== a.p_id);
+      return null;
+    },
     team_news_feed: () => (F.teamNews || []),
     coach_post_team_news: (a) => {
       if (!F.staff) return { error: { message: "Coaches only." } };
@@ -614,6 +640,8 @@
         body: a.p_body,
         link_url: a.p_link_url || null,
         link_label: a.p_link_label || null,
+        starts_on: a.p_starts_on || null,
+        pinned: !!a.p_pinned,
         expires_on: a.p_expires_on,
         created_at: new Date().toISOString(),
       });
