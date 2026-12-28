@@ -3,7 +3,9 @@
     "check": "deno check supabase/functions/*/index.ts tests/functions/*.ts",
     "test:functions": "deno test --allow-net=127.0.0.1,localhost --allow-env --allow-read --allow-sys tests/functions/",
     "lint": "deno lint",
-    "fmt": "deno fmt"
+    "fmt": "deno fmt",
+    "preflight": "bash scripts/preflight.sh",
+    "merge-check": "bash scripts/merge_check.sh"
   },
   "lint": {
     "exclude": [
