@@ -202,7 +202,7 @@ function quizPool(play, q, revealed, tapPoint, onTap) {
   for (const spot of spots) {
     const pt = revealed && step.at[spot] ? step.at[spot] : drawStep.at[spot];
     const dim = (!q.reverse || revealed) && spot !== q.spot;
-    const g = capNode(spot, { class: "mover" + (dim ? " dim" : "") });
+    const g = capNode(spot, { class: "mover" + (dim ? " dim" : "") }, play.formation);
     g.setAttribute("style", place(pt));
     add(pool, g);
   }

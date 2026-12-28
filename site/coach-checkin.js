@@ -12,6 +12,7 @@ import {
   plural,
   range,
   redrawList,
+  tabKeys,
   tm,
   usawPrompting,
 } from "./view-helpers.js?v=__BUILD__";
@@ -490,7 +491,7 @@ export function createCoachCheckin({
       out.push(
         h(
           "div",
-          { class: "tabs", role: "tablist" },
+          { class: "tabs", role: "tablist", "aria-label": "Check-in and teams", onkeydown: tabKeys },
           [["checkin", "Check-in"], ["teams", "Teams"]].map(([k, t]) =>
             h("button", {
               role: "tab",
