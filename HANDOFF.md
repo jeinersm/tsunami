@@ -25,8 +25,8 @@ For any agent or person taking over. Several agents work on this repo at once, s
 
 - **Player development (Phase 9), D1 to D8:** plays, the play editor, quizzes, skills checklist, new player guide, swim
   sets, video links and team news, plus the Training page.
-- **Tournaments (Phase 8), T1 and T2:** the calendar and Golden Gate weeks. Rosters, payment and cap numbers (T3 to T5)
-  are not built. James confirmed the four guesses about tournaments on December 26.
+- **Tournaments (Phase 8), T1 and T2:** the calendar and Golden Gate weeks. T3, rosters, is built (December 28). Payment
+  and cap numbers (T4 and T5) are not. James confirmed the four guesses about tournaments on December 26.
 - **Season recap:** rank and practice matching.
 - **Safety and operations:** coach refund reservations (#148), separate cron tokens (#150), error alerts, optional Resend
   email and the daily staging check (#151), dispute recording (#155), and the board guide (#166).
