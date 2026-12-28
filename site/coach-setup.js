@@ -68,6 +68,28 @@ export const FEATURES = [
     on: "Admins can put players on a tier, limit an event to certain tiers, and give a tier early signups.",
     off: "The tier screens are hidden. Tiers and event limits set earlier still apply.",
   },
+  {
+    key: "voting_standing",
+    group: "Club administration",
+    name: "Voting members",
+    on: "Club records lists who can vote and the quorum, with a member register to download.",
+    off: "The voting list and member register are hidden.",
+  },
+  {
+    key: "compliance_tracker",
+    group: "Club administration",
+    name: "Club deadlines",
+    on:
+      "Club records tracks safety meetings, insurance and coach certifications, and Problems warns before they expire.",
+    off: "The deadlines and their warnings are hidden. The dates are kept.",
+  },
+  {
+    key: "club_notices",
+    group: "Club administration",
+    name: "Pinned announcements",
+    on: "Coaches can pin a Team news announcement to the top of Practices.",
+    off: "Announcements show on the Team news page only.",
+  },
 ];
 
 export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
