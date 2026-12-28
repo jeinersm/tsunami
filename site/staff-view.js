@@ -939,7 +939,7 @@ async function removePlayer(s) {
 // Four groups in one row (gold star plan F30). A group with one section opens it; the others open a short list.
 const COACH_GROUPS = [
   ["Today", [["practices", "Practices"]]],
-  ["People", [["members", "Members"], ["usawp", "USA Water Polo"], ["teamup", "TeamUp"]]],
+  ["People", [["members", "Members"], ["usawp", "USA Water Polo"], ["teamup", "TeamUp"], ["club", "Club records"]]],
   ["Money", [["payments", "Payments"], ["reports", "Reports"]]],
   ["Setup", [["setup", "Setup"]]],
 ];
@@ -988,6 +988,17 @@ export function loadUsawp() {
     return mod;
   }).catch((e) => {
     usawpLoad = null;
+    throw e;
+  });
+}
+// Club records are opened a few times a month, so their code waits for the tab too.
+export let coachClub = null, clubLoad = null;
+export function loadClub() {
+  return clubLoad ??= import("./coach-club.js?v=__BUILD__").then((mod) => {
+    coachClub = mod.createCoachClub({ act, ask, modal, render });
+    return mod;
+  }).catch((e) => {
+    clubLoad = null;
     throw e;
   });
 }
@@ -1163,13 +1174,16 @@ export function coachNav() {
       "aria-current": S.coachTab === k ? "page" : null,
       text,
     });
+  const clubOn = featureOn("voting_standing") || featureOn("compliance_tracker");
   return h(
     "nav",
     { class: "tabs coach-tabs", "aria-label": "Coach tools" },
     COACH_GROUPS.map(([name, sections]) =>
-      sections.length === 1
-        ? link(sections[0], name)
-        : dropList(name, sections.some(([k]) => k === S.coachTab), sections.map((x) => link(x, x[1])))
+      sections.length === 1 ? link(sections[0], name) : dropList(
+        name,
+        sections.some(([k]) => k === S.coachTab),
+        sections.filter(([k]) => k !== "club" || clubOn).map((x) => link(x, x[1])),
+      )
     ),
   );
 }
@@ -1214,6 +1228,8 @@ export function coachView() {
     ? coachTeamUp.view(S.tu)
     : S.coachTab === "usawp"
     ? (coachUsawp ? coachUsawp.view(S.usawp) : [loading("Loading…")])
+    : S.coachTab === "club"
+    ? (coachClub ? coachClub.view(S.club) : [loading("Loading…")])
     : S.coachTab === "setup"
     ? setupTab()
     : practicesTab();

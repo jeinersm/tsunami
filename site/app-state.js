@@ -43,6 +43,7 @@ export const S = {
   coachSignups: [],
   refundIssues: [],
   profiles: {},
+  news: [],
   tiers: [],
   agreements: [],
   accepted: {},
@@ -72,6 +73,7 @@ export const S = {
   mfa: { factors: null, enrolling: null },
   tu: null,
   usawp: null,
+  club: null,
   usawWarn: {},
   rep: null,
   problems: [],
@@ -82,7 +84,12 @@ export const S_UI_KEYS = Object.freeze(
 );
 // Feature switches (Coach tools, Setup, Features): settings.features holds the ones an admin has changed, and these are
 // how the rest start. The same list as feature_defaults() in the database, which refuses changes to a feature that is off.
-export const FEATURE_DEFAULTS = Object.freeze({ tiers: false });
+export const FEATURE_DEFAULTS = Object.freeze({
+  tiers: false,
+  voting_standing: true,
+  compliance_tracker: true,
+  club_notices: false,
+});
 export const featureOn = (key, settings = S.settings) => settings?.features?.[key] ?? FEATURE_DEFAULTS[key] ?? false;
 export let busy = false;
 // While something is saving, buttons are off. That shows through a class on #app, switched on and off directly, not

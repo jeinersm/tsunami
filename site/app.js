@@ -13,6 +13,7 @@ import {
   cfg,
   DIRECTORY_COLUMNS,
   doneWorking,
+  featureOn,
   isActive,
   isAdmin,
   isCoachOnly,
@@ -74,6 +75,7 @@ import {
   coachTeamUp,
   coachUsawp,
   coachView,
+  loadClub,
   loadCoach,
   loadUsawp,
 } from "./staff-view.js?v=__BUILD__";
@@ -260,7 +262,7 @@ async function readPracticeScreen(uid, managed, opened, current) {
   const ids = practices.map((p) => p.id);
   const rosterIds = opened.filter((id) => ids.includes(id));
   const priceable = practices.filter((p) => !p.cancelled && (!isPast(p) || lateOpen(p, settings))).map((p) => p.id);
-  const [rows, myHistory, prices, staff, counts] = await Promise.all([
+  const [rows, myHistory, prices, staff, counts, news] = await Promise.all([
     rosterIds.length
       ? allRows(() =>
         sb.from("practice_roster").select("*").in("practice_id", rosterIds)
@@ -273,6 +275,7 @@ async function readPracticeScreen(uid, managed, opened, current) {
     ids.length
       ? allRows(() => sb.rpc("practice_card_summaries", { p_practices: ids }).order("practice_id")).catch(() => null)
       : [],
+    featureOn("club_notices", settings) ? rpc("team_news_feed").catch(() => []) : [],
   ]);
   if (!current()) return {};
   const mine = Object.fromEntries(myHistory.filter(isActive).map((s) => [s.practice_id, s]));
@@ -296,6 +299,7 @@ async function readPracticeScreen(uid, managed, opened, current) {
     roster,
     counts: Object.fromEntries((counts || []).map((c) => [c.practice_id, c])),
     myHistory,
+    news,
     mine,
     prices: prices || {},
     practicePayments,
@@ -357,6 +361,9 @@ async function readCoachScreen(tab, background, current) {
       data = { usawp: await mod.readCoachUsawp(coachUsawp.latestRun()) };
       break;
     }
+    case "club":
+      data = await (await loadClub()).readCoachClub({ ...setupQueries, featureOn });
+      break;
     default:
       data = await readCoachPractices(current);
   }
@@ -452,7 +459,8 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         else if (view === "plays") data = await readPlaysScreen(playId);
         else if (view === "skills") data = await readSkillsScreen();
         else if (view === "tournaments") data = await readTournamentScreen();
-        else if (view !== "news") data = await readPracticeScreen(uid, managed, opened, current);
+        else if (view === "news") data = S.settings ? {} : { settings: await readSettings() };
+        else data = await readPracticeScreen(uid, managed, opened, current);
       }
       if (!current()) return;
       Object.assign(S, data, { readyScreen: screen, err: null, loadedAt: S.now });
@@ -1303,9 +1311,10 @@ function route() {
     S.focus = x.slice(9);
     S.tab = "all";
   }
-  S.coachTab = S.view === "coach" && ["members", "payments", "reports", "teamup", "usawp", "setup"].includes(tab)
-    ? tab
-    : "practices";
+  S.coachTab =
+    S.view === "coach" && ["members", "payments", "reports", "teamup", "usawp", "club", "setup"].includes(tab)
+      ? tab
+      : "practices";
   if (screenKey() !== page) {
     clearProblems();
     S.justIn = null;
@@ -1418,6 +1427,8 @@ async function main() {
         coachOwed: [],
         tu: null,
         usawp: null,
+        club: null,
+        news: [],
         rep: null,
         problems: [],
         confirming: null,
