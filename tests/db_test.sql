@@ -9809,8 +9809,8 @@ update public.profiles set role = 'coach' where id = :'W3_COACH';
     jsonb_array_length(public.my_video_clips()) = 0);
 rollback;
 \i supabase/migrations/20261227070000_close_account_wipe_allergies.sql
-\i supabase/migrations/20261227110000_pool_closure_crisis.sql
 \i supabase/migrations/20261227100000_legal_usawp_name.sql
+\i supabase/migrations/20261227110000_pool_closure_crisis.sql
 -- Hotfix: close_account() wipes allergies, cap_numbers, season flags, and push queues, and fails if a new
 -- non-structural column is added to public.profiles without being handled in close_account().
 begin;
