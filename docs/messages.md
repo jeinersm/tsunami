@@ -54,6 +54,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't read that file. Choose a play file, which ends in .json. _(plays.js)_
 - play… before it saved. _(plays.js)_
 - Add a place, a date, and a start before the end. _(practice-scheduling.js)_
+- Couldn't open the cancellation dialog. Try again. _(practice-scheduling.js)_
 - Give the event a name. _(practice-scheduling.js)_
 - Pick at least one tier, or let everyone sign up. _(practice-scheduling.js)_
 - Set a price (0 for free). _(practice-scheduling.js)_
@@ -114,6 +115,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Confirming your payment with Stripe. This usually takes a few seconds. _(practices-view.js)_
 - Copy link _(practices-view.js)_
 - Couldn't load _(practices-view.js)_
+- Dismiss alert _(practices-view.js)_
 - Enter your two-step code to open coach tools. Do it within 15 minutes of signing in, or you will be signed out. _(practices-view.js)_
 - Link copied. Paste it into your browser. _(practices-view.js)_
 - Open coach tools _(practices-view.js)_
@@ -192,6 +194,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Paid from your account credit. Your … bootcamp sessions are on your account. _(account.js)_
 - Password changed. _(account.js)_
 - Paying with your credit… _(account.js)_
+- Playing status saved. _(account.js)_
 - Thanks, saved. _(account.js)_
 - Thanks, you're all set. Go pick a practice. _(account.js)_
 - Thanks. Your USA Water Polo membership is saved. _(account.js)_
@@ -235,7 +238,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - they… will be tried again. _(coach-practices.js)_
 - … didn't go through; _(coach-practices.js)_
 - … failed; check Reports. _(coach-practices.js)_
-- … awaiting Stripe. _(coach-practices.js, practice-scheduling.js)_
+- … awaiting Stripe. _(coach-practices.js, pool-closure-dialog.js)_
 - : everything matches. _(coach-reports.js)_
 - Checkout hold released. The player can try again. _(coach-reports.js)_
 - Marked. It won't be listed again. _(coach-reports.js)_
@@ -276,15 +279,17 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Plan cleared. _(plays.js)_
 - Plan saved. Players see it on the practice. _(plays.js)_
 - Play removed. _(plays.js)_
+- Cancelled. … refund _(pool-closure-dialog.js)_
+- Pool closure sent to the notification queue. _(pool-closure-dialog.js)_
+- This practice is already cancelled. _(pool-closure-dialog.js)_
+- s… sent. _(pool-closure-dialog.js)_
+- … failed; check Practices or Reports. _(pool-closure-dialog.js)_
 - Bootcamp added. _(practice-scheduling.js)_
-- Cancelled. … refund _(practice-scheduling.js)_
 - Deleted. _(practice-scheduling.js)_
 - Event added. _(practice-scheduling.js)_
 - Olympic Club session added. _(practice-scheduling.js)_
 - Practice added. _(practice-scheduling.js)_
 - Reopened. Signups stay cancelled. _(practice-scheduling.js)_
-- s… sent. _(practice-scheduling.js)_
-- … failed; check Practices or Reports. _(practice-scheduling.js)_
 - Joining the waitlist… _(practices-view.js)_
 - Paid from your account credit. You're in. _(practices-view.js)_
 - Saving your spot… _(practices-view.js)_
@@ -304,6 +309,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Invited …. They see it next time they open the app. _(staff-view.js)_
 - Marked paid. _(staff-view.js)_
 - Paid from their account credit. _(staff-view.js)_
+- Pool closure alert dismissed. _(staff-view.js)_
 - Removed and refunded. _(staff-view.js)_
 - Removed. _(staff-view.js)_
 - Two-step sign-in done. Coach tools are open. _(staff-view.js)_
@@ -312,6 +318,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Announcement posted. _(team-news.js)_
 - Announcement removed. _(team-news.js)_
 - Tournament saved. _(tournaments.js)_
+- Stripe bank payouts synced. _(treasurer-reports.js)_
 - Video clip added. _(video-clips.js)_
 - Video clip removed. _(video-clips.js)_
 
@@ -343,9 +350,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Leave play editor? _(play-editor.js)_
 - Unsaved changes to this play will be lost. _(play-editor.js)_
 - Remove this play?… also leaves any practice plan it's in. _(plays.js)_
-- Cancel this …? _(practice-scheduling.js)_
 - Delete this …? _(practice-scheduling.js)_
-- Everyone signed up is cancelled. Card payments are refunded in full and members get the practice back. _(practice-scheduling.js)_
 - Nobody has signed up, so it is simply removed. _(practice-scheduling.js)_
 - Book it _(practices-view.js)_
 - Book …?…, …. …. _(practices-view.js)_
