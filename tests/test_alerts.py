@@ -3,11 +3,13 @@ database's own 5-minute check is tested in tests/db_test.sql.
 The database parts need a local Postgres through the usual PG* variables, as tests/db_test.sql does.
 Run: python3 -m unittest discover -s tests -p test_alerts.py"""
 
+import json
 import os
 import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -17,6 +19,18 @@ import schema_drift as drift
 
 DB = f"tsunami_alerts_{os.getpid()}"
 RUN = "https://github.com/example/run/1"
+
+
+class FindTests(unittest.TestCase):
+    """gh issue list --app finds nothing, so this must ask the API for what the workflow's own account opened."""
+
+    def test_finds_the_open_issue_it_opened(self):
+        listed = [{"number": 7, "title": "Another", "body": ""}, {"number": 8, "title": alerts.TITLE, "body": "x"}]
+        with patch.dict(os.environ, {"GH_REPO": "o/r"}), \
+                patch.object(alerts, "gh", return_value=json.dumps(listed)) as gh:
+            self.assertEqual(alerts.Issues().find(), (8, "x"))
+        self.assertEqual(gh.call_args.args[0], "api")
+        self.assertIn("repos/o/r/issues?state=open&creator=github-actions%5Bbot%5D", gh.call_args.args[1])
 
 
 class FakeIssues:
