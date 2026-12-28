@@ -80,10 +80,6 @@ export const S = {
   rep: null,
   problems: [],
 };
-export const S_UI_KEYS = Object.freeze(
-  "allNeeds justIn playId goTo coachTab view tab open manage menu readyScreen err confirming authMode signUpSent recovery problems"
-    .split(" "),
-);
 // Feature switches (Coach tools, Setup, Features): settings.features holds the ones an admin has changed, and these are
 // how the rest start. The same list as feature_defaults() in the database, which refuses changes to a feature that is off.
 export const FEATURE_DEFAULTS = Object.freeze({

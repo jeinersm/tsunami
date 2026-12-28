@@ -185,11 +185,12 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Copied … email _(staff-view.js)_
 - Couldn't load coach tools. Check your connection and try again. _(staff-view.js)_
 - Couldn't load the plan. Check your connection and try again. _(staff-view.js)_
+- Couldn't open this. Check your connection and try again. _(staff-view.js)_
 - No emails to copy yet. _(staff-view.js)_
-- Pick the player first. _(staff-view.js)_
 - s…. Paste them into Bcc. _(staff-view.js)_
 - You're paid for …. _(tournaments.js)_
 - Your spot was gone by the time your payment arrived, so we're refunding you in full. _(tournaments.js)_
+- Pick the player first. _(walk-in.js)_
 
 ## Confirmations
 
@@ -322,7 +323,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Coach note cleared. _(skills.js)_
 - Private coach note saved. _(skills.js)_
 - Invite removed. _(staff-view.js)_
-- Invited …. They see it next time they open the app. _(staff-view.js)_
 - Marked paid. _(staff-view.js)_
 - Paid from their account credit. _(staff-view.js)_
 - Pool closure alert dismissed. _(staff-view.js)_
@@ -349,6 +349,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Stripe bank payouts synced. _(treasurer-reports.js)_
 - Video clip added. _(video-clips.js)_
 - Video clip removed. _(video-clips.js)_
+- Invited …. They see it next time they open the app. _(walk-in.js)_
 
 ## Questions before doing something
 
