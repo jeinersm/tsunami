@@ -2504,14 +2504,14 @@ select pg_temp.chk('016: a refund counts in the month it was made, against the m
 -- history
 -- eight weeks ago (one row already carried over onto an app session, which is not counted twice).
 -- A Wednesday at noon Pacific, five weeks back, so the two sessions an hour apart always fall in the same week and on
--- the same day, whatever time the tests run.
+-- the same day, whatever time the tests run. Use a dedicated pool label to avoid other fixtures in those slots.
 select (date_trunc('week', now() at time zone 'America/Los_Angeles') - interval '5 weeks' + interval '2 days 12 hours')
   at time zone 'America/Los_Angeles' as t35 \gset
 insert into public.practices (id, title, starts_at, ends_at, field_cap, goalie_cap, opens_at, cancel_by) values
-  ('ef600000-0000-0000-0000-0000000000c1', 'MLK Pool', :'t35'::timestamptz,
+  ('ef600000-0000-0000-0000-0000000000c1', 'Attendance report pool', :'t35'::timestamptz,
     :'t35'::timestamptz + interval '105 minutes', 2, 1, now() - interval '40 days',
     (:'t35'::timestamptz - interval '2 hours')),
-  ('ef600000-0000-0000-0000-0000000000c2', 'MLK Pool', :'t35'::timestamptz + interval '1 hour',
+  ('ef600000-0000-0000-0000-0000000000c2', 'Attendance report pool', :'t35'::timestamptz + interval '1 hour',
     :'t35'::timestamptz + interval '165 minutes', 4, 0, now() - interval '40 days',
     (:'t35'::timestamptz - interval '1 hour'));
 insert into public.signups (practice_id, user_id, role, status, amount_cents, paid_via, no_show, late_cancel,
@@ -2559,10 +2559,10 @@ select pg_temp.chk('016: TeamUp history continues the trend, without the rows al
 select pg_temp.chk('016: each weekly time slot shows how full it runs and how many waited',
   (select sessions = 1 and avg_attended = 2.0 and avg_spots = 3.0 and fill_pct = 67 and avg_waitlisted = 1.0
     and no_shows = 1
-   from slots where place = 'MLK Pool'
+   from slots where place = 'Attendance report pool'
      and weekday = extract(isodow from (:'t35'::timestamptz) at time zone 'America/Los_Angeles')
      and start_time = to_char((:'t35'::timestamptz) at time zone 'America/Los_Angeles', 'FMHH12:MI AM'))
-  and (select fill_pct = 25 and late_cancels = 1 from slots where place = 'MLK Pool'
+  and (select fill_pct = 25 and late_cancels = 1 from slots where place = 'Attendance report pool'
        and start_time = to_char((:'t35'::timestamptz + interval '1 hour') at time zone 'America/Los_Angeles',
          'FMHH12:MI AM')
        and weekday = extract(isodow from (:'t35'::timestamptz + interval '1 hour') at time zone
