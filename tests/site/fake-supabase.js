@@ -464,6 +464,10 @@
       F.season = p_on ? { on: true, milestone: null, recap: null } : { on: false };
       return null;
     },
+    set_my_season_match: ({ p_on }) => {
+      F.season = { ...F.season, match_on: p_on };
+      return null;
+    },
     my_plays: () => {
       const all = (F.plays || []).map(({ body, ...p }) => ({ ...p, steps: body.steps.length }));
       return F.playsClosed
@@ -471,10 +475,32 @@
         : { allowed: true, plays: all, plans: F.plans || {} };
     },
     play_details: ({ p_play }) => (F.plays || []).find((p) => p.id === p_play),
-    coach_save_play: ({ p_title, p_kind, p_body }) => {
-      F.plays = (F.plays || []).filter((p) => p.title !== p_title)
-        .concat([{ id: "play-" + p_title, title: p_title, kind: p_kind, body: p_body }]);
-      return "play-" + p_title;
+    coach_save_play: ({ p_title, p_kind, p_body, p_formation, p_id, p_allow_replace = true }) => {
+      const formation = p_formation || "6v6";
+      if (p_id) {
+        F.plays = (F.plays || []).map((p) =>
+          p.id === p_id ? { ...p, title: p_title, kind: p_kind, formation, body: p_body } : p
+        );
+        return p_id;
+      }
+      const existing = (F.plays || []).find((p) => p.title.toLowerCase() === p_title.toLowerCase());
+      if (existing && !p_allow_replace) return { error: { message: "Another play already has that name." } };
+      const id = existing?.id || "play-" + p_title;
+      F.plays = (F.plays || []).filter((p) => p.id !== id)
+        .concat([{ id, title: p_title, kind: p_kind, formation, body: p_body }]);
+      return id;
+    },
+    tournament_calendar: () => F.tournaments || [],
+    coach_save_tournament: (args) => {
+      if (!F.staff) return { error: { message: "Coaches only." } };
+      F.tournaments ||= [];
+      const id = args.p_id || "tournament-" + (F.tournaments.length + 1);
+      const row = Object.fromEntries(Object.entries(args).map(([key, value]) => [key.slice(2), value]));
+      const monday = new Date(row.starts_on + "T12:00:00Z");
+      monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+      row.golden_gate_from = row.is_big ? monday.toISOString().slice(0, 10) : null;
+      F.tournaments = [...F.tournaments.filter((t) => t.id !== id), { ...row, id }];
+      return id;
     },
     my_skills: () => F.skills || { skills: [], statuses: {}, notes: {} },
     set_my_skill_status: ({ p_skill, p_status }) => {
@@ -488,6 +514,40 @@
       statuses: (F.skillsByPlayer?.[p_player]?.statuses) || {},
       notes: (F.skillsByPlayer?.[p_player]?.notes) || {},
     }),
+    my_video_clips: () => (F.videoClips || []),
+    coach_save_video_clip: (a) => {
+      if (!F.staff) return { error: { message: "Coaches only." } };
+      F.videoClips = F.videoClips || [];
+      const id = "clip-" + (F.videoClips.length + 1);
+      F.videoClips.push({ id, target_kind: a.p_kind, target_id: a.p_target, title: a.p_title, url: a.p_url });
+      return id;
+    },
+    coach_remove_video_clip: (a) => {
+      if (!F.staff) return { error: { message: "Coaches only." } };
+      F.videoClips = (F.videoClips || []).filter((c) => c.id !== a.p_id);
+      return null;
+    },
+    team_news_feed: () => (F.teamNews || []),
+    coach_post_team_news: (a) => {
+      if (!F.staff) return { error: { message: "Coaches only." } };
+      F.teamNews = F.teamNews || [];
+      const id = "news-" + (F.teamNews.length + 1);
+      F.teamNews.unshift({
+        id,
+        title: a.p_title,
+        body: a.p_body,
+        link_url: a.p_link_url || null,
+        link_label: a.p_link_label || null,
+        expires_on: a.p_expires_on,
+        created_at: new Date().toISOString(),
+      });
+      return id;
+    },
+    coach_remove_team_news: (a) => {
+      if (!F.staff) return { error: { message: "Coaches only." } };
+      F.teamNews = (F.teamNews || []).filter((n) => n.id !== a.p_id);
+      return null;
+    },
     coach_set_skill_note: ({ p_player, p_skill, p_note }) => {
       F.skillsByPlayer = F.skillsByPlayer || {};
       F.skillsByPlayer[p_player] = F.skillsByPlayer[p_player] || { statuses: {}, notes: {} };

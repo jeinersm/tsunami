@@ -5,6 +5,7 @@ Run: python3 -m unittest discover -s tests -p test_schema_drift.py"""
 
 import io
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -148,6 +149,22 @@ class PostgresVersionTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Production runs Postgres 18 and the comparison database 17"):
             drift.same_postgres([{"postgres": 18}], [{"postgres": 17}])
         drift.same_postgres([{"postgres": 17}], [{"postgres": 17}])
+
+    def test_ci_workflows_match_supabase_config_major_version(self):
+        config = (ROOT / "supabase/config.toml").read_text()
+        match = re.search(r"^\s*major_version\s*=\s*(\d+)", config, re.M)
+        self.assertIsNotNone(match, "supabase/config.toml should declare db major_version")
+        expected = match.group(1)
+        mismatches = []
+        for workflow in sorted((ROOT / ".github/workflows").glob("*.yml")):
+            text = workflow.read_text()
+            for found in re.findall(r"postgres:(\d+)-", text):
+                if found != expected:
+                    mismatches.append(f"{workflow.name}: postgres:{found}-* (expected {expected})")
+            for found in re.findall(r"postgresql-(?:client-)?(\d+)\b", text):
+                if found != expected:
+                    mismatches.append(f"{workflow.name}: postgresql-{found} (expected {expected})")
+        self.assertEqual(mismatches, [])
 
 
 class CommandTests(unittest.TestCase):

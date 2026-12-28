@@ -1,44 +1,17 @@
 // New player path (D5, docs/gold-star-plan.md): 5 short cards readable in under 5 minutes before practice #1.
 // Loaded only when opened (#new-player). Zero database calls and zero auto-loaded third-party embeds.
-import { add, fill, h } from "./view-helpers.js?v=__BUILD__";
+import { capNode, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
+import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
-const COLORS = { 1: "#c9362c", 2: "#b85c00", 3: "#8a6d00", 4: "#2f7d1f", 5: "#1c6fb8", 6: "#8240a8", G: "#4a4a4a" };
-const svg = (tag, attrs, ...kids) => {
-  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [k, v] of Object.entries(attrs)) if (v != null) e.setAttribute(k, v);
-  return add(e, ...kids);
-};
-
-function poolBase(ariaLabel, ...extras) {
-  return svg(
-    "svg",
-    { viewBox: "0 0 720 415", class: "pool", role: "img", "aria-label": ariaLabel },
-    svg("path", { class: "marks", d: "M0 73H720M0 298H720" }),
-    svg("path", { class: "goal", d: "M241 354v40h237v-40" }),
-    svg("text", { class: "mark", x: 710, y: 55 }, "5m"),
-    svg("text", { class: "mark", x: 710, y: 320 }, "2m"),
-    ...extras,
-  );
-}
-
-function capNode(spot, [x, y]) {
-  const c = COLORS[spot] || COLORS.G, solid = spot === "G";
-  return svg(
-    "g",
-    { transform: "translate(" + x + " " + y + ")" },
-    solid
-      ? svg("rect", { x: -24, y: -24, width: 48, height: 48, rx: 8, fill: c })
-      : svg("circle", { r: 26, fill: "#ffffff", stroke: c, "stroke-width": 5 }),
-    svg("text", { fill: solid ? "#ffffff" : c }, spot),
-  );
-}
+const poolBase = (ariaLabel, ...extras) => poolSvg({ ariaLabel }, ...extras);
+const placedCap = (spot, [x, y]) => capNode(spot, { transform: "translate(" + x + " " + y + ")" });
 
 function boxDiagram() {
   return poolBase(
-    "Pool lines showing the 5 meter line, 2 meter line, and the 2 meter box in front of the goal",
+    "Pool lines showing the 6 meter line, 5 meter line, 2 meter line, and the 2 meter box",
     svg("rect", {
       x: 241,
-      y: 298,
+      y: 61,
       width: 237,
       height: 56,
       fill: "#c9362c",
@@ -47,10 +20,10 @@ function boxDiagram() {
       "stroke-width": 3,
       "stroke-dasharray": "8 6",
     }),
-    svg("text", { x: 360, y: 328, class: "small", fill: "#c9362c" }, "2m box"),
-    capNode("1", [125, 326]),
-    capNode("5", [595, 326]),
-    capNode("G", [360, 354]),
+    svg("text", { x: 360, y: 87, class: "small", fill: "#c9362c" }, "2m box"),
+    placedCap("1", [125, 89]),
+    placedCap("5", [595, 89]),
+    placedCap("G", [360, 61]),
   );
 }
 
@@ -59,26 +32,26 @@ const FORMATIONS = {
     label: "6-on-6",
     note: "Standard US 6-on-6 numbering: 1–5 arc around the perimeter left to right, and 6 is hole set.",
     spots: [
-      ["1", [110, 310], "Left wing"],
-      ["2", [185, 165], "Left flat"],
-      ["3", [360, 115], "Point"],
-      ["4", [535, 165], "Right flat"],
-      ["5", [610, 310], "Right wing"],
-      ["6", [360, 250], "Hole set"],
-      ["G", [360, 354], "Goalie"],
+      ["1", [110, 105], "Left wing"],
+      ["2", [185, 250], "Left flat"],
+      ["3", [360, 300], "Point"],
+      ["4", [535, 250], "Right flat"],
+      ["5", [610, 105], "Right wing"],
+      ["6", [360, 165], "Hole set"],
+      ["G", [360, 61], "Goalie"],
     ],
   },
   "6v5": {
     label: "6-on-5 (4-2)",
-    note: "Standard US 6-on-5 numbering counts right-to-left on the 2 m line (1, 2, 3, 6) with 4 and 5 up top.",
+    note: "Standard US 6-on-5 numbering counts left-to-right on the 2 m line (1, 2, 3, 6) with 4 and 5 up top.",
     spots: [
-      ["6", [115, 315], "Left wing"],
-      ["3", [225, 290], "Left post"],
-      ["2", [495, 290], "Right post"],
-      ["1", [605, 315], "Right wing"],
-      ["5", [245, 150], "Top left"],
-      ["4", [475, 150], "Top right"],
-      ["G", [360, 354], "Goalie"],
+      ["1", [115, 100], "Left wing"],
+      ["2", [225, 125], "Left post"],
+      ["3", [495, 125], "Right post"],
+      ["6", [605, 100], "Right wing"],
+      ["4", [245, 265], "Top left"],
+      ["5", [475, 265], "Top right"],
+      ["G", [360, 61], "Goalie"],
     ],
   },
 };
@@ -106,7 +79,7 @@ function formationCard(mode, onMode) {
     ),
     poolBase(
       f.label + " standard US position numbers",
-      ...f.spots.map(([spot, pt]) => capNode(spot, pt)),
+      ...f.spots.map(([spot, pt]) => placedCap(spot, pt)),
     ),
     h("p", { class: "muted", text: f.note }),
     h(
@@ -137,12 +110,31 @@ const GLOSSARY = [
     "Dry pass vs. Wet pass",
     "A dry pass lands directly in your hand in the air; a wet pass lands on the water just in front of you to pick up.",
   ],
+  [
+    "Strong side / Weak side",
+    "Relative to the ball (or right-handed shooters). Calling 'weak!' points out the open side away from the ball and goalie.",
+  ],
+  ["Inside water", "Beating your defender so your body is closer to the goal than theirs."],
+  [
+    "Ball-side defense & hips up",
+    "Staying between the ball and your player with hips near the surface so you can pivot without getting turned.",
+  ],
+  [
+    "V-out & Pick (Screen)",
+    "A short drive to commit a defender before popping back out for space (V-out), or using your hips to screen a teammate's defender (pick).",
+  ],
 ];
 
 const WHISTLES = [
   ["1 short whistle", "Ordinary foul — player who was fouled gets a quick free pass."],
-  ["Multiple short whistles", "Exclusion (kickout) — defender swims to the re-entry corner for 20 seconds (6-on-5)."],
-  ["1 long whistle", "Goal, 5 m penalty throw, or end of the quarter."],
+  [
+    "2 short + 1 long whistle (cap # signal)",
+    "Exclusion (kickout) — defender swims to the re-entry corner for 20 seconds (6-on-5). " +
+    "Three personal fouls (exclusions or penalties) and you're out for the game.",
+  ],
+  ["1 long whistle + 5 fingers", "5 m penalty throw (also counts as a personal foul)."],
+  ["1 long whistle + point to center", "Goal scored (or end of a quarter)."],
+  ["Hands in a 'T'", "Timeout — clock stops for 1 minute."],
   ["Ball under", "Turnover if you push or hold the ball underwater while a defender is guarding you."],
   ["Offensive foul", "Turnover for pushing off a defender with your free arm or swimming over them."],
 ];
@@ -151,7 +143,7 @@ const CARDS = [
   { short: "1. Practice", title: "What to expect at practice #1" },
   { short: "2. 2 m box", title: "Pool lines & the 2 m box" },
   { short: "3. Positions", title: "US position numbers" },
-  { short: "4. Glossary", title: "Plain-English glossary" },
+  { short: "4. Glossary", title: "Glossary" },
   { short: "5. Whistles", title: "Whistles & hand signals" },
 ];
 
@@ -224,14 +216,20 @@ export function newPlayerView() {
           h(
             "li",
             {},
+            h("b", { text: "6 m line: " }),
+            "after an ordinary foul outside 6 m, you can shoot directly in one continuous motion.",
+          ),
+          h(
+            "li",
+            {},
             h("b", { text: "5 m line: " }),
-            "penalty throws are shot here. If you're fouled outside 5 m, you can shoot directly in one motion.",
+            "penalty throws are taken from 5 m.",
           ),
           h(
             "li",
             {},
             h("b", { text: "2 m box (shaded): " }),
-            "no offensive player without the ball may enter the box in front of the goal.",
+            "no offensive player may enter the 2 m box ahead of the ball (an offside turnover).",
           ),
           h(
             "li",
@@ -318,7 +316,7 @@ export function newPlayerView() {
 
   draw();
   return [
-    h("a", { href: "#practices", class: "link", text: "← Practices" }),
+    h("a", { href: "#training", class: "link", text: "← Training" }),
     h("h2", { class: "page-title", text: "New player guide" }),
     host,
   ];

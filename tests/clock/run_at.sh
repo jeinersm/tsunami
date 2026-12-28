@@ -5,7 +5,7 @@
 #
 #   tests/clock/run_at.sh 2027-01-31T23:57:00-08:00
 #
-# Linux only (CI): libfaketime moves the clock for a fresh Postgres 16 cluster and for every test process by the same
+# Linux only (CI): libfaketime moves the clock for a fresh Postgres cluster (matching supabase/config.toml) and for every test process by the same
 # offset (wall time only), so the clock still runs and a suite started at 23:57 crosses midnight while it runs. The
 # cluster runs in UTC, as Supabase does.
 set -euo pipefail
@@ -14,9 +14,11 @@ moment=${1:?usage: run_at.sh <ISO time with offset>}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 work=${RUNNER_TEMP:-/tmp}/tsunami-clock
 lib=$(ls /usr/lib/*/faketime/libfaketimeMT.so.1 2>/dev/null | head -1)
-pgbin=$(ls -d /usr/lib/postgresql/16/bin 2>/dev/null || true)
+pg_major=${PG_MAJOR:-$(awk -F= '/^[[:space:]]*major_version[[:space:]]*=/{gsub(/[^0-9]/,"",$2); print $2; exit}' "$root/supabase/config.toml")}
+pg_major=${pg_major:-17}
+pgbin=$(ls -d "/usr/lib/postgresql/${pg_major}/bin" 2>/dev/null || true)
 [ -n "$lib" ] || { echo "Install libfaketime (apt-get install faketime)." >&2; exit 2; }
-[ -n "$pgbin" ] || { echo "Postgres 16 server binaries not found." >&2; exit 2; }
+[ -n "$pgbin" ] || { echo "Postgres ${pg_major} server binaries not found (expected /usr/lib/postgresql/${pg_major}/bin)." >&2; exit 2; }
 
 offset=$(( $(date -d "$moment" +%s) - $(date +%s) ))
 export LD_PRELOAD=$lib FAKETIME="$(printf '%+d' "$offset")" FAKETIME_DONT_FAKE_MONOTONIC=1 FAKETIME_NO_CACHE=1

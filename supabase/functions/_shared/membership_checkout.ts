@@ -145,7 +145,7 @@ export async function recurringCheckout(
         }
         throw e;
       });
-      if (!await rpc<boolean>("checkout_attempt_current", { p_user: args.userId, p_attempt: attempt.id })) {
+      if (!await rpc("checkout_attempt_current", { p_user: args.userId, p_attempt: attempt.id })) {
         if (session.status === "open") session = await closeSession(sessions, session.id);
         return { problem: session.status === "complete" ? FINISHED : "Your checkout changed. Try again." };
       }

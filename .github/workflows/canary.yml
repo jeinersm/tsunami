@@ -1,0 +1,88 @@
+name: Staging Canary
+
+# Daily read-only/safe smoke checks against the staging site and staging Edge Functions so Stripe API changes,
+# webhook signature regressions, or broken deploys are caught before they reach production.
+on:
+  schedule:
+    - cron: '15 12 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  canary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Resolve staging URLs
+        id: target
+        run: |
+          site=$(PYTHONPATH=scripts python3 -c 'import staging_site; print(staging_site.SITE_URL.rstrip("/"))')
+          project=$(PYTHONPATH=scripts python3 -c 'import staging_site; print(staging_site.PROJECT)')
+          printf 'site=%s\nfunctions=https://%s.supabase.co/functions/v1\n' "$site" "$project" >> "$GITHUB_OUTPUT"
+      - name: Run staging canary probes
+        id: probe
+        env:
+          STAGING_SITE: ${{ steps.target.outputs.site }}
+          STAGING_FUNCTIONS: ${{ steps.target.outputs.functions }}
+          STAGING_MONEY_CHECK_TOKEN: ${{ secrets.STAGING_MONEY_CHECK_TOKEN }}
+        run: |
+          set +e
+          failures=()
+
+          # 1. Staging site responds 200 and serves app.js
+          body=$(curl -fsS --max-time 20 "$STAGING_SITE/" 2>/dev/null)
+          if [ $? -ne 0 ] || ! grep -q "app.js" <<< "$body"; then
+            failures+=("Staging site ($STAGING_SITE/) did not return 200 with app.js.")
+          fi
+
+          # 2. Staging stripe-webhook rejects unsigned POST with 400 (proves function is live and checking signatures)
+          code=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}'             -X POST -H 'Content-Type: application/json' -d '{}'             "$STAGING_FUNCTIONS/stripe-webhook")
+          if [ "$code" != "400" ]; then
+            failures+=("Staging stripe-webhook returned HTTP $code for an unsigned POST (expected 400).")
+          fi
+
+          # 3. Staging money-check (skips gracefully until STAGING_MONEY_CHECK_TOKEN is configured)
+          if [ -n "$STAGING_MONEY_CHECK_TOKEN" ]; then
+            mc_code=$(curl -sS --max-time 30 -o /tmp/canary-money-check.json -w '%{http_code}'               -X POST -H 'Content-Type: application/json'               -H "x-cron-token: $STAGING_MONEY_CHECK_TOKEN"               -d '{"days": 3}'               "$STAGING_FUNCTIONS/money-check")
+            if [ "$mc_code" != "200" ]; then
+              failures+=("Staging money-check returned HTTP $mc_code (expected 200).")
+            elif ! jq -e '.problems | type == "array" and length == 0' /tmp/canary-money-check.json >/dev/null; then
+              failures+=("Staging money-check reported discrepancies or returned an unexpected result.")
+            fi
+          else
+            echo "::notice::Skipped staging money-check probe: STAGING_MONEY_CHECK_TOKEN secret is not set."
+          fi
+
+          if [ "${#failures[@]}" -gt 0 ]; then
+            printf '%s\n' "${failures[@]}" > /tmp/canary-failures.txt
+            cat /tmp/canary-failures.txt >&2
+            exit 1
+          fi
+          echo "All staging canary probes passed."
+      - name: Open or update staging canary issue on failure
+        if: failure() && steps.probe.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="[Staging Canary] Staging health probe failed"
+          body=$(printf 'Staging canary failed on %s\n\n```\n%s\n```\n\nRun: %s'             "$(date -u '+%Y-%m-%d %H:%M UTC')" "$(cat /tmp/canary-failures.txt 2>/dev/null || echo 'See workflow logs.')" "$RUN_URL")
+          existing=$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi

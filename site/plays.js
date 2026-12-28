@@ -3,53 +3,12 @@
 // Plays come only from the database, never from this public code. It decides who may see them (my_plays) and refuses
 // anything this file couldn't draw (play_problem).
 import { ask, busy, isStaff, label, modal, S } from "./app-state.js?v=__BUILD__";
+import { arrowNodes, ballNode, capNode, isDefense, place, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
-import { add, F, fill, h, plural } from "./view-helpers.js?v=__BUILD__";
+import { F, fill, h, plural } from "./view-helpers.js?v=__BUILD__";
+import { videoClipsBlock } from "./video-clips.js?v=__BUILD__";
 
-// The players' colors, the same in light and dark as the water is, like the caps. The number always says who it is.
-const COLORS = { 1: "#c9362c", 2: "#b85c00", 3: "#8a6d00", 4: "#2f7d1f", 5: "#1c6fb8", 6: "#8240a8", G: "#4a4a4a" };
-const color = (spot) => COLORS[spot.slice(-1)];
-const isDefense = (spot) => spot[0] === "X";
 const STEP_MS = 2600;
-
-const svg = (tag, attrs, ...kids) => {
-  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [k, v] of Object.entries(attrs)) if (v != null) e.setAttribute(k, v);
-  return add(e, ...kids);
-};
-const place = ([x, y]) => "transform:translate(" + x + "px," + y + "px)";
-
-function player(spot) {
-  const c = color(spot), solid = isDefense(spot) || spot === "G";
-  return svg(
-    "g",
-    { class: "mover" },
-    solid
-      ? svg("rect", { x: -24, y: -24, width: 48, height: 48, rx: 8, fill: c })
-      : svg("circle", { r: 26, fill: "#ffffff", stroke: c, "stroke-width": 5 }),
-    svg("text", { fill: solid ? "#ffffff" : c, class: isDefense(spot) ? "small" : null }, spot),
-  );
-}
-function arrow(points, spot) {
-  if (!points) return [];
-  const c = spot ? color(spot) : COLORS.G, [a, b] = points.slice(-2);
-  const turn = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
-  return [
-    svg("polyline", {
-      points: points.map((p) => p.join(",")).join(" "),
-      fill: "none",
-      stroke: c,
-      "stroke-width": 5,
-      "stroke-dasharray": "3 9",
-      "stroke-linecap": "round",
-    }),
-    svg("path", {
-      d: "M0 0l-20-11v22z",
-      fill: c,
-      transform: "translate(" + b.join(" ") + ") rotate(" + turn + ")",
-    }),
-  ];
-}
 
 // One play. It redraws itself on a tap, so players glide from place to place.
 const seen = { id: null, step: 0, spot: null };
@@ -64,24 +23,14 @@ export function playView(play, state = { step: 0, spot: null }) {
   if (state.step > last) state.step = 0;
   if (!choices.includes(state.spot)) state.spot = null;
 
-  const movers = Object.fromEntries(spots.map((spot) => [spot, player(spot)]));
-  const ball = svg("circle", { class: "mover", r: 14, fill: "#f56cc3", stroke: "#111111", "stroke-width": 2 });
+  const movers = Object.fromEntries(spots.map((spot) => [spot, capNode(spot, { class: "mover" })]));
+  const ball = ballNode();
   const line = svg("g", {});
   // Someone who joins later waits, unseen, where they will appear, instead of flying in from the corner.
   for (const spot of spots) movers[spot].setAttribute("style", place(steps.find((s) => s.at[spot]).at[spot]));
   const firstBall = steps.find((s) => s.ball);
   if (firstBall) ball.setAttribute("style", place(firstBall.ball));
-  const pool = svg(
-    "svg",
-    { viewBox: "0 0 720 415", class: "pool", role: "img" },
-    svg("path", { class: "marks", d: "M0 73H720M0 298H720" }),
-    svg("path", { class: "goal", d: "M241 354v40h237v-40" }),
-    svg("text", { class: "mark", x: 710, y: 55 }, "5m"),
-    svg("text", { class: "mark", x: 710, y: 320 }, "2m"),
-    line,
-    Object.values(movers),
-    ball,
-  );
+  const pool = poolSvg({}, line, Object.values(movers), ball);
   const said = h("p"), job = h("p"), count = h("p", { class: "muted" });
   let timer = 0;
   const stop = () => {
@@ -145,7 +94,7 @@ export function playView(play, state = { step: 0, spot: null }) {
     }
     ball.classList.toggle("gone", !step.ball);
     if (step.ball) ball.setAttribute("style", place(step.ball));
-    fill(line, arrow(step.line, step.shooter));
+    fill(line, arrowNodes(step.line, step.shooter));
     const where = byBall ? step.name || "" : "Step " + (state.step + 1) + " of " + steps.length;
     pool.setAttribute("aria-label", [play.title, where, step.say].filter(Boolean).join(". "));
     count.textContent = where;
@@ -207,10 +156,19 @@ async function addPlays(file) {
   let saved = 0;
   for (const play of all) {
     try {
+      const t = String(play?.title || "").toLowerCase();
+      const formation = play?.formation ||
+        (/6[\s-]*on[\s-]*5|6v5|man[\s-]*(up|down)/.test(t)
+          ? "6v5"
+          : /transition|counter|3[\s-]*on[\s-]*2|3v2|fast\s*break/.test(t)
+          ? "transition"
+          : "6v6");
       await rpc("coach_save_play", {
         p_title: play?.title,
         p_kind: play?.kind,
         p_body: { steps: play?.steps },
+        p_formation: formation,
+        p_allow_replace: true,
       });
       saved++;
     } catch (e) {
@@ -289,7 +247,7 @@ export function playsPage(act) {
     activeEditor = null;
     editorHost = null;
     return [
-      link("#practices", "← Practices"),
+      link("#training", "← Training"),
       h(
         "div",
         { class: "empty" },
@@ -315,7 +273,7 @@ export function playsPage(act) {
         link("#plays", "← Plays"),
         canQuiz(current) ? h("button", { class: "btn sm", text: "Quiz me", onclick: openQuiz }) : null,
       );
-      fill(host, top, playView(current, seen));
+      fill(host, top, playView(current, seen), videoClipsBlock({ kind: "play", targetId: current.id, act }));
     };
     showPlay();
     return [host];
@@ -328,7 +286,7 @@ export function playsPage(act) {
     const list = S.plays?.plays || plays;
     fill(
       host,
-      link("#practices", "← Practices"),
+      link("#training", "← Training"),
       h("h2", { class: "page-title", text: "Plays" }),
       list.length
         ? h("nav", { class: "play-list", "aria-label": "Plays" }, list.map((p) => playLink(p)))
@@ -347,6 +305,7 @@ export function playsPage(act) {
       play: fullPlay,
       act,
       playView,
+      loadQuiz: () => import("./play-quiz.js?v=__BUILD__"),
       onClose: () => {
         activeEditor = null;
         editorHost = null;
@@ -390,7 +349,7 @@ export async function choosePlan(p, act) {
     h("h3", { text: "Plan" }),
     h("p", { class: "muted", text: label(p) + ", " + F(p.start, { weekday: "long", month: "short", day: "numeric" }) }),
     plays.length
-      ? h("div", {}, h("p", { text: "Tick the plays in the order you'll run them." }), rows.map((row) => row.el))
+      ? h("div", {}, h("p", { text: "Check the plays in the order you'll run them." }), rows.map((row) => row.el))
       : h("div", { class: "empty" }, "No plays yet. ", h("a", { href: "#plays", text: "Add some on the Plays page" })),
     h(
       "div",
