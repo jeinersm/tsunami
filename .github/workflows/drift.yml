@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: "27 12 * * *"   # 4:27 AM Pacific in winter, 5:27 AM in summer: after the backup
   workflow_dispatch:
+    inputs:
+      staging:
+        description: Check staging instead, to try this out (its issue is separate)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -42,6 +47,7 @@ jobs:
       PGPORT: 5432
       PGUSER: postgres
       PGPASSWORD: postgres
+      STAGING: ${{ inputs.staging && 'yes' || '' }}   # empty on a schedule
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,8 +55,16 @@ jobs:
       - name: Compare production with the migrations
         id: compare
         env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_DB_URL: ${{ !inputs.staging && secrets.SUPABASE_DB_URL || '' }}
+          STAGING_DB_PASSWORD: ${{ inputs.staging && secrets.STAGING_DB_PASSWORD || '' }}
         run: |
+          if [ -n "$STAGING" ]; then
+            python3 scripts/staging_site.py   # so the script refuses any database but staging's
+            SUPABASE_DB_URL=$(PYTHONPATH=scripts python3 -c \
+              'import os, staging_site; print(staging_site.db_url(os.environ["STAGING_DB_PASSWORD"]))')
+            echo "::add-mask::$SUPABASE_DB_URL"
+            export SUPABASE_DB_URL
+          fi
           if ! command -v psql || ! command -v createdb; then
             sudo apt-get update
             sudo apt-get install -y postgresql-client
@@ -59,6 +73,7 @@ jobs:
           python3 scripts/schema_drift.py report.md || code=$?
           # 0 matches, 1 differs; anything else means it could not check, which says nothing about production.
           [ "$code" -le 1 ] || exit "$code"
+          if [ -n "$STAGING" ]; then sed -i 's/Production/Staging/g; s/in production/in staging/g' report.md; fi
           cat report.md >> "$GITHUB_STEP_SUMMARY"
           echo "differs=$code" >> "$GITHUB_OUTPUT"
       - name: Open, update or close the issue
@@ -68,12 +83,14 @@ jobs:
           DIFFERS: ${{ steps.compare.outputs.differs }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          title="Production's database doesn't match main"
+          where=Production
+          if [ -n "$STAGING" ]; then where=Staging; fi
+          title="$where's database doesn't match main"
           # Only an issue this workflow opened: anyone can open one with the same title.
           issue=$(gh issue list --state open --app github-actions --limit 100 --json number,title \
             | jq -r --arg title "$title" 'map(select(.title == $title)) | .[0].number // empty')
           if [ "$DIFFERS" = 0 ]; then
-            [ -z "$issue" ] || gh issue close "$issue" --comment "Production matches main again: $RUN"
+            [ -z "$issue" ] || gh issue close "$issue" --comment "$where matches main again: $RUN"
             exit 0
           fi
           { cat report.md; printf '\nFound by %s. What to do: docs/deployment.md, "Nightly drift check".\n' "$RUN"; } > body.md
@@ -82,5 +99,7 @@ jobs:
           else
             gh issue create --title "$title" --body-file body.md
           fi
+          # A difference on staging doesn't fail the run: alerts.yml takes a failed one for a problem in production.
+          if [ -n "$STAGING" ]; then exit 0; fi
           echo "::error::Production's database does not match main. See the issue."
           exit 1

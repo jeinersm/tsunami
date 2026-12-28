@@ -32,6 +32,8 @@ export const WEBHOOK_EVENTS = [
   "charge.refunded",
   "refund.failed",
   "refund.updated",
+  "charge.dispute.created",
+  "charge.dispute.closed",
 ];
 
 const idOf = (x: unknown): string | null =>
