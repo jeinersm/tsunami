@@ -5693,6 +5693,7 @@ async function done(t) {
       !(await t.p.locator("#a_pronouns input[value='they/them']").isChecked()),
       "Prefer not to answer clears the other choices",
     );
+    await t.p.getByLabel("Legal / USA Water Polo name (optional)").fill("  Private Example  ");
     // A first try with a field missing: the database says what's missing. They fix it and tap Confirm again, without
     // leaving the field first. The button must answer that first tap (it used to stay off until the box lost focus).
     // Reloads take 1.5 s here, as on a phone, so they type while the page is still reloading.
@@ -5725,7 +5726,7 @@ async function done(t) {
     ok(
       saved.gender === "Woman, Genderqueer, butch" &&
         saved.pronouns === "Prefer not to answer" &&
-        saved.usaw_expires === "2027-08-31",
+        saved.usaw_expires === "2027-08-31" && saved.legal_name === "Private Example",
       "several genders, own words and Prefer not to answer are saved: " +
         saved.gender + " / " + saved.pronouns,
     );
