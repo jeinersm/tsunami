@@ -9860,6 +9860,7 @@ select pg_temp.chk('close_account: every non-structural profiles column is expli
 rollback;
 
 \i supabase/migrations/20261228000000_coach_reviewed_skill_progression.sql
+\i supabase/migrations/20261228120000_tournament_rosters.sql
 -- Coach review: the new skills are on the checklist under the right tiers.
 begin;
 \set CR_P 92ab0000-0000-0000-0000-0000000000a1
@@ -10008,7 +10009,227 @@ select pg_temp.fails('tournaments: visitors cannot ask for the calendar',
   'select * from public.tournament_calendar()', 'permission denied', 'anon');
 select pg_temp.chk('tournaments: visitors cannot execute saves',
   not has_function_privilege('anon',
-    'public.coach_save_tournament(text,date,date,uuid,text,integer,date,date,boolean)', 'execute'));
+    'public.coach_save_tournament(text,date,date,uuid,text,integer,date,date,boolean,integer,integer,integer)',
+    'execute'));
+rollback;
+
+-- Tournament rosters (20261228120000).
+begin;
+\set TR_COACH 91a90000-0000-0000-0000-0000000000c0
+\set TR_A 91a90000-0000-0000-0000-0000000000a1
+\set TR_B 91a90000-0000-0000-0000-0000000000a2
+\set TR_C 91a90000-0000-0000-0000-0000000000a3
+\set TR_D 91a90000-0000-0000-0000-0000000000a4
+\set TR_G 91a90000-0000-0000-0000-0000000000a5
+select pg_temp.acct(:'TR_COACH', 'Cam', 'Coach', date '1990-01-01');
+select pg_temp.acct(:'TR_A', 'Ana', 'Alpha', date '1990-01-01');
+select pg_temp.acct(:'TR_B', 'Bo', 'Bravo', date '1990-01-01');
+select pg_temp.acct(:'TR_C', 'Cy', 'Charlie', date '1990-01-01');
+select pg_temp.acct(:'TR_D', 'Di', 'Delta', date '1990-01-01');
+select pg_temp.acct(:'TR_G', 'Gus', 'Goal', date '1990-01-01');
+update public.profiles set role = 'coach' where id = :'TR_COACH';
+update public.profiles set phone = '4155550100', usaw_number = '1234567', usaw_expires = '2099-01-01', gender = 'x',
+  emergency_name = 'E', emergency_relationship = 'Friend', emergency_phone = '4155550101', address_line1 = '1 A St',
+  city = 'SF', region = 'CA', postcode = '94110', country = 'United States', profile_confirmed_at = now()
+  where id::text like '91a90000%';
+insert into public.agreement_acceptances (user_id, agreement_id)
+  select p.id, a.id from public.profiles p cross join public.current_agreements a where p.id::text like '91a90000%'
+  on conflict do nothing;
+select (now() at time zone 'America/Los_Angeles')::date as tr_today \gset
+-- What one player has: answer, status and team, straight from the table.
+create function pg_temp.tr(u uuid) returns text language sql security definer as $$
+  select concat_ws(' ', answer, role, status, team) from public.tournament_players where user_id = u $$;
+create function pg_temp.answer(t uuid, a text, r text default null) returns text language sql as $$
+  select concat_ws(' ', x ->> 'answer', x ->> 'status') from public.answer_tournament(t, a, r) x $$;
+
+select pg_temp.as_user(:'TR_COACH');
+select public.coach_save_tournament('Rosters', :'tr_today'::date + 30, :'tr_today'::date + 31) as tr_id \gset
+select pg_temp.as_user(:'TR_A');
+select pg_temp.fails('rosters: a name and dates alone can''t be answered',
+  format('select public.answer_tournament(%L, %L, %L)', :'tr_id', 'in', 'field'), 'isn''t taking answers yet');
+select pg_temp.chk('rosters: the calendar says answers are closed',
+  (select not answers_open and my_answer is null from public.tournament_calendar() where id = :'tr_id'));
+
+select pg_temp.as_user(:'TR_COACH');
+select pg_temp.fails('rosters: field and goalie spots come together',
+  format('select public.coach_save_tournament(%L, %L, %L, p_id => %L, p_field_cap => 2)',
+    'Rosters', :'tr_today'::date + 30, :'tr_today'::date + 31, :'tr_id'), 'both the field and goalie');
+select pg_temp.fails('rosters: the reply date is before the start',
+  format('select public.coach_save_tournament(%L, %L, %L, p_id => %L, p_response_due_on => %L)',
+    'Rosters', :'tr_today'::date + 30, :'tr_today'::date + 31, :'tr_id', :'tr_today'::date + 30), 'before the start');
+create function pg_temp.tr_save(t uuid, today date, field int, goalie int, teams int, due int default 5) returns uuid
+language sql as $$
+  select public.coach_save_tournament('Rosters', today + 30, today + 31, t, p_response_due_on => today + due,
+    p_field_cap => field, p_goalie_cap => goalie, p_team_count => teams) $$;
+grant execute on function pg_temp.tr_save(uuid, date, int, int, int, int) to authenticated;
+select pg_temp.tr_save(:'tr_id', :'tr_today', null, null, 1);
+reset role;
+select pg_temp.chk('rosters: a reply date without limits does not announce it',
+  (select announced_at is null from public.tournaments where id = :'tr_id'));
+select pg_temp.as_user(:'TR_COACH');
+select pg_temp.tr_save(:'tr_id', :'tr_today', 2, 1, 1);
+reset role;
+select pg_temp.chk('rosters: it is announced when players can first answer',
+  (select announced_at is not null from public.tournaments where id = :'tr_id'));
+update public.tournaments set announced_at = now() - interval '3 days' where id = :'tr_id';
+
+select pg_temp.as_user(:'TR_A');
+select pg_temp.chk('rosters: first In takes a field spot', pg_temp.answer(:'tr_id', 'in', 'field') = 'in spot');
+select pg_temp.chk('rosters: answering In again changes nothing',
+  pg_temp.answer(:'tr_id', 'in', 'field') = 'in spot');
+select pg_temp.fails('rosters: switching position means leaving first',
+  format('select public.answer_tournament(%L, %L, %L)', :'tr_id', 'in', 'goalie'), 'To switch, answer Out');
+select pg_temp.as_user(:'TR_B');
+select pg_temp.chk('rosters: Maybe holds no spot', pg_temp.answer(:'tr_id', 'maybe') = 'maybe');
+select pg_temp.chk('rosters: the calendar counts only spots',
+  (select field_taken = 1 from public.tournament_calendar() where id = :'tr_id'));
+select pg_temp.fails('rosters: In needs a position',
+  format('select public.answer_tournament(%L, %L)', :'tr_id', 'in'), 'Pick field or goalie');
+select pg_temp.as_user(:'TR_C');
+select pg_temp.chk('rosters: second In takes the last field spot',
+  pg_temp.answer(:'tr_id', 'in', 'field') = 'in spot');
+select pg_temp.as_user(:'TR_B');
+select pg_temp.chk('rosters: an earlier Maybe does not jump the line',
+  pg_temp.answer(:'tr_id', 'in', 'field') = 'in waitlist');
+select pg_temp.as_user(:'TR_D');
+select pg_temp.chk('rosters: the next one waits too', pg_temp.answer(:'tr_id', 'in', 'field') = 'in waitlist');
+select pg_temp.chk('rosters: the calendar shows a player''s place in line',
+  (select my_place = 2 and my_status = 'waitlist' from public.tournament_calendar() where id = :'tr_id'));
+select pg_temp.as_user(:'TR_G');
+select pg_temp.chk('rosters: goalies have their own limit', pg_temp.answer(:'tr_id', 'in', 'goalie') = 'in spot');
+
+-- A drop-out: the spot goes to the longest-waiting player, who is told.
+select pg_temp.as_user(:'TR_A');
+select pg_temp.chk('rosters: Out gives the spot up', pg_temp.answer(:'tr_id', 'out') = 'out');
+reset role;
+select pg_temp.chk('rosters: the spot goes to the first on the waitlist',
+  pg_temp.tr(:'TR_B') = 'in field spot' and pg_temp.tr(:'TR_D') = 'in field waitlist');
+select pg_temp.chk('rosters: only the promoted player is emailed',
+  (select array_agg(user_id) = array[:'TR_B'::uuid] from public.email_outbox
+    where kind = 'tournament' and subject = 'You have a spot: Rosters'));
+select pg_temp.as_user(:'TR_A');
+select pg_temp.chk('rosters: coming back means the end of the line',
+  pg_temp.answer(:'tr_id', 'in', 'field') = 'in waitlist');
+select pg_temp.chk('rosters: they are behind everyone who was waiting',
+  (select my_place = 2 from public.tournament_calendar() where id = :'tr_id'));
+
+-- Coach changes: over the limit is allowed, and a free spot fills only below it.
+select pg_temp.fails('rosters: players can''t give spots',
+  format('select public.coach_give_tournament_spot(%L, %L, %L)', :'tr_id', :'TR_A', 'field'), 'Coaches only');
+select pg_temp.fails('rosters: players can''t remove anyone',
+  format('select public.coach_remove_tournament_player(%L, %L)', :'tr_id', :'TR_B'), 'Coaches only');
+select pg_temp.fails('rosters: players can''t search accounts',
+  format('select public.coach_find_tournament_players(%L, %L)', :'tr_id', 'ana'), 'Coaches only');
+select pg_temp.as_user(:'TR_COACH');
+select pg_temp.chk('rosters: the coach search skips players who have a spot, and hides emails from coaches',
+  (select array_agg(name order by name) = array['Ana Alpha'] and bool_and(email is null)
+   from public.coach_find_tournament_players(:'tr_id', 'alpha'))
+  and not exists (select 1 from public.coach_find_tournament_players(:'tr_id', 'bravo')));
+select public.coach_give_tournament_spot(:'tr_id', :'TR_A', 'field');
+select pg_temp.chk('rosters: a coach can go over the limit, past the line',
+  pg_temp.tr(:'TR_A') = 'in field spot' and pg_temp.tr(:'TR_D') = 'in field waitlist'
+  and (select field_taken = 3 from public.tournament_calendar() where id = :'tr_id'));
+select public.coach_remove_tournament_player(:'tr_id', :'TR_B');
+select pg_temp.chk('rosters: removing someone over the limit promotes nobody',
+  pg_temp.tr(:'TR_B') = 'out' and pg_temp.tr(:'TR_D') = 'in field waitlist');
+select pg_temp.fails('rosters: a second removal says so',
+  format('select public.coach_remove_tournament_player(%L, %L)', :'tr_id', :'TR_B'), 'no longer on this list');
+select pg_temp.tr_save(:'tr_id', :'tr_today', 3, 1, 1);
+select pg_temp.chk('rosters: another spot goes to the waitlist', pg_temp.tr(:'TR_D') = 'in field spot');
+select pg_temp.fails('rosters: limits stay once players are In',
+  format('select pg_temp.tr_save(%L, %L, null, null, 1)', :'tr_id', :'tr_today'), 'already answered In');
+
+-- Teams: hidden until published, one a player.
+select pg_temp.fails('teams: one team has nothing to sort',
+  format('select public.coach_set_tournament_teams(%L, %L)', :'tr_id', jsonb_build_object(:'TR_A', 1)), 'two or more');
+select pg_temp.tr_save(:'tr_id', :'tr_today', 3, 1, 2);
+select public.coach_set_tournament_teams(:'tr_id', jsonb_build_object(:'TR_A', 1, :'TR_C', 2, :'TR_D', 2));
+select pg_temp.fails('teams: a team that doesn''t exist is refused',
+  format('select public.coach_set_tournament_teams(%L, %L)', :'tr_id', jsonb_build_object(:'TR_G', 3)), 'Pick one of');
+select pg_temp.fails('teams: someone without a spot can''t be put on one',
+  format('select public.coach_set_tournament_teams(%L, %L)', :'tr_id', jsonb_build_object(:'TR_B', 1)),
+  'roster changed');
+select pg_temp.fails('teams: everyone needs a team before publishing',
+  format('select public.coach_publish_tournament_teams(%L, true)', :'tr_id'), 'Put every player on a team');
+select pg_temp.as_user(:'TR_A');
+select pg_temp.chk('teams: a player can''t read an unpublished team',
+  (select my_team is null and not teams_published from public.tournament_calendar() where id = :'tr_id')
+  and not jsonb_path_exists(public.tournament_rosters() -> :'tr_id', '$[*].team ? (@ != null)')
+  and public.my_data() #>> '{tournaments,0,team}' is null);
+select pg_temp.fails('teams: players can''t publish',
+  format('select public.coach_publish_tournament_teams(%L, true)', :'tr_id'), 'Coaches only');
+select pg_temp.fails('teams: players can''t set teams',
+  format('select public.coach_set_tournament_teams(%L, %L)', :'tr_id', jsonb_build_object(:'TR_A', 2)),
+  'Coaches only');
+select pg_temp.chk('teams: raw answers are private',
+  not has_table_privilege('authenticated', 'public.tournament_players', 'select, insert, update, delete')
+  and not has_table_privilege('anon', 'public.tournament_players', 'select, insert, update, delete'));
+select pg_temp.chk('rosters: players see short names of those with a spot, and nothing else',
+  (select jsonb_array_length(r) = 4 and r @> '[{"name": "Ana A.", "role": "field"}]'
+     and not r::text like any (array['%user_id%', '%cap_numbers%', '%said_in%', '%Bo B%'])
+   from (select public.tournament_rosters() -> :'tr_id' as r) x));
+select pg_temp.as_user(:'TR_COACH');
+select pg_temp.chk('rosters: coaches see every answer and the unpublished teams',
+  (select jsonb_array_length(r) = 5 and r @> '[{"name": "Ana Alpha", "team": 1}, {"name": "Bo Bravo", "answer": "out"}]'
+   from (select public.tournament_rosters() -> :'tr_id' as r) x));
+select public.coach_set_tournament_teams(:'tr_id', jsonb_build_object(:'TR_G', 1, :'TR_A', 2));
+select pg_temp.chk('teams: moving a player replaces their team', pg_temp.tr(:'TR_A') = 'in field spot 2');
+select public.coach_publish_tournament_teams(:'tr_id', true);
+select pg_temp.as_user(:'TR_A');
+select pg_temp.chk('teams: published teams show',
+  (select my_team = 2 and teams_published from public.tournament_calendar() where id = :'tr_id')
+  and jsonb_path_exists(public.tournament_rosters() -> :'tr_id', '$[*].team ? (@ == 1)'));
+select pg_temp.as_user(:'TR_D');
+select pg_temp.answer(:'tr_id', 'out');
+select pg_temp.answer(:'tr_id', 'in', 'field');
+select pg_temp.chk('teams: leaving clears the team', pg_temp.tr(:'TR_D') = 'in field spot');
+select pg_temp.as_user(:'TR_COACH');
+select pg_temp.tr_save(:'tr_id', :'tr_today', 3, 1, 1);
+select pg_temp.chk('teams: going back to one team clears and hides them', pg_temp.tr(:'TR_A') = 'in field spot'
+  and (select not teams_published from public.tournament_calendar() where id = :'tr_id'));
+
+-- Who can answer, and until when.
+reset role;
+select pg_temp.chk('rosters: the announced time never moves',
+  (select announced_at = now() - interval '3 days' from public.tournaments where id = :'tr_id'));
+update public.profiles set profile_confirmed_at = null where id = :'TR_B';
+select pg_temp.as_user(:'TR_B');
+select pg_temp.fails('rosters: In needs a confirmed profile',
+  format('select public.answer_tournament(%L, %L, %L)', :'tr_id', 'in', 'field'), 'Confirm your details');
+reset role;
+update public.profiles set profile_confirmed_at = now() where id = :'TR_B';
+select set_config('tsunami.pause_switch', 'on', true);
+update public.settings set bookings_paused_at = now();
+select pg_temp.as_user(:'TR_B');
+select pg_temp.fails('rosters: In waits while bookings are paused',
+  format('select public.answer_tournament(%L, %L, %L)', :'tr_id', 'in', 'field'), 'paused');
+reset role;
+update public.settings set bookings_paused_at = null;
+select pg_temp.as_user(:'TR_B');
+select pg_temp.answer(:'tr_id', 'in', 'field');
+reset role;
+update public.tournaments set response_due_on = :'tr_today'::date - 1 where id = :'tr_id';
+select pg_temp.as_user(:'TR_G');
+select pg_temp.fails('rosters: no Maybe after the reply date',
+  format('select public.answer_tournament(%L, %L)', :'tr_id', 'maybe'), 'reply date has passed');
+select pg_temp.fails('close account: a tournament spot blocks it',
+  format('select public.close_account(%L)', :'TR_G'), 'permission denied');
+reset role;
+select pg_temp.chk('close account: a tournament spot is a reason to wait',
+  public.account_closing(:'TR_G') ->> 'blockers' like '%upcoming tournament%Out first%');
+select pg_temp.as_user(:'TR_C');
+select pg_temp.chk('rosters: Out still works after the reply date', pg_temp.answer(:'tr_id', 'out') = 'out');
+reset role;
+select pg_temp.chk('rosters: the waitlist still moves after the reply date', pg_temp.tr(:'TR_B') = 'in field spot');
+select public.close_account(:'TR_C');
+select pg_temp.chk('close account: other tournament answers are deleted', pg_temp.tr(:'TR_C') is null);
+update public.tournaments set starts_on = :'tr_today'::date where id = :'tr_id';
+select pg_temp.as_user(:'TR_G');
+select pg_temp.fails('rosters: answers are final once it starts',
+  format('select public.answer_tournament(%L, %L)', :'tr_id', 'out'), 'has started');
+select pg_temp.as_user(null);
+select pg_temp.fails('rosters: visitors can''t see rosters',
+  'select public.tournament_rosters()', 'permission denied', 'anon');
 rollback;
 
 -- Browser roles should not have maintenance rights from earlier GRANT ALL statements.
