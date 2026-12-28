@@ -138,6 +138,9 @@ Migration from TeamUp
   Auto-balance mixes cohorts across two to four teams. With four teams, staff can instead keep A on the first
   pair and C on the second, with B filling gaps. Players without a cohort fill the smallest teams last.
   Practice cohorts are independent of billing and signup eligibility.
+- Any coach can mark who plays set, who plays hole D and who is left-handed, in the same row. Auto-balance spreads them
+  over the teams by swapping players of the same cohort, so team sizes and cohort mixes stay as they were. The mix of
+  who is here (or signed up, before the first check-in) shows at the top of check-in. Players don't see any of this.
 - Preferred cap numbers (James, Dec 23): each player can save a ranking of up to three on their Account page. Field
   players wear 2 to 15; goalies wear 1, 1A or 13. They are only for tournaments, never practices, Olympic Club or
   bootcamps, so `staff_roster` returns them for events only. The date each number was added is kept
