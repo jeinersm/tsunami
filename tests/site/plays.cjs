@@ -228,6 +228,14 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     base,
     staff("admin", {
       skills: skillFixture,
+      staff: true,
+      videoClips: [{
+        id: "clip-egg",
+        target_kind: "skill",
+        target_id: "rec-eggbeater",
+        title: "Eggbeater drill",
+        url: "https://example.test/eggbeater",
+      }],
       findPlayers: [{ id: "u-pat", first_name: "Pat", last_name: "One" }],
     }),
     "#skills",
@@ -244,6 +252,23 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   ok(
     t.calls.some((c) => c.name === "coach_set_skill_note" && c.values.p_player === "u-pat"),
     "skills: coach searches a player and saves a private skill note",
+  );
+  const removeClip = csk.getByRole("button", { name: "Remove clip Eggbeater drill" });
+  await removeClip.click();
+  const clipDialog = t.p.getByRole("dialog", { name: "Remove video clip?" });
+  await clipDialog.getByRole("button", { name: "Keep" }).click();
+  ok(
+    await removeClip.isVisible() && !(t.calls.some((c) => c.name === "coach_remove_video_clip")),
+    "video clips: keeping a clip leaves the link and skips the delete request",
+  );
+  await removeClip.click();
+  await clipDialog.getByRole("button", { name: "Remove clip" }).click();
+  await t.p.getByText("Video clip removed.", { exact: true }).waitFor();
+  await removeClip.waitFor({ state: "hidden" });
+  ok(
+    t.calls.some((c) => c.name === "coach_remove_video_clip" && c.values.p_id === "clip-egg") &&
+      !(await csk.getByRole("link", { name: /Watch: Eggbeater drill/ }).count()),
+    "video clips: confirming removal refreshes the matching skill links",
   );
   await done(t);
 

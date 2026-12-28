@@ -9860,6 +9860,7 @@ select pg_temp.chk('close_account: every non-structural profiles column is expli
 rollback;
 
 \i supabase/migrations/20261228000000_coach_reviewed_skill_progression.sql
+\i supabase/migrations/20261228010000_validate_video_clip_urls.sql
 -- Coach review: the new skills are on the checklist under the right tiers.
 begin;
 \set CR_P 92ab0000-0000-0000-0000-0000000000a1
@@ -10238,6 +10239,43 @@ select pg_temp.chk('the import leaves roster names alone',
 select public.close_account(:'LEGAL_PLAYER');
 select pg_temp.chk('close_account wipes the legal name',
   (select legal_name is null from public.profiles where id = :'LEGAL_PLAYER'));
+rollback;
+
+
+-- Video clip URL rules also cover legacy rows and retain a staff removal path.
+begin;
+\set VIDEO_STAFF 37af0000-0000-0000-0000-000000000001
+\set VIDEO_PLAYER 37af0000-0000-0000-0000-000000000002
+select pg_temp.acct(:'VIDEO_STAFF', 'Video', 'Coach', date '1990-01-01');
+select pg_temp.acct(:'VIDEO_PLAYER', 'Video', 'Player', date '1990-01-01');
+update public.profiles set role = 'coach' where id = :'VIDEO_STAFF';
+select pg_temp.as_user(:'VIDEO_STAFF');
+select pg_temp.fails('video clips: reject raw spaces',
+  $$select public.coach_save_video_clip('skill', 'rec-eggbeater', 'Space', 'https://example.com/one two')$$,
+  'valid https');
+select pg_temp.fails('video clips: reject embedded controls',
+  $$select public.coach_save_video_clip('skill', 'rec-eggbeater', 'Control', E'https://example.com/a\nb')$$,
+  'valid https');
+select pg_temp.fails('video clips: reject Unicode whitespace',
+  $$select public.coach_save_video_clip('skill', 'rec-eggbeater', 'Space', U&'https://example.com/a\00A0b')$$,
+  'valid https');
+select pg_temp.chk('video clips: retain an encoded URL with query and fragment',
+  public.coach_save_video_clip(
+    'skill', 'rec-eggbeater', 'Eggbeater', 'https://example.com/clip%20one?v=5#start') is not null);
+select pg_temp.fails('video clips: the table also enforces the URL rule',
+  $$insert into public.video_clips (target_kind, target_id, title, url)
+    values ('skill', 'rec-eggbeater', 'Bad', 'https://example.com/a b')$$,
+  'video_clips_url_format_check', 'postgres');
+
+-- Simulate a malformed row kept by the migration on an existing installation.
+alter table public.video_clips drop constraint video_clips_url_format_check;
+insert into public.video_clips (target_kind, target_id, title, url)
+  values ('skill', 'rec-eggbeater', 'Old invalid link', 'https://example.com/a b');
+select pg_temp.chk('video clips: staff can remove an old invalid clip without opening its URL',
+  public.my_video_clips() @> '[{"title":"Old invalid link","url":null}]');
+select pg_temp.as_user(:'VIDEO_PLAYER');
+select pg_temp.chk('video clips: old invalid clips are hidden from players',
+  not (public.my_video_clips() @> '[{"title":"Old invalid link"}]'));
 rollback;
 
 \echo ALL DB TESTS PASSED

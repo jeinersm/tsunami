@@ -138,7 +138,7 @@ public.my_prices(uuid[]) | authenticated | delegates:public.my_price
 public.my_season() | authenticated | own
 public.my_skills() | authenticated | own
 public.my_teamup_history() | authenticated | own
-public.my_video_clips() | authenticated | own
+public.my_video_clips() | authenticated | coach,own
 public.play_details(uuid) | authenticated | own
 public.practice_card_summaries(uuid[]) | authenticated | own
 # The public practice list for the signed-out home page: times, places, fees and spot counts, no names.

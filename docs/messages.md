@@ -371,6 +371,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - They lose their spot and the next person in line moves up. _(staff-view.js)_
 - They stay on the list and pay nothing. _(staff-view.js)_
 - Waive what … owes? _(staff-view.js)_
+- Remove clip _(video-clips.js)_
+- Remove video clip? _(video-clips.js)_
 
 ## Empty screens
 
