@@ -13,6 +13,7 @@ import {
   cfg,
   DIRECTORY_COLUMNS,
   doneWorking,
+  featureOn,
   isActive,
   isAdmin,
   isCoachOnly,
@@ -170,7 +171,15 @@ const readTeamupLink = () =>
     ? rpc("my_teamup_history").then((rows) => !!rows?.length).catch(() => null)
     : S.teamupLinked;
 
-const accountQueries = { readPlans, readTiers, readAgreements, readAccepted, readTeamupLink, readPayments };
+const accountQueries = {
+  readSettings,
+  readPlans,
+  readTiers,
+  readAgreements,
+  readAccepted,
+  readTeamupLink,
+  readPayments,
+};
 
 async function readManagedPractices(managed) {
   if (!managed.length) {
@@ -452,6 +461,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         else if (view === "plays") data = await readPlaysScreen(playId);
         else if (view === "skills") data = await readSkillsScreen();
         else if (view === "tournaments") data = await readTournamentScreen();
+        else if (view === "safety") data = { settings: await readSettings() };
         else if (view !== "news") data = await readPracticeScreen(uid, managed, opened, current);
       }
       if (!current()) return;
@@ -834,6 +844,7 @@ function drawMe(updateInPlace = false) {
       link("#tournaments", "Tournaments"),
       link("#account", "Account and receipts"),
       isStaffRole() ? link("#coach", "Coach tools") : null,
+      featureOn("incident_reporting") ? link("#safety", "Safety and conduct") : null,
     ),
   ];
   if (updateInPlace) updatePracticeChildren(me, content);
@@ -964,6 +975,10 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     renderTeamNews(app);
     return;
   }
+  if (S.view === "safety" && (!S.session || S.readyScreen === "safety")) {
+    renderSafety(app);
+    return;
+  }
   if (!S.session) {
     const saved = S.pubOffline && !S.pub ? savedSchedule() : null, list = savedList(saved);
     const offline = S.pubOffline ? offlineBanner(S.pub ? S.pubAt : list && saved.at, () => refresh()) : null;
@@ -998,6 +1013,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       skills: "Loading skills…",
       news: "Loading announcements…",
       tournaments: "Loading tournaments…",
+      safety: "Loading…",
     };
     const back = S.view === "practices" ? null : h("a", { href: "#practices", class: "link", text: "← Practices" });
     const nav = S.view === "coach" && isAdmin() ? coachNav() : null;
@@ -1029,6 +1045,10 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       membership: S.membership,
       tiers: S.tiers,
       myCode: S.myCode,
+      aidEmail: featureOn("financial_aid_signpost")
+        ? S.settings?.financial_aid_email || "secretary@tsunamipolo.org"
+        : null,
+      safety: featureOn("incident_reporting"),
       season: S.season,
       email: S.session.user.email,
       staffRole: isStaffRole(),
@@ -1075,6 +1095,18 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   if (S.toTop || drawn !== screen) comeIn(app);
   drawn = screen;
   S.toTop = false;
+}
+let safetyShown = null;
+function renderSafety(app) {
+  import("./safety.js?v=__BUILD__").then((page) => {
+    if (S.view !== "safety") return;
+    const shows = JSON.stringify([!!S.session, featureOn("incident_reporting"), S.settings?.incident_report_url]);
+    if ($("#safety") && safetyShown === shows) return;
+    safetyShown = shows;
+    fill(app, ...[...clubAlertsBanner(), primaryNav(), ...page.safetyView()].filter(Boolean));
+    if (S.toTop) scrollTo(0, 0);
+    S.toTop = false;
+  });
 }
 function renderTeamNews(app) {
   const revision = sessionRevision;
@@ -1288,7 +1320,19 @@ function restore(root, keep) {
 function route() {
   const [x, tab] = location.hash.slice(1).split("/");
   const page = screenKey();
-  S.view = ["account", "coach", "checkin", "training", "plays", "skills", "new-player", "sets", "news", "tournaments"]
+  S.view = [
+      "account",
+      "coach",
+      "checkin",
+      "training",
+      "plays",
+      "skills",
+      "new-player",
+      "sets",
+      "news",
+      "tournaments",
+      "safety",
+    ]
       .includes(x)
     ? x
     : "practices";
