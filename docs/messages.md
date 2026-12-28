@@ -230,6 +230,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Practice cohort saved. _(coach-checkin.js)_
 - Saved. No no-shows. _(coach-checkin.js)_
 - … Checked in. _(coach-checkin.js)_
+- Deadline removed. _(coach-club.js)_
+- Deadline saved. _(coach-club.js)_
 - Blocked. _(coach-members.js)_
 - Complimentary ended. _(coach-members.js)_
 - Complimentary given. _(coach-members.js)_
@@ -352,6 +354,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Switch to … teams? _(coach-checkin.js)_
 - This replaces current assignments and includes everyone in Unassigned. _(coach-checkin.js)_
 - player… from the removed teams to Unassigned? _(coach-checkin.js)_
+- Remove this deadline?… leaves Club records. _(coach-club.js)_
 - Block …? _(coach-members.js)_
 - They can still sign in but can't sign up for anything. Spots they already have stay. _(coach-members.js)_
 - Anyone on it goes back to automatic (Member or Drop In). _(coach-setup.js)_
@@ -408,6 +411,10 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Loading the roster… _(coach-checkin.js)_
 - No confirmed players on this roster. _(coach-checkin.js)_
 - That session isn't in the list anymore. Pick another one. _(coach-checkin.js)_
+- Club records are off. Turn them on in Setup, under Features. _(coach-club.js)_
+- Everyone with current dues can vote. _(coach-club.js)_
+- No deadlines yet. _(coach-club.js)_
+- Nobody can vote yet. _(coach-club.js)_
 - Nobody matches. Try part of a name or email. _(coach-members.js, coach-teamup.js)_
 - No payments match. Try another filter. _(coach-payments.js)_
 - No payments yet. _(coach-payments.js, history-view.js)_
