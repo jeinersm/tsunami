@@ -118,6 +118,7 @@ public.my_account_closing() | authenticated | own
 public.my_account_credit() | authenticated | own
 public.my_cancellation_quote(uuid) | authenticated | own
 public.my_data() | authenticated | own
+public.my_profile() | authenticated | own
 public.my_discount_code() | authenticated | own
 public.my_history() | authenticated | own
 public.my_membership_terms() | authenticated | own
