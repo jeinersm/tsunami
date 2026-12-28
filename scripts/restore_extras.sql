@@ -37,6 +37,8 @@ begin
     ('email-send', '* * * * *', 'public.request_email_send()', 'select public.request_email_send()'),
     ('old-records-retention', '47 11 * * *', 'public.prune_old_records()', 'select public.prune_old_records()'),
     ('refund-retry', '41 * * * *', 'public.request_refund_send()', 'select public.request_refund_send()'),
+    ('tournament-payments', '7 17 * * *', 'public.run_tournament_payments()',
+      'select public.run_tournament_payments()'),
     ('teamup-import-retention', '23 * * * *', 'public.prune_teamup_imports()', 'select public.prune_teamup_imports()'),
     ('teamup-import-publish', '* * * * *', 'public.process_teamup_import_queue()',
       'set statement_timeout = ''5min''; select public.process_teamup_import_queue()'),

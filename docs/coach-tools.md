@@ -27,6 +27,13 @@ The row at the top has four groups: **Today** (Practices), **People** (Members, 
   phone alert. Open **Roster** to see every answer and to give a spot, change a position or remove someone. **Add player**
   gives a spot to anyone with an account, even over the limit. To choose who replaces someone, give that player a spot
   first, then remove the other. With two or more teams, **Sort teams**, then **Publish teams** to show them to players.
+  - **Tournament payments**: players with a spot can pay by card once the tournament has a price, a pay-by date and a
+    refund date. The roster shows who paid. Two days before the date, players who haven't paid get a reminder. The
+    morning after it, an unpaid spot goes to the next player waiting, and coaches get an email saying who lost the spot
+    and who got it. With nobody waiting, the player keeps the spot, can still pay, and shows under **Payment missed**.
+    Admins can tap **Mark paid** for a player who paid outside the app.
+  - **Dropping out**: through the refund date, the player's money goes back by itself. After it, the money goes back when
+    another player takes a spot in the same position. To refund someone anyway, use **Payments**.
 - **Plan**, in a practice's coach tools: tick the plays to work on, in order. Players see them on the practice's card.
 - **Plays** (the menu's Plays page, admins and coaches): add plays from a file and remove them. A play with the same
   name is replaced. **Mirror** on a play shows it from the other side, with a note for left- and right-handers; in the
@@ -129,5 +136,25 @@ stateDiagram-v2
   [*] --> spot: answer_tournament with a free spot, or coach_give_tournament_spot
   waitlist --> spot: fill_tournament when a spot is free, or coach_give_tournament_spot
   waitlist --> [*]: Maybe, Out, or coach_remove_tournament_player
-  spot --> [*]: Maybe, Out, or coach_remove_tournament_player
+  spot --> [*]: Maybe, Out, coach_remove_tournament_player, or run_tournament_payments when it wasn't paid for in time
+```
+
+**A tournament payment**, `public.tournament_payments.status`. A refund that has gone through stays `refund`; the
+payments ledger shows the money going back.
+
+<!-- states: public.tournament_payments.status -->
+```mermaid
+stateDiagram-v2
+  [*] --> open: start_tournament_payment, at checkout
+  [*] --> paid: coach_mark_tournament_paid
+  open --> paid: complete_tournament_payment
+  open --> closed: the player lost their spot, or a coach marked them paid
+  closed --> paid: the payment arrived and they have an unpaid spot
+  open --> refund: the payment arrived and they had already paid
+  closed --> refund: the payment arrived after they lost the spot
+  paid --> refund: they left through the refund date
+  paid --> dropped: they left after the refund date
+  paid --> closed: a payment made outside the app was undone, or that player left
+  dropped --> paid: they got a spot again
+  dropped --> refund: another player took a spot in their position
 ```
