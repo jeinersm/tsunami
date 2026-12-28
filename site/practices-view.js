@@ -61,6 +61,7 @@ import {
   ms,
   pacificDate,
   plural,
+  requiredAgreement,
   tabKeys,
   tm,
   usawPrompting,
@@ -789,6 +790,9 @@ function spotPanel(p, b) {
       ? ""
       : pr.via === "stripe"
       ? " and pay " + money(pr.amount) + (pr.code ? " (with your code " + pr.code + ")" : "") +
+        (pr.dropins?.used < pr.dropins?.limit
+          ? ". It will be drop-in " + (pr.dropins.used + 1) + " of " + pr.dropins.limit + " for new players"
+          : "") +
         (usedUp(pr)
           ? ". Your membership's " + pr.allowance + " practices for " + F(p.start, { month: "long" }) + " are used up"
           : "")
@@ -1322,7 +1326,7 @@ function setupSteps() {
       done: !!S.me.profile_confirmed_at,
       button: () => toAccount("details", S.teamupLinked ? "Check" : "Fill in", "your details"),
     },
-    ...S.agreements.filter((a) => a.kind !== "privacy").map((a) => ({
+    ...S.agreements.filter(requiredAgreement).map((a) => ({
       section: "agreements",
       name: "Agree to the " + agreementName(a),
       done: !missing.includes(a),

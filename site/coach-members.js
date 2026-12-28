@@ -20,6 +20,28 @@ import {
   usawStatusText,
 } from "./view-helpers.js?v=__BUILD__";
 
+// Why a discount code, Complimentary or credit was given, for the Treasurer report (grant_reason in the database).
+export const GRANT_REASONS = [
+  ["scholarship", "Financial aid"],
+  ["board_50", "Board member discount"],
+  ["coach", "Coach"],
+  ["promo", "Promotion"],
+  ["other", "Other"],
+];
+export const grantReasonField = (value, onpick, id) =>
+  h(
+    "label",
+    { class: "f" },
+    "Reason (for the Treasurer report)",
+    h(
+      "select",
+      { id, onchange: (e) => onpick(e.target.value) },
+      [["", "Not set"], ...GRANT_REASONS].map(([key, text]) =>
+        h("option", { value: key, text, selected: key === (value || "") })
+      ),
+    ),
+  );
+
 export function readCoachMembers(days) {
   return allRows(() =>
     sb.rpc("coach_members", { p_days: days || null }).order("last_name").order("first_name").order("id")
@@ -479,6 +501,58 @@ export function createCoachMembers({
     }).catch((e) => fill(box, h("small", { class: "muted", text: e.message })));
     return box;
   }
+  // Whether they count as a new player and where they stand against the drop-in limit, with an admin's own choice. Also
+  // fills in why they have Complimentary.
+  function dropinBox(m, g, close) {
+    const box = h("div", { id: "member-dropins" });
+    rpc("coach_member_standing", { p_user: m.id }).then((r) => {
+      const reason = document.getElementById("comp_reason");
+      if (reason && r.comp_reason && m.complimentary && g.compReason == null) {
+        reason.value = g.compReason = r.comp_reason;
+      }
+      const d = r.dropins;
+      if (!d) return;
+      const WHY = {
+        lifted: "Not a new player: set by an admin.",
+        returning: "Not a new player: they came to practice while the club used TeamUp.",
+        member: "No limit: they have had a membership.",
+        staff: "No limit for staff.",
+      };
+      const now = d.set == null ? "" : String(d.set);
+      fill(
+        box,
+        h("h4", { text: "New player" }),
+        h("p", {
+          class: "muted",
+          text: (WHY[d.exempt] ||
+            "New player: " + d.used + " of " + plural(d.limit, "drop-in practice") + " used.") +
+            (d.on ? "" : " The drop-in limit is off."),
+        }),
+        h(
+          "label",
+          { class: "f" },
+          "Counts as a new player",
+          h(
+            "select",
+            {
+              onchange: (e) => {
+                const v = e.target.value;
+                close();
+                act(
+                  () => rpc("coach_set_new_player", { p_user: m.id, p_new: v === "" ? null : v === "true" }),
+                  "Saved.",
+                );
+              },
+            },
+            [["", "Automatic"], ["true", "Yes"], ["false", "No"]].map(([value, text]) =>
+              h("option", { value, text, selected: value === now })
+            ),
+          ),
+        ),
+      );
+    }).catch((e) => fill(box, h("small", { class: "muted", text: e.message })));
+    return box;
+  }
   // How they agreed to the current USA Water Polo agreement: as a member or on a trial (filled in once it loads).
   function usawAgreedAs(m) {
     const val = h("b", { text: "…" });
@@ -619,6 +693,9 @@ export function createCoachMembers({
         class: "muted",
         text: "Covers practices, Olympic Club, and bootcamps for financial aid. Assigned by coaches only.",
       }),
+      grantReasonField("", (x) => {
+        g.compReason = x;
+      }, "comp_reason"),
       h(
         "div",
         { class: "row wrap" },
@@ -637,12 +714,34 @@ export function createCoachMembers({
             close();
             invalidateMembers();
             act(
-              () => rpc("coach_set_complimentary", { p_user: m.id, p_on: !m.complimentary, p_note: g.compNote.trim() }),
+              () =>
+                rpc("coach_set_complimentary", {
+                  p_user: m.id,
+                  p_on: !m.complimentary,
+                  p_note: g.compNote.trim(),
+                  p_grant_reason: g.compReason ?? null,
+                }),
               m.complimentary ? "Complimentary ended." : "Complimentary given.",
             );
           },
         }),
+        !m.complimentary ? null : h("button", {
+          class: "btn sm",
+          text: "Save note and reason",
+          onclick: () => {
+            close();
+            invalidateMembers();
+            act(() =>
+              rpc("coach_set_complimentary", {
+                p_user: m.id,
+                p_on: true,
+                p_note: g.compNote.trim(),
+                p_grant_reason: g.compReason ?? null,
+              }), "Saved.");
+          },
+        }),
       ),
+      dropinBox(m, g, () => close()),
       h("h4", { text: "Credits" }),
       h("p", {
         class: "muted",
@@ -712,6 +811,9 @@ export function createCoachMembers({
             },
           }),
         ),
+        grantReasonField("", (x) => {
+          g.creditReason = x;
+        }, "cr_reason"),
         h(
           "div",
           { class: "row end" },
@@ -732,6 +834,7 @@ export function createCoachMembers({
                   p_count: Math.round(+g.count || 0),
                   p_expires: g.expires || null,
                   p_note: g.note.trim(),
+                  p_grant_reason: g.creditReason || null,
                 }), "Credits given.");
             },
           }),

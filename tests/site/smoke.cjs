@@ -21,6 +21,7 @@ const { testCoaching } = require("./coaching.cjs");
 const { testPlayMirror } = require("./play-mirror.cjs");
 const { testPlays } = require("./plays.cjs");
 const { testTournaments } = require("./tournaments.cjs");
+const { testSafety } = require("./safety.cjs");
 const { testPasswordRecovery } = require("./password-recovery.cjs");
 const { checkLayout, layoutProblems, longAnswers, watchShifts } = require("./layout.cjs");
 const { paletteChecks } = require("./palette.cjs");
@@ -323,6 +324,7 @@ let shot = 0;
 // Their screens load only when opened.
 // Also Dec 28: the TeamUp import (9 KB) now loads when its tab opens, which makes room in coach tools for check-in taps
 // that wait for a signal. The deck timer's styles took booking just past 150, now 151.
+// And the safety page's link, the financial aid note and the drop-in count (0.7 KB) took booking just past 151, now 152.
 const BUDGETS = [
   {
     name: "Booking screen",
@@ -3822,6 +3824,7 @@ async function done(t) {
 
     await testTournaments({ browser, base, page, done, ok, fixtures });
     await testClubRecords({ browser, base, page, done, ok, fixtures, coachFixtures });
+    await testSafety({ browser, base, page, done, ok, fixtures, coachFixtures });
     await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
 
     // 12. Event card for a player: name, tags, dates, and the database's reason they cannot sign up.
@@ -5438,14 +5441,12 @@ async function done(t) {
         st2.quiet_start === "20:00" && st2.quiet_end === "09:00",
       "saving keeps the Olympic Club price, automatic promotion and quiet hours",
     );
-    await t.p.locator("section").filter({ hasText: "Agreements" }).getByRole(
-      "button",
-      { name: "Publish" },
-    ).click();
+    await t.p.locator("section").filter({ hasText: "Agreements" }).locator(".li").filter({ hasText: "Privacy policy" })
+      .getByRole("button", { name: "Publish" }).click();
     await t.p.locator("#ag_url").fill("https://tsunamipolo.org/privacy");
     await t.p.getByRole("dialog").getByRole("button", { name: "Publish" })
       .click();
-    await t.p.getByText(/Published\. Players are asked/).waitFor();
+    await t.p.getByText(/Published\. Players see it on their Account page/).waitFor();
     ok(
       t.calls.some((c) => c.type === "rpc" && c.name === "coach_publish_agreement"),
       "coach publishes a privacy policy",
@@ -9630,6 +9631,10 @@ async function done(t) {
           complimentary_value_cents: 4500,
         },
         treasurerDeferred: [{ plan: "Annual", memberships: 1, estimated_memberships: 0, deferred_cents: 24822 }],
+        treasurerGrants: [
+          { reason: "scholarship", source: "complimentary", players: 2, uses: 3, value_cents: 4500 },
+          { reason: null, source: "practice_discounts", players: 1, uses: 1, value_cents: 750 },
+        ],
         treasurerPools: [{
           pool: "Jean E. Brink Pool",
           practices_held: 2,
@@ -9646,6 +9651,11 @@ async function done(t) {
       await t.p.getByRole("row", { name: /^Stripe account bank payouts .*\$158$/ }).isVisible() &&
         await t.p.getByRole("table", { name: "Pool permit ROI" }).getByText("Jean E. Brink Pool").isVisible(),
       "treasurer: the report shows separate bank payouts and indoor pool totals",
+    );
+    ok(
+      await t.p.getByRole("row", { name: "Financial aid: Complimentary practices 2 3 $45" }).isVisible() &&
+        await t.p.getByRole("row", { name: /^No reason set: Drop-in discounts 1 1 \$7\.50$/ }).isVisible(),
+      "treasurer: aid and discounts are listed by reason",
     );
     const boardCsv = t.p.waitForEvent("download");
     await t.p.getByRole("button", { name: "Download CSV", exact: true }).click();
