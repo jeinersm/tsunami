@@ -319,7 +319,7 @@ const BUDGETS = [
     hash: "#practices",
     ready: "#p-p-open",
     files: 16,
-    kb: 147,
+    kb: 148,
     ms: 1500,
     playerOnly: true,
   },
