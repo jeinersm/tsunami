@@ -227,6 +227,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Sent again. Open the newest email. _(app.js)_
 - Signing in… _(app.js)_
 - Welcome to SF Tsunami. _(app.js)_
+- Positions saved. _(coach-checkin.js)_
 - Practice cohort saved. _(coach-checkin.js)_
 - Saved. No no-shows. _(coach-checkin.js)_
 - … Checked in. _(coach-checkin.js)_

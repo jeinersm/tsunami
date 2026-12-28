@@ -130,6 +130,68 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, practice
   await t.p.locator("#ci-waiting").waitFor();
   await done(t);
 
+  // Positions, the mix on deck, and auto-balance that spreads positions without upsetting sizes or cohorts.
+  const teamFx = fx(), [seed] = teamFx.staffRoster;
+  teamFx.tables.practices.at(-1).team_colors = ["blue", "white", "orange", "brown"];
+  teamFx.staffRoster = Array.from({ length: 12 }, (_, i) => ({
+    ...seed,
+    signup_id: "b-" + i,
+    user_id: "u-b" + i,
+    first_name: "Player" + String.fromCharCode(65 + i),
+    cohort: i < 6 ? "A" : "B",
+    plays_set: i === 1 || i === 7,
+    plays_hole_d: i === 2 || i === 3,
+    lefty: i === 8 || i === 9,
+  }));
+  t = await page(browser, base, teamFx, "#checkin/p-now");
+  await t.p.locator(".ci-name", { hasText: "PlayerA" }).click();
+  const marks = t.p.getByRole("group", { name: "Positions for PlayerA Park" });
+  await marks.getByRole("button", { name: "Set", exact: true }).click();
+  await t.p.getByText("Positions saved.").waitFor();
+  ok(
+    (await t.p.evaluate(() => window.__FIXTURES.log.filter(([k]) => k === "positions").map(([, a]) => a)))
+          .map((a) => [a.p_player, a.p_set, a.p_hole_d, a.p_lefty].join()).join() === "u-b0,true,false,false" &&
+      await marks.getByRole("button", { name: "Set", exact: true }).getAttribute("aria-pressed") === "true",
+    "teams: a coach marks who plays set from the check-in row",
+  );
+  await marks.getByRole("button", { name: "Set", exact: true }).click();
+  await t.p.waitForFunction(() => !window.__FIXTURES.staffRoster[0].plays_set);
+  ok(
+    /Signed up:\s*A 6\s*B 6\s*Set 2\s*Hole D 2\s*Lefty 2/.test(await t.p.locator("#ci-mix").innerText()),
+    "check-in: shows the mix of cohorts and positions to plan teams with",
+  );
+  await t.p.getByRole("tab", { name: "Teams" }).click();
+  await t.p.getByRole("group", { name: "Number of teams" }).getByRole("button", { name: "2" }).click();
+  let even = true;
+  for (let round = 0; round < 4; round++) {
+    await t.p.getByRole("button", { name: "Auto-balance" }).click();
+    if (round) await t.p.getByRole("dialog").getByRole("button", { name: "Auto-balance" }).click();
+    await t.p.waitForFunction(
+      (n) =>
+        window.__FIXTURES.log.filter(([k]) => k === "teams").length === n && !document.querySelector("#modal .back"),
+      round + 1,
+    );
+    even &&= await t.p.evaluate(() =>
+      ["blue", "white"].every((team) => {
+        const rows = window.__FIXTURES.staffRoster.filter((r) => r.team === team);
+        const n = (test) => rows.filter(test).length;
+        return rows.length === 6 && n((r) => r.cohort === "A") === 3 && n((r) => r.plays_set) === 1 &&
+          n((r) => r.plays_hole_d) === 1 && n((r) => r.lefty) === 1;
+      })
+    );
+  }
+  ok(even, "teams: auto-balance gives each side a center, a hole defender and a lefty, with sizes and cohorts even");
+  // Who lands where is random, so the picture is of a fixed split.
+  await t.p.evaluate(() =>
+    window.__FIXTURES.staffRoster.forEach((r, i) => r.team = [1, 2, 4, 6, 8, 10].includes(i) ? "blue" : "white")
+  );
+  await t.p.evaluate(() => dispatchEvent(new Event("online")));
+  await t.p.waitForFunction(() =>
+    [...document.querySelectorAll('[data-team="blue"] [data-player]')].map((x) => x.dataset.player).join() ===
+      "b-1,b-2,b-4,b-6,b-8,b-10"
+  );
+  await done(t);
+
   // Closed with a check-in still waiting, then opened again on another screen.
   t = await page(browser, base, fx(), "#checkin/p-now");
   await cut(NO_SIGNAL);
