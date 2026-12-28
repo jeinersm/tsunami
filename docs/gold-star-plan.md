@@ -26,7 +26,7 @@ As of December 27, 2026. "Left" also covers items that are built but not yet pro
 **To build**
 
 - [x] The season recap's rank and match (Phase 7).
-- [ ] Tournaments (Phase 8): payments and cap numbers (T4 and T5). T1 to T3 are built.
+- [ ] Tournaments (Phase 8): cap numbers (T5). T1 to T4 are built.
 - [ ] Player development (Phase 9): the coach review follow-ups below, the on-deck practice-plan upgrades, then D9.
 
 **To try or check**
@@ -656,6 +656,8 @@ What a player sees:
   unpaid spot for 35 minutes, not days. When a player drops out or doesn't pay in time, the coach is told, and the spot
   goes to the next person on the waitlist unless the coach chooses someone else.
   - *Done when:* a player without a spot can't be charged, and a missed deadline shows up for the coach.
+  - [x] Built (migration `20261228150000_tournament_payments.sql`). Players can pay once a tournament has a price, a
+    pay-by date and a refund date.
 - **T5, cap numbers.** Players' saved top three choices come before this phase. Once the roster and any teams are set,
   a coach taps "Suggest cap numbers", changes anything, and saves; each team has its own set.
   - Clashes, in the order James set: the higher choice, then whoever said In first, then whoever attended the most

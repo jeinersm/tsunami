@@ -129,6 +129,7 @@ begin
       ('email-send', 'public.request_email_send()'),
       ('old-records-retention', 'public.prune_old_records()'),
       ('refund-retry', 'public.request_refund_send()'),
+      ('tournament-payments', 'public.run_tournament_payments()'),
       ('teamup-import-retention', 'public.prune_teamup_imports()'),
       ('teamup-import-publish', 'public.process_teamup_import_queue()'),
       ('booking-checkout-retention', 'public.prune_booking_checkout_requests()'),
