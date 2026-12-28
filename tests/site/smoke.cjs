@@ -797,10 +797,14 @@ async function done(t) {
       const clubNight = (over) => {
         const fx = fixtures();
         const today = new Date();
+        // Started a minute ago, or just now in the first minute after midnight, when a minute ago was yesterday.
+        const pacific = (at) => new Date(at).toLocaleDateString("en-US", { timeZone: "America/Los_Angeles" });
+        const minuteAgo = today.getTime() - 60e3;
+        const started = pacific(minuteAgo) === pacific(today) ? minuteAgo : today.getTime();
         fx.tables.practices.push(practice("p-club", 0, {
           kind: "olympic_club",
           title: "The Olympic Club",
-          starts_at: new Date(today.getTime() - 60e3).toISOString(),
+          starts_at: new Date(started).toISOString(),
           ends_at: new Date(today.getTime() + 36e5).toISOString(),
           field_cap: 14,
           goalie_cap: 0,
