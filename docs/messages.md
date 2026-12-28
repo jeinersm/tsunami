@@ -317,6 +317,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Announcement posted. _(team-news.js)_
 - Announcement removed. _(team-news.js)_
 - Tournament saved. _(tournaments.js)_
+- Stripe bank payouts synced. _(treasurer-reports.js)_
 - Video clip added. _(video-clips.js)_
 - Video clip removed. _(video-clips.js)_
 
