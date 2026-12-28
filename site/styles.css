@@ -562,7 +562,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .ci-head.team-summary{padding:var(--sp-5) var(--sp-5);gap:var(--sp-1);font-size:var(--fs-2)}
 .team-summary small{color:var(--panel-muted)}
 .team-panel{display:grid;min-width:0;gap:var(--sp-4)}
-.team-panel .seg{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr;gap:var(--sp-1);padding:var(--sp-2)}
+.team-panel .seg{display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr;gap:var(--sp-1);padding:var(--sp-2)}
 .team-panel .seg button{min-height:34px;padding:var(--sp-2) var(--sp-4)}
 .team-toolbar{display:flex;align-items:center;gap:var(--sp-4);font-size:var(--fs-2)}
 .team-toolbar .seg button{min-width:32px}
