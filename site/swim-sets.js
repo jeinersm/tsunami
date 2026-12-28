@@ -1,8 +1,33 @@
 // Swim sets and dryland (D6, docs/gold-star-plan.md): pool-deck cards readable at arm's length and cached offline.
 // Zero database calls. Precached by sw.js so players can open sets on deck with no signal.
+import { deckTimer } from "./deck-timer.js?v=__BUILD__";
 import { fill, h, isSunTheme, toggleSunTheme } from "./view-helpers.js?v=__BUILD__";
 
 const DECK_KEY = "tsunami.deck_big";
+const COURSE_KEY = "tsunami.course";
+
+// The sets are written for a 25-yard pool. In a longer one they keep the number of lengths, and each send-off grows with
+// the length, rounded up to 5 seconds: 25 m is 9% longer than 25 yards, and 30 m is 31% longer.
+const COURSES = {
+  "25yd": { label: "25 yd", unit: "yd", length: 25, slower: 1 },
+  "25m": { label: "25 m", unit: "m", length: 25, slower: 1.0936 },
+  "30m": { label: "30 m", unit: "m", length: 30, slower: 1.3123 },
+};
+export function forCourse(line, key) {
+  const course = COURSES[key] || COURSES["25yd"];
+  if (/ yd \/ m/.test(line) && course.length > 25) { // a set's heading: longer lengths take longer
+    line = line.replace(/\d+(?=(?:–\d+)? min)/g, (n) => Math.round(n * 1.25));
+  }
+  return line
+    .replace(/\b(\d+) yd \/ m\b/, (_, n) => n * course.length / 25 + " " + course.unit)
+    .replace(/\bon (\d*):(\d\d)\b/g, (_, min, sec) => {
+      const total = Math.ceil((Number(min) * 60 + Number(sec)) * course.slower / 5 - 0.01) * 5;
+      const m = Math.floor(total / 60);
+      return "on " + (m || "") + ":" + String(total % 60).padStart(2, "0");
+    })
+    // A distance is a whole number of lengths. ":25 rest" is a time.
+    .replace(/(^|[^:\d])(25|50|100|200|300)\b/g, (_, before, n) => before + n * course.length / 25);
+}
 
 const GROUPS = [
   {
@@ -107,6 +132,35 @@ const GROUPS = [
           "Reset to center between reps. Start low, then progress to high corners when you can land balanced.",
         ],
       },
+      {
+        title: "Goalie warm-up swim",
+        time: "12 min · 400 yd / m",
+        steps: [
+          "200 easy, alternating a length of freestyle and a length of breaststroke kick on your back",
+          "4 × 25 on :50 — breaststroke kick, head up, hands sculling in front",
+          "4 × 25 on :45 — lunge out of your ready position, sprint to mid-pool, easy to the wall",
+          "2 × :30 eggbeater / :15 rest — hands sculling at the surface",
+        ],
+      },
+      {
+        title: "Jumps & recovery",
+        time: "10 min · in the cage",
+        steps: [
+          "3 × :30 eggbeater / :30 rest. Wrists out, then elbows out for the last 10 s.",
+          "2 rounds of 5 jumps, one every 10 s. Two hands to the crossbar, then back to your ready position.",
+          "4 × :15 post to post / :30 rest. A partner calls the side.",
+          "6 double saves / :20 rest. Block one corner, recover, block the other.",
+        ],
+      },
+      {
+        title: "Outlets & counter starts",
+        time: "12 min · 2 balls, 1 or 2 partners",
+        steps: [
+          "10 outlet passes to each side. Pick the ball up, get your legs under you, and lead a partner who is swimming.",
+          "6 save-and-go reps / :30 rest. Block a shot, control the rebound, and pass within 3 s.",
+          "4 × 25 on 1:00 — come out of the cage on a call, sprint to half, backstroke home with your eyes on the ball",
+        ],
+      },
     ],
   },
   {
@@ -186,19 +240,53 @@ function saveBig(on) {
   } catch (_) { /* ignore when storage is disabled */ }
 }
 
+function readCourse() {
+  try {
+    const saved = localStorage.getItem(COURSE_KEY);
+    return COURSES[saved] ? saved : "25yd";
+  } catch (_) {
+    return "25yd";
+  }
+}
+
+function saveCourse(key) {
+  try {
+    localStorage.setItem(COURSE_KEY, key);
+  } catch (_) { /* ignore when storage is disabled */ }
+}
+
+const swims = (group) => group.sets.some((s) => / yd \/ m/.test(s.time));
+
 export function swimSetsView({ offline = false } = {}) {
-  const state = { group: "rec", big: readBig() };
+  const state = { group: "rec", big: readBig(), course: readCourse(), timer: null };
   const host = h("section", { class: "panel sets-panel", id: "swim-sets" });
 
   function draw() {
     host.classList.toggle("deck-big", state.big);
     const active = GROUPS.find((g) => g.id === state.group) || GROUPS[0];
+    const swim = (line) => (swims(active) ? forCourse(line, state.course) : line);
     fill(
       host,
       h(
         "div",
         { class: "row sets-top" },
         h("span", { class: "chip", text: offline ? "Offline ready" : "Works offline" }),
+        h("button", {
+          class: "btn sm",
+          text: "Deck timer",
+          "aria-pressed": String(!!state.timer),
+          onclick: () => {
+            // Open already: show it, so a stray tap doesn't stop a running clock.
+            state.timer ??= deckTimer({
+              onClose: () => {
+                state.timer = null;
+                draw();
+              },
+            });
+            draw();
+            state.timer.scrollIntoView({ block: "nearest" });
+          },
+        }),
         h("button", {
           class: "btn sm",
           text: "Large text",
@@ -219,6 +307,7 @@ export function swimSetsView({ offline = false } = {}) {
           },
         }),
       ),
+      state.timer,
       h(
         "div",
         { class: "sets-tabs", role: "group", "aria-label": "Set level" },
@@ -234,11 +323,30 @@ export function swimSetsView({ offline = false } = {}) {
           })
         ),
       ),
-      ["rec", "int", "comp"].includes(active.id)
-        ? h("p", {
-          class: "muted",
-          text: "25 is one length in a 25 yd or 25 m pool. Add rest if you need it to hold form.",
-        })
+      swims(active)
+        ? h(
+          "div",
+          { class: "sets-course" },
+          h(
+            "div",
+            { class: "seg three", role: "group", "aria-label": "Pool length" },
+            Object.entries(COURSES).map(([key, c]) =>
+              h("button", {
+                text: c.label,
+                "aria-pressed": String(key === state.course),
+                onclick: () => {
+                  state.course = key;
+                  saveCourse(key);
+                  draw();
+                },
+              })
+            ),
+          ),
+          h("p", {
+            class: "muted",
+            text: "Distances and send-offs match this pool length. Add rest if you need it to hold form.",
+          }),
+        )
         : null,
       ...active.sets.map((s) =>
         h(
@@ -248,12 +356,12 @@ export function swimSetsView({ offline = false } = {}) {
             "div",
             { class: "row sets-head" },
             h("h3", { text: s.title }),
-            h("span", { class: "muted", text: s.time }),
+            h("span", { class: "muted", text: swim(s.time) }),
           ),
           h(
             "ul",
             { class: "set-steps" },
-            s.steps.map((line) => h("li", { text: line })),
+            s.steps.map((line) => h("li", { text: swim(line) })),
           ),
         )
       ),
