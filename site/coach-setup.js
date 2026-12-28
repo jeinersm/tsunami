@@ -58,8 +58,19 @@ const AGREEMENT_KINDS = [["code_of_conduct", "Code of conduct"], ["privacy", "Pr
   "usa_water_polo",
   "USA Water Polo membership",
 ]];
+// The switches on the Features panel, in groups. A feature gets its entry here in the same change that builds it, so
+// every switch shown does something. Its key is in FEATURE_DEFAULTS (app-state.js) and feature_defaults() (database).
+export const FEATURES = [
+  {
+    key: "tiers",
+    group: "Practice access",
+    name: "Player tiers",
+    on: "Admins can put players on a tier, limit an event to certain tiers, and give a tier early signups.",
+    off: "The tier screens are hidden. Tiers and event limits set earlier still apply.",
+  },
+];
 
-export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) {
+export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
   let draft = null;
 
   function clearDraft() {
@@ -70,7 +81,8 @@ export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) 
     return [
       pausePanel(settings),
       settingsPanel(settings, pack),
-      tiersEnabled ? tiersPanel(tiers) : null,
+      featuresPanel(settings),
+      featureOn("tiers", settings) ? tiersPanel(tiers) : null,
       agreementsAdminPanel(agreements),
       plansPanel(allPlans),
       codesAdminPanel(codes, allPlans),
@@ -337,6 +349,52 @@ export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) 
       ),
     );
   }
+  function featuresPanel(settings) {
+    return h(
+      "section",
+      { class: "panel", id: "features" },
+      h("h2", { text: "Features" }),
+      explain(
+        "Turn optional parts of the app on or off for the whole club.",
+        "Turning a feature off hides its screens and stops new changes to it. Everything already saved is kept and comes back when you turn it on again. Each change is listed in Reports, under Activity.",
+      ),
+      [...new Set(FEATURES.map((f) => f.group))].map((group) => [
+        h("h3", { text: group }),
+        h(
+          "div",
+          { class: "list" },
+          FEATURES.filter((f) => f.group === group).map((f) => {
+            const on = featureOn(f.key, settings);
+            return h(
+              "div",
+              { class: "li fixed" },
+              h(
+                "div",
+                {},
+                h(
+                  "div",
+                  { class: "row" },
+                  h("b", { text: f.name }),
+                  h("span", { class: "chip" + (on ? " good" : ""), text: on ? "On" : "Off" }),
+                ),
+                h("small", { text: on ? f.on : f.off }),
+              ),
+              h("button", {
+                class: "btn sm",
+                text: on ? "Turn off" : "Turn on",
+                "aria-label": (on ? "Turn off " : "Turn on ") + f.name.toLowerCase(),
+                onclick: () =>
+                  act(
+                    () => rpc("coach_set_features", { p_features: { [f.key]: !on } }),
+                    f.name + (on ? " turned off." : " turned on."),
+                  ),
+              }),
+            );
+          }),
+        ),
+      ]),
+    );
+  }
   function settingsPanel(settings, pack) {
     const st = settings || {};
     const d = draft ??= {
@@ -537,12 +595,6 @@ export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) 
   function tierSummary(t) {
     if (!t.can_sign_up) return "Cannot sign up";
     return [
-      t.practice_fee_cents == null
-        ? "pays the practice price"
-        : t.practice_fee_cents === 0
-        ? "practices free"
-        : "practices " + money(t.practice_fee_cents),
-      t.practices_per_month ? t.practices_per_month + " a month included" : "",
       t.practice_open_hours != null ? "practices open " + t.practice_open_hours + " h before" : "",
       t.event_open_hours != null ? "events open " + t.event_open_hours + " h before" : "",
       t.auto === "drop_in"
@@ -550,7 +602,7 @@ export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) 
         : t.auto === "member"
         ? "automatic with a membership"
         : "",
-    ].filter(Boolean).join(" · ");
+    ].filter(Boolean).join(" · ") || "Set by a coach";
   }
   function tiersPanel(tiers) {
     const edit = (t) => {
@@ -560,13 +612,11 @@ export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) 
           name: t.name,
           note: t.note,
           can: t.can_sign_up,
-          fee: t.practice_fee_cents == null ? "" : String(t.practice_fee_cents / 100),
-          per: blank(t.practices_per_month),
           po: blank(t.practice_open_hours),
           eo: blank(t.event_open_hours),
           sort: String(t.sort),
         }
-        : { name: "", note: "", can: true, fee: "", per: "", po: "", eo: "", sort: String(tiers.length + 1) };
+        : { name: "", note: "", can: true, po: "", eo: "", sort: String(tiers.length + 1) };
       const inp = (lab, key, type, attrs) =>
         h(
           "label",
@@ -598,12 +648,6 @@ export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) 
             },
           }),
           h("span", { text: "Can sign up" }),
-        ),
-        h(
-          "div",
-          { class: "grid2" },
-          inp("Practice price ($; blank = the practice's price, 0 = free)", "fee", "number", { min: 0, step: "0.5" }),
-          inp("Practices included each month (blank = none)", "per", "number", { min: 1 }),
         ),
         h(
           "div",
@@ -645,13 +689,10 @@ export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) 
             class: "btn primary",
             text: "Save",
             onclick: () => {
-              const fee = String(v.fee).trim() === "" ? null : Math.round(Math.max(0, +v.fee) * 100);
               const row = {
                 name: v.name.trim(),
                 note: v.note.trim(),
                 can_sign_up: v.can,
-                practice_fee_cents: fee,
-                practices_per_month: num(v.per) || null,
                 practice_open_hours: num(v.po),
                 event_open_hours: num(v.eo),
                 sort: +v.sort || 0,
@@ -676,7 +717,7 @@ export function createCoachSetup({ act, ask, modal, pname, tiersEnabled, now }) 
       h("h2", { text: "Tiers" }),
       explain(
         "Set a player's tier on the Members page.",
-        "Tiers decide price, included practices, early access, and who can sign up.",
+        "Tiers control who can sign up and who gets early access. They don't change prices.",
       ),
       h(
         "div",

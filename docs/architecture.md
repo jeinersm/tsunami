@@ -127,6 +127,7 @@ catches one.
 | Edge Functions write one table directly: the Stripe customer id on a profile. Every money change is a database function. | Each Stripe message is recorded once, by the database ([0004](decisions/0004-each-stripe-message-once.md)). | `tests/functions/architecture_test.ts` |
 | Table names in the site and functions are literals. | Otherwise the two rules above couldn't see a write. | `tests/functions/architecture_test.ts` |
 | The site's modules import each other without a cycle. | Each screen's code can be read, and loaded, on its own. | `tests/functions/architecture_test.ts` |
+| The feature switches are the same in the database, the site and the Features panel. | Every switch an admin sees does something, and the screens agree with the database. | `tests/functions/architecture_test.ts` |
 | No Stripe secret, restricted or webhook key is in the code, tests, scripts or docs. | The repository is public. | `tests/functions/architecture_test.ts` |
 | The only write policies are a player's own profile and the staff settings, and each staff one needs a coach or an admin. | Players change data only through functions that check `auth.uid()`. | `tests/db_test.sql`, architecture rules |
 | Every table visitors or players can reach has row level security on. | A table without it would be readable by anyone signed in. | `tests/db_test.sql`, architecture rules |

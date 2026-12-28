@@ -106,6 +106,7 @@ export interface DbFunctions {
   coach_set_blocked: { p_user: string | null; p_blocked: boolean | null; p_note: string | null };
   coach_set_bookings_paused: { p_paused: boolean | null; p_note?: string | null };
   coach_set_complimentary: { p_user: string | null; p_on: boolean | null; p_note: string | null };
+  coach_set_features: { p_features: Json | null };
   coach_set_no_show: { p_signup: string | null; p_value: boolean | null };
   coach_set_plan: { p_practice: string | null; p_plays: string[] | null };
   coach_set_role: { p_email: string | null; p_role: "player" | "coach" | "admin" | null };
@@ -162,6 +163,8 @@ export interface DbFunctions {
   email_to_push: Record<string, never>;
   expire_holds: Record<string, never>;
   expire_holds_signups: Record<string, never>;
+  feature_defaults: Record<string, never>;
+  feature_enabled: { p_key: string | null };
   finish_coach_charge: { p_attempt: string | null; p_intent: string | null; p_amount: number | null; p_receipt: string | null };
   finish_expired_pack_checkout: { p_purchase: string | null; p_reservation: string | null; p_session: string | null };
   finish_membership_checkout_attempt: { p_session: string | null; p_status: string | null };
@@ -176,6 +179,7 @@ export interface DbFunctions {
   forget_closed_recurring_checkout: Record<string, never>;
   forget_closed_skills: Record<string, never>;
   guard_bookings_pause: Record<string, never>;
+  guard_features: Record<string, never>;
   guard_pack_credit: Record<string, never>;
   handle_new_user: Record<string, never>;
   history_for: { p_user: string | null };
@@ -294,6 +298,7 @@ export interface DbFunctions {
   refunded_so_far: { p_intent: string | null };
   refunds_due: { p_signup?: string | null };
   refuse_if_bookings_paused: Record<string, never>;
+  refuse_tier_changes_when_off: Record<string, never>;
   rejected_pack_checkouts_settled: { p_purchase: string | null };
   release_failed_pack_refund: { p_purchase: string | null; p_key: string | null; p_refund?: string | null };
   release_uncreated_pack_checkout: { p_purchase: string | null; p_reservation: string | null; p_actor: string | null; p_stripe_case: string | null };
@@ -459,6 +464,7 @@ export interface DbFunctionReturns {
   coach_set_blocked: null;
   coach_set_bookings_paused: Json;
   coach_set_complimentary: null;
+  coach_set_features: Json;
   coach_set_no_show: null;
   coach_set_plan: null;
   coach_set_role: null;
@@ -515,6 +521,8 @@ export interface DbFunctionReturns {
   email_to_push: unknown;
   expire_holds: number | null;
   expire_holds_signups: number | null;
+  feature_defaults: Json;
+  feature_enabled: boolean | null;
   finish_coach_charge: Json;
   finish_expired_pack_checkout: boolean | null;
   finish_membership_checkout_attempt: null;
@@ -529,6 +537,7 @@ export interface DbFunctionReturns {
   forget_closed_recurring_checkout: unknown;
   forget_closed_skills: unknown;
   guard_bookings_pause: unknown;
+  guard_features: unknown;
   guard_pack_credit: unknown;
   handle_new_user: unknown;
   history_for: Json;
@@ -647,6 +656,7 @@ export interface DbFunctionReturns {
   refunded_so_far: number | null;
   refunds_due: { signup_id: string | null; payment_intent: string | null; amount_cents: number | null; failed: boolean | null; cancelled_at: string | null; tries: number | null }[];
   refuse_if_bookings_paused: null;
+  refuse_tier_changes_when_off: unknown;
   rejected_pack_checkouts_settled: boolean | null;
   release_failed_pack_refund: null;
   release_uncreated_pack_checkout: boolean | null;

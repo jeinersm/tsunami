@@ -421,6 +421,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .chart .tip[hidden]{display:none}
 .li.fixed{flex-wrap:nowrap}
 .li.fixed>div{min-width:0}
+.li.fixed>.btn{flex:none}
 .scrollx{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .scrollx table{min-width:460px}
 /* "You're in!" and a spot that opened: a wave along the top, which rolls in once. */
