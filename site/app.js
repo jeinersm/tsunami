@@ -75,6 +75,7 @@ import {
   coachUsawp,
   coachView,
   loadCoach,
+  loadTeamUp,
   loadUsawp,
 } from "./staff-view.js?v=__BUILD__";
 import {
@@ -349,9 +350,11 @@ async function readCoachScreen(tab, background, current) {
     case "setup":
       data = await coachData.readCoachSetup(current, setupQueries);
       break;
-    case "teamup":
-      data = { tu: await coachData.readCoachTeamUp(coachTeamUp.latestRun()) };
+    case "teamup": {
+      const mod = await loadTeamUp();
+      data = { tu: await mod.readCoachTeamUp(coachTeamUp.latestRun()) };
       break;
+    }
     case "usawp": {
       const mod = await loadUsawp();
       data = { usawp: await mod.readCoachUsawp(coachUsawp.latestRun()) };
