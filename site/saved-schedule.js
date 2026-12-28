@@ -4,6 +4,8 @@
 import { dateBox, F, h, pacificDate, tm, whenText } from "./view-helpers.js?v=__BUILD__";
 
 const STORE = "tsunami.schedule";
+// Emergency sheets a coach saved from check-in (coach-checkin.js), one for each practice.
+export const DECK_SHEET = "tsunami_deck_ice_";
 
 export function saveSchedule(practices) {
   const list = practices.filter((p) => p.end > Date.now()).map((p) => ({
@@ -18,9 +20,10 @@ export function saveSchedule(practices) {
     localStorage.setItem(STORE, JSON.stringify({ at: Date.now(), list }));
   } catch (_) { /* private browsing can refuse storage */ }
 }
+// Signing out or changing accounts: the saved schedule goes, and so do emergency sheets, which hold medical notes.
 export function forgetSchedule() {
   try {
-    localStorage.removeItem(STORE);
+    for (const k of Object.keys(localStorage)) if (k === STORE || k.startsWith(DECK_SHEET)) localStorage.removeItem(k);
   } catch (_) { /* nothing saved */ }
 }
 export function savedSchedule() {
