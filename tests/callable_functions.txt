@@ -45,7 +45,7 @@ public.coach_grant_credits(uuid,text[],integer,date,text) | authenticated | coac
 public.coach_invite_staff(text,public.app_role) | authenticated | admin,own
 public.coach_invite(uuid,text) | authenticated | coach,own
 public.coach_mark_paid(uuid) | authenticated | coach
-public.coach_mark_tournament_paid(uuid,uuid,boolean) | authenticated | coach,own
+public.coach_mark_tournament_paid(uuid,uuid,boolean) | authenticated | admin,own
 public.coach_member_credits(uuid) | authenticated | coach
 public.coach_member_history(uuid) | authenticated | coach
 public.coach_member_note(uuid) | authenticated | coach
