@@ -258,8 +258,8 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     "swim-sets: opens on Recreational Fundamentals without requiring sign-in",
   );
   ok(
-    /Eggbeater with a ball/.test(await sets.innerText()) && /25 yd or 25 m/.test(await sets.innerText()),
-    "swim-sets: recreational training includes a ball set and explains yard or meter distances",
+    /Eggbeater with a ball/.test(await sets.innerText()) && /match this pool length/.test(await sets.innerText()),
+    "swim-sets: recreational training includes a ball set and says distances match the pool",
   );
   await sets.getByRole("button", { name: "Competitive" }).click();
   ok(/Explosive polo quickness/.test(await sets.innerText()), "swim-sets: switches to Competitive sets");
