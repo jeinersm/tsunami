@@ -2,7 +2,7 @@
 // install button, and the return from Stripe Checkout. Every booking decision is the database's (claim_spot,
 // switch_role, cancel_signup_db, ...); this file shows what it answers.
 import { agreementName } from "./account.js?v=__BUILD__";
-import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
+import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   ask,
   bookingCloses,
@@ -47,7 +47,7 @@ import {
   what,
   working,
 } from "./app-state.js?v=__BUILD__";
-import { manageBlock, staffBlock } from "./staff-view.js?v=__BUILD__";
+import { dismissClubAlert, manageBlock, staffBlock } from "./staff-view.js?v=__BUILD__";
 import {
   add,
   countWord,
@@ -71,6 +71,36 @@ const act = (...a) => getAppCtx().act(...a);
 const refresh = (...a) => getAppCtx().refresh(...a);
 const render = (...a) => getAppCtx().render(...a);
 const account = new Proxy({}, { get: (_, k) => getAppCtx().account[k] });
+
+let clubAlerts = [], alertRefreshAt = 0, alertRequest = 0;
+export async function syncClubAlerts(force = false) {
+  if (!sb || (!force && Date.now() < alertRefreshAt)) return;
+  alertRefreshAt = Date.now() + 15_000;
+  const request = ++alertRequest;
+  try {
+    const rows = await q(
+      sb.from("club_alerts").select("id,title,pivot_note,pin_until")
+        .gte("pin_until", new Date().toISOString()).order("pin_until").order("id"),
+    );
+    if (request !== alertRequest || JSON.stringify(rows || []) === JSON.stringify(clubAlerts)) return;
+    clubAlerts = rows || [];
+    render();
+  } catch (_) {
+    // Keep a currently pinned alert while offline. Its expiry still applies.
+  }
+}
+
+export function clubAlertsBanner() {
+  return clubAlerts.filter((a) => ms(a.pin_until) > Date.now()).map((a) =>
+    h(
+      "div",
+      { class: "banner bad", role: "alert", "data-k": "closure:" + a.id },
+      h("strong", { text: a.title }),
+      a.pivot_note ? h("span", { text: a.pivot_note }) : null,
+      isStaff() ? h("button", { class: "btn sm", text: "Dismiss alert", onclick: () => dismissClubAlert(a.id) }) : null,
+    )
+  );
+}
 
 // Its "You're in!" shows on the practice's card. "show" brings that card into view, when the tap was somewhere else.
 function youreIn(signupId, show = false) {
