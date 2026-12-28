@@ -9869,7 +9869,7 @@ rollback;
 \i supabase/migrations/20261228190000_consolidate_booking_functions.sql
 \i supabase/migrations/20261228200000_declarative_invariants.sql
 \i supabase/migrations/20261229020000_club_records.sql
-\i supabase/migrations/20261229030000_practice_leads_and_radar.sql
+\i supabase/migrations/20261229120000_practice_leads_and_radar.sql
 -- Coach review: the new skills are on the checklist under the right tiers.
 begin;
 \set CR_P 92ab0000-0000-0000-0000-0000000000a1
