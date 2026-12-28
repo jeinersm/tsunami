@@ -73,6 +73,13 @@ export async function readAccount(uid, current, {
   };
 }
 
+// Puts the keyboard, and a screen reader, on a section or button that a tap led to.
+function focusOn(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (!el.matches("button")) el.tabIndex = -1;
+  el.focus({ preventScroll: true });
+}
 function field(label, d, key, type, extra) {
   return h(
     "label",
@@ -496,6 +503,7 @@ export function createAccount({
               state.editDetails = false;
               state.draft = null;
               render();
+              focusOn("edit-details");
             },
           })
           : null,
@@ -554,10 +562,12 @@ export function createAccount({
         { class: "row end" },
         h("button", {
           class: "btn",
+          id: "edit-details",
           text: expired ? "Update my details" : "Edit my details",
           onclick: () => {
             startEditing();
             render();
+            focusOn("details");
           },
         }),
       ),
@@ -597,6 +607,7 @@ export function createAccount({
             class: "btn sm" + (a === next ? " primary" : ""),
             disabled: !ready(),
             text: "I agree",
+            "aria-label": "I agree: " + agreementName(a),
             onclick: () =>
               act(async () => {
                 await rpc("accept_agreement", {
@@ -681,13 +692,19 @@ export function createAccount({
                 text: agreementName(a) + (a.kind === "privacy" ? " (optional)" : "") + " · version " + a.version,
               }),
               /^https:\/\//i.test(a.url || "")
-                ? h("a", { href: a.url, target: "_blank", rel: "noopener", text: "Read it" })
+                ? h("a", {
+                  href: a.url,
+                  target: "_blank",
+                  rel: "noopener",
+                  text: "Read it",
+                  "aria-label": "Read it: " + agreementName(a),
+                })
                 : null, // the database also allows only https links
               a.body
                 ? h(
                   "details",
                   {},
-                  h("summary", { text: "Read it here" }),
+                  h("summary", {}, "Read it here", h("span", { class: "sr", text: ": " + agreementName(a) })),
                   h("div", { class: "agreement-text", text: a.body }),
                 )
                 : null,
@@ -754,6 +771,7 @@ export function createAccount({
         h("button", {
           class: "btn sm ghost",
           text: "Remove",
+          "aria-label": "Remove discount code " + c.code,
           onclick: () => act(() => rpc("clear_my_discount_code"), "Code removed. You can add another any time."),
         }),
       );
@@ -783,7 +801,12 @@ export function createAccount({
             v.code = ui.codeText = e.target.value;
           },
         }),
-        h("button", { class: "btn sm", text: "Add", onclick: () => act(() => addCode(v.code), (x) => x) }),
+        h("button", {
+          class: "btn sm",
+          text: "Add",
+          "aria-label": "Add discount code",
+          onclick: () => act(() => addCode(v.code), (x) => x),
+        }),
       ),
     );
   }
@@ -819,6 +842,7 @@ export function createAccount({
             class: "btn sm",
             disabled: !!t.problem,
             text: later ? "Renew" : "Join",
+            "aria-label": (later ? "Renew " : "Join ") + pl.name,
             onclick: () =>
               act(
                 async () => {
@@ -898,7 +922,7 @@ export function createAccount({
             h("b", { text: used + " of " + allow + " practices used this month" }),
             h(
               "div",
-              { class: "meter" },
+              { class: "meter", "aria-hidden": "true" },
               h("i", { style: "width:" + (allow ? Math.min(100, used / allow * 100) : 0) + "%" }),
             ),
           ),
@@ -1284,6 +1308,7 @@ export function createAccount({
       rows.length > ui.payShown
         ? h("button", {
           class: "link",
+          "data-k": "more-payments",
           text: "Show more (" + (rows.length - ui.payShown) + " more)",
           onclick: () => {
             ui.payShown += 50;
@@ -1417,7 +1442,10 @@ export function createAccount({
           type: "button",
           class: "jump-pill",
           text,
-          onclick: () => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }),
+          onclick: () => {
+            document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+            focusOn(id);
+          },
         })
       ),
     );

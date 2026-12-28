@@ -1,11 +1,12 @@
 // New player path (D5, docs/gold-star-plan.md): 5 short cards readable in under 5 minutes before practice #1.
 // Loaded only when opened (#new-player). Zero database calls and zero auto-loaded third-party embeds.
-import { capNode, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
+import { capKey, capNode, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
 const poolBase = (ariaLabel, ...extras) => poolSvg({ ariaLabel }, ...extras);
 const boxPool = (ariaLabel, ...extras) => poolSvg({ ariaLabel, twoLabelY: 137 }, ...extras); // below the line: cap 5 sits above
-const placedCap = (spot, [x, y]) => capNode(spot, { transform: "translate(" + x + " " + y + ")" });
+const placedCap = (spot, [x, y], formation) =>
+  capNode(spot, { transform: "translate(" + x + " " + y + ")" }, formation);
 
 function boxDiagram() {
   return boxPool(
@@ -80,8 +81,9 @@ function formationCard(mode, onMode) {
     ),
     poolBase(
       f.label + " standard US position numbers",
-      ...f.spots.map(([spot, pt]) => placedCap(spot, pt)),
+      ...f.spots.map(([spot, pt]) => placedCap(spot, pt, mode)),
     ),
+    h("p", { class: "muted pool-key", text: capKey(f.spots.map(([spot]) => spot), mode) }),
     h("p", { class: "muted", text: f.note }),
     h(
       "ul",
