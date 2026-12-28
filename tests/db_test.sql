@@ -9811,8 +9811,8 @@ rollback;
 \i supabase/migrations/20261227070000_close_account_wipe_allergies.sql
 \i supabase/migrations/20261227100000_legal_usawp_name.sql
 \i supabase/migrations/20261227110000_pool_closure_crisis.sql
-\i supabase/migrations/20261227120000_social_only_status.sql
 \i supabase/migrations/20261227130000_treasurer_reports.sql
+\i supabase/migrations/20261227140000_social_only_status.sql
 -- Hotfix: close_account() wipes allergies, cap_numbers, season flags, and push queues, and fails if a new
 -- non-structural column is added to public.profiles without being handled in close_account().
 begin;
