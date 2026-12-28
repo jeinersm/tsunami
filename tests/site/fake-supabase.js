@@ -251,8 +251,8 @@
       if (!a.p.usaw_expires) return { error: { message: "Please fill in: USA Water Polo membership expiry date." } };
       F.saved = a.p;
       const me = F.tables.profiles.find((x) => x.id === F.signInAs);
-      Object.assign(me, a.p, { profile_confirmed_at: new Date().toISOString() })
-      return { member_status: "active", legal_name: null, ...me };;
+      Object.assign(me, a.p, { profile_confirmed_at: new Date().toISOString() });
+      return { member_status: "active", legal_name: null, ...me };
     },
     choose_usawp_membership: (a) => {
       if (!session) return { error: { message: "Sign in first." } };
