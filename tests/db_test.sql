@@ -9809,6 +9809,7 @@ update public.profiles set role = 'coach' where id = :'W3_COACH';
     jsonb_array_length(public.my_video_clips()) = 0);
 rollback;
 \i supabase/migrations/20261227070000_close_account_wipe_allergies.sql
+\i supabase/migrations/20261227100000_legal_usawp_name.sql
 -- Hotfix: close_account() wipes allergies, cap_numbers, season flags, and push queues, and fails if a new
 -- non-structural column is added to public.profiles without being handled in close_account().
 begin;
@@ -9846,6 +9847,12 @@ select pg_temp.chk('close_account: every non-structural profiles column is expli
       and c.column_name not in ('id', 'role', 'created_at', 'closed_at', 'stripe_customer_id',
                                 'code_of_conduct_at', 'profile_confirmed_at')
       and position(c.column_name in pg_get_functiondef('public.close_account(uuid)'::regprocedure)) = 0
+      and not exists (
+        select 1 from pg_trigger t
+        where t.tgrelid = 'public.profiles'::regclass and not t.tgisinternal and t.tgenabled in ('O', 'A')
+          and pg_get_triggerdef(t.oid) like '% BEFORE UPDATE OF closed_at ON %'
+          and pg_get_functiondef(t.tgfoid) ~ ('\mnew\.' || c.column_name || '\M\s*:=')
+      )
   ));
 rollback;
 
@@ -10016,4 +10023,45 @@ select public.request_email_send();
 select pg_temp.chk('cron tokens: email prefers the dedicated token',
   (select count(*) = 1 and bool_and(headers ->> 'x-cron-token' = 'fixture-email-only') from net.sent));
 rollback;
+-- A legal name is private, can match the USA Water Polo CSV, and is erased on account closure.
+begin;
+\set LEGAL_PLAYER 3ba60000-0000-0000-0000-000000000001
+\set LEGAL_ADMIN 3ba60000-0000-0000-0000-000000000002
+select pg_temp.acct(:'LEGAL_PLAYER', 'Chosen', 'Roster', date '1994-02-01', '9283747');
+select pg_temp.acct(:'LEGAL_ADMIN', 'Legal', 'Admin', date '1990-01-01');
+update public.profiles set role = 'admin' where id = :'LEGAL_ADMIN';
+select pg_temp.as_user(:'LEGAL_PLAYER');
+select public.confirm_my_profile('{"legal_name": "  Legal Example  "}');
+select pg_temp.chk('legal name is trimmed, optional, and included in the owner profile and export',
+  (public.my_profile()).legal_name = 'Legal Example'
+  and public.my_data() #>> '{profile,legal_name}' = 'Legal Example');
+select pg_temp.fails('legal name is limited to 120 characters',
+  $$select public.confirm_my_profile(jsonb_build_object('legal_name', repeat('a', 121)))$$, '120 characters');
+select pg_temp.fails('the roster table cannot expose the legal name to an authenticated reader',
+  'select legal_name from public.profiles', 'permission denied');
+select pg_temp.fails('the roster table cannot expose the legal name to a visitor',
+  'select legal_name from public.profiles', 'permission denied', 'anon');
+select pg_temp.fails('an ordinary member cannot read the private staff directory',
+  'select legal_name from public.coach_members()', 'Coaches only');
+
+select pg_temp.as_user(:'LEGAL_ADMIN');
+select pg_temp.chk('the admin membership directory reads the legal name while keeping the chosen name',
+  (select legal_name = 'Legal Example' and first_name = 'Chosen' from public.coach_members()
+    where id = :'LEGAL_PLAYER'));
+update public.profiles set usaw_number = null where id = :'LEGAL_PLAYER';
+select (public.coach_usawp_stage('legal.csv', '[
+  {"First Name":"Legal","Last Name":"Example","Date of Birth":"02/01/1994",
+   "Individual Membership Memb No.":"9283746","Individual Membership Exp Date":"12/31/2039"}
+]') #>> '{run,id}') as legal_run \gset
+select pg_temp.chk('the import matches legal name with birthday, retaining the chosen name as the candidate label',
+  public.coach_usawp_preview(:'legal_run') #>> '{fill,0,candidates,0,name}' = 'Chosen Roster'
+  and public.coach_usawp_preview(:'legal_run') #>> '{fill,0,candidates,0,legal_name_match}' = 'true');
+select public.coach_usawp_apply(:'legal_run');
+select pg_temp.chk('the import leaves roster names alone',
+  (select first_name = 'Chosen' and last_name = 'Roster' from public.profiles where id = :'LEGAL_PLAYER'));
+select public.close_account(:'LEGAL_PLAYER');
+select pg_temp.chk('close_account wipes the legal name',
+  (select legal_name is null from public.profiles where id = :'LEGAL_PLAYER'));
+rollback;
+
 \echo ALL DB TESTS PASSED
