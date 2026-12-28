@@ -21,6 +21,12 @@ The row at the top has four groups: **Today** (Practices), **People** (Members, 
   (everyone, certain tiers, or invite only), signups open right away or by tier, and the usual refund rules or none.
   Memberships and Comp do not cover events; everyone pays the event price.
   The roster and its download show each player's preferred cap numbers, if they saved any.
+- **Tournaments** (the menu's Tournaments page, admins and coaches): add a tournament with a name and dates, and fill in
+  the rest later. Players can answer In, Maybe or Out once it has a reply date and both spot limits (0 for none). The
+  roster fills in the order players said In, and a free spot goes to the next player waiting, who gets an email and a
+  phone alert. Open **Roster** to see every answer and to give a spot, change a position or remove someone. **Add player**
+  gives a spot to anyone with an account, even over the limit. To choose who replaces someone, give that player a spot
+  first, then remove the other. With two or more teams, **Sort teams**, then **Publish teams** to show them to players.
 - **Plan**, in a practice's coach tools: tick the plays to work on, in order. Players see them on the practice's card.
 - **Plays** (the menu's Plays page, admins and coaches): add plays from a file and remove them. A play with the same
   name is replaced. Generic starter playbooks live in `docs/plays/`; keep custom or tournament-scouted club playbooks private and never commit them to this public repo.
@@ -104,4 +110,16 @@ stateDiagram-v2
   working --> comfortable: set_my_skill_status
   comfortable --> working: set_my_skill_status
   comfortable --> not_yet: set_my_skill_status
+```
+
+**A player's place at a tournament**, `public.tournament_players.status`. Players who answered Maybe or Out have none.
+
+<!-- states: public.tournament_players.status -->
+```mermaid
+stateDiagram-v2
+  [*] --> waitlist: answer_tournament, In with no free spot
+  [*] --> spot: answer_tournament with a free spot, or coach_give_tournament_spot
+  waitlist --> spot: fill_tournament when a spot is free, or coach_give_tournament_spot
+  waitlist --> [*]: Maybe, Out, or coach_remove_tournament_player
+  spot --> [*]: Maybe, Out, or coach_remove_tournament_player
 ```
