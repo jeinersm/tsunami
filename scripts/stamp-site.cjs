@@ -105,6 +105,16 @@ if (
 ) {
   throw new Error("The site entry point is missing its build version.");
 }
+// The first page asks for everything app.js imports at once (modulepreload), so a phone doesn't find the files one by one.
+const firstScreen = new Set(["app.js"]);
+for (const file of firstScreen) for (const dependency of imports[file] || []) firstScreen.add(dependency);
+const preloaded = [...source["index.html"].matchAll(/<link rel="modulepreload" href="([^"?]+)\?v=([^"]+)">/g)];
+if (
+  preloaded.some(([, , version]) => version !== build) ||
+  preloaded.map(([, file]) => file).sort().join() !== [...firstScreen].sort().join()
+) {
+  throw new Error(`index.html must preload exactly: ${[...firstScreen].sort().join(", ")}.`);
+}
 for (const [file, dependencies] of Object.entries(imports)) {
   for (const dependency of dependencies) {
     if (!source[file].includes(`from "./${dependency}?v=${build}";`)) {
