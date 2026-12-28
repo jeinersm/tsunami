@@ -9869,6 +9869,7 @@ rollback;
 \i supabase/migrations/20261228190000_consolidate_booking_functions.sql
 \i supabase/migrations/20261228200000_declarative_invariants.sql
 \i supabase/migrations/20261229020000_club_records.sql
+\i supabase/migrations/20261229030000_practice_leads_and_radar.sql
 -- Coach review: the new skills are on the checklist under the right tiers.
 begin;
 \set CR_P 92ab0000-0000-0000-0000-0000000000a1
@@ -11190,6 +11191,116 @@ select pg_temp.as_user(:'CR_ADMIN');
 select public.coach_set_features('{"club_notices": false}');
 select pg_temp.chk('news: with the feature off a pinned announcement is an ordinary one',
   public.team_news_feed() @> '[{"title": "AGM", "pinned": false}]');
+rollback;
+
+-- Practice leads and attendance follow-up (Wave 6, PR 20).
+begin;
+\set PL_ADMIN c2000000-0000-0000-0000-000000000001
+\set PL_COACH c2000000-0000-0000-0000-000000000002
+\set PL_REG c2000000-0000-0000-0000-000000000003
+\set PL_NEW c2000000-0000-0000-0000-000000000004
+\set PL_BACK c2000000-0000-0000-0000-000000000005
+\set PL_REST c2000000-0000-0000-0000-000000000006
+\set PL_P c2000000-0000-0000-0000-0000000000a1
+\set PL_EV c2000000-0000-0000-0000-0000000000a2
+create function pg_temp.pl_went(p_user uuid, p_days int) returns void language sql as $$
+  with p as (
+    insert into public.practices (title, starts_at, ends_at, field_cap, goalie_cap, fee_cents, opens_at, cancel_by)
+      select 'Radar ' || p_user, d, d + interval '2 hours', 28, 4, 0, d - interval '9 days', d
+      from (select now() - make_interval(days => p_days) as d) x returning id
+  )
+  insert into public.signups (practice_id, user_id, role, status, paid_via)
+    select id, p_user, 'field', 'confirmed', 'free' from p
+$$;
+select pg_temp.acct(:'PL_ADMIN', 'Ada', 'Admin', date '1990-01-01');
+select pg_temp.acct(:'PL_COACH', 'Cody', 'Coach', date '1990-01-01');
+select pg_temp.acct(:'PL_REG', 'Remy', 'Regular', date '1990-01-01');
+select pg_temp.acct(:'PL_NEW', 'Nico', 'Newcomer', date '1990-01-01');
+select pg_temp.acct(:'PL_BACK', 'Bo', 'Booked', date '1990-01-01');
+select pg_temp.acct(:'PL_REST', 'Ren', 'Resting', date '1990-01-01');
+update public.profiles set role = 'admin' where id = :'PL_ADMIN';
+update public.profiles set role = 'coach' where id = :'PL_COACH';
+insert into public.venues (name, deck_notes) values ('Lead Pool', 'Meet in the lobby at 6:45.');
+insert into public.practices (id, title, starts_at, ends_at, field_cap, goalie_cap, fee_cents, opens_at, cancel_by)
+  values (:'PL_P', 'lead pool ', now() + interval '1 day', now() + interval '26 hours', 28, 4, 0, now(), now());
+insert into public.practices (id, kind, name, title, starts_at, ends_at, field_cap, goalie_cap, fee_cents, opens_at,
+  cancel_by) values (:'PL_EV', 'event', 'Cup', 'Elsewhere', now() + interval '1 day', now() + interval '26 hours', 28,
+  4, 0, now(), now());
+
+select pg_temp.fails('leads: a player cannot lead a practice',
+  format('update public.practices set lead_user_id = %L where id = %L', :'PL_REG', :'PL_P'), 'Pick a coach or an admin',
+  'postgres');
+update public.practices set lead_user_id = :'PL_COACH' where id in (:'PL_P', :'PL_EV');
+select pg_temp.as_user(:'PL_COACH');
+select pg_temp.fails('focus: coaches cannot set it',
+  'select public.coach_set_monthly_focus(current_date, ''Passing'')',
+  'Admins only');
+select pg_temp.as_user(:'PL_ADMIN');
+select public.coach_set_monthly_focus(
+  ((now() + interval '1 day') at time zone 'America/Los_Angeles')::date, ' Passing ');
+select pg_temp.fails('focus: it stays short', format('select public.coach_set_monthly_focus(current_date, %L)',
+  repeat('x', 201)), '200 characters');
+select pg_temp.as_user(:'PL_REG');
+select pg_temp.chk('cards: players see the lead, the pool notes and the focus',
+  (select (lead_name, deck_notes, focus) = ('Cody C.', 'Meet in the lobby at 6:45.', 'Passing')
+   from public.practice_card_summaries(array[:'PL_P']::uuid[])));
+select pg_temp.chk('cards: an event has no monthly focus, and another pool''s notes stay off it',
+  (select lead_name = 'Cody C.' and deck_notes is null and focus is null
+   from public.practice_card_summaries(array[:'PL_EV']::uuid[])));
+select pg_temp.fails('focus: players cannot write the table',
+  'insert into public.monthly_focus values (date ''2030-01-01'', ''x'')', 'permission denied');
+select pg_temp.fails('referees: players cannot read the table', 'select * from public.referees', 'permission denied');
+reset role;
+
+-- Remy came twice a week and stopped 40 days ago; Bo did the same but is booked again; Ren said they're on a break.
+select pg_temp.pl_went(u, 40 + 3 * n) from unnest(array[:'PL_REG', :'PL_BACK', :'PL_REST']::uuid[]) u,
+  generate_series(0, 8) n;
+select pg_temp.pl_went(:'PL_NEW', 12);
+update public.profiles set member_status = 'break' where id = :'PL_REST';
+insert into public.signups (practice_id, user_id, role, status, paid_via)
+  values (:'PL_P', :'PL_BACK', 'field', 'confirmed', 'free');
+select pg_temp.as_user(:'PL_REG');
+select pg_temp.fails('radar: players cannot see it', 'select * from public.coach_checkin_radar()',
+  'Coaches and admins');
+select pg_temp.as_user(:'PL_COACH');
+select pg_temp.chk('radar: lists the regular who stopped and the newcomer who came once, and nobody else',
+  (select array_agg(name || ':' || reason || ':' || times order by reason) from public.coach_checkin_radar()
+   where user_id::text like 'c2000000-%') = array['Nico Newcomer:newcomer:1', 'Remy Regular:regular:9']);
+reset role;
+select pg_temp.pl_went(:'PL_NEW', 2);
+select pg_temp.pl_went(:'PL_REG', 20);
+select pg_temp.as_user(:'PL_COACH');
+select pg_temp.chk('radar: coming back takes them off the list',
+  not exists (select 1 from public.coach_checkin_radar() where user_id in (:'PL_NEW', :'PL_REG')));
+
+select pg_temp.fails('referees: refused while the feature is off',
+  format('select public.staff_set_referee(%L, %L)', :'PL_BACK', 'mentor'), 'Referee levels are off');
+select pg_temp.as_user(:'PL_ADMIN');
+select public.coach_set_features('{"referee_program": true, "attrition_radar": false}');
+select pg_temp.fails('radar: refused while the feature is off', 'select * from public.coach_checkin_radar()',
+  'Check-in radar is off');
+select pg_temp.as_user(:'PL_BACK');
+select pg_temp.fails('referees: players cannot set levels',
+  format('select public.staff_set_referee(%L, %L)', :'PL_BACK', 'mentor'), 'Coaches and admins only');
+select pg_temp.as_user(:'PL_COACH');
+select public.staff_set_referee(:'PL_BACK', 'trainee');
+select public.staff_set_referee(:'PL_BACK', 'mentor');
+select public.staff_set_referee(:'PL_NEW', 'trainee');
+select pg_temp.fails('referees: only the two levels',
+  format('select public.staff_set_referee(%L, %L)', :'PL_BACK', 'boss'),
+  'Pick a referee level');
+select pg_temp.chk('referees: a practice lists the ones with a spot',
+  (select array_agg(user_id || level) from public.staff_referees(:'PL_P')) = array[:'PL_BACK' || 'mentor']);
+select pg_temp.as_user(:'PL_BACK');
+select pg_temp.chk('referees: the level is in the player''s own data',
+  public.my_data() -> 'club_records' @> '[{"record": "Referee level", "note": "Mentor"}]');
+reset role;
+update public.profiles set role = 'player' where id = :'PL_COACH';
+select public.close_account(:'PL_COACH');
+select public.close_account(:'PL_NEW');
+select pg_temp.chk('leads and referees: closing an account clears both',
+  not exists (select 1 from public.practices where lead_user_id = :'PL_COACH')
+  and not exists (select 1 from public.referees where user_id = :'PL_NEW'));
 rollback;
 
 \echo ALL DB TESTS PASSED

@@ -36,6 +36,7 @@ export function renderCoachPractices({ practices, coachSignups, refundIssues, no
   practiceForm,
   practiceScheduleDialog,
   openRoster,
+  openFocus,
 }) {
   const issues = refundIssues.map((r) =>
     h(
@@ -146,6 +147,7 @@ export function renderCoachPractices({ practices, coachSignups, refundIssues, no
         h("button", { class: "btn", text: "Add Olympic Club", onclick: () => practiceForm(null, "olympic_club") }),
         h("button", { class: "btn", text: "Add bootcamp", onclick: () => practiceForm(null, "bootcamp") }),
         h("button", { class: "btn", text: "Add event or tournament", onclick: () => practiceForm(null, "event") }),
+        h("button", { class: "btn", text: "Monthly focus", onclick: openFocus }),
       ),
       up.length
         ? h("div", { class: "list" }, up.map(row))

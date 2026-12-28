@@ -56,6 +56,7 @@ export interface DbFunctions {
   coach_change_account_credit: { p_user: string | null; p_cents: number | null; p_note: string | null };
   coach_charge_close_account: Record<string, never>;
   coach_charge_terms: { p_signup: string | null; p_actor: string | null };
+  coach_checkin_radar: Record<string, never>;
   coach_compliance: Record<string, never>;
   coach_credit_balances: Record<string, never>;
   coach_crisis_cancel_practice: { p_practice: string | null; p_pivot_note?: string | null; p_pin_until?: string | null; p_publish?: boolean | null };
@@ -117,6 +118,7 @@ export interface DbFunctions {
   coach_set_bookings_paused: { p_paused: boolean | null; p_note?: string | null };
   coach_set_complimentary: { p_user: string | null; p_on: boolean | null; p_note: string | null };
   coach_set_features: { p_features: Json | null };
+  coach_set_monthly_focus: { p_month: string | null; p_focus: string | null };
   coach_set_no_show: { p_signup: string | null; p_value: boolean | null };
   coach_set_plan: { p_practice: string | null; p_plays: string[] | null };
   coach_set_role: { p_email: string | null; p_role: "player" | "coach" | "admin" | null };
@@ -194,6 +196,7 @@ export interface DbFunctions {
   forget_closed_cap_numbers: Record<string, never>;
   forget_closed_compliance: Record<string, never>;
   forget_closed_recurring_checkout: Record<string, never>;
+  forget_closed_referee: Record<string, never>;
   forget_closed_skills: Record<string, never>;
   forget_closed_tournament_answers: Record<string, never>;
   guard_bookings_pause: Record<string, never>;
@@ -272,7 +275,9 @@ export interface DbFunctions {
   practice_cancel_guard: Record<string, never>;
   practice_caps_raised: Record<string, never>;
   practice_card_summaries: { p_practices: string[] | null };
+  practice_deck_info: { p_practices: string[] | null };
   practice_defaults: Record<string, never>;
+  practice_lead_is_staff: Record<string, never>;
   practice_limits: Record<string, never>;
   practice_no_delete: Record<string, never>;
   practice_to_push: Record<string, never>;
@@ -358,7 +363,9 @@ export interface DbFunctions {
   staff_checkin_code: { p_practice: string | null };
   staff_find_players: { p_query: string | null };
   staff_rank: { r: "player" | "coach" | "admin" | null };
+  staff_referees: { p_practice: string | null };
   staff_roster: { p_practices: string[] | null };
+  staff_set_referee: { p_user: string | null; p_level: string | null };
   staff_set_teams: { p_teams: Json | null; p_expected?: Json | null };
   stamp_change: Record<string, never>;
   start_pack_purchase: { p_user: string | null };
@@ -438,6 +445,7 @@ export interface DbFunctionReturns {
   coach_change_account_credit: number | null;
   coach_charge_close_account: unknown;
   coach_charge_terms: Json;
+  coach_checkin_radar: { user_id: string | null; name: string | null; reason: string | null; last_on: string | null; times: number | null }[];
   coach_compliance: Json;
   coach_credit_balances: { user_id: string | null; name: string | null; balance_cents: number | null }[];
   coach_crisis_cancel_practice: Json;
@@ -499,6 +507,7 @@ export interface DbFunctionReturns {
   coach_set_bookings_paused: Json;
   coach_set_complimentary: null;
   coach_set_features: Json;
+  coach_set_monthly_focus: null;
   coach_set_no_show: null;
   coach_set_plan: null;
   coach_set_role: null;
@@ -576,6 +585,7 @@ export interface DbFunctionReturns {
   forget_closed_cap_numbers: unknown;
   forget_closed_compliance: unknown;
   forget_closed_recurring_checkout: unknown;
+  forget_closed_referee: unknown;
   forget_closed_skills: unknown;
   forget_closed_tournament_answers: unknown;
   guard_bookings_pause: unknown;
@@ -653,8 +663,10 @@ export interface DbFunctionReturns {
   plural_text: string | null;
   practice_cancel_guard: unknown;
   practice_caps_raised: unknown;
-  practice_card_summaries: { practice_id: string | null; field_taken: number | null; goalie_taken: number | null; field_waitlist: number | null; goalie_waitlist: number | null; preview: Json | null; my_waitlist_place: number | null }[];
+  practice_card_summaries: { practice_id: string | null; field_taken: number | null; goalie_taken: number | null; field_waitlist: number | null; goalie_waitlist: number | null; preview: Json | null; my_waitlist_place: number | null; lead_name: string | null; deck_notes: string | null; focus: string | null }[];
+  practice_deck_info: { practice_id: string | null; lead_name: string | null; deck_notes: string | null; focus: string | null }[];
   practice_defaults: unknown;
+  practice_lead_is_staff: unknown;
   practice_limits: unknown;
   practice_no_delete: unknown;
   practice_to_push: unknown;
@@ -740,7 +752,9 @@ export interface DbFunctionReturns {
   staff_checkin_code: string | null;
   staff_find_players: { id: string | null; first_name: string | null; last_name: string | null; pronouns: string | null }[];
   staff_rank: number | null;
+  staff_referees: { user_id: string | null; level: string | null }[];
   staff_roster: { signup_id: string | null; practice_id: string | null; user_id: string | null; first_name: string | null; last_name: string | null; pronouns: string | null; role: string | null; status: string | null; place: number | null; paid_via: string | null; owes_cents: number | null; no_show: boolean | null; created_at: string | null; phone: string | null; emergency_name: string | null; emergency_relationship: string | null; emergency_phone: string | null; medical_notes: string | null; usaw_expires: string | null; warning: string | null; no_shows: number | null; birthday_days: number | null; checked_in_at: string | null; team: string | null; walk_in: boolean | null; cohort: string | null; email: string | null; allergies: string | null; staff_note: string | null; usaw_status: string | null; usaw_status_as_of: string | null; cap_numbers: string[] | null }[];
+  staff_set_referee: null;
   staff_set_teams: number | null;
   stamp_change: unknown;
   start_pack_purchase: Json;

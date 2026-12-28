@@ -90,6 +90,20 @@ export const FEATURES = [
     on: "Coaches can pin a Team news announcement to the top of Practices.",
     off: "Announcements show on the Team news page only.",
   },
+  {
+    key: "attrition_radar",
+    group: "Coaching",
+    name: "Check-in radar",
+    on: "The attendance report lists regulars who stopped coming and newcomers who came once.",
+    off: "The list is hidden.",
+  },
+  {
+    key: "referee_program",
+    group: "Coaching",
+    name: "Referee levels",
+    on: "Coaches can mark who is learning to referee and who can mentor them, and work out equal quarters.",
+    off: "The referee tools are hidden. The levels are kept.",
+  },
 ];
 
 export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
@@ -1232,7 +1246,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
   }
   function venuesPanel(venues) {
     const edit = (ve) => {
-      const v = { name: ve ? ve.name : "", address: ve ? ve.address : "" };
+      const v = { name: ve ? ve.name : "", address: ve ? ve.address : "", deck_notes: ve?.deck_notes || "" };
       const close = modal([
         h("h3", { text: ve ? "Edit pool" : "Add pool" }),
         h(
@@ -1254,6 +1268,19 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
             value: v.address,
             oninput: (e) => {
               v.address = e.target.value;
+            },
+          }),
+        ),
+        h(
+          "label",
+          { class: "f" },
+          "Pool notes for players with a spot (optional)",
+          h("textarea", {
+            maxlength: 300,
+            placeholder: "Meet in the lobby at 6:45. Use the locker rooms to change.",
+            text: v.deck_notes,
+            oninput: (e) => {
+              v.deck_notes = e.target.value;
             },
           }),
         ),
@@ -1296,7 +1323,13 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
             h(
               "div",
               { class: "li" },
-              h("div", {}, h("b", { text: ve.name }), h("small", { text: ve.address })),
+              h(
+                "div",
+                {},
+                h("b", { text: ve.name }),
+                h("small", { text: ve.address }),
+                ve.deck_notes ? h("small", { text: ve.deck_notes }) : null,
+              ),
               h("button", { class: "btn sm", text: "Edit", onclick: () => edit(ve) }),
             )
           ),
