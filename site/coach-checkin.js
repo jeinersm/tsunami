@@ -1,5 +1,6 @@
 // Staff check-in, team assignments, walk-ins, and end-of-practice attendance.
 import { showProblem } from "./problems.js?v=__BUILD__";
+import { DECK_SHEET } from "./saved-schedule.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   add,
@@ -49,13 +50,13 @@ export function createCoachCheckin({
   teamChip,
   birthdayText,
 }) {
-  const ICE_PREFIX = "tsunami_deck_ice_";
+  const tel = (n) => h("a", { href: "tel:" + n.replace(/[^\d+]/g, ""), text: n });
   function purgeExpiredIce() {
     try {
       const t = now();
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const k = localStorage.key(i);
-        if (!k || !k.startsWith(ICE_PREFIX)) continue;
+        if (!k || !k.startsWith(DECK_SHEET)) continue;
         try {
           const d = JSON.parse(localStorage.getItem(k) || "null");
           if (!d || !d.expiresAt || t > d.expiresAt) localStorage.removeItem(k);
@@ -70,7 +71,7 @@ export function createCoachCheckin({
   function readDeckIce(practiceId) {
     purgeExpiredIce();
     try {
-      const d = JSON.parse(localStorage.getItem(ICE_PREFIX + practiceId) || "null");
+      const d = JSON.parse(localStorage.getItem(DECK_SHEET + practiceId) || "null");
       return d && d.expiresAt && now() <= d.expiresAt ? d : null;
     } catch (_) {
       return null;
@@ -93,12 +94,12 @@ export function createCoachCheckin({
         emergency_phone: s.emergency_phone || "",
       })),
     };
-    localStorage.setItem(ICE_PREFIX + p.id, JSON.stringify(payload));
+    localStorage.setItem(DECK_SHEET + p.id, JSON.stringify(payload));
     return payload;
   }
   function clearDeckIce(practiceId) {
     try {
-      localStorage.removeItem(ICE_PREFIX + practiceId);
+      localStorage.removeItem(DECK_SHEET + practiceId);
     } catch (_) {
       // Storage unavailable.
     }
@@ -669,7 +670,6 @@ export function createCoachCheckin({
         text: "Check in",
         onclick: () => ciToggle(s),
       });
-    const tel = (n) => h("a", { href: "tel:" + n.replace(/[^\d+]/g, ""), text: n });
     return h(
       "div",
       { class: "ci-row" + (s.checked_in_at ? " in" : ""), "data-k": "ci:" + s.signup_id },
