@@ -184,6 +184,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Coaches can no longer charge your card. _(account.js)_
 - Code removed. You can add another any time. _(account.js)_
 - For safety, sign out and sign in again, then change your password. _(account.js)_
+- Lock-screen alerts will show a neutral preview on this device. _(account.js)_
+- Lock-screen alerts will show full details on this device. _(account.js)_
 - New password _(account.js)_
 - Opening billing… _(account.js)_
 - Opening secure checkout… _(account.js)_

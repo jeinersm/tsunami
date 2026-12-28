@@ -2,6 +2,8 @@
 // The app always loads fresh from the network. Only the small offline page is kept here, shown when opening the app gets
 // no answer at all; each published version replaces it.
 const CACHE = "offline-__BUILD__";
+const PREFS = "tsunami-prefs";
+const DISCREET_KEY = "/__prefs/discreet-push";
 const OFFLINE_FILES = [
   "offline.html",
   "offline-page.js?v=__BUILD__",
@@ -17,7 +19,7 @@ self.addEventListener("install", (e) => {
 });
 self.addEventListener("activate", (e) =>
   e.waitUntil((async () => {
-    for (const name of await caches.keys()) if (name !== CACHE) await caches.delete(name);
+    for (const name of await caches.keys()) if (name !== CACHE && name !== PREFS) await caches.delete(name);
     // Lets the browser ask for the page while this file starts up, so opening the app is no slower.
     await self.registration.navigationPreload?.enable();
     await self.clients.claim();
@@ -50,12 +52,15 @@ self.addEventListener("push", (e) => {
   } catch (_) {
     d = { body: e.data ? e.data.text() : "" };
   }
-  e.waitUntil(self.registration.showNotification(d.title || "SF Tsunami", {
-    body: d.body || "",
-    icon: "icons/icon-192.png",
-    badge: "icons/icon-192.png",
-    data: { url: d.url || "/" },
-  }));
+  e.waitUntil((async () => {
+    const discreet = await caches.open(PREFS).then((c) => c.match(DISCREET_KEY)).catch(() => null);
+    await self.registration.showNotification(discreet ? "Practice update" : d.title || "SF Tsunami", {
+      body: discreet ? "Open the app to see details." : d.body || "",
+      icon: "icons/icon-192.png",
+      badge: "icons/icon-192.png",
+      data: { url: d.url || "/" },
+    });
+  })());
 });
 
 self.addEventListener("notificationclick", (e) => {

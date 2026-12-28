@@ -89,9 +89,11 @@ export function createCoachCheckin({
     }
   }
   // Tapping people in has to be quick at the pool: change the row at once, then tell the database (no full reload).
+  const tapBuzz = () => navigator.vibrate?.(12);
   async function ciToggle(s) {
     const was = s.checked_in_at;
     s.checked_in_at = was ? null : new Date().toISOString();
+    if (!was) tapBuzz();
     renderRows();
     try {
       s.checked_in_at = await rpc("staff_check_in", { p_signup: s.signup_id, p_here: !was });
@@ -168,6 +170,7 @@ export function createCoachCheckin({
       if (Object.keys(changes).length) {
         await rpc("staff_set_teams", { p_teams: changes, p_expected: before });
         for (const s of c.rows) if (Object.hasOwn(changes, s.signup_id)) s.team = changes[s.signup_id];
+        tapBuzz();
       }
       c.undo = undo ? null : previous;
       c.count = count;
