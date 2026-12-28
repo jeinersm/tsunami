@@ -86,6 +86,7 @@ import {
   saveSchedule,
 } from "./saved-schedule.js?v=__BUILD__";
 import {
+  applySavedTheme,
   closeDrops,
   fill,
   h,
@@ -1507,4 +1508,5 @@ const account = createAccount({
   reportProblemButton,
 });
 initAppCtx({ act, refresh, render, account });
+applySavedTheme();
 main();

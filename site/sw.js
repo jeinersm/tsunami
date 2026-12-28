@@ -63,9 +63,21 @@ self.addEventListener("push", (e) => {
   })());
 });
 
+function safeNotificationUrl(raw, scope, origin) {
+  try {
+    const parsed = new URL(raw || "/", scope);
+    if (parsed.origin === origin) return parsed.href;
+  } catch (_) { /* fall back to app root */ }
+  return new URL("/", scope).href;
+}
+
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const url = new URL((e.notification.data && e.notification.data.url) || "/", self.registration.scope).href;
+  const url = safeNotificationUrl(
+    e.notification.data && e.notification.data.url,
+    self.registration.scope,
+    self.location.origin,
+  );
   e.waitUntil((async () => {
     const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const c of open) {
