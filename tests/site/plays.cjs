@@ -334,8 +334,8 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await np.getByRole("button", { name: "4. Glossary" }).click();
   ok(
     /Hole set/.test(await np.innerText()) && /30 seconds/.test(await np.innerText()) &&
-      /at least 20/.test(await np.innerText()) && /visibly leave your hand/.test(await np.innerText()),
-    "new-player: card 4 explains the shot clock and taking a free throw",
+      /at least 20/.test(await np.innerText()) && /Pass, dribble, pop the ball up/.test(await np.innerText()),
+    "new-player: card 4 explains the shot clock and the 2027 free throw rule",
   );
   await np.getByRole("button", { name: "5. Whistles" }).click();
   ok(

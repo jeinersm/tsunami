@@ -112,11 +112,15 @@ const GLOSSARY = [
   ],
   [
     "Shot clock",
-    "USA Water Polo gives you 30 seconds on a new possession. A corner throw or a rebound your team recovers resets it to 20. A defensive exclusion gives you at least 20. Shoot before the horn.",
+    "USA Water Polo gives you 30 seconds on a new possession. Events can reset it to 20 after a corner throw or a rebound your team recovers. A defensive exclusion gives you at least 20. Shoot before the horn.",
   ],
   [
     "Taking a free throw",
-    "Restart promptly. Pass or let the ball visibly leave your hand onto the water in front of you, then pick it up or dribble. Put it in play before you fake a shot.",
+    "Restart promptly. Pass, dribble, pop the ball up, or drop it onto the water from a raised hand. Sliding it hand to hand on the surface doesn't count. Put it in play before you fake a shot.",
+  ],
+  [
+    "Ball off the end line",
+    "The end line is the lane line beside the goal. A ball that bounces off it back into the pool is live, so keep playing.",
   ],
   [
     "Dry pass vs. Wet pass",
@@ -143,6 +147,10 @@ const WHISTLES = [
     "2 short + 1 long whistle (cap # signal)",
     "Exclusion (kickout) — defender swims to the re-entry corner for 20 seconds (6-on-5). " +
     "Three personal fouls (exclusions or penalties) and you're out for the game.",
+  ],
+  [
+    "Exclusion + one-hand roll",
+    "Minor misconduct, such as taunting or shoving. A second one puts you out for the game.",
   ],
   ["1 long whistle + 5 fingers", "5 m penalty throw (also counts as a personal foul)."],
   ["1 long whistle + point to center", "Goal scored (or end of a quarter)."],

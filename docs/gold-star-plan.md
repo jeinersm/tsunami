@@ -727,9 +727,11 @@ The order of D2 to D8 is Claude's suggestion, and so is every "Done when".
 Tactical, rules, and coaching-workflow improvements identified in the water polo coach review (December 26, 2026).
 
 **Playbook & rules fixes: done.** The plays have goalie calls, handedness notes and exclusion-clock cues. The new player
-guide follows the [2026 USA Water Polo rules](https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/usawaterpolo.org/documents/2026/1/5/LevonUSAWPRulesEdit2026.pdf):
-30-second possession, 20 after an exclusion or corner throw, direct shots from outside 6 m, and a goal area that reaches
-2 m past each post. Swim sets work in yards or meters, with a ball set, a goalie set and hip mobility added.
+guide follows the [2026 USA Water Polo rules](https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/usawaterpolo.org/documents/2026/1/5/LevonUSAWPRulesEdit2026.pdf)
+with the [2027 changes](https://docs.google.com/document/d/1pfug3GizogfFGPbVllXqmtjW5nsH2FGsRfGk0pGuYyQ/edit), effective
+January 1, 2027: 30-second possession, a 20-second reset that events can choose to use, dribbling as a way to take a free
+throw, a live ball off the end line, minor misconduct exclusions, direct shots from outside 6 m, and a goal area that
+reaches 2 m past each post. Swim sets work in yards or meters, with a ball set, a goalie set and hip mobility added.
 
 **Skills progression (`fix/coach-reviewed-skills`, migration timestamp after Wave 2)**
 
