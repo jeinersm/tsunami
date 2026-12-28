@@ -239,12 +239,16 @@
       });
       return null;
     },
+    set_my_member_status: (a) => {
+      F.tables.profiles.find((x) => x.id === F.signInAs).member_status = a.p_status;
+      return a.p_status;
+    },
     confirm_my_profile: (a) => {
       if (!a.p.usaw_expires) return { error: { message: "Please fill in: USA Water Polo membership expiry date." } };
       F.saved = a.p;
       const me = F.tables.profiles.find((x) => x.id === F.signInAs);
       Object.assign(me, a.p, { profile_confirmed_at: new Date().toISOString() });
-      return me;
+      return { member_status: "active", ...me };
     },
     choose_usawp_membership: (a) => {
       if (!session) return { error: { message: "Sign in first." } };
@@ -259,7 +263,7 @@
         birthday: m.birthday || me.birthday,
         usaw_choice: null,
       });
-      return me;
+      return { member_status: "active", ...me };
     },
     my_membership_terms: () => F.terms || {},
     my_teamup_history: () => F.teamup || [],

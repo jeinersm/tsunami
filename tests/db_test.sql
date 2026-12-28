@@ -9809,6 +9809,7 @@ update public.profiles set role = 'coach' where id = :'W3_COACH';
     jsonb_array_length(public.my_video_clips()) = 0);
 rollback;
 \i supabase/migrations/20261227070000_close_account_wipe_allergies.sql
+\i supabase/migrations/20261227120000_social_only_status.sql
 -- Hotfix: close_account() wipes allergies, cap_numbers, season flags, and push queues, and fails if a new
 -- non-structural column is added to public.profiles without being handled in close_account().
 begin;
@@ -9846,6 +9847,12 @@ select pg_temp.chk('close_account: every non-structural profiles column is expli
       and c.column_name not in ('id', 'role', 'created_at', 'closed_at', 'stripe_customer_id',
                                 'code_of_conduct_at', 'profile_confirmed_at')
       and position(c.column_name in pg_get_functiondef('public.close_account(uuid)'::regprocedure)) = 0
+      and not exists (
+        select 1 from pg_trigger t
+        where t.tgrelid = 'public.profiles'::regclass and not t.tgisinternal and t.tgenabled in ('O', 'A')
+          and pg_get_triggerdef(t.oid) like '% BEFORE UPDATE OF closed_at ON %'
+          and pg_get_functiondef(t.tgfoid) ~ ('\mnew\.' || c.column_name || '\M\s*:=')
+      )
   ));
 rollback;
 
@@ -10015,5 +10022,36 @@ delete from net.sent;
 select public.request_email_send();
 select pg_temp.chk('cron tokens: email prefers the dedicated token',
   (select count(*) = 1 and bool_and(headers ->> 'x-cron-token' = 'fixture-email-only') from net.sent));
+rollback;
+-- Playing status is a private account preference, independent of registration and membership.
+begin;
+\set BREAK_PLAYER 3ba80000-0000-0000-0000-000000000001
+\set OTHER_PLAYER 3ba80000-0000-0000-0000-000000000002
+select pg_temp.acct(:'BREAK_PLAYER', 'Break', 'Player', date '1990-02-01');
+select pg_temp.acct(:'OTHER_PLAYER', 'Other', 'Player', date '1991-02-01');
+select pg_temp.as_user(:'BREAK_PLAYER');
+select pg_temp.chk('new playing status defaults to active', public.my_data() #>> '{profile,member_status}' = 'active');
+select public.set_my_member_status('break');
+select pg_temp.chk('the player can take a break and export that choice',
+  public.my_data() #>> '{profile,member_status}' = 'break');
+select pg_temp.fails('unsupported playing statuses are rejected', $$select public.set_my_member_status('away')$$,
+  'valid playing status');
+select pg_temp.fails('direct playing status writes are denied',
+  $$update public.profiles set member_status = 'active'$$, 'permission denied');
+select pg_temp.as_user(:'OTHER_PLAYER');
+select pg_temp.chk('another account keeps its own playing status',
+  public.my_data() #>> '{profile,member_status}' = 'active');
+select pg_temp.fails('visitors cannot change status', $$select public.set_my_member_status('social_only')$$,
+  'permission denied', 'anon');
+select pg_temp.as_user(:'BREAK_PLAYER');
+select public.set_my_member_status('active');
+select pg_temp.chk('players can return to active play', public.my_data() #>> '{profile,member_status}' = 'active');
+select public.set_my_member_status('social_only');
+select pg_temp.chk('players can choose social-only', public.my_data() #>> '{profile,member_status}' = 'social_only');
+select public.close_account(:'BREAK_PLAYER');
+select pg_temp.chk('closing the account resets the preference',
+  public.my_data() #>> '{profile,member_status}' = 'active');
+select pg_temp.fails('a closed account cannot set its playing status', $$select public.set_my_member_status('break')$$,
+  'Account unavailable');
 rollback;
 \echo ALL DB TESTS PASSED
