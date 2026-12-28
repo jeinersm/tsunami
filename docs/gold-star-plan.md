@@ -26,7 +26,7 @@ As of December 27, 2026. "Left" also covers items that are built but not yet pro
 **To build**
 
 - [x] The season recap's rank and match (Phase 7).
-- [ ] Tournaments (Phase 8): cap numbers (T5). T1 to T4 are built.
+- [x] Tournaments (Phase 8): T1 to T5 are built.
 - [ ] Player development (Phase 9): the coach review follow-ups below, the on-deck practice-plan upgrades, then D9.
 
 **To try or check**
@@ -669,6 +669,7 @@ What a player sees:
   - The player's cap shows on their confirmation once the coach saves it.
   - *Done when:* no number appears twice on a team, every number is allowed for that player's position, and no cap
     number appears on any other kind of session.
+  - [x] Built (migration `20261228180000_tournament_caps.sql`).
 
 ### Confirmed by James (Dec 26, 2026)
 
