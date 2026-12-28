@@ -315,6 +315,7 @@ let shot = 0;
 // Sun high-contrast pool-deck mode tokens and theme helpers took coach tools just past 206, now 207.
 // Dec 28: the Features panel in Setup (0.6 KB) took coach tools just past 210, now 212.
 // Big tournament weeks add the Pacific-date check to the shared shell. Booking now uses 147 KB of budget.
+// Primary nav strip and account jump-pills add ~0.5 KB gzipped to the shared shell. Coach tools now uses 207 KB.
 const BUDGETS = [
   {
     name: "Booking screen",
