@@ -9860,6 +9860,7 @@ select pg_temp.chk('close_account: every non-structural profiles column is expli
 rollback;
 
 \i supabase/migrations/20261228000000_coach_reviewed_skill_progression.sql
+\i supabase/migrations/20261228020000_declarative_invariants.sql
 -- Coach review: the new skills are on the checklist under the right tiers.
 begin;
 \set CR_P 92ab0000-0000-0000-0000-0000000000a1
@@ -10238,6 +10239,32 @@ select pg_temp.chk('the import leaves roster names alone',
 select public.close_account(:'LEGAL_PLAYER');
 select pg_temp.chk('close_account wipes the legal name',
   (select legal_name is null from public.profiles where id = :'LEGAL_PLAYER'));
+rollback;
+
+-- Wave 2 PR 09: declarative signup_status_transitions guard.
+begin;
+\set W2_T 92a90000-0000-0000-0000-0000000000a1
+select pg_temp.acct(:'W2_T', 'Trans', 'Guard', date '1990-01-01');
+insert into public.practices (id, title, starts_at, ends_at, field_cap, goalie_cap, opens_at) values
+  ('92a90000-0000-0000-0000-0000000000b1', 'PR09 Pool',
+   now() + interval '2 days', now() + interval '2 days 2 hours', 2, 1, now() - interval '1 hour');
+select pg_temp.as_user(:'W2_T');
+select id as st_id from public.claim_spot('92a90000-0000-0000-0000-0000000000b1', 'field') \gset
+select pg_temp.as_user(null);
+
+select pg_temp.fails('transitions: pending cannot jump directly to waitlist',
+  format('update public.signups set status = %L where id = %L', 'waitlist', :'st_id'),
+  'Illegal signup status transition: pending -> waitlist');
+
+update public.signups set status = 'cancelled', cancel_reason = 'self' where id = :'st_id';
+select pg_temp.fails('transitions: self-cancelled signup cannot return to confirmed',
+  format('update public.signups set status = %L where id = %L', 'confirmed', :'st_id'),
+  'Only an expired signup may move from cancelled to confirmed');
+
+update public.signups set cancel_reason = 'expired' where id = :'st_id';
+update public.signups set status = 'confirmed' where id = :'st_id';
+select pg_temp.chk('transitions: expired signup may return to confirmed',
+  (select status = 'confirmed' from public.signups where id = :'st_id'));
 rollback;
 
 \echo ALL DB TESTS PASSED
