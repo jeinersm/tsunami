@@ -525,6 +525,10 @@
       Object.assign(player, { answer: "out", role: null, status: null, team: null });
       return null;
     },
+    coach_mark_tournament_paid: ({ p_tournament, p_user, p_paid }) => {
+      F.tournamentRosters[p_tournament].find((x) => x.user_id === p_user).payment = p_paid ? "paid_outside" : "due";
+      return null;
+    },
     coach_set_tournament_teams: ({ p_tournament, p_teams }) => {
       for (const player of F.tournamentRosters[p_tournament]) {
         if (player.user_id in p_teams) player.team = p_teams[player.user_id];
@@ -995,7 +999,7 @@
               return {
                 data: {
                   url: (F.checkoutUrl || "https://checkout.stripe.test/pay/") +
-                    (body.signup_id || body.plan_id || (body.pack ? "pack" : "")),
+                    (body.signup_id || body.plan_id || body.tournament_id || (body.pack ? "pack" : "")),
                 },
                 error: null,
               };
