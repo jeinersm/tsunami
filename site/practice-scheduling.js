@@ -1,6 +1,6 @@
 // Practice editor and scheduling dialogs. Saved schedules still go through Supabase and its database rules.
 import { showProblem } from "./problems.js?v=__BUILD__";
-import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
+import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { add, F, fill, h, ms, pacificDate, plural, range, TZ } from "./view-helpers.js?v=__BUILD__";
 
 // "2026-12-08" + "18:45" in Pacific time -> epoch ms, whatever the viewer's own time zone.
@@ -129,23 +129,10 @@ function practiceDatePicker(today, changed) {
 }
 
 export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnabled, what }) {
-  async function cancelPractice(p) {
-    if (
-      !(await ask(
-        "Cancel this " + what(p) + "?",
-        "Everyone signed up is cancelled. Card payments are refunded in full and members get the practice back.",
-        "Cancel " + what(p),
-        true,
-      ))
-    ) return;
-    act(
-      () => fn("cancel-practice", { practice_id: p.id }),
-      (r) =>
-        "Cancelled. " + r.refunded + " refund" + (r.refunded === 1 ? "" : "s") + " sent." +
-        (r.pending ? " " + r.pending + " awaiting Stripe." : "") +
-        (r.failed && r.failed.length ? " " + r.failed.length + " failed; check Practices or Reports." : ""),
-    );
-  }
+  const cancelPractice = (p, urgentOnly = false) =>
+    import("./pool-closure-dialog.js?v=__BUILD__")
+      .then((m) => m.cancelPractice(p, urgentOnly, { act, modal, what }))
+      .catch(() => showProblem("Couldn't open the cancellation dialog. Try again."));
   async function deletePractice(p) {
     if (await ask("Delete this " + what(p) + "?", "Nobody has signed up, so it is simply removed.", "Delete", true)) {
       act(() => q(sb.from("practices").delete().eq("id", p.id)), "Deleted.");

@@ -338,6 +338,55 @@ Deno.test("the other admin tools answer with what happened, or why not", opts, a
   assertEquals((await call("reconcile-pack-checkout", half, { token: admin })).status, 400);
 });
 
+Deno.test(
+  "bank payout sync is read-only, two-step admin-only, and stores only daily USD bank totals",
+  opts,
+  async () => {
+    const { stripe: client } = await import("../../supabase/functions/_shared/lib.ts");
+    const original = client.payouts;
+    const sent: unknown[] = [];
+    const stamp = Date.parse("2025-01-03T00:00:00Z") / 1000;
+    Object.assign(client, {
+      payouts: {
+        list(query: unknown) {
+          sent.push(query);
+          return [
+            { type: "bank_account", currency: "usd", arrival_date: stamp, amount: 7500 },
+            { type: "bank_account", currency: "usd", arrival_date: stamp, amount: 2500 },
+            { type: "card", currency: "usd", arrival_date: stamp, amount: 500 },
+            { type: "bank_account", currency: "cad", arrival_date: stamp, amount: 2000 },
+          ];
+        },
+      },
+    });
+    try {
+      const args = { payout_from: "2025-01-02", payout_to: "2025-01-04" };
+      assertEquals((await call("money-check", args, { token: adminPasswordOnly })).status, 403);
+      assertEquals((await call("money-check", args, { headers: { "x-cron-token": CRON_TOKEN } })).status, 403);
+      assertEquals((await call("money-check", { ...args, payout_to: "2025-02-30" }, { token: admin })).status, 400);
+      assertEquals((await call("money-check", { ...args, payout_to: "2027-01-04" }, { token: admin })).status, 400);
+      assertEquals((await call("money-check", args, { token: admin })).status, 200);
+      assertEquals(sent.length, 1);
+      const rows = await sql`select day::text, cents::integer from public.treasurer_payout_days order by day`;
+      assertEquals(rows.map((row) => [row.day, row.cents]), [
+        ["2025-01-02", 0],
+        ["2025-01-03", 10000],
+        ["2025-01-04", 0],
+      ]);
+      Object.assign(client, {
+        payouts: {
+          list: () => {
+            throw new Error("Offline");
+          },
+        },
+      });
+      assertEquals((await call("money-check", args, { token: admin })).status, 502);
+    } finally {
+      Object.assign(client, { payouts: original });
+    }
+  },
+);
+
 Deno.test("queued emails leave from the club's address, under its name", opts, async () => {
   await sql`delete from public.email_outbox`;
   post.mail.length = 0;
