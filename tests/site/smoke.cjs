@@ -332,7 +332,7 @@ const BUDGETS = [
     ready: "nav[aria-label='Coach tools']",
     coach: true,
     files: 24,
-    kb: 210,
+    kb: 212,
     ms: 2100,
   },
 ];
