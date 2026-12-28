@@ -287,6 +287,56 @@ export function createCoachCheckin({
     );
   }
 
+  // Positions any coach can mark. Auto-balance spreads them out, a center first.
+  const POSITIONS = [
+    { key: "plays_set", name: "Set", mark: "S", weight: 4 },
+    { key: "plays_hole_d", name: "Hole D", mark: "D", weight: 4 },
+    { key: "lefty", name: "Lefty", mark: "L", weight: 1 },
+  ];
+  const positionsOf = (s) => POSITIONS.filter((x) => s[x.key]);
+  function positionEditor(s) {
+    return h(
+      "div",
+      { class: "row wrap", role: "group", "aria-label": "Positions for " + fullName(s) },
+      POSITIONS.map((x) =>
+        h("button", {
+          class: "btn sm",
+          "data-k": "position:" + x.key,
+          "aria-pressed": String(!!s[x.key]),
+          text: x.name,
+          onclick: () => {
+            const next = { ...s, [x.key]: !s[x.key] };
+            act(() =>
+              rpc("coach_set_positions", {
+                p_player: s.user_id,
+                p_set: !!next.plays_set,
+                p_hole_d: !!next.plays_hole_d,
+                p_lefty: !!next.lefty,
+              }), "Positions saved.");
+          },
+        })
+      ),
+    );
+  }
+  // Who a coach has to work with: everyone checked in, or everyone signed up until the first check-in. Left out when no
+  // one has a cohort or a position, and goalies are counted in the line above it.
+  function rosterMix(going, here) {
+    const people = (here.length ? here : going).filter((s) => s.role !== "goalie");
+    if (!people.some((s) => s.cohort || positionsOf(s).length)) return null;
+    const count = (test) => people.filter(test).length;
+    const parts = [
+      ...Object.keys(COHORTS).map((k) => [k, count((s) => s.cohort === k)]),
+      ["No cohort", count((s) => !s.cohort)],
+      ...POSITIONS.map((x) => [x.name, count((s) => s[x.key])]),
+    ].filter(([, n]) => n);
+    return h(
+      "div",
+      { class: "ci-sub", id: "ci-mix" },
+      h("span", { text: here.length ? "Here now:" : "Signed up:" }),
+      parts.map(([name, n]) => h("span", {}, name + " ", h("b", { text: String(n) }))),
+    );
+  }
+
   // Shuffle within each cohort, dealing to the smallest eligible teams first.
   // In paired splits, place A and C before B so B can fill the smaller pair.
   // Players without a cohort still participate, without assuming their skill.
@@ -312,7 +362,38 @@ export function createCoachCheckin({
         counts[key]++;
       }
     }
-    return plan;
+    return spreadPositions(field, colors, plan);
+  }
+  // Then swap players of the same cohort between teams while that spreads centers, hole defenders and left-handers more
+  // evenly. Swapping within a cohort leaves every team's size and cohort mix as they were.
+  function spreadPositions(field, colors, plan) {
+    const has = Object.fromEntries(colors.map((k) => [k, POSITIONS.map(() => 0)]));
+    for (const s of field) POSITIONS.forEach((x, i) => has[plan[s.signup_id]][i] += s[x.key] ? 1 : 0);
+    // How much a swap of a and b lowers the sum of squares of each position's count, which is least when it's even.
+    const gain = (a, b) =>
+      POSITIONS.reduce((sum, x, i) => {
+        const move = (b[x.key] ? 1 : 0) - (a[x.key] ? 1 : 0); // what a's team gains
+        const from = has[plan[a.signup_id]][i], to = has[plan[b.signup_id]][i];
+        return sum + x.weight * (from ** 2 + to ** 2 - (from + move) ** 2 - (to - move) ** 2);
+      }, 0);
+    for (;;) {
+      let best = null, most = 0;
+      for (const [n, a] of field.entries()) {
+        for (const b of field.slice(n + 1)) {
+          if ((a.cohort || null) !== (b.cohort || null) || plan[a.signup_id] === plan[b.signup_id]) continue;
+          const g = gain(a, b);
+          if (g > most) [best, most] = [[a, b], g];
+        }
+      }
+      if (!best) return plan;
+      const [a, b] = best;
+      POSITIONS.forEach((x, i) => {
+        const move = (b[x.key] ? 1 : 0) - (a[x.key] ? 1 : 0);
+        has[plan[a.signup_id]][i] += move;
+        has[plan[b.signup_id]][i] -= move;
+      });
+      [plan[a.signup_id], plan[b.signup_id]] = [plan[b.signup_id], plan[a.signup_id]];
+    }
   }
 
   // Send moves and splits atomically. A stale screen or undo must not silently
@@ -475,6 +556,7 @@ export function createCoachCheckin({
           ? h("span", { text: others.filter((s) => s.status === "waitlist").length + " on the waitlist" })
           : null,
       ),
+      c.wrap || !hasTeams(p) ? null : rosterMix(going, here),
     );
     if (c.wrap) return [back, head, ...wrapView(p, c, going, here)];
     const compact = h(
@@ -484,6 +566,7 @@ export function createCoachCheckin({
         text: p.title + " · " + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + tm(p.start),
       }),
       h("small", { text: field.length + " field · " + goalies.length + " goalies" }),
+      rosterMix(going, here),
     );
     const topRow = h(
       "div",
@@ -727,7 +810,7 @@ export function createCoachCheckin({
         ? h(
           "div",
           { class: "ci-more" },
-          hasTeams(p) && s.role !== "goalie" ? cohortEditor(s) : null,
+          hasTeams(p) && s.role !== "goalie" ? [cohortEditor(s), positionEditor(s)] : null,
           s.medical_notes ? h("div", { class: "medical" }, h("b", { text: "Medical note: " }), s.medical_notes) : null,
           s.allergies ? h("div", { class: "medical" }, h("b", { text: "Allergies: " }), s.allergies) : null,
           s.staff_note ? h("div", { class: "staff-note" }, h("b", { text: "Staff note: " }), s.staff_note) : null,
@@ -838,11 +921,16 @@ export function createCoachCheckin({
             shown !== name && name,
             pronounsOf(s),
             s.cohort && "Cohort " + s.cohort,
+            ...positionsOf(s).map((x) => x.name),
             teamOf(s.team)?.[1] || "Unassigned",
           ].filter(Boolean).join(", "),
         },
-        h("span", { class: "team-level", "aria-hidden": "true", text: s.cohort || "–" }),
+        // The cohort and position letters are drawn by the stylesheet: the label says them in full.
+        h("span", { class: "team-level", "data-mark": s.cohort || "–" }),
         h("span", { class: "team-name", text: shown }),
+        positionsOf(s).length
+          ? h("span", { class: "team-marks", "data-mark": positionsOf(s).map((x) => x.mark).join(" ") })
+          : null,
         h("span", { class: "team-grip", "aria-hidden": "true" }),
       );
     }
@@ -881,6 +969,15 @@ export function createCoachCheckin({
             )
           ),
         ),
+        field.some((s) => positionsOf(s).length)
+          ? h(
+            "div",
+            { class: "team-mix" },
+            POSITIONS.map((x) =>
+              h("span", { title: x.name }, x.mark + " ", h("b", { text: String(rows.filter((s) => s[x.key]).length) }))
+            ),
+          )
+          : null,
         rows.map(person),
       );
     }
@@ -978,6 +1075,9 @@ export function createCoachCheckin({
           }),
         ),
         field.length ? board : h("p", { class: "muted", text: "No field players signed up yet." }),
+        field.some((s) => positionsOf(s).length)
+          ? h("small", { class: "muted", text: POSITIONS.map((x) => x.mark + " · " + x.name).join(", ") })
+          : null,
         goalies.length ? h("small", { class: "muted", text: "Goalies · " + goalies.map(fullName).join(", ") }) : null,
       ),
     ];
