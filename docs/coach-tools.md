@@ -36,22 +36,27 @@ The row at the top has four groups: **Today** (Practices), **People** (Members, 
 
   When USA Water Polo keeps two memberships for one person, the import combines them into one card and the player picks
   theirs on their Account page.
-- **Tiers**: Drop In and Member are automatic (by membership). Comp (free practices) and Blocked (cannot sign up) are
-  set by a coach. Add your own: a practice price, practices included each month, and early access in hours for
-  practices and for events.
+- **Tiers** (off until an admin turns on Player tiers in Setup, Features): Drop In and Member are automatic (by
+  membership). Add your own and put players on them. A tier controls who can sign up and early access in hours for
+  practices and for events. It never changes a price. Blocking a player works whether tiers are on or off.
 - **Payments**: every payment with a receipt number, filters by status (Paid, Partly refunded, Refunded) and practice
   date, totals, and a Refund button for any amount up to what is left. Refunds made in Stripe show up here too.
   Above it: **Still owed** (players a coach added who have not paid: Charge card, Copy Pay link, Mark paid, Waive) and
   **Failed membership payments** (Stripe's retries, and when coverage stops).
 - **Setup**: a **pause switch** for bookings and payments (admins; for the switch from TeamUp or a problem after
   opening: players cannot book, claim, switch role, pay or buy, while Stripe events, refunds, emails, cancelling and
-  coach actions carry on; held spots get back the time lost on resume), prices and refund rules (with who changed them last), tiers, agreements (code of conduct, privacy
+  coach actions carry on; held spots get back the time lost on resume), **feature switches** (below), prices and refund rules (with who changed them last), tiers, agreements (code of conduct, privacy
   policy and the USA Water Polo agreement, versioned; a new version keeps the statements players tick, one per line,
   unless the coach edits them, and asks everyone to agree again unless the coach unticks that; the USA Water Polo
   agreement has statements for members and for players on a trial, and players say which applies; "Fix text" never
   changes the statements), memberships, **discount codes** (% off,
   dates, usage limit, drop-ins and/or memberships, never Olympic Club; players type a code, there is no list), pools and
   coaches.
+
+**Feature switches.** Setup, Features lists the optional parts of the app, each with a button to turn it on or off for the
+whole club (admins only; each change is in Reports, Activity). Off hides the feature's screens and the database refuses
+new changes to it. Nothing is deleted, and rules saved earlier, such as an event limited to a tier, still apply. A switch
+is listed only once the feature it controls is built. Today that is Player tiers.
 
 **Two-step sign-in.** Coaches see players' contact, emergency and medical details and can refund payments, so Coach
 tools need a 6-digit code from an authenticator app (1Password, Google Authenticator, Authy, Microsoft Authenticator)

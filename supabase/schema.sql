@@ -4508,6 +4508,40 @@ end;
 $$;
 
 --
+-- Name: coach_set_features(jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_set_features(p_features jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare defaults jsonb := public.feature_defaults(); before jsonb; f record;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  if p_features is null or jsonb_typeof(p_features) <> 'object' then
+    raise exception 'Choose a feature to change.';
+  end if;
+  for f in select * from jsonb_each(p_features) loop
+    if not defaults ? f.key then raise exception 'Unknown feature: %', f.key; end if;
+    if jsonb_typeof(f.value) <> 'boolean' then raise exception 'A feature is either on or off.'; end if;
+  end loop;
+
+  select defaults || st.features into before from public.settings st where st.id = 1 for update;
+  perform set_config('tsunami.feature_switch', 'on', true);
+  update public.settings set features = features || p_features where id = 1 and before || p_features <> before;
+  perform set_config('tsunami.feature_switch', '', true);
+
+  for f in select * from jsonb_each(p_features) order by key loop
+    if before -> f.key is distinct from f.value then
+      perform public.log_action((select auth.uid()), 'feature', null, null,
+        case when f.value = 'true'::jsonb then 'Turned on ' else 'Turned off ' end || replace(f.key, '_', ' '));
+    end if;
+  end loop;
+  return before || p_features;
+end;
+$$;
+
+--
 -- Name: coach_set_no_show(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4642,7 +4676,12 @@ CREATE FUNCTION public.coach_set_tier(p_user uuid, p_tier uuid, p_until date, p_
     AS $$
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
-  if p_tier is not null and not exists (select 1 from public.tiers where id = p_tier) then raise exception 'No such tier.'; end if;
+  if not public.feature_enabled('tiers') then
+    raise exception 'Player tiers are off. An admin can turn them on in Coach tools, Setup, Features.';
+  end if;
+  if p_tier is not null and not exists (select 1 from public.tiers where id = p_tier) then
+    raise exception 'No such tier.';
+  end if;
   update public.profiles set tier_id = p_tier, tier_until = case when p_tier is null then null else p_until end,
     tier_note = coalesce(p_note, '')
   where id = p_user;
@@ -6496,6 +6535,32 @@ end;
 $$;
 
 --
+-- Name: feature_defaults(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.feature_defaults() RETURNS jsonb
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  select '{"tiers": false}'::jsonb
+$$;
+
+--
+-- Name: feature_enabled(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.feature_enabled(p_key text) RETURNS boolean
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare fallback jsonb := public.feature_defaults() -> p_key;
+begin
+  if fallback is null then raise exception 'Unknown feature: %', coalesce(p_key, 'none'); end if;
+  return coalesce((select st.features -> p_key from public.settings st where st.id = 1), fallback)::boolean;
+end;
+$$;
+
+--
 -- Name: fill_tournament(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -6817,6 +6882,22 @@ begin
        is distinct from (old.bookings_paused_at, old.bookings_paused_note, old.bookings_paused_by)
      and coalesce(current_setting('tsunami.pause_switch', true), '') <> 'on' then
     raise exception 'Use the pause switch in Coach tools, Setup, to pause or resume bookings.';
+  end if;
+  return new;
+end;
+$$;
+
+--
+-- Name: guard_features(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.guard_features() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+begin
+  if coalesce(current_setting('tsunami.feature_switch', true), '') <> 'on' then
+    raise exception 'Use Features in Coach tools, Setup, to turn a feature on or off.';
   end if;
   return new;
 end;
@@ -9745,6 +9826,22 @@ CREATE FUNCTION public.refuse_if_bookings_paused() RETURNS void
 declare msg text := public.bookings_paused_message();
 begin
   if msg is not null then raise exception '%', msg; end if;
+end;
+$$;
+
+--
+-- Name: refuse_tier_changes_when_off(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.refuse_tier_changes_when_off() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if auth.uid() is not null and not public.feature_enabled('tiers') then
+    raise exception 'Player tiers are off. An admin can turn them on in Coach tools, Setup, Features.';
+  end if;
+  return coalesce(new, old);
 end;
 $$;
 
@@ -14323,9 +14420,11 @@ CREATE TABLE public.settings (
     bookings_paused_at timestamp with time zone,
     bookings_paused_note text,
     bookings_paused_by uuid,
+    features jsonb DEFAULT '{}'::jsonb NOT NULL,
     CONSTRAINT settings_auto_promote_hours_check CHECK ((auto_promote_hours >= 0)),
     CONSTRAINT settings_bookings_paused_note_check CHECK ((char_length(bookings_paused_note) <= 300)),
     CONSTRAINT settings_drop_in_cents_check CHECK ((drop_in_cents >= 0)),
+    CONSTRAINT settings_features_check CHECK ((jsonb_typeof(features) = 'object'::text)),
     CONSTRAINT settings_full_refund_hours_check CHECK ((full_refund_hours >= 0)),
     CONSTRAINT settings_id_check CHECK ((id = 1)),
     CONSTRAINT settings_late_booking_hours_check CHECK (((late_booking_hours >= 0) AND (late_booking_hours <= 336))),
@@ -14389,6 +14488,12 @@ COMMENT ON COLUMN public.settings.pack_bootcamp IS 'The bootcamp the pack is sol
 --
 
 COMMENT ON COLUMN public.settings.bookings_paused_at IS 'When an admin paused bookings and payments; null when open. Change it only with coach_set_bookings_paused().';
+
+--
+-- Name: COLUMN settings.features; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.features IS 'Feature switches an admin has changed from feature_defaults(). Change it only with coach_set_features().';
 
 --
 -- Name: signup_checkout_attempts; Type: TABLE; Schema: public; Owner: -
@@ -16188,6 +16293,18 @@ CREATE TRIGGER practices_no_delete BEFORE DELETE ON public.practices FOR EACH RO
 CREATE TRIGGER practices_push AFTER UPDATE OF cancelled, starts_at, ends_at, title, address ON public.practices FOR EACH ROW EXECUTE FUNCTION public.practice_to_push();
 
 --
+-- Name: practices practices_tiers_feature_switch_insert; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER practices_tiers_feature_switch_insert BEFORE INSERT ON public.practices FOR EACH ROW WHEN ((new.eligibility = 'tiers'::text)) EXECUTE FUNCTION public.refuse_tier_changes_when_off();
+
+--
+-- Name: practices practices_tiers_feature_switch_update; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER practices_tiers_feature_switch_update BEFORE UPDATE OF eligibility ON public.practices FOR EACH ROW WHEN (((new.eligibility = 'tiers'::text) AND (old.eligibility <> 'tiers'::text))) EXECUTE FUNCTION public.refuse_tier_changes_when_off();
+
+--
 -- Name: profiles profiles_closed_027; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -16266,6 +16383,12 @@ CREATE TRIGGER reset_practice_teams AFTER UPDATE ON public.practices FOR EACH RO
 CREATE TRIGGER settings_guard_bookings_pause BEFORE UPDATE ON public.settings FOR EACH ROW EXECUTE FUNCTION public.guard_bookings_pause();
 
 --
+-- Name: settings settings_guard_features; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER settings_guard_features BEFORE UPDATE ON public.settings FOR EACH ROW WHEN ((new.features IS DISTINCT FROM old.features)) EXECUTE FUNCTION public.guard_features();
+
+--
 -- Name: settings settings_stamp; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -16312,6 +16435,12 @@ CREATE TRIGGER signups_owed_settled AFTER UPDATE ON public.signups FOR EACH ROW 
 --
 
 CREATE TRIGGER signups_refund_owed BEFORE UPDATE OF status ON public.signups FOR EACH ROW EXECUTE FUNCTION public.signup_refund_owed();
+
+--
+-- Name: tiers tiers_feature_switch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tiers_feature_switch BEFORE INSERT OR DELETE OR UPDATE ON public.tiers FOR EACH ROW EXECUTE FUNCTION public.refuse_tier_changes_when_off();
 
 --
 -- Name: profiles usawp_clear_status; Type: TRIGGER; Schema: public; Owner: -
@@ -18887,6 +19016,14 @@ GRANT ALL ON FUNCTION public.coach_set_complimentary(p_user uuid, p_on boolean, 
 GRANT ALL ON FUNCTION public.coach_set_complimentary(p_user uuid, p_on boolean, p_note text) TO service_role;
 
 --
+-- Name: FUNCTION coach_set_features(p_features jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_set_features(p_features jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_set_features(p_features jsonb) TO service_role;
+GRANT ALL ON FUNCTION public.coach_set_features(p_features jsonb) TO authenticated;
+
+--
 -- Name: FUNCTION coach_set_no_show(p_signup uuid, p_value boolean); Type: ACL; Schema: public; Owner: -
 --
 
@@ -19402,6 +19539,20 @@ REVOKE ALL ON FUNCTION public.expire_holds_signups() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.expire_holds_signups() TO service_role;
 
 --
+-- Name: FUNCTION feature_defaults(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.feature_defaults() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.feature_defaults() TO service_role;
+
+--
+-- Name: FUNCTION feature_enabled(p_key text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.feature_enabled(p_key text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.feature_enabled(p_key text) TO service_role;
+
+--
 -- Name: FUNCTION fill_tournament(p_tournament uuid, p_skip_notice uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -19540,6 +19691,13 @@ GRANT ALL ON FUNCTION public.gen_salt(text, integer) TO service_role;
 
 REVOKE ALL ON FUNCTION public.guard_bookings_pause() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.guard_bookings_pause() TO service_role;
+
+--
+-- Name: FUNCTION guard_features(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.guard_features() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.guard_features() TO service_role;
 
 --
 -- Name: FUNCTION guard_pack_credit(); Type: ACL; Schema: public; Owner: -
@@ -20582,6 +20740,13 @@ GRANT ALL ON FUNCTION public.refunds_due(p_signup uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.refuse_if_bookings_paused() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.refuse_if_bookings_paused() TO service_role;
+
+--
+-- Name: FUNCTION refuse_tier_changes_when_off(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.refuse_tier_changes_when_off() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.refuse_tier_changes_when_off() TO service_role;
 
 --
 -- Name: FUNCTION rejected_pack_checkouts_settled(p_purchase uuid); Type: ACL; Schema: public; Owner: -

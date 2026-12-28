@@ -84,7 +84,7 @@ export function createCoachMembers({
       ["unconfirmed", "Details not confirmed", (m) => !m.profile_confirmed_at],
       ["blocked", "Blocked", (m) => !m.can_sign_up],
     ];
-    if (tiersEnabled) { for (const t of tiers) f.push(["tier:" + t.id, t.name, (m) => m.tier_id === t.id]); }
+    if (tiersEnabled()) { for (const t of tiers) f.push(["tier:" + t.id, t.name, (m) => m.tier_id === t.id]); }
     return f;
   }
   function memberRows(list, openMember) {
@@ -108,7 +108,7 @@ export function createCoachMembers({
             h(
               "div",
               { class: "stats" },
-              tiersEnabled
+              tiersEnabled()
                 ? h("span", {
                   class: "chip" + (m.can_sign_up ? m.tier_set ? " blue" : "" : " bad"),
                   text: m.tier_name + (m.tier_set && m.tier_until ? " to " + m.tier_until.slice(5) : ""),
@@ -771,14 +771,14 @@ export function createCoachMembers({
           },
         }),
       ),
-      tiersEnabled ? h("h4", { text: "Tier" }) : null,
-      tiersEnabled
+      tiersEnabled() ? h("h4", { text: "Tier" }) : null,
+      tiersEnabled()
         ? h("p", {
           class: "muted",
           text: "Tiers control signup eligibility and early access (not pricing).",
         })
         : null,
-      !tiersEnabled ? null : h(
+      !tiersEnabled() ? null : h(
         "div",
         { class: "grid2" },
         h(
@@ -815,7 +815,7 @@ export function createCoachMembers({
           }),
         ),
       ),
-      tiersEnabled
+      tiersEnabled()
         ? h(
           "label",
           { class: "f" },
@@ -884,7 +884,7 @@ export function createCoachMembers({
           "span",
           { class: "row" },
           h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
-          tiersEnabled
+          tiersEnabled()
             ? h("button", {
               class: "btn primary",
               text: "Save tier",
