@@ -2,7 +2,7 @@
 
 What each Coach tools screen does. Moved from README.md on Dec 22, 2026.
 
-The row at the top has four groups: **Today** (Practices), **People** (Members, USA Water Polo, TeamUp), **Money**
+The row at the top has four groups: **Today** (Practices), **People** (Members, USA Water Polo, TeamUp, Club records), **Money**
 (Payments, Reports) and **Setup**. People and Money open a list to pick from.
 
 - **Practices**: add practices and events or tournaments, edit them, see what needs attention (refunds that
@@ -49,6 +49,15 @@ The row at the top has four groups: **Today** (Practices), **People** (Members, 
 
   When USA Water Polo keeps two memberships for one person, the import combines them into one card and the player picks
   theirs on their Account page.
+- **Club records** (admins; each half has its own switch in Setup, Features):
+  - **Voting members**: who can vote today, how many make a quorum (40%, rounded up), and what the rest are missing.
+    **Download member register (CSV)** has each member's name, postal address, membership class and voting standing.
+  - **Club deadlines**: pool safety meetings (due every 90 days), the USA Water Polo club renewal, insurance, and each
+    coach's Level 1, CPR, SafeSport and background check. Warnings show here and in Reports, under Problems: 15 days
+    ahead for a safety meeting, 30 days ahead for the rest.
+- **Team news** (Training, Team news): post announcements with a first and last day. With **Pinned announcements** on in
+  Setup, Features (off to begin with), a coach can also pin one to the top of Practices. Players can hide it on their
+  own device.
 - **Tiers** (off until an admin turns on Player tiers in Setup, Features): Drop In and Member are automatic (by
   membership). Add your own and put players on them. A tier controls who can sign up and early access in hours for
   practices and for events. It never changes a price. Blocking a player works whether tiers are on or off.

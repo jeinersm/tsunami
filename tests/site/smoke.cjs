@@ -16,6 +16,7 @@
 const { chromium, devices } = require("playwright");
 const { testAppErrors, testSentErrors } = require("./app-errors.cjs");
 const { testCapNumbers } = require("./cap-numbers.cjs");
+const { testClubRecords } = require("./club-records.cjs");
 const { testPlayMirror } = require("./play-mirror.cjs");
 const { testPlays } = require("./plays.cjs");
 const { testTournaments } = require("./tournaments.cjs");
@@ -2914,7 +2915,7 @@ async function done(t) {
       return (await nav.locator("details[open] a").allInnerTexts()).join(", ");
     };
     ok(
-      await sections("People") === "Members, USA Water Polo, TeamUp" &&
+      await sections("People") === "Members, USA Water Polo, TeamUp, Club records" &&
         await sections("Money") === "Payments, Reports",
       "a group's other sections open in a list, one list at a time",
     );
@@ -3813,6 +3814,7 @@ async function done(t) {
     await done(t);
 
     await testTournaments({ browser, base, page, done, ok, fixtures });
+    await testClubRecords({ browser, base, page, done, ok, fixtures, coachFixtures });
     await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
 
     // 12. Event card for a player: name, tags, dates, and the database's reason they cannot sign up.
@@ -5311,7 +5313,7 @@ async function done(t) {
     const featuresBox = t.p.locator("#features");
     ok(
       /Player tiers/.test(await featuresBox.innerText()) &&
-        await featuresBox.getByText("Off", { exact: true }).isVisible(),
+        await featuresBox.locator(".li", { hasText: "Player tiers" }).getByText("Off", { exact: true }).isVisible(),
       "setup: Features lists player tiers, off to begin with",
     );
     await featuresBox.getByRole("button", { name: "Turn on player tiers" }).click();
@@ -10244,7 +10246,7 @@ async function done(t) {
         "practice-scheduling.js",
       ];
       // Loaded only when a coach opens the USA Water Polo tab, or uploads a CSV.
-      const TAB_MODULES = ["coach-usawp.js", "csv.js"];
+      const TAB_MODULES = ["coach-club.js", "coach-usawp.js", "csv.js"];
       const hasVersion = (
         p,
         build,
