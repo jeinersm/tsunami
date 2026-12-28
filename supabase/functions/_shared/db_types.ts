@@ -212,7 +212,6 @@ export interface DbFunctions {
   membership_allowance: { p_user: string | null };
   membership_code_check: { p_sub: string | null; p_code: string | null };
   membership_purchase_terms: { p_user: string | null; p_plan: string | null };
-  membership_terms_before_codes: { p_user: string | null; p_plan: string | null };
   membership_used: { p_user: string | null; p_start: string | null };
   merge_checkout_refund_state: { p_refund: string | null; p_state: string | null };
   missing_agreement: { p_user: string | null };
@@ -220,12 +219,9 @@ export interface DbFunctions {
   my_account_credit: Record<string, never>;
   my_cancellation_quote: { p_signup: string | null };
   my_data: Record<string, never>;
-  my_data_before_credit: Record<string, never>;
   my_discount_code: Record<string, never>;
   my_history: Record<string, never>;
   my_membership: Record<string, never>;
-  my_membership_before_bank_failure: Record<string, never>;
-  my_membership_before_pause: Record<string, never>;
   my_membership_terms: Record<string, never>;
   my_owed: Record<string, never>;
   my_pack: Record<string, never>;
@@ -269,7 +265,6 @@ export interface DbFunctions {
   practice_limits: Record<string, never>;
   practice_no_delete: Record<string, never>;
   practice_to_push: Record<string, never>;
-  pricing_before_codes: { p_user: string | null; p_practice: string | null };
   pricing_for: { p_user: string | null; p_practice: string | null };
   process_teamup_import_queue: Record<string, never>;
   profile_coc_accept: Record<string, never>;
@@ -583,7 +578,6 @@ export interface DbFunctionReturns {
   membership_allowance: number | null;
   membership_code_check: Json;
   membership_purchase_terms: Json;
-  membership_terms_before_codes: Json;
   membership_used: number | null;
   merge_checkout_refund_state: string | null;
   missing_agreement: string | null;
@@ -591,12 +585,9 @@ export interface DbFunctionReturns {
   my_account_credit: Json;
   my_cancellation_quote: Json;
   my_data: Json;
-  my_data_before_credit: Json;
   my_discount_code: Json;
   my_history: Json;
   my_membership: Json;
-  my_membership_before_bank_failure: Json;
-  my_membership_before_pause: Json;
   my_membership_terms: Json;
   my_owed: Json;
   my_pack: Json;
@@ -640,7 +631,6 @@ export interface DbFunctionReturns {
   practice_limits: unknown;
   practice_no_delete: unknown;
   practice_to_push: unknown;
-  pricing_before_codes: Json;
   pricing_for: Json;
   process_teamup_import_queue: null;
   profile_coc_accept: unknown;

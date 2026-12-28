@@ -20,8 +20,8 @@ public.accept_agreement(uuid,integer[],boolean) | authenticated | own
 public.bookings_paused_message() | authenticated | public
 public.checkout_status(text,text) | authenticated | own
 public.choose_usawp_membership(text) | authenticated | own
-public.claim_held_spot(uuid) | authenticated | delegates:public.claim_held_spot_before_pause
-public.claim_spot(uuid,text) | authenticated | delegates:public.claim_spot_before_pause
+public.claim_held_spot(uuid) | authenticated | own
+public.claim_spot(uuid,text) | authenticated | own
 public.clear_my_discount_code() | authenticated | own
 public.coach_account_credit(uuid) | authenticated | admin
 public.coach_activity(uuid,bigint,integer) | authenticated | coach
@@ -168,7 +168,7 @@ public.staff_checkin_code(uuid) | authenticated | coach
 public.staff_find_players(text) | authenticated | coach
 public.staff_roster(uuid[]) | authenticated | coach
 public.staff_set_teams(jsonb,jsonb) | authenticated | coach
-public.switch_role(uuid) | authenticated | delegates:public.switch_role_before_pause
+public.switch_role(uuid) | authenticated | own
 public.team_news_feed() | authenticated | own
 public.tournament_calendar() | authenticated | own
 public.tournament_rosters() | authenticated | coach,own
