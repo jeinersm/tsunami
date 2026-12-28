@@ -83,6 +83,7 @@ public.coach_set_bookings_paused(boolean,text) | authenticated | admin,own
 public.coach_set_complimentary(uuid,boolean,text) | authenticated | coach,own
 public.coach_set_features(jsonb) | authenticated | admin,own
 public.coach_set_no_show(uuid,boolean) | authenticated | coach
+public.coach_set_positions(uuid,boolean,boolean,boolean) | authenticated | coach
 public.coach_set_plan(uuid,uuid[]) | authenticated | coach,own
 public.coach_set_role(text,public.app_role) | authenticated | admin
 public.coach_set_skill_note(uuid,text,text) | authenticated | coach,own
