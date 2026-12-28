@@ -182,11 +182,13 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, practice
   }
   ok(even, "teams: auto-balance gives each side a center, a hole defender and a lefty, with sizes and cohorts even");
   // Who lands where is random, so the picture is of a fixed split.
-  await t.p.evaluate(() => window.__FIXTURES.staffRoster.forEach((r, i) => r.team = i % 2 ? "white" : "blue"));
+  await t.p.evaluate(() =>
+    window.__FIXTURES.staffRoster.forEach((r, i) => r.team = [1, 2, 4, 6, 8, 10].includes(i) ? "blue" : "white")
+  );
   await t.p.evaluate(() => dispatchEvent(new Event("online")));
   await t.p.waitForFunction(() =>
     [...document.querySelectorAll('[data-team="blue"] [data-player]')].map((x) => x.dataset.player).join() ===
-      "b-0,b-2,b-4,b-6,b-8,b-10"
+      "b-1,b-2,b-4,b-6,b-8,b-10"
   );
   await done(t);
 
