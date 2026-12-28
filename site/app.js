@@ -275,7 +275,9 @@ async function readPracticeScreen(uid, managed, opened, current) {
     ids.length
       ? allRows(() => sb.rpc("practice_card_summaries", { p_practices: ids }).order("practice_id")).catch(() => null)
       : [],
-    featureOn("club_notices", settings) ? rpc("team_news_feed").catch(() => []) : [],
+    featureOn("club_notices", settings)
+      ? import("./team-news.js?v=__BUILD__").then((tn) => tn.readPinnedNews(render)).catch(() => null)
+      : null,
   ]);
   if (!current()) return {};
   const mine = Object.fromEntries(myHistory.filter(isActive).map((s) => [s.practice_id, s]));
@@ -1428,7 +1430,7 @@ async function main() {
         tu: null,
         usawp: null,
         club: null,
-        news: [],
+        news: null,
         rep: null,
         problems: [],
         confirming: null,

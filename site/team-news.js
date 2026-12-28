@@ -13,6 +13,58 @@ function defaultExpiry() {
   return d.toISOString().slice(0, 10);
 }
 
+// Announcements a coach pinned to the top of Practices (Pinned announcements in Setup, Features). Returns what draws
+// them. Hiding one lasts on this device only.
+const HIDDEN = "tsunami-news-hidden";
+function hiddenNews() {
+  try {
+    return JSON.parse(localStorage.getItem(HIDDEN)) || [];
+  } catch (_) {
+    return [];
+  }
+}
+export async function readPinnedNews(render) {
+  const hidden = new Set(hiddenNews());
+  const pinned = (await rpc("team_news_feed")).filter((n) => n.pinned && !n.starts_on);
+  const hide = (id) => {
+    hidden.add(id);
+    try {
+      localStorage.setItem(HIDDEN, JSON.stringify([...hidden].slice(-50)));
+    } catch (_) { /* without storage it comes back next time */ }
+    render();
+  };
+  return () =>
+    pinned.filter((n) => !hidden.has(n.id)).map((n) =>
+      h(
+        "div",
+        { class: "banner info", "data-k": "news:" + n.id },
+        h("b", { text: n.title }),
+        h("span", { text: n.body }),
+        h(
+          "div",
+          { class: "row" },
+          newsLink(n),
+          h("button", {
+            class: "btn sm ghost",
+            text: "Hide",
+            "aria-label": "Hide " + n.title,
+            onclick: () => hide(n.id),
+          }),
+        ),
+      )
+    );
+}
+const newsLink = (n) =>
+  n.link_url
+    ? h("a", {
+      class: "btn sm ghost",
+      href: n.link_url,
+      target: "_blank",
+      rel: "noopener noreferrer",
+      text: (n.link_label || "Open link") + " ↗",
+    })
+    : null;
+
 export function teamNewsView(act) {
   const revision = sessionRevision;
   const host = h("section", { class: "panel", id: "team-news" });
@@ -62,15 +114,7 @@ export function teamNewsView(act) {
             h(
               "div",
               { class: "row" },
-              n.link_url
-                ? h("a", {
-                  class: "btn sm ghost",
-                  href: n.link_url,
-                  target: "_blank",
-                  rel: "noopener noreferrer",
-                  text: (n.link_label || "Open link") + " ↗",
-                })
-                : null,
+              newsLink(n),
               h("small", {
                 class: "muted",
                 text: (n.starts_on ? "Shown from " + n.starts_on + " through " : "Shown through ") + n.expires_on,

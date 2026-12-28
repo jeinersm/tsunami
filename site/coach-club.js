@@ -1,7 +1,7 @@
 // Coach tools, Club records: who can vote and the member register, and the dates the club keeps up (safety meetings,
 // insurance, coach certifications). Every rule is in the database (20261229020000_club_records.sql).
 import { rpc } from "./supabase-client.js?v=__BUILD__";
-import { downloadCsv, explain, fill, h, loading, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
+import { downloadCsv, explain, fill, h, loading, shortDate } from "./view-helpers.js?v=__BUILD__";
 
 export async function readCoachClub({ readSettings, readStaff, featureOn }) {
   const settings = await readSettings();
