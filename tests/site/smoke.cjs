@@ -331,9 +331,9 @@ const BUDGETS = [
     hash: "#practices",
     ready: "#p-p-open",
     files: 16,
-    // The Wave 8 shared-shell additions take the booking screen just over 147 KiB, and the screen reader names of
-    // Wave 4 PR 14 just over 150.
-    kb: 152,
+    // The Wave 8 shared-shell additions take the booking screen just over 147 KiB. The screen reader names and
+    // keyboard handling of Wave 4 PR 14 (0.7 KB), on top of the safety page, take it just past 152.
+    kb: 153,
     ms: 1500,
     playerOnly: true,
   },
