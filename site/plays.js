@@ -11,7 +11,7 @@ import { videoClipsBlock } from "./video-clips.js?v=__BUILD__";
 const STEP_MS = 2600;
 
 // One play. It redraws itself on a tap, so players glide from place to place.
-const seen = { id: null, step: 0, spot: null };
+const seen = { id: null, step: 0, spot: null, mirrored: false };
 export function playView(play, state = { step: 0, spot: null }) {
   const steps = play.body.steps, byBall = play.kind === "ball", last = steps.length - 1;
   const spots = [...new Set(steps.flatMap((s) => Object.keys(s.at)))].sort((a, b) =>
@@ -125,9 +125,16 @@ export function playView(play, state = { step: 0, spot: null }) {
 }
 
 /* ---------- the Plays page ---------- */
+let mirrorTools = null; // play-mirror.js, loaded with the first play opened
 export async function readPlays(id) {
   const plays = await rpc("my_plays");
-  return { plays, play: id && plays.allowed ? await rpc("play_details", { p_play: id }) : null };
+  if (!id || !plays.allowed) return { plays, play: null };
+  const [play, tools] = await Promise.all([
+    rpc("play_details", { p_play: id }),
+    import("./play-mirror.js?v=__BUILD__"),
+  ]);
+  mirrorTools = tools;
+  return { plays, play };
 }
 
 const about = (p) => (p.kind === "ball" ? "By who has the ball" : plural(p.steps, "step"));
@@ -166,7 +173,7 @@ async function addPlays(file) {
       await rpc("coach_save_play", {
         p_title: play?.title,
         p_kind: play?.kind,
-        p_body: { steps: play?.steps },
+        p_body: { steps: play?.steps, ...(play?.lefty_wing === true ? { lefty_wing: true } : {}) },
         p_formation: formation,
         p_allow_replace: true,
       });
@@ -260,20 +267,50 @@ export function playsPage(act) {
     activeEditor = null;
     editorHost = null;
     const current = S.play;
-    if (seen.id !== current.id) Object.assign(seen, { id: current.id, step: 0, spot: null });
+    if (seen.id !== current.id) Object.assign(seen, { id: current.id, step: 0, spot: null, mirrored: false });
     const host = h("div", { class: "play-host" });
     const openQuiz = async () => {
       const { playQuiz } = await import("./play-quiz.js?v=__BUILD__");
-      fill(host, playQuiz(current, { onClose: showPlay }));
+      // The mirrored play has its own answers, so its own best score.
+      const id = seen.mirrored ? current.id + "-mirrored" : current.id;
+      fill(host, playQuiz({ ...shown(), id }, { onClose: showPlay }));
+    };
+    const flipped = mirrorTools.mirrorPlay(current);
+    const shown = () => (seen.mirrored ? flipped.play : current);
+    const mirror = () => {
+      seen.mirrored = !seen.mirrored;
+      if (seen.spot) seen.spot = flipped.swap(seen.spot);
+      showPlay();
+      host.querySelector("[data-mirror]").focus();
     };
     const showPlay = () => {
       const top = h(
         "div",
         { class: "row play-top" },
         link("#plays", "← Plays"),
-        canQuiz(current) ? h("button", { class: "btn sm", text: "Quiz me", onclick: openQuiz }) : null,
+        h(
+          "div",
+          { class: "row" },
+          h("button", {
+            class: "btn sm",
+            text: "Mirror",
+            "aria-pressed": String(seen.mirrored),
+            "data-mirror": "",
+            onclick: mirror,
+          }),
+          canQuiz(current) ? h("button", { class: "btn sm", text: "Quiz me", onclick: openQuiz }) : null,
+        ),
       );
-      fill(host, top, playView(current, seen), videoClipsBlock({ kind: "play", targetId: current.id, act }));
+      const cue = mirrorTools.handCue(shown(), seen.mirrored);
+      const banner = cue
+        ? h(
+          "div",
+          { id: "hand-cue", class: "msg info", role: "status" },
+          h("b", { text: seen.mirrored ? "Mirrored" : "Lefty wing" }),
+          cue,
+        )
+        : null;
+      fill(host, top, banner, playView(shown(), seen), videoClipsBlock({ kind: "play", targetId: current.id, act }));
     };
     showPlay();
     return [host];
