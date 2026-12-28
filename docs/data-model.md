@@ -54,6 +54,7 @@ erDiagram
   public__staff_notes
   public__team_news
   public__tiers
+  public__tournament_players
   public__tournaments
   public__treasurer_payout_days
   public__venues
@@ -160,6 +161,8 @@ erDiagram
   teamup__customers ||--o{ teamup__not_same : "a"
   teamup__customers ||--o{ teamup__not_same : "b"
   public__profiles |o--o{ teamup__not_same : "decided_by"
+  public__tournaments ||--o{ public__tournament_players : "tournament_id"
+  public__profiles ||--o{ public__tournament_players : "user_id"
   public__profiles |o--o{ public__tournaments : "created_by"
   public__profiles |o--o{ usawp__answers : "answered_by"
   teamup__customers |o--o{ usawp__answers : "customer_id"
