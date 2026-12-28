@@ -22,7 +22,7 @@ export const svg = (tag, attrs, ...kids) => {
 
 export const place = ([x, y]) => "transform:translate(" + x + "px," + y + "px)";
 
-export function poolSvg({ className = "pool", ariaLabel, showBox = false } = {}, ...kids) {
+export function poolSvg({ className = "pool", ariaLabel, showBox = false, twoLabelY = 95 } = {}, ...kids) {
   return svg(
     "svg",
     { viewBox: "0 0 720 415", class: className, role: "img", "aria-label": ariaLabel ?? null },
@@ -32,7 +32,7 @@ export function poolSvg({ className = "pool", ariaLabel, showBox = false } = {},
     svg("path", { class: "goal", d: "M241 61v-40h237v40" }),
     svg("text", { class: "mark", x: 710, y: 397 }, "6m"),
     svg("text", { class: "mark", x: 710, y: 360 }, "5m"),
-    svg("text", { class: "mark", x: 710, y: 95 }, "2m"),
+    svg("text", { class: "mark", x: 710, y: twoLabelY }, "2m"),
     ...kids,
   );
 }

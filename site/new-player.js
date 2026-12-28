@@ -4,10 +4,11 @@ import { capNode, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
 const poolBase = (ariaLabel, ...extras) => poolSvg({ ariaLabel }, ...extras);
+const boxPool = (ariaLabel, ...extras) => poolSvg({ ariaLabel, twoLabelY: 137 }, ...extras); // below the line: cap 5 sits above
 const placedCap = (spot, [x, y]) => capNode(spot, { transform: "translate(" + x + " " + y + ")" });
 
 function boxDiagram() {
-  return poolBase(
+  return boxPool(
     "Pool lines showing the 6 meter line, 5 meter line, 2 meter line, and the 2 meter box",
     svg("rect", {
       x: 83,
