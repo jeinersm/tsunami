@@ -23,6 +23,7 @@ const TEXT = [
   ["panel-accent", ["panel", "panel2"]],
   ["panel-bad", ["panel"]],
   ["water-ink", ["water"]], // the lines and labels in a play
+  ["white", ["clock"]], // the deck timer, reversed at zero
 ];
 // Shapes that carry meaning need 3:1: the main button against the page, chart columns, bars and focus rings.
 const SHAPES = [
@@ -44,6 +45,7 @@ const FIXED = [
   "font:700 30px var(--body)",
   "font-size:25px",
   "font-size:22px",
+  "font:800 min(38vw,220px)/1 var(--body)", // the deck timer, read from the water
 ];
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);

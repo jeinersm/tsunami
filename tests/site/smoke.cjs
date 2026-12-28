@@ -17,6 +17,7 @@ const { chromium, devices } = require("playwright");
 const { testAppErrors, testSentErrors } = require("./app-errors.cjs");
 const { testCapNumbers } = require("./cap-numbers.cjs");
 const { testClubRecords } = require("./club-records.cjs");
+const { testCoaching } = require("./coaching.cjs");
 const { testPlayMirror } = require("./play-mirror.cjs");
 const { testPlays } = require("./plays.cjs");
 const { testTournaments } = require("./tournaments.cjs");
@@ -320,6 +321,8 @@ let shot = 0;
 // Primary nav strip and account jump-pills add ~0.5 KB gzipped to the shared shell. Coach tools now uses 207 KB.
 // Dec 28: the link and loader for Club records, and the switch for pinned team news, took booking just past 150, now 151.
 // Their screens load only when opened.
+// Also Dec 28: the TeamUp import (9 KB) now loads when its tab opens, which makes room in coach tools for check-in taps
+// that wait for a signal. The deck timer's styles took booking just past 150, now 151.
 const BUDGETS = [
   {
     name: "Booking screen",
@@ -3775,6 +3778,7 @@ async function done(t) {
     await done(t);
 
     await testCapNumbers({ browser, base, page, done, ok, fixtures, practice, OTHER });
+    await testCoaching({ browser, base, page, done, ok, coachOnly, practice });
     await testPlays({ browser, base, page, done, ok, fixtures, practice });
     await testPlayMirror({ browser, base, page, done, ok, fixtures });
     t = await page(browser, base, fixtures(), "#account");
@@ -10244,11 +10248,10 @@ async function done(t) {
         "coach-practices.js",
         "coach-reports.js",
         "coach-setup.js",
-        "coach-teamup.js",
         "practice-scheduling.js",
       ];
-      // Loaded only when a coach opens the USA Water Polo tab, or uploads a CSV.
-      const TAB_MODULES = ["coach-usawp.js", "csv.js"];
+      // Loaded only when a coach opens the TeamUp or USA Water Polo tab, or uploads a CSV.
+      const TAB_MODULES = ["coach-teamup.js", "coach-usawp.js", "csv.js"];
       const hasVersion = (
         p,
         build,
