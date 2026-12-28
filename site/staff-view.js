@@ -44,6 +44,7 @@ import {
   dropList,
   explain,
   fill,
+  getAppCtx,
   h,
   loading,
   money,
@@ -52,11 +53,10 @@ import {
   plural,
 } from "./view-helpers.js?v=__BUILD__";
 
-// The app's save, reload and redraw, handed over by app.js at startup (connectStaffView).
-let act, refresh, render;
-export function connectStaffView(app) {
-  ({ act, refresh, render } = app);
-}
+// The app's frozen startup helpers (bound once in app.js via initAppCtx).
+const act = (...a) => getAppCtx().act(...a);
+const refresh = (...a) => getAppCtx().refresh(...a);
+const render = (...a) => getAppCtx().render(...a);
 
 /* ---------- two-step sign-in for coaches ---------- */
 // Coach powers need a code from an authenticator app in this session (the database's is_coach() checks the same thing),

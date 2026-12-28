@@ -175,3 +175,17 @@ export const explain = (line, more) => [
     h("p", { text: more }),
   ),
 ];
+
+let _appCtx = null;
+export function initAppCtx(ctx) {
+  if (_appCtx) throw new TypeError("App context already initialized");
+  if (!ctx?.act || !ctx?.refresh || !ctx?.render) throw new TypeError("Invalid app context");
+  return (_appCtx = Object.freeze({ ...ctx }));
+}
+export function getAppCtx() {
+  if (!_appCtx) throw new TypeError("App context accessed before initAppCtx()");
+  return _appCtx;
+}
+export function _resetAppCtxForTests() {
+  _appCtx = null;
+}
