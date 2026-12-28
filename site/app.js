@@ -108,6 +108,14 @@ async function readPlaysScreen(id) {
   return plays.readPlays(id);
 }
 
+// A practice's plan loads when it is opened (site/practice-plan.js).
+let planPage = null;
+async function readPlanScreen(id) {
+  const plan = await import("./practice-plan.js?v=__BUILD__");
+  planPage = plan.planPage;
+  return plan.readPlan(checkinQueries.readPractice(id).then((row) => row && normPractice(row)), readSettings());
+}
+
 // The Skills checklist loads when opened (site/skills.js).
 let skillsPage = null;
 async function readSkillsScreen() {
@@ -417,7 +425,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
   }
   const uid = S.session?.user.id, revision = sessionRevision;
   const screen = screenKey();
-  const { view, coachTab, ci, playId } = S;
+  const { view, coachTab, ci, playId, planId } = S;
   const managed = Object.keys(S.manage).filter((id) => S.manage[id]).sort();
   const opened = Object.keys(S.open).filter((id) => S.open[id]).sort();
   // Two entry points can ask for the same refresh. Match their screen and options, including any expanded tools.
@@ -462,6 +470,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         else if (view === "coach") data = await readCoachScreen(coachTab, background, current);
         else if (view === "checkin") data = await coachCheckin.readScreen(ci, current, checkinQueries);
         else if (view === "plays") data = await readPlaysScreen(playId);
+        else if (view === "plan") data = await readPlanScreen(planId);
         else if (view === "skills") data = await readSkillsScreen();
         else if (view === "tournaments") data = await readTournamentScreen();
         else if (view === "news") data = S.settings ? {} : { settings: await readSettings() };
@@ -1055,6 +1064,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     ? coachCheckin.view(S.ci, S.practices.find((p) => p.id === S.ci?.id))
     : S.view === "plays"
     ? playsPage(act)
+    : S.view === "plan"
+    ? planPage(act)
     : S.view === "skills"
     ? skillsPage(act)
     : S.view === "tournaments"
@@ -1302,16 +1313,18 @@ function restore(root, keep) {
 function route() {
   const [x, tab] = location.hash.slice(1).split("/");
   const page = screenKey();
-  S.view = ["account", "coach", "checkin", "training", "plays", "skills", "new-player", "sets", "news", "tournaments"]
-      .includes(x)
-    ? x
-    : "practices";
+  S.view =
+    ["account", "coach", "checkin", "training", "plan", "plays", "skills", "new-player", "sets", "news", "tournaments"]
+        .includes(x)
+      ? x
+      : "practices";
   if (S.view === "coach" || S.view === "checkin") loadCoach().catch(() => {}); // start now, while signing in
   account.clearDraft(S.view !== "account");
   if (S.view !== "account") S.goTo = null;
   if (S.view === "checkin" && (!S.ci || S.ci.id !== tab)) {
     S.ci = { id: tab, mode: "checkin", filter: "todo", q: "", open: {}, keep: {}, wrap: false, rows: null, code: null };
   }
+  S.planId = S.view === "plan" ? tab || null : null;
   S.playId = S.view === "plays" ? tab || null : null;
   if (/^practice-/.test(x || "")) {
     S.focus = x.slice(9);

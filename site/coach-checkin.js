@@ -32,6 +32,7 @@ export function createCoachCheckin({
   now,
   isCurrent,
   currentUser,
+  plansOn,
   renderAtTop,
   dropInCents,
   isStaff,
@@ -572,11 +573,16 @@ export function createCoachCheckin({
       "div",
       { class: "row between" },
       back,
-      h("button", {
-        class: "btn sm ghost",
-        text: "Emergency sheet",
-        onclick: () => openEmergencySheet(p, going),
-      }),
+      h(
+        "div",
+        { class: "row" },
+        plansOn() ? h("a", { class: "btn sm ghost", href: "#plan/" + p.id, text: "Plan" }) : null,
+        h("button", {
+          class: "btn sm ghost",
+          text: "Emergency sheet",
+          onclick: () => openEmergencySheet(p, going),
+        }),
+      ),
     );
     const out = [topRow, c.mode === "teams" ? compact : head];
     const waiting = queue.waitingCount();

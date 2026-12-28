@@ -29,12 +29,14 @@ export function forCourse(line, key) {
     .replace(/(^|[^:\d])(25|50|100|200|300)\b/g, (_, before, n) => before + n * course.length / 25);
 }
 
+// Practice plans keep these ids (practice_plans.sets), so don't change one. "drills" names each line of a drill bank card.
 const GROUPS = [
   {
     id: "rec",
     label: "Recreational Fundamentals",
     sets: [
       {
+        id: "rec-warm-up",
         title: "Pool warm-up & hip pivots",
         time: "15 min · 400 yd / m",
         steps: [
@@ -45,6 +47,7 @@ const GROUPS = [
         ],
       },
       {
+        id: "rec-ball-legs",
         title: "Eggbeater with a ball",
         time: "8 min · 1 ball per pair",
         steps: [
@@ -54,6 +57,7 @@ const GROUPS = [
         ],
       },
       {
+        id: "rec-sprint",
         title: "Base leg & short sprint set",
         time: "12 min · 250 yd / m",
         steps: [
@@ -69,6 +73,7 @@ const GROUPS = [
     label: "Intermediate",
     sets: [
       {
+        id: "int-transitions",
         title: "Head-up transitions & turns",
         time: "20–22 min · 800 yd / m",
         steps: [
@@ -79,6 +84,7 @@ const GROUPS = [
         ],
       },
       {
+        id: "int-counter",
         title: "Counter-attack build set",
         time: "15 min · 550 yd / m",
         steps: [
@@ -95,6 +101,7 @@ const GROUPS = [
     label: "Competitive",
     sets: [
       {
+        id: "comp-quickness",
         title: "Explosive polo quickness",
         time: "22 min · 950 yd / m",
         steps: [
@@ -106,6 +113,7 @@ const GROUPS = [
         ],
       },
       {
+        id: "comp-in-out",
         title: "In-and-out conditioning",
         time: "12–15 min · 400 yd / m",
         steps: [
@@ -123,6 +131,7 @@ const GROUPS = [
     label: "Goalie",
     sets: [
       {
+        id: "goalie-legs",
         title: "Goalie legs & corner lunges",
         time: "10 min · 1 ball per pair",
         steps: [
@@ -133,6 +142,7 @@ const GROUPS = [
         ],
       },
       {
+        id: "goalie-swim",
         title: "Goalie warm-up swim",
         time: "12 min · 400 yd / m",
         steps: [
@@ -143,6 +153,7 @@ const GROUPS = [
         ],
       },
       {
+        id: "goalie-jumps",
         title: "Jumps & recovery",
         time: "10 min · in the cage",
         steps: [
@@ -153,6 +164,7 @@ const GROUPS = [
         ],
       },
       {
+        id: "goalie-outlets",
         title: "Outlets & counter starts",
         time: "12 min · 2 balls, 1 or 2 partners",
         steps: [
@@ -168,6 +180,7 @@ const GROUPS = [
     label: "Dryland",
     sets: [
       {
+        id: "dry-amrap",
         title: "12-minute pool-deck AMRAP (no gear)",
         time: "12 min · bodyweight",
         steps: [
@@ -179,6 +192,7 @@ const GROUPS = [
         ],
       },
       {
+        id: "dry-shoulders",
         title: "5-minute shoulder warm-up (pre-practice)",
         time: "5 min · band or bodyweight",
         steps: [
@@ -189,6 +203,7 @@ const GROUPS = [
         ],
       },
       {
+        id: "dry-hips",
         title: "Hip mobility & upper-back rotation",
         time: "4 min · bodyweight",
         steps: [
@@ -204,6 +219,7 @@ const GROUPS = [
     label: "Drill bank",
     sets: [
       {
+        drills: ["drill-3s", "drill-monkey", "drill-triangle", "drill-2-line", "drill-post-to-post"],
         title: "Passing & shooting warm-up drills",
         time: "Practice drill bank",
         steps: [
@@ -215,6 +231,7 @@ const GROUPS = [
         ],
       },
       {
+        drills: ["drill-counter", "drill-whistle"],
         title: "Transition & game-IQ drills",
         time: "Practice drill bank",
         steps: [
@@ -225,6 +242,24 @@ const GROUPS = [
     ],
   },
 ];
+
+// Everything a coach can put in a plan: each set, and each drill by itself.
+export const PLAN_ITEMS = GROUPS.flatMap((g) =>
+  g.sets.flatMap((s) =>
+    s.drills
+      ? s.steps.map((line, i) => {
+        const [, title, text] = line.match(/^([^:]+): (.*)$/);
+        return {
+          id: s.drills[i],
+          group: g.label,
+          title,
+          time: "Drill",
+          steps: [text[0].toUpperCase() + text.slice(1)],
+        };
+      })
+      : [{ ...s, group: g.label, swim: / yd \/ m/.test(s.time) }]
+  )
+);
 
 function readBig() {
   try {
@@ -256,6 +291,19 @@ function saveCourse(key) {
 }
 
 const swims = (group) => group.sets.some((s) => / yd \/ m/.test(s.time));
+
+export const setCard = (s, swim = (line) => (s.swim ? forCourse(line, readCourse()) : line)) =>
+  h(
+    "article",
+    { class: "set-card" },
+    h(
+      "div",
+      { class: "row sets-head" },
+      h("h3", { text: s.title }),
+      h("span", { class: "muted", text: swim(s.time) }),
+    ),
+    h("ul", { class: "set-steps" }, s.steps.map((line) => h("li", { text: swim(line) }))),
+  );
 
 export function swimSetsView({ offline = false } = {}) {
   const state = { group: "rec", big: readBig(), course: readCourse(), timer: null };
@@ -348,23 +396,7 @@ export function swimSetsView({ offline = false } = {}) {
           }),
         )
         : null,
-      ...active.sets.map((s) =>
-        h(
-          "article",
-          { class: "set-card" },
-          h(
-            "div",
-            { class: "row sets-head" },
-            h("h3", { text: s.title }),
-            h("span", { class: "muted", text: swim(s.time) }),
-          ),
-          h(
-            "ul",
-            { class: "set-steps" },
-            s.steps.map((line) => h("li", { text: swim(line) })),
-          ),
-        )
-      ),
+      ...active.sets.map((s) => setCard(s, swim)),
     );
   }
 

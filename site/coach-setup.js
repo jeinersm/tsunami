@@ -69,6 +69,13 @@ export const FEATURES = [
     off: "The tier screens are hidden. Tiers and event limits set earlier still apply.",
   },
   {
+    key: "practice_plans",
+    group: "Coaching",
+    name: "Practice plans",
+    on: "Coaches can plan a practice, and players see the plan on its card.",
+    off: "Plans are hidden from everyone. Plans made earlier are kept.",
+  },
+  {
     key: "voting_standing",
     group: "Club administration",
     name: "Voting members",

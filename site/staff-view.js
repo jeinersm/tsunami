@@ -232,14 +232,14 @@ function twoStepPanel() {
   );
 }
 
-// Which plays the practice will work on (site/plays.js).
+// What the practice will work on (site/practice-plan.js).
 const planButton = (p) =>
-  isPast(p) || p.cancelled ? null : h("button", {
+  isPast(p) || p.cancelled || !featureOn("practice_plans") ? null : h("button", {
     class: "btn sm",
     text: "Plan",
     onclick: () =>
-      import("./plays.js?v=__BUILD__").then((m) => m.choosePlan(p, act)).catch(() =>
-        toast("Couldn't load the plays. Check your connection and try again.", true)
+      import("./practice-plan.js?v=__BUILD__").then((m) => m.choosePlan(p, act)).catch(() =>
+        toast("Couldn't load the plan. Check your connection and try again.", true)
       ),
   });
 
@@ -1146,6 +1146,7 @@ function createCoachTools(mods) {
     setBusy,
     isBusy: () => busy,
     now: () => S.now,
+    plansOn: () => featureOn("practice_plans"),
     isCurrent: (c) => S.view === "checkin" && S.ci === c && isStaff(),
     currentUser: () => S.session?.user.id,
     renderAtTop: () => {
