@@ -57,6 +57,9 @@ export function add(box, ...kids) {
   return box;
 }
 
+// The privacy policy and the culture pledge are optional; the database asks for the others before a signup.
+export const requiredAgreement = (a) => a.kind !== "privacy" && a.kind !== "team_culture_pledge";
+
 // Shapes of what is coming, while it loads (.loading in styles.css). Screen readers get the words. "rows" is for screens
 // that aren't a list of practices.
 export const loading = (text, rows = true) =>

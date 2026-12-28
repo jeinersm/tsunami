@@ -173,6 +173,21 @@ Migration from TeamUp
   6 months, then who saved the number earliest. Everyone who said In within 7 days of `announced_at` ties for first; the
   7 days is `settings.cap_tie_days`, in Setup. Sessions attended are counted as in the season recap: app and TeamUp,
   without events. Anyone who misses all their picks gets the lowest free number and is marked for the coach.
+- Safety and conduct page (`incident_reporting`, on): links to the club's report form (`settings.incident_report_url`),
+  the Center for SafeSport and USA Water Polo. The app stores no reports. The team culture pledge
+  (`team_culture_pledge`) is an optional agreement, like the privacy policy.
+- Financial aid note (`financial_aid_signpost`, on): on the Account page beside the discount code, with the address in
+  `settings.financial_aid_email` (secretary@tsunamipolo.org until an admin sets one).
+- New-player drop-in limit (`new_player_dropin_cap`, off until an admin turns it on; built Dec 28 in 20261229100000): a
+  new player can book 3 drop-in practices (`settings.new_player_dropins`), then needs a membership. Confirmed, held and
+  waitlisted practices count; cancelled ones and ones a membership, credit or coach covered don't. Olympic Club,
+  bootcamps and events aren't limited. A new player (James, Dec 28) has no linked TeamUp account, or came to their first
+  practice on or after `settings.new_player_from` (Jan 1, 2027; an admin can change it). An admin can also set one player
+  as new or not new on the Members page (`profiles.new_player`). Claude's choices, which James can change: anyone who has
+  had a membership, and staff, have no limit; an invite gets past it for one practice; coaches can add walk-ins.
+- Reasons for aid (`grant_reason` on discount codes, Complimentary and coaches' credits): Financial aid
+  (`scholarship`), Board member discount (`board_50`), Coach, Promotion or Other. The Treasurer report adds up the value
+  by reason; free practices and credits are valued at the practice's drop-in price.
 - Never edit a migration that has been applied: commit 166672a changed `001_schema.sql` after it was applied, so its
   fixes never reached the database (019 re-applies them). A missing `)` in `tests/db_test.sql` had also hidden that and
   the 60 lines of tests after it; run the tests with `-v ON_ERROR_STOP=1` so a broken line stops the run.
