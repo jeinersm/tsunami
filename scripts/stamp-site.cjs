@@ -37,6 +37,14 @@ const imports = {
   "history-view.js": ["view-helpers.js"],
   "install-help.js": ["app-state.js", "view-helpers.js"],
   "pool-svg.js": ["view-helpers.js"],
+  "practice-plan.js": [
+    "app-state.js",
+    "deck-timer.js",
+    "skills.js",
+    "supabase-client.js",
+    "swim-sets.js",
+    "view-helpers.js",
+  ],
   "plays.js": ["app-state.js", "pool-svg.js", "supabase-client.js", "video-clips.js", "view-helpers.js"],
   "skills.js": ["app-state.js", "supabase-client.js", "video-clips.js", "view-helpers.js"],
   "tournaments.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
@@ -64,6 +72,7 @@ const loadedLater = {
   "app.js": [
     "new-player.js",
     "plays.js",
+    "practice-plan.js",
     "pull.js",
     "skills.js",
     "styleguide.js",
@@ -83,7 +92,7 @@ const loadedLater = {
     "coach-setup.js",
     "coach-teamup.js",
     "coach-usawp.js",
-    "plays.js",
+    "practice-plan.js",
     "practice-scheduling.js",
   ],
   "coach-teamup.js": ["csv.js"],
@@ -102,6 +111,16 @@ if (
   !source["app-state.js"].includes(`const BUILD = "${build}";`)
 ) {
   throw new Error("The site entry point is missing its build version.");
+}
+// The first page asks for everything app.js imports at once (modulepreload), so a phone doesn't find the files one by one.
+const firstScreen = new Set(["app.js"]);
+for (const file of firstScreen) for (const dependency of imports[file] || []) firstScreen.add(dependency);
+const preloaded = [...source["index.html"].matchAll(/<link rel="modulepreload" href="([^"?]+)\?v=([^"]+)">/g)];
+if (
+  preloaded.some(([, , version]) => version !== build) ||
+  preloaded.map(([, file]) => file).sort().join() !== [...firstScreen].sort().join()
+) {
+  throw new Error(`index.html must preload exactly: ${[...firstScreen].sort().join(", ")}.`);
 }
 for (const [file, dependencies] of Object.entries(imports)) {
   for (const dependency of dependencies) {

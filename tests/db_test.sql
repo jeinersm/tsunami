@@ -9870,6 +9870,7 @@ rollback;
 \i supabase/migrations/20261228200000_declarative_invariants.sql
 \i supabase/migrations/20261229020000_club_records.sql
 \i supabase/migrations/20261229060000_player_positions.sql
+\i supabase/migrations/20261229140000_practice_plans.sql
 -- Coach review: the new skills are on the checklist under the right tiers.
 begin;
 \set CR_P 92ab0000-0000-0000-0000-0000000000a1
@@ -11211,6 +11212,91 @@ select pg_temp.chk('positions: saving again replaces them',
    from public.staff_roster(array[:'K_NOW'::uuid]) where user_id = :'L_PP'));
 select pg_temp.fails('positions: only for a real player',
   format('select public.coach_set_positions(%L, true, false, false)', gen_random_uuid()), 'Player not found');
+rollback;
+
+-- The rest of the plan (20261229140000): sets, skills in focus and a note.
+begin;
+\set PL_NEW 91a70000-0000-0000-0000-0000000000a1
+\set PL_WAS 91a70000-0000-0000-0000-0000000000a2
+\set PL_COACH 91a70000-0000-0000-0000-0000000000a4
+\set PL_SOON 91a70000-0000-0000-0000-0000000000b1
+\set PL_OLD 91a70000-0000-0000-0000-0000000000b2
+select pg_temp.acct(:'PL_NEW', 'Nia', 'New', date '1990-01-01');
+select pg_temp.acct(:'PL_WAS', 'Wes', 'Was', date '1990-01-01');
+select pg_temp.acct(:'PL_COACH', 'Cam', 'Coach', date '1990-01-01');
+update public.profiles set role = 'coach' where id = :'PL_COACH';
+insert into public.practices (id, title, starts_at, ends_at, fee_cents, kind, name) values
+  (:'PL_SOON', 'MLK Pool', now() + interval '1 day', now() + interval '26 hours', 0, 'practice', ''),
+  (:'PL_OLD', 'MLK Pool', now() - interval '3 days', now() - interval '70 hours', 0, 'practice', '');
+insert into public.signups (practice_id, user_id, role, status, paid_via) values
+  (:'PL_OLD', :'PL_WAS', 'field', 'confirmed', 'free'), (:'PL_SOON', :'PL_NEW', 'field', 'confirmed', 'free');
+\set PL_BODY '{"steps": [{"say": "Go", "at": {"1": [10, 20], "X1": [30, 40]}, "ball": [12, 22], "jobs": {"1": "Go"}}]}'
+
+select pg_temp.as_user(:'PL_COACH');
+select public.coach_save_play(' Test wheel ', 'steps', :'PL_BODY') as wheel \gset
+select public.coach_save_play('Test press', 'ball', :'PL_BODY') as press \gset
+select public.coach_save_plan(:'PL_SOON', jsonb_build_object('plays', jsonb_build_array(:'press'),
+  'sets', '["rec-warm-up", "drill-3s", "rec-warm-up"]'::jsonb, 'skills', '["rec-passing", "rec-eggbeater"]'::jsonb,
+  'note', ' Bring both caps. '));
+select pg_temp.chk('plan: sets once each, focus skills and the note come back, in the order chosen',
+  public.my_plays() #> array['plans', :'PL_SOON'] = jsonb_build_array(:'press')
+  and public.my_plays() #> array['sessions', :'PL_SOON', 'sets'] = '["rec-warm-up", "drill-3s"]'
+  and public.my_plays() #>> array['sessions', :'PL_SOON', 'note'] = 'Bring both caps.'
+  and public.my_plays() #>> array['sessions', :'PL_SOON', 'skills', '0', 'id'] = 'rec-passing'
+  and public.my_plays() #>> array['sessions', :'PL_SOON', 'skills', '1', 'title'] = 'Steady eggbeater & hip pivots'
+  and public.my_plays() #> array['sessions', :'PL_SOON', 'check'] = 'false');
+select pg_temp.chk('plan: the activity log says what is in it',
+  (select summary from public.activity_log where actor = :'PL_COACH' order by id desc limit 1)
+  = 'Set the plan: Test press, 2 sets and drills, focus on Basic dry & wet passing, Steady eggbeater & hip pivots, '
+    'a note');
+select public.coach_set_plan(:'PL_SOON', '{}');
+select pg_temp.chk('plan: a page from before this change clears the plays and leaves the rest',
+  public.my_plays() -> 'plans' = '{}'
+  and jsonb_array_length(public.my_plays() #> array['sessions', :'PL_SOON', 'sets']) = 2);
+select pg_temp.fails('plan: a skill has to exist',
+  format('select public.coach_save_plan(%L, ''{"skills": ["nope"]}'')', :'PL_SOON'), 'Skill not found');
+select pg_temp.fails('plan: up to 3 skills', format('select public.coach_save_plan(%L, %L)', :'PL_SOON',
+  '{"skills": ["rec-passing", "rec-eggbeater", "rec-shooting", "rec-defense"]}'), 'up to 3 skills');
+select pg_temp.fails('plan: set ids are plain names',
+  format('select public.coach_save_plan(%L, ''{"sets": ["<b>"]}'')', :'PL_SOON'), 'Couldn''t read that plan');
+select pg_temp.fails('plan: ...and an unknown part is refused',
+  format('select public.coach_save_plan(%L, ''{"lead": "me"}'')', :'PL_SOON'), 'Couldn''t read that plan');
+select pg_temp.fails('plan: a long note is refused', format('select public.coach_save_plan(%L, %L)', :'PL_SOON',
+  jsonb_build_object('note', repeat('x', 501))), '500 characters');
+
+select pg_temp.as_user(:'PL_NEW');
+select pg_temp.chk('plan: someone booked for their first practice sees the sets and focus, and no plays',
+  not (public.my_plays() ->> 'allowed')::boolean and public.my_plays() -> 'plans' = '{}'
+  and jsonb_array_length(public.my_plays() #> array['sessions', :'PL_SOON', 'skills']) = 2);
+select pg_temp.fails('plan: a player can''t change it',
+  format('select public.coach_save_plan(%L, ''{"note": "x"}'')', :'PL_SOON'), 'Coaches only');
+select pg_temp.fails('plan: ...or read the table', 'select * from public.practice_plans', 'permission denied');
+select public.set_my_skill_status('rec-passing', 'working');
+update public.practices set starts_at = now() - interval '3 hours', ends_at = now() - interval '1 hour'
+  where id = :'PL_SOON';
+update public.player_skill_status set updated_at = now() - interval '1 day' where user_id = :'PL_NEW';
+select pg_temp.chk('plan: afterwards, a player who was there is asked about the focus skills',
+  (public.my_plays() #>> array['sessions', :'PL_SOON', 'check'])::boolean
+  and public.my_plays() #>> array['sessions', :'PL_SOON', 'skills', '0', 'status'] = 'working');
+select public.set_my_skill_status('rec-passing', 'comfortable');
+select pg_temp.chk('plan: ...until they have rated each one',
+  (public.my_plays() #>> array['sessions', :'PL_SOON', 'check'])::boolean);
+select public.set_my_skill_status('rec-eggbeater', 'working');
+select pg_temp.chk('plan: ...and then not again',
+  not (public.my_plays() #>> array['sessions', :'PL_SOON', 'check'])::boolean);
+select pg_temp.as_user(:'PL_WAS');
+select pg_temp.chk('plan: nobody else is asked',
+  not (public.my_plays() #>> array['sessions', :'PL_SOON', 'check'])::boolean);
+
+select set_config('tsunami.feature_switch', 'on', true);
+update public.settings set features = features || '{"practice_plans": false}' where id = 1;
+select set_config('tsunami.feature_switch', '', true);
+select pg_temp.as_user(:'PL_COACH');
+select pg_temp.chk('plan: switched off, no practice shows a plan, and the plays stay',
+  public.my_plays() -> 'sessions' = '{}' and public.my_plays() -> 'plans' = '{}'
+  and jsonb_array_length(public.my_plays() -> 'plays') = 2);
+select pg_temp.fails('plan: ...and nobody can change one',
+  format('select public.coach_set_plan(%L, ''{}'')', :'PL_SOON'), 'Practice plans are off');
 rollback;
 
 \echo ALL DB TESTS PASSED

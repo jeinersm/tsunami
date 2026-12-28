@@ -489,8 +489,8 @@
     my_plays: () => {
       const all = (F.plays || []).map(({ body, ...p }) => ({ ...p, steps: body.steps.length }));
       return F.playsClosed
-        ? { allowed: false, plays: [], plans: {} }
-        : { allowed: true, plays: all, plans: F.plans || {} };
+        ? { allowed: false, plays: [], plans: {}, sessions: F.sessions || {} }
+        : { allowed: true, plays: all, plans: F.plans || {}, sessions: F.sessions || {} };
     },
     play_details: ({ p_play }) => (F.plays || []).find((p) => p.id === p_play),
     coach_save_play: ({ p_title, p_kind, p_body, p_formation, p_id, p_allow_replace = true }) => {
@@ -582,6 +582,10 @@
     set_my_skill_status: ({ p_skill, p_status }) => {
       F.skills = F.skills || { skills: [], statuses: {}, notes: {} };
       F.skills.statuses = { ...(F.skills.statuses || {}), [p_skill]: p_status };
+      for (const x of Object.values(F.sessions || {})) {
+        for (const k of x.skills) if (k.id === p_skill) k.status = p_status;
+        x.check &&= x.skills.some((k) => !k.status);
+      }
       return null;
     },
     coach_player_skills: ({ p_player }) => ({
@@ -664,8 +668,10 @@
       F.plays = F.plays.filter((p) => p.id !== p_play);
       return null;
     },
-    coach_set_plan: ({ p_practice, p_plays }) => {
-      F.plans = { ...F.plans, [p_practice]: p_plays };
+    coach_save_plan: ({ p_practice, p_plan }) => {
+      F.plans = { ...F.plans, [p_practice]: p_plan.plays };
+      const skills = p_plan.skills.map((id) => ({ ...F.skills.skills.find((s) => s.id === id), status: null }));
+      F.sessions = { ...F.sessions, [p_practice]: { sets: p_plan.sets, note: p_plan.note, skills, check: false } };
       return null;
     },
     my_owed: () => F.owed || [],

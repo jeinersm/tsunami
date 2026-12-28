@@ -112,6 +112,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - card… confirmed _(coach-usawp.js)_
 - card… left for the next import _(coach-usawp.js)_
 - player… to choose their membership… skipped: clashed with another row _(coach-usawp.js)_
+- This practice was cancelled. _(practice-plan.js)_
 - Coach tools are locked until you finish two-step sign-in. _(practices-view.js)_
 - Confirming payment… _(practices-view.js)_
 - Confirming your membership… _(practices-view.js)_
@@ -183,7 +184,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't open sharing. Try again, or take a screenshot. _(season.js)_
 - Copied … email _(staff-view.js)_
 - Couldn't load coach tools. Check your connection and try again. _(staff-view.js)_
-- Couldn't load the plays. Check your connection and try again. _(staff-view.js)_
+- Couldn't load the plan. Check your connection and try again. _(staff-view.js)_
 - No emails to copy yet. _(staff-view.js)_
 - Pick the player first. _(staff-view.js)_
 - s…. Paste them into Bcc. _(staff-view.js)_
@@ -276,7 +277,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - membership… will renew again. _(coach-setup.js)_
 - turned off. _(coach-setup.js)_
 - turned on. _(coach-setup.js)_
-- Saved. _(coach-setup.js, practice-scheduling.js)_
+- Saved. _(coach-setup.js, practice-plan.js, practice-scheduling.js)_
 - Connected. They confirm their details next time they open the app. _(coach-teamup.js)_
 - Disconnected. _(coach-teamup.js)_
 - Email saved. _(coach-teamup.js)_
@@ -291,14 +292,14 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Import applied. _(coach-usawp.js)_
 - Preview ready. Nothing changes until you press Apply. _(coach-usawp.js)_
 - Play saved. _(play-editor.js)_
-- Plan cleared. _(plays.js)_
-- Plan saved. Players see it on the practice. _(plays.js)_
 - Play removed. _(plays.js)_
 - Cancelled. … refund _(pool-closure-dialog.js)_
 - Pool closure sent to the notification queue. _(pool-closure-dialog.js)_
 - This practice is already cancelled. _(pool-closure-dialog.js)_
 - s… sent. _(pool-closure-dialog.js)_
 - … failed; check Practices or Reports. _(pool-closure-dialog.js)_
+- Plan cleared. _(practice-plan.js)_
+- Plan saved. Players see it on the practice. _(practice-plan.js)_
 - Bootcamp added. _(practice-scheduling.js)_
 - Deleted. _(practice-scheduling.js)_
 - Event added. _(practice-scheduling.js)_
@@ -378,6 +379,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Leave play editor? _(play-editor.js)_
 - Unsaved changes to this play will be lost. _(play-editor.js)_
 - Remove this play?… also leaves any practice plan it's in. _(plays.js)_
+- Keep editing _(practice-plan.js)_
+- Leave without saving? _(practice-plan.js)_
+- This plan has changes that aren't saved. _(practice-plan.js)_
 - Delete this …? _(practice-scheduling.js)_
 - Nobody has signed up, so it is simply removed. _(practice-scheduling.js)_
 - Book it _(practices-view.js)_
@@ -411,7 +415,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't load the roster (…). Check your connection and try again. _(coach-checkin.js)_
 - Loading the roster… _(coach-checkin.js)_
 - No confirmed players on this roster. _(coach-checkin.js)_
-- That session isn't in the list anymore. Pick another one. _(coach-checkin.js)_
+- That session isn't in the list anymore. Pick another one. _(coach-checkin.js, practice-plan.js)_
 - Club records are off. Turn them on in Setup, under Features. _(coach-club.js)_
 - Everyone with current dues can vote. _(coach-club.js)_
 - No deadlines yet. _(coach-club.js)_
@@ -436,11 +440,10 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Nothing here yet. Try another filter. _(history-view.js)_
 - Not enough jobs for … here. Try All spots. _(play-quiz.js)_
 - This play doesn't have enough spot jobs for a quiz yet. _(play-quiz.js)_
-- Add some on the Plays page _(plays.js)_
-- No plays yet. _(plays.js)_
 - No plays yet. Check back soon. _(plays.js)_
 - Plays open up after your first practice. See you in the water. _(plays.js)_
 - Read the new player guide _(plays.js)_
+- No plan for this practice yet. _(practice-plan.js)_
 - No practices up yet. Check back soon. _(practices-view.js)_
 - No practices yet. Add one in Coach tools. _(practices-view.js)_
 - You're not signed up for anything yet. Pick a practice under All. _(practices-view.js)_
