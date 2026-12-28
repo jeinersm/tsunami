@@ -52,6 +52,7 @@ import {
 } from "./app-state.js?v=__BUILD__";
 import {
   afterCheckout,
+  clubAlertsBanner,
   forgetPayLink,
   installButton,
   listenForInstall,
@@ -59,6 +60,7 @@ import {
   payFromLink,
   practicesView,
   shortCard,
+  syncClubAlerts,
 } from "./practices-view.js?v=__BUILD__";
 import {
   coachCheckin,
@@ -152,9 +154,9 @@ async function act(work, ok, { updateRoster = false, doing = null } = {}) {
   }
 }
 
-async function readIdentity(uid) {
+async function readIdentity() {
   const [me, membership, level] = await Promise.all([
-    q(sb.from("profiles").select("*").eq("id", uid).maybeSingle()),
+    rpc("my_profile"),
     rpc("my_membership"),
     sb.auth.mfa.getAuthenticatorAssuranceLevel(),
   ]);
@@ -392,6 +394,7 @@ async function readTournamentScreen() {
 
 let activeRefresh = null;
 function refresh({ background = false, replace = false, updateRoster = false } = {}) {
+  if (S.authKnown) syncClubAlerts(replace);
   if (S.view !== "tournaments") syncTournamentWeeks();
   if (!sb || !S.authKnown || S.view === "training" || S.view === "sets" || S.view === "new-player") {
     render();
@@ -421,7 +424,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         return;
       }
       const coachCode = view === "coach" || view === "checkin" ? loadCoach() : null; // alongside the sign-in check
-      const identity = await readIdentity(uid);
+      const identity = await readIdentity();
       if (!current()) return;
       Object.assign(S, identity);
       if (coachCode) {
@@ -875,19 +878,19 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   }
   if (S.view === "training") {
     import("./training.js?v=__BUILD__").then((tr) => {
-      if (S.view === "training" && !$("#training-hub")) fill(app, ...tr.trainingView());
+      if (S.view === "training" && !$("#training-hub")) fill(app, ...clubAlertsBanner(), ...tr.trainingView());
     });
     return;
   }
   if (S.view === "sets") {
     import("./swim-sets.js?v=__BUILD__").then((sets) => {
-      if (S.view === "sets" && !$("#swim-sets")) fill(app, ...sets.swimSetsView());
+      if (S.view === "sets" && !$("#swim-sets")) fill(app, ...clubAlertsBanner(), ...sets.swimSetsView());
     });
     return;
   }
   if (S.view === "new-player") {
     import("./new-player.js?v=__BUILD__").then((np) => {
-      if (S.view === "new-player" && !$("#new-player")) fill(app, ...np.newPlayerView());
+      if (S.view === "new-player" && !$("#new-player")) fill(app, ...clubAlertsBanner(), ...np.newPlayerView());
     });
     return;
   }
@@ -917,7 +920,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   if (!S.session) {
     const saved = S.pubOffline && !S.pub ? savedSchedule() : null, list = savedList(saved);
     const offline = S.pubOffline ? offlineBanner(S.pub ? S.pubAt : list && saved.at, () => refresh()) : null;
-    fill(app, ...[testNotice(), offline, ...authView(), list].filter(Boolean));
+    fill(app, ...[...clubAlertsBanner(), testNotice(), offline, ...authView(), list].filter(Boolean));
     keepProblems();
     return;
   }
@@ -953,7 +956,14 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     const nav = S.view === "coach" && isAdmin() ? coachNav() : null;
     fill(
       app,
-      ...[testNotice(), back, nav, loadError || loading(words[S.view], S.view !== "practices"), list]
+      ...[
+        ...clubAlertsBanner(),
+        testNotice(),
+        back,
+        nav,
+        loadError || loading(words[S.view], S.view !== "practices"),
+        list,
+      ]
         .filter(Boolean),
     );
     return;
@@ -989,7 +999,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     : S.view === "tournaments"
     ? tournamentsPage(S.tournaments || [], act)
     : practicesView();
-  const content = [testNotice(), loadError, ...v].filter(Boolean);
+  const content = [...clubAlertsBanner(), testNotice(), loadError, ...v].filter(Boolean);
   if (inPlace) {
     updateRosterView(app, content, checkinInPlace ? checkinRows : null, Boolean(checkinInPlace && teams));
     return;
@@ -1022,7 +1032,9 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
 function renderTeamNews(app) {
   const revision = sessionRevision;
   import("./team-news.js?v=__BUILD__").then((tn) => {
-    if (S.view === "news" && revision === sessionRevision && !$("#team-news")) fill(app, ...tn.teamNewsView(act));
+    if (S.view === "news" && revision === sessionRevision && !$("#team-news")) {
+      fill(app, ...clubAlertsBanner(), ...tn.teamNewsView(act));
+    }
   });
 }
 // A screen that has just changed fades in, unless the phone is set to reduce motion. Redraws of the same screen don't.
@@ -1408,6 +1420,7 @@ async function main() {
     if (document.visibilityState === "hidden") return;
     checkVersion(5 * 60e3);
     goldenGate();
+    syncClubAlerts();
     const live = !S.session || S.view === "practices" || S.view === "checkin" ||
       (S.view === "coach" && S.coachTab === "practices" && isAdmin());
     if (!quiet() && live) refresh({ background: true });

@@ -319,7 +319,8 @@ const BUDGETS = [
     hash: "#practices",
     ready: "#p-p-open",
     files: 16,
-    kb: 147,
+    // The Wave 8 shared-shell additions take the booking screen just over 147 KiB.
+    kb: 148,
     ms: 1500,
     playerOnly: true,
   },
@@ -329,7 +330,7 @@ const BUDGETS = [
     ready: "nav[aria-label='Coach tools']",
     coach: true,
     files: 24,
-    kb: 207,
+    kb: 208,
     ms: 2100,
   },
 ];
@@ -3743,6 +3744,44 @@ async function done(t) {
 
     await testCapNumbers({ browser, base, page, done, ok, fixtures, practice, OTHER });
     await testPlays({ browser, base, page, done, ok, fixtures, practice });
+    t = await page(browser, base, fixtures(), "#account");
+    const playing = t.p.getByLabel("Playing status");
+    await playing.selectOption("social_only");
+    await t.p.getByText("Playing status saved.", { exact: true }).waitFor();
+    await playing.selectOption("active");
+    await t.p.waitForFunction(() =>
+      window.__FIXTURES.tables.profiles.find((p) => p.id === window.__FIXTURES.signInAs).member_status === "active"
+    );
+    ok(
+      t.calls.filter((c) => c.name === "set_my_member_status").map((c) => c.values.p_status).join(",") ===
+        "social_only,active",
+      "playing status: a player can go social-only and switch back to active",
+    );
+    await done(t);
+    t = await page(
+      browser,
+      base,
+      fixtures({
+        session: null,
+        tables: {
+          club_alerts: [{
+            id: "closure",
+            title: "Pool closed: MLK Jr. Pool",
+            pivot_note: "Meet at Hi Tops at 7 PM.",
+            pin_until: new Date(Date.now() + 2 * HOUR).toISOString(),
+          }],
+        },
+      }),
+    );
+    const closure = t.p.locator("#app > .banner.bad[role=alert]");
+    await closure.getByText("Pool closed: MLK Jr. Pool").waitFor();
+    ok(
+      await closure.getByText("Meet at Hi Tops at 7 PM.").isVisible() &&
+        !(await closure.getByRole("button", { name: "Dismiss alert" }).count()),
+      "pool closure: signed-out visitors see the pinned pivot note without staff controls",
+    );
+    await done(t);
+
     await testTournaments({ browser, base, page, done, ok, fixtures });
     await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
 
@@ -5668,6 +5707,7 @@ async function done(t) {
       !(await t.p.locator("#a_pronouns input[value='they/them']").isChecked()),
       "Prefer not to answer clears the other choices",
     );
+    await t.p.getByLabel("Legal / USA Water Polo name (optional)").fill("  Private Example  ");
     // A first try with a field missing: the database says what's missing. They fix it and tap Confirm again, without
     // leaving the field first. The button must answer that first tap (it used to stay off until the box lost focus).
     // Reloads take 1.5 s here, as on a phone, so they type while the page is still reloading.
@@ -5700,13 +5740,13 @@ async function done(t) {
     ok(
       saved.gender === "Woman, Genderqueer, butch" &&
         saved.pronouns === "Prefer not to answer" &&
-        saved.usaw_expires === "2027-08-31",
+        saved.usaw_expires === "2027-08-31" && saved.legal_name === "Private Example",
       "several genders, own words and Prefer not to answer are saved: " +
         saved.gender + " / " + saved.pronouns,
     );
     ok(
       !("marketing_preference" in saved) &&
-        !(await t.p.getByText(/team news/i).count()),
+        !(await t.p.getByText(/team news by email/i).count()),
       "the details form no longer asks about team news by email",
     );
     const tp = (await t.p.locator("#history").innerText()).replace(
@@ -9498,6 +9538,47 @@ async function done(t) {
         !(await t.p.getByText(/Older staff change/).count()),
       "a delayed older activity page cannot overwrite the newly selected member's activity",
     );
+    await done(t);
+
+    t = await page(
+      browser,
+      base,
+      coachFixtures({
+        treasurerSummary: {
+          gross_cents: 21000,
+          refunds_cents: 3000,
+          manual_cents: 1000,
+          recorded_stripe_fees_cents: 600,
+          estimated_missing_fees_cents: 0,
+          charges_without_fee: 0,
+          net_app_cents: 17400,
+          bank_payout_cents: 15800,
+          payouts_live: false,
+          complimentary_players: 2,
+          complimentary_visits: 3,
+          complimentary_value_cents: 4500,
+        },
+        treasurerDeferred: [{ plan: "Annual", memberships: 1, estimated_memberships: 0, deferred_cents: 24822 }],
+        treasurerPools: [{
+          pool: "Jean E. Brink Pool",
+          practices_held: 2,
+          checkins: 23,
+          average_attendance: 11.5,
+          revenue_cents: 17300,
+        }],
+      }),
+      "#coach/reports",
+    );
+    await openReport(t.p, "Treasurer");
+    await t.p.getByRole("heading", { name: "Treasurer (501c3)", exact: true }).waitFor();
+    ok(
+      await t.p.getByRole("row", { name: /^Stripe account bank payouts .*\$158$/ }).isVisible() &&
+        await t.p.getByRole("table", { name: "Pool permit ROI" }).getByText("Jean E. Brink Pool").isVisible(),
+      "treasurer: the report shows separate bank payouts and indoor pool totals",
+    );
+    const boardCsv = t.p.waitForEvent("download");
+    await t.p.getByRole("button", { name: "Download CSV", exact: true }).click();
+    ok((await boardCsv).suggestedFilename().startsWith("tsunami-treasurer-"), "treasurer: downloads the board CSV");
     await done(t);
 
     // Your data: download it, and close the account (blocked first, then with warnings and a typed confirmation).
