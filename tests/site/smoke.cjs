@@ -319,7 +319,8 @@ const BUDGETS = [
     hash: "#practices",
     ready: "#p-p-open",
     files: 16,
-    kb: 147,
+    // The Wave 8 shared-shell additions take the booking screen just over 147 KiB.
+    kb: 148,
     ms: 1500,
     playerOnly: true,
   },
