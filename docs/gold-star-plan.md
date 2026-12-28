@@ -741,6 +741,11 @@ reaches 2 m past each post. Swim sets work in yards or meters, with a ball set, 
 **Skills progression: done.** Six more skills: restarting with a free throw, catching and passing while treading, five-player
 defense, field blocking, drawing exclusions legally, and the 6-on-5 clock and re-entry.
 
+**Mirroring and demo playbook: done.** Mirroring swaps places, arrows, cap numbers, sides and hands in the words, and
+leaves phrases like "right now" alone. A mirrored play shows a cue for left- and right-handers, and a play can be tagged
+for a left-hander on the right wing (`lefty_wing`). [demo-playbook.json](plays/demo-playbook.json) has six plays written
+for this repo, not the club's own. A 6-on-5 shows five defenders, so it has no `X6`.
+
 **Later-wave on-deck coaching workflow**
 
 - **Unified "Plan for tonight":** Allow coaches to attach a D6 swim set and 1–2 drills alongside tonight's plays on a practice card.
