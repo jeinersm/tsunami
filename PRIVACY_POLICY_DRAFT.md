@@ -1,7 +1,7 @@
 # SF Tsunami Signup App Privacy Notice
 
-**James approved the Dec 24, 2026 version. The changes since then wait for his OK. Not published yet.** Everything
-between the two lines is the text players will read.
+**James merged the Dec 28, 2026 changes, except the legal name (added after). Not published yet.** Everything between
+the two lines is the text players will read.
 
 ---
 
@@ -15,9 +15,9 @@ The app is for adults. Players under 18 can't have an account.
 
 ## What the app keeps
 
-- **Your profile:** name, email address, phone number, postal address, date of birth, gender, pronouns, USA Water Polo
-  number, status and expiration date, emergency contact, medical notes, allergies, email preference and preferred cap
-  numbers. Some of these are optional.
+- **Your profile:** name, legal name if you add one, email address, phone number, postal address, date of birth, gender,
+  pronouns, USA Water Polo number, status and expiration date, emergency contact, medical notes, allergies, email
+  preference and preferred cap numbers. Some of these are optional.
 - **What you do in the app:** sign-ups, waitlists, cancellations, check-ins, attendance and no-shows, memberships and
   pauses, credits, discount codes, payments and refunds, the agreements you accepted, whether coaches may charge your
   saved card, your progress on the skills checklist, and whether you want season notes and practice matches.
@@ -34,7 +34,8 @@ removes all three. A few small settings, such as hiding the details in phone ale
 
 ## Who can see it
 
-- **You** can see and update your profile, and see your own history and the notes on your skills checklist.
+- **You** can see and update your profile, and see your own history and the notes on your skills checklist. If you add a
+  legal name, only you and admins can see it. It is used to match your USA Water Polo membership.
 - **Other signed-in players** see your first name, last initial, position and place on the list for sessions you sign up
   for. A player who practiced on at least two of the same days as you in a season may also see your first name and last
   initial in their season recap, as the person they practiced with most. You can turn this off on the Account page. Your
@@ -82,9 +83,9 @@ account. Payment and refund records are kept for at least 7 years for the club's
 You can close your account on the Account page. First cancel any upcoming sign-ups and pay anything you owe. Closing
 ends your membership, and unused credits are lost.
 
-- **Removed:** your name, contact details, birthday, address, emergency contact, medical notes, allergies, cap numbers,
-  skills checklist, coaches' notes about you, phone alerts and history from TeamUp. Your customer record at Stripe is
-  deleted too, with your saved cards. Stripe keeps its own records of past payments.
+- **Removed:** your name and legal name, contact details, birthday, address, emergency contact, medical notes,
+  allergies, cap numbers, skills checklist, coaches' notes about you, phone alerts and history from TeamUp. Your
+  customer record at Stripe is deleted too, with your saved cards. Stripe keeps its own records of past payments.
 - **Kept, without your name:** past sign-ups and attendance, payment records and the agreements you accepted. The club's
   USA Water Polo report isn't changed.
 - **Also kept:** a scrambled code made from your email address, so that TeamUp history isn't imported again, and emails
@@ -109,7 +110,7 @@ or any question or request, write to **secretary@tsunamipolo.org**.
   to delete attendance records, the profiles of people who stop playing, or the emails in the club's Gmail.
 - The app refuses a birthday under 18, and stops anyone whose birthday says so from booking or buying anything.
 - Checked again on Dec 28, 2026 against everything merged since Dec 24: skills checklist, season rank and practice
-  matches, play quizzes, video links, team news and the tournament calendar.
+  matches, play quizzes, video links, team news, the tournament calendar and the optional legal name.
 - The code can send email through Resend, but it isn't set up. If it ever is, add Resend to the companies above first.
 - To publish: Coach tools, Setup, Agreements, Privacy policy, with the date it takes effect. Accepting it is optional
   for players.
