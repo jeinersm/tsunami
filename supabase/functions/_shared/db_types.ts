@@ -10,6 +10,9 @@ export interface DbFunctions {
   account_closing: { p_user: string | null };
   account_credit_of: { p_user: string | null };
   activity_trigger: Record<string, never>;
+  admin_deferred_revenue: { p_as_of: string | null };
+  admin_pool_permit_roi: { p_start: string | null; p_end: string | null };
+  admin_treasurer_summary: { p_start: string | null; p_end: string | null };
   after_owed_settled: Record<string, never>;
   agreement_url_check: Record<string, never>;
   allowance_for: { p_user: string | null; p_at: string | null };
@@ -281,6 +284,7 @@ export interface DbFunctions {
   record_refund_refused: { p_signup: string | null; p_try: number | null };
   record_rejected_pack_checkout: { p_purchase: string | null; p_intent: string | null; p_refund: string | null; p_state?: string | null };
   record_signup_checkout_refund: { p_session: string | null; p_refund: string | null; p_state: string | null };
+  record_treasurer_payout_days: { p_start: string | null; p_end: string | null; p_live: boolean | null; p_days: Json | null };
   refund_failed_left: { p_payment: string | null };
   refund_failed_why: { p_reason: string | null };
   refunded_so_far: { p_intent: string | null };
@@ -337,6 +341,7 @@ export interface DbFunctions {
   teamup_credit_cents: { p_user: string | null };
   tier_of: { p_user: string | null; p_at?: string | null };
   tournament_calendar: Record<string, never>;
+  treasurer_check_range: { p_start: string | null; p_end: string | null };
   true_up_credit: { p_signup: string | null; p_card: number | null };
   update_checkout_refund_state: { p_refund: string | null; p_state: string | null };
   update_coach_charge_refund_status: { p_refund: string | null; p_status: string | null };
@@ -352,6 +357,9 @@ export interface DbFunctionReturns {
   account_closing: Json;
   account_credit_of: Json;
   activity_trigger: unknown;
+  admin_deferred_revenue: { plan: string | null; memberships: number | null; estimated_memberships: number | null; deferred_cents: number | null }[];
+  admin_pool_permit_roi: { pool: string | null; practices_held: number | null; checkins: number | null; average_attendance: number | null; revenue_cents: number | null }[];
+  admin_treasurer_summary: Json;
   after_owed_settled: unknown;
   agreement_url_check: unknown;
   allowance_for: number | null;
@@ -623,6 +631,7 @@ export interface DbFunctionReturns {
   record_refund_refused: null;
   record_rejected_pack_checkout: null;
   record_signup_checkout_refund: null;
+  record_treasurer_payout_days: null;
   refund_failed_left: number | null;
   refund_failed_why: string | null;
   refunded_so_far: number | null;
@@ -679,6 +688,7 @@ export interface DbFunctionReturns {
   teamup_credit_cents: number | null;
   tier_of: unknown;
   tournament_calendar: { id: string | null; name: string | null; starts_on: string | null; ends_on: string | null; pool_name: string | null; price_cents: number | null; response_due_on: string | null; payment_due_on: string | null; is_big: boolean | null; golden_gate_from: string | null }[];
+  treasurer_check_range: null;
   true_up_credit: number | null;
   update_checkout_refund_state: null;
   update_coach_charge_refund_status: null;

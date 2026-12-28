@@ -9500,6 +9500,47 @@ async function done(t) {
     );
     await done(t);
 
+    t = await page(
+      browser,
+      base,
+      coachFixtures({
+        treasurerSummary: {
+          gross_cents: 21000,
+          refunds_cents: 3000,
+          manual_cents: 1000,
+          recorded_stripe_fees_cents: 600,
+          estimated_missing_fees_cents: 0,
+          charges_without_fee: 0,
+          net_app_cents: 17400,
+          bank_payout_cents: 15800,
+          payouts_live: false,
+          complimentary_players: 2,
+          complimentary_visits: 3,
+          complimentary_value_cents: 4500,
+        },
+        treasurerDeferred: [{ plan: "Annual", memberships: 1, estimated_memberships: 0, deferred_cents: 24822 }],
+        treasurerPools: [{
+          pool: "Jean E. Brink Pool",
+          practices_held: 2,
+          checkins: 23,
+          average_attendance: 11.5,
+          revenue_cents: 17300,
+        }],
+      }),
+      "#coach/reports",
+    );
+    await openReport(t.p, "Treasurer");
+    await t.p.getByRole("heading", { name: "Treasurer (501c3)", exact: true }).waitFor();
+    ok(
+      await t.p.getByRole("row", { name: /^Stripe account bank payouts .*\$158$/ }).isVisible() &&
+        await t.p.getByRole("table", { name: "Pool permit ROI" }).getByText("Jean E. Brink Pool").isVisible(),
+      "treasurer: the report shows separate bank payouts and indoor pool totals",
+    );
+    const boardCsv = t.p.waitForEvent("download");
+    await t.p.getByRole("button", { name: "Download CSV", exact: true }).click();
+    ok((await boardCsv).suggestedFilename().startsWith("tsunami-treasurer-"), "treasurer: downloads the board CSV");
+    await done(t);
+
     // Your data: download it, and close the account (blocked first, then with warnings and a typed confirmation).
     t = await page(
       browser,
