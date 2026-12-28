@@ -1415,6 +1415,7 @@ export function practicesView() {
     movedNotice(),
     bookingWarning,
     ...statusBanners(),
+    ...(S.news?.() || []),
     needsYou(),
     rebookRow(),
     seasonRow(),
