@@ -80,15 +80,6 @@ function swapCaps(text, map) {
 const swapWords = (text, map) => swapCaps(swapSides(text), map);
 
 /* ---------- plays ---------- */
-/**
- * @param {string} spot
- * @param {string} formation
- * @returns {string}
- */
-export function swapSpot(spot, formation) {
-  return MIRROR_MAP[formation]?.[spot] || spot;
-}
-
 function mirrorWith(step, map) {
   const next = clone(step);
   const swap = (spot) => map[spot] || spot;
@@ -103,15 +94,6 @@ function mirrorWith(step, map) {
     next.jobs = Object.fromEntries(Object.entries(next.jobs).map(([spot, text]) => [swap(spot), swapWords(text, map)]));
   }
   return next;
-}
-
-/**
- * @param {import("./types.js").PlayStep} step
- * @param {string} formation
- * @returns {import("./types.js").PlayStep}
- */
-export function mirrorStep(step, formation) {
-  return mirrorWith(step, MIRROR_MAP[formation] || {});
 }
 
 // Which caps trade places depends on how the play numbers them, and a 6-on-5 can start in an umbrella or a 3-3. The
@@ -175,7 +157,7 @@ export function handCue(play, mirrored) {
   }
   if (!mirrored) return null;
   // An arrow that stops short of the goal is a swim or a pass, not a shot.
-  const shots = steps.filter((step) => step.at[step.shooter] && step.line?.slice(-1)[0][1] < SHOT_ENDS);
+  const shots = steps.filter((step) => step.at[step.shooter] && step.line?.slice(-1)[0]?.[1] < SHOT_ENDS);
   if (!shots.length) {
     return play.kind === "ball"
       ? "Shot blockers: match the shooter's hand. Put your left arm up against a right-hander and your right arm up against a left-hander."
