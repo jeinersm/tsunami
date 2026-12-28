@@ -414,6 +414,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       quiet_start: (st.quiet_start || "").slice(0, 5),
       quiet_end: (st.quiet_end || "").slice(0, 5),
       late_booking_hours: st.late_booking_hours ?? 72,
+      cap_tie_days: st.cap_tie_days ?? 7,
       pack_price: String((st.pack_price_cents ?? 6500) / 100),
       pack_sessions: st.pack_sessions ?? 4,
       pack_on_sale: st.pack_on_sale !== false,
@@ -469,6 +470,10 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
         }),
         h("p", { class: "muted", text: "For someone who came without booking. TeamUp allowed 3 days (72 hours)." }),
       ),
+      fld("Tournament cap numbers: players who say In within this many days tie for first", "cap_tie_days", "number", {
+        min: 0,
+        max: 60,
+      }),
       h("h3", { text: "Bootcamp pack" }),
       h(
         "div",
@@ -580,6 +585,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
                   quiet_start: d.quiet_start || null,
                   quiet_end: d.quiet_end || null,
                   late_booking_hours: Math.min(336, n(d.late_booking_hours, 0)),
+                  cap_tie_days: Math.min(60, n(d.cap_tie_days, 0)),
                   pack_price_cents: Math.max(100, Math.round((+d.pack_price || 0) * 100)),
                   pack_sessions: Math.min(50, n(d.pack_sessions, 1)),
                   pack_on_sale: !!d.pack_on_sale,

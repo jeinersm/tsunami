@@ -27,6 +27,9 @@ The row at the top has four groups: **Today** (Practices), **People** (Members, 
   phone alert. Open **Roster** to see every answer and to give a spot, change a position or remove someone. **Add player**
   gives a spot to anyone with an account, even over the limit. To choose who replaces someone, give that player a spot
   first, then remove the other. With two or more teams, **Sort teams**, then **Publish teams** to show them to players.
+  - **Cap numbers**: once the roster and any teams are set, open **Cap numbers** and tap **Suggest cap numbers**. Each
+    team has its own set. Players who missed all their picks, or had none, are marked **Needs review**. Change anything,
+    then save, and each player sees their own number. Changing a player's team or position clears their number.
   - **Tournament payments**: players with a spot can pay by card once the tournament has a price, a pay-by date and a
     refund date. The roster shows who paid. Two days before the date, players who haven't paid get a reminder. The
     morning after it, an unpaid spot goes to the next player waiting, and coaches get an email saying who lost the spot
