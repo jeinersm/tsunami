@@ -324,12 +324,12 @@ export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnable
           { class: "grid2" },
           pick("Who can sign up", "eligibility", [
             ["everyone", "Everyone"],
-            ...(tiersEnabled || v.eligibility === "tiers" ? [["tiers", "Certain tiers"]] : []),
+            ...(tiersEnabled() || v.eligibility === "tiers" ? [["tiers", "Certain tiers"]] : []),
             ["invite", "Invite only"],
           ], () => {
             tierBox.hidden = v.eligibility !== "tiers";
           }),
-          tiersEnabled
+          tiersEnabled()
             ? pick("Signups open", "byTier", [["false", "Right away for everyone"], ["true", "By tier (early access)"]])
             : pick("Signups open", "byTier", [["false", "Right away"], ["true", "The usual hours before"]]),
         )
@@ -339,7 +339,7 @@ export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnable
         "div",
         { class: "grid2" },
         inp(
-          "Signups open (hours before)" + (ev && tiersEnabled ? ", for tiers without early access" : ""),
+          "Signups open (hours before)" + (ev && tiersEnabled() ? ", for tiers without early access" : ""),
           "opens",
           "number",
           { min: 0 },

@@ -265,6 +265,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - held spot… got back the time lost. _(coach-setup.js)_
 - membership… bought with it will end at the end of the paid period; the members are emailed 14 days before. _(coach-setup.js)_
 - membership… will renew again. _(coach-setup.js)_
+- turned off. _(coach-setup.js)_
+- turned on. _(coach-setup.js)_
 - Saved. _(coach-setup.js, practice-scheduling.js)_
 - Connected. They confirm their details next time they open the app. _(coach-teamup.js)_
 - Disconnected. _(coach-teamup.js)_
