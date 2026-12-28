@@ -5437,7 +5437,7 @@ async function done(t) {
     await t.p.locator("#ag_url").fill("https://tsunamipolo.org/privacy");
     await t.p.getByRole("dialog").getByRole("button", { name: "Publish" })
       .click();
-    await t.p.getByText(/Published\. Players are asked/).waitFor();
+    await t.p.getByText(/Published\. Players see it on their Account page/).waitFor();
     ok(
       t.calls.some((c) => c.type === "rpc" && c.name === "coach_publish_agreement"),
       "coach publishes a privacy policy",
