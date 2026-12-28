@@ -141,8 +141,8 @@ Migration from TeamUp
 - Preferred cap numbers (James, Dec 23): each player can save a ranking of up to three on their Account page. Field
   players wear 2 to 15; goalies wear 1, 1A or 13. They are only for tournaments, never practices, Olympic Club or
   bootcamps, so `staff_roster` returns them for events only. The date each number was added is kept
-  (`profiles.cap_numbers_added`), because James wants it for settling clashes. Assigning numbers is step T5
-  of Phase 8 in the plan.
+  (`profiles.cap_numbers_added`), because James wants it for settling clashes. Assigning them is
+  described under tournament cap numbers below.
 - Tournament rosters (James, Dec 23; built Dec 28 in 20261228120000): players answer In, Maybe or Out until the end of
   the reply date, Pacific time. Spots go in the order players said In, with separate field and goalie limits, then a
   waitlist in the same order. Maybe holds nothing. Leaving and coming back means the end of the line. After the reply
@@ -159,6 +159,12 @@ Migration from TeamUp
   is past its date and unpaid goes to the next player waiting. With nobody waiting, the player keeps it. Nobody loses a
   spot while bookings and payments are paused. Coaches hear when a player drops out or doesn't pay in time. Money that
   arrives for a spot the player no longer has goes back in full.
+- Tournament cap numbers (James, Dec 23; built Dec 28 in 20261228180000): a coach asks for suggestions, changes anything
+  and saves. Each team has its own set, and the database refuses a repeat on a team or a number that doesn't fit the
+  position. Clashes go to the higher choice, then who said In first, then who attended the most sessions in the previous
+  6 months, then who saved the number earliest. Everyone who said In within 7 days of `announced_at` ties for first; the
+  7 days is `settings.cap_tie_days`, in Setup. Sessions attended are counted as in the season recap: app and TeamUp,
+  without events. Anyone who misses all their picks gets the lowest free number and is marked for the coach.
 - Never edit a migration that has been applied: commit 166672a changed `001_schema.sql` after it was applied, so its
   fixes never reached the database (019 re-applies them). A missing `)` in `tests/db_test.sql` had also hidden that and
   the 60 lines of tests after it; run the tests with `-v ON_ERROR_STOP=1` so a broken line stops the run.
