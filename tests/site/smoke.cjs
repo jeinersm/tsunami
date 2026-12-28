@@ -16,6 +16,7 @@
 const { chromium, devices } = require("playwright");
 const { testAppErrors, testSentErrors } = require("./app-errors.cjs");
 const { testCapNumbers } = require("./cap-numbers.cjs");
+const { testCoaching } = require("./coaching.cjs");
 const { testPlayMirror } = require("./play-mirror.cjs");
 const { testPlays } = require("./plays.cjs");
 const { testTournaments } = require("./tournaments.cjs");
@@ -317,6 +318,8 @@ let shot = 0;
 // Dec 28: the Features panel in Setup (0.6 KB) took coach tools just past 210, now 212.
 // Big tournament weeks add the Pacific-date check to the shared shell. Booking now uses 147 KB of budget.
 // Primary nav strip and account jump-pills add ~0.5 KB gzipped to the shared shell. Coach tools now uses 207 KB.
+// Also Dec 28: the TeamUp import (9 KB) now loads when its tab opens, which makes room in coach tools for check-in taps
+// that wait for a signal. The deck timer's styles took booking just past 150, now 151.
 const BUDGETS = [
   {
     name: "Booking screen",
@@ -335,7 +338,7 @@ const BUDGETS = [
     ready: "nav[aria-label='Coach tools']",
     coach: true,
     files: 24,
-    kb: 214,
+    kb: 212,
     ms: 2100,
   },
 ];
@@ -3773,6 +3776,7 @@ async function done(t) {
     await done(t);
 
     await testCapNumbers({ browser, base, page, done, ok, fixtures, practice, OTHER });
+    await testCoaching({ browser, base, page, done, ok, coachOnly, practice });
     await testPlays({ browser, base, page, done, ok, fixtures, practice });
     await testPlayMirror({ browser, base, page, done, ok, fixtures });
     t = await page(browser, base, fixtures(), "#account");
@@ -10289,11 +10293,10 @@ async function done(t) {
         "coach-practices.js",
         "coach-reports.js",
         "coach-setup.js",
-        "coach-teamup.js",
         "practice-scheduling.js",
       ];
-      // Loaded only when a coach opens the USA Water Polo tab, or uploads a CSV.
-      const TAB_MODULES = ["coach-usawp.js", "csv.js"];
+      // Loaded only when a coach opens the TeamUp or USA Water Polo tab, or uploads a CSV.
+      const TAB_MODULES = ["coach-teamup.js", "coach-usawp.js", "csv.js"];
       const hasVersion = (
         p,
         build,
