@@ -208,6 +208,9 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
   await p.getByRole("heading", { name: "Spring Classic" }).waitFor();
   await p.getByRole("button", { name: "Edit Spring Classic" }).click();
   await p.getByRole("button", { name: "Save tournament" }).waitFor();
+  // Closed again: the browser's own date boxes don't always draw the same way twice, which the screenshots would show.
+  await p.getByRole("button", { name: "Cancel" }).click();
+  await p.getByRole("button", { name: "Save tournament" }).waitFor({ state: "detached" });
   await done(staffView);
 
   const guest = await page(browser, base, fixtures({ session: null, tournaments: [march] }), "#tournaments");
