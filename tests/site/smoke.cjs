@@ -324,6 +324,8 @@ let shot = 0;
 // Their screens load only when opened.
 // Also Dec 28: the TeamUp import (9 KB) now loads when its tab opens, which makes room in coach tools for check-in taps
 // that wait for a signal. The deck timer's styles took booking just past 150, now 151.
+// Also Dec 28: index.html preloads what app.js imports, so they arrive together. Booking went from about 1.5 s to 1.05 s
+// and coach tools from 2.0 s to 1.6 s, measured locally. The time budgets are unchanged.
 const BUDGETS = [
   {
     name: "Booking screen",
