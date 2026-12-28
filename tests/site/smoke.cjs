@@ -3744,6 +3744,20 @@ async function done(t) {
 
     await testCapNumbers({ browser, base, page, done, ok, fixtures, practice, OTHER });
     await testPlays({ browser, base, page, done, ok, fixtures, practice });
+    t = await page(browser, base, fixtures(), "#account");
+    const playing = t.p.getByLabel("Playing status");
+    await playing.selectOption("social_only");
+    await t.p.getByText("Playing status saved.", { exact: true }).waitFor();
+    await playing.selectOption("active");
+    await t.p.waitForFunction(() =>
+      window.__FIXTURES.tables.profiles.find((p) => p.id === window.__FIXTURES.signInAs).member_status === "active"
+    );
+    ok(
+      t.calls.filter((c) => c.name === "set_my_member_status").map((c) => c.values.p_status).join(",") ===
+        "social_only,active",
+      "playing status: a player can go social-only and switch back to active",
+    );
+    await done(t);
     t = await page(
       browser,
       base,
@@ -5732,7 +5746,7 @@ async function done(t) {
     );
     ok(
       !("marketing_preference" in saved) &&
-        !(await t.p.getByText(/team news/i).count()),
+        !(await t.p.getByText(/team news by email/i).count()),
       "the details form no longer asks about team news by email",
     );
     const tp = (await t.p.locator("#history").innerText()).replace(

@@ -9811,6 +9811,7 @@ rollback;
 \i supabase/migrations/20261227070000_close_account_wipe_allergies.sql
 \i supabase/migrations/20261227100000_legal_usawp_name.sql
 \i supabase/migrations/20261227110000_pool_closure_crisis.sql
+\i supabase/migrations/20261227120000_social_only_status.sql
 \i supabase/migrations/20261227130000_treasurer_reports.sql
 -- Hotfix: close_account() wipes allergies, cap_numbers, season flags, and push queues, and fails if a new
 -- non-structural column is added to public.profiles without being handled in close_account().
@@ -9856,6 +9857,23 @@ select pg_temp.chk('close_account: every non-structural profiles column is expli
           and pg_get_functiondef(t.tgfoid) ~ ('\mnew\.' || c.column_name || '\M\s*:=')
       )
   ));
+rollback;
+
+\i supabase/migrations/20261228000000_coach_reviewed_skill_progression.sql
+-- Coach review: the new skills are on the checklist under the right tiers.
+begin;
+\set CR_P 92ab0000-0000-0000-0000-0000000000a1
+select pg_temp.acct(:'CR_P', 'Skill', 'Reader', date '1990-01-01');
+select pg_temp.as_user(:'CR_P');
+select pg_temp.chk('skills: coach-reviewed additions appear under the right tiers',
+  public.my_skills() -> 'skills' @> '[
+    {"id":"rec-rules","title":"2 m box, 5 m and 6 m lines"},
+    {"id":"rec-free-throw","tier":"recreational"},
+    {"id":"rec-treading-pass","tier":"recreational"},
+    {"id":"int-man-down","tier":"intermediate"},
+    {"id":"int-field-block","tier":"intermediate"},
+    {"id":"comp-draw-exclusions","tier":"competitive"},
+    {"id":"comp-man-up-clock","tier":"competitive"}]'::jsonb);
 rollback;
 
 -- Manual refund reservations (Gold Medal Wave 0).
@@ -10024,6 +10042,37 @@ delete from net.sent;
 select public.request_email_send();
 select pg_temp.chk('cron tokens: email prefers the dedicated token',
   (select count(*) = 1 and bool_and(headers ->> 'x-cron-token' = 'fixture-email-only') from net.sent));
+rollback;
+-- Playing status is a private account preference, independent of registration and membership.
+begin;
+\set BREAK_PLAYER 3ba80000-0000-0000-0000-000000000001
+\set OTHER_PLAYER 3ba80000-0000-0000-0000-000000000002
+select pg_temp.acct(:'BREAK_PLAYER', 'Break', 'Player', date '1990-02-01');
+select pg_temp.acct(:'OTHER_PLAYER', 'Other', 'Player', date '1991-02-01');
+select pg_temp.as_user(:'BREAK_PLAYER');
+select pg_temp.chk('new playing status defaults to active', public.my_data() #>> '{profile,member_status}' = 'active');
+select public.set_my_member_status('break');
+select pg_temp.chk('the player can take a break and export that choice',
+  public.my_data() #>> '{profile,member_status}' = 'break');
+select pg_temp.fails('unsupported playing statuses are rejected', $$select public.set_my_member_status('away')$$,
+  'valid playing status');
+select pg_temp.fails('direct playing status writes are denied',
+  $$update public.profiles set member_status = 'active'$$, 'permission denied');
+select pg_temp.as_user(:'OTHER_PLAYER');
+select pg_temp.chk('another account keeps its own playing status',
+  public.my_data() #>> '{profile,member_status}' = 'active');
+select pg_temp.fails('visitors cannot change status', $$select public.set_my_member_status('social_only')$$,
+  'permission denied', 'anon');
+select pg_temp.as_user(:'BREAK_PLAYER');
+select public.set_my_member_status('active');
+select pg_temp.chk('players can return to active play', public.my_data() #>> '{profile,member_status}' = 'active');
+select public.set_my_member_status('social_only');
+select pg_temp.chk('players can choose social-only', public.my_data() #>> '{profile,member_status}' = 'social_only');
+select public.close_account(:'BREAK_PLAYER');
+select pg_temp.chk('closing the account resets the preference',
+  public.my_data() #>> '{profile,member_status}' = 'active');
+select pg_temp.fails('a closed account cannot set its playing status', $$select public.set_my_member_status('break')$$,
+  'Account unavailable');
 rollback;
 -- Only AAL2 admins can see aggregate treasurer figures or pool details. The payout ledger is service-only.
 begin;
