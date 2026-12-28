@@ -711,6 +711,9 @@ The order of D2 to D8 is Claude's suggestion, and so is every "Done when".
   - *Done when:* someone new can say what 6-on-5, set and the 2 m line mean before their first practice.
 - **D6, swim sets and dryland.** Sets a player can open at the pool, by level.
   - *Done when:* a set reads at arm's length on a phone and stays open with no signal.
+- **Later on-deck workflow.** Let coaches assemble warm-up or swim set, drills, system or play focus, and scrimmage in
+  **Plan for tonight**. At check-in, give staff a skills-tier and goalie mix for planning balanced scrimmage teams.
+  Keep personal skill notes on the private skills screen.
 - **D7, video clips.** A link, such as YouTube, beside the play or skill it shows, so hosting stays free.
   - *Done when:* a coach can add and remove a link, and nothing loads from the video site until a player taps it.
   - [x] Implementation and local verification. Practice rehearsal is pending deployment.
@@ -723,21 +726,12 @@ The order of D2 to D8 is Claude's suggestion, and so is every "Done when".
 
 Tactical, rules, and coaching-workflow improvements identified in the water polo coach review (December 26, 2026).
 
-**Playbook & rules fixes (`fix/coach-reviewed-training`)**
-
-- **Playbook JSON (`docs/plays/tsunami-plays-batches-1-2.json`):**
-  - Fix `6 on 5: 1 in` mirror typos (`"Set up in 5-3"` → `"4-2"`; `"Read 6"` / `"Read 3"` / `"Read 2"` → `Read 1` / `Read 2` / `Read 3`).
-  - Add a **Ball at `3` (Point)** step to `6 on 6: 4-5 Drop`.
-  - Keep the same human cap moving through `6 on 5: Fast Snap (3-3 to 4-2)` (noting the destination 4-2 role in text rather than teleporting cap numbers on Step 3).
-  - Add **handedness / strong-side** notes (e.g., righty vs. lefty adjustments on `1-2 iso` and `4-5 Drop`), **goalie (`G`) communication & corner-split cues** on half-court zone/drop plays (and fix `G`'s offensive outlet role in `Wing Out & Counter-Attack 3v2`), and **20-second 6-on-5 patience / exclusion re-entry** cues.
-- **New player guide (D5, `site/new-player.js`):**
-  - Update Card 2 to current World Aquatics / USA Water Polo rules: **6 m** direct-shot line after an ordinary foul (keeping **5 m** for penalty throws) and the **behind-the-line-of-the-ball** exception for the 2 m box (`"ahead of the ball"`).
-  - Add **30-second shot clock / 20-second reset** and **taking a free pass cleanly** (no faking a free throw; okay to swim/dribble it in) to Cards 4–5.
-- **Swim sets, dryland & drill bank (D6, `site/swim-sets.js`):**
-  - Label distances `yd / m` so sets work in both 25-yard and 25-meter pools.
-  - Add **hip/groin mobility** and **thoracic rotation** to the dryland warm-up.
-  - Add a **ball-in-hand / eggbeater-with-ball** set and a **goalie leg/lunge conditioning** block.
-  - Add setup and a 1-line coaching cue to each Drill bank entry so any coach can run it on deck.
+**Playbook & rules fixes: done.** The plays have goalie calls, handedness notes and exclusion-clock cues. The new player
+guide follows the [2026 USA Water Polo rules](https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/usawaterpolo.org/documents/2026/1/5/LevonUSAWPRulesEdit2026.pdf)
+with the [2027 changes](https://docs.google.com/document/d/1pfug3GizogfFGPbVllXqmtjW5nsH2FGsRfGk0pGuYyQ/edit), effective
+January 1, 2027: 30-second possession, a 20-second reset that events can choose to use, dribbling as a way to take a free
+throw, a live ball off the end line, minor misconduct exclusions, direct shots from outside 6 m, and a goal area that
+reaches 2 m past each post. Swim sets work in yards or meters, with a ball set, a goalie set and hip mobility added.
 
 **Skills progression (`fix/coach-reviewed-skills`, migration timestamp after Wave 2)**
 
