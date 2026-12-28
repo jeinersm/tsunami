@@ -1,5 +1,6 @@
+import { GRANT_REASONS } from "./coach-members.js?v=__BUILD__";
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
-import { downloadCsv, GRANT_REASONS, h, money } from "./view-helpers.js?v=__BUILD__";
+import { downloadCsv, h, money } from "./view-helpers.js?v=__BUILD__";
 
 export async function readTreasurer(from, to) {
   const range = { p_start: from, p_end: to };

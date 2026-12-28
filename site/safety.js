@@ -1,13 +1,13 @@
 // Safety and conduct page (Wave 6, PR 18): where to report a safety or conduct concern. The club's own form is a link
 // an admin sets in Setup; the app stores no reports. Turned off with the incident_reporting switch.
 import { featureOn, S } from "./app-state.js?v=__BUILD__";
-import { h } from "./view-helpers.js?v=__BUILD__";
+import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
 const USAWP_URL = "https://usawaterpolo.org/safesport";
 const CENTER_URL = "https://uscenterforsafesport.org/report-a-concern/";
 const out = (href, text, cls = "btn") => h("a", { class: cls, href, target: "_blank", rel: "noopener", text });
 
-export function safetyView() {
+function safetyView() {
   if (!featureOn("incident_reporting")) {
     return [
       h("a", { href: "#practices", class: "link", text: "← Practices" }),
@@ -42,4 +42,14 @@ export function safetyView() {
       out(USAWP_URL, "USA Water Polo reporting options"),
     ),
   ];
+}
+
+// Draws the page, unless what it shows is already there: a background refresh then leaves it alone.
+let shown = null;
+export function showSafety(app, above) {
+  const now = JSON.stringify([!!S.session, featureOn("incident_reporting"), S.settings?.incident_report_url]);
+  if (document.getElementById("safety") && shown === now) return false;
+  shown = now;
+  fill(app, ...above.flat().filter(Boolean), ...safetyView());
+  return true;
 }

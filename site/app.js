@@ -1096,14 +1096,9 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   drawn = screen;
   S.toTop = false;
 }
-let safetyShown = null;
 function renderSafety(app) {
   import("./safety.js?v=__BUILD__").then((page) => {
-    if (S.view !== "safety") return;
-    const shows = JSON.stringify([!!S.session, featureOn("incident_reporting"), S.settings?.incident_report_url]);
-    if ($("#safety") && safetyShown === shows) return;
-    safetyShown = shows;
-    fill(app, ...[...clubAlertsBanner(), primaryNav(), ...page.safetyView()].filter(Boolean));
+    if (S.view !== "safety" || !page.showSafety(app, [clubAlertsBanner(), primaryNav()])) return;
     if (S.toTop) scrollTo(0, 0);
     S.toTop = false;
   });
