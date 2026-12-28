@@ -1,7 +1,7 @@
 # SF Tsunami Signup App Privacy Notice
 
-**James merged this text on Dec 28, 2026. The emergency sheet sentence changed after that, to say that signing out
-deletes the saved copy. Not published yet.** Everything between the two lines is the text players will read.
+**Waiting for a lawyer's review (James, Dec 28, 2026). Not published yet.** Everything between the two lines is the text
+players will read.
 
 ---
 
@@ -24,8 +24,10 @@ The app is for adults. Players under 18 can't have an account.
   whether you want season notes and practice matches.
 - **What the club adds:** notes coaches write about you, notes they write on your skills checklist, and a log of changes
   coaches make, such as refunds and membership edits.
-- **From other systems:** membership, payment and attendance history from TeamUp, connected to your account once your
-  email address is confirmed, and the club's membership report from USA Water Polo, which is matched to your account.
+- **From other systems:** your TeamUp profile (name, contact details, address, birthday, gender, pronouns, emergency
+  contact, USA Water Polo number and any issues noted there) and your TeamUp membership, payment and attendance history.
+  The app connects these to your account once your email address is confirmed. It also keeps the club's membership
+  report from USA Water Polo, which is matched to your account.
 
 The app never sees or stores full card or bank account numbers. Stripe takes payments and keeps your saved card. The app
 keeps Stripe's reference numbers, amounts and receipt links.
