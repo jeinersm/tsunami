@@ -188,7 +188,7 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
       h("b", {
         text: KINDS[c.kind] + ": " +
           [
-            c.name || "(no name)",
+            (c.name || "(no name)") + matchedLegalName(c),
             c.birthday ? "born " + day(c.birthday) : "no birthday",
             c.usaw_number ? "#" + c.usaw_number : "no number",
             c.usaw_expires ? "expires " + day(c.usaw_expires) : null,
@@ -258,7 +258,9 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
     );
   }
 
-  const target = (x) => (x.candidates || []).map((c) => KINDS[c.kind] + ": " + (c.name || "(no name)")).join(", ");
+  const matchedLegalName = (c) => c.legal_name_match ? " (matched legal / USA Water Polo name)" : "";
+  const target = (x) =>
+    (x.candidates || []).map((c) => KINDS[c.kind] + ": " + (c.name || "(no name)") + matchedLegalName(c)).join(", ");
   const group = (title, list, line, extra) =>
     h(
       "details",
