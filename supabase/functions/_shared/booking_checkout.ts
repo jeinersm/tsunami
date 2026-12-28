@@ -58,7 +58,7 @@ export async function createOrRecoverSession(
 
 export async function bookingCheckout(
   deps: { rpc: Rpc; stripe: { checkout: { sessions: BookingCheckoutSessions } } },
-  kind: "practice" | "pack",
+  kind: "practice" | "pack" | "tournament",
   booking: string,
   previous: string | null,
   params: Stripe.Checkout.SessionCreateParams,

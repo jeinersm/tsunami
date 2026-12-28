@@ -31,7 +31,8 @@ const PAY_STATUS = [["all", "All"], ["paid", "Paid"], ["partly_refunded", "Parti
   "refunded",
   "Refunded",
 ]];
-const payKind = (x) => (x.kind === "membership" ? "Membership" : x.practice_id ? "Signup" : x.kind);
+const payKind = (x) =>
+  x.kind === "membership" ? "Membership" : x.kind === "tournament" ? "Tournament" : x.practice_id ? "Signup" : x.kind;
 
 export function createCoachPayments({ act, modal, render, toast, owedButtons, invalidatePayments, invalidateMembers }) {
   let query = "", filter = "all", practiceDate = "";

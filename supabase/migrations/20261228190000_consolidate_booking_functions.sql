@@ -207,6 +207,7 @@ declare
   owner_id uuid;
   s public.signups;
   pp public.pack_purchases;
+  tp public.tournament_payments;
   checkout_amount int;
 begin
   perform public.refuse_if_bookings_paused();
@@ -214,6 +215,8 @@ begin
     select user_id into owner_id from public.signups where id = p_booking;
   elsif p_kind = 'pack' then
     select user_id into owner_id from public.pack_purchases where id = p_booking;
+  elsif p_kind = 'tournament' then
+    select user_id into owner_id from public.tournament_payments where id = p_booking;
   else
     return jsonb_build_object('problem', 'This booking is no longer available.');
   end if;
@@ -233,6 +236,15 @@ begin
     end if;
     checkout_amount := (p_params #>> '{line_items,0,price_data,unit_amount}')::int;
     if checkout_amount is null or checkout_amount <= 0 or checkout_amount is distinct from s.amount_cents then
+      return jsonb_build_object('problem', 'Your payment details changed. Try checkout again.');
+    end if;
+  elsif p_kind = 'tournament' then
+    select * into tp from public.tournament_payments where id = p_booking for update;
+    if not found or tp.user_id is distinct from owner_id or tp.status <> 'open' then
+      return jsonb_build_object('problem', 'You need a spot on the roster to pay.');
+    end if;
+    checkout_amount := (p_params #>> '{line_items,0,price_data,unit_amount}')::int;
+    if checkout_amount is distinct from tp.amount_cents then
       return jsonb_build_object('problem', 'Your payment details changed. Try checkout again.');
     end if;
   else
@@ -568,7 +580,7 @@ begin
     'tournaments', coalesce((
       select jsonb_agg(jsonb_build_object(
         'name', t.name, 'starts_on', t.starts_on, 'ends_on', t.ends_on, 'answer', tp.answer,
-        'position', tp.role, 'place', tp.status, 'said_in_at', tp.said_in_at,
+        'position', tp.role, 'place', tp.status, 'cap', to_jsonb(tp) -> 'cap', 'said_in_at', tp.said_in_at,
         'team', case when t.teams_published_at is not null then tp.team end) order by t.starts_on, t.id)
       from public.tournament_players tp join public.tournaments t on t.id = tp.tournament_id
       where tp.user_id = me), '[]'::jsonb),

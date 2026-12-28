@@ -684,6 +684,8 @@ declare
   me uuid := auth.uid();
   t public.tournaments;
   mine public.tournament_players;
+  had public.tournament_players;
+  began timestamptz;
   problem text;
 begin
   if me is null then raise exception 'Sign in first.'; end if;
@@ -697,6 +699,8 @@ begin
     raise exception 'This tournament has started. Talk to a coach about any change.';
   end if;
   select * into mine from public.tournament_players p where p.tournament_id = p_tournament and p.user_id = me;
+  had := mine;
+  began := clock_timestamp();
 
   if p_answer = 'in' and mine.answer = 'in' then
     if p_role is distinct from mine.role then
@@ -738,6 +742,9 @@ begin
     'Answered ' || initcap(p_answer) || ' for ' || t.name
       || case mine.status when 'spot' then ' and has a spot' when 'waitlist' then ' and is on the waitlist'
                           else '' end);
+  if had.status = 'spot' then
+    perform public.tell_coaches_spot_lost(p_tournament, me, had.role, began, 'dropped out');
+  end if;
   return jsonb_build_object('answer', mine.answer, 'status', mine.status);
 end;
 $$;
@@ -1862,19 +1869,23 @@ begin
   -- Worth a look in Stripe's test dashboard first. None of it moves real money, so none of it stops the clearing.
   review := jsonb_build_object(
     'pending_coach_card_charges', (select count(*) from public.coach_charge_attempts where state = 'pending'),
-    'refunds_still_owed', (select count(*) from public.refunds_due()),
+    'refunds_still_owed', (select count(*) from public.refunds_due())
+      + (select count(*) from public.tournament_refunds_due()),
     'open_booking_checkouts', (select count(*) from public.booking_checkout_reservations where params is not null),
     'test_script_accounts_left_in_place', (select count(*) from auth.users
       where lower(email) ~ '^tsunami-e2e-(player|coach|leaver|staff)-[0-9a-f]{6}@example[.]com$'));
 
   select s into live from (
     select stripe_session_id from public.signups union all select checkout_session_id from public.payments
-    union all select stripe_session_id from public.pack_purchases union all select session_id from public.membership_checkout_attempts
-    union all select stripe_session_id from public.recurring_checkouts union all select session_id from public.booking_checkout_reservations
+    union all select stripe_session_id from public.pack_purchases union all select session_id from
+      public.membership_checkout_attempts
+    union all select stripe_session_id from public.recurring_checkouts union all select session_id from
+      public.booking_checkout_reservations
     union all select session_id from public.signup_checkout_attempts) x(s)
   where s like 'cs\_live\_%' limit 1;
   if live is not null then
-    raise exception 'Live-mode Checkouts are already recorded (%). This is only for clearing test mode before going live.', live;
+    raise exception 'Live-mode Checkouts are already recorded (%). This is only for clearing test mode before going '
+      'live.', live;
   end if;
 
   begin
@@ -1888,23 +1899,40 @@ begin
        or (reason in ('refund', 'used', 'returned') and signup_id is null);
     get diagnostics n = row_count; gone := gone || jsonb_build_object('account_credit_entries', n);
 
-    delete from public.coach_charge_attempts; get diagnostics n = row_count; gone := gone || jsonb_build_object('coach_card_charges', n);
-    delete from public.discount_uses; get diagnostics n = row_count; gone := gone || jsonb_build_object('discount_code_uses', n);
-    delete from public.discount_code_tries; get diagnostics n = row_count; gone := gone || jsonb_build_object('discount_code_tries', n);
-    delete from public.refund_failures; get diagnostics n = row_count; gone := gone || jsonb_build_object('refund_failures', n);
-    delete from public.payments; get diagnostics n = row_count; gone := gone || jsonb_build_object('payments_and_refunds', n);
-    delete from public.checkout_refund_states; get diagnostics n = row_count; gone := gone || jsonb_build_object('checkout_refund_states', n);
-    delete from public.signup_checkout_attempts; get diagnostics n = row_count; gone := gone || jsonb_build_object('booking_checkouts', n);
-    delete from public.booking_checkout_reservations; get diagnostics n = row_count; gone := gone || jsonb_build_object('booking_checkout_reservations', n);
-    delete from public.membership_checkout_attempts; get diagnostics n = row_count; gone := gone || jsonb_build_object('membership_checkouts', n);
-    delete from public.recurring_checkouts; get diagnostics n = row_count; gone := gone || jsonb_build_object('recurring_checkouts', n);
-    delete from public.payment_failures; get diagnostics n = row_count; gone := gone || jsonb_build_object('failed_renewals', n);
+    delete from public.coach_charge_attempts; get diagnostics n = row_count; gone := gone ||
+      jsonb_build_object('coach_card_charges', n);
+    delete from public.discount_uses; get diagnostics n = row_count; gone := gone ||
+      jsonb_build_object('discount_code_uses', n);
+    delete from public.discount_code_tries; get diagnostics n = row_count; gone := gone ||
+      jsonb_build_object('discount_code_tries', n);
+    delete from public.refund_failures; get diagnostics n = row_count; gone := gone ||
+      jsonb_build_object('refund_failures', n);
+    delete from public.payments; get diagnostics n = row_count; gone := gone ||
+      jsonb_build_object('payments_and_refunds', n);
+    delete from public.tournament_payments; get diagnostics n = row_count;
+    gone := gone || jsonb_build_object('tournament_payments', n);
+    delete from public.checkout_refund_states; get diagnostics n = row_count; gone := gone ||
+      jsonb_build_object('checkout_refund_states', n);
+    delete from public.signup_checkout_attempts; get diagnostics n = row_count; gone := gone ||
+      jsonb_build_object('booking_checkouts', n);
+    delete from public.booking_checkout_reservations; get diagnostics n = row_count; gone := gone ||
+      jsonb_build_object('booking_checkout_reservations', n);
+    delete from public.membership_checkout_attempts; get diagnostics n = row_count; gone := gone ||
+      jsonb_build_object('membership_checkouts', n);
+    delete from public.recurring_checkouts; get diagnostics n = row_count; gone := gone ||
+      jsonb_build_object('recurring_checkouts', n);
+    delete from public.payment_failures; get diagnostics n = row_count; gone := gone ||
+      jsonb_build_object('failed_renewals', n);
 
-    delete from public.signups where id = any (doomed); get diagnostics n = row_count; gone := gone || jsonb_build_object('bookings', n);
+    delete from public.signups where id = any (doomed); get diagnostics n = row_count; gone := gone ||
+      jsonb_build_object('bookings', n);
 
-    delete from public.rejected_pack_checkouts; get diagnostics n = row_count; gone := gone || jsonb_build_object('rejected_pack_checkouts', n);
-    delete from public.pack_purchases; get diagnostics n = row_count; gone := gone || jsonb_build_object('bootcamp_packs', n);
-    delete from public.credits where source = 'pack'; get diagnostics n = row_count; gone := gone || jsonb_build_object('bootcamp_pack_sessions', n);
+    delete from public.rejected_pack_checkouts; get diagnostics n = row_count; gone := gone ||
+      jsonb_build_object('rejected_pack_checkouts', n);
+    delete from public.pack_purchases; get diagnostics n = row_count; gone := gone ||
+      jsonb_build_object('bootcamp_packs', n);
+    delete from public.credits where source = 'pack'; get diagnostics n = row_count; gone := gone ||
+      jsonb_build_object('bootcamp_pack_sessions', n);
 
     delete from public.membership_pauses where user_id = any (bought) or stripe_subscription_id is not null;
     get diagnostics n = row_count; gone := gone || jsonb_build_object('membership_pauses', n);
@@ -1918,9 +1946,12 @@ begin
 
     delete from public.email_outbox where sent_at is null and (kind <> 'membership_ending' or user_id = any (bought));
     get diagnostics n = row_count; gone := gone || jsonb_build_object('unsent_emails', n);
-    delete from public.push_outbox where sent_at is null; get diagnostics n = row_count; gone := gone || jsonb_build_object('unsent_phone_alerts', n);
-    delete from public.money_check_reviewed; get diagnostics n = row_count; gone := gone || jsonb_build_object('money_check_reviews', n);
-    delete from public.money_checks; get diagnostics n = row_count; gone := gone || jsonb_build_object('money_checks', n);
+    delete from public.push_outbox where sent_at is null; get diagnostics n = row_count; gone := gone ||
+      jsonb_build_object('unsent_phone_alerts', n);
+    delete from public.money_check_reviewed; get diagnostics n = row_count; gone := gone ||
+      jsonb_build_object('money_check_reviews', n);
+    delete from public.money_checks; get diagnostics n = row_count; gone := gone || jsonb_build_object('money_checks',
+      n);
 
     update public.profiles set stripe_customer_id = null, card_charge_ok_at = null
     where stripe_customer_id is not null or card_charge_ok_at is not null;
@@ -1929,9 +1960,11 @@ begin
     kept := jsonb_build_object(
       'accounts', (select count(*) from public.profiles),
       'teamup_bookings', (select count(*) from public.signups),
-      'memberships', coalesce((select jsonb_object_agg(source, k) from (select source, count(*) k from public.memberships group by 1) m), '{}'),
+      'memberships', coalesce((select jsonb_object_agg(source, k) from (select source, count(*) k from
+        public.memberships group by 1) m), '{}'),
       'teamup_memberships_given_back', restored,
-      'session_credits', coalesce((select jsonb_object_agg(source, k) from (select source, count(*) k from public.credits group by 1) m), '{}'),
+      'session_credits', coalesce((select jsonb_object_agg(source, k) from (select source, count(*) k from
+        public.credits group by 1) m), '{}'),
       'account_credit_cents', (select coalesce(sum(cents), 0) from public.account_credit));
 
     if not go then
@@ -1943,7 +1976,8 @@ begin
   end;
 
   if go then
-    perform public.log_action(null, 'test_data_cleared', null, null, 'Cleared test-mode bookings and payments before going live',
+    perform public.log_action(null, 'test_data_cleared', null, null,
+      'Cleared test-mode bookings and payments before going live',
       jsonb_build_object('deleted', gone, 'stripe_details_cleared', reset, 'kept', kept, 'review', review));
   end if;
   return jsonb_build_object('mode', case when go then 'cleared' else 'preview' end, 'deleted', gone,
@@ -3017,6 +3051,52 @@ end;
 $$;
 
 --
+-- Name: coach_mark_tournament_paid(uuid, uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_mark_tournament_paid(p_tournament uuid, p_user uuid, p_paid boolean DEFAULT true) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare t public.tournaments;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  select * into t from public.tournaments where id = p_tournament for update;
+  if not found then raise exception 'Tournament not found.'; end if;
+  if coalesce(p_paid, true) then
+    if coalesce(t.price_cents, 0) = 0 then raise exception 'This tournament has no price.'; end if;
+    if not exists (select 1 from public.tournament_players p
+                   where p.tournament_id = p_tournament and p.user_id = p_user and p.status = 'spot') then
+      raise exception 'They need a spot on the roster first.';
+    end if;
+    if exists (select 1 from public.tournament_payments tp
+               where tp.tournament_id = p_tournament and tp.user_id = p_user and tp.status = 'paid') then
+      raise exception 'They already paid.';
+    end if;
+    update public.tournament_payments set status = 'closed'
+    where tournament_id = p_tournament and user_id = p_user and status = 'open';
+    insert into public.tournament_payments (tournament_id, user_id, role, status, method, amount_cents, paid_at)
+    select p_tournament, p_user, p.role, 'paid', 'coach', t.price_cents, now()
+    from public.tournament_players p where p.tournament_id = p_tournament and p.user_id = p_user;
+    perform public.send_tournament_refunds_soon();
+  else
+    update public.tournament_payments set status = 'closed'
+    where tournament_id = p_tournament and user_id = p_user and status = 'paid' and method = 'coach';
+    if not found then raise exception 'They paid by card. Refund it from Payments.'; end if;
+  end if;
+  perform public.log_action(auth.uid(), 'tournament', p_user, null,
+    case when coalesce(p_paid, true) then 'Marked ' else 'Unmarked ' end || public.person_name(p_user)
+      || ' as paid for ' || t.name);
+end;
+$$;
+
+--
+-- Name: FUNCTION coach_mark_tournament_paid(p_tournament uuid, p_user uuid, p_paid boolean); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.coach_mark_tournament_paid(p_tournament uuid, p_user uuid, p_paid boolean) IS 'Admin-only: record that a player paid for a tournament outside the app, or undo it. No card is charged.';
+
+--
 -- Name: coach_member_credits(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3151,6 +3231,7 @@ begin
     coalesce(nullif(trim(pf.first_name || ' ' || pf.last_name), ''), pf.email),
     case when coalesce(o.kind, p.kind) = 'membership' then 'Memberships'
          when coalesce(o.kind, p.kind) = 'pack' then 'Bootcamps'
+         when coalesce(o.kind, p.kind) = 'tournament' then 'Tournaments'
          when pr.kind = 'event' then 'Events'
          when pr.kind = 'olympic_club' then 'Olympic Club'
          when pr.kind = 'bootcamp' then 'Bootcamps'
@@ -3161,7 +3242,8 @@ begin
   join public.profiles pf on pf.id = p.user_id
   -- A refund belongs with the payment it refunded (a practice payment's intent, or a membership invoice's intent).
   left join lateral (select x.kind, x.signup_id from public.payments x
-                     where p.kind = 'refund' and x.kind <> 'refund' and (x.stripe_id = p.refund_for or x.payment_intent = p.refund_for)
+                     where p.kind = 'refund' and x.kind <> 'refund' and (x.stripe_id = p.refund_for or x.payment_intent
+                       = p.refund_for)
                      limit 1) o on true
   left join public.signups s on s.id = coalesce(p.signup_id, o.signup_id)
   left join public.practices pr on pr.id = s.practice_id
@@ -3395,10 +3477,12 @@ begin
     end if;
     out := out || coalesce((select jsonb_agg(p || jsonb_build_object('level', 'bad'))
                             from jsonb_array_elements(mc.problems) p
-                            where not exists (select 1 from public.money_check_reviewed v where v.stripe_id = p ->> 'stripe_id')), '[]'::jsonb);
+                            where not exists (select 1 from public.money_check_reviewed v where v.stripe_id = p ->>
+                              'stripe_id')), '[]'::jsonb);
   end if;
 
-  select count(*) into n from public.signups where status = 'pending' and hold_expires_at < now() - interval '20 minutes';
+  select count(*) into n from public.signups where status = 'pending' and hold_expires_at < now() - interval
+    '20 minutes';
   if n > 0 then
     out := out || jsonb_build_object('level', 'bad', 'kind', 'stuck_holds', 'count', n,
       'message', n || case when n = 1 then ' unpaid hold should have' else ' unpaid holds should have' end
@@ -3407,18 +3491,21 @@ begin
 
   if to_regclass('cron.job_run_details') is not null then
     for j in execute $q$
-      select jb.jobname, count(*) filter (where d.status = 'failed' and d.start_time > now() - interval '2 days') as failed,
+      select jb.jobname, count(*) filter (where d.status = 'failed' and d.start_time > now() - interval '2 days') as
+        failed,
              max(d.end_time) filter (where d.status = 'succeeded') as last_ok
       from cron.job jb left join cron.job_run_details d on d.jobid = jb.jobid group by jb.jobname $q$
     loop
       if j.failed > 0 then
         out := out || jsonb_build_object('level', 'bad', 'kind', 'job_failed', 'count', j.failed,
-          'message', 'The scheduled job "' || j.jobname || '" failed ' || j.failed || ' time' || case when j.failed = 1 then '' else 's' end
+          'message', 'The scheduled job "' || j.jobname || '" failed ' || j.failed || ' time' || case when j.failed = 1
+            then '' else 's' end
             || ' in the last 2 days.');
       end if;
       if j.jobname = 'expire-holds' and (j.last_ok is null or j.last_ok < now() - interval '20 minutes') then
         out := out || jsonb_build_object('level', 'bad', 'kind', 'hold_timer_stopped',
-          'message', 'The hold timer has not run since ' || coalesce(public.fmt_when(j.last_ok), 'it was set up') || '.');
+          'message', 'The hold timer has not run since ' || coalesce(public.fmt_when(j.last_ok), 'it was set up') ||
+            '.');
       end if;
     end loop;
   end if;
@@ -3431,41 +3518,60 @@ begin
         || ' not gone through. Refunds are tried again every hour. See Practices.');
   end if;
 
-  -- Refunds Stripe accepted that failed later: one entry per payment, for what is still missing, until it is given back or
-  -- someone marks the entry as looked at (which covers the payment's earlier failures too).
+  select count(*) into n from public.tournament_refunds_due() d
+    where d.tries > 0 or d.owed_since < now() - interval '2 hours';
+  if n > 0 then
+    out := out || jsonb_build_object('level', 'bad', 'kind', 'refund_failed', 'count', n,
+      'message', n || case when n = 1 then ' tournament refund has' else ' tournament refunds have' end
+        || ' not gone through. Refunds are tried again every hour. See Payments.');
+  end if;
+
+  -- Refunds Stripe accepted that failed later: one entry per payment, for what is still missing, until it is given
+  -- back or someone marks the entry as looked at (which covers the payment's earlier failures too).
   for j in
     select distinct on (coalesce(f.payment_id::text, f.refund_id))
-      f.refund_id, f.payment_intent, f.reason, p.id as payment_id, p.description, p.user_id, f.back_cents is null as has_pack,
+      f.refund_id, f.payment_intent, f.reason, p.id as payment_id, p.description, p.user_id, f.back_cents is null as
+        has_pack,
       least(sum(f.amount_cents) over (partition by coalesce(f.payment_id::text, f.refund_id)),
             case when f.back_cents is not null then public.refund_failed_left(p.id) end)::int as cents
     from public.refund_failures f left join public.payments p on p.id = f.payment_id
-    where not exists (select 1 from public.refund_failures l join public.money_check_reviewed v on v.stripe_id = l.refund_id
+    where not exists (select 1 from public.refund_failures l join public.money_check_reviewed v on v.stripe_id =
+      l.refund_id
                       where l.refund_id = f.refund_id or (l.payment_id = f.payment_id and l.failed_at >= f.failed_at))
       and (p.id is null or public.refund_failed_left(p.id) > 0
-           or (f.back_cents is null and exists (select 1 from public.pack_purchases where payment_intent = p.stripe_id and status = 'paid')))
+           or (f.back_cents is null and exists (select 1 from public.pack_purchases where payment_intent = p.stripe_id
+             and status = 'paid')))
     order by coalesce(f.payment_id::text, f.refund_id), f.failed_at desc
   loop
-    out := out || jsonb_build_object('level', 'bad', 'kind', 'refund_returned', 'stripe_id', j.refund_id, 'payment_intent', j.payment_intent,
+    out := out || jsonb_build_object('level', 'bad', 'kind', 'refund_returned', 'stripe_id', j.refund_id,
+      'payment_intent', j.payment_intent,
       'message', case when j.payment_id is null then 'A ' || public.fmt_money(j.cents) || ' refund did not go through: '
-                      else public.person_name(j.user_id) || ' did not get a ' || public.fmt_money(j.cents) || ' refund for "' || j.description || '": ' end
+                      else public.person_name(j.user_id) || ' did not get a ' || public.fmt_money(j.cents) ||
+                        ' refund for "' || j.description || '": ' end
         || public.refund_failed_why(j.reason) || '. '
-        || case when j.payment_id is null then 'The app has no record of that payment, so open it in Stripe to see who it was for and refund it there.'
+        || case when j.payment_id is null then 'The app has no record of that payment, so open it in Stripe to see '
+          'who it was for and refund it there.'
                 when j.reason = 'charge_for_pending_refund_disputed' then
                   'Settle the dispute in Stripe before refunding it, or they could get the money twice.'
-                when j.has_pack then 'They still have the pack and its unused sessions. To refund it, start again from Payments.'
-                else 'It is not sent again by itself. Refund it from Payments, as account credit or to the card again.' end);
+                when j.has_pack then 'They still have the pack and its unused sessions. To refund it, start again '
+                  'from Payments.'
+                else 'It is not sent again by itself. Refund it from Payments, as account credit or to the card again.'
+                  end);
   end loop;
 
   select count(*) into n from public.payment_failures where status = 'retrying';
   if n > 0 then
     out := out || jsonb_build_object('level', 'warn', 'kind', 'membership_failed', 'count', n,
-      'message', n || case when n = 1 then ' membership payment has' else ' membership payments have' end || ' failed. See Payments.');
+      'message', n || case when n = 1 then ' membership payment has' else ' membership payments have' end ||
+        ' failed. See Payments.');
   end if;
 
-  select count(*) into n from public.signups where owed_since < now() - interval '7 days' and paid_via is null and status = 'confirmed';
+  select count(*) into n from public.signups where owed_since < now() - interval '7 days' and paid_via is null and
+    status = 'confirmed';
   if n > 0 then
     out := out || jsonb_build_object('level', 'warn', 'kind', 'owed_long', 'count', n,
-      'message', n || case when n = 1 then ' player has' else ' players have' end || ' owed for a session for over a week. See Payments.');
+      'message', n || case when n = 1 then ' player has' else ' players have' end ||
+        ' owed for a session for over a week. See Payments.');
   end if;
 
   select count(*) into n from public.email_outbox where sent_at is null and created_at < now() - interval '1 hour';
@@ -4235,17 +4341,18 @@ end;
 $$;
 
 --
--- Name: coach_save_tournament(text, date, date, uuid, text, integer, date, date, boolean, integer, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: coach_save_tournament(text, date, date, uuid, text, integer, date, date, boolean, integer, integer, integer, date); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid DEFAULT NULL::uuid, p_pool_name text DEFAULT NULL::text, p_price_cents integer DEFAULT NULL::integer, p_response_due_on date DEFAULT NULL::date, p_payment_due_on date DEFAULT NULL::date, p_is_big boolean DEFAULT false, p_field_cap integer DEFAULT NULL::integer, p_goalie_cap integer DEFAULT NULL::integer, p_team_count integer DEFAULT NULL::integer) RETURNS uuid
+CREATE FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid DEFAULT NULL::uuid, p_pool_name text DEFAULT NULL::text, p_price_cents integer DEFAULT NULL::integer, p_response_due_on date DEFAULT NULL::date, p_payment_due_on date DEFAULT NULL::date, p_is_big boolean DEFAULT false, p_field_cap integer DEFAULT NULL::integer, p_goalie_cap integer DEFAULT NULL::integer, p_team_count integer DEFAULT NULL::integer, p_refund_until date DEFAULT NULL::date) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
-    AS $$
+    AS $_$
 declare
   chosen_name text := nullif(btrim(p_name), '');
   chosen_pool text := nullif(btrim(p_pool_name), '');
   t public.tournaments;
+  was public.tournaments;
 begin
   if not public.is_staff() then raise exception 'Coaches only.'; end if;
   if chosen_name is null or length(chosen_name) > 120 then
@@ -4256,6 +4363,9 @@ begin
   end if;
   if length(chosen_pool) > 120 then raise exception 'Enter a pool name of 120 characters or fewer.'; end if;
   if p_price_cents < 0 then raise exception 'Enter a nonnegative tournament price.'; end if;
+  if p_price_cents between 1 and 49 then raise exception 'Enter a price of $0, or at least $0.50.'; end if;
+  if p_payment_due_on >= p_starts_on then raise exception 'Set the pay-by date before the start date.'; end if;
+  if p_refund_until >= p_starts_on then raise exception 'Set the refund date before the start date.'; end if;
   if p_response_due_on >= p_starts_on then raise exception 'Set the reply date before the start date.'; end if;
   if (p_field_cap is null) <> (p_goalie_cap is null) then
     raise exception 'Enter both the field and goalie spots. Use 0 if there are none.';
@@ -4274,6 +4384,7 @@ begin
     if p_field_cap is null and exists (
       select 1 from public.tournament_players p where p.tournament_id = p_id and p.answer = 'in'
     ) then raise exception 'Players have already answered In. Keep the field and goalie spots.'; end if;
+    was := t;
   end if;
   update public.tournaments set
     name = chosen_name,
@@ -4283,6 +4394,7 @@ begin
     price_cents = p_price_cents,
     response_due_on = p_response_due_on,
     payment_due_on = p_payment_due_on,
+    refund_until = p_refund_until,
     is_big = coalesce(p_is_big, false),
     field_cap = p_field_cap,
     goalie_cap = p_goalie_cap,
@@ -4292,19 +4404,31 @@ begin
   if t.announced_at is null and public.tournament_answers_open(t) then
     update public.tournaments set announced_at = now() where id = t.id;
   end if;
+  if public.tournament_payable(t) and t.payment_due_on is distinct from was.payment_due_on then
+    if t.payment_due_on < public.pacific_today() then
+      raise exception 'Set a pay-by date that hasn''t passed.';
+    end if;
+    update public.tournament_players set pay_reminded_at = null, pay_late_told_at = null where tournament_id = t.id;
+  end if;
+  if public.tournament_payable(t) and not coalesce(public.tournament_payable(was), false) then
+    perform public.queue_email(p.user_id, 'tournament', 'Pay for ' || t.name,
+      'You can now pay for ' || t.name || '.' || chr(10) || chr(10)
+        || public.tournament_pay_line(t.id, p.user_id))
+    from public.tournament_players p where p.tournament_id = t.id and public.tournament_payment_state(t, p) = 'due';
+  end if;
   update public.tournament_players set team = null
   where tournament_id = t.id and (t.team_count = 1 or team > t.team_count) and team is not null;
   perform public.fill_tournament(t.id);
   perform public.log_action(auth.uid(), 'tournament', null, null, 'Saved tournament: ' || chosen_name);
   return t.id;
 end;
-$$;
+$_$;
 
 --
--- Name: FUNCTION coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer); Type: COMMENT; Schema: public; Owner: -
+-- Name: FUNCTION coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer, p_refund_until date); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer) IS 'Coach-only: add a tournament with its name and dates, or edit it. Players can answer once it has a reply date and both spot limits; more spots go to the waitlist right away.';
+COMMENT ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer, p_refund_until date) IS 'Coach-only: add a tournament with its name and dates, or edit it. Players can answer once it has a reply date and both spot limits, and pay once it has a price, a pay-by date and a refund date.';
 
 --
 -- Name: coach_save_video_clip(text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
@@ -6044,6 +6168,59 @@ end;
 $$;
 
 --
+-- Name: complete_tournament_payment(uuid, text, text, integer, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.complete_tournament_payment(p_payment uuid, p_intent text, p_session text, p_amount integer, p_receipt text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  t public.tournaments;
+  tp public.tournament_payments;
+  paid_already boolean;
+  good boolean;
+begin
+  select * into tp from public.tournament_payments where id = p_payment;
+  if not found then raise exception 'Tournament payment % not found.', p_payment; end if;
+  select * into t from public.tournaments where id = tp.tournament_id for update;
+  if exists (select 1 from public.tournament_payments x where x.payment_intent = p_intent) then
+    select * into tp from public.tournament_payments x where x.payment_intent = p_intent;
+    return jsonb_build_object('payment', tp.id, 'refund', tp.status = 'refund', 'already', true);
+  end if;
+  select * into tp from public.tournament_payments where id = p_payment for update;
+  paid_already := exists (select 1 from public.tournament_payments x
+    where x.tournament_id = tp.tournament_id and x.user_id = tp.user_id and x.status in ('paid', 'dropped'));
+  good := not paid_already and exists (select 1 from public.tournament_players p
+    where p.tournament_id = tp.tournament_id and p.user_id = tp.user_id and p.status = 'spot');
+  if tp.payment_intent is not null or tp.method = 'coach' then
+    -- This payment already has its money: keep the second one on its own row.
+    insert into public.tournament_payments (tournament_id, user_id, role, status, amount_cents)
+    values (tp.tournament_id, tp.user_id, tp.role, 'closed', p_amount) returning * into tp;
+  end if;
+  update public.tournament_payments x set
+    status = case when good then 'paid' else 'refund' end,
+    amount_cents = p_amount, payment_intent = p_intent, stripe_session_id = p_session, checkout_open = false,
+    paid_at = clock_timestamp(), refund_owed_at = case when not good then clock_timestamp() end
+  where x.id = tp.id;
+  if good then
+    update public.tournament_payments x set status = 'closed'
+    where x.tournament_id = tp.tournament_id and x.user_id = tp.user_id and x.status = 'open';
+  end if;
+  insert into public.payments
+    (user_id, kind, description, amount_cents, stripe_id, payment_intent, receipt_url, checkout_session_id)
+  values (tp.user_id, 'tournament', 'Tournament: ' || t.name || case when good then '' else ' (refunded)' end,
+    p_amount, p_intent, p_intent, p_receipt, p_session)
+  on conflict (stripe_id) do nothing;
+  if not good then
+    perform public.tell_tournament_refund(tp.id,
+      case when paid_already then 'you had already paid' else 'you no longer have a spot' end);
+  end if;
+  return jsonb_build_object('payment', tp.id, 'refund', not good, 'already', false);
+end;
+$$;
+
+--
 -- Name: confirm_my_profile(jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7569,7 +7746,7 @@ begin
     'tournaments', coalesce((
       select jsonb_agg(jsonb_build_object(
         'name', t.name, 'starts_on', t.starts_on, 'ends_on', t.ends_on, 'answer', tp.answer,
-        'position', tp.role, 'place', tp.status, 'said_in_at', tp.said_in_at,
+        'position', tp.role, 'place', tp.status, 'cap', to_jsonb(tp) -> 'cap', 'said_in_at', tp.said_in_at,
         'team', case when t.teams_published_at is not null then tp.team end) order by t.starts_on, t.id)
       from public.tournament_players tp join public.tournaments t on t.id = tp.tournament_id
       where tp.user_id = me), '[]'::jsonb),
@@ -10082,7 +10259,8 @@ declare url text; token text; req bigint;
 begin
   if not exists (
     select 1 from public.refunds_due() d where d.cancelled_at < now() - interval '5 minutes'
-  ) then return null; end if;
+  ) and not exists (select 1 from public.tournament_refunds_due())
+    and not exists (select 1 from public.tournament_checkouts_to_close()) then return null; end if;
   select decrypted_secret into url from vault.decrypted_secrets where name = 'project_url';
   select coalesce(
     (select decrypted_secret from vault.decrypted_secrets where name = 'send_refunds_token'),
@@ -10109,6 +10287,7 @@ declare
   owner_id uuid;
   s public.signups;
   pp public.pack_purchases;
+  tp public.tournament_payments;
   checkout_amount int;
 begin
   perform public.refuse_if_bookings_paused();
@@ -10116,6 +10295,8 @@ begin
     select user_id into owner_id from public.signups where id = p_booking;
   elsif p_kind = 'pack' then
     select user_id into owner_id from public.pack_purchases where id = p_booking;
+  elsif p_kind = 'tournament' then
+    select user_id into owner_id from public.tournament_payments where id = p_booking;
   else
     return jsonb_build_object('problem', 'This booking is no longer available.');
   end if;
@@ -10135,6 +10316,15 @@ begin
     end if;
     checkout_amount := (p_params #>> '{line_items,0,price_data,unit_amount}')::int;
     if checkout_amount is null or checkout_amount <= 0 or checkout_amount is distinct from s.amount_cents then
+      return jsonb_build_object('problem', 'Your payment details changed. Try checkout again.');
+    end if;
+  elsif p_kind = 'tournament' then
+    select * into tp from public.tournament_payments where id = p_booking for update;
+    if not found or tp.user_id is distinct from owner_id or tp.status <> 'open' then
+      return jsonb_build_object('problem', 'You need a spot on the roster to pay.');
+    end if;
+    checkout_amount := (p_params #>> '{line_items,0,price_data,unit_amount}')::int;
+    if checkout_amount is distinct from tp.amount_cents then
       return jsonb_build_object('problem', 'Your payment details changed. Try checkout again.');
     end if;
   else
@@ -10257,6 +10447,81 @@ end;
 $$;
 
 --
+-- Name: run_tournament_payments(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.run_tournament_payments() RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  t public.tournaments;
+  p public.tournament_players;
+  began timestamptz;
+  taken integer;
+  changed integer := 0;
+begin
+  if public.bookings_paused_message() is not null then return 0; end if;
+  for t in select * from public.tournaments x where public.tournament_payable(x) order by x.id loop
+    select * into t from public.tournaments x where x.id = t.id for update;
+    if not public.tournament_payable(t) then continue; end if;
+    for p in
+      select * from public.tournament_players x
+      where x.tournament_id = t.id and x.status = 'spot' order by x.spot_at, x.user_id
+    loop
+      case public.tournament_payment_state(t, p)
+      when 'due' then
+        if p.pay_reminded_at is null and public.tournament_pay_by(t, p.spot_at) <= public.pacific_today() + 2 then
+          update public.tournament_players x set pay_reminded_at = now()
+          where x.tournament_id = t.id and x.user_id = p.user_id;
+          perform public.queue_email(p.user_id, 'tournament', 'Pay for ' || t.name,
+            public.tournament_pay_line(t.id, p.user_id)
+              || 'If you don''t pay by then, your spot can go to the next player on the waitlist.');
+          changed := changed + 1;
+        end if;
+      when 'late' then
+        select count(*) into taken from public.tournament_players x
+        where x.tournament_id = t.id and x.role = p.role and x.status = 'spot';
+        if taken <= (case p.role when 'goalie' then t.goalie_cap else t.field_cap end) and exists (
+          select 1 from public.tournament_players x
+          where x.tournament_id = t.id and x.role = p.role and x.status = 'waitlist'
+            and coalesce((public.tier_of(x.user_id, now())).can_sign_up, true)
+        ) then
+          began := clock_timestamp();
+          update public.tournament_players x
+          set answer = 'out', role = null, status = null, said_in_at = null, team = null, answered_at = began
+          where x.tournament_id = t.id and x.user_id = p.user_id;
+          perform public.fill_tournament(t.id);
+          perform public.queue_email(p.user_id, 'tournament', 'You no longer have a spot: ' || t.name,
+            'We didn''t get your payment for ' || t.name || ' by the pay-by date, so your spot went to the next '
+              || 'player on the waitlist. Talk to a coach if you still want to play.');
+          perform public.tell_coaches_spot_lost(t.id, p.user_id, p.role, began, 'didn''t pay in time');
+          perform public.log_action(null, 'tournament', p.user_id, null,
+            public.person_name(p.user_id) || ' lost their spot at ' || t.name || ': not paid in time');
+          changed := changed + 1;
+        elsif p.pay_late_told_at is null then
+          update public.tournament_players x set pay_late_told_at = now()
+          where x.tournament_id = t.id and x.user_id = p.user_id;
+          perform public.tell_coaches(public.person_name(p.user_id) || ' didn''t pay in time: ' || t.name,
+            public.person_name(p.user_id) || ' hasn''t paid for ' || t.name || '. Nobody is waiting for a '
+              || p.role || ' spot, so they still have it and can still pay.');
+          changed := changed + 1;
+        end if;
+      else null;
+      end case;
+    end loop;
+  end loop;
+  return changed;
+end;
+$$;
+
+--
+-- Name: FUNCTION run_tournament_payments(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.run_tournament_payments() IS 'Scheduled every morning: payment reminders, and spots that were not paid for in time.';
+
+--
 -- Name: save_booking_checkout(text, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -10280,6 +10545,10 @@ begin
     update public.signups set stripe_session_id = p_session
       where id = p_booking and status in ('pending', 'confirmed')
         and stripe_payment_intent is null;
+  elsif p_kind = 'tournament' then
+    -- Marked open whatever happened to the spot meanwhile, so tournament_checkouts_to_close finds it.
+    update public.tournament_payments set stripe_session_id = p_session, checkout_open = true
+      where id = p_booking and status in ('open', 'closed');
   else
     perform public.pack_checkout_opened(p_booking, p_session);
   end if;
@@ -10600,6 +10869,21 @@ end;
 $$;
 
 --
+-- Name: send_tournament_refunds_soon(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.send_tournament_refunds_soon() RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  perform public.request_refund_send();
+exception when others then
+  raise warning 'refund request failed: %', sqlerrm;
+end;
+$$;
+
+--
 -- Name: session_label(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -10740,6 +11024,51 @@ begin
   values (auth.uid(), p_skill, p_status, now())
   on conflict (user_id, skill_id) do update
     set status = excluded.status, updated_at = now();
+end;
+$$;
+
+--
+-- Name: settle_tournament_spot(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.settle_tournament_spot() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  had boolean := tg_op = 'UPDATE' and old.status is not distinct from 'spot';
+  has boolean := new.status is not distinct from 'spot';
+  cutoff date;
+  freed uuid;
+begin
+  if had = has then return null; end if;
+  if has then
+    -- Back on the roster with money the club still holds: that pays for this spot too.
+    update public.tournament_payments set status = 'paid', left_at = null
+    where tournament_id = new.tournament_id and user_id = new.user_id and status = 'dropped';
+    if found then return null; end if;
+    -- Otherwise this fills the spot of whoever has waited longest for a refund.
+    update public.tournament_payments set status = 'refund', refund_owed_at = clock_timestamp()
+    where id = (
+      select tp.id from public.tournament_payments tp
+      where tp.tournament_id = new.tournament_id and tp.status = 'dropped' and tp.role = new.role
+      order by tp.left_at, tp.id limit 1
+    ) returning id into freed;
+    if freed is null then return null; end if;
+    perform public.tell_tournament_refund(freed, 'another player took your spot');
+  else
+    select t.refund_until into cutoff from public.tournaments t where t.id = new.tournament_id;
+    update public.tournament_payments tp set
+      role = old.role,
+      left_at = clock_timestamp(),
+      status = case when tp.status = 'open' or tp.method = 'coach' then 'closed'
+                    when cutoff < public.pacific_today() then 'dropped' else 'refund' end,
+      refund_owed_at = case when tp.status = 'paid' and tp.method = 'card'
+                             and coalesce(cutoff >= public.pacific_today(), true) then clock_timestamp() end
+    where tp.tournament_id = new.tournament_id and tp.user_id = new.user_id and tp.status in ('open', 'paid');
+  end if;
+  perform public.send_tournament_refunds_soon();
+  return null;
 end;
 $$;
 
@@ -11106,6 +11435,26 @@ end;
 $$;
 
 --
+-- Name: stamp_tournament_spot(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.stamp_tournament_spot() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+begin
+  if new.status is distinct from 'spot' then
+    new.spot_at := null;
+  elsif tg_op = 'INSERT' or old.status is distinct from 'spot' then
+    new.spot_at := clock_timestamp();
+    new.pay_reminded_at := null;
+    new.pay_late_told_at := null;
+  end if;
+  return new;
+end;
+$$;
+
+--
 -- Name: start_pack_purchase(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11173,6 +11522,51 @@ begin
   return to_jsonb(pp) || jsonb_build_object('problem', null);
 end;
 $$;
+
+--
+-- Name: start_tournament_payment(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.start_tournament_payment(p_user uuid, p_tournament uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  t public.tournaments;
+  mine public.tournament_payments;
+  problem text;
+begin
+  perform public.refuse_if_bookings_paused();
+  select * into t from public.tournaments where id = p_tournament for update;
+  problem := case
+    when t.id is null then 'Tournament not found.'
+    when not exists (select 1 from public.tournament_players p join public.profiles pf on pf.id = p.user_id
+                     where p.tournament_id = t.id and p.user_id = p_user and p.status = 'spot'
+                       and pf.closed_at is null)
+      then 'You need a spot on the roster to pay.'
+    when exists (select 1 from public.tournament_payments tp
+                 where tp.tournament_id = t.id and tp.user_id = p_user and tp.status = 'paid')
+      then 'You already paid for this tournament.'
+    when t.starts_on <= public.pacific_today() then 'This tournament has started. Talk to a coach about paying.'
+    when not public.tournament_payable(t) then 'This tournament isn''t taking payments yet.'
+  end;
+  if problem is not null then return jsonb_build_object('problem', problem); end if;
+  insert into public.tournament_payments as tp (tournament_id, user_id, role, amount_cents)
+  select t.id, p_user, p.role, t.price_cents from public.tournament_players p
+  where p.tournament_id = t.id and p.user_id = p_user
+  on conflict (tournament_id, user_id) where status = 'open'
+    do update set amount_cents = excluded.amount_cents, role = excluded.role
+  returning * into mine;
+  return jsonb_build_object('problem', null, 'id', mine.id, 'amount_cents', mine.amount_cents, 'name', t.name,
+    'starts_on', t.starts_on, 'stripe_session_id', mine.stripe_session_id);
+end;
+$$;
+
+--
+-- Name: FUNCTION start_tournament_payment(p_user uuid, p_tournament uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.start_tournament_payment(p_user uuid, p_tournament uuid) IS 'For create-checkout: the payment to open Checkout for, or why this player can''t pay now.';
 
 --
 -- Name: switch_role(uuid); Type: FUNCTION; Schema: public; Owner: -
@@ -11274,6 +11668,57 @@ end;
 $$;
 
 --
+-- Name: tell_coaches(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.tell_coaches(p_subject text, p_body text) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select public.queue_email(p.id, 'tournament', p_subject, p_body || chr(10) || chr(10) || 'Roster: '
+    || (select s.site_url from public.settings s where s.id = 1) || '/#tournaments')
+  from public.profiles p where p.role in ('admin', 'coach') and p.closed_at is null
+$$;
+
+--
+-- Name: tell_coaches_spot_lost(uuid, uuid, text, timestamp with time zone, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.tell_coaches_spot_lost(p_tournament uuid, p_user uuid, p_role text, p_since timestamp with time zone, p_why text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  t public.tournaments;
+  took text;
+begin
+  select * into t from public.tournaments where id = p_tournament;
+  select string_agg(public.person_name(p.user_id), ', ' order by p.spot_at) into took
+  from public.tournament_players p
+  where p.tournament_id = p_tournament and p.role = p_role and p.status = 'spot' and p.spot_at >= p_since;
+  perform public.tell_coaches(
+    public.person_name(p_user) || ' ' || p_why || ': ' || t.name,
+    public.person_name(p_user) || ' ' || p_why || ' and no longer has a ' || p_role || ' spot at ' || t.name || '. '
+      || case when took is null then 'Nobody took the spot.'
+              else took || ' got it from the waitlist. You can give it to someone else.' end);
+end;
+$$;
+
+--
+-- Name: tell_tournament_refund(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.tell_tournament_refund(p_payment uuid, p_why text) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select public.queue_email(tp.user_id, 'tournament', 'Your refund for ' || t.name,
+    'We''re refunding the ' || public.fmt_money(tp.amount_cents) || ' you paid for ' || t.name || ' because ' || p_why
+      || '. It goes back to the card you used.')
+  from public.tournament_payments tp join public.tournaments t on t.id = tp.tournament_id where tp.id = p_payment
+$$;
+
+--
 -- Name: tell_tournament_spot(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11284,6 +11729,7 @@ CREATE FUNCTION public.tell_tournament_spot(p_tournament uuid, p_user uuid) RETU
   select public.queue_email(p_user, 'tournament', 'You have a spot: ' || t.name,
     'You have a spot on the roster for ' || t.name || ', starting '
       || to_char(t.starts_on, 'FMDay Mon FMDD') || '.' || chr(10) || chr(10)
+      || public.tournament_pay_line(p_tournament, p_user)
       || 'If you can''t make it, change your answer to Out: '
       || (select s.site_url from public.settings s where s.id = 1) || '/#tournaments')
   from public.tournaments t where t.id = p_tournament
@@ -11354,6 +11800,7 @@ CREATE TABLE public.tournaments (
     team_count smallint DEFAULT 1 NOT NULL,
     teams_published_at timestamp with time zone,
     announced_at timestamp with time zone,
+    refund_until date,
     CONSTRAINT tournaments_caps_together CHECK (((field_cap IS NULL) = (goalie_cap IS NULL))),
     CONSTRAINT tournaments_check CHECK ((ends_on >= starts_on)),
     CONSTRAINT tournaments_field_cap_check CHECK (((field_cap >= 0) AND (field_cap <= 200))),
@@ -11377,6 +11824,12 @@ COMMENT ON TABLE public.tournaments IS 'Calendar for club tournaments, separate 
 COMMENT ON COLUMN public.tournaments.announced_at IS 'When players could first answer In. Cap number clashes count from it (T5); it never moves once set.';
 
 --
+-- Name: COLUMN tournaments.refund_until; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.tournaments.refund_until IS 'The last Pacific day a player who drops out gets a full refund whether or not their spot is filled.';
+
+--
 -- Name: tournament_answers_open(public.tournaments); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11398,7 +11851,7 @@ COMMENT ON FUNCTION public.tournament_answers_open(t public.tournaments) IS 'Pla
 -- Name: tournament_calendar(); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.tournament_calendar() RETURNS TABLE(id uuid, name text, starts_on date, ends_on date, pool_name text, price_cents integer, response_due_on date, payment_due_on date, is_big boolean, golden_gate_from date, field_cap integer, goalie_cap integer, team_count smallint, teams_published boolean, answers_open boolean, field_taken integer, goalie_taken integer, my_answer text, my_role text, my_status text, my_place integer, my_team smallint)
+CREATE FUNCTION public.tournament_calendar() RETURNS TABLE(id uuid, name text, starts_on date, ends_on date, pool_name text, price_cents integer, response_due_on date, payment_due_on date, is_big boolean, golden_gate_from date, field_cap integer, goalie_cap integer, team_count smallint, teams_published boolean, answers_open boolean, field_taken integer, goalie_taken integer, my_answer text, my_role text, my_status text, my_place integer, my_team smallint, refund_until date, my_payment text, my_payment_cents integer, my_pay_by date)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -11418,7 +11871,12 @@ begin
         where w.tournament_id = t.id and w.role = me.role and w.status = 'waitlist'
           and (w.said_in_at, w.user_id) <= (me.said_in_at, me.user_id)
       ) end,
-      case when t.team_count > 1 and t.teams_published_at is not null then me.team end
+      case when t.team_count > 1 and t.teams_published_at is not null then me.team end,
+      t.refund_until, public.tournament_payment_state(t, me),
+      coalesce((select tp.amount_cents from public.tournament_payments tp
+                where tp.tournament_id = t.id and tp.user_id = auth.uid() and tp.status in ('paid', 'dropped', 'refund')
+                order by tp.status = 'paid' desc, greatest(tp.refund_owed_at, tp.left_at) desc limit 1), t.price_cents),
+      case when me.status = 'spot' then public.tournament_pay_by(t, me.spot_at) end
     from public.tournaments t
     left join public.tournament_players me on me.tournament_id = t.id and me.user_id = auth.uid()
     cross join lateral (
@@ -11435,7 +11893,36 @@ $$;
 -- Name: FUNCTION tournament_calendar(); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.tournament_calendar() IS 'Upcoming tournaments for signed-in players, with their own answer, spot and published team, and the Monday of each flagged tournament week.';
+COMMENT ON FUNCTION public.tournament_calendar() IS 'Upcoming tournaments for signed-in players, with their own answer, spot, payment and published team, and the Monday of each flagged tournament week.';
+
+--
+-- Name: tournament_checkout_closed(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.tournament_checkout_closed(p_payment uuid) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  update public.tournament_payments set checkout_open = false where id = p_payment and status = 'closed'
+$$;
+
+--
+-- Name: tournament_checkouts_to_close(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.tournament_checkouts_to_close() RETURNS TABLE(payment_id uuid, session_id text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select tp.id, tp.stripe_session_id from public.tournament_payments tp
+  where tp.status = 'closed' and tp.checkout_open and tp.stripe_session_id is not null
+$$;
+
+--
+-- Name: FUNCTION tournament_checkouts_to_close(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.tournament_checkouts_to_close() IS 'Stripe pages still open for a spot the player no longer has, so nobody pays for a spot they lost.';
 
 --
 -- Name: tournament_join_problem(uuid); Type: FUNCTION; Schema: public; Owner: -
@@ -11462,6 +11949,165 @@ end;
 $$;
 
 --
+-- Name: tournament_pay_by(public.tournaments, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.tournament_pay_by(t public.tournaments, p_spot_at timestamp with time zone) RETURNS date
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  select case when t.price_cents > 0 and p_spot_at is not null
+    then greatest(t.payment_due_on, (p_spot_at at time zone 'America/Los_Angeles')::date + 3) end
+  where t.payment_due_on is not null
+$$;
+
+--
+-- Name: FUNCTION tournament_pay_by(t public.tournaments, p_spot_at timestamp with time zone); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.tournament_pay_by(t public.tournaments, p_spot_at timestamp with time zone) IS 'The last Pacific day to pay for a spot: the tournament''s pay-by date, or 3 days after getting the spot if later.';
+
+--
+-- Name: tournament_pay_line(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.tournament_pay_line(p_tournament uuid, p_user uuid) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select coalesce((
+    select 'Pay ' || public.fmt_money(t.price_cents) || ' by '
+      || to_char(public.tournament_pay_by(t, p.spot_at), 'FMDay Mon FMDD') || ' to keep your spot: '
+      || (select s.site_url from public.settings s where s.id = 1) || '/#tournaments' || chr(10) || chr(10)
+    from public.tournaments t join public.tournament_players p on p.tournament_id = t.id
+    where t.id = p_tournament and p.user_id = p_user and public.tournament_payment_state(t, p) in ('due', 'late')
+  ), '')
+$$;
+
+--
+-- Name: tournament_payable(public.tournaments); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.tournament_payable(t public.tournaments) RETURNS boolean
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  select t.price_cents > 0 and t.payment_due_on is not null and t.refund_until is not null
+    and t.starts_on > public.pacific_today()
+$$;
+
+--
+-- Name: FUNCTION tournament_payable(t public.tournaments); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.tournament_payable(t public.tournaments) IS 'Players with a spot can pay: the price, the pay-by date and the refund date are set, and it hasn''t started.';
+
+--
+-- Name: tournament_players; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.tournament_players (
+    tournament_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    answer text NOT NULL,
+    role text,
+    status text,
+    said_in_at timestamp with time zone,
+    team smallint,
+    answered_at timestamp with time zone DEFAULT now() NOT NULL,
+    spot_at timestamp with time zone,
+    pay_reminded_at timestamp with time zone,
+    pay_late_told_at timestamp with time zone,
+    CONSTRAINT tournament_players_answer_check CHECK ((answer = ANY (ARRAY['in'::text, 'maybe'::text, 'out'::text]))),
+    CONSTRAINT tournament_players_in CHECK (
+CASE
+    WHEN (answer = 'in'::text) THEN ((role IS NOT NULL) AND (status IS NOT NULL) AND (said_in_at IS NOT NULL))
+    ELSE ((role IS NULL) AND (status IS NULL) AND (said_in_at IS NULL))
+END),
+    CONSTRAINT tournament_players_role_check CHECK ((role = ANY (ARRAY['field'::text, 'goalie'::text]))),
+    CONSTRAINT tournament_players_spot_at CHECK (((spot_at IS NULL) = (status IS DISTINCT FROM 'spot'::text))),
+    CONSTRAINT tournament_players_status_check CHECK ((status = ANY (ARRAY['spot'::text, 'waitlist'::text]))),
+    CONSTRAINT tournament_players_team_check CHECK (((team >= 1) AND (team <= 4))),
+    CONSTRAINT tournament_players_team_needs_spot CHECK (((team IS NULL) OR (status = 'spot'::text)))
+);
+
+--
+-- Name: TABLE tournament_players; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.tournament_players IS 'Each player''s answer to a tournament, with their spot or waitlist place and team. One row a player, so one team.';
+
+--
+-- Name: COLUMN tournament_players.said_in_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.tournament_players.said_in_at IS 'When their current In was given. It sets the order of spots, and later the order for cap numbers.';
+
+--
+-- Name: COLUMN tournament_players.spot_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.tournament_players.spot_at IS 'When they got their current spot. A spot given near or after the pay-by date gets 3 days to pay.';
+
+--
+-- Name: tournament_payment_state(public.tournaments, public.tournament_players); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.tournament_payment_state(t public.tournaments, p public.tournament_players) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select case
+    when p.status = 'spot' then coalesce(
+      (select case tp.method when 'coach' then 'paid_outside' else 'paid' end from public.tournament_payments tp
+       where tp.tournament_id = t.id and tp.user_id = p.user_id and tp.status = 'paid'),
+      case when public.tournament_payable(t) then
+        case when public.tournament_pay_by(t, p.spot_at) < public.pacific_today() then 'late' else 'due' end end)
+    else (
+      select case when tp.status = 'refund' and public.refunded_so_far(tp.payment_intent) >= tp.amount_cents
+                  then 'refunded' else tp.status end
+      from public.tournament_payments tp
+      where tp.tournament_id = t.id and tp.user_id = p.user_id and tp.status in ('dropped', 'refund')
+      order by greatest(tp.refund_owed_at, tp.left_at) desc limit 1
+    ) end
+$$;
+
+--
+-- Name: tournament_refund_refused(uuid, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.tournament_refund_refused(p_payment uuid, p_try integer) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  update public.tournament_payments set refund_tries = p_try + 1 where id = p_payment and refund_tries = p_try
+$$;
+
+--
+-- Name: tournament_refunds_due(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.tournament_refunds_due(p_payment uuid DEFAULT NULL::uuid) RETURNS TABLE(payment_id uuid, payment_intent text, amount_cents integer, owed_since timestamp with time zone, tries integer)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select tp.id, tp.payment_intent, tp.amount_cents - public.refunded_so_far(tp.payment_intent), tp.refund_owed_at,
+    tp.refund_tries
+  from public.tournament_payments tp
+  where tp.status = 'refund' and (p_payment is null or tp.id = p_payment)
+    and tp.amount_cents > public.refunded_so_far(tp.payment_intent)
+    and not exists (select 1 from public.payments p join public.refund_failures f on f.payment_id = p.id
+                    where p.stripe_id = tp.payment_intent and f.failed_at >= tp.refund_owed_at)
+  order by tp.refund_owed_at, tp.id
+$$;
+
+--
+-- Name: FUNCTION tournament_refunds_due(p_payment uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.tournament_refunds_due(p_payment uuid) IS 'Tournament refunds still to send. One that failed in Stripe leaves this list and shows under Needs review instead.';
+
+--
 -- Name: tournament_rosters(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11479,7 +12125,8 @@ begin
       select p.tournament_id, jsonb_agg(
         case when staff then jsonb_build_object(
           'user_id', p.user_id, 'name', public.person_name(p.user_id), 'answer', p.answer, 'role', p.role,
-          'status', p.status, 'said_in_at', p.said_in_at, 'team', p.team, 'cap_numbers', pf.cap_numbers
+          'status', p.status, 'said_in_at', p.said_in_at, 'team', p.team, 'cap_numbers', pf.cap_numbers,
+          'payment', public.tournament_payment_state(t, p), 'pay_by', public.tournament_pay_by(t, p.spot_at)
         ) else jsonb_build_object(
           'name', coalesce(nullif(btrim(pf.first_name || case when pf.last_name <> ''
             then ' ' || left(pf.last_name, 1) || '.' else '' end), ''), 'Player'),
@@ -13492,7 +14139,7 @@ CREATE TABLE public.booking_checkout_reservations (
     stripe_customer_id text NOT NULL,
     created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
     session_id text,
-    CONSTRAINT booking_checkout_reservations_kind_check CHECK ((kind = ANY (ARRAY['practice'::text, 'pack'::text])))
+    CONSTRAINT booking_checkout_reservations_kind_check CHECK ((kind = ANY (ARRAY['practice'::text, 'pack'::text, 'tournament'::text])))
 );
 
 --
@@ -13835,7 +14482,7 @@ CREATE TABLE public.payments (
     fee_cents integer,
     checkout_session_id text,
     checkout_subscription_id text,
-    CONSTRAINT payments_kind_check CHECK ((kind = ANY (ARRAY['drop_in'::text, 'membership'::text, 'refund'::text, 'pack'::text])))
+    CONSTRAINT payments_kind_check CHECK ((kind = ANY (ARRAY['drop_in'::text, 'membership'::text, 'refund'::text, 'pack'::text, 'tournament'::text])))
 );
 
 --
@@ -14485,41 +15132,38 @@ CREATE TABLE public.team_news (
 COMMENT ON TABLE public.team_news IS 'Coach-posted club announcements that disappear automatically after expires_on.';
 
 --
--- Name: tournament_players; Type: TABLE; Schema: public; Owner: -
+-- Name: tournament_payments; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.tournament_players (
+CREATE TABLE public.tournament_payments (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
     tournament_id uuid NOT NULL,
     user_id uuid NOT NULL,
-    answer text NOT NULL,
+    status text DEFAULT 'open'::text NOT NULL,
+    method text DEFAULT 'card'::text NOT NULL,
     role text,
-    status text,
-    said_in_at timestamp with time zone,
-    team smallint,
-    answered_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT tournament_players_answer_check CHECK ((answer = ANY (ARRAY['in'::text, 'maybe'::text, 'out'::text]))),
-    CONSTRAINT tournament_players_in CHECK (
-CASE
-    WHEN (answer = 'in'::text) THEN ((role IS NOT NULL) AND (status IS NOT NULL) AND (said_in_at IS NOT NULL))
-    ELSE ((role IS NULL) AND (status IS NULL) AND (said_in_at IS NULL))
-END),
-    CONSTRAINT tournament_players_role_check CHECK ((role = ANY (ARRAY['field'::text, 'goalie'::text]))),
-    CONSTRAINT tournament_players_status_check CHECK ((status = ANY (ARRAY['spot'::text, 'waitlist'::text]))),
-    CONSTRAINT tournament_players_team_check CHECK (((team >= 1) AND (team <= 4))),
-    CONSTRAINT tournament_players_team_needs_spot CHECK (((team IS NULL) OR (status = 'spot'::text)))
+    amount_cents integer NOT NULL,
+    payment_intent text,
+    stripe_session_id text,
+    checkout_open boolean DEFAULT false NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    paid_at timestamp with time zone,
+    left_at timestamp with time zone,
+    refund_owed_at timestamp with time zone,
+    refund_tries integer DEFAULT 0 NOT NULL,
+    CONSTRAINT tournament_payments_amount_cents_check CHECK ((amount_cents > 0)),
+    CONSTRAINT tournament_payments_method_check CHECK ((method = ANY (ARRAY['card'::text, 'coach'::text]))),
+    CONSTRAINT tournament_payments_money CHECK (((status <> ALL (ARRAY['paid'::text, 'dropped'::text, 'refund'::text])) OR (paid_at IS NOT NULL))),
+    CONSTRAINT tournament_payments_refund CHECK (((status = 'refund'::text) = (refund_owed_at IS NOT NULL))),
+    CONSTRAINT tournament_payments_role_check CHECK ((role = ANY (ARRAY['field'::text, 'goalie'::text]))),
+    CONSTRAINT tournament_payments_status_check CHECK ((status = ANY (ARRAY['open'::text, 'paid'::text, 'dropped'::text, 'refund'::text, 'closed'::text])))
 );
 
 --
--- Name: TABLE tournament_players; Type: COMMENT; Schema: public; Owner: -
+-- Name: TABLE tournament_payments; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.tournament_players IS 'Each player''s answer to a tournament, with their spot or waitlist place and team. One row a player, so one team.';
-
---
--- Name: COLUMN tournament_players.said_in_at; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.tournament_players.said_in_at IS 'When their current In was given. It sets the order of spots, and later the order for cap numbers.';
+COMMENT ON TABLE public.tournament_payments IS 'What each player paid for a tournament. open: at checkout. paid: covers their spot. dropped: they left after the refund date, and get it back if the spot is filled. refund: all of it goes back. closed: nothing was paid by card.';
 
 --
 -- Name: treasurer_payout_days; Type: TABLE; Schema: public; Owner: -
@@ -15298,6 +15942,20 @@ ALTER TABLE ONLY public.tiers
     ADD CONSTRAINT tiers_pkey PRIMARY KEY (id);
 
 --
+-- Name: tournament_payments tournament_payments_payment_intent_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tournament_payments
+    ADD CONSTRAINT tournament_payments_payment_intent_key UNIQUE (payment_intent);
+
+--
+-- Name: tournament_payments tournament_payments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tournament_payments
+    ADD CONSTRAINT tournament_payments_pkey PRIMARY KEY (id);
+
+--
 -- Name: tournament_players tournament_players_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -15964,6 +16622,30 @@ CREATE INDEX team_news_author_idx ON public.team_news USING btree (created_by);
 CREATE INDEX team_news_expires_idx ON public.team_news USING btree (expires_on, created_at DESC);
 
 --
+-- Name: tournament_payments_open; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX tournament_payments_open ON public.tournament_payments USING btree (tournament_id, user_id) WHERE (status = 'open'::text);
+
+--
+-- Name: tournament_payments_paid; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX tournament_payments_paid ON public.tournament_payments USING btree (tournament_id, user_id) WHERE (status = ANY (ARRAY['paid'::text, 'dropped'::text]));
+
+--
+-- Name: tournament_payments_refund_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX tournament_payments_refund_idx ON public.tournament_payments USING btree (refund_owed_at) WHERE (status = 'refund'::text);
+
+--
+-- Name: tournament_payments_user_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX tournament_payments_user_idx ON public.tournament_payments USING btree (user_id);
+
+--
 -- Name: tournament_players_line_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -16346,6 +17028,18 @@ CREATE TRIGGER signups_refund_owed BEFORE UPDATE OF status ON public.signups FOR
 --
 
 CREATE TRIGGER tiers_feature_switch BEFORE INSERT OR DELETE OR UPDATE ON public.tiers FOR EACH ROW EXECUTE FUNCTION public.refuse_tier_changes_when_off();
+
+--
+-- Name: tournament_players tournament_players_money; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tournament_players_money AFTER INSERT OR UPDATE ON public.tournament_players FOR EACH ROW EXECUTE FUNCTION public.settle_tournament_spot();
+
+--
+-- Name: tournament_players tournament_players_spot_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tournament_players_spot_at BEFORE INSERT OR UPDATE ON public.tournament_players FOR EACH ROW EXECUTE FUNCTION public.stamp_tournament_spot();
 
 --
 -- Name: profiles usawp_clear_status; Type: TRIGGER; Schema: public; Owner: -
@@ -16991,6 +17685,20 @@ ALTER TABLE ONLY public.team_news
     ADD CONSTRAINT team_news_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
 
 --
+-- Name: tournament_payments tournament_payments_tournament_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tournament_payments
+    ADD CONSTRAINT tournament_payments_tournament_id_fkey FOREIGN KEY (tournament_id) REFERENCES public.tournaments(id);
+
+--
+-- Name: tournament_payments tournament_payments_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tournament_payments
+    ADD CONSTRAINT tournament_payments_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
 -- Name: tournament_players tournament_players_tournament_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -17602,6 +18310,12 @@ CREATE POLICY tiers_read ON public.tiers FOR SELECT TO authenticated USING (true
 --
 
 CREATE POLICY tiers_update ON public.tiers FOR UPDATE TO authenticated USING (( SELECT public.is_coach() AS is_coach)) WITH CHECK (( SELECT public.is_coach() AS is_coach));
+
+--
+-- Name: tournament_payments; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.tournament_payments ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: tournament_players; Type: ROW SECURITY; Schema: public; Owner: -
@@ -18586,6 +19300,14 @@ GRANT ALL ON FUNCTION public.coach_mark_paid(p_signup uuid) TO service_role;
 GRANT ALL ON FUNCTION public.coach_mark_paid(p_signup uuid) TO authenticated;
 
 --
+-- Name: FUNCTION coach_mark_tournament_paid(p_tournament uuid, p_user uuid, p_paid boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_mark_tournament_paid(p_tournament uuid, p_user uuid, p_paid boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_mark_tournament_paid(p_tournament uuid, p_user uuid, p_paid boolean) TO service_role;
+GRANT ALL ON FUNCTION public.coach_mark_tournament_paid(p_tournament uuid, p_user uuid, p_paid boolean) TO authenticated;
+
+--
 -- Name: FUNCTION coach_member_credits(p_user uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -18869,12 +19591,12 @@ GRANT ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body j
 GRANT ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid, p_allow_replace boolean) TO authenticated;
 
 --
--- Name: FUNCTION coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer, p_refund_until date); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer) TO service_role;
-GRANT ALL ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer) TO authenticated;
+REVOKE ALL ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer, p_refund_until date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer, p_refund_until date) TO service_role;
+GRANT ALL ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer, p_refund_until date) TO authenticated;
 
 --
 -- Name: FUNCTION coach_save_video_clip(p_kind text, p_target text, p_title text, p_url text); Type: ACL; Schema: public; Owner: -
@@ -19235,6 +19957,13 @@ GRANT ALL ON FUNCTION public.code_uses(p_code uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.complete_pack_purchase(p_purchase uuid, p_intent text, p_session text, p_amount integer, p_receipt text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.complete_pack_purchase(p_purchase uuid, p_intent text, p_session text, p_amount integer, p_receipt text) TO service_role;
+
+--
+-- Name: FUNCTION complete_tournament_payment(p_payment uuid, p_intent text, p_session text, p_amount integer, p_receipt text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.complete_tournament_payment(p_payment uuid, p_intent text, p_session text, p_amount integer, p_receipt text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.complete_tournament_payment(p_payment uuid, p_intent text, p_session text, p_amount integer, p_receipt text) TO service_role;
 
 --
 -- Name: FUNCTION confirm_my_profile(p jsonb); Type: ACL; Schema: public; Owner: -
@@ -20709,6 +21438,12 @@ REVOKE ALL ON FUNCTION public.reset_practice_teams() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.reset_practice_teams() TO service_role;
 
 --
+-- Name: FUNCTION run_tournament_payments(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.run_tournament_payments() FROM PUBLIC;
+
+--
 -- Name: FUNCTION save_booking_checkout(p_kind text, p_booking uuid, p_reservation uuid, p_session text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -20781,6 +21516,12 @@ GRANT ALL ON FUNCTION public.self_check_in(p_practice uuid, p_code text) TO serv
 GRANT ALL ON FUNCTION public.self_check_in(p_practice uuid, p_code text) TO authenticated;
 
 --
+-- Name: FUNCTION send_tournament_refunds_soon(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.send_tournament_refunds_soon() FROM PUBLIC;
+
+--
 -- Name: FUNCTION session_label(p_practice uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -20841,6 +21582,12 @@ GRANT ALL ON FUNCTION public.set_my_season_notes(p_on boolean) TO authenticated;
 REVOKE ALL ON FUNCTION public.set_my_skill_status(p_skill text, p_status text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_my_skill_status(p_skill text, p_status text) TO service_role;
 GRANT ALL ON FUNCTION public.set_my_skill_status(p_skill text, p_status text) TO authenticated;
+
+--
+-- Name: FUNCTION settle_tournament_spot(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.settle_tournament_spot() FROM PUBLIC;
 
 --
 -- Name: FUNCTION shift_counting(p_at timestamp with time zone, p_minutes numeric); Type: ACL; Schema: public; Owner: -
@@ -20959,11 +21706,24 @@ REVOKE ALL ON FUNCTION public.stamp_change() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.stamp_change() TO service_role;
 
 --
+-- Name: FUNCTION stamp_tournament_spot(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.stamp_tournament_spot() FROM PUBLIC;
+
+--
 -- Name: FUNCTION start_pack_purchase(p_user uuid); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.start_pack_purchase(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.start_pack_purchase(p_user uuid) TO service_role;
+
+--
+-- Name: FUNCTION start_tournament_payment(p_user uuid, p_tournament uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.start_tournament_payment(p_user uuid, p_tournament uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.start_tournament_payment(p_user uuid, p_tournament uuid) TO service_role;
 
 --
 -- Name: FUNCTION switch_role(p_signup uuid); Type: ACL; Schema: public; Owner: -
@@ -20993,6 +21753,24 @@ GRANT ALL ON FUNCTION public.teamup_credit_cents(p_user uuid) TO service_role;
 --
 
 REVOKE ALL ON FUNCTION public.tell_admins(p_subject text, p_text text, p_phone boolean) FROM PUBLIC;
+
+--
+-- Name: FUNCTION tell_coaches(p_subject text, p_body text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.tell_coaches(p_subject text, p_body text) FROM PUBLIC;
+
+--
+-- Name: FUNCTION tell_coaches_spot_lost(p_tournament uuid, p_user uuid, p_role text, p_since timestamp with time zone, p_why text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.tell_coaches_spot_lost(p_tournament uuid, p_user uuid, p_role text, p_since timestamp with time zone, p_why text) FROM PUBLIC;
+
+--
+-- Name: FUNCTION tell_tournament_refund(p_payment uuid, p_why text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.tell_tournament_refund(p_payment uuid, p_why text) FROM PUBLIC;
 
 --
 -- Name: FUNCTION tell_tournament_spot(p_tournament uuid, p_user uuid); Type: ACL; Schema: public; Owner: -
@@ -21038,11 +21816,69 @@ GRANT ALL ON FUNCTION public.tournament_calendar() TO service_role;
 GRANT ALL ON FUNCTION public.tournament_calendar() TO authenticated;
 
 --
+-- Name: FUNCTION tournament_checkout_closed(p_payment uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.tournament_checkout_closed(p_payment uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.tournament_checkout_closed(p_payment uuid) TO service_role;
+
+--
+-- Name: FUNCTION tournament_checkouts_to_close(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.tournament_checkouts_to_close() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.tournament_checkouts_to_close() TO service_role;
+
+--
 -- Name: FUNCTION tournament_join_problem(p_user uuid); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.tournament_join_problem(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.tournament_join_problem(p_user uuid) TO service_role;
+
+--
+-- Name: FUNCTION tournament_pay_by(t public.tournaments, p_spot_at timestamp with time zone); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.tournament_pay_by(t public.tournaments, p_spot_at timestamp with time zone) FROM PUBLIC;
+
+--
+-- Name: FUNCTION tournament_pay_line(p_tournament uuid, p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.tournament_pay_line(p_tournament uuid, p_user uuid) FROM PUBLIC;
+
+--
+-- Name: FUNCTION tournament_payable(t public.tournaments); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.tournament_payable(t public.tournaments) FROM PUBLIC;
+
+--
+-- Name: TABLE tournament_players; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.tournament_players TO service_role;
+
+--
+-- Name: FUNCTION tournament_payment_state(t public.tournaments, p public.tournament_players); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.tournament_payment_state(t public.tournaments, p public.tournament_players) FROM PUBLIC;
+
+--
+-- Name: FUNCTION tournament_refund_refused(p_payment uuid, p_try integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.tournament_refund_refused(p_payment uuid, p_try integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.tournament_refund_refused(p_payment uuid, p_try integer) TO service_role;
+
+--
+-- Name: FUNCTION tournament_refunds_due(p_payment uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.tournament_refunds_due(p_payment uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.tournament_refunds_due(p_payment uuid) TO service_role;
 
 --
 -- Name: FUNCTION tournament_rosters(); Type: ACL; Schema: public; Owner: -
@@ -21791,10 +22627,10 @@ GRANT ALL ON TABLE public.staff_notes TO service_role;
 GRANT ALL ON TABLE public.team_news TO service_role;
 
 --
--- Name: TABLE tournament_players; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE tournament_payments; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT ALL ON TABLE public.tournament_players TO service_role;
+GRANT ALL ON TABLE public.tournament_payments TO service_role;
 
 --
 -- Name: TABLE treasurer_payout_days; Type: ACL; Schema: public; Owner: -
