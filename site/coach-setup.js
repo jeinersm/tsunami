@@ -2,7 +2,19 @@
 import { planCovers, planEvery } from "./account.js?v=__BUILD__";
 import { fieldError, showProblem } from "./problems.js?v=__BUILD__";
 import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
-import { dt, explain, h, money, ms, pacificDate, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
+import {
+  dt,
+  explain,
+  GRANT_REASONS,
+  grantReasonField,
+  h,
+  money,
+  ms,
+  pacificDate,
+  plural,
+  requiredAgreement,
+  shortDate,
+} from "./view-helpers.js?v=__BUILD__";
 
 export async function readCoachSetup(current, {
   readSettings,
@@ -57,7 +69,7 @@ const CODE_STATUS = {
 const AGREEMENT_KINDS = [["code_of_conduct", "Code of conduct"], ["privacy", "Privacy policy"], [
   "usa_water_polo",
   "USA Water Polo membership",
-]];
+], ["team_culture_pledge", "Team culture pledge"]];
 // The switches on the Features panel, in groups. A feature gets its entry here in the same change that builds it, so
 // every switch shown does something. Its key is in FEATURE_DEFAULTS (app-state.js) and feature_defaults() (database).
 export const FEATURES = [
@@ -67,6 +79,27 @@ export const FEATURES = [
     name: "Player tiers",
     on: "Admins can put players on a tier, limit an event to certain tiers, and give a tier early signups.",
     off: "The tier screens are hidden. Tiers and event limits set earlier still apply.",
+  },
+  {
+    key: "incident_reporting",
+    group: "Safety and money",
+    name: "Safety and conduct page",
+    on: "The menu and Account page link to the club's report form, the Center for SafeSport and USA Water Polo.",
+    off: "The page and its links are hidden.",
+  },
+  {
+    key: "financial_aid_signpost",
+    group: "Safety and money",
+    name: "Financial aid note",
+    on: "The Account page tells players who to email about a scholarship or a reduced membership.",
+    off: "The note is hidden. Discount codes and Complimentary still work.",
+  },
+  {
+    key: "new_player_dropin_cap",
+    group: "Safety and money",
+    name: "New-player drop-in limit",
+    on: "New players need a membership once they reach the drop-in limit set under Safety and new players.",
+    off: "New players can book any number of drop-in practices.",
   },
 ];
 
@@ -82,6 +115,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       pausePanel(settings),
       settingsPanel(settings, pack),
       featuresPanel(settings),
+      safetyPanel(settings),
       featureOn("tiers", settings) ? tiersPanel(tiers) : null,
       agreementsAdminPanel(agreements),
       plansPanel(allPlans),
@@ -125,6 +159,9 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
                     " · " + plural(c.saved_by, "player") + " added it" + (c.memberships_on_it
                       ? " · " + plural(c.memberships_on_it, "membership") + " renewing with it"
                       : "") +
+                    (c.grant_reason
+                      ? " · " + GRANT_REASONS.find(([key]) => key === c.grant_reason)[1]
+                      : "") +
                     (c.note ? " · " + c.note : ""),
                 }),
               ),
@@ -157,6 +194,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       plans: new Set(c ? c.plan_ids : []),
       active: c ? c.active : true,
       note: c ? c.note : "",
+      reason: (c && c.grant_reason) || "",
     };
     const used = c && c.uses > 0;
     const inp = (lab, key, attrs) =>
@@ -229,6 +267,9 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
         ),
       ),
       inp("Note for coaches (who it is for)", "note", { id: "cd_note" }),
+      grantReasonField(v.reason, (x) => {
+        v.reason = x;
+      }, "cd_reason"),
       h(
         "label",
         { class: "choice" },
@@ -263,6 +304,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
                 p_plans: [...v.plans],
                 p_active: !!v.active,
                 p_note: v.note,
+                p_grant_reason: v.reason,
               });
               // Memberships bought with a code that has now ended must stop renewing; Stripe is told here.
               return (await fn("discount-sync", {})) || {};
@@ -393,6 +435,83 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
           }),
         ),
       ]),
+    );
+  }
+  // The report form, the financial aid address and the drop-in limit: what the Safety and money switches use.
+  function safetyPanel(settings) {
+    const v = {
+      url: settings.incident_report_url || "",
+      email: settings.financial_aid_email || "",
+      limit: String(settings.new_player_dropins ?? 3),
+    };
+    const inp = (label, key, id, attrs) =>
+      h(
+        "label",
+        { class: "f" },
+        label,
+        h("input", {
+          id,
+          value: v[key],
+          oninput: (e) => {
+            v[key] = e.target.value;
+          },
+          ...attrs,
+        }),
+      );
+    return h(
+      "section",
+      { class: "panel", id: "safety-setup" },
+      h("h2", { text: "Safety and new players" }),
+      inp("Link to the club's incident report form", "url", "s_incident_url", {
+        type: "url",
+        maxLength: 500,
+        placeholder: "https://forms.gle/…",
+      }),
+      h("p", {
+        class: "muted",
+        text:
+          "Players open it from the Safety and conduct page. The app doesn't store reports: they go wherever the form sends them. For anonymous reports, use a form that doesn't collect email addresses.",
+      }),
+      inp("Email for financial aid requests", "email", "s_aid_email", {
+        type: "email",
+        maxLength: 200,
+        placeholder: "secretary@tsunamipolo.org",
+      }),
+      inp("Drop-in practices a new player can book before a membership", "limit", "s_dropins", {
+        type: "number",
+        min: 1,
+        max: 50,
+      }),
+      explain(
+        "Applies while the new-player drop-in limit is on, under Features.",
+        "Upcoming bookings and waitlists count; cancelled ones don't. Olympic Club, bootcamps and events aren't limited. Players who had an account or a TeamUp history before, anyone who has had a membership, and staff have no limit. An invite gets a new player into one practice past the limit, coaches can still add walk-ins, and an admin can lift the limit for a player on the Members page.",
+      ),
+      h(
+        "div",
+        { class: "row end" },
+        h("button", {
+          class: "btn",
+          text: "Save safety settings",
+          onclick: () =>
+            act(() => {
+              const url = v.url.trim(), email = v.email.trim(), limit = Math.round(+v.limit);
+              if (url && !/^https:\/\/\S+$/i.test(url)) {
+                throw fieldError("Use a link that starts with https://.", "s_incident_url");
+              }
+              if (email && !/^[^@\s?&]+@[^@\s?&]+\.[^@\s?&]+$/.test(email)) {
+                throw fieldError("Enter an email address.", "s_aid_email");
+              }
+              if (!(limit >= 1 && limit <= 50)) throw fieldError("Enter a limit from 1 to 50.", "s_dropins");
+              return q(
+                sb.from("settings").update({
+                  incident_report_url: url || null,
+                  financial_aid_email: email || null,
+                  new_player_dropins: limit,
+                }).eq("id", 1),
+              );
+            }, "Saved."),
+        }),
+      ),
     );
   }
   function settingsPanel(settings, pack) {
@@ -826,6 +945,8 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
           class: "muted",
           text: fix
             ? "For typos and small fixes. Nobody is asked to agree again."
+            : !requiredAgreement({ kind })
+            ? "Optional: players see it on their Account page and can sign up without agreeing."
             : "Players are asked to agree to the new version before their next signup.",
         }),
         h(
@@ -892,6 +1013,8 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
                   })),
                 fix
                   ? "Saved."
+                  : !requiredAgreement({ kind })
+                  ? "Published. Players see it on their Account page."
                   : v.askAgain
                   ? "Published. Players are asked to agree next time."
                   : "Published. Earlier agreements still count; new players agree to this version.",
@@ -907,7 +1030,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       h("h2", { text: "Agreements" }),
       explain(
         "Players agree to these before they can sign up.",
-        "They do it on their Account page. Each agreement records the version and date.",
+        "They do it on their Account page. Each agreement records the version and date. The privacy policy and the team culture pledge are optional.",
       ),
       h(
         "div",

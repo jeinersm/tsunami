@@ -1,14 +1,15 @@
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
-import { downloadCsv, h, money } from "./view-helpers.js?v=__BUILD__";
+import { downloadCsv, GRANT_REASONS, h, money } from "./view-helpers.js?v=__BUILD__";
 
 export async function readTreasurer(from, to) {
   const range = { p_start: from, p_end: to };
-  const [summary, deferred, pools] = await Promise.all([
+  const [summary, deferred, pools, grants] = await Promise.all([
     rpc("admin_treasurer_summary", range),
     rpc("admin_deferred_revenue", { p_as_of: to }),
     rpc("admin_pool_permit_roi", range),
+    rpc("admin_grants_by_reason", range),
   ]);
-  return { from, to, summary, deferred, pools };
+  return { from, to, summary, deferred, pools, grants };
 }
 
 const price = (cents) => cents == null ? "Unavailable" : money(cents);
@@ -28,6 +29,15 @@ function metrics(s) {
     ["Complimentary value at posted drop-in price", s.complimentary_value_cents, true],
   ];
 }
+
+const GRANT_SOURCES = {
+  complimentary: "Complimentary practices",
+  credits: "Credits from coaches",
+  practice_discounts: "Drop-in discounts",
+  membership_discounts: "Membership discounts",
+};
+const grantLabel = (g) =>
+  (GRANT_REASONS.find(([key]) => key === g.reason)?.[1] || "No reason set") + ": " + GRANT_SOURCES[g.source];
 
 function table(title, headers, rows) {
   const grid = h(
@@ -79,6 +89,9 @@ export function treasurerView(r, period, changePeriod, act) {
         "",
         currency(d.deferred_cents),
       ]),
+      ...r.grants.map((
+        g,
+      ) => ["Aid and discounts", r.from, r.to, grantLabel(g), g.uses, "", "", currency(g.value_cents)]),
       ...r.pools.flatMap((p) => [
         ["Pool permits", r.from, r.to, p.pool + " practices", p.practices_held, "", "", ""],
         [
@@ -139,6 +152,17 @@ export function treasurerView(r, period, changePeriod, act) {
       class: "muted",
       text:
         "Current paid terms that cross December 31 are prorated by remaining days. Terms without a matching payment use the plan price.",
+    }),
+    table(
+      "Aid and discounts by reason",
+      ["Reason", "Players", "Times used", "Value"],
+      r.grants.map((g) => [grantLabel(g), g.players, g.uses, price(g.value_cents)]),
+    ),
+    h("p", {
+      class: "muted",
+      text: r.grants.length
+        ? "Free practices and credits are valued at each practice's drop-in price."
+        : "No aid or discounts in this period.",
     }),
     table("Pool permit ROI", [
       "Indoor pool",

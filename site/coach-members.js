@@ -5,6 +5,7 @@ import { allRows, client as sb, fn, rpc } from "./supabase-client.js?v=__BUILD__
 import {
   countWord,
   fill,
+  grantReasonField,
   h,
   kindsText,
   liveList,
@@ -479,6 +480,44 @@ export function createCoachMembers({
     }).catch((e) => fill(box, h("small", { class: "muted", text: e.message })));
     return box;
   }
+  // Where a new player stands against the drop-in limit, while it is on. Also fills in why they have Complimentary.
+  function dropinBox(m, g, close) {
+    const box = h("div", { id: "member-dropins" });
+    rpc("coach_member_standing", { p_user: m.id }).then((r) => {
+      const reason = document.getElementById("comp_reason");
+      if (reason && r.comp_reason && m.complimentary && g.compReason == null) {
+        reason.value = g.compReason = r.comp_reason;
+      }
+      const d = r.dropins;
+      if (!d) return;
+      const WHY = {
+        lifted: "No limit: they had an account before the limit started, or an admin lifted it.",
+        teamup: "No limit: they came over from TeamUp.",
+        member: "No limit: they have had a membership.",
+        staff: "No limit for staff.",
+      };
+      fill(
+        box,
+        h("h4", { text: "New-player drop-in limit" }),
+        h("p", {
+          class: "muted",
+          text: WHY[d.exempt] || d.used + " of " + plural(d.limit, "drop-in practice") + " used.",
+        }),
+        d.exempt && d.exempt !== "lifted" ? null : h("button", {
+          class: "btn sm",
+          text: d.exempt ? "Apply the limit" : "Lift the limit",
+          onclick: () => {
+            close();
+            act(
+              () => rpc("coach_set_dropin_limit", { p_user: m.id, p_lifted: !d.exempt }),
+              d.exempt ? "The limit applies to them." : "Limit lifted.",
+            );
+          },
+        }),
+      );
+    }).catch((e) => fill(box, h("small", { class: "muted", text: e.message })));
+    return box;
+  }
   // How they agreed to the current USA Water Polo agreement: as a member or on a trial (filled in once it loads).
   function usawAgreedAs(m) {
     const val = h("b", { text: "…" });
@@ -619,6 +658,9 @@ export function createCoachMembers({
         class: "muted",
         text: "Covers practices, Olympic Club, and bootcamps for financial aid. Assigned by coaches only.",
       }),
+      grantReasonField("", (x) => {
+        g.compReason = x;
+      }, "comp_reason"),
       h(
         "div",
         { class: "row wrap" },
@@ -637,12 +679,34 @@ export function createCoachMembers({
             close();
             invalidateMembers();
             act(
-              () => rpc("coach_set_complimentary", { p_user: m.id, p_on: !m.complimentary, p_note: g.compNote.trim() }),
+              () =>
+                rpc("coach_set_complimentary", {
+                  p_user: m.id,
+                  p_on: !m.complimentary,
+                  p_note: g.compNote.trim(),
+                  p_grant_reason: g.compReason ?? null,
+                }),
               m.complimentary ? "Complimentary ended." : "Complimentary given.",
             );
           },
         }),
+        !m.complimentary ? null : h("button", {
+          class: "btn sm",
+          text: "Save note and reason",
+          onclick: () => {
+            close();
+            invalidateMembers();
+            act(() =>
+              rpc("coach_set_complimentary", {
+                p_user: m.id,
+                p_on: true,
+                p_note: g.compNote.trim(),
+                p_grant_reason: g.compReason ?? null,
+              }), "Saved.");
+          },
+        }),
       ),
+      dropinBox(m, g, () => close()),
       h("h4", { text: "Credits" }),
       h("p", {
         class: "muted",
@@ -712,6 +776,9 @@ export function createCoachMembers({
             },
           }),
         ),
+        grantReasonField("", (x) => {
+          g.creditReason = x;
+        }, "cr_reason"),
         h(
           "div",
           { class: "row end" },
@@ -732,6 +799,7 @@ export function createCoachMembers({
                   p_count: Math.round(+g.count || 0),
                   p_expires: g.expires || null,
                   p_note: g.note.trim(),
+                  p_grant_reason: g.creditReason || null,
                 }), "Credits given.");
             },
           }),
