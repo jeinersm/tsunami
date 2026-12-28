@@ -380,6 +380,13 @@
       if (r) r.checked_in_at = t;
       return t;
     },
+    coach_set_positions: (a) => {
+      (F.log = F.log || []).push(["positions", a]);
+      for (const r of (F.staffRoster || []).filter((x) => x.user_id === a.p_player)) {
+        Object.assign(r, { plays_set: a.p_set, plays_hole_d: a.p_hole_d, lefty: a.p_lefty });
+      }
+      return null;
+    },
     staff_checkin_code: () => F.checkinCode || "4821",
     staff_set_teams: (a) => {
       (F.log = F.log || []).push(["teams", a]);
