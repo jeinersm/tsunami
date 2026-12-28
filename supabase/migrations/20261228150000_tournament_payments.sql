@@ -324,7 +324,7 @@ returns void
 language plpgsql security definer set search_path = '' as $$
 declare t public.tournaments;
 begin
-  if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
   select * into t from public.tournaments where id = p_tournament for update;
   if not found then raise exception 'Tournament not found.'; end if;
   if coalesce(p_paid, true) then

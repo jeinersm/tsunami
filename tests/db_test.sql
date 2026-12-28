@@ -10455,13 +10455,20 @@ select pg_temp.chk('tournament pay: with nobody waiting they keep the spot, and 
 -- Paid outside the app.
 select pg_temp.as_user(:'TP_D');
 select pg_temp.fails('tournament pay: players can''t mark themselves paid',
-  format('select public.coach_mark_tournament_paid(%L, %L)', :'tp_id', :'TP_D'), 'Coaches only');
+  format('select public.coach_mark_tournament_paid(%L, %L)', :'tp_id', :'TP_D'), 'Admins only');
+reset role;
+update public.profiles set role = 'coach' where id = :'TP_D';
+select pg_temp.as_user(:'TP_D');
+select pg_temp.fails('tournament pay: a coach who isn''t an admin can''t mark a payment',
+  format('select public.coach_mark_tournament_paid(%L, %L)', :'tp_id', :'TP_D'), 'Admins only');
+reset role;
+update public.profiles set role = 'player' where id = :'TP_D';
 select pg_temp.as_user(:'TP_ADMIN');
 select public.coach_mark_tournament_paid(:'tp_id', :'TP_D');
 select pg_temp.fails('tournament pay: only a player with a spot can be marked paid',
   format('select public.coach_mark_tournament_paid(%L, %L)', :'tp_id', :'TP_B'), 'need a spot');
 select pg_temp.as_user(:'TP_D');
-select pg_temp.chk('tournament pay: a coach records a payment made outside the app',
+select pg_temp.chk('tournament pay: an admin records a payment made outside the app',
   (select my_payment = 'paid_outside' from public.tournament_calendar() where id = :'tp_id'));
 select pg_temp.as_user(:'TP_ADMIN');
 select public.coach_mark_tournament_paid(:'tp_id', :'TP_D', false);
