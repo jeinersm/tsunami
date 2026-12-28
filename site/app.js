@@ -905,7 +905,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   if (S.view === "training") {
     import("./training.js?v=__BUILD__").then((tr) => {
       if (S.view === "training" && !$("#training-hub")) {
-        fill(app, ...[primaryNav(), ...tr.trainingView()].filter(Boolean));
+        fill(app, ...[...clubAlertsBanner(), primaryNav(), ...tr.trainingView()].filter(Boolean));
       }
     });
     return;
@@ -1027,7 +1027,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     : S.view === "tournaments"
     ? tournamentsPage(S.tournaments || [], act)
     : practicesView();
-  const content = [testNotice(), primaryNav(), loadError, ...v].filter(Boolean);
+  const content = [...clubAlertsBanner(), testNotice(), primaryNav(), loadError, ...v].filter(Boolean);
   if (inPlace) {
     updateRosterView(app, content, checkinInPlace ? checkinRows : null, Boolean(checkinInPlace && teams));
     return;
