@@ -33,7 +33,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16-bookworm
+        image: postgres:17-bookworm
         env:
           POSTGRES_PASSWORD: postgres
           # The rush test opens 100 concurrent connections plus a coordinator.
@@ -61,10 +61,15 @@ jobs:
       - name: Prepare test tools
         run: |
           mkdir -p "$RUNNER_TEMP/tsunami-test"
-          if ! command -v psql || ! command -v createdb; then
+          if [ ! -x /usr/lib/postgresql/17/bin/pg_dump ]; then
             sudo apt-get update
-            sudo apt-get install -y postgresql-client
+            if ! apt-cache show postgresql-client-17 >/dev/null 2>&1; then
+              sudo apt-get install -y postgresql-common
+              sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+            fi
+            sudo apt-get install -y postgresql-client-17
           fi
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: matrix.suite == 'database' || matrix.suite == 'concurrency'
@@ -146,6 +151,7 @@ jobs:
           TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
         run: |
           deno task check 2>&1 | tee "$RUNNER_TEMP/tsunami-test/deno-check.log"
+          deno run --allow-read --allow-env scripts/check_js.ts 2>&1 | tee "$RUNNER_TEMP/tsunami-test/check-js.log"
           deno task lint 2>&1 | tee "$RUNNER_TEMP/tsunami-test/deno-lint.log"
           deno fmt --check 2>&1 | tee "$RUNNER_TEMP/tsunami-test/deno-fmt.log"
           deno task test:functions --coverage="$RUNNER_TEMP/coverage" 2>&1 | tee "$RUNNER_TEMP/tsunami-test/edge.log"

@@ -11,10 +11,11 @@ import {
   stripe,
   stripeNotReady,
   TWO_STEP_NEEDED,
+  withCors,
 } from "../_shared/lib.ts";
 import { refundSignup } from "../_shared/refunds.ts";
 
-Deno.serve(async (req) => {
+async function handle(req: Request): Promise<Response> {
   const early = preflight(req);
   if (early) return early;
   const caller = await callerFromRequest(req);
@@ -46,7 +47,7 @@ Deno.serve(async (req) => {
   const changed = "The cancellation details changed. Review the new quote and try again.";
   // If the player is still on the Stripe page for this hold, close it so it cannot be paid after cancelling.
   if (s.status === "pending" && s.stripe_session_id) {
-    if (!await rpc<boolean>("signup_cancellation_matches", cancellation)) return fail(changed, 409);
+    if (!await rpc("signup_cancellation_matches", cancellation)) return fail(changed, 409);
     const notReady = stripeNotReady();
     if (notReady) return notReady;
     try {
@@ -108,4 +109,6 @@ Deno.serve(async (req) => {
       ? undefined
       : "Your spot is cancelled, but the refund has not gone through yet. It will be tried again every hour, and the coaches can see it.",
   });
-});
+}
+
+Deno.serve(async (req) => withCors(req, await handle(req)));

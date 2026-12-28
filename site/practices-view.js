@@ -54,6 +54,7 @@ import {
   dateBox,
   dt,
   F,
+  getAppCtx,
   h,
   loading,
   money,
@@ -65,11 +66,11 @@ import {
   whenText,
 } from "./view-helpers.js?v=__BUILD__";
 
-// The app's save, reload and redraw, and the account screens, handed over by app.js at startup (connectPracticesView).
-let act, refresh, render, account;
-export function connectPracticesView(app) {
-  ({ act, refresh, render, account } = app);
-}
+// The app's frozen startup helpers (bound once in app.js via initAppCtx).
+const act = (...a) => getAppCtx().act(...a);
+const refresh = (...a) => getAppCtx().refresh(...a);
+const render = (...a) => getAppCtx().render(...a);
+const account = new Proxy({}, { get: (_, k) => getAppCtx().account[k] });
 
 // Its "You're in!" shows on the practice's card. "show" brings that card into view, when the tap was somewhere else.
 function youreIn(signupId, show = false) {
@@ -216,7 +217,7 @@ function seasonRow() {
       {},
       h("b", { text: "Your " + recap.season + " season." }),
       " ",
-      h("span", { text: recap.practices + " practices, and a picture to share." }),
+      h("span", { text: recap.practices + " practices, and a shareable recap." }),
     ),
     h("button", {
       class: "btn sm",
@@ -616,7 +617,7 @@ function spotPanel(p, b) {
         " ",
         usawPrompting(S.me?.usaw_status)
           ? null
-          : h("a", { href: "#account", text: "Update your expiry date", onclick: account.startEditing }),
+          : h("a", { href: "#account", text: "Update your expiration date", onclick: account.startEditing }),
       ),
     );
   }
@@ -1113,7 +1114,7 @@ function statusBanners() {
         "div",
         { class: "banner info", "data-k": "confirming:" + S.confirming.kind + ":" + S.confirming.id },
         h("b", { text: S.confirming.kind === "member" ? "Confirming your membership…" : "Confirming payment…" }),
-        "Stripe is telling us about your payment. This usually takes a few seconds.",
+        "Confirming your payment with Stripe. This usually takes a few seconds.",
       )
       : null,
   ].filter(Boolean);

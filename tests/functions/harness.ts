@@ -161,6 +161,7 @@ export class FakeStripe {
   subs = new Map<string, Record<string, unknown>>();
   failRefunds = 0; // the next refunds get no answer from Stripe
   refuseRefunds = 0; // the next refunds are answered with an error
+  nextRefundStatus: string | null = null; // override status on the next created refund (e.g. "pending", "failed")
   private refusedKeys = new Set<string>();
 
   // Why a payment intent's last attempt failed (a declined renewal), keyed by payment intent.
@@ -364,9 +365,10 @@ export class FakeStripe {
         id: uniq("re"),
         amount,
         payment_intent: params.payment_intent,
-        status: "succeeded",
+        status: this.nextRefundStatus ?? "succeeded",
         metadata: params.metadata,
       };
+      this.nextRefundStatus = null;
       this.refundByKey.set(key, { refund: r, params: JSON.stringify(params) });
       this.refundList.push(r);
       return r;

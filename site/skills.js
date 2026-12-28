@@ -2,6 +2,7 @@
 // Competitive) plus Goalie, player self-check statuses, and private coach notes per player/skill.
 import { isStaff, S } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
+import { videoClipsBlock } from "./video-clips.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
 const TIERS = [
@@ -167,6 +168,7 @@ export function skillsPage(act) {
           ),
         )
         : null,
+      videoClipsBlock({ kind: "skill", targetId: skill.id, act }),
     );
   }
 
@@ -262,6 +264,26 @@ export function skillsPage(act) {
         h("b", { text: activeTier.label }),
         h("span", { class: "muted", text: doneCount + " of " + tierSkills.length + " comfortable" }),
       ),
+      !state.coachData && tierSkills.length && doneCount === tierSkills.length
+        ? (() => {
+          const nextTier = TIERS[TIERS.findIndex((t) => t.id === state.tier) + 1];
+          return h(
+            "div",
+            { class: "stamp", role: "status" },
+            h("b", { text: activeTier.label + " complete." }),
+            nextTier
+              ? h("button", {
+                class: "btn sm",
+                text: "Next tier",
+                onclick: () => {
+                  state.tier = nextTier.id;
+                  draw();
+                },
+              })
+              : null,
+          );
+        })()
+        : null,
       tierSkills.length
         ? h("div", { class: "skill-list" }, tierSkills.map((s) => skillCard(s, statuses, notes, !!state.coachData)))
         : h("div", { class: "empty", text: "No skills in this tier yet." }),
@@ -270,7 +292,7 @@ export function skillsPage(act) {
 
   draw();
   return [
-    h("a", { href: "#practices", class: "link", text: "← Practices" }),
+    h("a", { href: "#training", class: "link", text: "← Training" }),
     h("h2", { class: "page-title", text: "Skills checklist" }),
     root,
   ];

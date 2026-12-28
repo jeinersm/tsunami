@@ -201,7 +201,7 @@ export function swimSetsView({ offline = false } = {}) {
         h("span", { class: "chip", text: offline ? "Offline ready" : "Works offline" }),
         h("button", {
           class: "btn sm",
-          text: "Arm's-length text",
+          text: "Large text",
           "aria-pressed": String(state.big),
           onclick: () => {
             state.big = !state.big;
@@ -253,7 +253,7 @@ export function swimSetsView({ offline = false } = {}) {
 
   draw();
   return [
-    offline ? null : h("a", { href: "#practices", class: "link", text: "← Practices" }),
+    offline ? null : h("a", { href: "#training", class: "link", text: "← Training" }),
     h("h2", { class: "page-title", text: "Swim sets & dryland" }),
     host,
   ];

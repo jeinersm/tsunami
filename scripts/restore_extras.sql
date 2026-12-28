@@ -1,6 +1,6 @@
 -- Run once after restoring a nightly backup into a new Supabase project (README.md, "Backups").
 -- `supabase db dump` leaves out Supabase's own schemas, so two things the app adds there are not in a backup:
---   * the two triggers on auth.users: one makes a profile for each new account, one links their TeamUp history;
+--   * the three triggers on auth.users: profile creation, TeamUp history linking, and pending staff invites;
 --   * the scheduled jobs (pg_cron), which must be registered again after restoring.
 -- The functions they call are in the backup. Safe to run more than once.
 
@@ -11,6 +11,16 @@ create trigger on_auth_user_created after insert on auth.users
 drop trigger if exists zz_teamup_auto_link on auth.users;
 create trigger zz_teamup_auto_link after insert or update of email, email_confirmed_at on auth.users
   for each row execute function teamup.on_auth_user();
+
+do $$
+begin
+  if to_regprocedure('public.on_auth_user_staff_invite()') is not null then
+    drop trigger if exists zzz_staff_invite on auth.users;
+    create trigger zzz_staff_invite after insert or update of email, email_confirmed_at on auth.users
+      for each row execute function public.on_auth_user_staff_invite();
+  end if;
+end;
+$$;
 
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
@@ -46,5 +56,6 @@ begin
 end;
 $$;
 
--- Set project_url and money_check_token in Vault after verifying the restored target.
--- These are shared by the money check, push dispatcher, and refund retry worker.
+-- Set project_url and per-worker cron tokens in Vault after verifying the restored target:
+--   money_check_token, send_email_token, send_push_token, send_refunds_token
+-- (send_* workers fall back to money_check_token only until their dedicated Vault secret is set).

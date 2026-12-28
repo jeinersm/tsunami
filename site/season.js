@@ -93,17 +93,23 @@ export async function seasonRecap(r) {
       if (e?.name !== "AbortError") toast("Couldn't open sharing. Try again, or take a screenshot.", true);
     }
   };
+  const extras = [];
+  if (r.rank) extras.push("Your club attendance rank: #" + r.rank + " (only visible to you).");
+  if (r.match?.name && r.match?.shared_days >= 2) {
+    extras.push("Most shared practice days: " + r.match.name + " (" + plural(r.match.shared_days, "day") + ").");
+  }
   const close = modal([
     h("h3", { text: "Your " + r.season + " season" }),
     canvas,
-    h("p", { class: "muted", text: "Only your own numbers are in the picture, and no names." }),
+    extras.length ? h("div", { class: "msg info" }, extras.map((t) => h("p", { text: t }))) : null,
+    h("p", { class: "muted", text: "The saved image only includes your practice stats." }),
     h(
       "div",
       { class: "row end" },
       h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
       h("button", {
         class: "btn primary",
-        text: canShare ? "Share picture" : "Save picture",
+        text: canShare ? "Share image" : "Save image",
         onclick: canShare ? share : save,
       }),
     ),

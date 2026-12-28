@@ -50,7 +50,7 @@ import { fail } from "./http.ts";
 import { returnBase } from "./return_url.ts";
 import type { Rpc, RpcCall } from "./types.ts";
 export { TWO_STEP_NEEDED } from "./claims.ts";
-export { cors, fail, json, preflight } from "./http.ts";
+export { cors, corsFor, fail, json, preflight, sameToken, withCors } from "./http.ts";
 
 // Who is calling? Reads the signed-in user's JWT from the request.
 export async function userFromRequest(req: Request) {
@@ -119,9 +119,9 @@ export function pacificDate(iso: string) {
 }
 
 // Call a database function with the service role. Throws on error so the caller returns a 500.
-export const rpc: Rpc = async <T = unknown>(...[fn, args]: RpcCall): Promise<T> => {
+export const rpc: Rpc = (async (...[fn, args]: RpcCall) => {
   const { data, error } = await admin.rpc(fn, args);
   // Keeps Postgres's error code: P0001 is a rule the database raised on purpose, with a message for the player.
   if (error) throw Object.assign(new Error(`${fn}: ${error.message}`), { code: error.code });
-  return data as T;
-};
+  return data;
+}) as Rpc;

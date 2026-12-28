@@ -17,6 +17,7 @@ erDiagram
   public__checkin_codes
   public__checkout_refund_states
   public__coach_charge_attempts
+  public__coach_refund_attempts
   public__credits
   public__discount_code_tries
   public__discount_codes
@@ -50,8 +51,11 @@ erDiagram
   public__skills
   public__staff_invites
   public__staff_notes
+  public__team_news
   public__tiers
+  public__tournaments
   public__venues
+  public__video_clips
   teamup__account_credits
   teamup__aliases
   teamup__attendances
@@ -81,6 +85,8 @@ erDiagram
   public__practices ||--o{ public__checkin_codes : "practice_id"
   public__profiles ||--o{ public__coach_charge_attempts : "actor"
   public__signups ||--o{ public__coach_charge_attempts : "signup_id"
+  public__profiles ||--o{ public__coach_refund_attempts : "actor_id"
+  public__payments ||--o{ public__coach_refund_attempts : "payment_id"
   public__profiles |o--o{ public__credits : "created_by"
   teamup__customers |o--o{ public__credits : "teamup_customer"
   public__profiles ||--o{ public__credits : "user_id"
@@ -137,6 +143,7 @@ erDiagram
   public__profiles ||--o{ public__signups : "user_id"
   public__profiles |o--o{ public__staff_notes : "updated_by"
   public__profiles ||--o{ public__staff_notes : "user_id"
+  public__profiles |o--o{ public__team_news : "created_by"
   public__profiles |o--o{ teamup__aliases : "added_by"
   teamup__customers ||--o{ teamup__aliases : "customer"
   public__practices |o--o{ teamup__attendances : "practice_id"
@@ -150,10 +157,12 @@ erDiagram
   teamup__customers ||--o{ teamup__not_same : "a"
   teamup__customers ||--o{ teamup__not_same : "b"
   public__profiles |o--o{ teamup__not_same : "decided_by"
+  public__profiles |o--o{ public__tournaments : "created_by"
   public__profiles |o--o{ usawp__answers : "answered_by"
   teamup__customers |o--o{ usawp__answers : "customer_id"
   public__profiles |o--o{ usawp__answers : "profile_id"
   usawp__runs ||--o{ usawp__run_people : "run_id"
   public__profiles |o--o{ usawp__runs : "applied_by"
   public__profiles |o--o{ usawp__runs : "staged_by"
+  public__profiles |o--o{ public__video_clips : "created_by"
 ```

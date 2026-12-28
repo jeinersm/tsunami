@@ -45,12 +45,12 @@ const EXAMPLE_PLAY = {
   kind: "steps",
   body: {
     steps: [
-      { say: "1 has the ball.", at: { 1: [120, 120], 2: [520, 160], X1: [180, 170] }, ball: [146, 110] },
+      { say: "1 has the ball.", at: { 1: [120, 295], 2: [520, 255], X1: [180, 245] }, ball: [146, 305] },
       {
         say: "1 passes to 2, who shoots.",
-        at: { 1: [200, 150], 2: [440, 220], X1: [240, 190] },
-        ball: [226, 140],
-        line: [[226, 140], [430, 200], [360, 370]],
+        at: { 1: [200, 265], 2: [440, 195], X1: [240, 225] },
+        ball: [226, 275],
+        line: [[226, 275], [430, 215], [360, 45]],
         shooter: "2",
         jobs: { 2: "Shoot." },
       },
@@ -155,7 +155,7 @@ function parts() {
       h(
         "div",
         { class: "need" },
-        h("div", {}, h("b", { text: "Something needs you." }), " ", "What, and by when."),
+        h("div", {}, h("b", { text: "Action needed." }), " ", "What, and by when."),
         button("btn sm", "Do it"),
       ),
       h("div", { class: "toast", text: "Saved." }),
