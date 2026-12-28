@@ -312,6 +312,7 @@ let shot = 0;
 // Also Dec 25: the hidden wave. Its code loads only in the installed app, but its styles took booking just past 142, now 143.
 // Also Dec 25: Golden Gate mode, colours and all, took both just past: 144 and 204.
 // And plays: their code loads only when opened, but the plan on a card and the styles took both just past: 146 and 206.
+// Sun high-contrast pool-deck mode tokens and theme helpers took coach tools just past 206, now 207.
 // Big tournament weeks add the Pacific-date check to the shared shell. Booking now uses 147 KB of budget.
 const BUDGETS = [
   {
