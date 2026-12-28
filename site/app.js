@@ -152,9 +152,9 @@ async function act(work, ok, { updateRoster = false, doing = null } = {}) {
   }
 }
 
-async function readIdentity(uid) {
+async function readIdentity() {
   const [me, membership, level] = await Promise.all([
-    q(sb.from("profiles").select("*").eq("id", uid).maybeSingle()),
+    rpc("my_profile"),
     rpc("my_membership"),
     sb.auth.mfa.getAuthenticatorAssuranceLevel(),
   ]);
@@ -421,7 +421,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         return;
       }
       const coachCode = view === "coach" || view === "checkin" ? loadCoach() : null; // alongside the sign-in check
-      const identity = await readIdentity(uid);
+      const identity = await readIdentity();
       if (!current()) return;
       Object.assign(S, identity);
       if (coachCode) {
