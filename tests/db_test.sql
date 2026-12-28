@@ -9869,7 +9869,8 @@ rollback;
 \i supabase/migrations/20261228190000_consolidate_booking_functions.sql
 \i supabase/migrations/20261228200000_declarative_invariants.sql
 \i supabase/migrations/20261229020000_club_records.sql
-\i supabase/migrations/20261229070000_validate_video_clip_urls.sql
+\i supabase/migrations/20261229060000_player_positions.sql
+\i supabase/migrations/20261229110000_validate_video_clip_urls.sql
 -- Coach review: the new skills are on the checklist under the right tiers.
 begin;
 \set CR_P 92ab0000-0000-0000-0000-0000000000a1
@@ -11230,6 +11231,26 @@ select pg_temp.chk('video clips: staff can remove an old invalid clip without op
 select pg_temp.as_user(:'VIDEO_PLAYER');
 select pg_temp.chk('video clips: old invalid clips are hidden from players',
   not (public.my_video_clips() @> '[{"title":"Old invalid link"}]'));
+rollback;
+
+-- Positions for balanced teams: any coach sets them, the roster shows them, and cohorts stay with admins.
+begin;
+insert into public.player_cohorts (user_id, cohort) values (:'L_PP', 'B')
+  on conflict (user_id) do update set cohort = 'B';
+select pg_temp.as_user(:'L_PP');
+select pg_temp.fails('positions: a player can''t set them',
+  format('select public.coach_set_positions(%L, true, false, false)', :'L_PP'), 'Coaches only');
+select pg_temp.as_user('d0000000-0000-0000-0000-00000000000d');
+select public.coach_set_positions(:'L_PP', true, false, true);
+select pg_temp.chk('positions: a coach''s marks show on the roster, and the cohort stays',
+  (select plays_set and not plays_hole_d and lefty and cohort = 'B'
+   from public.staff_roster(array[:'K_NOW'::uuid]) where user_id = :'L_PP'));
+select public.coach_set_positions(:'L_PP', false, true, null);
+select pg_temp.chk('positions: saving again replaces them',
+  (select not plays_set and plays_hole_d and not lefty and cohort = 'B'
+   from public.staff_roster(array[:'K_NOW'::uuid]) where user_id = :'L_PP'));
+select pg_temp.fails('positions: only for a real player',
+  format('select public.coach_set_positions(%L, true, false, false)', gen_random_uuid()), 'Player not found');
 rollback;
 
 \echo ALL DB TESTS PASSED

@@ -4890,6 +4890,25 @@ end;
 $$;
 
 --
+-- Name: coach_set_positions(uuid, boolean, boolean, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_set_positions(p_player uuid, p_set boolean, p_hole_d boolean, p_lefty boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  perform 1 from public.profiles where id = p_player and closed_at is null for share;
+  if not found then raise exception 'Player not found.'; end if;
+  insert into public.player_cohorts as pc (user_id, plays_set, plays_hole_d, lefty)
+    values (p_player, coalesce(p_set, false), coalesce(p_hole_d, false), coalesce(p_lefty, false))
+    on conflict (user_id) do update set plays_set = excluded.plays_set, plays_hole_d = excluded.plays_hole_d,
+      lefty = excluded.lefty;
+end;
+$$;
+
+--
 -- Name: coach_set_role(text, public.app_role); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11745,7 +11764,7 @@ $$;
 -- Name: staff_roster(uuid[]); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.staff_roster(p_practices uuid[]) RETURNS TABLE(signup_id uuid, practice_id uuid, user_id uuid, first_name text, last_name text, pronouns text, role text, status text, place integer, paid_via text, owes_cents integer, no_show boolean, created_at timestamp with time zone, phone text, emergency_name text, emergency_relationship text, emergency_phone text, medical_notes text, usaw_expires date, warning text, no_shows integer, birthday_days integer, checked_in_at timestamp with time zone, team text, walk_in boolean, cohort text, email text, allergies text, staff_note text, usaw_status text, usaw_status_as_of date, cap_numbers text[])
+CREATE FUNCTION public.staff_roster(p_practices uuid[]) RETURNS TABLE(signup_id uuid, practice_id uuid, user_id uuid, first_name text, last_name text, pronouns text, role text, status text, place integer, paid_via text, owes_cents integer, no_show boolean, created_at timestamp with time zone, phone text, emergency_name text, emergency_relationship text, emergency_phone text, medical_notes text, usaw_expires date, warning text, no_shows integer, birthday_days integer, checked_in_at timestamp with time zone, team text, walk_in boolean, cohort text, email text, allergies text, staff_note text, usaw_status text, usaw_status_as_of date, cap_numbers text[], plays_set boolean, plays_hole_d boolean, lefty boolean)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -11765,7 +11784,8 @@ begin
     s.checked_in_at, s.team, s.added_by is not null, pc.cohort,
     pf.email, pf.allergies, nullif(concat_ws(E'\n', sn.note, 'From TeamUp: ' || tc.notes), ''),
     pf.usaw_status, pf.usaw_status_as_of,
-    case when pr.kind = 'event' then pf.cap_numbers end
+    case when pr.kind = 'event' then pf.cap_numbers end,
+    coalesce(pc.plays_set, false), coalesce(pc.plays_hole_d, false), coalesce(pc.lefty, false)
   from public.signups s join public.profiles pf on pf.id = s.user_id join public.practices pr on pr.id = s.practice_id
   left join public.player_cohorts pc on pc.user_id = s.user_id
   left join public.staff_notes sn on sn.user_id = s.user_id
@@ -15090,8 +15110,17 @@ COMMENT ON COLUMN public.plans.covers IS 'Session types the plan makes free (pra
 CREATE TABLE public.player_cohorts (
     user_id uuid NOT NULL,
     cohort text,
+    plays_set boolean DEFAULT false NOT NULL,
+    plays_hole_d boolean DEFAULT false NOT NULL,
+    lefty boolean DEFAULT false NOT NULL,
     CONSTRAINT player_cohorts_cohort_check CHECK ((cohort = ANY (ARRAY['A'::text, 'B'::text, 'C'::text])))
 );
+
+--
+-- Name: TABLE player_cohorts; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.player_cohorts IS 'What staff use to balance teams: the practice cohort (set by admins) and positions (set by any coach).';
 
 --
 -- Name: player_skill_notes; Type: TABLE; Schema: public; Owner: -
@@ -20275,6 +20304,14 @@ GRANT ALL ON FUNCTION public.coach_set_no_show(p_signup uuid, p_value boolean) T
 REVOKE ALL ON FUNCTION public.coach_set_plan(p_practice uuid, p_plays uuid[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_set_plan(p_practice uuid, p_plays uuid[]) TO service_role;
 GRANT ALL ON FUNCTION public.coach_set_plan(p_practice uuid, p_plays uuid[]) TO authenticated;
+
+--
+-- Name: FUNCTION coach_set_positions(p_player uuid, p_set boolean, p_hole_d boolean, p_lefty boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_set_positions(p_player uuid, p_set boolean, p_hole_d boolean, p_lefty boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_set_positions(p_player uuid, p_set boolean, p_hole_d boolean, p_lefty boolean) TO service_role;
+GRANT ALL ON FUNCTION public.coach_set_positions(p_player uuid, p_set boolean, p_hole_d boolean, p_lefty boolean) TO authenticated;
 
 --
 -- Name: FUNCTION coach_set_role(p_email text, p_role public.app_role); Type: ACL; Schema: public; Owner: -
