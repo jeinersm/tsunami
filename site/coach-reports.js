@@ -19,6 +19,7 @@ import {
 const REPORTS = [
   ["problems", "Problems", "Items to review and payment sync"],
   ["money", "Money", "Revenue and refunds"],
+  ["treasurer", "Treasurer (501c3)", "Financial aid, deferred revenue and pool permits"],
   ["attendance", "Attendance", "Attendance by week and session"],
   ["members", "Members", "Renewals, birthdays, account credit and pauses"],
   ["activity", "Activity", "Who changed what, and when"],
@@ -28,7 +29,7 @@ const dollars = (c) => (c / 100).toFixed(2);
 export function createCoachReports(
   { act, modal, render, refresh, toast, stripeMode, kindName, invalidate, isCurrent },
 ) {
-  let selectedView = "problems", period = "this_year", subject = null, subjectName = "";
+  let selectedView = "problems", period = "this_year", subject = null, subjectName = "", treasurer;
 
   function reset() {
     selectedView = "problems";
@@ -71,6 +72,10 @@ export function createCoachReports(
     if (view === "money") {
       const [from, to] = moneyRange(now);
       return { from, to, report: await rpc("coach_money_report", { p_from: from, p_to: to }) };
+    }
+    if (view === "treasurer") {
+      treasurer ||= await import("./treasurer-reports.js?v=__BUILD__");
+      return treasurer.readTreasurer(...moneyRange(now));
     }
     if (view === "attendance") {
       const [weeks, slots, sessions] = await Promise.all([
@@ -1018,6 +1023,11 @@ export function createCoachReports(
   }
 
   const sections = {
+    treasurer: (report) =>
+      treasurer.treasurerView(report, period, (next) => {
+        period = next;
+        reload();
+      }, act),
     problems: problemsReport,
     money: moneyReport,
     attendance: attendanceView,

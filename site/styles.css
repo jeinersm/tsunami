@@ -81,8 +81,9 @@ header.top{position:sticky;top:0;z-index:5;background:var(--head);border-bottom:
 .brand b{display:block;font:600 var(--fs-3)/1.2 var(--title)}
 .brand .nw{white-space:nowrap}
 .brand small{display:block;font:500 var(--fs-2)/1.2 var(--body);color:var(--head-muted);margin-top:var(--sp-1)}
-/* On phones the header scrolls away so it cannot cover tap targets. */
-@media (max-width:560px){header.top{position:static}.brand .sf{display:none}.brand .nw{display:block}.brand b{font-size:var(--fs-3);line-height:1.15}.mebtn{max-width:50vw}}
+/* On phones the header scrolls away so it cannot cover tap targets. relative, not static: z-index does nothing on a
+   static header, and anything on the page that moves, fades or is positioned then covers the open menu. */
+@media (max-width:560px){header.top{position:relative}.brand .sf{display:none}.brand .nw{display:block}.brand b{font-size:var(--fs-3);line-height:1.15}.mebtn{max-width:50vw}}
 .me{position:relative;flex:0 1000 auto;min-width:0;display:flex}
 .mebtn{display:flex;min-width:0;min-height:44px;align-items:center;gap:var(--sp-4);border:1px solid var(--line);background:var(--card);border-radius:var(--r-2);padding:var(--sp-4) var(--sp-5);font-weight:600;max-width:232px}
 .mebtn span.n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
