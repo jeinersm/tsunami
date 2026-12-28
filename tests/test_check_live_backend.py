@@ -198,8 +198,23 @@ class MainTests(unittest.TestCase):
         with patch.dict(os.environ, {"SUPABASE_DB_URL": DB_URL}), \
              patch.object(live, "check", return_value=["Migration 20991231000000 is not applied in production."]), \
              redirect_stderr(io.StringIO()) as err, redirect_stdout(io.StringIO()):
-            self.assertEqual(live.main([]), 1)
+            self.assertEqual(live.main([]), live.NOT_YET)
         self.assertIn("20991231000000", err.getvalue())
+
+    def exit_code(self, versions, statuses, code=0):
+        run, _ = psql_returning(versions, code=code)
+        probe, _ = probe_from(statuses)
+        problems = live.check(ROOT, DB_URL, run=run, probe=probe)
+        with patch.dict(os.environ, {"SUPABASE_DB_URL": DB_URL}), patch.object(live, "check", return_value=problems), \
+             redirect_stderr(io.StringIO()):
+            return live.main([])
+
+    def test_only_a_backend_still_to_be_deployed_counts_as_not_yet(self):
+        every = live.repo_migrations(ROOT)
+        self.assertEqual(self.exit_code(every[:-1], {}), live.NOT_YET)
+        self.assertEqual(self.exit_code(every, {"send-refunds": NOT_FOUND}), live.NOT_YET)
+        self.assertEqual(self.exit_code(every[:-1], {"send-refunds": (503, None)}), 1)
+        self.assertEqual(self.exit_code([], {}, code=2), 1)
 
     def test_says_what_it_checked_when_everything_is_there(self):
         with patch.dict(os.environ, {"SUPABASE_DB_URL": DB_URL}), patch.object(live, "check", return_value=[]), \
