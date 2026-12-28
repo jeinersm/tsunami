@@ -377,6 +377,7 @@ export interface DbFunctions {
   usaw_warning: { p_user: string | null; p_practice: string | null };
   use_account_credit: { p_signup: string | null };
   user_for_stripe: { p_user: string | null; p_customer: string | null };
+  valid_video_clip_url: { p_url: string | null };
 }
 
 export interface DbFunctionReturns {
@@ -752,4 +753,5 @@ export interface DbFunctionReturns {
   usaw_warning: string | null;
   use_account_credit: Json;
   user_for_stripe: string | null;
+  valid_video_clip_url: boolean | null;
 }
