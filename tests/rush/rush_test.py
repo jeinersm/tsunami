@@ -196,6 +196,29 @@ def scenario_double_tap(c):
           sum(1 for r in results if r == ("error", EXPECTED[0])) == 20)
 
 
+def scenario_dropin_limit(c):
+    """The new-player drop-in limit counts across practices, so claims in different months must take turns."""
+    label = "10 new players each tap 5 practices, months apart, at once with a limit of 3"
+    switch = ("select set_config('tsunami.feature_switch', 'on', false)",
+              "update public.settings set features = features || jsonb_build_object('new_player_dropin_cap', %s::boolean)")
+    c.execute(switch[0])
+    c.execute(switch[1], (True,))
+    pids = [practice(c, field=6, hours_away=30 + 24 * 31 * i) for i in range(5)]
+    ids = players(c, 10, 0, "limit")
+    jobs = [tap(u, pid) for u in ids for pid in pids]
+    random.shuffle(jobs)
+    results = all_at_once(jobs)
+    refused = [r for r in results if r[0] == "error" and r[1].startswith("New players can book 3 drop-in practices")]
+    others = [r for r in results if r not in refused]
+    counts = c.execute("select count(*) from public.signups where user_id = any(%s::uuid[]) group by user_id",
+                       (ids,)).fetchall()
+    check(f"{label}: everyone has exactly 3", [n for (n,) in counts] == [3] * 10, str(counts))
+    check(f"{label}: the other 20 taps are refused with the reason", len(refused) == 20, str(len(refused)))
+    for i, pid in enumerate(pids):
+        check_practice(f"{label} (practice {i + 1})", c, pid, others, want_full=False)
+    c.execute(switch[1], (False,))
+
+
 def scenario_roles(c):
     label = "30 field and 6 goalie taps together (13 + 2 spots)"
     pid = practice(c)
@@ -626,6 +649,7 @@ if __name__ == "__main__":
         scenario_rush(conn)
         scenario_double_tap(conn)
         scenario_roles(conn)
+        scenario_dropin_limit(conn)
         scenario_churn(conn)
         scenario_expiry_slow_signup(conn)
         scenario_expiry_race(conn)
