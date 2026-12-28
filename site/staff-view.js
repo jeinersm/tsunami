@@ -11,6 +11,7 @@ import {
   checkinOpen,
   checkinOpens,
   copyText,
+  featureOn,
   hasTeams,
   hue,
   initials,
@@ -33,7 +34,6 @@ import {
   stripeUrl,
   teamChip,
   teamOf,
-  TIERS_ON,
   toast,
   usawRosterLine,
   what,
@@ -1035,7 +1035,7 @@ function createCoachTools(mods) {
     act,
     ask,
     modal,
-    tiersEnabled: TIERS_ON,
+    tiersEnabled: () => featureOn("tiers"),
     what,
     onSaved: async (message) => {
       toast(message);
@@ -1078,7 +1078,7 @@ function createCoachTools(mods) {
     toast,
     copyEmails,
     isAdmin,
-    tiersEnabled: TIERS_ON,
+    tiersEnabled: () => featureOn("tiers"),
     invalidateMembers: () => {
       S.members = null;
     },
@@ -1127,7 +1127,7 @@ function createCoachTools(mods) {
     birthdayText,
   });
 
-  coachSetup = mods.setup.createCoachSetup({ act, ask, modal, pname, tiersEnabled: TIERS_ON, now: () => S.now });
+  coachSetup = mods.setup.createCoachSetup({ act, ask, modal, pname, featureOn, now: () => S.now });
   coachTeamUp = mods.teamup.createCoachTeamUp({
     currentUser: () => S.session?.user.id,
     act,
