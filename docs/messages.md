@@ -93,7 +93,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Showing saved offline copy (auto-clears after practice). _(coach-checkin.js)_
 - Still owed _(coach-checkin.js)_
 - You can pick teams now. _(coach-checkin.js)_
+- check-in… waiting for a signal. This device keeps trying and sends _(coach-checkin.js)_
 - span… owes …. They have a Pay link in the app. _(coach-checkin.js)_
+- them… when you're back online. _(coach-checkin.js)_
 - Paused since _(coach-setup.js)_
 - …. Players can't book, join or claim from a waitlist, switch role, pay, or buy a membership or pack. _(coach-setup.js)_
 - (no name)… · … · no one by that name without an email _(coach-teamup.js)_
@@ -145,6 +147,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't save the teams. Check your connection and try again. _(coach-checkin.js)_
 - Offline emergency sheet cleared. _(coach-checkin.js)_
 - Saved for offline use on this device (auto-clears after practice). _(coach-checkin.js)_
+- check-in… sent. _(coach-checkin.js)_
 - Staff note saved. _(coach-members.js)_
 - Couldn't load more. Check your connection and try again. _(coach-reports.js)_
 - Couldn't download that. Check your connection and try again. _(coach-reports.js, coach-teamup.js)_
