@@ -318,18 +318,17 @@ export function createCoachCheckin({
       ),
     );
   }
-  // Who a coach has to work with: everyone checked in, or everyone signed up until the first check-in.
+  // Who a coach has to work with: everyone checked in, or everyone signed up until the first check-in. Left out when no
+  // one has a cohort or a position, and goalies are counted in the line above it.
   function rosterMix(going, here) {
-    const people = here.length ? here : going;
+    const people = (here.length ? here : going).filter((s) => s.role !== "goalie");
+    if (!people.some((s) => s.cohort || positionsOf(s).length)) return null;
     const count = (test) => people.filter(test).length;
-    const field = (s) => s.role !== "goalie";
     const parts = [
-      ...Object.keys(COHORTS).map((k) => [k, count((s) => field(s) && s.cohort === k)]),
-      ["No cohort", count((s) => field(s) && !s.cohort)],
-      ...POSITIONS.map((x) => [x.name, count((s) => field(s) && s[x.key])]),
-      ["Goalies", count((s) => !field(s))],
+      ...Object.keys(COHORTS).map((k) => [k, count((s) => s.cohort === k)]),
+      ["No cohort", count((s) => !s.cohort)],
+      ...POSITIONS.map((x) => [x.name, count((s) => s[x.key])]),
     ].filter(([, n]) => n);
-    if (!parts.length) return null;
     return h(
       "div",
       { class: "ci-sub", id: "ci-mix" },
