@@ -20,7 +20,7 @@
   --r-1:8px;--r-2:12px;--r-3:16px;--r-pill:999px;
   --display:"Playfair Display",Georgia,"Times New Roman",serif;--body:"Jost",system-ui,-apple-system,"Segoe UI",sans-serif;--title:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]):not([data-theme="sun"]){
   --bg:#101814;--card:#16211c;--head:#16211c;--head-ink:#eef2ef;--head-muted:#a3b1aa;--text:#eef2ef;--muted:#a3b1aa;--line:#2a3a32;
   --panel:#0b120f;--panel2:#1c2b24;--panel-you:#24382f;
   --wave:#6aaa92;--primary:#6aaa92;--primary-ink:#101814;--foam:#1a2f26;--chart:#6aaa92;
@@ -30,13 +30,20 @@
   --panel:#0b120f;--panel2:#1c2b24;--panel-you:#24382f;
   --wave:#6aaa92;--primary:#6aaa92;--primary-ink:#101814;--foam:#1a2f26;--chart:#6aaa92;
   --good:#6fd39a;--good-bg:#123b27;--warn:#f0b955;--warn-bg:#3d2c0a;--bad:#ff8fa6;--bad-bg:#451a27;--solid-ink:#101814;color-scheme:dark}
+[data-theme="sun"]{color-scheme:light;
+  --bg:#ffffff;--card:#ffffff;--head:#000000;--head-ink:#ffffff;--head-muted:#f0f0f0;--text:#000000;--muted:#222222;--line:#000000;
+  --panel:#000000;--panel2:#1a1a1a;--panel-you:#1a1a1a;--panel-text:#ffffff;--panel-muted:#f0f0f0;--panel-accent:#ffffff;
+  --panel-line:#ffffff;--panel-track:rgb(255 255 255/.35);--panel-full:#ffd0b5;--panel-bad:#ffc4d0;
+  --wave:#144d38;--primary:#000000;--primary-ink:#ffffff;--buoy:#76c4a6;--buoy-ink:#000000;--foam:#f2f2f2;--chart:#000000;
+  --good:#0b4f2a;--good-bg:#e6f7ed;--warn:#5e3700;--warn-bg:#fff0cc;--bad:#7a0a2e;--bad-bg:#ffe3ec;--solid-ink:#ffffff;
+  --water:#ffffff;--water-ink:#000000;--white:#ffffff;--veil:rgb(0 0 0/.7)}
 /* Golden Gate mode (goldenGate in app.js): International Orange, #c0362c, with the club's black for the main button, so
    that it never looks like the crimson of an error. Links are a burnt orange for the same reason. */
 .gate{
   --head:#c0362c;--head-ink:#ffffff;--head-muted:#ffe9e4;
   --panel:#1f1512;--panel2:#37241f;--panel-you:#4a2c25;--panel-muted:#d9bfb8;--panel-accent:#f0e0cf;
   --wave:#a83a17;--primary:#111111;--primary-ink:#ffffff;--buoy:#f0917f;--foam:#f7e9dd;--chart:#c0362c}
-@media (prefers-color-scheme:dark){.gate:not([data-theme="light"]){
+@media (prefers-color-scheme:dark){.gate:not([data-theme="light"]):not([data-theme="sun"]){
   --bg:#161110;--card:#211917;--head:#9c2b22;--head-ink:#ffffff;--head-muted:#ffd9d1;--muted:#b9aaa5;--line:#3d2e2a;
   --panel:#120c0a;--panel2:#2b1b17;--panel-you:#3b241e;--panel-muted:#d9bfb8;--panel-accent:#f0e0cf;
   --wave:#ffa680;--primary:#ffe9e0;--primary-ink:#1a1210;--buoy:#f0917f;--foam:#38231a;--chart:#ffa680;--solid-ink:#161110}}
@@ -595,6 +602,10 @@ ul.plain li{margin:var(--sp-2) 0}
 .team-board.choosing [data-team],.team-board [data-team].over{outline:2px dashed var(--wave);outline-offset:0}
 .team-board [data-team].over{background:var(--foam);outline-style:solid}
 .team-ghost{pointer-events:none;position:fixed;transform:translate(-50%,-120%);z-index:40;background:var(--panel);color:var(--panel-text);border-radius:var(--r-1);padding:var(--sp-4) var(--sp-5);box-shadow:0 5px 14px rgb(0 0 0/.2);font-weight:700}
+@media (pointer:coarse){
+  .team-panel .seg button,.team-board :is(.team-band,.team-person){min-height:40px}
+}
+[data-theme="sun"] .card,[data-theme="sun"] .panel,[data-theme="sun"] .btn,[data-theme="sun"] .team-box{border-width:2px}
 @media(max-width:380px){
   .team-toolbar{gap:var(--sp-2);font-size:var(--fs-2)}
   .team-toolbar .seg button{min-width:28px}
