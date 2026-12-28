@@ -951,7 +951,6 @@ export let scheduling,
   coachMembers,
   coachCheckin,
   coachSetup,
-  coachTeamUp,
   coachData,
   coachLoad = null;
 export const coachLoaded = () => !!coachData;
@@ -962,16 +961,14 @@ export function loadCoach() {
     import("./coach-reports.js?v=__BUILD__"),
     import("./coach-checkin.js?v=__BUILD__"),
     import("./coach-setup.js?v=__BUILD__"),
-    import("./coach-teamup.js?v=__BUILD__"),
     import("./coach-practices.js?v=__BUILD__"),
     import("./practice-scheduling.js?v=__BUILD__"),
-  ]).then(([members, payments, reports, checkin, setup, teamup, practices, sched]) => {
-    createCoachTools({ members, payments, reports, checkin, setup, teamup, scheduling: sched });
+  ]).then(([members, payments, reports, checkin, setup, practices, sched]) => {
+    createCoachTools({ members, payments, reports, checkin, setup, scheduling: sched });
     coachData = {
       readCoachMembers: members.readCoachMembers,
       readCoachPayments: payments.readCoachPayments,
       readCoachSetup: setup.readCoachSetup,
-      readCoachTeamUp: teamup.readCoachTeamUp,
       loadCoachPractices: practices.loadCoachPractices,
       renderCoachPractices: practices.renderCoachPractices,
     };
@@ -999,6 +996,42 @@ export function loadClub() {
     return mod;
   }).catch((e) => {
     clubLoad = null;
+    throw e;
+  });
+}
+// The TeamUp import is only for the switch from TeamUp, so its code loads when its tab opens too.
+export let coachTeamUp = null, teamUpLoad = null;
+export function loadTeamUp() {
+  return teamUpLoad ??= import("./coach-teamup.js?v=__BUILD__").then((mod) => {
+    coachTeamUp = mod.createCoachTeamUp({
+      currentUser: () => S.session?.user.id,
+      act,
+      ask,
+      modal,
+      render,
+      toast,
+      setBusy,
+      isBusy: () => busy,
+      invalidateTeamUp: () => {
+        S.tu = null;
+      },
+      finishUpload: () => {
+        setBusy(false);
+        S.tu = null;
+        S.editing = false;
+        return refresh({ replace: true });
+      },
+      readMembers: async () => {
+        if (S.members !== null) return S.members;
+        const revision = sessionRevision;
+        const members = await coachData.readCoachMembers(S.membersDays).catch(() => []);
+        if (revision !== sessionRevision || screenKey() !== "coach/teamup") return null;
+        return S.members ??= members;
+      },
+    });
+    return mod;
+  }).catch((e) => {
+    teamUpLoad = null;
     throw e;
   });
 }
@@ -1114,6 +1147,7 @@ function createCoachTools(mods) {
     isBusy: () => busy,
     now: () => S.now,
     isCurrent: (c) => S.view === "checkin" && S.ci === c && isStaff(),
+    currentUser: () => S.session?.user.id,
     renderAtTop: () => {
       S.toTop = true;
       render();
@@ -1139,32 +1173,6 @@ function createCoachTools(mods) {
   });
 
   coachSetup = mods.setup.createCoachSetup({ act, ask, modal, pname, featureOn, now: () => S.now });
-  coachTeamUp = mods.teamup.createCoachTeamUp({
-    currentUser: () => S.session?.user.id,
-    act,
-    ask,
-    modal,
-    render,
-    toast,
-    setBusy,
-    isBusy: () => busy,
-    invalidateTeamUp: () => {
-      S.tu = null;
-    },
-    finishUpload: () => {
-      setBusy(false);
-      S.tu = null;
-      S.editing = false;
-      return refresh({ replace: true });
-    },
-    readMembers: async () => {
-      if (S.members !== null) return S.members;
-      const revision = sessionRevision;
-      const members = await mods.members.readCoachMembers(S.membersDays).catch(() => []);
-      if (revision !== sessionRevision || screenKey() !== "coach/teamup") return null;
-      return S.members ??= members;
-    },
-  });
 }
 
 export function coachNav() {
@@ -1225,7 +1233,7 @@ export function coachView() {
     : S.coachTab === "reports"
     ? coachReports.view(S.rep)
     : S.coachTab === "teamup"
-    ? coachTeamUp.view(S.tu)
+    ? (coachTeamUp ? coachTeamUp.view(S.tu) : [loading("Loading…")])
     : S.coachTab === "usawp"
     ? (coachUsawp ? coachUsawp.view(S.usawp) : [loading("Loading…")])
     : S.coachTab === "club"
