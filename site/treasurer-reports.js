@@ -30,31 +30,25 @@ function metrics(s) {
 }
 
 function table(title, headers, rows) {
+  const grid = h(
+    "table",
+    { class: "mini", "aria-label": title },
+    h("thead", {}, h("tr", {}, headers.map((label) => h("th", { scope: "col", text: label })))),
+    h(
+      "tbody",
+      {},
+      rows.map(([label, ...values]) =>
+        h("tr", {}, h("th", { scope: "row", text: label }), values.map((value) => h("td", { text: value })))
+      ),
+    ),
+  );
   return h(
     "section",
     { class: "panel" },
     h("h2", { text: title }),
-    h(
-      "div",
-      { class: "scrollx", tabindex: "0", role: "region", "aria-label": title },
-      h(
-        "table",
-        { class: "mini", "aria-label": title },
-        h("thead", {}, h("tr", {}, headers.map((label) => h("th", { scope: "col", text: label })))),
-        h(
-          "tbody",
-          {},
-          rows.map(([label, ...values]) =>
-            h(
-              "tr",
-              {},
-              h("th", { scope: "row", text: label }),
-              values.map((value) => h("td", { text: value })),
-            )
-          ),
-        ),
-      ),
-    ),
+    headers.length === 2
+      ? grid
+      : h("div", { class: "scrollx", tabindex: "0", role: "region", "aria-label": title }, grid),
   );
 }
 
