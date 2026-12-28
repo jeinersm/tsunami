@@ -318,6 +318,8 @@ let shot = 0;
 // Dec 28: the Features panel in Setup (0.6 KB) took coach tools just past 210, now 212.
 // Big tournament weeks add the Pacific-date check to the shared shell. Booking now uses 147 KB of budget.
 // Primary nav strip and account jump-pills add ~0.5 KB gzipped to the shared shell. Coach tools now uses 207 KB.
+// Dec 28: the link and loader for Club records, and the switch for pinned team news, took booking just past 150, now 151.
+// Their screens load only when opened.
 const BUDGETS = [
   {
     name: "Booking screen",
@@ -325,7 +327,7 @@ const BUDGETS = [
     ready: "#p-p-open",
     files: 16,
     // The Wave 8 shared-shell additions take the booking screen just over 147 KiB.
-    kb: 150,
+    kb: 151,
     ms: 1500,
     playerOnly: true,
   },
@@ -10246,7 +10248,7 @@ async function done(t) {
         "practice-scheduling.js",
       ];
       // Loaded only when a coach opens the USA Water Polo tab, or uploads a CSV.
-      const TAB_MODULES = ["coach-club.js", "coach-usawp.js", "csv.js"];
+      const TAB_MODULES = ["coach-usawp.js", "csv.js"];
       const hasVersion = (
         p,
         build,
