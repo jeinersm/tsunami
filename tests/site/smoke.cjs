@@ -3418,6 +3418,27 @@ async function done(t) {
     );
     await done(t);
 
+    // The deck emergency sheet has medical notes, so a saved copy goes when the coach signs out.
+    t = await page(browser, base, checkinFx(20), "#checkin/p-now");
+    const savedSheets = () =>
+      t.p.evaluate(() => Object.entries(localStorage).filter(([, v]) => v.includes("Asthma: inhaler in bag")).length);
+    await t.p.getByRole("button", { name: "Emergency sheet" }).click();
+    await t.p.getByRole("button", { name: "Save offline (2h)" }).click();
+    await t.p.getByRole("button", { name: "Clear offline copy" }).waitFor();
+    ok(
+      await savedSheets() === 1 &&
+        await t.p.locator(".deck-ice").getByRole("link", { name: "415-555-0111" }).first().isVisible(),
+      "the emergency sheet opens with a tap-to-call number, and a coach can save it on this device",
+    );
+    await t.p.getByRole("button", { name: "Close", exact: true }).click();
+    await t.p.locator(".mebtn").click();
+    await t.p.getByRole("link", { name: "Account and receipts" }).click();
+    await t.p.getByRole("button", { name: "Sign out", exact: true }).click();
+    await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
+    ok(await savedSheets() === 0, "...and signing out deletes it, with its medical notes");
+    firstCheck = ""; // not done(t): the sign-in screen is photographed elsewhere
+    await t.ctx.close();
+
     t = await page(browser, base, checkinFx(20), "#checkin/p-now");
     await t.p.getByRole("tab", { name: "Teams" }).click();
     const alexTeam = t.p.locator('[data-player="r-now"]');
