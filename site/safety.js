@@ -35,7 +35,7 @@ function safetyView() {
       { class: "panel" },
       h("h2", { text: "Report outside the club" }),
       h("p", {
-        text: "For sexual misconduct and other abuse in sport. You can report anonymously.",
+        text: "For sexual misconduct and other abuse. You can report anonymously.",
       }),
       out(CENTER_URL, "Report to the Center for SafeSport"),
       h("p", { text: "For other misconduct, and to see who handles what." }),

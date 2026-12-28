@@ -749,6 +749,11 @@ leaves phrases like "right now" alone. A mirrored play shows a cue for left- and
 for a left-hander on the right wing (`lefty_wing`). [demo-playbook.json](plays/demo-playbook.json) has six plays written
 for this repo, not the club's own. A 6-on-5 shows five defenders, so it has no `X6`.
 
+**Deck timer, pool lengths and goalie sets: done.** The swim sets page has a deck timer, a 25 yd, 25 m or 30 m choice, and
+three more goalie sets. A coach who knows goalkeeping should read those three before relying on them.
+
+**Check-in with no signal: done.** Taps wait on the coach's device and send themselves (`site/checkin-queue.js`).
+
 **Later-wave on-deck coaching workflow**
 
 - **Unified "Plan for tonight":** Allow coaches to attach a D6 swim set and 1–2 drills alongside tonight's plays on a practice card.

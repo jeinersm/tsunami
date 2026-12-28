@@ -14,7 +14,7 @@
   --panel-line:rgb(255 255 255/.7);--panel-track:rgb(255 255 255/.18);--panel-full:#ffb59c;--panel-bad:#ffb3c4;
   --wave:#436e5b;--primary:#436e5b;--primary-ink:#ffffff;--buoy:#6aaa92;--buoy-ink:#111111;--foam:#e6f0eb;--chart:#548972;
   --good:#17703f;--good-bg:#dff3e7;--warn:#8a5200;--warn-bg:#fdecc8;--bad:#a3123f;--bad-bg:#fbe0e8;--solid-ink:#ffffff;
-  --water:#eaf4f0;--water-ink:#4c6358;--white:#ffffff;--veil:rgb(17 17 17/.55);
+  --water:#eaf4f0;--water-ink:#4c6358;--white:#ffffff;--clock:#000000;--veil:rgb(17 17 17/.55);
   --fs-1:12px;--fs-2:14px;--fs-3:16px;--fs-4:20px;--fs-5:28px;--fs-6:36px;
   --sp-1:2px;--sp-2:4px;--sp-3:6px;--sp-4:8px;--sp-5:12px;--sp-6:16px;--sp-7:24px;--sp-8:64px;
   --r-1:8px;--r-2:12px;--r-3:16px;--r-pill:999px;
@@ -481,6 +481,16 @@ ul.plain li{margin:var(--sp-2) 0}
 .sets-tabs{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .set-card{background:var(--bg);border:1px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5);display:grid;gap:var(--sp-3)}
 .set-steps{margin:0;padding-left:var(--sp-6);display:grid;gap:var(--sp-2)}
+.sets-course{display:grid;gap:var(--sp-4)}
+/* The deck timer: white on black in every theme, and reversed at zero, to read from the water. */
+.deck-timer{background:var(--clock);color:var(--white);border-radius:var(--r-2);padding:var(--sp-6);display:grid;gap:var(--sp-5)}
+.deck-timer.timer-zero{background:var(--white);color:var(--clock);outline:4px solid var(--clock)}
+.timer-top{justify-content:space-between}
+.timer-face{font:800 min(38vw,220px)/1 var(--body);text-align:center;font-variant-numeric:tabular-nums}
+.timer-low .timer-face{text-decoration:underline;text-decoration-thickness:6px;text-underline-offset:.08em}
+.deck-timer .muted{color:inherit;text-align:center}
+.timer-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-4)}
+.timer-row .btn,.timer-go{min-height:56px}
 .sets-panel.deck-big .set-card{padding:var(--sp-6);gap:var(--sp-4)}
 .sets-panel.deck-big h3{font-size:var(--fs-5)}
 .sets-panel.deck-big .set-steps{font-size:var(--fs-4);gap:var(--sp-4)}
@@ -542,6 +552,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .ci-code strong{font:800 var(--fs-6)/1 var(--display);letter-spacing:.2em}
 .ci-list{display:flex;flex-direction:column;gap:var(--sp-4)}
 .ci-row{background:var(--card);border:1px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5) var(--sp-5) var(--sp-5);display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--sp-5);align-items:center}
+.ci-row>.fault{grid-column:1/-1}
 .ci-av{width:40px;height:40px;border-radius:var(--r-pill);display:grid;place-items:center;color:var(--white);font-weight:700;font-size:var(--fs-2)}
 .ci-who{min-width:0;display:flex;flex-direction:column;gap:var(--sp-2)}
 .ci-name{min-height:44px;border:0;background:none;padding:0;text-align:left;color:var(--text);font-size:var(--fs-3);cursor:pointer}
