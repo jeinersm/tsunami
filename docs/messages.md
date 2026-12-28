@@ -146,6 +146,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Saved for offline use on this device (auto-clears after practice). _(coach-checkin.js)_
 - check-in… sent. _(coach-checkin.js)_
 - Staff note saved. _(coach-members.js)_
+- Couldn't open the monthly focus. Try again. _(coach-practices.js)_
 - Couldn't load more. Check your connection and try again. _(coach-reports.js)_
 - Couldn't download that. Check your connection and try again. _(coach-reports.js, coach-teamup.js)_
 - , … needing attention. _(coach-teamup.js)_
@@ -184,7 +185,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Copied … email _(staff-view.js)_
 - Couldn't load coach tools. Check your connection and try again. _(staff-view.js)_
 - Couldn't load the plays. Check your connection and try again. _(staff-view.js)_
-- Couldn't open the monthly focus. Try again. _(staff-view.js)_
 - No emails to copy yet. _(staff-view.js)_
 - Pick the player first. _(staff-view.js)_
 - s…. Paste them into Bcc. _(staff-view.js)_

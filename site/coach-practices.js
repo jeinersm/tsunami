@@ -36,7 +36,8 @@ export function renderCoachPractices({ practices, coachSignups, refundIssues, no
   practiceForm,
   practiceScheduleDialog,
   openRoster,
-  openFocus,
+  modal,
+  toast,
 }) {
   const issues = refundIssues.map((r) =>
     h(
@@ -63,6 +64,9 @@ export function renderCoachPractices({ practices, coachSignups, refundIssues, no
   );
   const holds = coachSignups.filter((s) => s.status === "pending");
   const isPast = (p) => p.end < now;
+  const openFocus = () =>
+    import("./coach-focus.js?v=__BUILD__").then((m) => m.openFocus({ act, modal, now }))
+      .catch(() => toast("Couldn't open the monthly focus. Try again.", true));
   const up = practices.filter((p) => !isPast(p)), past = practices.filter(isPast).reverse();
   const count = (p, st = "confirmed") => coachSignups.filter((s) => s.practice_id === p.id && s.status === st).length;
   const row = (p) =>

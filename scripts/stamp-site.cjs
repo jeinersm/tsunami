@@ -79,7 +79,6 @@ const loadedLater = {
   "staff-view.js": [
     "coach-checkin.js",
     "coach-club.js",
-    "coach-focus.js",
     "coach-members.js",
     "coach-payments.js",
     "coach-practices.js",
@@ -92,6 +91,7 @@ const loadedLater = {
   ],
   "coach-teamup.js": ["csv.js"],
   "coach-checkin.js": ["referees.js"],
+  "coach-practices.js": ["coach-focus.js"],
   "coach-reports.js": ["checkin-radar.js", "treasurer-reports.js"],
   "offline-page.js": ["swim-sets.js"],
   "plays.js": ["play-editor.js", "play-mirror.js", "play-quiz.js"],
