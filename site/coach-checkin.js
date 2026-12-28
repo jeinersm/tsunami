@@ -234,6 +234,7 @@ export function createCoachCheckin({
   let screen = null; // the check-in last drawn
   const onScreen = () => screen && isCurrent(screen);
   const rowOf = (id) => (onScreen() && screen.rows?.find((s) => s.signup_id === id)) || null;
+  const was = new Map(); // signup id -> when they were checked in before the last tap, to put back if it's refused
   const queue = createCheckinQueue({
     send: (signup, here) => rpc("staff_check_in", { p_signup: signup, p_here: here }),
     userId: currentUser,
@@ -246,14 +247,14 @@ export function createCoachCheckin({
     },
     refused: (id, here, e) => {
       const s = rowOf(id);
-      if (s) s.checked_in_at = here ? null : s.was_checked_in_at || new Date().toISOString();
+      if (s) s.checked_in_at = here ? null : was.get(id) || new Date().toISOString();
       toast((s ? fullName(s) + ": " : "") + e.message, true);
     },
     caughtUp: (n) => toast(plural(n, "check-in") + " sent."),
   });
   function ciToggle(s) {
     const here = !s.checked_in_at;
-    s.was_checked_in_at = s.checked_in_at;
+    was.set(s.signup_id, s.checked_in_at);
     s.checked_in_at = here ? new Date().toISOString() : null;
     if (here) tapBuzz();
     queue.tap(s.signup_id, here);
