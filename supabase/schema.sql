@@ -1701,29 +1701,16 @@ CREATE FUNCTION public.claim_held_spot(p_signup uuid) RETURNS public.signups
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare r public.signups;
-begin
-  perform public.refuse_if_bookings_paused();
-  select * into r from public.claim_held_spot_before_pause(p_signup);
-  return r;
-end;
-$$;
-
---
--- Name: claim_held_spot_before_pause(uuid); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.claim_held_spot_before_pause(p_signup uuid) RETURNS public.signups
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
 declare s public.signups; price jsonb; owed text;
 begin
+  perform public.refuse_if_bookings_paused();
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
   select * into s from public.signups where id = p_signup and user_id = auth.uid() for update;
   if not found then raise exception 'Signup not found.'; end if;
   if s.status = 'confirmed' then return s; end if;
-  if s.status <> 'pending' or s.hold_expires_at <= now() then raise exception 'This spot is no longer held for you.'; end if;
+  if s.status <> 'pending' or s.hold_expires_at <= now() then
+    raise exception 'This spot is no longer held for you.';
+  end if;
   owed := public.owed_problem(s.user_id);   -- 027: a tab must be paid before claiming a held spot
   if owed is not null then raise exception '%', owed; end if;
   perform public.lock_membership_bucket(s.user_id, (select starts_at from public.practices where id = s.practice_id));
@@ -1745,25 +1732,10 @@ CREATE FUNCTION public.claim_spot(p_practice uuid, p_role text) RETURNS public.s
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare r public.signups;
-begin
-  perform public.refuse_if_bookings_paused();
-  select * into r from public.claim_spot_before_pause(p_practice, p_role);
-  return r;
-end;
-$$;
-
---
--- Name: claim_spot_before_pause(uuid, text); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.claim_spot_before_pause(p_practice uuid, p_role text) RETURNS public.signups
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
 declare me public.profiles; pr public.practices; st public.settings; cap int; price jsonb; s public.signups; why text;
         bucket bigint;
 begin
+  perform public.refuse_if_bookings_paused();
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
   if p_role not in ('field', 'goalie') then raise exception 'Pick field or goalie.'; end if;
   select * into me from public.profiles where id = auth.uid();
@@ -1794,11 +1766,10 @@ begin
   end loop;
   -- Holds that have lapsed here, anyone's: cancel them as the hold worker would, and let the waitlist take those spots
   -- in order before this claim is decided.
-  update public.signups set status = 'cancelled', cancelled_at = now(), hold_expires_at = null, cancel_reason = 'expired'
+  update public.signups
+    set status = 'cancelled', cancelled_at = now(), hold_expires_at = null, cancel_reason = 'expired'
     where practice_id = p_practice and status = 'pending' and hold_expires_at <= now();
   if found then perform public.promote_waitlist(p_practice); end if;
-  -- 019: count this member's practices this month one signup at a time (pricing_for reads the count below).
-  perform public.lock_membership_bucket(me.id, pr.starts_at);
   why := public.join_problem(me.id, p_practice);
   if why is not null then raise exception '%', why; end if;
 
@@ -1812,14 +1783,16 @@ begin
     price := public.pricing_for(me.id, p_practice);
     if price ->> 'via' = 'stripe' then
       insert into public.signups (practice_id, user_id, role, status, amount_cents, hold_expires_at)
-      values (p_practice, me.id, p_role, 'pending', (price ->> 'amount')::int, now() + make_interval(mins => st.hold_minutes))
+      values (p_practice, me.id, p_role, 'pending', (price ->> 'amount')::int,
+              now() + make_interval(mins => st.hold_minutes))
       returning * into s;
       -- 029: account credit first; a hold it covers in full is confirmed at once.
       perform public.use_account_credit(s.id);
       select * into s from public.signups where id = s.id;
     else
       insert into public.signups (practice_id, user_id, role, status, paid_via, amount_cents, credit_id)
-      values (p_practice, me.id, p_role, 'confirmed', price ->> 'via', 0, (price ->> 'credit_id')::uuid) returning * into s;
+      values (p_practice, me.id, p_role, 'confirmed', price ->> 'via', 0, (price ->> 'credit_id')::uuid)
+      returning * into s;
     end if;
   elsif pr.starts_at <= now() then
     -- 028: nobody would be promoted from a waitlist once it has started (promote_waitlist), so don't start one.
@@ -6448,10 +6421,11 @@ CREATE FUNCTION public.confirm_paid(p_signup uuid, p_intent text, p_session text
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare s public.signups; pr public.practices; cap int; desc_text text; reason text;
+declare s public.signups; pr public.practices; cap int; desc_text text; reason text; has_waitlist boolean;
 begin
   -- The practice first, then the signup: the same order as signing up, so the two never wait on each other.
-  perform 1 from public.practices where id = (select practice_id from public.signups where id = p_signup) for update;
+  select * into pr from public.practices
+    where id = (select practice_id from public.signups where id = p_signup) for update;
   select * into s from public.signups where id = p_signup for update;
   if not found then return jsonb_build_object('ok', false, 'reason', 'missing'); end if;
 
@@ -6463,8 +6437,8 @@ begin
     return jsonb_build_object('ok', false, 'already', true, 'reason', 'refused');
   end if;
 
-  select * into pr from public.practices where id = s.practice_id for update;
-  desc_text := 'Practice ' || to_char(pr.starts_at at time zone 'America/Los_Angeles', 'Dy Mon DD') || ' at ' || pr.title;
+  desc_text := 'Practice ' || to_char(pr.starts_at at time zone 'America/Los_Angeles', 'Dy Mon DD')
+    || ' at ' || pr.title;
 
   if s.status = 'confirmed' and s.owed_since is not null and s.paid_via is null then
     perform public.true_up_credit(s.id, p_amount);
@@ -6482,14 +6456,29 @@ begin
   elsif pr.cancelled or public.booking_closes_at(pr.id) <= now() then   -- 028: was the end; late bookings pay after it
     reason := 'closed';
   elsif s.status = 'cancelled' and s.cancel_reason is distinct from 'expired' then
-    reason := 'cancelled';                                   -- withdrawn or cancelled: an old Checkout doesn't undo that
-  elsif exists (select 1 from public.signups o where o.practice_id = s.practice_id and o.user_id = s.user_id and o.id <> s.id
-                and o.status in ('pending', 'confirmed', 'waitlist')) then
+    -- An old Checkout cannot undo a withdrawal or cancellation.
+    reason := 'cancelled';
+  elsif exists (select 1 from public.signups o
+                where o.practice_id = s.practice_id and o.user_id = s.user_id and o.id <> s.id
+                  and o.status in ('pending', 'confirmed', 'waitlist')) then
     reason := 'rebooked';                                    -- the hold lapsed and they have booked again since
   elsif not (s.status = 'pending' and s.hold_expires_at > now()) then
-    -- Hold expired or waitlisted: the payment only counts if a spot is still free.
-    cap := case s.role when 'goalie' then pr.goalie_cap else pr.field_cap end;
-    if public.spots_taken(s.practice_id, s.role) >= cap then reason := 'full'; end if;
+    -- This hold no longer reserves a place. Release it and give the role's waitlist first refusal.
+    select exists (select 1 from public.signups
+      where practice_id = pr.id and role = s.role and status = 'waitlist') into has_waitlist;
+    if s.status = 'pending' then
+      -- Keep attached credit available for the same payment if it can reclaim the spot.
+      if not has_waitlist and s.credit_cents > 0 then perform public.lock_account_credit(s.user_id); end if;
+      update public.signups set status = 'cancelled', cancelled_at = now(), hold_expires_at = null,
+        cancel_reason = 'expired' where id = s.id;
+    end if;
+    if has_waitlist then
+      perform public.promote_waitlist(pr.id);
+      reason := 'full';  -- The late payment has no claim to a place while someone is waiting.
+    else
+      cap := case s.role when 'goalie' then pr.goalie_cap else pr.field_cap end;
+      if public.spots_taken(pr.id, s.role) >= cap then reason := 'full'; end if;
+    end if;
   end if;
 
   if reason is not null then
@@ -6780,22 +6769,9 @@ CREATE FUNCTION public.expire_holds() RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-begin
-  if public.bookings_paused_message() is not null then return 0; end if;
-  return public.expire_holds_before_pause();
-end;
-$$;
-
---
--- Name: expire_holds_before_pause(); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.expire_holds_before_pause() RETURNS integer
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
 declare n int; k int; expired record;
 begin
+  if public.bookings_paused_message() is not null then return 0; end if;
   n := public.expire_holds_signups();
   for expired in
     select id, user_id from public.pack_purchases
@@ -7685,58 +7661,58 @@ CREATE FUNCTION public.membership_purchase_terms(p_user uuid, p_plan uuid) RETUR
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare t jsonb; pl public.plans; c public.discount_codes;
+declare
+  pl public.plans;
+  m public.memberships;
+  cur public.plans;
+  covering boolean;
+  problem text;
+  starts_at timestamptz;
+  t jsonb;
+  c public.discount_codes;
 begin
-  t := public.membership_terms_before_codes(p_user, p_plan);
   select * into pl from public.plans where id = p_plan;
-  if pl.id is null then return t; end if;
-  t := t || jsonb_build_object('amount_cents', pl.amount_cents);
-  if t ->> 'problem' is not null then return t; end if;
+  if public.is_under_18(p_user) then
+    problem := public.under_18_message();
+  elsif pl.id is null or not pl.active or pl.billing = 'coach' then
+    problem := 'That plan is not available.';
+  else
+    select * into m from public.memberships where user_id = p_user;
+    if found then
+      select * into cur from public.plans where id = m.plan_id;
+      if m.stripe_subscription_id is not null and m.status in ('past_due', 'incomplete', 'unpaid') then
+        problem := 'Your membership payment has not gone through. '
+                   'Update it with Manage billing on your Account page.';
+      elsif m.stripe_subscription_id is not null and m.status in ('active', 'trialing')
+            and not m.cancel_at_period_end then
+        problem := 'Your membership renews by itself. To switch plans, cancel it with '
+                   'Manage billing; a new one bought after that starts when the current one ends.';
+      else
+        covering := public.member_covers(p_user, now());
+        if covering and cur.billing = 'coach' then
+          problem := 'You are on the Complimentary plan, so you do not need to buy one.';
+        elsif covering and m.current_period_end is null then
+          problem := 'You already have a membership.';
+        elsif covering then
+          starts_at := m.current_period_end;
+        end if;
+      end if;
+    end if;
+  end if;
+  if pl.id is null then return jsonb_build_object('problem', problem); end if;
+  if problem is not null then return jsonb_build_object('problem', problem, 'amount_cents', pl.amount_cents); end if;
+
+  t := jsonb_build_object('problem', null, 'starts_at', starts_at, 'amount_cents', pl.amount_cents);
   c := public.usable_code(p_user, p_plan);
   if c.id is null then return t; end if;
   -- Bought now to start later: the code must still be live when it starts (its first charge).
-  if not public.code_live_at(c, greatest(now(), coalesce((t ->> 'starts_at')::timestamptz, now()))) then
-    return t || jsonb_build_object('code_note', 'Your code ' || c.code || ' ends before this membership starts, so it is not used.');
+  if not public.code_live_at(c, greatest(now(), coalesce(starts_at, now()))) then
+    return t || jsonb_build_object('code_note',
+      'Your code ' || c.code || ' ends before this membership starts, so it is not used.');
   end if;
-  return t || jsonb_build_object('amount_cents', public.discounted(pl.amount_cents, c.percent_off), 'full_cents', pl.amount_cents,
+  return t || jsonb_build_object(
+    'amount_cents', public.discounted(pl.amount_cents, c.percent_off), 'full_cents', pl.amount_cents,
     'code', c.code, 'code_id', c.id, 'percent_off', c.percent_off);
-end;
-$$;
-
---
--- Name: membership_terms_before_codes(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.membership_terms_before_codes(p_user uuid, p_plan uuid) RETURNS jsonb
-    LANGUAGE plpgsql STABLE SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-declare pl public.plans; m public.memberships; cur public.plans; covering boolean;
-begin
-  if public.is_under_18(p_user) then return jsonb_build_object('problem', public.under_18_message()); end if;
-  select * into pl from public.plans where id = p_plan and active and billing <> 'coach';
-  if not found then return jsonb_build_object('problem', 'That plan is not available.'); end if;
-  select * into m from public.memberships where user_id = p_user;
-  if not found then return jsonb_build_object('problem', null, 'starts_at', null); end if;
-  select * into cur from public.plans where id = m.plan_id;
-  if m.stripe_subscription_id is not null and m.status in ('past_due', 'incomplete', 'unpaid') then
-    return jsonb_build_object('problem', 'Your membership payment has not gone through. '
-                                         || 'Update it with Manage billing on your Account page.');
-  end if;
-  if m.stripe_subscription_id is not null and m.status in ('active', 'trialing') and not m.cancel_at_period_end then
-    return jsonb_build_object('problem', 'Your membership renews by itself. To switch plans, cancel it with '
-                                         || 'Manage billing; a new one bought after that starts when the current '
-                                         || 'one ends.');
-  end if;
-  covering := public.member_covers(p_user, now());
-  if covering and cur.billing = 'coach' then
-    return jsonb_build_object('problem', 'You are on the Complimentary plan, so you do not need to buy one.');
-  end if;
-  if covering and m.current_period_end is null then
-    return jsonb_build_object('problem', 'You already have a membership.');
-  end if;
-  if covering then return jsonb_build_object('problem', null, 'starts_at', m.current_period_end); end if;
-  return jsonb_build_object('problem', null, 'starts_at', null);
 end;
 $$;
 
@@ -7840,58 +7816,21 @@ $$;
 CREATE FUNCTION public.my_data() RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public', 'usawp'
-    AS $$
-declare base jsonb := public.my_data_before_credit();
-begin
-  base := base || jsonb_build_object('about', (base ->> 'about') || ' It leaves out coaches'' notes on your profile '
-    || 'and the coaches'' log of changes (skill notes you can see on your Skills page are included). '
-    || 'To ask about those, email secretary@tsunamipolo.org.');
-  return base || jsonb_build_object('account_credit', public.my_account_credit())
-              || jsonb_build_object('tournaments', coalesce((select jsonb_agg(jsonb_build_object(
-                   'name', t.name, 'starts_on', t.starts_on, 'ends_on', t.ends_on, 'answer', tp.answer,
-                   'position', tp.role, 'place', tp.status, 'cap', tp.cap, 'said_in_at', tp.said_in_at,
-                   'team', case when t.teams_published_at is not null then tp.team end) order by t.starts_on, t.id)
-                 from public.tournament_players tp join public.tournaments t on t.id = tp.tournament_id
-                 where tp.user_id = auth.uid()), '[]'::jsonb))
-              || jsonb_build_object('usa_water_polo', jsonb_build_object(
-                   'status', (select p.usaw_status from public.profiles p where p.id = auth.uid()),
-                   'status_as_of', (select p.usaw_status_as_of from public.profiles p where p.id = auth.uid()),
-                   'answers', coalesce((select jsonb_agg(jsonb_build_object('member_number', a.member_number,
-                                                                           'answer', a.answer,
-                                                                           'answered_at', a.answered_at)
-                                                         order by a.answered_at, a.member_number)
-                                        from usawp.answers a where a.profile_id = auth.uid()), '[]'::jsonb),
-                   'agreed_as', (select case x.on_trial when true then 'trial' else 'member' end
-                                 from public.agreement_acceptances x join public.agreements b on b.id = x.agreement_id
-                                 where x.user_id = auth.uid() and b.kind = 'usa_water_polo' and x.on_trial is not null
-                                 order by b.version desc limit 1)))
-              || jsonb_build_object('skills', jsonb_build_object(
-                   'statuses', coalesce((select jsonb_object_agg(st.skill_id, st.status)
-                     from public.player_skill_status st where st.user_id = auth.uid()), '{}'::jsonb),
-                   'notes', coalesce((select jsonb_object_agg(n.skill_id, jsonb_build_object(
-                     'note', n.note, 'updated_at', n.updated_at
-                   )) from public.player_skill_notes n where n.player_id = auth.uid()), '{}'::jsonb)));
-end;
-$$;
-
---
--- Name: my_data_before_credit(); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.my_data_before_credit() RETURNS jsonb
-    LANGUAGE plpgsql STABLE SECURITY DEFINER
-    SET search_path TO 'public'
     AS $_$
 declare me uuid := auth.uid();
 begin
   if me is null then raise exception 'Sign in first.'; end if;
   return jsonb_build_object(
     'about', 'Everything the SF Tsunami practice signup app holds about you, as of '
-             || to_char(now() at time zone 'America/Los_Angeles', 'FMMon FMDD, YYYY "at" FMHH12:MI AM') || ' Pacific time. '
-             || 'Amounts are in cents: 1500 is $15.00.',
+             || to_char(now() at time zone 'America/Los_Angeles', 'FMMon FMDD, YYYY "at" FMHH12:MI AM')
+             || ' Pacific time. '
+             || 'Amounts are in cents: 1500 is $15.00. It leaves out coaches'' notes on your profile '
+             || 'and the coaches'' log of changes (skill notes you can see on your Skills page are included). '
+             || 'To ask about those, email secretary@tsunamipolo.org.',
     'profile', (select to_jsonb(p) - 'id' - 'tier_id' - 'discount_code_id' - 'stripe_customer_id'
                        || jsonb_build_object('tier', (select t.name from public.tiers t where t.id = p.tier_id),
-                                             'discount_code', (select d.code from public.discount_codes d where d.id = p.discount_code_id),
+                                             'discount_code', (select d.code from public.discount_codes d
+                                                               where d.id = p.discount_code_id),
                                              'has_stripe_billing_account', p.stripe_customer_id is not null)
                 from public.profiles p where p.id = me),
     'signups', coalesce((
@@ -7917,23 +7856,51 @@ begin
       from public.payments py where py.user_id = me), '[]'::jsonb),
     'credits', coalesce((
       select jsonb_agg(jsonb_build_object('for', c.kinds, 'granted', c.granted, 'left', public.credits_left(c.id),
-                                          'last_day', c.expires_on, 'note', c.note, 'source', c.source, 'given_at', c.created_at)
+                                          'last_day', c.expires_on, 'note', c.note, 'source', c.source,
+                                          'given_at', c.created_at)
              order by c.created_at desc)
       from public.credits c where c.user_id = me), '[]'::jsonb),
     'agreements_accepted', coalesce((
       select jsonb_agg(jsonb_build_object('agreement', a.title, 'version', a.version, 'accepted_at', aa.accepted_at)
              order by aa.accepted_at)
-      from public.agreement_acceptances aa join public.agreements a on a.id = aa.agreement_id where aa.user_id = me), '[]'::jsonb),
+      from public.agreement_acceptances aa join public.agreements a on a.id = aa.agreement_id
+      where aa.user_id = me), '[]'::jsonb),
     'discount_codes_used', coalesce((
-      select jsonb_agg(jsonb_build_object('code', d.code, 'amount_off_cents', u.amount_off_cents, 'used_at', u.created_at)
+      select jsonb_agg(jsonb_build_object('code', d.code, 'amount_off_cents', u.amount_off_cents,
+                                          'used_at', u.created_at)
              order by u.created_at)
       from public.discount_uses u join public.discount_codes d on d.id = u.code_id where u.user_id = me), '[]'::jsonb),
     'emails', coalesce((
-      select jsonb_agg(jsonb_build_object('subject', e.subject, 'body', e.body, 'to', e.to_email, 'queued_at', e.created_at,
-                                          'sent_at', e.sent_at)
+      select jsonb_agg(jsonb_build_object('subject', e.subject, 'body', e.body, 'to', e.to_email,
+                                          'queued_at', e.created_at, 'sent_at', e.sent_at)
              order by e.created_at desc)
       from public.email_outbox e where e.user_id = me), '[]'::jsonb),
-    'teamup_history', public.my_teamup_history()
+    'teamup_history', public.my_teamup_history(),
+    'account_credit', public.my_account_credit(),
+    'tournaments', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'name', t.name, 'starts_on', t.starts_on, 'ends_on', t.ends_on, 'answer', tp.answer,
+        'position', tp.role, 'place', tp.status, 'cap', tp.cap, 'said_in_at', tp.said_in_at,
+        'team', case when t.teams_published_at is not null then tp.team end) order by t.starts_on, t.id)
+      from public.tournament_players tp join public.tournaments t on t.id = tp.tournament_id
+      where tp.user_id = me), '[]'::jsonb),
+    'usa_water_polo', jsonb_build_object(
+      'status', (select p.usaw_status from public.profiles p where p.id = me),
+      'status_as_of', (select p.usaw_status_as_of from public.profiles p where p.id = me),
+      'answers', coalesce((
+        select jsonb_agg(jsonb_build_object('member_number', a.member_number, 'answer', a.answer,
+                                            'answered_at', a.answered_at) order by a.answered_at, a.member_number)
+        from usawp.answers a where a.profile_id = me), '[]'::jsonb),
+      'agreed_as', (select case x.on_trial when true then 'trial' else 'member' end
+                    from public.agreement_acceptances x join public.agreements b on b.id = x.agreement_id
+                    where x.user_id = me and b.kind = 'usa_water_polo' and x.on_trial is not null
+                    order by b.version desc limit 1)),
+    'skills', jsonb_build_object(
+      'statuses', coalesce((select jsonb_object_agg(st.skill_id, st.status)
+        from public.player_skill_status st where st.user_id = me), '{}'::jsonb),
+      'notes', coalesce((select jsonb_object_agg(n.skill_id, jsonb_build_object(
+        'note', n.note, 'updated_at', n.updated_at
+      )) from public.player_skill_notes n where n.player_id = me), '{}'::jsonb))
   );
 end;
 $_$;
@@ -7972,42 +7939,6 @@ CREATE FUNCTION public.my_membership() RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-begin
-  return public.my_membership_before_bank_failure() || jsonb_build_object('bank_failed', (
-    select jsonb_build_object('plan', coalesce(pl.name, 'membership'), 'at', a.bank_failed_at)
-    from public.membership_checkout_attempts a left join public.plans pl on pl.id = a.plan_id
-    where a.user_id = auth.uid() and a.status = 'failed' and a.bank_failed_at > now() - interval '14 days'
-      and not exists (select 1 from public.membership_checkout_attempts b
-                      where b.user_id = a.user_id and b.session_id <> a.session_id and b.updated_at >= a.bank_failed_at)
-    order by a.bank_failed_at desc limit 1));
-end;
-$$;
-
---
--- Name: my_membership_before_bank_failure(); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.my_membership_before_bank_failure() RETURNS jsonb
-    LANGUAGE plpgsql STABLE SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-begin
-  return public.my_membership_before_pause() || jsonb_build_object('pause', (
-    select jsonb_build_object('starts_on', z.starts_on, 'ends_on', z.ends_on, 'now', z.starts_on <= (now() at time zone 'America/Los_Angeles')::date)
-    from public.membership_pauses z
-    where z.user_id = auth.uid() and z.removed_at is null and z.ends_on >= (now() at time zone 'America/Los_Angeles')::date
-    order by z.starts_on limit 1));
-end;
-$$;
-
---
--- Name: my_membership_before_pause(); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.my_membership_before_pause() RETURNS jsonb
-    LANGUAGE plpgsql STABLE SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
 declare uid uuid := auth.uid(); m public.memberships; pl public.plans; covers boolean;
 begin
   select * into m from public.memberships where user_id = uid;
@@ -8024,14 +7955,31 @@ begin
     'status', m.status, 'renews', m.current_period_end, 'ends', m.cancel_at_period_end,
     'stripe', m.stripe_subscription_id is not null,
     -- A renewal failed: when it stops covering practices unless a payment goes through.
-    'covered_until', case when m.status = 'past_due' and m.past_due_since is not null then m.past_due_since + interval '1 day' end,
-    'credits', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'kinds', c.kinds, 'left', public.credits_left(c.id),
-                                                             'granted', c.granted, 'expires_on', c.expires_on, 'note', c.note)
-                                          order by c.created_at)
-                         from public.credits c
-                         where c.user_id = uid and public.credits_left(c.id) > 0
-                           and (c.expires_on is null or c.expires_on >= (now() at time zone 'America/Los_Angeles')::date)),
-                        '[]'::jsonb));
+    'covered_until', case when m.status = 'past_due' and m.past_due_since is not null
+      then m.past_due_since + interval '1 day' end,
+    'credits', coalesce((
+      select jsonb_agg(jsonb_build_object('id', c.id, 'kinds', c.kinds, 'left', public.credits_left(c.id),
+                                          'granted', c.granted, 'expires_on', c.expires_on, 'note', c.note)
+                       order by c.created_at)
+      from public.credits c
+      where c.user_id = uid and public.credits_left(c.id) > 0
+        and (c.expires_on is null or c.expires_on >= (now() at time zone 'America/Los_Angeles')::date)
+    ), '[]'::jsonb),
+    'pause', (select jsonb_build_object('starts_on', z.starts_on, 'ends_on', z.ends_on,
+                                        'now', z.starts_on <= (now() at time zone 'America/Los_Angeles')::date)
+              from public.membership_pauses z
+              where z.user_id = uid and z.removed_at is null
+                and z.ends_on >= (now() at time zone 'America/Los_Angeles')::date
+              order by z.starts_on limit 1),
+    'bank_failed', (select jsonb_build_object('plan', coalesce(plan.name, 'membership'), 'at', a.bank_failed_at)
+                    from public.membership_checkout_attempts a
+                    left join public.plans plan on plan.id = a.plan_id
+                    where a.user_id = uid and a.status = 'failed' and a.bank_failed_at > now() - interval '14 days'
+                      and not exists (select 1 from public.membership_checkout_attempts b
+                                      where b.user_id = a.user_id and b.session_id <> a.session_id
+                                        and b.updated_at >= a.bank_failed_at)
+                    order by a.bank_failed_at desc limit 1)
+  );
 end;
 $$;
 
@@ -9007,18 +8955,40 @@ CREATE FUNCTION public.practices_attended(p_user uuid, p_now timestamp with time
 $$;
 
 --
--- Name: pricing_before_codes(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: prevent_signup_practice_change(); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.pricing_before_codes(p_user uuid, p_practice uuid) RETURNS jsonb
+CREATE FUNCTION public.prevent_signup_practice_change() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+begin
+  raise exception 'signups.practice_id cannot be changed.';
+end;
+$$;
+
+--
+-- Name: pricing_for(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.pricing_for(p_user uuid, p_practice uuid) RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare pr public.practices; t public.tiers; pl public.plans; used int; credit uuid; out jsonb;
+declare
+  pr public.practices;
+  t public.tiers;
+  pl public.plans;
+  used int;
+  credit uuid;
+  price jsonb;
+  c public.discount_codes;
 begin
   select * into pr from public.practices where id = p_practice;
   t := public.tier_of(p_user, pr.starts_at);
-  if t.id is not null and not t.can_sign_up then return jsonb_build_object('via', 'blocked', 'amount', 0, 'tier', t.name); end if;
+  if t.id is not null and not t.can_sign_up then
+    return jsonb_build_object('via', 'blocked', 'amount', 0, 'tier', t.name);
+  end if;
   if pr.fee_cents = 0 then return jsonb_build_object('via', 'free', 'amount', 0, 'tier', t.name); end if;
 
   if public.member_covers_at(p_user, pr.starts_at) then
@@ -9040,34 +9010,22 @@ begin
 
   credit := public.credit_for(p_user, pr.kind, pr.starts_at);
   if credit is not null then
-    return jsonb_build_object('via', 'credit', 'amount', 0, 'credit_id', credit, 'credits_left', public.credits_left(credit),
-                              'tier', t.name);
+    return jsonb_build_object('via', 'credit', 'amount', 0, 'credit_id', credit,
+                              'credits_left', public.credits_left(credit), 'tier', t.name);
   end if;
 
-  out := jsonb_build_object('via', 'stripe', 'amount', pr.fee_cents, 'tier', t.name);
-  if used is not null then out := out || jsonb_build_object('used', used, 'allowance', pl.practices_per_month); end if;
-  return out;
-end;
-$$;
-
---
--- Name: pricing_for(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.pricing_for(p_user uuid, p_practice uuid) RETURNS jsonb
-    LANGUAGE plpgsql STABLE SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-declare base jsonb; k text; c public.discount_codes;
-begin
-  base := public.pricing_before_codes(p_user, p_practice);
-  if base ->> 'via' is distinct from 'stripe' then return base; end if;
-  select kind into k from public.practices where id = p_practice;
-  if k is distinct from 'practice' then return base; end if;
-  c := public.usable_code(p_user, null);
-  if c.id is null then return base; end if;
-  return base || jsonb_build_object('amount', public.discounted((base ->> 'amount')::int, c.percent_off),
-    'full_amount', (base ->> 'amount')::int, 'code', c.code, 'code_id', c.id, 'percent_off', c.percent_off);
+  price := jsonb_build_object('via', 'stripe', 'amount', pr.fee_cents, 'tier', t.name);
+  if used is not null then
+    price := price || jsonb_build_object('used', used, 'allowance', pl.practices_per_month);
+  end if;
+  if pr.kind = 'practice' then
+    c := public.usable_code(p_user, null);
+    if c.id is not null then
+      price := price || jsonb_build_object('amount', public.discounted(pr.fee_cents, c.percent_off),
+        'full_amount', pr.fee_cents, 'code', c.code, 'code_id', c.id, 'percent_off', c.percent_off);
+    end if;
+  end if;
+  return price;
 end;
 $$;
 
@@ -9219,23 +9177,10 @@ CREATE FUNCTION public.promote_waitlist(p_practice uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-begin
-  if public.bookings_paused_message() is not null then return; end if;
-  perform public.promote_waitlist_before_pause(p_practice);
-end;
-$$;
-
---
--- Name: promote_waitlist_before_pause(uuid); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.promote_waitlist_before_pause(p_practice uuid) RETURNS void
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
 declare pr public.practices; st public.settings; r text; cap int; w public.signups; price jsonb; auto boolean;
         until_ timestamptz; label text; bucket bigint;
 begin
+  if public.bookings_paused_message() is not null then return; end if;
   select * into pr from public.practices where id = p_practice for update;   -- one change to this list at a time
   if not found or pr.cancelled or pr.starts_at <= now() then return; end if;
   for bucket in
@@ -9264,19 +9209,22 @@ begin
       if price ->> 'via' = 'blocked' then
         update public.signups set status = 'cancelled', cancelled_at = now(), cancel_reason = 'blocked' where id = w.id;
       elsif auto and price ->> 'via' <> 'stripe' then
-        update public.signups set status = 'confirmed', paid_via = price ->> 'via', amount_cents = 0, promoted_at = now(),
-          hold_expires_at = null, credit_id = (price ->> 'credit_id')::uuid where id = w.id;
+        update public.signups
+          set status = 'confirmed', paid_via = price ->> 'via', amount_cents = 0, promoted_at = now(),
+              hold_expires_at = null, credit_id = (price ->> 'credit_id')::uuid where id = w.id;
         perform public.queue_email(w.user_id, 'promoted', 'You''re in: ' || label,
           'A spot opened and you are now signed up for ' || label || '.' || chr(10) || chr(10)
           || 'Can''t make it? Cancel here: ' || st.site_url || '/#practice-' || p_practice, p_practice);
       else
-        update public.signups set status = 'pending', amount_cents = case when price ->> 'via' = 'stripe' then (price ->> 'amount')::int else 0 end,
-          promoted_at = now(), hold_expires_at = until_ where id = w.id;
+        update public.signups
+          set status = 'pending', promoted_at = now(), hold_expires_at = until_,
+              amount_cents = case when price ->> 'via' = 'stripe' then (price ->> 'amount')::int else 0 end
+          where id = w.id;
         perform public.queue_email(w.user_id, 'promoted', 'A spot opened: ' || label,
           'A spot opened for ' || label || '. It is yours if you claim it'
           || case when price ->> 'via' = 'stripe' then ' and pay' else '' end
-          || ' by ' || to_char(until_ at time zone 'America/Los_Angeles', 'FMHH12:MI AM "on" FMDay') || '.' || chr(10) || chr(10)
-          || 'Claim it here: ' || st.site_url || '/#practice-' || p_practice, p_practice);
+          || ' by ' || to_char(until_ at time zone 'America/Los_Angeles', 'FMHH12:MI AM "on" FMDay') || '.'
+          || chr(10) || chr(10) || 'Claim it here: ' || st.site_url || '/#practice-' || p_practice, p_practice);
       end if;
     end loop;
   end loop;
@@ -10484,26 +10432,17 @@ $$;
 
 CREATE FUNCTION public.reserve_booking_checkout(p_kind text, p_booking uuid, p_params jsonb, p_expired text DEFAULT NULL::text, p_uncreated uuid DEFAULT NULL::uuid) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-begin
-  perform public.refuse_if_bookings_paused();
-  return public.reserve_booking_checkout_before_pause(p_kind, p_booking, p_params, p_expired, p_uncreated);
-end;
-$$;
-
---
--- Name: reserve_booking_checkout_before_pause(text, uuid, jsonb, text, uuid); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.reserve_booking_checkout_before_pause(p_kind text, p_booking uuid, p_params jsonb, p_expired text DEFAULT NULL::text, p_uncreated uuid DEFAULT NULL::uuid) RETURNS jsonb
-    LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare r public.booking_checkout_reservations; owner_id uuid; s public.signups; pp public.pack_purchases;
-  checkout_amount int;
+declare
+  r public.booking_checkout_reservations;
+  owner_id uuid;
+  s public.signups;
+  pp public.pack_purchases;
   tp public.tournament_payments;
+  checkout_amount int;
 begin
+  perform public.refuse_if_bookings_paused();
   if p_kind = 'practice' then
     select user_id into owner_id from public.signups where id = p_booking;
   elsif p_kind = 'pack' then
@@ -10605,24 +10544,11 @@ $$;
 
 CREATE FUNCTION public.reserve_recurring_checkout(p_user uuid, p_plan uuid, p_terms jsonb, p_params jsonb, p_replace uuid DEFAULT NULL::uuid) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-begin
-  perform public.refuse_if_bookings_paused();
-  return public.reserve_recurring_checkout_before_pause(p_user, p_plan, p_terms, p_params, p_replace);
-end;
-$$;
-
---
--- Name: reserve_recurring_checkout_before_pause(uuid, uuid, jsonb, jsonb, uuid); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.reserve_recurring_checkout_before_pause(p_user uuid, p_plan uuid, p_terms jsonb, p_params jsonb, p_replace uuid DEFAULT NULL::uuid) RETURNS jsonb
-    LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
 declare checkout public.recurring_checkouts; terms jsonb;
 begin
+  perform public.refuse_if_bookings_paused();
   perform public.lock_recurring_checkout(p_user);
   select * into checkout from public.recurring_checkouts where user_id = p_user;
   if found and checkout.id is distinct from p_replace then
@@ -11688,22 +11614,9 @@ CREATE FUNCTION public.start_pack_purchase(p_user uuid) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-begin
-  perform public.refuse_if_bookings_paused();
-  return public.start_pack_purchase_before_pause(p_user);
-end;
-$$;
-
---
--- Name: start_pack_purchase_before_pause(uuid); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.start_pack_purchase_before_pause(p_user uuid) RETURNS jsonb
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
 declare pp public.pack_purchases; st public.settings; problem text; take int;
 begin
+  perform public.refuse_if_bookings_paused();
   perform public.lock_account_credit(p_user);
   select * into st from public.settings;
 
@@ -11815,24 +11728,9 @@ CREATE FUNCTION public.switch_role(p_signup uuid) RETURNS public.signups
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare r public.signups;
-begin
-  perform public.refuse_if_bookings_paused();
-  select * into r from public.switch_role_before_pause(p_signup);
-  return r;
-end;
-$$;
-
---
--- Name: switch_role_before_pause(uuid); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.switch_role_before_pause(p_signup uuid) RETURNS public.signups
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
 declare s public.signups; pr public.practices; target text; cap int;
 begin
+  perform public.refuse_if_bookings_paused();
   -- The practice first, then the signup: the same order as signing up, so the two never wait on each other.
   perform 1 from public.practices where id = (select practice_id from public.signups where id = p_signup) for update;
   select * into s from public.signups where id = p_signup and user_id = auth.uid() for update;
@@ -17300,6 +17198,12 @@ CREATE TRIGGER signups_guard_pack_credit BEFORE INSERT OR UPDATE OF credit_id, s
 CREATE TRIGGER signups_owed_settled AFTER UPDATE ON public.signups FOR EACH ROW WHEN (((old.status = 'confirmed'::public.signup_status) AND (old.owed_since IS NOT NULL) AND (old.paid_via IS NULL) AND (NOT ((new.status = 'confirmed'::public.signup_status) AND (new.owed_since IS NOT NULL) AND (new.paid_via IS NULL))))) EXECUTE FUNCTION public.after_owed_settled();
 
 --
+-- Name: signups signups_practice_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER signups_practice_immutable BEFORE UPDATE OF practice_id ON public.signups FOR EACH ROW WHEN ((old.practice_id IS DISTINCT FROM new.practice_id)) EXECUTE FUNCTION public.prevent_signup_practice_change();
+
+--
 -- Name: signups signups_refund_owed; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -19301,24 +19205,12 @@ GRANT ALL ON FUNCTION public.claim_held_spot(p_signup uuid) TO service_role;
 GRANT ALL ON FUNCTION public.claim_held_spot(p_signup uuid) TO authenticated;
 
 --
--- Name: FUNCTION claim_held_spot_before_pause(p_signup uuid); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.claim_held_spot_before_pause(p_signup uuid) FROM PUBLIC;
-
---
 -- Name: FUNCTION claim_spot(p_practice uuid, p_role text); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.claim_spot(p_practice uuid, p_role text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.claim_spot(p_practice uuid, p_role text) TO service_role;
 GRANT ALL ON FUNCTION public.claim_spot(p_practice uuid, p_role text) TO authenticated;
-
---
--- Name: FUNCTION claim_spot_before_pause(p_practice uuid, p_role text); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.claim_spot_before_pause(p_practice uuid, p_role text) FROM PUBLIC;
 
 --
 -- Name: FUNCTION clear_closed_cohort(); Type: ACL; Schema: public; Owner: -
@@ -20470,12 +20362,6 @@ REVOKE ALL ON FUNCTION public.expire_holds() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.expire_holds() TO service_role;
 
 --
--- Name: FUNCTION expire_holds_before_pause(); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.expire_holds_before_pause() FROM PUBLIC;
-
---
 -- Name: FUNCTION expire_holds_signups(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -20835,13 +20721,6 @@ REVOKE ALL ON FUNCTION public.membership_purchase_terms(p_user uuid, p_plan uuid
 GRANT ALL ON FUNCTION public.membership_purchase_terms(p_user uuid, p_plan uuid) TO service_role;
 
 --
--- Name: FUNCTION membership_terms_before_codes(p_user uuid, p_plan uuid); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.membership_terms_before_codes(p_user uuid, p_plan uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.membership_terms_before_codes(p_user uuid, p_plan uuid) TO service_role;
-
---
 -- Name: FUNCTION membership_used(p_user uuid, p_start timestamp with time zone); Type: ACL; Schema: public; Owner: -
 --
 
@@ -20895,13 +20774,6 @@ GRANT ALL ON FUNCTION public.my_data() TO service_role;
 GRANT ALL ON FUNCTION public.my_data() TO authenticated;
 
 --
--- Name: FUNCTION my_data_before_credit(); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.my_data_before_credit() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.my_data_before_credit() TO service_role;
-
---
 -- Name: FUNCTION my_discount_code(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -20924,20 +20796,6 @@ GRANT ALL ON FUNCTION public.my_history() TO authenticated;
 REVOKE ALL ON FUNCTION public.my_membership() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_membership() TO service_role;
 GRANT ALL ON FUNCTION public.my_membership() TO authenticated;
-
---
--- Name: FUNCTION my_membership_before_bank_failure(); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.my_membership_before_bank_failure() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.my_membership_before_bank_failure() TO service_role;
-
---
--- Name: FUNCTION my_membership_before_pause(); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.my_membership_before_pause() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.my_membership_before_pause() TO service_role;
 
 --
 -- Name: FUNCTION my_membership_terms(); Type: ACL; Schema: public; Owner: -
@@ -21406,11 +21264,10 @@ GRANT ALL ON FUNCTION public.practice_to_push() TO service_role;
 REVOKE ALL ON FUNCTION public.practices_attended(p_user uuid, p_now timestamp with time zone) FROM PUBLIC;
 
 --
--- Name: FUNCTION pricing_before_codes(p_user uuid, p_practice uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION prevent_signup_practice_change(); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.pricing_before_codes(p_user uuid, p_practice uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.pricing_before_codes(p_user uuid, p_practice uuid) TO service_role;
+REVOKE ALL ON FUNCTION public.prevent_signup_practice_change() FROM PUBLIC;
 
 --
 -- Name: FUNCTION pricing_for(p_user uuid, p_practice uuid); Type: ACL; Schema: public; Owner: -
@@ -21466,12 +21323,6 @@ GRANT ALL ON FUNCTION public.profile_problem(p_user uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.promote_waitlist(p_practice uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.promote_waitlist(p_practice uuid) TO service_role;
-
---
--- Name: FUNCTION promote_waitlist_before_pause(p_practice uuid); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.promote_waitlist_before_pause(p_practice uuid) FROM PUBLIC;
 
 --
 -- Name: FUNCTION prune_app_errors(); Type: ACL; Schema: public; Owner: -
@@ -21779,12 +21630,6 @@ REVOKE ALL ON FUNCTION public.reserve_booking_checkout(p_kind text, p_booking uu
 GRANT ALL ON FUNCTION public.reserve_booking_checkout(p_kind text, p_booking uuid, p_params jsonb, p_expired text, p_uncreated uuid) TO service_role;
 
 --
--- Name: FUNCTION reserve_booking_checkout_before_pause(p_kind text, p_booking uuid, p_params jsonb, p_expired text, p_uncreated uuid); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.reserve_booking_checkout_before_pause(p_kind text, p_booking uuid, p_params jsonb, p_expired text, p_uncreated uuid) FROM PUBLIC;
-
---
 -- Name: FUNCTION reserve_coach_charge(p_signup uuid, p_actor uuid, p_customer text, p_card_id text, p_card text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -21797,12 +21642,6 @@ GRANT ALL ON FUNCTION public.reserve_coach_charge(p_signup uuid, p_actor uuid, p
 
 REVOKE ALL ON FUNCTION public.reserve_recurring_checkout(p_user uuid, p_plan uuid, p_terms jsonb, p_params jsonb, p_replace uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.reserve_recurring_checkout(p_user uuid, p_plan uuid, p_terms jsonb, p_params jsonb, p_replace uuid) TO service_role;
-
---
--- Name: FUNCTION reserve_recurring_checkout_before_pause(p_user uuid, p_plan uuid, p_terms jsonb, p_params jsonb, p_replace uuid); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.reserve_recurring_checkout_before_pause(p_user uuid, p_plan uuid, p_terms jsonb, p_params jsonb, p_replace uuid) FROM PUBLIC;
 
 --
 -- Name: FUNCTION reset_closed_member_status(); Type: ACL; Schema: public; Owner: -
@@ -22100,12 +21939,6 @@ REVOKE ALL ON FUNCTION public.start_pack_purchase(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.start_pack_purchase(p_user uuid) TO service_role;
 
 --
--- Name: FUNCTION start_pack_purchase_before_pause(p_user uuid); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.start_pack_purchase_before_pause(p_user uuid) FROM PUBLIC;
-
---
 -- Name: FUNCTION start_tournament_payment(p_user uuid, p_tournament uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -22119,12 +21952,6 @@ GRANT ALL ON FUNCTION public.start_tournament_payment(p_user uuid, p_tournament 
 REVOKE ALL ON FUNCTION public.switch_role(p_signup uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.switch_role(p_signup uuid) TO service_role;
 GRANT ALL ON FUNCTION public.switch_role(p_signup uuid) TO authenticated;
-
---
--- Name: FUNCTION switch_role_before_pause(p_signup uuid); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.switch_role_before_pause(p_signup uuid) FROM PUBLIC;
 
 --
 -- Name: FUNCTION team_news_feed(); Type: ACL; Schema: public; Owner: -

@@ -33,7 +33,7 @@ stateDiagram-v2
   pending --> cancelled: hold lapses, or cancelled
   waitlist --> cancelled: cancelled
   confirmed --> cancelled: cancelled, or the practice is
-  cancelled --> confirmed: a late payment for a lapsed hold
+  cancelled --> confirmed: a late payment for a lapsed hold when its role has no waitlist
 ```
 
 ## Moves
@@ -44,15 +44,18 @@ stateDiagram-v2
 | — | `waitlist` | `claim_spot` when the role is full |
 | `waitlist` | `pending` / `confirmed` | `promote_waitlist`, earliest first, skipping anyone who owes for a session |
 | `pending` | `confirmed` | `confirm_paid` (Stripe Checkout), `claim_held_spot` (nothing to pay), account credit |
-| `pending` | `cancelled` (`expired`) | The hold worker (`expire_holds`, every 5 minutes), or the next `claim_spot` at that practice |
-| `cancelled` (`expired`) | `confirmed` | A late payment for that hold, if a spot is still free and the player has not booked again |
+| `pending` | `cancelled` (`expired`) | The hold worker (`expire_holds`), the next `claim_spot` at that practice, or a late payment in `confirm_paid` |
+| `cancelled` (`expired`) | `confirmed` | A late payment for that hold, if a spot is still free, its role has no waitlist, and the player has not booked again |
 | any active | `cancelled` | `cancel_signup_db` (player or coach), cancelling the practice |
 
 Whenever a spot frees (a cancellation, an expired hold, a raised limit), `promote_waitlist` runs for that practice.
 
-A payment `confirm_paid` cannot honour is recorded and returned by the webhook. The reasons are `duplicate` (already
-booked), `closed`, `full`, `cancelled` (the booking was withdrawn or cancelled) and `rebooked` (the hold lapsed
-and the player has booked this practice again).
+For a late payment, `confirm_paid` releases the expired hold and offers the spot to the role's waitlist under the
+practice lock. It can reclaim a free spot only if that role had no one waiting.
+
+A payment `confirm_paid` cannot honour is recorded and returned by the webhook. The reasons include `duplicate`
+(already booked), `closed`, `full` (capacity or waitlist priority), `cancelled` (the booking was withdrawn or cancelled)
+and `rebooked` (the hold lapsed and the player has booked this practice again).
 
 ## Rules
 
