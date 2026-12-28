@@ -9868,6 +9868,7 @@ rollback;
 \i supabase/migrations/20261228180000_tournament_caps.sql
 \i supabase/migrations/20261228190000_consolidate_booking_functions.sql
 \i supabase/migrations/20261228200000_declarative_invariants.sql
+\i supabase/migrations/20261229020000_club_records.sql
 -- Coach review: the new skills are on the checklist under the right tiers.
 begin;
 \set CR_P 92ab0000-0000-0000-0000-0000000000a1
@@ -9955,7 +9956,7 @@ update public.profiles set role = 'coach' where id = :'W3_COACH';
   ) as post_id \gset
   select pg_temp.fails('team news: reject a past Pacific expiry date',
     $$select public.coach_post_team_news('Expired', 'Body', (now() at time zone 'America/Los_Angeles')::date - 1)$$,
-    'Choose today or a future expiry date');
+    'can''t be in the past');
   select pg_temp.fails('team news: reject non-https link',
     $$select public.coach_post_team_news(
       'Bad', 'Body', (now() at time zone 'America/Los_Angeles')::date, 'http://example.com'
@@ -11058,6 +11059,137 @@ update public.signups set cancel_reason = 'expired' where id = :'st_id';
 update public.signups set status = 'confirmed' where id = :'st_id';
 select pg_temp.chk('transitions: expired signup may return to confirmed',
   (select status = 'confirmed' from public.signups where id = :'st_id'));
+
+-- Club records (Wave 6, PR 19): voting members, club deadlines and pinned announcements.
+begin;
+\set CR_ADMIN c1b00000-0000-0000-0000-000000000001
+\set CR_COACH c1b00000-0000-0000-0000-000000000002
+\set CR_VOTER c1b00000-0000-0000-0000-000000000003
+\set CR_LAPSED c1b00000-0000-0000-0000-000000000004
+\set CR_DROPIN c1b00000-0000-0000-0000-000000000005
+select pg_temp.acct(:'CR_ADMIN', 'Ada', 'Admin', date '1990-01-01');
+select pg_temp.acct(:'CR_COACH', 'Cody', 'Coach', date '1990-01-01');
+select pg_temp.acct(:'CR_VOTER', 'Vera', 'Voter', date '1990-01-01');
+select pg_temp.acct(:'CR_LAPSED', 'Lee', 'Lapsed', date '1990-01-01');
+select pg_temp.acct(:'CR_DROPIN', 'Drew', 'Dropin', date '1990-01-01');
+update public.profiles set role = 'admin' where id = :'CR_ADMIN';
+update public.profiles set role = 'coach' where id = :'CR_COACH';
+select (now() at time zone 'America/Los_Angeles')::date as cr_today \gset
+delete from public.memberships;
+insert into public.memberships (user_id, plan_id, status, source)
+  select u, (select id from public.plans where billing = 'coach' limit 1), 'active', 'coach'
+  from unnest(array[:'CR_VOTER', :'CR_LAPSED']::uuid[]) u;
+update public.profiles set usaw_number = '7654321', usaw_expires = :'cr_today', usaw_status = null, city = 'Oakland'
+  where id = :'CR_VOTER';
+update public.profiles set usaw_expires = :'cr_today'::date - 1 where id = :'CR_LAPSED';
+insert into usawp.roster (member_number, membership_type) values ('7654321', 'Silver');
+insert into public.agreements (kind, version, title, counts_from)
+  select 'code_of_conduct', coalesce(max(version), 0) + 1, 'Club code', coalesce(max(version), 0) + 1
+  from public.agreements where kind = 'code_of_conduct' returning id as cr_code \gset
+
+select pg_temp.as_user(:'CR_COACH');
+select pg_temp.fails('voting: coaches who are not admins cannot read the register',
+  'select public.coach_voting_members()', 'Admins only');
+select pg_temp.fails('deadlines: coaches who are not admins cannot read them', 'select public.coach_compliance()',
+  'Admins only');
+select pg_temp.fails('deadlines: ...or add one',
+  format('select public.coach_save_compliance(null, %L, null, null, %L, null)', 'usawp_club', :'cr_today'),
+  'Admins only');
+select pg_temp.as_user(:'CR_ADMIN');
+select pg_temp.chk('voting: nobody votes until they accept the current code of conduct',
+  public.coach_voting_members() @> '{"voters": 0, "quorum": 0, "quorum_pct": 40}'
+  and jsonb_array_length(public.coach_voting_members() -> 'members') = 2);
+insert into public.agreement_acceptances (user_id, agreement_id)
+  values (:'CR_VOTER', :'cr_code'), (:'CR_LAPSED', :'cr_code');
+select public.coach_voting_members() as cr \gset
+select pg_temp.chk('voting: current dues, valid USA Water Polo and the code make a voter; drop-ins are out',
+  :'cr'::jsonb @> '{"voters": 1, "quorum": 1}'
+  and :'cr'::jsonb -> 'members' -> 1 @> '{"name": "Vera Voter", "can_vote": true, "missing": [], "city": "Oakland",
+    "usawp_type": "Silver"}'
+  and :'cr'::jsonb -> 'members' -> 0 @> '{"name": "Lee Lapsed", "can_vote": false, "missing": ["usa_water_polo"]}');
+update public.profiles set usaw_expires = :'cr_today'::date + 90, usaw_status = 'Unpaid' where id = :'CR_LAPSED';
+select pg_temp.chk('voting: a USA Water Polo membership that needs action does not count',
+  public.coach_voting_members() @> '{"voters": 1}');
+update public.profiles set usaw_status = 'Active' where id = :'CR_LAPSED';
+select pg_temp.chk('voting: the quorum is 40%, rounded up',
+  public.coach_voting_members() @> '{"voters": 2, "quorum": 1}');
+update public.memberships set status = 'canceled' where user_id = :'CR_LAPSED';
+select pg_temp.chk('voting: someone whose dues ended leaves the register',
+  jsonb_array_length(public.coach_voting_members() -> 'members') = 1);
+
+select public.coach_save_compliance(null, 'pool_safety_meeting', null, '', :'cr_today'::date - 74, 'Room 2') as cr_meet
+  \gset
+select pg_temp.chk('deadlines: a safety meeting is due again after 90 days, with no warning on day 74',
+  public.coach_compliance() -> 0 @> jsonb_build_object('due_on', :'cr_today'::date + 16, 'status', 'ok')
+  and not public.coach_problems() @> '[{"kind": "compliance"}]');
+select public.coach_save_compliance(:'cr_meet', 'pool_safety_meeting', null, '', :'cr_today'::date - 75, 'Room 2');
+select pg_temp.chk('deadlines: the warning starts on day 75, in Problems too',
+  public.coach_compliance() @> '[{"status": "soon", "note": "Room 2"}]'
+  and jsonb_array_length(public.coach_compliance()) = 1
+  and public.coach_problems() @> '[{"kind": "compliance", "level": "warn"}]');
+select public.coach_save_compliance(null, 'cpr', :'CR_COACH', null, :'cr_today'::date - 1, null) as cr_cpr \gset
+select pg_temp.chk('deadlines: an expired certification needs review and names the person',
+  exists (select 1 from jsonb_array_elements(public.coach_problems()) p where p ->> 'level' = 'bad'
+    and p ->> 'message' like 'CPR certification for Cody Coach expired %'));
+select public.coach_save_compliance(null, 'coach_level_1', :'CR_COACH', null, null, null);
+select pg_temp.chk('deadlines: Level 1 can have no expiration date',
+  public.coach_compliance() @> '[{"kind": "coach_level_1", "due_on": null, "status": "ok"}]');
+select pg_temp.fails('deadlines: one record for each certification and person',
+  format('select public.coach_save_compliance(null, %L, %L, null, %L, null)', 'cpr', :'CR_COACH', :'cr_today'),
+  'already has this certification');
+select pg_temp.fails('deadlines: a certification needs a person',
+  format('select public.coach_save_compliance(null, %L, null, null, %L, null)', 'cpr', :'cr_today'),
+  'whose certification');
+select pg_temp.fails('deadlines: a date is required',
+  'select public.coach_save_compliance(null, ''insurance'', null, null, null, null)', 'expiration date');
+select pg_temp.fails('deadlines: a meeting cannot be in the future', format(
+  'select public.coach_save_compliance(null, %L, null, null, %L, null)', 'pool_safety_meeting', :'cr_today'::date + 1),
+  'in the future');
+select pg_temp.fails('deadlines: a custom record needs a name',
+  format('select public.coach_save_compliance(null, %L, null, null, %L, null)', 'other', :'cr_today'), 'Enter a name');
+select pg_temp.fails('deadlines: the table is closed to browsers', 'select 1 from public.club_compliance',
+  'permission denied');
+select pg_temp.as_user(:'CR_COACH');
+select pg_temp.chk('deadlines: a person''s download of their data has their certifications',
+  jsonb_array_length(public.my_data() -> 'club_records') = 2);
+select pg_temp.as_user(:'CR_ADMIN');
+select public.coach_set_features('{"compliance_tracker": false, "voting_standing": false}');
+select pg_temp.chk('deadlines off: no warnings, and the records are kept',
+  not public.coach_problems() @> '[{"kind": "compliance"}]' and jsonb_array_length(public.coach_compliance()) = 3);
+select pg_temp.fails('deadlines off: no changes', format('select public.coach_remove_compliance(%L)', :'cr_cpr'),
+  'Club deadlines is off');
+select pg_temp.fails('deadlines off: no new records',
+  format('select public.coach_save_compliance(null, %L, null, null, %L, null)', 'insurance', :'cr_today'),
+  'Club deadlines is off');
+select pg_temp.fails('voting off: no register', 'select public.coach_voting_members()', 'Voting members is off');
+select public.coach_set_features('{"compliance_tracker": true, "voting_standing": true}');
+select public.coach_remove_compliance(:'cr_meet');
+select pg_temp.chk('deadlines: a removed record is gone, and logged',
+  jsonb_array_length(public.coach_compliance()) = 2 and exists (select 1 from public.activity_log
+    where action = 'compliance' and summary = 'Removed Pool safety meeting from Club records'));
+update public.profiles set role = 'player' where id = :'CR_COACH';
+select public.close_account(:'CR_COACH');
+select pg_temp.chk('deadlines: closing an account removes the person''s certifications',
+  jsonb_array_length(public.coach_compliance()) = 0);
+
+select pg_temp.fails('pinned news: refused while the feature is off', format(
+  'select public.coach_post_team_news(%L, %L, %L, p_pinned => true)', 'AGM', 'Vote', :'cr_today'),
+  'Pinned announcements are off');
+select public.coach_set_features('{"club_notices": true}');
+select public.coach_post_team_news('AGM', 'Vote', :'cr_today', p_pinned => true);
+select public.coach_post_team_news('Later', 'Soon', :'cr_today'::date + 9, p_starts_on => :'cr_today'::date + 1);
+select pg_temp.fails('news: it cannot start after it ends', format(
+  'select public.coach_post_team_news(%L, %L, %L, p_starts_on => %L)', 'A', 'B', :'cr_today', :'cr_today'::date + 1),
+  'on or before the last day');
+select pg_temp.chk('news: staff see announcements that have not started',
+  jsonb_array_length(public.team_news_feed()) = 2 and public.team_news_feed() -> 0 @> '{"pinned": true}');
+select pg_temp.as_user(:'CR_VOTER');
+select pg_temp.chk('news: players see them from their first day',
+  jsonb_array_length(public.team_news_feed()) = 1 and public.team_news_feed() @> '[{"title": "AGM", "pinned": true}]');
+select pg_temp.as_user(:'CR_ADMIN');
+select public.coach_set_features('{"club_notices": false}');
+select pg_temp.chk('news: with the feature off a pinned announcement is an ordinary one',
+  public.team_news_feed() @> '[{"title": "AGM", "pinned": false}]');
 rollback;
 
 \echo ALL DB TESTS PASSED

@@ -31,6 +31,7 @@ const imports = {
   "coach-setup.js": ["account.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-teamup.js": ["history-view.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-usawp.js": ["csv.js", "supabase-client.js", "view-helpers.js"],
+  "coach-club.js": ["supabase-client.js", "view-helpers.js"],
   "csv.js": [],
   "coach-practices.js": ["supabase-client.js", "view-helpers.js"],
   "history-view.js": ["view-helpers.js"],
@@ -74,6 +75,7 @@ const loadedLater = {
   "practices-view.js": ["install-help.js", "season.js"],
   "staff-view.js": [
     "coach-checkin.js",
+    "coach-club.js",
     "coach-members.js",
     "coach-payments.js",
     "coach-practices.js",
