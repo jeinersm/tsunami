@@ -1,5 +1,5 @@
 // Team news & club socials (D8, docs/gold-star-plan.md): expiring announcements plus SF Tsunami links.
-import { isStaff, S, sessionRevision } from "./app-state.js?v=__BUILD__";
+import { featureOn, isStaff, S, sessionRevision } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
@@ -13,6 +13,58 @@ function defaultExpiry() {
   return d.toISOString().slice(0, 10);
 }
 
+// Announcements a coach pinned to the top of Practices (Pinned announcements in Setup, Features). Returns what draws
+// them. Hiding one lasts on this device only.
+const HIDDEN = "tsunami-news-hidden";
+function hiddenNews() {
+  try {
+    return JSON.parse(localStorage.getItem(HIDDEN)) || [];
+  } catch (_) {
+    return [];
+  }
+}
+export async function readPinnedNews(render) {
+  const hidden = new Set(hiddenNews());
+  const pinned = (await rpc("team_news_feed")).filter((n) => n.pinned && !n.starts_on);
+  const hide = (id) => {
+    hidden.add(id);
+    try {
+      localStorage.setItem(HIDDEN, JSON.stringify([...hidden].slice(-50)));
+    } catch (_) { /* without storage it comes back next time */ }
+    render();
+  };
+  return () =>
+    pinned.filter((n) => !hidden.has(n.id)).map((n) =>
+      h(
+        "div",
+        { class: "banner info", "data-k": "news:" + n.id },
+        h("b", { text: n.title }),
+        h("span", { text: n.body }),
+        h(
+          "div",
+          { class: "row" },
+          newsLink(n),
+          h("button", {
+            class: "btn sm ghost",
+            text: "Hide",
+            "aria-label": "Hide " + n.title,
+            onclick: () => hide(n.id),
+          }),
+        ),
+      )
+    );
+}
+const newsLink = (n) =>
+  n.link_url
+    ? h("a", {
+      class: "btn sm ghost",
+      href: n.link_url,
+      target: "_blank",
+      rel: "noopener noreferrer",
+      text: (n.link_label || "Open link") + " ↗",
+    })
+    : null;
+
 export function teamNewsView(act) {
   const revision = sessionRevision;
   const host = h("section", { class: "panel", id: "team-news" });
@@ -23,6 +75,8 @@ export function teamNewsView(act) {
     expiresOn: defaultExpiry(),
     linkUrl: "",
     linkLabel: "",
+    startsOn: "",
+    pinned: false,
   };
 
   async function load() {
@@ -32,6 +86,14 @@ export function teamNewsView(act) {
     state.posts = Array.isArray(rows) ? rows : [];
     draw();
   }
+
+  const field = (label, key, attrs, tag = "input") =>
+    h(
+      "label",
+      { class: "f" },
+      label,
+      h(tag, { ...attrs, value: state[key], oninput: (e) => (state[key] = e.target.value) }),
+    );
 
   function draw() {
     const coach = isStaff();
@@ -52,16 +114,12 @@ export function teamNewsView(act) {
             h(
               "div",
               { class: "row" },
-              n.link_url
-                ? h("a", {
-                  class: "btn sm ghost",
-                  href: n.link_url,
-                  target: "_blank",
-                  rel: "noopener noreferrer",
-                  text: (n.link_label || "Open link") + " ↗",
-                })
-                : null,
-              h("small", { class: "muted", text: "Shown through " + n.expires_on }),
+              newsLink(n),
+              h("small", {
+                class: "muted",
+                text: (n.starts_on ? "Shown from " + n.starts_on + " through " : "Shown through ") + n.expires_on,
+              }),
+              n.pinned ? h("span", { class: "chip blue", text: "Pinned" }) : null,
               coach
                 ? h("button", {
                   class: "btn sm ghost",
@@ -95,62 +153,43 @@ export function teamNewsView(act) {
                 p_expires_on: state.expiresOn,
                 p_link_url: state.linkUrl || null,
                 p_link_label: state.linkLabel || null,
+                p_starts_on: state.startsOn || null,
+                p_pinned: state.pinned,
               });
               state.title = "";
               state.body = "";
               state.expiresOn = defaultExpiry();
               state.linkUrl = "";
               state.linkLabel = "";
+              state.startsOn = "";
+              state.pinned = false;
               await load();
             }, () => "Announcement posted.");
           },
         },
         h("h3", { text: "Post announcement" }),
-        h("input", {
-          type: "text",
-          maxLength: 120,
-          required: true,
-          "aria-label": "Announcement headline",
-          placeholder: "Headline",
-          value: state.title,
-          oninput: (e) => (state.title = e.target.value),
-        }),
-        h("textarea", {
-          rows: 3,
-          maxLength: 600,
-          required: true,
-          "aria-label": "Announcement details",
-          placeholder: "Announcement details…",
-          value: state.body,
-          oninput: (e) => (state.body = e.target.value),
-        }),
+        field("Headline", "title", { type: "text", maxLength: 120, required: true }),
+        field("Details", "body", { rows: 3, maxLength: 600, required: true }, "textarea"),
         h(
-          "label",
-          { class: "row" },
-          h("span", { text: "Show through" }),
-          h("input", {
-            type: "date",
-            required: true,
-            value: state.expiresOn,
-            oninput: (e) => (state.expiresOn = e.target.value),
-          }),
+          "div",
+          { class: "grid2" },
+          field("Show from (optional)", "startsOn", { type: "date" }),
+          field("Show through", "expiresOn", { type: "date", required: true }),
         ),
-        h("input", {
-          type: "url",
-          maxLength: 400,
-          "aria-label": "Announcement link (optional)",
-          placeholder: "Optional https:// link",
-          value: state.linkUrl,
-          oninput: (e) => (state.linkUrl = e.target.value),
-        }),
-        h("input", {
-          type: "text",
-          maxLength: 60,
-          "aria-label": "Link button label (optional)",
-          placeholder: "Optional link button label",
-          value: state.linkLabel,
-          oninput: (e) => (state.linkLabel = e.target.value),
-        }),
+        field("Link (optional)", "linkUrl", { type: "url", maxLength: 400, placeholder: "https://" }),
+        field("Link button label (optional)", "linkLabel", { type: "text", maxLength: 60 }),
+        featureOn("club_notices")
+          ? h(
+            "label",
+            { class: "choice" },
+            h("input", {
+              type: "checkbox",
+              checked: state.pinned,
+              onchange: (e) => (state.pinned = e.target.checked),
+            }),
+            " Pin to the top of Practices",
+          )
+          : null,
         h("button", { class: "btn primary", type: "submit", text: "Post announcement" }),
       )
       : null;

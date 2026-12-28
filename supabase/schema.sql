@@ -2583,6 +2583,21 @@ end;
 $$;
 
 --
+-- Name: coach_compliance(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_compliance() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  return coalesce((select jsonb_agg(to_jsonb(i) order by i.due_on nulls last, i.title, i.name)
+    from public.compliance_items() i), '[]'::jsonb);
+end;
+$$;
+
+--
 -- Name: coach_credit_balances(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3449,10 +3464,10 @@ end;
 $$;
 
 --
--- Name: coach_post_team_news(text, text, date, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: coach_post_team_news(text, text, date, text, text, date, boolean); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text DEFAULT NULL::text, p_link_label text DEFAULT NULL::text) RETURNS uuid
+CREATE FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text DEFAULT NULL::text, p_link_label text DEFAULT NULL::text, p_starts_on date DEFAULT NULL::date, p_pinned boolean DEFAULT false) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -3471,10 +3486,16 @@ begin
     raise exception 'Enter announcement text (600 characters or fewer).';
   end if;
   if p_expires_on is null then
-    raise exception 'Choose an expiry date.';
+    raise exception 'Choose the last day to show it.';
   end if;
   if p_expires_on < (now() at time zone 'America/Los_Angeles')::date then
-    raise exception 'Choose today or a future expiry date.';
+    raise exception 'The last day to show it can''t be in the past.';
+  end if;
+  if p_starts_on > p_expires_on then
+    raise exception 'The first day has to be on or before the last day.';
+  end if;
+  if coalesce(p_pinned, false) and not public.feature_enabled('club_notices') then
+    raise exception 'Pinned announcements are off. An admin can turn them on in Coach tools, Setup, Features.';
   end if;
   if clean_url is not null and (clean_url !~ '^https://[A-Za-z0-9.-]+' or length(clean_url) > 400) then
     raise exception 'Enter a valid https:// link.';
@@ -3482,8 +3503,9 @@ begin
   if clean_label is not null and length(clean_label) > 60 then
     raise exception 'Keep link labels to 60 characters or fewer.';
   end if;
-  insert into public.team_news (title, body, link_url, link_label, expires_on, created_by)
-  values (clean_title, clean_body, clean_url, clean_label, p_expires_on, auth.uid())
+  insert into public.team_news (title, body, link_url, link_label, starts_on, expires_on, pinned, created_by)
+  values (clean_title, clean_body, clean_url, clean_label, p_starts_on, p_expires_on, coalesce(p_pinned, false),
+    auth.uid())
   returning id into new_id;
   perform public.log_action(auth.uid(), 'team_news', null, null, 'Posted team news: ' || clean_title);
   return new_id;
@@ -3491,10 +3513,10 @@ end;
 $$;
 
 --
--- Name: FUNCTION coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text); Type: COMMENT; Schema: public; Owner: -
+-- Name: FUNCTION coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text, p_starts_on date, p_pinned boolean); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text) IS 'Coach-only: posts a club announcement that automatically expires after p_expires_on.';
+COMMENT ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text, p_starts_on date, p_pinned boolean) IS 'Coach-only: posts a club announcement that automatically expires after p_expires_on.';
 
 --
 -- Name: coach_problems(); Type: FUNCTION; Schema: public; Owner: -
@@ -3622,6 +3644,17 @@ begin
       'message', n || case when n = 1 then ' email is' else ' emails are' end
         || ' waiting to be sent. Until email is set up, players only see these messages in the app.');
   end if;
+  -- Club records that have expired or are about to (Coach tools, Club records). Nothing while that feature is off.
+  out := out || coalesce((
+    select jsonb_agg(jsonb_build_object('kind', 'compliance',
+      'level', case when i.status = 'overdue' then 'bad' else 'warn' end,
+      'message', i.title || case when i.name <> '' then ' for ' || i.name else '' end
+        || case when i.kind = 'pool_safety_meeting' then
+             case when i.status = 'overdue' then ' was due ' else ' is due ' end
+           else case when i.status = 'overdue' then ' expired ' else ' expires ' end end
+        || to_char(i.due_on, 'Mon FMDD, YYYY') || '. See Club records.') order by i.due_on, i.title, i.name)
+    from public.compliance_items() i where i.status <> 'ok' and public.feature_enabled('compliance_tracker')
+  ), '[]'::jsonb);
   return out;
 end;
 $_$;
@@ -3986,6 +4019,28 @@ end;
 $$;
 
 --
+-- Name: coach_remove_compliance(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_remove_compliance(p_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare item record;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  if not public.feature_enabled('compliance_tracker') then
+    raise exception 'Club deadlines is off. An admin can turn it on in Coach tools, Setup, Features.';
+  end if;
+  select i.title, i.person_id into item from public.compliance_items() i where i.id = p_id;
+  if not found then return; end if;
+  delete from public.club_compliance where id = p_id;
+  perform public.log_action(auth.uid(), 'compliance', item.person_id, null,
+    'Removed ' || item.title || ' from Club records');
+end;
+$$;
+
+--
 -- Name: coach_remove_play(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4238,6 +4293,67 @@ begin
     update public.credits set granted = used, note = note || case when note = '' then '' else ' ' end || '(rest taken back)'
     where id = c.id;
   end if;
+end;
+$$;
+
+--
+-- Name: coach_save_compliance(uuid, text, uuid, text, date, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_save_compliance(p_id uuid, p_kind text, p_person uuid, p_label text, p_date date, p_note text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare saved uuid; person uuid := p_person; meeting boolean := p_kind = 'pool_safety_meeting'; what text;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  if not public.feature_enabled('compliance_tracker') then
+    raise exception 'Club deadlines is off. An admin can turn it on in Coach tools, Setup, Features.';
+  end if;
+  if p_kind is null or p_kind not in ('pool_safety_meeting', 'usawp_club', 'insurance', 'other', 'coach_level_1', 'cpr',
+      'safesport', 'background_check') then
+    raise exception 'Choose what to track.';
+  end if;
+  if p_kind in ('coach_level_1', 'cpr', 'safesport', 'background_check') then
+    if not exists (select 1 from public.profiles where id = person and closed_at is null) then
+      raise exception 'Choose whose certification this is.';
+    end if;
+  else
+    person := null;
+  end if;
+  if p_kind = 'other' and btrim(coalesce(p_label, '')) = '' then
+    raise exception 'Enter a name for this record.';
+  end if;
+  if char_length(btrim(coalesce(p_label, ''))) > 80 then raise exception 'Keep the name to 80 characters.'; end if;
+  if char_length(btrim(coalesce(p_note, ''))) > 500 then raise exception 'Keep the note to 500 characters.'; end if;
+  if p_date is null and p_kind <> 'coach_level_1' then
+    raise exception '%', case when meeting then 'Enter the date of the last meeting.'
+      else 'Enter the expiration date.' end;
+  end if;
+  if meeting and p_date > (now() at time zone 'America/Los_Angeles')::date then
+    raise exception 'The last meeting can''t be in the future.';
+  end if;
+  if person is not null and exists (select 1 from public.club_compliance c
+      where c.kind = p_kind and c.person_id = person and c.id is distinct from p_id) then
+    raise exception 'That person already has this certification listed. Edit that one instead.';
+  end if;
+
+  if p_id is null then
+    insert into public.club_compliance (kind, person_id, label, held_on, due_on, note, updated_by)
+    values (p_kind, person, btrim(coalesce(p_label, '')), case when meeting then p_date end,
+      p_date + case when meeting then 90 else 0 end, btrim(coalesce(p_note, '')), auth.uid())
+    returning id into saved;
+  else
+    update public.club_compliance set kind = p_kind, person_id = person, label = btrim(coalesce(p_label, '')),
+      held_on = case when meeting then p_date end, due_on = p_date + case when meeting then 90 else 0 end,
+      note = btrim(coalesce(p_note, '')), updated_at = now(), updated_by = auth.uid()
+    where id = p_id returning id into saved;
+    if saved is null then raise exception 'That record was removed. Reload the page.'; end if;
+  end if;
+  select i.title into what from public.compliance_items() i where i.id = saved;
+  perform public.log_action(auth.uid(), 'compliance', person, null,
+    case when p_id is null then 'Added ' else 'Updated ' end || what || ' in Club records');
+  return saved;
 end;
 $$;
 
@@ -6157,6 +6273,49 @@ end;
 $$;
 
 --
+-- Name: coach_voting_members(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_voting_members() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare today date := (now() at time zone 'America/Los_Angeles')::date; people jsonb; voters int;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  if not public.feature_enabled('voting_standing') then
+    raise exception 'Voting members is off. An admin can turn it on in Coach tools, Setup, Features.';
+  end if;
+  with member as (
+    select p.id, p.first_name, p.last_name, public.person_name(p.id) as name, p.address_line1, p.address_line2, p.city,
+      p.region, p.postcode, p.country, pl.name as class, public.paused_on(p.id, now()) as paused,
+      (select r.membership_type from usawp.roster r where r.member_number = nullif(btrim(p.usaw_number), ''))
+        as usawp_type,
+      array_remove(array[
+        case when p.usaw_expires is null or p.usaw_expires < today
+               or p.usaw_status in ('Action Required', 'Unpaid', 'Invalid') then 'usa_water_polo' end,
+        case when exists (
+          select 1 from public.current_agreements a where a.kind = 'code_of_conduct' and not exists (
+            select 1 from public.agreement_acceptances x join public.agreements b on b.id = x.agreement_id
+            where x.user_id = p.id and b.kind = a.kind and b.version between a.counts_from and a.version))
+          then 'code_of_conduct' end], null) as missing
+    from public.profiles p
+    join public.memberships m on m.user_id = p.id
+    join public.plans pl on pl.id = m.plan_id
+    where p.closed_at is null and public.member_covers(p.id, now())
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'address_line1', address_line1,
+      'address_line2', address_line2, 'city', city, 'region', region, 'postcode', postcode, 'country', country,
+      'membership', class, 'paused', paused, 'usawp_type', usawp_type, 'missing', to_jsonb(missing),
+      'can_vote', cardinality(missing) = 0) order by lower(last_name), lower(first_name), id), '[]'::jsonb),
+    count(*) filter (where cardinality(missing) = 0)
+  into people, voters from member;
+  return jsonb_build_object('as_of', today, 'members', people, 'voters', voters, 'quorum_pct', 40,
+    'quorum', ceil(voters * 0.4)::int);
+end;
+$$;
+
+--
 -- Name: coach_waive_owed(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -6397,6 +6556,30 @@ begin
   end if;
   return jsonb_build_object('payment', tp.id, 'refund', not good, 'already', false);
 end;
+$$;
+
+--
+-- Name: compliance_items(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.compliance_items() RETURNS TABLE(id uuid, kind text, person_id uuid, name text, title text, label text, held_on date, due_on date, note text, status text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select c.id, c.kind, c.person_id, coalesce(public.person_name(c.person_id), ''),
+    case c.kind when 'pool_safety_meeting' then 'Pool safety meeting'
+      when 'usawp_club' then 'USA Water Polo club renewal'
+      when 'insurance' then 'Certificate of insurance'
+      when 'coach_level_1' then 'USA Water Polo Level 1'
+      when 'cpr' then 'CPR certification' when 'safesport' then 'SafeSport training'
+      when 'background_check' then 'Background check' else c.label end
+      || case when c.kind <> 'other' and c.label <> '' then ' (' || c.label || ')' else '' end,
+    c.label, c.held_on, c.due_on, c.note,
+    case when c.due_on is null then 'ok' when c.due_on < t.today then 'overdue'
+      when c.due_on <= t.today + case when c.kind = 'pool_safety_meeting' then 15 else 30 end then 'soon'
+      else 'ok' end
+  from public.club_compliance c
+  cross join (select (now() at time zone 'America/Los_Angeles')::date as today) t
 $$;
 
 --
@@ -6874,7 +7057,7 @@ CREATE FUNCTION public.feature_defaults() RETURNS jsonb
     LANGUAGE sql IMMUTABLE
     SET search_path TO ''
     AS $$
-  select '{"tiers": false}'::jsonb
+  select '{"tiers": false, "voting_standing": true, "compliance_tracker": true, "club_notices": false}'::jsonb
 $$;
 
 --
@@ -7153,6 +7336,20 @@ CREATE FUNCTION public.forget_closed_cap_numbers() RETURNS trigger
 begin
   new.cap_numbers := null;
   new.cap_numbers_added := null;
+  return new;
+end;
+$$;
+
+--
+-- Name: forget_closed_compliance(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.forget_closed_compliance() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  delete from public.club_compliance where person_id = new.id;
   return new;
 end;
 $$;
@@ -7855,6 +8052,19 @@ CREATE FUNCTION public.my_cancellation_quote(p_signup uuid) RETURNS jsonb
 $$;
 
 --
+-- Name: my_club_records(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_club_records() RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select coalesce(jsonb_agg(jsonb_build_object('record', i.title, 'expires_on', i.due_on, 'note', i.note)
+    order by i.title), '[]'::jsonb)
+  from public.compliance_items() i where i.person_id = auth.uid()
+$$;
+
+--
 -- Name: my_data(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7929,6 +8139,7 @@ begin
         'team', case when t.teams_published_at is not null then tp.team end) order by t.starts_on, t.id)
       from public.tournament_players tp join public.tournaments t on t.id = tp.tournament_id
       where tp.user_id = me), '[]'::jsonb),
+    'club_records', public.my_club_records(),
     'usa_water_polo', jsonb_build_object(
       'status', (select p.usaw_status from public.profiles p where p.id = me),
       'status_as_of', (select p.usaw_status_as_of from public.profiles p where p.id = me),
@@ -11809,7 +12020,9 @@ CREATE FUNCTION public.team_news_feed() RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare today date := (now() at time zone 'America/Los_Angeles')::date;
+declare
+  today date := (now() at time zone 'America/Los_Angeles')::date;
+  pins boolean := public.feature_enabled('club_notices'); staff boolean := public.is_staff();
 begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
   return coalesce((
@@ -11819,11 +12032,13 @@ begin
       'body', n.body,
       'link_url', n.link_url,
       'link_label', n.link_label,
+      'starts_on', case when n.starts_on > today then n.starts_on end,
       'expires_on', n.expires_on,
+      'pinned', pins and n.pinned,
       'created_at', n.created_at
-    ) order by n.created_at desc, n.id desc)
+    ) order by (pins and n.pinned) desc, n.created_at desc, n.id desc)
     from public.team_news n
-    where n.expires_on >= today
+    where n.expires_on >= today and (staff or n.starts_on is null or n.starts_on <= today)
   ), '[]'::jsonb);
 end;
 $$;
@@ -14393,6 +14608,35 @@ CREATE TABLE public.club_alerts (
 );
 
 --
+-- Name: club_compliance; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.club_compliance (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    kind text NOT NULL,
+    person_id uuid,
+    label text DEFAULT ''::text NOT NULL,
+    held_on date,
+    due_on date,
+    note text DEFAULT ''::text NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_by uuid,
+    CONSTRAINT club_compliance_due_check CHECK (((due_on IS NOT NULL) OR (kind = 'coach_level_1'::text))),
+    CONSTRAINT club_compliance_held_check CHECK (((held_on IS NOT NULL) = (kind = 'pool_safety_meeting'::text))),
+    CONSTRAINT club_compliance_kind_check CHECK ((kind = ANY (ARRAY['pool_safety_meeting'::text, 'usawp_club'::text, 'insurance'::text, 'other'::text, 'coach_level_1'::text, 'cpr'::text, 'safesport'::text, 'background_check'::text]))),
+    CONSTRAINT club_compliance_label_check CHECK ((char_length(label) <= 80)),
+    CONSTRAINT club_compliance_note_check CHECK ((char_length(note) <= 500)),
+    CONSTRAINT club_compliance_other_named CHECK (((kind <> 'other'::text) OR (label <> ''::text))),
+    CONSTRAINT club_compliance_person_check CHECK (((person_id IS NOT NULL) = (kind = ANY (ARRAY['coach_level_1'::text, 'cpr'::text, 'safesport'::text, 'background_check'::text]))))
+);
+
+--
+-- Name: TABLE club_compliance; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.club_compliance IS 'Dates the club must keep up: safety meetings, insurance, and coaches'' certifications. Admins only.';
+
+--
 -- Name: coach_charge_attempts; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -15369,7 +15613,10 @@ CREATE TABLE public.team_news (
     expires_on date NOT NULL,
     created_by uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    starts_on date,
+    pinned boolean DEFAULT false NOT NULL,
     CONSTRAINT team_news_body_check CHECK (((length(body) >= 1) AND (length(body) <= 600))),
+    CONSTRAINT team_news_dates_check CHECK (((starts_on IS NULL) OR (starts_on <= expires_on))),
     CONSTRAINT team_news_link_label_check CHECK (((link_label IS NULL) OR ((length(link_label) >= 1) AND (length(link_label) <= 60)))),
     CONSTRAINT team_news_link_url_check CHECK (((link_url IS NULL) OR ((link_url ~ '^https://[A-Za-z0-9.-]+'::text) AND (length(link_url) <= 400)))),
     CONSTRAINT team_news_title_check CHECK (((length(title) >= 1) AND (length(title) <= 120)))
@@ -15840,6 +16087,20 @@ ALTER TABLE ONLY public.checkout_refund_states
 
 ALTER TABLE ONLY public.club_alerts
     ADD CONSTRAINT club_alerts_pkey PRIMARY KEY (id);
+
+--
+-- Name: club_compliance club_compliance_once; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.club_compliance
+    ADD CONSTRAINT club_compliance_once UNIQUE (kind, person_id);
+
+--
+-- Name: club_compliance club_compliance_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.club_compliance
+    ADD CONSTRAINT club_compliance_pkey PRIMARY KEY (id);
 
 --
 -- Name: coach_charge_attempts coach_charge_attempts_idempotency_key_key; Type: CONSTRAINT; Schema: public; Owner: -
@@ -16457,6 +16718,18 @@ CREATE INDEX app_errors_last_at_idx ON public.app_errors USING btree (last_at);
 --
 
 CREATE INDEX booking_checkout_reservations_user_idx ON public.booking_checkout_reservations USING btree (user_id);
+
+--
+-- Name: club_compliance_editor_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX club_compliance_editor_idx ON public.club_compliance USING btree (updated_by);
+
+--
+-- Name: club_compliance_person_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX club_compliance_person_idx ON public.club_compliance USING btree (person_id);
 
 --
 -- Name: coach_charge_attempts_actor_idx; Type: INDEX; Schema: public; Owner: -
@@ -17179,6 +17452,12 @@ CREATE TRIGGER profiles_closed_booking_checkouts BEFORE UPDATE OF closed_at ON p
 CREATE TRIGGER profiles_closed_cap_numbers BEFORE UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN (((old.closed_at IS NULL) AND (new.closed_at IS NOT NULL))) EXECUTE FUNCTION public.forget_closed_cap_numbers();
 
 --
+-- Name: profiles profiles_closed_compliance; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER profiles_closed_compliance AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN (((old.closed_at IS NULL) AND (new.closed_at IS NOT NULL))) EXECUTE FUNCTION public.forget_closed_compliance();
+
+--
 -- Name: profiles profiles_closed_recurring_checkout; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -17524,6 +17803,20 @@ ALTER TABLE ONLY public.checkin_codes
 
 ALTER TABLE ONLY public.club_alerts
     ADD CONSTRAINT club_alerts_practice_id_fkey FOREIGN KEY (practice_id) REFERENCES public.practices(id) ON DELETE CASCADE;
+
+--
+-- Name: club_compliance club_compliance_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.club_compliance
+    ADD CONSTRAINT club_compliance_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
+-- Name: club_compliance club_compliance_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.club_compliance
+    ADD CONSTRAINT club_compliance_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
 
 --
 -- Name: coach_charge_attempts coach_charge_attempts_actor_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -18217,6 +18510,12 @@ ALTER TABLE public.club_alerts ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY club_alerts_active ON public.club_alerts FOR SELECT TO anon, authenticated USING ((pin_until > now()));
+
+--
+-- Name: club_compliance; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.club_compliance ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: coach_charge_attempts; Type: ROW SECURITY; Schema: public; Owner: -
@@ -19465,6 +19764,14 @@ REVOKE ALL ON FUNCTION public.coach_charge_terms(p_signup uuid, p_actor uuid) FR
 GRANT ALL ON FUNCTION public.coach_charge_terms(p_signup uuid, p_actor uuid) TO service_role;
 
 --
+-- Name: FUNCTION coach_compliance(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_compliance() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_compliance() TO service_role;
+GRANT ALL ON FUNCTION public.coach_compliance() TO authenticated;
+
+--
 -- Name: FUNCTION coach_credit_balances(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -19697,12 +20004,12 @@ GRANT ALL ON FUNCTION public.coach_player_skills(p_player uuid) TO service_role;
 GRANT ALL ON FUNCTION public.coach_player_skills(p_player uuid) TO authenticated;
 
 --
--- Name: FUNCTION coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text, p_starts_on date, p_pinned boolean); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text) TO service_role;
-GRANT ALL ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text) TO authenticated;
+REVOKE ALL ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text, p_starts_on date, p_pinned boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text, p_starts_on date, p_pinned boolean) TO service_role;
+GRANT ALL ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text, p_starts_on date, p_pinned boolean) TO authenticated;
 
 --
 -- Name: FUNCTION coach_problems(); Type: ACL; Schema: public; Owner: -
@@ -19796,6 +20103,14 @@ GRANT ALL ON FUNCTION public.coach_refunds_due() TO service_role;
 GRANT ALL ON FUNCTION public.coach_refunds_due() TO authenticated;
 
 --
+-- Name: FUNCTION coach_remove_compliance(p_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_remove_compliance(p_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_remove_compliance(p_id uuid) TO service_role;
+GRANT ALL ON FUNCTION public.coach_remove_compliance(p_id uuid) TO authenticated;
+
+--
 -- Name: FUNCTION coach_remove_play(p_play uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -19858,6 +20173,14 @@ GRANT ALL ON FUNCTION public.coach_review_money_problem(p_stripe_id text, p_note
 REVOKE ALL ON FUNCTION public.coach_revoke_credits(p_credit uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_revoke_credits(p_credit uuid) TO authenticated;
 GRANT ALL ON FUNCTION public.coach_revoke_credits(p_credit uuid) TO service_role;
+
+--
+-- Name: FUNCTION coach_save_compliance(p_id uuid, p_kind text, p_person uuid, p_label text, p_date date, p_note text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_save_compliance(p_id uuid, p_kind text, p_person uuid, p_label text, p_date date, p_note text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_save_compliance(p_id uuid, p_kind text, p_person uuid, p_label text, p_date date, p_note text) TO service_role;
+GRANT ALL ON FUNCTION public.coach_save_compliance(p_id uuid, p_kind text, p_person uuid, p_label text, p_date date, p_note text) TO authenticated;
 
 --
 -- Name: FUNCTION coach_save_discount_code(p_id uuid, p_code text, p_percent integer, p_starts date, p_ends date, p_max_uses integer, p_practices boolean, p_plans uuid[], p_active boolean, p_note text); Type: ACL; Schema: public; Owner: -
@@ -20219,6 +20542,14 @@ GRANT ALL ON FUNCTION public.coach_usawp_undo(p_answer uuid) TO service_role;
 GRANT ALL ON FUNCTION public.coach_usawp_undo(p_answer uuid) TO authenticated;
 
 --
+-- Name: FUNCTION coach_voting_members(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_voting_members() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_voting_members() TO service_role;
+GRANT ALL ON FUNCTION public.coach_voting_members() TO authenticated;
+
+--
 -- Name: FUNCTION coach_waive_owed(p_signup uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -20281,6 +20612,13 @@ GRANT ALL ON FUNCTION public.complete_pack_purchase(p_purchase uuid, p_intent te
 
 REVOKE ALL ON FUNCTION public.complete_tournament_payment(p_payment uuid, p_intent text, p_session text, p_amount integer, p_receipt text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.complete_tournament_payment(p_payment uuid, p_intent text, p_session text, p_amount integer, p_receipt text) TO service_role;
+
+--
+-- Name: FUNCTION compliance_items(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.compliance_items() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.compliance_items() TO service_role;
 
 --
 -- Name: FUNCTION confirm_my_profile(p jsonb); Type: ACL; Schema: public; Owner: -
@@ -20568,6 +20906,13 @@ GRANT ALL ON FUNCTION public.forget_closed_booking_checkouts() TO service_role;
 
 REVOKE ALL ON FUNCTION public.forget_closed_cap_numbers() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.forget_closed_cap_numbers() TO service_role;
+
+--
+-- Name: FUNCTION forget_closed_compliance(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.forget_closed_compliance() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_closed_compliance() TO service_role;
 
 --
 -- Name: FUNCTION forget_closed_recurring_checkout(); Type: ACL; Schema: public; Owner: -
@@ -20867,6 +21212,13 @@ GRANT ALL ON FUNCTION public.my_account_credit() TO authenticated;
 REVOKE ALL ON FUNCTION public.my_cancellation_quote(p_signup uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_cancellation_quote(p_signup uuid) TO service_role;
 GRANT ALL ON FUNCTION public.my_cancellation_quote(p_signup uuid) TO authenticated;
+
+--
+-- Name: FUNCTION my_club_records(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_club_records() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_club_records() TO service_role;
 
 --
 -- Name: FUNCTION my_data(); Type: ACL; Schema: public; Owner: -
@@ -22670,6 +23022,12 @@ GRANT ALL ON TABLE public.checkout_refund_states TO service_role;
 GRANT ALL ON TABLE public.club_alerts TO service_role;
 GRANT SELECT ON TABLE public.club_alerts TO anon;
 GRANT SELECT ON TABLE public.club_alerts TO authenticated;
+
+--
+-- Name: TABLE club_compliance; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.club_compliance TO service_role;
 
 --
 -- Name: TABLE coach_charge_attempts; Type: ACL; Schema: public; Owner: -
