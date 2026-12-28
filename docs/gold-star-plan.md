@@ -15,8 +15,8 @@ As of December 27, 2026. "Left" also covers items that are built but not yet pro
 |---|---|---|
 | 1. Safety nets | All: F1 to F4 | |
 | 2. Easy to read and review | All: F5 to F9, F19, F21 to F25 | |
-| 3. Safe deploys | F10 and F11 are built and run on every merge and every night | F10, F11: the last proofs |
-| 4. Someone notices | F13. F12, F14 and F15 are built | F12, F15: try them. F14: move the testers |
+| 3. Safe deploys | F10 and F11 are built and run on every merge and every night | F10: the last proof |
+| 4. Someone notices | F12 and F13. F14 and F15 are built | F15: try it. F14: move the testers |
 | 5. Data kept only as needed | F16 | F17: publish the policy |
 | 6. Proof and people | F18 | F20: a second maintainer |
 | 7. Easy and a pleasure to use | F26 to F34, F36 to F48, James's five extra moments, and the recap's rank and match | Phone checks, F35 |
@@ -32,8 +32,8 @@ As of December 27, 2026. "Left" also covers items that are built but not yet pro
 **To try or check**
 
 - [ ] F10: see a real Edge Function change go through staging and production. Migrations already have.
-- [ ] F11: make a harmless change on staging and see it reported the next morning.
-- [ ] F12: fake the rest of the failures on staging. A burst of errors and an overdue money check have sent their emails.
+- [x] F11: a harmless change made on staging was reported (Dec 27).
+- [x] F12: every failure the database watches for, faked on staging, sent its email within 15 minutes (Dec 27).
 - [ ] F42: look at the installed app on a real iPhone and a real Android phone.
 - [x] F44: open the calendar file on a real iPhone.
 
@@ -332,11 +332,13 @@ Small and low risk. Each item is its own pull request.
 - **F11, a nightly drift check.**
   - Each night, production is compared with a database built from the migrations. Any difference opens a GitHub issue.
   - *Done when:* a deliberate harmless change made on staging, the only place it is tried, is reported the next morning.
-  - **Built Dec 23, not finished:** `drift.yml` runs `scripts/schema_drift.py`. It reads the database's own catalogs
+  - **Done Dec 27:** `drift.yml` runs `scripts/schema_drift.py`. It reads the database's own catalogs
     instead of comparing dumps with `supabase/schema.sql`, because a dump's text changes with the Postgres version
     (production runs 17, the snapshot 16). Its tests make each kind of change by hand on a local copy. Its first
     comparison found two tables whose row security was on in production but not in the migrations;
-    `20261224000000` records it. The try on staging needs the staging project's own secrets, as F10 does.
+    `20261224000000` records it. Started by hand with **staging** checked, it named both changes planted there in an
+    issue. The try also found that this check and `alerts.yml` couldn't find their own open issues again, so they would
+    never have closed one, and `alerts.yml` would have opened another at every run. Both now ask GitHub's API directly.
 
 ## Phase 4: Someone notices
 
@@ -346,11 +348,12 @@ Small and low risk. Each item is its own pull request.
     backup-freshness and money-check workflows, also open a GitHub issue when they fail.
   - Alerts reach admins by phone alert and email, not only GitHub.
   - *Done when:* each failure, faked on staging, reaches an admin within 15 minutes.
-  - **Built Dec 24, not finished:** GitHub's nightly runs here start 5 to 9 hours late, so the main check runs in the
+  - **Done Dec 27:** GitHub's nightly runs here start 5 to 9 hours late, so the main check runs in the
     database every 5 minutes (`check_app_health`), with a burst of phone errors (F40) as a fifth thing to watch.
-    `alerts.yml` watches from outside for what the database can't report. Each failure is faked in the tests; the try
-    on staging waits for the staging project. If Supabase itself is down, the alert depends on GitHub's late schedule: a
-    free outside monitor would close that gap.
+    `alerts.yml` watches from outside for what the database can't report. Each failure is faked in the tests. On
+    staging, all seven (site, functions, emails, errors, money, a late money check and space) sent their emails. Phone
+    alerts are off there, and `alerts.yml` only watches production, so those two were tried only in tests. If
+    Supabase itself is down, the alert depends on GitHub's late schedule: a free outside monitor would close that gap.
 - **F13, staying on Free, safely.** Decided: the club stays on the Free plan. The app exists to save the club money,
   and Supabase Pro would cut those savings by about a quarter. That means:
   - **Pausing:** Supabase pauses Free projects after about a week of low activity. Before launch, check with Supabase's
