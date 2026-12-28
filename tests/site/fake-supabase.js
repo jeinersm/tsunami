@@ -678,6 +678,12 @@
       );
       return a.p_paused ? { paused: true } : { paused: false, holds_restored: 2, practices_rechecked: 1 };
     },
+    coach_set_features: (a) => {
+      (F.log = F.log || []).push(["features", a]);
+      const st = F.tables.settings[0];
+      st.features = { ...st.features, ...a.p_features };
+      return st.features;
+    },
     coach_set_blocked: (a) => {
       (F.log = F.log || []).push(["block", a]);
       return null;
