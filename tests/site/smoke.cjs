@@ -5376,6 +5376,7 @@ async function done(t) {
       "028: setup shows how long after the start people can still book (72 hours)",
     );
     await t.p.locator("#c_late_booking_hours").fill("48");
+    await t.p.locator("#c_cap_tie_days").fill("10");
     ok(
       (await t.p.locator("#c_pack_price").inputValue()) === "65" &&
         (await t.p.locator("#c_pack_sessions").inputValue()) === "4" &&
@@ -5400,6 +5401,10 @@ async function done(t) {
     ok(
       (await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].late_booking_hours)) === 48,
       "028: admins change the late-booking window",
+    );
+    ok(
+      (await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].cap_tie_days)) === 10,
+      "tournaments: admins change how many days tie for first in a cap number clash",
     );
     ok(
       await t.p.evaluate(() => {

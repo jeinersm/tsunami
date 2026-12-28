@@ -298,6 +298,46 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
   );
   await done(money);
 
+  // Cap numbers (20261228180000).
+  const capRoster = fixtures({
+    staff: true,
+    tournaments: [spring({ my_answer: "in", my_role: "field", my_status: "spot", my_cap: "9" })],
+    tournamentRosters: {
+      spring: [
+        { ...roster[0], team: 1 },
+        { ...roster[1], team: 1 },
+        { ...roster[2], team: 1, status: "spot", cap_numbers: ["7"] },
+      ],
+    },
+    capSuggestions: { u1: { cap: "7", choice: 1 }, u2: { cap: "1", choice: null }, u3: { cap: "2", choice: null } },
+  });
+  capRoster.tables.profiles[0].role = "coach";
+  const capView = await page(browser, base, capRoster, "#tournaments", "", march1);
+  const caps = capView.p;
+  await caps.getByText("You're wearing cap 9.").waitFor();
+  await caps.getByRole("button", { name: "Cap numbers Spring Open" }).click();
+  await caps.getByRole("button", { name: "Suggest cap numbers" }).click();
+  await caps.getByText("Needs review: Picks: 7").waitFor();
+  ok(
+    await caps.getByRole("combobox", { name: "Ana Alpha" }).inputValue() === "7" &&
+      await caps.getByText("1st choice").isVisible() && await caps.getByText("Needs review: No picks").isVisible() &&
+      await caps.getByRole("combobox", { name: "Gus Goal" }).locator("option").count() === 4 &&
+      !capView.calls.some((c) => c.name === "coach_save_tournament_caps"),
+    "tournaments: a coach gets suggested cap numbers, with the players who missed their picks marked",
+  );
+  await caps.getByRole("combobox", { name: "Bo Bravo" }).selectOption("7");
+  await caps.getByRole("button", { name: "Save cap numbers" }).click();
+  await caps.getByText("Two players on the same team have cap 7.").waitFor();
+  await caps.getByRole("combobox", { name: "Bo Bravo" }).selectOption("12");
+  await caps.getByRole("button", { name: "Save cap numbers" }).click();
+  await caps.getByRole("button", { name: "Save cap numbers" }).waitFor({ state: "detached" });
+  await caps.getByText("Roster (3)").click();
+  ok(
+    await caps.getByText("Team A · Cap 12").isVisible(),
+    "tournaments: a coach changes a suggestion and saves the cap numbers",
+  );
+  await done(capView);
+
   const guest = await page(browser, base, fixtures({ session: null, tournaments: [march] }), "#tournaments");
   await guest.p.getByRole("button", { name: "Sign in", exact: true }).waitFor();
   ok(

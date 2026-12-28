@@ -247,6 +247,89 @@ function teamsForm(tournament, roster, act, close) {
   );
 }
 
+// Suggest, change and save a cap number for each player with a spot. Each team has its own set.
+function capsForm(tournament, roster, act, close) {
+  const numbers = {
+    field: Array.from({ length: 14 }, (_, i) => String(i + 2)),
+    goalie: ["1", "1A", "13"],
+  };
+  const saved = (player) => {
+    const picks = player.cap_numbers || [], place = picks.indexOf(player.cap);
+    if (place >= 0) return ["1st", "2nd", "3rd"][place] + " choice";
+    return picks.length ? "Picks: " + picks.join(", ") : "No picks";
+  };
+  const rows = roster.map((player) => {
+    const note = h("small", { class: "muted", text: saved(player) });
+    const select = h(
+      "select",
+      {},
+      h("option", { value: "", text: "No number" }),
+      numbers[player.role].map((n) => h("option", { value: n, text: n, selected: n === player.cap })),
+    );
+    select.addEventListener("change", () => (note.textContent = saved({ ...player, cap: select.value })));
+    return { player, select, note };
+  });
+  const problem = h("p", { class: "msg bad", role: "alert", hidden: true });
+  const suggest = h("button", { class: "btn", type: "button", text: "Suggest cap numbers" });
+  suggest.addEventListener("click", async () => {
+    suggest.disabled = true;
+    problem.hidden = true;
+    try {
+      const given = await rpc("coach_suggest_tournament_caps", { p_tournament: tournament.id });
+      for (const { player, select, note } of rows) {
+        const cap = given[player.user_id]?.cap || "";
+        select.value = cap;
+        note.textContent = !cap
+          ? "Needs review: no number left"
+          : (given[player.user_id].choice ? "" : "Needs review: ") + saved({ ...player, cap });
+      }
+    } catch (error) {
+      problem.textContent = error.message;
+      problem.hidden = false;
+    }
+    suggest.disabled = false;
+  });
+  const teams = tournament.team_count > 1 ? [1, 2, 3, 4].slice(0, tournament.team_count).concat(null) : [null];
+  return h(
+    "form",
+    {
+      class: "panel",
+      onsubmit: (event) => {
+        event.preventDefault();
+        const caps = Object.fromEntries(rows.map(({ player, select }) => [player.user_id, select.value || null]));
+        act(async () => {
+          await rpc("coach_save_tournament_caps", { p_tournament: tournament.id, p_caps: caps });
+          editor = null;
+        }, "Cap numbers saved.");
+      },
+    },
+    h("h3", { text: "Cap numbers" }),
+    h("p", {
+      class: "muted",
+      text: "Suggestions follow each player's saved picks. Change any number, then save. Players see their own.",
+    }),
+    h("div", { class: "row" }, suggest),
+    problem,
+    teams.flatMap((team) => {
+      const mine = rows.filter(({ player }) => (player.team || null) === team);
+      return mine.length
+        ? [
+          tournament.team_count > 1 ? h("h4", { text: team ? teamName(team) : "No team" }) : null,
+          ...mine.map(({ player, select, note }) =>
+            h("label", { class: "f" }, player.name + (player.role === "goalie" ? " (goalie)" : ""), select, note)
+          ),
+        ]
+        : [];
+    }),
+    h(
+      "div",
+      { class: "row" },
+      h("button", { class: "btn primary", type: "submit", text: "Save cap numbers" }),
+      h("button", { class: "btn", type: "button", text: "Cancel", onclick: close }),
+    ),
+  );
+}
+
 // Where the player's payment stands, with a Pay button while it is due.
 function myPayment(tournament, act) {
   const { my_payment: payment, my_pay_by: payBy } = tournament, amount = money(tournament.my_payment_cents);
@@ -338,6 +421,7 @@ function myAnswer(tournament, act) {
     : null;
   return [
     standing ? h("p", {}, h("b", { text: standing })) : null,
+    tournament.my_cap ? h("p", { text: "You're wearing cap " + tournament.my_cap + "." }) : null,
     myPayment(tournament, act),
     status === "spot" && tournament.teams_published
       ? h("p", {
@@ -429,7 +513,8 @@ function coachRoster(tournament, players, act) {
     const notes = [
       spot && tournament.team_count > 1 ? (player.team ? teamName(player.team) : "No team") : null,
       spot ? paymentNote[player.payment]?.(player) : null,
-      player.cap_numbers?.length ? "Cap picks " + player.cap_numbers.join(", ") : null,
+      spot && player.cap ? "Cap " + player.cap : null,
+      player.cap_numbers?.length && !player.cap ? "Cap picks " + player.cap_numbers.join(", ") : null,
     ].filter(Boolean);
     return h(
       "div",
@@ -525,6 +610,9 @@ export function tournamentsPage(tournaments, act) {
                 }),
               tournament.teams_published ? "Teams are hidden from players." : "Players can see the teams.",
             ))
+          : null,
+        roster.length
+          ? button("Cap numbers", () => open(tournament.id, (done) => capsForm(tournament, roster, act, done)))
           : null,
         button("Edit", () => open(tournament.id, (done) => tournamentForm(tournament, act, done))),
       ),
