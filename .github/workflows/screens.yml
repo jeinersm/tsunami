@@ -91,6 +91,41 @@ jobs:
           node tests/site/screens.cjs compare "$RUNNER_TEMP/screens/before" "$RUNNER_TEMP/screens/after" \
             "$RUNNER_TEMP/screens/report" | tee -a "$RUNNER_TEMP/screens/compare.log"
 
+      - name: Summarize screen changes
+        if: always()
+        run: |
+          log="$RUNNER_TEMP/screens/compare.log"
+          [ -f "$log" ] || exit 0
+          {
+            if grep -q '^Approved: ' "$log"; then
+              code=$(grep -m1 '^Approved: ' "$log" | awk '{print $2}')
+              echo "### Screens approved (\`$code\`)"
+            elif grep -q 'node tests/site/screens.cjs approve ' "$log"; then
+              code=$(grep -oE 'node tests/site/screens\.cjs approve [0-9a-f]{16}' "$log" | tail -n1 | awk '{print $NF}')
+              summary=$(grep -E '^[0-9]+ of [0-9]+ pictures differ from main\.' "$log" | tail -n1 || true)
+              echo "### Screen changes need approval"
+              [ -n "$summary" ] && echo "" && echo "$summary"
+              echo ""
+              echo "Inspect the \`screen-changes-${GITHUB_RUN_ATTEMPT}\` artifact first. If every change is intentional:"
+              echo ""
+              echo '```bash'
+              echo "node tests/site/screens.cjs approve $code"
+              echo '```'
+              echo ""
+              echo "Or paste \`$code\` into \`tests/site/approved-screens.txt\` (with a trailing newline)."
+              changed=$(grep -E '^(CHANGED|NEW|GONE)[[:space:]]+' "$log" || true)
+              if [ -n "$changed" ]; then
+                echo ""
+                echo "<details><summary>Changed screens</summary>"
+                echo ""
+                echo '```text'
+                echo "$changed"
+                echo '```'
+                echo "</details>"
+              fi
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
