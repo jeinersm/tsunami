@@ -16,6 +16,7 @@ export interface DbFunctions {
   after_owed_settled: Record<string, never>;
   agreement_url_check: Record<string, never>;
   allowance_for: { p_user: string | null; p_at: string | null };
+  answer_tournament: { p_tournament: string | null; p_answer: string | null; p_role?: string | null };
   app_error_clean: { p_text: string | null; p_max: number | null };
   apply_subscription: { p_user: string | null; p_customer: string | null; p_plan: string | null; p_sub: string | null; p_status: string | null; p_period_end: string | null; p_cancel_at_end: boolean | null };
   attendance_sessions: { p_from: string | null };
@@ -63,11 +64,14 @@ export interface DbFunctions {
   coach_edit_practices: { p_from: string | null; p_through: string | null; p_weekdays: number[] | null; p_pool: string | null; p_current_start: string | null; p_new_pool: string | null; p_start: string | null; p_end: string | null; p_field_cap: number | null; p_goalie_cap: number | null; p_token?: string | null };
   coach_end_pause: { p_pause: string | null };
   coach_failed_payments: { p_days?: number | null };
+  coach_find_tournament_players: { p_tournament: string | null; p_query: string | null };
   coach_find_walk_in_players: { p_practice: string | null; p_query: string | null };
+  coach_give_tournament_spot: { p_tournament: string | null; p_user: string | null; p_role: string | null };
   coach_grant_credits: { p_user: string | null; p_kinds: string[] | null; p_count: number | null; p_expires: string | null; p_note: string | null };
   coach_invite: { p_practice: string | null; p_email: string | null };
   coach_invite_staff: { p_email: string | null; p_role: "player" | "coach" | "admin" | null };
   coach_mark_paid: { p_signup: string | null };
+  coach_mark_tournament_paid: { p_tournament: string | null; p_user: string | null; p_paid?: boolean | null };
   coach_member_credits: { p_user: string | null };
   coach_member_history: { p_user: string | null };
   coach_member_note: { p_user: string | null };
@@ -83,6 +87,7 @@ export interface DbFunctions {
   coach_post_team_news: { p_title: string | null; p_body: string | null; p_expires_on: string | null; p_link_url?: string | null; p_link_label?: string | null };
   coach_problems: Record<string, never>;
   coach_publish_agreement: { p_kind: string | null; p_title: string | null; p_body: string | null; p_url: string | null; p_statements?: string[] | null; p_trial_statements?: string[] | null; p_ask_again?: boolean | null };
+  coach_publish_tournament_teams: { p_tournament: string | null; p_published: boolean | null };
   coach_refund_as_credit: { p_payment: string | null; p_cents: number | null; p_note: string | null };
   coach_refund_mark_pending: { p_request_id: string | null; p_refund: string | null };
   coach_refund_pack_as_credit: { p_purchase: string | null };
@@ -93,6 +98,7 @@ export interface DbFunctions {
   coach_refunds_due: Record<string, never>;
   coach_remove_play: { p_play: string | null };
   coach_remove_team_news: { p_id: string | null };
+  coach_remove_tournament_player: { p_tournament: string | null; p_user: string | null };
   coach_remove_video_clip: { p_id: string | null };
   coach_renewal_handoff: Record<string, never>;
   coach_renewals: { p_days?: number | null };
@@ -101,7 +107,8 @@ export interface DbFunctions {
   coach_save_discount_code: { p_id: string | null; p_code: string | null; p_percent: number | null; p_starts: string | null; p_ends: string | null; p_max_uses: number | null; p_practices: boolean | null; p_plans: string[] | null; p_active: boolean | null; p_note: string | null };
   coach_save_pause: { p_user: string | null; p_starts: string | null; p_ends: string | null; p_note: string | null };
   coach_save_play: { p_title: string | null; p_kind: string | null; p_body: Json | null; p_formation?: string | null; p_id?: string | null; p_allow_replace?: boolean | null };
-  coach_save_tournament: { p_name: string | null; p_starts_on: string | null; p_ends_on: string | null; p_id?: string | null; p_pool_name?: string | null; p_price_cents?: number | null; p_response_due_on?: string | null; p_payment_due_on?: string | null; p_is_big?: boolean | null };
+  coach_save_tournament: { p_name: string | null; p_starts_on: string | null; p_ends_on: string | null; p_id?: string | null; p_pool_name?: string | null; p_price_cents?: number | null; p_response_due_on?: string | null; p_payment_due_on?: string | null; p_is_big?: boolean | null; p_field_cap?: number | null; p_goalie_cap?: number | null; p_team_count?: number | null; p_refund_until?: string | null };
+  coach_save_tournament_caps: { p_tournament: string | null; p_caps: Json | null };
   coach_save_video_clip: { p_kind: string | null; p_target: string | null; p_title: string | null; p_url: string | null };
   coach_set_blocked: { p_user: string | null; p_blocked: boolean | null; p_note: string | null };
   coach_set_bookings_paused: { p_paused: boolean | null; p_note?: string | null };
@@ -113,7 +120,9 @@ export interface DbFunctions {
   coach_set_skill_note: { p_player: string | null; p_skill: string | null; p_note: string | null };
   coach_set_staff_note: { p_user: string | null; p_note: string | null };
   coach_set_tier: { p_user: string | null; p_tier: string | null; p_until: string | null; p_note: string | null };
+  coach_set_tournament_teams: { p_tournament: string | null; p_teams: Json | null };
   coach_staff_invites: Record<string, never>;
+  coach_suggest_tournament_caps: { p_tournament: string | null };
   coach_teamup_duplicates: Record<string, never>;
   coach_teamup_history: { p_customer: string | null };
   coach_teamup_import: { p_kind: string | null; p_rows: Json | null; p_replace?: boolean | null; p_file?: string | null };
@@ -145,6 +154,7 @@ export interface DbFunctions {
   code_summary: { c: unknown | null };
   code_uses: { p_code: string | null };
   complete_pack_purchase: { p_purchase: string | null; p_intent: string | null; p_session: string | null; p_amount: number | null; p_receipt: string | null };
+  complete_tournament_payment: { p_payment: string | null; p_intent: string | null; p_session: string | null; p_amount: number | null; p_receipt: string | null };
   confirm_my_profile: { p: Json | null };
   confirm_paid: { p_signup: string | null; p_intent: string | null; p_session: string | null; p_amount: number | null; p_receipt: string | null };
   counting_minutes: { p_from: string | null; p_to: string | null };
@@ -165,6 +175,7 @@ export interface DbFunctions {
   expire_holds_signups: Record<string, never>;
   feature_defaults: Record<string, never>;
   feature_enabled: { p_key: string | null };
+  fill_tournament: { p_tournament: string | null; p_skip_notice?: string | null };
   finish_coach_charge: { p_attempt: string | null; p_intent: string | null; p_amount: number | null; p_receipt: string | null };
   finish_expired_pack_checkout: { p_purchase: string | null; p_reservation: string | null; p_session: string | null };
   finish_membership_checkout_attempt: { p_session: string | null; p_status: string | null };
@@ -178,6 +189,7 @@ export interface DbFunctions {
   forget_closed_cap_numbers: Record<string, never>;
   forget_closed_recurring_checkout: Record<string, never>;
   forget_closed_skills: Record<string, never>;
+  forget_closed_tournament_answers: Record<string, never>;
   guard_bookings_pause: Record<string, never>;
   guard_features: Record<string, never>;
   guard_pack_credit: Record<string, never>;
@@ -204,7 +216,6 @@ export interface DbFunctions {
   membership_allowance: { p_user: string | null };
   membership_code_check: { p_sub: string | null; p_code: string | null };
   membership_purchase_terms: { p_user: string | null; p_plan: string | null };
-  membership_terms_before_codes: { p_user: string | null; p_plan: string | null };
   membership_used: { p_user: string | null; p_start: string | null };
   merge_checkout_refund_state: { p_refund: string | null; p_state: string | null };
   missing_agreement: { p_user: string | null };
@@ -212,12 +223,9 @@ export interface DbFunctions {
   my_account_credit: Record<string, never>;
   my_cancellation_quote: { p_signup: string | null };
   my_data: Record<string, never>;
-  my_data_before_credit: Record<string, never>;
   my_discount_code: Record<string, never>;
   my_history: Record<string, never>;
   my_membership: Record<string, never>;
-  my_membership_before_bank_failure: Record<string, never>;
-  my_membership_before_pause: Record<string, never>;
   my_membership_terms: Record<string, never>;
   my_owed: Record<string, never>;
   my_pack: Record<string, never>;
@@ -235,6 +243,7 @@ export interface DbFunctions {
   owed_label: { p_signup: string | null };
   owed_problem: { p_user: string | null };
   owes: { p_user: string | null };
+  pacific_today: Record<string, never>;
   pack_checkout_opened: { p_purchase: string | null; p_session: string | null };
   pack_checkout_reconciliation: { p_purchase: string | null };
   pack_credit_back: Record<string, never>;
@@ -260,7 +269,6 @@ export interface DbFunctions {
   practice_limits: Record<string, never>;
   practice_no_delete: Record<string, never>;
   practice_to_push: Record<string, never>;
-  pricing_before_codes: { p_user: string | null; p_practice: string | null };
   pricing_for: { p_user: string | null; p_practice: string | null };
   process_teamup_import_queue: Record<string, never>;
   profile_coc_accept: Record<string, never>;
@@ -347,11 +355,20 @@ export interface DbFunctions {
   staff_set_teams: { p_teams: Json | null; p_expected?: Json | null };
   stamp_change: Record<string, never>;
   start_pack_purchase: { p_user: string | null };
+  start_tournament_payment: { p_user: string | null; p_tournament: string | null };
   switch_role: { p_signup: string | null };
   team_news_feed: Record<string, never>;
   teamup_credit_cents: { p_user: string | null };
+  tell_tournament_spot: { p_tournament: string | null; p_user: string | null };
   tier_of: { p_user: string | null; p_at?: string | null };
+  tournament_answers_open: { t: unknown | null };
   tournament_calendar: Record<string, never>;
+  tournament_checkout_closed: { p_payment: string | null };
+  tournament_checkouts_to_close: Record<string, never>;
+  tournament_join_problem: { p_user: string | null };
+  tournament_refund_refused: { p_payment: string | null; p_try: number | null };
+  tournament_refunds_due: { p_payment?: string | null };
+  tournament_rosters: Record<string, never>;
   treasurer_check_range: { p_start: string | null; p_end: string | null };
   true_up_credit: { p_signup: string | null; p_card: number | null };
   update_checkout_refund_state: { p_refund: string | null; p_state: string | null };
@@ -374,6 +391,7 @@ export interface DbFunctionReturns {
   after_owed_settled: unknown;
   agreement_url_check: unknown;
   allowance_for: number | null;
+  answer_tournament: Json;
   app_error_clean: string | null;
   apply_subscription: Json;
   attendance_sessions: { session_key: string | null; source: string | null; starts_at: string | null; kind: string | null; place: string | null; came: number | null; goalies: number | null; no_shows: number | null; late_cancels: number | null; waitlisted: number | null; spots: number | null; people: string[] | null }[];
@@ -421,11 +439,14 @@ export interface DbFunctionReturns {
   coach_edit_practices: Json;
   coach_end_pause: Json;
   coach_failed_payments: { id: number | null; user_id: string | null; name: string | null; email: string | null; plan: string | null; amount_cents: number | null; first_failed_at: string | null; last_failed_at: string | null; attempts: number | null; next_attempt_at: string | null; reason: string | null; status: string | null; resolved_at: string | null; covered_until: string | null }[];
+  coach_find_tournament_players: { id: string | null; name: string | null; email: string | null }[];
   coach_find_walk_in_players: { id: string | null; first_name: string | null; last_name: string | null; email: string | null; card_charge_ok: boolean | null }[];
+  coach_give_tournament_spot: null;
   coach_grant_credits: unknown;
   coach_invite: string | null;
   coach_invite_staff: string | null;
   coach_mark_paid: null;
+  coach_mark_tournament_paid: null;
   coach_member_credits: { id: string | null; kinds: string[] | null; granted: number | null; left_count: number | null; expires_on: string | null; note: string | null; source: string | null; created_at: string | null }[];
   coach_member_history: Json;
   coach_member_note: Json;
@@ -441,6 +462,7 @@ export interface DbFunctionReturns {
   coach_post_team_news: string | null;
   coach_problems: Json;
   coach_publish_agreement: unknown;
+  coach_publish_tournament_teams: null;
   coach_refund_as_credit: number | null;
   coach_refund_mark_pending: null;
   coach_refund_pack_as_credit: Json;
@@ -451,6 +473,7 @@ export interface DbFunctionReturns {
   coach_refunds_due: { signup_id: string | null; player: string | null; amount_cents: number | null; failed: boolean | null; payment_intent: string | null; starts_at: string | null; title: string | null; pending: boolean | null }[];
   coach_remove_play: null;
   coach_remove_team_news: null;
+  coach_remove_tournament_player: null;
   coach_remove_video_clip: null;
   coach_renewal_handoff: { name: string | null; email: string | null; teamup_membership: string | null; teamup_type: string | null; teamup_next_charge: string | null; covered_until: string | null; connected: boolean | null; tsunami_plan: string | null; tsunami_status: string | null; tsunami_until: string | null; tsunami_renews: boolean | null; billing_owner: string | null; action: string | null; needs_attention: boolean | null }[];
   coach_renewals: { user_id: string | null; name: string | null; plan: string | null; amount_cents: number | null; renews_on: string | null; ends: boolean | null; source: string | null }[];
@@ -460,6 +483,7 @@ export interface DbFunctionReturns {
   coach_save_pause: Json;
   coach_save_play: string | null;
   coach_save_tournament: string | null;
+  coach_save_tournament_caps: null;
   coach_save_video_clip: string | null;
   coach_set_blocked: null;
   coach_set_bookings_paused: Json;
@@ -471,7 +495,9 @@ export interface DbFunctionReturns {
   coach_set_skill_note: null;
   coach_set_staff_note: null;
   coach_set_tier: null;
+  coach_set_tournament_teams: null;
   coach_staff_invites: { email: string | null; role: "player" | "coach" | "admin" | null; invited_by_name: string | null; created_at: string | null }[];
+  coach_suggest_tournament_caps: Json;
   coach_teamup_duplicates: { a: Json | null; b: Json | null; matches: string[] | null; differences: string[] | null; can_merge: boolean | null }[];
   coach_teamup_history: Json;
   coach_teamup_import: Json;
@@ -503,6 +529,7 @@ export interface DbFunctionReturns {
   code_summary: Json;
   code_uses: number | null;
   complete_pack_purchase: Json;
+  complete_tournament_payment: Json;
   confirm_my_profile: unknown;
   confirm_paid: Json;
   counting_minutes: number | null;
@@ -523,6 +550,7 @@ export interface DbFunctionReturns {
   expire_holds_signups: number | null;
   feature_defaults: Json;
   feature_enabled: boolean | null;
+  fill_tournament: null;
   finish_coach_charge: Json;
   finish_expired_pack_checkout: boolean | null;
   finish_membership_checkout_attempt: null;
@@ -536,6 +564,7 @@ export interface DbFunctionReturns {
   forget_closed_cap_numbers: unknown;
   forget_closed_recurring_checkout: unknown;
   forget_closed_skills: unknown;
+  forget_closed_tournament_answers: unknown;
   guard_bookings_pause: unknown;
   guard_features: unknown;
   guard_pack_credit: unknown;
@@ -562,7 +591,6 @@ export interface DbFunctionReturns {
   membership_allowance: number | null;
   membership_code_check: Json;
   membership_purchase_terms: Json;
-  membership_terms_before_codes: Json;
   membership_used: number | null;
   merge_checkout_refund_state: string | null;
   missing_agreement: string | null;
@@ -570,12 +598,9 @@ export interface DbFunctionReturns {
   my_account_credit: Json;
   my_cancellation_quote: Json;
   my_data: Json;
-  my_data_before_credit: Json;
   my_discount_code: Json;
   my_history: Json;
   my_membership: Json;
-  my_membership_before_bank_failure: Json;
-  my_membership_before_pause: Json;
   my_membership_terms: Json;
   my_owed: Json;
   my_pack: Json;
@@ -593,6 +618,7 @@ export interface DbFunctionReturns {
   owed_label: string | null;
   owed_problem: string | null;
   owes: boolean | null;
+  pacific_today: string | null;
   pack_checkout_opened: null;
   pack_checkout_reconciliation: Json;
   pack_credit_back: unknown;
@@ -618,7 +644,6 @@ export interface DbFunctionReturns {
   practice_limits: unknown;
   practice_no_delete: unknown;
   practice_to_push: unknown;
-  pricing_before_codes: Json;
   pricing_for: Json;
   process_teamup_import_queue: null;
   profile_coc_accept: unknown;
@@ -705,11 +730,20 @@ export interface DbFunctionReturns {
   staff_set_teams: number | null;
   stamp_change: unknown;
   start_pack_purchase: Json;
+  start_tournament_payment: Json;
   switch_role: unknown;
   team_news_feed: Json;
   teamup_credit_cents: number | null;
+  tell_tournament_spot: null;
   tier_of: unknown;
-  tournament_calendar: { id: string | null; name: string | null; starts_on: string | null; ends_on: string | null; pool_name: string | null; price_cents: number | null; response_due_on: string | null; payment_due_on: string | null; is_big: boolean | null; golden_gate_from: string | null }[];
+  tournament_answers_open: boolean | null;
+  tournament_calendar: { id: string | null; name: string | null; starts_on: string | null; ends_on: string | null; pool_name: string | null; price_cents: number | null; response_due_on: string | null; payment_due_on: string | null; is_big: boolean | null; golden_gate_from: string | null; field_cap: number | null; goalie_cap: number | null; team_count: number | null; teams_published: boolean | null; answers_open: boolean | null; field_taken: number | null; goalie_taken: number | null; my_answer: string | null; my_role: string | null; my_status: string | null; my_place: number | null; my_team: number | null; refund_until: string | null; my_payment: string | null; my_payment_cents: number | null; my_pay_by: string | null; my_cap: string | null }[];
+  tournament_checkout_closed: null;
+  tournament_checkouts_to_close: { payment_id: string | null; session_id: string | null }[];
+  tournament_join_problem: string | null;
+  tournament_refund_refused: null;
+  tournament_refunds_due: { payment_id: string | null; payment_intent: string | null; amount_cents: number | null; owed_since: string | null; tries: number | null }[];
+  tournament_rosters: Json;
   treasurer_check_range: null;
   true_up_credit: number | null;
   update_checkout_refund_state: null;

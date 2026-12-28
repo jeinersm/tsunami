@@ -15,6 +15,8 @@ const DRAWN = [
   "public.payment_failures.status",
   "public.player_skill_status.status",
   "public.signups.status",
+  "public.tournament_payments.status",
+  "public.tournament_players.status",
   "teamup.import_runs.status",
   "usawp.runs.status",
 ];

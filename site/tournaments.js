@@ -1,10 +1,44 @@
-// The calendar also supplies the Pacific date ranges for Golden Gate mode.
-import { isStaff, S } from "./app-state.js?v=__BUILD__";
-import { rpc } from "./supabase-client.js?v=__BUILD__";
-import { F, fill, h, money } from "./view-helpers.js?v=__BUILD__";
+// The tournaments page: the calendar, each player's answer, and the coach's roster and teams. The database decides who
+// has a spot (20261228120000). The calendar also supplies the Pacific date ranges for Golden Gate mode.
+import { ask, isAdmin, isStaff, leaveFor, refuseIfPaused, S } from "./app-state.js?v=__BUILD__";
+import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
+import { add, F, fill, h, money, pacificDate } from "./view-helpers.js?v=__BUILD__";
 
 const calendarDate = (day) =>
   F(new Date(day + "T12:00:00Z"), { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+const teamName = (n) => "Team " + "ABCD"[n - 1];
+const positionName = (role) => (role === "goalie" ? "goalie" : "field player");
+
+// Back from Stripe: read the calendar again until the payment shows. The database decides whether it paid for the spot.
+let confirming = null, reads = 0, nextRead;
+export function paymentReturn(tournaments, refresh, toast) {
+  const url = new URL(location.href), id = url.searchParams.get("tournament");
+  clearTimeout(nextRead);
+  if (!id) return;
+  const tournament = tournaments.find((one) => one.id === id), payment = tournament?.my_payment;
+  const waiting = payment === "due" || payment === "late";
+  if (waiting && ++reads <= 20) {
+    confirming = id;
+    nextRead = setTimeout(refresh, 2000);
+    return;
+  }
+  confirming = null;
+  reads = 0;
+  url.searchParams.delete("tournament");
+  history.replaceState(null, "", url.pathname + url.search + url.hash);
+  if (payment === "paid") toast("You're paid for " + tournament.name + ".");
+  else if (waiting) toast("Still confirming your payment. Refresh in a minute; you won't be charged twice.", true);
+  else if (payment) {
+    toast("Your spot was gone by the time your payment arrived, so we're refunding you in full.", true);
+  }
+}
+
+// The one coach form that is open. The same element goes back in after each redraw, so what was typed survives a save
+// that fails.
+let editor = null;
+addEventListener("hashchange", () => {
+  editor = null;
+});
 
 function tournamentForm(tournament, act, close) {
   const name = h("input", { type: "text", required: true, maxLength: 120, value: tournament.name || "" });
@@ -20,6 +54,14 @@ function tournamentForm(tournament, act, close) {
   });
   const respond = h("input", { type: "date", value: tournament.response_due_on || "" });
   const pay = h("input", { type: "date", value: tournament.payment_due_on || "" });
+  const refund = h("input", { type: "date", value: tournament.refund_until || "" });
+  const spots = (value, max) => h("input", { type: "number", min: 0, max, step: 1, value: value ?? "" });
+  const fieldCap = spots(tournament.field_cap, 200), goalieCap = spots(tournament.goalie_cap, 50);
+  const teams = h(
+    "select",
+    {},
+    [1, 2, 3, 4].map((n) => h("option", { value: n, text: n, selected: n === (tournament.team_count || 1) })),
+  );
   const big = h("input", { type: "checkbox", checked: tournament.is_big });
   const field = (label, input) => h("label", { class: "f" }, label, input);
   return h(
@@ -39,7 +81,12 @@ function tournamentForm(tournament, act, close) {
             p_response_due_on: respond.value || null,
             p_payment_due_on: pay.value || null,
             p_is_big: big.checked,
+            p_field_cap: fieldCap.value ? fieldCap.valueAsNumber : null,
+            p_goalie_cap: goalieCap.value ? goalieCap.valueAsNumber : null,
+            p_team_count: Number(teams.value),
+            p_refund_until: refund.value || null,
           });
+          editor = null;
         }, () => "Tournament saved.");
       },
     },
@@ -51,9 +98,21 @@ function tournamentForm(tournament, act, close) {
     h(
       "div",
       { class: "grid2" },
-      field("Reply by (optional)", respond),
       field("Pay by (optional)", pay),
+      field("Full refund until (optional)", refund),
     ),
+    h("small", {
+      class: "muted",
+      text: "Players with a spot can pay once the price and both dates are set. After the refund date, a player who " +
+        "drops out gets their money back if another player takes the spot.",
+    }),
+    field("Reply by (optional)", respond),
+    h("div", { class: "grid2" }, field("Field spots", fieldCap), field("Goalie spots", goalieCap)),
+    h("small", {
+      class: "muted",
+      text: "Players can answer In, Maybe or Out once the reply date and both spot limits are set.",
+    }),
+    field("Number of teams", teams),
     h("label", { class: "check" }, big, h("span", { text: "Big tournament" })),
     h("small", { class: "muted", text: "Turns on Golden Gate mode for tournament week." }),
     h(
@@ -65,11 +124,500 @@ function tournamentForm(tournament, act, close) {
   );
 }
 
+// Give a spot to anyone with an account, whatever they answered.
+function addPlayerForm(tournament, act, close) {
+  let timer, version = 0, chosen = null;
+  const results = h("div", { class: "list" });
+  const picked = h("p", { class: "muted", text: "Search for a player by name." });
+  const role = h(
+    "select",
+    {},
+    tournament.field_cap ? h("option", { value: "field", text: "Field" }) : null,
+    tournament.goalie_cap ? h("option", { value: "goalie", text: "Goalie" }) : null,
+  );
+  const save = h("button", { class: "btn primary", type: "submit", text: "Give spot", disabled: true });
+  const search = h("input", { type: "search", autocomplete: "off", maxLength: 254 });
+  search.addEventListener("input", () => {
+    clearTimeout(timer);
+    const mine = ++version, query = search.value.trim();
+    chosen = null;
+    save.disabled = true;
+    fill(results);
+    if (query.length < 2) return;
+    timer = setTimeout(async () => {
+      const found = await rpc("coach_find_tournament_players", { p_tournament: tournament.id, p_query: query })
+        .catch(() => null);
+      if (mine !== version || !results.isConnected) return;
+      if (!found?.length) {
+        const text = found ? "Nobody else matches. They need an account first." : "Couldn't search. Try again.";
+        fill(results, h("small", { class: "muted", text }));
+        return;
+      }
+      fill(
+        results,
+        found.map((person) =>
+          h(
+            "button",
+            {
+              class: "li pick",
+              type: "button",
+              onclick: () => {
+                chosen = person;
+                save.disabled = false;
+                fill(results);
+                picked.textContent = person.name + (person.email ? " · " + person.email : "");
+              },
+            },
+            h("b", { text: person.name }),
+            person.email ? h("small", { text: " " + person.email }) : null,
+          )
+        ),
+      );
+    }, 180);
+  });
+  return h(
+    "form",
+    {
+      class: "panel",
+      onsubmit: (event) => {
+        event.preventDefault();
+        if (!chosen) return;
+        act(async () => {
+          await rpc("coach_give_tournament_spot", {
+            p_tournament: tournament.id,
+            p_user: chosen.id,
+            p_role: role.value,
+          });
+          editor = null;
+        }, () => chosen.name + " has a spot.");
+      },
+    },
+    h("h3", { text: "Add a player" }),
+    h("label", { class: "f" }, "Player", search),
+    results,
+    picked,
+    h("label", { class: "f" }, "Position", role),
+    h("small", { class: "muted", text: "This works even if the roster is full. They get an email." }),
+    h("div", { class: "row" }, save, h("button", { class: "btn", type: "button", text: "Cancel", onclick: close })),
+  );
+}
+
+function teamsForm(tournament, roster, act, close) {
+  const picks = roster.map((player) => {
+    const select = h(
+      "select",
+      {},
+      h("option", { value: "", text: "No team" }),
+      Array.from(
+        { length: tournament.team_count },
+        (_, i) => h("option", { value: i + 1, text: teamName(i + 1), selected: player.team === i + 1 }),
+      ),
+    );
+    return { player, select };
+  });
+  return h(
+    "form",
+    {
+      class: "panel",
+      onsubmit: (event) => {
+        event.preventDefault();
+        const teams = {};
+        for (const { player, select } of picks) {
+          const team = select.value ? Number(select.value) : null;
+          if (team !== player.team) teams[player.user_id] = team;
+        }
+        act(async () => {
+          if (Object.keys(teams).length) {
+            await rpc("coach_set_tournament_teams", { p_tournament: tournament.id, p_teams: teams });
+          }
+          editor = null;
+        }, "Teams saved.");
+      },
+    },
+    h("h3", { text: "Sort teams" }),
+    picks.map(({ player, select }) =>
+      h("label", { class: "f" }, player.name + (player.role === "goalie" ? " (goalie)" : ""), select)
+    ),
+    h(
+      "div",
+      { class: "row" },
+      h("button", { class: "btn primary", type: "submit", text: "Save teams" }),
+      h("button", { class: "btn", type: "button", text: "Cancel", onclick: close }),
+    ),
+  );
+}
+
+// Suggest, change and save a cap number for each player with a spot. Each team has its own set.
+function capsForm(tournament, roster, act, close) {
+  const numbers = {
+    field: Array.from({ length: 14 }, (_, i) => String(i + 2)),
+    goalie: ["1", "1A", "13"],
+  };
+  const saved = (player) => {
+    const picks = player.cap_numbers || [], place = picks.indexOf(player.cap);
+    if (place >= 0) return ["1st", "2nd", "3rd"][place] + " choice";
+    return picks.length ? "Picks: " + picks.join(", ") : "No picks";
+  };
+  const rows = roster.map((player) => {
+    const note = h("small", { class: "muted", text: saved(player) });
+    const select = h(
+      "select",
+      {},
+      h("option", { value: "", text: "No number" }),
+      numbers[player.role].map((n) => h("option", { value: n, text: n, selected: n === player.cap })),
+    );
+    select.addEventListener("change", () => (note.textContent = saved({ ...player, cap: select.value })));
+    return { player, select, note };
+  });
+  const problem = h("p", { class: "msg bad", role: "alert", hidden: true });
+  const suggest = h("button", { class: "btn", type: "button", text: "Suggest cap numbers" });
+  suggest.addEventListener("click", async () => {
+    suggest.disabled = true;
+    problem.hidden = true;
+    try {
+      const given = await rpc("coach_suggest_tournament_caps", { p_tournament: tournament.id });
+      for (const { player, select, note } of rows) {
+        const cap = given[player.user_id]?.cap || "";
+        select.value = cap;
+        note.textContent = !cap
+          ? "Needs review: no number left"
+          : (given[player.user_id].choice ? "" : "Needs review: ") + saved({ ...player, cap });
+      }
+    } catch (error) {
+      problem.textContent = error.message;
+      problem.hidden = false;
+    }
+    suggest.disabled = false;
+  });
+  const teams = tournament.team_count > 1 ? [1, 2, 3, 4].slice(0, tournament.team_count).concat(null) : [null];
+  return h(
+    "form",
+    {
+      class: "panel",
+      onsubmit: (event) => {
+        event.preventDefault();
+        const caps = Object.fromEntries(rows.map(({ player, select }) => [player.user_id, select.value || null]));
+        act(async () => {
+          await rpc("coach_save_tournament_caps", { p_tournament: tournament.id, p_caps: caps });
+          editor = null;
+        }, "Cap numbers saved.");
+      },
+    },
+    h("h3", { text: "Cap numbers" }),
+    h("p", {
+      class: "muted",
+      text: "Suggestions follow each player's saved picks. Change any number, then save. Players see their own.",
+    }),
+    h("div", { class: "row" }, suggest),
+    problem,
+    teams.flatMap((team) => {
+      const mine = rows.filter(({ player }) => (player.team || null) === team);
+      return mine.length
+        ? [
+          tournament.team_count > 1 ? h("h4", { text: team ? teamName(team) : "No team" }) : null,
+          ...mine.map(({ player, select, note }) =>
+            h("label", { class: "f" }, player.name + (player.role === "goalie" ? " (goalie)" : ""), select, note)
+          ),
+        ]
+        : [];
+    }),
+    h(
+      "div",
+      { class: "row" },
+      h("button", { class: "btn primary", type: "submit", text: "Save cap numbers" }),
+      h("button", { class: "btn", type: "button", text: "Cancel", onclick: close }),
+    ),
+  );
+}
+
+// Where the player's payment stands, with a Pay button while it is due.
+function myPayment(tournament, act) {
+  const { my_payment: payment, my_pay_by: payBy } = tournament, amount = money(tournament.my_payment_cents);
+  if (!payment) return null;
+  if (confirming === tournament.id) return h("p", { role: "status", text: "Confirming your payment with Stripe…" });
+  const text = {
+    due: () => "Pay " + amount + " by " + calendarDate(payBy) + " to keep your spot.",
+    late: () => "Your payment was due " + calendarDate(payBy) + ". Pay " + amount + " now to keep your spot.",
+    paid: () => "You paid " + amount + ".",
+    paid_outside: () => "A coach marked you as paid.",
+    dropped: () => "You'll get your " + amount + " back if another player takes your spot.",
+    refund: () => "Your " + amount + " refund is on its way.",
+    refunded: () => "We refunded your " + amount + ".",
+  }[payment]();
+  return [
+    h("p", { text }),
+    payment === "due" || payment === "late"
+      ? h("button", {
+        class: "btn primary",
+        type: "button",
+        text: "Pay " + amount,
+        "aria-label": "Pay " + amount + " for " + tournament.name,
+        onclick: () =>
+          act(
+            async () => {
+              refuseIfPaused();
+              return leaveFor((await fn("create-checkout", { tournament_id: tournament.id })).url);
+            },
+            null,
+            { doing: "Opening secure checkout…" },
+          ),
+      })
+      : null,
+  ];
+}
+
+// What happens to the money when a player gives up a spot they paid for.
+function moneyBack(tournament) {
+  if (tournament.my_payment === "paid_outside") return "Talk to a coach about your payment. ";
+  if (tournament.my_payment !== "paid") return "";
+  const amount = money(tournament.my_payment_cents);
+  return !tournament.refund_until || tournament.refund_until >= pacificDate(S.now)
+    ? "You'll get your " + amount + " back. "
+    : "You'll get your " + amount + " back only if another player takes your spot. ";
+}
+
+// Where the player stands, and the buttons to answer.
+function myAnswer(tournament, act) {
+  const { my_answer: answer, my_status: status, my_role: role } = tournament;
+  const answerIt = async (next, position) => {
+    if (answer === "in" && next !== "in") {
+      const spot = status === "spot";
+      const sure = await ask(
+        spot ? "Give up your spot?" : "Leave the waitlist?",
+        (spot ? "Your spot goes to the next player waiting. " + moneyBack(tournament) : "") +
+          "If you answer In again later, you go to the end of the line.",
+        spot ? "Give up spot" : "Leave waitlist",
+        true,
+      );
+      if (!sure) return;
+    }
+    act(
+      () => rpc("answer_tournament", { p_tournament: tournament.id, p_answer: next, p_role: position || null }),
+      (now) =>
+        now.status === "spot"
+          ? "You have a spot."
+          : now.status === "waitlist"
+          ? "You're on the waitlist."
+          : "Answer saved.",
+    );
+  };
+  const choices = [];
+  if (answer === "in") choices.push(["In", "in", role]);
+  else if (tournament.answers_open) {
+    const both = tournament.field_cap > 0 && tournament.goalie_cap > 0;
+    if (tournament.field_cap > 0) choices.push([both ? "In as field" : "In", "in", "field"]);
+    if (tournament.goalie_cap > 0) choices.push([both ? "In as goalie" : "In", "in", "goalie"]);
+  }
+  if (tournament.answers_open) choices.push(["Maybe", "maybe"]);
+  if (tournament.answers_open || answer === "in") choices.push(["Out", "out"]);
+  const standing = status === "spot"
+    ? "You have a spot on the roster as a " + positionName(role) + "."
+    : status === "waitlist"
+    ? "You're number " + tournament.my_place + " on the " + role + " waitlist."
+    : answer === "maybe"
+    ? "You answered Maybe. Answer In to get a spot or a place on the waitlist."
+    : answer === "out"
+    ? "You answered Out."
+    : null;
+  return [
+    standing ? h("p", {}, h("b", { text: standing })) : null,
+    tournament.my_cap ? h("p", { text: "You're wearing cap " + tournament.my_cap + "." }) : null,
+    myPayment(tournament, act),
+    status === "spot" && tournament.teams_published
+      ? h("p", {
+        text: tournament.my_team ? "You're on " + teamName(tournament.my_team) + "." : "You're not on a team yet.",
+      })
+      : null,
+    choices.length
+      ? h(
+        "div",
+        { class: "seg", role: "group", "aria-label": "Your answer for " + tournament.name },
+        choices.map(([text, next, position]) =>
+          h("button", {
+            type: "button",
+            text,
+            "aria-pressed": String(answer === next),
+            onclick: () => answer === next || answerIt(next, position),
+          })
+        ),
+      )
+      : null,
+  ];
+}
+
+const inPosition = (rows, role) => rows.filter((player) => player.role === role);
+const names = (rows) => rows.map((player) => player.name).join(", ");
+
+// What players see: who has a spot, by team once the teams are published.
+function whoIsIn(tournament, roster) {
+  if (!roster.length) return null;
+  const group = (title, rows) => rows.length ? h("p", {}, h("b", { text: title + ": " }), names(rows)) : null;
+  const byTeam = tournament.teams_published;
+  return h(
+    "details",
+    { "data-k": "in:" + tournament.id },
+    h("summary", { text: "Who's in (" + roster.length + ")" }),
+    byTeam
+      ? [
+        Array.from(
+          { length: tournament.team_count },
+          (_, i) => group(teamName(i + 1), roster.filter((player) => player.team === i + 1)),
+        ),
+        group("No team yet", roster.filter((player) => !player.team)),
+      ]
+      : [group("Field", inPosition(roster, "field")), group("Goalies", inPosition(roster, "goalie"))],
+  );
+}
+
+function coachRoster(tournament, players, act) {
+  const spots = players.filter((player) => player.status === "spot");
+  const waiting = players.filter((player) => player.status === "waitlist");
+  const answered = (answer) => players.filter((player) => player.answer === answer);
+  const give = (player, role) =>
+    act(
+      () => rpc("coach_give_tournament_spot", { p_tournament: tournament.id, p_user: player.user_id, p_role: role }),
+      player.status === "spot" ? player.name + " is now a " + positionName(role) + "." : player.name + " has a spot.",
+    );
+  const remove = async (player) => {
+    const spot = player.status === "spot";
+    const sure = await ask(
+      "Remove " + player.name + "?",
+      (spot ? "If that leaves a spot free, it goes to the next player waiting. " : "") +
+        (player.payment === "paid" ? "Their card refund follows this tournament's refund date. " : "") +
+        "The app doesn't tell them, so let them know.",
+      "Remove",
+      true,
+    );
+    if (!sure) return;
+    act(
+      () => rpc("coach_remove_tournament_player", { p_tournament: tournament.id, p_user: player.user_id }),
+      player.name + " was removed.",
+    );
+  };
+  const markPaid = (player, paid) =>
+    act(
+      () => rpc("coach_mark_tournament_paid", { p_tournament: tournament.id, p_user: player.user_id, p_paid: paid }),
+      player.name + (paid ? " is marked as paid." : " is no longer marked as paid."),
+    );
+  const paymentNote = {
+    due: (player) => "Unpaid, due " + calendarDate(player.pay_by),
+    late: (player) => "Payment missed, was due " + calendarDate(player.pay_by),
+    paid: () => "Paid",
+    paid_outside: () => "Paid outside the app",
+  };
+  const missed = spots.filter((player) => player.payment === "late");
+  const button = (text, player, onclick) =>
+    h("button", { class: "btn sm", type: "button", text, "aria-label": text + ": " + player.name, onclick });
+  const row = (player) => {
+    const spot = player.status === "spot", other = player.role === "goalie" ? "field" : "goalie";
+    const notes = [
+      spot && tournament.team_count > 1 ? (player.team ? teamName(player.team) : "No team") : null,
+      spot ? paymentNote[player.payment]?.(player) : null,
+      spot && player.cap ? "Cap " + player.cap : null,
+      player.cap_numbers?.length && !player.cap ? "Cap picks " + player.cap_numbers.join(", ") : null,
+    ].filter(Boolean);
+    return h(
+      "div",
+      { class: "li" },
+      h("span", {}, h("b", { text: player.name }), notes.length ? h("small", { text: notes.join(" · ") }) : null),
+      h(
+        "span",
+        { class: "row" },
+        spot
+          ? tournament[other + "_cap"] > 0
+            ? button(other === "goalie" ? "Make goalie" : "Make field", player, () => give(player, other))
+            : null
+          : button("Give spot", player, () => give(player, player.role)),
+        isAdmin() && ["due", "late"].includes(player.payment)
+          ? button("Mark paid", player, () => markPaid(player, true))
+          : null,
+        isAdmin() && player.payment === "paid_outside"
+          ? button("Undo paid", player, () => markPaid(player, false))
+          : null,
+        button("Remove", player, () => remove(player)),
+      ),
+    );
+  };
+  const group = (title, rows) =>
+    rows.length ? [h("p", {}, h("b", { text: title })), h("div", { class: "list" }, rows.map(row))] : [];
+  const others = (title, rows) =>
+    rows.length ? h("p", {}, h("b", { text: title + " (" + rows.length + "): " }), names(rows)) : null;
+  const refundNote = { dropped: " (refund if the spot is filled)", refund: " (refund on its way)" };
+  const out = answered("out").map((player) => ({ ...player, name: player.name + (refundNote[player.payment] || "") }));
+  const roster = h(
+    "details",
+    { "data-k": "roster:" + tournament.id },
+    h("summary", {
+      text: "Roster (" + spots.length + (waiting.length ? ", " + waiting.length + " waiting" : "") + ")",
+    }),
+    players.length ? null : h("p", { class: "muted", text: "Nobody has answered yet." }),
+    group("Field", inPosition(spots, "field")),
+    group("Goalies", inPosition(spots, "goalie")),
+    group("Field waitlist", inPosition(waiting, "field")),
+    group("Goalie waitlist", inPosition(waiting, "goalie")),
+    others("Maybe", answered("maybe")),
+    others("Out", out),
+  );
+  return [
+    missed.length ? h("p", { class: "banner bad" }, h("b", { text: "Payment missed: " }), names(missed)) : null,
+    roster,
+  ];
+}
+
 export function tournamentsPage(tournaments, act) {
-  const editor = h("div", { id: "tournament-editor" });
-  const open = (tournament) => {
-    fill(editor, tournamentForm(tournament, act, () => fill(editor)));
-    editor.querySelector("input").focus();
+  const rosters = S.tournamentRosters || {};
+  if (!isStaff()) editor = null;
+  const slots = new Map();
+  const slot = (key) => {
+    const box = h("div", {});
+    slots.set(key, box);
+    if (editor?.key === key) add(box, editor.form);
+    return box;
+  };
+  const close = () => {
+    editor = null;
+    for (const box of slots.values()) fill(box);
+  };
+  const open = (key, make) => {
+    close();
+    editor = { key, form: make(close) };
+    fill(slots.get(key), editor.form);
+    editor.form.querySelector("input, select").focus();
+  };
+  const coachTools = (tournament, players) => {
+    const button = (text, onclick) =>
+      h("button", { class: "btn", type: "button", text, "aria-label": text + " " + tournament.name, onclick });
+    const roster = players.filter((player) => player.status === "spot");
+    const teams = tournament.team_count > 1 && roster.length;
+    return [
+      tournament.field_cap != null ? coachRoster(tournament, players, act) : null,
+      h(
+        "div",
+        { class: "row end" },
+        tournament.field_cap != null
+          ? button("Add player", () => open(tournament.id, (done) => addPlayerForm(tournament, act, done)))
+          : null,
+        teams
+          ? button("Sort teams", () => open(tournament.id, (done) => teamsForm(tournament, roster, act, done)))
+          : null,
+        teams
+          ? button(tournament.teams_published ? "Hide teams" : "Publish teams", () =>
+            act(
+              () =>
+                rpc("coach_publish_tournament_teams", {
+                  p_tournament: tournament.id,
+                  p_published: !tournament.teams_published,
+                }),
+              tournament.teams_published ? "Teams are hidden from players." : "Players can see the teams.",
+            ))
+          : null,
+        roster.length
+          ? button("Cap numbers", () => open(tournament.id, (done) => capsForm(tournament, roster, act, done)))
+          : null,
+        button("Edit", () => open(tournament.id, (done) => tournamentForm(tournament, act, done))),
+      ),
+      slot(tournament.id),
+    ];
   };
   return [
     h("a", { class: "link", href: "#practices", text: "← Practices" }),
@@ -83,16 +631,31 @@ export function tournamentsPage(tournaments, act) {
       )
       : null,
     isStaff()
-      ? h("div", { class: "row end" }, h("button", { class: "btn", text: "Add tournament", onclick: () => open({}) }))
+      ? [
+        h(
+          "div",
+          { class: "row end" },
+          h("button", {
+            class: "btn",
+            text: "Add tournament",
+            onclick: () => open("new", (done) => tournamentForm({}, act, done)),
+          }),
+        ),
+        slot("new"),
+      ]
       : null,
-    editor,
     tournaments.length
       ? h(
         "div",
         { class: "play-list" },
         tournaments.map((tournament) => {
+          const players = rosters[tournament.id] || [];
           const dates = calendarDate(tournament.starts_on) +
             (tournament.starts_on === tournament.ends_on ? "" : " to " + calendarDate(tournament.ends_on));
+          const taken = (label, role) =>
+            tournament[role + "_cap"] > 0
+              ? label + " " + tournament[role + "_taken"] + " of " + tournament[role + "_cap"]
+              : null;
           return h(
             "article",
             { class: "panel" },
@@ -104,18 +667,17 @@ export function tournamentsPage(tournaments, act) {
               ? h("p", { text: "Reply by " + calendarDate(tournament.response_due_on) })
               : null,
             tournament.payment_due_on ? h("p", { text: "Pay by " + calendarDate(tournament.payment_due_on) }) : null,
-            isStaff()
-              ? h(
-                "div",
-                { class: "row end" },
-                h("button", {
-                  class: "btn",
-                  text: "Edit",
-                  "aria-label": "Edit " + tournament.name,
-                  onclick: () => open(tournament),
-                }),
-              )
+            tournament.refund_until && tournament.price_cents
+              ? h("p", { text: "Full refund until " + calendarDate(tournament.refund_until) })
               : null,
+            tournament.field_cap != null
+              ? h("p", {
+                text: "Spots taken: " +
+                  [taken("field", "field"), taken("goalie", "goalie")].filter(Boolean).join(", "),
+              })
+              : null,
+            myAnswer(tournament, act),
+            isStaff() ? coachTools(tournament, players) : whoIsIn(tournament, players),
           );
         }),
       )

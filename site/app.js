@@ -385,12 +385,14 @@ function syncTournamentWeeks() {
 }
 
 async function readTournamentScreen() {
-  const [feature, tournaments] = await Promise.all([
+  const [feature, tournaments, tournamentRosters] = await Promise.all([
     import("./tournaments.js?v=__BUILD__"),
     rpc("tournament_calendar"),
+    rpc("tournament_rosters"),
   ]);
   tournamentsPage = feature.tournamentsPage;
-  return { tournaments };
+  feature.paymentReturn(tournaments, () => refresh({ background: true }), toast);
+  return { tournaments, tournamentRosters };
 }
 
 let activeRefresh = null;
@@ -1375,7 +1377,7 @@ async function main() {
     if (changed) {
       nextSession();
       tournamentRefreshAt = 0;
-      S.tournaments = null;
+      S.tournaments = S.tournamentRosters = null;
       account.reset();
       coachMembers?.reset();
       coachPayments?.reset();

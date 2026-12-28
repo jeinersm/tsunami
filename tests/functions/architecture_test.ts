@@ -2,6 +2,7 @@
 // that breaks one fails CI instead of waiting for a reviewer to notice. The database's half of these rules is in
 // tests/db_test.sql ("architecture rules").
 import { assertEquals } from "jsr:@std/assert@1";
+import ts from "npm:typescript@5.8.3";
 
 const root = new URL("../../", import.meta.url);
 const read = (path: string) => Deno.readTextFileSync(new URL(path, root));
@@ -91,14 +92,64 @@ Deno.test("rule: the site's modules import each other without a cycle", () => {
 
 // The site builds every element with h() from view-helpers.js, which sets text, never markup, so a name or note a
 // member typed can't become script. Anything that parses a string as HTML or code would undo that.
+function parseSource(source: string, filename = "file.js"): ts.SourceFile {
+  return ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+}
+
+const HTML_SINKS = new Set(["innerHTML", "outerHTML", "srcdoc"]);
+const HTML_METHODS = new Set(["insertAdjacentHTML", "write", "writeln"]);
+const CHILD_METHODS = new Set(["replaceChildren", "append", "prepend", "before", "after"]);
+
+function propNameOf(node: ts.Node): string | null {
+  if (ts.isIdentifier(node)) return node.text;
+  if (ts.isStringLiteralLike(node)) return node.text;
+  return null;
+}
+
+// AST-based XSS/code-execution check: catches direct assignments (el.innerHTML = x), bracket access
+// (el["innerHTML"] = x), object literals (h("p", { innerHTML: x })), aliased methods (const f = el.insertAdjacentHTML),
+// document.write, eval(), and new Function().
 export function rawHtml(source: string): string[] {
-  // `\binnerHTML\s*:` too: h() copies any property it is given onto the element, so h("p", { innerHTML }) counts.
-  return [
-    ...source.matchAll(
-      /\b(innerHTML|outerHTML|srcdoc)\s*[=:]|insertAdjacentHTML|document\.write|\beval\(|new Function\(/g,
-    ),
-  ]
-    .map((m) => m[0]);
+  const sf = parseSource(source);
+  const found: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isPropertyAccessExpression(node)) {
+      const name = node.name.text;
+      if (HTML_SINKS.has(name) || name === "insertAdjacentHTML") {
+        found.push(name);
+      } else if (
+        HTML_METHODS.has(name) &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === "document"
+      ) {
+        found.push(`document.${name}`);
+      }
+    } else if (ts.isElementAccessExpression(node)) {
+      const key = propNameOf(node.argumentExpression);
+      if (key && (HTML_SINKS.has(key) || key === "insertAdjacentHTML")) {
+        found.push(`["${key}"]`);
+      } else if (
+        key &&
+        HTML_METHODS.has(key) &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === "document"
+      ) {
+        found.push(`document["${key}"]`);
+      }
+    } else if (ts.isPropertyAssignment(node)) {
+      const key = propNameOf(node.name);
+      if (key && HTML_SINKS.has(key)) found.push(`${key}:`);
+    } else if (ts.isShorthandPropertyAssignment(node)) {
+      if (HTML_SINKS.has(node.name.text)) found.push(`${node.name.text}:`);
+    } else if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "eval") {
+      found.push("eval(");
+    } else if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "Function") {
+      found.push("new Function(");
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return found;
 }
 
 Deno.test("rule: the site never turns a string into HTML or code", () => {
@@ -109,7 +160,27 @@ Deno.test("rule: the site never turns a string into HTML or code", () => {
 // panel, Dec 22). view-helpers.js wraps them in fill() and add(), which leave missing values out as h() does; debug.js
 // builds its own panel from known elements.
 export function rawChildren(source: string): string[] {
-  return [...source.matchAll(/\.(replaceChildren|append|prepend|before|after)\(/g)].map((m) => m[0]);
+  const sf = parseSource(source);
+  const found: string[] = [];
+  const isUsedAsCallable = (node: ts.Node): boolean => {
+    const p = node.parent;
+    if (!p) return false;
+    if (ts.isCallExpression(p) && p.expression === node) return true;
+    if (ts.isVariableDeclaration(p) && p.initializer === node) return true;
+    if (ts.isBinaryExpression(p) && p.operatorToken.kind === ts.SyntaxKind.EqualsToken && p.right === node) return true;
+    return false;
+  };
+  const visit = (node: ts.Node) => {
+    if (ts.isPropertyAccessExpression(node) && CHILD_METHODS.has(node.name.text) && isUsedAsCallable(node)) {
+      found.push(`.${node.name.text}`);
+    } else if (ts.isElementAccessExpression(node)) {
+      const key = propNameOf(node.argumentExpression);
+      if (key && CHILD_METHODS.has(key) && isUsedAsCallable(node)) found.push(`["${key}"]`);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return found;
 }
 
 Deno.test("rule: the site adds children only through h(), fill() and add(), which leave missing values out", () => {
@@ -146,9 +217,11 @@ Deno.test("the rule checks catch what they are meant to", () => {
   assertEquals(hiddenTables(`Array.from(rows); sb.from("x").select()`), []);
   assertEquals(rawHtml(`el.innerHTML = note; el.insertAdjacentHTML("beforeend", x); eval(s)`).length, 3);
   assertEquals(rawHtml(`h("p", { innerHTML: note })`).length, 1);
+  assertEquals(rawHtml(`el["innerHTML"] = note; const f = el.insertAdjacentHTML; f("beforeend", x)`).length, 2);
   assertEquals(rawHtml(`h("p", { text: note }); el.textContent = note`), []);
   assertEquals(rawChildren(`box.replaceChildren(a, maybe ? b : null); list.append(row)`).length, 2);
-  assertEquals(rawChildren(`fill(box, a); add(list, row); ids.after; x.appendChild(y)`), []);
+  assertEquals(rawChildren(`const ap = list.append; box["prepend"](a)`).length, 2);
+  assertEquals(rawChildren(`fill(box, a); add(list, row); x.appendChild(y)`), []);
   assertEquals(
     findCycle(importGraph({
       "a.js": `import { b } from "./b.js?v=__BUILD__";`,

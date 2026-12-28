@@ -60,6 +60,284 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
   );
   await done(coach);
 
+  // Rosters (20261228120000): answering, the waitlist, and what a player sees of the teams.
+  const spring = (more) => ({
+    id: "spring",
+    name: "Spring Open",
+    starts_on: "2027-04-17",
+    ends_on: "2027-04-18",
+    response_due_on: "2027-03-20",
+    field_cap: 2,
+    goalie_cap: 1,
+    field_taken: 1,
+    goalie_taken: 1,
+    team_count: 2,
+    teams_published: false,
+    answers_open: true,
+    ...more,
+  });
+  const names = [
+    { name: "Ana A.", role: "field", status: "spot", team: null },
+    { name: "Gus G.", role: "goalie", status: "spot", team: null },
+  ];
+  const march1 = at("2027-03-01T20:00:00Z");
+  const answers = await page(
+    browser,
+    base,
+    fixtures({ tournaments: [spring()], tournamentRosters: { spring: names } }),
+    "#tournaments",
+    "",
+    march1,
+  );
+  const mine = answers.p.getByRole("group", { name: "Your answer for Spring Open" });
+  await mine.getByRole("button", { name: "In as field" }).click();
+  await answers.p.getByText("You have a spot on the roster as a field player.").waitFor();
+  ok(
+    await answers.p.getByText("Spots taken: field 2 of 2, goalie 1 of 1").isVisible() &&
+      await mine.getByRole("button", { name: "In", exact: true }).getAttribute("aria-pressed") === "true",
+    "tournaments: a player answers In and gets a spot",
+  );
+  await mine.getByRole("button", { name: "Out" }).click();
+  await answers.p.getByRole("button", { name: "Keep" }).click();
+  ok(
+    answers.calls.filter((c) => c.name === "answer_tournament").length === 1,
+    "tournaments: giving up a spot asks first",
+  );
+  await mine.getByRole("button", { name: "Out" }).click();
+  await answers.p.getByRole("button", { name: "Give up spot" }).click();
+  await answers.p.getByText("You answered Out.").waitFor();
+  await mine.getByRole("button", { name: "In as goalie" }).click();
+  await answers.p.getByText("You're number 1 on the goalie waitlist.").waitFor();
+  await answers.p.getByText("Who's in (2)").click();
+  ok(
+    await answers.p.getByText("Field: Ana A.").isVisible() &&
+      await answers.p.getByRole("button", { name: /edit|add|remove|sort|publish/i }).count() === 0,
+    "tournaments: a full position leads to the waitlist, and players see who has a spot",
+  );
+  await done(answers);
+
+  const late = await page(
+    browser,
+    base,
+    fixtures({
+      tournaments: [
+        spring({
+          answers_open: false,
+          teams_published: true,
+          my_answer: "in",
+          my_role: "field",
+          my_status: "spot",
+          my_team: 2,
+        }),
+        spring({ id: "past", name: "Past reply date", answers_open: false }),
+      ],
+      tournamentRosters: { spring: names.map((x, i) => ({ ...x, team: i + 1 })) },
+    }),
+    "#tournaments",
+    "",
+    march1,
+  );
+  await late.p.getByText("You're on Team B.").waitFor();
+  await late.p.getByText("Who's in (2)").click();
+  ok(
+    await late.p.getByText("Team A: Ana A.").isVisible() &&
+      await late.p.getByRole("button", { name: "Out" }).count() === 1 &&
+      await late.p.getByRole("button", { name: "Maybe" }).count() === 0,
+    "tournaments: published teams show, and after the reply date the only answer left is Out, for a player who is In",
+  );
+  await done(late);
+
+  // The coach's roster and teams.
+  const roster = [
+    { user_id: "u1", name: "Ana Alpha", answer: "in", role: "field", status: "spot", team: null, cap_numbers: ["7"] },
+    { user_id: "u2", name: "Gus Goal", answer: "in", role: "goalie", status: "spot", team: null, cap_numbers: null },
+    { user_id: "u3", name: "Bo Bravo", answer: "in", role: "field", status: "waitlist", team: null },
+    { user_id: "u4", name: "Cy Charlie", answer: "maybe", role: null, status: null, team: null },
+  ];
+  const run = fixtures({
+    staff: true,
+    tournaments: [spring()],
+    tournamentRosters: { spring: roster },
+    tournamentSearch: [{ id: "u5", name: "Di Delta", email: null }],
+  });
+  run.tables.profiles[0].role = "coach";
+  const staffView = await page(browser, base, run, "#tournaments", "", march1);
+  const p = staffView.p;
+  await p.getByText("Roster (2, 1 waiting)").click();
+  ok(
+    await p.getByText("Cap picks 7").isVisible() && await p.getByText("Maybe (1): Cy Charlie").isVisible(),
+    "tournaments: a coach sees spots, the waitlist and other answers",
+  );
+  await p.getByRole("button", { name: "Give spot: Bo Bravo" }).click();
+  await p.getByRole("button", { name: "Remove: Bo Bravo" }).waitFor();
+  await p.getByRole("button", { name: "Remove: Gus Goal" }).click();
+  await p.getByRole("button", { name: "Remove", exact: true }).click();
+  await p.getByText("Out (1): Gus Goal").waitFor();
+  await p.getByRole("button", { name: "Add player Spring Open" }).click();
+  await p.getByLabel("Player", { exact: true }).fill("di");
+  await p.getByRole("button", { name: "Di Delta" }).click();
+  await p.getByRole("button", { name: "Give spot", exact: true }).click();
+  await p.getByRole("button", { name: "Remove: Di Delta" }).waitFor();
+  ok(true, "tournaments: a coach gives spots from the waitlist and by name, and removes a player");
+  await p.getByRole("button", { name: "Publish teams Spring Open" }).click();
+  await p.getByText("Put every player on a team first.").waitFor();
+  await p.getByRole("button", { name: "Sort teams Spring Open" }).click();
+  await p.getByRole("combobox", { name: "Ana Alpha" }).selectOption({ label: "Team A" });
+  await p.getByRole("combobox", { name: "Bo Bravo" }).selectOption({ label: "Team B" });
+  await p.getByRole("combobox", { name: "Di Delta" }).selectOption({ label: "Team B" });
+  await p.getByRole("button", { name: "Save teams" }).click();
+  await p.getByRole("button", { name: "Save teams" }).waitFor({ state: "detached" });
+  const sorted = staffView.calls.find((c) => c.name === "coach_set_tournament_teams");
+  await p.getByRole("button", { name: "Publish teams Spring Open" }).click();
+  await p.getByRole("button", { name: "Hide teams Spring Open" }).waitFor();
+  ok(
+    JSON.stringify(sorted.values.p_teams) === '{"u1":1,"u3":2,"u5":2}',
+    "tournaments: a coach sorts the roster into teams, then publishes them",
+  );
+  await p.getByRole("button", { name: "Edit Spring Open" }).click();
+  await p.getByLabel("Tournament name").fill("Spring Classic");
+  await p.getByLabel("Goalie spots").fill("");
+  await p.getByRole("button", { name: "Save tournament" }).click();
+  await p.getByText("Enter both the field and goalie spots").waitFor();
+  ok(
+    await p.getByLabel("Tournament name").inputValue() === "Spring Classic",
+    "tournaments: a save that fails keeps what the coach typed",
+  );
+  await p.getByLabel("Goalie spots").fill("2");
+  await p.getByRole("button", { name: "Save tournament" }).click();
+  await p.getByRole("heading", { name: "Spring Classic" }).waitFor();
+  await p.getByRole("button", { name: "Edit Spring Classic" }).click();
+  await p.getByRole("button", { name: "Save tournament" }).waitFor();
+  // Closed again: the browser's own date boxes don't always draw the same way twice, which the screenshots would show.
+  await p.getByRole("button", { name: "Cancel" }).click();
+  await p.getByRole("button", { name: "Save tournament" }).waitFor({ state: "detached" });
+  await done(staffView);
+
+  // Payments (20261228150000).
+  const priced = (more) =>
+    spring({
+      price_cents: 6000,
+      payment_due_on: "2027-04-01",
+      refund_until: "2027-03-20",
+      field_taken: 2,
+      my_answer: "in",
+      my_role: "field",
+      my_status: "spot",
+      my_payment: "due",
+      my_payment_cents: 6000,
+      my_pay_by: "2027-04-01",
+      ...more,
+    });
+  const payer = await page(
+    browser,
+    base,
+    fixtures({ tournaments: [priced()], tournamentRosters: { spring: names } }),
+    "#tournaments",
+    "",
+    march1,
+  );
+  await payer.p.getByText("Pay $60 by Thu, Apr 1, 2027 to keep your spot.").waitFor();
+  await payer.p.getByRole("button", { name: "Pay $60 for Spring Open" }).click();
+  await payer.p.waitForURL(/checkout\.stripe\.test\/pay\/spring/);
+  ok(
+    payer.calls.some((c) => c.name === "create-checkout" && c.body.tournament_id === "spring"),
+    "tournaments: a player with a spot pays through Stripe Checkout",
+  );
+  await done(payer);
+
+  const back = await page(
+    browser,
+    base,
+    fixtures({ tournaments: [priced()], tournamentRosters: { spring: names } }),
+    "#tournaments",
+    "?tournament=spring",
+  );
+  await back.p.getByText("Confirming your payment with Stripe…").waitFor();
+  const noButton = await back.p.getByRole("button", { name: /^Pay/ }).count() === 0;
+  await back.p.evaluate(() => (window.__FIXTURES.tournaments[0].my_payment = "paid"));
+  await back.p.getByText("You're paid for Spring Open.").waitFor();
+  ok(
+    noButton && await back.p.getByText("You paid $60.").isVisible() && !back.p.url().includes("tournament="),
+    "tournaments: back from Stripe, the page waits for the payment to be confirmed",
+  );
+  await back.p.getByRole("group", { name: "Your answer for Spring Open" }).getByRole("button", { name: "Out" }).click();
+  await back.p.getByText("Your spot goes to the next player waiting.").waitFor();
+  ok(
+    await back.p.getByText(/You'll get your \$60 back/).isVisible(),
+    "tournaments: giving up a paid spot says what happens to the money",
+  );
+  await back.p.getByRole("button", { name: "Keep" }).click();
+  await done(back);
+
+  const owing = fixtures({
+    staff: true,
+    tournaments: [priced({ my_answer: null, my_role: null, my_status: null, my_payment: null })],
+    tournamentRosters: {
+      spring: [
+        { ...roster[0], payment: "late", pay_by: "2027-02-25" },
+        { ...roster[2], status: "spot", payment: "paid" },
+        { ...roster[3], answer: "out", payment: "dropped" },
+      ],
+    },
+  });
+  owing.tables.profiles[0].role = "admin";
+  const money = await page(browser, base, owing, "#tournaments", "", march1);
+  await money.p.getByText("Roster (2)").waitFor();
+  ok(
+    await money.p.getByText("Payment missed: Ana Alpha").isVisible(),
+    "tournaments: a missed payment shows without opening the roster",
+  );
+  await money.p.getByText("Roster (2)").click();
+  await money.p.getByText("Out (1): Cy Charlie (refund if the spot is filled)").waitFor();
+  await money.p.getByRole("button", { name: "Mark paid: Ana Alpha" }).click();
+  await money.p.getByRole("button", { name: "Undo paid: Ana Alpha" }).waitFor();
+  ok(
+    await money.p.getByText("Payment missed").count() === 0 &&
+      await money.p.getByRole("button", { name: /paid: Bo Bravo/ }).count() === 0,
+    "tournaments: an admin marks a player as paid outside the app",
+  );
+  await done(money);
+
+  // Cap numbers (20261228180000).
+  const capRoster = fixtures({
+    staff: true,
+    tournaments: [spring({ my_answer: "in", my_role: "field", my_status: "spot", my_cap: "9" })],
+    tournamentRosters: {
+      spring: [
+        { ...roster[0], team: 1 },
+        { ...roster[1], team: 1 },
+        { ...roster[2], team: 1, status: "spot", cap_numbers: ["7"] },
+      ],
+    },
+    capSuggestions: { u1: { cap: "7", choice: 1 }, u2: { cap: "1", choice: null }, u3: { cap: "2", choice: null } },
+  });
+  capRoster.tables.profiles[0].role = "coach";
+  const capView = await page(browser, base, capRoster, "#tournaments", "", march1);
+  const caps = capView.p;
+  await caps.getByText("You're wearing cap 9.").waitFor();
+  await caps.getByRole("button", { name: "Cap numbers Spring Open" }).click();
+  await caps.getByRole("button", { name: "Suggest cap numbers" }).click();
+  await caps.getByText("Needs review: Picks: 7").waitFor();
+  ok(
+    await caps.getByRole("combobox", { name: "Ana Alpha" }).inputValue() === "7" &&
+      await caps.getByText("1st choice").isVisible() && await caps.getByText("Needs review: No picks").isVisible() &&
+      await caps.getByRole("combobox", { name: "Gus Goal" }).locator("option").count() === 4 &&
+      !capView.calls.some((c) => c.name === "coach_save_tournament_caps"),
+    "tournaments: a coach gets suggested cap numbers, with the players who missed their picks marked",
+  );
+  await caps.getByRole("combobox", { name: "Bo Bravo" }).selectOption("7");
+  await caps.getByRole("button", { name: "Save cap numbers" }).click();
+  await caps.getByText("Two players on the same team have cap 7.").waitFor();
+  await caps.getByRole("combobox", { name: "Bo Bravo" }).selectOption("12");
+  await caps.getByRole("button", { name: "Save cap numbers" }).click();
+  await caps.getByRole("button", { name: "Save cap numbers" }).waitFor({ state: "detached" });
+  await caps.getByText("Roster (3)").click();
+  ok(
+    await caps.getByText("Team A · Cap 12").isVisible(),
+    "tournaments: a coach changes a suggestion and saves the cap numbers",
+  );
+  await done(capView);
+
   const guest = await page(browser, base, fixtures({ session: null, tournaments: [march] }), "#tournaments");
   await guest.p.getByRole("button", { name: "Sign in", exact: true }).waitFor();
   ok(

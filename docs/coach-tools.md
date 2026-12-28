@@ -21,9 +21,28 @@ The row at the top has four groups: **Today** (Practices), **People** (Members, 
   (everyone, certain tiers, or invite only), signups open right away or by tier, and the usual refund rules or none.
   Memberships and Comp do not cover events; everyone pays the event price.
   The roster and its download show each player's preferred cap numbers, if they saved any.
+- **Tournaments** (the menu's Tournaments page, admins and coaches): add a tournament with a name and dates, and fill in
+  the rest later. Players can answer In, Maybe or Out once it has a reply date and both spot limits (0 for none). The
+  roster fills in the order players said In, and a free spot goes to the next player waiting, who gets an email and a
+  phone alert. Open **Roster** to see every answer and to give a spot, change a position or remove someone. **Add player**
+  gives a spot to anyone with an account, even over the limit. To choose who replaces someone, give that player a spot
+  first, then remove the other. With two or more teams, **Sort teams**, then **Publish teams** to show them to players.
+  - **Cap numbers**: once the roster and any teams are set, open **Cap numbers** and tap **Suggest cap numbers**. Each
+    team has its own set. Players who missed all their picks, or had none, are marked **Needs review**. Change anything,
+    then save, and each player sees their own number. Changing a player's team or position clears their number.
+  - **Tournament payments**: players with a spot can pay by card once the tournament has a price, a pay-by date and a
+    refund date. The roster shows who paid. Two days before the date, players who haven't paid get a reminder. The
+    morning after it, an unpaid spot goes to the next player waiting, and coaches get an email saying who lost the spot
+    and who got it. With nobody waiting, the player keeps the spot, can still pay, and shows under **Payment missed**.
+    Admins can tap **Mark paid** for a player who paid outside the app.
+  - **Dropping out**: through the refund date, the player's money goes back by itself. After it, the money goes back when
+    another player takes a spot in the same position. To refund someone anyway, use **Payments**.
 - **Plan**, in a practice's coach tools: tick the plays to work on, in order. Players see them on the practice's card.
 - **Plays** (the menu's Plays page, admins and coaches): add plays from a file and remove them. A play with the same
-  name is replaced. Generic starter playbooks live in `docs/plays/`; keep custom or tournament-scouted club playbooks private and never commit them to this public repo.
+  name is replaced. **Mirror** on a play shows it from the other side, with a note for left- and right-handers; in the
+  editor, **Mirror L/R** changes the play itself. Tag a play "Best with a left-hander on the right wing" when it needs
+  one. Generic starter playbooks live in `docs/plays/`, and `demo-playbook.json` there has six made-up plays (press,
+  zone, man-down, 5 m penalty, after a timeout, weak-side drive); keep custom or tournament-scouted club playbooks private and never commit them to this public repo.
 - **Members**: search, filters (Pending agreements, USAWP needs action, USAWP: player to choose, Coaches, Paying members, each tier), practices,
   cancels, late cancels and no-shows over 90 days or all time, and a detail view with contact, USAWP, birthday with age
   on Dec 31, emergency contact and sign-in method. Set a tier (optionally until a date) and make or remove coaches here.
@@ -109,4 +128,36 @@ stateDiagram-v2
   working --> comfortable: set_my_skill_status
   comfortable --> working: set_my_skill_status
   comfortable --> not_yet: set_my_skill_status
+```
+
+**A player's place at a tournament**, `public.tournament_players.status`. Players who answered Maybe or Out have none.
+
+<!-- states: public.tournament_players.status -->
+```mermaid
+stateDiagram-v2
+  [*] --> waitlist: answer_tournament, In with no free spot
+  [*] --> spot: answer_tournament with a free spot, or coach_give_tournament_spot
+  waitlist --> spot: fill_tournament when a spot is free, or coach_give_tournament_spot
+  waitlist --> [*]: Maybe, Out, or coach_remove_tournament_player
+  spot --> [*]: Maybe, Out, coach_remove_tournament_player, or run_tournament_payments when it wasn't paid for in time
+```
+
+**A tournament payment**, `public.tournament_payments.status`. A refund that has gone through stays `refund`; the
+payments ledger shows the money going back.
+
+<!-- states: public.tournament_payments.status -->
+```mermaid
+stateDiagram-v2
+  [*] --> open: start_tournament_payment, at checkout
+  [*] --> paid: coach_mark_tournament_paid
+  open --> paid: complete_tournament_payment
+  open --> closed: the player lost their spot, or a coach marked them paid
+  closed --> paid: the payment arrived and they have an unpaid spot
+  open --> refund: the payment arrived and they had already paid
+  closed --> refund: the payment arrived after they lost the spot
+  paid --> refund: they left through the refund date
+  paid --> dropped: they left after the refund date
+  paid --> closed: a payment made outside the app was undone, or that player left
+  dropped --> paid: they got a spot again
+  dropped --> refund: another player took a spot in their position
 ```

@@ -26,7 +26,7 @@ As of December 27, 2026. "Left" also covers items that are built but not yet pro
 **To build**
 
 - [x] The season recap's rank and match (Phase 7).
-- [ ] Tournaments (Phase 8): rosters, payments and cap numbers (T3 to T5). T1 and T2 are merged.
+- [x] Tournaments (Phase 8): T1 to T5 are built.
 - [ ] Player development (Phase 9): the coach review follow-ups below, the on-deck practice-plan upgrades, then D9.
 
 **To try or check**
@@ -650,10 +650,14 @@ What a player sees:
     the coach publishes them.
   - *Done when:* database tests show that spots follow the order of the Ins unless a coach changed the roster, and
     that a player can't read an unpublished team or be on two teams.
+  - [x] Built (migration `20261228120000_tournament_rosters.sql`). Players can answer once a tournament has a reply date
+    and both spot limits.
 - **T4, payment.** A player with a spot pays by a date the coach sets. That is new: a booking today holds an
   unpaid spot for 35 minutes, not days. When a player drops out or doesn't pay in time, the coach is told, and the spot
   goes to the next person on the waitlist unless the coach chooses someone else.
   - *Done when:* a player without a spot can't be charged, and a missed deadline shows up for the coach.
+  - [x] Built (migration `20261228150000_tournament_payments.sql`). Players can pay once a tournament has a price, a
+    pay-by date and a refund date.
 - **T5, cap numbers.** Players' saved top three choices come before this phase. Once the roster and any teams are set,
   a coach taps "Suggest cap numbers", changes anything, and saves; each team has its own set.
   - Clashes, in the order James set: the higher choice, then whoever said In first, then whoever attended the most
@@ -665,6 +669,7 @@ What a player sees:
   - The player's cap shows on their confirmation once the coach saves it.
   - *Done when:* no number appears twice on a team, every number is allowed for that player's position, and no cap
     number appears on any other kind of session.
+  - [x] Built (migration `20261228180000_tournament_caps.sql`).
 
 ### Confirmed by James (Dec 26, 2026)
 
@@ -738,6 +743,11 @@ reaches 2 m past each post. Swim sets work in yards or meters, with a ball set, 
 
 **Skills progression: done.** Six more skills: restarting with a free throw, catching and passing while treading, five-player
 defense, field blocking, drawing exclusions legally, and the 6-on-5 clock and re-entry.
+
+**Mirroring and demo playbook: done.** Mirroring swaps places, arrows, cap numbers, sides and hands in the words, and
+leaves phrases like "right now" alone. A mirrored play shows a cue for left- and right-handers, and a play can be tagged
+for a left-hander on the right wing (`lefty_wing`). [demo-playbook.json](plays/demo-playbook.json) has six plays written
+for this repo, not the club's own. A 6-on-5 shows five defenders, so it has no `X6`.
 
 **Later-wave on-deck coaching workflow**
 

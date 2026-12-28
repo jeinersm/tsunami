@@ -128,6 +128,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - You're offline. _(saved-schedule.js)_
 - Open Reports _(staff-view.js)_
 - need… a look. _(staff-view.js)_
+- Payment missed: _(tournaments.js)_
 
 ## Notes at the foot of the screen
 
@@ -162,7 +163,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Nothing to pay here. It's already paid, or the link was for another account. _(practices-view.js)_
 - Still confirming your membership. Refresh in a minute; you won't be charged twice. _(practices-view.js)_
 - Still confirming your pack. Refresh in a minute; you won't be charged twice. _(practices-view.js)_
-- Still confirming your payment. Refresh in a minute; you won't be charged twice. _(practices-view.js)_
 - That link is too old to confirm a payment. Your Account page shows what you've paid. _(practices-view.js)_
 - That pack was gone by the time your payment arrived, so we refunded it. You can still book sessions one at a time. _(practices-view.js)_
 - That spot was gone by the time your payment arrived, so we refunded you in full. Pick another practice, or join the waitlist. _(practices-view.js)_
@@ -176,6 +176,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Your membership is on. Welcome! Go book a practice. _(practices-view.js)_
 - Your membership payment didn't go through. Try again from your Account page. _(practices-view.js)_
 - Your pack didn't go through. Try again from your Account page. _(practices-view.js)_
+- Still confirming your payment. Refresh in a minute; you won't be charged twice. _(practices-view.js, tournaments.js)_
 - Couldn't open sharing. Try again, or take a screenshot. _(season.js)_
 - Copied … email _(staff-view.js)_
 - Couldn't load coach tools. Check your connection and try again. _(staff-view.js)_
@@ -183,6 +184,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No emails to copy yet. _(staff-view.js)_
 - Pick the player first. _(staff-view.js)_
 - s…. Paste them into Bcc. _(staff-view.js)_
+- You're paid for …. _(tournaments.js)_
+- Your spot was gone by the time your payment arrived, so we're refunding you in full. _(tournaments.js)_
 
 ## Confirmations
 
@@ -194,7 +197,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Lock-screen alerts will show full details on this device. _(account.js)_
 - New password _(account.js)_
 - Opening billing… _(account.js)_
-- Opening secure checkout… _(account.js)_
 - Paid from your account credit. Your … bootcamp sessions are on your account. _(account.js)_
 - Password changed. _(account.js)_
 - Paying with your credit… _(account.js)_
@@ -206,6 +208,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Your cap numbers are saved. _(account.js)_
 - are off. _(account.js)_
 - are on. _(account.js)_
+- Opening secure checkout… _(account.js, tournaments.js)_
 - Check your email for a reset link. _(app.js)_
 - Creating your account… _(app.js)_
 - Enter the code from your newest reset email. _(app.js)_
@@ -323,7 +326,19 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - to their _(staff-view.js)_
 - Announcement posted. _(team-news.js)_
 - Announcement removed. _(team-news.js)_
+- Answer saved. _(tournaments.js)_
+- Cap numbers saved. _(tournaments.js)_
+- Players can see the teams. _(tournaments.js)_
+- Teams are hidden from players. _(tournaments.js)_
+- Teams saved. _(tournaments.js)_
 - Tournament saved. _(tournaments.js)_
+- You have a spot. _(tournaments.js)_
+- You're on the waitlist. _(tournaments.js)_
+- coach_give_tournament_spot… has a spot. _(tournaments.js)_
+- coach_remove_tournament_player… was removed. _(tournaments.js)_
+- is marked as paid. _(tournaments.js)_
+- is no longer marked as paid. _(tournaments.js)_
+- spot… is now a ….… has a spot. _(tournaments.js)_
 - Stripe bank payouts synced. _(treasurer-reports.js)_
 - Video clip added. _(video-clips.js)_
 - Video clip removed. _(video-clips.js)_
@@ -363,16 +378,23 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Cancel spot _(practices-view.js)_
 - Cancel your spot? _(practices-view.js)_
 - Give up this spot? _(practices-view.js)_
-- Leave the waitlist? _(practices-view.js)_
-- Leave waitlist _(practices-view.js)_
 - Not now _(practices-view.js)_
+- Leave the waitlist? _(practices-view.js, tournaments.js)_
+- Leave waitlist _(practices-view.js, tournaments.js)_
 - Charge …'s saved card? _(staff-view.js)_
-- Remove …? _(staff-view.js)_
 - Their … payment is refunded. _(staff-view.js)_
 - They allowed coach charges, and they get an email receipt from Stripe. _(staff-view.js)_
 - They lose their spot and the next person in line moves up. _(staff-view.js)_
 - They stay on the list and pay nothing. _(staff-view.js)_
 - Waive what … owes? _(staff-view.js)_
+- Remove …? _(staff-view.js, tournaments.js)_
+- Give up spot _(tournaments.js)_
+- Give up your spot? _(tournaments.js)_
+- If that leaves a spot free, it goes to the next player waiting. _(tournaments.js)_
+- Their card refund follows this tournament's refund date. _(tournaments.js)_
+- Your spot goes to the next player waiting. _(tournaments.js)_
+- …If you answer In again later, you go to the end of the line. _(tournaments.js)_
+- …The app doesn't tell them, so let them know. _(tournaments.js)_
 
 ## Empty screens
 

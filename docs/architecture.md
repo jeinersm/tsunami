@@ -72,7 +72,7 @@ place.
 ## How a payment moves
 
 1. `create-checkout` asks the database what this checkout is for and how much (`reserve_booking_checkout` and its
-   siblings for memberships and packs), then opens a Stripe Checkout page with that amount and an idempotency key.
+   siblings for memberships, packs and tournaments), then opens a Stripe Checkout page with that amount and an idempotency key.
 2. The player pays on Stripe's page and comes back to the site, which shows "confirming" until the database says
    otherwise. The return page is never trusted as proof of payment.
 3. Stripe sends a signed message to `stripe-webhook`. It checks the signature, then calls the matching database
