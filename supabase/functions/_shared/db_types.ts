@@ -108,6 +108,7 @@ export interface DbFunctions {
   coach_save_pause: { p_user: string | null; p_starts: string | null; p_ends: string | null; p_note: string | null };
   coach_save_play: { p_title: string | null; p_kind: string | null; p_body: Json | null; p_formation?: string | null; p_id?: string | null; p_allow_replace?: boolean | null };
   coach_save_tournament: { p_name: string | null; p_starts_on: string | null; p_ends_on: string | null; p_id?: string | null; p_pool_name?: string | null; p_price_cents?: number | null; p_response_due_on?: string | null; p_payment_due_on?: string | null; p_is_big?: boolean | null; p_field_cap?: number | null; p_goalie_cap?: number | null; p_team_count?: number | null; p_refund_until?: string | null };
+  coach_save_tournament_caps: { p_tournament: string | null; p_caps: Json | null };
   coach_save_video_clip: { p_kind: string | null; p_target: string | null; p_title: string | null; p_url: string | null };
   coach_set_blocked: { p_user: string | null; p_blocked: boolean | null; p_note: string | null };
   coach_set_bookings_paused: { p_paused: boolean | null; p_note?: string | null };
@@ -121,6 +122,7 @@ export interface DbFunctions {
   coach_set_tier: { p_user: string | null; p_tier: string | null; p_until: string | null; p_note: string | null };
   coach_set_tournament_teams: { p_tournament: string | null; p_teams: Json | null };
   coach_staff_invites: Record<string, never>;
+  coach_suggest_tournament_caps: { p_tournament: string | null };
   coach_teamup_duplicates: Record<string, never>;
   coach_teamup_history: { p_customer: string | null };
   coach_teamup_import: { p_kind: string | null; p_rows: Json | null; p_replace?: boolean | null; p_file?: string | null };
@@ -481,6 +483,7 @@ export interface DbFunctionReturns {
   coach_save_pause: Json;
   coach_save_play: string | null;
   coach_save_tournament: string | null;
+  coach_save_tournament_caps: null;
   coach_save_video_clip: string | null;
   coach_set_blocked: null;
   coach_set_bookings_paused: Json;
@@ -494,6 +497,7 @@ export interface DbFunctionReturns {
   coach_set_tier: null;
   coach_set_tournament_teams: null;
   coach_staff_invites: { email: string | null; role: "player" | "coach" | "admin" | null; invited_by_name: string | null; created_at: string | null }[];
+  coach_suggest_tournament_caps: Json;
   coach_teamup_duplicates: { a: Json | null; b: Json | null; matches: string[] | null; differences: string[] | null; can_merge: boolean | null }[];
   coach_teamup_history: Json;
   coach_teamup_import: Json;
@@ -733,7 +737,7 @@ export interface DbFunctionReturns {
   tell_tournament_spot: null;
   tier_of: unknown;
   tournament_answers_open: boolean | null;
-  tournament_calendar: { id: string | null; name: string | null; starts_on: string | null; ends_on: string | null; pool_name: string | null; price_cents: number | null; response_due_on: string | null; payment_due_on: string | null; is_big: boolean | null; golden_gate_from: string | null; field_cap: number | null; goalie_cap: number | null; team_count: number | null; teams_published: boolean | null; answers_open: boolean | null; field_taken: number | null; goalie_taken: number | null; my_answer: string | null; my_role: string | null; my_status: string | null; my_place: number | null; my_team: number | null; refund_until: string | null; my_payment: string | null; my_payment_cents: number | null; my_pay_by: string | null }[];
+  tournament_calendar: { id: string | null; name: string | null; starts_on: string | null; ends_on: string | null; pool_name: string | null; price_cents: number | null; response_due_on: string | null; payment_due_on: string | null; is_big: boolean | null; golden_gate_from: string | null; field_cap: number | null; goalie_cap: number | null; team_count: number | null; teams_published: boolean | null; answers_open: boolean | null; field_taken: number | null; goalie_taken: number | null; my_answer: string | null; my_role: string | null; my_status: string | null; my_place: number | null; my_team: number | null; refund_until: string | null; my_payment: string | null; my_payment_cents: number | null; my_pay_by: string | null; my_cap: string | null }[];
   tournament_checkout_closed: null;
   tournament_checkouts_to_close: { payment_id: string | null; session_id: string | null }[];
   tournament_join_problem: string | null;

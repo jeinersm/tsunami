@@ -525,6 +525,16 @@
       Object.assign(player, { answer: "out", role: null, status: null, team: null });
       return null;
     },
+    coach_suggest_tournament_caps: () => F.capSuggestions || {},
+    coach_save_tournament_caps: ({ p_tournament, p_caps }) => {
+      const caps = Object.values(p_caps).filter(Boolean);
+      const twice = caps.find((cap, i) => caps.indexOf(cap) !== i);
+      if (twice) return { error: { message: "Two players on the same team have cap " + twice + "." } };
+      for (const player of F.tournamentRosters[p_tournament]) {
+        if (player.user_id in p_caps) player.cap = p_caps[player.user_id];
+      }
+      return null;
+    },
     coach_mark_tournament_paid: ({ p_tournament, p_user, p_paid }) => {
       F.tournamentRosters[p_tournament].find((x) => x.user_id === p_user).payment = p_paid ? "paid_outside" : "due";
       return null;

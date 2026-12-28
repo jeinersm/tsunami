@@ -580,7 +580,7 @@ begin
     'tournaments', coalesce((
       select jsonb_agg(jsonb_build_object(
         'name', t.name, 'starts_on', t.starts_on, 'ends_on', t.ends_on, 'answer', tp.answer,
-        'position', tp.role, 'place', tp.status, 'cap', to_jsonb(tp) -> 'cap', 'said_in_at', tp.said_in_at,
+        'position', tp.role, 'place', tp.status, 'cap', tp.cap, 'said_in_at', tp.said_in_at,
         'team', case when t.teams_published_at is not null then tp.team end) order by t.starts_on, t.id)
       from public.tournament_players tp join public.tournaments t on t.id = tp.tournament_id
       where tp.user_id = me), '[]'::jsonb),

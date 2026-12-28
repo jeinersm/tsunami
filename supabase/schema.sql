@@ -1987,6 +1987,22 @@ begin
 end $_$;
 
 --
+-- Name: clear_tournament_cap(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.clear_tournament_cap() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+begin
+  if new.status is distinct from 'spot' or new.role is distinct from old.role or new.team is distinct from old.team then
+    new.cap := null;
+  end if;
+  return new;
+end;
+$$;
+
+--
 -- Name: close_account(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4431,6 +4447,57 @@ $_$;
 COMMENT ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer, p_refund_until date) IS 'Coach-only: add a tournament with its name and dates, or edit it. Players can answer once it has a reply date and both spot limits, and pay once it has a price, a pay-by date and a refund date.';
 
 --
+-- Name: coach_save_tournament_caps(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_save_tournament_caps(p_tournament uuid, p_caps jsonb) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  t public.tournaments;
+  changed integer;
+  clash record;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  select * into t from public.tournaments where id = p_tournament for update;
+  if not found then raise exception 'Tournament not found.'; end if;
+  if p_caps is null or jsonb_typeof(p_caps) <> 'object' then
+    raise exception 'Pick a cap number for each player.';
+  end if;
+  -- Cleared first, so two players can swap numbers.
+  update public.tournament_players p set cap = null
+  where p.tournament_id = t.id and p.status = 'spot' and p_caps ? p.user_id::text;
+  get diagnostics changed = row_count;
+  if changed <> (select count(*) from jsonb_object_keys(p_caps)) then
+    raise exception 'The roster changed. Check it and save the cap numbers again.';
+  end if;
+  select public.person_name(p.user_id) as name, p.role into clash
+  from public.tournament_players p join jsonb_each_text(p_caps) e on e.key = p.user_id::text
+  where p.tournament_id = t.id and e.value is not null and not public.tournament_cap_fits(p.role, e.value)
+  order by p.user_id limit 1;
+  if found then
+    raise exception '%''s cap doesn''t fit their position. Field players wear 2 to 15; goalies wear 1, 1A or 13.',
+      clash.name;
+  end if;
+  select coalesce(e.value, p.cap) as cap into clash
+  from public.tournament_players p left join jsonb_each_text(p_caps) e on e.key = p.user_id::text
+  where p.tournament_id = t.id and p.status = 'spot' and coalesce(e.value, p.cap) is not null
+  group by coalesce(p.team, 0), coalesce(e.value, p.cap) having count(*) > 1 order by 1 limit 1;
+  if found then raise exception 'Two players on the same team have cap %.', clash.cap; end if;
+  update public.tournament_players p set cap = e.value
+  from jsonb_each_text(p_caps) e where p.tournament_id = t.id and p.user_id::text = e.key;
+  perform public.log_action(auth.uid(), 'tournament', null, null, 'Saved cap numbers for ' || t.name);
+end;
+$$;
+
+--
+-- Name: FUNCTION coach_save_tournament_caps(p_tournament uuid, p_caps jsonb); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.coach_save_tournament_caps(p_tournament uuid, p_caps jsonb) IS 'Coach-only: save cap numbers for players with a spot. Each player sees their own.';
+
+--
 -- Name: coach_save_video_clip(text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4839,6 +4906,73 @@ begin
     from public.staff_invites i order by i.created_at;
 end;
 $$;
+
+--
+-- Name: coach_suggest_tournament_caps(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_suggest_tournament_caps(p_tournament uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  t public.tournaments;
+  roster jsonb;
+  given jsonb := '{}';
+  used jsonb := '{}';
+  next record;
+  p record;
+  number text;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  select * into t from public.tournaments where id = p_tournament;
+  if not found then raise exception 'Tournament not found.'; end if;
+  if t.team_count > 1 and exists (select 1 from public.tournament_players x
+                                  where x.tournament_id = t.id and x.status = 'spot' and x.team is null) then
+    raise exception 'Put every player on a team first.';
+  end if;
+
+  -- One pick at a time, best claim first. Taking every first choice before any second choice makes this one pass.
+  for next in
+    select x.user_id, coalesce(x.team, 0)::text as team, pick.cap, pick.choice
+    from public.tournament_players x
+    join public.profiles pf on pf.id = x.user_id
+    cross join lateral unnest(pf.cap_numbers) with ordinality as pick(cap, choice)
+    where x.tournament_id = t.id and x.status = 'spot' and public.tournament_cap_fits(x.role, pick.cap)
+    order by pick.choice,
+      case when x.said_in_at <= t.announced_at
+                  + make_interval(days => (select s.cap_tie_days from public.settings s where s.id = 1))
+           then '-infinity' else x.said_in_at end,
+      public.practices_attended(x.user_id, now()) desc,
+      (pf.cap_numbers_added ->> pick.cap)::timestamptz, x.user_id
+  loop
+    if given ? next.user_id::text or used ? (next.team || ':' || next.cap) then continue; end if;
+    given := given || jsonb_build_object(next.user_id, jsonb_build_object('cap', next.cap, 'choice', next.choice));
+    used := used || jsonb_build_object(next.team || ':' || next.cap, true);
+  end loop;
+
+  -- Goalies first, because they have three numbers and one of them, 13, also fits a field player.
+  for p in
+    select x.user_id, coalesce(x.team, 0)::text as team, x.role from public.tournament_players x
+    where x.tournament_id = t.id and x.status = 'spot' and not given ? x.user_id::text
+    order by x.role desc, x.said_in_at, x.user_id
+  loop
+    select n into number from unnest(case p.role when 'goalie' then array['1', '1A', '13']
+      else array['2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '14', '15', '13'] end)
+      with ordinality as free(n, place)
+    where not used ? (p.team || ':' || n) order by place limit 1;
+    given := given || jsonb_build_object(p.user_id, jsonb_build_object('cap', number, 'choice', null));
+    if number is not null then used := used || jsonb_build_object(p.team || ':' || number, true); end if;
+  end loop;
+  return given;
+end;
+$$;
+
+--
+-- Name: FUNCTION coach_suggest_tournament_caps(p_tournament uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.coach_suggest_tournament_caps(p_tournament uuid) IS 'Coach-only: a cap number for each player with a spot, and which of their choices it was. Saves nothing.';
 
 --
 -- Name: coach_teamup_duplicates(); Type: FUNCTION; Schema: public; Owner: -
@@ -7746,7 +7880,7 @@ begin
     'tournaments', coalesce((
       select jsonb_agg(jsonb_build_object(
         'name', t.name, 'starts_on', t.starts_on, 'ends_on', t.ends_on, 'answer', tp.answer,
-        'position', tp.role, 'place', tp.status, 'cap', to_jsonb(tp) -> 'cap', 'said_in_at', tp.said_in_at,
+        'position', tp.role, 'place', tp.status, 'cap', tp.cap, 'said_in_at', tp.said_in_at,
         'team', case when t.teams_published_at is not null then tp.team end) order by t.starts_on, t.id)
       from public.tournament_players tp join public.tournaments t on t.id = tp.tournament_id
       where tp.user_id = me), '[]'::jsonb),
@@ -8800,6 +8934,24 @@ begin
   end loop;
   return null;
 end;
+$$;
+
+--
+-- Name: practices_attended(uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.practices_attended(p_user uuid, p_now timestamp with time zone) RETURNS integer
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select (
+    (select count(*) from public.signups s join public.practices pr on pr.id = s.practice_id
+     where s.user_id = p_user and s.status = 'confirmed' and not s.no_show and not pr.cancelled
+       and pr.kind <> 'event' and pr.ends_at <= p_now and pr.starts_at > p_now - interval '6 months')
+    + (select count(*) from teamup.attendances a join teamup.customers c on lower(c.email) = lower(a.email)
+       where c.linked_user = p_user and a.status = 'Attended'
+         and a.starts_at <= p_now and a.starts_at > p_now - interval '6 months')
+  )::integer
 $$;
 
 --
@@ -11851,7 +12003,7 @@ COMMENT ON FUNCTION public.tournament_answers_open(t public.tournaments) IS 'Pla
 -- Name: tournament_calendar(); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.tournament_calendar() RETURNS TABLE(id uuid, name text, starts_on date, ends_on date, pool_name text, price_cents integer, response_due_on date, payment_due_on date, is_big boolean, golden_gate_from date, field_cap integer, goalie_cap integer, team_count smallint, teams_published boolean, answers_open boolean, field_taken integer, goalie_taken integer, my_answer text, my_role text, my_status text, my_place integer, my_team smallint, refund_until date, my_payment text, my_payment_cents integer, my_pay_by date)
+CREATE FUNCTION public.tournament_calendar() RETURNS TABLE(id uuid, name text, starts_on date, ends_on date, pool_name text, price_cents integer, response_due_on date, payment_due_on date, is_big boolean, golden_gate_from date, field_cap integer, goalie_cap integer, team_count smallint, teams_published boolean, answers_open boolean, field_taken integer, goalie_taken integer, my_answer text, my_role text, my_status text, my_place integer, my_team smallint, refund_until date, my_payment text, my_payment_cents integer, my_pay_by date, my_cap text)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -11876,7 +12028,7 @@ begin
       coalesce((select tp.amount_cents from public.tournament_payments tp
                 where tp.tournament_id = t.id and tp.user_id = auth.uid() and tp.status in ('paid', 'dropped', 'refund')
                 order by tp.status = 'paid' desc, greatest(tp.refund_owed_at, tp.left_at) desc limit 1), t.price_cents),
-      case when me.status = 'spot' then public.tournament_pay_by(t, me.spot_at) end
+      case when me.status = 'spot' then public.tournament_pay_by(t, me.spot_at) end, me.cap
     from public.tournaments t
     left join public.tournament_players me on me.tournament_id = t.id and me.user_id = auth.uid()
     cross join lateral (
@@ -11893,7 +12045,19 @@ $$;
 -- Name: FUNCTION tournament_calendar(); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.tournament_calendar() IS 'Upcoming tournaments for signed-in players, with their own answer, spot, payment and published team, and the Monday of each flagged tournament week.';
+COMMENT ON FUNCTION public.tournament_calendar() IS 'Upcoming tournaments for signed-in players, with their own answer, spot, payment, cap and published team, and the Monday of each flagged tournament week.';
+
+--
+-- Name: tournament_cap_fits(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.tournament_cap_fits(p_role text, p_cap text) RETURNS boolean
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $_$
+  select case p_role when 'goalie' then p_cap in ('1', '1A', '13')
+                     when 'field' then p_cap ~ '^([2-9]|1[0-5])$' else false end
+$_$;
 
 --
 -- Name: tournament_checkout_closed(uuid); Type: FUNCTION; Schema: public; Owner: -
@@ -12018,7 +12182,9 @@ CREATE TABLE public.tournament_players (
     spot_at timestamp with time zone,
     pay_reminded_at timestamp with time zone,
     pay_late_told_at timestamp with time zone,
+    cap text,
     CONSTRAINT tournament_players_answer_check CHECK ((answer = ANY (ARRAY['in'::text, 'maybe'::text, 'out'::text]))),
+    CONSTRAINT tournament_players_cap_fits CHECK (((cap IS NULL) OR ((NOT (status IS DISTINCT FROM 'spot'::text)) AND public.tournament_cap_fits(role, cap)))),
     CONSTRAINT tournament_players_in CHECK (
 CASE
     WHEN (answer = 'in'::text) THEN ((role IS NOT NULL) AND (status IS NOT NULL) AND (said_in_at IS NOT NULL))
@@ -12048,6 +12214,12 @@ COMMENT ON COLUMN public.tournament_players.said_in_at IS 'When their current In
 --
 
 COMMENT ON COLUMN public.tournament_players.spot_at IS 'When they got their current spot. A spot given near or after the pay-by date gets 3 days to pay.';
+
+--
+-- Name: COLUMN tournament_players.cap; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.tournament_players.cap IS 'The cap number a coach saved for them. Cleared when they lose the spot or change position or team.';
 
 --
 -- Name: tournament_payment_state(public.tournaments, public.tournament_players); Type: FUNCTION; Schema: public; Owner: -
@@ -12125,7 +12297,7 @@ begin
       select p.tournament_id, jsonb_agg(
         case when staff then jsonb_build_object(
           'user_id', p.user_id, 'name', public.person_name(p.user_id), 'answer', p.answer, 'role', p.role,
-          'status', p.status, 'said_in_at', p.said_in_at, 'team', p.team, 'cap_numbers', pf.cap_numbers,
+          'status', p.status, 'said_in_at', p.said_in_at, 'team', p.team, 'cap_numbers', pf.cap_numbers, 'cap', p.cap,
           'payment', public.tournament_payment_state(t, p), 'pay_by', public.tournament_pay_by(t, p.spot_at)
         ) else jsonb_build_object(
           'name', coalesce(nullif(btrim(pf.first_name || case when pf.last_name <> ''
@@ -14967,8 +15139,10 @@ CREATE TABLE public.settings (
     bookings_paused_note text,
     bookings_paused_by uuid,
     features jsonb DEFAULT '{}'::jsonb NOT NULL,
+    cap_tie_days integer DEFAULT 7 NOT NULL,
     CONSTRAINT settings_auto_promote_hours_check CHECK ((auto_promote_hours >= 0)),
     CONSTRAINT settings_bookings_paused_note_check CHECK ((char_length(bookings_paused_note) <= 300)),
+    CONSTRAINT settings_cap_tie_days_check CHECK (((cap_tie_days >= 0) AND (cap_tie_days <= 60))),
     CONSTRAINT settings_drop_in_cents_check CHECK ((drop_in_cents >= 0)),
     CONSTRAINT settings_features_check CHECK ((jsonb_typeof(features) = 'object'::text)),
     CONSTRAINT settings_full_refund_hours_check CHECK ((full_refund_hours >= 0)),
@@ -15040,6 +15214,12 @@ COMMENT ON COLUMN public.settings.bookings_paused_at IS 'When an admin paused bo
 --
 
 COMMENT ON COLUMN public.settings.features IS 'Feature switches an admin has changed from feature_defaults(). Change it only with coach_set_features().';
+
+--
+-- Name: COLUMN settings.cap_tie_days; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.cap_tie_days IS 'Everyone who says In within this many days of a tournament being announced ties for first when picks clash.';
 
 --
 -- Name: signup_checkout_attempts; Type: TABLE; Schema: public; Owner: -
@@ -16652,6 +16832,12 @@ CREATE INDEX tournament_payments_user_idx ON public.tournament_payments USING bt
 CREATE INDEX tournament_players_line_idx ON public.tournament_players USING btree (tournament_id, role, status, said_in_at);
 
 --
+-- Name: tournament_players_one_cap; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX tournament_players_one_cap ON public.tournament_players USING btree (tournament_id, COALESCE((team)::integer, 0), cap) WHERE (cap IS NOT NULL);
+
+--
 -- Name: tournament_players_user_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -17028,6 +17214,12 @@ CREATE TRIGGER signups_refund_owed BEFORE UPDATE OF status ON public.signups FOR
 --
 
 CREATE TRIGGER tiers_feature_switch BEFORE INSERT OR DELETE OR UPDATE ON public.tiers FOR EACH ROW EXECUTE FUNCTION public.refuse_tier_changes_when_off();
+
+--
+-- Name: tournament_players tournament_players_cap; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tournament_players_cap BEFORE UPDATE ON public.tournament_players FOR EACH ROW EXECUTE FUNCTION public.clear_tournament_cap();
 
 --
 -- Name: tournament_players tournament_players_money; Type: TRIGGER; Schema: public; Owner: -
@@ -19049,6 +19241,12 @@ GRANT ALL ON FUNCTION public.clear_my_discount_code() TO authenticated;
 REVOKE ALL ON FUNCTION public.clear_test_mode_data(p_confirm text) FROM PUBLIC;
 
 --
+-- Name: FUNCTION clear_tournament_cap(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.clear_tournament_cap() FROM PUBLIC;
+
+--
 -- Name: FUNCTION close_account(p_user uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -19599,6 +19797,14 @@ GRANT ALL ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date
 GRANT ALL ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer, p_refund_until date) TO authenticated;
 
 --
+-- Name: FUNCTION coach_save_tournament_caps(p_tournament uuid, p_caps jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_save_tournament_caps(p_tournament uuid, p_caps jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_save_tournament_caps(p_tournament uuid, p_caps jsonb) TO service_role;
+GRANT ALL ON FUNCTION public.coach_save_tournament_caps(p_tournament uuid, p_caps jsonb) TO authenticated;
+
+--
 -- Name: FUNCTION coach_save_video_clip(p_kind text, p_target text, p_title text, p_url text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -19701,6 +19907,14 @@ GRANT ALL ON FUNCTION public.coach_set_tournament_teams(p_tournament uuid, p_tea
 REVOKE ALL ON FUNCTION public.coach_staff_invites() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_staff_invites() TO service_role;
 GRANT ALL ON FUNCTION public.coach_staff_invites() TO authenticated;
+
+--
+-- Name: FUNCTION coach_suggest_tournament_caps(p_tournament uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_suggest_tournament_caps(p_tournament uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_suggest_tournament_caps(p_tournament uuid) TO service_role;
+GRANT ALL ON FUNCTION public.coach_suggest_tournament_caps(p_tournament uuid) TO authenticated;
 
 --
 -- Name: FUNCTION coach_teamup_duplicates(); Type: ACL; Schema: public; Owner: -
@@ -21044,6 +21258,12 @@ REVOKE ALL ON FUNCTION public.practice_to_push() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.practice_to_push() TO service_role;
 
 --
+-- Name: FUNCTION practices_attended(p_user uuid, p_now timestamp with time zone); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.practices_attended(p_user uuid, p_now timestamp with time zone) FROM PUBLIC;
+
+--
 -- Name: FUNCTION prevent_signup_practice_change(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -21814,6 +22034,12 @@ GRANT ALL ON FUNCTION public.tournament_answers_open(t public.tournaments) TO se
 REVOKE ALL ON FUNCTION public.tournament_calendar() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.tournament_calendar() TO service_role;
 GRANT ALL ON FUNCTION public.tournament_calendar() TO authenticated;
+
+--
+-- Name: FUNCTION tournament_cap_fits(p_role text, p_cap text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.tournament_cap_fits(p_role text, p_cap text) FROM PUBLIC;
 
 --
 -- Name: FUNCTION tournament_checkout_closed(p_payment uuid); Type: ACL; Schema: public; Owner: -

@@ -9863,6 +9863,7 @@ rollback;
 \i supabase/migrations/20261228090000_feature_switches.sql
 \i supabase/migrations/20261228120000_tournament_rosters.sql
 \i supabase/migrations/20261228150000_tournament_payments.sql
+\i supabase/migrations/20261228180000_tournament_caps.sql
 \i supabase/migrations/20261228190000_consolidate_booking_functions.sql
 -- Coach review: the new skills are on the checklist under the right tiers.
 begin;
@@ -10289,11 +10290,9 @@ select pg_temp.fails('tournament pay: the pay-by date can''t have passed',
   format('select pg_temp.tp_save(%L, %L, 6000, -1, 10)', :'tp_id', :'tp_today'), 'hasn''t passed');
 select pg_temp.as_user(:'TP_A');
 select public.answer_tournament(:'tp_id', 'in', 'field');
-select pg_temp.chk('tournament export retains the cap field', exists (
-  select 1 from jsonb_array_elements(public.my_data() -> 'tournaments') as exported(tournament)
-  join public.tournament_players p on p.tournament_id = :'tp_id' and p.user_id = :'TP_A'
-  where exported.tournament ->> 'name' = 'Bay Open'
-    and exported.tournament -> 'cap' = coalesce(to_jsonb(p) -> 'cap', 'null'::jsonb)));
+update public.tournament_players set cap = '7' where tournament_id = :'tp_id' and user_id = :'TP_A';
+select pg_temp.chk('tournament export retains the assigned cap',
+  public.my_data() -> 'tournaments' @> '[{"name":"Bay Open","cap":"7"}]');
 select pg_temp.chk('tournament pay: nothing is due until all three details are set',
   (select my_payment is null from public.tournament_calendar() where id = :'tp_id'));
 reset role;
@@ -10491,6 +10490,148 @@ select pg_temp.fails('tournament pay: a card payment is refunded, not unmarked',
 reset role;
 select pg_temp.chk('tournament pay: the go-live clean-up removes test payments',
   (public.clear_test_mode_data() #>> '{deleted,tournament_payments}')::int > 5);
+rollback;
+
+-- Tournament cap numbers (20261228180000).
+begin;
+\set TC_COACH 91ab0000-0000-0000-0000-0000000000c0
+\set TC_A 91ab0000-0000-0000-0000-0000000000a1
+\set TC_B 91ab0000-0000-0000-0000-0000000000a2
+\set TC_C 91ab0000-0000-0000-0000-0000000000a3
+\set TC_D 91ab0000-0000-0000-0000-0000000000a4
+\set TC_G 91ab0000-0000-0000-0000-0000000000a5
+\set TC_H 91ab0000-0000-0000-0000-0000000000a6
+\set TC_T 91ab0000-0000-0000-0000-0000000000f1
+\set TC_PR 91ab0000-0000-0000-0000-0000000000f2
+select pg_temp.acct(:'TC_COACH', 'Cam', 'Coach', date '1990-01-01');
+select pg_temp.acct(:'TC_A', 'Ana', 'Alpha', date '1990-01-01');
+select pg_temp.acct(:'TC_B', 'Bo', 'Bravo', date '1990-01-01');
+select pg_temp.acct(:'TC_C', 'Cy', 'Charlie', date '1990-01-01');
+select pg_temp.acct(:'TC_D', 'Di', 'Delta', date '1990-01-01');
+select pg_temp.acct(:'TC_G', 'Gus', 'Goal', date '1990-01-01');
+select pg_temp.acct(:'TC_H', 'Hal', 'Hands', date '1990-01-01');
+update public.profiles set role = 'coach' where id = :'TC_COACH';
+insert into public.tournaments (id, name, starts_on, ends_on, field_cap, goalie_cap, announced_at)
+  values (:'TC_T', 'Caps', current_date + 30, current_date + 31, 10, 3, now() - interval '20 days');
+create function pg_temp.tc_picks(u uuid, picks text[], saved timestamptz) returns void language sql as $$
+  update public.profiles set cap_numbers = picks,
+    cap_numbers_added = (select jsonb_object_agg(n, saved) from unnest(picks) n) where id = u $$;
+-- A and B said In during the first week, B first; C and D came later, C first.
+insert into public.tournament_players (tournament_id, user_id, answer, role, status, said_in_at)
+select :'TC_T', x.u::uuid, 'in', x.r, 'spot', now() - x.ago::interval from (values
+  (:'TC_A', 'field', '14 days'), (:'TC_B', 'field', '19 days'), (:'TC_C', 'field', '10 days'),
+  (:'TC_D', 'field', '9 days'), (:'TC_G', 'goalie', '18 days'), (:'TC_H', 'goalie', '17 days')) x(u, r, ago);
+create function pg_temp.tc(u uuid) returns text language sql security definer as $$
+  select concat_ws('/', x ->> 'cap', coalesce(x ->> 'choice', '-'))
+  from (select public.coach_suggest_tournament_caps('91ab0000-0000-0000-0000-0000000000f1') -> u::text as x) y $$;
+
+select pg_temp.tc_picks(:'TC_A', '{7,8}', now() - interval '1 day');
+select pg_temp.tc_picks(:'TC_B', '{7,9}', now() - interval '3 days');
+select pg_temp.tc_picks(:'TC_C', '{9,7}', now() - interval '9 days');
+select pg_temp.tc_picks(:'TC_D', '{9,7}', now() - interval '10 days');
+select pg_temp.tc_picks(:'TC_G', '{7,13}', now());
+select pg_temp.as_user(:'TC_COACH');
+select pg_temp.chk('caps: within the first week, whoever saved the number earliest gets it when attendance ties',
+  pg_temp.tc(:'TC_B') = '7/1' and pg_temp.tc(:'TC_A') = '8/2');
+select pg_temp.chk('caps: a first choice beats a second choice, even from someone who said In earlier',
+  pg_temp.tc(:'TC_C') = '9/1');
+select pg_temp.chk('caps: after the first week, saying In first wins over saving the number first',
+  pg_temp.tc(:'TC_D') = '2/-');
+select pg_temp.chk('caps: a pick that doesn''t fit is skipped, and a player without picks gets a free number',
+  pg_temp.tc(:'TC_G') = '13/2' and pg_temp.tc(:'TC_H') = '1/-');
+reset role;
+insert into public.practices (id, title, starts_at, ends_at)
+  values (:'TC_PR', 'Pool', now() - interval '30 days', now() - interval '30 days' + interval '2 hours');
+insert into public.signups (practice_id, user_id, role, status, paid_via, amount_cents)
+  values (:'TC_PR', :'TC_A', 'field', 'confirmed', 'comp', 0);
+select pg_temp.as_user(:'TC_COACH');
+select pg_temp.chk('caps: attendance settles a tie before the date the number was saved',
+  pg_temp.tc(:'TC_A') = '7/1' and pg_temp.tc(:'TC_B') = '2/-');
+reset role;
+update public.practices set starts_at = now() - interval '7 months',
+  ends_at = now() - interval '7 months' + interval '2 hours'
+  where id = :'TC_PR';
+select pg_temp.as_user(:'TC_COACH');
+select pg_temp.chk('caps: attendance goes back 6 months', pg_temp.tc(:'TC_B') = '7/1');
+reset role;
+update public.practices set starts_at = now() - interval '30 days',
+  ends_at = now() - interval '30 days' + interval '2 hours'
+  where id = :'TC_PR';
+update public.settings set cap_tie_days = 0;
+select pg_temp.as_user(:'TC_COACH');
+select pg_temp.chk('caps: with no tie days, saying In first wins over attendance', pg_temp.tc(:'TC_B') = '7/1');
+reset role;
+update public.settings set cap_tie_days = 7;
+
+-- Saving.
+select pg_temp.as_user(:'TC_A');
+select pg_temp.fails('caps: players can''t save them',
+  format('select public.coach_save_tournament_caps(%L, %L)', :'TC_T', jsonb_build_object(:'TC_A', '7')),
+  'Coaches only');
+select pg_temp.fails('caps: players can''t ask for suggestions',
+  format('select public.coach_suggest_tournament_caps(%L)', :'TC_T'), 'Coaches only');
+select pg_temp.as_user(:'TC_COACH');
+select pg_temp.fails('caps: no number twice on a team',
+  format('select public.coach_save_tournament_caps(%L, %L)', :'TC_T',
+    jsonb_build_object(:'TC_A', '7', :'TC_B', '7')), 'same team have cap 7');
+select pg_temp.fails('caps: a field player can''t wear 1',
+  format('select public.coach_save_tournament_caps(%L, %L)', :'TC_T', jsonb_build_object(:'TC_A', '1')),
+  'Ana Alpha''s cap doesn''t fit');
+select pg_temp.fails('caps: a goalie can''t wear 7',
+  format('select public.coach_save_tournament_caps(%L, %L)', :'TC_T', jsonb_build_object(:'TC_G', '7')),
+  'doesn''t fit their position');
+select pg_temp.fails('caps: only players with a spot get one',
+  format('select public.coach_save_tournament_caps(%L, %L)', :'TC_T', jsonb_build_object(:'TC_COACH', '7')),
+  'roster changed');
+select public.coach_save_tournament_caps(:'TC_T', jsonb_build_object(:'TC_A', '7', :'TC_B', '8', :'TC_G', '13'));
+select pg_temp.fails('caps: a number someone else keeps can''t be given out',
+  format('select public.coach_save_tournament_caps(%L, %L)', :'TC_T', jsonb_build_object(:'TC_C', '13')),
+  'have cap 13');
+select public.coach_save_tournament_caps(:'TC_T', jsonb_build_object(:'TC_A', '8', :'TC_B', '7'));
+select pg_temp.as_user(:'TC_B');
+select pg_temp.chk('caps: two players can swap, and each sees their own',
+  (select my_cap = '7' from public.tournament_calendar() where id = :'TC_T')
+  and public.my_data() #>> '{tournaments,0,cap}' = '7');
+select pg_temp.chk('caps: players don''t get anyone else''s number',
+  not jsonb_path_exists(public.tournament_rosters() -> :'TC_T', '$[*].cap'));
+
+-- Two teams each have their own set.
+reset role;
+update public.tournaments set team_count = 2 where id = :'TC_T';
+select pg_temp.as_user(:'TC_COACH');
+select pg_temp.fails('caps: teams come first',
+  format('select public.coach_suggest_tournament_caps(%L)', :'TC_T'), 'Put every player on a team');
+select public.coach_set_tournament_teams(:'TC_T',
+  jsonb_build_object(:'TC_A', 1, :'TC_B', 2, :'TC_C', 1, :'TC_D', 2, :'TC_G', 1, :'TC_H', 2));
+select pg_temp.chk('caps: changing teams clears the numbers',
+  not jsonb_path_exists(public.tournament_rosters() -> :'TC_T', '$[*].cap ? (@ != null)'));
+select pg_temp.chk('caps: the same pick works on both teams',
+  pg_temp.tc(:'TC_A') = '7/1' and pg_temp.tc(:'TC_B') = '7/1');
+select public.coach_save_tournament_caps(:'TC_T', jsonb_build_object(:'TC_A', '7', :'TC_B', '7'));
+select public.coach_remove_tournament_player(:'TC_T', :'TC_A');
+select public.coach_give_tournament_spot(:'TC_T', :'TC_A', 'field');
+select pg_temp.as_user(:'TC_A');
+select pg_temp.chk('caps: leaving the roster gives up the number',
+  (select my_status = 'spot' and my_cap is null from public.tournament_calendar() where id = :'TC_T'));
+
+-- More players than numbers.
+reset role;
+update public.tournaments set team_count = 1 where id = :'TC_T';
+update public.tournament_players set team = null where tournament_id = :'TC_T';
+update public.profiles set cap_numbers = null, cap_numbers_added = null where id::text like '91ab0000%';
+insert into auth.users (id, email) select ('91ab0000-0000-0000-0000-0000000001' || lpad(n::text, 2, '0'))::uuid,
+  'caps' || n || '@example.test' from generate_series(1, 12) n;
+insert into public.tournament_players (tournament_id, user_id, answer, role, status, said_in_at)
+select :'TC_T', ('91ab0000-0000-0000-0000-0000000001' || lpad(n::text, 2, '0'))::uuid, 'in', 'field', 'spot', now()
+from generate_series(1, 12) n;
+select pg_temp.as_user(:'TC_COACH');
+select pg_temp.chk('caps: no suggestion repeats a number, and players left over get none',
+  (select count(*) = 18 and count(v ->> 'cap') = 16 and count(distinct v ->> 'cap') = 16
+   from jsonb_each(public.coach_suggest_tournament_caps(:'TC_T')) e(k, v)));
+reset role;
+select pg_temp.chk('caps: sessions have no cap numbers', not exists (
+  select 1 from information_schema.columns where table_schema = 'public' and table_name in ('signups', 'practices')
+    and column_name = 'cap'));
 rollback;
 
 -- Browser roles should not have maintenance rights from earlier GRANT ALL statements.

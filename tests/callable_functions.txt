@@ -76,6 +76,7 @@ public.coach_revoke_credits(uuid) | authenticated | coach
 public.coach_save_discount_code(uuid,text,integer,date,date,integer,boolean,uuid[],boolean,text) | authenticated | coach,own
 public.coach_save_pause(uuid,date,date,text) | authenticated | admin,own
 public.coach_save_play(text,text,jsonb,text,uuid,boolean) | authenticated | coach,own
+public.coach_save_tournament_caps(uuid,jsonb) | authenticated | coach,own
 public.coach_save_video_clip(text,text,text,text) | authenticated | coach,own
 public.coach_set_blocked(uuid,boolean,text) | authenticated | coach
 public.coach_set_bookings_paused(boolean,text) | authenticated | admin,own
@@ -88,6 +89,7 @@ public.coach_set_skill_note(uuid,text,text) | authenticated | coach,own
 public.coach_set_staff_note(uuid,text) | authenticated | admin,own
 public.coach_set_tier(uuid,uuid,date,text) | authenticated | coach
 public.coach_staff_invites() | authenticated | admin
+public.coach_suggest_tournament_caps(uuid) | authenticated | coach
 public.coach_teamup_duplicates() | authenticated | coach
 public.coach_teamup_history(uuid) | authenticated | coach
 public.coach_teamup_import_begin(jsonb) | authenticated | coach,own
