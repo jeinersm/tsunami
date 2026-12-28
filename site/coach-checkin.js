@@ -1,4 +1,5 @@
 // Staff check-in, team assignments, walk-ins, and end-of-practice attendance.
+import { createCheckinQueue } from "./checkin-queue.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { DECK_SHEET } from "./saved-schedule.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
@@ -31,6 +32,7 @@ export function createCoachCheckin({
   isBusy,
   now,
   isCurrent,
+  currentUser,
   renderAtTop,
   dropInCents,
   isStaff,
@@ -222,25 +224,41 @@ export function createCoachCheckin({
       const code = !c.code && now() >= checkinOpens(p) && now() <= p.end
         ? await rpc("staff_checkin_code", { p_practice: c.id }).catch(() => null)
         : c.code;
-      if (current()) Object.assign(c, { rows, code, err: null });
+      if (current()) Object.assign(c, { rows: queue.applyTo(rows), code, err: null });
     } catch (e) {
       if (current()) c.err = e.message;
     }
   }
-  // Tapping people in has to be quick at the pool: change the row at once, then tell the database (no full reload).
+  // Tapping people in has to be quick at the pool: change the row at once, then tell the database (no full reload). With
+  // no signal the tap waits in the queue and the row says so.
   const tapBuzz = () => navigator.vibrate?.(12);
-  async function ciToggle(s) {
-    const was = s.checked_in_at;
-    s.checked_in_at = was ? null : new Date().toISOString();
-    if (!was) tapBuzz();
-    renderRows();
-    try {
-      s.checked_in_at = await rpc("staff_check_in", { p_signup: s.signup_id, p_here: !was });
-      if (!was) s.no_show = false;
-    } catch (e) {
-      s.checked_in_at = was;
-      toast(e.message, true);
-    }
+  let screen = null; // the check-in last drawn
+  const onScreen = () => screen && isCurrent(screen);
+  const rowOf = (id) => (onScreen() && screen.rows?.find((s) => s.signup_id === id)) || null;
+  const was = new Map(); // signup id -> when they were checked in before the last tap, to put back if it's refused
+  const queue = createCheckinQueue({
+    send: (signup, here) => rpc("staff_check_in", { p_signup: signup, p_here: here }),
+    userId: currentUser,
+    changed: () => onScreen() && renderRows(),
+    sent: (id, at) => {
+      const s = rowOf(id);
+      if (!s) return;
+      s.checked_in_at = at;
+      if (at) s.no_show = false;
+    },
+    refused: (id, here, e) => {
+      const s = rowOf(id);
+      if (s) s.checked_in_at = here ? null : was.get(id) || new Date().toISOString();
+      toast((s ? fullName(s) + ": " : "") + e.message, true);
+    },
+    caughtUp: (n) => toast(plural(n, "check-in") + " sent."),
+  });
+  function ciToggle(s) {
+    const here = !s.checked_in_at;
+    was.set(s.signup_id, s.checked_in_at);
+    s.checked_in_at = here ? new Date().toISOString() : null;
+    if (here) tapBuzz();
+    queue.tap(s.signup_id, here);
     renderRows();
   }
   // A cohort describes skill, independent of membership and signup eligibility.
@@ -380,6 +398,7 @@ export function createCoachCheckin({
   }
   function view(c, p) {
     purgeExpiredIce();
+    screen = c;
     const back = h("a", { href: p ? "#practice-" + p.id : "#practices", class: "link", text: "← Practices" });
     if (isStaffRole() && !isStaff()) return [back, twoStepPanel()];
     if (!isStaff()) {
@@ -478,6 +497,16 @@ export function createCoachCheckin({
       }),
     );
     const out = [topRow, c.mode === "teams" ? compact : head];
+    const waiting = queue.waitingCount();
+    if (waiting) {
+      out.push(h("div", {
+        class: "banner",
+        id: "ci-waiting",
+        role: "status",
+        text: plural(waiting, "check-in") + " waiting for a signal. This device keeps trying and sends " +
+          (waiting === 1 ? "it" : "them") + " when you're back online.",
+      }));
+    }
     if (!open && c.mode !== "teams") {
       out.push(h("div", {
         class: "banner info",
@@ -650,6 +679,7 @@ export function createCoachCheckin({
       h("span", { class: "chip " + payChip(s)[1], text: payChip(s)[0] }),
       teamChip(s.team),
       s.walk_in ? h("span", { class: "chip", text: "Walk-in" }) : null,
+      queue.waiting(s.signup_id) ? h("span", { class: "chip warn", text: "Not sent yet" }) : null,
       s.medical_notes ? h("span", { class: "chip bad", text: "Medical note" }) : null,
       s.warning || usawPrompting(s.usaw_status) ? h("span", { class: "chip warn", text: "USA Water Polo" }) : null,
       bday ? h("span", { class: "chip bday", text: bday }) : null,
@@ -1195,5 +1225,5 @@ export function createCoachCheckin({
     show();
   }
 
-  return { readScreen, view };
+  return { readScreen, resumeCheckins: queue.resume, view };
 }
