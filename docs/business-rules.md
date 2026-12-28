@@ -39,7 +39,7 @@ Pricing and plans
 - **Complimentary** plan, as in TeamUp, current members kept on it: financial aid on request, $0; only coaches assign it;
   hidden from the plans players can buy; covers unlimited practices, Olympic Club and bootcamps, all free. It is the only
   thing that makes Olympic Club free.
-- **Tiers off for now.** When added (including a future Comp tier) they only control who can sign up or get early
+- **Tiers off for now.** An admin can turn them on in Setup, Features (`tiers`). When added (including a future Comp tier) they only control who can sign up or get early
   access; they never cover fees. TeamUp's "Tsunami Member" and "Tsunami Waitlist" ($0 tags) are not migrated.
 
 Cancellations and refunds (replaces 24 h full / 50% / 3 h)
