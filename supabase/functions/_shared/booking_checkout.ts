@@ -91,7 +91,7 @@ export async function bookingCheckout(
     let session: Stripe.Checkout.Session = await sessions.retrieve(id);
     // A legacy session is not part of this reservation until it is saved.
     if (!reservation.session_id) {
-      const saved = await deps.rpc<boolean>("save_booking_checkout", {
+      const saved = await deps.rpc("save_booking_checkout", {
         p_kind: kind,
         p_booking: booking,
         p_reservation: reservation.id,

@@ -7,13 +7,14 @@ import {
   stripe,
   stripeNotReady,
   TWO_STEP_NEEDED,
+  withCors,
 } from "../_shared/lib.ts";
 import { reconcileExpiredPackCheckout } from "../_shared/pack.ts";
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const STRIPE_CASE = /^[A-Za-z0-9_-]{6,100}$/;
 
-Deno.serve(async (req) => {
+async function handle(req: Request): Promise<Response> {
   const early = preflight(req);
   if (early) return early;
   const caller = await callerFromRequest(req);
@@ -45,4 +46,6 @@ Deno.serve(async (req) => {
     console.error("reconcile-pack-checkout failed", e instanceof Error ? e.name : "unknown");
     return fail("Could not verify the checkout in Stripe. The hold was kept. Try the check again.", 502);
   }
-});
+}
+
+Deno.serve(async (req) => withCors(req, await handle(req)));

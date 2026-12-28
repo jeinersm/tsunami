@@ -5,6 +5,7 @@ import type Stripe from "npm:stripe@17.7.0";
 import { fail, json } from "../_shared/http.ts";
 import { idOf, type Rpc } from "../_shared/types.ts";
 import { applyCodeAction } from "../_shared/discounts.ts";
+import { createLogger, type LogSink, requestIdFrom } from "../_shared/log.ts";
 import { recordRefundFailed, refundFailed } from "../_shared/refund_core.ts";
 
 export type { Rpc };
@@ -15,12 +16,15 @@ export interface Deps {
   webhookSecret: string;
   cryptoProvider?: Stripe.CryptoProvider;
   log?: (msg: string, extra?: unknown) => void;
+  logSink?: LogSink;
 }
 
 type ConfirmResult = { ok: boolean; already?: boolean; reason?: string };
 
 export function makeWebhookHandler(deps: Deps) {
   return async (req: Request): Promise<Response> => {
+    const started = Date.now();
+    const slog = createLogger("stripe-webhook", { request_id: requestIdFrom(req) }, deps.logSink);
     if (req.method !== "POST") return fail("Use POST.", 405);
     const signature = req.headers.get("Stripe-Signature");
     if (!signature) return fail("Missing Stripe-Signature.", 400);
@@ -35,13 +39,21 @@ export function makeWebhookHandler(deps: Deps) {
         deps.cryptoProvider,
       );
     } catch (_e) {
+      slog.warn("signature_invalid", { duration_ms: Date.now() - started, outcome: "bad_signature" });
       return fail("Bad signature.", 400);
     }
     try {
       const result = await handleEvent(event, deps);
+      slog.info(event.type, { stripe_event_id: event.id, duration_ms: Date.now() - started, outcome: "ok" });
       return json({ received: true, ...result });
     } catch (e) {
       // A 500 makes Stripe retry the event later; every step below is safe to repeat.
+      slog.error(event.type, {
+        stripe_event_id: event.id,
+        duration_ms: Date.now() - started,
+        outcome: "error",
+        error: e,
+      });
       deps.log?.(`stripe-webhook ${event.type} ${event.id} failed`, e instanceof Error ? e.message : e);
       return fail("Webhook handling failed; Stripe will retry.", 500);
     }
@@ -79,6 +91,9 @@ export async function handleEvent(event: Stripe.Event, deps: Deps): Promise<Reco
     case "refund.failed":
     case "refund.updated":
       return await refundChanged(event.data.object as Stripe.Refund, deps);
+    case "charge.dispute.created":
+    case "charge.dispute.closed":
+      return await disputeChanged(event.type, event.data.object as Stripe.Dispute, deps);
     default:
       // checkout.session.expired is ignored on purpose: holds expire in the database and the cron releases them.
       return { ignored: event.type };
@@ -419,6 +434,7 @@ async function recordSucceededRefunds(intent: string, deps: Deps) {
         p_intent: intent,
         p_refund: refund.id,
         p_amount: refund.amount,
+        ...(refund.metadata?.request_id ? { p_request_id: refund.metadata.request_id } : {}),
       });
       if (
         refund.metadata?.signup_id || refund.metadata?.kind === "membership_once" || refund.metadata?.kind === "pack"
@@ -457,6 +473,7 @@ async function refundChanged(refund: Stripe.Refund, deps: Deps) {
       p_intent: idOf(refund.payment_intent),
       p_refund: refund.id,
       p_amount: refund.amount,
+      ...(refund.metadata?.request_id ? { p_request_id: refund.metadata.request_id } : {}),
     });
   }
   if (refundFailed(refund)) {
@@ -468,4 +485,44 @@ async function refundChanged(refund: Stripe.Refund, deps: Deps) {
     await deps.rpc("update_coach_charge_refund_status", { p_refund: refund.id, p_status: refund.status });
   }
   return { ignored: `refund ${refund.status}` };
+}
+// Record Stripe charge disputes (chargebacks) in the admin audit log so coaches and the treasurer see
+// them immediately with the dispute ID, amount, reason, status, and evidence deadline.
+async function disputeChanged(
+  eventType: "charge.dispute.created" | "charge.dispute.closed",
+  dispute: Stripe.Dispute,
+  deps: Deps,
+) {
+  const action = eventType === "charge.dispute.created" ? "stripe_dispute_created" : "stripe_dispute_closed";
+  const amount = `$${(dispute.amount / 100).toFixed(2)} ${(dispute.currency ?? "usd").toUpperCase()}`;
+  const dueBy = dispute.evidence_details?.due_by
+    ? new Date(dispute.evidence_details.due_by * 1000).toISOString()
+    : null;
+  const chargeId = idOf(dispute.charge);
+  const paymentIntent = idOf(dispute.payment_intent);
+  const summary = eventType === "charge.dispute.created"
+    ? `Stripe dispute opened (${dispute.id}): ${amount} — ${dispute.reason}${
+      dueBy ? ` (evidence due ${dueBy.slice(0, 10)})` : ""
+    }`
+    : `Stripe dispute closed (${dispute.id}): ${amount} — ${dispute.status}`;
+  const details = {
+    dispute_id: dispute.id,
+    charge_id: chargeId,
+    payment_intent: paymentIntent,
+    amount_cents: dispute.amount,
+    currency: dispute.currency,
+    reason: dispute.reason,
+    status: dispute.status,
+    evidence_due_by: dueBy,
+  };
+  await deps.rpc("log_action", {
+    p_actor: null,
+    p_action: action,
+    p_subject: null,
+    p_practice: null,
+    p_summary: summary,
+    p_details: details,
+  });
+  deps.log?.(summary, details);
+  return { dispute: dispute.id, status: dispute.status, action };
 }

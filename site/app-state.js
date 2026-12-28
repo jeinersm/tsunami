@@ -77,6 +77,10 @@ export const S = {
   problems: [],
 };
 // Tiers stay off until the team decides what they are (Dec 12). The database keeps them; the screens hide them.
+export const S_UI_KEYS = Object.freeze(
+  "allNeeds justIn playId goTo coachTab view tab open manage menu readyScreen err confirming authMode signUpSent recovery problems"
+    .split(" "),
+);
 export const TIERS_ON = false;
 export let busy = false;
 // While something is saving, buttons are off. That shows through a class on #app, switched on and off directly, not
@@ -402,7 +406,7 @@ export function reportProblem() {
     h("p", {
       class: "sub",
       text:
-        "The coaches also get the screens you opened, the buttons you tapped, any errors and the kind of phone. They don't get your name, so add it if you'd like an answer.",
+        "The coaches also get the screens you opened, the buttons you tapped, any errors and the kind of phone. They don't get your name, so add it if you'd like an answer. Don't include passwords, card numbers, or medical details.",
     }),
     h(
       "div",
