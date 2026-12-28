@@ -406,9 +406,8 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     /Tap where 1 moves next\./.test(await quiz.innerText()),
     "plays: Tap the pool switches to spatial movement questions",
   );
-  const quizPool = quiz.locator("svg.quiz-pool");
-  await quizPool.scrollIntoViewIfNeeded();
-  const poolBox = await quizPool.boundingBox();
+  await quiz.locator("svg.quiz-pool").scrollIntoViewIfNeeded();
+  const poolBox = await quiz.locator("svg.quiz-pool").boundingBox();
   await t.p.mouse.click(poolBox.x + poolBox.width * (100 / 720), poolBox.y + poolBox.height * (215 / 415));
   ok(
     /Right!/.test(await quiz.getByRole("status").innerText()),

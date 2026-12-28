@@ -127,6 +127,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
     preview: false,
     dirty: false,
     error: null,
+    history: [],
   };
   const firstSpot = (step) => Object.keys(step.at)[0] || "1";
   state.selected = firstSpot(state.steps[0]);
@@ -136,6 +137,20 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
     state.dirty = true;
     state.error = null;
   };
+  const pushUndo = () => {
+    state.history.push({ steps: clone(state.steps), index: state.index, selected: state.selected });
+    if (state.history.length > 10) state.history.shift();
+  };
+  function undo() {
+    const snap = state.history.pop();
+    if (!snap) return;
+    state.steps = snap.steps;
+    state.index = snap.index;
+    state.selected = snap.selected;
+    state.drawingArrow = false;
+    touch();
+    draw();
+  }
 
   function svgPoint(pool, event) {
     const rect = pool.getBoundingClientRect();
@@ -193,6 +208,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
   }
 
   function applyTemplate(key) {
+    pushUndo();
     const tpl = TEMPLATES[key];
     state.kind = tpl.kind;
     state.formation = key;
@@ -206,6 +222,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
 
   function addStep() {
     if (state.steps.length >= 40) return;
+    pushUndo();
     const prev = state.steps[state.index];
     const next = {
       at: clone(prev.at),
@@ -223,6 +240,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
 
   function deleteStep() {
     if (state.steps.length <= 1) return;
+    pushUndo();
     state.steps.splice(state.index, 1);
     state.index = Math.min(state.index, state.steps.length - 1);
     if (!state.steps[state.index].at[state.selected]) state.selected = firstSpot(state.steps[state.index]);
@@ -233,6 +251,8 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
 
   function toggleSpot(spot) {
     const step = state.steps[state.index];
+    if (step.at[spot] && Object.keys(step.at).length <= 1) return;
+    pushUndo();
     if (step.at[spot]) {
       if (Object.keys(step.at).length <= 1) return;
       delete step.at[spot];
@@ -248,6 +268,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
   }
 
   function toggleBall() {
+    pushUndo();
     const step = state.steps[state.index];
     if (step.ball) delete step.ball;
     else step.ball = [360, 265];
@@ -256,6 +277,15 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
   }
 
   function buildPool(step) {
+    const boxWarn = svg("rect", {
+      x: 241,
+      y: 298,
+      width: 237,
+      height: 56,
+      rx: 4,
+      class: "editor-box-warn",
+      opacity: offenseInBox(step) ? "1" : "0",
+    });
     const lineGroup = svg("g", {});
     fill(lineGroup, arrowNodes(step.line, step.shooter));
     const draftDots = (step.line || []).map(([x, y]) =>
@@ -268,6 +298,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
         ariaLabel: "Play pool canvas. Drag players or the ball to move them.",
         showBox: true,
       },
+      boxWarn,
       lineGroup,
       draftDots,
     );
@@ -277,6 +308,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
       if (state.drawingArrow) return;
       event.preventDefault();
       event.stopPropagation();
+      pushUndo();
       drag = { target, el };
       if (target !== "ball" && state.selected !== target) {
         state.selected = target;
@@ -308,6 +340,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
       if (drag.target === "ball") step.ball = pt;
       else step.at[drag.target] = pt;
       drag.el.setAttribute("style", place(pt));
+      boxWarn.setAttribute("opacity", offenseInBox(step) ? "1" : "0");
       touch();
     });
     const finishDrag = () => {
@@ -473,6 +506,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
         class: "btn sm",
         text: "Mirror L/R",
         onclick: () => {
+          pushUndo();
           state.steps = state.steps.map((s) => mirrorStep(s, state.formation));
           state.selected = swapSpot(state.selected, state.formation);
           if (!state.steps[state.index].at[state.selected]) state.selected = firstSpot(state.steps[state.index]);
@@ -512,6 +546,12 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
           },
         })
         : null,
+      h("button", {
+        class: "btn sm ghost",
+        text: "Undo",
+        disabled: !state.history.length,
+        onclick: undo,
+      }),
       h("button", {
         class: "btn sm ghost",
         text: "Delete step",
