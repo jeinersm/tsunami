@@ -16,6 +16,8 @@ must name that same project (as the session pooler's user postgres.<project>, or
 host); otherwise nothing is read, so one project's migrations can never vouch for another project's functions.
 Run: SUPABASE_DB_URL=... python3 scripts/check_live_backend.py
 With --project-ref it only checks that the two name one project, and prints it (deploy.yml deploys to that one).
+Exits 1 when something is wrong, and 3 (NOT_YET) when production only lacks migrations or functions that are still to be
+deployed: after a merge, pages.yml then leaves the publish to the deploy that is bringing them.
 """
 
 import json
@@ -29,6 +31,8 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+NOT_YET = 3
+NOT_YET_ENDINGS = ("is not applied in production.", "is not deployed.")
 QUERY = "select version from supabase_migrations.schema_migrations order by version"
 
 
@@ -165,7 +169,7 @@ def main(argv=None):
               "run, or fix these, then publish again:", file=sys.stderr)
         for problem in problems:
             print(f"- {problem}", file=sys.stderr)
-        return 1
+        return NOT_YET if all(problem.endswith(NOT_YET_ENDINGS) for problem in problems) else 1
     print(f"Production has all {len(repo_migrations(ROOT))} migrations and {len(repo_functions(ROOT))} Edge Functions.")
     return 0
 

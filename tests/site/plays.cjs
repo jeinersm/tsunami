@@ -257,10 +257,18 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
       await sets.getByRole("button", { name: "Competitive" }).isVisible(),
     "swim-sets: opens on Recreational Fundamentals without requiring sign-in",
   );
+  ok(
+    /Eggbeater with a ball/.test(await sets.innerText()) && /25 yd or 25 m/.test(await sets.innerText()),
+    "swim-sets: recreational training includes a ball set and explains yard or meter distances",
+  );
   await sets.getByRole("button", { name: "Competitive" }).click();
   ok(/Explosive polo quickness/.test(await sets.innerText()), "swim-sets: switches to Competitive sets");
   await sets.getByRole("button", { name: "Dryland" }).click();
-  ok(/12-minute pool-deck AMRAP/.test(await sets.innerText()), "swim-sets: shows Dryland circuits");
+  ok(
+    /12-minute pool-deck AMRAP/.test(await sets.innerText()) &&
+      /Hip mobility & upper-back rotation/.test(await sets.innerText()),
+    "swim-sets: shows Dryland circuits and mobility",
+  );
   await sets.getByRole("button", { name: "Large text" }).click();
   ok(
     await sets.evaluate((el) => el.classList.contains("deck-big")),
@@ -276,6 +284,11 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     /Pool warm-up & hip pivots/.test(await off.locator("#swim-sets").innerText()) &&
       await off.getByRole("button", { name: "← Back to schedule" }).isVisible(),
     "swim-sets: offline page auto-opens #sets with a back-to-schedule button",
+  );
+  await off.getByRole("button", { name: "Goalie", exact: true }).click();
+  ok(
+    await off.getByRole("heading", { name: "Goalie legs & corner lunges" }).isVisible(),
+    "swim-sets: opens the goalie conditioning set offline",
   );
   await off.getByRole("button", { name: "← Back to schedule" }).click();
   ok(
@@ -297,8 +310,10 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     /2m box/.test(await np.locator("svg").textContent()) &&
       await np.locator("svg .goal").getAttribute("d") === "M241 61v-40h237v40" &&
       await np.locator("svg .six-mark").getAttribute("d") === "M0 391H720" &&
-      await np.locator("svg > rect").getAttribute("y") === "61",
-    "new-player: card 2 shows the 2 m box diagram",
+      await np.locator("svg > rect").getAttribute("y") === "61" &&
+      await np.locator("svg > rect").getAttribute("width") === "553" &&
+      /outside 6 m/.test(await np.innerText()) && /behind the line of the ball/.test(await np.innerText()),
+    "new-player: card 2 shows the 6 m, 5 m and 2 m lines and the full-width 2 m box",
   );
   await np.getByRole("button", { name: "3. Positions" }).click();
   const guideCap = (spot) =>
@@ -317,7 +332,11 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     "new-player: card 3 toggles between 6-on-6 and 6-on-5 US numbering",
   );
   await np.getByRole("button", { name: "4. Glossary" }).click();
-  ok(/Hole set/.test(await np.innerText()), "new-player: card 4 shows the plain-English glossary");
+  ok(
+    /Hole set/.test(await np.innerText()) && /30 seconds/.test(await np.innerText()) &&
+      /at least 20/.test(await np.innerText()) && /Pass, dribble, pop the ball up/.test(await np.innerText()),
+    "new-player: card 4 explains the shot clock and the 2027 free throw rule",
+  );
   await np.getByRole("button", { name: "5. Whistles" }).click();
   ok(
     /CWPA referee education video/.test(await np.innerText()) &&
@@ -387,7 +406,9 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     /Tap where 1 moves next\./.test(await quiz.innerText()),
     "plays: Tap the pool switches to spatial movement questions",
   );
-  const poolBox = await quiz.locator("svg.quiz-pool").boundingBox();
+  const quizPool = quiz.locator("svg.quiz-pool");
+  await quizPool.scrollIntoViewIfNeeded();
+  const poolBox = await quizPool.boundingBox();
   await t.p.mouse.click(poolBox.x + poolBox.width * (100 / 720), poolBox.y + poolBox.height * (215 / 415));
   ok(
     /Right!/.test(await quiz.getByRole("status").innerText()),
@@ -415,7 +436,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await editor.waitFor();
   const starterAtTop =
     await editor.locator('.editor-cap[data-spot="1"]').getAttribute("style") === "transform:translate(55px,160px)" &&
-    await editor.locator(".box-mark").getAttribute("d") === "M241 117V61H478V117";
+    await editor.locator(".box-mark").getAttribute("d") === "M83 117V61H636V117";
   await editor.getByLabel("Play name").fill("Test 6-in");
   await editor.getByRole("button", { name: "6-on-6 (Umbrella)" }).click();
   await editor.getByRole("button", { name: "+ Step" }).click();
