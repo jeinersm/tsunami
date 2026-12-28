@@ -1,7 +1,7 @@
 # SF Tsunami Signup App Privacy Notice
 
-**James merged the Dec 28, 2026 changes, except the legal name (added after). Not published yet.** Everything between
-the two lines is the text players will read.
+**Waiting for James's OK on two additions: the emergency sheet coaches can save or print, and playing status. James
+merged the rest on Dec 28, 2026. Not published yet.** Everything between the two lines is the text players will read.
 
 ---
 
@@ -20,7 +20,8 @@ The app is for adults. Players under 18 can't have an account.
   preference and preferred cap numbers. Some of these are optional.
 - **What you do in the app:** sign-ups, waitlists, cancellations, check-ins, attendance and no-shows, memberships and
   pauses, credits, discount codes, payments and refunds, the agreements you accepted, whether coaches may charge your
-  saved card, your progress on the skills checklist, and whether you want season notes and practice matches.
+  saved card, your progress on the skills checklist, your playing status (active, taking a break or social-only), and
+  whether you want season notes and practice matches.
 - **What the club adds:** notes coaches write about you, notes they write on your skills checklist, and a log of changes
   coaches make, such as refunds and membership edits.
 - **From other systems:** membership, payment and attendance history from TeamUp, connected to your account once your
@@ -44,6 +45,11 @@ removes all three. A few small settings, such as hiding the details in phone ale
   emergency contact, medical notes, allergies, USA Water Polo status, attendance, coaches' notes, whether a birthday is
   close, and anything owed for that session. They can also see any player's skills checklist and the notes on it.
 - **Admins** see everything above for every member, and manage memberships, payments and refunds.
+
+Coaches and admins can print an emergency sheet for a practice, or save it on their own phone in case the pool has no
+signal. It lists each player's name, position, emergency contact, medical notes and allergies. The saved copy stops
+opening 2 hours after it is saved, or 15 minutes after practice ends if that is sooner. It is deleted from the phone the
+next time check-in is opened there. Signing out doesn't delete it.
 
 Coaches and admins must sign in with a code from an authenticator app as well as a password. The club may use your email
 address for its Google Groups and other team messages. The club doesn't sell your information, and the app has no
@@ -110,7 +116,8 @@ or any question or request, write to **secretary@tsunamipolo.org**.
   to delete attendance records, the profiles of people who stop playing, or the emails in the club's Gmail.
 - The app refuses a birthday under 18, and stops anyone whose birthday says so from booking or buying anything.
 - Checked again on Dec 28, 2026 against everything merged since Dec 24: skills checklist, season rank and practice
-  matches, play quizzes, video links, team news, the tournament calendar and the optional legal name.
+  matches, play quizzes, video links, team news, the tournament calendar, the optional legal name, the deck emergency
+  sheet (PR 164) and playing status (PR 170).
 - The code can send email through Resend, but it isn't set up. If it ever is, add Resend to the companies above first.
 - To publish: Coach tools, Setup, Agreements, Privacy policy, with the date it takes effect. Accepting it is optional
   for players.
