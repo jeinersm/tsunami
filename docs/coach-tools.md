@@ -36,7 +36,10 @@ The row at the top has four groups: **Today** (Practices), **People** (Members, 
     another player takes a spot in the same position. To refund someone anyway, use **Payments**.
 - **Plan**, in a practice's coach tools: tick the plays to work on, in order. Players see them on the practice's card.
 - **Plays** (the menu's Plays page, admins and coaches): add plays from a file and remove them. A play with the same
-  name is replaced. Generic starter playbooks live in `docs/plays/`; keep custom or tournament-scouted club playbooks private and never commit them to this public repo.
+  name is replaced. **Mirror** on a play shows it from the other side, with a note for left- and right-handers; in the
+  editor, **Mirror L/R** changes the play itself. Tag a play "Best with a left-hander on the right wing" when it needs
+  one. Generic starter playbooks live in `docs/plays/`, and `demo-playbook.json` there has six made-up plays (press,
+  zone, man-down, 5 m penalty, after a timeout, weak-side drive); keep custom or tournament-scouted club playbooks private and never commit them to this public repo.
 - **Members**: search, filters (Pending agreements, USAWP needs action, USAWP: player to choose, Coaches, Paying members, each tier), practices,
   cancels, late cancels and no-shows over 90 days or all time, and a detail view with contact, USAWP, birthday with age
   on Dec 31, emergency contact and sign-in method. Set a tier (optionally until a date) and make or remove coaches here.
