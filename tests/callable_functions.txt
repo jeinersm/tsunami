@@ -49,6 +49,8 @@ public.coach_member_credits(uuid) | authenticated | coach
 public.coach_member_history(uuid) | authenticated | coach
 public.coach_member_note(uuid) | authenticated | coach
 public.coach_members(integer) | authenticated | coach
+public.coach_crisis_cancel_practice(uuid,text,timestamp with time zone,boolean) | authenticated | coach,own
+public.coach_dismiss_club_alert(uuid) | authenticated | coach
 public.coach_money_checks(integer) | authenticated | coach
 public.coach_money_lines(date,date) | authenticated | coach
 public.coach_money_report(date,date) | authenticated | coach

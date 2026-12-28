@@ -53,7 +53,9 @@ export interface DbFunctions {
   coach_charge_close_account: Record<string, never>;
   coach_charge_terms: { p_signup: string | null; p_actor: string | null };
   coach_credit_balances: Record<string, never>;
+  coach_crisis_cancel_practice: { p_practice: string | null; p_pivot_note?: string | null; p_pin_until?: string | null; p_publish?: boolean | null };
   coach_discount_codes: Record<string, never>;
+  coach_dismiss_club_alert: { p_alert: string | null };
   coach_edit_agreement: { p_agreement: string | null; p_title: string | null; p_body: string | null; p_url: string | null };
   coach_edit_practices: { p_from: string | null; p_through: string | null; p_weekdays: number[] | null; p_pool: string | null; p_current_start: string | null; p_new_pool: string | null; p_start: string | null; p_end: string | null; p_field_cap: number | null; p_goalie_cap: number | null; p_token?: string | null };
   coach_end_pause: { p_pause: string | null };
@@ -397,7 +399,9 @@ export interface DbFunctionReturns {
   coach_charge_close_account: unknown;
   coach_charge_terms: Json;
   coach_credit_balances: { user_id: string | null; name: string | null; balance_cents: number | null }[];
+  coach_crisis_cancel_practice: Json;
   coach_discount_codes: { id: string | null; code: string | null; percent_off: number | null; starts_on: string | null; ends_on: string | null; max_uses: number | null; for_practices: boolean | null; plan_ids: string[] | null; plan_names: string[] | null; active: boolean | null; note: string | null; uses: number | null; drop_in_uses: number | null; membership_uses: number | null; saved_by: number | null; memberships_on_it: number | null; status: string | null; updated_at: string | null; updated_by_name: string | null }[];
+  coach_dismiss_club_alert: null;
   coach_edit_agreement: null;
   coach_edit_practices: Json;
   coach_end_pause: Json;
