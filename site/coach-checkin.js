@@ -562,7 +562,7 @@ export function createCoachCheckin({
       ),
       h(
         "div",
-        { class: "seg", role: "group", "aria-label": "Show" },
+        { class: "seg three", role: "group", "aria-label": "Show" },
         [["todo", "Not here"], ["here", "Here"], ["all", "All"]].map(([k, t]) =>
           h("button", {
             class: "ci-filter",

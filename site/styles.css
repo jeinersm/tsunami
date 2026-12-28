@@ -242,9 +242,11 @@ label.f textarea{min-height:80px;resize:vertical}
 .li{display:flex;justify-content:space-between;gap:var(--sp-5);padding:var(--sp-5) 0;border-bottom:1px solid var(--line);align-items:center;flex-wrap:wrap}
 .li:last-child{border-bottom:0}
 .li small{color:var(--muted);display:block}
-.seg{display:inline-flex;flex-wrap:wrap;max-width:100%;background:var(--bg);border-radius:var(--r-2);padding:var(--sp-2);gap:var(--sp-2)}
-.seg button{border:0;background:none;border-radius:var(--r-1);padding:var(--sp-3) var(--sp-5);font-weight:600;color:var(--muted)}
+.seg{display:flex;flex-wrap:wrap;max-width:100%;background:var(--line);border-radius:var(--r-2);padding:var(--sp-2);gap:var(--sp-2)}
+.seg button{flex:1 1 auto;border:0;background:transparent;border-radius:var(--r-1);padding:var(--sp-4) var(--sp-4);min-width:44px;min-height:44px;font-weight:700;font-size:var(--fs-2);color:var(--muted)}
 .seg button[aria-pressed=true]{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgb(0 0 0/.15)}
+.seg.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.seg.three button{padding:var(--sp-4) var(--sp-2)}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:30;width:max-content;max-width:90vw}
 .toast{animation:rise .2s ease-out;background:var(--text);color:var(--bg);padding:var(--sp-5) var(--sp-6);border-radius:var(--r-2);font-weight:600;box-shadow:0 8px 24px rgb(0 0 0/.3)}
 .toast.working{pointer-events:none}
@@ -537,9 +539,6 @@ ul.plain li{margin:var(--sp-2) 0}
 .ci-code span{display:flex;flex-direction:column;gap:var(--sp-1)}
 .ci-code small{color:var(--muted)}
 .ci-code strong{font:800 var(--fs-6)/1 var(--display);letter-spacing:.2em}
-.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-2);background:var(--line);border-radius:var(--r-2);padding:var(--sp-2)}
-.seg button{border:0;background:transparent;border-radius:var(--r-1);padding:var(--sp-4) var(--sp-2);min-height:44px;font-weight:700;font-size:var(--fs-2);color:var(--muted)}
-.seg button[aria-pressed=true]{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgb(0 0 0/.15)}
 .ci-list{display:flex;flex-direction:column;gap:var(--sp-4)}
 .ci-row{background:var(--card);border:1px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5) var(--sp-5) var(--sp-5);display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--sp-5);align-items:center}
 .ci-av{width:40px;height:40px;border-radius:var(--r-pill);display:grid;place-items:center;color:var(--white);font-weight:700;font-size:var(--fs-2)}
@@ -570,7 +569,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .ci-head.team-summary{padding:var(--sp-5) var(--sp-5);gap:var(--sp-1);font-size:var(--fs-2)}
 .team-summary small{color:var(--panel-muted)}
 .team-panel{display:grid;min-width:0;gap:var(--sp-4)}
-.team-panel .seg{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr;gap:var(--sp-1);padding:var(--sp-2)}
+.team-panel .seg{display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr;gap:var(--sp-1);padding:var(--sp-2)}
 .team-panel .seg button{min-height:34px;padding:var(--sp-2) var(--sp-4)}
 .team-toolbar{display:flex;align-items:center;gap:var(--sp-4);font-size:var(--fs-2)}
 .team-toolbar .seg button{min-width:32px}
