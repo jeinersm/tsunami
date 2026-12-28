@@ -100,6 +100,28 @@ export const FEATURES = [
     on: "New players need a membership once they reach the drop-in limit set under Safety and new players.",
     off: "New players can book any number of drop-in practices.",
   },
+  {
+    key: "voting_standing",
+    group: "Club administration",
+    name: "Voting members",
+    on: "Club records lists who can vote and the quorum, with a member register to download.",
+    off: "The voting list and member register are hidden.",
+  },
+  {
+    key: "compliance_tracker",
+    group: "Club administration",
+    name: "Club deadlines",
+    on:
+      "Club records tracks safety meetings, insurance and coach certifications, and Problems warns before they expire.",
+    off: "The deadlines and their warnings are hidden. The dates are kept.",
+  },
+  {
+    key: "club_notices",
+    group: "Club administration",
+    name: "Pinned announcements",
+    on: "Coaches can pin a Team news announcement to the top of Practices.",
+    off: "Announcements show on the Team news page only.",
+  },
 ];
 
 export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
@@ -442,6 +464,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       url: settings.incident_report_url || "",
       email: settings.financial_aid_email || "",
       limit: String(settings.new_player_dropins ?? 3),
+      from: settings.new_player_from || "2027-01-01",
     };
     const inp = (label, key, id, attrs) =>
       h(
@@ -481,9 +504,10 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
         min: 1,
         max: 50,
       }),
+      inp("A first practice from this day on makes someone a new player", "from", "s_new_from", { type: "date" }),
       explain(
         "Applies while the new-player drop-in limit is on, under Features.",
-        "Upcoming bookings and waitlists count; cancelled ones don't. Olympic Club, bootcamps and events aren't limited. Players who had an account or a TeamUp history before, anyone who has had a membership, and staff have no limit. An invite gets a new player into one practice past the limit, coaches can still add walk-ins, and an admin can lift the limit for a player on the Members page.",
+        "Upcoming bookings and waitlists count; cancelled ones don't. Olympic Club, bootcamps and events aren't limited. A new player has no TeamUp account, or came to their first practice on or after the day above. An admin can change that for one player on the Members page. Anyone who has had a membership, and staff, have no limit. An invite gets a new player into one practice past the limit, and coaches can still add walk-ins.",
       ),
       h(
         "div",
@@ -501,11 +525,13 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
                 throw fieldError("Enter an email address.", "s_aid_email");
               }
               if (!(limit >= 1 && limit <= 50)) throw fieldError("Enter a limit from 1 to 50.", "s_dropins");
+              if (!v.from) throw fieldError("Choose a day.", "s_new_from");
               return q(
                 sb.from("settings").update({
                   incident_report_url: url || null,
                   financial_aid_email: email || null,
                   new_player_dropins: limit,
+                  new_player_from: v.from,
                 }).eq("id", 1),
               );
             }, "Saved."),

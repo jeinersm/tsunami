@@ -150,6 +150,11 @@ Migration from TeamUp
   a spot to anyone, over the limit too, and the waitlist moves only when the roster is under the limit. Coaches sort the
   roster into up to four teams, which stay hidden until published. The database records when players could first answer
   (`tournaments.announced_at`) and when each player said In (`tournament_players.said_in_at`), for cap number clashes.
+- Voting members (bylaws 2.1, from the plan; built Dec 28 in 20261229020000): current dues (paid or Complimentary), a
+  valid USA Water Polo membership and the current code of conduct. The annual meeting's quorum is 40% of them, rounded
+  up. A paused membership still counts as current dues; the board has not confirmed that.
+- Club deadlines: a pool safety meeting is due again 90 days after the last one. Coaches' certifications leave with their
+  account when it closes, and are in their "Download my data".
 - Tournament payments (James, Dec 26; built Dec 28 in 20261228150000): each player with a spot pays the tournament's
   price to the club by card. Memberships, Complimentary, credits and account credit don't cover it. Players can pay once
   the price, the pay-by date and the refund date are set. Dropping out through the refund date (the end of that day,
@@ -170,12 +175,13 @@ Migration from TeamUp
   (`team_culture_pledge`) is an optional agreement, like the privacy policy.
 - Financial aid note (`financial_aid_signpost`, on): on the Account page beside the discount code, with the address in
   `settings.financial_aid_email` (secretary@tsunamipolo.org until an admin sets one).
-- New-player drop-in limit (`new_player_dropin_cap`, off until an admin turns it on; built Dec 28 in 20261228230000): a
+- New-player drop-in limit (`new_player_dropin_cap`, off until an admin turns it on; built Dec 28 in 20261229100000): a
   new player can book 3 drop-in practices (`settings.new_player_dropins`), then needs a membership. Confirmed, held and
   waitlisted practices count; cancelled ones and ones a membership, credit or coach covered don't. Olympic Club,
-  bootcamps and events aren't limited. No limit for anyone who had an account before the migration, has linked TeamUp
-  history, has ever had a membership, or is staff. An invite gets past it for one practice, coaches can add walk-ins,
-  and an admin can lift it for a player. The exceptions are Claude's choices; James can change them.
+  bootcamps and events aren't limited. A new player (James, Dec 28) has no linked TeamUp account, or came to their first
+  practice on or after `settings.new_player_from` (Jan 1, 2027; an admin can change it). An admin can also set one player
+  as new or not new on the Members page (`profiles.new_player`). Claude's choices, which James can change: anyone who has
+  had a membership, and staff, have no limit; an invite gets past it for one practice; coaches can add walk-ins.
 - Reasons for aid (`grant_reason` on discount codes, Complimentary and coaches' credits): Financial aid
   (`scholarship`), Board member discount (`board_50`), Coach, Promotion or Other. The Treasurer report adds up the value
   by reason; free practices and credits are valued at the practice's drop-in price.

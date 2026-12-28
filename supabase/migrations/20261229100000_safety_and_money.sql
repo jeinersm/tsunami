@@ -4,7 +4,7 @@
 create or replace function public.feature_defaults() returns jsonb
 language sql immutable set search_path = '' as $$
   select '{"tiers": false, "incident_reporting": true, "financial_aid_signpost": true,
-    "new_player_dropin_cap": false}'::jsonb
+    "new_player_dropin_cap": false, "voting_standing": true, "compliance_tracker": true, "club_notices": false}'::jsonb
 $$;
 
 -- What the screens link to. A blank link or address is stored as null.
@@ -12,6 +12,7 @@ alter table public.settings
   add column incident_report_url text,
   add column financial_aid_email text,
   add column new_player_dropins integer not null default 3,
+  add column new_player_from date not null default '2027-01-01',
   add constraint settings_incident_report_url_check
     check (incident_report_url ~* '^https://[^[:space:]]+$' and char_length(incident_report_url) <= 500),
   add constraint settings_financial_aid_email_check
@@ -25,6 +26,9 @@ comment on column public.settings.financial_aid_email is
 comment on column public.settings.new_player_dropins is
   'Drop-in practices a new player can book before a membership, while new_player_dropin_cap is on.';
 
+comment on column public.settings.new_player_from is
+  'Someone whose first practice is on or after this day is a new player, even with a TeamUp account.';
+
 -- Players rely on these, so a change is always in the activity log.
 create function public.log_safety_settings() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -33,7 +37,7 @@ begin
   if actor is null then return null; end if;
   changes := public.describe_changes(to_jsonb(old), to_jsonb(new),
     '{"incident_report_url": "incident report form", "financial_aid_email": "financial aid email",
-      "new_player_dropins": "new-player drop-in limit"}');
+      "new_player_dropins": "new-player drop-in limit", "new_player_from": "new-player start date"}');
   if changes is not null then
     perform public.log_action(actor, 'settings', null, null, 'Changed settings: ' || changes);
   end if;
@@ -41,8 +45,8 @@ begin
 end;
 $$;
 revoke all on function public.log_safety_settings() from public, anon, authenticated;
-create trigger log_safety_settings after update of incident_report_url, financial_aid_email, new_player_dropins
-  on public.settings for each row execute function public.log_safety_settings();
+create trigger log_safety_settings after update of incident_report_url, financial_aid_email, new_player_dropins,
+  new_player_from on public.settings for each row execute function public.log_safety_settings();
 
 -- The culture pledge is optional, like the privacy policy: missing_agreement() names only the two required kinds.
 alter table public.agreements drop constraint agreements_kind_check;
@@ -86,24 +90,38 @@ end;
 $$;
 
 
--- New-player drop-in limit. Everyone with an account today is an existing player; accounts made from now on are new.
-alter table public.profiles add column dropin_grandfathered boolean not null default true;
-alter table public.profiles alter column dropin_grandfathered set default false;
-comment on column public.profiles.dropin_grandfathered is
-  'No new-player drop-in limit: they had an account before the limit existed, or an admin lifted it.';
+-- New-player drop-in limit. A new player has no TeamUp account, or came to their first practice on or after
+-- settings.new_player_from (James, Dec 28, 2026). An admin can decide for one player.
+alter table public.profiles add column new_player boolean;
+comment on column public.profiles.new_player is
+  'Whether the new-player drop-in limit applies, when an admin has decided. Null: worked out by dropin_exempt().';
 
--- Why the limit doesn't apply to someone, or null when it does. TeamUp players who make an account later are existing
--- players too, and so is anyone who has had a membership.
+-- The first practice someone came to, here or in TeamUp. Events don't count.
+create function public.first_practice_at(p_user uuid) returns timestamp with time zone
+language sql stable security definer set search_path = '' as $$
+  select least(
+    (select min(pr.starts_at) from public.signups s join public.practices pr on pr.id = s.practice_id
+      where s.user_id = p_user and s.status = 'confirmed' and not s.no_show and not pr.cancelled
+        and pr.kind <> 'event' and pr.ends_at <= now()),
+    (select min(a.starts_at) from teamup.attendances a join teamup.customers c on c.email = a.email
+      where c.linked_user = p_user and teamup.session_status(a.status, a.starts_at) = 'came'))
+$$;
+revoke all on function public.first_practice_at(uuid) from public, anon, authenticated;
+
+-- Why the limit doesn't apply to someone, or null when it does. Anyone who has had a membership is past it too.
 create function public.dropin_exempt(p_user uuid) returns text
 language sql stable security definer set search_path = '' as $$
   select case
-    when p.dropin_grandfathered then 'lifted'
+    when p.new_player then null
+    when not p.new_player then 'lifted'
     when p.role in ('admin', 'coach') then 'staff'
-    when exists (select 1 from teamup.customers c where c.linked_user = p.id) then 'teamup'
     when exists (select 1 from public.payments y where y.user_id = p.id and y.kind = 'membership' and y.amount_cents
       > 0)
       or exists (select 1 from public.memberships m where m.user_id = p.id
                    and (m.source in ('coach', 'teamup') or m.status in ('active', 'trialing'))) then 'member'
+    when exists (select 1 from teamup.customers c where c.linked_user = p.id)
+      and (public.first_practice_at(p.id) at time zone 'America/Los_Angeles')::date
+        < (select st.new_player_from from public.settings st where st.id = 1) then 'returning'
   end
   from public.profiles p where p.id = p_user
 $$;
@@ -273,34 +291,33 @@ end;
 $$;
 
 
--- What an admin sees on a member's page: why they have Complimentary, and the drop-in limit.
+-- What an admin sees on a member's page: why they have Complimentary, and where they stand as a new player. Shown while
+-- the limit is off too, so an admin can sort out who is new before turning it on.
 create function public.coach_member_standing(p_user uuid) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
   return jsonb_build_object(
     'comp_reason', (select m.grant_reason from public.memberships m where m.user_id = p_user),
-    'dropins', case when public.feature_enabled('new_player_dropin_cap') then jsonb_build_object(
+    'dropins', jsonb_build_object(
+      'on', public.feature_enabled('new_player_dropin_cap'),
       'used', public.dropins_used(p_user), 'exempt', public.dropin_exempt(p_user),
-      'limit', (select st.new_player_dropins from public.settings st where st.id = 1)) end);
+      'set', (select p.new_player from public.profiles p where p.id = p_user),
+      'limit', (select st.new_player_dropins from public.settings st where st.id = 1)));
 end;
 $$;
 
-create function public.coach_set_dropin_limit(p_user uuid, p_lifted boolean) returns void
+-- An admin decides whether someone counts as a new player. Null goes back to working it out.
+create function public.coach_set_new_player(p_user uuid, p_new boolean) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
-  if not public.feature_enabled('new_player_dropin_cap') then
-    raise exception 'The new-player drop-in limit is off. An admin can turn it on in Setup, under Features.';
-  end if;
-  if p_lifted is null then raise exception 'Choose whether the limit applies.'; end if;
-  update public.profiles set dropin_grandfathered = p_lifted
-    where id = p_user and closed_at is null and dropin_grandfathered <> p_lifted;
+  update public.profiles set new_player = p_new
+    where id = p_user and closed_at is null and new_player is distinct from p_new;
   if found then
-    perform public.log_action((select auth.uid()), 'dropin_limit', p_user, null,
-      case when p_lifted then 'Lifted the new-player drop-in limit for ' else
-        'Applied the new-player drop-in limit to ' end
-      || public.person_name(p_user));
+    perform public.log_action((select auth.uid()), 'new_player', p_user, null,
+      public.person_name(p_user) || case when p_new then ': set as a new player'
+        when not p_new then ': set as not a new player' else ': new player worked out automatically' end);
   elsif not exists (select 1 from public.profiles where id = p_user and closed_at is null) then
     raise exception 'No such player.';
   end if;
@@ -547,7 +564,7 @@ revoke all on function public.coach_member_credits(uuid) from public, anon;
 grant execute on function public.coach_member_credits(uuid) to authenticated;
 revoke all on function public.coach_member_standing(uuid) from public, anon;
 grant execute on function public.coach_member_standing(uuid) to authenticated;
-revoke all on function public.coach_set_dropin_limit(uuid, boolean) from public, anon;
-grant execute on function public.coach_set_dropin_limit(uuid, boolean) to authenticated;
+revoke all on function public.coach_set_new_player(uuid, boolean) from public, anon;
+grant execute on function public.coach_set_new_player(uuid, boolean) to authenticated;
 revoke all on function public.admin_grants_by_reason(date, date) from public, anon;
 grant execute on function public.admin_grants_by_reason(date, date) to authenticated;

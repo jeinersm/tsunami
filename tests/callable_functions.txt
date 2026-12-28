@@ -34,6 +34,7 @@ public.coach_attendance_weeks(integer) | authenticated | coach
 public.coach_birthdays(integer) | authenticated | admin
 public.coach_cancel_staff_invite(text) | authenticated | admin,own
 public.coach_change_account_credit(uuid,integer,text) | authenticated | admin,own
+public.coach_compliance() | authenticated | admin
 public.coach_credit_balances() | authenticated | admin
 public.coach_discount_codes() | authenticated | coach
 public.coach_edit_agreement(uuid,text,text,text) | authenticated | coach
@@ -46,6 +47,8 @@ public.coach_invite_staff(text,public.app_role) | authenticated | admin,own
 public.coach_invite(uuid,text) | authenticated | coach,own
 public.coach_mark_paid(uuid) | authenticated | coach
 public.coach_mark_tournament_paid(uuid,uuid,boolean) | authenticated | admin,own
+public.coach_save_compliance(uuid,text,uuid,text,date,text) | authenticated | admin,own
+public.coach_voting_members() | authenticated | admin
 public.coach_member_credits(uuid) | authenticated | coach
 public.coach_member_history(uuid) | authenticated | coach
 public.coach_member_note(uuid) | authenticated | coach
@@ -61,13 +64,14 @@ public.coach_pack_checkout_holds() | authenticated | admin
 public.coach_pack_refund_quote(uuid,uuid) | authenticated | admin
 public.coach_pauses(uuid) | authenticated | admin
 public.coach_player_skills(uuid) | authenticated | coach
-public.coach_post_team_news(text,text,date,text,text) | authenticated | coach,own
+public.coach_post_team_news(text,text,date,text,text,date,boolean) | authenticated | coach,own
 public.coach_problems() | authenticated | coach
 public.coach_publish_agreement(text,text,text,text,text[],text[],boolean) | authenticated | coach,own
 public.coach_refund_as_credit(uuid,integer,text) | authenticated | admin,own
 public.coach_refund_pack_as_credit(uuid) | authenticated | admin,own
 public.coach_refunds_due() | authenticated | admin
 public.coach_remove_play(uuid) | authenticated | coach,own
+public.coach_remove_compliance(uuid) | authenticated | admin,own
 public.coach_remove_team_news(uuid) | authenticated | coach,own
 public.coach_remove_video_clip(uuid) | authenticated | coach,own
 public.coach_renewal_handoff() | authenticated | coach
@@ -82,8 +86,8 @@ public.coach_save_video_clip(text,text,text,text) | authenticated | coach,own
 public.coach_set_blocked(uuid,boolean,text) | authenticated | coach
 public.coach_set_bookings_paused(boolean,text) | authenticated | admin,own
 public.coach_set_complimentary(uuid,boolean,text,text) | authenticated | coach,own
-public.coach_set_dropin_limit(uuid,boolean) | authenticated | admin,own
 public.coach_set_features(jsonb) | authenticated | admin,own
+public.coach_set_new_player(uuid,boolean) | authenticated | admin,own
 public.coach_set_no_show(uuid,boolean) | authenticated | coach
 public.coach_set_plan(uuid,uuid[]) | authenticated | coach,own
 public.coach_set_role(text,public.app_role) | authenticated | admin
@@ -175,7 +179,7 @@ public.staff_find_players(text) | authenticated | coach
 public.staff_roster(uuid[]) | authenticated | coach
 public.staff_set_teams(jsonb,jsonb) | authenticated | coach
 public.switch_role(uuid) | authenticated | own
-public.team_news_feed() | authenticated | own
+public.team_news_feed() | authenticated | coach,own
 public.tournament_calendar() | authenticated | own
 public.tournament_rosters() | authenticated | coach,own
 # How many spots TeamUp bookings still hold at a practice; a count, no names.
