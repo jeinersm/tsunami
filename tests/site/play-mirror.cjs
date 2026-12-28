@@ -150,6 +150,29 @@ async function testPlayMirror({ browser, base, page, done, ok, fixtures }) {
       saves.map((s) => s.p_body.lefty_wing === true).join() === "false,false,false,false,false,true",
     "play mirror: the demo playbook loads from its file, lefty wing tag included",
   );
+  const edit = t.p.locator("#play-editor"), title = wing.title;
+  await t.p.getByRole("button", { name: "Edit " + title }).click();
+  await edit.waitFor();
+  const lefty = edit.getByLabel("Best with a left-hander on the right wing");
+  const warnY = await edit.locator(".editor-box-warn").getAttribute("y");
+  const wasTagged = await lefty.isChecked() &&
+    /Put a left-hander at 5\./.test(await edit.locator("#hand-cue").innerText());
+  await edit.getByRole("button", { name: "Mirror L/R" }).click();
+  ok(
+    wasTagged && warnY === "61" && !await lefty.count() &&
+      /Put a right-hander at 1\./.test(await edit.locator("#hand-cue").innerText()) &&
+      await edit.getByLabel("Job for 5").inputValue() === "Stay wide on the right wing.",
+    "play mirror: the editor mirrors the lefty wing, its cue and the jobs, and marks the goal box at the top",
+  );
+  await edit.getByRole("button", { name: "Undo", exact: true }).click();
+  await edit.getByLabel("What happens in this step").fill("Ball at 2.");
+  await edit.getByRole("button", { name: "Save play" }).click();
+  await t.p.getByText("Play saved.").waitFor();
+  const kept = t.calls.filter((c) => c.name === "coach_save_play").pop().values;
+  ok(
+    kept.p_body.lefty_wing === true && kept.p_body.steps[0].at["2"][0] === 185,
+    "play mirror: Undo takes the mirror back, and saving keeps the lefty wing tag",
+  );
   await done(t);
 }
 module.exports = { testPlayMirror };
