@@ -198,6 +198,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Paid from your account credit. Your … bootcamp sessions are on your account. _(account.js)_
 - Password changed. _(account.js)_
 - Paying with your credit… _(account.js)_
+- Playing status saved. _(account.js)_
 - Thanks, saved. _(account.js)_
 - Thanks, you're all set. Go pick a practice. _(account.js)_
 - Thanks. Your USA Water Polo membership is saved. _(account.js)_
