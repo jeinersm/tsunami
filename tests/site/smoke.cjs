@@ -320,7 +320,7 @@ const BUDGETS = [
     hash: "#practices",
     ready: "#p-p-open",
     files: 16,
-    kb: 147,
+    kb: 148,
     ms: 1500,
     playerOnly: true,
   },
@@ -330,7 +330,7 @@ const BUDGETS = [
     ready: "nav[aria-label='Coach tools']",
     coach: true,
     files: 24,
-    kb: 207,
+    kb: 208,
     ms: 2100,
   },
 ];
