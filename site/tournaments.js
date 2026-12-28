@@ -1,5 +1,5 @@
 // The calendar also supplies the Pacific date ranges for Golden Gate mode.
-import { isStaff } from "./app-state.js?v=__BUILD__";
+import { isStaff, S } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { F, fill, h, money } from "./view-helpers.js?v=__BUILD__";
 
@@ -73,6 +73,14 @@ export function tournamentsPage(tournaments, act) {
   return [
     h("a", { class: "link", href: "#practices", text: "← Practices" }),
     h("h2", { class: "page-title", text: "Tournaments" }),
+    S.me?.cap_numbers?.length
+      ? h(
+        "div",
+        { class: "cap-pill" },
+        h("span", { text: "Your tournament cap picks: " + S.me.cap_numbers.join(", ") }),
+        h("a", { class: "link", href: "#account", text: "Change" }),
+      )
+      : null,
     isStaff() ? h("button", { class: "btn", text: "Add tournament", onclick: () => open({}) }) : null,
     editor,
     tournaments.length
@@ -105,5 +113,47 @@ export function tournamentsPage(tournaments, act) {
         }),
       )
       : h("p", { class: "empty", text: "No upcoming tournaments." }),
+    scoreDeskGuide(),
   ];
+}
+
+function scoreDeskGuide() {
+  return h(
+    "details",
+    { class: "panel" },
+    h("summary", { text: "Tournament game day & score desk guide" }),
+    h(
+      "ul",
+      {},
+      h(
+        "li",
+        {},
+        h("strong", { text: "Game basics: " }),
+        "4 quarters on a countdown clock starting with a mid-pool sprint; contrasting White vs. Dark caps " +
+          "(goalie wears red cap #1, backup #1A); 3 personal fouls (E or P) = fouled out for the game.",
+      ),
+      h(
+        "li",
+        {},
+        h("strong", { text: "Score desk lifeline: " }),
+        "Three sections (Remarks, Player Tracking, Team Tracking). Grab TIME on the clock first, then CAP #, " +
+          "TEAM (W/B), CODE, and W–B running score. If play moves fast, keep Remarks current — everything else " +
+          "can be filled from it.",
+      ),
+      h(
+        "li",
+        {},
+        h("strong", { text: "The 6 codes: " }),
+        "G (normal goal), GE (6-on-5 goal), GP (penalty goal), E (exclusion), P (penalty foul), TO (timeout), " +
+          "plus a squiggly line or X's at quarter end. Under Player Tracking, mark E1/P2 (foul + period — tell " +
+          "the referee at 3 personal fouls) and I/E/P for goals by period.",
+      ),
+      h(
+        "li",
+        {},
+        h("strong", { text: "What to skip: " }),
+        "Do not log ordinary fouls, turnovers, steals, missed shots, goalie blocks, or cap changes.",
+      ),
+    ),
+  );
 }
