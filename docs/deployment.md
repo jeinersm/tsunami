@@ -35,8 +35,9 @@ steps below.
    redeploys the functions whose code changed, then checks that production has everything.
 5. It starts the site publish from the tip of `main`.
 
-If a merge changes the site as well, the site's own publish usually fails first, because production isn't ready yet.
-That is expected: the deploy starts it again.
+If a merge changes the site as well, the site's own publish run usually ends early without publishing, because production
+isn't ready yet. Its notice says so, and the deploy starts it again. It fails only if something else is wrong, or if no
+deploy is running to bring what is missing.
 
 - **A migration fails:** that migration is rolled back and the run stops; earlier ones stay applied. Fix it in a new
   pull request.
@@ -89,7 +90,8 @@ has its own VAPID keys.
 Every night at about 4:30 AM Pacific, `.github/workflows/drift.yml` builds a database from the migrations and compares
 it with production: tables, columns, constraints, indexes, triggers, policies, functions, access and scheduled jobs
 (`scripts/schema_drift.py`). It reads production without changing it, and reads no member data. Start one by hand from
-Actions, **Database drift check**.
+Actions, **Database drift check**. Checking **staging** there checks staging instead, with an issue of its own, which is
+how to try the check out.
 
 If they differ, the run fails and opens the issue "Production's database doesn't match main", or updates the one that is
 open. It names each difference but not its content, because issues here are public. The issue closes itself after a night
@@ -128,8 +130,9 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    - Developers, Webhooks: add an endpoint `https://vpmfdpfyziyjyicebbcc.supabase.co/functions/v1/stripe-webhook` for
      `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `customer.subscription.created`,
      `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`,
-     `charge.refunded`, `refund.failed`, `refund.updated` (11 events). On an existing endpoint, add `checkout.session.async_payment_failed`
-     and verify that all 11 events are selected. Leave its API version as Stripe sets it: the handler reads both the
+     `charge.refunded`, `refund.failed`, `refund.updated`,
+     `charge.dispute.created`, `charge.dispute.closed` (13 events). On an existing endpoint, add the ones it lacks and
+     verify that all 13 events are selected. Leave its API version as Stripe sets it: the handler reads both the
      older and the 2025-03-31 event shapes, and the functions call Stripe at the version pinned in `_shared/lib.ts`.
      Copy its signing secret (`whsec_...`).
    - Settings, Billing, Customer portal: turn it on and allow cancelling subscriptions.
