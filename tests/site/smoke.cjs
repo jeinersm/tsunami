@@ -19,6 +19,7 @@ const { testCapNumbers } = require("./cap-numbers.cjs");
 const { testPlayMirror } = require("./play-mirror.cjs");
 const { testPlays } = require("./plays.cjs");
 const { testTournaments } = require("./tournaments.cjs");
+const { testSafety } = require("./safety.cjs");
 const { testPasswordRecovery } = require("./password-recovery.cjs");
 const { checkLayout, layoutProblems, longAnswers, watchShifts } = require("./layout.cjs");
 const { paletteChecks } = require("./palette.cjs");
@@ -3813,6 +3814,7 @@ async function done(t) {
     await done(t);
 
     await testTournaments({ browser, base, page, done, ok, fixtures });
+    await testSafety({ browser, base, page, done, ok, fixtures, coachFixtures });
     await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
 
     // 12. Event card for a player: name, tags, dates, and the database's reason they cannot sign up.
@@ -5311,7 +5313,8 @@ async function done(t) {
     const featuresBox = t.p.locator("#features");
     ok(
       /Player tiers/.test(await featuresBox.innerText()) &&
-        await featuresBox.getByText("Off", { exact: true }).isVisible(),
+        await featuresBox.locator(".li").filter({ hasText: "Player tiers" }).getByText("Off", { exact: true })
+          .isVisible(),
       "setup: Features lists player tiers, off to begin with",
     );
     await featuresBox.getByRole("button", { name: "Turn on player tiers" }).click();
@@ -5429,10 +5432,8 @@ async function done(t) {
         st2.quiet_start === "20:00" && st2.quiet_end === "09:00",
       "saving keeps the Olympic Club price, automatic promotion and quiet hours",
     );
-    await t.p.locator("section").filter({ hasText: "Agreements" }).getByRole(
-      "button",
-      { name: "Publish" },
-    ).click();
+    await t.p.locator("section").filter({ hasText: "Agreements" }).locator(".li").filter({ hasText: "Privacy policy" })
+      .getByRole("button", { name: "Publish" }).click();
     await t.p.locator("#ag_url").fill("https://tsunamipolo.org/privacy");
     await t.p.getByRole("dialog").getByRole("button", { name: "Publish" })
       .click();
@@ -9621,6 +9622,10 @@ async function done(t) {
           complimentary_value_cents: 4500,
         },
         treasurerDeferred: [{ plan: "Annual", memberships: 1, estimated_memberships: 0, deferred_cents: 24822 }],
+        treasurerGrants: [
+          { reason: "scholarship", source: "complimentary", players: 2, uses: 3, value_cents: 4500 },
+          { reason: null, source: "practice_discounts", players: 1, uses: 1, value_cents: 750 },
+        ],
         treasurerPools: [{
           pool: "Jean E. Brink Pool",
           practices_held: 2,
@@ -9637,6 +9642,11 @@ async function done(t) {
       await t.p.getByRole("row", { name: /^Stripe account bank payouts .*\$158$/ }).isVisible() &&
         await t.p.getByRole("table", { name: "Pool permit ROI" }).getByText("Jean E. Brink Pool").isVisible(),
       "treasurer: the report shows separate bank payouts and indoor pool totals",
+    );
+    ok(
+      await t.p.getByRole("row", { name: "Financial aid: Complimentary practices 2 3 $45" }).isVisible() &&
+        await t.p.getByRole("row", { name: /^No reason set: Drop-in discounts 1 1 \$7\.50$/ }).isVisible(),
+      "treasurer: aid and discounts are listed by reason",
     );
     const boardCsv = t.p.waitForEvent("download");
     await t.p.getByRole("button", { name: "Download CSV", exact: true }).click();

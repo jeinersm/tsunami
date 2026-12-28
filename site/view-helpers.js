@@ -56,6 +56,31 @@ export function add(box, ...kids) {
   return box;
 }
 
+// The privacy policy and the culture pledge are optional; the database asks for the others before a signup.
+export const requiredAgreement = (a) => a.kind !== "privacy" && a.kind !== "team_culture_pledge";
+
+// Why a discount code, Complimentary or credit was given, for the Treasurer report (grant_reason in the database).
+export const GRANT_REASONS = [
+  ["scholarship", "Financial aid"],
+  ["board_50", "Board member discount"],
+  ["coach", "Coach"],
+  ["promo", "Promotion"],
+  ["other", "Other"],
+];
+export const grantReasonField = (value, onpick, id) =>
+  h(
+    "label",
+    { class: "f" },
+    "Reason (for the Treasurer report)",
+    h(
+      "select",
+      { id, onchange: (e) => onpick(e.target.value) },
+      [["", "Not set"], ...GRANT_REASONS].map(([key, text]) =>
+        h("option", { value: key, text, selected: key === (value || "") })
+      ),
+    ),
+  );
+
 // Shapes of what is coming, while it loads (.loading in styles.css). Screen readers get the words. "rows" is for screens
 // that aren't a list of practices.
 export const loading = (text, rows = true) =>

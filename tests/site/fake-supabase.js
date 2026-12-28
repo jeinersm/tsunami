@@ -434,6 +434,12 @@
       };
     },
     coach_member_credits: () => F.memberCredits || [],
+    coach_member_standing: () => F.memberStanding || { comp_reason: null, dropins: null },
+    coach_set_dropin_limit: (a) => {
+      (F.log = F.log || []).push(["dropin_limit", a]);
+      return null;
+    },
+    admin_grants_by_reason: () => F.treasurerGrants || [],
     admin_treasurer_summary: () => F.treasurerSummary,
     admin_deferred_revenue: () => F.treasurerDeferred || [],
     admin_pool_permit_roi: () => F.treasurerPools || [],

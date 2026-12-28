@@ -1,0 +1,143 @@
+const { OTHER } = require("./fixtures.cjs");
+
+// Safety and money (Wave 6, PR 18): the Safety and conduct page, the financial aid note, the new-player drop-in limit
+// and the reasons for aid.
+const ALEX = {
+  id: OTHER,
+  email: "alex@example.test",
+  first_name: "Alex",
+  last_name: "Park",
+  role: "player",
+  created_at: "2026-12-29T00:00:00Z",
+  can_sign_up: true,
+  agreements_ok: true,
+  sign_in: "email",
+  practices: 0,
+  cancels: 0,
+  late_cancels: 0,
+  no_shows: 0,
+  credits_left: 0,
+};
+
+async function testSafety({ browser, base, page, fixtures, coachFixtures, ok, done }) {
+  const form = "https://forms.example.com/report";
+  const withSettings = (F, more) => {
+    Object.assign(F.tables.settings[0], more);
+    return F;
+  };
+
+  let t = await page(browser, base, withSettings(fixtures(), { incident_report_url: form }), "#practices");
+  await t.p.locator(".mebtn").click();
+  await t.p.getByRole("link", { name: "Safety and conduct" }).click();
+  const club = t.p.getByRole("link", { name: "Open the club's report form" });
+  await club.waitFor();
+  const hrefs = await t.p.locator("main a[target=_blank]").evaluateAll((links) => links.map((a) => [a.href, a.rel]));
+  ok(
+    JSON.stringify(hrefs) === JSON.stringify([
+      [form, "noopener"],
+      ["https://uscenterforsafesport.org/report-a-concern/", "noopener"],
+      ["https://usawaterpolo.org/safesport", "noopener"],
+    ]),
+    "safety: the menu opens the page, with the club's form, the Center for SafeSport and USA Water Polo",
+  );
+  await done(t);
+
+  t = await page(browser, base, fixtures({ session: null }), "#safety");
+  await t.p.getByRole("heading", { name: "Safety and conduct" }).waitFor();
+  ok(
+    await t.p.getByRole("link", { name: "Report to the Center for SafeSport" }).isVisible() &&
+      await t.p.getByText("Sign in to see the club's report form").isVisible(),
+    "safety: a visitor sees where to report outside the club",
+  );
+  await done(t);
+
+  t = await page(
+    browser,
+    base,
+    withSettings(fixtures(), { features: { incident_reporting: false, financial_aid_signpost: false } }),
+    "#account",
+  );
+  await t.p.locator("#your-data").waitFor();
+  ok(
+    !(await t.p.locator("a[href='#safety']").count()) && !(await t.p.locator("#financial-aid").count()),
+    "safety: turned off, the links and the financial aid note are gone",
+  );
+  await done(t);
+
+  t = await page(browser, base, withSettings(fixtures(), { financial_aid_email: "aid@example.com" }), "#account");
+  const aid = t.p.locator("#financial-aid a");
+  await aid.waitFor();
+  ok(
+    await aid.getAttribute("href") === "mailto:aid@example.com?subject=Financial%20aid",
+    "account: the financial aid note emails the address set in Setup",
+  );
+  await done(t);
+
+  const limit = "New players can book 3 drop-in practices, including upcoming ones and waitlists. " +
+    "To book more, buy a membership on your Account page.";
+  t = await page(
+    browser,
+    base,
+    fixtures({
+      prices: {
+        "p-open": { via: "stripe", amount: 1500, dropins: { used: 2, limit: 3 } },
+        "p-member": { via: "stripe", amount: 1500, dropins: { used: 3, limit: 3 }, problem: limit },
+      },
+    }),
+    "#practices",
+  );
+  const last = t.p.locator("#p-p-open"), over = t.p.locator("#p-p-member");
+  await last.waitFor();
+  ok(
+    /It will be drop-in 3 of 3 for new players/.test(await last.innerText()) &&
+      (await over.innerText()).includes(limit) &&
+      await over.getByRole("link", { name: "Open Account" }).isVisible(),
+    "practices: a new player sees which drop-in this is, and past the limit where to buy a membership",
+  );
+  await done(t);
+
+  t = await page(browser, base, coachFixtures(), "#coach/setup");
+  const setup = t.p.locator("#safety-setup");
+  await setup.getByLabel("Link to the club's incident report form").fill("http://forms.example.com");
+  await setup.getByRole("button", { name: "Save safety settings" }).click();
+  await t.p.getByText("Use a link that starts with https://.").waitFor();
+  await setup.getByLabel("Link to the club's incident report form").fill(form);
+  await setup.getByLabel("Email for financial aid requests").fill("aid@example.com");
+  await setup.getByLabel("Drop-in practices a new player can book before a membership").fill("4");
+  await setup.getByRole("button", { name: "Save safety settings" }).click();
+  await t.p.getByText("Saved.", { exact: true }).waitFor();
+  const saved = await t.p.evaluate(() => window.__FIXTURES.tables.settings[0]);
+  ok(
+    saved.incident_report_url === form && saved.financial_aid_email === "aid@example.com" &&
+      saved.new_player_dropins === 4,
+    "setup: an admin saves the report form, the aid address and the drop-in limit; a plain http link is refused",
+  );
+  await done(t);
+
+  t = await page(
+    browser,
+    base,
+    coachFixtures({
+      members: [ALEX],
+      memberStanding: { comp_reason: null, dropins: { used: 3, limit: 3, exempt: null } },
+    }),
+    "#coach/members",
+  );
+  await t.p.locator("#memberlist").getByText("Alex Park").click();
+  await t.p.getByText("3 of 3 drop-in practices used.").waitFor();
+  await t.p.locator("#comp_reason").selectOption("scholarship");
+  await t.p.getByRole("button", { name: "Give Complimentary" }).click();
+  await t.p.getByText("Complimentary given.").waitFor();
+  await t.p.locator("#memberlist").getByText("Alex Park").click();
+  await t.p.getByRole("button", { name: "Lift the limit" }).click();
+  await t.p.getByText("Limit lifted.").waitFor();
+  const log = await t.p.evaluate(() => window.__FIXTURES.log);
+  ok(
+    log.some(([k, a]) => k === "comp" && a.p_on === true && a.p_grant_reason === "scholarship") &&
+      log.some(([k, a]) => k === "dropin_limit" && a.p_lifted === true),
+    "members: an admin records why someone has Complimentary, and lifts the new-player limit",
+  );
+  await done(t);
+}
+
+module.exports = { testSafety };
