@@ -41,8 +41,8 @@ For any agent or person taking over. Several agents work on this repo at once, s
    Plays loaded before that must be uploaded again.
 3. **Coach review corrections:** #173 (rules guide, swim sets and plays) and #174 (six skills, with a migration). What is
    left after them is under "Coach review follow-ups" in the plan.
-4. **Operations checks:** set up the external uptime monitor, run the F12 alert drills on staging, and rehearse a refund
-   that fails before settlement and a renewal event that arrives before the first-charge event. Use Stripe test mode.
+4. **Operations checks:** set up the external uptime monitor, and rehearse a refund that fails before settlement and a
+   renewal event that arrives before the first-charge event. Use Stripe test mode. The F12 alert drills are done.
 5. **New address:** a real sign-in and a Stripe test payment at app.tsunamipolo.org.
 
 **How James works**

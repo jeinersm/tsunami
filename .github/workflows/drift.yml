@@ -87,7 +87,8 @@ jobs:
           if [ -n "$STAGING" ]; then where=Staging; fi
           title="$where's database doesn't match main"
           # Only an issue this workflow opened: anyone can open one with the same title.
-          issue=$(gh issue list --state open --app github-actions --limit 100 --json number,title \
+          # (gh issue list --app finds nothing, so it would open one every night and never close it.)
+          issue=$(gh api "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
             | jq -r --arg title "$title" 'map(select(.title == $title)) | .[0].number // empty')
           if [ "$DIFFERS" = 0 ]; then
             [ -z "$issue" ] || gh issue close "$issue" --comment "$where matches main again: $RUN"
