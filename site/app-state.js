@@ -76,12 +76,14 @@ export const S = {
   rep: null,
   problems: [],
 };
-// Tiers stay off until the team decides what they are (Dec 12). The database keeps them; the screens hide them.
 export const S_UI_KEYS = Object.freeze(
   "allNeeds justIn playId goTo coachTab view tab open manage menu readyScreen err confirming authMode signUpSent recovery problems"
     .split(" "),
 );
-export const TIERS_ON = false;
+// Feature switches (Coach tools, Setup, Features): settings.features holds the ones an admin has changed, and these are
+// how the rest start. The same list as feature_defaults() in the database, which refuses changes to a feature that is off.
+export const FEATURE_DEFAULTS = Object.freeze({ tiers: false });
+export const featureOn = (key, settings = S.settings) => settings?.features?.[key] ?? FEATURE_DEFAULTS[key] ?? false;
 export let busy = false;
 // While something is saving, buttons are off. That shows through a class on #app, switched on and off directly, not
 // through each button's disabled attribute: the page doesn't redraw while someone is typing (so their text stays put),
