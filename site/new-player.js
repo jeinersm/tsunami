@@ -4,15 +4,16 @@ import { capNode, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
 const poolBase = (ariaLabel, ...extras) => poolSvg({ ariaLabel }, ...extras);
+const boxPool = (ariaLabel, ...extras) => poolSvg({ ariaLabel, twoLabelY: 137 }, ...extras); // below the line: cap 5 sits above
 const placedCap = (spot, [x, y]) => capNode(spot, { transform: "translate(" + x + " " + y + ")" });
 
 function boxDiagram() {
-  return poolBase(
+  return boxPool(
     "Pool lines showing the 6 meter line, 5 meter line, 2 meter line, and the 2 meter box",
     svg("rect", {
-      x: 241,
+      x: 83,
       y: 61,
-      width: 237,
+      width: 553,
       height: 56,
       fill: "#c9362c",
       "fill-opacity": "0.18",
@@ -21,8 +22,8 @@ function boxDiagram() {
       "stroke-dasharray": "8 6",
     }),
     svg("text", { x: 360, y: 87, class: "small", fill: "#c9362c" }, "2m box"),
-    placedCap("1", [125, 89]),
-    placedCap("5", [595, 89]),
+    placedCap("1", [45, 89]),
+    placedCap("5", [675, 89]),
     placedCap("G", [360, 61]),
   );
 }
@@ -96,7 +97,10 @@ const GLOSSARY = [
     "The center forward posted right in front of the goal (spot 6 in 6-on-6), holding position with their back to the cage.",
   ],
   ["Hole D", "The defender guarding hole set, working to deny entry passes or steal the ball."],
-  ["6-on-5 (Man-up)", "A 20-second power play after a defender is excluded (kicked out)."],
+  [
+    "6-on-5 (Man-up)",
+    "A power play after a defender is excluded. Count down the 20-second exclusion and watch for re-entry after a turnover.",
+  ],
   [
     "Press vs. Drop / Zone",
     "Press means guarding tightly 1-on-1; drop (or zone) means sagging off a perimeter player to help double-team hole set.",
@@ -104,7 +108,19 @@ const GLOSSARY = [
   ["Counter", "Fast break swimming the other way right after a turnover or save."],
   [
     "Ordinary foul vs. Exclusion",
-    "An ordinary foul stops play briefly for a quick free pass. An exclusion (kickout) sends the defender to the corner for 20 seconds.",
+    "An ordinary foul stops play briefly for a quick free pass. An exclusion (kickout) sends the defender to the re-entry corner for up to 20 seconds of play.",
+  ],
+  [
+    "Shot clock",
+    "USA Water Polo gives you 30 seconds on a new possession. Events can reset it to 20 after a corner throw or a rebound your team recovers. A defensive exclusion gives you at least 20. Shoot before the horn.",
+  ],
+  [
+    "Taking a free throw",
+    "Restart promptly. Pass, dribble, pop the ball up, or drop it onto the water from a raised hand. Sliding it hand to hand on the surface doesn't count. Put it in play before you fake a shot.",
+  ],
+  [
+    "Ball off the end line",
+    "The end line is the lane line beside the goal. A ball that bounces off it back into the pool is live, so keep playing.",
   ],
   [
     "Dry pass vs. Wet pass",
@@ -131,6 +147,10 @@ const WHISTLES = [
     "2 short + 1 long whistle (cap # signal)",
     "Exclusion (kickout) — defender swims to the re-entry corner for 20 seconds (6-on-5). " +
     "Three personal fouls (exclusions or penalties) and you're out for the game.",
+  ],
+  [
+    "Exclusion + one-hand roll",
+    "Minor misconduct, such as taunting or shoving. A second one puts you out for the game.",
   ],
   ["1 long whistle + 5 fingers", "5 m penalty throw (also counts as a personal foul)."],
   ["1 long whistle + point to center", "Goal scored (or end of a quarter)."],
@@ -229,13 +249,13 @@ export function newPlayerView() {
             "li",
             {},
             h("b", { text: "2 m box (shaded): " }),
-            "no offensive player may enter the 2 m box ahead of the ball (an offside turnover).",
+            "it reaches 2 m past each post. Stay behind the line of the ball if you enter it without the ball, like a post player coming in for a tip-in.",
           ),
           h(
             "li",
             {},
             h("b", { text: "Wings inside 2 m: " }),
-            "wings (like 1 and 5 above) may swim inside the 2 m line as long as they stay outside the goal-mouth box.",
+            "wings 1 and 5 show how you can swim inside 2 m while staying wide of the box.",
           ),
         ),
       );

@@ -9809,6 +9809,10 @@ update public.profiles set role = 'coach' where id = :'W3_COACH';
     jsonb_array_length(public.my_video_clips()) = 0);
 rollback;
 \i supabase/migrations/20261227070000_close_account_wipe_allergies.sql
+\i supabase/migrations/20261227100000_legal_usawp_name.sql
+\i supabase/migrations/20261227110000_pool_closure_crisis.sql
+\i supabase/migrations/20261227130000_treasurer_reports.sql
+\i supabase/migrations/20261227140000_social_only_status.sql
 -- Hotfix: close_account() wipes allergies, cap_numbers, season flags, and push queues, and fails if a new
 -- non-structural column is added to public.profiles without being handled in close_account().
 begin;
@@ -9846,7 +9850,30 @@ select pg_temp.chk('close_account: every non-structural profiles column is expli
       and c.column_name not in ('id', 'role', 'created_at', 'closed_at', 'stripe_customer_id',
                                 'code_of_conduct_at', 'profile_confirmed_at')
       and position(c.column_name in pg_get_functiondef('public.close_account(uuid)'::regprocedure)) = 0
+      and not exists (
+        select 1 from pg_trigger t
+        where t.tgrelid = 'public.profiles'::regclass and not t.tgisinternal and t.tgenabled in ('O', 'A')
+          and pg_get_triggerdef(t.oid) like '% BEFORE UPDATE OF closed_at ON %'
+          and pg_get_functiondef(t.tgfoid) ~ ('\mnew\.' || c.column_name || '\M\s*:=')
+      )
   ));
+rollback;
+
+\i supabase/migrations/20261228000000_coach_reviewed_skill_progression.sql
+-- Coach review: the new skills are on the checklist under the right tiers.
+begin;
+\set CR_P 92ab0000-0000-0000-0000-0000000000a1
+select pg_temp.acct(:'CR_P', 'Skill', 'Reader', date '1990-01-01');
+select pg_temp.as_user(:'CR_P');
+select pg_temp.chk('skills: coach-reviewed additions appear under the right tiers',
+  public.my_skills() -> 'skills' @> '[
+    {"id":"rec-rules","title":"2 m box, 5 m and 6 m lines"},
+    {"id":"rec-free-throw","tier":"recreational"},
+    {"id":"rec-treading-pass","tier":"recreational"},
+    {"id":"int-man-down","tier":"intermediate"},
+    {"id":"int-field-block","tier":"intermediate"},
+    {"id":"comp-draw-exclusions","tier":"competitive"},
+    {"id":"comp-man-up-clock","tier":"competitive"}]'::jsonb);
 rollback;
 
 -- Manual refund reservations (Gold Medal Wave 0).
@@ -10016,4 +10043,201 @@ select public.request_email_send();
 select pg_temp.chk('cron tokens: email prefers the dedicated token',
   (select count(*) = 1 and bool_and(headers ->> 'x-cron-token' = 'fixture-email-only') from net.sent));
 rollback;
+-- Playing status is a private account preference, independent of registration and membership.
+begin;
+\set BREAK_PLAYER 3ba80000-0000-0000-0000-000000000001
+\set OTHER_PLAYER 3ba80000-0000-0000-0000-000000000002
+select pg_temp.acct(:'BREAK_PLAYER', 'Break', 'Player', date '1990-02-01');
+select pg_temp.acct(:'OTHER_PLAYER', 'Other', 'Player', date '1991-02-01');
+select pg_temp.as_user(:'BREAK_PLAYER');
+select pg_temp.chk('new playing status defaults to active', public.my_data() #>> '{profile,member_status}' = 'active');
+select public.set_my_member_status('break');
+select pg_temp.chk('the player can take a break and export that choice',
+  public.my_data() #>> '{profile,member_status}' = 'break');
+select pg_temp.fails('unsupported playing statuses are rejected', $$select public.set_my_member_status('away')$$,
+  'valid playing status');
+select pg_temp.fails('direct playing status writes are denied',
+  $$update public.profiles set member_status = 'active'$$, 'permission denied');
+select pg_temp.as_user(:'OTHER_PLAYER');
+select pg_temp.chk('another account keeps its own playing status',
+  public.my_data() #>> '{profile,member_status}' = 'active');
+select pg_temp.fails('visitors cannot change status', $$select public.set_my_member_status('social_only')$$,
+  'permission denied', 'anon');
+select pg_temp.as_user(:'BREAK_PLAYER');
+select public.set_my_member_status('active');
+select pg_temp.chk('players can return to active play', public.my_data() #>> '{profile,member_status}' = 'active');
+select public.set_my_member_status('social_only');
+select pg_temp.chk('players can choose social-only', public.my_data() #>> '{profile,member_status}' = 'social_only');
+select public.close_account(:'BREAK_PLAYER');
+select pg_temp.chk('closing the account resets the preference',
+  public.my_data() #>> '{profile,member_status}' = 'active');
+select pg_temp.fails('a closed account cannot set its playing status', $$select public.set_my_member_status('break')$$,
+  'Account unavailable');
+rollback;
+-- Only AAL2 admins can see aggregate treasurer figures or pool details. The payout ledger is service-only.
+begin;
+\set FIN_ADMIN 3ba90000-0000-0000-0000-000000000001
+\set FIN_PLAYER 3ba90000-0000-0000-0000-000000000002
+\set FIN_COMP 3ba90000-0000-0000-0000-000000000003
+\set FIN_MLK 3ba90000-0000-0000-0000-000000000004
+\set FIN_BRINK 3ba90000-0000-0000-0000-000000000005
+\set FIN_SIGNUP 3ba90000-0000-0000-0000-000000000006
+\set FIN_ANNUAL 3ba90000-0000-0000-0000-000000000007
+\set FIN_QUARTER 3ba90000-0000-0000-0000-000000000008
+select pg_temp.acct(:'FIN_ADMIN', 'Treasurer', 'Admin', date '1990-01-01');
+select pg_temp.acct(:'FIN_PLAYER', 'Treasurer', 'Player', date '1990-01-01');
+select pg_temp.acct(:'FIN_COMP', 'Treasurer', 'CompFixture', date '1990-01-01');
+update public.profiles set role = 'admin' where id = :'FIN_ADMIN';
+
+insert into public.practices (id, title, starts_at, ends_at, opens_at, cancel_by, fee_cents) values
+  (:'FIN_MLK', 'Martin Luther King Jr. Pool', '2001-01-03 01:00Z', '2001-01-03 02:00Z',
+   '2000-12-30 00:00Z', '2001-01-02 20:00Z', 1500),
+  (:'FIN_BRINK', 'Jean E. Brink Pool', '2001-01-04 01:00Z', '2001-01-04 02:00Z',
+   '2000-12-30 00:00Z', '2001-01-03 20:00Z', 1500);
+insert into public.signups (id, practice_id, user_id, role, status, paid_via, amount_cents, checked_in_at) values
+  (:'FIN_SIGNUP', :'FIN_MLK', :'FIN_PLAYER', 'field', 'confirmed', 'stripe', 10000, '2001-01-03 01:00Z'),
+  (gen_random_uuid(), :'FIN_MLK', :'FIN_COMP', 'field', 'confirmed', 'comp', 0, '2001-01-03 01:15Z'),
+  (gen_random_uuid(), :'FIN_BRINK', :'FIN_PLAYER', 'field', 'confirmed', 'manual', 1000, null);
+insert into public.payments (user_id, signup_id, kind, created_at, stripe_id, amount_cents, fee_cents, refund_for)
+values
+  (:'FIN_PLAYER', :'FIN_SIGNUP', 'drop_in', '2001-01-03 01:00Z', 'pi_fin_report', 10000, 300, null),
+  (:'FIN_PLAYER', null, 'pack', '2001-01-04 01:00Z', 'pi_fin_nofee', 5000, null, null),
+  (:'FIN_PLAYER', :'FIN_SIGNUP', 'refund', '2001-01-04 01:00Z', 're_fin_report', -2000, 0, 'pi_fin_report');
+insert into public.plans (id, name, amount_cents, "interval", interval_count, billing, duration_days) values
+  (:'FIN_ANNUAL', 'Annual test report', 60000, 'year', 1, 'once', 365),
+  (:'FIN_QUARTER', 'Quarterly test report', 16500, 'month', 3, 'subscription', null);
+insert into public.memberships (user_id, plan_id, status, source, current_period_end) values
+  (:'FIN_PLAYER', :'FIN_ANNUAL', 'active', 'once', '2002-06-01 07:00Z'),
+  (:'FIN_COMP', :'FIN_QUARTER', 'active', 'stripe', '2002-03-01 08:00Z');
+
+select pg_temp.as_user(:'FIN_PLAYER');
+select pg_temp.fails('treasurer: a player cannot read aggregate financial data',
+  $$select public.admin_treasurer_summary('2001-01-01', '2001-01-04')$$, 'Admins only');
+select pg_temp.fails('treasurer: a player cannot write payout totals',
+  $$select public.record_treasurer_payout_days('2001-01-01','2001-01-04',false,'{}')$$, 'permission denied');
+select pg_temp.as_user(:'FIN_ADMIN', 'aal1');
+select pg_temp.fails('treasurer: admin needs AAL2 for deferred revenue',
+  $$select public.admin_deferred_revenue('2001-12-31')$$, 'Admins only');
+select pg_temp.fails('treasurer: admin needs AAL2 for permit ROI',
+  $$select public.admin_pool_permit_roi('2001-01-01','2001-01-04')$$, 'Admins only');
+select pg_temp.as_user(:'FIN_ADMIN');
+select public.admin_treasurer_summary('2001-01-01', '2001-01-04') as fin_report \gset
+select pg_temp.chk('treasurer: gross, refunds, fee estimate, and net reconcile',
+  :'fin_report'::jsonb @> '{"gross_cents":16000,"refunds_cents":2000,"recorded_stripe_fees_cents":300,
+                          "estimated_missing_fees_cents":150,"net_app_cents":13550}');
+select pg_temp.chk('treasurer: anonymous Complimentary utilization uses the posted pool fee',
+  :'fin_report'::jsonb @> '{"complimentary_players":1,"complimentary_visits":1,"complimentary_value_cents":1500}');
+select pg_temp.chk('treasurer: unsynced payout days do not appear as zero payouts',
+  :'fin_report'::jsonb ->> 'bank_payout_cents' is null);
+select public.record_treasurer_payout_days('2001-01-01', '2001-01-04', false, '{"2001-01-03":7550}');
+select pg_temp.chk('treasurer: bank payouts are recorded separately from the app ledger',
+  public.admin_treasurer_summary('2001-01-01','2001-01-04') @> '{"payouts_live":false,"bank_payout_cents":7550}');
+select pg_temp.chk('treasurer: annual deferred revenue prorates through the rest of the paid 365-day term',
+  (select memberships = 1 and estimated_memberships = 1 and deferred_cents = 24822
+   from public.admin_deferred_revenue('2001-12-31') where plan = 'Annual'));
+select pg_temp.chk('treasurer: quarterly deferred revenue uses the actual number of calendar days',
+  (select memberships = 1 and deferred_cents = 10817
+   from public.admin_deferred_revenue('2001-12-31') where plan = 'Quarterly'));
+select pg_temp.chk('treasurer: MLK check-ins and net receipts are counted once',
+  (select practices_held = 1 and checkins = 2 and average_attendance = 2 and revenue_cents = 8000
+   from public.admin_pool_permit_roi('2001-01-01','2001-01-04') where pool = 'MLK Jr. Pool'));
+select pg_temp.chk('treasurer: permit reporting includes zero attendance and direct payments',
+  (select practices_held = 1 and checkins = 0 and revenue_cents = 1000
+   from public.admin_pool_permit_roi('2001-01-01','2001-01-04') where pool = 'Jean E. Brink Pool'));
+ rollback;  
+-- Pool closure is atomic, works for staff with two-step sign-in, and keeps the public alert anonymous.
+begin;
+\set CRISIS_COACH 3ba70000-0000-0000-0000-000000000001
+\set CRISIS_CONF 3ba70000-0000-0000-0000-000000000002
+\set CRISIS_WAIT 3ba70000-0000-0000-0000-000000000003
+\set CRISIS_PRACTICE 3ba70000-0000-0000-0000-000000000009
+select pg_temp.acct(:'CRISIS_COACH', 'Crisis', 'Coach', date '1990-01-01');
+select pg_temp.acct(:'CRISIS_CONF', 'Crisis', 'Booked', date '1990-01-01');
+select pg_temp.acct(:'CRISIS_WAIT', 'Crisis', 'Waiting', date '1990-01-01');
+update public.profiles set role = 'coach' where id = :'CRISIS_COACH';
+insert into public.practices (id, title, starts_at, ends_at, opens_at, cancel_by)
+  values (:'CRISIS_PRACTICE', 'MLK Jr. Pool', now() + interval '30 minutes', now() + interval '2 hours',
+          now() - interval '1 day', now() + interval '10 minutes');
+insert into public.signups (practice_id, user_id, role, status, paid_via) values
+  (:'CRISIS_PRACTICE', :'CRISIS_CONF', 'field', 'confirmed', 'membership'),
+  (:'CRISIS_PRACTICE', :'CRISIS_WAIT', 'field', 'waitlist', null);
+insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values
+  (:'CRISIS_CONF', 'https://push.example.test/closure-confirmed', 'key', 'auth'),
+  (:'CRISIS_WAIT', 'https://push.example.test/closure-waitlist', 'key', 'auth');
+select pg_temp.as_user(:'CRISIS_CONF');
+select pg_temp.fails('pool closure: a player cannot cancel', format(
+  'select public.coach_crisis_cancel_practice(%L)', :'CRISIS_PRACTICE'), 'Staff only');
+select pg_temp.as_user(:'CRISIS_COACH', 'aal1');
+select pg_temp.fails('pool closure: a coach needs two-step verification', format(
+  'select public.coach_crisis_cancel_practice(%L)', :'CRISIS_PRACTICE'), 'two-step');
+select pg_temp.as_user(:'CRISIS_COACH');
+select public.coach_crisis_cancel_practice(:'CRISIS_PRACTICE', 'Meet at Hi Tops at 7 PM.');
+select pg_temp.chk('pool closure: both confirmed and waitlisted players are cancelled',
+  (select count(*) = 2 and bool_and(status = 'cancelled') from public.signups where practice_id = :'CRISIS_PRACTICE'));
+select pg_temp.chk('pool closure: emails mention the pivot and are queued for both players',
+  (select count(*) = 2 and bool_and(body like '%Hi Tops%') from public.email_outbox
+    where practice_id = :'CRISIS_PRACTICE' and kind = 'pool_closure'));
+select pg_temp.chk('pool closure: devices get one urgent push each without a duplicate routine push',
+  (select count(*) = 2 and bool_and(kind = 'pool_closure') from public.push_outbox
+    where user_id in (:'CRISIS_CONF', :'CRISIS_WAIT')));
+select pg_temp.chk('pool closure: default pin lasts two hours beyond practice',
+  (select a.pin_until = p.ends_at + interval '2 hours' from public.club_alerts a
+    join public.practices p on a.practice_id = p.id where a.practice_id = :'CRISIS_PRACTICE'));
+select pg_temp.chk('pool closure: retry does not send another blast',
+  public.coach_crisis_cancel_practice(:'CRISIS_PRACTICE') ->> 'already' = 'true');
+select id as crisis_alert from public.club_alerts where practice_id = :'CRISIS_PRACTICE' \gset
+set local role anon;
+select pg_temp.chk('pool closure: signed-out visitors can read the active alert',
+  (select pivot_note = 'Meet at Hi Tops at 7 PM.' from public.club_alerts where id = :'crisis_alert'));
+reset role;
+select pg_temp.as_user(:'CRISIS_CONF');
+select pg_temp.fails('pool closure: a player cannot dismiss the alert',
+  format('select public.coach_dismiss_club_alert(%L)', :'crisis_alert'), 'Staff only');
+select pg_temp.as_user(:'CRISIS_COACH');
+select public.coach_dismiss_club_alert(:'crisis_alert');
+set local role authenticated;
+select pg_temp.chk('pool closure: dismissal hides the public alert immediately',
+  not exists (select 1 from public.club_alerts where id = :'crisis_alert'));
+reset role; rollback;
+-- A legal name is private, can match the USA Water Polo CSV, and is erased on account closure.
+begin;
+\set LEGAL_PLAYER 3ba60000-0000-0000-0000-000000000001
+\set LEGAL_ADMIN 3ba60000-0000-0000-0000-000000000002
+select pg_temp.acct(:'LEGAL_PLAYER', 'Chosen', 'Roster', date '1994-02-01', '9283747');
+select pg_temp.acct(:'LEGAL_ADMIN', 'Legal', 'Admin', date '1990-01-01');
+update public.profiles set role = 'admin' where id = :'LEGAL_ADMIN';
+select pg_temp.as_user(:'LEGAL_PLAYER');
+select public.confirm_my_profile('{"legal_name": "  Legal Example  "}');
+select pg_temp.chk('legal name is trimmed, optional, and included in the owner profile and export',
+  (public.my_profile()).legal_name = 'Legal Example'
+  and public.my_data() #>> '{profile,legal_name}' = 'Legal Example');
+select pg_temp.fails('legal name is limited to 120 characters',
+  $$select public.confirm_my_profile(jsonb_build_object('legal_name', repeat('a', 121)))$$, '120 characters');
+select pg_temp.fails('the roster table cannot expose the legal name to an authenticated reader',
+  'select legal_name from public.profiles', 'permission denied');
+select pg_temp.fails('the roster table cannot expose the legal name to a visitor',
+  'select legal_name from public.profiles', 'permission denied', 'anon');
+select pg_temp.fails('an ordinary member cannot read the private staff directory',
+  'select legal_name from public.coach_members()', 'Coaches only');
+
+select pg_temp.as_user(:'LEGAL_ADMIN');
+select pg_temp.chk('the admin membership directory reads the legal name while keeping the chosen name',
+  (select legal_name = 'Legal Example' and first_name = 'Chosen' from public.coach_members()
+    where id = :'LEGAL_PLAYER'));
+update public.profiles set usaw_number = null where id = :'LEGAL_PLAYER';
+select (public.coach_usawp_stage('legal.csv', '[
+  {"First Name":"Legal","Last Name":"Example","Date of Birth":"02/01/1994",
+   "Individual Membership Memb No.":"9283746","Individual Membership Exp Date":"12/31/2039"}
+]') #>> '{run,id}') as legal_run \gset
+select pg_temp.chk('the import matches legal name with birthday, retaining the chosen name as the candidate label',
+  public.coach_usawp_preview(:'legal_run') #>> '{fill,0,candidates,0,name}' = 'Chosen Roster'
+  and public.coach_usawp_preview(:'legal_run') #>> '{fill,0,candidates,0,legal_name_match}' = 'true');
+select public.coach_usawp_apply(:'legal_run');
+select pg_temp.chk('the import leaves roster names alone',
+  (select first_name = 'Chosen' and last_name = 'Roster' from public.profiles where id = :'LEGAL_PLAYER'));
+select public.close_account(:'LEGAL_PLAYER');
+select pg_temp.chk('close_account wipes the legal name',
+  (select legal_name is null from public.profiles where id = :'LEGAL_PLAYER'));
+rollback;
+
 \echo ALL DB TESTS PASSED
