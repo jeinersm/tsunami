@@ -68,8 +68,8 @@ export function createCoachClub({ act, ask, modal, render }) {
       { class: "panel", id: "voting" },
       h("h2", { text: "Voting members" }),
       explain(
-        "Members with current dues, a valid USA Water Polo membership, and the current code of conduct.",
-        "This follows section 2.1 of the bylaws. Paid and Complimentary memberships both count as dues, and so does a paused one. The quorum for the annual meeting is " +
+        "Members who can vote at the annual meeting.",
+        "Voting members have current dues, a valid USA Water Polo membership, and the current code of conduct. This follows section 2.1 of the bylaws. Paid and Complimentary memberships both count as dues, and so does a paused one. The quorum for the annual meeting is " +
           v.quorum_pct +
           "% of voting members, rounded up. The register lists everyone with current dues: name, postal address, membership class, and voting standing (section 11.2).",
       ),
