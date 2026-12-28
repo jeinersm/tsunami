@@ -37,14 +37,13 @@ For any agent or person taking over. Several agents work on this repo at once, s
    latest one applied, so merge the lowest timestamp first and rename any that falls behind.
 2. **Load the club plays in the app:** Plays in the menu, "Add plays from a file", then
    [tsunami-plays.json](docs/plays/tsunami-plays.json) and
-   [tsunami-plays-batches-1-2.json](docs/plays/tsunami-plays-batches-1-2.json). Use the files from `main` after #160,
-   which put the goal at the top. Plays loaded before that must be uploaded again.
-3. **Stripe dispute events:** select `charge.dispute.created` and `charge.dispute.closed` on the test webhook endpoint and
-   on staging's ([docs/deployment.md](docs/deployment.md), step 1). Until then Stripe doesn't tell the app about disputes.
-4. **Coach review corrections:** what is left is under "Coach review follow-ups" in the plan.
-5. **Operations checks:** set up the external uptime monitor, run the F12 alert drills on staging, and rehearse a refund
+   [tsunami-plays-batches-1-2.json](docs/plays/tsunami-plays-batches-1-2.json). Use the files from `main` after #173.
+   Plays loaded before that must be uploaded again.
+3. **Coach review corrections:** #173 (rules guide, swim sets and plays) and #174 (six skills, with a migration). What is
+   left after them is under "Coach review follow-ups" in the plan.
+4. **Operations checks:** set up the external uptime monitor, run the F12 alert drills on staging, and rehearse a refund
    that fails before settlement and a renewal event that arrives before the first-charge event. Use Stripe test mode.
-6. **New address:** a real sign-in and a Stripe test payment at app.tsunamipolo.org.
+5. **New address:** a real sign-in and a Stripe test payment at app.tsunamipolo.org.
 
 **How James works**
 
@@ -83,7 +82,7 @@ For any agent or person taking over. Several agents work on this repo at once, s
 **The test site** is https://staging.sf-tsunami-signup.pages.dev, with its own Supabase project and Stripe sandbox. It
 updates itself after every merge, before production does ([docs/deployment.md](docs/deployment.md)).
 
-**Stripe** is in test mode. The test webhook endpoint has the first 11 events; the two dispute events still need selecting there. Beta testers have used the site since Dec 18;
+**Stripe** is in test mode. The test webhook endpoint and staging's both have all 13 events. Beta testers have used the site since Dec 18;
 they were told test bookings and payments are cleared before launch, while their accounts stay.
 
 **Hosted rehearsals passed** on the live site with Stripe test mode (details in [docs/history.md](docs/history.md)):
