@@ -35,7 +35,7 @@ As of December 27, 2026. "Left" also covers items that are built but not yet pro
 - [ ] F11: make a harmless change on staging and see it reported the next morning.
 - [ ] F12: fake the rest of the failures on staging. A burst of errors and an overdue money check have sent their emails.
 - [ ] F42: look at the installed app on a real iPhone and a real Android phone.
-- [ ] F44: open the calendar file on a real iPhone.
+- [x] F44: open the calendar file on a real iPhone.
 
 **Needs James or the club**
 
