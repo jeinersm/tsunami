@@ -43,7 +43,7 @@ export const S = {
   coachSignups: [],
   refundIssues: [],
   profiles: {},
-  news: [],
+  news: null, // draws the pinned team news on Practices (team-news.js)
   tiers: [],
   agreements: [],
   accepted: {},

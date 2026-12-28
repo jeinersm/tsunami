@@ -1309,6 +1309,32 @@ end;
 $$;
 
 --
+-- Name: check_signup_status_transition(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.check_signup_status_transition() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if new.status is not distinct from old.status then
+    return new;
+  end if;
+  if not exists (
+    select 1 from public.signup_status_transitions t
+    where t.from_status = old.status and t.to_status = new.status
+  ) then
+    raise exception 'Illegal signup status transition: % -> %.', old.status, new.status;
+  end if;
+  if old.status = 'cancelled' and new.status = 'confirmed' and old.cancel_reason is distinct from 'expired' then
+    raise exception 'Only an expired signup may move from cancelled to confirmed (was %).',
+      coalesce(old.cancel_reason, 'null');
+  end if;
+  return new;
+end;
+$$;
+
+--
 -- Name: checkin_closes(timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -15476,6 +15502,21 @@ CREATE TABLE public.signup_checkout_attempts (
 );
 
 --
+-- Name: signup_status_transitions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.signup_status_transitions (
+    from_status public.signup_status NOT NULL,
+    to_status public.signup_status NOT NULL
+);
+
+--
+-- Name: TABLE signup_status_transitions; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.signup_status_transitions IS 'Allowed (from_status, to_status) edges for public.signups.status (docs/booking-state-transitions.md).';
+
+--
 -- Name: skills; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -16325,6 +16366,13 @@ ALTER TABLE ONLY public.settings
 
 ALTER TABLE ONLY public.signup_checkout_attempts
     ADD CONSTRAINT signup_checkout_attempts_pkey PRIMARY KEY (session_id);
+
+--
+-- Name: signup_status_transitions signup_status_transitions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.signup_status_transitions
+    ADD CONSTRAINT signup_status_transitions_pkey PRIMARY KEY (from_status, to_status);
 
 --
 -- Name: signups signups_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -17445,6 +17493,12 @@ CREATE TRIGGER settings_stamp BEFORE UPDATE ON public.settings FOR EACH ROW EXEC
 --
 
 CREATE TRIGGER signup_adults_only BEFORE INSERT ON public.signups FOR EACH ROW WHEN ((NOT new.from_teamup)) EXECUTE FUNCTION public.signup_adults_only();
+
+--
+-- Name: signups signups_check_status_transition; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER signups_check_status_transition BEFORE UPDATE OF status ON public.signups FOR EACH ROW EXECUTE FUNCTION public.check_signup_status_transition();
 
 --
 -- Name: signups signups_credit_back; Type: TRIGGER; Schema: public; Owner: -
@@ -18737,6 +18791,12 @@ CREATE POLICY settings_write ON public.settings FOR UPDATE TO authenticated USIN
 ALTER TABLE public.signup_checkout_attempts ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: signup_status_transitions; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.signup_status_transitions ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: signups; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -19155,6 +19215,12 @@ GRANT ALL ON FUNCTION public.cancellation_refund_status(p_signup uuid, p_refund 
 --
 
 REVOKE ALL ON FUNCTION public.check_app_health() FROM PUBLIC;
+
+--
+-- Name: FUNCTION check_signup_status_transition(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.check_signup_status_transition() FROM PUBLIC;
 
 --
 -- Name: FUNCTION checkin_closes(p_end timestamp with time zone); Type: ACL; Schema: public; Owner: -

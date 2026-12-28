@@ -120,7 +120,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Enter your two-step code to open coach tools. Do it within 15 minutes of signing in, or you will be signed out. _(practices-view.js)_
 - Link copied. Paste it into your browser. _(practices-view.js)_
 - Open coach tools _(practices-view.js)_
-- Open link… ↗ _(practices-view.js)_
 - Reload booking details _(practices-view.js)_
 - Tsunami has a new address: …. Open it in your browser, sign in and install it from there, then delete this app. If you use phone alerts, turn them on again in the new one. _(practices-view.js)_
 - Check your connection and try again. _(saved-schedule.js)_

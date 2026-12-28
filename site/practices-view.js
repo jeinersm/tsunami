@@ -1363,50 +1363,6 @@ function firstRun(steps) {
 }
 // The booking hints already shown on the schedule being drawn (see spotPanel).
 const shownHints = new Set();
-// Team news a coach pinned (Pinned announcements in Setup, Features). Hiding one lasts on this device only.
-const NEWS_HIDDEN = "tsunami-news-hidden";
-function hiddenNews() {
-  try {
-    return JSON.parse(localStorage.getItem(NEWS_HIDDEN)) || [];
-  } catch (_) {
-    return [];
-  }
-}
-const pinnedNews = () =>
-  S.news.filter((n) => n.pinned && !n.starts_on && !hiddenNews().includes(n.id)).map((n) =>
-    h(
-      "div",
-      { class: "banner info", "data-k": "news:" + n.id },
-      h("b", { text: n.title }),
-      h("span", { text: n.body }),
-      h(
-        "div",
-        { class: "row" },
-        n.link_url
-          ? h("a", {
-            class: "btn sm",
-            href: n.link_url,
-            target: "_blank",
-            rel: "noopener noreferrer",
-            text: (n.link_label || "Open link") + " ↗",
-          })
-          : null,
-        h("button", {
-          class: "btn sm ghost",
-          text: "Hide",
-          "aria-label": "Hide " + n.title,
-          onclick: () => {
-            try {
-              localStorage.setItem(NEWS_HIDDEN, JSON.stringify([...hiddenNews(), n.id].slice(-50)));
-            } catch (_) { /* without storage it comes back next time */ }
-            S.news = S.news.filter((x) => x !== n);
-            render();
-          },
-        }),
-      ),
-    )
-  );
-
 export function practicesView() {
   shownHints.clear();
   const practices = isStaff() ? S.practices : S.practices.filter((p) => !p.cancelled);
@@ -1458,7 +1414,7 @@ export function practicesView() {
     movedNotice(),
     bookingWarning,
     ...statusBanners(),
-    ...pinnedNews(),
+    ...(S.news?.() || []),
     needsYou(),
     rebookRow(),
     seasonRow(),
