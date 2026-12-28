@@ -6,7 +6,7 @@ where id = 'rec-rules';
 
 insert into public.skills (id, tier, category, title, summary, sort) values
   ('rec-free-throw', 'recreational', 'Ball control', 'Restart with a free throw',
-    'Create room with a hip pivot, put the ball visibly into play, then pass or dribble under light pressure.', 25),
+    'Create room with a hip pivot, then put the ball in play with a pass or a dribble under light pressure.', 25),
   ('rec-treading-pass', 'recreational', 'Passing', 'Catch and pass while treading',
     'Keep hips up on eggbeater, catch the ball dry, and return a pass without losing height.', 35),
   ('int-man-down', 'intermediate', 'Team systems', 'Five-player defense basics',
