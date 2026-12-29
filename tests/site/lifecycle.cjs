@@ -56,8 +56,10 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
   const once = moved();
   await pause.getByRole("button", { name: "Remove pause" }).click();
   await t.p.getByText("Pause removed.").waitFor();
+  // The page reads the pauses again after the message shows.
+  await pause.getByRole("button", { name: "Remove pause" }).waitFor({ state: "detached" });
   ok(
-    once === 1 && moved() === 2 && !(await pause.getByRole("button", { name: "Remove pause" }).count()),
+    once === 1 && moved() === 2,
     "own pause: a member pauses and takes it back, and Stripe's next charge moves each time",
   );
   await done(t);
