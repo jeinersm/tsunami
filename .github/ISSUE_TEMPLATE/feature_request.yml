@@ -1,0 +1,31 @@
+name: Feature request
+description: Suggest an improvement or new capability for players or coaches
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the workflow gap or friction you are running into.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe how you would like it to work.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: audience
+    attributes:
+      label: Who is this for?
+      options:
+        - Players
+        - Coaches / Admins
+        - Both players and coaches
+        - Maintainers / CI
+    validations:
+      required: true
