@@ -1,7 +1,7 @@
 # Gold star plan
 
-The gold-standard plan (James's launch checklist, `docs/gold-standard-plan.md` in the main folder) decides whether SF Tsunami can launch. This plan is the
-next step: what it takes for three demanding reviewers to each give the app an A or better. It is written on
+The gold-standard plan (James's launch checklist, which James keeps privately) decides whether SF Tsunami can launch. This
+plan is the next step: what it takes for three demanding reviewers to each give the app an A or better. It is written on
 December 22, 2026, against `main` at `42102c5`.
 
 Nothing here blocks launch. Launch blockers stay in the gold-standard plan, and the people items there (second admin,
@@ -9,29 +9,31 @@ waitlist owner, club approvals) are not repeated here.
 
 ## Done and left
 
-As of December 27, 2026. "Left" also covers items that are built but not yet proved the way their "Done when" asks.
+As of December 28, 2026. "Left" also covers items that are built but not yet proved the way their "Done when" asks.
 
 | Phase | Done | Left |
 |---|---|---|
 | 1. Safety nets | All: F1 to F4 | |
 | 2. Easy to read and review | All: F5 to F9, F19, F21 to F25 | |
-| 3. Safe deploys | F10 and F11 are built and run on every merge and every night | F10: the last proof |
+| 3. Safe deploys | All: F10 and F11 | |
 | 4. Someone notices | F12 and F13. F14 and F15 are built | F15: try it. F14: move the testers |
-| 5. Data kept only as needed | F16 | F17: publish the policy |
+| 5. Data kept only as needed | F16 | F17: a lawyer's review, then publish the policy |
 | 6. Proof and people | F18 | F20: a second maintainer |
 | 7. Easy and a pleasure to use | F26 to F34, F36 to F48, James's five extra moments, and the recap's rank and match | Phone checks, F35 |
-| 8. Tournaments | The saved top three cap numbers, T1 and T2 | T3 to T5 |
-| 9. Player development | D1 to D8 | Use at practice, the coach review follow-ups, D9 |
+| 8. Tournaments | All: the saved top three cap numbers, T1 to T5 | |
+| 9. Player development | D1 to D8, the coach review follow-ups | Use at practice, D9 |
 
 **To build**
 
 - [x] The season recap's rank and match (Phase 7).
 - [x] Tournaments (Phase 8): T1 to T5 are built.
-- [ ] Player development (Phase 9): the coach review follow-ups below, the on-deck practice-plan upgrades, then D9.
+- [x] Player development (Phase 9): the coach review follow-ups and the on-deck practice-plan upgrades (#187, #193, #197,
+  #199).
+- [ ] D9, game stats. Last, and not a priority.
 
 **To try or check**
 
-- [ ] F10: see a real Edge Function change go through staging and production. Migrations already have.
+- [x] F10: a real Edge Function change went through staging and production, with its migration (#190, Dec 28).
 - [x] F11: a harmless change made on staging was reported (Dec 27).
 - [x] F12: every failure the database watches for, faked on staging, sent its email within 15 minutes (Dec 27).
 - [ ] F42: look at the installed app on a real iPhone and a real Android phone.
@@ -39,12 +41,17 @@ As of December 27, 2026. "Left" also covers items that are built but not yet pro
 
 **Needs James or the club**
 
-- [ ] F17: read the Dec 28 changes to the privacy policy, then publish it in Coach tools, Setup, Agreements.
+- [ ] F17: James sends the privacy policy to a lawyer after January 5, 2027, with the newest features added, then publishes
+  it in Coach tools, Setup, Agreements.
 - [ ] F14: say when the beta testers move to the test site, and when test data comes out of the live app.
 - [ ] F20: name a second maintainer, who then sets up the repo and ships one change.
 - [ ] F15: the second admin follows two pages of the runbook on staging.
 - [ ] F35: five players and two coaches try the main tasks on their own phones.
 - [x] Phase 8: confirm or correct the four guesses about tournaments.
+
+**Club tools built outside these phases** (December 28): feature switches, club records, the safety page and aid note,
+practice leads, club events and volunteer shifts, and membership pauses. [HANDOFF.md](../HANDOFF.md) lists them with
+their pull requests.
 
 What must happen before launch is separate: see "Left before launch" in [HANDOFF.md](../HANDOFF.md).
 
@@ -326,9 +333,9 @@ Small and low risk. Each item is its own pull request.
   - This ends the manual "fix the version number" step.
   - *Done when:* a pull request with a migration and a function change reaches production through the pipeline only,
     and the publish pre-check passes.
-  - **Built Dec 23, not finished:** `deploy.yml` does all of this, staging included since Dec 24. It counts as
-    done after its next real function change; real migrations have gone through since. James chose that nothing waits for a second approval: his OK to merge is the
-    go-ahead.
+  - **Built Dec 23, done Dec 28:** `deploy.yml` does all of this, staging included since Dec 24. #190 changed three
+    functions and the database, and reached staging, then production, through it, and the site published after. James
+    chose that nothing waits for a second approval: his OK to merge is the go-ahead.
 - **F11, a nightly drift check.**
   - Each night, production is compared with a database built from the migrations. Any difference opens a GitHub issue.
   - *Done when:* a deliberate harmless change made on staging, the only place it is tried, is reported the next morning.
@@ -395,9 +402,9 @@ Small and low risk. Each item is its own pull request.
 - **F17, privacy policy.** You approve `PRIVACY_POLICY_DRAFT.md` with the limits above, and it is published in Coach
   Setup.
   - *Done when:* players see it at sign-up, and a member's data download matches what it promises.
-  - **Rewritten Dec 24** with James's answers and checked against the code, and approved by James. Left: publishing it. The
-    app refuses birthdays under 18 (`20261224180000_adults_only.sql`). Attendance,
-    inactive members' profiles and the club Gmail's copies have no limit: James doesn't plan to delete them.
+  - **Rewritten Dec 24** with James's answers and checked against the code, and approved by James. Left: a
+    lawyer's review, then publishing it. The app refuses birthdays under 18 (`20261224180000_adults_only.sql`).
+    Attendance, inactive members' profiles and the club Gmail's copies have no limit: James doesn't plan to delete them.
 
 ## Phase 6: Proof and people
 
