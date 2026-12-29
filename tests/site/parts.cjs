@@ -30,23 +30,16 @@ const SCENARIOS = {
   "speed": 1,
 };
 
-// The longest first, each to the part with the least so far.
-function split(count) {
-  const parts = Array.from(
-    { length: count },
-    () => ({ seconds: 0, names: [] }),
-  );
-  for (
-    const [name, seconds] of Object.entries(SCENARIOS).sort((a, b) => b[1] - a[1])
-  ) {
-    const part = parts.reduce((
-      least,
-      p,
-    ) => (p.seconds < least.seconds ? p : least));
+// The longest first, each to the part with the least so far. Returns the names in each part.
+function split(count, except = []) {
+  const parts = Array.from({ length: count }, () => ({ seconds: 0, names: [] }));
+  const names = Object.keys(SCENARIOS).filter((name) => !except.includes(name));
+  for (const name of names.sort((a, b) => SCENARIOS[b] - SCENARIOS[a])) {
+    const part = parts.reduce((least, p) => (p.seconds < least.seconds ? p : least));
     part.names.push(name);
-    part.seconds += seconds;
+    part.seconds += SCENARIOS[name];
   }
-  return parts;
+  return parts.map((part) => part.names);
 }
 module.exports = { SCENARIOS, split };
 
@@ -56,5 +49,5 @@ if (require.main === module) {
     console.error("Usage: parts.cjs <part>/<number of parts>");
     process.exit(2);
   }
-  console.log(split(Number(count))[part - 1].names.join(","));
+  console.log(split(Number(count))[part - 1].join(","));
 }
