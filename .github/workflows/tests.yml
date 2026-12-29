@@ -176,6 +176,8 @@ jobs:
 
       - name: Test site in Chromium
         if: matrix.suite == 'browser'
+        env:
+          JOBS: 4 # one for each of the machine's processors
         run: |
           node tests/site/smoke.cjs 2>&1 | tee "$RUNNER_TEMP/tsunami-test/browser.log"
           node tests/site/header_fit.cjs 2>&1 | tee "$RUNNER_TEMP/tsunami-test/header.log"
