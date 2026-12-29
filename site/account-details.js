@@ -366,9 +366,18 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
       h(
         "div",
         { class: "grid2" },
-        field("USA Water Polo member number", d, "usaw_number", "text", { inputmode: "numeric" }),
+        field("USA Water Polo member number", d, "usaw_number", "text", {
+          inputmode: "numeric",
+          "aria-describedby": "usaw-trial-help",
+        }),
         field("USA Water Polo membership expires", d, "usaw_expires", "date"),
       ),
+      h("p", {
+        id: "usaw-trial-help",
+        class: "muted",
+        text:
+          "On a trial? A USA Water Polo trial comes with a member number too. Sign up for it at least two days before your first practice.",
+      }),
       h(
         "label",
         { class: "f" },
