@@ -1,3 +1,4 @@
+// @ts-check
 // New passwords. Supabase enforces the minimum length and a lowercase
 // letter, an uppercase letter and a digit (Authentication, Sign In / Providers, Email, Password requirements). Its own
 // leaked-password check needs the Pro plan, and the club stays on Free, so the site asks HaveIBeenPwned's Pwned
@@ -21,6 +22,11 @@ export async function passwordProblem(pw, min, { fetchImpl = globalThis.fetch, t
   return (await leaked(pw, fetchImpl, timeoutMs)) ? LEAKED : null;
 }
 
+/**
+ * @param {string} pw
+ * @param {(url: string, init?: RequestInit) => Promise<Response>} fetchImpl
+ * @param {number} timeoutMs
+ */
 async function leaked(pw, fetchImpl, timeoutMs) {
   try {
     const digest = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(pw));
