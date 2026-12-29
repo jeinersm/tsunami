@@ -147,6 +147,7 @@ main{max-width:680px;margin:0 auto;padding:var(--sp-6) var(--sp-6) var(--sp-8);d
 .going{display:flex;align-items:center;gap:var(--sp-5);padding:var(--sp-5) var(--sp-6);border-top:1px solid var(--line);flex-wrap:wrap}
 /* The pool fills up (pool() in practice-card.js): level water that breaks into a wave when there are enough to scrimmage. */
 .filling{flex:0 0 calc(100% + 2*var(--sp-6));height:24px;margin:0 calc(-1*var(--sp-6)) calc(-1*var(--sp-5));overflow:hidden;background:var(--foam)}
+.going:has(.filling)+.roster{padding-top:var(--sp-5)}
 .filling i{display:block;height:100%;background:var(--buoy);transform:translateY(calc(100%*(1 - var(--at))))}
 .filling.moving i{animation:fill-pool .9s ease-out var(--gone)}
 @keyframes fill-pool{from{transform:translateY(calc(100%*(1 - var(--from))))}}
