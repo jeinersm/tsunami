@@ -2634,6 +2634,51 @@ end;
 $$;
 
 --
+-- Name: coach_checkin_radar(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_checkin_radar() RETURNS TABLE(user_id uuid, name text, reason text, last_on date, times integer)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+#variable_conflict use_column
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  if not public.feature_enabled('attrition_radar') then
+    raise exception 'Check-in radar is off. An admin can turn it on in Coach tools, Setup, Features.';
+  end if;
+  return query
+  with came as (
+    select substr(who, 3)::uuid as person, s.starts_at
+    from public.attendance_sessions('2000-01-01') s cross join lateral unnest(s.people) who
+    where s.kind <> 'event' and who like 'u:%'
+  ), latest as (
+    select person, max(starts_at) as last_at from came group by person
+  ), seen as (
+    select l.person, l.last_at, count(*)::int as total,
+      count(*) filter (where c.starts_at > l.last_at - interval '56 days')::int as lately
+    from latest l join came c using (person) group by l.person, l.last_at
+  ), found as (
+    select x.person, x.last_at, x.lately, case
+      when x.lately >= 8 and x.last_at between now() - interval '60 days' and now() - interval '30 days' then 'regular'
+      when x.total = 1 and x.last_at between now() - interval '60 days' and now() - interval '7 days' then 'newcomer'
+      end as reason
+    from seen x
+  )
+  select f.person, public.person_name(f.person), f.reason, (f.last_at at time zone 'America/Los_Angeles')::date,
+    f.lately
+  from found f join public.profiles p on p.id = f.person
+  where f.reason is not null and p.closed_at is null and p.member_status = 'active'
+    and not public.paused_on(f.person, now())
+    and coalesce((select t.can_sign_up from public.tier_of(f.person, now()) t), true)
+    and not exists (select 1 from public.signups s join public.practices n on n.id = s.practice_id
+                    where s.user_id = f.person and s.status in ('pending', 'confirmed', 'waitlist')
+                      and n.ends_at > now() and not n.cancelled)
+  order by f.reason desc, f.last_at desc, 2;
+end;
+$$;
+
+--
 -- Name: coach_compliance(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4944,6 +4989,30 @@ end;
 $$;
 
 --
+-- Name: coach_set_monthly_focus(date, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_set_monthly_focus(p_month date, p_focus text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare first date := date_trunc('month', p_month)::date; words text := btrim(coalesce(p_focus, ''));
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  if first is null then raise exception 'Pick a month.'; end if;
+  if char_length(words) > 200 then raise exception 'Keep the focus to 200 characters.'; end if;
+  if words = '' then
+    delete from public.monthly_focus where month = first;
+  else
+    insert into public.monthly_focus (month, focus) values (first, words)
+      on conflict (month) do update set focus = excluded.focus;
+  end if;
+  perform public.log_action(auth.uid(), 'monthly_focus', null, null,
+    case when words = '' then 'Cleared the focus for ' else 'Set the focus for ' end || to_char(first, 'FMMonth YYYY'));
+end;
+$$;
+
+--
 -- Name: coach_set_new_player(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7244,7 +7313,8 @@ CREATE FUNCTION public.feature_defaults() RETURNS jsonb
     SET search_path TO ''
     AS $$
   select '{"tiers": false, "incident_reporting": true, "financial_aid_signpost": true,
-    "new_player_dropin_cap": false, "voting_standing": true, "compliance_tracker": true, "club_notices": false}'::jsonb
+    "new_player_dropin_cap": false, "voting_standing": true, "compliance_tracker": true, "club_notices": false,
+    "attrition_radar": true, "referee_program": false}'::jsonb
 $$;
 
 --
@@ -7567,6 +7637,21 @@ CREATE FUNCTION public.forget_closed_recurring_checkout() RETURNS trigger
     AS $$
 begin
   delete from public.recurring_checkouts where user_id = new.id;
+  return new;
+end;
+$$;
+
+--
+-- Name: forget_closed_referee(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.forget_closed_referee() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  delete from public.referees where user_id = new.id;
+  update public.practices set lead_user_id = null where lead_user_id = new.id and ends_at > now();
   return new;
 end;
 $$;
@@ -8295,9 +8380,13 @@ CREATE FUNCTION public.my_club_records() RETURNS jsonb
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-  select coalesce(jsonb_agg(jsonb_build_object('record', i.title, 'expires_on', i.due_on, 'note', i.note)
-    order by i.title), '[]'::jsonb)
-  from public.compliance_items() i where i.person_id = auth.uid()
+  select coalesce(jsonb_agg(x.record order by x.title), '[]'::jsonb) from (
+    select i.title, jsonb_build_object('record', i.title, 'expires_on', i.due_on, 'note', i.note) as record
+    from public.compliance_items() i where i.person_id = auth.uid()
+    union all
+    select 'Referee level', jsonb_build_object('record', 'Referee level', 'expires_on', null, 'note',
+      case r.level when 'mentor' then 'Mentor' else 'Learning' end)
+    from public.referees r where r.user_id = auth.uid()) x
 $$;
 
 --
@@ -9270,7 +9359,7 @@ $$;
 -- Name: practice_card_summaries(uuid[]); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.practice_card_summaries(p_practices uuid[]) RETURNS TABLE(practice_id uuid, field_taken bigint, goalie_taken bigint, field_waitlist bigint, goalie_waitlist bigint, preview jsonb, my_waitlist_place bigint)
+CREATE FUNCTION public.practice_card_summaries(p_practices uuid[]) RETURNS TABLE(practice_id uuid, field_taken bigint, goalie_taken bigint, field_waitlist bigint, goalie_waitlist bigint, preview jsonb, my_waitlist_place bigint, lead_name text, deck_notes text, focus text)
     LANGUAGE sql STABLE
     SET search_path TO ''
     AS $$
@@ -9288,12 +9377,32 @@ CREATE FUNCTION public.practice_card_summaries(p_practices uuid[]) RETURNS TABLE
     select r.practice_id, r.place from listed r where r.status='waitlist' and r.user_id=auth.uid()
   )
   select c.practice_id,c.field_taken,c.goalie_taken,c.field_waitlist,c.goalie_waitlist,
-    coalesce(p.people,'[]'::jsonb),w.place
+    coalesce(p.people,'[]'::jsonb),w.place,d.lead_name,d.deck_notes,d.focus
   from public.practice_signup_counts c
   left join previews p on p.practice_id=c.practice_id
   left join my_place w on w.practice_id=c.practice_id
+  left join public.practice_deck_info(p_practices) d on d.practice_id=c.practice_id
   where c.practice_id=any(p_practices)
   order by c.practice_id;
+$$;
+
+--
+-- Name: practice_deck_info(uuid[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.practice_deck_info(p_practices uuid[]) RETURNS TABLE(practice_id uuid, lead_name text, deck_notes text, focus text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select p.id,
+    (select nullif(btrim(f.first_name || case when f.last_name <> '' then ' ' || left(f.last_name, 1) || '.'
+       else '' end), '')
+     from public.profiles f where f.id = p.lead_user_id and f.closed_at is null and f.role in ('coach', 'admin')),
+    (select nullif(btrim(v.deck_notes), '') from public.venues v
+     where lower(btrim(v.name)) = lower(btrim(p.title)) order by v.sort, v.id limit 1),
+    (select m.focus from public.monthly_focus m
+     where p.kind = 'practice' and m.month = date_trunc('month', p.starts_at at time zone 'America/Los_Angeles')::date)
+  from public.practices p where p.id = any (p_practices)
 $$;
 
 --
@@ -9346,6 +9455,23 @@ begin
   new.full_refund_by := least(new.full_refund_by, new.cancel_by);
   new.updated_at := now();
   new.updated_by := auth.uid();
+  return new;
+end;
+$$;
+
+--
+-- Name: practice_lead_is_staff(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.practice_lead_is_staff() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not exists (select 1 from public.profiles
+                 where id = new.lead_user_id and role in ('coach', 'admin') and closed_at is null) then
+    raise exception 'Pick a coach or an admin to lead the practice.';
+  end if;
   return new;
 end;
 $$;
@@ -11999,6 +12125,26 @@ CREATE FUNCTION public.staff_rank(r public.app_role) RETURNS integer
 $$;
 
 --
+-- Name: staff_referees(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_referees(p_practice uuid) RETURNS TABLE(user_id uuid, level text)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+#variable_conflict use_column
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  if not public.feature_enabled('referee_program') then
+    raise exception 'Referee levels are off. An admin can turn them on in Coach tools, Setup, Features.';
+  end if;
+  return query select r.user_id, r.level from public.referees r
+    where exists (select 1 from public.signups s
+                  where s.practice_id = p_practice and s.user_id = r.user_id and s.status = 'confirmed');
+end;
+$$;
+
+--
 -- Name: staff_roster(uuid[]); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -12030,6 +12176,36 @@ begin
   left join lateral (select string_agg(c.notes, E'\n' order by c.name) as notes from teamup.customers c
                      where c.linked_user = s.user_id and nullif(trim(c.notes), '') is not null) tc on true
   where s.practice_id = any (p_practices) and s.status in ('pending', 'confirmed', 'waitlist');
+end;
+$$;
+
+--
+-- Name: staff_set_referee(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_set_referee(p_user uuid, p_level text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  if not public.feature_enabled('referee_program') then
+    raise exception 'Referee levels are off. An admin can turn them on in Coach tools, Setup, Features.';
+  end if;
+  if p_level is not null and p_level not in ('trainee', 'mentor') then raise exception 'Pick a referee level.'; end if;
+  if not exists (select 1 from public.profiles where id = p_user and closed_at is null) then
+    raise exception 'That account is closed.';
+  end if;
+  if p_level is null then
+    delete from public.referees where user_id = p_user;
+  else
+    insert into public.referees (user_id, level) values (p_user, p_level)
+      on conflict (user_id) do update set level = excluded.level;
+  end if;
+  perform public.log_action(auth.uid(), 'referee', p_user, null, case p_level
+    when 'trainee' then 'Marked ' || public.person_name(p_user) || ' as learning to referee'
+    when 'mentor' then 'Marked ' || public.person_name(p_user) || ' as a mentor referee'
+    else 'Cleared ' || public.person_name(p_user) || '''s referee level' end);
 end;
 $$;
 
@@ -15110,6 +15286,23 @@ ALTER TABLE public.money_checks ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY
 );
 
 --
+-- Name: monthly_focus; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.monthly_focus (
+    month date NOT NULL,
+    focus text NOT NULL,
+    CONSTRAINT monthly_focus_focus_check CHECK (((char_length(btrim(focus)) >= 1) AND (char_length(btrim(focus)) <= 200))),
+    CONSTRAINT monthly_focus_month_check CHECK ((EXTRACT(day FROM month) = (1)::numeric))
+);
+
+--
+-- Name: TABLE monthly_focus; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.monthly_focus IS 'What the club is working on each month, shown to players with a spot.';
+
+--
 -- Name: pack_purchases; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -15241,6 +15434,7 @@ CASE
     WHEN (title ~* '\m(pacifica|brink)\M'::text) THEN ARRAY['green'::text, 'white'::text, 'orange'::text]
     ELSE '{}'::text[]
 END) STORED,
+    lead_user_id uuid,
     CONSTRAINT practices_check CHECK ((ends_at > starts_at)),
     CONSTRAINT practices_eligibility_check CHECK ((eligibility = ANY (ARRAY['everyone'::text, 'tiers'::text, 'invite'::text]))),
     CONSTRAINT practices_fee_cents_check CHECK ((fee_cents >= 0)),
@@ -15250,6 +15444,12 @@ END) STORED,
     CONSTRAINT practices_late_refund_pct_check CHECK (((late_refund_pct >= 0) AND (late_refund_pct <= 100))),
     CONSTRAINT practices_refund_policy_check CHECK ((refund_policy = ANY (ARRAY['standard'::text, 'none'::text])))
 );
+
+--
+-- Name: COLUMN practices.lead_user_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.practices.lead_user_id IS 'The coach or admin leading this practice.';
 
 --
 -- Name: payment_list; Type: VIEW; Schema: public; Owner: -
@@ -15638,6 +15838,22 @@ CREATE TABLE public.recurring_checkouts (
 );
 
 --
+-- Name: referees; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.referees (
+    user_id uuid NOT NULL,
+    level text NOT NULL,
+    CONSTRAINT referees_level_check CHECK ((level = ANY (ARRAY['trainee'::text, 'mentor'::text])))
+);
+
+--
+-- Name: TABLE referees; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.referees IS 'Members learning to referee, and those who can mentor them.';
+
+--
 -- Name: refund_failures; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -15970,8 +16186,16 @@ CREATE TABLE public.venues (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     name text NOT NULL,
     address text DEFAULT ''::text NOT NULL,
-    sort integer DEFAULT 0 NOT NULL
+    sort integer DEFAULT 0 NOT NULL,
+    deck_notes text DEFAULT ''::text NOT NULL,
+    CONSTRAINT venues_deck_notes_check CHECK ((char_length(deck_notes) <= 300))
 );
+
+--
+-- Name: COLUMN venues.deck_notes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.venues.deck_notes IS 'What players should know at this pool, shown once they have a spot.';
 
 --
 -- Name: video_clips; Type: TABLE; Schema: public; Owner: -
@@ -16525,6 +16749,13 @@ ALTER TABLE ONLY public.money_checks
     ADD CONSTRAINT money_checks_pkey PRIMARY KEY (id);
 
 --
+-- Name: monthly_focus monthly_focus_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.monthly_focus
+    ADD CONSTRAINT monthly_focus_pkey PRIMARY KEY (month);
+
+--
 -- Name: pack_purchases pack_purchases_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -16649,6 +16880,13 @@ ALTER TABLE ONLY public.recurring_checkouts
 
 ALTER TABLE ONLY public.recurring_checkouts
     ADD CONSTRAINT recurring_checkouts_pkey PRIMARY KEY (user_id);
+
+--
+-- Name: referees referees_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.referees
+    ADD CONSTRAINT referees_pkey PRIMARY KEY (user_id);
 
 --
 -- Name: refund_failures refund_failures_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -17298,6 +17536,12 @@ CREATE UNIQUE INDEX plays_title ON public.plays USING btree (lower(title)) WHERE
 CREATE INDEX practice_plays_play ON public.practice_plays USING btree (play_id);
 
 --
+-- Name: practices_lead_user_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX practices_lead_user_id_idx ON public.practices USING btree (lead_user_id);
+
+--
 -- Name: practices_one_per_slot; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -17664,6 +17908,12 @@ CREATE TRIGGER coach_charge_close_account BEFORE UPDATE OF closed_at ON public.p
 CREATE TRIGGER email_outbox_push AFTER INSERT ON public.email_outbox FOR EACH ROW WHEN ((new.kind = ANY (ARRAY['promoted'::text, 'owed'::text, 'payment_failed'::text, 'membership_ending'::text, 'membership_code_ending'::text, 'membership_code_ended'::text, 'tournament'::text]))) EXECUTE FUNCTION public.email_to_push();
 
 --
+-- Name: profiles forget_closed_referee; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER forget_closed_referee AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN ((new.closed_at IS NOT NULL)) EXECUTE FUNCTION public.forget_closed_referee();
+
+--
 -- Name: settings log_safety_settings; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -17674,6 +17924,12 @@ CREATE TRIGGER log_safety_settings AFTER UPDATE OF incident_report_url, financia
 --
 
 CREATE TRIGGER pack_purchases_credit_back BEFORE UPDATE OF status ON public.pack_purchases FOR EACH ROW WHEN (((old.credit_cents > 0) AND (old.status = 'pending'::text) AND (new.status = 'cancelled'::text))) EXECUTE FUNCTION public.pack_credit_back();
+
+--
+-- Name: practices practice_lead_is_staff; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER practice_lead_is_staff BEFORE INSERT OR UPDATE OF lead_user_id ON public.practices FOR EACH ROW WHEN ((new.lead_user_id IS NOT NULL)) EXECUTE FUNCTION public.practice_lead_is_staff();
 
 --
 -- Name: practices practices_cancel_guard; Type: TRIGGER; Schema: public; Owner: -
@@ -18408,6 +18664,13 @@ ALTER TABLE ONLY public.practice_plays
     ADD CONSTRAINT practice_plays_practice_id_fkey FOREIGN KEY (practice_id) REFERENCES public.practices(id) ON DELETE CASCADE;
 
 --
+-- Name: practices practices_lead_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.practices
+    ADD CONSTRAINT practices_lead_user_id_fkey FOREIGN KEY (lead_user_id) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
 -- Name: practices practices_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -18455,6 +18718,13 @@ ALTER TABLE ONLY public.push_subscriptions
 
 ALTER TABLE ONLY public.recurring_checkouts
     ADD CONSTRAINT recurring_checkouts_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
+-- Name: referees referees_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.referees
+    ADD CONSTRAINT referees_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
 -- Name: refund_failures refund_failures_payment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -18936,6 +19206,18 @@ ALTER TABLE public.money_check_reviewed ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.money_checks ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: monthly_focus; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.monthly_focus ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: monthly_focus monthly_focus_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY monthly_focus_read ON public.monthly_focus FOR SELECT TO authenticated USING (true);
+
+--
 -- Name: pack_purchases; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -19084,6 +19366,12 @@ ALTER TABLE public.push_subscriptions ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.recurring_checkouts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: referees; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.referees ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: refund_failures; Type: ROW SECURITY; Schema: public; Owner: -
@@ -20074,6 +20362,14 @@ REVOKE ALL ON FUNCTION public.coach_charge_terms(p_signup uuid, p_actor uuid) FR
 GRANT ALL ON FUNCTION public.coach_charge_terms(p_signup uuid, p_actor uuid) TO service_role;
 
 --
+-- Name: FUNCTION coach_checkin_radar(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_checkin_radar() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_checkin_radar() TO service_role;
+GRANT ALL ON FUNCTION public.coach_checkin_radar() TO authenticated;
+
+--
 -- Name: FUNCTION coach_compliance(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -20579,6 +20875,14 @@ GRANT ALL ON FUNCTION public.coach_set_complimentary(p_user uuid, p_on boolean, 
 REVOKE ALL ON FUNCTION public.coach_set_features(p_features jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_set_features(p_features jsonb) TO service_role;
 GRANT ALL ON FUNCTION public.coach_set_features(p_features jsonb) TO authenticated;
+
+--
+-- Name: FUNCTION coach_set_monthly_focus(p_month date, p_focus text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_set_monthly_focus(p_month date, p_focus text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_set_monthly_focus(p_month date, p_focus text) TO service_role;
+GRANT ALL ON FUNCTION public.coach_set_monthly_focus(p_month date, p_focus text) TO authenticated;
 
 --
 -- Name: FUNCTION coach_set_new_player(p_user uuid, p_new boolean); Type: ACL; Schema: public; Owner: -
@@ -21274,6 +21578,13 @@ GRANT ALL ON FUNCTION public.forget_closed_compliance() TO service_role;
 
 REVOKE ALL ON FUNCTION public.forget_closed_recurring_checkout() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.forget_closed_recurring_checkout() TO service_role;
+
+--
+-- Name: FUNCTION forget_closed_referee(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.forget_closed_referee() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_closed_referee() TO service_role;
 
 --
 -- Name: FUNCTION forget_closed_skills(); Type: ACL; Schema: public; Owner: -
@@ -22046,11 +22357,26 @@ GRANT ALL ON FUNCTION public.practice_card_summaries(p_practices uuid[]) TO serv
 GRANT ALL ON FUNCTION public.practice_card_summaries(p_practices uuid[]) TO authenticated;
 
 --
+-- Name: FUNCTION practice_deck_info(p_practices uuid[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.practice_deck_info(p_practices uuid[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.practice_deck_info(p_practices uuid[]) TO service_role;
+GRANT ALL ON FUNCTION public.practice_deck_info(p_practices uuid[]) TO authenticated;
+
+--
 -- Name: FUNCTION practice_defaults(); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.practice_defaults() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.practice_defaults() TO service_role;
+
+--
+-- Name: FUNCTION practice_lead_is_staff(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.practice_lead_is_staff() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.practice_lead_is_staff() TO service_role;
 
 --
 -- Name: FUNCTION practice_limits(); Type: ACL; Schema: public; Owner: -
@@ -22719,12 +23045,28 @@ REVOKE ALL ON FUNCTION public.staff_rank(r public.app_role) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.staff_rank(r public.app_role) TO service_role;
 
 --
+-- Name: FUNCTION staff_referees(p_practice uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_referees(p_practice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_referees(p_practice uuid) TO service_role;
+GRANT ALL ON FUNCTION public.staff_referees(p_practice uuid) TO authenticated;
+
+--
 -- Name: FUNCTION staff_roster(p_practices uuid[]); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.staff_roster(p_practices uuid[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.staff_roster(p_practices uuid[]) TO service_role;
 GRANT ALL ON FUNCTION public.staff_roster(p_practices uuid[]) TO authenticated;
+
+--
+-- Name: FUNCTION staff_set_referee(p_user uuid, p_level text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_set_referee(p_user uuid, p_level text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_set_referee(p_user uuid, p_level text) TO service_role;
+GRANT ALL ON FUNCTION public.staff_set_referee(p_user uuid, p_level text) TO authenticated;
 
 --
 -- Name: FUNCTION staff_set_teams(p_teams jsonb, p_expected jsonb); Type: ACL; Schema: public; Owner: -
@@ -23494,6 +23836,13 @@ GRANT ALL ON SEQUENCE public.money_checks_id_seq TO authenticated;
 GRANT ALL ON SEQUENCE public.money_checks_id_seq TO service_role;
 
 --
+-- Name: TABLE monthly_focus; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.monthly_focus TO service_role;
+GRANT SELECT ON TABLE public.monthly_focus TO authenticated;
+
+--
 -- Name: TABLE pack_purchases; Type: ACL; Schema: public; Owner: -
 --
 
@@ -23630,6 +23979,12 @@ GRANT ALL ON SEQUENCE public.push_subscriptions_id_seq TO service_role;
 --
 
 GRANT ALL ON TABLE public.recurring_checkouts TO service_role;
+
+--
+-- Name: TABLE referees; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.referees TO service_role;
 
 --
 -- Name: TABLE refund_failures; Type: ACL; Schema: public; Owner: -

@@ -221,6 +221,10 @@
             display_name,
           })),
           my_waitlist_place: rows.find((r) => r.status === "waitlist" && r.user_id === F.signInAs)?.place,
+          lead_name: null,
+          deck_notes: null,
+          focus: null,
+          ...F.deckInfo?.[id],
         };
       }),
     my_prices: (a) =>
@@ -634,6 +638,24 @@
     },
     coach_remove_compliance: (a) => {
       F.deadlines = F.deadlines.filter((d) => d.id !== a.p_id);
+      return null;
+    },
+    // Practice leads and follow-up (20261229120000_practice_leads_and_radar.sql).
+    coach_set_monthly_focus: (a) => {
+      F.tables.monthly_focus = [{ month: a.p_month, focus: a.p_focus }];
+      return null;
+    },
+    coach_checkin_radar: () =>
+      F.tables.settings[0].features?.attrition_radar === false
+        ? { error: { message: "Check-in radar is off." } }
+        : F.radar || [],
+    staff_referees: () => F.referees || [],
+    staff_set_referee: (a) => {
+      F.referees = [...(F.referees || []).filter((r) => r.user_id !== a.p_user), {
+        user_id: a.p_user,
+        level: a.p_level,
+      }]
+        .filter((r) => r.level);
       return null;
     },
     team_news_feed: () => (F.teamNews || []),
