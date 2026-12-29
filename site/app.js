@@ -1,3 +1,4 @@
+// @ts-check
 // SF Tsunami practice signup: browser app on supabase-js.
 // Every signup, capacity, waitlist, membership and refund
 // decision is made by the database (claim_spot, switch_role, cancel_signup_db, ...) or by the Edge Functions;
@@ -258,7 +259,9 @@ function goldenGate() {
   if (subtitle.textContent !== label) subtitle.textContent = label;
   if (root.classList.contains("gate") === on) return;
   root.classList.toggle("gate", on);
-  for (const bar of document.querySelectorAll('meta[name="theme-color"]')) { // the phone's status bar
+  // The phone's status bar.
+  const bars = /** @type {NodeListOf<HTMLMetaElement>} */ (document.querySelectorAll('meta[name="theme-color"]'));
+  for (const bar of bars) {
     bar.dataset.usual ||= bar.content;
     bar.content = on ? (bar.media.includes("dark") ? "#9c2b22" : "#c0362c") : bar.dataset.usual;
   }
@@ -1017,7 +1020,9 @@ function updatePracticeNode(node, next, teamPlayers) {
 }
 
 function updateRosterView(app, content, checkinRows, teams) {
-  const active = app.contains(document.activeElement) ? document.activeElement : null;
+  const active = app.contains(document.activeElement)
+    ? /** @type {(HTMLElement | SVGElement) & { disabled?: boolean }} */ (document.activeElement)
+    : null;
   const activeCard = active?.closest("article.card");
   const movingPlayer = teams && active?.dataset.movePlayer;
   const rows = checkinRows ? [...app.querySelectorAll(checkinRows)] : [];
@@ -1144,9 +1149,8 @@ function route() {
   } // another page starts at the top
   coachSetup?.clearDraft();
   // Going to another page always redraws, even if the cursor is still in a search box on the old one.
-  if (document.activeElement && document.activeElement.closest && document.activeElement.closest("#app")) {
-    document.activeElement.blur();
-  }
+  const focused = document.activeElement;
+  if ((focused instanceof HTMLElement || focused instanceof SVGElement) && focused.closest("#app")) focused.blur();
   S.editing = false;
   render();
   if (S.session && (screenKey() !== page || !S.readyScreen)) refresh();
@@ -1181,10 +1185,10 @@ async function main() {
   document.addEventListener("touchstart", () => {}, { passive: true });
   const editingField = (el) => el?.matches("input, textarea, select") && !el.matches('#ci-wrap input[type="checkbox"]');
   document.addEventListener("focusin", (e) => {
-    if (editingField(e.target) && e.target.closest("#app")) S.editing = true;
+    if (e.target instanceof Element && editingField(e.target) && e.target.closest("#app")) S.editing = true;
   });
   document.addEventListener("focusout", (e) => {
-    if (e.target.closest && e.target.closest("#app")) {
+    if (e.target instanceof Element && e.target.closest("#app")) {
       S.editing = false;
       if (S.pending) setTimeout(render, 300);
     }
@@ -1192,7 +1196,7 @@ async function main() {
   // Make the client before the first draw. The first draw used to come first, when the page could only say "This site
   // is not set up yet" (meant for a missing config.js), so every visit showed that for a second or more (found walking
   // back from Stripe as a new player). Until the sign-in is known, the page says "Loading practices…".
-  initializeSupabase(cfg);
+  initializeSupabase({ supabaseUrl: cfg.supabaseUrl, supabaseAnonKey: cfg.supabaseAnonKey });
   route();
   if (!sb) return;
   // Subscribe before awaiting initialization. The SDK can emit PASSWORD_RECOVERY during the code exchange.
