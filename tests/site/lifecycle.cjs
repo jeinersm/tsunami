@@ -76,13 +76,20 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
     "coming back: one card lists what is left and what is done",
   );
   await t.p.getByText("Introduce yourself to the club").click();
-  await t.p.getByLabel("Water polo experience").selectOption("swimmer");
   await t.p.getByLabel("I'm a Tsunami Swim member").check();
   await t.p.getByLabel("About you (optional)").fill("Swam in college.");
   await t.p.getByRole("button", { name: "Send introduction" }).click();
+  await t.p.getByText("Choose your experience.").waitFor();
+  await t.p.locator("#app:not(.busy)").waitFor();
+  await t.p.getByLabel("Water polo experience").selectOption("swimmer");
+  ok(
+    await t.p.getByLabel("About you (optional)").inputValue() === "Swam in college.",
+    "introductions: what they typed stays when it can't be saved yet",
+  );
+  await t.p.getByRole("button", { name: "Send introduction" }).click();
   await t.p.getByText("Introduction saved.").waitFor();
   await t.p.getByText("Your introduction").waitFor();
-  const sent = t.calls.find((c) => c.name === "save_my_intro").values;
+  const sent = t.calls.findLast((c) => c.name === "save_my_intro").values;
   ok(
     sent.p_experience === "swimmer" && sent.p_swim_member && sent.p_about === "Swam in college.",
     "introductions: a new player sends one",

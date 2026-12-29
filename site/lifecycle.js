@@ -205,8 +205,10 @@ export const EXPERIENCE = {
   club: "Playing at another club",
 };
 
+let typed = null; // an introduction not saved yet, kept if saving fails
 function introCard(saved, act) {
-  const v = saved || { experience: "", swim_member: false, about: "" };
+  const me = S.session?.user.id;
+  const v = (typed?.me === me && typed) || saved || { experience: "", swim_member: false, about: "" };
   const experience = h(
     "select",
     {},
@@ -216,9 +218,12 @@ function introCard(saved, act) {
   const swim = h("input", { type: "checkbox", checked: v.swim_member });
   const about = h("textarea", { maxLength: 500, rows: 3 });
   about.value = v.about;
+  const keep = () => {
+    typed = { me, experience: experience.value, swim_member: swim.checked, about: about.value };
+  };
   return h(
     "details",
-    { class: "panel gaps", id: "intro", "data-k": "intro" },
+    { class: "panel gaps", id: "intro", "data-k": "intro", oninput: keep },
     h("summary", { text: saved ? "Your introduction" : "Introduce yourself to the club" }),
     h("p", { class: "muted", text: "Admins read this so someone can say hello and answer questions." }),
     field("Water polo experience", experience),
@@ -237,6 +242,8 @@ function introCard(saved, act) {
                 p_experience: experience.value || null,
                 p_swim_member: swim.checked,
                 p_about: about.value,
+              }).then(() => {
+                typed = null;
               }),
             "Introduction saved.",
           ),
