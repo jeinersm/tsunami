@@ -75,18 +75,9 @@ function serve(directory = SITE, port = 0) {
   return new Promise((r) => server.listen(port, "127.0.0.1", () => r(server)));
 }
 
-// Coach tools' navigation: four groups, two of them with a list of sections. And the list of reports.
 async function openCoach(p, section) {
   const nav = p.getByRole("navigation", { name: "Coach tools" });
-  const group = {
-    Members: "People",
-    "USA Water Polo": "People",
-    TeamUp: "People",
-    Payments: "Money",
-    Reports: "Money",
-  };
-  if (group[section]) await nav.getByText(group[section], { exact: true }).click();
-  await nav.getByRole("link", { name: section === "Practices" ? "Today" : section, exact: true }).click();
+  await nav.getByRole("link", { name: section, exact: true }).click();
 }
 async function openReport(p, name) {
   const reports = p.getByRole("group", { name: "Report" });
