@@ -1,3 +1,4 @@
+// @ts-check
 // Swim sets and dryland (D6, docs/gold-star-plan.md): pool-deck cards readable at arm's length and cached offline.
 // Zero database calls. Precached by sw.js so players can open sets on deck with no signal.
 import { deckTimer } from "./deck-timer.js?v=__BUILD__";

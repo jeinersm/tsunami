@@ -1,3 +1,4 @@
+// @ts-check
 // The style guide (#styleguide): every colour, size and part the app is built from, in light and dark, side by side on
 // a wide screen. Nothing links to it; it is for whoever changes the look. It holds made-up names only and its buttons
 // do nothing. The rules behind it are in docs/design-system.md.

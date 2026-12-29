@@ -1,3 +1,4 @@
+// @ts-check
 // Coach tools, attendance: players who stopped coming, so someone can send them a message. The database picks them
 // (coach_checkin_radar).
 import { rpc } from "./supabase-client.js?v=__BUILD__";

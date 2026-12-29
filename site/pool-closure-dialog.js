@@ -1,3 +1,4 @@
+// @ts-check
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import { h } from "./view-helpers.js?v=__BUILD__";
 

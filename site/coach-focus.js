@@ -1,3 +1,4 @@
+// @ts-check
 // Coach tools, Practices: what the club works on each month. Players with a spot see it on the practice card.
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { h, pacificDate } from "./view-helpers.js?v=__BUILD__";
