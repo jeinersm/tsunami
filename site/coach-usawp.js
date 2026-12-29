@@ -33,7 +33,7 @@ export async function readCoachUsawp(runId) {
 
 const FIELDS = {
   usaw_number: "number",
-  usaw_expires: "expiry",
+  usaw_expires: "expiration",
   birthday: "birthday",
   pronouns: "pronouns",
   usaw_status: "membership status",
@@ -154,7 +154,7 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
             fullName(x),
             x.birthday ? "born " + day(x.birthday) : "no birthday",
             (x.numbers || []).map((n) => "#" + n).join(", "),
-            x.expires ? "expires " + day(x.expires) : "no expiry",
+            x.expires ? "expires " + day(x.expires) : "no expiration",
           ].filter(Boolean).join(" · "),
       }),
       x.status ? h("small", { text: "Membership: " + x.status }) : null,
@@ -174,7 +174,7 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
           text: [
             m.number ? "#" + m.number : "no number",
             m.birthday ? "born " + day(m.birthday) : "no birthday",
-            m.expires ? "expires " + day(m.expires) : "no expiry",
+            m.expires ? "expires " + day(m.expires) : "no expiration",
           ].join(" · "),
         })
       ),
@@ -355,7 +355,7 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
     const by = r.by_field || {};
     const parts = [
       by.usaw_number ? count(by.usaw_number, "member number", "member numbers") : null,
-      by.usaw_expires ? count(by.usaw_expires, "expiry date", "expiry dates") : null,
+      by.usaw_expires ? count(by.usaw_expires, "expiration date", "expiration dates") : null,
       by.birthday ? count(by.birthday, "birthday", "birthdays") : null,
       by.pronouns ? "pronouns for " + people(by.pronouns) : null,
       by.usaw_status ? count(by.usaw_status, "membership status", "membership statuses") : null,

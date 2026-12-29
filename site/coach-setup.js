@@ -320,8 +320,8 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
             ". Players can't book, join or claim from a waitlist, switch role, pay, or buy a membership or pack.",
         })
         : explain(
-          "Pauses new bookings and payments without cancelling existing spots.",
-          "For the switch from TeamUp, or if something goes wrong. It stops players booking, joining or claiming from a waitlist, switching role, paying, and buying a membership or pack. Payments Stripe already took are still recorded, refunds and emails still go out, cancelling and check-in still work, and coaches can still add people. Waitlists are paused, and any held spots have their timers extended when you resume.",
+          "Pauses new bookings and payments without canceling existing spots.",
+          "For the switch from TeamUp, or if something goes wrong. It stops players booking, joining or claiming from a waitlist, switching role, paying, and buying a membership or pack. Payments Stripe already took are still recorded, refunds and emails still go out, canceling and check-in still work, and coaches can still add people. Waitlists are paused, and any held spots have their timers extended when you resume.",
         ),
       h(
         "label",
@@ -425,7 +425,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       inp("A first practice from this day on makes someone a new player", "from", "s_new_from", { type: "date" }),
       explain(
         "Applies while the new-player drop-in limit is on, under Features.",
-        "Upcoming bookings and waitlists count; cancelled ones don't. Olympic Club, bootcamps and events aren't limited. A new player has no TeamUp account, or came to their first practice on or after the day above. An admin can change that for one player on the Members page. Anyone who has had a membership, and staff, have no limit. An invite gets a new player into one practice past the limit, and coaches can still add walk-ins.",
+        "Upcoming bookings and waitlists count; canceled ones don't. Olympic Club, bootcamps and events aren't limited. A new player has no TeamUp account, or came to their first practice on or after the day above. An admin can change that for one player on the Members page. Anyone who has had a membership, and staff, have no limit. An invite gets a new player into one practice past the limit, and coaches can still add walk-ins.",
       ),
       h(
         "div",
@@ -1130,7 +1130,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
                 class: "btn sm",
                 text: "Cancel",
                 "aria-label": "Cancel staff access waiting for " + w.email,
-                onclick: () => act(() => rpc("coach_cancel_staff_invite", { p_email: w.email }), "Cancelled."),
+                onclick: () => act(() => rpc("coach_cancel_staff_invite", { p_email: w.email }), "Canceled."),
               }),
             )
           ),

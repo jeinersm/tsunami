@@ -89,7 +89,7 @@ export function renderCoachPractices({ practices, coachSignups, refundIssues, no
             plural(count(p), "player"),
             count(p, "pending") ? count(p, "pending") + " paying" : "",
             count(p, "waitlist") ? count(p, "waitlist") + " waiting" : "",
-            p.cancelled ? "cancelled" : "",
+            p.cancelled ? "canceled" : "",
             p.kind === "event" && p.eligibility !== "everyone"
               ? (p.eligibility === "invite" ? "invite only" : "tiers only")
               : "",
