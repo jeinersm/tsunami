@@ -76,6 +76,17 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Check the booking concurrency model
+        if: matrix.suite == 'database'
+        run: |
+          tools="$RUNNER_TEMP/tla2tools.jar"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar --output "$tools"
+          echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  $tools" | sha256sum --check
+          java -Xmx512m -XX:+UseParallelGC -jar "$tools" -workers 2 \
+            -metadir "$RUNNER_TEMP/tlc" docs/formal/booking_concurrency.tla 2>&1 \
+            | tee "$RUNNER_TEMP/tsunami-test/booking-model.log"
+
       - name: Check migration inventory
         if: matrix.suite == 'database'
         run: python3 tests/check_migrations.py 2>&1 | tee "$RUNNER_TEMP/tsunami-test/migrations.log"
