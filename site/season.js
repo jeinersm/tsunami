@@ -74,7 +74,7 @@ export async function seasonRecap(r) {
   const logo = await loadLogo();
   // Canvas text doesn't wait for a web font. Ensure the font stylesheet is active before loading faces; without one
   // (offline, say) the picture uses the phone's own.
-  const fontLink = document.getElementById("fonts");
+  const fontLink = /** @type {HTMLLinkElement | null} */ (document.getElementById("fonts"));
   const fontsReady = (async () => {
     if (fontLink && fontLink.media !== "all") {
       fontLink.media = "all";
