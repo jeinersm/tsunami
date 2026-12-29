@@ -1,0 +1,32 @@
+// Tournaments, club records, safety, who sees names, new accounts, suspensions, practice leads, club events, member
+// pauses and error reports.
+// Called by smoke.cjs.
+const { done, ok, page } = require("../harness.cjs");
+const { fixtures, ME } = require("../fixtures.cjs");
+const { checkinFx, coachFixtures, coachOnly } = require(
+  "../staff-fixtures.cjs",
+);
+const { testAppErrors } = require("../app-errors.cjs");
+const { testBlocking } = require("../blocking.cjs");
+const { testClubEvents } = require("../club-events.cjs");
+const { testClubRecords } = require("../club-records.cjs");
+const { testLifecycle } = require("../lifecycle.cjs");
+const { testNewAccounts } = require("../new-accounts.cjs");
+const { testPracticeLeads } = require("../practice-leads.cjs");
+const { testRosterNames } = require("../roster-names.cjs");
+const { testSafety } = require("../safety.cjs");
+const { testTournaments } = require("../tournaments.cjs");
+
+async function testClub({ browser, base }) {
+  await testTournaments({ browser, base, page, done, ok, fixtures });
+  await testClubRecords({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testSafety({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testRosterNames({ browser, base, page, done, ok, fixtures, coachFixtures, ME });
+  await testNewAccounts({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testBlocking({ browser, base, page, done, ok, coachFixtures });
+  await testPracticeLeads({ browser, base, page, done, ok, fixtures, coachFixtures, coachOnly, checkinFx });
+  await testClubEvents({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testLifecycle({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
+}
+module.exports = { testClub };

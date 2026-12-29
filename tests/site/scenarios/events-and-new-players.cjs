@@ -1,23 +1,8 @@
-// Events, club features kept in their own files, a new code of conduct, new players and late cancellations.
+// Events, a player's playing status, a closed pool, a new code of conduct, new players and late cancellations.
 // Called by smoke.cjs.
 const { done, ok, page } = require("../harness.cjs");
-const { fixtures, HOUR, ME, OTHER, practice, signup } = require("../fixtures.cjs");
-const { checkinFx, coachFixtures, coachOnly } = require("../staff-fixtures.cjs");
-const { testAppErrors } = require("../app-errors.cjs");
-const { testCapNumbers } = require("../cap-numbers.cjs");
-const { testClubRecords } = require("../club-records.cjs");
-const { testCoaching } = require("../coaching.cjs");
-const { testPracticeLeads } = require("../practice-leads.cjs");
-const { testClubEvents } = require("../club-events.cjs");
-const { testLifecycle } = require("../lifecycle.cjs");
-const { testPlayMirror } = require("../play-mirror.cjs");
-const { testPlan } = require("../plan.cjs");
-const { testPlays } = require("../plays.cjs");
-const { testTournaments } = require("../tournaments.cjs");
-const { testRosterNames } = require("../roster-names.cjs");
-const { testNewAccounts } = require("../new-accounts.cjs");
-const { testBlocking } = require("../blocking.cjs");
-const { testSafety } = require("../safety.cjs");
+const { fixtures, HOUR, ME, practice, signup } = require("../fixtures.cjs");
+const { coachFixtures } = require("../staff-fixtures.cjs");
 
 async function testEventsAndNewPlayers({ browser, base }) {
   let t;
@@ -49,11 +34,6 @@ async function testEventsAndNewPlayers({ browser, base }) {
   );
   await done(t);
 
-  await testCapNumbers({ browser, base, page, done, ok, fixtures, practice, OTHER });
-  await testCoaching({ browser, base, page, done, ok, coachOnly, practice });
-  await testPlan({ browser, base, page, done, ok, coachOnly, fixtures, practice });
-  await testPlays({ browser, base, page, done, ok, fixtures, practice });
-  await testPlayMirror({ browser, base, page, done, ok, fixtures });
   t = await page(browser, base, fixtures(), "#account");
   const playing = t.p.getByLabel("Playing status");
   await playing.selectOption("social_only");
@@ -91,17 +71,6 @@ async function testEventsAndNewPlayers({ browser, base }) {
     "pool closure: signed-out visitors see the pinned pivot note without staff controls",
   );
   await done(t);
-
-  await testTournaments({ browser, base, page, done, ok, fixtures });
-  await testClubRecords({ browser, base, page, done, ok, fixtures, coachFixtures });
-  await testSafety({ browser, base, page, done, ok, fixtures, coachFixtures });
-  await testRosterNames({ browser, base, page, done, ok, fixtures, coachFixtures, ME });
-  await testNewAccounts({ browser, base, page, done, ok, fixtures, coachFixtures });
-  await testBlocking({ browser, base, page, done, ok, coachFixtures });
-  await testPracticeLeads({ browser, base, page, done, ok, fixtures, coachFixtures, coachOnly, checkinFx });
-  await testClubEvents({ browser, base, page, done, ok, fixtures, coachFixtures });
-  await testLifecycle({ browser, base, page, done, ok, fixtures, coachFixtures });
-  await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
 
   // 12. Event card for a player: name, tags, dates, and the database's reason they cannot sign up.
   const ev = practice("p-event", 10, {
