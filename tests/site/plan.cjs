@@ -64,6 +64,9 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
     await t.p.locator("#deck-timer").getByRole("button", { name: "Pause" }).isVisible(),
     "plan: the timer keeps running when the page reads the plan again",
   );
+  // Away from its page the timer pauses itself within a tenth of a second, and a quick trip back can beat that. Pause it
+  // here, so the last picture always shows it paused.
+  await t.p.locator("#deck-timer").getByRole("button", { name: "Pause" }).click();
   await t.p.goto(base + "/#checkin/p-now");
   await t.p.getByRole("link", { name: "Plan", exact: true }).click();
   await t.p.locator("#plan-focus").waitFor();
