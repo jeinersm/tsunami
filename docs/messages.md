@@ -325,7 +325,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Play removed. _(plays.js)_
 - Cancelled. … refund _(pool-closure-dialog.js)_
 - Pool closure sent to the notification queue. _(pool-closure-dialog.js)_
+- Pool closure sent. … refund _(pool-closure-dialog.js)_
 - This practice is already cancelled. _(pool-closure-dialog.js)_
+- s… queued and will go out within the hour. _(pool-closure-dialog.js)_
 - s… sent. _(pool-closure-dialog.js)_
 - … failed; check Practices or Reports. _(pool-closure-dialog.js)_
 - Plan cleared. _(practice-plan.js)_

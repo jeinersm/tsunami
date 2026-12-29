@@ -851,6 +851,7 @@ function createCoachTools(mods) {
   scheduling = mods.scheduling.createPracticeScheduling({
     act,
     ask,
+    isAdmin,
     modal,
     tiersEnabled: () => featureOn("tiers"),
     what,
