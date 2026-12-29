@@ -508,10 +508,12 @@ begin
       ), 0), 0) as amount
       from public.payments c
       where c.kind = 'membership' and c.user_id = a.user_id
-        and c.created_at >= (a.starts::timestamp at time zone 'America/Los_Angeles')
+        and c.created_at >= (
+          (a.starts - case when a.label = 'Annual' then 180 else 45 end)::timestamp at time zone 'America/Los_Angeles'
+        )
         and c.created_at < ((p_as_of + 1)::timestamp at time zone 'America/Los_Angeles')
         and (c.checkout_subscription_id is null or c.checkout_subscription_id = a.stripe_subscription_id)
-      order by c.created_at desc, c.id limit 1
+      order by (c.checkout_subscription_id = a.stripe_subscription_id) desc nulls last, c.created_at desc, c.id limit 1
     ) charge on true
     where a.starts <= p_as_of and a.ends > greatest(p_as_of + 1, fiscal_cutoff)
   )
@@ -1809,10 +1811,25 @@ CREATE FUNCTION public.claim_held_spot(p_signup uuid) RETURNS public.signups
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare s public.signups; price jsonb; owed text;
+declare s public.signups; pr public.practices; st public.settings; v_practice uuid; price jsonb; owed text;
 begin
   perform public.refuse_if_bookings_paused();
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  select practice_id into v_practice from public.signups where id = p_signup and user_id = auth.uid();
+  if not found then raise exception 'Signup not found.'; end if;
+  select * into pr from public.practices where id = v_practice for update;
+  if not found then raise exception 'Practice not found.'; end if;
+  if pr.cancelled then raise exception 'This has been cancelled.'; end if;
+  select * into st from public.settings;
+  if public.booking_closes_at(pr.id) <= now() then
+    if pr.ends_at <= now() and st.late_booking_hours > 0 then
+      raise exception 'Booking for this closed % after it started.',
+        case when st.late_booking_hours % 24 = 0 then public.plural_text(st.late_booking_hours / 24, 'day')
+             else public.plural_text(st.late_booking_hours, 'hour') end;
+    end if;
+    raise exception 'This has already ended.';
+  end if;
+  perform public.lock_membership_bucket(auth.uid(), pr.starts_at);
   select * into s from public.signups where id = p_signup and user_id = auth.uid() for update;
   if not found then raise exception 'Signup not found.'; end if;
   if s.status = 'confirmed' then return s; end if;
@@ -1821,7 +1838,6 @@ begin
   end if;
   owed := public.owed_problem(s.user_id);   -- 027: a tab must be paid before claiming a held spot
   if owed is not null then raise exception '%', owed; end if;
-  perform public.lock_membership_bucket(s.user_id, (select starts_at from public.practices where id = s.practice_id));
   price := public.pricing_for(s.user_id, s.practice_id);
   if price ->> 'via' = 'blocked' then raise exception 'Your account cannot sign up right now. Talk to a coach.'; end if;
   if price ->> 'via' = 'stripe' then raise exception 'This one needs payment. Use Pay to claim.'; end if;
@@ -2886,7 +2902,14 @@ begin
   exception when others then
     raise warning 'Pool closure dispatch will retry on the next scheduled send: %', sqlstate;
   end;
-  return jsonb_build_object('notified', queued, 'refunds_queued', jsonb_array_length(result -> 'refunds'));
+  return jsonb_build_object(
+    'notified', queued,
+    'refunds_queued', jsonb_array_length(result -> 'refunds'),
+    'signup_ids', coalesce(
+      (select jsonb_agg(r ->> 'signup_id') from jsonb_array_elements(result -> 'refunds') r),
+      '[]'::jsonb
+    )
+  );
 end;
 $$;
 
