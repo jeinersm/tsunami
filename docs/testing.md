@@ -118,7 +118,8 @@ function and argument the site uses against the real schema. Uses `PGHOST`/`PGUS
 `DEVICE="iPhone 13"` (or any Playwright device, such as `"Pixel 7"` or `"iPhone SE"`) runs it as that phone; `DARK=1`
 in dark mode; `AXE=tests/site/node_modules/axe-core/axe.min.js` (installed by the browser test setup) also runs axe-core's WCAG 2.1 A and AA
 checks on every screen; `SITE_TEST_DB=name` picks the scratch database, for runs side by side; `ONLY=booking,payments`
-runs just those scenarios; `SHOTS=/some/dir` saves screenshots. GitHub Actions runs the phone and axe-core checks together in the Browser on phone workflow.
+runs just those scenarios; `JOBS=4` runs everything with the scenarios in four parts side by side, as GitHub Actions
+does, and the speed budgets alone after them; `SHOTS=/some/dir` saves screenshots. GitHub Actions runs the phone and axe-core checks together in the Browser on phone workflow.
 
 **Screenshot comparison.** On every pull request, the [Screens workflow](../.github/workflows/screens.yml) runs the
 browser suite twice, on `main` and on the pull request, and photographs the last screen of every scenario on a phone, a

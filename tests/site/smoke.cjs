@@ -17,26 +17,72 @@
 //                                            very long names, a 320-pixel phone and large text (layout.cjs)
 //   ONLY=booking,payments                    run just those scenarios, to split the work between runs side by side
 //                                            (parts.cjs). Skips the checks that need every scenario or none of them.
+//   JOBS=4                                   everything, with the scenarios in that many runs side by side. The speed
+//                                            budgets come after them, alone, so nothing else slows them down.
 const { chromium } = require("playwright");
 const fs = require("fs");
+const os = require("node:os");
 const path = require("path");
-const { axeFound, badText, crowded, failureCount, moved, newScreen, ok, SCREENS, serve, setupSeen, sideways, SITE } =
-  require("./harness.cjs");
+const { spawn } = require("node:child_process");
+const {
+  axeFound,
+  badText,
+  calls,
+  crowded,
+  failureCount,
+  moved,
+  newScreen,
+  ok,
+  SCREENS,
+  serve,
+  setupSeen,
+  sideways,
+  SITE,
+} = require("./harness.cjs");
 const { testPasswordRecovery } = require("./password-recovery.cjs");
 const { layoutProblems } = require("./layout.cjs");
 const { paletteChecks } = require("./palette.cjs");
 const { smallTaps } = require("./taps.cjs");
-const { SCENARIOS } = require("./parts.cjs");
+const { SCENARIOS, split } = require("./parts.cjs");
 const { checkSchema } = require("./schema-check.cjs");
 
+// Runs the scenarios in parts side by side and prints what each part printed. Each part leaves the calls its pages made
+// in a file, for the check against the schema.
+async function runParts(jobs) {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "tsunami-parts-"));
+  await Promise.all(
+    split(jobs, ["speed"]).map((names, i) =>
+      new Promise((resolve, reject) => {
+        const file = path.join(folder, i + ".json");
+        const run = spawn(process.execPath, [__filename], {
+          env: { ...process.env, JOBS: "", ONLY: names.join(","), CALLS: file },
+        });
+        const output = [];
+        run.stdout.on("data", (data) => output.push(data));
+        run.stderr.on("data", (data) => output.push(data));
+        run.on("error", reject);
+        run.on("close", (code) => {
+          process.stdout.write(Buffer.concat(output).toString() + "\n");
+          ok(code === 0, `part ${i + 1} of ${jobs} passed: ${names.join(", ")}`);
+          if (fs.existsSync(file)) { for (const call of JSON.parse(fs.readFileSync(file, "utf8"))) calls.push(call); }
+          resolve();
+        });
+      })
+    ),
+  );
+  fs.rmSync(folder, { recursive: true, force: true });
+}
+
 (async () => {
+  const jobs = Number(process.env.JOBS) || 1;
+  if (jobs > 1) await runParts(jobs);
   const server = await serve();
   const base = "http://127.0.0.1:" + server.address().port;
   // Redrawing only the changed part of a screen can leave a few pixels one shade off, so pictures redraw it whole.
   const browser = await chromium.launch({ args: SCREENS ? ["--disable-partial-raster"] : [] });
   // Names this branch doesn't have are skipped: the Screens workflow gives main and the pull request the same list.
   const only = process.env.ONLY?.split(",");
-  const chosen = Object.keys(SCENARIOS).filter((name) => !only || only.includes(name));
+  const chosen = Object.keys(SCENARIOS).filter((name) => only ? only.includes(name) : jobs === 1 || name === "speed");
   if (only) console.log("Scenarios: " + (chosen.join(", ") || "none"));
   try {
     if (!only) {
@@ -60,6 +106,7 @@ const { checkSchema } = require("./schema-check.cjs");
     server.close();
   }
 
+  if (process.env.CALLS) fs.writeFileSync(process.env.CALLS, JSON.stringify(calls));
   if (!only) checkSchema();
   ok(
     setupSeen.size === 0,

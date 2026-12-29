@@ -7,6 +7,7 @@ on:
     paths:
       - supabase/**
       - tests/**
+      - '!tests/site/**' # the browser tests, which this doesn't run
       - .github/workflows/clock.yml
   schedule:
     - cron: '17 11 * * 1'
@@ -14,6 +15,11 @@ on:
 
 permissions:
   contents: read
+
+# A newer push to a pull request stops its older run, whose answer no longer matters. Every other run finishes.
+concurrency:
+  group: clock-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
