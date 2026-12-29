@@ -130,7 +130,7 @@ export interface DbFunctions {
   coach_save_tournament_caps: { p_tournament: string | null; p_caps: Json | null };
   coach_save_tournament_extras: { p_tournament: string | null; p_divisions: string[] | null; p_silver: boolean | null; p_shifts: number | null; p_travel: boolean | null; p_note: string | null };
   coach_save_video_clip: { p_kind: string | null; p_target: string | null; p_title: string | null; p_url: string | null };
-  coach_set_blocked: { p_user: string | null; p_blocked: boolean | null; p_note: string | null };
+  coach_set_blocked: { p_user: string | null; p_blocked: boolean | null; p_note: string | null; p_until?: string | null };
   coach_set_bookings_paused: { p_paused: boolean | null; p_note?: string | null };
   coach_set_cleared: { p_user: string | null; p_cleared: boolean | null };
   coach_set_complimentary: { p_user: string | null; p_on: boolean | null; p_note: string | null; p_grant_reason?: string | null };
@@ -146,6 +146,7 @@ export interface DbFunctions {
   coach_set_staff_note: { p_user: string | null; p_note: string | null };
   coach_set_tier: { p_user: string | null; p_tier: string | null; p_until: string | null; p_note: string | null };
   coach_set_tournament_teams: { p_tournament: string | null; p_teams: Json | null };
+  coach_spots_held: { p_user: string | null; p_until?: string | null };
   coach_staff_invites: Record<string, never>;
   coach_suggest_tournament_caps: { p_tournament: string | null };
   coach_teamup_duplicates: Record<string, never>;
@@ -238,6 +239,7 @@ export interface DbFunctions {
   is_admin: Record<string, never>;
   is_coach: Record<string, never>;
   is_staff: Record<string, never>;
+  is_suspended: { p_user: string | null };
   join_problem: { p_user: string | null; p_practice: string | null };
   keep_new_accounts_since: Record<string, never>;
   link_checkout_invoice: { p_invoice: string | null; p_subscription: string | null };
@@ -586,6 +588,7 @@ export interface DbFunctionReturns {
   coach_set_staff_note: null;
   coach_set_tier: null;
   coach_set_tournament_teams: null;
+  coach_spots_held: Json;
   coach_staff_invites: { email: string | null; role: "player" | "coach" | "admin" | null; invited_by_name: string | null; created_at: string | null }[];
   coach_suggest_tournament_caps: Json;
   coach_teamup_duplicates: { a: Json | null; b: Json | null; matches: string[] | null; differences: string[] | null; can_merge: boolean | null }[];
@@ -678,6 +681,7 @@ export interface DbFunctionReturns {
   is_admin: boolean | null;
   is_coach: boolean | null;
   is_staff: boolean | null;
+  is_suspended: boolean | null;
   join_problem: string | null;
   keep_new_accounts_since: unknown;
   link_checkout_invoice: null;

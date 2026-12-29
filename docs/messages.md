@@ -21,11 +21,14 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't save that. Check your connection and try again. _(app.js)_
 - We couldn't reach the server. Check your connection, then check this page before trying again. _(app.js)_
 - Pick the player first. _(coach-checkin.js)_
+- ; …. Remove them from each roster. _(coach-members.js)_
 - Add a note saying why. _(coach-members.js)_
 - Check what the credits pay for. _(coach-members.js)_
+- Choose what happens to their spots. _(coach-members.js)_
 - Enter an amount. _(coach-members.js)_
 - Pick the first and last day. _(coach-members.js)_
 - Saved, but Stripe's renewal date didn't move: _(coach-members.js)_
+- They are blocked, but these spots weren't canceled: _(coach-members.js)_
 - Enter an amount up to …. _(coach-payments.js)_
 - Enter an email address. _(coach-setup-club.js, coach-setup.js)_
 - Add a name and a price. _(coach-setup-plans.js)_
@@ -246,13 +249,13 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - turned on. _(coach-features.js)_
 - Monthly focus saved. _(coach-focus.js)_
 - Blocked. _(coach-members.js)_
+- Canceling their spots… _(coach-members.js)_
 - Complimentary ended. _(coach-members.js)_
 - Complimentary given. _(coach-members.js)_
 - Credits given. _(coach-members.js)_
 - Staff access removed. _(coach-members.js)_
 - Stripe's renewal date is up to date. _(coach-members.js)_
 - Their account credit is now …. _(coach-members.js)_
-- Unblocked. _(coach-members.js)_
 - Unused credits taken back. _(coach-members.js)_
 - Done. They see their tools after a refresh and two-step sign-in. _(coach-members.js, coach-setup-club.js)_
 - Saved. _(coach-members.js, coach-setup-club.js, coach-setup.js, practice-plan.js, practice-scheduling.js)_
@@ -404,8 +407,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - This replaces current assignments and includes everyone in Unassigned. _(coach-checkin.js)_
 - player… from the removed teams to Unassigned? _(coach-checkin.js)_
 - Remove this deadline?… leaves Club records. _(coach-club.js)_
-- Block …? _(coach-members.js)_
-- They can still sign in but can't sign up for anything. Spots they already have stay. _(coach-members.js)_
 - Anyone on it goes back to automatic (Member or Drop In). _(coach-setup-plans.js)_
 - Delete the … tier? _(coach-setup-plans.js)_
 - Pause bookings and payments? _(coach-setup.js)_
