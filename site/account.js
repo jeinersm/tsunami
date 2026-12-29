@@ -1176,7 +1176,7 @@ export function createAccount({
           disabled: isBusy() || state.pushOn === null,
           onchange: (e) => act(e.target.checked ? alertsOn : alertsOff, (x) => x),
         }),
-        " Alert me on this device when a spot opens for you, a practice you're in is cancelled or moved, or a payment fails.",
+        " Alert me on this device when a spot opens for you, a practice you're in is canceled or moved, or a payment fails.",
       ),
       state.pushOn
         ? h(

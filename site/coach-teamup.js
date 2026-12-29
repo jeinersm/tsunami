@@ -238,7 +238,7 @@ export function createCoachTeamUp({
       if (!confirmed) {
         await rpc("coach_teamup_import_fail", {
           p_run: runId,
-          p_error: "Publication cancelled before any reports changed.",
+          p_error: "Publication canceled before any reports changed.",
         });
         return;
       }

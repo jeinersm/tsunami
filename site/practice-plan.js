@@ -34,7 +34,7 @@ export function planPage(act) {
     back,
     h("h2", { class: "page-title", text: "Practice plan" }),
     h("p", { class: "sub", text: label(p) + ", " + day(p) + ", " + whenText(p) }),
-    p.cancelled ? h("div", { class: "banner bad", text: "This practice was cancelled." }) : null,
+    p.cancelled ? h("div", { class: "banner bad", text: "This practice was canceled." }) : null,
     info?.lead_name ? h("p", { class: "sub", id: "plan-lead", text: "Led by " + info.lead_name }) : null,
     info?.deck_notes ? h("div", { class: "msg info" }, h("b", { text: "At the pool" }), info.deck_notes) : null,
     info?.focus
