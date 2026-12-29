@@ -1,3 +1,4 @@
+// @ts-check
 // The app's shared state and the small helpers every screen uses: who is signed in and what they may do, practice
 // labels and timings, the busy flag, toasts and dialogs, and the plain database reads. Nothing here draws a screen
 // or decides a rule: the database decides (see docs/architecture.md).
@@ -352,7 +353,7 @@ export function modal(content) {
     back.remove();
     if (!$("#modal").childNodes.length) {
       setInert(false);
-      if (opener && opener.isConnected) opener.focus();
+      if (opener?.isConnected && "focus" in opener && typeof opener.focus === "function") opener.focus();
     }
   };
   const dismiss = () => {
