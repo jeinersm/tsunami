@@ -37,6 +37,7 @@ const byBall = {
   },
 };
 
+const editorOf = (t) => t.p.locator("#play-editor");
 async function testPlays({ browser, base, page, done, ok, fixtures, practice }) {
   const plays = [steps, byBall];
   const mover = (p, spot) =>
@@ -228,6 +229,14 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     base,
     staff("admin", {
       skills: skillFixture,
+      staff: true,
+      videoClips: [{
+        id: "clip-egg",
+        target_kind: "skill",
+        target_id: "rec-eggbeater",
+        title: "Eggbeater drill",
+        url: "https://example.test/eggbeater",
+      }],
       findPlayers: [{ id: "u-pat", first_name: "Pat", last_name: "One" }],
     }),
     "#skills",
@@ -245,6 +254,23 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     t.calls.some((c) => c.name === "coach_set_skill_note" && c.values.p_player === "u-pat"),
     "skills: coach searches a player and saves a private skill note",
   );
+  const removeClip = csk.getByRole("button", { name: "Remove clip Eggbeater drill" });
+  await removeClip.click();
+  const clipDialog = t.p.getByRole("dialog", { name: "Remove video clip?" });
+  await clipDialog.getByRole("button", { name: "Keep" }).click();
+  ok(
+    await removeClip.isVisible() && !(t.calls.some((c) => c.name === "coach_remove_video_clip")),
+    "video clips: keeping a clip leaves the link and skips the delete request",
+  );
+  await removeClip.click();
+  await clipDialog.getByRole("button", { name: "Remove clip" }).click();
+  await t.p.getByText("Video clip removed.", { exact: true }).waitFor();
+  await removeClip.waitFor({ state: "hidden" });
+  ok(
+    t.calls.some((c) => c.name === "coach_remove_video_clip" && c.values.p_id === "clip-egg") &&
+      !(await csk.getByRole("link", { name: /Watch: Eggbeater drill/ }).count()),
+    "video clips: confirming removal refreshes the matching skill links",
+  );
   await done(t);
 
   // D6: Swim sets & dryland — Recreational Fundamentals, Intermediate, Competitive, Dryland, Drill bank + Arm's-length mode.
@@ -258,8 +284,8 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     "swim-sets: opens on Recreational Fundamentals without requiring sign-in",
   );
   ok(
-    /Eggbeater with a ball/.test(await sets.innerText()) && /25 yd or 25 m/.test(await sets.innerText()),
-    "swim-sets: recreational training includes a ball set and explains yard or meter distances",
+    /Eggbeater with a ball/.test(await sets.innerText()) && /match this pool length/.test(await sets.innerText()),
+    "swim-sets: recreational training includes a ball set and says distances match the pool",
   );
   await sets.getByRole("button", { name: "Competitive" }).click();
   ok(/Explosive polo quickness/.test(await sets.innerText()), "swim-sets: switches to Competitive sets");
@@ -475,6 +501,78 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
       renameCall.values.p_formation === "6v5",
     "plays: ...and edits, renames by p_id, and updates formation on an existing play",
   );
+  await done(t);
+
+  // Wave 4 PR 14: the editor by keyboard alone, and caps told apart by shape and ring as well as color.
+  t = await page(browser, base, staff("admin", { plays: [] }), "#plays");
+  await t.p.getByRole("button", { name: "New play", exact: true }).click();
+  await editorOf(t).waitFor();
+  const ed = editorOf(t), key = (k) => t.p.keyboard.press(k);
+  const cap = (spot) => ed.locator('.editor-cap[data-spot="' + spot + '"]');
+  const heard = () => ed.getByRole("status").first().innerText();
+  const focused = () => t.p.evaluate(() => document.activeElement.dataset.k);
+  const marks = (spot) =>
+    cap(spot).locator(".cap-mark").evaluateAll((all) =>
+      all.map((m) => m.tagName + (m.getAttribute("stroke-dasharray") ? " dashed" : "")).join()
+    );
+  ok(
+    await marks("1") === "" && await marks("2") === "circle" && await marks("X1") === "rect dashed" &&
+      /Double ring: posts · Dashed square: defense/.test(await ed.innerText()),
+    "caps: the posts have a double ring and defense a dashed square, and the key says so",
+  );
+  await cap("2").focus();
+  ok(
+    await ed.getByLabel("Job for 2").isVisible() && await focused() === "pool:2" &&
+      /^Player 2, center, between 2 m and 5 m \(243, 160\)$/.test(await cap("2").getAttribute("aria-label")),
+    "keyboard play editor: moving to a cap picks it, names it and says where it is",
+  );
+  await key("ArrowRight");
+  await key("Shift+ArrowUp");
+  for (let i = 0; i < 4; i++) await key("Shift+ArrowUp");
+  ok(
+    await cap("2").getAttribute("style") === "transform:translate(245px,110px)" && await focused() === "pool:2" &&
+      /^Player 2: center, inside 2 m \(245, 110\)\. Note: Player 2 is inside the 2m goal box/.test(await heard()) &&
+      await ed.locator(".editor-hint", { hasText: "Player 2 is inside the 2m goal box" }).isVisible(),
+    "keyboard play editor: arrow keys move a cap 2, Shift moves it 10, and going into the goal box is announced",
+  );
+  await ed.getByRole("button", { name: "Undo", exact: true }).focus();
+  await key("Enter");
+  ok(
+    await cap("2").getAttribute("style") === "transform:translate(243px,160px)" && await focused() === "step:0",
+    "keyboard play editor: one Undo takes back the whole move, and focus stays in the editor",
+  );
+  await cap("1").focus();
+  await key("Enter");
+  ok(
+    await focused() === "pool:aim" && /^Point 1: left/.test(await heard()),
+    "keyboard play editor: Enter on a cap starts an arrow there and moves to aiming",
+  );
+  await key("Shift+ArrowRight");
+  await key("Enter");
+  await cap("3").focus();
+  await key(" ");
+  await key("Escape");
+  ok(
+    await focused() === "pool:1" && await heard() === "Arrow finished with 3 points." &&
+      await ed.locator("polyline").getAttribute("points") === "55,160 65,160 479,160",
+    "keyboard play editor: Enter adds a point where it aims or at another cap, and Escape goes back to the first cap",
+  );
+  await ed.getByRole("button", { name: "Clear arrow" }).click();
+  await cap("4").focus();
+  await key("Enter");
+  await key("Escape");
+  ok(
+    await heard() === "No arrow drawn." && !await ed.locator("polyline").count() &&
+      !await ed.getByRole("button", { name: "Clear arrow" }).count(),
+    "keyboard play editor: Escape after one point leaves no arrow",
+  );
+  await ed.getByRole("button", { name: "+ Step" }).focus();
+  await key("Enter");
+  ok(
+    await t.p.evaluate(() => document.activeElement.textContent) === "+ Step",
+    "keyboard play editor: a button keeps focus after the editor redraws",
+  );
+  await cap("5").focus(); // photographed with its ring showing
   await done(t);
 
   // Wave 2 PR 4: #training hub accessible signed-out with all 4 training links.

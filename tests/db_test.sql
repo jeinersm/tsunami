@@ -9868,6 +9868,11 @@ rollback;
 \i supabase/migrations/20261228180000_tournament_caps.sql
 \i supabase/migrations/20261228190000_consolidate_booking_functions.sql
 \i supabase/migrations/20261228200000_declarative_invariants.sql
+\i supabase/migrations/20261229020000_club_records.sql
+\i supabase/migrations/20261229060000_player_positions.sql
+\i supabase/migrations/20261229100000_safety_and_money.sql
+\i supabase/migrations/20261229110000_validate_video_clip_urls.sql
+\i supabase/migrations/20261229120000_practice_leads_and_radar.sql
 -- Coach review: the new skills are on the checklist under the right tiers.
 begin;
 \set CR_P 92ab0000-0000-0000-0000-0000000000a1
@@ -9955,7 +9960,7 @@ update public.profiles set role = 'coach' where id = :'W3_COACH';
   ) as post_id \gset
   select pg_temp.fails('team news: reject a past Pacific expiry date',
     $$select public.coach_post_team_news('Expired', 'Body', (now() at time zone 'America/Los_Angeles')::date - 1)$$,
-    'Choose today or a future expiry date');
+    'can''t be in the past');
   select pg_temp.fails('team news: reject non-https link',
     $$select public.coach_post_team_news(
       'Bad', 'Body', (now() at time zone 'America/Los_Angeles')::date, 'http://example.com'
@@ -10966,6 +10971,217 @@ select pg_temp.chk('features: turning it off keeps the tiers, who is on them and
   and exists (select 1 from public.activity_log where summary = 'Turned off tiers' and actor = :'FS_ADMIN'::uuid));
 rollback;
 
+-- Safety and money (Wave 6, PR 18): the new-player drop-in limit, setup, the optional pledge and reasons for aid.
+begin;
+\set SM_NEW f5180000-0000-0000-0000-000000000001
+\set SM_OLD f5180000-0000-0000-0000-000000000002
+\set SM_TU f5180000-0000-0000-0000-000000000003
+\set SM_ADMIN f5180000-0000-0000-0000-000000000004
+\set SM_COACH f5180000-0000-0000-0000-000000000005
+select pg_temp.acct(:'SM_NEW', 'Nova', 'New', date '1994-02-01');
+select pg_temp.acct(:'SM_OLD', 'Otto', 'Old', date '1994-02-01');
+select pg_temp.acct(:'SM_TU', 'Tully', 'Teamup', date '1994-02-01');
+select pg_temp.acct(:'SM_ADMIN', 'Safety', 'Admin', date '1990-01-01');
+select pg_temp.acct(:'SM_COACH', 'Safety', 'Coach', date '1990-01-01');
+update public.profiles set role = 'admin' where id = :'SM_ADMIN';
+update public.profiles set role = 'coach' where id = :'SM_COACH';
+update public.profiles set phone = '4155550100', usaw_number = '1234567', usaw_expires = '2099-01-01', gender = 'x',
+  emergency_name = 'E', emergency_relationship = 'Friend', emergency_phone = '4155550101', address_line1 = '1 A St',
+  city = 'SF', region = 'CA', postcode = '94110', country = 'United States', profile_confirmed_at = now()
+  where id::text like 'f5180000%';
+insert into public.agreement_acceptances (user_id, agreement_id)
+  select p.id, a.id from public.profiles p cross join public.current_agreements a where p.id::text like 'f5180000%'
+  on conflict do nothing;
+insert into teamup.customers (name, email, fingerprint, linked_user)
+  values ('Tully Teamup', 'tully-sm@example.com', 'tully-sm', :'SM_TU'),
+    ('Otto Old', 'otto-sm@example.com', 'otto-sm', :'SM_OLD');
+insert into teamup.attendances (email, starts_at, class_type, status)
+  values ('otto-sm@example.com', '2026-06-02 18:45-07', 'Practice', 'attended');
+create temp table sm_practice as
+  with added as (
+    insert into public.practices (title, kind, name, starts_at, ends_at, opens_at, cancel_by, fee_cents, field_cap)
+    select 'Limit pool', case when n = 6 then 'olympic_club' else 'practice' end, '',
+      now() + make_interval(days => n + 1), now() + make_interval(days => n + 1, hours => 2), now() - interval '1 day',
+      now() + make_interval(days => n + 1), 1500, case when n = 3 then 0 else 10 end
+    from generate_series(1, 6) n returning id, starts_at)
+  select id, row_number() over (order by starts_at)::int as n from added;
+grant select on sm_practice to authenticated;
+create function pg_temp.sm(p_n int) returns uuid language sql as $$ select id from sm_practice where n = p_n $$;
+grant execute on function pg_temp.sm(int) to authenticated;
+select pg_temp.chk('new players: no TeamUp account, or a TeamUp account and no practice yet',
+  public.dropin_exempt(:'SM_NEW') is null and public.dropin_exempt(:'SM_TU') is null);
+select pg_temp.chk('new players: a TeamUp player who came before the start day is not one',
+  public.dropin_exempt(:'SM_OLD') = 'returning');
+savepoint sm_start;
+insert into teamup.attendances (email, starts_at, class_type, status) values
+  ('tully-sm@example.com', '2026-11-03 18:45-08', 'Practice', 'no show'),
+  ('tully-sm@example.com', '2026-12-01 23:30-08', 'Practice', 'attended');
+update public.settings set new_player_from = '2026-12-02' where id = 1;
+select pg_temp.chk('new players: a no-show is not a first practice, and days are San Francisco days',
+  public.first_practice_at(:'SM_TU') = '2026-12-01 23:30-08' and public.dropin_exempt(:'SM_TU') = 'returning');
+update public.settings set new_player_from = '2026-06-02' where id = 1;
+select pg_temp.chk('new players: a first practice on the start day makes someone new',
+  public.dropin_exempt(:'SM_OLD') is null);
+rollback to savepoint sm_start;
+
+-- Off, as it starts: no limit, and no exceptions to manage.
+select pg_temp.chk('drop-in limit: off to begin with, and the two notes on',
+  not public.feature_enabled('new_player_dropin_cap')
+  and public.feature_enabled('incident_reporting') and public.feature_enabled('financial_aid_signpost'));
+select pg_temp.as_user(:'SM_ADMIN');
+select public.coach_set_new_player(:'SM_NEW', true);
+select pg_temp.chk('new players: an admin can decide while the limit is off',
+  public.coach_member_standing(:'SM_NEW') -> 'dropins'
+    = '{"on": false, "used": 0, "limit": 3, "exempt": null, "set": true}');
+select public.coach_set_new_player(:'SM_NEW', null);
+select pg_temp.as_user(:'SM_NEW');
+select public.claim_spot(pg_temp.sm(1), 'field');
+select pg_temp.chk('drop-in limit: off, prices say nothing about it',
+  public.my_price(pg_temp.sm(2)) -> 'dropins' = 'null'::jsonb);
+select pg_temp.as_user(:'SM_ADMIN');
+select public.coach_set_features('{"new_player_dropin_cap": true}');
+
+-- On: a held spot and a waitlist place both count.
+select pg_temp.as_user(:'SM_NEW');
+select public.claim_spot(pg_temp.sm(2), 'field');
+select pg_temp.chk('drop-in limit: the price says how many are used',
+  public.my_price(pg_temp.sm(4)) -> 'dropins' = '{"used": 2, "limit": 3}');
+select public.claim_spot(pg_temp.sm(3), 'field');
+select pg_temp.chk('drop-in limit: the third is on a waitlist',
+  (select status = 'waitlist' from public.signups where user_id = :'SM_NEW' and practice_id = pg_temp.sm(3)));
+select pg_temp.fails('drop-in limit: a fourth is refused', 'select public.claim_spot(pg_temp.sm(4), ''field'')',
+  'New players can book 3 drop-in practices');
+select pg_temp.chk('drop-in limit: the practice card says why',
+  public.my_price(pg_temp.sm(4)) ->> 'problem' like 'New players can book 3 drop-in practices%Account page.');
+select pg_temp.chk('drop-in limit: Olympic Club is not a drop-in practice',
+  public.my_price(pg_temp.sm(6)) ->> 'problem' is null and public.my_price(pg_temp.sm(6)) -> 'dropins' = 'null');
+select public.cancel_signup_db((select id from public.signups where user_id = :'SM_NEW'
+  and practice_id = pg_temp.sm(3)), :'SM_NEW');
+select pg_temp.chk('drop-in limit: leaving a waitlist gives that one back',
+  public.my_price(pg_temp.sm(4)) ->> 'problem' is null);
+select public.claim_spot(pg_temp.sm(4), 'field');
+update public.signups set hold_expires_at = now() - interval '1 minute'
+  where user_id = :'SM_NEW' and practice_id = pg_temp.sm(4);
+select pg_temp.chk('drop-in limit: a hold that ran out no longer counts', public.dropins_used(:'SM_NEW') = 2);
+update public.signups set status = 'confirmed', hold_expires_at = null, paid_via = 'stripe'
+  where user_id = :'SM_NEW' and practice_id = pg_temp.sm(4);
+select pg_temp.chk('drop-in limit: a paid one counts', public.dropins_used(:'SM_NEW') = 3);
+update public.signups set paid_via = 'free' where user_id = :'SM_NEW' and practice_id = pg_temp.sm(4);
+select pg_temp.chk('drop-in limit: one a coach made free does not', public.dropins_used(:'SM_NEW') = 2);
+update public.signups set paid_via = null, owed_since = now()
+  where user_id = :'SM_NEW' and practice_id = pg_temp.sm(4);
+select pg_temp.chk('drop-in limit: a walk-in who still owes counts', public.dropins_used(:'SM_NEW') = 3);
+update public.signups set paid_via = 'stripe', owed_since = null
+  where user_id = :'SM_NEW' and practice_id = pg_temp.sm(4);
+
+-- Ways past it: an invite for one practice, a credit, a membership, or an admin.
+insert into public.invites (practice_id, user_id) values (pg_temp.sm(5), :'SM_NEW');
+select pg_temp.chk('drop-in limit: an invite gets past it for that practice',
+  public.join_problem(:'SM_NEW', pg_temp.sm(5)) is null and public.join_problem(:'SM_NEW', pg_temp.sm(3)) is not null);
+delete from public.invites where user_id = :'SM_NEW';
+insert into public.credits (user_id, kinds, granted) values (:'SM_NEW', '{practice}', 1);
+select pg_temp.chk('drop-in limit: a credit is not a drop-in', public.join_problem(:'SM_NEW', pg_temp.sm(5)) is null);
+delete from public.credits where user_id = :'SM_NEW';
+insert into public.payments (user_id, kind, description, amount_cents, stripe_id)
+  values (:'SM_NEW', 'membership', 'Monthly', 6000, 'pi_sm_member');
+select pg_temp.chk('drop-in limit: someone who has paid for a membership is past it',
+  public.dropin_exempt(:'SM_NEW') = 'member' and public.join_problem(:'SM_NEW', pg_temp.sm(5)) is null);
+update public.payments set user_id = :'SM_OLD' where stripe_id = 'pi_sm_member';
+select pg_temp.chk('drop-in limit: staff have none, and without a membership a new player has it again',
+  public.dropin_exempt(:'SM_COACH') = 'staff' and public.dropin_exempt(:'SM_NEW') is null);
+select pg_temp.as_user(:'SM_NEW');
+select pg_temp.fails('new players: a player cannot decide it',
+  format('select public.coach_set_new_player(%L, false)', :'SM_NEW'), 'Admins only');
+select pg_temp.fails('drop-in limit: ...or write the column',
+  'update public.profiles set new_player = false', 'permission denied');
+select pg_temp.fails('safety: a player cannot read where a member stands',
+  format('select public.coach_member_standing(%L)', :'SM_NEW'), 'Admins only');
+select pg_temp.as_user(:'SM_COACH');
+select pg_temp.fails('new players: a coach who is not an admin cannot decide it',
+  format('select public.coach_set_new_player(%L, false)', :'SM_NEW'), 'Admins only');
+select pg_temp.as_user(:'SM_ADMIN');
+select pg_temp.chk('safety: an admin sees where a new player stands',
+  public.coach_member_standing(:'SM_NEW') -> 'dropins'
+    = '{"on": true, "used": 3, "limit": 3, "exempt": null, "set": null}');
+select public.coach_set_new_player(:'SM_NEW', false);
+select pg_temp.chk('new players: an admin says someone is not one, and that is logged',
+  public.dropin_exempt(:'SM_NEW') = 'lifted');
+select pg_temp.chk('new players: ...so they can book past the limit',
+  public.join_problem(:'SM_NEW', pg_temp.sm(5)) is null and exists (select 1 from public.activity_log
+    where action = 'new_player' and actor = :'SM_ADMIN' and subject_user = :'SM_NEW'));
+select public.coach_set_new_player(:'SM_OLD', true);
+select pg_temp.chk('new players: an admin can also say a returning player is new',
+  public.dropin_exempt(:'SM_OLD') is null);
+select public.coach_set_new_player(:'SM_OLD', null);
+select public.coach_set_new_player(:'SM_NEW', null);
+select pg_temp.chk('new players: automatic again, as before',
+  public.dropin_exempt(:'SM_NEW') is null and public.dropin_exempt(:'SM_OLD') is not null);
+select pg_temp.fails('drop-in limit: an unknown player is refused',
+  'select public.coach_set_new_player(gen_random_uuid(), true)', 'No such player');
+
+-- Setup: https links and plain addresses only, and every change is logged.
+select set_config('app.actor', '', true);   -- left by cancel_signup_db above
+set role authenticated;
+update public.settings set incident_report_url = 'https://forms.example.com/report',
+  financial_aid_email = 'aid@example.com', new_player_dropins = 4 where id = 1;
+reset role;
+select pg_temp.chk('safety: changing the report form, aid address or limit is logged',
+  (select summary like '%financial aid email%incident report form%new-player drop-in limit 3 → 4'
+    from public.activity_log where actor = :'SM_ADMIN' and action = 'settings' order by id desc limit 1));
+select pg_temp.chk('drop-in limit: a higher limit counts at once',
+  public.join_problem(:'SM_NEW', pg_temp.sm(5)) is null);
+select pg_temp.fails('safety: the report form must be an https link',
+  'update public.settings set incident_report_url = ''javascript:alert(1)'' where id = 1', 'incident_report_url_check');
+select pg_temp.fails('safety: the aid address must be an email address',
+  'update public.settings set financial_aid_email = ''a@b.co?cc=x@y.co'' where id = 1', 'financial_aid_email_check');
+
+-- The pledge is optional.
+select public.coach_publish_agreement('team_culture_pledge', '', 'Look out for each other.', null);
+select pg_temp.chk('safety: the culture pledge is published and nobody needs it to sign up',
+  (select title = 'Team culture pledge' from public.current_agreements where kind = 'team_culture_pledge')
+  and public.missing_agreement(:'SM_NEW') is null);
+
+-- Reasons, and the treasurer's report by reason.
+select public.coach_set_complimentary(:'SM_OLD', true, 'Fall term', 'scholarship');
+select pg_temp.chk('grants: Complimentary keeps its reason',
+  public.coach_member_standing(:'SM_OLD') ->> 'comp_reason' = 'scholarship');
+select public.coach_set_complimentary(:'SM_OLD', true, 'Spring term');
+select pg_temp.chk('grants: editing the note without a reason keeps the reason',
+  public.coach_member_standing(:'SM_OLD') ->> 'comp_reason' = 'scholarship');
+select pg_temp.fails('grants: an unknown reason is refused',
+  format('select public.coach_set_complimentary(%L, true, null, %L)', :'SM_OLD', 'friend'), 'grant_reason_check');
+select (public.coach_grant_credits(:'SM_TU', '{practice}', 1, null, '', 'coach')).id as sm_credit \gset
+select public.coach_save_discount_code(null, 'BOARDSM', 50, public.pacific_today() - 30, null, null, true, '{}', true,
+  '', 'board_50') as sm_code \gset
+select public.coach_save_discount_code(:'sm_code', 'BOARDSM', 50, public.pacific_today() - 30, null, null, true, '{}',
+  true, 'Edited');
+select pg_temp.chk('grants: editing a code from an older page keeps its reason',
+  (select grant_reason = 'board_50' and note = 'Edited' from public.coach_discount_codes() where id = :'sm_code'));
+select public.coach_save_discount_code(:'sm_code', 'BOARDSM', 50, public.pacific_today() - 30, null, null, true, '{}',
+  true, '', '');
+select pg_temp.chk('grants: a reason can be cleared',
+  (select grant_reason is null from public.discount_codes where id = :'sm_code'));
+update public.discount_codes set grant_reason = 'board_50' where id = :'sm_code';
+insert into public.practices (title, starts_at, ends_at, opens_at, cancel_by, fee_cents)
+  values ('Limit pool', '2001-03-06 19:00-08', '2001-03-06 21:00-08', '2001-03-01', '2001-03-06', 1500)
+  returning id as sm_past \gset
+insert into public.signups (practice_id, user_id, role, status, paid_via, amount_cents, credit_id, discount_code_id)
+values (:'sm_past', :'SM_OLD', 'field', 'confirmed', 'comp', 0, null, null),
+  (:'sm_past', :'SM_TU', 'field', 'confirmed', 'credit', 0, :'sm_credit', null),
+  (:'sm_past', :'SM_NEW', 'field', 'confirmed', 'stripe', 750, null, :'sm_code');
+insert into public.discount_uses (code_id, user_id, ref, amount_off_cents, created_at)
+  values (:'sm_code', :'SM_NEW', 'sm-use', 3000, '2001-03-31 23:30-08');
+select pg_temp.chk('grants: the report adds up each kind of aid by reason',
+  (select jsonb_agg(to_jsonb(g)) from public.admin_grants_by_reason('2001-03-01', '2001-03-31') g) = '[
+    {"reason": "scholarship", "source": "complimentary", "players": 1, "uses": 1, "value_cents": 1500},
+    {"reason": "board_50", "source": "membership_discounts", "players": 1, "uses": 1, "value_cents": 3000},
+    {"reason": "board_50", "source": "practice_discounts", "players": 1, "uses": 1, "value_cents": 750},
+    {"reason": "coach", "source": "credits", "players": 1, "uses": 1, "value_cents": 1500}]'::jsonb);
+select pg_temp.as_user(:'SM_COACH');
+select pg_temp.fails('grants: only admins read the report',
+  'select * from public.admin_grants_by_reason(''2001-03-01'', ''2001-03-31'')', 'Admins only');
+rollback;
+
 -- Wave 2 PR 08: legacy wrappers, immutable signup practice, and late payments behind the waitlist.
 begin;
 select pg_temp.chk('booking: no historical before wrappers are left in public', not exists (
@@ -11058,6 +11274,306 @@ update public.signups set cancel_reason = 'expired' where id = :'st_id';
 update public.signups set status = 'confirmed' where id = :'st_id';
 select pg_temp.chk('transitions: expired signup may return to confirmed',
   (select status = 'confirmed' from public.signups where id = :'st_id'));
+
+-- Club records (Wave 6, PR 19): voting members, club deadlines and pinned announcements.
+begin;
+\set CR_ADMIN c1b00000-0000-0000-0000-000000000001
+\set CR_COACH c1b00000-0000-0000-0000-000000000002
+\set CR_VOTER c1b00000-0000-0000-0000-000000000003
+\set CR_LAPSED c1b00000-0000-0000-0000-000000000004
+\set CR_DROPIN c1b00000-0000-0000-0000-000000000005
+select pg_temp.acct(:'CR_ADMIN', 'Ada', 'Admin', date '1990-01-01');
+select pg_temp.acct(:'CR_COACH', 'Cody', 'Coach', date '1990-01-01');
+select pg_temp.acct(:'CR_VOTER', 'Vera', 'Voter', date '1990-01-01');
+select pg_temp.acct(:'CR_LAPSED', 'Lee', 'Lapsed', date '1990-01-01');
+select pg_temp.acct(:'CR_DROPIN', 'Drew', 'Dropin', date '1990-01-01');
+update public.profiles set role = 'admin' where id = :'CR_ADMIN';
+update public.profiles set role = 'coach' where id = :'CR_COACH';
+select (now() at time zone 'America/Los_Angeles')::date as cr_today \gset
+delete from public.memberships;
+insert into public.memberships (user_id, plan_id, status, source)
+  select u, (select id from public.plans where billing = 'coach' limit 1), 'active', 'coach'
+  from unnest(array[:'CR_VOTER', :'CR_LAPSED']::uuid[]) u;
+update public.profiles set usaw_number = '7654321', usaw_expires = :'cr_today', usaw_status = null, city = 'Oakland'
+  where id = :'CR_VOTER';
+update public.profiles set usaw_expires = :'cr_today'::date - 1 where id = :'CR_LAPSED';
+insert into usawp.roster (member_number, membership_type) values ('7654321', 'Silver');
+insert into public.agreements (kind, version, title, counts_from)
+  select 'code_of_conduct', coalesce(max(version), 0) + 1, 'Club code', coalesce(max(version), 0) + 1
+  from public.agreements where kind = 'code_of_conduct' returning id as cr_code \gset
+
+select pg_temp.as_user(:'CR_COACH');
+select pg_temp.fails('voting: coaches who are not admins cannot read the register',
+  'select public.coach_voting_members()', 'Admins only');
+select pg_temp.fails('deadlines: coaches who are not admins cannot read them', 'select public.coach_compliance()',
+  'Admins only');
+select pg_temp.fails('deadlines: ...or add one',
+  format('select public.coach_save_compliance(null, %L, null, null, %L, null)', 'usawp_club', :'cr_today'),
+  'Admins only');
+select pg_temp.as_user(:'CR_ADMIN');
+select pg_temp.chk('voting: nobody votes until they accept the current code of conduct',
+  public.coach_voting_members() @> '{"voters": 0, "quorum": 0, "quorum_pct": 40}'
+  and jsonb_array_length(public.coach_voting_members() -> 'members') = 2);
+insert into public.agreement_acceptances (user_id, agreement_id)
+  values (:'CR_VOTER', :'cr_code'), (:'CR_LAPSED', :'cr_code');
+select public.coach_voting_members() as cr \gset
+select pg_temp.chk('voting: current dues, valid USA Water Polo and the code make a voter; drop-ins are out',
+  :'cr'::jsonb @> '{"voters": 1, "quorum": 1}'
+  and :'cr'::jsonb -> 'members' -> 1 @> '{"name": "Vera Voter", "can_vote": true, "missing": [], "city": "Oakland",
+    "usawp_type": "Silver"}'
+  and :'cr'::jsonb -> 'members' -> 0 @> '{"name": "Lee Lapsed", "can_vote": false, "missing": ["usa_water_polo"]}');
+update public.profiles set usaw_expires = :'cr_today'::date + 90, usaw_status = 'Unpaid' where id = :'CR_LAPSED';
+select pg_temp.chk('voting: a USA Water Polo membership that needs action does not count',
+  public.coach_voting_members() @> '{"voters": 1}');
+update public.profiles set usaw_status = 'Active' where id = :'CR_LAPSED';
+select pg_temp.chk('voting: the quorum is 40%, rounded up',
+  public.coach_voting_members() @> '{"voters": 2, "quorum": 1}');
+update public.memberships set status = 'canceled' where user_id = :'CR_LAPSED';
+select pg_temp.chk('voting: someone whose dues ended leaves the register',
+  jsonb_array_length(public.coach_voting_members() -> 'members') = 1);
+
+select public.coach_save_compliance(null, 'pool_safety_meeting', null, '', :'cr_today'::date - 74, 'Room 2') as cr_meet
+  \gset
+select pg_temp.chk('deadlines: a safety meeting is due again after 90 days, with no warning on day 74',
+  public.coach_compliance() -> 0 @> jsonb_build_object('due_on', :'cr_today'::date + 16, 'status', 'ok')
+  and not public.coach_problems() @> '[{"kind": "compliance"}]');
+select public.coach_save_compliance(:'cr_meet', 'pool_safety_meeting', null, '', :'cr_today'::date - 75, 'Room 2');
+select pg_temp.chk('deadlines: the warning starts on day 75, in Problems too',
+  public.coach_compliance() @> '[{"status": "soon", "note": "Room 2"}]'
+  and jsonb_array_length(public.coach_compliance()) = 1
+  and public.coach_problems() @> '[{"kind": "compliance", "level": "warn"}]');
+select public.coach_save_compliance(null, 'cpr', :'CR_COACH', null, :'cr_today'::date - 1, null) as cr_cpr \gset
+select pg_temp.chk('deadlines: an expired certification needs review and names the person',
+  exists (select 1 from jsonb_array_elements(public.coach_problems()) p where p ->> 'level' = 'bad'
+    and p ->> 'message' like 'CPR certification for Cody Coach expired %'));
+select public.coach_save_compliance(null, 'coach_level_1', :'CR_COACH', null, null, null);
+select pg_temp.chk('deadlines: Level 1 can have no expiration date',
+  public.coach_compliance() @> '[{"kind": "coach_level_1", "due_on": null, "status": "ok"}]');
+select pg_temp.fails('deadlines: one record for each certification and person',
+  format('select public.coach_save_compliance(null, %L, %L, null, %L, null)', 'cpr', :'CR_COACH', :'cr_today'),
+  'already has this certification');
+select pg_temp.fails('deadlines: a certification needs a person',
+  format('select public.coach_save_compliance(null, %L, null, null, %L, null)', 'cpr', :'cr_today'),
+  'whose certification');
+select pg_temp.fails('deadlines: a date is required',
+  'select public.coach_save_compliance(null, ''insurance'', null, null, null, null)', 'expiration date');
+select pg_temp.fails('deadlines: a meeting cannot be in the future', format(
+  'select public.coach_save_compliance(null, %L, null, null, %L, null)', 'pool_safety_meeting', :'cr_today'::date + 1),
+  'in the future');
+select pg_temp.fails('deadlines: a custom record needs a name',
+  format('select public.coach_save_compliance(null, %L, null, null, %L, null)', 'other', :'cr_today'), 'Enter a name');
+select pg_temp.fails('deadlines: the table is closed to browsers', 'select 1 from public.club_compliance',
+  'permission denied');
+select pg_temp.as_user(:'CR_COACH');
+select pg_temp.chk('deadlines: a person''s download of their data has their certifications',
+  jsonb_array_length(public.my_data() -> 'club_records') = 2);
+select pg_temp.as_user(:'CR_ADMIN');
+select public.coach_set_features('{"compliance_tracker": false, "voting_standing": false}');
+select pg_temp.chk('deadlines off: no warnings, and the records are kept',
+  not public.coach_problems() @> '[{"kind": "compliance"}]' and jsonb_array_length(public.coach_compliance()) = 3);
+select pg_temp.fails('deadlines off: no changes', format('select public.coach_remove_compliance(%L)', :'cr_cpr'),
+  'Club deadlines is off');
+select pg_temp.fails('deadlines off: no new records',
+  format('select public.coach_save_compliance(null, %L, null, null, %L, null)', 'insurance', :'cr_today'),
+  'Club deadlines is off');
+select pg_temp.fails('voting off: no register', 'select public.coach_voting_members()', 'Voting members is off');
+select public.coach_set_features('{"compliance_tracker": true, "voting_standing": true}');
+select public.coach_remove_compliance(:'cr_meet');
+select pg_temp.chk('deadlines: a removed record is gone, and logged',
+  jsonb_array_length(public.coach_compliance()) = 2 and exists (select 1 from public.activity_log
+    where action = 'compliance' and summary = 'Removed Pool safety meeting from Club records'));
+update public.profiles set role = 'player' where id = :'CR_COACH';
+select public.close_account(:'CR_COACH');
+select pg_temp.chk('deadlines: closing an account removes the person''s certifications',
+  jsonb_array_length(public.coach_compliance()) = 0);
+
+select pg_temp.fails('pinned news: refused while the feature is off', format(
+  'select public.coach_post_team_news(%L, %L, %L, p_pinned => true)', 'AGM', 'Vote', :'cr_today'),
+  'Pinned announcements are off');
+select public.coach_set_features('{"club_notices": true}');
+select public.coach_post_team_news('AGM', 'Vote', :'cr_today', p_pinned => true);
+select public.coach_post_team_news('Later', 'Soon', :'cr_today'::date + 9, p_starts_on => :'cr_today'::date + 1);
+select pg_temp.fails('news: it cannot start after it ends', format(
+  'select public.coach_post_team_news(%L, %L, %L, p_starts_on => %L)', 'A', 'B', :'cr_today', :'cr_today'::date + 1),
+  'on or before the last day');
+select pg_temp.chk('news: staff see announcements that have not started',
+  jsonb_array_length(public.team_news_feed()) = 2 and public.team_news_feed() -> 0 @> '{"pinned": true}');
+select pg_temp.as_user(:'CR_VOTER');
+select pg_temp.chk('news: players see them from their first day',
+  jsonb_array_length(public.team_news_feed()) = 1 and public.team_news_feed() @> '[{"title": "AGM", "pinned": true}]');
+select pg_temp.as_user(:'CR_ADMIN');
+select public.coach_set_features('{"club_notices": false}');
+select pg_temp.chk('news: with the feature off a pinned announcement is an ordinary one',
+  public.team_news_feed() @> '[{"title": "AGM", "pinned": false}]');
+rollback;
+
+-- Video clip URL rules also cover legacy rows and retain a staff removal path.
+begin;
+\set VIDEO_STAFF 37af0000-0000-0000-0000-000000000001
+\set VIDEO_PLAYER 37af0000-0000-0000-0000-000000000002
+select pg_temp.acct(:'VIDEO_STAFF', 'Video', 'Coach', date '1990-01-01');
+select pg_temp.acct(:'VIDEO_PLAYER', 'Video', 'Player', date '1990-01-01');
+update public.profiles set role = 'coach' where id = :'VIDEO_STAFF';
+select pg_temp.as_user(:'VIDEO_STAFF');
+select pg_temp.fails('video clips: reject raw spaces',
+  $$select public.coach_save_video_clip('skill', 'rec-eggbeater', 'Space', 'https://example.com/one two')$$,
+  'valid https');
+select pg_temp.fails('video clips: reject embedded controls',
+  $$select public.coach_save_video_clip('skill', 'rec-eggbeater', 'Control', E'https://example.com/a\nb')$$,
+  'valid https');
+select pg_temp.fails('video clips: reject Unicode whitespace',
+  $$select public.coach_save_video_clip('skill', 'rec-eggbeater', 'Space', U&'https://example.com/a\00A0b')$$,
+  'valid https');
+select pg_temp.chk('video clips: retain an encoded URL with query and fragment',
+  public.coach_save_video_clip(
+    'skill', 'rec-eggbeater', 'Eggbeater', 'https://example.com/clip%20one?v=5#start') is not null);
+select public.coach_save_video_clip('skill', 'rec-eggbeater', 'Pasted', ' https://example.com/pasted ') is not null;
+select pg_temp.chk('video clips: spaces around a pasted link are dropped',
+  public.my_video_clips() @> '[{"title":"Pasted","url":"https://example.com/pasted"}]');
+select pg_temp.fails('video clips: the table also enforces the URL rule',
+  $$insert into public.video_clips (target_kind, target_id, title, url)
+    values ('skill', 'rec-eggbeater', 'Bad', 'https://example.com/a b')$$,
+  'video_clips_url_format_check', 'postgres');
+
+-- Simulate a malformed row kept by the migration on an existing installation.
+alter table public.video_clips drop constraint video_clips_url_format_check;
+insert into public.video_clips (target_kind, target_id, title, url)
+  values ('skill', 'rec-eggbeater', 'Old invalid link', 'https://example.com/a b');
+select pg_temp.chk('video clips: staff can remove an old invalid clip without opening its URL',
+  public.my_video_clips() @> '[{"title":"Old invalid link","url":null}]');
+select pg_temp.as_user(:'VIDEO_PLAYER');
+select pg_temp.chk('video clips: old invalid clips are hidden from players',
+  not (public.my_video_clips() @> '[{"title":"Old invalid link"}]'));
+rollback;
+
+-- Positions for balanced teams: any coach sets them, the roster shows them, and cohorts stay with admins.
+begin;
+insert into public.player_cohorts (user_id, cohort) values (:'L_PP', 'B')
+  on conflict (user_id) do update set cohort = 'B';
+select pg_temp.as_user(:'L_PP');
+select pg_temp.fails('positions: a player can''t set them',
+  format('select public.coach_set_positions(%L, true, false, false)', :'L_PP'), 'Coaches only');
+select pg_temp.as_user('d0000000-0000-0000-0000-00000000000d');
+select public.coach_set_positions(:'L_PP', true, false, true);
+select pg_temp.chk('positions: a coach''s marks show on the roster, and the cohort stays',
+  (select plays_set and not plays_hole_d and lefty and cohort = 'B'
+   from public.staff_roster(array[:'K_NOW'::uuid]) where user_id = :'L_PP'));
+select public.coach_set_positions(:'L_PP', false, true, null);
+select pg_temp.chk('positions: saving again replaces them',
+  (select not plays_set and plays_hole_d and not lefty and cohort = 'B'
+   from public.staff_roster(array[:'K_NOW'::uuid]) where user_id = :'L_PP'));
+select pg_temp.fails('positions: only for a real player',
+  format('select public.coach_set_positions(%L, true, false, false)', gen_random_uuid()), 'Player not found');
+rollback;
+
+-- Practice leads and attendance follow-up (Wave 6, PR 20).
+begin;
+\set PL_ADMIN c2000000-0000-0000-0000-000000000001
+\set PL_COACH c2000000-0000-0000-0000-000000000002
+\set PL_REG c2000000-0000-0000-0000-000000000003
+\set PL_NEW c2000000-0000-0000-0000-000000000004
+\set PL_BACK c2000000-0000-0000-0000-000000000005
+\set PL_REST c2000000-0000-0000-0000-000000000006
+\set PL_P c2000000-0000-0000-0000-0000000000a1
+\set PL_EV c2000000-0000-0000-0000-0000000000a2
+create function pg_temp.pl_went(p_user uuid, p_days int) returns void language sql as $$
+  with p as (
+    insert into public.practices (title, starts_at, ends_at, field_cap, goalie_cap, fee_cents, opens_at, cancel_by)
+      select 'Radar ' || p_user, d, d + interval '2 hours', 28, 4, 0, d - interval '9 days', d
+      from (select now() - make_interval(days => p_days) as d) x returning id
+  )
+  insert into public.signups (practice_id, user_id, role, status, paid_via)
+    select id, p_user, 'field', 'confirmed', 'free' from p
+$$;
+select pg_temp.acct(:'PL_ADMIN', 'Ada', 'Admin', date '1990-01-01');
+select pg_temp.acct(:'PL_COACH', 'Cody', 'Coach', date '1990-01-01');
+select pg_temp.acct(:'PL_REG', 'Remy', 'Regular', date '1990-01-01');
+select pg_temp.acct(:'PL_NEW', 'Nico', 'Newcomer', date '1990-01-01');
+select pg_temp.acct(:'PL_BACK', 'Bo', 'Booked', date '1990-01-01');
+select pg_temp.acct(:'PL_REST', 'Ren', 'Resting', date '1990-01-01');
+update public.profiles set role = 'admin' where id = :'PL_ADMIN';
+update public.profiles set role = 'coach' where id = :'PL_COACH';
+insert into public.venues (name, deck_notes) values ('Lead Pool', 'Meet in the lobby at 6:45.');
+insert into public.practices (id, title, starts_at, ends_at, field_cap, goalie_cap, fee_cents, opens_at, cancel_by)
+  values (:'PL_P', 'lead pool ', now() + interval '1 day', now() + interval '26 hours', 28, 4, 0, now(), now());
+insert into public.practices (id, kind, name, title, starts_at, ends_at, field_cap, goalie_cap, fee_cents, opens_at,
+  cancel_by) values (:'PL_EV', 'event', 'Cup', 'Elsewhere', now() + interval '1 day', now() + interval '26 hours', 28,
+  4, 0, now(), now());
+
+select pg_temp.fails('leads: a player cannot lead a practice',
+  format('update public.practices set lead_user_id = %L where id = %L', :'PL_REG', :'PL_P'), 'Pick a coach or an admin',
+  'postgres');
+update public.practices set lead_user_id = :'PL_COACH' where id in (:'PL_P', :'PL_EV');
+select pg_temp.as_user(:'PL_COACH');
+select pg_temp.fails('focus: coaches cannot set it',
+  'select public.coach_set_monthly_focus(current_date, ''Passing'')',
+  'Admins only');
+select pg_temp.as_user(:'PL_ADMIN');
+select public.coach_set_monthly_focus(
+  ((now() + interval '1 day') at time zone 'America/Los_Angeles')::date, ' Passing ');
+select pg_temp.fails('focus: it stays short', format('select public.coach_set_monthly_focus(current_date, %L)',
+  repeat('x', 201)), '200 characters');
+select pg_temp.as_user(:'PL_REG');
+select pg_temp.chk('cards: players see the lead, the pool notes and the focus',
+  (select (lead_name, deck_notes, focus) = ('Cody C.', 'Meet in the lobby at 6:45.', 'Passing')
+   from public.practice_card_summaries(array[:'PL_P']::uuid[])));
+select pg_temp.chk('cards: an event has no monthly focus, and another pool''s notes stay off it',
+  (select lead_name = 'Cody C.' and deck_notes is null and focus is null
+   from public.practice_card_summaries(array[:'PL_EV']::uuid[])));
+select pg_temp.fails('focus: players cannot write the table',
+  'insert into public.monthly_focus values (date ''2030-01-01'', ''x'')', 'permission denied');
+select pg_temp.fails('referees: players cannot read the table', 'select * from public.referees', 'permission denied');
+reset role;
+
+-- Remy came twice a week and stopped 40 days ago; Bo did the same but is booked again; Ren said they're on a break.
+select pg_temp.pl_went(u, 40 + 3 * n) from unnest(array[:'PL_REG', :'PL_BACK', :'PL_REST']::uuid[]) u,
+  generate_series(0, 8) n;
+select pg_temp.pl_went(:'PL_NEW', 12);
+update public.profiles set member_status = 'break' where id = :'PL_REST';
+insert into public.signups (practice_id, user_id, role, status, paid_via)
+  values (:'PL_P', :'PL_BACK', 'field', 'confirmed', 'free');
+select pg_temp.as_user(:'PL_REG');
+select pg_temp.fails('radar: players cannot see it', 'select * from public.coach_checkin_radar()',
+  'Coaches and admins');
+select pg_temp.as_user(:'PL_COACH');
+select pg_temp.chk('radar: lists the regular who stopped and the newcomer who came once, and nobody else',
+  (select array_agg(name || ':' || reason || ':' || times order by reason) from public.coach_checkin_radar()
+   where user_id::text like 'c2000000-%') = array['Nico Newcomer:newcomer:1', 'Remy Regular:regular:9']);
+reset role;
+select pg_temp.pl_went(:'PL_NEW', 2);
+select pg_temp.pl_went(:'PL_REG', 20);
+select pg_temp.as_user(:'PL_COACH');
+select pg_temp.chk('radar: coming back takes them off the list',
+  not exists (select 1 from public.coach_checkin_radar() where user_id in (:'PL_NEW', :'PL_REG')));
+
+select pg_temp.fails('referees: refused while the feature is off',
+  format('select public.staff_set_referee(%L, %L)', :'PL_BACK', 'mentor'), 'Referee levels are off');
+select pg_temp.as_user(:'PL_ADMIN');
+select public.coach_set_features('{"referee_program": true, "attrition_radar": false}');
+select pg_temp.fails('radar: refused while the feature is off', 'select * from public.coach_checkin_radar()',
+  'Check-in radar is off');
+select pg_temp.as_user(:'PL_BACK');
+select pg_temp.fails('referees: players cannot set levels',
+  format('select public.staff_set_referee(%L, %L)', :'PL_BACK', 'mentor'), 'Coaches and admins only');
+select pg_temp.as_user(:'PL_COACH');
+select public.staff_set_referee(:'PL_BACK', 'trainee');
+select public.staff_set_referee(:'PL_BACK', 'mentor');
+select public.staff_set_referee(:'PL_NEW', 'trainee');
+select pg_temp.fails('referees: only the two levels',
+  format('select public.staff_set_referee(%L, %L)', :'PL_BACK', 'boss'),
+  'Pick a referee level');
+select pg_temp.chk('referees: a practice lists the ones with a spot',
+  (select array_agg(user_id || level) from public.staff_referees(:'PL_P')) = array[:'PL_BACK' || 'mentor']);
+select pg_temp.as_user(:'PL_BACK');
+select pg_temp.chk('referees: the level is in the player''s own data',
+  public.my_data() -> 'club_records' @> '[{"record": "Referee level", "note": "Mentor"}]');
+reset role;
+update public.profiles set role = 'player' where id = :'PL_COACH';
+select public.close_account(:'PL_COACH');
+select public.close_account(:'PL_NEW');
+select pg_temp.chk('leads and referees: closing an account clears both',
+  not exists (select 1 from public.practices where lead_user_id = :'PL_COACH')
+  and not exists (select 1 from public.referees where user_id = :'PL_NEW'));
 rollback;
 
 \echo ALL DB TESTS PASSED

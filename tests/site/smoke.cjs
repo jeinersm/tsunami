@@ -16,9 +16,13 @@
 const { chromium, devices } = require("playwright");
 const { testAppErrors, testSentErrors } = require("./app-errors.cjs");
 const { testCapNumbers } = require("./cap-numbers.cjs");
+const { testClubRecords } = require("./club-records.cjs");
+const { testCoaching } = require("./coaching.cjs");
+const { testPracticeLeads } = require("./practice-leads.cjs");
 const { testPlayMirror } = require("./play-mirror.cjs");
 const { testPlays } = require("./plays.cjs");
 const { testTournaments } = require("./tournaments.cjs");
+const { testSafety } = require("./safety.cjs");
 const { testPasswordRecovery } = require("./password-recovery.cjs");
 const { checkLayout, layoutProblems, longAnswers, watchShifts } = require("./layout.cjs");
 const { paletteChecks } = require("./palette.cjs");
@@ -317,14 +321,20 @@ let shot = 0;
 // Dec 28: the Features panel in Setup (0.6 KB) took coach tools just past 210, now 212.
 // Big tournament weeks add the Pacific-date check to the shared shell. Booking now uses 147 KB of budget.
 // Primary nav strip and account jump-pills add ~0.5 KB gzipped to the shared shell. Coach tools now uses 207 KB.
+// Dec 28: the link and loader for Club records, and the switch for pinned team news, took booking just past 150, now 151.
+// Their screens load only when opened.
+// Also Dec 28: the TeamUp import (9 KB) now loads when its tab opens, which makes room in coach tools for check-in taps
+// that wait for a signal. The deck timer's styles took booking just past 150, now 151.
+// And the safety page's link, the financial aid note and the drop-in count (0.7 KB) took booking just past 151, now 152.
 const BUDGETS = [
   {
     name: "Booking screen",
     hash: "#practices",
     ready: "#p-p-open",
     files: 16,
-    // The Wave 8 shared-shell additions take the booking screen just over 147 KiB.
-    kb: 150,
+    // The Wave 8 shared-shell additions take the booking screen just over 147 KiB. The screen reader names and
+    // keyboard handling of Wave 4 PR 14 (0.7 KB), on top of the safety page, take it just past 152.
+    kb: 153,
     ms: 1500,
     playerOnly: true,
   },
@@ -2914,7 +2924,7 @@ async function done(t) {
       return (await nav.locator("details[open] a").allInnerTexts()).join(", ");
     };
     ok(
-      await sections("People") === "Members, USA Water Polo, TeamUp" &&
+      await sections("People") === "Members, USA Water Polo, TeamUp, Club records" &&
         await sections("Money") === "Payments, Reports",
       "a group's other sections open in a list, one list at a time",
     );
@@ -3280,7 +3290,7 @@ async function done(t) {
       !await t.p.getByRole("group", { name: "Report" }).count() &&
         t.calls.filter((c) => c.type === "rpc" && c.name.startsWith("coach_"))
             .map((c) => c.name).sort().join() ===
-          "coach_attendance_sessions,coach_attendance_slots,coach_attendance_weeks",
+          "coach_attendance_sessions,coach_attendance_slots,coach_attendance_weeks,coach_checkin_radar",
       "an attendance-only coach opening Reports requests attendance without admin report data",
     );
     await done(t);
@@ -3362,7 +3372,7 @@ async function done(t) {
     );
     ok(
       norm(await t.p.locator(".ci-count").innerText()) === "0 of 2 here" &&
-        /Field 0\/1/.test(await t.p.locator(".ci-sub").innerText()),
+        /Field 0\/1/.test(await t.p.locator(".ci-sub").first().innerText()),
       "check-in: counts who's here, with field and goalies apart",
     );
     await t.p.getByRole("button", { name: /^All \(/ }).click();
@@ -3772,6 +3782,7 @@ async function done(t) {
     await done(t);
 
     await testCapNumbers({ browser, base, page, done, ok, fixtures, practice, OTHER });
+    await testCoaching({ browser, base, page, done, ok, coachOnly, practice });
     await testPlays({ browser, base, page, done, ok, fixtures, practice });
     await testPlayMirror({ browser, base, page, done, ok, fixtures });
     t = await page(browser, base, fixtures(), "#account");
@@ -3813,6 +3824,9 @@ async function done(t) {
     await done(t);
 
     await testTournaments({ browser, base, page, done, ok, fixtures });
+    await testClubRecords({ browser, base, page, done, ok, fixtures, coachFixtures });
+    await testSafety({ browser, base, page, done, ok, fixtures, coachFixtures });
+    await testPracticeLeads({ browser, base, page, done, ok, fixtures, coachFixtures, coachOnly, checkinFx });
     await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
 
     // 12. Event card for a player: name, tags, dates, and the database's reason they cannot sign up.
@@ -5311,7 +5325,7 @@ async function done(t) {
     const featuresBox = t.p.locator("#features");
     ok(
       /Player tiers/.test(await featuresBox.innerText()) &&
-        await featuresBox.getByText("Off", { exact: true }).isVisible(),
+        await featuresBox.locator(".li", { hasText: "Player tiers" }).getByText("Off", { exact: true }).isVisible(),
       "setup: Features lists player tiers, off to begin with",
     );
     await featuresBox.getByRole("button", { name: "Turn on player tiers" }).click();
@@ -5429,14 +5443,12 @@ async function done(t) {
         st2.quiet_start === "20:00" && st2.quiet_end === "09:00",
       "saving keeps the Olympic Club price, automatic promotion and quiet hours",
     );
-    await t.p.locator("section").filter({ hasText: "Agreements" }).getByRole(
-      "button",
-      { name: "Publish" },
-    ).click();
+    await t.p.locator("section").filter({ hasText: "Agreements" }).locator(".li").filter({ hasText: "Privacy policy" })
+      .getByRole("button", { name: "Publish" }).click();
     await t.p.locator("#ag_url").fill("https://tsunamipolo.org/privacy");
     await t.p.getByRole("dialog").getByRole("button", { name: "Publish" })
       .click();
-    await t.p.getByText(/Published\. Players are asked/).waitFor();
+    await t.p.getByText(/Published\. Players see it on their Account page/).waitFor();
     ok(
       t.calls.some((c) => c.type === "rpc" && c.name === "coach_publish_agreement"),
       "coach publishes a privacy policy",
@@ -9621,6 +9633,10 @@ async function done(t) {
           complimentary_value_cents: 4500,
         },
         treasurerDeferred: [{ plan: "Annual", memberships: 1, estimated_memberships: 0, deferred_cents: 24822 }],
+        treasurerGrants: [
+          { reason: "scholarship", source: "complimentary", players: 2, uses: 3, value_cents: 4500 },
+          { reason: null, source: "practice_discounts", players: 1, uses: 1, value_cents: 750 },
+        ],
         treasurerPools: [{
           pool: "Jean E. Brink Pool",
           practices_held: 2,
@@ -9637,6 +9653,11 @@ async function done(t) {
       await t.p.getByRole("row", { name: /^Stripe account bank payouts .*\$158$/ }).isVisible() &&
         await t.p.getByRole("table", { name: "Pool permit ROI" }).getByText("Jean E. Brink Pool").isVisible(),
       "treasurer: the report shows separate bank payouts and indoor pool totals",
+    );
+    ok(
+      await t.p.getByRole("row", { name: "Financial aid: Complimentary practices 2 3 $45" }).isVisible() &&
+        await t.p.getByRole("row", { name: /^No reason set: Drop-in discounts 1 1 \$7\.50$/ }).isVisible(),
+      "treasurer: aid and discounts are listed by reason",
     );
     const boardCsv = t.p.waitForEvent("download");
     await t.p.getByRole("button", { name: "Download CSV", exact: true }).click();
@@ -10168,6 +10189,54 @@ async function done(t) {
     );
     await done(t);
 
+    // 34c. The account menu, opened part of the way down the page, where a tablet or desktop's header stays at the top.
+    t = await page(browser, base, fixtures(), "#practices");
+    await t.p.locator("#p-p-open").waitFor();
+    const mineTab = t.p.getByRole("tab", { name: "Mine" });
+    await t.p.getByRole("tab", { name: "All" }).focus();
+    await t.p.keyboard.press("ArrowRight");
+    ok(
+      await mineTab.getAttribute("aria-selected") === "true" &&
+        await t.p.getByRole("tab", { name: "All" }).getAttribute("aria-selected") === "false" &&
+        await mineTab.evaluate((el) => el === document.activeElement),
+      "the arrow keys move between the Practices tabs, and the one left says it isn't selected",
+    );
+    await t.p.keyboard.press("ArrowLeft");
+    const menuButton = t.p.locator(".mebtn"), menu = t.p.locator("#account-menu");
+    await menuButton.focus();
+    await t.p.keyboard.press("Enter");
+    ok(
+      await menu.isVisible() && await menuButton.getAttribute("aria-expanded") === "true",
+      "the account menu opens from the keyboard and says it is open",
+    );
+    await t.p.keyboard.press("Escape");
+    ok(
+      !await menu.isVisible() && await menuButton.getAttribute("aria-expanded") === "false" &&
+        await menuButton.evaluate((el) => el === document.activeElement),
+      "Escape closes the account menu and goes back to its button",
+    );
+    if (SCREENS) {
+      await photograph(t.p, SCREENS, "header-scrolled", { scrolled: 300 });
+      await menuButton.click();
+      await photograph(t.p, SCREENS, "header-scrolled-menu-open", { scrolled: 300 });
+    }
+    await done(t);
+
+    // 34d. A tap that swaps part of the Account page moves the keyboard to what it opened.
+    t = await page(browser, base, fixtures(), "#account");
+    const editDetails = t.p.getByRole("button", { name: "Edit my details" });
+    const on = (id) => t.p.evaluate((id) => document.activeElement.id === id, id);
+    await editDetails.click();
+    const opened = await on("details");
+    await t.p.locator("#details").getByRole("button", { name: "Cancel" }).click();
+    ok(
+      opened && await on("edit-details"),
+      "editing your details moves focus to them, and Cancel moves it back to the button",
+    );
+    await t.p.getByRole("button", { name: "Membership", exact: true }).click();
+    ok(await on("membership"), "a jump button on the Account page moves focus to its section");
+    await done(t);
+
     // 35. ?debug=1: a diagnostic log for problems seen in someone's own browser. It records taps and scrolls, and a
     //     roster tap mid-page logs no jump.
     t = await page(browser, base, coachFixtures(), "#practices", "?debug=1");
@@ -10240,11 +10309,10 @@ async function done(t) {
         "coach-practices.js",
         "coach-reports.js",
         "coach-setup.js",
-        "coach-teamup.js",
         "practice-scheduling.js",
       ];
-      // Loaded only when a coach opens the USA Water Polo tab, or uploads a CSV.
-      const TAB_MODULES = ["coach-usawp.js", "csv.js"];
+      // Loaded only when a coach opens the TeamUp or USA Water Polo tab, or uploads a CSV.
+      const TAB_MODULES = ["coach-teamup.js", "coach-usawp.js", "csv.js"];
       const hasVersion = (
         p,
         build,

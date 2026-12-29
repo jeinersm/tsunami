@@ -138,6 +138,9 @@ Migration from TeamUp
   Auto-balance mixes cohorts across two to four teams. With four teams, staff can instead keep A on the first
   pair and C on the second, with B filling gaps. Players without a cohort fill the smallest teams last.
   Practice cohorts are independent of billing and signup eligibility.
+- Any coach can mark who plays set, who plays hole D and who is left-handed, in the same row. Auto-balance spreads them
+  over the teams by swapping players of the same cohort, so team sizes and cohort mixes stay as they were. The mix of
+  who is here (or signed up, before the first check-in) shows at the top of check-in. Players don't see any of this.
 - Preferred cap numbers (James, Dec 23): each player can save a ranking of up to three on their Account page. Field
   players wear 2 to 15; goalies wear 1, 1A or 13. They are only for tournaments, never practices, Olympic Club or
   bootcamps, so `staff_roster` returns them for events only. The date each number was added is kept
@@ -150,6 +153,13 @@ Migration from TeamUp
   a spot to anyone, over the limit too, and the waitlist moves only when the roster is under the limit. Coaches sort the
   roster into up to four teams, which stay hidden until published. The database records when players could first answer
   (`tournaments.announced_at`) and when each player said In (`tournament_players.said_in_at`), for cap number clashes.
+- Voting members (bylaws 2.1, from the plan; built Dec 28 in 20261229020000): current dues (paid or Complimentary), a
+  valid USA Water Polo membership and the current code of conduct. The annual meeting's quorum is 40% of them, rounded
+  up. A paused membership still counts as current dues; the board has not confirmed that.
+- Club deadlines: a pool safety meeting is due again 90 days after the last one. Coaches' certifications leave with their
+  account when it closes, and are in their "Download my data".
+- Practice leads (built Dec 28 in 20261229120000): a coach or an admin. Closing the lead's account clears them from
+  practices still to come. A pool's notes reach a practice by the pool's name, and only players with a spot see them.
 - Tournament payments (James, Dec 26; built Dec 28 in 20261228150000): each player with a spot pays the tournament's
   price to the club by card. Memberships, Complimentary, credits and account credit don't cover it. Players can pay once
   the price, the pay-by date and the refund date are set. Dropping out through the refund date (the end of that day,
@@ -165,6 +175,21 @@ Migration from TeamUp
   6 months, then who saved the number earliest. Everyone who said In within 7 days of `announced_at` ties for first; the
   7 days is `settings.cap_tie_days`, in Setup. Sessions attended are counted as in the season recap: app and TeamUp,
   without events. Anyone who misses all their picks gets the lowest free number and is marked for the coach.
+- Safety and conduct page (`incident_reporting`, on): links to the club's report form (`settings.incident_report_url`),
+  the Center for SafeSport and USA Water Polo. The app stores no reports. The team culture pledge
+  (`team_culture_pledge`) is an optional agreement, like the privacy policy.
+- Financial aid note (`financial_aid_signpost`, on): on the Account page beside the discount code, with the address in
+  `settings.financial_aid_email` (secretary@tsunamipolo.org until an admin sets one).
+- New-player drop-in limit (`new_player_dropin_cap`, off until an admin turns it on; built Dec 28 in 20261229100000): a
+  new player can book 3 drop-in practices (`settings.new_player_dropins`), then needs a membership. Confirmed, held and
+  waitlisted practices count; cancelled ones and ones a membership, credit or coach covered don't. Olympic Club,
+  bootcamps and events aren't limited. A new player (James, Dec 28) has no linked TeamUp account, or came to their first
+  practice on or after `settings.new_player_from` (Jan 1, 2027; an admin can change it). An admin can also set one player
+  as new or not new on the Members page (`profiles.new_player`). Claude's choices, which James can change: anyone who has
+  had a membership, and staff, have no limit; an invite gets past it for one practice; coaches can add walk-ins.
+- Reasons for aid (`grant_reason` on discount codes, Complimentary and coaches' credits): Financial aid
+  (`scholarship`), Board member discount (`board_50`), Coach, Promotion or Other. The Treasurer report adds up the value
+  by reason; free practices and credits are valued at the practice's drop-in price.
 - Never edit a migration that has been applied: commit 166672a changed `001_schema.sql` after it was applied, so its
   fixes never reached the database (019 re-applies them). A missing `)` in `tests/db_test.sql` had also hidden that and
   the 60 lines of tests after it; run the tests with `-v ON_ERROR_STOP=1` so a broken line stops the run.

@@ -1,0 +1,206 @@
+// Coaching tools (gold medal plan, Wave 5 PR 16): the deck timer, swim sets by pool length, and check-ins that wait for
+// a signal. Called by smoke.cjs.
+async function testCoaching({ browser, base, page, done, ok, coachOnly, practice }) {
+  // Swim sets keep the number of lengths, and send-offs grow with the length of the pool.
+  let t = await page(browser, base, {}, "#sets");
+  const sets = t.p.locator("#swim-sets");
+  await sets.waitFor();
+  const first = () => sets.locator(".set-card").first().innerText();
+  const yards = await first();
+  await sets.getByRole("button", { name: "25 m", exact: true }).click();
+  const meters = await first();
+  await sets.getByRole("button", { name: "30 m", exact: true }).click();
+  const long = await first();
+  ok(
+    /400 yd/.test(yards) && /4 × 25 on :45/.test(yards) &&
+      /400 m/.test(meters) && /200 easy/.test(meters) && /4 × 25 on :50/.test(meters) &&
+      /480 m/.test(long) && /240 easy/.test(long) && /4 × 30 on 1:00/.test(long) &&
+      /4 × :30 eggbeater \/ :15/.test(long),
+    "swim-sets: 25 yd, 25 m and 30 m change distances and send-offs, and leave eggbeater times alone",
+  );
+  await sets.getByRole("button", { name: "Goalie", exact: true }).click();
+  ok(
+    await sets.locator(".set-card").count() === 4 &&
+      /240 easy, alternating a length of freestyle/.test(await sets.innerText()) &&
+      await sets.getByRole("button", { name: "30 m", exact: true }).getAttribute("aria-pressed") === "true",
+    "swim-sets: goalies have a swim, jumps and outlet passes, in the pool length already chosen",
+  );
+  await done(t);
+
+  // The deck timer. The clock is moved forward rather than waited for.
+  t = await page(browser, base, {}, "#sets");
+  await t.p.getByRole("button", { name: "Deck timer" }).click();
+  const timer = t.p.locator("#deck-timer"), face = timer.locator(".timer-face");
+  await t.p.evaluate(() => {
+    const from = Date.now(), started = performance.now();
+    window.__skip = 0;
+    Date.now = () => from + performance.now() - started + window.__skip;
+  });
+  const skip = (seconds) => t.p.evaluate((s) => window.__skip += s * 1000, seconds);
+  const shows = (text) => t.p.waitForFunction((x) => document.querySelector(".timer-face").textContent === x, text);
+  ok(await face.innerText() === "30", "timer: opens on a 30-second possession");
+  await timer.getByRole("button", { name: "Start" }).click();
+  await skip(27);
+  await shows("3");
+  await skip(3);
+  await shows("0");
+  ok(
+    await timer.evaluate((el) => el.classList.contains("timer-zero")) &&
+      await timer.getByRole("button", { name: "Start" }).isVisible(),
+    "timer: counts down, then flashes and stops at zero",
+  );
+  await timer.getByRole("button", { name: /^20 s/ }).click();
+  await timer.getByRole("button", { name: "Start" }).click();
+  await skip(12);
+  await shows("8");
+  await timer.getByRole("button", { name: /^30 s/ }).click();
+  await shows("30");
+  ok(
+    await timer.getByRole("button", { name: "Pause" }).isVisible(),
+    "timer: choosing a length while it runs resets the clock and keeps it going",
+  );
+  await t.p.locator("#swim-sets").getByRole("button", { name: "Competitive" }).click();
+  ok(
+    await timer.getByRole("button", { name: "Pause" }).isVisible(),
+    "timer: keeps running while a coach looks through the sets",
+  );
+  await timer.getByRole("button", { name: "Pause" }).click();
+  await timer.getByRole("button", { name: "Repeat" }).click();
+  await timer.getByRole("button", { name: "5 seconds longer" }).click();
+  await timer.getByRole("button", { name: "Start" }).click();
+  await skip(71);
+  await t.p.getByText("Round 3, every 35").waitFor();
+  ok(true, "timer: Repeat counts the rounds, and catches up after the phone sleeps");
+  await timer.getByRole("button", { name: "Pause" }).click();
+  await timer.getByRole("button", { name: "Reset", exact: true }).click();
+  await t.p.waitForFunction(() => !document.querySelector(".timer-zero"));
+  await done(t);
+
+  // Check-ins with no signal: the row changes at once, says it isn't sent, and goes out when there's an answer.
+  const at = (min) => new Date(Date.now() + min * 6e4).toISOString();
+  const fx = () => {
+    const f = coachOnly(), [alex] = f.staffRoster;
+    f.tables.practices.push(practice("p-now", 0, { starts_at: at(20), ends_at: at(140), opens_at: at(-10080) }));
+    const row = { ...alex, practice_id: "p-now", checked_in_at: null, team: null };
+    f.staffRoster = [{ ...row, signup_id: "q-1" }, { ...row, signup_id: "q-2", first_name: "Bo", user_id: "u-bo" }];
+    return f;
+  };
+  const NO_SIGNAL = "TypeError: Failed to fetch";
+  const cut = (message) => t.p.evaluate((m) => window.__FIXTURES.rpcErrors = m ? { staff_check_in: m } : {}, message);
+  const sent = () =>
+    t.p.evaluate(() => (window.__FIXTURES.log || []).filter(([k]) => k === "check_in").map(([, a]) => a));
+  t = await page(browser, base, fx(), "#checkin/p-now");
+  await t.p.getByRole("button", { name: /^All \(/ }).click();
+  await cut(NO_SIGNAL);
+  await t.p.getByRole("button", { name: "Check in Alex Park" }).click();
+  await t.p.getByRole("button", { name: "Check in Bo Park" }).click();
+  await t.p.getByText("2 check-ins waiting for a signal.", { exact: false }).waitFor();
+  ok(
+    await t.p.locator(".ci-count b").innerText() === "2" && await t.p.getByText("Not sent yet").count() === 2,
+    "check-in: with no signal, players show as here and as not sent yet",
+  );
+  // The roster loads again with the server's older answer.
+  await t.p.evaluate(() => dispatchEvent(new Event("offline")));
+  await t.p.waitForTimeout(400);
+  ok(await t.p.locator(".ci-count b").innerText() === "2", "check-in: a fresh roster doesn't undo a waiting check-in");
+  const kept = await t.p.evaluate(() => localStorage.getItem("tsunami.checkins"));
+  ok(/q-1/.test(kept) && !/Alex|Park/.test(kept), "check-in: waiting check-ins are kept on the device without names");
+  await cut(null);
+  await t.p.evaluate(() => dispatchEvent(new Event("online")));
+  await t.p.getByText("2 check-ins sent.").waitFor();
+  ok(
+    (await sent()).filter((a) => a.p_here).map((a) => a.p_signup).sort().join() === "q-1,q-2" &&
+      !(await t.p.getByText("Not sent yet").count()) &&
+      await t.p.evaluate(() => localStorage.getItem("tsunami.checkins")) === null,
+    "check-in: they go out when the signal is back, and nothing stays on the device",
+  );
+  await cut("This was cancelled.");
+  await t.p.getByRole("button", { name: /^Alex Park:.*Tap to undo/ }).click();
+  await t.p.getByText("Alex Park: This was cancelled.").waitFor();
+  ok(
+    await t.p.locator(".ci-count b").innerText() === "2" && !(await t.p.locator("#ci-waiting").count()),
+    "check-in: a refusal puts the row back and names the player",
+  );
+  ok(
+    await t.p.locator(".ci-row", { hasText: "Alex Park" }).locator(".ci-who").evaluate((el) => el.clientWidth > 150),
+    "check-in: the message goes under the row and doesn't squeeze the name",
+  );
+  await cut(NO_SIGNAL);
+  await t.p.getByRole("button", { name: /^Bo Park:.*Tap to undo/ }).click();
+  await t.p.locator("#ci-waiting").waitFor();
+  await done(t);
+
+  // Positions, the mix on deck, and auto-balance that spreads positions without upsetting sizes or cohorts.
+  const teamFx = fx(), [seed] = teamFx.staffRoster;
+  teamFx.tables.practices.at(-1).team_colors = ["blue", "white", "orange", "brown"];
+  teamFx.staffRoster = Array.from({ length: 12 }, (_, i) => ({
+    ...seed,
+    signup_id: "b-" + i,
+    user_id: "u-b" + i,
+    first_name: "Player" + String.fromCharCode(65 + i),
+    cohort: i < 6 ? "A" : "B",
+    plays_set: i === 1 || i === 7,
+    plays_hole_d: i === 2 || i === 3,
+    lefty: i === 8 || i === 9,
+  }));
+  t = await page(browser, base, teamFx, "#checkin/p-now");
+  await t.p.locator(".ci-name", { hasText: "PlayerA" }).click();
+  const marks = t.p.getByRole("group", { name: "Positions for PlayerA Park" });
+  await marks.getByRole("button", { name: "Set", exact: true }).click();
+  await t.p.getByText("Positions saved.").waitFor();
+  ok(
+    (await t.p.evaluate(() => window.__FIXTURES.log.filter(([k]) => k === "positions").map(([, a]) => a)))
+          .map((a) => [a.p_player, a.p_set, a.p_hole_d, a.p_lefty].join()).join() === "u-b0,true,false,false" &&
+      await marks.getByRole("button", { name: "Set", exact: true }).getAttribute("aria-pressed") === "true",
+    "teams: a coach marks who plays set from the check-in row",
+  );
+  await marks.getByRole("button", { name: "Set", exact: true }).click();
+  await t.p.waitForFunction(() => !window.__FIXTURES.staffRoster[0].plays_set);
+  ok(
+    /Signed up:\s*A 6\s*B 6\s*Set 2\s*Hole D 2\s*Lefty 2/.test(await t.p.locator("#ci-mix").innerText()),
+    "check-in: shows the mix of cohorts and positions to plan teams with",
+  );
+  await t.p.getByRole("tab", { name: "Teams" }).click();
+  await t.p.getByRole("group", { name: "Number of teams" }).getByRole("button", { name: "2" }).click();
+  let even = true;
+  for (let round = 0; round < 4; round++) {
+    await t.p.getByRole("button", { name: "Auto-balance" }).click();
+    if (round) await t.p.getByRole("dialog").getByRole("button", { name: "Auto-balance" }).click();
+    await t.p.waitForFunction(
+      (n) =>
+        window.__FIXTURES.log.filter(([k]) => k === "teams").length === n && !document.querySelector("#modal .back"),
+      round + 1,
+    );
+    even &&= await t.p.evaluate(() =>
+      ["blue", "white"].every((team) => {
+        const rows = window.__FIXTURES.staffRoster.filter((r) => r.team === team);
+        const n = (test) => rows.filter(test).length;
+        return rows.length === 6 && n((r) => r.cohort === "A") === 3 && n((r) => r.plays_set) === 1 &&
+          n((r) => r.plays_hole_d) === 1 && n((r) => r.lefty) === 1;
+      })
+    );
+  }
+  ok(even, "teams: auto-balance gives each side a center, a hole defender and a lefty, with sizes and cohorts even");
+  // Who lands where is random, so the picture is of a fixed split.
+  await t.p.evaluate(() =>
+    window.__FIXTURES.staffRoster.forEach((r, i) => r.team = [1, 2, 4, 6, 8, 10].includes(i) ? "blue" : "white")
+  );
+  await t.p.evaluate(() => dispatchEvent(new Event("online")));
+  await t.p.waitForFunction(() =>
+    [...document.querySelectorAll('[data-team="blue"] [data-player]')].map((x) => x.dataset.player).join() ===
+      "b-1,b-2,b-4,b-6,b-8,b-10"
+  );
+  await done(t);
+
+  // Closed with a check-in still waiting, then opened again on another screen.
+  t = await page(browser, base, fx(), "#checkin/p-now");
+  await cut(NO_SIGNAL);
+  await t.p.getByRole("button", { name: "Check in Alex Park" }).click();
+  await t.p.locator("#ci-waiting").waitFor();
+  await t.p.goto(base + "/#practices");
+  await t.p.reload();
+  await t.p.waitForFunction(() => (window.__FIXTURES.log || []).some(([k, a]) => k === "check_in" && a.p_here));
+  ok((await sent())[0].p_signup === "q-1", "check-in: closing the app doesn't lose a waiting check-in");
+  await done(t);
+}
+module.exports = { testCoaching };

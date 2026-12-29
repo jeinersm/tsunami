@@ -221,6 +221,10 @@
             display_name,
           })),
           my_waitlist_place: rows.find((r) => r.status === "waitlist" && r.user_id === F.signInAs)?.place,
+          lead_name: null,
+          deck_notes: null,
+          focus: null,
+          ...F.deckInfo?.[id],
         };
       }),
     my_prices: (a) =>
@@ -380,6 +384,13 @@
       if (r) r.checked_in_at = t;
       return t;
     },
+    coach_set_positions: (a) => {
+      (F.log = F.log || []).push(["positions", a]);
+      for (const r of (F.staffRoster || []).filter((x) => x.user_id === a.p_player)) {
+        Object.assign(r, { plays_set: a.p_set, plays_hole_d: a.p_hole_d, lefty: a.p_lefty });
+      }
+      return null;
+    },
     staff_checkin_code: () => F.checkinCode || "4821",
     staff_set_teams: (a) => {
       (F.log = F.log || []).push(["teams", a]);
@@ -421,6 +432,7 @@
       (F.log = F.log || []).push(["grant", a]);
       return {
         id: "cr-granted",
+        grant_reason: a.p_grant_reason || null,
         user_id: a.p_user,
         kinds: a.p_kinds?.length ? a.p_kinds : ["practice"],
         granted: a.p_count,
@@ -433,7 +445,13 @@
         teamup_pack: null,
       };
     },
-    coach_member_credits: () => F.memberCredits || [],
+    coach_member_credits: () => (F.memberCredits || []).map((c) => ({ grant_reason: null, ...c })),
+    coach_member_standing: () => F.memberStanding || { comp_reason: null, dropins: null },
+    coach_set_new_player: (a) => {
+      (F.log = F.log || []).push(["new_player", a]);
+      return null;
+    },
+    admin_grants_by_reason: () => F.treasurerGrants || [],
     admin_treasurer_summary: () => F.treasurerSummary,
     admin_deferred_revenue: () => F.treasurerDeferred || [],
     admin_pool_permit_roi: () => F.treasurerPools || [],
@@ -450,7 +468,7 @@
       F.myCode = null;
       return null;
     },
-    coach_discount_codes: () => F.codes || [],
+    coach_discount_codes: () => (F.codes || []).map((c) => ({ grant_reason: null, ...c })),
     coach_staff_invites: () => F.staffInvites || [],
     coach_invite_staff: (a) => {
       F.staffInvites = (F.staffInvites || []).filter((x) => x.email !== a.p_email)
@@ -596,6 +614,50 @@
       F.videoClips = (F.videoClips || []).filter((c) => c.id !== a.p_id);
       return null;
     },
+    // Club records (20261229020000_club_records.sql). F.voting and F.deadlines are what the database would return.
+    coach_voting_members: () => F.voting,
+    coach_compliance: () => F.deadlines || [],
+    coach_save_compliance: (a) => {
+      if (a.p_kind === "cpr" && !a.p_person) return { error: { message: "Choose whose certification this is." } };
+      const old = (F.deadlines || []).find((d) => d.id === a.p_id);
+      const staff = F.tables.profiles.find((p) => p.id === a.p_person);
+      const item = {
+        id: a.p_id || "deadline-new",
+        kind: a.p_kind,
+        person_id: a.p_person,
+        name: staff ? staff.first_name + " " + staff.last_name : "",
+        title: old?.title || "CPR certification",
+        label: a.p_label,
+        held_on: old?.held_on ? a.p_date : null,
+        due_on: a.p_date,
+        note: a.p_note,
+        status: "ok",
+      };
+      F.deadlines = [...(F.deadlines || []).filter((d) => d !== old), item];
+      return item.id;
+    },
+    coach_remove_compliance: (a) => {
+      F.deadlines = F.deadlines.filter((d) => d.id !== a.p_id);
+      return null;
+    },
+    // Practice leads and follow-up (20261229120000_practice_leads_and_radar.sql).
+    coach_set_monthly_focus: (a) => {
+      F.tables.monthly_focus = [{ month: a.p_month, focus: a.p_focus }];
+      return null;
+    },
+    coach_checkin_radar: () =>
+      F.tables.settings[0].features?.attrition_radar === false
+        ? { error: { message: "Check-in radar is off." } }
+        : F.radar || [],
+    staff_referees: () => F.referees || [],
+    staff_set_referee: (a) => {
+      F.referees = [...(F.referees || []).filter((r) => r.user_id !== a.p_user), {
+        user_id: a.p_user,
+        level: a.p_level,
+      }]
+        .filter((r) => r.level);
+      return null;
+    },
     team_news_feed: () => (F.teamNews || []),
     coach_post_team_news: (a) => {
       if (!F.staff) return { error: { message: "Coaches only." } };
@@ -607,6 +669,8 @@
         body: a.p_body,
         link_url: a.p_link_url || null,
         link_label: a.p_link_label || null,
+        starts_on: a.p_starts_on || null,
+        pinned: !!a.p_pinned,
         expires_on: a.p_expires_on,
         created_at: new Date().toISOString(),
       });

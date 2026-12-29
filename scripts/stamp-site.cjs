@@ -22,14 +22,20 @@ const imports = {
   "practices-view.js": ["account.js", "app-state.js", "staff-view.js", "supabase-client.js", "view-helpers.js"],
   "staff-view.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "account.js": ["history-view.js", "problems.js", "supabase-client.js", "view-helpers.js"],
-  "coach-checkin.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
+  "checkin-queue.js": ["saved-schedule.js"],
+  "coach-checkin.js": ["checkin-queue.js", "problems.js", "saved-schedule.js", "supabase-client.js", "view-helpers.js"],
   "coach-members.js": ["history-view.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-payments.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-reports.js": ["supabase-client.js", "view-helpers.js"],
-  "treasurer-reports.js": ["supabase-client.js", "view-helpers.js"],
-  "coach-setup.js": ["account.js", "problems.js", "supabase-client.js", "view-helpers.js"],
+  "safety.js": ["app-state.js", "view-helpers.js"],
+  "treasurer-reports.js": ["coach-members.js", "supabase-client.js", "view-helpers.js"],
+  "coach-setup.js": ["account.js", "coach-members.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-teamup.js": ["history-view.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-usawp.js": ["csv.js", "supabase-client.js", "view-helpers.js"],
+  "coach-club.js": ["supabase-client.js", "view-helpers.js"],
+  "checkin-radar.js": ["supabase-client.js", "view-helpers.js"],
+  "coach-focus.js": ["supabase-client.js", "view-helpers.js"],
+  "referees.js": ["supabase-client.js", "view-helpers.js"],
   "csv.js": [],
   "coach-practices.js": ["supabase-client.js", "view-helpers.js"],
   "history-view.js": ["view-helpers.js"],
@@ -41,11 +47,13 @@ const imports = {
   "training.js": ["view-helpers.js"],
   "team-news.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "video-clips.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
-  "swim-sets.js": ["view-helpers.js"],
+  "swim-sets.js": ["deck-timer.js", "view-helpers.js"],
+  "deck-timer.js": ["view-helpers.js"],
   "new-player.js": ["pool-svg.js", "view-helpers.js"],
   "play-quiz.js": ["pool-svg.js", "view-helpers.js"],
   "play-mirror.js": [],
   "play-editor.js": ["app-state.js", "play-mirror.js", "pool-svg.js", "supabase-client.js", "view-helpers.js"],
+  "styleguide.js": ["plays.js", "view-helpers.js"],
   "season.js": ["app-state.js", "view-helpers.js"],
   "pull.js": ["app-state.js", "view-helpers.js"],
   "offline-page.js": ["saved-schedule.js", "view-helpers.js"],
@@ -61,7 +69,9 @@ const loadedLater = {
     "new-player.js",
     "plays.js",
     "pull.js",
+    "safety.js",
     "skills.js",
+    "styleguide.js",
     "swim-sets.js",
     "team-news.js",
     "tournaments.js",
@@ -70,6 +80,7 @@ const loadedLater = {
   "practices-view.js": ["install-help.js", "season.js"],
   "staff-view.js": [
     "coach-checkin.js",
+    "coach-club.js",
     "coach-members.js",
     "coach-payments.js",
     "coach-practices.js",
@@ -81,7 +92,9 @@ const loadedLater = {
     "practice-scheduling.js",
   ],
   "coach-teamup.js": ["csv.js"],
-  "coach-reports.js": ["treasurer-reports.js"],
+  "coach-checkin.js": ["referees.js"],
+  "coach-practices.js": ["coach-focus.js"],
+  "coach-reports.js": ["checkin-radar.js", "treasurer-reports.js"],
   "offline-page.js": ["swim-sets.js"],
   "plays.js": ["play-editor.js", "play-mirror.js", "play-quiz.js"],
   "practice-scheduling.js": ["pool-closure-dialog.js"],
@@ -97,6 +110,16 @@ if (
 ) {
   throw new Error("The site entry point is missing its build version.");
 }
+// The first page asks for everything app.js imports at once (modulepreload), so a phone doesn't find the files one by one.
+const firstScreen = new Set(["app.js"]);
+for (const file of firstScreen) for (const dependency of imports[file] || []) firstScreen.add(dependency);
+const preloaded = [...source["index.html"].matchAll(/<link rel="modulepreload" href="([^"?]+)\?v=([^"]+)">/g)];
+if (
+  preloaded.some(([, , version]) => version !== build) ||
+  preloaded.map(([, file]) => file).sort().join() !== [...firstScreen].sort().join()
+) {
+  throw new Error(`index.html must preload exactly: ${[...firstScreen].sort().join(", ")}.`);
+}
 for (const [file, dependencies] of Object.entries(imports)) {
   for (const dependency of dependencies) {
     if (!source[file].includes(`from "./${dependency}?v=${build}";`)) {
@@ -111,6 +134,13 @@ for (const [file, dependencies] of Object.entries(loadedLater)) {
       throw new Error(`${file} must load ${dependency} with the build version.`);
     }
     fs.accessSync(path.join(site, dependency), fs.constants.R_OK);
+  }
+}
+
+// A file left out of the lists above would load a second copy of what it imports, under the unstamped name.
+for (const file of fs.readdirSync(site).filter((name) => /\.(js|html)$/.test(name) && !files.includes(name))) {
+  if (fs.readFileSync(path.join(site, file), "utf8").includes("__BUILD__")) {
+    throw new Error(`${file} must be in the lists of files to stamp.`);
   }
 }
 

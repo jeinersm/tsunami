@@ -9,6 +9,7 @@ const OFFLINE_FILES = [
   "offline-page.js?v=__BUILD__",
   "saved-schedule.js?v=__BUILD__",
   "swim-sets.js?v=__BUILD__",
+  "deck-timer.js?v=__BUILD__",
   "view-helpers.js?v=__BUILD__",
   "styles.css?v=__BUILD__",
   "icons/logo-light.png",
