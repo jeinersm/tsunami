@@ -14,20 +14,11 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - That code didn't work. Check the spelling, or ask a coach. _(account-membership.js)_
 - Alerts weren't allowed. To turn them on, allow notifications for this site in your browser's settings. _(account.js)_
 - For safety, sign out and sign in again, then change your password. _(account.js)_
-- New password _(account.js, app.js)_
+- New password _(account.js, sign-in-view.js)_
 - Say what went wrong first. _(app-state.js)_
 - That didn't send. Check your connection and try again. _(app-state.js)_
 - What went wrong? _(app-state.js)_
-- An email went out less than a minute ago. Look for it, or wait a minute and try again. _(app.js)_
 - Couldn't save that. Check your connection and try again. _(app.js)_
-- Enter the code from your newest reset email. _(app.js)_
-- Enter your email and password. _(app.js)_
-- Enter your email first. _(app.js)_
-- Enter your first name. _(app.js)_
-- Enter your password. _(app.js)_
-- First name _(app.js)_
-- Incorrect email or password. If you're coming from TeamUp, choose "Create an account" first — otherwise use "Forgot password?". _(app.js)_
-- Reset code _(app.js)_
 - We couldn't reach the server. Check your connection, then check this page before trying again. _(app.js)_
 - Pick the player first. _(coach-checkin.js)_
 - Add a note saying why. _(coach-members.js)_
@@ -61,6 +52,15 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Give the event a name. _(practice-scheduling.js)_
 - Pick at least one tier, or let everyone sign up. _(practice-scheduling.js)_
 - Set a price (0 for free). _(practice-scheduling.js)_
+- An email went out less than a minute ago. Look for it, or wait a minute and try again. _(sign-in-view.js)_
+- Enter the code from your newest reset email. _(sign-in-view.js)_
+- Enter your email and password. _(sign-in-view.js)_
+- Enter your email first. _(sign-in-view.js)_
+- Enter your first name. _(sign-in-view.js)_
+- Enter your password. _(sign-in-view.js)_
+- First name _(sign-in-view.js)_
+- Incorrect email or password. If you're coming from TeamUp, choose "Create an account" first — otherwise use "Forgot password?". _(sign-in-view.js)_
+- Reset code _(sign-in-view.js)_
 - 6-digit code _(staff-view.js)_
 - Enter the 6-digit code from your authenticator app. _(staff-view.js)_
 - That code didn't work. Check the time on your phone and try the newest code. _(staff-view.js)_
@@ -87,8 +87,10 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Test version: no real money is taken. _(app.js)_
 - This site isn't set up yet: add the Supabase URL and anon key to config.js. _(app.js)_
 - To pay at Stripe's checkout, use card 4242 4242 4242 4242 with any future expiration date and any 3-digit security code. _(app.js)_
-- Your account is closed. Thanks for playing with SF Tsunami. _(app.js)_
 - Try again _(app.js, saved-schedule.js)_
+- Confirming payment… _(booking.js)_
+- Confirming your membership… _(booking.js)_
+- Confirming your payment with Stripe. This usually takes a few seconds. _(booking.js)_
 - Check-in for this has closed. _(coach-checkin.js)_
 - Check-in opens at … (… minutes before). _(coach-checkin.js)_
 - Showing saved offline copy (auto-clears after practice). _(coach-checkin.js)_
@@ -119,9 +121,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - player… to choose their membership… skipped: clashed with another row _(coach-usawp.js)_
 - This practice was canceled. _(practice-plan.js)_
 - Coach tools are locked until you finish two-step sign-in. _(practices-view.js)_
-- Confirming payment… _(practices-view.js)_
-- Confirming your membership… _(practices-view.js)_
-- Confirming your payment with Stripe. This usually takes a few seconds. _(practices-view.js)_
 - Copy link _(practices-view.js)_
 - Dismiss alert _(practices-view.js)_
 - Enter your two-step code to open coach tools. Do it within 15 minutes of signing in, or you will be signed out. _(practices-view.js)_
@@ -134,6 +133,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - This is what loaded …, so it may have changed. _(saved-schedule.js)_
 - We can't reach the server. _(saved-schedule.js)_
 - You're offline. _(saved-schedule.js)_
+- Your account is closed. Thanks for playing with SF Tsunami. _(sign-in-view.js)_
 - Open Reports _(staff-view.js)_
 - need… a look. _(staff-view.js)_
 - Couldn't load announcements. _(team-news.js)_
@@ -147,6 +147,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Your data is downloading. Look in your downloads. _(account.js)_
 - Thanks. The coaches can see it now. _(app-state.js)_
 - Too many reports today. Tell a coach instead. _(app-state.js)_
+- Couldn't check what you'd get back. Check your connection and try again. _(booking.js)_
 - Couldn't save offline on this device. _(coach-checkin.js)_
 - Couldn't save the teams. Check your connection and try again. _(coach-checkin.js)_
 - Offline emergency sheet cleared. _(coach-checkin.js)_
@@ -166,7 +167,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - The import is still queued for atomic publication. Check TeamUp before trying again. _(coach-teamup.js)_
 - member… in the renewal handoff _(coach-teamup.js)_
 - … doesn't look like a TeamUp export. Nothing was imported. _(coach-teamup.js)_
-- Couldn't check what you'd get back. Check your connection and try again. _(practices-view.js)_
 - Couldn't load the steps. Check your connection and try again. _(practices-view.js)_
 - Couldn't load your season. Check your connection and try again. _(practices-view.js)_
 - Got it, thank you! That one's paid. _(practices-view.js)_
@@ -223,21 +223,19 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Password changed. _(account.js)_
 - are off. _(account.js)_
 - are on. _(account.js)_
-- Check your email for a reset link. _(app.js)_
-- Creating your account… _(app.js)_
-- Enter the code from your newest reset email. _(app.js)_
-- Enter your email and password. _(app.js)_
-- Enter your email first. _(app.js)_
-- Enter your first name. _(app.js)_
-- Enter your password. _(app.js)_
-- First name _(app.js)_
-- Incorrect email or password. If you're coming from TeamUp, choose "Create an account" first — otherwise use "Forgot password?". _(app.js)_
-- Invalid login credentials _(app.js)_
-- Password saved. _(app.js)_
-- Reset code _(app.js)_
-- Sent again. Open the newest email. _(app.js)_
-- Signing in… _(app.js)_
-- Welcome to SF Tsunami. _(app.js)_
+- Joining the waitlist… _(booking.js)_
+- Paid from your account credit. You're in. _(booking.js)_
+- Saving your spot… _(booking.js)_
+- Spot canceled. _(booking.js)_
+- Spot canceled. Your refund is on its way. _(booking.js)_
+- Spot canceled. … is on its way back to your card. _(booking.js)_
+- Switched to _(booking.js)_
+- You're checked in. Have a good …! _(booking.js)_
+- You're in (Complimentary). _(booking.js)_
+- You're in. _(booking.js)_
+- You're in. Covered by your membership. _(booking.js)_
+- You're in. Paid with a credit. _(booking.js)_
+- You're on the … waitlist. If a spot opens you get first chance at it. _(booking.js)_
 - Positions saved. _(coach-checkin.js)_
 - Practice cohort saved. _(coach-checkin.js)_
 - Saved. No no-shows. _(coach-checkin.js)_
@@ -339,20 +337,22 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Olympic Club session added. _(practice-scheduling.js)_
 - Practice added. _(practice-scheduling.js)_
 - Reopened. Signups stay canceled. _(practice-scheduling.js)_
-- Joining the waitlist… _(practices-view.js)_
-- Paid from your account credit. You're in. _(practices-view.js)_
-- Saving your spot… _(practices-view.js)_
-- Spot canceled. _(practices-view.js)_
-- Spot canceled. Your refund is on its way. _(practices-view.js)_
-- Spot canceled. … is on its way back to your card. _(practices-view.js)_
-- Switched to _(practices-view.js)_
-- You're checked in. Have a good …! _(practices-view.js)_
-- You're in (Complimentary). _(practices-view.js)_
-- You're in. _(practices-view.js)_
-- You're in. Covered by your membership. _(practices-view.js)_
-- You're in. Paid with a credit. _(practices-view.js)_
-- You're on the … waitlist. If a spot opens you get first chance at it. _(practices-view.js)_
 - Referee level saved. _(referees.js)_
+- Check your email for a reset link. _(sign-in-view.js)_
+- Creating your account… _(sign-in-view.js)_
+- Enter the code from your newest reset email. _(sign-in-view.js)_
+- Enter your email and password. _(sign-in-view.js)_
+- Enter your email first. _(sign-in-view.js)_
+- Enter your first name. _(sign-in-view.js)_
+- Enter your password. _(sign-in-view.js)_
+- First name _(sign-in-view.js)_
+- Incorrect email or password. If you're coming from TeamUp, choose "Create an account" first — otherwise use "Forgot password?". _(sign-in-view.js)_
+- Invalid login credentials _(sign-in-view.js)_
+- Password saved. _(sign-in-view.js)_
+- Reset code _(sign-in-view.js)_
+- Sent again. Open the newest email. _(sign-in-view.js)_
+- Signing in… _(sign-in-view.js)_
+- Welcome to SF Tsunami. _(sign-in-view.js)_
 - Coach note cleared. _(skills.js)_
 - Private coach note saved. _(skills.js)_
 - Invite removed. _(staff-view.js)_
@@ -393,6 +393,11 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 
 ## Questions before doing something
 
+- Cancel spot _(booking.js)_
+- Cancel your spot? _(booking.js)_
+- Give up this spot? _(booking.js)_
+- Leave the waitlist? _(booking.js, tournaments.js)_
+- Leave waitlist _(booking.js, tournaments.js)_
 - Balance … teams? _(coach-checkin.js)_
 - Switch to … teams? _(coach-checkin.js)_
 - This replaces current assignments and includes everyone in Unassigned. _(coach-checkin.js)_
@@ -435,12 +440,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Nobody has signed up, so it's removed. _(practice-scheduling.js)_
 - Book it _(practices-view.js)_
 - Book …?…, …. …. _(practices-view.js)_
-- Cancel spot _(practices-view.js)_
-- Cancel your spot? _(practices-view.js)_
-- Give up this spot? _(practices-view.js)_
 - Not now _(practices-view.js)_
-- Leave the waitlist? _(practices-view.js, tournaments.js)_
-- Leave waitlist _(practices-view.js, tournaments.js)_
 - Charge …'s saved card? _(staff-view.js)_
 - Their … payment is refunded. _(staff-view.js)_
 - They allowed coach charges, and they get an email receipt from Stripe. _(staff-view.js)_
@@ -461,7 +461,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 ## Empty screens
 
 - Nothing here yet. Your payments will show up here. _(account.js)_
-- Nothing on the schedule for the next four weeks. Check back soon. _(app.js)_
 - Couldn't load this list. Check your connection and reload the page. _(checkin-radar.js)_
 - No one right now. _(checkin-radar.js)_
 - Check-in is for coaches. Ask an admin if you need access. _(coach-checkin.js)_
@@ -506,6 +505,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - You're not signed up for anything yet. Pick a practice under All. _(practices-view.js)_
 - Couldn't load the referee levels. Reload the page to try again. _(referees.js)_
 - This page is turned off. _(safety.js)_
+- Nothing on the schedule for the next four weeks. Check back soon. _(sign-in-view.js)_
 - No skills in this tier yet. _(skills.js)_
 - Checking two-step sign-in… _(staff-view.js)_
 - Coach tools are for coaches. Ask an admin if you need access. _(staff-view.js)_

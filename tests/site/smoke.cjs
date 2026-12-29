@@ -335,15 +335,18 @@ let shot = 0;
 // Dec 29: account.js became three files and coach-setup.js three, with the same code in smaller files. That is 2 more
 // files on booking and 4 on coach tools. Smaller files compress a little less well: booking 152 to 154 KB, coach tools
 // 211 to 215. Their budgets go up by 2 and 4 KB.
+// Also Dec 29: sign-in-view.js, booking.js and practice-card.js came out of app.js and practices-view.js, 3 more files on
+// both and 3 KB. Each extra file adds about 25 ms here (this server speaks HTTP/1.1, 6 requests at a time), so ten files
+// were too many: Coach tools went past 1.8 s.
 const BUDGETS = [
   {
     name: "Booking screen",
     hash: "#practices",
     ready: "#p-p-open",
-    files: 18,
+    files: 21,
     // The Wave 8 shared-shell additions take the booking screen just over 147 KiB. The screen reader names and
     // keyboard handling of Wave 4 PR 14 (0.7 KB), on top of the safety page, take it just past 152.
-    kb: 155,
+    kb: 158,
     ms: 1300,
     playerOnly: true,
   },
@@ -352,8 +355,8 @@ const BUDGETS = [
     hash: "#coach",
     ready: "nav[aria-label='Coach tools']",
     coach: true,
-    files: 28,
-    kb: 216,
+    files: 31,
+    kb: 219,
     ms: 1800,
   },
 ];
@@ -10309,8 +10312,11 @@ async function done(t) {
         "account-membership.js",
         "app.js",
         "app-state.js",
+        "booking.js",
         "history-view.js",
+        "practice-card.js",
         "practices-view.js",
+        "sign-in-view.js",
         "staff-view.js",
         "supabase-client.js",
         "view-helpers.js",
