@@ -455,7 +455,7 @@ export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnable
   }
 
   function reopenPractice(p) {
-    act(() => q(sb.from("practices").update({ cancelled: false }).eq("id", p.id)), "Reopened. Signups stay cancelled.");
+    act(() => q(sb.from("practices").update({ cancelled: false }).eq("id", p.id)), "Reopened. Signups stay canceled.");
   }
 
   function practiceScheduleDialog(edit, { practices, venues, settings, now }) {

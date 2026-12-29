@@ -292,7 +292,7 @@ export function manageBlock(p) {
       ? h(
         "div",
         { class: "msg warn" },
-        h("b", { text: "Cancelled" }),
+        h("b", { text: "Canceled" }),
         p.fee > 0 ? "Everyone who paid by card was refunded in full." : "Everyone was taken off the list.",
       )
       : null,

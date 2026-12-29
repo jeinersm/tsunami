@@ -115,7 +115,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - card… confirmed _(coach-usawp.js)_
 - card… left for the next import _(coach-usawp.js)_
 - player… to choose their membership… skipped: clashed with another row _(coach-usawp.js)_
-- This practice was cancelled. _(practice-plan.js)_
+- This practice was canceled. _(practice-plan.js)_
 - Coach tools are locked until you finish two-step sign-in. _(practices-view.js)_
 - Confirming payment… _(practices-view.js)_
 - Confirming your membership… _(practices-view.js)_
@@ -268,7 +268,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Marked. It won't be listed again. _(coach-reports.js)_
 - problem… to look at. _(coach-reports.js)_
 - Added. … becomes _(coach-setup.js)_
-- Cancelled. _(coach-setup.js)_
+- Canceled. _(coach-setup.js)_
 - Choose a day. _(coach-setup.js)_
 - Enter a limit from 1 to 50. _(coach-setup.js)_
 - Enter an email address. _(coach-setup.js)_
@@ -303,7 +303,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Forgotten. Details already filled in stay. _(coach-usawp.js)_
 - Import applied. _(coach-usawp.js)_
 - Preview ready. Nothing changes until you press Apply. _(coach-usawp.js)_
-- Event cancelled. _(events-view.js)_
+- Event canceled. _(events-view.js)_
 - Event saved. _(events-view.js)_
 - Removed from the volunteer record. _(events-view.js)_
 - Shift given up. _(events-view.js)_
@@ -320,9 +320,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Entry saved. _(off-stripe.js)_
 - Play saved. _(play-editor.js)_
 - Play removed. _(plays.js)_
-- Cancelled. … refund _(pool-closure-dialog.js)_
+- Canceled. … refund _(pool-closure-dialog.js)_
 - Pool closure sent to the notification queue. _(pool-closure-dialog.js)_
-- This practice is already cancelled. _(pool-closure-dialog.js)_
+- This practice is already canceled. _(pool-closure-dialog.js)_
 - s… sent. _(pool-closure-dialog.js)_
 - … failed; check Practices or Reports. _(pool-closure-dialog.js)_
 - Plan cleared. _(practice-plan.js)_
@@ -332,13 +332,13 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Event added. _(practice-scheduling.js)_
 - Olympic Club session added. _(practice-scheduling.js)_
 - Practice added. _(practice-scheduling.js)_
-- Reopened. Signups stay cancelled. _(practice-scheduling.js)_
+- Reopened. Signups stay canceled. _(practice-scheduling.js)_
 - Joining the waitlist… _(practices-view.js)_
 - Paid from your account credit. You're in. _(practices-view.js)_
 - Saving your spot… _(practices-view.js)_
-- Spot cancelled. _(practices-view.js)_
-- Spot cancelled. Your refund is on its way. _(practices-view.js)_
-- Spot cancelled. … is on its way back to your card. _(practices-view.js)_
+- Spot canceled. _(practices-view.js)_
+- Spot canceled. Your refund is on its way. _(practices-view.js)_
+- Spot canceled. … is on its way back to your card. _(practices-view.js)_
 - Switched to _(practices-view.js)_
 - You are on the … waitlist. If a spot opens you get first chance at it. _(practices-view.js)_
 - You're checked in. Have a good …! _(practices-view.js)_
@@ -414,7 +414,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - 1 person is… people are _(events-view.js)_
 - Cancel event _(events-view.js)_
 - Cancel …? _(events-view.js)_
-- No one is… going. It stays on the list, marked cancelled, and members with phone alerts on hear about it. _(events-view.js)_
+- No one is… going. It stays on the list, marked canceled, and members with phone alerts on hear about it. _(events-view.js)_
 - Pause membership _(lifecycle.js)_
 - Pause your membership? _(lifecycle.js)_
 - Practices from … through … won't be covered. Your next payment moves _(lifecycle.js)_

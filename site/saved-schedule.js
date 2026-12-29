@@ -92,7 +92,7 @@ export function savedList(saved) {
               h("div", { class: "t", text: whenText(p) }),
               p.address ? h("div", { class: "a", text: p.address }) : null,
             ),
-            p.cancelled ? h("span", { class: "chip bad", text: "Cancelled" }) : null,
+            p.cancelled ? h("span", { class: "chip bad", text: "Canceled" }) : null,
           ),
         )
       ),

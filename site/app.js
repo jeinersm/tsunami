@@ -752,7 +752,7 @@ function publicSchedule() {
   const row = (p) => {
     const c = p.counts, isFull = c.field_taken >= p.fieldCap && c.goalie_taken >= p.goalieCap;
     const chip = p.cancelled
-      ? ["Cancelled", "bad"]
+      ? ["Canceled", "bad"]
       : S.now < p.opensAt
       ? ["Opens in " + rel(p.opensAt), ""]
       : isFull

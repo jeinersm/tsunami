@@ -16,14 +16,14 @@ export function cancelPractice(p, urgentOnly, { act, modal, what }) {
             p_pin_until: pin.checked ? new Date(p.end).toISOString() : null,
             p_publish: pin.checked,
           }),
-        (r) => r.already ? "This practice is already cancelled." : "Pool closure sent to the notification queue.",
+        (r) => r.already ? "This practice is already canceled." : "Pool closure sent to the notification queue.",
       );
       return;
     }
     act(
       () => fn("cancel-practice", { practice_id: p.id }),
       (r) =>
-        "Cancelled. " + r.refunded + " refund" + (r.refunded === 1 ? "" : "s") + " sent." +
+        "Canceled. " + r.refunded + " refund" + (r.refunded === 1 ? "" : "s") + " sent." +
         (r.pending ? " " + r.pending + " awaiting Stripe." : "") +
         (r.failed && r.failed.length ? " " + r.failed.length + " failed; check Practices or Reports." : ""),
     );
@@ -31,7 +31,7 @@ export function cancelPractice(p, urgentOnly, { act, modal, what }) {
   const close = modal([
     h("h3", { text: urgentOnly ? "Report a pool closure?" : "Cancel this " + what(p) + "?" }),
     h("p", {
-      text: "Everyone signed up is cancelled. Card payments are refunded in full and members get the practice back.",
+      text: "Everyone signed up is canceled. Card payments are refunded in full and members get the practice back.",
     }),
     canClosePool ? h("label", { class: "f" }, "Urgent pool closure / pivot note", note) : null,
     canClosePool ? h("label", { class: "row" }, pin, "Pin the pool closure banner until practice ends") : null,
