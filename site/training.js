@@ -30,7 +30,7 @@ const CARDS = [
   },
 ];
 
-export function trainingView() {
+export function trainingView(events) {
   return [
     h("a", { href: "#practices", class: "link", text: "← Practices" }),
     h("h2", { class: "page-title", text: "Training" }),
@@ -38,7 +38,10 @@ export function trainingView() {
     h(
       "nav",
       { class: "play-list", id: "training-hub", "aria-label": "Training" },
-      CARDS.map((c) =>
+      [
+        ...CARDS,
+        events && { href: "#events", title: "Club events", desc: "Picnics, fundraisers, and volunteer shifts." },
+      ].filter(Boolean).map((c) =>
         h("a", { class: "play-link", href: c.href }, h("b", { text: c.title }), h("small", { text: c.desc }))
       ),
     ),

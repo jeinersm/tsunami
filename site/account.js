@@ -1485,6 +1485,7 @@ export function createAccount({
       alertsPanel(),
       cardChargePanel(me),
       seasonPanel(context.season),
+      context.volunteering,
       practiceHistoryPanel(hist),
       historyPanel(hist, payments),
       signInPanel(context),
