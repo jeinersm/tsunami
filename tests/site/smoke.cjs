@@ -5245,6 +5245,7 @@ async function done(t) {
       fixtures({ membership: carryOver }),
       "#account",
     );
+    await t.p.locator("#membership").waitFor();
     ok(
       await t.p.locator("#membership").getByText(
         /bank payment for your Annual membership didn't go through.*card or another bank account/,
@@ -5266,6 +5267,7 @@ async function done(t) {
       }),
       "#account",
     );
+    await t.p.locator("#membership").waitFor();
     ok(
       await t.p.locator("#membership").getByText(
         /bank payment for your Annual membership didn't go through/,
