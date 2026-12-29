@@ -1,7 +1,7 @@
 // Coach tools: adding, editing and canceling practices, and what an attendance-only coach sees.
 // Called by smoke.cjs.
 const { done, ok, openCoach, page } = require("../harness.cjs");
-const { fixtures, practice, signup } = require("../fixtures.cjs");
+const { fixtures, ME, practice, signup } = require("../fixtures.cjs");
 const { coachFixtures, coachOnly } = require("../staff-fixtures.cjs");
 
 async function testCoachPractices({ browser, base }) {
@@ -42,6 +42,77 @@ async function testCoachPractices({ browser, base }) {
       `the player's ${tab} tab shows scheduled practices and hides upcoming and past cancellations`,
     );
   }
+  await done(t);
+
+  // Someone who had a spot in a canceled practice sees it, with where their own money is.
+  const lost = {
+    waiting: [{ paid_via: "stripe", refund_owed_cents: 1500 }, "Your $15 refund is on its way to your card."],
+    sent: [
+      { paid_via: "stripe", refund_owed_cents: 1500, refund_status: "refunded", refunded_at: new Date().toISOString() },
+      "$15 was refunded to your card. Your bank can take 5 to 10 business days to show it.",
+    ],
+    failed: [
+      { paid_via: "stripe", refund_owed_cents: 1500, refund_status: "failed", credit_cents: 500 },
+      "Your $15 refund hasn't gone through yet. The club can see it and will get it back to you. Your $5 of account credit is back.",
+    ],
+    credited: [
+      { paid_via: "stripe", refund_owed_cents: 1500, refund_status: "failed" },
+      "$15 is back as account credit.",
+    ],
+    member: [{ paid_via: "membership" }, "The practice is back on your membership."],
+    direct: [{ paid_via: "manual" }, "You paid the club directly, so ask a coach about a refund."],
+    waitlist: [{ paid_via: null }, ""],
+  };
+  const lostSignup = (id, extra) =>
+    signup("s-" + id, "p-" + id, {
+      status: "cancelled",
+      cancel_reason: "practice_cancelled",
+      cancelled_at: new Date().toISOString(),
+      hold_expires_at: null,
+      ...extra,
+    });
+  t = await page(
+    browser,
+    base,
+    fixtures({
+      tables: {
+        practices: [
+          ...Object.keys(lost).map((id, i) => practice("p-" + id, i + 1, { cancelled: true })),
+          practice("p-other", 2, { cancelled: true }),
+          practice("p-old-waiting", -3, { cancelled: true }),
+          practice("p-old-sent", -4, { cancelled: true }),
+        ],
+        signups: [
+          ...Object.entries(lost).map(([id, [extra]]) => lostSignup(id, extra)),
+          lostSignup("old-waiting", lost.waiting[0]),
+          lostSignup("old-sent", lost.sent[0]),
+        ],
+        account_credit: [
+          { user_id: ME, signup_id: "s-credited", reason: "refund", cents: 1500, payment_id: "pay-1" },
+          { user_id: ME, signup_id: "s-failed", reason: "refund", cents: 500, payment_id: null },
+        ],
+      },
+    }),
+  );
+  await t.p.locator("#p-p-waiting").waitFor();
+  for (const tab of ["All", "Mine"]) {
+    await t.p.getByRole("tab", { name: tab, exact: true }).click();
+    for (const [id, [, says]] of Object.entries(lost)) {
+      const lines = await t.p.locator("#p-p-" + id + " .a").allTextContents();
+      ok(
+        lines.join(" ") === ("This practice is canceled. " + says).trim(),
+        `a canceled practice says what happened to your own payment (${id}, ${tab})`,
+      );
+    }
+    ok(
+      await t.p.locator("#p-p-old-waiting").isVisible() && !(await t.p.locator("#p-p-other, #p-p-old-sent").count()),
+      `an old canceled practice stays only until the refund arrives, and never for others (${tab})`,
+    );
+  }
+  ok(
+    await t.p.getByText("You're not signed up for anything yet.").isVisible(),
+    "Mine doesn't count a canceled practice as one you're signed up for",
+  );
   await done(t);
 
   t = await page(

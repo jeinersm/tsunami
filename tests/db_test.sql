@@ -12328,4 +12328,43 @@ select pg_temp.chk('suspension: the activity log says who changed what happens t
 select pg_temp.as_user(null);
 rollback;
 
+-- ---- The reason for a block is for coaches (20261229235000) ----
+\i supabase/migrations/20261229235000_block_reason_for_coaches.sql
+begin;
+\set BR_P 'f8000000-0000-0000-0000-000000000001'
+\set BR_ADMIN 'f8000000-0000-0000-0000-000000000002'
+insert into auth.users (id, email, raw_user_meta_data) values (:'BR_P', 'remy@x.com', '{"full_name":"Remy Reason"}'),
+  (:'BR_ADMIN', 'ada@x.com', '{"full_name":"Ada Admin"}');
+update public.profiles set role = 'admin' where id = :'BR_ADMIN';
+update public.profiles set usaw_choice = '[
+  {"number": "970001", "expires": "2099-06-30", "status": "Active", "birthday": "1990-01-01"},
+  {"number": "970002", "expires": "2099-08-31", "status": "Active", "birthday": "1990-01-01"}]' where id = :'BR_P';
+set role authenticated;
+select pg_temp.as_user(:'BR_ADMIN');
+select public.coach_set_blocked(:'BR_P', true, 'Private words');
+select pg_temp.chk('block reason: the coach still sees it on the Members page',
+  (select tier_note = 'Private words' from public.coach_members() where id = :'BR_P'));
+select pg_temp.as_user(:'BR_P');
+select pg_temp.fails('block reason: a player cannot read it from their profile',
+  'select tier_note from public.profiles where id = auth.uid()', 'permission denied');
+select pg_temp.chk('block reason: it is not in the profile the app loads, and the rest of it is',
+  (select p.tier_note = '' and p.id = :'BR_P' and p.tier_id is not null and p.email = 'remy@x.com'
+     and p.birthday = date '1990-01-01' from public.my_profile() p));
+select pg_temp.chk('block reason: it is not in what they download',
+  public.my_data()::text not like '%Private words%' and not public.my_data() -> 'profile' ? 'tier_note'
+  and public.my_data() #>> '{profile,tier}' is not null);
+select pg_temp.chk('block reason: it does not come back when they confirm their details',
+  (select p.tier_note = '' and p.city = 'Oakland' from public.confirm_my_profile('{"city": "Oakland"}') p));
+select pg_temp.chk('block reason: it does not come back when they choose a USA Water Polo membership',
+  (select p.tier_note = '' and p.usaw_number = '970002' from public.choose_usawp_membership('970002') p));
+reset role;
+select pg_temp.chk('block reason: it is still saved', (select tier_note = 'Private words' and city = 'Oakland'
+  from public.profiles where id = :'BR_P'));
+select pg_temp.chk('rule: only three functions players can call return a whole profile, and each leaves the reason out',
+  (select array_agg(p.proname::text order by p.proname) from pg_proc p where p.pronamespace = 'public'::regnamespace
+     and p.prorettype = 'public.profiles'::regtype and has_function_privilege('authenticated', p.oid, 'execute'))
+  = array['choose_usawp_membership', 'confirm_my_profile', 'my_profile']);
+select pg_temp.as_user(null);
+rollback;
+
 \echo ALL DB TESTS PASSED

@@ -1669,6 +1669,12 @@ CREATE TABLE public.profiles (
 );
 
 --
+-- Name: COLUMN profiles.tier_note; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.profiles.tier_note IS 'The coach''s reason for a block or a tier. For coaches only: leave it out of anything a player can read.';
+
+--
 -- Name: COLUMN profiles.gender; Type: COMMENT; Schema: public; Owner: -
 --
 
@@ -1786,6 +1792,7 @@ begin
   insert into public.activity_log (actor, actor_name, action, subject_user, subject_name, summary, details)
   values (me, public.person_name(me), 'usawp_choice', me, public.person_name(me),
           'Chose their USA Water Polo membership', pg_catalog.jsonb_build_object('record', me));
+  pf.tier_note := '';
   return pf;
 end;
 $$;
@@ -7482,6 +7489,7 @@ begin
   missing := public.profile_missing(me.id);
   if cardinality(missing) > 0 then raise exception 'Please fill in: %.', array_to_string(missing, ', '); end if;
   update public.profiles set profile_confirmed_at = now() where id = me.id returning * into me;
+  me.tier_note := '';
   return me;
 end;
 $$;
@@ -9181,7 +9189,7 @@ begin
              || 'Amounts are in cents: 1500 is $15.00. It leaves out coaches'' notes on your profile '
              || 'and the coaches'' log of changes (skill notes you can see on your Skills page are included). '
              || 'To ask about those, email secretary@tsunamipolo.org.',
-    'profile', (select to_jsonb(p) - 'id' - 'tier_id' - 'discount_code_id' - 'stripe_customer_id'
+    'profile', (select to_jsonb(p) - 'id' - 'tier_id' - 'tier_note' - 'discount_code_id' - 'stripe_customer_id'
                        || jsonb_build_object('tier', (select t.name from public.tiers t where t.id = p.tier_id),
                                              'discount_code', (select d.code from public.discount_codes d
                                                                where d.id = p.discount_code_id),
@@ -9518,7 +9526,7 @@ CREATE FUNCTION public.my_profile() RETURNS public.profiles
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-  select p from public.profiles p where p.id = auth.uid();
+  select pg_catalog.jsonb_populate_record(p, '{"tier_note": ""}') from public.profiles p where p.id = auth.uid();
 $$;
 
 --
@@ -21913,13 +21921,6 @@ GRANT SELECT(tier_id) ON TABLE public.profiles TO authenticated;
 
 GRANT SELECT(tier_until) ON TABLE public.profiles TO anon;
 GRANT SELECT(tier_until) ON TABLE public.profiles TO authenticated;
-
---
--- Name: COLUMN profiles.tier_note; Type: ACL; Schema: public; Owner: -
---
-
-GRANT SELECT(tier_note) ON TABLE public.profiles TO anon;
-GRANT SELECT(tier_note) ON TABLE public.profiles TO authenticated;
 
 --
 -- Name: COLUMN profiles.gender; Type: ACL; Schema: public; Owner: -
