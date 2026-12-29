@@ -1,110 +1,149 @@
 ------------------------- MODULE booking_concurrency -------------------------
-\* Formal safety & lock-order model for Tsunami practice bookings
-\* Models concurrent claim_spot, expire_holds, confirm_paid (waitlist-first), and promote_waitlist
-\* under arbitrary pg_cron delays and asynchronous Stripe webhook delivery.
-\*
-\* Check locally with TLC:
-\*   tlc -deadlock docs/formal/booking_concurrency.tla
-
 EXTENDS Naturals, Sequences, FiniteSets
 
-CONSTANTS
-  Players,    \* e.g. {"A", "B", "C"}
-  Cap         \* e.g. 1
+CONSTANTS Players, Cap, MaxAttempts, Covered
+ASSUME /\ Players # {}
+       /\ Covered \subseteq Players
+       /\ Cap \in Nat \ {0}
+       /\ MaxAttempts \in Nat \ {0}
 
-VARIABLES
-  status,     \* [Players -> {"none", "pending", "confirmed", "waitlist", "cancelled_expired"}]
-  holdLive,   \* [Players -> BOOLEAN]  (TRUE while hold_expires_at > now())
-  waitOrder,  \* Sequence of Players currently waiting in FIFO order
-  pendingPay, \* Set of Players with an in-flight Stripe Checkout payment
-  lockOrder   \* Set of lock-ordering violations observed (must stay empty)
+\* Each attempt is a separate database signup row. A Checkout still names its
+\* original row after the same player makes a new booking.
+Attempts == Players \X (1..MaxAttempts)
+States == {"unused", "pending", "lapsed", "confirmed", "waitlist", "expired", "canceled"}
+Live == {"pending", "confirmed"}
+Active == Live \cup {"lapsed", "waitlist"}
+PaymentStates == {"unopened", "open", "accepted", "refused"}
 
-vars == <<status, holdLive, waitOrder, pendingPay, lockOrder>>
+VARIABLES status, waitOrder, payment, closed
+vars == <<status, waitOrder, payment, closed>>
 
-RemoveFromSeq(seq, p) == SelectSeq(seq, LAMBDA q: q # p)
+Count(s) == Cardinality({a \in Attempts : s[a] \in Live})
+Waiting(q) == {q[i] : i \in 1..Len(q)}
+PlayerState(a) == IF a[1] \in Covered THEN "confirmed" ELSE "pending"
+OnlyActive(a, s) ==
+  \A b \in Attempts : (b # a /\ b[1] = a[1]) => s[b] \notin Active
+Lapsed == {a \in Attempts : status[a] = "lapsed"}
 
-LiveCount == Cardinality({p \in Players : status[p] = "confirmed" \/ (status[p] = "pending" /\ holdLive[p])})
+\* Drain available places in FIFO order within the practice transaction.
+RECURSIVE Promote(_, _)
+Promote(s, q) ==
+  IF Len(q) = 0 \/ Count(s) = Cap THEN [status |-> s, queue |-> q]
+  ELSE LET a == Head(q)
+       IN Promote([s EXCEPT ![a] = PlayerState(a)], Tail(q))
+
+Sweep ==
+  IF Lapsed = {} THEN [status |-> status, queue |-> waitOrder]
+  ELSE LET s == [a \in Attempts |-> IF a \in Lapsed THEN "expired" ELSE status[a]]
+       IN Promote(s, waitOrder)
 
 Init ==
-  /\ status = [p \in Players |-> "none"]
-  /\ holdLive = [p \in Players |-> FALSE]
+  /\ status = [a \in Attempts |-> "unused"]
   /\ waitOrder = << >>
-  /\ pendingPay = {}
-  /\ lockOrder = {}
+  /\ payment = [a \in Attempts |-> "unopened"]
+  /\ closed = FALSE
 
-\* Internal helper: expire all lapsed holds and promote waiting players in FIFO order (under practices lock).
-ExpireAndPromote(p) ==
-  \* Modelled as atomic step inside claim_spot / expire_holds / confirm_paid(lapsed)
-  TRUE
+Claim(a) ==
+  /\ ~closed
+  /\ status[a] = "unused"
+  /\ \A i \in 1..(a[2] - 1) : status[<<a[1], i>>] # "unused"
+  /\ LET after == Sweep
+     IN /\ OnlyActive(a, after.status)
+        /\ IF Count(after.status) < Cap
+           THEN /\ status' = [after.status EXCEPT ![a] = PlayerState(a)]
+                /\ waitOrder' = after.queue
+           ELSE /\ status' = [after.status EXCEPT ![a] = "waitlist"]
+                /\ waitOrder' = Append(after.queue, a)
+  /\ UNCHANGED <<payment, closed>>
 
-ClaimSpot(p) ==
-  /\ status[p] \in {"none", "cancelled_expired"}
-  /\ IF LiveCount < Cap
-     THEN /\ status' = [status EXCEPT ![p] = "pending"]
-          /\ holdLive' = [holdLive EXCEPT ![p] = TRUE]
-          /\ waitOrder' = waitOrder
-          /\ pendingPay' = pendingPay \cup {p}
-     ELSE /\ status' = [status EXCEPT ![p] = "waitlist"]
-          /\ holdLive' = [holdLive EXCEPT ![p] = FALSE]
-          /\ waitOrder' = Append(waitOrder, p)
-          /\ pendingPay' = pendingPay
-  /\ UNCHANGED lockOrder
+\* Time can pass before a worker takes the practice lock.
+Lapse(a) ==
+  /\ status[a] = "pending"
+  /\ status' = [status EXCEPT ![a] = "lapsed"]
+  /\ UNCHANGED <<waitOrder, payment, closed>>
 
-ExpireHold(p) ==
-  /\ status[p] = "pending"
-  /\ holdLive[p] = TRUE
-  /\ holdLive' = [holdLive EXCEPT ![p] = FALSE]
-  /\ status' = [status EXCEPT ![p] = "cancelled_expired"]
-  /\ UNCHANGED <<waitOrder, pendingPay, lockOrder>>
+ExpireHolds ==
+  /\ Lapsed # {}
+  /\ LET after == Sweep
+     IN /\ status' = after.status
+        /\ waitOrder' = after.queue
+  /\ UNCHANGED <<payment, closed>>
 
-PromoteWaitlist ==
-  /\ Len(waitOrder) > 0
-  /\ LiveCount < Cap
-  /\ LET head == Head(waitOrder) IN
-     /\ status' = [status EXCEPT ![head] = "pending"]
-     /\ holdLive' = [holdLive EXCEPT ![head] = TRUE]
-     /\ waitOrder' = Tail(waitOrder)
-     /\ pendingPay' = pendingPay \cup {head}
-  /\ UNCHANGED lockOrder
+OpenCheckout(a) ==
+  /\ status[a] = "pending"
+  /\ payment[a] = "unopened"
+  /\ payment' = [payment EXCEPT ![a] = "open"]
+  /\ UNCHANGED <<status, waitOrder, closed>>
 
-ConfirmPaid(p) ==
-  /\ p \in pendingPay
-  /\ IF status[p] = "pending" /\ holdLive[p]
-     THEN /\ status' = [status EXCEPT ![p] = "confirmed"]
-          /\ holdLive' = [holdLive EXCEPT ![p] = FALSE]
-          /\ waitOrder' = waitOrder
-     ELSE IF status[p] = "cancelled_expired" /\ Len(waitOrder) = 0 /\ LiveCount < Cap
-          THEN \* Waitlist-first: late payment may reclaim a spot only when no one is waiting.
-               /\ status' = [status EXCEPT ![p] = "confirmed"]
-               /\ holdLive' = [holdLive EXCEPT ![p] = FALSE]
-               /\ waitOrder' = waitOrder
-          ELSE \* Refunded (full or waitlist ahead)
-               UNCHANGED <<status, holdLive, waitOrder>>
-  /\ pendingPay' = pendingPay \ {p}
-  /\ UNCHANGED lockOrder
+\* A repeat delivery of an already decided Checkout leaves the model unchanged.
+\* "accepted" records the initial decision. It is not the Stripe refund balance.
+ConfirmPaid(a) ==
+  /\ payment[a] = "open"
+  /\ LET late == status[a] \in {"lapsed", "expired"} /\ OnlyActive(a, status)
+         accept == ~closed /\
+                   (status[a] = "pending" \/ (late /\ Len(waitOrder) = 0 /\ Count(status) < Cap))
+         released == IF status[a] = "lapsed" THEN [status EXCEPT ![a] = "expired"] ELSE status
+         after == IF late /\ Len(waitOrder) > 0 THEN Promote(released, waitOrder)
+                  ELSE [status |-> IF late THEN released ELSE status, queue |-> waitOrder]
+     IN /\ status' = IF accept THEN [after.status EXCEPT ![a] = "confirmed"] ELSE after.status
+        /\ waitOrder' = after.queue
+        /\ payment' = [payment EXCEPT ![a] = IF accept THEN "accepted" ELSE "refused"]
+  /\ UNCHANGED closed
+
+Cancel(a) ==
+  /\ status[a] \in Active
+  /\ LET after == Promote([status EXCEPT ![a] = "canceled"], SelectSeq(waitOrder, LAMBDA b: b # a))
+     IN /\ status' = after.status
+        /\ waitOrder' = after.queue
+  /\ UNCHANGED <<payment, closed>>
+
+ClosePractice ==
+  /\ ~closed
+  /\ closed' = TRUE
+  /\ status' = [a \in Attempts |-> IF status[a] \in Active THEN "canceled" ELSE status[a]]
+  /\ waitOrder' = << >>
+  /\ UNCHANGED payment
 
 Next ==
-  \/ (\E p \in Players : ClaimSpot(p))
-  \/ (\E p \in Players : ExpireHold(p))
-  \/ PromoteWaitlist
-  \/ (\E p \in Players : ConfirmPaid(p))
+  \/ ExpireHolds
+  \/ ClosePractice
+  \/ \E a \in Attempts : Claim(a) \/ Lapse(a) \/ OpenCheckout(a) \/ ConfirmPaid(a) \/ Cancel(a)
 
 Spec == Init /\ [][Next]_vars
 
-\* Safety invariants
 TypeOK ==
-  /\ status \in [Players -> {"none", "pending", "confirmed", "waitlist", "cancelled_expired"}]
-  /\ holdLive \in [Players -> BOOLEAN]
-  /\ pendingPay \subseteq Players
+  /\ status \in [Attempts -> States]
+  /\ payment \in [Attempts -> PaymentStates]
+  /\ waitOrder \in Seq(Attempts)
+  /\ closed \in BOOLEAN
 
-NoOverbook == LiveCount <= Cap
+NoOverbook == Count(status) <= Cap
+OneActivePerPlayer == \A a \in Attempts : status[a] \in Active => OnlyActive(a, status)
+QueueMatchesWaiting ==
+  /\ Waiting(waitOrder) = {a \in Attempts : status[a] = "waitlist"}
+  /\ Len(waitOrder) = Cardinality(Waiting(waitOrder))
+NoIdleSpotAfterSweep == Lapsed = {} /\ Len(waitOrder) > 0 => Count(status) = Cap
+NoBookingAfterClosure == closed => \A a \in Attempts : status[a] \notin Active
+AcceptedPaymentHasBooking ==
+  \A a \in Attempts : payment[a] = "accepted" => status[a] \in {"confirmed", "canceled"}
 
-NoLostWaitlistOrder ==
-  \A i \in 1..Len(waitOrder) : status[waitOrder[i]] = "waitlist"
+QueuePriority ==
+  [][\A a \in Attempts :
+    /\ (status[a] = "unused" /\ status'[a] \in Live =>
+          \A b \in Waiting(waitOrder) : status'[b] # "waitlist")
+    /\ (status[a] \in {"expired", "lapsed"} /\ payment'[a] = "accepted" => Len(waitOrder) = 0)
+  ]_vars
 
-LockOrderSafe == lockOrder = {}
+PromotionsAreFIFO ==
+  [][\A i, j \in 1..Len(waitOrder) :
+    (i < j /\ status'[waitOrder[j]] \in Live) => status'[waitOrder[i]] # "waitlist"
+  ]_vars
 
-\* Once holds are expired and no promotion is immediately enabled, no player waits while a spot is free.
-NoSpotUnclaimed ==
-  (Len(waitOrder) > 0) => (LiveCount = Cap)
+FinalPaymentDecision ==
+  [][\A a \in Attempts :
+    payment[a] \in {"accepted", "refused"} => payment'[a] = payment[a]
+  ]_vars
+
+NoRevivingCanceled ==
+  [][\A a \in Attempts : status[a] = "canceled" => status'[a] = "canceled"]_vars
 =============================================================================
