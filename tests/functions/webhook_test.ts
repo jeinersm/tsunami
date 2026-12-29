@@ -860,6 +860,36 @@ Deno.test(
   },
 );
 
+Deno.test("a failed payment's notice that arrives after the payment went through asks for nothing", opts, async () => {
+  const { stripe, send } = setup();
+  const [plan] = await sql`insert into public.plans (name, amount_cents, interval) values ('Late notice', 6000, 'month')
+    returning id`;
+  const who = await player(sql, "Late notice");
+  const intent = uniq("pi");
+  stripe.declines.set(intent, "Your card was declined.");
+  const inv = {
+    id: uniq("in"),
+    object: "invoice",
+    customer: uniq("cus"),
+    subscription: uniq("sub"),
+    subscription_details: { metadata: { user_id: who, plan_id: plan.id } },
+    payment_intent: intent,
+    amount_due: 6000,
+    billing_reason: "subscription_cycle",
+  };
+  assertEquals((await send(event("invoice.paid", { ...inv, amount_paid: 6000, attempt_count: 2 }))).status, 200);
+  const late = event("invoice.payment_failed", {
+    ...inv,
+    attempt_count: 1,
+    next_payment_attempt: Math.floor(Date.now() / 1000) + 3 * 86400,
+  });
+  for (let i = 0; i < 2; i++) assertEquals((await send(late)).status, 200);
+  const failures = await sql`select status, next_attempt_at, emailed_at from public.payment_failures
+    where stripe_invoice_id = ${inv.id}`;
+  assertEquals([...failures], [{ status: "paid", next_attempt_at: null, emailed_at: null }]);
+  assertEquals((await sql`select 1 from public.email_outbox where user_id = ${who}`).length, 0);
+});
+
 Deno.test(
   "when Stripe gives up on a failed renewal, the failure shows as given up and the membership ends",
   opts,

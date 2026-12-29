@@ -11036,19 +11036,26 @@ CREATE FUNCTION public.record_payment_failed(p_user uuid, p_customer text, p_inv
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $_$
-declare uid uuid; f public.payment_failures; pl public.plans; url text;
+declare uid uuid; f public.payment_failures; pl public.plans; url text; paid boolean;
 begin
   -- Older Stripe API versions leave the subscription's metadata off the invoice: the subscription id finds the member.
   uid := coalesce(public.user_for_stripe(p_user, p_customer),
                   (select user_id from public.memberships where stripe_subscription_id = p_sub and p_sub is not null));
   if uid is null then return jsonb_build_object('ok', false, 'reason', 'unknown_user'); end if;
   select * into pl from public.plans
-  where id = coalesce(p_plan, (select plan_id from public.memberships where user_id = uid and stripe_subscription_id = p_sub));
-  insert into public.payment_failures (stripe_invoice_id, user_id, stripe_subscription_id, plan_id, amount_cents, attempts,
-                                       next_attempt_at, reason)
-    values (p_invoice, uid, p_sub, pl.id, coalesce(p_amount, 0), greatest(coalesce(p_attempts, 1), 1), p_next_attempt, p_reason)
+  where id = coalesce(p_plan,
+    (select plan_id from public.memberships where user_id = uid and stripe_subscription_id = p_sub));
+  -- Stripe can deliver this notice after the one saying the invoice was paid. Keep the failure as history, already
+  -- resolved: no email, and nothing for the coaches to follow up.
+  paid := exists (select 1 from public.payments where stripe_id = p_invoice and kind = 'membership');
+  insert into public.payment_failures (stripe_invoice_id, user_id, stripe_subscription_id, plan_id, amount_cents,
+                                       attempts, next_attempt_at, reason, status, resolved_at)
+    values (p_invoice, uid, p_sub, pl.id, coalesce(p_amount, 0), greatest(coalesce(p_attempts, 1), 1),
+            case when not paid then p_next_attempt end, p_reason,
+            case when paid then 'paid' else 'retrying' end, case when paid then now() end)
     on conflict (stripe_invoice_id) do update set
-      last_failed_at = case when excluded.attempts > public.payment_failures.attempts then now() else public.payment_failures.last_failed_at end,
+      last_failed_at = case when excluded.attempts > public.payment_failures.attempts then now()
+                            else public.payment_failures.last_failed_at end,
       attempts = greatest(public.payment_failures.attempts, excluded.attempts),
       next_attempt_at = case when excluded.attempts >= public.payment_failures.attempts then excluded.next_attempt_at
                              else public.payment_failures.next_attempt_at end,
@@ -11195,7 +11202,10 @@ begin
       on conflict (stripe_id) do nothing;
   end if;
 
-  back := least(public.refunded_so_far(pay.stripe_id), pay.amount_cents);
+  -- back_cents is what the player would have back had this refund worked. The ledger has no entry for a refund that
+  -- failed before it settled, so add it here. Without it the coaches' problems list counts nothing as missing.
+  back := least(public.refunded_so_far(pay.stripe_id)
+    + case when unposted_cancellation or unposted_coach then abs(p_amount) else 0 end, pay.amount_cents);
   insert into public.refund_failures (refund_id, payment_id, payment_intent, amount_cents, reason, back_cents)
     values (p_refund, pay.id, p_intent, p_amount, p_reason, case when pack.status is distinct from 'paid' then back end)
     on conflict (refund_id) do nothing;

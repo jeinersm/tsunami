@@ -101,6 +101,7 @@ sequenceDiagram
 |---|---|---|
 | A renewal notice arrives before the first charge's. | The membership follows its first paid invoice whatever the order. | `tests/functions/webhook_test.ts` › "a deferred membership Checkout follows its first paid invoice, even if a renewal arrives first" |
 | A renewal payment fails. | `payment_failures` records it once (retrying) and the member is emailed once. | `tests/functions/webhook_test.ts` › "a failed renewal is recorded once and emails once" |
+| A failed payment's notice arrives after the payment went through. | It is kept as history, already resolved, with no email. | `tests/functions/webhook_test.ts` › "a failed payment's notice that arrives after the payment went through asks for nothing" |
 | Stripe gives up retrying. | The failure shows as given up and the membership ends. | `tests/functions/webhook_test.ts` › "when Stripe gives up on a failed renewal, the failure shows as given up and the membership ends" |
 | An Annual bank payment fails days later. | The attempt is marked failed; the player gets a banner, an email and an alert. | `tests/functions/membership_checkout_test.ts` › "a failed asynchronous annual payment releases its attempt and reports failure" |
 | An Annual bank payment is still clearing. | The membership starts only when it clears, once. | `tests/functions/webhook_test.ts` › "a bank payment waits until it clears, then the membership starts, once" |
