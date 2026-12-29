@@ -78,6 +78,7 @@ export function createCoachMembers({
   copyEmails,
   isAdmin,
   tiersEnabled,
+  blockedSpots,
   invalidateMembers,
   changeDays,
   openPackRefund,
@@ -502,6 +503,187 @@ export function createCoachMembers({
     }).catch((e) => fill(box, h("small", { class: "muted", text: e.message })));
     return box;
   }
+  // Blocking someone from signing up, with an optional last day. The database also hides other people's names from them.
+  function blockFields(m, name, g, close) {
+    const save = (blocked, said) => {
+      close();
+      invalidateMembers();
+      act(() => setBlocked(m, blocked, g), said);
+    };
+    return [
+      h("h4", { text: "Signups" }),
+      m.can_sign_up ? null : h("p", {
+        text: m.tier_until ? "Blocked through " + reportDayText(m.tier_until) + "." : "Blocked until you unblock them.",
+      }),
+      h(
+        "div",
+        { class: "grid2" },
+        h(
+          "label",
+          { class: "f" },
+          "Reason, for coaches (optional)",
+          h("input", {
+            id: "block_note",
+            value: g.blockNote,
+            oninput: (e) => {
+              g.blockNote = e.target.value;
+            },
+          }),
+        ),
+        h(
+          "label",
+          { class: "f" },
+          "Last day blocked (optional)",
+          h("input", {
+            id: "block_until",
+            type: "date",
+            min: pacificDate(Date.now()),
+            value: g.blockUntil,
+            oninput: (e) => {
+              g.blockUntil = e.target.value;
+            },
+          }),
+        ),
+      ),
+      h(
+        "div",
+        { class: "row wrap" },
+        m.can_sign_up
+          ? h("button", {
+            class: "btn sm danger",
+            text: "Block signups…",
+            onclick: () => {
+              close();
+              askToBlock(m, name, g);
+            },
+          })
+          : [
+            h("button", {
+              class: "btn sm",
+              text: "Save reason and last day",
+              onclick: () => save(true, "Saved."),
+            }),
+            h("button", { class: "btn sm", text: "Unblock", onclick: () => save(false, "Unblocked.") }),
+          ],
+      ),
+    ];
+  }
+  const setBlocked = (m, blocked, g) =>
+    rpc("coach_set_blocked", {
+      p_user: m.id,
+      p_blocked: blocked,
+      p_note: g.blockNote.trim(),
+      p_until: (blocked && g.blockUntil) || null,
+    });
+  // Asks what happens to the spots they hold. Setup decides which answer it starts on, if any.
+  async function askToBlock(m, name, g) {
+    let held;
+    try {
+      held = await rpc("coach_spots_held", { p_user: m.id, p_until: g.blockUntil || null });
+    } catch (e) {
+      return toast(e.message, true);
+    }
+    const spots = [...held.practices, ...held.tournaments], paid = held.practices.reduce((n, s) => n + s.paid_cents, 0);
+    const WAITING = { waitlist: " · on the waitlist", pending: " · not paid yet" };
+    const start = blockedSpots();
+    let choice = start === "ask" ? "" : start;
+    const pick = (value, text, detail) =>
+      h(
+        "label",
+        { class: "check" },
+        h("input", {
+          type: "radio",
+          name: "blocked_spots",
+          value,
+          checked: choice === value,
+          onchange: () => {
+            choice = value;
+          },
+        }),
+        h("span", {}, h("b", { text }), h("br"), detail),
+      );
+    const close = modal([
+      h("h3", { text: "Block " + name + "?" }),
+      h("p", {
+        text: (g.blockUntil ? "Through " + reportDayText(g.blockUntil) + ", they" : "They") +
+          " can sign in but can't sign up for anything or see who else is going. The app doesn't tell them, so let them know.",
+      }),
+      m.membership_source === "stripe"
+        ? h("p", { class: "muted", text: "Their membership keeps renewing. Blocking doesn't cancel it." })
+        : null,
+      spots.length
+        ? [
+          h("h4", { text: "They hold " + plural(spots.length, "spot") }),
+          h(
+            "ul",
+            { id: "blocked-spots" },
+            spots.map((s) => h("li", { text: s.label + (WAITING[s.status] || "") })),
+          ),
+          h(
+            "div",
+            { role: "radiogroup", "aria-label": "Their spots" },
+            pick(
+              "cancel",
+              "Cancel and refund",
+              (paid ? money(paid) + " goes back to their card. " : "") +
+                "Membership practices and credits come back too." +
+                (held.tournaments.length ? " A tournament refund follows that tournament's refund date." : ""),
+            ),
+            pick("keep", "Let them keep their spots", "You can still remove them from one practice on its roster."),
+          ),
+        ]
+        : h("p", { class: "muted", text: "They hold no spots" + (g.blockUntil ? " through that day." : ".") }),
+      h(
+        "div",
+        { class: "row end" },
+        h("button", { class: "btn ghost", "data-dismiss": "true", text: "Go back", onclick: () => close() }),
+        h("button", {
+          class: "btn danger",
+          text: "Block",
+          onclick: () => {
+            if (spots.length && !choice) return showProblem("Choose what happens to their spots.");
+            close();
+            invalidateMembers();
+            act(
+              async () => {
+                await setBlocked(m, true, g);
+                return choice === "cancel" ? cancelHeld(m.id, held) : "Blocked.";
+              },
+              (said) => said,
+              choice === "cancel" ? { doing: "Canceling their spots…" } : {},
+            );
+          },
+        }),
+      ),
+    ]);
+  }
+  // One at a time: each may refund a card. They are blocked by now, so what fails is named and the rest still goes.
+  async function cancelHeld(user, { practices, tournaments }) {
+    const failed = [], unpaid = [];
+    for (const s of practices) {
+      try {
+        const r = await fn("cancel-signup", { signup_id: s.signup_id, force_refund: true });
+        if (s.paid_cents && !r.refunded) unpaid.push(s.label);
+      } catch (_) {
+        failed.push(s.label);
+      }
+    }
+    for (const t of tournaments) {
+      try {
+        await rpc("coach_remove_tournament_player", { p_tournament: t.tournament_id, p_user: user });
+      } catch (_) {
+        failed.push(t.label);
+      }
+    }
+    if (failed.length) {
+      throw new Error(
+        "They are blocked, but these spots weren't canceled: " + failed.join("; ") +
+          ". Remove them from each roster.",
+      );
+    }
+    return "Blocked, and their spots are canceled." +
+      (unpaid.length ? " " + plural(unpaid.length, "refund") + " still on the way. Payments shows any that fail." : "");
+  }
   // Whether they can book like everyone else while new accounts can't (Setup, "What new accounts can book").
   function clearedField(m, b, close) {
     const WHY = {
@@ -639,6 +821,7 @@ export function createCoachMembers({
       expires: "",
       compNote: m.membership_note || "",
       blockNote: m.tier_note || "",
+      blockUntil: (!m.can_sign_up && m.tier_until) || "",
     };
     const close = modal([
       h("h3", { text: name }),
@@ -883,40 +1066,7 @@ export function createCoachMembers({
           }),
         ),
       ),
-      h("h4", { text: "Signups" }),
-      h(
-        "div",
-        { class: "row wrap" },
-        h("input", {
-          id: "block_note",
-          placeholder: "Reason, for coaches (optional)",
-          value: g.blockNote,
-          oninput: (e) => {
-            g.blockNote = e.target.value;
-          },
-        }),
-        h("button", {
-          class: "btn sm" + (m.can_sign_up ? " danger" : ""),
-          text: m.can_sign_up ? "Block signups" : "Unblock",
-          onclick: async () => {
-            if (
-              m.can_sign_up &&
-              !(await ask(
-                "Block " + name + "?",
-                "They can still sign in but can't sign up for anything. Spots they already have stay.",
-                "Block",
-                true,
-              ))
-            ) return;
-            close();
-            invalidateMembers();
-            act(
-              () => rpc("coach_set_blocked", { p_user: m.id, p_blocked: m.can_sign_up, p_note: g.blockNote.trim() }),
-              m.can_sign_up ? "Blocked." : "Unblocked.",
-            );
-          },
-        }),
-      ),
+      ...blockFields(m, name, g, () => close()),
       tiersEnabled() ? h("h4", { text: "Tier" }) : null,
       tiersEnabled()
         ? h("p", {

@@ -375,6 +375,7 @@ begin
         select name into t_new from public.tiers where id = (n ->> 'tier_id')::uuid;
         if exists (select 1 from public.tiers where id = (n ->> 'tier_id')::uuid and not can_sign_up) then
           perform public.log_action(actor, 'blocked', subject, null, 'Blocked ' || who
+            || case when n ->> 'tier_until' is not null then ' through ' || (n ->> 'tier_until') else '' end
             || case when coalesce(n ->> 'tier_note', '') <> '' then ': ' || (n ->> 'tier_note') else '' end);
         elsif exists (select 1 from public.tiers where id = (o ->> 'tier_id')::uuid and not can_sign_up) and n ->>
           'tier_id' is null then
@@ -5350,20 +5351,23 @@ $_$;
 COMMENT ON FUNCTION public.coach_save_video_clip(p_kind text, p_target text, p_title text, p_url text) IS 'Coach-only: attaches an external https:// video clip link to a play or skill.';
 
 --
--- Name: coach_set_blocked(uuid, boolean, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: coach_set_blocked(uuid, boolean, text, date); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.coach_set_blocked(p_user uuid, p_blocked boolean, p_note text) RETURNS void
+CREATE FUNCTION public.coach_set_blocked(p_user uuid, p_blocked boolean, p_note text, p_until date DEFAULT NULL::date) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
 declare blocked uuid;
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  if p_blocked and p_until < public.pacific_today() then
+    raise exception 'Pick today or a later day for the block to end, or leave it empty.';
+  end if;
   select id into blocked from public.tiers where not can_sign_up order by sort limit 1;
   if blocked is null then raise exception 'No Blocked tier.'; end if;
-  update public.profiles set tier_id = case when p_blocked then blocked end, tier_until = null,
-    tier_note = coalesce(p_note, '')
+  update public.profiles set tier_id = case when p_blocked then blocked end,
+    tier_until = case when p_blocked then p_until end, tier_note = coalesce(p_note, '')
   where id = p_user;
   if not found then raise exception 'No such player.'; end if;
 end;
@@ -5795,6 +5799,35 @@ $_$;
 --
 
 COMMENT ON FUNCTION public.coach_set_tournament_teams(p_tournament uuid, p_teams jsonb) IS 'Coach-only: sort players with a spot into teams. Players see teams once they are published.';
+
+--
+-- Name: coach_spots_held(uuid, date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_spots_held(p_user uuid, p_until date DEFAULT NULL::date) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  return jsonb_build_object(
+    'practices', coalesce((
+      select jsonb_agg(jsonb_build_object('signup_id', s.id, 'label', public.session_label(pr.id), 'status', s.status,
+        'paid_cents', case when s.status = 'confirmed' and s.paid_via = 'stripe' then s.amount_cents else 0 end)
+        order by pr.starts_at, pr.id)
+      from public.signups s join public.practices pr on pr.id = s.practice_id
+      where s.user_id = p_user and not pr.cancelled and pr.starts_at > now()
+        and (p_until is null or (pr.starts_at at time zone 'America/Los_Angeles')::date <= p_until)
+        and (s.status in ('confirmed', 'waitlist') or (s.status = 'pending' and s.hold_expires_at > now()))),
+      '[]'::jsonb),
+    'tournaments', coalesce((
+      select jsonb_agg(jsonb_build_object('tournament_id', t.id, 'label', t.name, 'status', p.status)
+        order by t.starts_on, t.id)
+      from public.tournament_players p join public.tournaments t on t.id = p.tournament_id
+      where p.user_id = p_user and p.answer = 'in' and t.starts_on >= public.pacific_today()
+        and (p_until is null or t.starts_on <= p_until)), '[]'::jsonb));
+end;
+$$;
 
 --
 -- Name: coach_staff_invites(); Type: FUNCTION; Schema: public; Owner: -
@@ -8540,6 +8573,18 @@ CREATE FUNCTION public.is_staff() RETURNS boolean
 $$;
 
 --
+-- Name: is_suspended(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.is_suspended(p_user uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select exists (select 1 from public.profiles p join public.tiers t on t.id = p.tier_id
+    where p.id = p_user and not t.can_sign_up and (p.tier_until is null or p.tier_until >= public.pacific_today()))
+$$;
+
+--
 -- Name: is_under_18(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -8766,16 +8811,20 @@ declare actor uuid := public.current_actor(); changes text;
     "going": "people going to that one", "numbers": "nobody, numbers only"}';
   booking jsonb := '{"any": "any practice", "saturdays": "Saturdays only until cleared",
     "none": "nothing until cleared"}';
+  spots jsonb := '{"ask": "ask each time", "cancel": "cancel and refund", "keep": "keep them"}';
 begin
   if actor is null then return null; end if;
   changes := public.describe_changes(
     to_jsonb(old) || jsonb_build_object('roster_names', words -> old.roster_names,
-      'new_account_booking', booking -> old.new_account_booking),
+      'new_account_booking', booking -> old.new_account_booking,
+      'suspension_spots', spots -> old.suspension_spots),
     to_jsonb(new) || jsonb_build_object('roster_names', words -> new.roster_names,
-      'new_account_booking', booking -> new.new_account_booking),
+      'new_account_booking', booking -> new.new_account_booking,
+      'suspension_spots', spots -> new.suspension_spots),
     '{"incident_report_url": "incident report form", "financial_aid_email": "financial aid email",
       "new_player_dropins": "new-player drop-in limit", "new_player_from": "new-player start date",
-      "roster_names": "who sees names on rosters", "new_account_booking": "what new accounts can book"}');
+      "roster_names": "who sees names on rosters", "new_account_booking": "what new accounts can book",
+      "suspension_spots": "spots when someone is blocked"}');
   if changes is not null then
     perform public.log_action(actor, 'settings', null, null, 'Changed settings: ' || changes);
   end if;
@@ -9484,7 +9533,8 @@ declare season jsonb;
 begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
   season := public.season_for(auth.uid(), now());
-  if not public.is_staff() and (select roster_names from public.settings) = 'numbers' then
+  if not public.is_staff() and ((select roster_names from public.settings) = 'numbers'
+    or public.is_suspended(auth.uid())) then
     return season #- '{recap,match}';
   end if;
   return season;
@@ -12235,6 +12285,7 @@ begin
     return case when coalesce(auth.jwt() ->> 'role', 'service_role') = 'service_role' then 'staff' else 'own' end;
   end if;
   if public.is_staff() then return 'staff'; end if;
+  if public.is_suspended(auth.uid()) then return 'own'; end if;
   select s.roster_names into who from public.settings s;
   return case who
     when 'signed_in' then 'all'
@@ -17325,6 +17376,7 @@ CREATE TABLE public.settings (
     roster_names text DEFAULT 'been'::text NOT NULL,
     new_account_booking text DEFAULT 'any'::text NOT NULL,
     new_accounts_since timestamp with time zone,
+    suspension_spots text DEFAULT 'ask'::text NOT NULL,
     CONSTRAINT settings_auto_promote_hours_check CHECK ((auto_promote_hours >= 0)),
     CONSTRAINT settings_bookings_paused_note_check CHECK ((char_length(bookings_paused_note) <= 300)),
     CONSTRAINT settings_cap_tie_days_check CHECK (((cap_tie_days >= 0) AND (cap_tie_days <= 60))),
@@ -17343,7 +17395,8 @@ CREATE TABLE public.settings (
     CONSTRAINT settings_pack_price_cents_check CHECK ((pack_price_cents > 0)),
     CONSTRAINT settings_pack_sessions_check CHECK (((pack_sessions >= 1) AND (pack_sessions <= 50))),
     CONSTRAINT settings_roster_names_check CHECK ((roster_names = ANY (ARRAY['signed_in'::text, 'been'::text, 'going'::text, 'numbers'::text]))),
-    CONSTRAINT settings_self_pause CHECK ((((self_pause_min_days >= 1) AND (self_pause_min_days <= self_pause_max_days)) AND (self_pause_max_days <= 180) AND ((self_pause_per_year >= 1) AND (self_pause_per_year <= 12))))
+    CONSTRAINT settings_self_pause CHECK ((((self_pause_min_days >= 1) AND (self_pause_min_days <= self_pause_max_days)) AND (self_pause_max_days <= 180) AND ((self_pause_per_year >= 1) AND (self_pause_per_year <= 12)))),
+    CONSTRAINT settings_suspension_spots_check CHECK ((suspension_spots = ANY (ARRAY['ask'::text, 'cancel'::text, 'keep'::text])))
 );
 
 --
@@ -17453,6 +17506,12 @@ COMMENT ON COLUMN public.settings.new_account_booking IS 'What an account can bo
 --
 
 COMMENT ON COLUMN public.settings.new_accounts_since IS 'When new_account_booking last stopped being any; accounts made before then count as cleared. Kept by a trigger.';
+
+--
+-- Name: COLUMN settings.suspension_spots; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.suspension_spots IS 'What blocking someone starts on for the spots they hold: ask, cancel (and refund) or keep.';
 
 --
 -- Name: signup_checkout_attempts; Type: TABLE; Schema: public; Owner: -
@@ -19573,7 +19632,7 @@ CREATE TRIGGER keep_new_accounts_since BEFORE UPDATE OF new_account_booking, new
 -- Name: settings log_safety_settings; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER log_safety_settings AFTER UPDATE OF incident_report_url, financial_aid_email, new_player_dropins, new_player_from, roster_names, new_account_booking ON public.settings FOR EACH ROW EXECUTE FUNCTION public.log_safety_settings();
+CREATE TRIGGER log_safety_settings AFTER UPDATE OF incident_report_url, financial_aid_email, new_player_dropins, new_player_from, roster_names, new_account_booking, suspension_spots ON public.settings FOR EACH ROW EXECUTE FUNCTION public.log_safety_settings();
 
 --
 -- Name: pack_purchases pack_purchases_credit_back; Type: TRIGGER; Schema: public; Owner: -
@@ -22791,12 +22850,12 @@ GRANT ALL ON FUNCTION public.coach_save_video_clip(p_kind text, p_target text, p
 GRANT ALL ON FUNCTION public.coach_save_video_clip(p_kind text, p_target text, p_title text, p_url text) TO authenticated;
 
 --
--- Name: FUNCTION coach_set_blocked(p_user uuid, p_blocked boolean, p_note text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION coach_set_blocked(p_user uuid, p_blocked boolean, p_note text, p_until date); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.coach_set_blocked(p_user uuid, p_blocked boolean, p_note text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.coach_set_blocked(p_user uuid, p_blocked boolean, p_note text) TO authenticated;
-GRANT ALL ON FUNCTION public.coach_set_blocked(p_user uuid, p_blocked boolean, p_note text) TO service_role;
+REVOKE ALL ON FUNCTION public.coach_set_blocked(p_user uuid, p_blocked boolean, p_note text, p_until date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_set_blocked(p_user uuid, p_blocked boolean, p_note text, p_until date) TO service_role;
+GRANT ALL ON FUNCTION public.coach_set_blocked(p_user uuid, p_blocked boolean, p_note text, p_until date) TO authenticated;
 
 --
 -- Name: FUNCTION coach_set_bookings_paused(p_paused boolean, p_note text); Type: ACL; Schema: public; Owner: -
@@ -22917,6 +22976,14 @@ GRANT ALL ON FUNCTION public.coach_set_tier(p_user uuid, p_tier uuid, p_until da
 REVOKE ALL ON FUNCTION public.coach_set_tournament_teams(p_tournament uuid, p_teams jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_set_tournament_teams(p_tournament uuid, p_teams jsonb) TO service_role;
 GRANT ALL ON FUNCTION public.coach_set_tournament_teams(p_tournament uuid, p_teams jsonb) TO authenticated;
+
+--
+-- Name: FUNCTION coach_spots_held(p_user uuid, p_until date); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_spots_held(p_user uuid, p_until date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_spots_held(p_user uuid, p_until date) TO service_role;
+GRANT ALL ON FUNCTION public.coach_spots_held(p_user uuid, p_until date) TO authenticated;
 
 --
 -- Name: FUNCTION coach_staff_invites(); Type: ACL; Schema: public; Owner: -
@@ -23714,6 +23781,13 @@ GRANT ALL ON FUNCTION public.is_coach() TO authenticated;
 REVOKE ALL ON FUNCTION public.is_staff() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.is_staff() TO service_role;
 GRANT ALL ON FUNCTION public.is_staff() TO authenticated;
+
+--
+-- Name: FUNCTION is_suspended(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.is_suspended(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.is_suspended(p_user uuid) TO service_role;
 
 --
 -- Name: FUNCTION is_under_18(p_user uuid); Type: ACL; Schema: public; Owner: -

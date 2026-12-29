@@ -16,6 +16,7 @@ const { testPlays } = require("../plays.cjs");
 const { testTournaments } = require("../tournaments.cjs");
 const { testRosterNames } = require("../roster-names.cjs");
 const { testNewAccounts } = require("../new-accounts.cjs");
+const { testBlocking } = require("../blocking.cjs");
 const { testSafety } = require("../safety.cjs");
 
 async function testEventsAndNewPlayers({ browser, base }) {
@@ -96,6 +97,7 @@ async function testEventsAndNewPlayers({ browser, base }) {
   await testSafety({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testRosterNames({ browser, base, page, done, ok, fixtures, coachFixtures, ME });
   await testNewAccounts({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testBlocking({ browser, base, page, done, ok, coachFixtures });
   await testPracticeLeads({ browser, base, page, done, ok, fixtures, coachFixtures, coachOnly, checkinFx });
   await testClubEvents({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testLifecycle({ browser, base, page, done, ok, fixtures, coachFixtures });

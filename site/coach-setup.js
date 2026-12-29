@@ -82,6 +82,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       drawFeatures(settings, act),
       rosterNamesPanel(settings),
       newAccountsPanel(settings),
+      blockedPanel(settings),
       safetyPanel(settings),
       featureOn("self_service_pause", settings) ? later((m) => m.pauseLimits(settings, act)) : null,
       featureOn("tiers", settings) ? tiersPanel(tiers) : null,
@@ -267,6 +268,41 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
           text: "Save what new accounts can book",
           onclick: () =>
             act(() => q(sb.from("settings").update({ new_account_booking: choice }).eq("id", 1)), "Saved."),
+        }),
+      ),
+    );
+  }
+  // What blocking someone starts on for the spots they hold (20261229230000).
+  function blockedPanel(settings) {
+    let choice = settings.suspension_spots || "ask";
+    return h(
+      "section",
+      { class: "panel", id: "blocked-players" },
+      h("h2", { text: "When a player is blocked" }),
+      explain(
+        "What happens to the spots they hold.",
+        "You always see the list before you block someone, and can pick the other answer. A blocked player can sign in but can't sign up or see who else is going. You can set the last day it applies on their page, under Members.",
+      ),
+      radios(
+        "suspension_spots",
+        "When a player is blocked",
+        [
+          ["ask", "Decide each time"],
+          ["cancel", "Start on cancel and refund"],
+          ["keep", "Start on letting them keep their spots"],
+        ],
+        choice,
+        (value) => {
+          choice = value;
+        },
+      ),
+      h(
+        "div",
+        { class: "row end" },
+        h("button", {
+          class: "btn",
+          text: "Save what happens to spots",
+          onclick: () => act(() => q(sb.from("settings").update({ suspension_spots: choice }).eq("id", 1)), "Saved."),
         }),
       ),
     );

@@ -906,6 +906,7 @@
       st.features = { ...st.features, ...a.p_features };
       return st.features;
     },
+    coach_spots_held: () => F.spotsHeld || { practices: [], tournaments: [] },
     coach_set_blocked: (a) => {
       (F.log = F.log || []).push(["block", a]);
       return null;
