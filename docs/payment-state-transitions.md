@@ -44,6 +44,7 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
   [*] --> retrying: Stripe reports a failed renewal
+  [*] --> paid: the notice arrives after the payment went through
   retrying --> paid: a retry succeeds
   retrying --> gave_up: Stripe gives up and the membership ends
 ```
