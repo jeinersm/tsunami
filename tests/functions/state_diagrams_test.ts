@@ -1,4 +1,4 @@
-// The state diagrams in docs/ against the database (gold star plan F22): each diagram's states must be exactly the
+// The state diagrams in docs/ against the database: each diagram's states must be exactly the
 // values its column allows in supabase/schema.sql (which CI keeps current), so a new status can't be added to the
 // database without being drawn, or drawn without existing. The booking diagram's moves are also checked against
 // what the generated sequences actually do (booking_sequences_test.ts).

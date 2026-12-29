@@ -13,7 +13,7 @@ every step and part in light and dark. Nothing in the app links to that page.
 | Corners | `--r-pill`         | badges, bars and round things       |
 
 - Text people read is 16 px, small print 14 px. 12 px is only for labels and badges.
-- The colours and what each is for are in the comment at the top of `site/styles.css`.
+- The colors and what each is for are in the comment at the top of `site/styles.css`.
 
 ## Rules
 

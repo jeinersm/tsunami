@@ -1,4 +1,4 @@
-// Position quizzes (D3, docs/gold-star-plan.md): auto-generated from any saved play with zero extra coach work.
+// Position quizzes: auto-generated from any saved play with zero extra coach work.
 // Loaded only when a player taps "Quiz me" on a play. Keeps private scores locally (no leaderboard).
 import { arrowNodes, ballNode, capNode, isDefense, place, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
 import { add, fill, h, plural } from "./view-helpers.js?v=__BUILD__";

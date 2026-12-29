@@ -1,6 +1,6 @@
 # 0010. Design rules are tests, and visitors and players get the least table rights
 
-**Decided:** December 22, 2026 (gold star plan F21).
+**Decided:** December 22, 2026.
 
 **Decision.** Each design rule in [architecture.md](../architecture.md#rules-the-tests-enforce) has a test that fails
 CI when a change breaks it. Code rules are checked in `tests/functions/architecture_test.ts`, database rules in

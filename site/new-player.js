@@ -1,4 +1,5 @@
-// New player path (D5, docs/gold-star-plan.md): 5 short cards readable in under 5 minutes before practice #1.
+// @ts-check
+// New player path: 5 short cards readable in under 5 minutes before practice #1.
 // Loaded only when opened (#new-player). Zero database calls and zero auto-loaded third-party embeds.
 import { capKey, capNode, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";

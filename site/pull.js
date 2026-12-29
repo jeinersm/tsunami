@@ -1,5 +1,5 @@
 // @ts-check
-// Pull down to refresh, with a small tsunami rolling through (gold star plan, the hidden wave). Only the app opened from
+// Pull down to refresh, with a small tsunami rolling through. Only the app opened from
 // the Home Screen loads this (app.js): a browser tab has its own pull to refresh. With Reduce Motion on, the pull still
 // refreshes and says so in words instead.
 import { $ } from "./app-state.js?v=__BUILD__";

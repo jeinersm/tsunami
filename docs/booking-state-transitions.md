@@ -46,7 +46,7 @@ stateDiagram-v2
 | `pending` | `confirmed` | `confirm_paid` (Stripe Checkout), `claim_held_spot` (nothing to pay), account credit |
 | `pending` | `cancelled` (`expired`) | The hold worker (`expire_holds`), the next `claim_spot` at that practice, or a late payment in `confirm_paid` |
 | `cancelled` (`expired`) | `confirmed` | A late payment for that hold, if a spot is still free, its role has no waitlist, and the player has not booked again |
-| any active | `cancelled` | `cancel_signup_db` (player or coach), cancelling the practice |
+| any active | `cancelled` | `cancel_signup_db` (player or coach), canceling the practice |
 
 Whenever a spot frees (a cancellation, an expired hold, a raised limit), `promote_waitlist` runs for that practice.
 
@@ -54,7 +54,7 @@ For a late payment, `confirm_paid` releases the expired hold and offers the spot
 practice lock. It can reclaim a free spot only if that role had no one waiting.
 
 A payment `confirm_paid` cannot honour is recorded and returned by the webhook. The reasons include `duplicate`
-(already booked), `closed`, `full` (capacity or waitlist priority), `cancelled` (the booking was withdrawn or cancelled)
+(already booked), `closed`, `full` (capacity or waitlist priority), `cancelled` (the booking was withdrawn or canceled)
 and `rebooked` (the hold lapsed and the player has booked this practice again).
 
 ## Rules
@@ -63,13 +63,13 @@ These hold after every step:
 
 1. Confirmed bookings plus live holds never exceed the role's limit, and a limit can't be lowered below them.
 2. Once lapsed holds are cleared, nobody waits for a role that has a free spot.
-3. The waitlist moves in order: whoever is given a spot is the longest-waiting player who hasn't cancelled.
+3. The waitlist moves in order: whoever is given a spot is the longest-waiting player who hasn't canceled.
 4. A new claim gets a spot only when everyone already waiting for that role has one.
 5. One active booking per player per practice, one Stripe payment per paid booking, and one payment record for it.
 6. Every confirmed booking is paid in full, and only once: a membership, session credit or pack session covers it
    with nothing else on it; otherwise card and account credit together make up the price, less any discount code.
    The one exception is a Checkout opened before the price changed (see the open questions below).
-7. A paid booking that is cancelled gets the published share back: all of it when the club cancels or the player
+7. A paid booking that is canceled gets the published share back: all of it when the club cancels or the player
    cancels before the practice's full-refund deadline; until its cancellation deadline, a member or session credit
    gets the session back, and card or account credit gets the practice's late-refund percentage; after it, nothing.
    When a coach moves a practice, both deadlines move with it.
@@ -83,12 +83,12 @@ These hold after every step:
 And once Stripe and the workers have caught up:
 
 11. Every booking payment keeps exactly its booking's share: all of it for a confirmed booking, what the cancellation
-    didn't refund for a cancelled one, and nothing for a payment that pays for no booking. The database's record of
+    didn't refund for a canceled one, and nothing for a payment that pays for no booking. The database's record of
     money returned matches Stripe's.
 12. Every pack payment keeps the pack's price less its refund, or nothing if it bought no pack.
 13. A pack refund returns the unused sessions' share of everything paid for it, card and credit, and takes those
     sessions away.
-14. A cancelled booking gives back its refund share of the account credit on it, once.
+14. A canceled booking gives back its refund share of the account credit on it, once.
 
 ## Tests
 
@@ -97,12 +97,12 @@ bootcamp (two field spots and one goalie spot each): one practice two days away,
 window, and the bootcamp five days away. Six players book all three: two pay by card, two are members with a
 one-practice monthly limit, one has a session credit, and two have account credit (one member has both). The steps
 are: claims; Checkout opened (spending any account credit first, as `create-checkout` does) and paid (including
-late, twice, or after cancelling); the same Stripe event delivered again; cancellations by the player or a coach
+late, twice, or after canceling); the same Stripe event delivered again; cancellations by the player or a coach
 (with the refund sent at once or left for the worker); lapsed holds; the hold and refund workers; limits moved up and
 down; a practice's start moved a few hours or into the next month; account and session credit granted; a discount
 code (20% off, one use) entered and removed; bootcamp packs bought (by card or account credit), paid late, booked and
 refunded; memberships paused, unpaused, started and ended through Stripe's subscription events; a whole practice
-cancelled; and Stripe dropping a refund request. It checks rules 1–10 after every step and all of them once the run
+canceled; and Stripe dropping a refund request. It checks rules 1–10 after every step and all of them once the run
 settles. It also fails if the runs stop reaching key states, such as a waitlist promotion, a member past their limit,
 a pack refunded after some sessions were used, a claim while paused, or a code that is used up.
 
@@ -128,9 +128,9 @@ The sequences found three problems, fixed in `20261221070000_late_payment_for_ca
 
 - **A late payment after booking again.** If a player's hold lapsed, they booked again, and then they paid the old
   Checkout, the webhook failed on every retry and the money was never returned.
-- **A second payment after cancelling.** A second Checkout paid after the player cancelled brought the booking back
+- **A second payment after canceling.** A second Checkout paid after the player canceled brought the booking back
   and dropped the refund still owed on the first payment.
-- **A lapsed hold before the hold worker ran.** A claim cancelled the claimer's own lapsed hold without moving the
+- **A lapsed hold before the hold worker ran.** A claim canceled the claimer's own lapsed hold without moving the
   waitlist, which could leave people waiting with a spot free. A new claim in that gap could also take the spot
   ahead of them.
 

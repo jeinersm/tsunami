@@ -1,4 +1,4 @@
--- Staying inside Supabase's Free plan (gold star plan F13; docs/decisions/0007-supabase-free-plan.md).
+-- Staying inside Supabase's Free plan.
 --  * pg_cron writes a line for every run of every scheduled job, about 5,000 a day, and never deletes one. At about
 --    0.9 MB a day that alone would fill the plan's 500 MB in under a year and a half. Now kept 14 days.
 --  * Admins are told when the database passes 400 MB, 80% of the plan.

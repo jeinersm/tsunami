@@ -1,7 +1,7 @@
 -- Before Stripe switches to live keys: clear what test-mode Stripe left behind, and keep the people and the real records.
 --
 -- Testers were told their test bookings and payments are cleared before launch, while their accounts and details stay
--- (HANDOFF.md, "Left before launch"). Test-mode Stripe customers, cards, Checkouts and refunds don't exist in live mode,
+--. Test-mode Stripe customers, cards, Checkouts and refunds don't exist in live mode,
 -- so every reference to them goes too.
 --
 -- Run it in the SQL editor, once, after the last test payment and before the live keys go in:

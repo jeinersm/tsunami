@@ -1,4 +1,4 @@
--- Gold star plan F4 (docs/gold-star-plan.md), from Supabase's performance advisor:
+-- From Supabase's performance advisor:
 --   * Four foreign keys had no index starting with their columns, so deleting or updating the row they point at scans the
 --     whole referencing table. Each gets one. (settings has a single row, so its index is for completeness.)
 --   * account_credit had two permissive read policies for signed-in players (own rows; admins), which Postgres checks

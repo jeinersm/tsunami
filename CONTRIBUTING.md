@@ -10,7 +10,6 @@ Read these short docs first so your change fits the existing architecture:
 - [docs/architecture.md](docs/architecture.md) — how the static site, Edge Functions, and Postgres database fit together
 - [docs/business-rules.md](docs/business-rules.md) — signup, waitlist, membership, and refund rules
 - [docs/testing.md](docs/testing.md) — local test suites and CI checks
-- [CLAUDE.md](CLAUDE.md) — repository rules, formatting conventions, and copy style
 
 For larger changes, open an issue first to align on scope before writing code.
 
@@ -19,7 +18,7 @@ For larger changes, open an issue first to align on scope before writing code.
 - **Database is the source of truth:** All signup, capacity, waitlist, membership, and refund rules live in Postgres (`supabase/migrations/`). Do not duplicate those rules in the browser or Edge Functions.
 - **Zero-build frontend:** `site/` is plain JavaScript, HTML, and CSS with no bundler or framework.
 - **No secrets in git:** Never commit Stripe keys, Supabase service-role keys, or member exports.
-- **US English copy:** Keep UI text, error messages, and notifications in plain US English (see `CLAUDE.md`).
+- **US English copy:** Keep UI text, error messages, and notifications in plain US English.
 
 ## Running checks locally
 

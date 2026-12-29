@@ -1,4 +1,4 @@
--- USA Water Polo import: one person with two memberships (docs/superpowers/specs/2026-12-21-usawp-two-memberships-design.md).
+-- USA Water Polo import: one person with two memberships.
 -- USA Water Polo sometimes keeps two memberships for one person. Two people in one upload who are each the single
 -- candidate of the same record, and are one person by the rule below, become one card: the newest membership is kept
 -- and the others fold into it. Each function below is its definition in 20261221120000_usawp_import.sql with only the

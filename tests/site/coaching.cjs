@@ -114,9 +114,9 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, practice
       await t.p.evaluate(() => localStorage.getItem("tsunami.checkins")) === null,
     "check-in: they go out when the signal is back, and nothing stays on the device",
   );
-  await cut("This was cancelled.");
+  await cut("This was canceled.");
   await t.p.getByRole("button", { name: /^Alex Park:.*Tap to undo/ }).click();
-  await t.p.getByText("Alex Park: This was cancelled.").waitFor();
+  await t.p.getByText("Alex Park: This was canceled.").waitFor();
   ok(
     await t.p.locator(".ci-count b").innerText() === "2" && !(await t.p.locator("#ci-waiting").count()),
     "check-in: a refusal puts the row back and names the player",

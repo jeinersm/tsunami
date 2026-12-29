@@ -1,4 +1,4 @@
--- How long old records are kept (James, Dec 23 2026; gold star plan F16). A nightly job deletes what is past its limit:
+-- How long old records are kept. A nightly job deletes what is past its limit:
 --  * emails and phone alerts, sent or not: 90 days after they were written. One that never went out is given up on
 --    within 2 days (email_give_up_old, push_batch), so nothing deleted here could still be sent.
 --  * tries of a discount code: 30 days. The limit on tries only looks back an hour.

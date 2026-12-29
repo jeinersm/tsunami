@@ -12,7 +12,7 @@ This page is public, so it holds no passwords, keys or names. Write down what ha
 |---|---|
 | The page doesn't load, or is blank | [The site is down](#the-site-is-down) |
 | The page loads, but nobody can sign in or see practices | [Supabase is down or paused](#supabase-is-down-or-paused) |
-| Paying or cancelling fails, or someone paid and has no spot | [Payments are failing](#payments-are-failing) |
+| Paying or canceling fails, or someone paid and has no spot | [Payments are failing](#payments-are-failing) |
 | Someone says they were charged twice | [A member was charged twice](#a-member-was-charged-twice) |
 | Emails don't arrive, or land in spam | [Emails aren't arriving](#emails-arent-arriving) |
 | It broke right after an update | [A bad update](#a-bad-update) |

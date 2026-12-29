@@ -1,4 +1,4 @@
-// Layout checks (gold star plan F37 and F38), run at the end of every scenario with LAYOUT=1 node tests/site/smoke.cjs:
+// Layout checks, run at the end of every scenario with LAYOUT=1 node tests/site/smoke.cjs:
 // nothing moves while you read (during loads, and when a screen redraws), and no screen breaks with very long names,
 // on a 320-pixel phone, or with text half as big again.
 
@@ -207,7 +207,7 @@ const add = (scenario, kind, items) => {
   }
 };
 
-// Gold star plan F34: the text between a section's heading and its content takes at most two lines on a phone. The rest
+// The text between a section's heading and its content takes at most two lines on a phone. The rest
 // goes behind "How this works" (explain() in site/view-helpers.js). Banners, and the question a section asks (.ask), are content.
 const longExplanations = (page) =>
   page.evaluate(() => {

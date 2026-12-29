@@ -1,6 +1,6 @@
--- A warm welcome after a long break (docs/gold-star-plan.md, the extra moments James picked).
+-- A warm welcome after a long break.
 --  * season_for adds back: true when the player has been to a practice before, and the last was over 60 days ago, here
---    or in TeamUp. The site shows it once they have booked again. Sixty days is Claude's choice; James can change it.
+--    or in TeamUp. The site shows it once they have booked again. Sixty days is the default threshold.
 --  * What counts as being there is what counts for milestones, and the switch on the Account page turns it off too.
 --  * Otherwise the function is as in 20261225040000. Its grants stay as they are: only my_season calls it.
 

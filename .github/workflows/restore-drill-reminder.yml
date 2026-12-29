@@ -26,7 +26,7 @@ jobs:
           gh issue create \
             --title "$title" \
             --body "$(cat <<'BODY'
-          Time for the 90-day live backup restore drill (gold star plan F13, `docs/backups.md`).
+          Time for the 90-day live backup restore drill (`docs/backups.md`).
 
           Checklist:
           - [ ] Run the Backup restore rehearsal workflow on main. See `docs/backups.md`.

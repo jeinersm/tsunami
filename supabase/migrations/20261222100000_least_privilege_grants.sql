@@ -1,4 +1,4 @@
--- Least privilege for signed-out visitors (anon) and signed-in players (authenticated): gold star plan F21.
+-- Least privilege for signed-out visitors (anon) and signed-in players (authenticated).
 -- Supabase's default grants gave both roles TRUNCATE, TRIGGER and REFERENCES on the first tables (001). Neither role
 -- ever needs them: the site's API never sends those commands, and TRUNCATE is not covered by row level security, so
 -- keeping them only widens what a future mistake could expose. Revoke them on every table in the app's schemas, and
