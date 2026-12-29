@@ -45,7 +45,8 @@ templates, and copying the newsletter into the app. Since December 26:
    rule; clearer check-in and payment errors and a fuller sign-out cleanup; Pacific dates, the season recap download and
    tap sizes; a US spelling sweep; and `@ts-check` in more files. None are on `main` yet. Ask James before taking one.
 2. **Stripe rehearsals on staging:** a refund that fails before it settles, and a renewal message that arrives before the
-   first-charge message. In progress since December 28.
+   first-charge message. In progress since December 28. They found that a failed refund doesn't alert admins, and a fix is
+   being built.
 3. **Launch steps:** [Left before launch](#left-before-launch).
 4. **Later:** game stats (D9), and splitting the largest files (`practices-view.js`, `account.js`, `app.js`,
    `coach-setup.js`, and `tests/site/smoke.cjs`).
@@ -57,7 +58,7 @@ templates, and copying the newsletter into the app. Since December 26:
 - Merge migrations in timestamp order. A deploy refuses one older than the latest applied, so rename any that falls
   behind.
 - The site publish repeats the speed and size checks, so a merge can pass its own checks and still not publish. After a
-  merge, compare the `?v=` on the live site's scripts with `main`'s commit.
+  merge, compare the `?v=` on the live site's scripts with the last commit on `main` that changed the site.
 
 **How James works**
 
@@ -120,7 +121,7 @@ they were told test bookings and payments are cleared before launch, while their
 
 **Not yet rehearsed with Stripe itself:** a refund that fails before it settles (Stripe has no test card for it; Stripe
 confirmed a simulated event is the documented way), and a renewal message arriving before the first-charge message. Local
-tests cover both, and James asked for the staging rehearsals on December 28. Tournament payments have been tested only
+tests cover both, and the staging rehearsals are in progress (see Next, above). Tournament payments have been tested only
 against the test suite's stand-in for Stripe: see step 4 below.
 
 **Email.** Sign-up and reset emails and the player emails (waitlist spots, Pay links, reminders, failed payments)
