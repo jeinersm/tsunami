@@ -42,6 +42,7 @@ erDiagram
   public__payments
   public__plans
   public__player_cohorts
+  public__player_intros
   public__player_skill_notes
   public__player_skill_status
   public__plays
@@ -64,7 +65,9 @@ erDiagram
   public__staff_notes
   public__team_news
   public__tiers
+  public__tournament_extras
   public__tournament_payments
+  public__tournament_player_extras
   public__tournament_players
   public__tournaments
   public__treasurer_payout_days
@@ -142,6 +145,8 @@ erDiagram
   public__signups |o--o{ public__payments : "signup_id"
   public__profiles ||--o{ public__payments : "user_id"
   public__profiles ||--o{ public__player_cohorts : "user_id"
+  public__profiles ||--o{ public__player_intros : "user_id"
+  public__profiles |o--o{ public__player_intros : "welcomed_by"
   public__profiles |o--o{ public__player_skill_notes : "author_id"
   public__profiles ||--o{ public__player_skill_notes : "player_id"
   public__skills ||--o{ public__player_skill_notes : "skill_id"
@@ -185,8 +190,12 @@ erDiagram
   teamup__customers ||--o{ teamup__not_same : "a"
   teamup__customers ||--o{ teamup__not_same : "b"
   public__profiles |o--o{ teamup__not_same : "decided_by"
+  public__tournaments ||--o{ public__tournament_extras : "tournament_id"
   public__tournaments ||--o{ public__tournament_payments : "tournament_id"
   public__profiles ||--o{ public__tournament_payments : "user_id"
+  public__profiles |o--o{ public__tournament_player_extras : "registered_by"
+  public__tournaments ||--o{ public__tournament_player_extras : "tournament_id"
+  public__profiles ||--o{ public__tournament_player_extras : "user_id"
   public__tournaments ||--o{ public__tournament_players : "tournament_id"
   public__profiles ||--o{ public__tournament_players : "user_id"
   public__profiles |o--o{ public__tournaments : "created_by"
