@@ -710,6 +710,45 @@
       F.offStripe = F.offStripe.filter((o) => o.id !== a.p_id);
       return null;
     },
+    // Pausing, coming back, introductions and tournament extras (20261229160000_player_lifecycle.sql).
+    my_pause_options: () => F.pauseOptions || { error: { message: "Membership pauses are off." } },
+    pause_my_membership: (a) => {
+      if (!a.p_starts || !a.p_ends) return { error: { message: "Pick the first and last day of the pause." } };
+      F.pauseOptions.left--;
+      F.pauseOptions.upcoming = [{ id: "pause-1", starts_on: a.p_starts, ends_on: a.p_ends }];
+      return { id: "pause-1", shift_days: 14, stripe_subscription_id: "sub_1" };
+    },
+    remove_my_pause: () => {
+      F.pauseOptions.upcoming = [];
+      return { id: "pause-1", shift_days: 0, stripe_subscription_id: "sub_1" };
+    },
+    coach_set_pause_limits: () => null,
+    my_welcome_back: () => F.welcomeBack || null,
+    my_intro: () => F.intro || null,
+    save_my_intro: (a) => {
+      if (!a.p_experience) return { error: { message: "Choose your experience." } };
+      F.intro = {
+        show: true,
+        intro: { experience: a.p_experience, swim_member: a.p_swim_member, about: a.p_about },
+      };
+      return null;
+    },
+    coach_intros: () => F.intros || [],
+    coach_welcome_intro: (a) => {
+      F.intros.find((i) => i.user_id === a.p_user).welcomed = a.p_welcomed;
+      return null;
+    },
+    tournament_extras_feed: () => F.tournamentExtras || null,
+    save_my_tournament_extras: (a) => {
+      const { mine } = F.tournamentExtras[a.p_tournament];
+      Object.assign(mine, { division: a.p_division, ride: a.p_ride, housing: a.p_housing });
+      return null;
+    },
+    coach_save_tournament_extras: () => null,
+    coach_mark_registered: (a) => {
+      F.tournamentExtras[a.p_tournament].players.find((p) => p.user_id === a.p_user).registered = a.p_registered;
+      return null;
+    },
     team_news_feed: () => (F.teamNews || []),
     coach_post_team_news: (a) => {
       if (!F.staff) return { error: { message: "Coaches only." } };

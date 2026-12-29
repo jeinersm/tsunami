@@ -9,6 +9,13 @@ const calendarDate = (day) =>
 const teamName = (n) => "Team " + "ABCD"[n - 1];
 const positionName = (role) => (role === "goalie" ? "goalie" : "field player");
 
+// Divisions, travel and registration, while an admin has them switched on. They load alongside the calendar.
+let extras = null, extrasPage = null;
+export async function readExtras() {
+  extras = await rpc("tournament_extras_feed").catch(() => null);
+  if (extras) extrasPage = await import("./tournament-extras.js?v=__BUILD__").catch(() => null);
+}
+
 // Back from Stripe: read the calendar again until the payment shows. The database decides whether it paid for the spot.
 let confirming = null, reads = 0, nextRead;
 export function paymentReturn(tournaments, refresh, toast) {
@@ -591,6 +598,7 @@ export function tournamentsPage(tournaments, act) {
     const teams = tournament.team_count > 1 && roster.length;
     return [
       tournament.field_cap != null ? coachRoster(tournament, players, act) : null,
+      extras && extrasPage ? extrasPage.coachExtras(tournament, extras[tournament.id], act) : null,
       h(
         "div",
         { class: "row end" },
@@ -613,6 +621,16 @@ export function tournamentsPage(tournaments, act) {
           : null,
         roster.length
           ? button("Cap numbers", () => open(tournament.id, (done) => capsForm(tournament, roster, act, done)))
+          : null,
+        extras && extrasPage
+          ? button(
+            "Divisions and travel",
+            () =>
+              open(tournament.id, (done) =>
+                extrasPage.extrasForm(tournament, extras[tournament.id], act, done, () => {
+                  editor = null;
+                })),
+          )
           : null,
         button("Edit", () => open(tournament.id, (done) => tournamentForm(tournament, act, done))),
       ),
@@ -677,6 +695,7 @@ export function tournamentsPage(tournaments, act) {
               })
               : null,
             myAnswer(tournament, act),
+            extras && extrasPage ? extrasPage.myExtras(tournament, extras[tournament.id], act) : null,
             isStaff() ? coachTools(tournament, players) : whoIsIn(tournament, players),
           );
         }),

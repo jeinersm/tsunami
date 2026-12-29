@@ -322,6 +322,10 @@ Deno.test("the other admin tools answer with what happened, or why not", opts, a
   const member = await player(sql, "Member");
   assertEquals((await call("pause-membership", { user_id: member }, { token: admin })).body, { moved_days: 0 });
   assertEquals((await call("pause-membership", {}, { token: admin })).status, 400);
+  assertEquals((await call("pause-membership", { user_id: member }, { token: signIn(member) })).body, {
+    moved_days: 0,
+  });
+  assertEquals((await call("pause-membership", { user_id: admin }, { token: signIn(member) })).status, 403);
   assertEquals((await call("discount-sync", {}, { token: admin })).body, {
     ok: true,
     ended: 0,
