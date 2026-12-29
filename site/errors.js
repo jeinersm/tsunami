@@ -1,4 +1,4 @@
-// Errors from people's phones (gold star plan F40). When something on the page breaks, this tells the club: what broke,
+// Errors from people's phones. When something on the page breaks, this tells the club: what broke,
 // where in the code, on which screen, in which version, and the kind of phone. Not who: it is sent without the player's
 // sign-in, and the database strips anything that looks personal (report_app_error). Coaches read it in Reports,
 // Problems. Only published copies send errors.

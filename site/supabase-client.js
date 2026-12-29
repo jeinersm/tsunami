@@ -1,9 +1,10 @@
+// @ts-check
 // The browser uses the pinned Supabase SDK loaded in index.html.
 export let client = null;
 
 export function initializeSupabase({ supabaseUrl, supabaseAnonKey }) {
   if (client || !supabaseUrl || !supabaseAnonKey || /PASTE/.test(supabaseAnonKey) || !window.supabase) return;
-  client = window.supabase.createClient(supabaseUrl, supabaseAnonKey, {
+  client = /** @type {any} */ (window).supabase.createClient(supabaseUrl, supabaseAnonKey, {
     auth: { flowType: "pkce", persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
   });
 }

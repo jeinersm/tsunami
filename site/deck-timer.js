@@ -1,5 +1,5 @@
 // @ts-check
-// The deck timer (docs/gold-star-plan.md, on-deck workflow): a shot clock or a repeating interval in numbers big enough
+// The deck timer: a shot clock or a repeating interval in numbers big enough
 // to read from the water, with a beep and a flash at zero. It needs no connection: sw.js keeps it with the swim sets.
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 

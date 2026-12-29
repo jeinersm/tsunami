@@ -38,7 +38,7 @@ if a named check no longer exists, so this page can't point at a test that was r
 
 | Promise | Proved by |
 |---|---|
-| A cancelled booking gets back exactly the published share, never more than was paid. | `tests/functions/booking_sequences_test.ts` › "8. A paid booking that is cancelled gets the published share back"; `tests/functions/refunds_test.ts` › "money given back before the cancellation is not given back twice" |
+| A canceled booking gets back exactly the published share, never more than was paid. | `tests/functions/booking_sequences_test.ts` › "8. A paid booking that is canceled gets the published share back"; `tests/functions/refunds_test.ts` › "money given back before the cancellation is not given back twice" |
 | A refund is sent and recorded once, however often a click, a worker or Stripe repeats. | `tests/functions/refunds_test.ts` › "a refund Stripe made but the app never recorded is recorded by the retry, not made again"; `tests/functions/refunds_test.ts` › "a coach refunds part of a payment, a retried click refunds once"; `tests/db_test.sql` › "the same refund arriving again from the webhook is recorded once" |
 | A refund that fails is never counted as money returned, and staff see it. | `tests/functions/refunds_test.ts` › "a cancellation refund that fails before settlement never posts money or retries"; `tests/functions/refunds_test.ts` › "fails days later is undone once and shown to coaches" |
 | Session credit and account balances never go below zero, and the credit ledger always adds up. | `tests/functions/booking_sequences_test.ts` › "10. Session credits and account balances never go below zero"; `tests/functions/booking_sequences_test.ts` › "11. The account-credit ledger agrees" |

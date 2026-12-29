@@ -252,7 +252,9 @@
       return me ? { member_status: "active", legal_name: null, ...me } : null;
     },
     confirm_my_profile: (a) => {
-      if (!a.p.usaw_expires) return { error: { message: "Please fill in: USA Water Polo membership expiry date." } };
+      if (!a.p.usaw_expires) {
+        return { error: { message: "Please fill in: USA Water Polo membership expiration date." } };
+      }
       F.saved = a.p;
       const me = F.tables.profiles.find((x) => x.id === F.signInAs);
       Object.assign(me, a.p, { profile_confirmed_at: new Date().toISOString() });

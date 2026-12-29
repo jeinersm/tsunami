@@ -1,4 +1,4 @@
--- Errors from people's phones (gold star plan F40). A script error in someone's browser used to leave no trace. The app
+-- Errors from people's phones. A script error in someone's browser used to leave no trace. The app
 -- now sends each one here, and "Report a problem" sends a short note. Coaches read both in Reports, Problems.
 --  * Nothing says who it came from: there is no account column, and site/errors.js sends errors without the player's
 --    sign-in. A note says so, so that anyone who wants an answer adds their name.

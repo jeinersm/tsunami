@@ -1,4 +1,4 @@
-// Errors from people's phones and "Report a problem" (gold star plan F40): site/errors.js, the note's dialog, and the
+// Errors from people's phones and "Report a problem": site/errors.js, the note's dialog, and the
 // coaches' list. What the database strips and refuses is in tests/db_test.sql ("errors:").
 
 const fs = require("node:fs");

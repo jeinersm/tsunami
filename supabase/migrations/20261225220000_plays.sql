@@ -1,4 +1,4 @@
--- Plays, and a practice's "Plan for tonight" (docs/superpowers/specs/2026-12-25-plays-design.md).
+-- Plays, and a practice's "Plan for tonight".
 --  * plays holds each play as positions the site draws. The repo is public and plays are not, so none is added here:
 --    coaches add them in the app.
 --  * practice_plays is which plays a coach attached to a practice, in order.

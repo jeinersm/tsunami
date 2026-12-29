@@ -1,7 +1,7 @@
 # History
 
-How the app got here: every migration in one line, the status log kept in HANDOFF.md from Dec 13 to Dec 22, 2026, and
-the original brief. Why things were chosen is in [decisions/](decisions/). Moved from README.md and HANDOFF.md on
+How the app got here: every migration in one line, the early status log from Dec 13 to Dec 22, 2026, and
+the original brief. Why things were chosen is in [decisions/](decisions/). Moved from README.md on
 Dec 22, 2026, without changes to the wording.
 
 ## Migrations, one line each
@@ -11,7 +11,7 @@ Dec 22, 2026, without changes to the wording.
 | `supabase/migrations/001_schema.sql` | Tables, row-level security, and every signup rule: capacity, holds, waitlist, memberships, refunds. |
 | `supabase/migrations/002_payment_fixes.sql` | Payment fixes (late or duplicate payments are refused and refunded, retried webhooks change nothing), practice cancellation, memberships from Stripe, pools list, 8 practices a month. |
 | `supabase/migrations/003_admin.sql` | Coach admin: tiers, refund windows (full, then a percentage, then none), price lock, events and tournaments, invites, versioned agreements, receipt numbers, the payments view, coach refunds and member stats. |
-| `supabase/migrations/004_refund_left.sql` … `022_owed_block.sql` | 004: refunds never exceed what is left of a payment. 005: TeamUp's rules (Dec 12), Complimentary, Olympic Club, bootcamp credits, required profile, USA Water Polo agreement, email outbox. 006: TeamUp import, connected automatically by email. 007: ACH memberships, annual plan as one payment. 008: failed renewals. 009: discount codes. 010: a coach adds or charges someone after a session. 011: many players at once (found by the rush test). 012: tidy-ups from Supabase's security and performance checks. 013: coach activity log. 014: nightly money check against Stripe, and the problems list. 015: download my data, close my account. 016: treasurer's report and attendance trends. 017: new database functions start closed to players and visitors; coach powers need two-step sign-in; a coach can only promote a confirmed email and the last coach cannot be removed; payment and agreement records survive account deletion; practices with signups (or TeamUp registrations) cannot be deleted or cancelled around the refunds; agreement links must be `https://`. 018: players can only record agreement consent through the versioned acceptance flow. 019: the Dec 13 capacity fixes applied to the functions that actually run (they had been made in `001`, which later migrations replace): a member's practices in one month are counted one signup at a time, switching lists on the waitlist keeps your place, and a coach marking someone paid cannot overfill a practice. 020: a person's whole history in one place, like TeamUp's customer page: every session booked here and in TeamUp (a carried-over registration shows once), every payment in both, and their TeamUp memberships; players see their own, coaches anyone's. 021: the TeamUp tab shows a TeamUp person's whole history (no limit per person) in the same shape, with the TeamUp status rules in one place. 022: a tab must be paid before the next signup: someone who owes for a session a coach added them to cannot sign up, join a waitlist or claim a spot, and waitlist promotions pass over them (they keep their place) until it is paid or waived. |
+| `supabase/migrations/004_refund_left.sql` … `022_owed_block.sql` | 004: refunds never exceed what is left of a payment. 005: TeamUp's rules (Dec 12), Complimentary, Olympic Club, bootcamp credits, required profile, USA Water Polo agreement, email outbox. 006: TeamUp import, connected automatically by email. 007: ACH memberships, annual plan as one payment. 008: failed renewals. 009: discount codes. 010: a coach adds or charges someone after a session. 011: many players at once (found by the rush test). 012: tidy-ups from Supabase's security and performance checks. 013: coach activity log. 014: nightly money check against Stripe, and the problems list. 015: download my data, close my account. 016: treasurer's report and attendance trends. 017: new database functions start closed to players and visitors; coach powers need two-step sign-in; a coach can only promote a confirmed email and the last coach cannot be removed; payment and agreement records survive account deletion; practices with signups (or TeamUp registrations) cannot be deleted or canceled around the refunds; agreement links must be `https://`. 018: players can only record agreement consent through the versioned acceptance flow. 019: the Dec 13 capacity fixes applied to the functions that actually run (they had been made in `001`, which later migrations replace): a member's practices in one month are counted one signup at a time, switching lists on the waitlist keeps your place, and a coach marking someone paid cannot overfill a practice. 020: a person's whole history in one place, like TeamUp's customer page: every session booked here and in TeamUp (a carried-over registration shows once), every payment in both, and their TeamUp memberships; players see their own, coaches anyone's. 021: the TeamUp tab shows a TeamUp person's whole history (no limit per person) in the same shape, with the TeamUp status rules in one place. 022: a tab must be paid before the next signup: someone who owes for a session a coach added them to cannot sign up, join a waitlist or claim a spot, and waitlist promotions pass over them (they keep their place) until it is paid or waived. |
 | `023_admin_role.sql` through `026_checkin_teams.sql` | Staff levels (admin and coach) and check-in. Applied Dec 15 with the matching Edge Functions and site. Staff can sort field players into teams by pool, balance practice cohorts, and check players in. Players see their own team. |
 | `027_owed_held_spot.sql` | A spot held for someone (a waitlist offer, or their own unpaid hold) can't be claimed or paid for while they owe for a session (`claim_held_spot`, and `pay_problem`, which `create-checkout` asks). Paying what they owe stays allowed. Applied Dec 15. |
 | `028_member_lock.sql` | One membership change per member at a time: Stripe sometimes sends "subscription created" and "updated" together for a new member, and two copies of a one-time annual payment could arrive at once. `apply_subscription` and `record_membership_once` now take a per-member lock first, so the second waits instead of failing (it had failed 3 times on Dec 15, and Stripe retried) or adding a second year. Applied Dec 15. |
@@ -28,11 +28,11 @@ Dec 22, 2026, without changes to the wording.
 | `20261218022106_practice_scheduling.sql` | Admins preview bulk edits and recurring or selected practice dates. Rescheduling keeps existing bookings and payments attached. |
 | `20261218022245_reconcile_teamup_scheduling_payments.sql` | TeamUp feature updates. Staff roster notes and allergies, late booking, account credit, membership pauses, pro-rata bootcamp pack refunds, member reports, and optional Web Push. |
 | `20261218022434_staff_invites.sql` | Staff added by email before they have an account (Coach tools → Setup → Coaches → Add staff by email). The admin or coach level is applied when someone signs up with that email and confirms it, never before; an existing confirmed account gets it at once. It never lowers anyone, and the activity log names the admin who added the email. |
-| `20261218023554_pack_needs_bootcamp.sql` | The bootcamp pack is only offered while a bootcamp is on the schedule (not cancelled, not started yet), as well as being on sale in Setup. Without one, the Account page hides it and Checkout refuses to start a purchase. |
-| `20261219011511_practice_limits.sql` | Two rules on the practice table itself, so every screen and script follows them: a spot limit can't go below the spots booked or held, and a pool has one practice per start time (events, bootcamps, Olympic Club and cancelled practices don't count). |
+| `20261218023554_pack_needs_bootcamp.sql` | The bootcamp pack is only offered while a bootcamp is on the schedule (not canceled, not started yet), as well as being on sale in Setup. Without one, the Account page hides it and Checkout refuses to start a purchase. |
+| `20261219011511_practice_limits.sql` | Two rules on the practice table itself, so every screen and script follows them: a spot limit can't go below the spots booked or held, and a pool has one practice per start time (events, bootcamps, Olympic Club and canceled practices don't count). |
 | `20261219011538_refunds_owed.sql` | A cancellation saves what it owes (`signups.refund_owed_cents`) as it cancels, so a refund interrupted before or after Stripe is finished by an hourly job (`refund-retry`, which calls `send-refunds`) and never sent twice. `coach_refunds_due()` lists what has not gone through, however old. |
 | `20261219021304_recurring_checkout_and_pack_refunds.sql` | A player has one membership Checkout open at a time (`recurring_checkouts`), so two tabs or a double tap can't start two subscriptions, and a second subscription never replaces the one in use. Choosing another plan, or the same one at a new price, closes the open Checkout first. A pack refund reserves its sessions and amounts when it starts, so bookings and cancellations can't change it, and a failed or refused refund puts them back. |
-| `20261219024344_late_refund_failures.sql` | Stripe can accept a refund and take it back days later. `record_refund_failed` undoes that refund once, with its own line in the payment history, and Reports lists it until the money is refunded again or the entry is marked as looked at. A cancelled signup's failed refund is not sent again by itself. |
+| `20261219024344_late_refund_failures.sql` | Stripe can accept a refund and take it back days later. `record_refund_failed` undoes that refund once, with its own line in the payment history, and Reports lists it until the money is refunded again or the entry is marked as looked at. A canceled signup's failed refund is not sent again by itself. |
 | `20261223080000_preferred_cap_numbers.sql` | Players rank up to three favourite cap numbers on their Account page (`profiles.cap_numbers`, with the date each was added); coaches see them on an event's roster and download, never on practices, Olympic Club or bootcamps. |
 | `20261223200000_data_retention.sql` | A nightly job (`old-records-retention`, `prune_old_records()`) deletes emails and phone alerts after 90 days, discount-code tries after 30 days and the activity log after 2 years. Payments are never deleted. |
 | `20261223230000_app_errors.sql` | Script errors on people's phones are recorded without who they came from (`app_errors`, 90 days), and "Report a problem" sends a note. `report_app_error` is the second function signed-out visitors can call; it only adds, up to a daily limit. Coaches read both in Reports, Problems. |
@@ -44,7 +44,7 @@ Dec 22, 2026, without changes to the wording.
 | `20261225160000_welcome_back.sql` | `my_season` also says when a player's last practice was over 60 days ago, so the site can welcome them back when they book again. |
 | `20261225210000_app_address.sql` | Links in emails and phone alerts use `https://app.tsunamipolo.org`, the app's address since the move from `signup.tsunamipolo.org`. |
 
-## Status log (from HANDOFF.md, Dec 13 to Dec 22, 2026)
+## Status log (Dec 13 to Dec 22, 2026)
 
 Pending deployment: `20261219185000_coach_charge_attempts.sql` persists each saved-card charge's Stripe parameters,
 idempotency key and initiating admin. A retry checks consent and the debt immediately before replaying the exact request.
@@ -259,7 +259,7 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
 - `037_olympic_club_name.sql` (applied Dec 16): James then asked to drop "tournament". History says "Olympic Club";
   sentences in the app say "Olympic Club session" again, as before 036.
 - Fixed Dec 16 (site only): a TeamUp booking carried onto a session here has no account yet (`practice_roster.user_id`
-  is null). The "who's going" initials took their colour from the account ID and threw, so one leftover TeamUp booking
+  is null). The "who's going" initials took their color from the account ID and threw, so one leftover TeamUp booking
   on the Dec 15 practice left every signed-in player on "Loading practices…". `hue()` now falls back to the name and
   can't throw; a site check covers TeamUp rows on cards. Found by the live site test before inviting testers.
 - `20261218022434_staff_invites.sql` (applied Dec 18): admins add staff by email before they have an account
@@ -269,12 +269,12 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
   on the live project; their emails are in `public.staff_invites`, not in the repo. Tested locally (16 checks) and
   through real Supabase Auth sign-ups on the live project (confirmed at sign-up, and confirmed later).
 - `20261218023554_pack_needs_bootcamp.sql` (applied Dec 18): James asked that the bootcamp pack only show while a
-  bootcamp is scheduled. `bootcamp_scheduled()` (any bootcamp not cancelled and not started) is now part of
+  bootcamp is scheduled. `bootcamp_scheduled()` (any bootcamp not canceled and not started) is now part of
   `pack_problem` and of `my_pack().on_sale`, so the Account page hides the pack and `start_pack_purchase` refuses it
   when none is scheduled. Setup says so under "On sale". Live: no bootcamp is scheduled, so the pack is hidden.
 - Refunds and practice limits (applied and deployed Dec 18, after a review of the app): `20261219011511_practice_limits.sql` and
   `20261219011538_refunds_owed.sql`.
-  - Refunds: cancelling commits in the database, then refunds in Stripe. A crash between the two used to leave the
+  - Refunds: canceling commits in the database, then refunds in Stripe. A crash between the two used to leave the
     player without the spot or the money, with nothing retrying it. `signups.refund_owed_cents` now records what is
     owed in the same transaction, `refunds_due()` is that minus what has been refunded, and `refundSignupWith` records
     anything already in Stripe before it sends the rest. The `refund-retry` cron job calls `send-refunds` hourly.
@@ -303,14 +303,14 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
 - Refunds that fail after Stripe accepted them (applied and deployed Dec 18, **not yet tried with Stripe itself**):
   `20261219024344_late_refund_failures.sql`. Stripe can report a refund as sent and take it back up to 30 days later, for
   example when the card is closed. The app used to keep saying the money went back.
-  - Events: `refund.failed`, and `refund.updated` for a refund cancelled in the dashboard. Both call
+  - Events: `refund.failed`, and `refund.updated` for a refund canceled in the dashboard. Both call
     `record_refund_failed`, only when the refund's status is `failed` or `canceled`. Other updates change nothing.
   - Ledger: the failed refund keeps its line and gets a second one that takes it back (`<refund id>-failed`), dated when
     it failed, so a closed month's totals don't change. `refund_failures` has one row per failed refund, so a repeated
     event changes nothing. A refund of a payment this app didn't take is ignored (TeamUp shares the Stripe account).
   - Signups: a failure after the cancellation is **not** sent again by `refund-retry`, which would repeat to the same dead
     card. `refunds_due()` leaves it out; an admin refunds it from Payments, as credit or to the card. If a partial refund
-    failed before the player cancelled, the cancellation's own refund is still sent.
+    failed before the player canceled, the cancellation's own refund is still sent.
   - Memberships: what came back can be refunded again from Payments.
   - Packs already refunded: the sessions stay off. Payments offers only the amount that came back, as credit or to the card.
   - Packs still being refunded: the refund is called off and the sessions come back. An admin starts it again.
@@ -327,7 +327,7 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
     Problems. Then run the money check, which should list nothing for that charge.
   - Money check (deployed Dec 18): Stripe confirmed that its docs don't say whether a
     charge's `amount_refunded` drops when a refund fails later. The check now adds up the charge's refunds, leaving out
-    failed and cancelled ones, so it is right either way. Before, it could say the player had money that came back.
+    failed and canceled ones, so it is right either way. Before, it could say the player had money that came back.
     It asks Stripe once more per refunded charge: a run by hand after the deploy took 9 seconds for 87 charges.
 - `038_teamup_people_speed.sql` (applied Dec 16): the TeamUp tab took 3.5 s with the real import (470 people), long
   enough for the live test to time out. Nearly all of it was the "same name as someone else" flag: comparing every
@@ -372,7 +372,7 @@ Practice scheduling and TeamUp payment updates (Dec 17, 2026, Pacific): Supabase
 pro-rata bootcamp pack refunds, plus roster notes and updated member reports. Checkout and the Stripe webhook run
 in test mode. Phone alerts are enabled using the club's VAPID keys. The private key is in Supabase secrets and the
 public key is in the site's configuration. A disposable player opted in on the live site in Chrome with a phone
-viewport. Cancelling a free test practice through the live coach endpoint produced one notification in that browser,
+viewport. Canceling a free test practice through the live coach endpoint produced one notification in that browser,
 and the scheduled sender recorded it as sent. The test accounts and practice were removed.
 
 Hosted Monthly renewal rehearsal (Dec 21, 2026, Pacific): passed on the live site and production, Stripe in test mode.
@@ -400,7 +400,7 @@ Hosted Annual bank (ACH) rehearsal (Dec 21, 2026, Pacific): passed. `checkout.se
 the test webhook endpoint first. James bought Annual on the live site with Stripe's test bank accounts.
 - A failing account (insufficient funds, R01), on two players: Stripe left the payment unpaid, the attempt became
   `failed`, and no payment or membership was recorded. A TeamUp Annual on one of them was unchanged.
-- A succeeding account, on the player whose Monthly had been cancelled to end Feb 24 (test clock): $600 collected,
+- A succeeding account, on the player whose Monthly had been canceled to end Feb 24 (test clock): $600 collected,
   one membership payment (receipt 1513), and the membership became Annual to Feb 24, 2028, starting when the paid
   Monthly ends. When that subscription ends, `apply_subscription` ignores it (`superseded`): the Annual covers longer.
 - All webhook deliveries returned 200.
@@ -450,7 +450,7 @@ The site is served by Cloudflare Pages (checked Dec 14). The WordPress menu link
 and the Edge Functions on the project match `main` (Dec 15).
 James is the first coach (Dec 12). Next: custom SMTP for sign-up emails, then the TeamUp import and claim flow.
 
-## Open questions as they stood on Dec 21, 2026 (the current list is in HANDOFF.md)
+## Open questions as they stood on Dec 21, 2026
 
 From README.md:
 
@@ -469,7 +469,7 @@ From README.md:
   session credits (a coach-set tier with an end date can carry a membership over without charging again). The import
   needs the export's column headers and the kinds of passes TeamUp sold, to map them.
 
-From HANDOFF.md, "Things to confirm with James before launch":
+Early launch questions:
 
 Answered ones are listed under Status. Still open (also in README, Open questions): review the privacy policy draft;
 which tiers to add; the Stripe account and dashboard access; Google sign-in; an email sender; TeamUp export
@@ -484,7 +484,6 @@ columns and pass types.
 | `supabase/migrations/001_schema.sql` | Done and **tested**. Tables, RLS, signup/waitlist/hold/membership/refund rules. |
 | `tests/db_test.sql` | 43 checks, all passing against local Postgres 16 with a stubbed `auth` schema. |
 | `supabase/functions/_shared/lib.ts` | Written, untested (no Deno here). Stripe + service-role clients, auth helper, customer creation. |
-| `prototype/artifact-index.html` | The working **UI prototype** (single file, claude.ai artifact, uses a different data layer). Reuse its markup, CSS and render code. |
 
 Run the DB tests:
 
@@ -506,7 +505,7 @@ createdb t1 && psql -v ON_ERROR_STOP=1 -q t1 -f tests/db_test.sql   # ends with 
    - `cancel-practice` (coach only): set `practices.cancelled = true`, refund every confirmed Stripe-paid signup, cancel all active signups.
    - `billing-portal`: POST, returns a Stripe Billing Portal URL for the caller's customer (needs `stripe_customer_id`).
    - `supabase/config.toml` with `[functions.stripe-webhook] verify_jwt = false`.
-2. **Site** in `site/` (static): `config.js` (Supabase URL, anon key, site URL), `index.html`. Port `prototype/artifact-index.html`: replace its db layer with supabase-js. Screens: sign in (Google + email/password + create account), Practices (All / My practices), Account (profile, club details, membership panel, payment history), Coach tools. Poll or refetch about every 15 s and after actions; no realtime needed.
+2. **Site** in `site/` (static): `config.js` (Supabase URL, anon key, site URL), `index.html`. Static UI backed by supabase-js. Screens: sign in (Google + email/password + create account), Practices (All / My practices), Account (profile, club details, membership panel, payment history), Coach tools. Poll or refetch about every 15 s and after actions; no realtime needed.
 3. **`supabase/seed.sql`**: schedule from TeamUp (below), generated with `generate_series` in `America/Los_Angeles`. Set `opens_at` and `cancel_by` from `settings`.
 4. **README** with deploy steps (below) and a **cron** line: `select cron.schedule('expire-holds','*/5 * * * *','select public.expire_holds()');`
 5. Test the Stripe flow in **test mode** end to end before any live key. Nothing in `functions/` has been run yet.
@@ -532,4 +531,3 @@ Click Field or Goalies on a practice, then call RPC `claim_spot(practice, role)`
 
 ## Earlier prototype
 
-A claude.ai artifact version (no real payments; manual "I have paid" + coach confirmation) is published at https://claude.ai/artifact/EX9cmy7FF51WPT8wvwhvzW. It is a UI reference only and will be retired once this replaces it.

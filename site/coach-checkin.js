@@ -1,3 +1,4 @@
+// @ts-check
 // Staff check-in, team assignments, walk-ins, and end-of-practice attendance.
 import { createCheckinQueue } from "./checkin-queue.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
@@ -449,7 +450,7 @@ export function createCoachCheckin({
       over = null;
       // Ignore the click following a pointer drop.
       c.droppedAt = Date.now();
-      if (box) move(id, box.dataset.team || null);
+      if (box) move(id, /** @type {HTMLElement} */ (box).dataset.team || null);
       else renderRows();
     }
     return {

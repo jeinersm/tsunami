@@ -57,7 +57,7 @@ const EXPECTED_REFUSALS = [
   "You are already signed up for this.",
   "Field limit is below the number of booked or held spots.",
   "Goalie limit is below the number of booked or held spots.",
-  "This has been cancelled.",
+  "This has been canceled.",
   "A practice at this pool already starts at that time.",
   "These bootcamp credits are no longer available. Please try booking again.",
   "They have no membership to pause.",
@@ -818,7 +818,7 @@ async function run(seed: number) {
         );
       }
     }
-    // 8. A paid booking that is cancelled gets the published share back: all of it when the club cancels or the player
+    // 8. A paid booking that is canceled gets the published share back: all of it when the club cancels or the player
     //    cancels before the full-refund deadline; until the cancellation deadline, a member or session credit gets the
     //    session back, and card or account credit gets the practice's late share; after it, nothing.
     for (const r of after.filter((r) => r.status === "cancelled" && PAID_VIA.includes(r.paid_via ?? ""))) {

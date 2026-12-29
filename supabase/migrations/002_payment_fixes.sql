@@ -22,7 +22,7 @@
 -- Schema additions
 -- ---------------------------------------------------------------------------
 
--- Memberships cover 8 practices per calendar month (James, Dec 2026; HANDOFF said 10).
+-- Memberships cover 8 practices per calendar month (James, Dec 2026).
 alter table public.plans alter column practices_per_month set default 8;
 
 alter table public.signups add column if not exists promoted_at timestamptz;

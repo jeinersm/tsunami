@@ -1,5 +1,5 @@
 // @ts-check
-// Errors, shown where they happen (gold star plan F27). A form error goes under its field and is tied to it for screen
+// Errors, shown where they happen. A form error goes under its field and is tied to it for screen
 // readers; anything else goes beside the button that was tapped, on the same card, panel or dialog. It stays there,
 // through redraws, until the next try from that place, Dismiss, or another page. Toasts only confirm.
 import { add, h } from "./view-helpers.js?v=__BUILD__";

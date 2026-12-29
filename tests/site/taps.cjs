@@ -1,4 +1,4 @@
-// Tap sizes (gold star plan F32), measured at the end of every scenario in the browser suite: everything a thumb has to
+// Tap sizes, measured at the end of every scenario in the browser suite: everything a thumb has to
 // hit is at least 44 by 44 pixels. Links inside a sentence are left out, as in WCAG 2.2 (2.5.8).
 const LEAST = 44;
 // The team picker fits 2 to 4 teams of players on a phone, side by side, so it keeps to WCAG's floor instead.

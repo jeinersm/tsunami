@@ -1,4 +1,4 @@
--- Video clips (D7, docs/gold-star-plan.md): external video links (e.g. YouTube) attached to a play or skill.
+-- Video clips: external video links (e.g. YouTube) attached to a play or skill.
 -- Nothing loads from the video site until a player taps the link. Tables stay locked behind security definer RPCs.
 
 create table public.video_clips (

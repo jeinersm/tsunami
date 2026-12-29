@@ -1,3 +1,4 @@
+// @ts-check
 // The player's schedule: practice cards, booking, paying, cancelling, the waitlist banners, calendar files, the
 // install button, and the return from Stripe Checkout. Every booking decision is the database's (claim_spot,
 // switch_role, cancel_signup_db, ...); this file shows what it answers.
@@ -127,7 +128,7 @@ function claim(p, role, show) {
       const s = await rpc("claim_spot", { p_practice: p.id, p_role: role });
       if (s.status === "pending") return await startCheckout(s.id, p.id);
       if (s.status === "waitlist") {
-        return "You are on the " + role + " waitlist. If a spot opens you get first chance at it.";
+        return "You're on the " + role + " waitlist. If a spot opens you get first chance at it.";
       }
       youreIn(s.id, show);
       return {
@@ -660,9 +661,11 @@ function spotPanel(p, b) {
         h("b", { text: "USA Water Polo" }),
         warn,
         " ",
-        usawPrompting(S.me?.usaw_status)
-          ? null
-          : h("a", { href: "#account", text: "Update your expiration date", onclick: account.startEditing }),
+        usawPrompting(S.me?.usaw_status) ? null : h("a", {
+          href: "#account",
+          text: "Update your expiration date",
+          onclick: /** @type {any} */ (account).startEditing,
+        }),
       ),
     );
   }
@@ -1189,7 +1192,7 @@ function statusBanners() {
   ].filter(Boolean);
 }
 
-// The "needs you" area (gold star plan F29): everything waiting for the player in one list, most urgent first, each
+// The "needs you" area: everything waiting for the player in one list, most urgent first, each
 // with one button. Up to three show; of more, two and a button for the rest, so the practices start on the first screen.
 const NEEDS_SHOWN = 3;
 const need = (key, cls, title, detail, button) =>
@@ -1376,7 +1379,7 @@ function isFirstRun() {
   const confirmed = S.me.profile_confirmed_at;
   return !confirmed || missingAgreements().some((a) => ms(a.published_at) <= ms(confirmed));
 }
-// The first-run checklist (gold star plan F33): every step on one card, done or not.
+// The first-run checklist: every step on one card, done or not.
 function firstRun(steps) {
   const all = [{ name: "Create your account", done: true }, ...steps];
   return h(

@@ -1,4 +1,4 @@
-// The main journeys in real Mobile Safari, in the iOS Simulator (gold star plan F39). Playwright's iPhone is Chromium
+// The main journeys in real Mobile Safari, in the iOS Simulator. Playwright's iPhone is Chromium
 // or a desktop WebKit wearing an iPhone's size; this is the browser players have, with its own keyboard, touch
 // scrolling, bars and Back. Driven through Appium, which touches the screen as a finger does. Apple's own safaridriver
 // leaves the finger down after a tap, and most journeys failed even when it was told to lift it (December 2026).

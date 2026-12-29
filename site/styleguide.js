@@ -63,7 +63,7 @@ function parts() {
   const field = (label, control) => h("label", { class: "f" }, label, control);
   return [
     part(
-      "Colours",
+      "Colors",
       h(
         "div",
         { class: "swatches" },

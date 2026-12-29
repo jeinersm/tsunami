@@ -8989,7 +8989,7 @@ select pg_temp.as_user(null);
 rollback;
 
 
--- Foreign-key indexes and one read policy for account credit (20261222090000, gold star plan F4): every foreign key has
+-- Foreign-key indexes and one read policy for account credit (20261222090000): every foreign key has
 -- an
 -- index starting with its columns, and account_credit's two read policies are one, with the same reach.
 \i supabase/migrations/20261222090000_fk_indexes_credit_policy.sql
@@ -9028,7 +9028,7 @@ select pg_temp.chk('fkidx: signed out, a signed-in-role request with no user rea
 reset role;
 rollback;
 
--- Architecture rules (docs/architecture.md, "Rules the tests enforce"; gold star plan F21). These hold for every table
+-- Architecture rules. These hold for every table
 -- and function in the app's schemas, so a new one that breaks a rule fails here. The code's half of the rules is in
 -- tests/functions/architecture_test.ts.
 \i supabase/migrations/20261222100000_least_privilege_grants.sql
@@ -9175,7 +9175,7 @@ select pg_temp.chk('caps: closing an account clears its ranking',
   (select cap_numbers is null and cap_numbers_added is null from public.profiles where id = :'CN_O'));
 rollback;
 
--- Errors from people's phones (gold star plan F40).
+-- Errors from people's phones.
 begin;
 \set AE_C 7d000000-0000-0000-0000-0000000000a1
 \set AE_P 7d000000-0000-0000-0000-0000000000a2
@@ -9301,7 +9301,7 @@ select pg_temp.chk('retention: nobody can call it but the scheduled job',
   and not has_function_privilege('service_role', 'public.prune_old_records()', 'execute'));
 rollback;
 
--- ---- alerts when something stops working (20261224010000_app_alerts.sql, gold star plan F12) ----
+-- ---- alerts when something stops working (20261224010000_app_alerts.sql) ----
 begin;
 reset role;
 -- Control database size independently of the local server and its other test databases.
@@ -11975,5 +11975,7 @@ select pg_temp.chk('late notices: a failed payment''s notice arriving after it w
    from public.payment_failures where stripe_invoice_id = 'in_notice')
   and not exists (select 1 from public.email_outbox where user_id = :'LN_P'));
 rollback;
+
+\i supabase/migrations/20261229200000_us_english_copy_sweep.sql
 
 \echo ALL DB TESTS PASSED

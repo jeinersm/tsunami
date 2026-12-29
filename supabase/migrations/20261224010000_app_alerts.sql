@@ -1,4 +1,4 @@
--- Alerts when something stops working (gold star plan F12). Every 5 minutes this checks that the site loads, that the
+-- Alerts when something stops working. Every 5 minutes this checks that the site loads, that the
 -- Edge Functions answer, that no email is stuck, that the nightly money check ran and found nothing, and that phones
 -- aren't reporting a burst of new errors. Admins get an email and a phone alert when a problem starts, and an email
 -- when it is over.

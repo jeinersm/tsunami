@@ -1,3 +1,4 @@
+// @ts-check
 // Diagnostic recorder, loaded only when the address has ?debug=1 (see the top of app.js). It writes down every tap,
 // every scroll the page's code asks for (with where in the code it was asked), every focus change, and any jump in the
 // scroll position, and shows them in a small panel with a "Copy log" button, so a problem seen in someone's own
@@ -54,7 +55,9 @@
       (outerWidth && innerWidth ? Math.round(outerWidth / innerWidth * 100) + "%" : "?") + " | pixel ratio " +
       devicePixelRatio +
       " | app.js " +
-      (performance.getEntriesByType("resource").find((r) => /\/app\.js$/.test(r.name.split("?")[0])) || {})
+      /** @type {any} */ (performance.getEntriesByType("resource").find((r) =>
+        /\/app\.js$/.test(r.name.split("?")[0])
+      ) || {})
         .decodedBodySize +
       " bytes",
   );
@@ -88,14 +91,19 @@
   addEventListener("click", (e) => {
     if (panel && panel.contains(e.target)) return;
     flush();
-    const el = e.target.closest("button, a, summary, input, label, select") || e.target;
+    const el =
+      /** @type {Element} */ (e.target).closest("button, a, summary, input, label, select") || /** @type {Element} */
+        (e.target);
     user("tap");
     note(
       "tap: " + describe(el) + (el.getAttribute && el.getAttribute("href") ? " href=" + el.getAttribute("href") : ""),
     );
   }, true);
   addEventListener("keydown", (e) => {
-    if (/^(Arrow|Page|Home|End| )/.test(e.key) && !/INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName)) {
+    if (
+      /^(Arrow|Page|Home|End| )/.test(e.key) &&
+      !/INPUT|TEXTAREA|SELECT/.test(/** @type {any} */ (e.target || {}).tagName)
+    ) {
       lastScrollInput = now();
     }
     if (/^(Tab|Enter|Escape)$/.test(e.key)) {

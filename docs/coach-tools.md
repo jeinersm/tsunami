@@ -77,7 +77,7 @@ The row at the top has four groups: **Today** (Practices), **People** (Members, 
   referee or as a mentor, see suggested pairs, and work out equal quarters from the minutes and the number of teams.
 - **Club events** (account menu and Training; off until an admin turns them on): coaches add socials, fundraisers,
   volunteering and meetings, with a ticket link and shifts. Members say they're going, bring one guest and take shifts.
-  Cancelling keeps the event on the list, marked, and sends a phone alert to members going who have alerts on.
+  Canceling keeps the event on the list, marked, and sends a phone alert to members going who have alerts on.
 - **Volunteer shifts** (off until an admin turns them on): once an event has started, coaches record who worked each
   shift. Members see their count for the quarter on their Account page, and can save when their ABC certificate expires.
   Reports, Volunteers has the club's record, a CSV and a form for shifts worked elsewhere.
@@ -99,7 +99,7 @@ The row at the top has four groups: **Today** (Practices), **People** (Members, 
   Above it: **Still owed** (players a coach added who have not paid: Charge card, Copy Pay link, Mark paid, Waive) and
   **Failed membership payments** (Stripe's retries, and when coverage stops).
 - **Setup**: a **pause switch** for bookings and payments (admins; for the switch from TeamUp or a problem after
-  opening: players cannot book, claim, switch role, pay or buy, while Stripe events, refunds, emails, cancelling and
+  opening: players cannot book, claim, switch role, pay or buy, while Stripe events, refunds, emails, canceling and
   coach actions carry on; held spots get back the time lost on resume), **feature switches** (below), prices and refund rules (with who changed them last), tiers, agreements (code of conduct, privacy
   policy and the USA Water Polo agreement, versioned; a new version keeps the statements players tick, one per line,
   unless the coach edits them, and asks everyone to agree again unless the coach unticks that; the USA Water Polo

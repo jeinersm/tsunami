@@ -2,7 +2,7 @@
 
 What the app does and why, as James decided it. The rules themselves are database functions
 (see [architecture.md](architecture.md)); this page is the reference for what they should do. Moved here from README.md
-and HANDOFF.md on Dec 22, 2026, without changes to the wording.
+on Dec 22, 2026, without changes to the wording.
 
 ## Booking, waitlist and refunds in brief
 
@@ -18,7 +18,7 @@ Refunds when a player cancels (TeamUp's rule, Dec 12; set in Coach tools, Setup,
 signs up):
 - **2 hours** or more before: full refund. Members get the practice back.
 - Later: a late cancel with no refund. For members it counts against their 8 practices that month.
-- A coach removing someone, or cancelling the practice, always refunds in full. Events can be set to "No refunds".
+- A coach removing someone, or canceling the practice, always refunds in full. Events can be set to "No refunds".
 - A refund that doesn't go through is tried again every hour, without refunding twice. Until then it is listed under
   Coach tools, Today, Needs attention.
 - Stripe can also take back a refund it accepted, up to 30 days later (a closed card, for example). The app then stops
@@ -43,7 +43,7 @@ Pricing and plans
   access; they never cover fees. TeamUp's "Tsunami Member" and "Tsunami Waitlist" ($0 tags) are not migrated.
 
 Cancellations and refunds (replaces 24 h full / 50% / 3 h)
-- TeamUp rule: cancelling **2 h or more** before start is a full refund; later is a late cancel with no refund.
+- TeamUp rule: canceling **2 h or more** before start is a full refund; later is a late cancel with no refund.
 - A member's late cancel counts against their 8 practices a month.
 
 Waitlist and sign-up timing (TeamUp defaults; coaches can change each in Setup)
@@ -105,11 +105,11 @@ Migration from TeamUp
 - **Plays** (`my_plays`, `play_details`): coaches and admins after two-step sign-in, and players who have been to a
   practice here or in TeamUp (James, Dec 25 2026). It counts as for the season below. Not a blocked player, and not
   someone with only an account: anyone can make one, other teams included.
-- **Season** (`my_season`): a calendar year, Pacific time (Claude's choice, Dec 25 2026; James can change it). Practices,
+- **Season** (`my_season`): a calendar year, Pacific time. Practices,
   Olympic Club sessions and bootcamps count once they end, unless marked a no-show; events don't.
-  Someone whose last one was over 60 days ago (also Claude's choice) gets a "Welcome back!" when they book again.
+  Someone whose last one was over 60 days ago gets a "Welcome back!" when they book again.
 - Each practice has a Field list (default 28) and a Goalie list (default 4) with separate caps.
-- Memberships: **annual, quarterly and monthly** plans (`plans`: `interval` month/year + `interval_count`, so quarterly is 1 x 3 months). Each covers **8 practices per calendar month (Pacific)** (was 10 in the first brief; corrected by James) while active (`plans.practices_per_month`). Past the allowance, drop-in price applies. Cancelling in time gives the credit back; a late cancel still uses it. A membership set to end before the practice does not cover it.
+- Memberships: **annual, quarterly and monthly** plans (`plans`: `interval` month/year + `interval_count`, so quarterly is 1 x 3 months). Each covers **8 practices per calendar month (Pacific)** (was 10 in the first brief; corrected by James) while active (`plans.practices_per_month`). Past the allowance, drop-in price applies. Canceling in time gives the credit back; a late cancel still uses it. A membership set to end before the practice does not cover it.
 - Tiers (`tiers`, `profiles.tier_id`): a coach-set tier wins until `tier_until`; otherwise Member with an active
   membership, else Drop In. `pricing_for` decides blocked, free, event price, comp, membership allowance, then the tier
   or practice price. Events are never covered by memberships or Comp.
@@ -198,10 +198,10 @@ Migration from TeamUp
   `settings.financial_aid_email` (secretary@tsunamipolo.org until an admin sets one).
 - New-player drop-in limit (`new_player_dropin_cap`, off until an admin turns it on; built Dec 28 in 20261229100000): a
   new player can book 3 drop-in practices (`settings.new_player_dropins`), then needs a membership. Confirmed, held and
-  waitlisted practices count; cancelled ones and ones a membership, credit or coach covered don't. Olympic Club,
+  waitlisted practices count; canceled ones and ones a membership, credit or coach covered don't. Olympic Club,
   bootcamps and events aren't limited. A new player (James, Dec 28) has no linked TeamUp account, or came to their first
   practice on or after `settings.new_player_from` (Jan 1, 2027; an admin can change it). An admin can also set one player
-  as new or not new on the Members page (`profiles.new_player`). Claude's choices, which James can change: anyone who has
+  as new or not new on the Members page (`profiles.new_player`). Default rule: anyone who has
   had a membership, and staff, have no limit; an invite gets past it for one practice; coaches can add walk-ins.
 - Reasons for aid (`grant_reason` on discount codes, Complimentary and coaches' credits): Financial aid
   (`scholarship`), Board member discount (`board_50`), Coach, Promotion or Other. The Treasurer report adds up the value
@@ -239,7 +239,7 @@ Doc (linked from agreement version 1 on the project).
 - Supabase tables: `practices`, `practice_signup_counts` (view), `practice_roster` (view), `practice_waitlist` (view with `place`), `signups`, `waitlist`, `goalie_alerts`, `admin_invites`, `invite_requests`, `settings`, `no_shows`. Fonts: Bebas Neue + DM Sans.
 - UI: All / My practices tabs; cards with date block, venue, time, address, optional coach note, avatars + "N going" + roster; dark "signups" panel with Field (x/24) and Goalies (x/4) meters; "Switch to Goalie - Free", "Cancel spot", "Free cancellation until ..." banner; signups open at a set time ("Opens in 2d 18h"); Account page (profile, phone, USAW member #/expiry, birthday, emergency contact, code of conduct, email, password, payment history with All/Paid/Refunded filter and receipts); user chip with a "DROP IN" tag.
 - Do **not** copy Fog's logo or name. Tsunami branding only.
-- The app wears the club's 2026 colours: Light Teal `#6aaa92` and Dark Teal `#548972` lead, with a deeper step,
+- The app wears the club's 2026 colors: Light Teal `#6aaa92` and Dark Teal `#548972` lead, with a deeper step,
   `#436e5b`, for the header, links and the main button. The old blues are only for the club's history, and International
   Orange only for special moments. Errors are crimson with a "!". The wave "T" is the team logo in those teals, in white
   and pale teal on the header (`site/icons/`). The cream page `#fffaf2`, Playfair Display headings and Jost text still

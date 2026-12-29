@@ -3,7 +3,7 @@
 Every short message the site shows, written by `scripts/list_messages.py`; run it after changing one, and read
 the new line here. CI checks the list is current.
 
-How they sound (gold star plan, F48): like a teammate. Short and plain, "can't" rather than "cannot", never
+How they sound: like a teammate. Short and plain, "can't" rather than "cannot", never
 blaming the player. An error says what to do next. If money is involved, it says where the money is.
 
 `…` is filled in as the app runs, such as a name or a price, and a message built from parts is listed in parts.
@@ -50,7 +50,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No account with that email yet. They need to sign up first. _(coach-teamup.js)_
 - Pick a record from the list. _(coach-teamup.js)_
 - Publication is still queued. Check the TeamUp import status before trying again. _(coach-teamup.js)_
-- They are connected to two different accounts. Disconnect one first. _(coach-teamup.js)_
+- They're connected to two different accounts. Disconnect one first. _(coach-teamup.js)_
 - Couldn't read the file.… Nothing was changed. _(coach-usawp.js)_
 - CSV record … has a different number of fields than its header. _(csv.js)_
 - The CSV ends inside a quoted field. _(csv.js)_
@@ -85,7 +85,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - …. Open Manage billing to fix your payment. _(account.js)_
 - Couldn't load this page (…). _(app.js)_
 - Test version: no real money is taken. _(app.js)_
-- This site is not set up yet: add the Supabase URL and anon key to config.js. _(app.js)_
+- This site isn't set up yet: add the Supabase URL and anon key to config.js. _(app.js)_
 - To pay at Stripe's checkout, use card 4242 4242 4242 4242 with any future expiration date and any 3-digit security code. _(app.js)_
 - Your account is closed. Thanks for playing with SF Tsunami. _(app.js)_
 - Try again _(app.js, saved-schedule.js)_
@@ -160,7 +160,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Choose only one … report at a time. Nothing was imported. _(coach-teamup.js)_
 - Couldn't confirm the import's status. Check the TeamUp summary before retrying. _(coach-teamup.js)_
 - Import failed.… Nothing was imported. _(coach-teamup.js)_
-- Import failed.… The live import was not changed. _(coach-teamup.js)_
+- Import failed.… The live import wasn't changed. _(coach-teamup.js)_
 - Published … _(coach-teamup.js)_
 - TeamUp publication failed. Check the TeamUp summary before trying again. _(coach-teamup.js)_
 - The import is still queued for atomic publication. Check TeamUp before trying again. _(coach-teamup.js)_
@@ -324,7 +324,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Entry saved. _(off-stripe.js)_
 - Play saved. _(play-editor.js)_
 - Play removed. _(plays.js)_
-- Cancelled. … refund _(pool-closure-dialog.js)_
+- Canceled. … refund _(pool-closure-dialog.js)_
 - Pool closure sent to the notification queue. _(pool-closure-dialog.js)_
 - Pool closure sent. … refund _(pool-closure-dialog.js)_
 - This practice is already canceled. _(pool-closure-dialog.js)_
@@ -346,12 +346,12 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Spot canceled. Your refund is on its way. _(practices-view.js)_
 - Spot canceled. … is on its way back to your card. _(practices-view.js)_
 - Switched to _(practices-view.js)_
-- You are on the … waitlist. If a spot opens you get first chance at it. _(practices-view.js)_
 - You're checked in. Have a good …! _(practices-view.js)_
 - You're in (Complimentary). _(practices-view.js)_
 - You're in. _(practices-view.js)_
 - You're in. Covered by your membership. _(practices-view.js)_
 - You're in. Paid with a credit. _(practices-view.js)_
+- You're on the … waitlist. If a spot opens you get first chance at it. _(practices-view.js)_
 - Referee level saved. _(referees.js)_
 - Coach note cleared. _(skills.js)_
 - Private coach note saved. _(skills.js)_
@@ -432,7 +432,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Leave without saving? _(practice-plan.js)_
 - This plan has changes that aren't saved. _(practice-plan.js)_
 - Delete this …? _(practice-scheduling.js)_
-- Nobody has signed up, so it is simply removed. _(practice-scheduling.js)_
+- Nobody has signed up, so it's removed. _(practice-scheduling.js)_
 - Book it _(practices-view.js)_
 - Book …?…, …. …. _(practices-view.js)_
 - Cancel spot _(practices-view.js)_
