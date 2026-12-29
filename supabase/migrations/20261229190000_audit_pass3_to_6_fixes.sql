@@ -6,8 +6,7 @@
 -- 3. Idempotent Stripe dispute logging (log_stripe_dispute) so webhook retries don't duplicate
 --    activity_log entries.
 -- 4. record_refund_failed: recognize orphan tournament refund failures (pay.id is null).
--- 5. coach_set_monthly_focus: allow coaches (is_staff) alongside admins.
--- 6. my_data: include membership_pauses in personal data export.
+-- 5. my_data: include membership_pauses in personal data export.
 
 create or replace function public.pause_stripe_target(p_user uuid) returns jsonb
   language sql stable security definer
@@ -351,26 +350,6 @@ begin
 end;
 $$;
 
-create or replace function public.coach_set_monthly_focus(p_month date, p_focus text) returns void
-  language plpgsql security definer
-  set search_path to ''
-  as $$
-declare first date := date_trunc('month', p_month)::date; words text := btrim(coalesce(p_focus, ''));
-begin
-  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
-  if first is null then raise exception 'Pick a month.'; end if;
-  if char_length(words) > 200 then raise exception 'Keep the focus to 200 characters.'; end if;
-  if words = '' then
-    delete from public.monthly_focus where month = first;
-  else
-    insert into public.monthly_focus (month, focus) values (first, words)
-      on conflict (month) do update set focus = excluded.focus;
-  end if;
-  perform public.log_action(auth.uid(), 'monthly_focus', null, null,
-    case when words = '' then 'Cleared the focus for ' else 'Set the focus for ' end
-      || to_char(first, 'FMMonth YYYY'));
-end;
-$$;
 
 create or replace function public.my_data() returns jsonb
   language plpgsql stable security definer

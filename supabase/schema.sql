@@ -2386,7 +2386,8 @@ begin
   if pr.cancelled then raise exception 'This was cancelled.'; end if;
   if now() < public.checkin_opens(pr.starts_at) then
     raise exception '%', 'Check-in has not opened yet (30 minutes before the start). '
-      || case when public.is_admin() then 'Use Invite so they can sign up themselves.' else 'Until then they can sign up themselves.' end;
+      || case when public.is_admin() then 'Use Invite so they can sign up themselves.'
+              else 'Until then they can sign up themselves.' end;
   end if;
   if not public.is_admin() and now() > public.checkin_closes(pr.ends_at) then
     raise exception 'This ended more than a day ago. Ask an admin to add them.';
@@ -2394,11 +2395,13 @@ begin
   if p_role = 'goalie' and pr.goalie_cap = 0 then raise exception 'This has no goalie spots.'; end if;
   select * into p from public.profiles where id = p_user;
   if not found then raise exception 'No account for that player.'; end if;
+
   -- Lock order matches claim_spot / claim_held_spot: practices -> membership bucket -> signups.
   perform public.lock_membership_bucket(p_user, pr.starts_at);   -- 019
   select * into s from public.signups where practice_id = p_practice and user_id = p_user
     and status in ('pending', 'confirmed', 'waitlist') for update;
   if found and s.status = 'confirmed' then raise exception 'They are already on the list.'; end if;
+
   price := public.pricing_for(p_user, p_practice);
   via := price ->> 'via';
   if via = 'blocked' then raise exception 'Their account is blocked. Unblock them on the Members tab first.'; end if;
@@ -2416,8 +2419,9 @@ begin
 
   if s.id is not null then
     -- On the waitlist, or holding a spot to pay for: this replaces that.
-    update public.signups set status = 'confirmed', role = p_role, paid_via = via, amount_cents = amt, credit_id = credit,
-        hold_expires_at = null, owed_since = case when owed then now() end, discount_code_id = code, added_by = auth.uid()
+    update public.signups set status = 'confirmed', role = p_role, paid_via = via, amount_cents = amt,
+        credit_id = credit, hold_expires_at = null, owed_since = case when owed then now() end,
+        discount_code_id = code, added_by = auth.uid()
       where id = s.id returning * into s;
   else
     insert into public.signups (practice_id, user_id, role, status, paid_via, amount_cents, credit_id, owed_since,
@@ -3121,7 +3125,8 @@ begin
   end if;
   perform public.shift_membership_end(pz.user_id, days - pz.shift_days);
   perform public.log_action(auth.uid(), 'membership_pause', pz.user_id, null,
-    case when days = 0 then 'Removed the pause on ' else 'Ended early the pause on ' end || public.person_name(pz.user_id)
+    case when days = 0 then 'Removed the pause on ' else 'Ended early the pause on ' end
+      || public.person_name(pz.user_id)
       || '''s membership (' || to_char(pz.starts_on, 'FMMon FMDD') || '–' || to_char(pz.ends_on, 'FMMon FMDD') || ')');
   return jsonb_build_object('id', pz.id, 'shift_days', days, 'stripe_subscription_id', pz.stripe_subscription_id);
 end;
@@ -5427,7 +5432,7 @@ CREATE FUNCTION public.coach_set_monthly_focus(p_month date, p_focus text) RETUR
     AS $$
 declare first date := date_trunc('month', p_month)::date; words text := btrim(coalesce(p_focus, ''));
 begin
-  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
   if first is null then raise exception 'Pick a month.'; end if;
   if char_length(words) > 200 then raise exception 'Keep the focus to 200 characters.'; end if;
   if words = '' then
@@ -8574,28 +8579,6 @@ CREATE FUNCTION public.log_action(p_actor uuid, p_action text, p_subject uuid, p
 $$;
 
 --
--- Name: log_stripe_dispute(text, text, text, jsonb); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.log_stripe_dispute(p_action text, p_dispute_id text, p_summary text, p_details jsonb) RETURNS boolean
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-begin
-  perform pg_advisory_xact_lock(hashtextextended('stripe_dispute:' || coalesce(p_action, '') || ':'
-    || coalesce(p_dispute_id, ''), 0));
-  if exists (
-    select 1 from public.activity_log
-    where action = p_action and details ->> 'dispute_id' = p_dispute_id
-  ) then
-    return false;
-  end if;
-  perform public.log_action(null, p_action, null, null, p_summary, p_details);
-  return true;
-end;
-$$;
-
---
 -- Name: log_owed_charge(uuid, uuid, integer, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -8651,6 +8634,28 @@ begin
     perform public.log_action(actor, 'settings', null, null, 'Changed settings: ' || changes);
   end if;
   return null;
+end;
+$$;
+
+--
+-- Name: log_stripe_dispute(text, text, text, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.log_stripe_dispute(p_action text, p_dispute_id text, p_summary text, p_details jsonb) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended('stripe_dispute:' || coalesce(p_action, '') || ':'
+    || coalesce(p_dispute_id, ''), 0));
+  if exists (
+    select 1 from public.activity_log
+    where action = p_action and details ->> 'dispute_id' = p_dispute_id
+  ) then
+    return false;
+  end if;
+  perform public.log_action(null, p_action, null, null, p_summary, p_details);
+  return true;
 end;
 $$;
 
@@ -11272,8 +11277,6 @@ begin
       on conflict (stripe_id) do nothing;
   end if;
 
-  -- back_cents is what the player would have back had this refund worked. The ledger has no entry for a refund that
-  -- failed before it settled, so add it here. Without it the coaches' problems list counts nothing as missing.
   back := least(public.refunded_so_far(pay.stripe_id)
     + case when unposted_cancellation or unposted_coach then abs(p_amount) else 0 end, pay.amount_cents);
   insert into public.refund_failures (refund_id, payment_id, payment_intent, amount_cents, reason, back_cents)
@@ -23495,13 +23498,6 @@ REVOKE ALL ON FUNCTION public.log_action(p_actor uuid, p_action text, p_subject 
 GRANT ALL ON FUNCTION public.log_action(p_actor uuid, p_action text, p_subject uuid, p_practice uuid, p_summary text, p_details jsonb) TO service_role;
 
 --
--- Name: FUNCTION log_stripe_dispute(p_action text, p_dispute_id text, p_summary text, p_details jsonb); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.log_stripe_dispute(p_action text, p_dispute_id text, p_summary text, p_details jsonb) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.log_stripe_dispute(p_action text, p_dispute_id text, p_summary text, p_details jsonb) TO service_role;
-
---
 -- Name: FUNCTION log_owed_charge(p_signup uuid, p_actor uuid, p_amount integer, p_card text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -23521,6 +23517,13 @@ GRANT ALL ON FUNCTION public.log_refund(p_payment uuid, p_actor uuid, p_amount i
 
 REVOKE ALL ON FUNCTION public.log_safety_settings() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_safety_settings() TO service_role;
+
+--
+-- Name: FUNCTION log_stripe_dispute(p_action text, p_dispute_id text, p_summary text, p_details jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.log_stripe_dispute(p_action text, p_dispute_id text, p_summary text, p_details jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_stripe_dispute(p_action text, p_dispute_id text, p_summary text, p_details jsonb) TO service_role;
 
 --
 -- Name: FUNCTION member_covers(p_user uuid, p_start timestamp with time zone); Type: ACL; Schema: public; Owner: -
