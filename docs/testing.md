@@ -115,7 +115,8 @@ saves screenshots. GitHub Actions runs the phone and axe-core checks together in
 
 **Screenshot comparison.** On every pull request, the [Screens workflow](../.github/workflows/screens.yml) runs the
 browser suite twice, on `main` and on the pull request, and photographs the last screen of every scenario on a phone, a
-tablet and a desktop, in light and dark. The date is fixed (`FIXED_NOW` in `tests/site/screens.cjs`), so a picture
+tablet and a desktop, in light and dark. It also photographs the page scrolled down, with the account
+menu closed and open. The date is fixed (`FIXED_NOW` in `tests/site/screens.cjs`), so a picture
 changes only when the site or a scenario does. If any picture differs, the check fails and attaches a `screen-changes`
 report: open its `index.html` for the before, the after and the difference. No pictures are kept in the repo.
 
@@ -176,6 +177,7 @@ LAYOUT=1 node tests/site/smoke.cjs
   before, fails. So does anything on screen that moves when the page fetches and redraws with no news.
 - Every screen holds up with very long names, emails, places and notes, on a 320-pixel phone and with every font half
   as big again. Text off the screen, cut off or out of its box, controls on top of each other, or an empty screen fail.
+- A chart's labels stay inside the chart and off each other.
 
 Movement that is meant is listed with its reason in `MEANT`.
 

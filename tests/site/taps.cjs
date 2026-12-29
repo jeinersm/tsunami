@@ -2,7 +2,8 @@
 // hit is at least 44 by 44 pixels. Links inside a sentence are left out, as in WCAG 2.2 (2.5.8).
 const LEAST = 44;
 // The team picker fits 2 to 4 teams of players on a phone, side by side, so it keeps to WCAG's floor instead.
-const DENSE = ".team-panel", DENSE_LEAST = 24;
+// The caps in the play editor stand as close together as the players do.
+const DENSE = ".team-panel, .editor-pool", DENSE_LEAST = 24;
 
 const small = new Map(); // what is too small -> a scenario that shows it
 

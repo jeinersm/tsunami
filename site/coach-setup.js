@@ -1,8 +1,19 @@
 // Coach Setup settings and forms. The shell handles admin access and screen refreshes.
 import { planCovers, planEvery } from "./account.js?v=__BUILD__";
+import { GRANT_REASONS, grantReasonField } from "./coach-members.js?v=__BUILD__";
 import { fieldError, showProblem } from "./problems.js?v=__BUILD__";
 import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
-import { dt, explain, h, money, ms, pacificDate, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
+import {
+  dt,
+  explain,
+  h,
+  money,
+  ms,
+  pacificDate,
+  plural,
+  requiredAgreement,
+  shortDate,
+} from "./view-helpers.js?v=__BUILD__";
 
 export async function readCoachSetup(current, {
   readSettings,
@@ -57,7 +68,7 @@ const CODE_STATUS = {
 const AGREEMENT_KINDS = [["code_of_conduct", "Code of conduct"], ["privacy", "Privacy policy"], [
   "usa_water_polo",
   "USA Water Polo membership",
-]];
+], ["team_culture_pledge", "Team culture pledge"]];
 // The switches on the Features panel, in groups. A feature gets its entry here in the same change that builds it, so
 // every switch shown does something. Its key is in FEATURE_DEFAULTS (app-state.js) and feature_defaults() (database).
 export const FEATURES = [
@@ -74,6 +85,27 @@ export const FEATURES = [
     name: "Practice plans",
     on: "Coaches can plan a practice, and players see the plan on its card.",
     off: "Plans are hidden from everyone. Plans made earlier are kept.",
+  },
+  {
+    key: "incident_reporting",
+    group: "Safety and money",
+    name: "Safety and conduct page",
+    on: "The menu and Account page link to the club's report form, the Center for SafeSport and USA Water Polo.",
+    off: "The page and its links are hidden.",
+  },
+  {
+    key: "financial_aid_signpost",
+    group: "Safety and money",
+    name: "Financial aid note",
+    on: "The Account page tells players who to email about a scholarship or a reduced membership.",
+    off: "The note is hidden. Discount codes and Complimentary still work.",
+  },
+  {
+    key: "new_player_dropin_cap",
+    group: "Safety and money",
+    name: "New-player drop-in limit",
+    on: "New players need a membership once they reach the drop-in limit set under Safety and new players.",
+    off: "New players can book any number of drop-in practices.",
   },
   {
     key: "voting_standing",
@@ -97,6 +129,20 @@ export const FEATURES = [
     on: "Coaches can pin a Team news announcement to the top of Practices.",
     off: "Announcements show on the Team news page only.",
   },
+  {
+    key: "attrition_radar",
+    group: "Coaching",
+    name: "Check-in radar",
+    on: "The attendance report lists regulars who stopped coming and newcomers who came once.",
+    off: "The list is hidden.",
+  },
+  {
+    key: "referee_program",
+    group: "Coaching",
+    name: "Referee levels",
+    on: "Coaches can mark who is learning to referee and who can mentor them, and work out equal quarters.",
+    off: "The referee tools are hidden. The levels are kept.",
+  },
 ];
 
 export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
@@ -111,6 +157,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       pausePanel(settings),
       settingsPanel(settings, pack),
       featuresPanel(settings),
+      safetyPanel(settings),
       featureOn("tiers", settings) ? tiersPanel(tiers) : null,
       agreementsAdminPanel(agreements),
       plansPanel(allPlans),
@@ -154,6 +201,9 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
                     " · " + plural(c.saved_by, "player") + " added it" + (c.memberships_on_it
                       ? " · " + plural(c.memberships_on_it, "membership") + " renewing with it"
                       : "") +
+                    (c.grant_reason
+                      ? " · " + GRANT_REASONS.find(([key]) => key === c.grant_reason)[1]
+                      : "") +
                     (c.note ? " · " + c.note : ""),
                 }),
               ),
@@ -161,7 +211,12 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
                 "div",
                 { class: "row" },
                 h("span", { class: "chip " + tone, text: label }),
-                h("button", { class: "btn sm ghost", text: "Edit", onclick: () => codeForm(c, allPlans) }),
+                h("button", {
+                  class: "btn sm ghost",
+                  text: "Edit",
+                  "aria-label": "Edit code " + c.code,
+                  onclick: () => codeForm(c, allPlans),
+                }),
               ),
             );
           }),
@@ -186,6 +241,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       plans: new Set(c ? c.plan_ids : []),
       active: c ? c.active : true,
       note: c ? c.note : "",
+      reason: (c && c.grant_reason) || "",
     };
     const used = c && c.uses > 0;
     const inp = (lab, key, attrs) =>
@@ -258,6 +314,9 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
         ),
       ),
       inp("Note for coaches (who it is for)", "note", { id: "cd_note" }),
+      grantReasonField(v.reason, (x) => {
+        v.reason = x;
+      }, "cd_reason"),
       h(
         "label",
         { class: "choice" },
@@ -292,6 +351,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
                 p_plans: [...v.plans],
                 p_active: !!v.active,
                 p_note: v.note,
+                p_grant_reason: v.reason,
               });
               // Memberships bought with a code that has now ended must stop renewing; Stripe is told here.
               return (await fn("discount-sync", {})) || {};
@@ -422,6 +482,87 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
           }),
         ),
       ]),
+    );
+  }
+  // The report form, the financial aid address and the drop-in limit: what the Safety and money switches use.
+  function safetyPanel(settings) {
+    const v = {
+      url: settings.incident_report_url || "",
+      email: settings.financial_aid_email || "",
+      limit: String(settings.new_player_dropins ?? 3),
+      from: settings.new_player_from || "2027-01-01",
+    };
+    const inp = (label, key, id, attrs) =>
+      h(
+        "label",
+        { class: "f" },
+        label,
+        h("input", {
+          id,
+          value: v[key],
+          oninput: (e) => {
+            v[key] = e.target.value;
+          },
+          ...attrs,
+        }),
+      );
+    return h(
+      "section",
+      { class: "panel", id: "safety-setup" },
+      h("h2", { text: "Safety and new players" }),
+      inp("Link to the club's incident report form", "url", "s_incident_url", {
+        type: "url",
+        maxLength: 500,
+        placeholder: "https://forms.gle/…",
+      }),
+      h("p", {
+        class: "muted",
+        text:
+          "Players open it from the Safety and conduct page. The app doesn't store reports: they go wherever the form sends them. For anonymous reports, use a form that doesn't collect email addresses.",
+      }),
+      inp("Email for financial aid requests", "email", "s_aid_email", {
+        type: "email",
+        maxLength: 200,
+        placeholder: "secretary@tsunamipolo.org",
+      }),
+      inp("Drop-in practices a new player can book before a membership", "limit", "s_dropins", {
+        type: "number",
+        min: 1,
+        max: 50,
+      }),
+      inp("A first practice from this day on makes someone a new player", "from", "s_new_from", { type: "date" }),
+      explain(
+        "Applies while the new-player drop-in limit is on, under Features.",
+        "Upcoming bookings and waitlists count; cancelled ones don't. Olympic Club, bootcamps and events aren't limited. A new player has no TeamUp account, or came to their first practice on or after the day above. An admin can change that for one player on the Members page. Anyone who has had a membership, and staff, have no limit. An invite gets a new player into one practice past the limit, and coaches can still add walk-ins.",
+      ),
+      h(
+        "div",
+        { class: "row end" },
+        h("button", {
+          class: "btn",
+          text: "Save safety settings",
+          onclick: () =>
+            act(() => {
+              const url = v.url.trim(), email = v.email.trim(), limit = Math.round(+v.limit);
+              if (url && !/^https:\/\/\S+$/i.test(url)) {
+                throw fieldError("Use a link that starts with https://.", "s_incident_url");
+              }
+              if (email && !/^[^@\s?&]+@[^@\s?&]+\.[^@\s?&]+$/.test(email)) {
+                throw fieldError("Enter an email address.", "s_aid_email");
+              }
+              if (!(limit >= 1 && limit <= 50)) throw fieldError("Enter a limit from 1 to 50.", "s_dropins");
+              if (!v.from) throw fieldError("Choose a day.", "s_new_from");
+              return q(
+                sb.from("settings").update({
+                  incident_report_url: url || null,
+                  financial_aid_email: email || null,
+                  new_player_dropins: limit,
+                  new_player_from: v.from,
+                }).eq("id", 1),
+              );
+            }, "Saved."),
+        }),
+      ),
     );
   }
   function settingsPanel(settings, pack) {
@@ -768,7 +909,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
               h("small", { text: tierSummary(t) }),
               t.note ? h("small", { text: t.note }) : null,
             ),
-            h("button", { class: "btn sm", text: "Edit", onclick: () => edit(t) }),
+            h("button", { class: "btn sm", text: "Edit", "aria-label": "Edit tier " + t.name, onclick: () => edit(t) }),
           )
         ),
       ),
@@ -855,6 +996,8 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
           class: "muted",
           text: fix
             ? "For typos and small fixes. Nobody is asked to agree again."
+            : !requiredAgreement({ kind })
+            ? "Optional: players see it on their Account page and can sign up without agreeing."
             : "Players are asked to agree to the new version before their next signup.",
         }),
         h(
@@ -921,6 +1064,8 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
                   })),
                 fix
                   ? "Saved."
+                  : !requiredAgreement({ kind })
+                  ? "Published. Players see it on their Account page."
                   : v.askAgain
                   ? "Published. Players are asked to agree next time."
                   : "Published. Earlier agreements still count; new players agree to this version.",
@@ -936,7 +1081,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       h("h2", { text: "Agreements" }),
       explain(
         "Players agree to these before they can sign up.",
-        "They do it on their Account page. Each agreement records the version and date.",
+        "They do it on their Account page. Each agreement records the version and date. The privacy policy and the team culture pledge are optional.",
       ),
       h(
         "div",
@@ -965,10 +1110,18 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
             h(
               "span",
               { class: "row" },
-              a ? h("button", { class: "btn sm", text: "Fix text", onclick: () => form(kind, a, true) }) : null,
+              a
+                ? h("button", {
+                  class: "btn sm",
+                  text: "Fix text",
+                  "aria-label": "Fix text: " + a.title,
+                  onclick: () => form(kind, a, true),
+                })
+                : null,
               h("button", {
                 class: "btn sm",
                 text: a ? "New version" : "Publish",
+                "aria-label": a ? "New version: " + a.title : "Publish " + t,
                 onclick: () => form(kind, a, false),
               }),
             ),
@@ -1229,7 +1382,12 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
                   h("b", { text: pl.name + " · " + money(pl.amount_cents) }),
                   h("small", { text: planEvery(pl) + " · " + planCovers(pl) + (pl.active ? "" : " · not on sale") }),
                 ),
-                h("button", { class: "btn sm", text: "Edit", onclick: () => edit(pl) }),
+                h("button", {
+                  class: "btn sm",
+                  text: "Edit",
+                  "aria-label": "Edit membership " + pl.name,
+                  onclick: () => edit(pl),
+                }),
               )
           ),
         )
@@ -1239,7 +1397,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
   }
   function venuesPanel(venues) {
     const edit = (ve) => {
-      const v = { name: ve ? ve.name : "", address: ve ? ve.address : "" };
+      const v = { name: ve ? ve.name : "", address: ve ? ve.address : "", deck_notes: ve?.deck_notes || "" };
       const close = modal([
         h("h3", { text: ve ? "Edit pool" : "Add pool" }),
         h(
@@ -1261,6 +1419,19 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
             value: v.address,
             oninput: (e) => {
               v.address = e.target.value;
+            },
+          }),
+        ),
+        h(
+          "label",
+          { class: "f" },
+          "Pool notes for players with a spot (optional)",
+          h("textarea", {
+            maxlength: 300,
+            placeholder: "Meet in the lobby at 6:45. Use the locker rooms to change.",
+            text: v.deck_notes,
+            oninput: (e) => {
+              v.deck_notes = e.target.value;
             },
           }),
         ),
@@ -1303,8 +1474,19 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
             h(
               "div",
               { class: "li" },
-              h("div", {}, h("b", { text: ve.name }), h("small", { text: ve.address })),
-              h("button", { class: "btn sm", text: "Edit", onclick: () => edit(ve) }),
+              h(
+                "div",
+                {},
+                h("b", { text: ve.name }),
+                h("small", { text: ve.address }),
+                ve.deck_notes ? h("small", { text: ve.deck_notes }) : null,
+              ),
+              h("button", {
+                class: "btn sm",
+                text: "Edit",
+                "aria-label": "Edit pool " + ve.name,
+                onclick: () => edit(ve),
+              }),
             )
           ),
         )

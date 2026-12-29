@@ -14,6 +14,7 @@ import {
   ms,
   pacificDate,
   plural,
+  requiredAgreement,
   shortDate,
   upcomingTime,
   usawPrompting,
@@ -26,6 +27,8 @@ export const agreementName = (a) =>
   a.title ||
   (a.kind === "privacy"
     ? "Privacy policy"
+    : a.kind === "team_culture_pledge"
+    ? "Team culture pledge"
     : a.kind === "usa_water_polo"
     ? "USA Water Polo membership"
     : "Team code of conduct");
@@ -38,6 +41,7 @@ export const planCovers = (pl) =>
   pl.practices_per_month == null ? "unlimited practices" : pl.practices_per_month + " practices a month";
 
 export async function readAccount(uid, current, {
+  readSettings,
   readPlans,
   readTiers,
   readAgreements,
@@ -45,24 +49,27 @@ export async function readAccount(uid, current, {
   readTeamupLink,
   readPayments,
 }) {
-  const [plans, tiers, agreements, accepted, terms, myCode, hist, credit, pack, teamupLinked, season] = await Promise
-    .all([
-      readPlans(),
-      readTiers(),
-      readAgreements(),
-      readAccepted(uid),
-      rpc("my_membership_terms").catch(() => ({})),
-      rpc("my_discount_code").catch(() => null),
-      rpc("my_history").catch(() => null),
-      rpc("my_account_credit").catch(() => null),
-      rpc("my_pack").catch(() => null),
-      readTeamupLink(),
-      rpc("my_season").catch(() => null),
-    ]);
+  const [plans, tiers, agreements, accepted, terms, myCode, hist, credit, pack, teamupLinked, season, settings] =
+    await Promise
+      .all([
+        readPlans(),
+        readTiers(),
+        readAgreements(),
+        readAccepted(uid),
+        rpc("my_membership_terms").catch(() => ({})),
+        rpc("my_discount_code").catch(() => null),
+        rpc("my_history").catch(() => null),
+        rpc("my_account_credit").catch(() => null),
+        rpc("my_pack").catch(() => null),
+        readTeamupLink(),
+        rpc("my_season").catch(() => null),
+        readSettings(),
+      ]);
   if (!current()) return {};
   // The history RPC normally provides receipts for both apps. Keep the local payments fallback.
   const payments = hist ? [] : await q(readPayments(uid).order("created_at", { ascending: false }));
   return {
+    settings,
     tiers,
     agreements,
     accepted,
@@ -73,6 +80,13 @@ export async function readAccount(uid, current, {
   };
 }
 
+// Puts the keyboard, and a screen reader, on a section or button that a tap led to.
+function focusOn(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (!el.matches("button")) el.tabIndex = -1;
+  el.focus({ preventScroll: true });
+}
 function field(label, d, key, type, extra) {
   return h(
     "label",
@@ -496,6 +510,7 @@ export function createAccount({
               state.editDetails = false;
               state.draft = null;
               render();
+              focusOn("edit-details");
             },
           })
           : null,
@@ -554,10 +569,12 @@ export function createAccount({
         { class: "row end" },
         h("button", {
           class: "btn",
+          id: "edit-details",
           text: expired ? "Update my details" : "Edit my details",
           onclick: () => {
             startEditing();
             render();
+            focusOn("details");
           },
         }),
       ),
@@ -574,7 +591,7 @@ export function createAccount({
       { class: "panel", id: "agreements" },
       h("h2", { text: "Agreements" }),
       explain(
-        "Needed before you sign up. The privacy policy is optional.",
+        "Needed before you sign up, except the ones marked optional.",
         "When a coach publishes a new version, you are asked to agree again.",
       ),
       h(
@@ -597,6 +614,7 @@ export function createAccount({
             class: "btn sm" + (a === next ? " primary" : ""),
             disabled: !ready(),
             text: "I agree",
+            "aria-label": "I agree: " + agreementName(a),
             onclick: () =>
               act(async () => {
                 await rpc("accept_agreement", {
@@ -678,16 +696,22 @@ export function createAccount({
               "div",
               {},
               h("b", {
-                text: agreementName(a) + (a.kind === "privacy" ? " (optional)" : "") + " · version " + a.version,
+                text: agreementName(a) + (requiredAgreement(a) ? "" : " (optional)") + " · version " + a.version,
               }),
               /^https:\/\//i.test(a.url || "")
-                ? h("a", { href: a.url, target: "_blank", rel: "noopener", text: "Read it" })
+                ? h("a", {
+                  href: a.url,
+                  target: "_blank",
+                  rel: "noopener",
+                  text: "Read it",
+                  "aria-label": "Read it: " + agreementName(a),
+                })
                 : null, // the database also allows only https links
               a.body
                 ? h(
                   "details",
                   {},
-                  h("summary", { text: "Read it here" }),
+                  h("summary", {}, "Read it here", h("span", { class: "sr", text: ": " + agreementName(a) })),
                   h("div", { class: "agreement-text", text: a.body }),
                 )
                 : null,
@@ -754,6 +778,7 @@ export function createAccount({
         h("button", {
           class: "btn sm ghost",
           text: "Remove",
+          "aria-label": "Remove discount code " + c.code,
           onclick: () => act(() => rpc("clear_my_discount_code"), "Code removed. You can add another any time."),
         }),
       );
@@ -783,8 +808,24 @@ export function createAccount({
             v.code = ui.codeText = e.target.value;
           },
         }),
-        h("button", { class: "btn sm", text: "Add", onclick: () => act(() => addCode(v.code), (x) => x) }),
+        h("button", {
+          class: "btn sm",
+          text: "Add",
+          "aria-label": "Add discount code",
+          onclick: () => act(() => addCode(v.code), (x) => x),
+        }),
       ),
+    );
+  }
+  // Where to ask for a scholarship or a reduced membership, beside the discount code (aidEmail is null when off).
+  function aidNote(email) {
+    if (!email) return null;
+    return h(
+      "p",
+      { class: "muted", id: "financial-aid" },
+      "The club has scholarships and reduced memberships for players who are in school or have financial hardship. To ask, email ",
+      h("a", { href: "mailto:" + email + "?subject=" + encodeURIComponent("Financial aid"), text: email }),
+      ".",
     );
   }
   // Memberships a player can buy: Complimentary is only given by coaches.
@@ -819,6 +860,7 @@ export function createAccount({
             class: "btn sm",
             disabled: !!t.problem,
             text: later ? "Renew" : "Join",
+            "aria-label": (later ? "Renew " : "Join ") + pl.name,
             onclick: () =>
               act(
                 async () => {
@@ -833,7 +875,7 @@ export function createAccount({
       }),
     );
   }
-  function membershipPanel({ me, membership, tiers, myCode, now }, { plans, terms }) {
+  function membershipPanel({ me, membership, tiers, myCode, aidEmail, now }, { plans, terms }) {
     const m = membership || {};
     const forSale = plans.filter((pl) => pl.billing !== "coach");
     const kids = [h("h2", { text: "Membership" })];
@@ -898,7 +940,7 @@ export function createAccount({
             h("b", { text: used + " of " + allow + " practices used this month" }),
             h(
               "div",
-              { class: "meter" },
+              { class: "meter", "aria-hidden": "true" },
               h("i", { style: "width:" + (allow ? Math.min(100, used / allow * 100) : 0) + "%" }),
             ),
           ),
@@ -985,7 +1027,7 @@ export function createAccount({
         ),
       );
     }
-    if (m.billing !== "coach") kids.push(codePanel(myCode));
+    if (m.billing !== "coach") kids.push(codePanel(myCode), aidNote(aidEmail));
     return h("section", { class: "panel", id: "membership" }, kids);
   }
   function creditPanel(c) {
@@ -1284,6 +1326,7 @@ export function createAccount({
       rows.length > ui.payShown
         ? h("button", {
           class: "link",
+          "data-k": "more-payments",
           text: "Show more (" + (rows.length - ui.payShown) + " more)",
           onclick: () => {
             ui.payShown += 50;
@@ -1417,7 +1460,10 @@ export function createAccount({
           type: "button",
           class: "jump-pill",
           text,
-          onclick: () => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }),
+          onclick: () => {
+            document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+            focusOn(id);
+          },
         })
       ),
     );
@@ -1442,12 +1488,12 @@ export function createAccount({
       practiceHistoryPanel(hist),
       historyPanel(hist, payments),
       signInPanel(context),
-      dataPanel(me, admin),
+      dataPanel(me, admin, context.safety),
     ].filter(Boolean);
   }
   // Download what the app holds about you, or close your account (015_my_data.sql and the close-account
   // function).
-  function dataPanel(me, admin) {
+  function dataPanel(me, admin, safety) {
     if (!me) return null;
     return h(
       "section",
@@ -1460,7 +1506,12 @@ export function createAccount({
         h("button", { class: "btn", text: "Download my data", onclick: downloadMyData }),
         admin ? null : h("button", { class: "btn ghost", text: "Close my account…", onclick: closeAccountDialog }),
       ),
-      h("div", { class: "row" }, reportProblemButton()),
+      h(
+        "div",
+        { class: "row" },
+        reportProblemButton(),
+        safety ? h("a", { class: "btn ghost", href: "#safety", text: "Safety and conduct" }) : null,
+      ),
     );
   }
   async function downloadMyData() {

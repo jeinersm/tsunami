@@ -523,6 +523,49 @@ end;
 $$;
 
 --
+-- Name: admin_grants_by_reason(date, date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_grants_by_reason(p_start date, p_end date) RETURNS TABLE(reason text, source text, players bigint, uses bigint, value_cents bigint)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  perform public.treasurer_check_range(p_start, p_end);
+  return query
+  with held as (
+    select s.user_id, s.paid_via, s.amount_cents, s.credit_cents, s.owed_since, s.no_show, s.credit_id,
+      s.discount_code_id, pr.fee_cents
+    from public.signups s join public.practices pr on pr.id = s.practice_id
+    where s.status = 'confirmed' and not pr.cancelled and pr.ends_at <= now()
+      and pr.starts_at >= (p_start::timestamp at time zone 'America/Los_Angeles')
+      and pr.starts_at < ((p_end + 1)::timestamp at time zone 'America/Los_Angeles')
+  ), given as (
+    select m.grant_reason as why, 'complimentary' as what, x.user_id, x.fee_cents::bigint as cents
+      from held x left join public.memberships m on m.user_id = x.user_id
+      where x.paid_via = 'comp' and not x.no_show
+    union all
+    select c.grant_reason, 'credits', x.user_id, x.fee_cents
+      from held x join public.credits c on c.id = x.credit_id where x.paid_via = 'credit' and c.source = 'coach'
+    union all
+    select d.grant_reason, 'practice_discounts', x.user_id,
+        greatest(x.fee_cents - coalesce(x.amount_cents, 0) - x.credit_cents, 0)
+      from held x join public.discount_codes d on d.id = x.discount_code_id
+      where x.owed_since is null and x.paid_via in ('stripe', 'credit_account', 'manual')
+    union all
+    select d.grant_reason, 'membership_discounts', u.user_id, u.amount_off_cents
+      from public.discount_uses u join public.discount_codes d on d.id = u.code_id
+      where u.created_at >= (p_start::timestamp at time zone 'America/Los_Angeles')
+        and u.created_at < ((p_end + 1)::timestamp at time zone 'America/Los_Angeles')
+  )
+  select g.why, g.what, count(distinct g.user_id), count(*), coalesce(sum(g.cents), 0)::bigint
+  from given g group by g.why, g.what
+  order by array_position(array['scholarship', 'board_50', 'coach', 'promo', 'other'], g.why), g.what;
+end;
+$$;
+
+--
 -- Name: admin_pool_permit_roi(date, date); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1520,6 +1563,7 @@ CREATE TABLE public.profiles (
     season_match_on boolean DEFAULT true NOT NULL,
     legal_name text,
     member_status text DEFAULT 'active'::text NOT NULL,
+    new_player boolean,
     CONSTRAINT profiles_allergies_check CHECK ((char_length(allergies) <= 1000)),
     CONSTRAINT profiles_cap_numbers_added_check CHECK (((cap_numbers IS NULL) = (cap_numbers_added IS NULL))),
     CONSTRAINT profiles_cap_numbers_check CHECK (((array_ndims(cap_numbers) = 1) AND (array_lower(cap_numbers, 1) = 1) AND ((cardinality(cap_numbers) >= 1) AND (cardinality(cap_numbers) <= 3)) AND (array_position(cap_numbers, NULL::text) IS NULL) AND (cap_numbers <@ ARRAY['1'::text, '1A'::text, '2'::text, '3'::text, '4'::text, '5'::text, '6'::text, '7'::text, '8'::text, '9'::text, '10'::text, '11'::text, '12'::text, '13'::text, '14'::text, '15'::text]) AND ((cardinality(cap_numbers) < 2) OR (cap_numbers[1] <> cap_numbers[2])) AND ((cardinality(cap_numbers) < 3) OR ((cap_numbers[1] <> cap_numbers[3]) AND (cap_numbers[2] <> cap_numbers[3]))))),
@@ -1602,6 +1646,12 @@ COMMENT ON COLUMN public.profiles.season_notes_off IS 'True when the player turn
 --
 
 COMMENT ON COLUMN public.profiles.season_match_on IS 'The player has not opted out of practice matches.';
+
+--
+-- Name: COLUMN profiles.new_player; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.profiles.new_player IS 'Whether the new-player drop-in limit applies, when an admin has decided. Null: worked out by dropin_exempt().';
 
 --
 -- Name: choose_usawp_membership(text); Type: FUNCTION; Schema: public; Owner: -
@@ -1786,6 +1836,7 @@ begin
       select user_id from public.signups where practice_id = p_practice and status = 'waitlist'
       union select me.id
     ) affected
+    union select hashtextextended('tsunami.dropins:' || me.id, 0)
     order by 1
   loop
     perform pg_advisory_xact_lock(bucket);
@@ -2583,6 +2634,51 @@ end;
 $$;
 
 --
+-- Name: coach_checkin_radar(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_checkin_radar() RETURNS TABLE(user_id uuid, name text, reason text, last_on date, times integer)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+#variable_conflict use_column
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  if not public.feature_enabled('attrition_radar') then
+    raise exception 'Check-in radar is off. An admin can turn it on in Coach tools, Setup, Features.';
+  end if;
+  return query
+  with came as (
+    select substr(who, 3)::uuid as person, s.starts_at
+    from public.attendance_sessions('2000-01-01') s cross join lateral unnest(s.people) who
+    where s.kind <> 'event' and who like 'u:%'
+  ), latest as (
+    select person, max(starts_at) as last_at from came group by person
+  ), seen as (
+    select l.person, l.last_at, count(*)::int as total,
+      count(*) filter (where c.starts_at > l.last_at - interval '56 days')::int as lately
+    from latest l join came c using (person) group by l.person, l.last_at
+  ), found as (
+    select x.person, x.last_at, x.lately, case
+      when x.lately >= 8 and x.last_at between now() - interval '60 days' and now() - interval '30 days' then 'regular'
+      when x.total = 1 and x.last_at between now() - interval '60 days' and now() - interval '7 days' then 'newcomer'
+      end as reason
+    from seen x
+  )
+  select f.person, public.person_name(f.person), f.reason, (f.last_at at time zone 'America/Los_Angeles')::date,
+    f.lately
+  from found f join public.profiles p on p.id = f.person
+  where f.reason is not null and p.closed_at is null and p.member_status = 'active'
+    and not public.paused_on(f.person, now())
+    and coalesce((select t.can_sign_up from public.tier_of(f.person, now()) t), true)
+    and not exists (select 1 from public.signups s join public.practices n on n.id = s.practice_id
+                    where s.user_id = f.person and s.status in ('pending', 'confirmed', 'waitlist')
+                      and n.ends_at > now() and not n.cancelled)
+  order by f.reason desc, f.last_at desc, 2;
+end;
+$$;
+
+--
 -- Name: coach_compliance(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2670,7 +2766,7 @@ $$;
 -- Name: coach_discount_codes(); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.coach_discount_codes() RETURNS TABLE(id uuid, code text, percent_off integer, starts_on date, ends_on date, max_uses integer, for_practices boolean, plan_ids uuid[], plan_names text[], active boolean, note text, uses integer, drop_in_uses integer, membership_uses integer, saved_by integer, memberships_on_it integer, status text, updated_at timestamp with time zone, updated_by_name text)
+CREATE FUNCTION public.coach_discount_codes() RETURNS TABLE(id uuid, code text, percent_off integer, starts_on date, ends_on date, max_uses integer, for_practices boolean, plan_ids uuid[], plan_names text[], active boolean, note text, uses integer, drop_in_uses integer, membership_uses integer, saved_by integer, memberships_on_it integer, status text, updated_at timestamp with time zone, updated_by_name text, grant_reason text)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -2678,10 +2774,12 @@ begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
   return query
   select c.id, c.code, c.percent_off, c.starts_on, c.ends_on, c.max_uses, c.for_practices, c.plan_ids,
-    coalesce(array(select pl.name from public.plans pl where pl.id = any (c.plan_ids) order by pl.sort, pl.amount_cents), '{}'),
+    coalesce(array(select pl.name from public.plans pl where pl.id = any (c.plan_ids) order by pl.sort,
+      pl.amount_cents), '{}'),
     c.active, c.note, public.code_uses(c.id),
     (select count(*) from public.signups s where s.discount_code_id = c.id
-       and ((s.status = 'confirmed' and s.paid_via = 'stripe') or (s.status = 'pending' and s.hold_expires_at > now())))::int,
+       and ((s.status = 'confirmed' and s.paid_via = 'stripe') or (s.status = 'pending' and s.hold_expires_at >
+         now())))::int,
     (select count(*) from public.discount_uses u where u.code_id = c.id)::int,
     (select count(*) from public.profiles p where p.discount_code_id = c.id)::int,
     (select count(*) from public.memberships m where m.discount_code_id = c.id and m.stripe_subscription_id is not null
@@ -2691,7 +2789,7 @@ begin
          when c.starts_on > (now() at time zone 'America/Los_Angeles')::date then 'scheduled'
          when c.max_uses is not null and public.code_uses(c.id) >= c.max_uses then 'used_up'
          else 'live' end,
-    c.updated_at, trim(coalesce(u.first_name, '') || ' ' || coalesce(u.last_name, ''))
+    c.updated_at, trim(coalesce(u.first_name, '') || ' ' || coalesce(u.last_name, '')), c.grant_reason
   from public.discount_codes c left join public.profiles u on u.id = c.updated_by
   order by c.active desc, c.created_at desc;
 end;
@@ -3005,16 +3103,18 @@ CREATE TABLE public.credits (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     teamup_customer uuid,
     teamup_pack text,
+    grant_reason text,
+    CONSTRAINT credits_grant_reason_check CHECK ((grant_reason = ANY (ARRAY['scholarship'::text, 'board_50'::text, 'coach'::text, 'promo'::text, 'other'::text]))),
     CONSTRAINT credits_granted_check CHECK ((granted > 0)),
     CONSTRAINT credits_kinds_check CHECK (((kinds <@ ARRAY['practice'::text, 'event'::text, 'olympic_club'::text, 'bootcamp'::text]) AND (kinds <> '{}'::text[]))),
     CONSTRAINT credits_source_check CHECK ((source = ANY (ARRAY['coach'::text, 'teamup'::text, 'pack'::text])))
 );
 
 --
--- Name: coach_grant_credits(uuid, text[], integer, date, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: coach_grant_credits(uuid, text[], integer, date, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.coach_grant_credits(p_user uuid, p_kinds text[], p_count integer, p_expires date, p_note text) RETURNS public.credits
+CREATE FUNCTION public.coach_grant_credits(p_user uuid, p_kinds text[], p_count integer, p_expires date, p_note text, p_grant_reason text DEFAULT NULL::text) RETURNS public.credits
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -3022,8 +3122,10 @@ declare c public.credits;
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
   if coalesce(p_count, 0) <= 0 then raise exception 'Give at least one credit.'; end if;
-  insert into public.credits (user_id, kinds, granted, expires_on, note, source, created_by)
-    values (p_user, coalesce(nullif(p_kinds, '{}'), '{practice}'), p_count, p_expires, coalesce(p_note, ''), 'coach', auth.uid())
+  insert into public.credits (user_id, kinds, granted, expires_on, note, source, created_by, grant_reason)
+    values (p_user, coalesce(nullif(p_kinds, '{}'), '{practice}'), p_count, p_expires, coalesce(p_note, ''), 'coach',
+      auth.uid(),
+      nullif(p_grant_reason, ''))
     returning * into c;
   perform public.membership_activated(p_user);
   return c;
@@ -3157,14 +3259,15 @@ COMMENT ON FUNCTION public.coach_mark_tournament_paid(p_tournament uuid, p_user 
 -- Name: coach_member_credits(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.coach_member_credits(p_user uuid) RETURNS TABLE(id uuid, kinds text[], granted integer, left_count integer, expires_on date, note text, source text, created_at timestamp with time zone)
+CREATE FUNCTION public.coach_member_credits(p_user uuid) RETURNS TABLE(id uuid, kinds text[], granted integer, left_count integer, expires_on date, note text, source text, created_at timestamp with time zone, grant_reason text)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
   return query
-  select c.id, c.kinds, c.granted, public.credits_left(c.id), c.expires_on, c.note, c.source, c.created_at
+  select c.id, c.kinds, c.granted, public.credits_left(c.id), c.expires_on, c.note, c.source, c.created_at,
+    c.grant_reason
   from public.credits c where c.user_id = p_user order by c.created_at desc;
 end;
 $$;
@@ -3198,6 +3301,26 @@ begin
     'teamup_note', (select string_agg(c.notes, E'\n' order by c.name) from teamup.customers c
                     where c.linked_user = p_user and nullif(trim(c.notes), '') is not null),
     'allergies', (select allergies from public.profiles where id = p_user));
+end;
+$$;
+
+--
+-- Name: coach_member_standing(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_member_standing(p_user uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  return jsonb_build_object(
+    'comp_reason', (select m.grant_reason from public.memberships m where m.user_id = p_user),
+    'dropins', jsonb_build_object(
+      'on', public.feature_enabled('new_player_dropin_cap'),
+      'used', public.dropins_used(p_user), 'exempt', public.dropin_exempt(p_user),
+      'set', (select p.new_player from public.profiles p where p.id = p_user),
+      'limit', (select st.new_player_dropins from public.settings st where st.id = 1)));
 end;
 $$;
 
@@ -3676,7 +3799,7 @@ CREATE TABLE public.agreements (
     trial_statements text[] DEFAULT '{}'::text[] NOT NULL,
     counts_from integer NOT NULL,
     CONSTRAINT agreements_counts_from_check CHECK (((counts_from >= 1) AND (counts_from <= version))),
-    CONSTRAINT agreements_kind_check CHECK ((kind = ANY (ARRAY['code_of_conduct'::text, 'usa_water_polo'::text, 'privacy'::text]))),
+    CONSTRAINT agreements_kind_check CHECK ((kind = ANY (ARRAY['code_of_conduct'::text, 'usa_water_polo'::text, 'privacy'::text, 'team_culture_pledge'::text]))),
     CONSTRAINT agreements_trial_statements_check CHECK (((cardinality(trial_statements) = 0) OR ((kind = 'usa_water_polo'::text) AND (cardinality(statements) > 0)))),
     CONSTRAINT agreements_url_https CHECK (((url IS NULL) OR (url ~* '^https://[^[:space:]]+$'::text))),
     CONSTRAINT agreements_version_check CHECK ((version > 0))
@@ -3724,9 +3847,11 @@ begin
   end if;
   select * into prev from public.current_agreements where kind = p_kind;
   v := coalesce(prev.version, 0) + 1;
-  insert into public.agreements (kind, version, title, body, url, statements, trial_statements, counts_from, published_by)
+  insert into public.agreements (kind, version, title, body, url, statements, trial_statements, counts_from,
+    published_by)
   values (p_kind, v,
           coalesce(nullif(trim(p_title), ''), case p_kind when 'privacy' then 'Privacy policy'
+                                                          when 'team_culture_pledge' then 'Team culture pledge'
                                                           when 'usa_water_polo' then 'USA Water Polo membership'
                                                           else 'Team code of conduct' end),
           coalesce(p_body, ''), nullif(trim(coalesce(p_url, '')), ''), st, tst,
@@ -4358,51 +4483,61 @@ end;
 $$;
 
 --
--- Name: coach_save_discount_code(uuid, text, integer, date, date, integer, boolean, uuid[], boolean, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: coach_save_discount_code(uuid, text, integer, date, date, integer, boolean, uuid[], boolean, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.coach_save_discount_code(p_id uuid, p_code text, p_percent integer, p_starts date, p_ends date, p_max_uses integer, p_practices boolean, p_plans uuid[], p_active boolean, p_note text) RETURNS uuid
+CREATE FUNCTION public.coach_save_discount_code(p_id uuid, p_code text, p_percent integer, p_starts date, p_ends date, p_max_uses integer, p_practices boolean, p_plans uuid[], p_active boolean, p_note text, p_grant_reason text DEFAULT NULL::text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $_$
-declare cur public.discount_codes; code_ text := upper(btrim(coalesce(p_code, ''))); plans uuid[] := coalesce(p_plans, '{}');
+declare cur public.discount_codes; code_ text := upper(btrim(coalesce(p_code, ''))); plans uuid[] :=
+  coalesce(p_plans, '{}');
   id_ uuid; used int;
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
-  if code_ !~ '^[A-Z0-9_-]{3,30}$' then raise exception 'A code is 3 to 30 letters, numbers, dashes or underscores.'; end if;
+  if code_ !~ '^[A-Z0-9_-]{3,30}$' then raise exception 'A code is 3 to 30 letters, numbers, dashes or underscores.';
+    end if;
   if p_percent is null or p_percent < 1 or p_percent > 99 then
     raise exception 'The discount is 1 to 99%%. For free access, give the Complimentary plan.';
   end if;
   if p_starts is null then raise exception 'Pick the first day the code can be used.'; end if;
   if p_ends is not null and p_ends < p_starts then raise exception 'The last day is before the first day.'; end if;
-  if p_max_uses is not null and p_max_uses < 1 then raise exception 'The usage limit is at least 1, or blank for no limit.'; end if;
+  if p_max_uses is not null and p_max_uses < 1 then raise exception
+    'The usage limit is at least 1, or blank for no limit.'; end if;
   if not coalesce(p_practices, false) and cardinality(plans) = 0 then
     raise exception 'Pick what the code is for: drop-in practices, memberships, or both.';
   end if;
-  if exists (select 1 from unnest(plans) x where not exists (select 1 from public.plans pl where pl.id = x and pl.billing <> 'coach')) then
+  if exists (select 1 from unnest(plans) x where not exists (select 1 from public.plans pl where pl.id = x and
+    pl.billing <> 'coach')) then
     raise exception 'Codes can only be for memberships players buy.';
   end if;
   if exists (select 1 from public.discount_codes where code = code_ and id is distinct from p_id) then
     raise exception 'There is already a code %.', code_;
   end if;
   if p_id is null then
-    insert into public.discount_codes (code, percent_off, starts_on, ends_on, max_uses, for_practices, plan_ids, active, note,
+    insert into public.discount_codes (code, percent_off, starts_on, ends_on, max_uses, for_practices, plan_ids,
+      active, note, grant_reason,
                                        created_by, updated_by)
-      values (code_, p_percent, p_starts, p_ends, p_max_uses, coalesce(p_practices, false), plans, coalesce(p_active, true),
-              coalesce(p_note, ''), auth.uid(), auth.uid())
+      values (code_, p_percent, p_starts, p_ends, p_max_uses, coalesce(p_practices, false), plans, coalesce(p_active,
+        true),
+              coalesce(p_note, ''), nullif(p_grant_reason, ''), auth.uid(), auth.uid())
       returning id into id_;
     return id_;
   end if;
   select * into cur from public.discount_codes where id = p_id for update;
   if not found then raise exception 'No such code.'; end if;
   used := public.code_uses(cur.id);
-  if used > 0 and (code_ <> cur.code or p_percent <> cur.percent_off or coalesce(p_practices, false) <> cur.for_practices
+  if used > 0 and (code_ <> cur.code or p_percent <> cur.percent_off or coalesce(p_practices, false) <>
+    cur.for_practices
                    or not (plans @> cur.plan_ids and cur.plan_ids @> plans)) then
-    raise exception 'People have used this code, so its name, discount and what it is for cannot change. End it and make a new code.';
+    raise exception 'People have used this code, so its name, discount and what it is for cannot change. End it and '
+      'make a new code.';
   end if;
   update public.discount_codes set code = code_, percent_off = p_percent, starts_on = p_starts, ends_on = p_ends,
-    max_uses = p_max_uses, for_practices = coalesce(p_practices, false), plan_ids = plans, active = coalesce(p_active, true),
-    note = coalesce(p_note, ''), updated_at = now(), updated_by = auth.uid()
+    max_uses = p_max_uses, for_practices = coalesce(p_practices, false), plan_ids = plans, active =
+      coalesce(p_active, true),
+    note = coalesce(p_note, ''), grant_reason = nullif(coalesce(p_grant_reason, grant_reason), ''),
+    updated_at = now(), updated_by = auth.uid()
   where id = p_id;
   return p_id;
 end;
@@ -4740,7 +4875,7 @@ begin
   if clean_title = '' or length(clean_title) > 120 then
     raise exception 'Enter a clip title (120 characters or fewer).';
   end if;
-  if clean_url !~ '^https://[A-Za-z0-9.-]+' or length(clean_url) > 400 then
+  if not public.valid_video_clip_url(clean_url) then
     raise exception 'Enter a valid https:// video link.';
   end if;
   if p_kind = 'play' then
@@ -4860,10 +4995,10 @@ end;
 $$;
 
 --
--- Name: coach_set_complimentary(uuid, boolean, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: coach_set_complimentary(uuid, boolean, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.coach_set_complimentary(p_user uuid, p_on boolean, p_note text) RETURNS void
+CREATE FUNCTION public.coach_set_complimentary(p_user uuid, p_on boolean, p_note text, p_grant_reason text DEFAULT NULL::text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -4876,19 +5011,25 @@ begin
   select * into cur from public.plans where id = m.plan_id;
   if p_on then
     if m.user_id is not null and m.plan_id is distinct from comp and public.member_covers(p_user, now()) then
-      raise exception 'They have a paid membership until %. Cancel it first (Stripe or Payments) or wait until it ends.',
+      raise exception 'They have a paid membership until %. Cancel it first (Stripe or Payments) or wait until it '
+        'ends.',
         coalesce(to_char(m.current_period_end at time zone 'America/Los_Angeles', 'Mon FMDD, YYYY'), 'it is cancelled');
     end if;
-    insert into public.memberships (user_id, plan_id, stripe_subscription_id, status, current_period_end, cancel_at_period_end,
-                                    source, note, granted_by, updated_at)
-      values (p_user, comp, null, 'active', null, false, 'coach', coalesce(p_note, ''), auth.uid(), now())
+    insert into public.memberships (user_id, plan_id, stripe_subscription_id, status, current_period_end,
+      cancel_at_period_end,
+                                    source, note, granted_by, grant_reason, updated_at)
+      values (p_user, comp, null, 'active', null, false, 'coach', coalesce(p_note, ''), auth.uid(),
+        nullif(coalesce(p_grant_reason, case when m.plan_id = comp and m.status = 'active' then m.grant_reason end),
+          ''), now())
       on conflict (user_id) do update set plan_id = comp, stripe_subscription_id = null, status = 'active',
         current_period_end = null, cancel_at_period_end = false, source = 'coach', note = coalesce(p_note, ''),
-        granted_by = auth.uid(), reminded_at = null, updated_at = now();
+        granted_by = auth.uid(), grant_reason = excluded.grant_reason, reminded_at = null, updated_at = now();
     perform public.membership_activated(p_user);
   else
-    if m.plan_id is distinct from comp or m.status <> 'active' then raise exception 'They are not on Complimentary.'; end if;
-    update public.memberships set status = 'canceled', current_period_end = now(), note = coalesce(nullif(p_note, ''), note),
+    if m.plan_id is distinct from comp or m.status <> 'active' then raise exception 'They are not on Complimentary.';
+      end if;
+    update public.memberships set status = 'canceled', current_period_end = now(), note = coalesce(nullif(p_note,
+      ''), note),
       updated_at = now() where user_id = p_user;
   end if;
 end;
@@ -4925,6 +5066,52 @@ begin
     end if;
   end loop;
   return before || p_features;
+end;
+$$;
+
+--
+-- Name: coach_set_monthly_focus(date, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_set_monthly_focus(p_month date, p_focus text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare first date := date_trunc('month', p_month)::date; words text := btrim(coalesce(p_focus, ''));
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  if first is null then raise exception 'Pick a month.'; end if;
+  if char_length(words) > 200 then raise exception 'Keep the focus to 200 characters.'; end if;
+  if words = '' then
+    delete from public.monthly_focus where month = first;
+  else
+    insert into public.monthly_focus (month, focus) values (first, words)
+      on conflict (month) do update set focus = excluded.focus;
+  end if;
+  perform public.log_action(auth.uid(), 'monthly_focus', null, null,
+    case when words = '' then 'Cleared the focus for ' else 'Set the focus for ' end || to_char(first, 'FMMonth YYYY'));
+end;
+$$;
+
+--
+-- Name: coach_set_new_player(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_set_new_player(p_user uuid, p_new boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  update public.profiles set new_player = p_new
+    where id = p_user and closed_at is null and new_player is distinct from p_new;
+  if found then
+    perform public.log_action((select auth.uid()), 'new_player', p_user, null,
+      public.person_name(p_user) || case when p_new then ': set as a new player'
+        when not p_new then ': set as not a new player' else ': new player worked out automatically' end);
+  elsif not exists (select 1 from public.profiles where id = p_user and closed_at is null) then
+    raise exception 'No such player.';
+  end if;
 end;
 $$;
 
@@ -6417,9 +6604,11 @@ CREATE TABLE public.discount_codes (
     created_by uuid,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_by uuid,
+    grant_reason text,
     CONSTRAINT discount_codes_check CHECK (((ends_on IS NULL) OR (ends_on >= starts_on))),
     CONSTRAINT discount_codes_check1 CHECK ((for_practices OR (cardinality(plan_ids) > 0))),
     CONSTRAINT discount_codes_code_check CHECK ((code ~ '^[A-Z0-9_-]{3,30}$'::text)),
+    CONSTRAINT discount_codes_grant_reason_check CHECK ((grant_reason = ANY (ARRAY['scholarship'::text, 'board_50'::text, 'coach'::text, 'promo'::text, 'other'::text]))),
     CONSTRAINT discount_codes_max_uses_check CHECK (((max_uses IS NULL) OR (max_uses >= 1))),
     CONSTRAINT discount_codes_percent_off_check CHECK (((percent_off >= 1) AND (percent_off <= 99)))
 );
@@ -6458,6 +6647,8 @@ CREATE TABLE public.memberships (
     code_ending_sub text,
     ended_notice_sub text,
     checkout_attempt_id text,
+    grant_reason text,
+    CONSTRAINT memberships_grant_reason_check CHECK ((grant_reason = ANY (ARRAY['scholarship'::text, 'board_50'::text, 'coach'::text, 'promo'::text, 'other'::text]))),
     CONSTRAINT memberships_source_check CHECK ((source = ANY (ARRAY['stripe'::text, 'once'::text, 'coach'::text, 'teamup'::text])))
 );
 
@@ -6472,6 +6663,12 @@ COMMENT ON COLUMN public.memberships.source IS 'stripe: a Stripe subscription. o
 --
 
 COMMENT ON COLUMN public.memberships.past_due_since IS 'When Stripe first reported this subscription past due. It still covers practices for one day after that.';
+
+--
+-- Name: COLUMN memberships.grant_reason; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.memberships.grant_reason IS 'Why Complimentary was last given. Kept after it ends, so earlier free practices are still reported under it.';
 
 --
 -- Name: code_membership_action(public.memberships); Type: FUNCTION; Schema: public; Owner: -
@@ -6967,6 +7164,64 @@ CREATE FUNCTION public.discounted(p_amount integer, p_percent integer) RETURNS i
 $$;
 
 --
+-- Name: dropin_exempt(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.dropin_exempt(p_user uuid) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select case
+    when p.new_player then null
+    when not p.new_player then 'lifted'
+    when p.role in ('admin', 'coach') then 'staff'
+    when exists (select 1 from public.payments y where y.user_id = p.id and y.kind = 'membership' and y.amount_cents
+      > 0)
+      or exists (select 1 from public.memberships m where m.user_id = p.id
+                   and (m.source in ('coach', 'teamup') or m.status in ('active', 'trialing'))) then 'member'
+    when exists (select 1 from teamup.customers c where c.linked_user = p.id)
+      and (public.first_practice_at(p.id) at time zone 'America/Los_Angeles')::date
+        < (select st.new_player_from from public.settings st where st.id = 1) then 'returning'
+  end
+  from public.profiles p where p.id = p_user
+$$;
+
+--
+-- Name: dropin_standing(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.dropin_standing(p_user uuid, p_practice uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare allowed integer;
+begin
+  if not public.feature_enabled('new_player_dropin_cap') then return null; end if;
+  if not exists (select 1 from public.practices where id = p_practice and kind = 'practice') then return null; end if;
+  if public.dropin_exempt(p_user) is not null then return null; end if;
+  if public.pricing_for(p_user, p_practice) ->> 'via' <> 'stripe' then return null; end if;
+  select new_player_dropins into allowed from public.settings where id = 1;
+  return jsonb_build_object('used', public.dropins_used(p_user), 'limit', allowed);
+end;
+$$;
+
+--
+-- Name: dropins_used(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.dropins_used(p_user uuid) RETURNS integer
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select count(*)::integer from public.signups s join public.practices pr on pr.id = s.practice_id
+  where s.user_id = p_user and pr.kind = 'practice' and not pr.cancelled
+    and (s.status = 'waitlist'
+      or (s.status = 'pending' and s.hold_expires_at > now())
+      or (s.status = 'confirmed' and (s.paid_via in ('stripe', 'manual', 'credit_account')
+                                      or (s.paid_via is null and s.owed_since is not null))))
+$$;
+
+--
 -- Name: email_batch(integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7124,8 +7379,9 @@ CREATE FUNCTION public.feature_defaults() RETURNS jsonb
     LANGUAGE sql IMMUTABLE
     SET search_path TO ''
     AS $$
-  select '{"tiers": false, "voting_standing": true, "compliance_tracker": true, "club_notices": false,
-    "practice_plans": true}'::jsonb
+  select '{"tiers": false, "incident_reporting": true, "financial_aid_signpost": true,
+    "new_player_dropin_cap": false, "voting_standing": true, "compliance_tracker": true, "club_notices": false,
+    "attrition_radar": true, "referee_program": false, "practice_plans": true}'::jsonb
 $$;
 
 --
@@ -7311,6 +7567,22 @@ end;
 $$;
 
 --
+-- Name: first_practice_at(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.first_practice_at(p_user uuid) RETURNS timestamp with time zone
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select least(
+    (select min(pr.starts_at) from public.signups s join public.practices pr on pr.id = s.practice_id
+      where s.user_id = p_user and s.status = 'confirmed' and not s.no_show and not pr.cancelled
+        and pr.kind <> 'event' and pr.ends_at <= now()),
+    (select min(a.starts_at) from teamup.attendances a join teamup.customers c on c.email = a.email
+      where c.linked_user = p_user and teamup.session_status(a.status, a.starts_at) = 'came'))
+$$;
+
+--
 -- Name: fmt_money(integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7432,6 +7704,21 @@ CREATE FUNCTION public.forget_closed_recurring_checkout() RETURNS trigger
     AS $$
 begin
   delete from public.recurring_checkouts where user_id = new.id;
+  return new;
+end;
+$$;
+
+--
+-- Name: forget_closed_referee(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.forget_closed_referee() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  delete from public.referees where user_id = new.id;
+  update public.practices set lead_user_id = null where lead_user_id = new.id and ends_at > now();
   return new;
 end;
 $$;
@@ -7690,10 +7977,12 @@ CREATE FUNCTION public.join_problem(p_user uuid, p_practice uuid) RETURNS text
     SET search_path TO 'public'
     AS $$
 declare pr public.practices; t public.tiers; coach boolean; invited boolean; missing text; names text; owed text;
+  dropins jsonb;
 begin
   select * into pr from public.practices where id = p_practice;
   t := public.tier_of(p_user, pr.starts_at);
-  if t.id is not null and not t.can_sign_up then return 'Your account cannot sign up right now. Talk to a coach.'; end if;
+  if t.id is not null and not t.can_sign_up then return 'Your account cannot sign up right now. Talk to a coach.';
+    end if;
   coach := exists (select 1 from public.profiles where id = p_user and role = 'admin');
   invited := exists (select 1 from public.invites where practice_id = p_practice and user_id = p_user);
   if not coach and not invited then
@@ -7709,7 +7998,17 @@ begin
   missing := public.missing_agreement(p_user);
   if missing = 'code_of_conduct' then return 'Accept the code of conduct on your Account page first.'; end if;
   if missing = 'usa_water_polo' then return 'Accept the USA Water Polo agreement on your Account page first.'; end if;
-  return public.profile_problem(p_user);
+  missing := public.profile_problem(p_user);
+  if missing is not null then return missing; end if;
+  -- An admin's invite gets a new player into that practice past the drop-in limit.
+  if not invited then
+    dropins := public.dropin_standing(p_user, p_practice);
+    if (dropins ->> 'used')::integer >= (dropins ->> 'limit')::integer then
+      return 'New players can book ' || public.plural_text((dropins ->> 'limit')::integer, 'drop-in practice')
+        || ', including upcoming ones and waitlists. To book more, buy a membership on your Account page.';
+    end if;
+  end if;
+  return null;
 end;
 $$;
 
@@ -7848,6 +8147,27 @@ begin
     'Refunded ' || public.fmt_money(p_amount) || ' of ' || public.fmt_money(pay.amount_cents) || ' to '
     || public.person_name(pay.user_id) || ': ' || pay.description,
     jsonb_build_object('payment_id', p_payment, 'amount', p_amount, 'refund', p_refund));
+end;
+$$;
+
+--
+-- Name: log_safety_settings(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.log_safety_settings() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare actor uuid := public.current_actor(); changes text;
+begin
+  if actor is null then return null; end if;
+  changes := public.describe_changes(to_jsonb(old), to_jsonb(new),
+    '{"incident_report_url": "incident report form", "financial_aid_email": "financial aid email",
+      "new_player_dropins": "new-player drop-in limit", "new_player_from": "new-player start date"}');
+  if changes is not null then
+    perform public.log_action(actor, 'settings', null, null, 'Changed settings: ' || changes);
+  end if;
+  return null;
 end;
 $$;
 
@@ -8127,9 +8447,13 @@ CREATE FUNCTION public.my_club_records() RETURNS jsonb
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-  select coalesce(jsonb_agg(jsonb_build_object('record', i.title, 'expires_on', i.due_on, 'note', i.note)
-    order by i.title), '[]'::jsonb)
-  from public.compliance_items() i where i.person_id = auth.uid()
+  select coalesce(jsonb_agg(x.record order by x.title), '[]'::jsonb) from (
+    select i.title, jsonb_build_object('record', i.title, 'expires_on', i.due_on, 'note', i.note) as record
+    from public.compliance_items() i where i.person_id = auth.uid()
+    union all
+    select 'Referee level', jsonb_build_object('record', 'Referee level', 'expires_on', null, 'note',
+      case r.level when 'mentor' then 'Mentor' else 'Learning' end)
+    from public.referees r where r.user_id = auth.uid()) x
 $$;
 
 --
@@ -8409,8 +8733,10 @@ CREATE FUNCTION public.my_price(p_practice uuid) RETURNS jsonb
     || jsonb_build_object('opens_at', public.opens_for(auth.uid(), p_practice),
                           'problem', public.join_problem(auth.uid(), p_practice),
                           'warning', public.usaw_warning(auth.uid(), p_practice),
-                          'invited', exists (select 1 from public.invites where practice_id = p_practice and user_id = auth.uid()))
-    || jsonb_build_object('credit', public.credit_toward(auth.uid(), p_practice));
+                          'invited', exists (select 1 from public.invites where practice_id = p_practice and user_id
+                            = auth.uid()))
+    || jsonb_build_object('credit', public.credit_toward(auth.uid(), p_practice),
+                          'dropins', public.dropin_standing(auth.uid(), p_practice));
 $$;
 
 --
@@ -8493,22 +8819,28 @@ CREATE FUNCTION public.my_video_clips() RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare can_plays boolean;
+declare
+  can_plays boolean;
+  staff boolean;
 begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
   can_plays := public.can_see_plays();
+  staff := public.is_staff();
   return coalesce((
     select jsonb_agg(jsonb_build_object(
       'id', v.id,
       'target_kind', v.target_kind,
       'target_id', v.target_id,
       'title', v.title,
-      'url', v.url
+      'url', case when link.valid then v.url end
     ) order by v.created_at, v.id)
     from public.video_clips v
-    where v.target_kind = 'skill' or (
-      v.target_kind = 'play' and can_plays and exists (
-        select 1 from public.plays p where p.id::text = v.target_id and p.removed_at is null
+    cross join lateral (select public.valid_video_clip_url(v.url) as valid) link
+    where (link.valid or staff) and (
+      v.target_kind = 'skill' or (
+        v.target_kind = 'play' and can_plays and exists (
+          select 1 from public.plays p where p.id::text = v.target_id and p.removed_at is null
+        )
       )
     )
   ), '[]'::jsonb);
@@ -9114,7 +9446,7 @@ $$;
 -- Name: practice_card_summaries(uuid[]); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.practice_card_summaries(p_practices uuid[]) RETURNS TABLE(practice_id uuid, field_taken bigint, goalie_taken bigint, field_waitlist bigint, goalie_waitlist bigint, preview jsonb, my_waitlist_place bigint)
+CREATE FUNCTION public.practice_card_summaries(p_practices uuid[]) RETURNS TABLE(practice_id uuid, field_taken bigint, goalie_taken bigint, field_waitlist bigint, goalie_waitlist bigint, preview jsonb, my_waitlist_place bigint, lead_name text, deck_notes text, focus text)
     LANGUAGE sql STABLE
     SET search_path TO ''
     AS $$
@@ -9132,12 +9464,32 @@ CREATE FUNCTION public.practice_card_summaries(p_practices uuid[]) RETURNS TABLE
     select r.practice_id, r.place from listed r where r.status='waitlist' and r.user_id=auth.uid()
   )
   select c.practice_id,c.field_taken,c.goalie_taken,c.field_waitlist,c.goalie_waitlist,
-    coalesce(p.people,'[]'::jsonb),w.place
+    coalesce(p.people,'[]'::jsonb),w.place,d.lead_name,d.deck_notes,d.focus
   from public.practice_signup_counts c
   left join previews p on p.practice_id=c.practice_id
   left join my_place w on w.practice_id=c.practice_id
+  left join public.practice_deck_info(p_practices) d on d.practice_id=c.practice_id
   where c.practice_id=any(p_practices)
   order by c.practice_id;
+$$;
+
+--
+-- Name: practice_deck_info(uuid[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.practice_deck_info(p_practices uuid[]) RETURNS TABLE(practice_id uuid, lead_name text, deck_notes text, focus text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select p.id,
+    (select nullif(btrim(f.first_name || case when f.last_name <> '' then ' ' || left(f.last_name, 1) || '.'
+       else '' end), '')
+     from public.profiles f where f.id = p.lead_user_id and f.closed_at is null and f.role in ('coach', 'admin')),
+    (select nullif(btrim(v.deck_notes), '') from public.venues v
+     where lower(btrim(v.name)) = lower(btrim(p.title)) order by v.sort, v.id limit 1),
+    (select m.focus from public.monthly_focus m
+     where p.kind = 'practice' and m.month = date_trunc('month', p.starts_at at time zone 'America/Los_Angeles')::date)
+  from public.practices p where p.id = any (p_practices)
 $$;
 
 --
@@ -9190,6 +9542,23 @@ begin
   new.full_refund_by := least(new.full_refund_by, new.cancel_by);
   new.updated_at := now();
   new.updated_by := auth.uid();
+  return new;
+end;
+$$;
+
+--
+-- Name: practice_lead_is_staff(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.practice_lead_is_staff() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not exists (select 1 from public.profiles
+                 where id = new.lead_user_id and role in ('coach', 'admin') and closed_at is null) then
+    raise exception 'Pick a coach or an admin to lead the practice.';
+  end if;
   return new;
 end;
 $$;
@@ -11843,6 +12212,26 @@ CREATE FUNCTION public.staff_rank(r public.app_role) RETURNS integer
 $$;
 
 --
+-- Name: staff_referees(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_referees(p_practice uuid) RETURNS TABLE(user_id uuid, level text)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+#variable_conflict use_column
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  if not public.feature_enabled('referee_program') then
+    raise exception 'Referee levels are off. An admin can turn them on in Coach tools, Setup, Features.';
+  end if;
+  return query select r.user_id, r.level from public.referees r
+    where exists (select 1 from public.signups s
+                  where s.practice_id = p_practice and s.user_id = r.user_id and s.status = 'confirmed');
+end;
+$$;
+
+--
 -- Name: staff_roster(uuid[]); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11874,6 +12263,36 @@ begin
   left join lateral (select string_agg(c.notes, E'\n' order by c.name) as notes from teamup.customers c
                      where c.linked_user = s.user_id and nullif(trim(c.notes), '') is not null) tc on true
   where s.practice_id = any (p_practices) and s.status in ('pending', 'confirmed', 'waitlist');
+end;
+$$;
+
+--
+-- Name: staff_set_referee(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_set_referee(p_user uuid, p_level text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  if not public.feature_enabled('referee_program') then
+    raise exception 'Referee levels are off. An admin can turn them on in Coach tools, Setup, Features.';
+  end if;
+  if p_level is not null and p_level not in ('trainee', 'mentor') then raise exception 'Pick a referee level.'; end if;
+  if not exists (select 1 from public.profiles where id = p_user and closed_at is null) then
+    raise exception 'That account is closed.';
+  end if;
+  if p_level is null then
+    delete from public.referees where user_id = p_user;
+  else
+    insert into public.referees (user_id, level) values (p_user, p_level)
+      on conflict (user_id) do update set level = excluded.level;
+  end if;
+  perform public.log_action(auth.uid(), 'referee', p_user, null, case p_level
+    when 'trainee' then 'Marked ' || public.person_name(p_user) || ' as learning to referee'
+    when 'mentor' then 'Marked ' || public.person_name(p_user) || ' as a mentor referee'
+    else 'Cleared ' || public.person_name(p_user) || '''s referee level' end);
 end;
 $$;
 
@@ -12878,6 +13297,20 @@ CREATE FUNCTION public.user_for_stripe(p_user uuid, p_customer text) RETURNS uui
   select coalesce((select id from public.profiles where id = p_user),
                   (select id from public.profiles where stripe_customer_id = p_customer and p_customer is not null limit 1));
 $$;
+
+--
+-- Name: valid_video_clip_url(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.valid_video_clip_url(p_url text) RETURNS boolean
+    LANGUAGE sql IMMUTABLE STRICT
+    SET search_path TO ''
+    AS $_$
+  select length(p_url) <= 400
+    and p_url ~ '^https://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?([/?#].*)?$'
+    and p_url !~ U&'[[:space:][:cntrl:]\00A0\1680\2000-\200A\2028\2029\202F\205F\3000\FEFF]'
+    and strpos(p_url, chr(92)) = 0;
+$_$;
 
 --
 -- Name: apply(uuid, uuid); Type: FUNCTION; Schema: teamup; Owner: -
@@ -14940,6 +15373,23 @@ ALTER TABLE public.money_checks ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY
 );
 
 --
+-- Name: monthly_focus; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.monthly_focus (
+    month date NOT NULL,
+    focus text NOT NULL,
+    CONSTRAINT monthly_focus_focus_check CHECK (((char_length(btrim(focus)) >= 1) AND (char_length(btrim(focus)) <= 200))),
+    CONSTRAINT monthly_focus_month_check CHECK ((EXTRACT(day FROM month) = (1)::numeric))
+);
+
+--
+-- Name: TABLE monthly_focus; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.monthly_focus IS 'What the club is working on each month, shown to players with a spot.';
+
+--
 -- Name: pack_purchases; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -15071,6 +15521,7 @@ CASE
     WHEN (title ~* '\m(pacifica|brink)\M'::text) THEN ARRAY['green'::text, 'white'::text, 'orange'::text]
     ELSE '{}'::text[]
 END) STORED,
+    lead_user_id uuid,
     CONSTRAINT practices_check CHECK ((ends_at > starts_at)),
     CONSTRAINT practices_eligibility_check CHECK ((eligibility = ANY (ARRAY['everyone'::text, 'tiers'::text, 'invite'::text]))),
     CONSTRAINT practices_fee_cents_check CHECK ((fee_cents >= 0)),
@@ -15080,6 +15531,12 @@ END) STORED,
     CONSTRAINT practices_late_refund_pct_check CHECK (((late_refund_pct >= 0) AND (late_refund_pct <= 100))),
     CONSTRAINT practices_refund_policy_check CHECK ((refund_policy = ANY (ARRAY['standard'::text, 'none'::text])))
 );
+
+--
+-- Name: COLUMN practices.lead_user_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.practices.lead_user_id IS 'The coach or admin leading this practice.';
 
 --
 -- Name: payment_list; Type: VIEW; Schema: public; Owner: -
@@ -15489,6 +15946,22 @@ CREATE TABLE public.recurring_checkouts (
 );
 
 --
+-- Name: referees; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.referees (
+    user_id uuid NOT NULL,
+    level text NOT NULL,
+    CONSTRAINT referees_level_check CHECK ((level = ANY (ARRAY['trainee'::text, 'mentor'::text])))
+);
+
+--
+-- Name: TABLE referees; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.referees IS 'Members learning to referee, and those who can mentor them.';
+
+--
 -- Name: refund_failures; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -15548,15 +16021,22 @@ CREATE TABLE public.settings (
     bookings_paused_by uuid,
     features jsonb DEFAULT '{}'::jsonb NOT NULL,
     cap_tie_days integer DEFAULT 7 NOT NULL,
+    incident_report_url text,
+    financial_aid_email text,
+    new_player_dropins integer DEFAULT 3 NOT NULL,
+    new_player_from date DEFAULT '2027-01-01'::date NOT NULL,
     CONSTRAINT settings_auto_promote_hours_check CHECK ((auto_promote_hours >= 0)),
     CONSTRAINT settings_bookings_paused_note_check CHECK ((char_length(bookings_paused_note) <= 300)),
     CONSTRAINT settings_cap_tie_days_check CHECK (((cap_tie_days >= 0) AND (cap_tie_days <= 60))),
     CONSTRAINT settings_drop_in_cents_check CHECK ((drop_in_cents >= 0)),
     CONSTRAINT settings_features_check CHECK ((jsonb_typeof(features) = 'object'::text)),
+    CONSTRAINT settings_financial_aid_email_check CHECK (((financial_aid_email ~* '^[^@[:space:]?&]+@[^@[:space:]?&]+\.[^@[:space:]?&]+$'::text) AND (char_length(financial_aid_email) <= 200))),
     CONSTRAINT settings_full_refund_hours_check CHECK ((full_refund_hours >= 0)),
     CONSTRAINT settings_id_check CHECK ((id = 1)),
+    CONSTRAINT settings_incident_report_url_check CHECK (((incident_report_url ~* '^https://[^[:space:]]+$'::text) AND (char_length(incident_report_url) <= 500))),
     CONSTRAINT settings_late_booking_hours_check CHECK (((late_booking_hours >= 0) AND (late_booking_hours <= 336))),
     CONSTRAINT settings_late_refund_pct_check CHECK (((late_refund_pct >= 0) AND (late_refund_pct <= 100))),
+    CONSTRAINT settings_new_player_dropins_check CHECK (((new_player_dropins >= 1) AND (new_player_dropins <= 50))),
     CONSTRAINT settings_olympic_club_cents_check CHECK ((olympic_club_cents >= 0)),
     CONSTRAINT settings_pack_bootcamp_check CHECK ((char_length(pack_bootcamp) <= 60)),
     CONSTRAINT settings_pack_price_cents_check CHECK ((pack_price_cents > 0)),
@@ -15628,6 +16108,30 @@ COMMENT ON COLUMN public.settings.features IS 'Feature switches an admin has cha
 --
 
 COMMENT ON COLUMN public.settings.cap_tie_days IS 'Everyone who says In within this many days of a tournament being announced ties for first when picks clash.';
+
+--
+-- Name: COLUMN settings.incident_report_url; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.incident_report_url IS 'The club''s own incident report form, linked from the Safety and conduct page. The app stores no reports.';
+
+--
+-- Name: COLUMN settings.financial_aid_email; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.financial_aid_email IS 'Where the financial aid note sends players. Null: secretary@tsunamipolo.org.';
+
+--
+-- Name: COLUMN settings.new_player_dropins; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.new_player_dropins IS 'Drop-in practices a new player can book before a membership, while new_player_dropin_cap is on.';
+
+--
+-- Name: COLUMN settings.new_player_from; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.new_player_from IS 'Someone whose first practice is on or after this day is a new player, even with a TeamUp account.';
 
 --
 -- Name: signup_checkout_attempts; Type: TABLE; Schema: public; Owner: -
@@ -15790,8 +16294,16 @@ CREATE TABLE public.venues (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     name text NOT NULL,
     address text DEFAULT ''::text NOT NULL,
-    sort integer DEFAULT 0 NOT NULL
+    sort integer DEFAULT 0 NOT NULL,
+    deck_notes text DEFAULT ''::text NOT NULL,
+    CONSTRAINT venues_deck_notes_check CHECK ((char_length(deck_notes) <= 300))
 );
+
+--
+-- Name: COLUMN venues.deck_notes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.venues.deck_notes IS 'What players should know at this pool, shown once they have a spot.';
 
 --
 -- Name: video_clips; Type: TABLE; Schema: public; Owner: -
@@ -16345,6 +16857,13 @@ ALTER TABLE ONLY public.money_checks
     ADD CONSTRAINT money_checks_pkey PRIMARY KEY (id);
 
 --
+-- Name: monthly_focus monthly_focus_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.monthly_focus
+    ADD CONSTRAINT monthly_focus_pkey PRIMARY KEY (month);
+
+--
 -- Name: pack_purchases pack_purchases_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -16476,6 +16995,13 @@ ALTER TABLE ONLY public.recurring_checkouts
 
 ALTER TABLE ONLY public.recurring_checkouts
     ADD CONSTRAINT recurring_checkouts_pkey PRIMARY KEY (user_id);
+
+--
+-- Name: referees referees_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.referees
+    ADD CONSTRAINT referees_pkey PRIMARY KEY (user_id);
 
 --
 -- Name: refund_failures refund_failures_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -16623,6 +17149,13 @@ ALTER TABLE ONLY public.venues
 
 ALTER TABLE ONLY public.video_clips
     ADD CONSTRAINT video_clips_pkey PRIMARY KEY (id);
+
+--
+-- Name: video_clips video_clips_url_format_check; Type: CHECK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE public.video_clips
+    ADD CONSTRAINT video_clips_url_format_check CHECK (public.valid_video_clip_url(url)) NOT VALID;
 
 --
 -- Name: account_credits account_credits_pkey; Type: CONSTRAINT; Schema: teamup; Owner: -
@@ -17118,6 +17651,12 @@ CREATE UNIQUE INDEX plays_title ON public.plays USING btree (lower(title)) WHERE
 CREATE INDEX practice_plays_play ON public.practice_plays USING btree (play_id);
 
 --
+-- Name: practices_lead_user_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX practices_lead_user_id_idx ON public.practices USING btree (lead_user_id);
+
+--
 -- Name: practices_one_per_slot; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -17484,10 +18023,28 @@ CREATE TRIGGER coach_charge_close_account BEFORE UPDATE OF closed_at ON public.p
 CREATE TRIGGER email_outbox_push AFTER INSERT ON public.email_outbox FOR EACH ROW WHEN ((new.kind = ANY (ARRAY['promoted'::text, 'owed'::text, 'payment_failed'::text, 'membership_ending'::text, 'membership_code_ending'::text, 'membership_code_ended'::text, 'tournament'::text]))) EXECUTE FUNCTION public.email_to_push();
 
 --
+-- Name: profiles forget_closed_referee; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER forget_closed_referee AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN ((new.closed_at IS NOT NULL)) EXECUTE FUNCTION public.forget_closed_referee();
+
+--
+-- Name: settings log_safety_settings; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER log_safety_settings AFTER UPDATE OF incident_report_url, financial_aid_email, new_player_dropins, new_player_from ON public.settings FOR EACH ROW EXECUTE FUNCTION public.log_safety_settings();
+
+--
 -- Name: pack_purchases pack_purchases_credit_back; Type: TRIGGER; Schema: public; Owner: -
 --
 
 CREATE TRIGGER pack_purchases_credit_back BEFORE UPDATE OF status ON public.pack_purchases FOR EACH ROW WHEN (((old.credit_cents > 0) AND (old.status = 'pending'::text) AND (new.status = 'cancelled'::text))) EXECUTE FUNCTION public.pack_credit_back();
+
+--
+-- Name: practices practice_lead_is_staff; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER practice_lead_is_staff BEFORE INSERT OR UPDATE OF lead_user_id ON public.practices FOR EACH ROW WHEN ((new.lead_user_id IS NOT NULL)) EXECUTE FUNCTION public.practice_lead_is_staff();
 
 --
 -- Name: practices practices_cancel_guard; Type: TRIGGER; Schema: public; Owner: -
@@ -18229,6 +18786,13 @@ ALTER TABLE ONLY public.practice_plays
     ADD CONSTRAINT practice_plays_practice_id_fkey FOREIGN KEY (practice_id) REFERENCES public.practices(id) ON DELETE CASCADE;
 
 --
+-- Name: practices practices_lead_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.practices
+    ADD CONSTRAINT practices_lead_user_id_fkey FOREIGN KEY (lead_user_id) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
 -- Name: practices practices_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -18276,6 +18840,13 @@ ALTER TABLE ONLY public.push_subscriptions
 
 ALTER TABLE ONLY public.recurring_checkouts
     ADD CONSTRAINT recurring_checkouts_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
+-- Name: referees referees_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.referees
+    ADD CONSTRAINT referees_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
 -- Name: refund_failures refund_failures_payment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -18757,6 +19328,18 @@ ALTER TABLE public.money_check_reviewed ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.money_checks ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: monthly_focus; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.monthly_focus ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: monthly_focus monthly_focus_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY monthly_focus_read ON public.monthly_focus FOR SELECT TO authenticated USING (true);
+
+--
 -- Name: pack_purchases; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -18911,6 +19494,12 @@ ALTER TABLE public.push_subscriptions ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.recurring_checkouts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: referees; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.referees ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: refund_failures; Type: ROW SECURITY; Schema: public; Owner: -
@@ -19198,6 +19787,14 @@ GRANT ALL ON FUNCTION public.activity_trigger() TO service_role;
 REVOKE ALL ON FUNCTION public.admin_deferred_revenue(p_as_of date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.admin_deferred_revenue(p_as_of date) TO service_role;
 GRANT ALL ON FUNCTION public.admin_deferred_revenue(p_as_of date) TO authenticated;
+
+--
+-- Name: FUNCTION admin_grants_by_reason(p_start date, p_end date); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_grants_by_reason(p_start date, p_end date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_grants_by_reason(p_start date, p_end date) TO service_role;
+GRANT ALL ON FUNCTION public.admin_grants_by_reason(p_start date, p_end date) TO authenticated;
 
 --
 -- Name: FUNCTION admin_pool_permit_roi(p_start date, p_end date); Type: ACL; Schema: public; Owner: -
@@ -19893,6 +20490,14 @@ REVOKE ALL ON FUNCTION public.coach_charge_terms(p_signup uuid, p_actor uuid) FR
 GRANT ALL ON FUNCTION public.coach_charge_terms(p_signup uuid, p_actor uuid) TO service_role;
 
 --
+-- Name: FUNCTION coach_checkin_radar(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_checkin_radar() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_checkin_radar() TO service_role;
+GRANT ALL ON FUNCTION public.coach_checkin_radar() TO authenticated;
+
+--
 -- Name: FUNCTION coach_compliance(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -19997,12 +20602,12 @@ GRANT SELECT ON TABLE public.credits TO authenticated;
 GRANT ALL ON TABLE public.credits TO service_role;
 
 --
--- Name: FUNCTION coach_grant_credits(p_user uuid, p_kinds text[], p_count integer, p_expires date, p_note text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION coach_grant_credits(p_user uuid, p_kinds text[], p_count integer, p_expires date, p_note text, p_grant_reason text); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.coach_grant_credits(p_user uuid, p_kinds text[], p_count integer, p_expires date, p_note text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.coach_grant_credits(p_user uuid, p_kinds text[], p_count integer, p_expires date, p_note text) TO authenticated;
-GRANT ALL ON FUNCTION public.coach_grant_credits(p_user uuid, p_kinds text[], p_count integer, p_expires date, p_note text) TO service_role;
+REVOKE ALL ON FUNCTION public.coach_grant_credits(p_user uuid, p_kinds text[], p_count integer, p_expires date, p_note text, p_grant_reason text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_grant_credits(p_user uuid, p_kinds text[], p_count integer, p_expires date, p_note text, p_grant_reason text) TO service_role;
+GRANT ALL ON FUNCTION public.coach_grant_credits(p_user uuid, p_kinds text[], p_count integer, p_expires date, p_note text, p_grant_reason text) TO authenticated;
 
 --
 -- Name: FUNCTION coach_invite(p_practice uuid, p_email text); Type: ACL; Schema: public; Owner: -
@@ -20041,8 +20646,8 @@ GRANT ALL ON FUNCTION public.coach_mark_tournament_paid(p_tournament uuid, p_use
 --
 
 REVOKE ALL ON FUNCTION public.coach_member_credits(p_user uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.coach_member_credits(p_user uuid) TO authenticated;
 GRANT ALL ON FUNCTION public.coach_member_credits(p_user uuid) TO service_role;
+GRANT ALL ON FUNCTION public.coach_member_credits(p_user uuid) TO authenticated;
 
 --
 -- Name: FUNCTION coach_member_history(p_user uuid); Type: ACL; Schema: public; Owner: -
@@ -20059,6 +20664,14 @@ GRANT ALL ON FUNCTION public.coach_member_history(p_user uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.coach_member_note(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_member_note(p_user uuid) TO service_role;
 GRANT ALL ON FUNCTION public.coach_member_note(p_user uuid) TO authenticated;
+
+--
+-- Name: FUNCTION coach_member_standing(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_member_standing(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_member_standing(p_user uuid) TO service_role;
+GRANT ALL ON FUNCTION public.coach_member_standing(p_user uuid) TO authenticated;
 
 --
 -- Name: FUNCTION coach_members(p_days integer); Type: ACL; Schema: public; Owner: -
@@ -20312,12 +20925,12 @@ GRANT ALL ON FUNCTION public.coach_save_compliance(p_id uuid, p_kind text, p_per
 GRANT ALL ON FUNCTION public.coach_save_compliance(p_id uuid, p_kind text, p_person uuid, p_label text, p_date date, p_note text) TO authenticated;
 
 --
--- Name: FUNCTION coach_save_discount_code(p_id uuid, p_code text, p_percent integer, p_starts date, p_ends date, p_max_uses integer, p_practices boolean, p_plans uuid[], p_active boolean, p_note text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION coach_save_discount_code(p_id uuid, p_code text, p_percent integer, p_starts date, p_ends date, p_max_uses integer, p_practices boolean, p_plans uuid[], p_active boolean, p_note text, p_grant_reason text); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.coach_save_discount_code(p_id uuid, p_code text, p_percent integer, p_starts date, p_ends date, p_max_uses integer, p_practices boolean, p_plans uuid[], p_active boolean, p_note text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.coach_save_discount_code(p_id uuid, p_code text, p_percent integer, p_starts date, p_ends date, p_max_uses integer, p_practices boolean, p_plans uuid[], p_active boolean, p_note text) TO service_role;
-GRANT ALL ON FUNCTION public.coach_save_discount_code(p_id uuid, p_code text, p_percent integer, p_starts date, p_ends date, p_max_uses integer, p_practices boolean, p_plans uuid[], p_active boolean, p_note text) TO authenticated;
+REVOKE ALL ON FUNCTION public.coach_save_discount_code(p_id uuid, p_code text, p_percent integer, p_starts date, p_ends date, p_max_uses integer, p_practices boolean, p_plans uuid[], p_active boolean, p_note text, p_grant_reason text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_save_discount_code(p_id uuid, p_code text, p_percent integer, p_starts date, p_ends date, p_max_uses integer, p_practices boolean, p_plans uuid[], p_active boolean, p_note text, p_grant_reason text) TO service_role;
+GRANT ALL ON FUNCTION public.coach_save_discount_code(p_id uuid, p_code text, p_percent integer, p_starts date, p_ends date, p_max_uses integer, p_practices boolean, p_plans uuid[], p_active boolean, p_note text, p_grant_reason text) TO authenticated;
 
 --
 -- Name: FUNCTION coach_save_pause(p_user uuid, p_starts date, p_ends date, p_note text); Type: ACL; Schema: public; Owner: -
@@ -20384,12 +20997,12 @@ GRANT ALL ON FUNCTION public.coach_set_bookings_paused(p_paused boolean, p_note 
 GRANT ALL ON FUNCTION public.coach_set_bookings_paused(p_paused boolean, p_note text) TO authenticated;
 
 --
--- Name: FUNCTION coach_set_complimentary(p_user uuid, p_on boolean, p_note text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION coach_set_complimentary(p_user uuid, p_on boolean, p_note text, p_grant_reason text); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.coach_set_complimentary(p_user uuid, p_on boolean, p_note text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.coach_set_complimentary(p_user uuid, p_on boolean, p_note text) TO authenticated;
-GRANT ALL ON FUNCTION public.coach_set_complimentary(p_user uuid, p_on boolean, p_note text) TO service_role;
+REVOKE ALL ON FUNCTION public.coach_set_complimentary(p_user uuid, p_on boolean, p_note text, p_grant_reason text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_set_complimentary(p_user uuid, p_on boolean, p_note text, p_grant_reason text) TO service_role;
+GRANT ALL ON FUNCTION public.coach_set_complimentary(p_user uuid, p_on boolean, p_note text, p_grant_reason text) TO authenticated;
 
 --
 -- Name: FUNCTION coach_set_features(p_features jsonb); Type: ACL; Schema: public; Owner: -
@@ -20398,6 +21011,22 @@ GRANT ALL ON FUNCTION public.coach_set_complimentary(p_user uuid, p_on boolean, 
 REVOKE ALL ON FUNCTION public.coach_set_features(p_features jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_set_features(p_features jsonb) TO service_role;
 GRANT ALL ON FUNCTION public.coach_set_features(p_features jsonb) TO authenticated;
+
+--
+-- Name: FUNCTION coach_set_monthly_focus(p_month date, p_focus text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_set_monthly_focus(p_month date, p_focus text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_set_monthly_focus(p_month date, p_focus text) TO service_role;
+GRANT ALL ON FUNCTION public.coach_set_monthly_focus(p_month date, p_focus text) TO authenticated;
+
+--
+-- Name: FUNCTION coach_set_new_player(p_user uuid, p_new boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_set_new_player(p_user uuid, p_new boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_set_new_player(p_user uuid, p_new boolean) TO service_role;
+GRANT ALL ON FUNCTION public.coach_set_new_player(p_user uuid, p_new boolean) TO authenticated;
 
 --
 -- Name: FUNCTION coach_set_no_show(p_signup uuid, p_value boolean); Type: ACL; Schema: public; Owner: -
@@ -20884,6 +21513,27 @@ REVOKE ALL ON FUNCTION public.discounted(p_amount integer, p_percent integer) FR
 GRANT ALL ON FUNCTION public.discounted(p_amount integer, p_percent integer) TO service_role;
 
 --
+-- Name: FUNCTION dropin_exempt(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.dropin_exempt(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.dropin_exempt(p_user uuid) TO service_role;
+
+--
+-- Name: FUNCTION dropin_standing(p_user uuid, p_practice uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.dropin_standing(p_user uuid, p_practice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.dropin_standing(p_user uuid, p_practice uuid) TO service_role;
+
+--
+-- Name: FUNCTION dropins_used(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.dropins_used(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.dropins_used(p_user uuid) TO service_role;
+
+--
 -- Name: FUNCTION email_batch(p_limit integer); Type: ACL; Schema: public; Owner: -
 --
 
@@ -20996,6 +21646,13 @@ REVOKE ALL ON FUNCTION public.finish_recurring_checkout(p_user uuid, p_attempt u
 GRANT ALL ON FUNCTION public.finish_recurring_checkout(p_user uuid, p_attempt uuid) TO service_role;
 
 --
+-- Name: FUNCTION first_practice_at(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.first_practice_at(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.first_practice_at(p_user uuid) TO service_role;
+
+--
 -- Name: FUNCTION fmt_money(p_cents integer); Type: ACL; Schema: public; Owner: -
 --
 
@@ -21057,6 +21714,13 @@ GRANT ALL ON FUNCTION public.forget_closed_compliance() TO service_role;
 
 REVOKE ALL ON FUNCTION public.forget_closed_recurring_checkout() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.forget_closed_recurring_checkout() TO service_role;
+
+--
+-- Name: FUNCTION forget_closed_referee(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.forget_closed_referee() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_closed_referee() TO service_role;
 
 --
 -- Name: FUNCTION forget_closed_skills(); Type: ACL; Schema: public; Owner: -
@@ -21262,6 +21926,13 @@ GRANT ALL ON FUNCTION public.log_owed_charge(p_signup uuid, p_actor uuid, p_amou
 
 REVOKE ALL ON FUNCTION public.log_refund(p_payment uuid, p_actor uuid, p_amount integer, p_refund text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_refund(p_payment uuid, p_actor uuid, p_amount integer, p_refund text) TO service_role;
+
+--
+-- Name: FUNCTION log_safety_settings(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.log_safety_settings() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_safety_settings() TO service_role;
 
 --
 -- Name: FUNCTION member_covers(p_user uuid, p_start timestamp with time zone); Type: ACL; Schema: public; Owner: -
@@ -21822,11 +22493,26 @@ GRANT ALL ON FUNCTION public.practice_card_summaries(p_practices uuid[]) TO serv
 GRANT ALL ON FUNCTION public.practice_card_summaries(p_practices uuid[]) TO authenticated;
 
 --
+-- Name: FUNCTION practice_deck_info(p_practices uuid[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.practice_deck_info(p_practices uuid[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.practice_deck_info(p_practices uuid[]) TO service_role;
+GRANT ALL ON FUNCTION public.practice_deck_info(p_practices uuid[]) TO authenticated;
+
+--
 -- Name: FUNCTION practice_defaults(); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.practice_defaults() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.practice_defaults() TO service_role;
+
+--
+-- Name: FUNCTION practice_lead_is_staff(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.practice_lead_is_staff() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.practice_lead_is_staff() TO service_role;
 
 --
 -- Name: FUNCTION practice_limits(); Type: ACL; Schema: public; Owner: -
@@ -22495,12 +23181,28 @@ REVOKE ALL ON FUNCTION public.staff_rank(r public.app_role) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.staff_rank(r public.app_role) TO service_role;
 
 --
+-- Name: FUNCTION staff_referees(p_practice uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_referees(p_practice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_referees(p_practice uuid) TO service_role;
+GRANT ALL ON FUNCTION public.staff_referees(p_practice uuid) TO authenticated;
+
+--
 -- Name: FUNCTION staff_roster(p_practices uuid[]); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.staff_roster(p_practices uuid[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.staff_roster(p_practices uuid[]) TO service_role;
 GRANT ALL ON FUNCTION public.staff_roster(p_practices uuid[]) TO authenticated;
+
+--
+-- Name: FUNCTION staff_set_referee(p_user uuid, p_level text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_set_referee(p_user uuid, p_level text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_set_referee(p_user uuid, p_level text) TO service_role;
+GRANT ALL ON FUNCTION public.staff_set_referee(p_user uuid, p_level text) TO authenticated;
 
 --
 -- Name: FUNCTION staff_set_teams(p_teams jsonb, p_expected jsonb); Type: ACL; Schema: public; Owner: -
@@ -22773,6 +23475,13 @@ GRANT ALL ON FUNCTION public.use_account_credit(p_signup uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.user_for_stripe(p_user uuid, p_customer text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.user_for_stripe(p_user uuid, p_customer text) TO service_role;
+
+--
+-- Name: FUNCTION valid_video_clip_url(p_url text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.valid_video_clip_url(p_url text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.valid_video_clip_url(p_url text) TO service_role;
 
 --
 -- Name: FUNCTION apply(p_customer uuid, p_user uuid); Type: ACL; Schema: teamup; Owner: -
@@ -23263,6 +23972,13 @@ GRANT ALL ON SEQUENCE public.money_checks_id_seq TO authenticated;
 GRANT ALL ON SEQUENCE public.money_checks_id_seq TO service_role;
 
 --
+-- Name: TABLE monthly_focus; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.monthly_focus TO service_role;
+GRANT SELECT ON TABLE public.monthly_focus TO authenticated;
+
+--
 -- Name: TABLE pack_purchases; Type: ACL; Schema: public; Owner: -
 --
 
@@ -23405,6 +24121,12 @@ GRANT ALL ON SEQUENCE public.push_subscriptions_id_seq TO service_role;
 --
 
 GRANT ALL ON TABLE public.recurring_checkouts TO service_role;
+
+--
+-- Name: TABLE referees; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.referees TO service_role;
 
 --
 -- Name: TABLE refund_failures; Type: ACL; Schema: public; Owner: -

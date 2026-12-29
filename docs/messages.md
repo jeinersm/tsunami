@@ -37,11 +37,14 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Saved, but Stripe's renewal date didn't move: _(coach-members.js)_
 - Enter an amount up to …. _(coach-payments.js)_
 - Add a name and a price. _(coach-setup.js)_
+- Choose a day. _(coach-setup.js)_
+- Enter a limit from 1 to 50. _(coach-setup.js)_
 - Enter an email address. _(coach-setup.js)_
 - Full refund until (hours before) _(coach-setup.js)_
 - Give the tier a name. _(coach-setup.js)_
 - Name (e.g. Monthly) _(coach-setup.js)_
 - Price ($) _(coach-setup.js)_
+- Use a link that starts with https://. _(coach-setup.js)_
 - Full refunds must end before (or when) refunds end. _(coach-setup.js, practice-scheduling.js)_
 - Enter an email. _(coach-teamup.js)_
 - No account with that email yet. They need to sign up first. _(coach-teamup.js)_
@@ -125,6 +128,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Open coach tools _(practices-view.js)_
 - Reload booking details _(practices-view.js)_
 - Tsunami has a new address: …. Open it in your browser, sign in and install it from there, then delete this app. If you use phone alerts, turn them on again in the new one. _(practices-view.js)_
+- In an emergency, call 911 first. _(safety.js)_
 - Check your connection and try again. _(saved-schedule.js)_
 - This is what loaded …, so it may have changed. _(saved-schedule.js)_
 - We can't reach the server. _(saved-schedule.js)_
@@ -147,6 +151,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Saved for offline use on this device (auto-clears after practice). _(coach-checkin.js)_
 - check-in… sent. _(coach-checkin.js)_
 - Staff note saved. _(coach-members.js)_
+- Couldn't open the monthly focus. Try again. _(coach-practices.js)_
 - Couldn't load more. Check your connection and try again. _(coach-reports.js)_
 - Couldn't download that. Check your connection and try again. _(coach-reports.js, coach-teamup.js)_
 - , … needing attention. _(coach-teamup.js)_
@@ -235,6 +240,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - … Checked in. _(coach-checkin.js)_
 - Deadline removed. _(coach-club.js)_
 - Deadline saved. _(coach-club.js)_
+- Monthly focus saved. _(coach-focus.js)_
 - Blocked. _(coach-members.js)_
 - Complimentary ended. _(coach-members.js)_
 - Complimentary given. _(coach-members.js)_
@@ -246,6 +252,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Unused credits taken back. _(coach-members.js)_
 - Done. They see their tools after a refresh and two-step sign-in. _(coach-members.js, coach-setup.js)_
 - Tier saved. _(coach-members.js, coach-setup.js)_
+- Saved. _(coach-members.js, coach-setup.js, practice-plan.js, practice-scheduling.js)_
 - Refund of … accepted by Stripe and still processing. _(coach-payments.js)_
 - Refunded … as account credit. _(coach-payments.js)_
 - Refunded …. Stripe emails the receipt. _(coach-payments.js)_
@@ -260,6 +267,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - problem… to look at. _(coach-reports.js)_
 - Added. … becomes _(coach-setup.js)_
 - Cancelled. _(coach-setup.js)_
+- Choose a day. _(coach-setup.js)_
+- Enter a limit from 1 to 50. _(coach-setup.js)_
+- Enter an email address. _(coach-setup.js)_
 - Full refund until (hours before) _(coach-setup.js)_
 - Full refunds must end before (or when) refunds end. _(coach-setup.js)_
 - Membership saved. _(coach-setup.js)_
@@ -269,16 +279,17 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Pool saved. _(coach-setup.js)_
 - Published. Earlier agreements still count; new players agree to this version. _(coach-setup.js)_
 - Published. Players are asked to agree next time. _(coach-setup.js)_
+- Published. Players see it on their Account page. _(coach-setup.js)_
 - Resumed. _(coach-setup.js)_
 - Saved …. _(coach-setup.js)_
 - Tier deleted. _(coach-setup.js)_
+- Use a link that starts with https://. _(coach-setup.js)_
 - a coach… after signing up and confirming that email. _(coach-setup.js)_
 - held spot… got back the time lost. _(coach-setup.js)_
 - membership… bought with it will end at the end of the paid period; the members are emailed 14 days before. _(coach-setup.js)_
 - membership… will renew again. _(coach-setup.js)_
 - turned off. _(coach-setup.js)_
 - turned on. _(coach-setup.js)_
-- Saved. _(coach-setup.js, practice-plan.js, practice-scheduling.js)_
 - Connected. They confirm their details next time they open the app. _(coach-teamup.js)_
 - Disconnected. _(coach-teamup.js)_
 - Email saved. _(coach-teamup.js)_
@@ -320,6 +331,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - You're in. _(practices-view.js)_
 - You're in. Covered by your membership. _(practices-view.js)_
 - You're in. Paid with a credit. _(practices-view.js)_
+- Referee level saved. _(referees.js)_
 - Coach note cleared. _(skills.js)_
 - Private coach note saved. _(skills.js)_
 - Invite removed. _(staff-view.js)_
@@ -407,11 +419,15 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Your spot goes to the next player waiting. _(tournaments.js)_
 - …If you answer In again later, you go to the end of the line. _(tournaments.js)_
 - …The app doesn't tell them, so let them know. _(tournaments.js)_
+- Remove clip _(video-clips.js)_
+- Remove video clip? _(video-clips.js)_
 
 ## Empty screens
 
 - Nothing here yet. Your payments will show up here. _(account.js)_
 - Nothing on the schedule for the next four weeks. Check back soon. _(app.js)_
+- Couldn't load this list. Check your connection and reload the page. _(checkin-radar.js)_
+- No one right now. _(checkin-radar.js)_
 - Check-in is for coaches. Ask an admin if you need access. _(coach-checkin.js)_
 - Couldn't load the roster (…). Check your connection and try again. _(coach-checkin.js)_
 - Loading the roster… _(coach-checkin.js)_
@@ -448,6 +464,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No practices up yet. Check back soon. _(practices-view.js)_
 - No practices yet. Add one in Coach tools. _(practices-view.js)_
 - You're not signed up for anything yet. Pick a practice under All. _(practices-view.js)_
+- Couldn't load the referee levels. Reload the page to try again. _(referees.js)_
+- This page is turned off. _(safety.js)_
 - No skills in this tier yet. _(skills.js)_
 - Checking two-step sign-in… _(staff-view.js)_
 - Coach tools are for coaches. Ask an admin if you need access. _(staff-view.js)_

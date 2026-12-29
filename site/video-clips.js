@@ -1,6 +1,6 @@
 // Video clips (D7, docs/gold-star-plan.md): plain external links beside a play or skill.
 // Zero embeds or thumbnails — nothing loads from the video site until a player taps the link.
-import { isStaff, sessionRevision } from "./app-state.js?v=__BUILD__";
+import { ask, isStaff, sessionRevision } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
@@ -16,21 +16,24 @@ async function loadClips(force = false) {
     cache = null;
     inflight = null;
   }
-  if (!force && cache) return cache;
   if (!force && inflight) return inflight;
-  inflight = rpc("my_video_clips")
+  if (!force && cache) return cache;
+  const request = rpc("my_video_clips")
     .then((rows) => {
       if (revision !== sessionRevision) return [];
+      if (inflight !== request) return inflight || cache || [];
       cache = Array.isArray(rows) ? rows : [];
       inflight = null;
       return cache;
     })
     .catch(() => {
       if (revision !== sessionRevision) return [];
+      if (inflight !== request) return inflight || cache || [];
       inflight = null;
       return cache || [];
     });
-  return inflight;
+  inflight = request;
+  return request;
 }
 
 export function videoClipsBlock({ kind, targetId, act }) {
@@ -54,25 +57,30 @@ export function videoClipsBlock({ kind, targetId, act }) {
           h(
             "span",
             { class: "row" },
-            h("a", {
-              class: "btn sm ghost",
-              href: c.url,
-              target: "_blank",
-              rel: "noopener noreferrer",
-              text: "Watch: " + c.title + " ↗",
-            }),
+            c.url
+              ? h("a", {
+                class: "btn sm ghost",
+                href: c.url,
+                target: "_blank",
+                rel: "noopener noreferrer",
+                text: "Watch: " + c.title + " ↗",
+              })
+              : h("small", { class: "muted", text: c.title + " needs a valid HTTPS link." }),
             coach
               ? h("button", {
                 class: "btn sm ghost",
                 type: "button",
                 text: "Remove",
                 "aria-label": "Remove clip " + c.title,
-                onclick: () =>
-                  act(async () => {
+                onclick: async () => {
+                  const remove = await ask("Remove video clip?", c.title, "Remove clip", true);
+                  if (!remove || revision !== sessionRevision || !isStaff()) return;
+                  await act(async () => {
                     await rpc("coach_remove_video_clip", { p_id: c.id });
                     const fresh = await loadClips(true);
                     draw(fresh);
-                  }, () => "Video clip removed."),
+                  }, "Video clip removed.");
+                },
               })
               : null,
           )

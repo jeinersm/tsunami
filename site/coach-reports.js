@@ -29,7 +29,7 @@ const dollars = (c) => (c / 100).toFixed(2);
 export function createCoachReports(
   { act, modal, render, refresh, toast, stripeMode, kindName, invalidate, isCurrent },
 ) {
-  let selectedView = "problems", period = "this_year", subject = null, subjectName = "", treasurer;
+  let selectedView = "problems", period = "this_year", subject = null, subjectName = "", treasurer, radar;
 
   function reset() {
     selectedView = "problems";
@@ -78,12 +78,14 @@ export function createCoachReports(
       return treasurer.readTreasurer(...moneyRange(now));
     }
     if (view === "attendance") {
-      const [weeks, slots, sessions] = await Promise.all([
+      radar ||= await import("./checkin-radar.js?v=__BUILD__").catch(() => null);
+      const [weeks, slots, sessions, quiet] = await Promise.all([
         rpc("coach_attendance_weeks", { p_weeks: 26 }),
         rpc("coach_attendance_slots", { p_days: 90 }),
         rpc("coach_attendance_sessions", { p_weeks: 26 }),
+        radar?.readRadar(),
       ]);
-      return { weeks: weeks || [], slots: slots || [], sessions: sessions || [] };
+      return { weeks: weeks || [], slots: slots || [], sessions: sessions || [], quiet };
     }
     if (view === "members") {
       const [renewals, birthdays, balances, pauses] = await Promise.all([
@@ -694,6 +696,7 @@ export function createCoachReports(
     const wk = (d) =>
       new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
     return [
+      radar?.radarPanel(report.quiet) || null,
       h(
         "section",
         { class: "panel" },
@@ -925,7 +928,10 @@ export function createCoachReports(
     const xl = h(
       "div",
       { class: "xl", "aria-hidden": "true" },
-      weeks.map((w, i) => h("span", { text: (weeks.length - 1 - i) % 4 === 0 ? wk(w.week) : "" })),
+      weeks.map((w, i) => {
+        const back = weeks.length - 1 - i;
+        return h("span", { class: back % 8 === 4 ? "alt" : null, text: back % 4 === 0 ? wk(w.week) : "" });
+      }),
     );
     return h("div", { class: "chart" }, plot, xl, tip);
   }

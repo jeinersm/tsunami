@@ -181,6 +181,7 @@ export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnable
         tiers: [...p.eligibleTiers],
         byTier: p.opensByTier,
         refunds: p.refundPolicy,
+        lead: p.raw?.lead_user_id || "",
       }
       : {
         name: "",
@@ -202,6 +203,7 @@ export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnable
         tiers: [],
         byTier: !ev,
         refunds: "standard",
+        lead: "",
       };
     const init = { ...v };
     const inp = (lab, key, type, attrs) =>
@@ -258,6 +260,17 @@ export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnable
         ),
       )
       : null;
+    // The coaches and admins arrive a moment after the form opens; until then it shows who leads now.
+    const lead = pick("Led by (optional)", "lead", [["", "No one yet"], ...(v.lead ? [[v.lead, "Current lead"]] : [])]);
+    q(sb.from("profiles").select("id,first_name,last_name").in("role", ["coach", "admin"]).is("closed_at", null)).then(
+      (people) =>
+        fill(
+          lead.querySelector("select"),
+          h("option", { value: "", text: "No one yet" }),
+          people.map((x) => [x.id, (x.first_name + " " + x.last_name).trim()]).sort((a, b) => a[1].localeCompare(b[1]))
+            .map(([id, name]) => h("option", { value: id, text: name || "No name yet", selected: id === v.lead })),
+        ),
+    ).catch(() => {});
     const tierBox = h(
       "div",
       { class: "f", hidden: v.eligibility !== "tiers" },
@@ -354,6 +367,7 @@ export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnable
       ),
       inp("Refund between those two (%)", "pct", "number", { min: 0, max: 100, disabled: locked }),
       lockNote,
+      lead,
       h(
         "label",
         { class: "f" },
@@ -409,6 +423,7 @@ export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnable
               opens_by_tier: byTier,
               note: String(v.note).trim(),
             };
+            if (v.lead !== init.lead) row.lead_user_id = v.lead || null;
             // A new one gets every deadline. An edit sends only the ones whose hours changed (a new date moves the rest
             // with it).
             const moved = (k) => !p || String(v[k]) !== String(init[k]) || (k === "opens" && byTier !== p.opensByTier);

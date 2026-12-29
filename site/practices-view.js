@@ -61,6 +61,8 @@ import {
   ms,
   pacificDate,
   plural,
+  requiredAgreement,
+  tabKeys,
   tm,
   usawPrompting,
   whenText,
@@ -616,6 +618,17 @@ function gameOn(p, b) {
     b.total + " signed up so far.",
   );
 }
+// For players with a spot: what to know at this pool, and what the club is working on this month.
+function deckNote(p) {
+  const { deck_notes: notes, focus } = S.counts[p.id] || {};
+  if (!notes && !focus) return null;
+  return h(
+    "div",
+    { class: "msg info", "data-k": "deck:" + p.id },
+    notes ? [h("b", { text: "At the pool" }), notes] : null,
+    focus ? [h("b", { text: F(p.start, { month: "long" }) + " focus" }), focus] : null,
+  );
+}
 function spotPanel(p, b) {
   const noGoalies = p.goalieCap === 0 && !b.goalie.taken && !b.goalie.waiting;
   const kids = [
@@ -657,6 +670,7 @@ function spotPanel(p, b) {
     const other = s.role === "goalie" ? "field" : "goalie", justIn = S.justIn?.id === s.id;
     if (justIn) kids.push(justInBlock(p, s)); // under the tiles, so they stay where they were tapped
     kids.push(gameOn(p, b));
+    kids.push(deckNote(p));
     kids.push(
       h(
         "div",
@@ -788,6 +802,9 @@ function spotPanel(p, b) {
       ? ""
       : pr.via === "stripe"
       ? " and pay " + money(pr.amount) + (pr.code ? " (with your code " + pr.code + ")" : "") +
+        (pr.dropins?.used < pr.dropins?.limit
+          ? ". It will be drop-in " + (pr.dropins.used + 1) + " of " + pr.dropins.limit + " for new players"
+          : "") +
         (usedUp(pr)
           ? ". Your membership's " + pr.allowance + " practices for " + F(p.start, { month: "long" }) + " are used up"
           : "")
@@ -1001,6 +1018,7 @@ function card(p) {
         h("div", { class: "t", text: whenText(p) }),
         named(p) && p.name ? h("div", { class: "a", text: p.title }) : null,
         p.address ? h("div", { class: "a", text: p.address }) : null,
+        S.counts[p.id]?.lead_name ? h("div", { class: "a", text: "Led by " + S.counts[p.id].lead_name }) : null,
       ),
       h("span", { class: "chip " + tone, "data-k": "status:" + p.id, text: lab }),
     ),
@@ -1341,7 +1359,7 @@ function setupSteps() {
       done: !!S.me.profile_confirmed_at,
       button: () => toAccount("details", S.teamupLinked ? "Check" : "Fill in", "your details"),
     },
-    ...S.agreements.filter((a) => a.kind !== "privacy").map((a) => ({
+    ...S.agreements.filter(requiredAgreement).map((a) => ({
       section: "agreements",
       name: "Agree to the " + agreementName(a),
       done: !missing.includes(a),
@@ -1404,7 +1422,7 @@ export function practicesView() {
     : null;
   const tabs = h(
     "div",
-    { class: "tabs", role: "tablist" },
+    { class: "tabs", role: "tablist", "aria-label": "Which practices", onkeydown: tabKeys },
     ["all", "mine"].map((t) =>
       h("button", {
         role: "tab",

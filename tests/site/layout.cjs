@@ -110,7 +110,7 @@ const broken = (page) =>
     const root = document.querySelector("#modal .back") || document.body;
     if (!root.innerText.trim() || !document.querySelector("#app").innerText.trim()) found.add("blank screen");
     const shown = (el) => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
-    const skip = "script, style, .sr, #toast, #debug-panel, .chart";
+    const skip = "script, style, .sr, #toast, #debug-panel";
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const el = node.parentElement;
@@ -125,12 +125,31 @@ const broken = (page) =>
       for (let up = el; up && up !== document.body; up = up.parentElement) {
         const style = getComputedStyle(up), r = up.getBoundingClientRect();
         if (style.display === "inline") continue;
+        // A chart places its labels around its bars, so they are held to the edges of the whole chart.
+        if (up.parentElement.closest(".chart")) continue;
         if (style.overflowX === "auto" || style.overflowX === "scroll") break;
         const past = box.right > r.right + 1 || box.left < r.left - 1;
         const under = style.overflowY === "hidden" && (box.bottom > r.bottom + 1 || box.top < r.top - 1);
         if (past || under) {
           found.add((style.overflowX === "visible" ? "out of its box: " : "cut off: ") + describe(el));
           break;
+        }
+      }
+    }
+    for (const chart of root.querySelectorAll(".chart")) {
+      const labels = [...chart.querySelectorAll(".xl span, .ytick")].filter((el) => el.textContent && shown(el)).map(
+        (el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return [el, range.getBoundingClientRect()];
+        },
+      );
+      for (const [i, [el, a]] of labels.entries()) {
+        for (const [other, b] of labels.slice(i + 1)) {
+          if (
+            Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0 &&
+            Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2
+          ) found.add(`chart labels on top of each other: ${describe(el)} and ${describe(other)}`);
         }
       }
     }
