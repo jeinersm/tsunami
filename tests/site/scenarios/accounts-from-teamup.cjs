@@ -148,9 +148,11 @@ async function testAccountsFromTeamUp({ browser, base }) {
   await t.p.locator("#details").getByText(/We brought these over from TeamUp/)
     .waitFor();
   ok(
-    (await t.p.getByLabel("Street address").inputValue()) === "1 Main St" &&
-      (await t.p.locator("#a_gender input[value=Woman]").isChecked()),
-    "details are prefilled from TeamUp",
+    (await t.p.locator("#details-step-label").innerText()) === "Step 1 of 3" &&
+      (await t.p.locator("#a_gender input[value=Woman]").isChecked()) &&
+      !(await t.p.getByLabel("Street address").count()) &&
+      /18 or older/.test(await t.p.locator("#birthday-help").innerText()),
+    "details form opens on step 1 with prefilled TeamUp identity fields and a reason beside birthday",
   );
   const gchoices = await t.p.locator("#a_gender .choice").allInnerTexts();
   ok(
@@ -199,6 +201,34 @@ async function testAccountsFromTeamUp({ browser, base }) {
     "Prefer not to answer clears the other choices",
   );
   await t.p.getByLabel("Legal / USA Water Polo name (optional)").fill("  Private Example  ");
+  await t.p.locator("#details").getByRole("button", { name: "Next" }).click();
+  ok(
+    (await t.p.locator("#details-step-label").innerText()) === "Step 2 of 3" &&
+      (await t.p.getByLabel("Street address").inputValue()) === "1 Main St" &&
+      /USA Water Polo insurance/.test(await t.p.locator("#address-help").innerText()) &&
+      /need help at the pool/.test(await t.p.locator("#emergency-help").innerText()),
+    "step 2 shows prefilled TeamUp address with short reasons beside home address and emergency contact",
+  );
+  await t.p.getByLabel("Street address").fill("2 Pool Way");
+  await t.p.locator("#details").getByRole("button", { name: "Back" }).click();
+  ok(
+    (await t.p.locator("#details-step-label").innerText()) === "Step 1 of 3" &&
+      (await t.p.locator("#a_gender input[value=Genderqueer]").isChecked()) &&
+      (await t.p.locator("#a_gender").getByLabel("Or in your own words").inputValue()) === "butch" &&
+      (await t.p.locator("#a_pronouns input[value='Prefer not to answer']").isChecked()) &&
+      (await t.p.getByLabel("Legal / USA Water Polo name (optional)").inputValue()) === "  Private Example  ",
+    "going back to step 1 preserves all answers entered on step 1",
+  );
+  await t.p.locator("#details").getByRole("button", { name: "Next" }).click();
+  ok(
+    (await t.p.getByLabel("Street address").inputValue()) === "2 Pool Way",
+    "returning to step 2 preserves edits made on step 2",
+  );
+  await t.p.locator("#details").getByRole("button", { name: "Next" }).click();
+  ok(
+    (await t.p.locator("#details-step-label").innerText()) === "Step 3 of 3",
+    "step 3 shows USA Water Polo and health fields",
+  );
   // A first try with a field missing: the database says what's missing. They fix it and tap Confirm again, without
   // leaving the field first. The button must answer that first tap (it used to stay off until the box lost focus).
   // Reloads take 1.5 s here, as on a phone, so they type while the page is still reloading.
@@ -237,8 +267,9 @@ async function testAccountsFromTeamUp({ browser, base }) {
   ok(
     saved.gender === "Woman, Genderqueer, butch" &&
       saved.pronouns === "Prefer not to answer" &&
+      saved.address_line1 === "2 Pool Way" &&
       saved.usaw_expires === "2027-08-31" && saved.legal_name === "Private Example",
-    "several genders, own words and Prefer not to answer are saved: " +
+    "several genders, own words, address edits and Prefer not to answer are saved across all three steps: " +
       saved.gender + " / " + saved.pronouns,
   );
   ok(
