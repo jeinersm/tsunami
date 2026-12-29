@@ -152,7 +152,7 @@ paste one into a chat: secrets go only in the Supabase dashboard.
      `CNAME signup` was changed from `jeinersm.github.io` to `sf-tsunami-signup.pages.dev`. The apex A and NS rows,
      `www`, Google Workspace MX (`smtp.google.com`, priority 1), `_domainconnect`, GitHub Pages verification TXT, and
      Google verification TXT were retained. No nameserver change was made.
-   - A complete local DNS backup is at `/Users/jamesmeiners/Documents/Codex/2026-12-13/i-x20/work/tsunamipolo-dns-backup-2026-12-13.txt` (mode 600; do not commit;
+   - A complete local DNS backup is kept privately by James (mode 600; do not commit;
      it includes public verification TXT values). The hidden WordPress-managed apex A records resolve publicly to
      `192.0.78.24` and `192.0.78.25`; authoritative nameservers resolve to `ns1.wordpress.com`, `ns2.wordpress.com`,
      and `ns3.wordpress.com`.
