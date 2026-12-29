@@ -39,11 +39,9 @@ import {
   what,
 } from "./app-state.js?v=__BUILD__";
 import {
-  add,
   downloadCsv,
   dropList,
   explain,
-  fill,
   getAppCtx,
   h,
   loading,
@@ -232,14 +230,14 @@ function twoStepPanel() {
   );
 }
 
-// Which plays the practice will work on (site/plays.js).
+// What the practice will work on (site/practice-plan.js).
 const planButton = (p) =>
-  isPast(p) || p.cancelled ? null : h("button", {
+  isPast(p) || p.cancelled || !featureOn("practice_plans") ? null : h("button", {
     class: "btn sm",
     text: "Plan",
     onclick: () =>
-      import("./plays.js?v=__BUILD__").then((m) => m.choosePlan(p, act)).catch(() =>
-        toast("Couldn't load the plays. Check your connection and try again.", true)
+      import("./practice-plan.js?v=__BUILD__").then((m) => m.choosePlan(p, act)).catch(() =>
+        toast("Couldn't load the plan. Check your connection and try again.", true)
       ),
   });
 
@@ -266,13 +264,13 @@ export function manageBlock(p) {
         h("button", { class: "btn sm", text: "Edit", onclick: () => practiceForm(p) }),
         planButton(p),
         !isPast(p) && !p.cancelled
-          ? h("button", { class: "btn sm", text: "Invite", onclick: () => inviteForm(p) })
+          ? h("button", { class: "btn sm", text: "Invite", onclick: () => walkIn((m) => m.inviteForm(p, act)) })
           : null,
         p.start <= S.now && !p.cancelled
           ? h("button", {
             class: "btn sm",
             text: "Add player",
-            onclick: () => addPlayerForm(p),
+            onclick: () => walkIn((m) => m.addPlayerForm(p, act, addedMessage)),
           })
           : null,
         h("button", {
@@ -607,237 +605,11 @@ export function staffBlock(p) {
       : h("small", { text: "No signups yet." }),
   );
 }
-function inviteForm(p) {
-  const v = { email: "" };
-  const close = modal([
-    h("h3", { text: "Invite to " + label(p) }),
-    h("p", {
-      class: "muted",
-      text:
-        "They can sign up even if this is invite only, limited to certain tiers, or not open to them yet. It does not add spots.",
-    }),
-    h(
-      "label",
-      { class: "f" },
-      "Their email",
-      h("input", {
-        type: "email",
-        id: "i_email",
-        oninput: (e) => {
-          v.email = e.target.value;
-        },
-      }),
-    ),
-    h(
-      "div",
-      { class: "row end" },
-      h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
-      h("button", {
-        class: "btn primary",
-        text: "Invite",
-        onclick: () => {
-          close();
-          act(
-            () => rpc("coach_invite", { p_practice: p.id, p_email: v.email }),
-            (n) => "Invited " + (n || v.email) + ". They see it next time they open the app.",
-          );
-        },
-      }),
-    ),
-  ]);
-}
-// Someone showed up without signing up: once the session has started, a coach adds them. Their membership,
-// Complimentary plan or a credit covers it as usual; otherwise the coach says how they pay.
-function addPlayerForm(p) {
-  const v = { user: null, role: "field", how: "owe" };
-  const revision = sessionRevision;
-  let timer, searchVersion = 0;
-  const results = h("div", { class: "list picks", id: "ap_results", "aria-live": "polite" });
-  const picked = h("div", { id: "ap_picked" });
-  const cardOpt = h("input", {
-    type: "radio",
-    name: "ap_how",
-    value: "card",
-    onchange: () => {
-      v.how = "card";
-    },
-  });
-  const cardNote = h("small", { class: "muted" });
-  const name = (x) => (x.first_name + " " + x.last_name).trim() || x.email;
-  const drawPicked = () => {
-    fill(
-      picked,
-      v.user
-        ? h("div", { class: "msg" }, h("b", { text: name(v.user) }), " " + v.user.email)
-        : h("small", { class: "muted", text: "Search for the player by name or email." }),
-    );
-    const card = !!v.user?.card_charge_ok;
-    cardOpt.disabled = !card;
-    if (!card && v.how === "card") {
-      v.how = "owe";
-      owe.checked = true;
-    }
-    cardNote.textContent = v.user && !card ? " (they haven't allowed coach charges)" : "";
-  };
-  const search = (input) => {
-    clearTimeout(timer);
-    const version = ++searchVersion, query = input.value.trim();
-    v.user = null;
-    drawPicked();
-    fill(results);
-    if (query.length < 2) return;
-    add(results, h("small", { class: "muted", text: "Searching…" }));
-    timer = setTimeout(async () => {
-      const found = await rpc("coach_find_walk_in_players", { p_practice: p.id, p_query: query }).catch(() => null);
-      if (!results.isConnected || revision !== sessionRevision || version !== searchVersion || !isAdmin()) return;
-      if (!found?.length) {
-        fill(
-          results,
-          h("small", {
-            class: "muted",
-            text: found ? "Nobody matches. They need an account first." : "Could not search for players. Try again.",
-          }),
-        );
-        return;
-      }
-      fill(
-        results,
-        ...found.map((person) =>
-          h(
-            "button",
-            {
-              class: "li pick",
-              type: "button",
-              onclick: () => {
-                v.user = person;
-                fill(results);
-                drawPicked();
-              },
-            },
-            h("b", { text: name(person) }),
-            h("small", { text: " " + person.email }),
-          )
-        ),
-      );
-    }, 180);
-  };
-  const owe = h("input", {
-    type: "radio",
-    name: "ap_how",
-    value: "owe",
-    checked: true,
-    onchange: () => {
-      v.how = "owe";
-    },
-  });
-  const close = modal([
-    h("h3", { text: "Add someone to " + label(p) }),
-    h("p", {
-      class: "muted",
-      text:
-        "For someone who showed up without signing up. Their membership, Complimentary plan or a credit covers it as usual.",
-    }),
-    h(
-      "label",
-      { class: "f" },
-      "Player",
-      h("input", {
-        type: "search",
-        id: "ap_search",
-        autocomplete: "off",
-        maxlength: 254,
-        oninput: (e) => search(e.target),
-      }),
-    ),
-    results,
-    picked,
-    p.goalieCap > 0
-      ? h(
-        "label",
-        { class: "f" },
-        "Played as",
-        h(
-          "select",
-          {
-            id: "ap_role",
-            onchange: (e) => {
-              v.role = e.target.value;
-            },
-          },
-          h("option", { value: "field", text: "Field" }),
-          h("option", { value: "goalie", text: "Goalie" }),
-        ),
-      )
-      : null,
-    h(
-      "fieldset",
-      { class: "f" },
-      h("legend", { text: "If they have to pay " + money(p.fee == null ? (S.settings.drop_in_cents || 0) : p.fee) }),
-      h("label", { class: "check" }, owe, h("span", { text: "They owe it: they get a Pay link in the app" })),
-      h("label", { class: "check" }, cardOpt, h("span", { text: "Charge their saved card now" }), cardNote),
-      h(
-        "label",
-        { class: "check" },
-        h("input", {
-          type: "radio",
-          name: "ap_how",
-          value: "manual",
-          onchange: () => {
-            v.how = "manual";
-          },
-        }),
-        h("span", { text: "They paid another way (cash, Venmo)" }),
-      ),
-      h(
-        "label",
-        { class: "check" },
-        h("input", {
-          type: "radio",
-          name: "ap_how",
-          value: "waive",
-          onchange: () => {
-            v.how = "waive";
-          },
-        }),
-        h("span", { text: "No charge" }),
-      ),
-    ),
-    h(
-      "div",
-      { class: "row end" },
-      h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
-      h("button", {
-        class: "btn primary",
-        text: "Add",
-        onclick: () => {
-          if (!v.user) {
-            toast("Pick the player first.", true);
-            return;
-          }
-          const u = v.user, how = v.how;
-          close();
-          act(async () => {
-            const r = await rpc("coach_add_player", {
-              p_practice: p.id,
-              p_user: u.id,
-              p_role: v.role,
-              p_how: how === "card" ? "owe" : how,
-            });
-            if (how === "card" && r.via === "owe") {
-              try {
-                return { ...r, charged: await fn("charge-saved-card", { signup_id: r.signup_id }) };
-              } catch (e) {
-                return { ...r, chargeError: e.message };
-              }
-            }
-            return r;
-          }, (r) => addedMessage(r));
-        },
-      }),
-    ),
-  ]);
-  drawPicked();
-}
+// Inviting and adding a player load when tapped (site/walk-in.js).
+const walkIn = (open) =>
+  import("./walk-in.js?v=__BUILD__").then(open).catch(() =>
+    toast("Couldn't open this. Check your connection and try again.", true)
+  );
 function addedMessage(r) {
   const who = "Added " + (r.name || "them");
   if (r.chargeError) {
@@ -1146,6 +918,7 @@ function createCoachTools(mods) {
     setBusy,
     isBusy: () => busy,
     now: () => S.now,
+    plansOn: () => featureOn("practice_plans"),
     refereesOn: () => featureOn("referee_program"),
     isCurrent: (c) => S.view === "checkin" && S.ci === c && isStaff(),
     currentUser: () => S.session?.user.id,

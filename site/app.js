@@ -100,21 +100,17 @@ import {
   refreshViewHandlers,
 } from "./view-helpers.js?v=__BUILD__";
 
-// The Plays page loads when it is opened (site/plays.js).
-let playsPage = null;
-async function readPlaysScreen(id) {
-  const plays = await import("./plays.js?v=__BUILD__");
-  playsPage = plays.playsPage;
-  return plays.readPlays(id);
-}
-
-// The Skills checklist loads when opened (site/skills.js).
-let skillsPage = null;
-async function readSkillsScreen() {
-  const mod = await import("./skills.js?v=__BUILD__");
-  skillsPage = mod.skillsPage;
-  return { skills: await mod.readSkills() };
-}
+// These pages load when they are opened.
+const pages = {};
+const readPlaysScreen = async (id) => (pages.plays = await import("./plays.js?v=__BUILD__")).readPlays(id);
+const readPlanScreen = async (id) =>
+  (pages.plan = await import("./practice-plan.js?v=__BUILD__")).readPlan(
+    checkinQueries.readPractice(id).then((row) => row && normPractice(row)),
+    readSettings(),
+  );
+const readSkillsScreen = async () => ({
+  skills: await (pages.skills = await import("./skills.js?v=__BUILD__")).readSkills(),
+});
 
 /* ---------- Supabase calls ---------- */
 async function signOutHere(scope) {
@@ -425,7 +421,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
   }
   const uid = S.session?.user.id, revision = sessionRevision;
   const screen = screenKey();
-  const { view, coachTab, ci, playId } = S;
+  const { view, coachTab, ci, playId, planId } = S;
   const managed = Object.keys(S.manage).filter((id) => S.manage[id]).sort();
   const opened = Object.keys(S.open).filter((id) => S.open[id]).sort();
   // Two entry points can ask for the same refresh. Match their screen and options, including any expanded tools.
@@ -470,6 +466,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         else if (view === "coach") data = await readCoachScreen(coachTab, background, current);
         else if (view === "checkin") data = await coachCheckin.readScreen(ci, current, checkinQueries);
         else if (view === "plays") data = await readPlaysScreen(playId);
+        else if (view === "plan") data = await readPlanScreen(planId);
         else if (view === "skills") data = await readSkillsScreen();
         else if (view === "tournaments") data = await readTournamentScreen();
         else if (view === "safety") data = { settings: await readSettings() };
@@ -1073,9 +1070,11 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     : S.view === "checkin"
     ? coachCheckin.view(S.ci, S.practices.find((p) => p.id === S.ci?.id))
     : S.view === "plays"
-    ? playsPage(act)
+    ? pages.plays.playsPage(act)
+    : S.view === "plan"
+    ? pages.plan.planPage(act)
     : S.view === "skills"
-    ? skillsPage(act)
+    ? pages.skills.skillsPage(act)
     : S.view === "tournaments"
     ? tournamentsPage(S.tournaments || [], act)
     : practicesView();
@@ -1333,6 +1332,7 @@ function route() {
       "coach",
       "checkin",
       "training",
+      "plan",
       "plays",
       "skills",
       "new-player",
@@ -1350,6 +1350,7 @@ function route() {
   if (S.view === "checkin" && (!S.ci || S.ci.id !== tab)) {
     S.ci = { id: tab, mode: "checkin", filter: "todo", q: "", open: {}, keep: {}, wrap: false, rows: null, code: null };
   }
+  S.planId = S.view === "plan" ? tab || null : null;
   S.playId = S.view === "plays" ? tab || null : null;
   if (/^practice-/.test(x || "")) {
     S.focus = x.slice(9);

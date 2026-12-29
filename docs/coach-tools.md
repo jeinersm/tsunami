@@ -40,7 +40,11 @@ The row at the top has four groups: **Today** (Practices), **People** (Members, 
     Admins can tap **Mark paid** for a player who paid outside the app.
   - **Dropping out**: through the refund date, the player's money goes back by itself. After it, the money goes back when
     another player takes a spot in the same position. To refund someone anyway, use **Payments**.
-- **Plan**, in a practice's coach tools: tick the plays to work on, in order. Players see them on the practice's card.
+- **Plan**, in a practice's coach tools and at the top of check-in: a note for players, up to 3 skills to focus on, up to 8
+  swim sets and drills, and the plays, in the order you'll run them. Players see a line about it on the practice's card
+  and open the whole plan from there, with the deck timer. For a day after practice, players who were there are asked to
+  rate themselves on the focus skills, which updates their skills checklist. Players who haven't been to a practice yet
+  see everything but the plays.
 - **Plays** (the menu's Plays page, admins and coaches): add plays from a file and remove them. A play with the same
   name is replaced. **Mirror** on a play shows it from the other side, with a note for left- and right-handers; in the
   editor, **Mirror L/R** changes the play itself. Tag a play "Best with a left-hander on the right wing" when it needs
@@ -91,10 +95,9 @@ The row at the top has four groups: **Today** (Practices), **People** (Members, 
 **Feature switches.** Setup, Features lists the optional parts of the app, each with a button to turn it on or off for the
 whole club (admins only; each change is in Reports, Activity). Off hides the feature's screens and the database refuses
 new changes to it. Nothing is deleted, and rules saved earlier, such as an event limited to a tier, still apply. A switch
-is listed only once the feature it controls is built. Today that is Player tiers, the Safety and conduct page, the
-financial aid note and the new-player drop-in limit. The report form's link, the financial aid address, the limit and
-the day new players start from are set just below, under **Safety and new players**. Set one player as new or not new
-on the Members page.
+is listed only once the feature it controls is built. The report form's link, the financial aid address, the new-player
+drop-in limit and the day new players start from are set just below, under **Safety and new players**. Set one player as
+new or not new on the Members page.
 
 **Two-step sign-in.** Coaches see players' contact, emergency and medical details and can refund payments, so Coach
 tools need a 6-digit code from an authenticator app (1Password, Google Authenticator, Authy, Microsoft Authenticator)

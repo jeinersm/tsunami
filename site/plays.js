@@ -1,11 +1,11 @@
 // Plays (docs/superpowers/specs/2026-12-25-plays-design.md): the list, one play to step through or to follow by who has
-// the ball, and the coaches' tools to add plays and attach them to a practice. Loaded when a play or the list opens.
-// Plays come only from the database, never from this public code. It decides who may see them (my_plays) and refuses
-// anything this file couldn't draw (play_problem).
-import { ask, busy, isStaff, label, modal, S } from "./app-state.js?v=__BUILD__";
+// the ball, and the coaches' tools to add plays. Loaded when a play or the list opens; practice-plan.js attaches plays to
+// a practice. Plays come only from the database, never from this public code. It decides who may see them (my_plays) and
+// refuses anything this file couldn't draw (play_problem).
+import { ask, busy, isStaff, S } from "./app-state.js?v=__BUILD__";
 import { arrowNodes, ballNode, capKey, capNode, isDefense, place, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
-import { F, fill, h, plural } from "./view-helpers.js?v=__BUILD__";
+import { fill, h, plural } from "./view-helpers.js?v=__BUILD__";
 import { videoClipsBlock } from "./video-clips.js?v=__BUILD__";
 
 const STEP_MS = 2600;
@@ -357,54 +357,3 @@ export function playsPage(act) {
 }
 const playLink = (p) =>
   h("a", { class: "play-link", href: "#plays/" + p.id }, h("b", { text: p.title }), h("small", { text: about(p) }));
-
-/* ---------- a coach picks a practice's plays ---------- */
-export async function choosePlan(p, act) {
-  const { plays, plans } = await rpc("my_plays");
-  const picked = (plans[p.id] || []).filter((id) => plays.some((x) => x.id === id));
-  const rows = plays.map((x) => {
-    const order = h("span", { class: "chip" });
-    const box = h("input", {
-      type: "checkbox",
-      checked: picked.includes(x.id),
-      onchange: () => {
-        if (box.checked) picked.push(x.id);
-        else picked.splice(picked.indexOf(x.id), 1);
-        number();
-      },
-    });
-    return { id: x.id, order, el: h("label", { class: "check" }, box, h("span", { text: x.title }), order) };
-  });
-  function number() {
-    for (const row of rows) {
-      const n = picked.indexOf(row.id) + 1;
-      row.order.hidden = !n;
-      row.order.textContent = n;
-    }
-  }
-  number();
-  const close = modal([
-    h("h3", { text: "Plan" }),
-    h("p", { class: "muted", text: label(p) + ", " + F(p.start, { weekday: "long", month: "short", day: "numeric" }) }),
-    plays.length
-      ? h("div", {}, h("p", { text: "Check the plays in the order you'll run them." }), rows.map((row) => row.el))
-      : h("div", { class: "empty" }, "No plays yet. ", h("a", { href: "#plays", text: "Add some on the Plays page" })),
-    h(
-      "div",
-      { class: "row end" },
-      h("button", { class: "btn ghost", text: "Cancel", onclick: () => close() }),
-      plays.length
-        ? h("button", {
-          class: "btn primary",
-          text: "Save plan",
-          onclick: async () => {
-            await act(
-              () => rpc("coach_set_plan", { p_practice: p.id, p_plays: picked }).then(() => close()),
-              () => (picked.length ? "Plan saved. Players see it on the practice." : "Plan cleared."),
-            );
-          },
-        })
-        : null,
-    ),
-  ]);
-}

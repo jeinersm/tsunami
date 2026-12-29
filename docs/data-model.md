@@ -40,6 +40,7 @@ erDiagram
   public__player_skill_notes
   public__player_skill_status
   public__plays
+  public__practice_plans
   public__practice_plays
   public__practices
   public__profiles
@@ -133,6 +134,7 @@ erDiagram
   public__skills ||--o{ public__player_skill_notes : "skill_id"
   public__skills ||--o{ public__player_skill_status : "skill_id"
   public__profiles ||--o{ public__player_skill_status : "user_id"
+  public__practices ||--o{ public__practice_plans : "practice_id"
   public__plays ||--o{ public__practice_plays : "play_id"
   public__practices ||--o{ public__practice_plays : "practice_id"
   public__profiles |o--o{ public__practices : "lead_user_id"

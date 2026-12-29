@@ -56,7 +56,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   const plan = t.p.locator("#p-p-open .plan-note");
   await plan.waitFor();
   ok(
-    (await plan.locator("a").allTextContents()).join() === "Test press,Test wheel" &&
+    /Plays: Test press, Test wheel$/.test((await plan.innerText()).trim()) &&
       await t.p.locator(".plan-note").count() === 1,
     "plays: a practice's card lists its plan in order, and other practices show none",
   );
@@ -66,7 +66,8 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
       snap.steps[2].at["3"][0] > 360 && snap.steps[2].at["6"][0] < 360,
     "plays: Fast Snap keeps cap 1 on the left and both posts on their respective sides",
   );
-  await plan.getByRole("link", { name: "Test wheel" }).click();
+  await plan.click();
+  await t.p.locator("#plan-plays").getByRole("link", { name: "Test wheel" }).click();
   const play = t.p.locator(".play"), button = (name) => play.getByRole("button", { name, exact: true });
   await play.waitFor();
   const status = play.getByRole("status");
@@ -145,7 +146,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     await dialog.getByRole("button", { name: "Save plan" }).click();
     await t.p.getByText("Plan saved.").waitFor();
     ok(
-      t.calls.find((c) => c.name === "coach_set_plan").values.p_plays.join() === "play-wheel,play-press" &&
+      t.calls.find((c) => c.name === "coach_save_plan").values.p_plan.plays.join() === "play-wheel,play-press" &&
         !await dialog.count(),
       "plays: " + role + ": ...and saves the plays in the order ticked",
     );

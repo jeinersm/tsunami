@@ -964,20 +964,39 @@ function rosterBlock(p, b) {
   }
   return h("div", { class: "roster" }, rows.length ? rows : h("span", { class: "eyebrow", text: "No one yet" }));
 }
-// The plays a coach attached (site/plays.js opens them). Only those who may see plays get any from my_plays.
+// The plan in short; it opens practice-plan.js. my_plays leaves out plays the person may not see.
 function planBlock(p) {
-  const { plays, plans } = S.plays || {};
-  const plan = (plans?.[p.id] || []).map((id) => plays.find((x) => x.id === id)).filter(Boolean);
-  if (!plan.length || p.cancelled) return null;
+  const { plays, plans, sessions } = S.plays || {};
+  const names = (plans?.[p.id] || []).map((id) => plays.find((x) => x.id === id)?.title).filter(Boolean);
+  const session = sessions?.[p.id];
+  if ((!names.length && !session) || p.cancelled) return null;
   const today = pacificDate(p.start) === pacificDate(S.now);
   const evening = Number(F(p.start, { hour: "numeric", hourCycle: "h23" })) >= 16;
+  const parts = [
+    session?.skills.length ? "Focus: " + session.skills.map((x) => x.title).join(", ") : null,
+    session?.sets.length
+      ? session.sets.length + (session.sets.length > 1 ? " sets and drills" : " set or drill")
+      : null,
+    names.length ? "Plays: " + names.join(", ") : null,
+  ].filter(Boolean);
   return h(
-    "div",
-    { class: "note plan-note", "data-k": "plan:" + p.id },
+    "a",
+    { class: "play-link plan-note", "data-k": "plan:" + p.id, href: "#plan/" + p.id },
     h("b", { text: today ? (evening ? "Plan for tonight" : "Plan for today") : "The plan" }),
-    plan.map((x) => h("a", { class: "play-link", href: "#plays/" + x.id, text: x.title })),
+    (parts.length ? parts : ["Coach note"]).map((text) => h("small", { text })),
   );
 }
+// After practice, for a day: one tap for each skill the coach chose.
+const focusNeeds = () =>
+  S.practices.filter((p) => S.plays?.sessions?.[p.id]?.check).map((p) =>
+    need(
+      "focus:" + p.id,
+      "",
+      "How did practice go?",
+      "Rate yourself on " + S.plays.sessions[p.id].skills.map((x) => x.title).join(", ") + ".",
+      h("a", { class: "btn sm", href: "#plan/" + p.id, text: "Rate" }),
+    )
+  );
 
 function toggleManage(p) {
   S.manage[p.id] = !S.manage[p.id];
@@ -1302,6 +1321,7 @@ function needsYou() {
     ));
   }
   if (!quietBookingReminders()) rows.push(...inviteNeeds());
+  rows.push(...focusNeeds());
   if (!rows.length) return null;
   const more = rows.length > NEEDS_SHOWN ? rows.length - NEEDS_SHOWN + 1 : 0;
   const list = h(
