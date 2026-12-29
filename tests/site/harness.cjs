@@ -1,0 +1,361 @@
+// What every browser scenario shares: the web server for site/, a page with the fake supabase-js, ok() for a check, and
+// done(), which ends a scenario and checks its last screen. Options are listed in smoke.cjs.
+const { devices } = require("playwright");
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const zlib = require("node:zlib");
+const { checkLayout, longAnswers, watchShifts } = require("./layout.cjs");
+const { checkTaps } = require("./taps.cjs");
+const { FIXED_NOW, freezeClock, photograph, screenName } = require("./screens.cjs");
+
+const ROOT = path.resolve(__dirname, "../..");
+const SITE = process.env.SITE_DIR ? path.resolve(process.env.SITE_DIR) : path.join(ROOT, "site"); // SITE_DIR: measure another copy
+const SCREENS = process.env.SCREENS;
+if (SCREENS) freezeClock();
+// The version checks (scenarios/new-versions.cjs) need the browser's own clock and resource list, so those pages get no pictures.
+let photographing = !!SCREENS;
+let failures = 0, firstCheck = "";
+const ok = (cond, label) => {
+  firstCheck ||= label;
+  if (cond) console.log("PASS  " + label);
+  else {
+    failures++;
+    console.log("FAIL  " + label);
+  }
+};
+
+// ---- static server for site/ ----
+const compressed = new Map();
+function serve(directory = SITE, port = 0) {
+  const types = {
+    ".html": "text/html",
+    ".js": "text/javascript",
+    ".css": "text/css",
+  };
+  const server = http.createServer((req, res) => {
+    const u = new URL(req.url, "http://x");
+    // As Cloudflare Pages does with .html addresses. The offline page has to work from a redirected answer.
+    if (u.pathname === "/offline.html") {
+      res.writeHead(308, { Location: "/offline" });
+      res.end();
+      return;
+    }
+    const named = { "/": "index.html", "/offline": "offline.html" }[u.pathname];
+    const file = path.join(directory, named || decodeURIComponent(u.pathname));
+    if (!file.startsWith(directory) || !fs.existsSync(file)) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    // Sent compressed, as Cloudflare Pages sends the live site (Brotli), so the speed budgets measure what a phone
+    // downloads. Compressed once per file and kept, so compressing doesn't count against the page's time.
+    const type = types[path.extname(file)];
+    if (type && /\bbr\b/.test(req.headers["accept-encoding"] || "")) {
+      const stat = fs.statSync(file), key = file + ":" + stat.mtimeMs;
+      if (!compressed.has(key)) {
+        compressed.set(key, zlib.brotliCompressSync(fs.readFileSync(file)));
+      }
+      res.writeHead(200, {
+        "Content-Type": type,
+        "Content-Encoding": "br",
+        Vary: "Accept-Encoding",
+      });
+      res.end(compressed.get(key));
+      return;
+    }
+    res.writeHead(200, { "Content-Type": type || "application/octet-stream" });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((r) => server.listen(port, "127.0.0.1", () => r(server)));
+}
+
+// Coach tools' navigation: four groups, two of them with a list of sections. And the list of reports.
+async function openCoach(p, section) {
+  const nav = p.getByRole("navigation", { name: "Coach tools" });
+  const group = {
+    Members: "People",
+    "USA Water Polo": "People",
+    TeamUp: "People",
+    Payments: "Money",
+    Reports: "Money",
+  };
+  if (group[section]) await nav.getByText(group[section], { exact: true }).click();
+  await nav.getByRole("link", { name: section === "Practices" ? "Today" : section, exact: true }).click();
+}
+async function openReport(p, name) {
+  const reports = p.getByRole("group", { name: "Report" });
+  await reports.getByText(/^Report: /).click();
+  await reports.getByRole("button", { name: new RegExp("^" + name + " ") }).click();
+}
+
+// ---- browser ----
+async function page(browser, base, fx, hash = "", query = "", before = null) {
+  const ctx = await browser.newContext({
+    ...(process.env.DEVICE ? devices[process.env.DEVICE] : { viewport: { width: 420, height: 900 } }),
+    colorScheme: process.env.DARK ? "dark" : "light",
+    // The phone runs are of someone who turned motion off, so every screen is checked with it and without it.
+    reducedMotion: process.env.DEVICE ? "reduce" : "no-preference",
+    timezoneId: "America/New_York",
+    permissions: ["clipboard-read", "clipboard-write"],
+    // The page's security policy only runs its own scripts; the accessibility checker is injected, so let it in (AXE
+    // runs only).
+    ...(process.env.AXE ? { bypassCSP: true } : {}),
+  });
+  if (photographing) await ctx.clock.setFixedTime(FIXED_NOW);
+  const p = await ctx.newPage();
+  if (process.env.LAYOUT) {
+    await p.addInitScript(watchShifts);
+    await p.addInitScript(longAnswers);
+  }
+  const errors = [], mine = [];
+  await p.exposeFunction("__record", (c) => {
+    mine.push(c);
+    calls.push(c);
+  });
+  p.on("pageerror", (e) => errors.push(e.message));
+  // Words that only reach a screen by mistake: a missing value written out as text. Watched for the whole scenario,
+  // not only at the end, so a toast that comes and goes is caught too.
+  await p.exposeFunction("__badText", (where) => badText.add(where));
+  await p.addInitScript(() => {
+    // "1969": a missing date read as 0 (ms() turns no date into 0) shows as Dec 31, 1969 in Pacific time.
+    const BAD = /(^|[^\w-])(null|undefined|NaN)+(?![\w-])|\[object \w+\]|Invalid Date|\b1969\b/;
+    const ATTRS = ["placeholder", "aria-label", "title", "alt", "value"];
+    const report = (text, el) => {
+      const m = BAD.exec(text);
+      if (!m) return;
+      const at = el && el.closest ? el.closest("[id]") : null;
+      window.__badText(
+        (location.hash || "#") + " " + (at ? "#" + at.id + " " : "") +
+          JSON.stringify(text.trim().slice(0, 80)),
+      );
+    };
+    // Code is not screen text: the accessibility scanner the phone runs add is a <script> full of "null".
+    const hidden = (el) => !el || el.closest("script, style, noscript, template, #debug-panel");
+    const scan = (node) => {
+      if (node.nodeType === 3) {
+        return hidden(node.parentElement) ? undefined : report(node.nodeValue || "", node.parentElement);
+      }
+      if (node.nodeType !== 1 || hidden(node)) return;
+      for (const a of ATTRS) {
+        if (node.hasAttribute(a)) report(node.getAttribute(a), node);
+      }
+      for (const c of node.childNodes) scan(c);
+    };
+    new MutationObserver((list) => {
+      for (const m of list) {
+        if (m.type === "characterData") scan(m.target);
+        else if (m.type === "attributes") {
+          report(m.target.getAttribute(m.attributeName) || "", m.target);
+        } else m.addedNodes.forEach(scan);
+      }
+    }).observe(document, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ATTRS,
+    });
+  });
+  p.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  await p.route(
+    /fonts\.(googleapis|gstatic)\.com/,
+    (r) => r.fulfill({ status: 200, contentType: "text/css", body: "" }),
+  );
+  await p.route(
+    "**/vendor/supabase-js-*.js",
+    (r) =>
+      r.fulfill({
+        contentType: "text/javascript",
+        body: fs.readFileSync(path.join(__dirname, "fake-supabase.js"), "utf8"),
+      }),
+  );
+  await p.route(
+    /\/config\.js(\?|$)/,
+    (r) =>
+      r.fulfill({
+        contentType: "text/javascript",
+        body:
+          `window.TSUNAMI_CONFIG={supabaseUrl:"https://test.supabase.test",supabaseAnonKey:"anon-test",siteUrl:"${base}",google:true,stripeMode:"test",vapidPublicKey:${
+            JSON.stringify((fx && fx.vapid) || "")
+          }};`,
+      }),
+  );
+  await p.route(
+    /(checkout|billing)\.stripe\.test/,
+    (r) =>
+      r.fulfill({
+        contentType: "text/html",
+        body: "<title>Stripe test page</title>Stripe",
+      }),
+  );
+  // The leaked-password list (site/password.js): fx.pwned lists passwords that have leaked; fx.pwnedDown makes it
+  // unreachable. Every request is kept in pwnedAsked, so a check can see exactly what left the browser.
+  const pwnedAsked = [];
+  await p.route(/api\.pwnedpasswords\.com/, (r) => {
+    pwnedAsked.push({
+      url: r.request().url(),
+      padding: r.request().headers()["add-padding"],
+    });
+    if (fx.pwnedDown) return r.abort();
+    const prefix = r.request().url().slice(-5);
+    const lines = (fx.pwned || []).map((pw) => crypto.createHash("sha1").update(pw).digest("hex").toUpperCase())
+      .filter((h) => h.startsWith(prefix)).map((h) => h.slice(5) + ":42");
+    return r.fulfill({
+      contentType: "text/plain",
+      headers: { "access-control-allow-origin": "*" },
+      body: lines.join("\r\n"),
+    });
+  });
+  await p.addInitScript((f) => {
+    window.__FIXTURES = f;
+  }, fx);
+  // Watch everything drawn while the page loads: the "not set up" error must never appear on a configured site, even
+  // for a moment (it used to show on every visit until the sign-in was known).
+  await p.addInitScript(() => {
+    new MutationObserver(() => {
+      if (
+        document.body &&
+        /This site isn't set up yet/.test(document.body.textContent)
+      ) {
+        window.__setupErrorSeen = true;
+      }
+    })
+      .observe(document, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+  });
+  if (before) await before(p);
+  await p.goto(base + "/" + query + hash);
+  return { p, ctx, errors, calls: mine, pwnedAsked };
+}
+const calls = [];
+let shot = 0;
+const axeFound = new Map(), sideways = new Set(), crowded = new Map(), moved = new Map(), badText = new Set();
+const setupSeen = new Set();
+// Nothing on the page should be wider than the screen, so nobody has to scroll sideways on a phone. Null if it fits,
+// else the page and the first element that sticks out.
+const widerThanScreen = (p) =>
+  p.evaluate(() => {
+    const w = document.documentElement.clientWidth;
+    if (document.documentElement.scrollWidth <= w + 1) return null;
+    const el = [...document.querySelectorAll("body *")].find((e) =>
+      e.getBoundingClientRect().right > w + 1 && !e.closest(".scrollx")
+    );
+    return location.hash + " " + (el
+      ? el.tagName.toLowerCase() + "." + [...el.classList].join(".") + ' "' +
+        (el.textContent || "").trim().slice(0, 40) + '"'
+      : "");
+  });
+async function done(t) {
+  const name = screenName(firstCheck);
+  if (await t.p.evaluate(() => !!window.__setupErrorSeen).catch(() => false)) {
+    setupSeen.add(t.p.url().replace(/^https?:\/\/[^/]+/, ""));
+  }
+  if (!t.p.url().includes("stripe.test")) {
+    const wide = await widerThanScreen(t.p);
+    if (wide) sideways.add(wide);
+  }
+  if (process.env.SHOTS && !t.p.url().includes("stripe.test")) {
+    await t.p.screenshot({
+      path: path.join(process.env.SHOTS, `${++shot}.png`),
+      fullPage: true,
+    });
+  }
+  if (process.env.AXE && !t.p.url().includes("stripe.test")) {
+    await t.p.addScriptTag({ path: process.env.AXE });
+    const found = await t.p.evaluate(async () =>
+      (await window.axe.run(document, {
+        runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+      })).violations
+        .map((v) => ({
+          id: v.id,
+          impact: v.impact,
+          help: v.help,
+          nodes: v.nodes.map((n) =>
+            n.target.join(" ") + "  ::  " +
+            (n.failureSummary || "").replace(/\s+/g, " ").slice(0, 220)
+          ),
+        }))
+    );
+    for (const v of found) {
+      const seen = axeFound.get(v.id) || { ...v, nodes: new Set(), screens: 0 };
+      seen.screens++;
+      v.nodes.forEach((n) => seen.nodes.add(n));
+      axeFound.set(v.id, seen);
+    }
+  }
+  ok(
+    t.errors.length === 0,
+    "no console or page errors" +
+      (t.errors.length ? ": " + t.errors.join(" | ") : ""),
+  );
+  // One main button to a screen. An open dialog is a screen of its own.
+  if (!t.p.url().includes("stripe.test")) {
+    const main = await t.p.evaluate(() => {
+      const dialog = document.querySelector("#modal"), app = document.querySelector("#app");
+      return [...(dialog?.childElementCount ? dialog : app)?.querySelectorAll(".btn.primary:not(.guide *)") || []]
+        .filter((el) => el.getClientRects().length).map((el) => el.textContent.trim());
+    });
+    if (main.length > 1) crowded.set(main.join(" | "), name);
+    await checkTaps(t.p, name);
+    if (process.env.DEVICE) {
+      const moving = await t.p.evaluate(() =>
+        document.getAnimations().map((a) => a.effect.target?.className || a.effect.target?.id || "?")
+      );
+      if (moving.length) moved.set(name, moving.join(", "));
+    }
+  }
+  firstCheck = "";
+  if (process.env.LAYOUT && !t.p.url().includes("stripe.test")) await checkLayout(t.p, name);
+  if (photographing && !t.p.url().includes("stripe.test")) {
+    await photograph(t.p, SCREENS, name);
+  }
+  await t.ctx.close();
+}
+
+// Whether pages get pictures, from here on.
+const photographPages = (on) => {
+  photographing = on;
+};
+// The next check names the next screen, when a scenario ends without done().
+const newScreen = () => {
+  firstCheck = "";
+};
+const failureCount = () => failures;
+const refreshVisible = (p) =>
+  p.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", {
+      value: "visible",
+      configurable: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+module.exports = {
+  axeFound,
+  badText,
+  calls,
+  crowded,
+  done,
+  failureCount,
+  moved,
+  newScreen,
+  ok,
+  openCoach,
+  openReport,
+  page,
+  photographPages,
+  refreshVisible,
+  ROOT,
+  SCREENS,
+  serve,
+  setupSeen,
+  sideways,
+  SITE,
+  widerThanScreen,
+};

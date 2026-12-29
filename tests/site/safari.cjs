@@ -55,7 +55,12 @@ function siteHandler(req, res) {
     return res.end();
   }
   let body = fs.readFileSync(file);
-  if (pathname === "/") body = String(body).replace('<script src="vendor/', '<script src="fixtures.js"></script>\n$&');
+  if (pathname === "/") {
+    // Before supabase-js, whatever attributes its script tag has. Without the fixtures every journey fails.
+    const page = String(body);
+    body = page.replace(/<script\b[^>]* src="vendor\//, '<script src="fixtures.js"></script>\n$&');
+    if (body === page) throw new Error("index.html has no supabase-js script to put the fixtures before");
+  }
   send(res, TYPES[path.extname(file)] || "application/octet-stream", body);
 }
 const stripeHandler = (req, res) =>
@@ -302,10 +307,12 @@ async function journeys() {
   await journey("Cancel", fixtures({ tables: { signups: [paid] } }), "#practices", async () => {
     await tap("#p-p-open button", "Cancel spot");
     await says("Your $15 is refunded to your card.");
-    const fits = await run(() => {
-      const r = document.querySelector("[role=dialog]").getBoundingClientRect(), v = visualViewport;
-      return r.top >= v.offsetTop - 1 && r.bottom <= v.offsetTop + v.height + 1;
-    });
+    // It slides up into place, so give it a moment.
+    const fits = await until("the dialog fits", () =>
+      run(() => {
+        const r = document.querySelector("[role=dialog]").getBoundingClientRect(), v = visualViewport;
+        return r.top >= v.offsetTop - 1 && r.bottom <= v.offsetTop + v.height + 1;
+      }), 3000).catch(() => false);
     ok(fits, "the cancel dialog fits between the notch and Safari's bar");
     await tap("[role=dialog] button", "Cancel spot");
     await says("Spot canceled. Your refund is on its way.");
