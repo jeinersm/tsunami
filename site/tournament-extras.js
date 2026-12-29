@@ -5,11 +5,16 @@ import { h, plural } from "./view-helpers.js?v=__BUILD__";
 
 const DIVISIONS = { competitive: "Competitive", rec: "Rec", wtnb: "Women, trans and nonbinary (WTNB)" };
 const field = (label, input) => h("label", { class: "f" }, label, input);
-const pick = (value, options) =>
+// A menu for one of the player's choices. It writes the choice to mine, so it stays while the page redraws around a save.
+const pick = (mine, key, options) =>
   h(
     "select",
-    {},
-    options.map(([v, text]) => h("option", { value: v, text, selected: v === (value || "") })),
+    {
+      onchange: (e) => {
+        mine[key] = e.target.value;
+      },
+    },
+    options.map(([v, text]) => h("option", { value: v, text, selected: v === (mine[key] || "") })),
   );
 const stage = (answer, status, registered) =>
   registered ? "Registered" : answer === "maybe" ? "Interested" : status === "spot" ? "Committed" : "Waitlist";
@@ -41,9 +46,9 @@ export function myExtras(tournament, x, act) {
     mine.registered ? h("p", {}, h("b", { text: "You're registered with the organizers." })) : null,
   ].filter(Boolean);
   if (!answered || (!x.divisions.length && !x.travel)) return notes;
-  const division = pick(mine.division, [["", "No preference"], ...x.divisions.map((d) => [d, DIVISIONS[d]])]);
-  const ride = pick(mine.ride, [["", "I'm set"], ["need", "I need a ride"], ["offer", "I can drive others"]]);
-  const housing = pick(mine.housing, [
+  const division = pick(mine, "division", [["", "No preference"], ...x.divisions.map((d) => [d, DIVISIONS[d]])]);
+  const ride = pick(mine, "ride", [["", "I'm set"], ["need", "I need a ride"], ["offer", "I can drive others"]]);
+  const housing = pick(mine, "housing", [
     ["", "I'm set"],
     ["need", "I need a place to stay"],
     ["offer", "I can host or share a room"],
