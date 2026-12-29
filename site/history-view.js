@@ -1,3 +1,4 @@
+// @ts-check
 import { F, fill, h, money, ms, shortDate, tm } from "./view-helpers.js?v=__BUILD__";
 
 // A person's whole history (020): every session booked here and, before the switch, in TeamUp, and every payment in

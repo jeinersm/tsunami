@@ -1,3 +1,4 @@
+// @ts-check
 // Check-in taps that couldn't be sent (coach-checkin.js). Pools have weak signal, so a tap with no answer from the
 // server waits here and is sent again by itself. Kept on this device until it's sent, so closing the app doesn't lose
 // it: signup ids only, no names. Signing out removes it (forgetSchedule).

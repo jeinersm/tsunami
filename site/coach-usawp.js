@@ -1,3 +1,4 @@
+// @ts-check
 // Coach tools USA Water Polo import: upload the membership export, check uncertain matches card by card, then Apply.
 // The browser only reads the CSV and shows what the database returns (20261221120000_usawp_import.sql): matching, what
 // gets filled in and every answer live in the database.

@@ -1,3 +1,4 @@
+// @ts-check
 // Coach tools Payments, including failed renewals, outstanding charges, and refund dialogs.
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { allRows, client as sb, fn, rpc } from "./supabase-client.js?v=__BUILD__";

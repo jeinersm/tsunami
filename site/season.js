@@ -1,3 +1,4 @@
+// @ts-check
 // The season recap (gold star plan F47): a picture of the player's own year, drawn on this phone, to share or save.
 // Loaded when it is opened (practices-view.js). It shows only what my_season() returned, and no names.
 import { modal, toast } from "./app-state.js?v=__BUILD__";
@@ -73,7 +74,7 @@ export async function seasonRecap(r) {
   const logo = await loadLogo();
   // Canvas text doesn't wait for a web font. Ensure the font stylesheet is active before loading faces; without one
   // (offline, say) the picture uses the phone's own.
-  const fontLink = document.getElementById("fonts");
+  const fontLink = /** @type {HTMLLinkElement | null} */ (document.getElementById("fonts"));
   const fontsReady = (async () => {
     if (fontLink && fontLink.media !== "all") {
       fontLink.media = "all";

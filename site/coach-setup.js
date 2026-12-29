@@ -1,3 +1,4 @@
+// @ts-check
 // Coach Setup settings and forms. The shell handles admin access and screen refreshes.
 import { planCovers, planEvery } from "./account.js?v=__BUILD__";
 import { GRANT_REASONS, grantReasonField } from "./coach-members.js?v=__BUILD__";

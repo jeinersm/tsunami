@@ -1,3 +1,4 @@
+// @ts-check
 // Practice editor and scheduling dialogs. Saved schedules still go through Supabase and its database rules.
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
