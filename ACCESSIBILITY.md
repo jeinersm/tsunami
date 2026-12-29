@@ -1,6 +1,6 @@
 # Accessibility
 
-SF Tsunami Practice Signup is built to be usable by all club members and coaches on phones, tablets, and desktops. We aim to meet **WCAG 2.1 Level A and AA** across the web app (`signup.tsunamipolo.org`).
+SF Tsunami Practice Signup is built to be usable by all club members and coaches on phones, tablets, and desktops. We aim to meet **WCAG 2.1 Level A and AA** across the web app (`app.tsunamipolo.org`).
 
 ## Automated accessibility checks
 
