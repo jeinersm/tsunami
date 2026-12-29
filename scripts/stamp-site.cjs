@@ -9,7 +9,6 @@ if (!site || !/^[0-9a-f]{12}$/.test(build || "")) {
 
 const imports = {
   "app.js": [
-    "account.js",
     "app-state.js",
     "practices-view.js",
     "saved-schedule.js",
@@ -19,7 +18,7 @@ const imports = {
     "view-helpers.js",
   ],
   "app-state.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
-  "practices-view.js": ["account-details.js", "app-state.js", "staff-view.js", "supabase-client.js", "view-helpers.js"],
+  "practices-view.js": ["app-state.js", "staff-view.js", "supabase-client.js", "view-helpers.js"],
   "staff-view.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "account.js": [
     "account-details.js",
@@ -104,6 +103,7 @@ const imports = {
 // files are chosen), and so do the steps for installing, with import("./<file>?v=<build>").
 const loadedLater = {
   "app.js": [
+    "account.js",
     "events-view.js",
     "lifecycle.js",
     "new-player.js",

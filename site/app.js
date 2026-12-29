@@ -2,7 +2,6 @@
 // Every signup, capacity, waitlist, membership and refund
 // decision is made by the database (claim_spot, switch_role, cancel_signup_db, ...) or by the Edge Functions;
 // this file only shows data and calls them.
-import { createAccount, readAccount } from "./account.js?v=__BUILD__";
 import { clearProblems, fieldError, keepProblems, showProblem, whereTapped } from "./problems.js?v=__BUILD__";
 import { allRows, client as sb, initializeSupabase, q, rpc, signOut } from "./supabase-client.js?v=__BUILD__";
 import {
@@ -11,6 +10,7 @@ import {
   busy,
   byId,
   cfg,
+  clearRefCache,
   DIRECTORY_COLUMNS,
   doneWorking,
   featureOn,
@@ -167,6 +167,7 @@ async function act(work, ok, { updateRoster = false, doing = null } = {}) {
     );
   } finally {
     setBusy(false);
+    if (S.view === "coach" || S.view === "account") clearRefCache();
     await refresh({ replace: true, updateRoster });
   }
 }
@@ -265,26 +266,30 @@ function goldenGate() {
   }
 }
 
-async function readPracticeScreen(uid, managed, opened, current) {
-  const [settings, practices, tiers, agreements, accepted, invites, owed, teamupLinked, season, plays] = await Promise
-    .all([
-      readSettings(),
-      readPractices(),
-      readTiers(),
-      readAgreements(),
-      readAccepted(uid),
-      q(sb.from("invites").select("practice_id").eq("user_id", uid)),
-      rpc("my_owed").catch(() => null),
-      readTeamupLink(),
-      rpc("my_season").catch(() => null),
-      rpc("my_plays").catch(() => null),
-    ]);
+function readPracticeBatch1(uid) {
+  return Promise.all([
+    readSettings(),
+    readPractices(),
+    readTiers(),
+    readAgreements(),
+    readAccepted(uid),
+    q(sb.from("invites").select("practice_id").eq("user_id", uid)),
+    rpc("my_owed").catch(() => null),
+    rpc("my_season").catch(() => null),
+    rpc("my_plays").catch(() => null),
+  ]);
+}
+
+async function readPracticeScreen(uid, managed, opened, current, batch1Promise) {
+  const [settings, practices, tiers, agreements, accepted, invites, owed, season, plays] = await (
+    batch1Promise || readPracticeBatch1(uid)
+  );
   if (!current()) return {};
   rememberGate(practices);
   const ids = practices.map((p) => p.id);
   const rosterIds = opened.filter((id) => ids.includes(id));
   const priceable = practices.filter((p) => !p.cancelled && (!isPast(p) || lateOpen(p, settings))).map((p) => p.id);
-  const [rows, myHistory, prices, staff, counts, news, lifecycle] = await Promise.all([
+  const [rows, myHistory, prices, staff, counts, news, lifecycle, teamupLinked] = await Promise.all([
     rosterIds.length
       ? allRows(() =>
         sb.from("practice_roster").select("*").in("practice_id", rosterIds)
@@ -303,6 +308,7 @@ async function readPracticeScreen(uid, managed, opened, current) {
     featureOn("alumni_mode", settings) || featureOn("waitlist_intake", settings)
       ? import("./lifecycle.js?v=__BUILD__").then((m) => m.readCards(act, render)).catch(() => null)
       : null,
+    readTeamupLink(),
   ]);
   if (!current()) return {};
   const mine = Object.fromEntries(myHistory.filter(isActive).map((s) => [s.practice_id, s]));
@@ -487,6 +493,9 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         return;
       }
       const coachCode = view === "coach" || view === "checkin" ? loadCoach() : null; // alongside the sign-in check
+      const accountCode = view === "account" ? loadAccount() : null;
+      const practiceBatch1 = view === "practices" && !S.me?.closed_at ? readPracticeBatch1(uid) : null;
+      if (practiceBatch1) practiceBatch1.catch(() => {}); // handled below if identity succeeds
       const identity = await readIdentity();
       if (!current()) return;
       Object.assign(S, identity);
@@ -505,13 +514,16 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         });
       }
       let data = {};
-      if (!identity.me?.closed_at) {
+      if (identity.me?.closed_at) {
+        await loadAccount();
+        if (!current()) return;
+      } else {
         if (view === "account") {
-          const [account, extras] = await Promise.all([
-            readAccount(uid, current, accountQueries),
+          const [accData, extras] = await Promise.all([
+            (accountCode || loadAccount()).then(({ readAccount }) => readAccount(uid, current, accountQueries)),
             readExtras(),
           ]);
-          data = { ...account, extras };
+          data = { ...accData, extras };
         } else if (view === "coach") data = await readCoachScreen(coachTab, background, current);
         else if (view === "checkin") data = await coachCheckin.readScreen(ci, current, checkinQueries);
         else if (view === "plays") data = await readPlaysScreen(playId);
@@ -521,7 +533,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         else if (view === "safety") data = { settings: await readSettings() };
         else if (view === "events") data = await readEventsScreen();
         else if (view === "news") data = S.settings ? {} : { settings: await readSettings() };
-        else data = await readPracticeScreen(uid, managed, opened, current);
+        else data = await readPracticeScreen(uid, managed, opened, current, practiceBatch1);
       }
       if (!current()) return;
       Object.assign(S, data, { readyScreen: screen, err: null, loadedAt: S.now });
@@ -1058,7 +1070,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   const screen = screenKey(), error = S.err?.screen === screen ? S.err.message : null;
   // With nothing loaded yet, the practices screen falls back to the schedule saved on this phone.
   const ready = S.readyScreen === screen, offline = noAnswer(error);
-  const saved = offline && !ready && S.view === "practices" ? savedSchedule() : null, list = savedList(saved);
+  const saved = !ready && S.view === "practices" ? savedSchedule() : null, list = savedList(saved, !offline);
   const loadError = offline ? offlineBanner(ready ? S.loadedAt : list && saved.at, () => refresh()) : error
     ? h(
       "div",
@@ -1098,6 +1110,14 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   }
   if (S.view === "news" && !S.me?.closed_at) {
     renderTeamNews(app);
+    return;
+  }
+  if ((S.me?.closed_at || S.view === "account") && !accountInst) {
+    fill(
+      app,
+      ...[...clubAlertsBanner(), testNotice(), primaryNav(), loading("Loading your account…", true)].filter(Boolean),
+    );
+    loadAccount().then(() => render(), () => {});
     return;
   }
   const v = S.me?.closed_at ? account.closingView() : S.view === "account"
@@ -1606,28 +1626,70 @@ async function main() {
     if (!quiet()) refresh({ background: true });
   });
 }
-const account = createAccount({
-  act,
-  modal,
-  render,
-  refresh,
-  toast,
-  isBusy: () => busy,
-  setBusy,
-  signOutHere,
-  leaveFor,
-  onClosed: () => {
-    S.closedNotice = true;
+let accountMod = null, accountInst = null, accountLoading = null, pendingStartEditing = false;
+function loadAccount() {
+  if (accountInst) return Promise.resolve({ account: accountInst, readAccount: accountMod.readAccount });
+  if (!accountLoading) {
+    accountLoading = import("./account.js?v=__BUILD__").then((mod) => {
+      accountMod = mod;
+      accountInst = mod.createAccount({
+        act,
+        modal,
+        render,
+        refresh,
+        toast,
+        isBusy: () => busy,
+        setBusy,
+        signOutHere,
+        leaveFor,
+        onClosed: () => {
+          S.closedNotice = true;
+        },
+        isIOS,
+        isStandalone,
+        installButton,
+        openSeason,
+        vapidPublicKey: cfg.vapidPublicKey,
+        minimumPassword: MIN_PASSWORD,
+        passwordProblem,
+        reportProblemButton,
+      });
+      if (pendingStartEditing) {
+        pendingStartEditing = false;
+        accountInst.startEditing();
+      }
+      return { account: accountInst, readAccount: mod.readAccount };
+    }).catch((err) => {
+      accountLoading = null;
+      throw err;
+    });
+  }
+  return accountLoading;
+}
+const account = {
+  clearDraft: (all) => {
+    pendingStartEditing = false;
+    accountInst?.clearDraft(all);
   },
-  isIOS,
-  isStandalone,
-  installButton,
-  openSeason,
-  vapidPublicKey: cfg.vapidPublicKey,
-  minimumPassword: MIN_PASSWORD,
-  passwordProblem,
-  reportProblemButton,
-});
+  reset: () => {
+    pendingStartEditing = false;
+    accountInst?.reset();
+  },
+  startEditing: () => {
+    if (accountInst) accountInst.startEditing();
+    else {
+      pendingStartEditing = true;
+      loadAccount().catch(() => {});
+    }
+  },
+  alertsOff: async () => {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
+    const { account: inst } = await loadAccount();
+    return inst.alertsOff();
+  },
+  closingView: () => accountInst?.closingView() || [],
+  accountView: (...args) => accountInst?.accountView(...args) || [],
+};
 initAppCtx({ act, refresh, render, account });
 applySavedTheme();
 main();

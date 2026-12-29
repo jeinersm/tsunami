@@ -34,10 +34,11 @@ def rewrite(site):
     def edit(name, *changes):
         file = site / name
         text = file.read_text()
-        for pattern, new in changes:
+        for pattern, new, *rest in changes:
+            expected = rest[0] if rest else 1
             text, count = re.subn(pattern, lambda _: new, text)
-            if count != 1:
-                raise ValueError(f"{name}: expected one {pattern}, found {count}")
+            if count != expected:
+                raise ValueError(f"{name}: expected {expected} {pattern}, found {count}")
         file.write_text(text)
 
     production = live.site_backend(site.parent)
@@ -50,7 +51,7 @@ def rewrite(site):
          # Phone alerts need staging's own key pair. Empty hides them.
          (r'vapidPublicKey: "[^"]*"', 'vapidPublicKey: ""'))
     edit("_headers", (re.escape(production), backend))
-    edit("index.html", (re.escape(production), backend), (r"<body[^>]*>", "<body>\n" + BANNER))
+    edit("index.html", (re.escape(production), backend, 2), (r"<body[^>]*>", "<body>\n" + BANNER))
     edit("offline.html", (r"<body[^>]*>", "<body>\n" + BANNER))
     manifest = site / "manifest.webmanifest"
     manifest.write_text(json.dumps({**json.loads(manifest.read_text()), "name": "TEST SF Tsunami", "short_name": "TEST"},

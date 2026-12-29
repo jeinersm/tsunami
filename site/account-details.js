@@ -4,6 +4,7 @@
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   add,
+  agreementName,
   countWord,
   dayText,
   explain,
@@ -19,15 +20,7 @@ import {
 
 // The USA Water Polo agreement's choice (James's wording, Dec 22 2026): true means a trial.
 const TRIAL_CHOICES = [[false, "I have a USA Water Polo membership"], [true, "I'm using a USA Water Polo trial"]];
-export const agreementName = (a) =>
-  a.title ||
-  (a.kind === "privacy"
-    ? "Privacy policy"
-    : a.kind === "team_culture_pledge"
-    ? "Team culture pledge"
-    : a.kind === "usa_water_polo"
-    ? "USA Water Polo membership"
-    : "Team code of conduct");
+export { agreementName };
 
 // Puts the keyboard, and a screen reader, on a section or button that a tap led to.
 export function focusOn(id) {
