@@ -68,6 +68,7 @@ jobs:
 
       - name: Test phone layout and accessibility
         env:
+          JOBS: 4 # one for each of the machine's processors
           DEVICE: ${{ matrix.device }}
           AXE: ${{ github.workspace }}/tests/site/node_modules/axe-core/axe.min.js
         run: node tests/site/smoke.cjs 2>&1 | tee "$RUNNER_TEMP/tsunami-phone.log"
