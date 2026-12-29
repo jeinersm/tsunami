@@ -1,10 +1,18 @@
 // @ts-check
 // Coach Setup: who pays what. Tiers, memberships and discount codes.
-import { planCovers, planEvery } from "./account-membership.js?v=__BUILD__";
 import { GRANT_REASONS, grantReasonField } from "./coach-members.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
-import { explain, h, money, pacificDate, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
+import {
+  explain,
+  h,
+  money,
+  pacificDate,
+  planCovers,
+  planEvery,
+  plural,
+  shortDate,
+} from "./view-helpers.js?v=__BUILD__";
 
 const CODE_STATUS = {
   live: ["Live", "good"],

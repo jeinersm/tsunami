@@ -335,6 +335,10 @@ let shot = 0;
 // Dec 29: account.js became three files and coach-setup.js three, with the same code in smaller files. That is 2 more
 // files on booking and 4 on coach tools. Smaller files compress a little less well: booking 152 to 154 KB, coach tools
 // 211 to 215. Their budgets go up by 2 and 4 KB.
+// Also Dec 29: sign-in-view.js, booking.js and practice-card.js came out of app.js and practices-view.js: 3 more files on
+// both and 3 KB, within the budgets because account.js now loads later. Each extra file adds about 25 ms here (this
+// server speaks HTTP/1.1, 6 requests at a time), so split the first screen's files sparingly. Coach tools no longer
+// loads account-membership.js for two small helpers, which are in view-helpers.js now.
 const BUDGETS = [
   {
     name: "Booking screen",
@@ -5169,6 +5173,7 @@ async function done(t) {
       fixtures({ membership: pastDue }),
       "#account",
     );
+    await t.p.locator("#membership").waitFor();
     ok(
       await t.p.locator("#membership").getByText(
         /Your last payment didn't go through\. Stripe will try again/,
@@ -5193,6 +5198,7 @@ async function done(t) {
       }),
       "#account",
     );
+    await t.p.locator("#membership").waitFor();
     ok(
       await t.p.locator("#membership").getByText(
         /isn't covering practices right now/,
@@ -10306,7 +10312,10 @@ async function done(t) {
       const PLAYER_MODULES = [
         "app.js",
         "app-state.js",
+        "booking.js",
+        "practice-card.js",
         "practices-view.js",
+        "sign-in-view.js",
         "staff-view.js",
         "supabase-client.js",
         "view-helpers.js",
