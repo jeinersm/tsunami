@@ -35,6 +35,9 @@ const imports = {
   "coach-club.js": ["supabase-client.js", "view-helpers.js"],
   "checkin-radar.js": ["supabase-client.js", "view-helpers.js"],
   "coach-focus.js": ["supabase-client.js", "view-helpers.js"],
+  "events-view.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
+  "volunteers.js": ["supabase-client.js", "view-helpers.js"],
+  "off-stripe.js": ["supabase-client.js", "view-helpers.js"],
   "referees.js": ["supabase-client.js", "view-helpers.js"],
   "csv.js": [],
   "coach-practices.js": ["supabase-client.js", "view-helpers.js"],
@@ -75,6 +78,7 @@ const imports = {
 // files are chosen), and so do the steps for installing, with import("./<file>?v=<build>").
 const loadedLater = {
   "app.js": [
+    "events-view.js",
     "new-player.js",
     "plays.js",
     "practice-plan.js",
@@ -86,7 +90,9 @@ const loadedLater = {
     "team-news.js",
     "tournaments.js",
     "training.js",
+    "volunteers.js",
   ],
+  "events-view.js": ["practice-scheduling.js"],
   "practices-view.js": ["install-help.js", "season.js"],
   "staff-view.js": [
     "coach-checkin.js",
@@ -105,7 +111,7 @@ const loadedLater = {
   "coach-teamup.js": ["csv.js"],
   "coach-checkin.js": ["referees.js"],
   "coach-practices.js": ["coach-focus.js"],
-  "coach-reports.js": ["checkin-radar.js", "treasurer-reports.js"],
+  "coach-reports.js": ["checkin-radar.js", "off-stripe.js", "treasurer-reports.js", "volunteers.js"],
   "offline-page.js": ["swim-sets.js"],
   "plays.js": ["play-editor.js", "play-mirror.js", "play-quiz.js"],
   "practice-scheduling.js": ["pool-closure-dialog.js"],

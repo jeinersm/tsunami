@@ -165,6 +165,11 @@ Migration from TeamUp
   account when it closes, and are in their "Download my data".
 - Practice leads (built Dec 28 in 20261229120000): a coach or an admin. Closing the lead's account clears them from
   practices still to come. A pool's notes reach a practice by the pool's name, and only players with a spot see them.
+- Club events (built Dec 28 in 20261229150000): one guest each at most, and none at a members-only event. Taking a shift
+  also says you're going; saying you can't go gives the shift back. A shift someone has taken can't be removed or cut
+  below the number who took it. Members see who is going by first name and last initial.
+- Volunteer shifts (from the plan): coaches record finished shifts, each event shift once per person, from
+  the event's start. Closing an account deletes the person's answers, shifts and ABC certificate date.
 - Tournament payments (James, Dec 26; built Dec 28 in 20261228150000): each player with a spot pays the tournament's
   price to the club by card. Memberships, Complimentary, credits and account credit don't cover it. Players can pay once
   the price, the pay-by date and the refund date are set. Dropping out through the refund date (the end of that day,
