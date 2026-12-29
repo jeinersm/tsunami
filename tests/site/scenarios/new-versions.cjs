@@ -53,19 +53,24 @@ async function testNewVersions({ browser }) {
     ];
     // Loaded only when a coach opens the TeamUp or USA Water Polo tab, or uploads a CSV.
     const TAB_MODULES = ["coach-teamup.js", "coach-usawp.js", "csv.js"];
+    // Waits, because the coach tools' code can still be loading after the page a coach opened has drawn.
     const hasVersion = (
       p,
       build,
       modules = [...PLAYER_MODULES, ...COACH_MODULES],
     ) =>
-      p.evaluate(([v, list]) => {
-        const resources = performance.getEntriesByType("resource").map((
-          { name },
-        ) => new URL(name));
-        return list.every((file) =>
-          resources.some((url) => url.pathname === "/" + file && url.searchParams.get("v") === v)
-        );
-      }, [build, modules]);
+      p.waitForFunction(
+        ([v, list]) => {
+          const resources = performance.getEntriesByType("resource").map((
+            { name },
+          ) => new URL(name));
+          return list.every((file) =>
+            resources.some((url) => url.pathname === "/" + file && url.searchParams.get("v") === v)
+          );
+        },
+        [build, modules],
+        { timeout: 10000 },
+      ).then(() => true, () => false);
 
     t = await page(browser, stampedBase, fixtures(), "#practices");
     await t.p.locator("article.card").first().waitFor();
