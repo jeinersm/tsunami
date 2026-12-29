@@ -129,10 +129,10 @@ function practiceDatePicker(today, changed) {
   };
 }
 
-export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnabled, what }) {
+export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, tiersEnabled, what }) {
   const cancelPractice = (p, urgentOnly = false) =>
     import("./pool-closure-dialog.js?v=__BUILD__")
-      .then((m) => m.cancelPractice(p, urgentOnly, { act, modal, what }))
+      .then((m) => m.cancelPractice(p, urgentOnly, { act, isAdmin, modal, what }))
       .catch(() => showProblem("Couldn't open the cancellation dialog. Try again."));
   async function deletePractice(p) {
     if (await ask("Delete this " + what(p) + "?", "Nobody has signed up, so it is simply removed.", "Delete", true)) {
