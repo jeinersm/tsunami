@@ -105,6 +105,9 @@ npm ci --prefix tests/site
 node tests/site/smoke.cjs
 ```
 
+The scenarios are in `tests/site/scenarios/`, one file per area of the app; `smoke.cjs` runs them in order, and
+`harness.cjs` has what they share. A new one goes in the file for its area.
+
 Drives the site in Chromium with a recording fake of supabase-js, then checks every table, column, filter, database
 function and argument the site uses against the real schema. Uses `PGHOST`/`PGUSER`/`PGPASSWORD` (defaults
 127.0.0.1 / postgres / postgres). Every screen is checked for sideways scrolling. Options:

@@ -1,0 +1,326 @@
+// Coach tools, Setup: rules, tiers, agreements, memberships, pools and coaches.
+// Called by smoke.cjs.
+const { done, ok, openCoach, page } = require("../harness.cjs");
+const { OTHER, USAW } = require("../fixtures.cjs");
+const { coachFixtures } = require("../staff-fixtures.cjs");
+
+async function testSetup({ browser, base }) {
+  // 18. Setup: rules with who changed them last, tiers, agreements, memberships, pools, coaches.
+  const setupFixtures = coachFixtures();
+  setupFixtures.tables.settings[0].updated_by = OTHER;
+  const t = await page(browser, base, setupFixtures, "#coach");
+  await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
+  ok(
+    !t.calls.some((c) => c.name === "coach_staff_invites" || c.name === "coach_discount_codes"),
+    "Coach Practices defers Setup-only requests",
+  );
+  await openCoach(t.p, "Setup");
+  await t.p.getByRole("heading", { name: "Prices and rules" }).waitFor();
+  ok(
+    t.calls.some((c) => c.name === "coach_staff_invites") &&
+      t.calls.some((c) => c.name === "coach_discount_codes"),
+    "opening Setup loads the staff invitations and discount codes",
+  );
+  // 20261222070000: the pause switch asks first, saves the note, and says what resuming did.
+  const pauseBox = t.p.locator("#pause");
+  await pauseBox.getByLabel("Note players see (optional)").fill(
+    "Back by 9 PM.",
+  );
+  await pauseBox.getByRole("button", { name: "Pause bookings and payments" })
+    .click();
+  await t.p.getByRole("button", { name: "Pause", exact: true }).click();
+  await pauseBox.getByText(/^Paused since /).waitFor();
+  await t.p.getByRole("button", { name: "Resume bookings and payments" })
+    .click();
+  await t.p.getByText("Resumed. 2 held spots got back the time lost.")
+    .waitFor();
+  // The page reads its settings again after the message shows.
+  await pauseBox.getByRole("button", { name: "Pause bookings and payments" }).waitFor();
+  const pauseLog = (await t.p.evaluate(() => window.__FIXTURES.log || []))
+    .filter((x) => x[0] === "bookings_paused")
+    .map((x) => x[1]);
+  ok(
+    pauseLog.length === 2 && pauseLog[0].p_paused === true &&
+      pauseLog[0].p_note === "Back by 9 PM." &&
+      pauseLog[1].p_paused === false,
+    "setup: an admin pauses bookings with a note after confirming, then resumes them",
+  );
+  for (const name of ["Agreements", "Memberships", "Pools", "Coaches"]) {
+    ok(
+      await t.p.getByRole("heading", { name, exact: true }).isVisible(),
+      "setup: " + name,
+    );
+  }
+  ok(
+    !(await t.p.getByRole("heading", { name: "Tiers", exact: true }).count()),
+    "setup: tiers hidden while they are off",
+  );
+  // Feature switches: off by default, turned on by the club's admins, and the screens follow without a reload.
+  const featuresBox = t.p.locator("#features");
+  ok(
+    /Player tiers/.test(await featuresBox.innerText()) &&
+      await featuresBox.locator(".li", { hasText: "Player tiers" }).getByText("Off", { exact: true }).isVisible(),
+    "setup: Features lists player tiers, off to begin with",
+  );
+  await featuresBox.getByRole("button", { name: "Turn on player tiers" }).click();
+  await t.p.getByRole("heading", { name: "Tiers", exact: true }).waitFor();
+  await t.p.getByRole("button", { name: "Add tier" }).click();
+  const tierForm = await t.p.getByRole("dialog").innerText();
+  ok(
+    /Can sign up/.test(tierForm) && !/price|included/i.test(tierForm),
+    "setup: a tier has no price or included practices, which the database refuses",
+  );
+  await t.p.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await openCoach(t.p, "Members");
+  await t.p.getByRole("button", { name: "Drop In", exact: true }).first().waitFor();
+  await openCoach(t.p, "Setup");
+  await featuresBox.getByRole("button", { name: "Turn off player tiers" }).click();
+  await featuresBox.getByRole("button", { name: "Turn on player tiers" }).waitFor();
+  const featureLog = (await t.p.evaluate(() => window.__FIXTURES.log || [])).filter((x) => x[0] === "features");
+  ok(
+    JSON.stringify(featureLog.map((x) => x[1].p_features)) === '[{"tiers":true},{"tiers":false}]' &&
+      !(await t.p.getByRole("heading", { name: "Tiers", exact: true }).count()),
+    "setup: turning player tiers off hides them again",
+  );
+  // Complimentary is given on the Members tab and never sold: no price, no "null practices", and no Edit that can't
+  // save.
+  const plansBox = t.p.locator("section").filter({
+    has: t.p.getByRole("heading", { name: "Memberships", exact: true }),
+  });
+  const compRow = plansBox.locator(".li").filter({
+    hasText: "Complimentary",
+  });
+  const compText = await compRow.innerText();
+  ok(
+    /never for sale/.test(compText) &&
+      !/null/.test(await plansBox.innerText()) &&
+      !(await compRow.getByRole("button", { name: "Edit" }).count()),
+    'setup lists Complimentary as given by a coach, with no Edit and no "null practices": ' +
+      compText.replace(/\s+/g, " "),
+  );
+  ok(
+    await t.p.getByText(/Last changed .* by Alex Park/).isVisible(),
+    "settings show the last editor even after they leave staff",
+  );
+  ok(
+    (await t.p.locator("#c_full_refund_hours").inputValue()) === "24" &&
+      (await t.p.locator("#c_cancel_hours").inputValue()) === "3" &&
+      (await t.p.locator("#c_late_refund_pct").inputValue()) === "50",
+    "refund rules: full until 24 h, 50% until 3 h",
+  );
+  await t.p.locator("#c_late_refund_pct").fill("40");
+  await t.p.locator("#c_full_refund_hours").fill("2");
+  await t.p.getByRole("button", { name: "Save", exact: true }).click();
+  await t.p.getByText("Full refunds must end before (or when) refunds end.")
+    .waitFor();
+  ok(
+    (await t.p.locator("#c_late_refund_pct").inputValue()) === "40" &&
+      !t.calls.some((c) => c.type === "table" && c.table === "settings" && c.kind === "update"),
+    "a rejected Setup save preserves the draft and sends no update",
+  );
+  await t.p.locator("#c_full_refund_hours").fill("24");
+  ok(
+    (await t.p.locator("#c_late_booking_hours").inputValue()) === "72",
+    "028: setup shows how long after the start people can still book (72 hours)",
+  );
+  await t.p.locator("#c_late_booking_hours").fill("48");
+  await t.p.locator("#c_cap_tie_days").fill("10");
+  ok(
+    (await t.p.locator("#c_pack_price").inputValue()) === "65" &&
+      (await t.p.locator("#c_pack_sessions").inputValue()) === "4" &&
+      await t.p.locator("#c_pack_on_sale").isChecked(),
+    "031: setup shows the bootcamp pack's price, sessions and that it is on sale",
+  );
+  ok(
+    (await t.p.locator("#c_pack_bootcamp").inputValue()) === "",
+    "031: setup has a name for the bootcamp the pack is sold for",
+  );
+  ok(
+    /Players only see the pack while a bootcamp is on the schedule/.test(
+      await t.p.locator("#pack-schedule-note").innerText(),
+    ),
+    "pack: setup says players only see the pack while a bootcamp is scheduled",
+  );
+  await t.p.locator("#c_pack_price").fill("70");
+  await t.p.locator("#c_pack_bootcamp").fill("  Spring 2027 ");
+  await t.p.locator("#c_pack_on_sale").uncheck();
+  await t.p.getByRole("button", { name: "Save", exact: true }).click();
+  await t.p.getByText("Saved.").waitFor();
+  ok(
+    (await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].late_booking_hours)) === 48,
+    "028: admins change the late-booking window",
+  );
+  ok(
+    (await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].cap_tie_days)) === 10,
+    "tournaments: admins change how many days tie for first in a cap number clash",
+  );
+  ok(
+    await t.p.evaluate(() => {
+      const st = window.__FIXTURES.tables.settings[0];
+      return st.pack_price_cents === 7000 && st.pack_sessions === 4 &&
+        st.pack_on_sale === false;
+    }),
+    "031: admins change the pack price and take it off sale",
+  );
+  ok(
+    (await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].pack_bootcamp)) === "Spring 2027",
+    "031: admins name the next bootcamp, so everyone may buy its pack",
+  );
+  ok(
+    (await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].late_refund_pct)) === 40,
+    "coach changes the late refund percentage",
+  );
+  const st2 = await t.p.evaluate(() => window.__FIXTURES.tables.settings[0]);
+  ok(
+    st2.promo_hold_minutes === 30 && st2.olympic_club_cents === 2000 &&
+      st2.auto_promote_hours === 3 &&
+      st2.quiet_start === "20:00" && st2.quiet_end === "09:00",
+    "saving keeps the Olympic Club price, automatic promotion and quiet hours",
+  );
+  await t.p.locator("section").filter({ hasText: "Agreements" }).locator(".li").filter({ hasText: "Privacy policy" })
+    .getByRole("button", { name: "Publish" }).click();
+  await t.p.locator("#ag_url").fill("https://tsunamipolo.org/privacy");
+  await t.p.getByRole("dialog").getByRole("button", { name: "Publish" })
+    .click();
+  await t.p.getByText(/Published\. Players see it on their Account page/).waitFor();
+  ok(
+    t.calls.some((c) => c.type === "rpc" && c.name === "coach_publish_agreement"),
+    "coach publishes a privacy policy",
+  );
+  // The USA Water Polo agreement is two statements to tick and no text: a new version keeps them unless the coach
+  // edits them.
+  const agreementRow = t.p.locator("section").filter({
+    hasText: "Agreements",
+  }).locator(".li").filter({
+    hasText: "USA Water Polo",
+  });
+  ok(
+    !(await agreementRow.getByText(/no text yet/).count()),
+    "agreements: one made of statements is not flagged as having no text",
+  );
+  await agreementRow.getByRole("button", { name: "New version" }).click();
+  ok(
+    (await t.p.locator("#ag_statements").inputValue()) ===
+      USAW.statements.join("\n"),
+    "agreements: a new version starts from the current statements, one per line",
+  );
+  ok(
+    await t.p.getByLabel("Statements for members, one per line")
+      .isVisible() &&
+      (await t.p.locator("#ag_trial_statements").inputValue()) === "" &&
+      await t.p.locator("#ag_ask_again").isChecked(),
+    "agreements: the USA Water Polo agreement also has a box for players on a trial, and asks everyone again by default",
+  );
+  await t.p.locator("#ag_statements").fill(
+    USAW.statements[0] + "\n\n  " + USAW.statements[1] + " Changed.  \n",
+  );
+  await t.p.locator("#ag_trial_statements").fill(
+    "Trial one.\n  Trial two. \n\n",
+  );
+  await t.p.locator("#ag_ask_again").uncheck();
+  await t.p.getByRole("dialog").getByRole("button", { name: "Publish" })
+    .click();
+  await t.p.getByText(
+    /Published\. Earlier agreements still count; new players agree to this version\./,
+  ).waitFor();
+  const pubUsaw = t.calls.filter((c) =>
+    c.type === "rpc" && c.name === "coach_publish_agreement" &&
+    c.values.p_kind === "usa_water_polo"
+  ).pop();
+  ok(
+    pubUsaw &&
+      JSON.stringify(pubUsaw.values.p_statements) ===
+        JSON.stringify([
+          USAW.statements[0],
+          USAW.statements[1] + " Changed.",
+        ]),
+    "agreements: publishing a new USA Water Polo version sends its statements, one per non-empty line, trimmed",
+  );
+  ok(
+    JSON.stringify(pubUsaw.values.p_trial_statements) ===
+        JSON.stringify(["Trial one.", "Trial two."]) &&
+      pubUsaw.values.p_ask_again === false,
+    "agreements: ...and the trial statements, and whether to ask everyone again",
+  );
+  const priv = t.calls.find((c) =>
+    c.type === "rpc" && c.name === "coach_publish_agreement" &&
+    c.values.p_kind === "privacy"
+  );
+  ok(
+    priv && Array.isArray(priv.values.p_statements) &&
+      priv.values.p_statements.length === 0 &&
+      JSON.stringify(priv.values.p_trial_statements) === "[]" &&
+      priv.values.p_ask_again === true,
+    "agreements: an agreement with no statements publishes none, and a first version has nobody to ask again",
+  );
+  await agreementRow.getByRole("button", { name: "Fix text" }).click();
+  const fixDialog = t.p.getByRole("dialog");
+  ok(
+    await fixDialog.getByText(USAW.statements[0], { exact: true })
+      .isVisible() &&
+      await fixDialog.getByText(
+        "To change the statements, publish a new version.",
+        { exact: true },
+      ).isVisible() &&
+      !(await t.p.locator("#ag_statements").count()),
+    "agreements: Fix text shows the statements but changes them only through a new version",
+  );
+  await fixDialog.getByRole("button", { name: "Close" }).click();
+  // Staff added by email before they have an account: waits until they sign up and confirm that email.
+  const coachesBox = t.p.locator("section").filter({
+    has: t.p.getByRole("heading", { name: "Coaches", exact: true }),
+  });
+  await coachesBox.getByRole("button", { name: "Add staff by email" })
+    .click();
+  await t.p.getByRole("dialog").getByLabel("Email").fill("not an email");
+  await t.p.getByRole("dialog").getByRole("button", {
+    name: "Add",
+    exact: true,
+  }).click();
+  await t.p.getByText("Enter an email address.").waitFor();
+  ok(
+    !t.calls.some((c) => c.type === "rpc" && c.name === "coach_invite_staff"),
+    "adding staff by email needs an email address before anything is saved",
+  );
+  await t.p.getByRole("dialog").getByLabel("Email").fill(
+    " New.Admin@Example.com ",
+  );
+  await t.p.getByRole("dialog").getByLabel("Access").selectOption("admin");
+  await t.p.getByRole("dialog").getByRole("button", {
+    name: "Add",
+    exact: true,
+  }).click();
+  await t.p.getByText(
+    "Added. new.admin@example.com becomes an admin after signing up and confirming that email.",
+  )
+    .waitFor();
+  const inv = t.calls.find((c) => c.type === "rpc" && c.name === "coach_invite_staff");
+  ok(
+    inv && inv.values.p_email === "new.admin@example.com" &&
+      inv.values.p_role === "admin",
+    "an admin adds staff by email: the email in lower case and the level go to the database",
+  );
+  const waitRow = coachesBox.locator(".li").filter({
+    hasText: "new.admin@example.com",
+  });
+  await waitRow.waitFor();
+  ok(
+    await coachesBox.getByRole("heading", { name: "Waiting to sign up" })
+      .isVisible() &&
+      /Admin once they sign up and confirm this email · added by Jamie Rivera/
+        .test(await waitRow.innerText()),
+    "the Coaches panel lists who is waiting to sign up, with their level and who added them",
+  );
+  await coachesBox.getByRole("button", {
+    name: "Cancel staff access waiting for new.admin@example.com",
+  }).click();
+  await t.p.getByText("Canceled.").waitFor();
+  await waitRow.waitFor({ state: "detached" });
+  ok(
+    !(await coachesBox.getByRole("heading", { name: "Waiting to sign up" })
+      .count()),
+    "an admin cancels staff access that is waiting, and the list empties",
+  );
+  await done(t);
+}
+module.exports = { testSetup };

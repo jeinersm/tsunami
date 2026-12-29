@@ -1,0 +1,431 @@
+// Signed out and signed in: the schedule, and the practice list.
+// Called by smoke.cjs.
+const crypto = require("crypto");
+const { done, ok, page } = require("../harness.cjs");
+const { fixtures, OTHER, practice } = require("../fixtures.cjs");
+
+async function testSchedule({ browser, base }) {
+  let t;
+  // 1. Signed out: sign-in screen, then email sign-in shows practices in Pacific time.
+  // public_schedule's fields: no coach note, cancel deadline or created time.
+  const pubRow = (id, days, extra) => {
+    const {
+      cancel_by: _cancelBy,
+      note: _note,
+      created_at: _createdAt,
+      ...p
+    } = practice(id, days);
+    return {
+      ...p,
+      kind: "practice",
+      name: null,
+      fee_cents: 1500,
+      field_taken: 0,
+      goalie_taken: 0,
+      waiting: 0,
+      ...extra,
+    };
+  };
+  t = await page(
+    browser,
+    base,
+    fixtures({
+      session: null,
+      publicSchedule: [
+        pubRow("pub-open", 2, {
+          field_taken: 27,
+          goalie_taken: 1,
+          waiting: 0,
+        }),
+        pubRow("pub-full", 3, {
+          field_cap: 13,
+          goalie_cap: 0,
+          field_taken: 13,
+          waiting: 2,
+          kind: "olympic_club",
+          name: "Olympic Club",
+          fee_cents: 2000,
+        }),
+        pubRow("pub-later", 20),
+        pubRow("pub-off", 9, { cancelled: true }),
+      ],
+    }),
+  );
+  await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
+  ok(
+    await t.p.getByRole("button", { name: "Continue with Google" })
+      .isVisible(),
+    "sign-in screen offers Google and email",
+  );
+  ok(
+    /Test version: no real money is taken\. .*card 4242 4242 4242 4242/.test(
+      await t.p.locator("#test-notice").innerText(),
+    ),
+    "in Stripe test mode every page says so and gives testers the test card",
+  );
+  // Before signing in: the next four weeks, how full each is, the price and when signups open, and never who.
+  await t.p.getByRole("heading", { name: "Coming up" }).waitFor();
+  const sched = (id) => t.p.locator("#schedule #p-" + id).innerText().then((x) => x.replace(/\s+/g, " "));
+  ok(
+    /27\/28 field · 1\/4 goalies/.test(await sched("pub-open")) &&
+      /\$15 drop-in/.test(await sched("pub-open")) &&
+      /Open/.test(await sched("pub-open")),
+    "signed out: a practice shows field and goalie spots taken, the drop-in price and Open: " +
+      await sched("pub-open"),
+  );
+  ok(
+    /Olympic Club/.test(await sched("pub-full")) &&
+      /13\/13 spots taken · 2 waiting/.test(await sched("pub-full")) &&
+      /Full/.test(await sched("pub-full")),
+    "signed out: a full Olympic Club session shows Full and how many wait: " +
+      await sched("pub-full"),
+  );
+  ok(
+    /Opens in/.test(await sched("pub-later")) &&
+      (await sched("pub-off")).split("Canceled").length === 2,
+    "signed out: later practices say when signups open; a cancelled one says so, once",
+  );
+  // On a phone the badge sits under the text (it squeezed the address onto five lines); on a computer, to its right.
+  const geo = () =>
+    t.p.locator("#schedule #p-pub-open").evaluate((el) => {
+      const c = el.querySelector(".chip").getBoundingClientRect(),
+        t3 = el.querySelector("h3").getBoundingClientRect();
+      return { below: c.top >= t3.bottom, right: c.left >= t3.right };
+    });
+  const vp = t.p.viewportSize();
+  ok(
+    (await geo()).below,
+    "signed out: on a phone the badge is under the text",
+  );
+  await t.p.setViewportSize({ width: 1100, height: 900 });
+  ok(
+    (await geo()).right,
+    "signed out: on a computer the badge is to the right of the text",
+  );
+  await t.p.setViewportSize(vp);
+  ok(
+    (await t.p.evaluate(() => window.__FIXTURES.log.filter(([k]) => k === "public_schedule").length)) >= 1 &&
+      !(await t.p.getByText("Alex P.").count()),
+    "signed out: the schedule comes from public_schedule, with no names",
+  );
+  await t.p.getByLabel("Email").fill("me@example.test");
+  await t.p.evaluate(() => {
+    window.__FIXTURES.wrongPassword = "my-teamup-pw";
+  });
+  await t.p.getByLabel("Password").fill("my-teamup-pw");
+  await t.p.getByRole("button", { name: "Sign in", exact: true }).click();
+  await t.p.getByText(
+    /Incorrect email or password\. If you're coming from TeamUp/,
+  ).waitFor();
+  ok(
+    await t.p.getByText(
+      /choose "Create an account" first — otherwise use "Forgot password\?"/,
+    )
+      .isVisible() &&
+      await t.p.getByRole("heading", { name: "Sign in" }).isVisible(),
+    "a wrong password tells newcomers to create an account, since TeamUp passwords don't carry over",
+  );
+  await t.p.getByLabel("Password").fill("secret123");
+  await t.p.getByRole("button", { name: "Sign in", exact: true }).click();
+  await t.p.locator("#p-p-open").waitFor();
+  ok(
+    await t.p.locator("#p-p-open").getByText("6:45–8:30 PM").isVisible(),
+    "times shown in Pacific even for a viewer in New York",
+  );
+  ok(
+    await t.p.locator("#p-p-open").getByText("$15 · pay now").first()
+      .isVisible(),
+    "tile shows the database's price before tapping",
+  );
+  ok(
+    await t.p.locator("#p-p-later").getByText(/Signups open/).isVisible(),
+    "practice outside the 2-week window shows when signups open",
+  );
+  ok(
+    await t.p.locator("#p-p-later.short").count() === 1 &&
+      !(await t.p.locator("#p-p-later .tile").count()) &&
+      !(await t.p.locator("#p-p-open.short").count()),
+    "a practice that hasn't opened is one short row; an open one is a full card",
+  );
+  await done(t);
+
+  // 1b2. New passwords: at least 10 characters, a lowercase and an uppercase letter and a number,
+  // and not on the leaked list. Only 5 characters of the password's hash leave the browser; if the list is down, the
+  // password is allowed.
+  {
+    const LEAKED = "That password has appeared in a data breach. Choose another.";
+    const signUps = (pg) => pg.evaluate(() => window.__CALLS.filter((c) => c.name === "signUp").length);
+    const tryPassword = async (pg, pw) => {
+      await pg.getByLabel("Password", { exact: true }).fill(pw);
+      await pg.getByRole("button", { name: "Create account", exact: true })
+        .click();
+    };
+    t = await page(
+      browser,
+      base,
+      fixtures({ session: null, pwned: ["Password1234"] }),
+    );
+    await t.p.getByRole("button", { name: "Create an account" }).click();
+    await t.p.getByLabel("First name").fill("Pat");
+    await t.p.getByLabel("Email").fill("pat@example.test");
+    await tryPassword(t.p, "short1");
+    await t.p.locator(".fault").getByText(
+      "Use a password of at least 10 characters.",
+    ).waitFor();
+    for (const pw of ["no-numbers-here", "lowercase-only-7"]) {
+      await tryPassword(t.p, pw);
+      await t.p.locator(".fault").getByText(
+        "Use at least one lowercase letter, one uppercase letter and one number.",
+      ).waitFor();
+    }
+    ok(
+      t.pwnedAsked.length === 0 && await signUps(t.p) === 0,
+      "sign-up: a short password, or one without a lowercase and an uppercase letter and a number, is refused before anything is sent",
+    );
+    await tryPassword(t.p, "Password1234");
+    await t.p.locator(".fault").getByText(LEAKED).waitFor();
+    const hash = crypto.createHash("sha1").update("Password1234").digest(
+      "hex",
+    ).toUpperCase();
+    ok(
+      await signUps(t.p) === 0 && t.pwnedAsked.length === 1 &&
+        t.pwnedAsked[0].url ===
+          "https://api.pwnedpasswords.com/range/" + hash.slice(0, 5) &&
+        t.pwnedAsked[0].padding === "true",
+      "sign-up: a leaked password is refused, and only the first 5 characters of its hash were sent, padded",
+    );
+    await tryPassword(t.p, "Tsunami-river-7-otter");
+    await t.p.getByRole("heading", { name: "Check your email" }).waitFor();
+    ok(
+      await signUps(t.p) === 1,
+      "sign-up: a password that is long enough, mixed and not leaked creates the account",
+    );
+    await done(t);
+
+    // The form used to stay up with only a short message, so people pressed "Create account" again and were told to
+    // wait a minute (found on staging, Dec 24).
+    t = await page(browser, base, fixtures({ session: null }), "", "", (p) => p.clock.install());
+    await t.p.getByRole("button", { name: "Create an account" }).click();
+    await t.p.getByLabel("First name").fill("Pat");
+    await t.p.getByLabel("Email").fill("pat@example.test");
+    await tryPassword(t.p, "Tsunami-river-7-otter");
+    const sent = t.p.locator("#check-email"), again = sent.getByRole("button", { name: "Send it again" });
+    await sent.waitFor();
+    ok(
+      /pat@example\.test/.test(await sent.innerText()) && /spam/.test(await sent.innerText()) &&
+        /If you already have an account, we won't send a confirmation email/.test(await sent.innerText()) &&
+        await again.isDisabled() && !(await t.p.getByRole("button", { name: "Create account", exact: true }).count()),
+      "sign-up: the form gives way to where the email went, what to do if it's missing, and no second try for a minute",
+    );
+    await t.p.clock.fastForward(61000);
+    await again.click();
+    await t.p.getByText("Sent again. Open the newest email.").waitFor();
+    ok(
+      await again.isDisabled() &&
+        (await t.p.evaluate(() => window.__CALLS.filter((c) => c.name === "resend"))).map((c) => c.for + c.email)
+            .join() === "signuppat@example.test",
+      "sign-up: after a minute the email can be sent again, once a minute",
+    );
+    await t.p.evaluate(() => window.__FIXTURES.resendTooSoon = true);
+    await t.p.clock.fastForward(61000);
+    await again.click();
+    await t.p.locator(".fault").getByText(/An email went out less than a minute ago/).waitFor();
+    await sent.getByRole("button", { name: "Use a different email" }).click();
+    ok(
+      await t.p.getByLabel("Email").inputValue() === "pat@example.test" &&
+        await t.p.getByRole("button", { name: "Create account", exact: true }).isVisible(),
+      "sign-up: a mistyped address can be fixed, with the rest of the form still filled in",
+    );
+    await done(t);
+
+    t = await page(
+      browser,
+      base,
+      fixtures({ session: null, pwnedDown: true }),
+    );
+    await t.p.getByRole("button", { name: "Create an account" }).click();
+    await t.p.getByLabel("First name").fill("Pat");
+    await t.p.getByLabel("Email").fill("pat@example.test");
+    await tryPassword(t.p, "Password1234");
+    await t.p.getByRole("heading", { name: "Check your email" }).waitFor();
+    ok(
+      await signUps(t.p) === 1,
+      "sign-up: if the leaked-password list can't be reached, the password is allowed",
+    );
+    // The browser logs the refused request to the list; that one error is this check's point, not a fault.
+    for (let i = t.errors.length - 1; i >= 0; i--) {
+      if (/net::ERR_FAILED/.test(t.errors[i])) t.errors.splice(i, 1);
+    }
+    await done(t);
+
+    t = await page(
+      browser,
+      base,
+      fixtures({ pwned: ["Password1234"] }),
+      "#account",
+    );
+    const updates = () => t.p.evaluate(() => window.__CALLS.filter((c) => c.name === "updateUser").length);
+    await t.p.getByRole("heading", { name: "Sign-in" }).waitFor();
+    await t.p.getByLabel("New password", { exact: true }).fill(
+      "Password1234",
+    );
+    await t.p.getByRole("button", { name: "Change password" }).click();
+    await t.p.locator(".fault").getByText(LEAKED).waitFor();
+    ok(
+      await updates() === 0,
+      "Account: changing to a leaked password is refused",
+    );
+    await t.p.getByLabel("New password", { exact: true }).fill(
+      "Tsunami-river-7-otter",
+    );
+    await t.p.getByRole("button", { name: "Change password" }).click();
+    await t.p.waitForFunction(() => window.__CALLS.some((c) => c.name === "updateUser"));
+    ok(await updates() === 1, "Account: a good new password is saved");
+    await done(t);
+  }
+
+  // 1b3. While the practices load, grey shapes of them show, with the words for screen readers. Then the screen fades
+  // in, but not when the same screen is drawn again, and never with Reduce Motion on.
+  for (const motion of ["no-preference", "reduce"]) {
+    t = await page(browser, base, fixtures({ slowReads: 700 }), "", "", async (p) => {
+      await p.emulateMedia({ reducedMotion: motion });
+      await p.addInitScript(() => {
+        window.__moves = 0;
+        const animate = Element.prototype.animate;
+        Element.prototype.animate = function (...args) {
+          if (this.id === "app") window.__moves++;
+          return animate.apply(this, args);
+        };
+      });
+    });
+    const shapes = t.p.locator("#app .loading"), moves = () => t.p.evaluate(() => window.__moves);
+    const breathing = () => shapes.evaluate((el) => el.getAnimations().length), still = motion === "reduce";
+    await shapes.waitFor();
+    ok(
+      await shapes.locator("i").count() === 3 && /Loading practices/.test(await shapes.textContent()) &&
+        (await breathing() > 0) === !still,
+      "grey shapes stand in for the practices while they load" + (still ? ", still with Reduce Motion on" : ""),
+    );
+    await t.p.locator("#p-p-open").waitFor();
+    ok(
+      !await shapes.count() && await moves() === (still ? 0 : 1),
+      still ? "with Reduce Motion on, the practices just appear" : "the practices fade in",
+    );
+    await t.p.evaluate(() => {
+      location.hash = "#account";
+    });
+    await t.p.getByRole("heading", { name: "Your details" }).waitFor();
+    const after = await moves();
+    ok(still ? after === 0 : after === 2, still ? "changing screen moves nothing" : "a new screen fades in too");
+    await t.p.evaluate(() => dispatchEvent(new Event("online")));
+    await t.p.waitForFunction(() => !window.__SLOW_READS);
+    await t.p.waitForTimeout(300);
+    ok(await moves() === after, "loading the same screen again moves nothing" + (still ? " (Reduce Motion)" : ""));
+    await done(t);
+  }
+
+  // 1c. A TeamUp booking carried onto a session here has no account in the app yet (user_id is null in
+  // practice_roster). It still shows in "who's going" with its initials, and the page draws (Dec 16: one such
+  // booking on a past practice left every signed-in player on "Loading practices…").
+  t = await page(
+    browser,
+    base,
+    fixtures({
+      tables: {
+        practice_roster: [
+          {
+            practice_id: "p-open",
+            user_id: OTHER,
+            role: "field",
+            status: "confirmed",
+            display_name: "Alex P.",
+            place: null,
+            created_at: new Date().toISOString(),
+          },
+          {
+            practice_id: "p-open",
+            user_id: null,
+            role: "field",
+            status: "confirmed",
+            display_name: "Sam K. (TeamUp)",
+            place: null,
+            created_at: new Date().toISOString(),
+          },
+          {
+            practice_id: "p-member",
+            user_id: null,
+            role: "goalie",
+            status: "confirmed",
+            display_name: "Robin T. (TeamUp)",
+            place: null,
+            created_at: new Date().toISOString(),
+          },
+        ],
+      },
+    }),
+  );
+  await t.p.locator("#p-p-open").waitFor({ timeout: 5000 }).catch(() => {});
+  ok(
+    await t.p.locator("#p-p-open .av").count() === 2 &&
+      await t.p.locator("#p-p-member .av").count() === 1 &&
+      !(await t.p.getByText("Loading practices").count()),
+    "TeamUp bookings with no account yet show in who's going, and the schedule still draws",
+  );
+  await done(t);
+
+  // Aggregate counts can include bookings not present in the roster rows returned for this screen.
+  t = await page(
+    browser,
+    base,
+    fixtures({
+      tables: {
+        practice_roster: [{
+          practice_id: "p-open",
+          user_id: OTHER,
+          role: "field",
+          status: "confirmed",
+          display_name: "Alex P.",
+          place: null,
+          created_at: new Date().toISOString(),
+        }],
+        practice_signup_counts: [{
+          practice_id: "p-open",
+          field_taken: 3,
+          goalie_taken: 1,
+          field_waitlist: 2,
+          goalie_waitlist: 0,
+        }],
+      },
+    }),
+  );
+  const aggregateCard = t.p.locator("#p-p-open");
+  await aggregateCard.getByText("4 going").waitFor();
+  ok(
+    await aggregateCard.getByText("3/28", { exact: true }).isVisible() &&
+      await aggregateCard.locator(".av").count() === 1,
+    "aggregate occupancy drives total and availability while roster rows still supply names",
+  );
+  await done(t);
+
+  // 20261222070000: while an admin has paused bookings and payments, players see why, and booking asks nothing.
+  const pausedFx = fixtures();
+  Object.assign(pausedFx.tables.settings[0], {
+    bookings_paused_at: new Date().toISOString(),
+    bookings_paused_note: "We're moving from TeamUp. Back by 9 PM.",
+  });
+  t = await page(browser, base, pausedFx);
+  await t.p.locator("#paused-banner").getByText(
+    "Bookings and payments are paused. We're moving from TeamUp. Back by 9 PM.",
+  ).waitFor();
+  await t.p.locator("#p-p-open").getByRole("button", {
+    name: "Reserve a field spot",
+  }).click();
+  await t.p.locator(".fault").getByText(/Bookings and payments are paused/)
+    .waitFor();
+  ok(
+    !t.calls.some((c) => (c.type === "rpc" && c.name === "claim_spot") || c.type === "function"),
+    "paused: players see the admin's note, and tapping Field claims nothing and opens no Checkout",
+  );
+  await done(t);
+}
+module.exports = { testSchedule };

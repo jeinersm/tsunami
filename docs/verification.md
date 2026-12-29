@@ -38,7 +38,7 @@ Verified locally (Postgres 16, Deno 2.9, Chromium):
   for signed-in users. Also run as an iPhone 13, a Pixel 7 and an iPhone SE, and in dark mode, with axe-core's WCAG 2.1
   A and AA checks on every screen (no problems) and no screen wider than the phone. Opening a roster or Coach tools
   keeps the page where it was, and the 15-second refresh keeps open sections, table scrolling and focus.
-- Speed and size budgets (`tests/site/smoke.cjs`, scenario 39), on a mid-range phone on slow 4G: the booking screen
+- Speed and size budgets (`tests/site/scenarios/speed.cjs`), on a mid-range phone on slow 4G: the booking screen
   shows within 2.4 s and loads at most 10 of the site's files and 130 KB gzipped, none of them coach tools' code;
   coach tools show within 3.5 s, with at most 18 files and 185 KB. Measured Dec 21: 1.9 s, 10 files and 113 KB for
   booking; 3.0 s, 18 files and 164 KB for coach tools. Sizes include supabase-js (48 KB); times use the test's
