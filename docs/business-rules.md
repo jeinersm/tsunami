@@ -158,6 +158,8 @@ Migration from TeamUp
   up. A paused membership still counts as current dues; the board has not confirmed that.
 - Club deadlines: a pool safety meeting is due again 90 days after the last one. Coaches' certifications leave with their
   account when it closes, and are in their "Download my data".
+- Practice leads (built Dec 28 in 20261229120000): a coach or an admin. Closing the lead's account clears them from
+  practices still to come. A pool's notes reach a practice by the pool's name, and only players with a spot see them.
 - Tournament payments (James, Dec 26; built Dec 28 in 20261228150000): each player with a spot pays the tournament's
   price to the club by card. Memberships, Complimentary, credits and account credit don't cover it. Players can pay once
   the price, the pay-by date and the refund date are set. Dropping out through the refund date (the end of that day,

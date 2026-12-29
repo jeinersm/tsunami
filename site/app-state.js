@@ -92,6 +92,8 @@ export const FEATURE_DEFAULTS = Object.freeze({
   incident_reporting: true,
   financial_aid_signpost: true,
   new_player_dropin_cap: false,
+  attrition_radar: true,
+  referee_program: false,
 });
 export const featureOn = (key, settings = S.settings) => settings?.features?.[key] ?? FEATURE_DEFAULTS[key] ?? false;
 export let busy = false;
