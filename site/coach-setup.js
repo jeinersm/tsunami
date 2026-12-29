@@ -54,10 +54,15 @@ export async function readCoachSetup(current, {
   };
 }
 
-// Draws a part of lifecycle.js once it has loaded.
+// Draws a part of lifecycle.js once it has loaded; once loaded, draws right away so redraws don't shift the page.
+let lifecycle;
 export function later(draw) {
+  if (lifecycle) return h("div", {}, draw(lifecycle));
   const box = h("div", {});
-  import("./lifecycle.js?v=__BUILD__").then((m) => fill(box, draw(m))).catch(() => {});
+  import("./lifecycle.js?v=__BUILD__").then((m) => {
+    lifecycle = m;
+    fill(box, draw(m));
+  }).catch(() => {});
   return box;
 }
 
