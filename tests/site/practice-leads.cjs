@@ -40,14 +40,14 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
   await t.p.getByText("Monthly focus saved.").waitFor();
   const focus = t.calls.find((c) => c.name === "coach_set_monthly_focus").values;
   ok(/^\d{4}-\d\d-01$/.test(focus.p_month) && focus.p_focus === "Goalie outlets", "monthly focus: an admin sets it");
-  await t.p.getByRole("button", { name: "Edit", exact: true }).first().click();
+  await t.p.getByRole("button", { name: /^Edit / }).first().click();
   const lead = box.getByLabel("Led by (optional)");
   await lead.locator("option").nth(1).waitFor({ state: "attached" });
   const chosen = await lead.locator("option").nth(1).getAttribute("value");
   await lead.selectOption(chosen);
   await box.getByRole("button", { name: "Save changes" }).click();
   await t.p.getByText("Saved.", { exact: true }).waitFor();
-  await t.p.getByRole("button", { name: "Edit", exact: true }).first().click();
+  await t.p.getByRole("button", { name: /^Edit / }).first().click();
   await lead.locator("option").nth(1).waitFor({ state: "attached" });
   ok(
     t.calls.filter((c) => c.kind === "update" && c.table === "practices").at(-1)?.row.includes("lead_user_id") &&

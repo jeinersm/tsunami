@@ -414,6 +414,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Your spot goes to the next player waiting. _(tournaments.js)_
 - …If you answer In again later, you go to the end of the line. _(tournaments.js)_
 - …The app doesn't tell them, so let them know. _(tournaments.js)_
+- Remove clip _(video-clips.js)_
+- Remove video clip? _(video-clips.js)_
 
 ## Empty screens
 
