@@ -1,3 +1,4 @@
+// @ts-check
 // Errors from people's phones. When something on the page breaks, this tells the club: what broke,
 // where in the code, on which screen, in which version, and the kind of phone. Not who: it is sent without the player's
 // sign-in, and the database strips anything that looks personal (report_app_error). Coaches read it in Reports,
@@ -7,7 +8,8 @@
 // so that it still works on a phone too old for the rest of the app.
 (() => {
   "use strict";
-  const src = document.currentScript.src, SITE = src.slice(0, src.lastIndexOf("/") + 1);
+  const script = /** @type {HTMLScriptElement} */ (document.currentScript);
+  const src = script.src, SITE = src.slice(0, src.lastIndexOf("/") + 1);
   const first = (pattern, text) => (pattern.exec(text) || [])[1] || "";
   const BUILD = first(/[?&]v=([0-9a-f]{7,40})$/, src);
   const trail = [], seen = new Set();
@@ -82,7 +84,8 @@
   // A button by its code name, or by its label where labels can't be someone's name: never in the coach tools or at
   // check-in, and only a plain sentence such as "Reserve a field spot".
   addEventListener("click", (e) => {
-    const el = e.target.closest && e.target.closest("button, a, summary");
+    if (!(e.target instanceof Element)) return;
+    const el = e.target.closest("button, a, summary");
     if (!el) return;
     const code = first(/^([a-z-]+)/, el.getAttribute("data-k") || "");
     const label = /^#(coach|checkin)/.test(location.hash) ? "" : (el.textContent || "").trim();
@@ -95,7 +98,10 @@
     about,
     // An error the page caught and showed. Only faults in the code count, not an answer such as "This practice is full."
     caught(error) {
-      if (error && /^(Type|Reference|Range|Syntax)Error$/.test(error.name)) broke(error);
+      if (
+        error && typeof error === "object" && "name" in error &&
+        /^(Type|Reference|Range|Syntax)Error$/.test(String(error.name))
+      ) broke(error);
     },
   };
 })();
