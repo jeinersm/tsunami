@@ -1,0 +1,64 @@
+# For the workflows that publish from main: goes on once the tests have passed for this commit. Every push to main
+# starts the Tests workflow, so this waits for that run and uses its result instead of running the same tests again. It
+# runs them itself if there is no run to use.
+name: Tested
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  wait:
+    name: Wait for this commit's tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.result.outputs.run }}
+    steps:
+      - name: Wait for the Tests run on main
+        id: result
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs?head_sha=$GITHUB_SHA&event=push&branch=main"
+          none=0 errors=0
+          while true; do
+            if ! latest=$(gh api "$runs" --jq '.workflow_runs[0] // empty | [.status, .conclusion // "none", .html_url] | @tsv'); then
+              errors=$((errors + 1))
+              if [ "$errors" -ge 5 ]; then echo "::error::GitHub didn't say whether the tests passed."; exit 1; fi
+              sleep 15
+              continue
+            fi
+            errors=0
+            if [ -z "$latest" ]; then
+              # A run can take a moment to appear.
+              none=$((none + 1))
+              if [ "$none" -ge 6 ]; then
+                echo "No Tests run for this commit, so they run here."
+                echo "run=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            else
+              IFS=$'\t' read -r status conclusion url <<< "$latest"
+              if [ "$status" = completed ]; then
+                echo "Tests: $conclusion, $url"
+                case "$conclusion" in
+                  success) echo "run=false" >> "$GITHUB_OUTPUT"; exit 0 ;;
+                  cancelled) echo "They were stopped, so they run here."; echo "run=true" >> "$GITHUB_OUTPUT"; exit 0 ;;
+                  *) echo "::error::The tests failed for this commit: $url. Re-run them there, then re-run this."; exit 1 ;;
+                esac
+              fi
+            fi
+            sleep 15
+          done
+
+  run:
+    name: Run the tests
+    needs: wait
+    if: needs.wait.outputs.run == 'true'
+    uses: ./.github/workflows/tests.yml
