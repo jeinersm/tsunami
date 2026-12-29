@@ -1,4 +1,4 @@
-// Coach play editor (D2, docs/gold-star-plan.md): draw or change a play on a phone without touching JSON.
+// Coach play editor: draw or change a play on a phone without touching JSON.
 // Loaded only when a coach opens "New play" or "Edit" from site/plays.js.
 // Every cap, the ball and the arrow work by touch, mouse or keyboard (Tab, arrow keys, Enter, Escape).
 // Saves through coach_save_play, which runs the database's play_problem checks.

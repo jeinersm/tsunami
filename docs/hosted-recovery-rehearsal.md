@@ -155,7 +155,7 @@ Record pass/fail/blocked separately; do not include emails, tokens, links, event
    staging site using Stripe Checkout in test mode and Stripe's test card. Confirm test mode **before** paying. Compare
    the Stripe test payment, one matching app payment ledger row and the player's confirmed booking and amount. Cancel
    before its refund cutoff; compare the Stripe test refund, exactly one corresponding negative app ledger row and the
-   cancelled booking/refund state. Wait for webhook delivery and record any discrepancy as failure.
+   canceled booking/refund state. Wait for webhook delivery and record any discrepancy as failure.
 3. **Duplicate or late event:** in Stripe test dashboard, resend the actual test payment/refund event for that fixture
    to the staging endpoint. Verify successful delivery; compare Stripe payment and refund amounts, app ledger row counts
    and totals, and the same player's booking before and after the replay. No extra charge, refund, ledger entry or

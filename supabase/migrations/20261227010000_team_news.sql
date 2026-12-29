@@ -1,4 +1,4 @@
--- Team news & club socials (D8, docs/gold-star-plan.md): coach-posted announcements that auto-expire after a date.
+-- Team news & club socials: coach-posted announcements that auto-expire after a date.
 -- Tables stay locked behind security definer RPCs; authenticated members read active posts via team_news_feed().
 
 create table public.team_news (

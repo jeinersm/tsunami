@@ -1,4 +1,5 @@
-// Plan for tonight (docs/gold-star-plan.md, on-deck workflow): one page with everything a coach planned for a practice,
+// @ts-check
+// Plan for tonight: one page with everything a coach planned for a practice,
 // and the dialog where the coach puts it together. Loaded when either opens. The database keeps the plan
 // (coach_save_plan) and says who sees what (my_plays); the sets and drills themselves are in swim-sets.js.
 import { ask, featureOn, isPast, isStaff, label, modal, S } from "./app-state.js?v=__BUILD__";
@@ -119,7 +120,9 @@ const focusCard = (s, p, act) =>
 
 /* ---------- the coach's dialog ---------- */
 // A list to tick, in the order it will run.
-function picker(name, list, chosen, { most, hint, open }) {
+/** @param {{ most?: number, hint?: string, open?: boolean }} [opts] */
+function picker(name, list, chosen, opts = {}) {
+  const { most, hint, open } = opts;
   const picked = chosen.filter((id) => list.some((x) => x.id === id));
   const count = h("span", { class: "chip" });
   const rows = list.map((x) => {

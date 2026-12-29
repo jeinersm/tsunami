@@ -1,7 +1,6 @@
 # Member announcement (draft)
 
-Draft for James to edit before switch-over. Send it only after the opening checks pass (gold-standard plan,
-"Rollback decision point"). Words in [brackets] are filled in on the day. Keep it short: members read it on a phone.
+Draft for James to edit before switch-over. Send it only after the opening checks pass. Words in [brackets] are filled in on the day. Keep it short: members read it on a phone.
 
 ---
 
@@ -53,4 +52,4 @@ See you in the pool,
 - [ ] The club contact inbox has an owner and a backup who will answer that week.
 - [ ] Every TeamUp renewal in the renewal handoff (Coach tools, TeamUp, Renewal handoff) is stopped, or has an owner.
 - [ ] Pilot members followed these steps on their own phones without help.
-- [ ] Sent from the club address that members recognise, not a personal address.
+- [ ] Sent from the club address that members recognize, not a personal address.

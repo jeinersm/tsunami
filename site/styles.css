@@ -1,5 +1,5 @@
-/* SF Tsunami practice signup. Ported from prototype/artifact-index.html. */
-/* The club's 2026 colours (docs/gold-star-plan.md, F41). Light Teal #6aaa92 and Dark Teal #548972 lead; both are too light
+/* SF Tsunami practice signup. */
+/* The club's 2026 colors. Light Teal #6aaa92 and Dark Teal #548972 lead; both are too light
    for small text on cream, so links, the header and the main button use a deeper step of Dark Teal, #436e5b (5.6:1 on
    cream, 5.8:1 with white text). In dark mode Light Teal carries them. The dark panels are deeper steps of the same teal.
    Every colour below this list is one of these names (tests/site/palette.cjs checks that, and the contrast of each pair).

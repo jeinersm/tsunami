@@ -1,3 +1,4 @@
+// @ts-check
 // Shared SVG pool, cap, ball, arrow, and color helpers for Plays, Play Editor, Position Quizzes, and New Player Guide.
 import { add } from "./view-helpers.js?v=__BUILD__";
 
@@ -34,8 +35,9 @@ export const svg = (tag, attrs, ...kids) => {
 
 export const place = ([x, y]) => "transform:translate(" + x + "px," + y + "px)";
 
+/** @param {{ className?: string, ariaLabel?: string, showBox?: boolean, twoLabelY?: number, role?: string }} [opts] */
 export function poolSvg(
-  { className = "pool", ariaLabel, showBox = false, twoLabelY = 95, role = "img" } = {},
+  { className = "pool", ariaLabel = undefined, showBox = false, twoLabelY = 95, role = "img" } = {},
   ...kids
 ) {
   return svg(

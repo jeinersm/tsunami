@@ -1,3 +1,4 @@
+// @ts-check
 // Coach tools TeamUp import, account linking, and record review.
 import { historyInto } from "./history-view.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
@@ -29,6 +30,7 @@ export async function readCoachTeamUp(runId) {
 }
 
 // Which TeamUp report a file is, from its column names. The order is the order they are imported in.
+/** @type {Array<[string, string, (hs: string[]) => boolean]>} */
 const TU_KINDS = [
   ["customer_list", "Customer List", (hs) => hs.includes("Full Name") && hs.includes("Email")],
   // Straight after the Customer List, so sessions of people TeamUp had without an email land under the email given
@@ -62,6 +64,7 @@ const tuKind = (hs) => {
 };
 const tuName = (k) => (TU_KINDS.find((x) => x[0] === k) || [k, k])[1];
 
+/** @type {Array<[string, string, (x: any) => boolean]>} */
 const TU_FILTERS = [
   ["look", "Needs review", (x) => x.flags.length > 0],
   ["all", "Everyone", () => true],
@@ -260,7 +263,7 @@ export function createCoachTeamUp({
             () => {},
           );
           say("");
-          toast((e.message || "Import failed.") + " The live import was not changed.", true);
+          toast((e.message || "Import failed.") + " The live import wasn't changed.", true);
           return;
         }
         try {
@@ -287,7 +290,7 @@ export function createCoachTeamUp({
               () => {},
             );
             say("");
-            toast((e.message || "Import failed.") + " The live import was not changed.", true);
+            toast((e.message || "Import failed.") + " The live import wasn't changed.", true);
           }
         } catch (_) {
           say("");
@@ -904,7 +907,7 @@ export function createCoachTeamUp({
                 return;
               }
               if (o.linked_user && x.linked_user && o.linked_user !== x.linked_user) {
-                showProblem("They are connected to two different accounts. Disconnect one first.", "tu_merge_with");
+                showProblem("They're connected to two different accounts. Disconnect one first.", "tu_merge_with");
                 return;
               }
               close();

@@ -69,10 +69,10 @@ stateDiagram-v2
    a refusal: if the signup role still has a free spot, the late payment may
    confirm it, unless the player has booked this practice again since. If the
    spot is no longer available, the practice is closed, or the booking was
-   withdrawn or cancelled, the database refuses the payment and the webhook
+   withdrawn or canceled, the database refuses the payment and the webhook
    returns the money.
 3. Cancellation commits in the database first. For a refundable card payment, it
-   saves the amount owed on the cancelled signup. This remains owed if the
+   saves the amount owed on the canceled signup. This remains owed if the
    function stops before it reaches Stripe.
 4. The refund worker checks Stripe for refunds already made, then sends only the
    remaining amount. If Stripe's response is lost, a retry reconciles against
@@ -83,9 +83,9 @@ stateDiagram-v2
 
 | Transition                                                        | Database and player-visible result                                                                                                                                                       |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Refund is still pending                                           | A rejected Checkout stays processing. A cancelled signup shows a pending refund in its history. Neither path posts returned money yet. The cancellation worker reconciles the existing Stripe refund before sending anything else. |
+| Refund is still pending                                           | A rejected Checkout stays processing. A canceled signup shows a pending refund in its history. Neither path posts returned money yet. The cancellation worker reconciles the existing Stripe refund before sending anything else. |
 | Refund succeeds                                                   | Record one refund ledger entry and reduce the signup's outstanding refund amount. Repeated delivery or retry must not add another entry.                                                 |
-| An accepted refund later fails or is cancelled                    | Record the failure once. If a refund was already posted, add a reversing entry dated at failure time. A cancellation refund that never settled has no ledger entry. The player is directed to the club and staff can see the problem. |
+| An accepted refund later fails or is canceled                    | Record the failure once. If a refund was already posted, add a reversing entry dated at failure time. A cancellation refund that never settled has no ledger entry. The player is directed to the club and staff can see the problem. |
 | Failed refund is redelivered or its success response arrives late | Keep the failed outcome and the existing ledger. The cancellation worker leaves the failed refund for staff to resolve. |
 
 Cancellation refunds and rejected-Checkout refunds are separate paths. A
@@ -104,7 +104,7 @@ outcome.
   complete the refund, but cannot create a second net refund.
 - A refund is identified by its Stripe refund ID. Its ledger entry and any
   failure reversal are each recorded at most once.
-- A failed or cancelled refund is excluded from returned-money totals and from
+- A failed or canceled refund is excluded from returned-money totals and from
   automatic retries. Its failure remains visible until staff resolves it.
 - Stripe events can be duplicated or arrive before the function that initiated
   the refund records its response. Either ordering must converge to the same

@@ -1,4 +1,4 @@
--- The per-member renewal handoff for the switch from TeamUp (gold-standard plan, "Before the freeze"). One row for each
+-- The per-member renewal handoff for the switch from TeamUp. One row for each
 -- TeamUp person with an active Monthly, Quarterly, Annual or Complimentary membership: what carries over, when TeamUp
 -- would charge them next, whether they have an account here, what they have here, which system should take the next
 -- charge, and what to do so each upcoming charge has exactly one billing owner and nobody loses paid coverage.

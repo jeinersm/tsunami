@@ -1,4 +1,4 @@
-// The Edge Functions' database calls are typed from supabase/schema.sql (gold star plan F25): db_types.ts must match
+// The Edge Functions' database calls are typed from supabase/schema.sql: db_types.ts must match
 // what scripts/db_types.ts generates from it, and the generator must read the shapes it meets correctly. CI also checks
 // schema.sql against the migrations, so a renamed function or argument breaks `deno task check`, not production.
 import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1";

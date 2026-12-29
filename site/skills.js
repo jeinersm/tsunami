@@ -1,5 +1,5 @@
 // @ts-check
-// Skills checklist (D4, docs/gold-star-plan.md): three visible tiers (Recreational Fundamentals, Intermediate,
+// Skills checklist: three visible tiers (Recreational Fundamentals, Intermediate,
 // Competitive) plus Goalie, player self-check statuses, and private coach notes per player/skill.
 import { isStaff, S } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";

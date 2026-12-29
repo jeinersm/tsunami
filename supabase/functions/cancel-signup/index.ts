@@ -86,7 +86,7 @@ async function handle(req: Request): Promise<Response> {
       refunded_cents: 0,
       refund_pending: true,
       pct: res.pct,
-      message: "Your spot is cancelled. Stripe is still processing your refund.",
+      message: "Your spot is canceled. Stripe is still processing your refund.",
     });
   }
   if (outcome.needsReview) {
@@ -96,7 +96,7 @@ async function handle(req: Request): Promise<Response> {
       refunded: false,
       refunded_cents: 0,
       pct: res.pct,
-      message: "Your spot is cancelled, but the refund failed. Contact the club for help.",
+      message: "Your spot is canceled, but the refund failed. Contact the club for help.",
     });
   }
   return json({
@@ -107,7 +107,7 @@ async function handle(req: Request): Promise<Response> {
     pct: res.pct,
     message: outcome.ok
       ? undefined
-      : "Your spot is cancelled, but the refund has not gone through yet. It will be tried again every hour, and the coaches can see it.",
+      : "Your spot is canceled, but the refund hasn't gone through yet. It'll be tried again every hour, and the coaches can see it.",
   });
 }
 

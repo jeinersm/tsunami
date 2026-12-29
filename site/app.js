@@ -1,5 +1,5 @@
 // SF Tsunami practice signup: browser app on supabase-js.
-// Rendering is ported from prototype/artifact-index.html. Every signup, capacity, waitlist, membership and refund
+// Every signup, capacity, waitlist, membership and refund
 // decision is made by the database (claim_spot, switch_role, cancel_signup_db, ...) or by the Edge Functions;
 // this file only shows data and calls them.
 import { createAccount, readAccount } from "./account.js?v=__BUILD__";
@@ -1021,7 +1021,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       app,
       h("div", {
         class: "banner bad",
-        text: "This site is not set up yet: add the Supabase URL and anon key to config.js.",
+        text: "This site isn't set up yet: add the Supabase URL and anon key to config.js.",
       }),
     );
     return;

@@ -268,7 +268,7 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
     new MutationObserver(() => {
       if (
         document.body &&
-        /This site is not set up yet/.test(document.body.textContent)
+        /This site isn't set up yet/.test(document.body.textContent)
       ) {
         window.__setupErrorSeen = true;
       }
@@ -292,19 +292,19 @@ let shot = 0;
 // s (coach tools' code loads only for coaches); coach tools 18 files, 164 KB, about 3.0 s. Both sizes include
 // supabase-js 2.104.1 (48 KB; #51 raised it from 29 KB). The times use the test's stand-in for supabase-js, so a bigger library
 // shows in the size budget only. Raise a budget only on purpose, and say why in the commit.
-// Dec 22: app.js was split into app.js, app-state.js, practices-view.js and staff-view.js (gold star plan F5), so both
+// Dec 22: app.js was split into app.js, app-state.js, practices-view.js and staff-view.js, so both
 // screens load 3 more files: 13 for booking (120 KB, about 2.0 s) and 21 for coach tools (174 KB, about 3.1 s). The
 // file counts went up by 3; the size and time budgets are unchanged.
 // Dec 22: the test server now sends files Brotli-compressed, as Cloudflare Pages sends the live site; until then it
-// sent them uncompressed, so the times counted bytes no phone downloads. Formatting the code (gold star plan F6) made
+// sent them uncompressed, so the times counted bytes no phone downloads. Formatting the code made
 // the files 19% bigger raw but 7% compressed, and the compressed times didn't change: booking about 1.22 s, coach tools
 // about 1.74 s, before and after. The time budgets came down to keep the same margin: 2.4 s to 1.5 s, and 3.5 s to
 // 2.1 s. The size budgets are unchanged.
-// Dec 23: one more file on both, saved-schedule.js (the last practices, shown with no connection: gold star plan F38). 1.4 KB
+// Dec 23: one more file on both, saved-schedule.js (the last practices, shown with no connection). 1.4 KB
 // took coach tools just past 185 KB, so that budget is now 190.
 // Dec 23: and errors.js (2 KB), which has to load by itself, first, to catch what breaks in the others (F40). With the
 // "Report a problem" note, booking went just past 130 KB and coach tools to 190, so those budgets are now 133 and 193.
-// Dec 24: one more file on both, problems.js (2.5 KB: errors beside their cause, gold star plan F27), which every screen
+// Dec 24: one more file on both, problems.js (2.5 KB: errors beside their cause), which every screen
 // needs. Booking went just past 133 KB, so that budget is now 135; the times didn't change.
 // Also Dec 24: the "needs you" area and first-run checklist (F29, F33) took coach tools just past 193 KB, now 195.
 // Also Dec 24: coach navigation as four groups (F30). Its styles are in the one stylesheet everyone loads, so booking
@@ -413,7 +413,7 @@ async function done(t) {
     "no console or page errors" +
       (t.errors.length ? ": " + t.errors.join(" | ") : ""),
   );
-  // One main button to a screen (gold star plan F28). An open dialog is a screen of its own.
+  // One main button to a screen. An open dialog is a screen of its own.
   if (!t.p.url().includes("stripe.test")) {
     const main = await t.p.evaluate(() => {
       const dialog = document.querySelector("#modal"), app = document.querySelector("#app");
@@ -1148,7 +1148,7 @@ async function done(t) {
     );
     await done(t);
 
-    // 1b2. New passwords (gold star plan F2): at least 10 characters, a lowercase and an uppercase letter and a number,
+    // 1b2. New passwords: at least 10 characters, a lowercase and an uppercase letter and a number,
     // and not on the leaked list. Only 5 characters of the password's hash leave the browser; if the list is down, the
     // password is allowed.
     {
@@ -1284,7 +1284,7 @@ async function done(t) {
     }
 
     // 1b3. While the practices load, grey shapes of them show, with the words for screen readers. Then the screen fades
-    // in, but not when the same screen is drawn again, and never with Reduce Motion on (gold star plan F43).
+    // in, but not when the same screen is drawn again, and never with Reduce Motion on.
     for (const motion of ["no-preference", "reduce"]) {
       t = await page(browser, base, fixtures({ slowReads: 700 }), "", "", async (p) => {
         await p.emulateMedia({ reducedMotion: motion });
@@ -2174,7 +2174,7 @@ async function done(t) {
     await t.p.locator("#p-p-open").getByRole("button", {
       name: "Reserve a field spot",
     }).click();
-    await t.p.getByText(/You are on the field waitlist/).waitFor();
+    await t.p.getByText(/You're on the field waitlist/).waitFor();
     ok(
       await t.p.locator("#p-p-open").getByText(
         "You are #1 on the field waitlist",
@@ -5798,7 +5798,7 @@ async function done(t) {
     });
     await t.p.getByRole("button", { name: "Confirm my details" }).click();
     await t.p.getByText(
-      "Please fill in: USA Water Polo membership expiry date.",
+      "Please fill in: USA Water Polo membership expiration date.",
     ).waitFor();
     await t.p.locator("#a_usaw_expires").fill("2027-08-31");
     const tapped = await t.p.getByRole("button", { name: "Confirm my details" })
@@ -8772,7 +8772,7 @@ async function done(t) {
       "with two sessions owed, See what you owe goes to the list at the top",
     );
     await done(t);
-    // Gold star plan F29: three things owed on an iPhone SE (what Safari shows of it), and the practices still start on
+    // Three things owed on an iPhone SE (what Safari shows of it), and the practices still start on
     // the first screen. With more, the rest open on a tap.
     const owedMany = (n) =>
       Array.from({ length: n }, (_, i) => ({
@@ -10960,7 +10960,7 @@ async function done(t) {
   psql(["-d", "postgres", "-c", `drop database if exists ${DB} with (force)`]);
   ok(
     setupSeen.size === 0,
-    'a configured site never shows "This site is not set up yet", not even while it starts' +
+    'a configured site never shows "This site isn\'t set up yet", not even while it starts' +
       (setupSeen.size ? ": " + [...setupSeen].join("; ") : ""),
   );
   ok(

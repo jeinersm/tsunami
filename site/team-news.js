@@ -1,5 +1,5 @@
 // @ts-check
-// Team news & club socials (D8, docs/gold-star-plan.md): expiring announcements plus SF Tsunami links.
+// Team news & club socials: expiring announcements plus SF Tsunami links.
 import { featureOn, isStaff, S, sessionRevision } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { fill, h, isoDay, shortDate } from "./view-helpers.js?v=__BUILD__";

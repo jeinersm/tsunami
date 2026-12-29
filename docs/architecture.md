@@ -65,7 +65,7 @@ place.
 3. When a spot opens, `promote_waitlist` either signs the next covered member up automatically (more than 3 hours
    before the start) or offers the spot to the next person for 30 minutes, with an email and a phone alert.
 4. `expire_holds` runs every 5 minutes and releases holds nobody paid for, which moves the waitlist again.
-5. Cancelling goes through the `cancel-signup` function. The database cancels and saves the refund owed in one step;
+5. Canceling goes through the `cancel-signup` function. The database cancels and saves the refund owed in one step;
    then the function asks Stripe for it. If Stripe can't be reached, the hourly `refund-retry` job sends the rest, and
    never twice.
 
@@ -78,7 +78,7 @@ place.
 3. Stripe sends a signed message to `stripe-webhook`. It checks the signature, then calls the matching database
    function: `confirm_paid` for a practice, `apply_subscription` / `record_membership_once` for memberships,
    `record_refund` / `record_refund_failed` for refunds.
-4. The database decides. A payment for a spot that is gone, a closed practice or a cancelled booking is refused, and
+4. The database decides. A payment for a spot that is gone, a closed practice or a canceled booking is refused, and
    the webhook returns the money in full. Every payment row is unique on its Stripe id, so a repeated message changes
    nothing.
 5. Each night `money-check` compares the day's payments and refunds with Stripe and lists any difference under
@@ -142,5 +142,4 @@ catches one.
 
 ## Running and testing
 
-Setup, secrets and every test command are in [README.md](../README.md). Current status and what is left are in
-[HANDOFF.md](../HANDOFF.md).
+Setup, secrets and every test command are in [README.md](../README.md). Current status and what is left are in.

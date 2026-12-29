@@ -135,7 +135,7 @@ export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, ti
       .then((m) => m.cancelPractice(p, urgentOnly, { act, isAdmin, modal, what }))
       .catch(() => showProblem("Couldn't open the cancellation dialog. Try again."));
   async function deletePractice(p) {
-    if (await ask("Delete this " + what(p) + "?", "Nobody has signed up, so it is simply removed.", "Delete", true)) {
+    if (await ask("Delete this " + what(p) + "?", "Nobody has signed up, so it's removed.", "Delete", true)) {
       act(() => q(sb.from("practices").delete().eq("id", p.id)), "Deleted.");
     }
   }

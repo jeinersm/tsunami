@@ -1,5 +1,5 @@
 // Writes supabase/functions/_shared/db_types.ts: every database function the Edge Functions may call (granted to
-// service_role), with its argument names and types, read from supabase/schema.sql (gold star plan F25). The Edge
+// service_role), with its argument names and types, read from supabase/schema.sql. The Edge
 // Functions' Rpc type uses it, so calling a function that doesn't exist, or with an argument it doesn't take or
 // without one it needs, fails `deno task check`. tests/functions/db_types_test.ts fails if the file is out of date.
 // Run after scripts/schema_snapshot.sh: deno run --allow-read --allow-write scripts/db_types.ts

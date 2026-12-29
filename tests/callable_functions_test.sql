@@ -1,4 +1,4 @@
--- Every function players or visitors can call is on the reviewed list, with the check it makes (gold star plan F1).
+-- Every function players or visitors can call is on the reviewed list, with the check it makes.
 -- Run after tests/db_test.sql, on the same database, from the repo root (CI does):
 --   psql -v ON_ERROR_STOP=1 -q t1 -f tests/callable_functions_test.sql
 -- db_test.sql applies every migration outside its test transactions, so this sees the database as production has it.

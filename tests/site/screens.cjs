@@ -1,4 +1,4 @@
-// Screenshot comparison (gold star plan F36). The browser suite photographs the last screen of every scenario on a
+// Screenshot comparison. The browser suite photographs the last screen of every scenario on a
 // phone, a tablet and a desktop, in light and dark (SCREENS=/folder node tests/site/smoke.cjs). CI does that for main
 // and for the pull request on the same machine, then compares the two sets here, byte for byte. No pictures are kept
 // in the repo: main is the approved look.

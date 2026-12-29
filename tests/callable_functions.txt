@@ -1,7 +1,7 @@
 # Every database function that signed-in players (authenticated) or signed-out visitors (anon) can call, and how it
 # checks who is calling. tests/callable_functions_test.sql compares this list with the database after every migration:
 # a function that is callable but not listed, listed but no longer callable, or whose check no longer appears in its
-# body fails CI. Gold star plan F1 (docs/gold-star-plan.md).
+# body fails CI.
 #
 # Format:  function(argument types) | who can call | check
 #   who can call:  anon (signed-out visitors and players) or authenticated (players only)

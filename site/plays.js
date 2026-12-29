@@ -1,4 +1,5 @@
-// Plays (docs/superpowers/specs/2026-12-25-plays-design.md): the list, one play to step through or to follow by who has
+// @ts-check
+// Plays: the list, one play to step through or to follow by who has
 // the ball, and the coaches' tools to add plays. Loaded when a play or the list opens; practice-plan.js attaches plays to
 // a practice. Plays come only from the database, never from this public code. It decides who may see them (my_plays) and
 // refuses anything this file couldn't draw (play_problem).
@@ -15,7 +16,7 @@ const seen = { id: null, step: 0, spot: null, mirrored: false };
 export function playView(play, state = { step: 0, spot: null }) {
   const steps = play.body.steps, byBall = play.kind === "ball", last = steps.length - 1;
   const spots = [...new Set(steps.flatMap((s) => Object.keys(s.at)))].sort((a, b) =>
-    isDefense(a) - isDefense(b) || a.localeCompare(b)
+    Number(isDefense(a)) - Number(isDefense(b)) || a.localeCompare(b)
   );
   // A play by ball is a lesson for the side with jobs; the others are there to show where the ball is.
   const withJobs = spots.filter((spot) => steps.some((s) => s.jobs?.[spot]));

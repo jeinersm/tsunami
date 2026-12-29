@@ -1,4 +1,4 @@
--- Skills checklist (D4, docs/gold-star-plan.md): three visible tiers (Recreational Fundamentals, Intermediate,
+-- Skills checklist: three visible tiers (Recreational Fundamentals, Intermediate,
 -- Competitive) plus an optional Goalie track, player self-check statuses, and private coach notes per player/skill.
 -- Tables are not directly readable or writable from the browser; every call goes through security definer functions
 -- that enforce privacy (only the player and coaches with two-step sign-in can read a player's notes).

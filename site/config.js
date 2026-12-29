@@ -1,6 +1,7 @@
+// @ts-check
 // Public settings for the browser. The anon key is meant to be public: row-level security protects the data.
 // Never put the service-role key or any Stripe secret key here.
-window.TSUNAMI_CONFIG = {
+const config = /** @type {any} */ (window).TSUNAMI_CONFIG = {
   supabaseUrl: "https://vpmfdpfyziyjyicebbcc.supabase.co",
   // Supabase dashboard > Project Settings > API > Project API keys > "anon" (public).
   supabaseAnonKey:
@@ -24,6 +25,6 @@ window.TSUNAMI_CONFIG = {
 // An installed app stays: a phone would open the new address inside it as a web page with a browser bar.
 (({ siteUrl, movedFrom }) => {
   if (!movedFrom || location.origin !== movedFrom) return;
-  if (navigator.standalone === true || matchMedia("(display-mode: standalone)").matches) return;
+  if (/** @type {any} */ (navigator).standalone === true || matchMedia("(display-mode: standalone)").matches) return;
   location.replace(siteUrl + location.pathname + location.search + location.hash);
-})(window.TSUNAMI_CONFIG);
+})(config);
