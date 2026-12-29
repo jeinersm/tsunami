@@ -17,7 +17,10 @@ concurrency:
 
 jobs:
   tests:
-    uses: ./.github/workflows/tests.yml
+    permissions:
+      contents: read
+      actions: read # to wait for this commit's Tests run, instead of running the same tests again
+    uses: ./.github/workflows/tested.yml
 
   # The site calls the database and Edge Functions directly. Publishing it before their rollout breaks it for players,
   # so stop if production is missing a migration or function from this commit (scripts/check_live_backend.py).

@@ -1,5 +1,5 @@
 # Takes main's migrations and Edge Functions to production (docs/deployment.md, "Deploying migrations and functions").
-# Nothing waits for an approval: James's OK to merge is the go-ahead for both (Dec 23). The tests run first.
+# Nothing waits for an approval: James's OK to merge is the go-ahead for both (Dec 23). The tests pass first.
 # Then it publishes the site, which needs both in place first.
 name: Deploy to production
 
@@ -25,7 +25,10 @@ defaults:
 jobs:
   tests:
     if: github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/tests.yml
+    permissions:
+      contents: read
+      actions: read # to wait for this commit's Tests run, instead of running the same tests again
+    uses: ./.github/workflows/tested.yml
 
   # Read-only: what would change, in the run's summary. It stops here if the database and the site are different
   # projects, or if production has a migration main doesn't.
