@@ -70,7 +70,6 @@ if [ "${#REFS[@]}" -eq 0 ]; then
 fi
 
 HOTSPOTS=(
-  "tests/site/approved-screens.txt"
   "tests/site/smoke.cjs"
   "site/styles.css"
   "site/app.js"
