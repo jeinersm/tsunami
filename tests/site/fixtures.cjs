@@ -241,6 +241,7 @@ function fixtures(over = {}) {
         tier_id: null,
         tier_until: null,
         tier_note: "",
+        cleared: false,
         discount_code_id: null,
         card_charge_ok_at: null,
         new_player: null,
