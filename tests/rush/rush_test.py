@@ -12,7 +12,6 @@ Connects as postgres to localhost (PGPASSWORD defaults to "postgres"). Never poi
 """
 import os
 import random
-import re
 import subprocess
 import sys
 import threading
@@ -40,11 +39,10 @@ def build_database():
     with psycopg.connect(ADMIN_DSN, autocommit=True) as c:
         c.execute(f"drop database if exists {DB} with (force)")
         c.execute(f"create database {DB}")
-    test_sql = open(os.path.join(ROOT, "tests/db_test.sql")).read()
-    # Load exactly the files and test helpers tests/db_test.sql loads, so this stays in step with it.
-    files = re.findall(r"^\\i (\S+)", test_sql, re.M)
-    kit = test_sql[test_sql.index("create schema testkit;"):test_sql.index("create function pg_temp.chk")]
-    script = "".join(f"\\i {f}\n" for f in files) + kit
+    # Load the same schema files and profile fixture as the SQL suite.
+    schema = subprocess.run([sys.executable, "tests/db_test_sources.py"], cwd=ROOT,
+                            check=True, text=True, capture_output=True).stdout
+    script = schema + "\\i tests/db/complete_profile.sql\n"
     out = subprocess.run(["psql", "-v", "ON_ERROR_STOP=1", "-q", "-h", "localhost", "-U", "postgres", DB],
                          input=script, text=True, capture_output=True, cwd=ROOT,
                          env={**os.environ, "PGPASSWORD": os.environ.get("PGPASSWORD", "postgres")})

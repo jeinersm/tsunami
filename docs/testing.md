@@ -41,7 +41,11 @@ createdb t1 && psql -v ON_ERROR_STOP=1 -q t1 -f tests/db_test.sql
 psql -v ON_ERROR_STOP=1 -q t1 -f tests/callable_functions_test.sql
 ```
 
-Ends with `ALL DB TESTS PASSED` (run it with `-v ON_ERROR_STOP=1`). Uses `tests/auth_stub.sql` in place of Supabase's auth schema.
+Ends with `ALL DB TESTS PASSED` (run it with `-v ON_ERROR_STOP=1`). Uses `tests/auth_stub.sql` in place of Supabase's
+auth schema. The driver includes files by area from `tests/db/`. Run them through the driver because they share a
+connection and some checks run at an earlier migration boundary. Add new migrations and checks in the next appropriate
+area at the end of the driver. The migration inventory, schema snapshot and rush tests read the same migration
+includes through `tests/db_test_sources.py`.
 
 ```bash
 deno task check
@@ -69,7 +73,7 @@ formatted. Text players read stays one unbroken string, even past 120 characters
 `python3 scripts/list_messages.py --check` holds the site's messages to the list in `docs/messages.md`.
 
 `python3 tests/check_sql_lines.py` holds SQL to the same 120 characters: every migration newer than
-`20261222100000` (older ones are applied history and are never edited), and `tests/db_test.sql`. Postgres joins string literals that are
+`20261222100000` (older ones are applied history and are never edited), and the SQL suite in `tests/db_test.sql` and `tests/db/`. Postgres joins string literals that are
 separated by a line break, so a long message can be split across lines without changing it.
 
 ```bash
@@ -98,6 +102,8 @@ The [practice checkout and refund transitions](payment-state-transitions.md) doc
 the generated event-ordering and credit-conservation cases covered by the refund tests.
 The [practice booking transitions](booking-state-transitions.md) list the booking states, the rules that hold
 after every step, and the generated booking sequences that check them (`SEQUENCE_SEED=n` replays one run).
+The Database job also checks the [bounded TLA+ booking model](formal/README.md) for every ordering
+of the modeled practice and Checkout operations.
 
 ```bash
 npm ci --prefix tests/site

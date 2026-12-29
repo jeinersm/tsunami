@@ -26,8 +26,7 @@ trap cleanup EXIT
 createdb "$db"
 {
   echo '\set ON_ERROR_STOP on'
-  echo '\i tests/auth_stub.sql'
-  grep '^\\i supabase/migrations/' tests/db_test.sql
+  python3 tests/db_test_sources.py
 } | PGOPTIONS='-c client_min_messages=warning' psql -X -q -d "$db" >/dev/null
 
 # auth is the local stand-in for Supabase's own schema (tests/auth_stub.sql), not ours. The version lines and the
