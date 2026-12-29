@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request stops its older run, whose answer no longer matters. Every other run finishes.
+concurrency:
+  group: phone-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   phone:
     name: ${{ matrix.name }} and accessibility
@@ -68,6 +73,7 @@ jobs:
 
       - name: Test phone layout and accessibility
         env:
+          JOBS: 4 # one for each of the machine's processors
           DEVICE: ${{ matrix.device }}
           AXE: ${{ github.workspace }}/tests/site/node_modules/axe-core/axe.min.js
         run: node tests/site/smoke.cjs 2>&1 | tee "$RUNNER_TEMP/tsunami-phone.log"
