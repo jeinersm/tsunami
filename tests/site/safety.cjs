@@ -141,4 +141,4 @@ async function testSafety({ browser, base, page, fixtures, coachFixtures, ok, do
   await done(t);
 }
 
-module.exports = { testSafety };
+module.exports = { ALEX, testSafety };

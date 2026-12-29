@@ -76,6 +76,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       settingsPanel(settings, pack),
       drawFeatures(settings, act),
       rosterNamesPanel(settings),
+      newAccountsPanel(settings),
       safetyPanel(settings),
       featureOn("self_service_pause", settings) ? later((m) => m.pauseLimits(settings, act)) : null,
       featureOn("tiers", settings) ? tiersPanel(tiers) : null,
@@ -158,6 +159,19 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       ),
     );
   }
+  const radios = (name, label, choices, chosen, onpick) =>
+    h(
+      "div",
+      { role: "radiogroup", "aria-label": label },
+      choices.map(([value, text]) =>
+        h(
+          "label",
+          { class: "check" },
+          h("input", { type: "radio", name, value, checked: chosen === value, onchange: () => onpick(value) }),
+          h("span", { text }),
+        )
+      ),
+    );
   // Who sees names on rosters (20261229210000). The database applies it; the examples only explain the choices.
   function rosterNamesPanel(settings) {
     const choices = [
@@ -199,27 +213,10 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
         "On practice rosters and cards, tournaments and club events.",
         "Coaches and admins always see everyone. Players always see themselves, how many are going and their own place on a waitlist. Once a practice is over, players can't see who was on it. TeamUp history counts as having been to a practice.",
       ),
-      h(
-        "div",
-        { role: "radiogroup", "aria-label": "Who sees names" },
-        choices.map(([value, text]) =>
-          h(
-            "label",
-            { class: "check" },
-            h("input", {
-              type: "radio",
-              name: "roster_names",
-              value,
-              checked: choice === value,
-              onchange: () => {
-                choice = value;
-                draw();
-              },
-            }),
-            h("span", { text }),
-          )
-        ),
-      ),
+      radios("roster_names", "Who sees names", choices, choice, (value) => {
+        choice = value;
+        draw();
+      }),
       h("h3", { text: "What each player would see" }),
       preview,
       h(
@@ -229,6 +226,42 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
           class: "btn",
           text: "Save who sees names",
           onclick: () => act(() => q(sb.from("settings").update({ roster_names: choice }).eq("id", 1)), "Saved."),
+        }),
+      ),
+    );
+  }
+  // What an account can book until an admin clears it (20261229220000).
+  function newAccountsPanel(settings) {
+    let choice = settings.new_account_booking || "any";
+    return h(
+      "section",
+      { class: "panel", id: "new-accounts" },
+      h("h2", { text: "What new accounts can book" }),
+      explain(
+        "Until an admin clears them on the Members tab.",
+        "Accounts made before you turn this on, players from TeamUp and staff count as cleared. Tournaments wait for an admin under both rules. An invite gets a new account into one practice, coaches can still add walk-ins, and nobody loses a spot they already have.",
+      ),
+      radios(
+        "new_account_booking",
+        "What new accounts can book",
+        [
+          ["any", "Any practice"],
+          ["saturdays", "Saturdays only, until cleared"],
+          ["none", "Nothing until cleared"],
+        ],
+        choice,
+        (value) => {
+          choice = value;
+        },
+      ),
+      h(
+        "div",
+        { class: "row end" },
+        h("button", {
+          class: "btn",
+          text: "Save what new accounts can book",
+          onclick: () =>
+            act(() => q(sb.from("settings").update({ new_account_booking: choice }).eq("id", 1)), "Saved."),
         }),
       ),
     );

@@ -56,6 +56,7 @@ public.coach_voting_members() | authenticated | admin
 public.coach_member_credits(uuid) | authenticated | coach
 public.coach_member_history(uuid) | authenticated | coach
 public.coach_member_note(uuid) | authenticated | coach
+public.coach_accounts_to_clear() | authenticated | admin
 public.coach_member_standing(uuid) | authenticated | admin
 public.coach_members(integer) | authenticated | coach
 public.coach_crisis_cancel_practice(uuid,text,timestamp with time zone,boolean) | authenticated | coach,own
@@ -92,6 +93,7 @@ public.coach_set_blocked(uuid,boolean,text) | authenticated | coach
 public.coach_set_bookings_paused(boolean,text) | authenticated | admin,own
 public.coach_set_complimentary(uuid,boolean,text,text) | authenticated | coach,own
 public.coach_set_features(jsonb) | authenticated | admin,own
+public.coach_set_cleared(uuid,boolean) | authenticated | admin,own
 public.coach_set_new_player(uuid,boolean) | authenticated | admin,own
 public.coach_set_no_show(uuid,boolean) | authenticated | coach
 public.coach_set_positions(uuid,boolean,boolean,boolean) | authenticated | coach

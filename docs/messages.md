@@ -318,6 +318,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Playing status set to Active. _(lifecycle.js)_
 - Your membership is paused for those days. _(lifecycle.js)_
 - Your next payment date is up to date. _(lifecycle.js)_
+- coach_set_cleared… can book any practice now. _(lifecycle.js)_
 - Entry removed. _(off-stripe.js)_
 - Entry saved. _(off-stripe.js)_
 - Play saved. _(play-editor.js)_

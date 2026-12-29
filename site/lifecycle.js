@@ -305,6 +305,57 @@ export function pauseLimits(settings, act) {
   );
 }
 
+// Members, for admins: accounts that can't book everything until someone clears them, the longest waiting first.
+export function accountsToClear(act) {
+  const box = h("div", {});
+  rpc("coach_accounts_to_clear").then((rows) =>
+    fill(
+      box,
+      h(
+        "section",
+        { class: "panel", id: "to-clear" },
+        h("h2", { text: "New accounts to clear" }),
+        h("p", {
+          class: "muted",
+          text: rows.length
+            ? "Clear someone once they are ready for any practice."
+            : "Nobody is waiting. New accounts show here.",
+        }),
+        h(
+          "div",
+          { class: "list" },
+          rows.map((r) =>
+            h(
+              "div",
+              { class: "li" },
+              h(
+                "div",
+                {},
+                h("b", { text: r.name }),
+                h("small", {
+                  text: "Joined " + day(r.joined) + " · " +
+                    (r.came ? "Came to " + plural(r.came, "practice") : "No practices yet"),
+                }),
+              ),
+              h("button", {
+                class: "btn sm",
+                text: "Clear",
+                "aria-label": "Clear " + r.name,
+                onclick: () =>
+                  act(
+                    () => rpc("coach_set_cleared", { p_user: r.user_id, p_cleared: true }),
+                    r.name + " can book any practice now.",
+                  ),
+              }),
+            )
+          ),
+        ),
+      ),
+    )
+  ).catch((e) => fill(box, h("small", { class: "muted", text: e.message })));
+  return box;
+}
+
 // Members, for admins: new players' introductions, Tsunami Swim members first, then the longest waiting.
 let intros = null;
 export function introsPanel(act) {

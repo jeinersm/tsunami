@@ -7,6 +7,7 @@ export type Json = unknown;
 export interface DbFunctions {
   accept_agreement: { p_agreement: string | null; p_checked?: number[] | null; p_on_trial?: boolean | null };
   account_balance: { p_user: string | null };
+  account_cleared: { p_user: string | null };
   account_closing: { p_user: string | null };
   account_credit_of: { p_user: string | null };
   activity_trigger: Record<string, never>;
@@ -47,6 +48,7 @@ export interface DbFunctions {
   close_coach_charge: { p_attempt: string | null; p_state: string | null };
   club_events_feed: Record<string, never>;
   coach_account_credit: { p_user: string | null };
+  coach_accounts_to_clear: Record<string, never>;
   coach_activity: { p_user?: string | null; p_before?: number | null; p_limit?: number | null };
   coach_add_off_stripe: { p_on: string | null; p_source: string | null; p_category: string | null; p_amount_cents: number | null; p_note?: string | null };
   coach_add_player: { p_practice: string | null; p_user: string | null; p_role: string | null; p_how?: string | null };
@@ -130,6 +132,7 @@ export interface DbFunctions {
   coach_save_video_clip: { p_kind: string | null; p_target: string | null; p_title: string | null; p_url: string | null };
   coach_set_blocked: { p_user: string | null; p_blocked: boolean | null; p_note: string | null };
   coach_set_bookings_paused: { p_paused: boolean | null; p_note?: string | null };
+  coach_set_cleared: { p_user: string | null; p_cleared: boolean | null };
   coach_set_complimentary: { p_user: string | null; p_on: boolean | null; p_note: string | null; p_grant_reason?: string | null };
   coach_set_features: { p_features: Json | null };
   coach_set_monthly_focus: { p_month: string | null; p_focus: string | null };
@@ -236,6 +239,7 @@ export interface DbFunctions {
   is_coach: Record<string, never>;
   is_staff: Record<string, never>;
   join_problem: { p_user: string | null; p_practice: string | null };
+  keep_new_accounts_since: Record<string, never>;
   link_checkout_invoice: { p_invoice: string | null; p_subscription: string | null };
   link_subscription_checkout: { p_user: string | null; p_attempt: string | null; p_sub: string | null };
   lock_account_credit: { p_user: string | null };
@@ -279,6 +283,7 @@ export interface DbFunctions {
   my_video_clips: Record<string, never>;
   my_volunteering: Record<string, never>;
   my_welcome_back: Record<string, never>;
+  new_account_problem: { p_user: string | null; p_starts: string | null };
   on_auth_user_staff_invite: Record<string, never>;
   opens_for: { p_user: string | null; p_practice: string | null };
   owed_charge: { p_signup: string | null; p_actor: string | null };
@@ -442,6 +447,7 @@ export interface DbFunctions {
 export interface DbFunctionReturns {
   accept_agreement: null;
   account_balance: number | null;
+  account_cleared: string | null;
   account_closing: Json;
   account_credit_of: Json;
   activity_trigger: unknown;
@@ -482,6 +488,7 @@ export interface DbFunctionReturns {
   close_coach_charge: null;
   club_events_feed: Json;
   coach_account_credit: Json;
+  coach_accounts_to_clear: Json;
   coach_activity: { id: number | null; at: string | null; actor_name: string | null; action: string | null; subject_user: string | null; subject_name: string | null; practice_id: string | null; summary: string | null }[];
   coach_add_off_stripe: string | null;
   coach_add_player: Json;
@@ -565,6 +572,7 @@ export interface DbFunctionReturns {
   coach_save_video_clip: string | null;
   coach_set_blocked: null;
   coach_set_bookings_paused: Json;
+  coach_set_cleared: null;
   coach_set_complimentary: null;
   coach_set_features: Json;
   coach_set_monthly_focus: null;
@@ -671,6 +679,7 @@ export interface DbFunctionReturns {
   is_coach: boolean | null;
   is_staff: boolean | null;
   join_problem: string | null;
+  keep_new_accounts_since: unknown;
   link_checkout_invoice: null;
   link_subscription_checkout: null;
   lock_account_credit: null;
@@ -714,6 +723,7 @@ export interface DbFunctionReturns {
   my_video_clips: Json;
   my_volunteering: Json;
   my_welcome_back: Json;
+  new_account_problem: string | null;
   on_auth_user_staff_invite: unknown;
   opens_for: string | null;
   owed_charge: Json;
