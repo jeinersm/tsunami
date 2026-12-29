@@ -1146,6 +1146,7 @@ function createCoachTools(mods) {
     setBusy,
     isBusy: () => busy,
     now: () => S.now,
+    refereesOn: () => featureOn("referee_program"),
     isCurrent: (c) => S.view === "checkin" && S.ci === c && isStaff(),
     currentUser: () => S.session?.user.id,
     renderAtTop: () => {
@@ -1262,6 +1263,8 @@ function practicesTab() {
     stripeUrl,
     practiceForm,
     practiceScheduleDialog,
+    modal,
+    toast,
     openRoster: (id) => {
       S.open[id] = true;
       S.manage[id] = true;

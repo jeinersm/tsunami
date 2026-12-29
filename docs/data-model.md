@@ -31,6 +31,7 @@ erDiagram
   public__memberships
   public__money_check_reviewed
   public__money_checks
+  public__monthly_focus
   public__pack_purchases
   public__payment_failures
   public__payments
@@ -45,6 +46,7 @@ erDiagram
   public__push_outbox
   public__push_subscriptions
   public__recurring_checkouts
+  public__referees
   public__refund_failures
   public__rejected_pack_checkouts
   public__settings
@@ -133,12 +135,14 @@ erDiagram
   public__profiles ||--o{ public__player_skill_status : "user_id"
   public__plays ||--o{ public__practice_plays : "play_id"
   public__practices ||--o{ public__practice_plays : "practice_id"
+  public__profiles |o--o{ public__practices : "lead_user_id"
   public__profiles |o--o{ public__practices : "updated_by"
   public__discount_codes |o--o{ public__profiles : "discount_code_id"
   public__tiers |o--o{ public__profiles : "tier_id"
   public__profiles ||--o{ public__push_outbox : "user_id"
   public__profiles ||--o{ public__push_subscriptions : "user_id"
   public__profiles ||--o{ public__recurring_checkouts : "user_id"
+  public__profiles ||--o{ public__referees : "user_id"
   public__payments |o--o{ public__refund_failures : "payment_id"
   public__pack_purchases ||--o{ public__rejected_pack_checkouts : "purchase_id"
   public__profiles |o--o{ public__settings : "bookings_paused_by"

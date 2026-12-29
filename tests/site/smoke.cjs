@@ -18,6 +18,7 @@ const { testAppErrors, testSentErrors } = require("./app-errors.cjs");
 const { testCapNumbers } = require("./cap-numbers.cjs");
 const { testClubRecords } = require("./club-records.cjs");
 const { testCoaching } = require("./coaching.cjs");
+const { testPracticeLeads } = require("./practice-leads.cjs");
 const { testPlayMirror } = require("./play-mirror.cjs");
 const { testPlays } = require("./plays.cjs");
 const { testTournaments } = require("./tournaments.cjs");
@@ -3289,7 +3290,7 @@ async function done(t) {
       !await t.p.getByRole("group", { name: "Report" }).count() &&
         t.calls.filter((c) => c.type === "rpc" && c.name.startsWith("coach_"))
             .map((c) => c.name).sort().join() ===
-          "coach_attendance_sessions,coach_attendance_slots,coach_attendance_weeks",
+          "coach_attendance_sessions,coach_attendance_slots,coach_attendance_weeks,coach_checkin_radar",
       "an attendance-only coach opening Reports requests attendance without admin report data",
     );
     await done(t);
@@ -3825,6 +3826,7 @@ async function done(t) {
     await testTournaments({ browser, base, page, done, ok, fixtures });
     await testClubRecords({ browser, base, page, done, ok, fixtures, coachFixtures });
     await testSafety({ browser, base, page, done, ok, fixtures, coachFixtures });
+    await testPracticeLeads({ browser, base, page, done, ok, fixtures, coachFixtures, coachOnly, checkinFx });
     await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
 
     // 12. Event card for a player: name, tags, dates, and the database's reason they cannot sign up.

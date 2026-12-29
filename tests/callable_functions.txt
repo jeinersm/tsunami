@@ -185,3 +185,9 @@ public.tournament_calendar() | authenticated | own
 public.tournament_rosters() | authenticated | coach,own
 # How many spots TeamUp bookings still hold at a practice; a count, no names.
 teamup.reserved(uuid,text) | authenticated | public
+public.coach_checkin_radar() | authenticated | coach
+public.coach_set_monthly_focus(date,text) | authenticated | admin,own
+public.staff_referees(uuid) | authenticated | coach
+public.staff_set_referee(uuid,text) | authenticated | coach,own
+# The lead's short name, pool notes and the month's focus, which every signed-in player may see.
+public.practice_deck_info(uuid[]) | authenticated | public
