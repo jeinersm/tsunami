@@ -192,3 +192,16 @@ public.staff_referees(uuid) | authenticated | coach
 public.staff_set_referee(uuid,text) | authenticated | coach,own
 # The lead's short name, pool notes and the month's focus, which every signed-in player may see.
 public.practice_deck_info(uuid[]) | authenticated | public
+public.answer_club_event(uuid,boolean,integer) | authenticated | own
+public.club_events_feed() | authenticated | coach,own
+public.coach_add_off_stripe(date,text,text,integer,text) | authenticated | admin,own
+public.coach_cancel_club_event(uuid) | authenticated | coach,own
+public.coach_log_volunteer(uuid,date,text,uuid) | authenticated | coach,own
+public.coach_off_stripe(date,date) | authenticated | admin
+public.coach_remove_off_stripe(uuid) | authenticated | admin,own
+public.coach_save_club_event(uuid,text,text,text,timestamp with time zone,timestamp with time zone,text,text,boolean,jsonb) | authenticated | coach,own
+public.coach_unlog_volunteer(uuid) | authenticated | coach,own
+public.coach_volunteer_record(date,date) | authenticated | admin
+public.my_volunteering() | authenticated | own
+public.set_my_abc_certificate(date) | authenticated | own
+public.take_event_shift(uuid,boolean) | authenticated | own

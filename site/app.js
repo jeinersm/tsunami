@@ -347,6 +347,7 @@ async function readCoachScreen(tab, background, current) {
   let data;
   switch (tab) {
     case "reports":
+      S.settings ||= await readSettings(); // which reports are switched on
       data = { rep: background && S.rep ? S.rep : await coachReports.read(S.now) };
       break;
     case "members": {
@@ -400,6 +401,17 @@ function syncTournamentWeeks() {
   }, () => {});
 }
 
+let eventsPage = null;
+async function readEventsScreen() {
+  const [feature, settings] = await Promise.all([import("./events-view.js?v=__BUILD__"), readSettings()]);
+  eventsPage = feature.eventsPage;
+  return { settings, events: await feature.readEvents() };
+}
+// The Volunteering section on the Account page, while an admin has it switched on.
+const readVolunteering = async () =>
+  featureOn("volunteer_ledger", S.settings || await readSettings().catch(() => null))
+    ? import("./volunteers.js?v=__BUILD__").then((m) => m.readMyShifts(act)).catch(() => null)
+    : null;
 async function readTournamentScreen() {
   const [feature, tournaments, tournamentRosters] = await Promise.all([
     import("./tournaments.js?v=__BUILD__"),
@@ -462,14 +474,20 @@ function refresh({ background = false, replace = false, updateRoster = false } =
       }
       let data = {};
       if (!identity.me?.closed_at) {
-        if (view === "account") data = await readAccount(uid, current, accountQueries);
-        else if (view === "coach") data = await readCoachScreen(coachTab, background, current);
+        if (view === "account") {
+          const [account, volunteering] = await Promise.all([
+            readAccount(uid, current, accountQueries),
+            readVolunteering(),
+          ]);
+          data = { ...account, volunteering };
+        } else if (view === "coach") data = await readCoachScreen(coachTab, background, current);
         else if (view === "checkin") data = await coachCheckin.readScreen(ci, current, checkinQueries);
         else if (view === "plays") data = await readPlaysScreen(playId);
         else if (view === "plan") data = await readPlanScreen(planId);
         else if (view === "skills") data = await readSkillsScreen();
         else if (view === "tournaments") data = await readTournamentScreen();
         else if (view === "safety") data = { settings: await readSettings() };
+        else if (view === "events") data = await readEventsScreen();
         else if (view === "news") data = S.settings ? {} : { settings: await readSettings() };
         else data = await readPracticeScreen(uid, managed, opened, current);
       }
@@ -852,6 +870,7 @@ function drawMe(updateInPlace = false) {
       link("#practices", "Practices"),
       link("#training", "Training"),
       link("#tournaments", "Tournaments"),
+      featureOn("club_events") ? link("#events", "Club events") : null,
       link("#account", "Account and receipts"),
       isStaffRole() ? link("#coach", "Coach tools") : null,
       featureOn("incident_reporting") ? link("#safety", "Safety and conduct") : null,
@@ -945,7 +964,10 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   if (S.view === "training") {
     import("./training.js?v=__BUILD__").then((tr) => {
       if (S.view === "training" && !$("#training-hub")) {
-        fill(app, ...[...clubAlertsBanner(), primaryNav(), ...tr.trainingView()].filter(Boolean));
+        fill(
+          app,
+          ...[...clubAlertsBanner(), primaryNav(), ...tr.trainingView(featureOn("club_events"))].filter(Boolean),
+        );
       }
     });
     return;
@@ -1024,6 +1046,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       news: "Loading announcements…",
       tournaments: "Loading tournaments…",
       safety: "Loading…",
+      events: "Loading events…",
     };
     const back = S.view === "practices" ? null : h("a", { href: "#practices", class: "link", text: "← Practices" });
     const nav = S.view === "coach" && isAdmin() ? coachNav() : null;
@@ -1060,6 +1083,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
         : null,
       safety: featureOn("incident_reporting"),
       season: S.season,
+      volunteering: S.volunteering?.(),
       email: S.session.user.email,
       staffRole: isStaffRole(),
       staff: isStaff(),
@@ -1077,6 +1101,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     ? pages.skills.skillsPage(act)
     : S.view === "tournaments"
     ? tournamentsPage(S.tournaments || [], act)
+    : S.view === "events"
+    ? eventsPage(S.events, act, render)
     : practicesView();
   const content = [...clubAlertsBanner(), testNotice(), primaryNav(), loadError, ...v].filter(Boolean);
   if (inPlace) {
@@ -1340,6 +1366,7 @@ function route() {
       "news",
       "tournaments",
       "safety",
+      "events",
     ]
       .includes(x)
     ? x

@@ -19,6 +19,7 @@ const { testCapNumbers } = require("./cap-numbers.cjs");
 const { testClubRecords } = require("./club-records.cjs");
 const { testCoaching } = require("./coaching.cjs");
 const { testPracticeLeads } = require("./practice-leads.cjs");
+const { testClubEvents } = require("./club-events.cjs");
 const { testPlayMirror } = require("./play-mirror.cjs");
 const { testPlan } = require("./plan.cjs");
 const { testPlays } = require("./plays.cjs");
@@ -3832,6 +3833,7 @@ async function done(t) {
     await testClubRecords({ browser, base, page, done, ok, fixtures, coachFixtures });
     await testSafety({ browser, base, page, done, ok, fixtures, coachFixtures });
     await testPracticeLeads({ browser, base, page, done, ok, fixtures, coachFixtures, coachOnly, checkinFx });
+    await testClubEvents({ browser, base, page, done, ok, fixtures, coachFixtures });
     await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
 
     // 12. Event card for a player: name, tags, dates, and the database's reason they cannot sign up.

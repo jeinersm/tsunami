@@ -18,6 +18,7 @@ erDiagram
   public__checkout_refund_states
   public__club_alerts
   public__club_compliance
+  public__club_events
   public__coach_charge_attempts
   public__coach_refund_attempts
   public__credits
@@ -25,6 +26,9 @@ erDiagram
   public__discount_codes
   public__discount_uses
   public__email_outbox
+  public__event_rsvps
+  public__event_shift_people
+  public__event_shifts
   public__invites
   public__membership_checkout_attempts
   public__membership_pauses
@@ -32,6 +36,7 @@ erDiagram
   public__money_check_reviewed
   public__money_checks
   public__monthly_focus
+  public__off_stripe_entries
   public__pack_purchases
   public__payment_failures
   public__payments
@@ -65,6 +70,7 @@ erDiagram
   public__treasurer_payout_days
   public__venues
   public__video_clips
+  public__volunteer_shifts
   teamup__account_credits
   teamup__aliases
   teamup__attendances
@@ -95,6 +101,7 @@ erDiagram
   public__practices ||--o{ public__club_alerts : "practice_id"
   public__profiles |o--o{ public__club_compliance : "person_id"
   public__profiles |o--o{ public__club_compliance : "updated_by"
+  public__profiles |o--o{ public__club_events : "created_by"
   public__profiles ||--o{ public__coach_charge_attempts : "actor"
   public__signups ||--o{ public__coach_charge_attempts : "signup_id"
   public__profiles ||--o{ public__coach_refund_attempts : "actor_id"
@@ -110,6 +117,11 @@ erDiagram
   public__profiles |o--o{ public__discount_uses : "user_id"
   public__practices |o--o{ public__email_outbox : "practice_id"
   public__profiles |o--o{ public__email_outbox : "user_id"
+  public__club_events ||--o{ public__event_rsvps : "event_id"
+  public__profiles ||--o{ public__event_rsvps : "user_id"
+  public__event_shifts ||--o{ public__event_shift_people : "shift_id"
+  public__profiles ||--o{ public__event_shift_people : "user_id"
+  public__club_events ||--o{ public__event_shifts : "event_id"
   public__profiles |o--o{ public__invites : "invited_by"
   public__practices ||--o{ public__invites : "practice_id"
   public__profiles ||--o{ public__invites : "user_id"
@@ -122,6 +134,7 @@ erDiagram
   public__plans |o--o{ public__memberships : "plan_id"
   teamup__customers |o--o{ public__memberships : "teamup_customer"
   public__profiles ||--o{ public__memberships : "user_id"
+  public__profiles |o--o{ public__off_stripe_entries : "added_by"
   public__credits |o--o{ public__pack_purchases : "credit_id"
   public__profiles ||--o{ public__pack_purchases : "user_id"
   public__plans |o--o{ public__payment_failures : "plan_id"
@@ -184,4 +197,7 @@ erDiagram
   public__profiles |o--o{ usawp__runs : "applied_by"
   public__profiles |o--o{ usawp__runs : "staged_by"
   public__profiles |o--o{ public__video_clips : "created_by"
+  public__profiles |o--o{ public__volunteer_shifts : "added_by"
+  public__event_shifts |o--o{ public__volunteer_shifts : "shift_id"
+  public__profiles ||--o{ public__volunteer_shifts : "user_id"
 ```
