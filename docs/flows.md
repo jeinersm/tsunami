@@ -42,7 +42,7 @@ sequenceDiagram
 | Stripe sends the same event again. | `confirm_paid` sees the same payment and changes nothing. | `tests/functions/webhook_test.ts` › "a retried webhook is idempotent" |
 | The refund of a refused payment fails at Stripe. | The webhook answers 500, so Stripe sends the event again and the retry refunds once. | `tests/functions/webhook_test.ts` › "if Stripe fails to refund, the webhook returns 500 so Stripe retries, and the retry refunds once" |
 | Someone forges a Stripe event. | The webhook checks Stripe's signature and rejects it. | `tests/functions/webhook_test.ts` › "a forged or wrongly signed event is rejected and changes nothing" |
-| The browser never gets an answer. | The page says it couldn't confirm, and reloads to show the truth. | `tests/site/smoke.cjs` › "a lost answer from a function says it may have gone through" |
+| The browser never gets an answer. | The page says it couldn't confirm, and reloads to show the truth. | `tests/site/scenarios/waitlist-and-cancel.cjs` › "a lost answer from a function says it may have gone through" |
 
 ## Canceling and getting a refund
 
