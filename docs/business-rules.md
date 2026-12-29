@@ -212,6 +212,12 @@ Migration from TeamUp
   practice on or after `settings.new_player_from` (Jan 1, 2027; an admin can change it). An admin can also set one player
   as new or not new on the Members page (`profiles.new_player`). Default rule: anyone who has
   had a membership, and staff, have no limit; an invite gets past it for one practice; coaches can add walk-ins.
+- What new accounts can book (James, Dec 28: a setting, so the board can choose; built in 20261229220000). Setup, "What
+  new accounts can book" (`settings.new_account_booking`): any practice (the start), Saturdays only, or nothing, until
+  an admin clears the account on the Members page (`profiles.cleared`). The day is the one the practice starts on in San
+  Francisco. Default rules: staff, players with linked TeamUp history and accounts made before the rule was turned on
+  count as cleared, though an admin can hold one back; tournaments wait for an admin under both rules; an invite gets
+  past it for one practice; coaches can add walk-ins; spots, holds and waitlist places people already have stay theirs.
 - Reasons for aid (`grant_reason` on discount codes, Complimentary and coaches' credits): Financial aid
   (`scholarship`), Board member discount (`board_50`), Coach, Promotion or Other. The Treasurer report adds up the value
   by reason; free practices and credits are valued at the practice's drop-in price.

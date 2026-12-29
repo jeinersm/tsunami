@@ -449,6 +449,11 @@
     },
     coach_member_credits: () => (F.memberCredits || []).map((c) => ({ grant_reason: null, ...c })),
     coach_member_standing: () => F.memberStanding || { comp_reason: null, dropins: null },
+    coach_accounts_to_clear: () => F.toClear || [],
+    coach_set_cleared: (a) => {
+      (F.log = F.log || []).push(["cleared", a]);
+      F.toClear = (F.toClear || []).filter((x) => x.user_id !== a.p_user);
+    },
     coach_set_new_player: (a) => {
       (F.log = F.log || []).push(["new_player", a]);
       return null;
