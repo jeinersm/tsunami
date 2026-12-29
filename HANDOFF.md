@@ -38,7 +38,8 @@ templates, and copying the newsletter into the app. Since December 26:
   with a formal model (#188).
 - **Fixes from a code review:** claiming a held spot, deferred revenue for early renewals, and pool closure refunds (#209);
   error messages and sign-out cleanup (#210); Pacific dates, the season recap download and tap sizes (#211); US spelling
-  (#208); and `@ts-check` in 32 more files (#207).
+  (#208); `@ts-check` in 32 more files (#207); and repeated membership pauses, database lock order and webhook cleanup
+  (#213).
 - **Stripe failures:** admins are told when a refund fails before it settles, and a late failed-payment message no longer
   emails a member who has paid (#206).
 - **Community files:** contributing, security, accessibility and conduct guides (#204). James chose no license for now and
@@ -46,10 +47,8 @@ templates, and copying the newsletter into the app. Since December 26:
 
 **Next:**
 
-1. **More fixes from the code review (#213, open):** repeated membership pauses, database lock order, and webhook and
-   sign-out cleanup. James has another agent on it. Ask James before working on the same code.
-2. **Launch steps:** [Left before launch](#left-before-launch).
-3. **Later:** game stats (D9), and splitting the largest files (`practices-view.js`, `account.js`, `app.js`,
+1. **Launch steps:** [Left before launch](#left-before-launch).
+2. **Later:** game stats (D9), and splitting the largest files (`practices-view.js`, `account.js`, `app.js`,
    `coach-setup.js`, and `tests/site/smoke.cjs`).
 
 **Before you branch or merge:**
