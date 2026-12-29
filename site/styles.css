@@ -3,7 +3,7 @@
    for small text on cream, so links, the header and the main button use a deeper step of Dark Teal, #436e5b (5.6:1 on
    cream, 5.8:1 with white text). In dark mode Light Teal carries them. The dark panels are deeper steps of the same teal.
    Every colour below this list is one of these names (tests/site/palette.cjs checks that, and the contrast of each pair).
-   Blue is kept for the club's history, and is not used yet; International Orange is for Olympic Club days (.gate). Errors are crimson
+   The club's old blue is reserved for its history. International Orange is for Olympic Club days (.gate). Errors are crimson
    with a "!" so they never look like either orange. Cream page and near-black text, Playfair Display headings, Jost text,
    as on tsunamipolo.org. Single column, 680px, phone first.
    Sizes: six for text (--fs), eight for space (--sp), four for corners (--r). Every font size, padding, margin, gap and
@@ -51,6 +51,10 @@
   --bg:#161110;--card:#211917;--head:#9c2b22;--head-ink:#ffffff;--head-muted:#ffd9d1;--muted:#b9aaa5;--line:#3d2e2a;
   --panel:#120c0a;--panel2:#2b1b17;--panel-you:#3b241e;--panel-muted:#d9bfb8;--panel-accent:#f0e0cf;
   --wave:#ffa680;--primary:#ffe9e0;--primary-ink:#1a1210;--buoy:#f0917f;--foam:#38231a;--chart:#ffa680;--solid-ink:#161110}
+/* Pride colors are scoped to the decorative June accent. */
+.pride-accent{
+  --pride-red:#e54a44;--pride-orange:#f28a37;--pride-yellow:#f0cb4b;--pride-green:#5aae6e;
+  --pride-blue:#438bc9;--pride-violet:#8d61bd}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font:400 var(--fs-3)/1.45 var(--body);-webkit-text-size-adjust:100%;overflow-wrap:break-word}
 /* Text that can hold a long name, email or place breaks anywhere, so it never widens its box past the screen. Short words (table headings, counts, the check-in code) keep their full width instead. */
@@ -70,6 +74,11 @@ a{color:var(--wave)}
 :is(.btn,button.tile,.link,.mebtn,.tabs button):active:not(:disabled){transform:scale(.97);filter:brightness(.92)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}:active{transform:none!important}}
 header.top{position:sticky;top:0;z-index:5;background:var(--head);border-bottom:1px solid var(--line)}
+header.top.pride-accent{
+  background-image:linear-gradient(90deg,var(--pride-red) 0 16.67%,var(--pride-orange) 16.67% 33.33%,
+    var(--pride-yellow) 33.33% 50%,var(--pride-green) 50% 66.67%,var(--pride-blue) 66.67% 83.33%,
+    var(--pride-violet) 83.33% 100%);
+  background-size:100% var(--sp-1);background-position:bottom;background-repeat:no-repeat}
 .update{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:var(--sp-3) var(--sp-5);padding:var(--sp-4) var(--sp-6);background:var(--foam);color:var(--text);font-size:var(--fs-2);font-weight:600;border-top:1px solid var(--line)}
 .update[hidden]{display:none}
 /* The minimum height is the account button's, so the page doesn't jump when the button arrives. */
