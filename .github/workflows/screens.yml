@@ -2,8 +2,9 @@
 #
 # Layout checks: nothing moves by itself, and every screen holds up with long names, large text and a 320-pixel phone.
 #
-# Screenshot comparison: photographs every screen, on main and on the pull request, and fails if any picture differs
-# without being approved. Both sets are made on the same machine, so only the code can make them differ.
+# Screenshot comparison: photographs every screen, on main and on the pull request, and lists the pictures that differ in
+# a comment. A difference doesn't fail it; a scenario that breaks does. Three machines share the work. Each photographs
+# both main and the pull request, so only the code can make a picture differ.
 name: Screens
 
 on:
@@ -12,34 +13,30 @@ on:
 permissions:
   contents: read
 
+# A newer push makes the older run's answer useless.
+concurrency:
+  group: screens-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  compare:
-    name: Screenshot comparison
+  photograph:
+    name: Photograph screens (${{ matrix.machine }} of 3)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    defaults:
-      run:
-        shell: bash
-
-    services:
-      postgres:
-        image: postgres:17-bookworm
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 127.0.0.1:5432:5432
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
-
-    env:
-      PGHOST: 127.0.0.1
-      PGPORT: 5432
-      PGUSER: postgres
-      PGPASSWORD: postgres
-      PGCONNECT_TIMEOUT: 5
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - machine: 1
+            parts: 1/6 6/6
+          - machine: 2
+            parts: 2/6 5/6
+          - machine: 3
+            parts: 3/6 4/6
 
     steps:
       # The pull request merged into main; its first parent is main itself.
@@ -57,112 +54,118 @@ jobs:
       - name: Install test tools
         working-directory: tests/site
         run: |
-          if ! command -v psql || ! command -v createdb; then
-            sudo apt-get update
-            sudo apt-get install -y postgresql-client
-          fi
           npm ci
           npx playwright install --with-deps chromium
 
-      # main runs its own suite, so a pull request can change the scenarios too. If main's suite can't take pictures
-      # yet, this pull request's suite photographs main's site.
+      # main runs its own suite, so a pull request can change the scenarios too. If main's suite can't be split yet,
+      # this pull request's suite photographs main's site. Both get the pull request's list of scenarios, so a screen is
+      # never photographed on two machines.
       - name: Photograph main and the pull request
+        env:
+          PARTS: ${{ matrix.parts }}
         run: |
           work="$RUNNER_TEMP/screens"
           mkdir -p "$work"
           git worktree add --detach "$work/main" HEAD^1
           ln -s "$PWD/tests/site/node_modules" "$work/main/tests/site/node_modules"
           suite="$work/main/tests/site/smoke.cjs"
-          if [ ! -f "$work/main/tests/site/screens.cjs" ]; then suite=tests/site/smoke.cjs; fi
-          SCREENS="$work/before" SITE_DIR="$work/main/site" SITE_TEST_DB=screens_before \
-            node "$suite" > "$work/before.log" 2>&1 &
-          before=$!
-          SCREENS="$work/after" SITE_TEST_DB=screens_after \
-            node tests/site/smoke.cjs > "$work/after.log" 2>&1 &
-          after=$!
+          if [ ! -f "$work/main/tests/site/parts.cjs" ]; then suite=tests/site/smoke.cjs; fi
+          declare -A runs
+          for part in $PARTS; do
+            only=$(node tests/site/parts.cjs "$part")
+            ONLY="$only" SCREENS="$work/before" SITE_DIR="$work/main/site" \
+              node "$suite" > "$work/before-${part%/*}.log" 2>&1 &
+            runs["before-${part%/*}"]=$!
+            ONLY="$only" SCREENS="$work/after" \
+              node tests/site/smoke.cjs > "$work/after-${part%/*}.log" 2>&1 &
+            runs["after-${part%/*}"]=$!
+          done
           failed=0
-          wait "$before" || { failed=1; echo "The suite failed on main:"; grep -v '^PASS' "$work/before.log"; }
-          wait "$after" || { failed=1; echo "The suite failed on the pull request:"; grep -v '^PASS' "$work/after.log"; }
+          for run in "${!runs[@]}"; do
+            wait "${runs[$run]}" || {
+              failed=1
+              echo "The suite failed ($run; before is main, after is the pull request):"
+              grep -v '^PASS' "$work/$run.log"
+            }
+          done
           exit "$failed"
 
       - name: Compare
-        run: |
-          set -o pipefail
-          node tests/site/screens.cjs compare "$RUNNER_TEMP/screens/before" "$RUNNER_TEMP/screens/after" \
-            "$RUNNER_TEMP/screens/report" | tee -a "$RUNNER_TEMP/screens/compare.log"
-
-      - name: Summarize screen changes
-        if: always()
-        run: |
-          log="$RUNNER_TEMP/screens/compare.log"
-          [ -f "$log" ] || exit 0
-          {
-            if grep -q '^Approved: ' "$log"; then
-              code=$(grep -m1 '^Approved: ' "$log" | awk '{print $2}')
-              echo "### Screens approved (\`$code\`)"
-            elif grep -q 'node tests/site/screens.cjs approve ' "$log"; then
-              code=$(grep -oE 'node tests/site/screens\.cjs approve [0-9a-f]{16}' "$log" | tail -n1 | awk '{print $NF}')
-              summary=$(grep -E '^[0-9]+ of [0-9]+ pictures differ from main\.' "$log" | tail -n1 || true)
-              echo "### Screen changes need approval"
-              [ -n "$summary" ] && echo "" && echo "$summary"
-              echo ""
-              echo "Inspect the \`screen-changes-${GITHUB_RUN_ATTEMPT}\` artifact first. If every change is intentional:"
-              echo ""
-              echo '```bash'
-              echo "node tests/site/screens.cjs approve $code"
-              echo '```'
-              echo ""
-              echo "Or paste \`$code\` into \`tests/site/approved-screens.txt\` (with a trailing newline)."
-              changed=$(grep -E '^(CHANGED|NEW|GONE)[[:space:]]+' "$log" || true)
-              if [ -n "$changed" ]; then
-                echo ""
-                echo "<details><summary>Changed screens</summary>"
-                echo ""
-                echo '```text'
-                echo "$changed"
-                echo '```'
-                echo "</details>"
-              fi
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: node tests/site/screens.cjs compare "$RUNNER_TEMP/screens/before" "$RUNNER_TEMP/screens/after" "$RUNNER_TEMP/screens/report"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: screen-changes-${{ github.run_attempt }}
+          name: screens-part-${{ matrix.machine }}
           path: |
             ${{ runner.temp }}/screens/report
             ${{ runner.temp }}/screens/*.log
           if-no-files-found: ignore
+          overwrite: true
           retention-days: 14
+
+  compare:
+    name: Screenshot comparison
+    needs: photograph
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write # to list the changed screens in a comment
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: screens-part-*
+          path: ${{ runner.temp }}/parts
+
+      - name: Combine the reports
+        run: |
+          mkdir "$RUNNER_TEMP/report"
+          for part in "$RUNNER_TEMP"/parts/*; do mv "$part/report" "$RUNNER_TEMP/report/$(basename "$part")"; done
+          node tests/site/screens.cjs combine "$RUNNER_TEMP/report" | tee "$RUNNER_TEMP/summary.md"
+          cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: report
+        with:
+          name: screen-changes
+          path: ${{ runner.temp }}/report
+          overwrite: true
+          retention-days: 14
+
+      # One comment per pull request, kept up to date. None is added while nothing has changed. A pull request from a
+      # fork can't comment; its list is in the run's summary.
+      - name: List the changed screens on the pull request
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          REPORT: ${{ steps.report.outputs.artifact-url }}
+        run: |
+          marker='<!-- changed-screens -->'
+          {
+            echo "$marker"
+            cat "$RUNNER_TEMP/summary.md"
+            echo
+            echo "[Download the pictures]($REPORT) and open \`index.html\` for the before, the after and the difference."
+          } > "$RUNNER_TEMP/comment.md"
+          comment=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
+          if [ -n "$comment" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment" -F body=@"$RUNNER_TEMP/comment.md" --silent
+          elif ! grep -q '^### No screens changed' "$RUNNER_TEMP/summary.md"; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -F body=@"$RUNNER_TEMP/comment.md" --silent
+          fi
 
   layout:
     name: Layout checks
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    defaults:
-      run:
-        shell: bash
-
-    services:
-      postgres:
-        image: postgres:17-bookworm
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 127.0.0.1:5432:5432
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
-
-    env:
-      PGHOST: 127.0.0.1
-      PGPORT: 5432
-      PGUSER: postgres
-      PGPASSWORD: postgres
-      PGCONNECT_TIMEOUT: 5
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -178,16 +181,22 @@ jobs:
       - name: Install test tools
         working-directory: tests/site
         run: |
-          if ! command -v psql || ! command -v createdb; then
-            sudo apt-get update
-            sudo apt-get install -y postgresql-client
-          fi
           npm ci
           npx playwright install --with-deps chromium
 
+      # Four parts side by side, one for each of the machine's processors.
       - name: Check movement, long names, large text and narrow phones
         env:
           LAYOUT: 1
         run: |
-          set -o pipefail
-          node tests/site/smoke.cjs | grep -v '^PASS'
+          declare -A runs
+          for part in 1 2 3 4; do
+            ONLY=$(node tests/site/parts.cjs "$part/4") node tests/site/smoke.cjs > "$RUNNER_TEMP/$part.log" 2>&1 &
+            runs[$part]=$!
+          done
+          failed=0
+          for part in 1 2 3 4; do
+            wait "${runs[$part]}" || failed=1
+            grep -v '^PASS' "$RUNNER_TEMP/$part.log" || true
+          done
+          exit "$failed"

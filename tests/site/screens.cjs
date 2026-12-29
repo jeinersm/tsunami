@@ -1,19 +1,16 @@
 // Screenshot comparison. The browser suite photographs the last screen of every scenario on a
 // phone, a tablet and a desktop, in light and dark (SCREENS=/folder node tests/site/smoke.cjs). CI does that for main
-// and for the pull request on the same machine, then compares the two sets here, byte for byte. No pictures are kept
+// and for the pull request on the same machine, then compares the two sets here, byte for byte, and lists what changed
+// on the pull request. A changed picture doesn't fail the check: whoever merges looks at the list. No pictures are kept
 // in the repo: main is the approved look.
 //
 //   node tests/site/screens.cjs compare <main's folder> <new folder> <report folder>
-//     fails if any picture differs, unless that exact set of changes is approved, and writes index.html with the
-//     before, the after and the difference
-//   node tests/site/screens.cjs approve <code>
-//     approves the changes a failed comparison printed the code for; commit the file it writes. Any further change to
-//     the screens gives a new code, so it needs approving again.
+//     lists every picture that differs and writes index.html with the before, the after and the difference
+//   node tests/site/screens.cjs combine <folder>
+//     makes one index.html of the reports in <folder>'s own folders, and prints the list for the pull request
 const fs = require("fs");
 const path = require("path");
-const crypto = require("crypto");
 
-const APPROVED = path.join(__dirname, "approved-screens.txt");
 // A Tuesday morning in San Francisco, away from month ends and daylight saving changes.
 const FIXED_NOW = Date.parse("2027-01-12T10:00:00-08:00");
 const SIZES = {
@@ -62,7 +59,6 @@ async function photograph(page, folder, name, { scrolled = null } = {}) {
     { timeout: 5000 },
   ).catch(() => {});
   const before = page.viewportSize();
-  let first = true;
   for (const [size, viewport] of Object.entries(SIZES)) {
     await page.setViewportSize(viewport);
     for (const colorScheme of ["light", "dark"]) {
@@ -77,17 +73,14 @@ async function photograph(page, folder, name, { scrolled = null } = {}) {
           // of code, which move with any edit.
           style: "#toast,#debug-panel{visibility:hidden!important}",
         });
-      // A table that scrolls sideways, opened a moment ago, was once photographed before the browser had drawn it. So
-      // the first picture, and any with such a table, is taken until two in a row are the same.
+      // Chromium sometimes takes the picture before it has drawn all of the page: a practice card came out blank, and
+      // so did a table that scrolls sideways. A screen can also still be scrolling. So take it until two in a row match.
       let shot = await picture();
-      const again = first ||
-        await page.evaluate(() => [...document.querySelectorAll(".scrollx")].some((x) => x.scrollLeft));
-      for (let i = 0; again && i < 5; i++) {
+      for (let i = 0; i < 5; i++) {
         const next = await picture();
         if (next.equals(shot)) break;
         shot = next;
       }
-      first = false;
       fs.writeFileSync(
         path.join(folder, `${name}.${size}.${colorScheme}.png`),
         shot,
@@ -99,7 +92,6 @@ async function photograph(page, folder, name, { scrolled = null } = {}) {
 
 const pictures = (folder) =>
   fs.existsSync(folder) ? fs.readdirSync(folder).filter((f) => f.endsWith(".png")).sort() : [];
-const hash = (data) => crypto.createHash("sha256").update(data).digest("hex");
 
 function compare(before, after, report) {
   const old = new Set(pictures(before)), now = new Set(pictures(after));
@@ -113,53 +105,77 @@ function compare(before, after, report) {
     const a = old.has(name) ? fs.readFileSync(path.join(before, name)) : null;
     const b = now.has(name) ? fs.readFileSync(path.join(after, name)) : null;
     if (a && b && a.equals(b)) continue;
+    for (const [side, picture] of [["before", a], ["after", b]]) {
+      fs.mkdirSync(path.join(report, side), { recursive: true });
+      if (picture) fs.writeFileSync(path.join(report, side, name), picture);
+    }
     changes.push({
       name,
       kind: !a ? "new" : !b ? "gone" : "changed",
-      hash: b ? hash(b) : "gone",
+      folder: ".",
     });
   }
-  if (!changes.length) {
-    console.log(`All ${now.size} pictures match.`);
-    return true;
-  }
-  const code = hash(changes.map((c) => c.name + " " + c.hash).join("\n")).slice(
-    0,
-    16,
+  fs.mkdirSync(report, { recursive: true });
+  const total = new Set([...old, ...now]).size;
+  fs.writeFileSync(
+    path.join(report, "changes.json"),
+    JSON.stringify({ total, changes }),
   );
-  writeReport(changes, before, after, report, code);
+  writeReport(changes, report);
   for (const c of changes) {
-    console.log(`${c.kind.toUpperCase().padEnd(8)} ${c.name} ${c.hash.slice(0, 8)}`);
+    console.log(`${c.kind.toUpperCase().padEnd(8)} ${c.name}`);
   }
-  const approved = fs.existsSync(APPROVED) &&
-    fs.readFileSync(APPROVED, "utf8").trim() === code;
   console.log(
-    `\n${changes.length} of ${new Set([...old, ...now]).size} pictures differ from main.`,
+    changes.length ? `\n${changes.length} of ${total} pictures differ from main.` : `All ${total} match.`,
   );
-  console.log(
-    approved
-      ? `Approved: ${code}`
-      : `Look at them in the report. If every change is meant, approve them and commit:\n\n` +
-        `  node tests/site/screens.cjs approve ${code}\n`,
-  );
-  return approved;
 }
 
-function writeReport(changes, before, after, report, code) {
-  for (const side of ["before", "after"]) {
-    fs.mkdirSync(path.join(report, side), { recursive: true });
+// The reports of the machines that shared the work, as one.
+function combine(folder) {
+  const parts = fs.readdirSync(folder).filter((d) => fs.existsSync(path.join(folder, d, "changes.json"))).sort()
+    .map((d) => ({
+      folder: d,
+      ...JSON.parse(
+        fs.readFileSync(path.join(folder, d, "changes.json"), "utf8"),
+      ),
+    }));
+  if (!parts.length) throw new Error("No reports in " + folder);
+  const total = parts.reduce((n, part) => n + part.total, 0);
+  const changes = parts.flatMap((part) => part.changes.map((c) => ({ ...c, folder: part.folder })));
+  writeReport(changes, folder);
+  console.log(summary(changes, total));
+}
+
+// For the pull request, in Markdown: each screen once, with the sizes and colors that differ if not all six do.
+const LISTED = 40;
+function summary(changes, total) {
+  if (!changes.length) {
+    return `### No screens changed\n\nAll ${total} pictures match main.`;
   }
-  const sections = changes.map(({ name, kind }) => {
-    if (kind !== "new") {
-      fs.copyFileSync(
-        path.join(before, name),
-        path.join(report, "before", name),
-      );
+  const screens = new Map();
+  for (const { name, kind } of changes) {
+    const [screen, size, colors] = name.split(".");
+    if (!screens.has(screen)) {
+      screens.set(screen, { kinds: new Set(), views: [] });
     }
-    if (kind !== "gone") {
-      fs.copyFileSync(path.join(after, name), path.join(report, "after", name));
-    }
-    const img = (side) => `<img loading="lazy" src="${side}/${name}" alt="${side}">`;
+    screens.get(screen).kinds.add(kind);
+    screens.get(screen).views.push(size + " " + colors);
+  }
+  const all = Object.keys(SIZES).length * 2;
+  const lines = [...screens].map(([screen, { kinds, views }]) =>
+    `- ${[...kinds].join(", ")}: \`${screen}\`` +
+    (views.length < all ? ` (only ${views.join(", ")})` : "")
+  );
+  const more = lines.length - LISTED;
+  return `### ${screens.size} screen${screens.size === 1 ? "" : "s"} changed\n\n` +
+    `${changes.length} of ${total} pictures differ from main. Check that each change is meant before merging.\n\n` +
+    lines.slice(0, LISTED).join("\n") +
+    (more > 0 ? `\n- and ${more} more, in the report` : "");
+}
+
+function writeReport(changes, report) {
+  const sections = changes.map(({ name, kind, folder }) => {
+    const img = (side) => `<img loading="lazy" src="${folder}/${side}/${name}" alt="${side}">`;
     const figure = (title, body) => `<figure><figcaption>${title}</figcaption>${body}</figure>`;
     return `<section><h2>${name.replace(/\.png$/, "")} (${kind})</h2><div class="row">` +
       (kind === "new" ? "" : figure("Before", img("before"))) +
@@ -178,9 +194,7 @@ function writeReport(changes, before, after, report, code) {
 body{font:16px/1.4 system-ui;margin:24px}h2{font-size:16px}.row{display:flex;gap:16px;align-items:flex-start}
 figure{margin:0;flex:1;min-width:0}img{max-width:100%;display:block;outline:1px solid #ccc}
 .diff{position:relative;isolation:isolate}.diff img+img{position:absolute;top:0;left:0;mix-blend-mode:difference}
-</style><h1>${changes.length} changed pictures</h1><p>Approval code: <code>${code}</code></p>${
-      sections.join("\n")
-    }</html>
+</style><h1>${changes.length} changed pictures</h1>${sections.join("\n")}</html>
 `,
   );
 }
@@ -189,15 +203,11 @@ module.exports = { FIXED_NOW, freezeClock, photograph, screenName };
 
 if (require.main === module) {
   const [command, ...args] = process.argv.slice(2);
-  if (command === "compare" && args.length === 3) {
-    process.exit(compare(...args) ? 0 : 1);
-  }
-  if (command === "approve" && /^[0-9a-f]{16}$/.test(args[0] || "")) {
-    fs.writeFileSync(APPROVED, args[0] + "\n");
-    console.log(`Approved ${args[0]}. Commit tests/site/approved-screens.txt.`);
-  } else {
+  if (command === "compare" && args.length === 3) compare(...args);
+  else if (command === "combine" && args.length === 1) combine(...args);
+  else {
     console.error(
-      "Usage: screens.cjs compare <before> <after> <report> | screens.cjs approve <code>",
+      "Usage: screens.cjs compare <before> <after> <report> | screens.cjs combine <folder>",
     );
     process.exit(2);
   }

@@ -117,23 +117,22 @@ function and argument the site uses against the real schema. Uses `PGHOST`/`PGUS
 127.0.0.1 / postgres / postgres). Every screen is checked for sideways scrolling. Options:
 `DEVICE="iPhone 13"` (or any Playwright device, such as `"Pixel 7"` or `"iPhone SE"`) runs it as that phone; `DARK=1`
 in dark mode; `AXE=tests/site/node_modules/axe-core/axe.min.js` (installed by the browser test setup) also runs axe-core's WCAG 2.1 A and AA
-checks on every screen; `SITE_TEST_DB=name` picks the scratch database, for runs side by side; `SHOTS=/some/dir`
-saves screenshots. GitHub Actions runs the phone and axe-core checks together in the Browser on phone workflow.
+checks on every screen; `SITE_TEST_DB=name` picks the scratch database, for runs side by side; `ONLY=booking,payments`
+runs just those scenarios; `SHOTS=/some/dir` saves screenshots. GitHub Actions runs the phone and axe-core checks together in the Browser on phone workflow.
 
 **Screenshot comparison.** On every pull request, the [Screens workflow](../.github/workflows/screens.yml) runs the
 browser suite twice, on `main` and on the pull request, and photographs the last screen of every scenario on a phone, a
 tablet and a desktop, in light and dark. It also photographs the page scrolled down, with the account
 menu closed and open. The date is fixed (`FIXED_NOW` in `tests/site/screens.cjs`), so a picture
-changes only when the site or a scenario does. If any picture differs, the check fails and attaches a `screen-changes`
-report: open its `index.html` for the before, the after and the difference. No pictures are kept in the repo.
+changes only when the site or a scenario does. A changed picture doesn't fail the check. The check lists the changed
+screens in a comment on the pull request, with a link to a `screen-changes` report: open its `index.html` for the before,
+the after and the difference. **Look at the list before merging: nothing else stops a change nobody meant.** No pictures
+are kept in the repo. The check does fail if a scenario breaks.
 
-When every change is meant, approve that exact set with the code the check printed, and commit the file it writes:
+Three machines share the scenarios (`tests/site/parts.cjs` splits them), and each photographs both `main` and the pull
+request. A new scenario needs a line in that file.
 
-```bash
-node tests/site/screens.cjs approve <code>
-```
-
-Any later change to the screens gives a new code and needs approving again. To compare locally:
+To compare locally:
 
 ```bash
 git worktree add /tmp/main origin/main
@@ -178,7 +177,7 @@ published copy, to check `site/sw.js`, `site/offline.html` and `site/saved-sched
 LAYOUT=1 node tests/site/smoke.cjs
 ```
 
-**Layout checks** (`tests/site/layout.cjs`), at the end of every scenario, also run by the Screens workflow:
+**Layout checks** (`tests/site/layout.cjs`), at the end of every scenario, also run by the Screens workflow, in four parts side by side:
 
 - Nothing moves by itself: anything the browser reports moving up or down by more than 2 pixels, without a tap just
   before, fails. So does anything on screen that moves when the page fetches and redraws with no news.

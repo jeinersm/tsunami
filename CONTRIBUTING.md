@@ -43,7 +43,7 @@ node tests/site/smoke.cjs
 
 - **Database migrations:** Keep migration timestamps strictly monotonic, keep new SQL lines to 120 characters, run `scripts/schema_snapshot.sh`, and commit the updated `supabase/schema.sql`, `docs/data-model.md`, and `supabase/functions/_shared/db_types.ts`.
 - **New callable database functions:** Add a corresponding entry to `tests/callable_functions.txt`.
-- **Intentional UI changes:** If the `Screens` CI workflow reports expected visual diffs, approve the printed hash with `node tests/site/screens.cjs approve <hash>` and commit the approval file.
+- **UI changes:** The `Screens` CI workflow lists every changed screen in a comment on the pull request. Check that each one is meant before merging.
 
 ## Submitting a pull request
 
