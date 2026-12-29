@@ -117,6 +117,11 @@ Migration from TeamUp
   removal or practice cancellation refunds in full; `refund_policy = 'none'` events refund nothing. What is owed is saved
   with the cancellation and sent from `refunds_due()`, so every caller can be repeated safely.
 - Drop-in price is `practices.fee_cents`, else `settings.drop_in_cents`. **It is 0 (free) until a coach sets it**, so nothing charges by accident.
+- Who sees names on rosters (James, Dec 28: a setting, so the club can change its mind; built in 20261229210000).
+  Setup, "Who sees names" (`settings.roster_names`): anyone with an account, players who have been to a practice (the
+  start; TeamUp history counts), only people going to that one, or nobody. It covers practice rosters and cards,
+  tournaments, club events and the season screen's most shared practice days. Always: players see themselves and the
+  counts, coaches and admins see everyone, and players can't read the roster of a practice that is over.
 - Roster view exposes only first name + last initial. Phone, emergency contact and USAW details are visible to coaches only.
 - Staff levels (James, Dec 14; migrations 023/024, deployed Dec 15): `profiles.role` is `player`, `coach` or
   `admin`. **Admin** = everything (what "coach" meant before 024; 024 turns every existing coach into an admin).
@@ -167,7 +172,8 @@ Migration from TeamUp
   practices still to come. A pool's notes reach a practice by the pool's name, and only players with a spot see them.
 - Club events (built Dec 28 in 20261229150000): one guest each at most, and none at a members-only event. Taking a shift
   also says you're going; saying you can't go gives the shift back. A shift someone has taken can't be removed or cut
-  below the number who took it. Members see who is going by first name and last initial.
+  below the number who took it. Members see who is going by first name and last
+  initial, when "Who sees names" lets them.
 - Volunteer shifts (from the plan): coaches record finished shifts, each event shift once per person, from
   the event's start. Closing an account deletes the person's answers, shifts and ABC certificate date.
 - Pausing your own membership (built Dec 28 in 20261229160000; limits from the plan): refused over a spot or waitlist

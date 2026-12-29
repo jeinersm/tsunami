@@ -30,6 +30,7 @@ import {
   tierName,
   until,
   what,
+  whyNoNames,
 } from "./app-state.js?v=__BUILD__";
 import {
   cancelMine,
@@ -531,6 +532,9 @@ function tagsLine(p) {
 }
 function rosterBlock(p, b) {
   const rows = [];
+  const listed = [...b.field.going, ...b.goalie.going, ...b.field.wait, ...b.goalie.wait];
+  const alone = !isStaff() && listed.every((x) => x.user_id && x.user_id === S.session?.user.id);
+  const hidden = alone && b.total + b.field.waiting + b.goalie.waiting > listed.length;
   const row = (x, detail) => {
     // Unlinked TeamUp bookings expose no account ID or private identifying details.
     const key = x.user_id ? "player:" + x.user_id : JSON.stringify(["teamup", x.display_name, x.role, x.created_at]);
@@ -547,6 +551,13 @@ function rosterBlock(p, b) {
   }
   for (const r of ["field", "goalie"]) {
     for (const x of b[r].wait) rows.push(row(x, roleName(r, p) + " waitlist #" + x.place));
+  }
+  if (hidden) {
+    rows.push(h("p", {
+      class: "muted",
+      "data-k": "no-names",
+      text: isPast(p) ? "Players can't see names once it's over." : whyNoNames(),
+    }));
   }
   return h("div", { class: "roster" }, rows.length ? rows : h("span", { class: "eyebrow", text: "No one yet" }));
 }
@@ -714,7 +725,7 @@ export function card(p) {
 // next week isn't buried under twelve weeks of cards. Coaches keep full cards (they add players and edit).
 export const notOpenYet = (p) =>
   !isStaff() && !isPast(p) && S.now < opensFor(p) && !S.mine[p.id] && !S.invites[p.id] &&
-  !(S.counts[p.id]?.preview || []).length &&
+  !(S.counts[p.id]?.field_taken || S.counts[p.id]?.goalie_taken) &&
   !(S.counts[p.id]?.field_waitlist || S.counts[p.id]?.goalie_waitlist);
 // The short row: date, name, time, and one line under it. Also used for the schedule people see before signing in.
 export function shortCard(p, chip, line) {

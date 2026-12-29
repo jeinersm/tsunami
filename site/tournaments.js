@@ -1,9 +1,9 @@
 // @ts-check
 // The tournaments page: the calendar, each player's answer, and the coach's roster and teams. The database decides who
 // has a spot (20261228120000). The calendar also supplies the Pacific date ranges for Golden Gate mode.
-import { ask, isAdmin, isStaff, leaveFor, refuseIfPaused, S } from "./app-state.js?v=__BUILD__";
+import { ask, isAdmin, isStaff, leaveFor, refuseIfPaused, S, whyNoNames } from "./app-state.js?v=__BUILD__";
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
-import { add, F, fill, h, money, pacificDate } from "./view-helpers.js?v=__BUILD__";
+import { add, F, fill, h, money, pacificDate, plural } from "./view-helpers.js?v=__BUILD__";
 
 const calendarDate = (day) =>
   F(new Date(day + "T12:00:00Z"), { weekday: "short", month: "short", day: "numeric", year: "numeric" });
@@ -463,6 +463,10 @@ const names = (rows) => rows.map((player) => player.name).join(", ");
 
 // What players see: who has a spot, by team once the teams are published.
 function whoIsIn(tournament, roster) {
+  const total = (tournament.field_taken || 0) + (tournament.goalie_taken || 0);
+  if (total > roster.length && roster.length <= (tournament.my_status === "spot" ? 1 : 0)) {
+    return h("p", { class: "muted", text: plural(total, "player") + " in. " + whyNoNames() });
+  }
   if (!roster.length) return null;
   const group = (title, rows) => rows.length ? h("p", {}, h("b", { text: title + ": " }), names(rows)) : null;
   const byTeam = tournament.teams_published;

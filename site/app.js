@@ -446,17 +446,18 @@ async function readExtras() {
   ]);
 }
 async function readTournamentScreen() {
-  const [feature, tournaments, tournamentRosters] = await Promise.all([
+  const [feature, tournaments, tournamentRosters, settings] = await Promise.all([
     import("./tournaments.js?v=__BUILD__").then(async (m) => {
       await m.readExtras();
       return m;
     }),
     rpc("tournament_calendar"),
     rpc("tournament_rosters"),
+    readSettings(),
   ]);
   tournamentsPage = feature.tournamentsPage;
   feature.paymentReturn(tournaments, () => refresh({ background: true }), toast);
-  return { tournaments, tournamentRosters };
+  return { tournaments, tournamentRosters, settings };
 }
 
 let activeRefresh = null;
