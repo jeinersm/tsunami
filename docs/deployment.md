@@ -26,7 +26,8 @@ steps below.
 `.github/workflows/deploy.yml` runs when a merge to `main` changes a migration, an Edge Function or
 `supabase/config.toml`, or by hand from Actions, **Deploy to production**.
 
-1. The full test suite runs, and the run's summary lists the migrations it would apply.
+1. It waits for the full test suite, which every merge to `main` runs once (`tested.yml`; the site publish waits for the
+   same run). The run's summary lists the migrations it would apply.
 2. If the tests pass, it goes straight on. Nothing waits for an approval, migrations included: James's OK to merge is
    the go-ahead (James, Dec 23). So a pull request with a migration must say so when asking him to merge.
 3. Staging gets the same migrations and functions, alongside the tests (see [Staging](#staging)). If that fails,
@@ -39,6 +40,7 @@ If a merge changes the site as well, the site's own publish run usually ends ear
 isn't ready yet. Its notice says so, and the deploy starts it again. It fails only if something else is wrong, or if no
 deploy is running to bring what is missing.
 
+- **The tests failed:** re-run the failed jobs in the commit's **Tests** run, then the failed job here.
 - **A migration fails:** that migration is rolled back and the run stops; earlier ones stay applied. Fix it in a new
   pull request.
 - **A later step fails:** re-run the failed job. What is already in place is skipped.
