@@ -295,7 +295,9 @@ export function manageBlock(p) {
         "div",
         { class: "msg warn" },
         h("b", { text: "Canceled" }),
-        p.fee > 0 ? "Everyone who paid by card was refunded in full." : "Everyone was taken off the list.",
+        p.fee > 0
+          ? "Everyone who paid by card gets a full refund. Any that haven't gone through are in Coach tools, Today, under Needs attention."
+          : "Everyone was taken off the list.",
       )
       : null,
     isPast(p) && rows.length
