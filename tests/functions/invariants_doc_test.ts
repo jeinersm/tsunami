@@ -41,11 +41,18 @@ Deno.test("docs/threat-model.md: every risk names a proof or says it is accepted
   assertEquals(risks.length >= 15, true);
   assertEquals(unhandled(risks), []);
 });
+// Follow psql \ir includes (e.g. tests/db_test.sql -> tests/db/*.sql) so docs can keep naming the entry file.
+function readProofFile(file: string): string {
+ const text = readRepo(file);
+ if (!file.endsWith(".sql")) return text;
+ const dir = file.includes("/") ? file.slice(0, file.lastIndexOf("/") + 1) : "";
+ return [text, ...[...text.matchAll(/^\\ir\s+(\S+)/gm)].map((m) => readRepo(dir + m[1]))].join("\n");
+}
 
 Deno.test("every check the promises, flows and threat model pages name exists in the file it names", () => {
   const missing = [...promises, ...failures, ...risks].flatMap((p) => p.proofs).filter(({ file, name }) => {
     try {
-      return !readRepo(file).includes(name);
+      return !readProofFile(file).includes(name);
     } catch {
       return true;
     }
