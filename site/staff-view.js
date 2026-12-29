@@ -741,6 +741,7 @@ export function loadCoach() {
       readCoachMembers: members.readCoachMembers,
       readCoachPayments: payments.readCoachPayments,
       readCoachSetup: setup.readCoachSetup,
+      later: setup.later,
       loadCoachPractices: practices.loadCoachPractices,
       renderCoachPractices: practices.renderCoachPractices,
     };
@@ -880,6 +881,7 @@ function createCoachTools(mods) {
     toast,
     stripeMode: cfg.stripeMode,
     kindName: (kind) => KIND[kind] || kind,
+    featureOn,
     invalidate: () => {
       S.rep = null;
     },
@@ -991,12 +993,15 @@ export function coachView() {
     ];
   }
   const body = S.coachTab === "members"
-    ? coachMembers.view({
-      members: S.members,
-      days: S.membersDays,
-      now: S.now,
-      tiers: S.tiers,
-    })
+    ? [
+      isAdmin() && featureOn("waitlist_intake") ? coachData.later((m) => m.introsPanel(act)) : null,
+      ...coachMembers.view({
+        members: S.members,
+        days: S.membersDays,
+        now: S.now,
+        tiers: S.tiers,
+      }),
+    ].filter(Boolean)
     : S.coachTab === "payments"
     ? coachPayments.view({
       paymentsList: S.paymentsList,
