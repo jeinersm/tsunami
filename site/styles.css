@@ -145,6 +145,12 @@ main{max-width:680px;margin:0 auto;padding:var(--sp-6) var(--sp-6) var(--sp-8);d
 .note{margin:0 var(--sp-6) var(--sp-5);background:var(--foam);border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5);font-size:var(--fs-3)}
 .note b{display:block;font:700 var(--fs-1)/1 var(--body);letter-spacing:.12em;text-transform:uppercase;margin-bottom:var(--sp-3)}
 .going{display:flex;align-items:center;gap:var(--sp-5);padding:var(--sp-5) var(--sp-6);border-top:1px solid var(--line);flex-wrap:wrap}
+/* The pool fills up (pool() in practice-card.js): level water that breaks into a wave when there are enough to scrimmage. */
+.filling{flex:0 0 calc(100% + 2*var(--sp-6));height:24px;margin:0 calc(-1*var(--sp-6)) calc(-1*var(--sp-5));overflow:hidden;background:var(--foam)}
+.filling i{display:block;height:100%;background:var(--buoy);transform:translateY(calc(100%*(1 - var(--at))))}
+.filling.moving i{animation:fill-pool .9s ease-out var(--gone)}
+@keyframes fill-pool{from{transform:translateY(calc(100%*(1 - var(--from))))}}
+.filling.full i{-webkit-mask:var(--waves) 0 0/80px 20px repeat-x,linear-gradient(#000 0 0) 0 19px/100% 5px no-repeat;mask:var(--waves) 0 0/80px 20px repeat-x,linear-gradient(#000 0 0) 0 19px/100% 5px no-repeat}
 .avs{display:flex}
 .av{width:26px;height:26px;border-radius:var(--r-pill);display:grid;place-items:center;font:700 var(--fs-1)/1 var(--body);color:var(--white);border:2px solid var(--card);margin-left:calc(-1*var(--sp-4))}
 .avs .av:first-child{margin-left:0}
@@ -429,7 +435,8 @@ ul.plain li{margin:var(--sp-2) 0}
 .scrollx{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .scrollx table{min-width:460px}
 /* "You're in!" and a spot that opened: a wave along the top, which rolls in once. */
-.wave{height:20px;background:var(--panel-accent);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='20'%3E%3Cpath d='M0 12Q20 -4 40 12T80 12V20H0Z'/%3E%3C/svg%3E") 0 0/80px 20px repeat-x;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='20'%3E%3Cpath d='M0 12Q20 -4 40 12T80 12V20H0Z'/%3E%3C/svg%3E") 0 0/80px 20px repeat-x}
+.wave,.filling{--waves:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='20'%3E%3Cpath d='M0 12Q20 -4 40 12T80 12V20H0Z'/%3E%3C/svg%3E")}
+.wave{height:20px;background:var(--panel-accent);-webkit-mask:var(--waves) 0 0/80px 20px repeat-x;mask:var(--waves) 0 0/80px 20px repeat-x}
 .just-in,.pay:has(.wave){border-radius:var(--r-2);overflow:hidden;background:var(--panel-you);padding:0 var(--sp-5) var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-4)}
 :is(.just-in,.pay)>.wave{margin:0 calc(-1*var(--sp-5));transform:scaleY(-1)}
 .game b,.just-in h4{margin:0;font:500 var(--fs-5)/1.1 var(--display)}
