@@ -2,7 +2,7 @@
 // (tests/site/fake-supabase.js), then checks every table, column, filter, database function and argument
 // the page used against the real schema (all migrations applied to a scratch local Postgres database).
 //
-// The scenarios are in tests/site/scenarios/, run in the order below; harness.cjs has what they share.
+// The scenarios are in tests/site/scenarios/, run in the order parts.cjs lists them; harness.cjs has what they share.
 //
 // Run from the repo root:  node tests/site/smoke.cjs     (needs Playwright with Chromium, and local Postgres)
 //
@@ -15,36 +15,18 @@
 //                                            sizes in light and dark, for tests/site/screens.cjs to compare
 //   LAYOUT=1                                 also check that nothing moves by itself and that every screen holds up with
 //                                            very long names, a 320-pixel phone and large text (layout.cjs)
+//   ONLY=booking,payments                    run just those scenarios, to split the work between runs side by side
+//                                            (parts.cjs). Skips the checks that need every scenario or none of them.
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
-const { badText, axeFound, crowded, failureCount, moved, ok, SCREENS, serve, setupSeen, sideways, SITE } = require(
-  "./harness.cjs",
-);
+const { axeFound, badText, crowded, failureCount, moved, newScreen, ok, SCREENS, serve, setupSeen, sideways, SITE } =
+  require("./harness.cjs");
 const { testPasswordRecovery } = require("./password-recovery.cjs");
 const { layoutProblems } = require("./layout.cjs");
 const { paletteChecks } = require("./palette.cjs");
 const { smallTaps } = require("./taps.cjs");
-const { testLoadingAndInstall } = require("./scenarios/loading-and-install.cjs");
-const { testSchedule } = require("./scenarios/schedule.cjs");
-const { testBooking } = require("./scenarios/booking.cjs");
-const { testWaitlistAndCancel } = require("./scenarios/waitlist-and-cancel.cjs");
-const { testCoachPractices } = require("./scenarios/coach-practices.cjs");
-const { testCheckIn } = require("./scenarios/check-in.cjs");
-const { testEventsAndNewPlayers } = require("./scenarios/events-and-new-players.cjs");
-const { testMembers } = require("./scenarios/members.cjs");
-const { testPayments } = require("./scenarios/payments.cjs");
-const { testSetup } = require("./scenarios/setup.cjs");
-const { testAccountsFromTeamUp } = require("./scenarios/accounts-from-teamup.cjs");
-const { testUsaWaterPoloStatus } = require("./scenarios/usa-water-polo-status.cjs");
-const { testTeamUpImport } = require("./scenarios/teamup-import.cjs");
-const { testUsaWaterPoloImport } = require("./scenarios/usa-water-polo-import.cjs");
-const { testDiscountsAndDebts } = require("./scenarios/discounts-and-debts.cjs");
-const { testReports } = require("./scenarios/reports.cjs");
-const { testClosingAndKeyboard } = require("./scenarios/closing-and-keyboard.cjs");
-const { testNewVersions } = require("./scenarios/new-versions.cjs");
-const { testTwoStepSignIn } = require("./scenarios/two-step-sign-in.cjs");
-const { testSpeed } = require("./scenarios/speed.cjs");
+const { SCENARIOS } = require("./parts.cjs");
 const { checkSchema } = require("./schema-check.cjs");
 
 (async () => {
@@ -52,44 +34,33 @@ const { checkSchema } = require("./schema-check.cjs");
   const base = "http://127.0.0.1:" + server.address().port;
   // Redrawing only the changed part of a screen can leave a few pixels one shade off, so pictures redraw it whole.
   const browser = await chromium.launch({ args: SCREENS ? ["--disable-partial-raster"] : [] });
-  for (const [good, label] of paletteChecks(SITE)) ok(good, label);
+  // Names this branch doesn't have are skipped: the Screens workflow gives main and the pull request the same list.
+  const only = process.env.ONLY?.split(",");
+  const chosen = Object.keys(SCENARIOS).filter((name) => !only || only.includes(name));
+  if (only) console.log("Scenarios: " + (chosen.join(", ") || "none"));
   try {
-    const backend = fs.readFileSync(path.join(SITE, "config.js"), "utf8").match(
-      /supabaseUrl:\s*"(https:\/\/[^"]+)"/,
-    )[1];
-    await testPasswordRecovery(browser, base, new URL(backend).origin);
-    ok(
-      true,
-      "the bundled SDK saves a new password after a PKCE reset and after entering a reset code in another browser, and refuses a leaked one",
-    );
-
-    const run = { browser, base };
-    await testLoadingAndInstall(run);
-    await testSchedule(run);
-    await testBooking(run);
-    await testWaitlistAndCancel(run);
-    await testCoachPractices(run);
-    await testCheckIn(run);
-    await testEventsAndNewPlayers(run);
-    await testMembers(run);
-    await testPayments(run);
-    await testSetup(run);
-    await testAccountsFromTeamUp(run);
-    await testUsaWaterPoloStatus(run);
-    await testTeamUpImport(run);
-    await testUsaWaterPoloImport(run);
-    await testDiscountsAndDebts(run);
-    await testReports(run);
-    await testClosingAndKeyboard(run);
-    await testNewVersions(run);
-    await testTwoStepSignIn(run);
-    await testSpeed(run);
+    if (!only) {
+      for (const [good, label] of paletteChecks(SITE)) ok(good, label);
+      const backend = fs.readFileSync(path.join(SITE, "config.js"), "utf8").match(
+        /supabaseUrl:\s*"(https:\/\/[^"]+)"/,
+      )[1];
+      await testPasswordRecovery(browser, base, new URL(backend).origin);
+      ok(
+        true,
+        "the bundled SDK saves a new password after a PKCE reset and after entering a reset code in another browser, and refuses a leaked one",
+      );
+    }
+    for (const name of chosen) {
+      newScreen(); // so a screen's name depends on its own scenario, not on what ran before it
+      const [test] = Object.values(require(`./scenarios/${name}.cjs`));
+      await test({ browser, base });
+    }
   } finally {
     await browser.close();
     server.close();
   }
 
-  checkSchema();
+  if (!only) checkSchema();
   ok(
     setupSeen.size === 0,
     'a configured site never shows "This site isn\'t set up yet", not even while it starts' +
