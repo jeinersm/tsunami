@@ -43,11 +43,15 @@ public.coach_end_pause(uuid) | authenticated | admin,own
 public.coach_failed_payments(integer) | authenticated | coach
 public.coach_find_walk_in_players(uuid,text) | authenticated | admin
 public.coach_grant_credits(uuid,text[],integer,date,text,text) | authenticated | coach,own
+public.coach_intros() | authenticated | admin
 public.coach_invite_staff(text,public.app_role) | authenticated | admin,own
 public.coach_invite(uuid,text) | authenticated | coach,own
 public.coach_mark_paid(uuid) | authenticated | coach
+public.coach_mark_registered(uuid,uuid,boolean) | authenticated | coach,own
 public.coach_mark_tournament_paid(uuid,uuid,boolean) | authenticated | admin,own
 public.coach_save_compliance(uuid,text,uuid,text,date,text) | authenticated | admin,own
+public.coach_save_tournament_extras(uuid,text[],boolean,integer,boolean,text) | authenticated | coach
+public.coach_set_pause_limits(integer,integer,integer) | authenticated | admin,own
 public.coach_voting_members() | authenticated | admin
 public.coach_member_credits(uuid) | authenticated | coach
 public.coach_member_history(uuid) | authenticated | coach
@@ -79,7 +83,7 @@ public.coach_renewals(integer) | authenticated | admin
 public.coach_review_money_problem(text,text) | authenticated | coach,own
 public.coach_revoke_credits(uuid) | authenticated | coach
 public.coach_save_discount_code(uuid,text,integer,date,date,integer,boolean,uuid[],boolean,text,text) | authenticated | coach,own
-public.coach_save_pause(uuid,date,date,text) | authenticated | admin,own
+public.coach_save_pause(uuid,date,date,text) | authenticated | admin
 public.coach_save_plan(uuid,jsonb) | authenticated | coach,own
 public.coach_save_play(text,text,jsonb,text,uuid,boolean) | authenticated | coach,own
 public.coach_save_tournament_caps(uuid,jsonb) | authenticated | coach,own
@@ -123,6 +127,7 @@ public.coach_usawp_preview(uuid) | authenticated | coach
 public.coach_usawp_stage(text,jsonb) | authenticated | coach,own
 public.coach_usawp_undo(uuid) | authenticated | coach
 public.coach_waive_owed(uuid) | authenticated | coach
+public.coach_welcome_intro(uuid,boolean) | authenticated | admin,own
 public.confirm_my_profile(jsonb) | authenticated | own
 public.is_admin() | authenticated | own
 public.is_coach() | authenticated | admin
@@ -131,6 +136,13 @@ public.my_account_closing() | authenticated | own
 public.my_account_credit() | authenticated | own
 public.my_cancellation_quote(uuid) | authenticated | own
 public.my_data() | authenticated | own
+public.my_intro() | authenticated | own
+public.my_pause_options() | authenticated | own
+public.my_welcome_back() | authenticated | own
+public.pause_my_membership(date,date) | authenticated | own
+public.remove_my_pause(uuid) | authenticated | own
+public.save_my_intro(text,boolean,text) | authenticated | own
+public.save_my_tournament_extras(uuid,text,text,text) | authenticated | own
 public.set_my_member_status(text) | authenticated | own
 public.admin_grants_by_reason(date,date) | authenticated | admin
 public.admin_treasurer_summary(date,date) | authenticated | admin
@@ -183,6 +195,7 @@ public.staff_set_teams(jsonb,jsonb) | authenticated | coach
 public.switch_role(uuid) | authenticated | own
 public.team_news_feed() | authenticated | coach,own
 public.tournament_calendar() | authenticated | own
+public.tournament_extras_feed() | authenticated | coach,own
 public.tournament_rosters() | authenticated | coach,own
 # How many spots TeamUp bookings still hold at a practice; a count, no names.
 teamup.reserved(uuid,text) | authenticated | public
