@@ -1299,7 +1299,9 @@ const inviteNeeds = () =>
     )
   );
 function needsYou() {
-  const steps = setupSteps(), todo = steps.filter((x) => !x.done);
+  const steps = setupSteps();
+  // The welcome back card (lifecycle.js) already lists the agreements.
+  const todo = steps.filter((x) => !x.done && !(S.lifecycle?.back && x.section === "agreements"));
   const rows = [
     ...heldNeeds(),
     ...owedNeeds(),
@@ -1453,6 +1455,7 @@ export function practicesView() {
     bookingWarning,
     ...statusBanners(),
     ...(S.news?.() || []),
+    ...(S.lifecycle?.view() || []),
     needsYou(),
     rebookRow(),
     seasonRow(),

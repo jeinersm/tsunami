@@ -1,0 +1,41 @@
+name: Bug report
+description: Report a problem with practice signup, payments, or Coach tools
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. If this is a **security vulnerability**, please follow [SECURITY.md](../../SECURITY.md) instead of opening a public issue.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe what went wrong and what you expected to happen instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the steps needed to trigger the issue.
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+        3. See error ...
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Device and browser
+      description: For example, iPhone 15 / Safari, Pixel 7 / Chrome, or macOS / Firefox.
+      placeholder: iPhone 15, iOS 18, Safari
+
+  - type: textarea
+    id: debug-log
+    attributes:
+      label: Debug log or screenshots (optional)
+      description: If the issue happens on your phone or browser, you can open the site with `?debug=1`, reproduce it, and paste the copied log here. Do not include passwords or personal contact details.

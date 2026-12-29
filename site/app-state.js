@@ -96,6 +96,10 @@ export const FEATURE_DEFAULTS = Object.freeze({
   club_events: false,
   volunteer_ledger: false,
   off_stripe_ledger: false,
+  self_service_pause: false,
+  alumni_mode: false,
+  waitlist_intake: false,
+  tournaments_igla: false,
 });
 export const featureOn = (key, settings = S.settings) => settings?.features?.[key] ?? FEATURE_DEFAULTS[key] ?? false;
 export let busy = false;
