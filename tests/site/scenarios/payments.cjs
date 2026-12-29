@@ -1,6 +1,6 @@
 // Coach tools, Payments: refunds, packs, long lists and failed membership renewals.
 // Called by smoke.cjs.
-const { done, ok, openCoach, page } = require("../harness.cjs");
+const { done, ok, openCoach, page, shows } = require("../harness.cjs");
 const { fixtures, OTHER, PACK_QUOTE, practice } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
 
@@ -501,15 +501,10 @@ async function testPayments({ browser, base }) {
     fixtures({ membership: pastDue }),
     "#account",
   );
-  await t.p.locator("#membership").waitFor();
   ok(
-    await t.p.locator("#membership").getByText(
-      /Your last payment didn't go through\. Stripe will try again/,
-    )
-      .isVisible() &&
-      await t.p.locator("#membership").getByRole("button", {
-        name: "Manage billing",
-      }).isVisible(),
+    await shows(
+      t.p.locator("#membership").getByText(/Your last payment didn't go through\. Stripe will try again/),
+    ) && await shows(t.p.locator("#membership").getByRole("button", { name: "Manage billing" })),
     "Account page: still covered for now, with Manage billing to update the card",
   );
   await done(t);
@@ -526,11 +521,8 @@ async function testPayments({ browser, base }) {
     }),
     "#account",
   );
-  await t.p.locator("#membership").waitFor();
   ok(
-    await t.p.locator("#membership").getByText(
-      /isn't covering practices right now/,
-    ).isVisible(),
+    await shows(t.p.locator("#membership").getByText(/isn't covering practices right now/)),
     "after the day of cover, the Account page says it is not covering practices",
   );
   await done(t);
@@ -573,11 +565,12 @@ async function testPayments({ browser, base }) {
     fixtures({ membership: carryOver }),
     "#account",
   );
-  await t.p.locator("#membership").waitFor();
   ok(
-    await t.p.locator("#membership").getByText(
-      /bank payment for your Annual membership didn't go through.*card or another bank account/,
-    ).isVisible(),
+    await shows(
+      t.p.locator("#membership").getByText(
+        /bank payment for your Annual membership didn't go through.*card or another bank account/,
+      ),
+    ),
     "Account page, still covered: the failed bank payment, and to buy again by card or another bank account",
   );
   await done(t);
@@ -595,12 +588,8 @@ async function testPayments({ browser, base }) {
     }),
     "#account",
   );
-  await t.p.locator("#membership").waitFor();
   ok(
-    await t.p.locator("#membership").getByText(
-      /bank payment for your Annual membership didn't go through/,
-    )
-      .isVisible(),
+    await shows(t.p.locator("#membership").getByText(/bank payment for your Annual membership didn't go through/)),
     "Account page, no membership: the failed bank payment is shown too",
   );
   await done(t);
