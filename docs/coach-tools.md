@@ -87,6 +87,8 @@ The row at the top has four groups: **Today** (Practices), **People** (Members, 
   within the limits in Setup (14 to 60 days, twice in 12 months to begin with). Admins can still pause anyone.
 - **Welcome back steps** (off until an admin turns them on): players returning after 90 days or a break see USA Water
   Polo, agreements and membership in one list above the practices.
+- **New accounts to clear** (shown once Setup limits what new accounts can book): who is waiting, how often each has
+  come, and a Clear button. One player's own page has the same choice, under Booking.
 - **New player introductions** (off until an admin turns them on): players who haven't been to a practice can say hello.
   Members lists them, Tsunami Swim members first, with a button to mark each one welcomed.
 - **Tournament extras** (off until an admin turns them on): divisions, a USA Water Polo Silver check, volunteer shifts,
@@ -100,7 +102,7 @@ The row at the top has four groups: **Today** (Practices), **People** (Members, 
   **Failed membership payments** (Stripe's retries, and when coverage stops).
 - **Setup**: a **pause switch** for bookings and payments (admins; for the switch from TeamUp or a problem after
   opening: players cannot book, claim, switch role, pay or buy, while Stripe events, refunds, emails, canceling and
-  coach actions carry on; held spots get back the time lost on resume), **feature switches** (below), prices and refund rules (with who changed them last), **who sees names** on rosters (four choices, with an example of what each kind of player would see), tiers, agreements (code of conduct, privacy
+  coach actions carry on; held spots get back the time lost on resume), **feature switches** (below), prices and refund rules (with who changed them last), **who sees names** on rosters (four choices, with an example of what each kind of player would see), **what new accounts can book** (any practice, Saturdays only, or nothing, until an admin clears them), tiers, agreements (code of conduct, privacy
   policy and the USA Water Polo agreement, versioned; a new version keeps the statements players tick, one per line,
   unless the coach edits them, and asks everyone to agree again unless the coach unticks that; the USA Water Polo
   agreement has statements for members and for players on a trial, and players say which applies; "Fix text" never
