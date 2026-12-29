@@ -1,3 +1,4 @@
+// @ts-check
 // Staff tools on the schedule and the Coach tools shell: two-step sign-in, a practice's roster and attendance, adding
 // a player after a session, what is owed, and loading Coach tools' code (only for staff) and wiring its tabs.
 import { fieldError } from "./problems.js?v=__BUILD__";
@@ -110,7 +111,8 @@ async function verifyCode(factorId, code) {
   }
   S.mfa = { factors: null, enrolling: null };
   // Leave the code box, or the page would keep waiting for typing to finish before showing coach tools.
-  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement || focused instanceof SVGElement) focused.blur();
 }
 function twoStepPanel() {
   if (!S.mfa.factors && !S.mfa.err) {
@@ -506,7 +508,7 @@ function rosterTools(rows, p, copyOk = true) {
 export function staffBlock(p) {
   const rows = (S.staffRows || []).filter((s) => s.practice_id === p.id)
     .sort((a, b) =>
-      (a.status === "waitlist") - (b.status === "waitlist") ||
+      Number(a.status === "waitlist") - Number(b.status === "waitlist") ||
       (a.role > b.role ? 1 : a.role < b.role ? -1 : ms(a.created_at) - ms(b.created_at))
     );
   const going = rows.filter((s) => s.status === "confirmed");
@@ -709,6 +711,7 @@ async function removePlayer(s) {
 }
 /* ---------- coach tools: Practices, Members, Payments, Setup ---------- */
 // Four groups in one row. A group with one section opens it; the others open a short list.
+/** @type {[name: string, sections: [key: string, label: string][]][]} */
 const COACH_GROUPS = [
   ["Today", [["practices", "Practices"]]],
   ["People", [["members", "Members"], ["usawp", "USA Water Polo"], ["teamup", "TeamUp"], ["club", "Club records"]]],
@@ -954,6 +957,7 @@ function createCoachTools(mods) {
 }
 
 export function coachNav() {
+  /** @param {[string, string]} section @param {string} text */
   const link = ([k], text) =>
     h("a", {
       href: "#coach" + (k === "practices" ? "" : "/" + k),
