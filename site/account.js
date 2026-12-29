@@ -14,6 +14,7 @@ import {
   ms,
   pacificDate,
   plural,
+  requiredAgreement,
   shortDate,
   upcomingTime,
   usawPrompting,
@@ -26,6 +27,8 @@ export const agreementName = (a) =>
   a.title ||
   (a.kind === "privacy"
     ? "Privacy policy"
+    : a.kind === "team_culture_pledge"
+    ? "Team culture pledge"
     : a.kind === "usa_water_polo"
     ? "USA Water Polo membership"
     : "Team code of conduct");
@@ -38,6 +41,7 @@ export const planCovers = (pl) =>
   pl.practices_per_month == null ? "unlimited practices" : pl.practices_per_month + " practices a month";
 
 export async function readAccount(uid, current, {
+  readSettings,
   readPlans,
   readTiers,
   readAgreements,
@@ -45,24 +49,27 @@ export async function readAccount(uid, current, {
   readTeamupLink,
   readPayments,
 }) {
-  const [plans, tiers, agreements, accepted, terms, myCode, hist, credit, pack, teamupLinked, season] = await Promise
-    .all([
-      readPlans(),
-      readTiers(),
-      readAgreements(),
-      readAccepted(uid),
-      rpc("my_membership_terms").catch(() => ({})),
-      rpc("my_discount_code").catch(() => null),
-      rpc("my_history").catch(() => null),
-      rpc("my_account_credit").catch(() => null),
-      rpc("my_pack").catch(() => null),
-      readTeamupLink(),
-      rpc("my_season").catch(() => null),
-    ]);
+  const [plans, tiers, agreements, accepted, terms, myCode, hist, credit, pack, teamupLinked, season, settings] =
+    await Promise
+      .all([
+        readPlans(),
+        readTiers(),
+        readAgreements(),
+        readAccepted(uid),
+        rpc("my_membership_terms").catch(() => ({})),
+        rpc("my_discount_code").catch(() => null),
+        rpc("my_history").catch(() => null),
+        rpc("my_account_credit").catch(() => null),
+        rpc("my_pack").catch(() => null),
+        readTeamupLink(),
+        rpc("my_season").catch(() => null),
+        readSettings(),
+      ]);
   if (!current()) return {};
   // The history RPC normally provides receipts for both apps. Keep the local payments fallback.
   const payments = hist ? [] : await q(readPayments(uid).order("created_at", { ascending: false }));
   return {
+    settings,
     tiers,
     agreements,
     accepted,
@@ -574,7 +581,7 @@ export function createAccount({
       { class: "panel", id: "agreements" },
       h("h2", { text: "Agreements" }),
       explain(
-        "Needed before you sign up. The privacy policy is optional.",
+        "Needed before you sign up, except the ones marked optional.",
         "When a coach publishes a new version, you are asked to agree again.",
       ),
       h(
@@ -678,7 +685,7 @@ export function createAccount({
               "div",
               {},
               h("b", {
-                text: agreementName(a) + (a.kind === "privacy" ? " (optional)" : "") + " · version " + a.version,
+                text: agreementName(a) + (requiredAgreement(a) ? "" : " (optional)") + " · version " + a.version,
               }),
               /^https:\/\//i.test(a.url || "")
                 ? h("a", { href: a.url, target: "_blank", rel: "noopener", text: "Read it" })
@@ -787,6 +794,17 @@ export function createAccount({
       ),
     );
   }
+  // Where to ask for a scholarship or a reduced membership, beside the discount code (aidEmail is null when off).
+  function aidNote(email) {
+    if (!email) return null;
+    return h(
+      "p",
+      { class: "muted", id: "financial-aid" },
+      "The club has scholarships and reduced memberships for players who are in school or have financial hardship. To ask, email ",
+      h("a", { href: "mailto:" + email + "?subject=" + encodeURIComponent("Financial aid"), text: email }),
+      ".",
+    );
+  }
   // Memberships a player can buy: Complimentary is only given by coaches.
   function planCards(plans, terms, now) {
     return h(
@@ -833,7 +851,7 @@ export function createAccount({
       }),
     );
   }
-  function membershipPanel({ me, membership, tiers, myCode, now }, { plans, terms }) {
+  function membershipPanel({ me, membership, tiers, myCode, aidEmail, now }, { plans, terms }) {
     const m = membership || {};
     const forSale = plans.filter((pl) => pl.billing !== "coach");
     const kids = [h("h2", { text: "Membership" })];
@@ -985,7 +1003,7 @@ export function createAccount({
         ),
       );
     }
-    if (m.billing !== "coach") kids.push(codePanel(myCode));
+    if (m.billing !== "coach") kids.push(codePanel(myCode), aidNote(aidEmail));
     return h("section", { class: "panel", id: "membership" }, kids);
   }
   function creditPanel(c) {
@@ -1442,12 +1460,12 @@ export function createAccount({
       practiceHistoryPanel(hist),
       historyPanel(hist, payments),
       signInPanel(context),
-      dataPanel(me, admin),
+      dataPanel(me, admin, context.safety),
     ].filter(Boolean);
   }
   // Download what the app holds about you, or close your account (015_my_data.sql and the close-account
   // function).
-  function dataPanel(me, admin) {
+  function dataPanel(me, admin, safety) {
     if (!me) return null;
     return h(
       "section",
@@ -1460,7 +1478,12 @@ export function createAccount({
         h("button", { class: "btn", text: "Download my data", onclick: downloadMyData }),
         admin ? null : h("button", { class: "btn ghost", text: "Close my account…", onclick: closeAccountDialog }),
       ),
-      h("div", { class: "row" }, reportProblemButton()),
+      h(
+        "div",
+        { class: "row" },
+        reportProblemButton(),
+        safety ? h("a", { class: "btn ghost", href: "#safety", text: "Safety and conduct" }) : null,
+      ),
     );
   }
   async function downloadMyData() {

@@ -3,7 +3,7 @@
 // or decides a rule: the database decides (see docs/architecture.md).
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { dialogOpened, showProblem } from "./problems.js?v=__BUILD__";
-import { add, F, fill, h, ms, upcomingTime, usawPrompting } from "./view-helpers.js?v=__BUILD__";
+import { add, F, fill, h, ms, requiredAgreement, upcomingTime, usawPrompting } from "./view-helpers.js?v=__BUILD__";
 
 // Which published version this is. When Cloudflare Pages publishes the site, .github/workflows/pages.yml stamps the
 // commit into BUILD, the file addresses in index.html and imports, and version.txt. Local copies keep the placeholder
@@ -89,6 +89,9 @@ export const FEATURE_DEFAULTS = Object.freeze({
   voting_standing: true,
   compliance_tracker: true,
   club_notices: false,
+  incident_reporting: true,
+  financial_aid_signpost: true,
+  new_player_dropin_cap: false,
   attrition_radar: true,
   referee_program: false,
 });
@@ -190,8 +193,7 @@ export const tierName = (id) => {
   const t = S.tiers.find((x) => x.id === id);
   return t ? t.name : "?";
 };
-// the privacy policy is optional
-export const missingAgreements = () => S.agreements.filter((a) => a.kind !== "privacy" && !S.accepted[a.id]);
+export const missingAgreements = () => S.agreements.filter((a) => requiredAgreement(a) && !S.accepted[a.id]);
 // Keep in step with Supabase, Authentication, Sign In / Providers, Email, Minimum password length.
 export const MIN_PASSWORD = 10;
 // Why a new password can't be used, or null: length, a lowercase and an uppercase letter and a number, and not leaked

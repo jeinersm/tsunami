@@ -27,8 +27,9 @@ const imports = {
   "coach-members.js": ["history-view.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-payments.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-reports.js": ["supabase-client.js", "view-helpers.js"],
-  "treasurer-reports.js": ["supabase-client.js", "view-helpers.js"],
-  "coach-setup.js": ["account.js", "problems.js", "supabase-client.js", "view-helpers.js"],
+  "safety.js": ["app-state.js", "view-helpers.js"],
+  "treasurer-reports.js": ["coach-members.js", "supabase-client.js", "view-helpers.js"],
+  "coach-setup.js": ["account.js", "coach-members.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-teamup.js": ["history-view.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-usawp.js": ["csv.js", "supabase-client.js", "view-helpers.js"],
   "coach-club.js": ["supabase-client.js", "view-helpers.js"],
@@ -68,6 +69,7 @@ const loadedLater = {
     "new-player.js",
     "plays.js",
     "pull.js",
+    "safety.js",
     "skills.js",
     "styleguide.js",
     "swim-sets.js",
@@ -108,13 +110,15 @@ if (
 ) {
   throw new Error("The site entry point is missing its build version.");
 }
-// index.html preloads everything app.js imports, directly or through another file, so a phone fetches them together.
-const needed = new Set(imports["app.js"]);
-for (const file of needed) for (const dependency of imports[file] || []) needed.add(dependency);
-const preloaded = [...source["index.html"].matchAll(/<link rel="modulepreload" href="([^"?]+)\?v=([0-9a-f]+)">/g)]
-  .filter(([, , version]) => version === build).map(([, file]) => file);
-if ([...preloaded].sort().join() !== [...needed].sort().join()) {
-  throw new Error(`index.html must preload exactly these files: ${[...needed].sort().join(", ")}.`);
+// The first page asks for everything app.js imports at once (modulepreload), so a phone doesn't find the files one by one.
+const firstScreen = new Set(["app.js"]);
+for (const file of firstScreen) for (const dependency of imports[file] || []) firstScreen.add(dependency);
+const preloaded = [...source["index.html"].matchAll(/<link rel="modulepreload" href="([^"?]+)\?v=([^"]+)">/g)];
+if (
+  preloaded.some(([, , version]) => version !== build) ||
+  preloaded.map(([, file]) => file).sort().join() !== [...firstScreen].sort().join()
+) {
+  throw new Error(`index.html must preload exactly: ${[...firstScreen].sort().join(", ")}.`);
 }
 for (const [file, dependencies] of Object.entries(imports)) {
   for (const dependency of dependencies) {
