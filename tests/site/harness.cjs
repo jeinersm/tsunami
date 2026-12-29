@@ -26,6 +26,10 @@ const ok = (cond, label) => {
   }
 };
 
+// Whether something is on the page, once it has had time to appear. isVisible() alone answers at once, which is too
+// soon when the page is still drawing. False after five seconds, so the check fails with its own label.
+const shows = (locator) => locator.waitFor({ timeout: 5000 }).then(() => true, () => false);
+
 // ---- static server for site/ ----
 const compressed = new Map();
 function serve(directory = SITE, port = 0) {
@@ -260,6 +264,12 @@ async function done(t) {
   if (!t.p.url().includes("stripe.test")) {
     const wide = await widerThanScreen(t.p);
     if (wide) sideways.add(wide);
+    if (process.env.DEVICE) {
+      const moving = await t.p.evaluate(() =>
+        document.getAnimations().map((a) => a.effect.target?.className || a.effect.target?.id || "?")
+      );
+      if (moving.length) moved.set(name, moving.join(", "));
+    }
   }
   if (process.env.SHOTS && !t.p.url().includes("stripe.test")) {
     await t.p.screenshot({
@@ -269,6 +279,12 @@ async function done(t) {
   }
   if (process.env.AXE && !t.p.url().includes("stripe.test")) {
     await t.p.addScriptTag({ path: process.env.AXE });
+    // End fades and slides first, or the scan reads half-faded colors. Endless ones, like the loading bars, go on.
+    await t.p.evaluate(() => {
+      for (const a of document.getAnimations()) {
+        if (Number.isFinite(a.effect.getComputedTiming().endTime)) a.finish();
+      }
+    });
     const found = await t.p.evaluate(async () =>
       (await window.axe.run(document, {
         runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
@@ -304,12 +320,6 @@ async function done(t) {
     });
     if (main.length > 1) crowded.set(main.join(" | "), name);
     await checkTaps(t.p, name);
-    if (process.env.DEVICE) {
-      const moving = await t.p.evaluate(() =>
-        document.getAnimations().map((a) => a.effect.target?.className || a.effect.target?.id || "?")
-      );
-      if (moving.length) moved.set(name, moving.join(", "));
-    }
   }
   firstCheck = "";
   if (process.env.LAYOUT && !t.p.url().includes("stripe.test")) await checkLayout(t.p, name);
@@ -355,6 +365,7 @@ module.exports = {
   SCREENS,
   serve,
   setupSeen,
+  shows,
   sideways,
   SITE,
   widerThanScreen,
