@@ -1,3 +1,4 @@
+// @ts-check
 // Pausing your own membership (Account page), and the two cards above the practices: coming back after a break, and a
 // new player's introduction. Each has a switch in Setup, Features (20261229160000_player_lifecycle.sql).
 import { ask, S } from "./app-state.js?v=__BUILD__";

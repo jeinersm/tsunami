@@ -117,7 +117,15 @@ const readSkillsScreen = async () => ({
 async function signOutHere(scope) {
   await account.alertsOff().catch(() => {}); // 033: a shared device stops getting this person's alerts
   try {
-    for (const k of ["tsunami_quiz_scores", "tsunami.pay", "tsunami.recap", "tsunami-news-hidden"]) {
+    for (
+      const k of [
+        "tsunami_quiz_scores",
+        "tsunami.pay",
+        "tsunami.recap",
+        "tsunami-news-hidden",
+        "tsunami-welcome-back-hidden",
+      ]
+    ) {
       localStorage.removeItem(k);
     }
     for (let i = localStorage.length - 1; i >= 0; i--) {

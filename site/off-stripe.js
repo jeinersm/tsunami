@@ -1,3 +1,4 @@
+// @ts-check
 // Reports, Money: what the club took in and paid out outside Stripe, so the Treasurer's yearly totals are in one place.
 // An admin switches this on in Setup, Features.
 import { rpc } from "./supabase-client.js?v=__BUILD__";
@@ -95,7 +96,7 @@ export function offStripePanel(entries, act) {
                 p_on: on.value || null,
                 p_source: source.value,
                 p_category: category.value,
-                p_amount_cents: Math.round(Number(amount.value) * 100),
+                p_amount_cents: amount.value.trim() === "" ? null : Math.round(Number(amount.value) * 100),
                 p_note: note.value,
               }), "Entry saved."),
         }),

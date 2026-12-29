@@ -1,3 +1,4 @@
+// @ts-check
 // Volunteer shifts: a member's own count on their Account page, and the club's record in Reports. An admin
 // switches this on in Setup, Features.
 import { rpc } from "./supabase-client.js?v=__BUILD__";
