@@ -34,16 +34,13 @@
 <link rel="apple-touch-startup-image" href="icons/startup/750x1334.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://vpmfdpfyziyjyicebbcc.supabase.co" crossorigin>
 <!-- media="print" until app.js runs, so a slow font server never leaves the screen blank. -->
 <link id="fonts" media="print" href="https://fonts.googleapis.com/css2?family=Inter:wght@600&family=Jost:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=__BUILD__">
 <!-- What the first screen imports, fetched together: otherwise a phone learns of each file only from the one before it. -->
 <link rel="modulepreload" href="app.js?v=__BUILD__">
-<link rel="modulepreload" href="account.js?v=__BUILD__">
-<link rel="modulepreload" href="account-details.js?v=__BUILD__">
-<link rel="modulepreload" href="account-membership.js?v=__BUILD__">
 <link rel="modulepreload" href="app-state.js?v=__BUILD__">
-<link rel="modulepreload" href="history-view.js?v=__BUILD__">
 <link rel="modulepreload" href="practices-view.js?v=__BUILD__">
 <link rel="modulepreload" href="problems.js?v=__BUILD__">
 <link rel="modulepreload" href="saved-schedule.js?v=__BUILD__">
@@ -60,9 +57,9 @@
 <main id="app"><div class="loading"><span class="sr">Loading practices…</span><i></i><i></i><i></i></div></main>
 <div id="modal"></div>
 <div id="toast" role="status"></div>
-<script src="errors.js?v=__BUILD__"></script>
-<script src="vendor/supabase-js-2.104.1.js"></script>
-<script src="config.js?v=__BUILD__"></script>
+<script defer src="errors.js?v=__BUILD__"></script>
+<script defer src="vendor/supabase-js-2.104.1.js"></script>
+<script defer src="config.js?v=__BUILD__"></script>
 <script type="module" src="app.js?v=__BUILD__"></script>
 </body>
 </html>

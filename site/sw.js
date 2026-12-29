@@ -43,11 +43,30 @@ async function openPage(e) {
     throw err;
   }
 }
+const STAMPED = CACHE !== "offline-__BUILD__";
+const BUILD_TAG = CACHE.slice("offline-".length);
+
+async function cacheFirst(req) {
+  const cached = await caches.match(req);
+  if (cached) return cached;
+  const res = await fetch(req);
+  if (res && res.ok) {
+    const copy = res.clone();
+    caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+  }
+  return res;
+}
+
 self.addEventListener("fetch", (e) => {
   if (e.request.mode === "navigate") return e.respondWith(openPage(e));
-  // The offline page's own files. When there is a connection the network answers first, as without this file.
   const url = new URL(e.request.url);
-  if (url.origin === location.origin && OFFLINE_FILES.some((f) => new URL(f, location.href).href === url.href)) {
+  if (url.origin !== location.origin || e.request.method !== "GET") return;
+  // Stamped JS/CSS (?v=<build>) and version-pinned vendor bundles are immutable for this build.
+  if (STAMPED && (url.searchParams.get("v") === BUILD_TAG || url.pathname.startsWith("/vendor/"))) {
+    return e.respondWith(cacheFirst(e.request));
+  }
+  // The offline page's own files. When there is a connection the network answers first, as without this file.
+  if (OFFLINE_FILES.some((f) => new URL(f, location.href).href === url.href)) {
     e.respondWith(
       fetch(e.request).then(
         async (res) => (res.status >= 502 ? (await caches.match(e.request)) || res : res),

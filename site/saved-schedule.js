@@ -67,14 +67,19 @@ export function offlineBanner(loadedAt, tryAgain) {
   );
 }
 
-export function savedList(saved) {
+export function savedList(saved, refreshing = false) {
   const list = saved ? saved.list.filter((p) => p.end > Date.now()) : [];
   if (!list.length) return null;
   return h(
     "section",
-    { class: "panel", id: "saved-schedule" },
+    { class: "panel", id: refreshing ? "preview-schedule" : "saved-schedule" },
     h("h2", { text: "Coming up" }),
-    h("p", { class: "sub", text: "To see your spots, sign up or cancel, you need a connection." }),
+    h("p", {
+      class: "sub",
+      text: refreshing
+        ? "Updating spots and availability…"
+        : "To see your spots, sign up or cancel, you need a connection.",
+    }),
     h(
       "div",
       { class: "list" },

@@ -58,6 +58,15 @@ export function add(box, ...kids) {
 }
 
 // The privacy policy and the culture pledge are optional; the database asks for the others before a signup.
+export const agreementName = (a) =>
+  a.title ||
+  (a.kind === "privacy"
+    ? "Privacy policy"
+    : a.kind === "team_culture_pledge"
+    ? "Team culture pledge"
+    : a.kind === "usa_water_polo"
+    ? "USA Water Polo membership"
+    : "Team code of conduct");
 export const requiredAgreement = (a) => a.kind !== "privacy" && a.kind !== "team_culture_pledge";
 
 // Shapes of what is coming, while it loads (.loading in styles.css). Screen readers get the words. "rows" is for screens

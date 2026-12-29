@@ -219,17 +219,37 @@ export const bookingCloses = (p, settings = S.settings) =>
   Math.max(p.end, p.start + (settings.late_booking_hours ?? 72) * 36e5);
 export const lateOpen = (p, settings = S.settings) => isPast(p) && !p.cancelled && S.now < bookingCloses(p, settings);
 
-export const readSettings = () => q(sb.from("settings").select("*").maybeSingle()).then((row) => row || {});
+const REF_CACHE_MS = 60_000;
+const refCache = new Map();
+export const clearRefCache = () => {
+  refCache.clear();
+};
+function cachedRead(key, load) {
+  const hit = refCache.get(key);
+  if (hit && Date.now() - hit.at < REF_CACHE_MS) return hit.promise;
+  const promise = load().catch((err) => {
+    if (refCache.get(key)?.promise === promise) refCache.delete(key);
+    throw err;
+  });
+  refCache.set(key, { at: Date.now(), promise });
+  return promise;
+}
+
+export const readSettings = () =>
+  cachedRead("settings", () => q(sb.from("settings").select("*").maybeSingle()).then((row) => row || {}));
 export const practiceCutoff = () => new Date(S.now - 21 * 864e5).toISOString();
 export const readPractices = () =>
   q(
     sb.from("practices").select("*")
       .gte("ends_at", practiceCutoff()).order("starts_at"),
   ).then((rows) => rows.map(normPractice));
-export const readPlans = () => q(sb.from("plans").select("*").order("sort").order("amount_cents"));
-export const readVenues = () => q(sb.from("venues").select("*").order("sort").order("name"));
-export const readTiers = () => q(sb.from("tiers").select("*").order("sort").order("name"));
-export const readAgreements = () => q(sb.from("current_agreements").select("*").order("kind"));
+export const readPlans = () =>
+  cachedRead("plans", () => q(sb.from("plans").select("*").order("sort").order("amount_cents")));
+export const readVenues = () =>
+  cachedRead("venues", () => q(sb.from("venues").select("*").order("sort").order("name")));
+export const readTiers = () => cachedRead("tiers", () => q(sb.from("tiers").select("*").order("sort").order("name")));
+export const readAgreements = () =>
+  cachedRead("agreements", () => q(sb.from("current_agreements").select("*").order("kind")));
 // The current agreements I'm covered for, keyed by agreement: the database decides when an earlier version still
 // counts.
 export const readAccepted = (uid) =>
@@ -264,6 +284,7 @@ export function screenKey() {
 export let sessionRevision = 0;
 export const nextSession = () => {
   sessionRevision++;
+  clearRefCache();
 };
 export const isActive = (s) =>
   s.status === "confirmed" || s.status === "waitlist" || (s.status === "pending" && ms(s.hold_expires_at) > S.now);

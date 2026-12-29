@@ -10304,12 +10304,8 @@ async function done(t) {
       stampedServer = await serve(stampedSite);
       const stampedBase = "http://127.0.0.1:" + stampedServer.address().port;
       const PLAYER_MODULES = [
-        "account.js",
-        "account-details.js",
-        "account-membership.js",
         "app.js",
         "app-state.js",
-        "history-view.js",
         "practices-view.js",
         "staff-view.js",
         "supabase-client.js",
