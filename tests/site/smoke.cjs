@@ -5308,16 +5308,15 @@ async function done(t) {
       .click();
     await t.p.getByText("Resumed. 2 held spots got back the time lost.")
       .waitFor();
+    // The page reads its settings again after the message shows.
+    await pauseBox.getByRole("button", { name: "Pause bookings and payments" }).waitFor();
     const pauseLog = (await t.p.evaluate(() => window.__FIXTURES.log || []))
       .filter((x) => x[0] === "bookings_paused")
       .map((x) => x[1]);
     ok(
       pauseLog.length === 2 && pauseLog[0].p_paused === true &&
         pauseLog[0].p_note === "Back by 9 PM." &&
-        pauseLog[1].p_paused === false &&
-        await pauseBox.getByRole("button", {
-          name: "Pause bookings and payments",
-        }).isVisible(),
+        pauseLog[1].p_paused === false,
       "setup: an admin pauses bookings with a note after confirming, then resumes them",
     );
     for (const name of ["Agreements", "Memberships", "Pools", "Coaches"]) {
