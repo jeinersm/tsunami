@@ -190,7 +190,12 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
                 "div",
                 { class: "row" },
                 h("span", { class: "chip " + tone, text: label }),
-                h("button", { class: "btn sm ghost", text: "Edit", onclick: () => codeForm(c, allPlans) }),
+                h("button", {
+                  class: "btn sm ghost",
+                  text: "Edit",
+                  "aria-label": "Edit code " + c.code,
+                  onclick: () => codeForm(c, allPlans),
+                }),
               ),
             );
           }),
@@ -883,7 +888,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
               h("small", { text: tierSummary(t) }),
               t.note ? h("small", { text: t.note }) : null,
             ),
-            h("button", { class: "btn sm", text: "Edit", onclick: () => edit(t) }),
+            h("button", { class: "btn sm", text: "Edit", "aria-label": "Edit tier " + t.name, onclick: () => edit(t) }),
           )
         ),
       ),
@@ -1084,10 +1089,18 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
             h(
               "span",
               { class: "row" },
-              a ? h("button", { class: "btn sm", text: "Fix text", onclick: () => form(kind, a, true) }) : null,
+              a
+                ? h("button", {
+                  class: "btn sm",
+                  text: "Fix text",
+                  "aria-label": "Fix text: " + a.title,
+                  onclick: () => form(kind, a, true),
+                })
+                : null,
               h("button", {
                 class: "btn sm",
                 text: a ? "New version" : "Publish",
+                "aria-label": a ? "New version: " + a.title : "Publish " + t,
                 onclick: () => form(kind, a, false),
               }),
             ),
@@ -1348,7 +1361,12 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
                   h("b", { text: pl.name + " · " + money(pl.amount_cents) }),
                   h("small", { text: planEvery(pl) + " · " + planCovers(pl) + (pl.active ? "" : " · not on sale") }),
                 ),
-                h("button", { class: "btn sm", text: "Edit", onclick: () => edit(pl) }),
+                h("button", {
+                  class: "btn sm",
+                  text: "Edit",
+                  "aria-label": "Edit membership " + pl.name,
+                  onclick: () => edit(pl),
+                }),
               )
           ),
         )
@@ -1423,7 +1441,12 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
               "div",
               { class: "li" },
               h("div", {}, h("b", { text: ve.name }), h("small", { text: ve.address })),
-              h("button", { class: "btn sm", text: "Edit", onclick: () => edit(ve) }),
+              h("button", {
+                class: "btn sm",
+                text: "Edit",
+                "aria-label": "Edit pool " + ve.name,
+                onclick: () => edit(ve),
+              }),
             )
           ),
         )
