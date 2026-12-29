@@ -97,6 +97,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - check-in… waiting for a signal. This device keeps trying and sends _(coach-checkin.js)_
 - span… owes …. They have a Pay link in the app. _(coach-checkin.js)_
 - them… when you're back online. _(coach-checkin.js)_
+- or …. _(coach-payments.js)_
+- Couldn't load _(coach-payments.js, practices-view.js)_
 - Paused since _(coach-setup.js)_
 - …. Players can't book, join or claim from a waitlist, switch role, pay, or buy a membership or pack. _(coach-setup.js)_
 - (no name)… · … · no one by that name without an email _(coach-teamup.js)_
@@ -115,13 +117,12 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - card… confirmed _(coach-usawp.js)_
 - card… left for the next import _(coach-usawp.js)_
 - player… to choose their membership… skipped: clashed with another row _(coach-usawp.js)_
-- This practice was cancelled. _(practice-plan.js)_
+- This practice was canceled. _(practice-plan.js)_
 - Coach tools are locked until you finish two-step sign-in. _(practices-view.js)_
 - Confirming payment… _(practices-view.js)_
 - Confirming your membership… _(practices-view.js)_
 - Confirming your payment with Stripe. This usually takes a few seconds. _(practices-view.js)_
 - Copy link _(practices-view.js)_
-- Couldn't load _(practices-view.js)_
 - Dismiss alert _(practices-view.js)_
 - Enter your two-step code to open coach tools. Do it within 15 minutes of signing in, or you will be signed out. _(practices-view.js)_
 - Link copied. Paste it into your browser. _(practices-view.js)_
@@ -135,6 +136,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - You're offline. _(saved-schedule.js)_
 - Open Reports _(staff-view.js)_
 - need… a look. _(staff-view.js)_
+- Couldn't load announcements. _(team-news.js)_
 - Payment missed: _(tournaments.js)_
 
 ## Notes at the foot of the screen
@@ -186,6 +188,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Your membership payment didn't go through. Try again from your Account page. _(practices-view.js)_
 - Your pack didn't go through. Try again from your Account page. _(practices-view.js)_
 - Still confirming your payment. Refresh in a minute; you won't be charged twice. _(practices-view.js, tournaments.js)_
+- Couldn't build the image on this device. Take a screenshot instead. _(season.js)_
 - Couldn't open sharing. Try again, or take a screenshot. _(season.js)_
 - Copied … email _(staff-view.js)_
 - Couldn't load coach tools. Check your connection and try again. _(staff-view.js)_
@@ -193,6 +196,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't open this. Check your connection and try again. _(staff-view.js)_
 - No emails to copy yet. _(staff-view.js)_
 - s…. Paste them into Bcc. _(staff-view.js)_
+- Couldn't find that tournament on the calendar. Refresh in a minute if you just paid. _(tournaments.js)_
 - You're paid for …. _(tournaments.js)_
 - Your spot was gone by the time your payment arrived, so we're refunding you in full. _(tournaments.js)_
 - Pick the player first. _(walk-in.js)_
@@ -237,7 +241,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Positions saved. _(coach-checkin.js)_
 - Practice cohort saved. _(coach-checkin.js)_
 - Saved. No no-shows. _(coach-checkin.js)_
-- … Checked in. _(coach-checkin.js)_
+- … Checked in.… Added, but check-in didn't save. Tap their name to retry. _(coach-checkin.js)_
 - Deadline removed. _(coach-club.js)_
 - Deadline saved. _(coach-club.js)_
 - turned off. _(coach-features.js)_
@@ -268,7 +272,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Marked. It won't be listed again. _(coach-reports.js)_
 - problem… to look at. _(coach-reports.js)_
 - Added. … becomes _(coach-setup.js)_
-- Cancelled. _(coach-setup.js)_
+- Canceled. _(coach-setup.js)_
 - Choose a day. _(coach-setup.js)_
 - Enter a limit from 1 to 50. _(coach-setup.js)_
 - Enter an email address. _(coach-setup.js)_
@@ -303,7 +307,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Forgotten. Details already filled in stay. _(coach-usawp.js)_
 - Import applied. _(coach-usawp.js)_
 - Preview ready. Nothing changes until you press Apply. _(coach-usawp.js)_
-- Event cancelled. _(events-view.js)_
+- Event canceled. _(events-view.js)_
 - Event saved. _(events-view.js)_
 - Removed from the volunteer record. _(events-view.js)_
 - Shift given up. _(events-view.js)_
@@ -322,7 +326,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Play removed. _(plays.js)_
 - Cancelled. … refund _(pool-closure-dialog.js)_
 - Pool closure sent to the notification queue. _(pool-closure-dialog.js)_
-- This practice is already cancelled. _(pool-closure-dialog.js)_
+- Pool closure sent. … refund _(pool-closure-dialog.js)_
+- This practice is already canceled. _(pool-closure-dialog.js)_
+- s… queued and will go out within the hour. _(pool-closure-dialog.js)_
 - s… sent. _(pool-closure-dialog.js)_
 - … failed; check Practices or Reports. _(pool-closure-dialog.js)_
 - Plan cleared. _(practice-plan.js)_
@@ -332,13 +338,13 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Event added. _(practice-scheduling.js)_
 - Olympic Club session added. _(practice-scheduling.js)_
 - Practice added. _(practice-scheduling.js)_
-- Reopened. Signups stay cancelled. _(practice-scheduling.js)_
+- Reopened. Signups stay canceled. _(practice-scheduling.js)_
 - Joining the waitlist… _(practices-view.js)_
 - Paid from your account credit. You're in. _(practices-view.js)_
 - Saving your spot… _(practices-view.js)_
-- Spot cancelled. _(practices-view.js)_
-- Spot cancelled. Your refund is on its way. _(practices-view.js)_
-- Spot cancelled. … is on its way back to your card. _(practices-view.js)_
+- Spot canceled. _(practices-view.js)_
+- Spot canceled. Your refund is on its way. _(practices-view.js)_
+- Spot canceled. … is on its way back to your card. _(practices-view.js)_
 - Switched to _(practices-view.js)_
 - You are on the … waitlist. If a spot opens you get first chance at it. _(practices-view.js)_
 - You're checked in. Have a good …! _(practices-view.js)_
@@ -414,7 +420,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - 1 person is… people are _(events-view.js)_
 - Cancel event _(events-view.js)_
 - Cancel …? _(events-view.js)_
-- No one is… going. It stays on the list, marked cancelled, and members with phone alerts on hear about it. _(events-view.js)_
+- No one is… going. It stays on the list, marked canceled, and members with phone alerts on hear about it. _(events-view.js)_
 - Pause membership _(lifecycle.js)_
 - Pause your membership? _(lifecycle.js)_
 - Practices from … through … won't be covered. Your next payment moves _(lifecycle.js)_

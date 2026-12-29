@@ -7,6 +7,7 @@ import {
   dt,
   explain,
   h,
+  isoDay,
   kindsText,
   liveList,
   loading,
@@ -237,7 +238,7 @@ export function createCoachTeamUp({
       if (!confirmed) {
         await rpc("coach_teamup_import_fail", {
           p_run: runId,
-          p_error: "Publication cancelled before any reports changed.",
+          p_error: "Publication canceled before any reports changed.",
         });
         return;
       }
@@ -367,7 +368,7 @@ export function createCoachTeamUp({
         Number(b.needs_attention) - Number(a.needs_attention) || String(a.name).localeCompare(String(b.name))
       );
       downloadCsv(
-        "sf-tsunami-renewal-handoff-" + new Date().toISOString().slice(0, 10) + ".csv",
+        "sf-tsunami-renewal-handoff-" + isoDay(Date.now()) + ".csv",
         [
           "Needs attention",
           "Name",

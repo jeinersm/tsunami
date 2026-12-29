@@ -1,3 +1,4 @@
+// @ts-check
 // Practice editor and scheduling dialogs. Saved schedules still go through Supabase and its database rules.
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
@@ -128,10 +129,10 @@ function practiceDatePicker(today, changed) {
   };
 }
 
-export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnabled, what }) {
+export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, tiersEnabled, what }) {
   const cancelPractice = (p, urgentOnly = false) =>
     import("./pool-closure-dialog.js?v=__BUILD__")
-      .then((m) => m.cancelPractice(p, urgentOnly, { act, modal, what }))
+      .then((m) => m.cancelPractice(p, urgentOnly, { act, isAdmin, modal, what }))
       .catch(() => showProblem("Couldn't open the cancellation dialog. Try again."));
   async function deletePractice(p) {
     if (await ask("Delete this " + what(p) + "?", "Nobody has signed up, so it is simply removed.", "Delete", true)) {
@@ -455,7 +456,7 @@ export function createPracticeScheduling({ act, ask, modal, onSaved, tiersEnable
   }
 
   function reopenPractice(p) {
-    act(() => q(sb.from("practices").update({ cancelled: false }).eq("id", p.id)), "Reopened. Signups stay cancelled.");
+    act(() => q(sb.from("practices").update({ cancelled: false }).eq("id", p.id)), "Reopened. Signups stay canceled.");
   }
 
   function practiceScheduleDialog(edit, { practices, venues, settings, now }) {

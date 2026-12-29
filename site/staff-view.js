@@ -292,7 +292,7 @@ export function manageBlock(p) {
       ? h(
         "div",
         { class: "msg warn" },
-        h("b", { text: "Cancelled" }),
+        h("b", { text: "Canceled" }),
         p.fee > 0 ? "Everyone who paid by card was refunded in full." : "Everyone was taken off the list.",
       )
       : null,
@@ -851,6 +851,7 @@ function createCoachTools(mods) {
   scheduling = mods.scheduling.createPracticeScheduling({
     act,
     ask,
+    isAdmin,
     modal,
     tiersEnabled: () => featureOn("tiers"),
     what,
@@ -1007,6 +1008,8 @@ export function coachView() {
       paymentsList: S.paymentsList,
       failedPayments: S.failedPayments,
       coachOwed: S.coachOwed,
+      failedPaymentsError: S.failedPaymentsError,
+      coachOwedError: S.coachOwedError,
       now: S.now,
     })
     : S.coachTab === "reports"

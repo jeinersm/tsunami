@@ -1,7 +1,8 @@
+// @ts-check
 // The season recap (gold star plan F47): a picture of the player's own year, drawn on this phone, to share or save.
 // Loaded when it is opened (practices-view.js). It shows only what my_season() returned, and no names.
 import { modal, toast } from "./app-state.js?v=__BUILD__";
-import { h, plural } from "./view-helpers.js?v=__BUILD__";
+import { add, h, plural } from "./view-helpers.js?v=__BUILD__";
 
 const WIDE = 1080, TALL = 1350, EDGE = 96;
 // The club's teals, the same in light and dark: the picture leaves the app.
@@ -71,22 +72,42 @@ export async function seasonRecap(r) {
       facts(r).map(([value, label]) => value + " (" + label + ")").join(", "),
   });
   const logo = await loadLogo();
-  // Canvas text doesn't wait for a web font. Without one (offline, say) the picture uses the phone's own.
-  await Promise.race([
-    Promise.all(['600 40px "Inter"', '600 40px "Playfair Display"'].map((f) => document.fonts.load(f))).catch(() => {}),
-    new Promise((done) => setTimeout(done, 1500)),
-  ]);
+  // Canvas text doesn't wait for a web font. Ensure the font stylesheet is active before loading faces; without one
+  // (offline, say) the picture uses the phone's own.
+  const fontLink = /** @type {HTMLLinkElement | null} */ (document.getElementById("fonts"));
+  const fontsReady = (async () => {
+    if (fontLink && fontLink.media !== "all") {
+      fontLink.media = "all";
+      if (!fontLink.sheet) {
+        await new Promise((done) => {
+          fontLink.addEventListener("load", done, { once: true });
+          fontLink.addEventListener("error", done, { once: true });
+        });
+      }
+    }
+    await Promise.all(['600 40px "Inter"', '600 40px "Playfair Display"'].map((f) => document.fonts.load(f)));
+    await document.fonts.ready;
+  })().catch(() => {});
+  await Promise.race([fontsReady, new Promise((done) => setTimeout(done, 2500))]);
   draw(canvas, r, logo);
   // Made before the tap: Safari opens its share sheet only straight from one.
   const blob = await new Promise((done) => canvas.toBlob(done, "image/png"));
-  const file = new File([blob], "tsunami-" + r.season + ".png", { type: "image/png" });
-  const canShare = !!navigator.canShare?.({ files: [file] });
+  const file = blob ? new File([blob], "tsunami-" + r.season + ".png", { type: "image/png" }) : null;
+  const canShare = !!(file && navigator.canShare?.({ files: [file] }));
   const save = () => {
+    if (!file) {
+      toast("Couldn't build the image on this device. Take a screenshot instead.", true);
+      return;
+    }
     const url = URL.createObjectURL(file);
-    h("a", { href: url, download: file.name }).click();
+    const a = h("a", { href: url, download: file.name });
+    add(document.body, a);
+    a.click();
+    a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   };
   const share = async () => {
+    if (!file) return;
     try {
       await navigator.share({ files: [file] });
     } catch (e) {

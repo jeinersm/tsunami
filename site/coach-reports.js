@@ -1,3 +1,4 @@
+// @ts-check
 // Coach Reports loaders, charts, tables, and exports. The shell selects the reports each staff role can access.
 import { allRows, client as sb, fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import {

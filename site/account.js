@@ -1,3 +1,4 @@
+// @ts-check
 // Player Account screen and its actions. Membership, credit, and close-account decisions come from the server.
 import { creditEntries, payRow, sessionsBlock, teamupMemberships } from "./history-view.js?v=__BUILD__";
 import { fieldError } from "./problems.js?v=__BUILD__";
@@ -1176,7 +1177,7 @@ export function createAccount({
           disabled: isBusy() || state.pushOn === null,
           onchange: (e) => act(e.target.checked ? alertsOn : alertsOff, (x) => x),
         }),
-        " Alert me on this device when a spot opens for you, a practice you're in is cancelled or moved, or a payment fails.",
+        " Alert me on this device when a spot opens for you, a practice you're in is canceled or moved, or a payment fails.",
       ),
       state.pushOn
         ? h(

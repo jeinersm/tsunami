@@ -1,3 +1,4 @@
+// @ts-check
 // Runs offline.html, the page sw.js shows when the app is opened with no connection. The address is still the one that
 // was asked for, so loading it again opens that page.
 import { offlineBanner, savedList, savedSchedule } from "./saved-schedule.js?v=__BUILD__";

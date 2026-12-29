@@ -1,3 +1,4 @@
+// @ts-check
 // Coach tools Payments, including failed renewals, outstanding charges, and refund dialogs.
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { allRows, client as sb, fn, rpc } from "./supabase-client.js?v=__BUILD__";
@@ -17,14 +18,27 @@ import {
 } from "./view-helpers.js?v=__BUILD__";
 
 export async function readCoachPayments() {
+  let failedPaymentsError = false, coachOwedError = false;
   const [paymentsList, failedPayments, coachOwed] = await Promise.all([
     allRows(() =>
       sb.from("payment_list").select("*").order("created_at", { ascending: false }).order("id", { ascending: false })
     ),
-    rpc("coach_failed_payments", { p_days: 90 }).catch(() => []),
-    rpc("coach_owed").catch(() => []),
+    rpc("coach_failed_payments", { p_days: 90 }).catch(() => {
+      failedPaymentsError = true;
+      return [];
+    }),
+    rpc("coach_owed").catch(() => {
+      coachOwedError = true;
+      return [];
+    }),
   ]);
-  return { paymentsList, failedPayments: failedPayments || [], coachOwed: coachOwed || [] };
+  return {
+    paymentsList,
+    failedPayments: failedPayments || [],
+    coachOwed: coachOwed || [],
+    failedPaymentsError,
+    coachOwedError,
+  };
 }
 
 const PAY_STATUS = [["all", "All"], ["paid", "Paid"], ["partly_refunded", "Partially refunded"], [
@@ -207,9 +221,33 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
       ),
     );
   }
-  function view({ paymentsList, failedPayments = [], coachOwed = [], now }) {
+  function view({
+    paymentsList,
+    failedPayments = [],
+    coachOwed = [],
+    failedPaymentsError = false,
+    coachOwedError = false,
+    now,
+  }) {
     const draw = () => payRows(paymentsList);
+    const missing = [coachOwedError && "owed charges", failedPaymentsError && "failed renewals"].filter(Boolean);
     return [
+      missing.length
+        ? h(
+          "div",
+          { class: "banner", role: "alert" },
+          h("b", { text: "Couldn't load " + missing.join(" or ") + "." }),
+          h("button", {
+            class: "btn sm ghost",
+            type: "button",
+            text: "Retry",
+            onclick: () => {
+              invalidatePayments();
+              render();
+            },
+          }),
+        )
+        : null,
       owedPanel(coachOwed),
       failedPaymentsPanel(failedPayments, now),
       h(

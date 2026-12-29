@@ -117,7 +117,15 @@ const readSkillsScreen = async () => ({
 async function signOutHere(scope) {
   await account.alertsOff().catch(() => {}); // 033: a shared device stops getting this person's alerts
   try {
-    localStorage.removeItem("tsunami_quiz_scores");
+    for (const k of ["tsunami_quiz_scores", "tsunami.pay", "tsunami.recap", "tsunami-news-hidden"]) {
+      localStorage.removeItem(k);
+    }
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && (k.startsWith("tsunami-teamup-run:") || k.startsWith("tsunami-usawp-run:"))) {
+        localStorage.removeItem(k);
+      }
+    }
   } catch (_) {
     // Ignore storage errors in private browsing.
   }
@@ -752,7 +760,7 @@ function publicSchedule() {
   const row = (p) => {
     const c = p.counts, isFull = c.field_taken >= p.fieldCap && c.goalie_taken >= p.goalieCap;
     const chip = p.cancelled
-      ? ["Cancelled", "bad"]
+      ? ["Canceled", "bad"]
       : S.now < p.opensAt
       ? ["Opens in " + rel(p.opensAt), ""]
       : isFull

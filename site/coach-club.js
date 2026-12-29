@@ -1,3 +1,4 @@
+// @ts-check
 // Coach tools, Club records: who can vote and the member register, and the dates the club keeps up (safety meetings,
 // insurance, coach certifications). Every rule is in the database (20261229020000_club_records.sql).
 import { rpc } from "./supabase-client.js?v=__BUILD__";

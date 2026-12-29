@@ -308,7 +308,7 @@ async function journeys() {
     });
     ok(fits, "the cancel dialog fits between the notch and Safari's bar");
     await tap("[role=dialog] button", "Cancel spot");
-    await says("Spot cancelled. Your refund is on its way.");
+    await says("Spot canceled. Your refund is on its way.");
     ok((await calls()).includes("cancel-signup"), "cancelling asks for the refund");
   });
 

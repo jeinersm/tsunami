@@ -1,3 +1,4 @@
+// @ts-check
 // Training hub (Wave 2 PR 4): single entry point for Plays, Skills, Swim sets, and New player guide.
 // Loaded only when opened (#training). Accessible signed-out; deep links (#plays, #skills, #sets, #new-player) still work directly.
 import { h } from "./view-helpers.js?v=__BUILD__";

@@ -1,3 +1,4 @@
+// @ts-check
 // The tournaments page: the calendar, each player's answer, and the coach's roster and teams. The database decides who
 // has a spot (20261228120000). The calendar also supplies the Pacific date ranges for Golden Gate mode.
 import { ask, isAdmin, isStaff, leaveFor, refuseIfPaused, S } from "./app-state.js?v=__BUILD__";
@@ -37,6 +38,8 @@ export function paymentReturn(tournaments, refresh, toast) {
   else if (waiting) toast("Still confirming your payment. Refresh in a minute; you won't be charged twice.", true);
   else if (payment) {
     toast("Your spot was gone by the time your payment arrived, so we're refunding you in full.", true);
+  } else if (!tournament) {
+    toast("Couldn't find that tournament on the calendar. Refresh in a minute if you just paid.", true);
   }
 }
 
@@ -45,6 +48,9 @@ export function paymentReturn(tournaments, refresh, toast) {
 let editor = null;
 addEventListener("hashchange", () => {
   editor = null;
+  clearTimeout(nextRead);
+  confirming = null;
+  reads = 0;
 });
 
 function tournamentForm(tournament, act, close) {

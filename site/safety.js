@@ -1,3 +1,4 @@
+// @ts-check
 // Safety and conduct page (Wave 6, PR 18): where to report a safety or conduct concern. The club's own form is a link
 // an admin sets in Setup; the app stores no reports. Turned off with the incident_reporting switch.
 import { featureOn, S } from "./app-state.js?v=__BUILD__";

@@ -11940,6 +11940,7 @@ rollback;
 
 -- ---- Late payment notices (20261229170000) ----
 \i supabase/migrations/20261229170000_late_payment_notices.sql
+\i supabase/migrations/20261229180000_audit_concurrency_accounting_and_roles.sql
 begin;
 \set LN_P 'f4000000-0000-0000-0000-000000000001'
 \set LN_S 'f4000000-0000-0000-0000-000000000002'
