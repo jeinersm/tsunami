@@ -195,7 +195,7 @@ Deno.test("rule: the feature switches are the same in the database, the site and
   const site = read("site/app-state.js").match(/FEATURE_DEFAULTS = Object\.freeze\(\{([^}]*)\}\)/)![1];
   const defaults = Object.fromEntries([...site.matchAll(/(\w+): (true|false)/g)].map((m) => [m[1], m[2] === "true"]));
   assertEquals(defaults, JSON.parse(sql));
-  const panel = read("site/coach-setup.js").match(/export const FEATURES = \[([\s\S]*?)\n\];/)![1];
+  const panel = read("site/coach-features.js").match(/export const FEATURES = \[([\s\S]*?)\n\];/)![1];
   assertEquals([...panel.matchAll(/^\s+key: "(\w+)"/gm)].map((m) => m[1]).sort(), Object.keys(defaults).sort());
 });
 

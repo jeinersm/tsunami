@@ -29,6 +29,36 @@ ORDER = ["Errors", "Banners", "Notes at the foot of the screen", "Confirmations"
          "Empty screens"]
 
 
+def skip_regex(code, start):
+    """Return index past a JS regex literal starting at start, or None if invalid."""
+    j, in_class = start + 1, False
+    while j < len(code):
+        ch = code[j]
+        if ch == "\n":
+            return None
+        if ch == "\\":
+            j += 2
+            continue
+        if in_class:
+            if ch == "]":
+                in_class = False
+            j += 1
+            continue
+        if ch == "[":
+            in_class = True
+            j += 1
+            continue
+        if ch == "/":
+            if j == start + 1:
+                return None
+            j += 1
+            while j < len(code) and (code[j].isalnum() or code[j] == "_"):
+                j += 1
+            return j
+        j += 1
+    return None
+
+
 def tokens(code, start):
     """Yield (kind, text, depth) from an opening parenthesis to its match; strings come whole."""
     i, depth = start, 0
@@ -48,9 +78,9 @@ def tokens(code, start):
             i = j + 1
             continue
         if c == "/" and re.search(r"[(,=:\[!&|?]\s*$", code[max(0, i - 4):i]):
-            m = re.match(r"/(?:\\.|\[(?:\\.|[^\]])*\]|[^/\\\n])+/\w*", code[i:])
-            if m:
-                i += m.end()
+            end = skip_regex(code, i)
+            if end is not None:
+                i = end
                 continue
         if c in "([{":
             depth += 1
