@@ -2,7 +2,7 @@
 // The player's schedule: practice cards, booking, paying, cancelling, the waitlist banners, calendar files, the
 // install button, and the return from Stripe Checkout. Every booking decision is the database's (claim_spot,
 // switch_role, cancel_signup_db, ...); this file shows what it answers.
-import { agreementName } from "./account.js?v=__BUILD__";
+import { agreementName } from "./account-details.js?v=__BUILD__";
 import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   ask,
