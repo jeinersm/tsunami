@@ -1102,8 +1102,8 @@ begin
     where id in (select practice_id from public.signups where id in
       (select key::uuid from jsonb_each(p_teams)))
     order by id for share;
-  for k, v in select key, value #>> '{}' from jsonb_each(p_teams) order by key loop   -- in order, so two coaches
-    can't deadlock
+  -- Order by key so two coaches can't deadlock.
+  for k, v in select key, value #>> '{}' from jsonb_each(p_teams) order by key loop
     if v is not null and v not in ('black', 'blue', 'white', 'orange', 'brown', 'green') then
       raise exception 'Pick black, blue, white, orange, brown or green.';
     end if;
