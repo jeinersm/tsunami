@@ -67,6 +67,7 @@ export const S = {
   confirming: null,
   teamupLinked: null,
   practicePayments: [],
+  refundCredits: {}, // card refunds the club gave as account credit instead, by signup
   managedPractices: [],
   authMode: "signin",
   signUpSent: null,

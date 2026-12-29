@@ -102,6 +102,8 @@ The [practice checkout and refund transitions](payment-state-transitions.md) doc
 the generated event-ordering and credit-conservation cases covered by the refund tests.
 The [practice booking transitions](booking-state-transitions.md) list the booking states, the rules that hold
 after every step, and the generated booking sequences that check them (`SEQUENCE_SEED=n` replays one run).
+The Database job also checks the [bounded TLA+ booking model](formal/README.md) for every ordering
+of the modeled practice and Checkout operations.
 
 ```bash
 npm ci --prefix tests/site
