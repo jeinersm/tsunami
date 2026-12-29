@@ -75,6 +75,14 @@ The row at the top has four groups: **Today** (Practices), **People** (Members, 
   spot coming up, on a break, paused or blocked are left out. TeamUp history counts up to the last import.
 - **Referee levels** (check-in, Teams; off until an admin turns them on): mark a player with a spot as learning to
   referee or as a mentor, see suggested pairs, and work out equal quarters from the minutes and the number of teams.
+- **Club events** (account menu and Training; off until an admin turns them on): coaches add socials, fundraisers,
+  volunteering and meetings, with a ticket link and shifts. Members say they're going, bring one guest and take shifts.
+  Cancelling keeps the event on the list, marked, and sends a phone alert to members going who have alerts on.
+- **Volunteer shifts** (off until an admin turns them on): once an event has started, coaches record who worked each
+  shift. Members see their count for the quarter on their Account page, and can save when their ABC certificate expires.
+  Reports, Volunteers has the club's record, a CSV and a form for shifts worked elsewhere.
+- **Outside payments** (Reports, Money; off until an admin turns them on): Zeffy, Venmo, cash and check totals. They
+  join the monthly totals file as "Outside Stripe" rows; scholarship payouts and expenses count as money out.
 - **Tiers** (off until an admin turns on Player tiers in Setup, Features): Drop In and Member are automatic (by
   membership). Add your own and put players on them. A tier controls who can sign up and early access in hours for
   practices and for events. It never changes a price. Blocking a player works whether tiers are on or off.

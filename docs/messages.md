@@ -303,6 +303,14 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Forgotten. Details already filled in stay. _(coach-usawp.js)_
 - Import applied. _(coach-usawp.js)_
 - Preview ready. Nothing changes until you press Apply. _(coach-usawp.js)_
+- Event cancelled. _(events-view.js)_
+- Event saved. _(events-view.js)_
+- Removed from the volunteer record. _(events-view.js)_
+- Shift given up. _(events-view.js)_
+- Shift recorded for …. _(events-view.js)_
+- Shift taken. _(events-view.js)_
+- Entry removed. _(off-stripe.js)_
+- Entry saved. _(off-stripe.js)_
 - Play saved. _(play-editor.js)_
 - Play removed. _(plays.js)_
 - Cancelled. … refund _(pool-closure-dialog.js)_
@@ -361,6 +369,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Stripe bank payouts synced. _(treasurer-reports.js)_
 - Video clip added. _(video-clips.js)_
 - Video clip removed. _(video-clips.js)_
+- Date saved. _(volunteers.js)_
+- Shift added. _(volunteers.js)_
+- Shift removed. _(volunteers.js)_
 - Invited …. They see it next time they open the app. _(walk-in.js)_
 
 ## Questions before doing something
@@ -389,6 +400,10 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - This fills in details for … under Will fill in _(coach-usawp.js)_
 - card… marked Same person _(coach-usawp.js)_
 - …, and updates membership statuses. It can't be undone here. _(coach-usawp.js)_
+- 1 person is… people are _(events-view.js)_
+- Cancel event _(events-view.js)_
+- Cancel …? _(events-view.js)_
+- No one is… going. It stays on the list, marked cancelled, and members with phone alerts on hear about it. _(events-view.js)_
 - Leave play editor? _(play-editor.js)_
 - Unsaved changes to this play will be lost. _(play-editor.js)_
 - Remove this play?… also leaves any practice plan it's in. _(plays.js)_
@@ -454,7 +469,10 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Nothing yet. _(coach-reports.js)_
 - No memberships yet. _(coach-setup.js)_
 - Nothing imported yet. _(coach-teamup.js)_
+- Club events aren't open right now. _(events-view.js)_
+- No events coming up. _(events-view.js)_
 - Nothing here yet. Try another filter. _(history-view.js)_
+- Nothing recorded for this period. _(off-stripe.js)_
 - Not enough jobs for … here. Try All spots. _(play-quiz.js)_
 - This play doesn't have enough spot jobs for a quiz yet. _(play-quiz.js)_
 - No plays yet. Check back soon. _(plays.js)_

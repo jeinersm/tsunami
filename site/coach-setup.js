@@ -143,6 +143,27 @@ export const FEATURES = [
     on: "Coaches can mark who is learning to referee and who can mentor them, and work out equal quarters.",
     off: "The referee tools are hidden. The levels are kept.",
   },
+  {
+    key: "club_events",
+    group: "Community",
+    name: "Club events",
+    on: "Members can see club events, say they're going, and take volunteer shifts.",
+    off: "The events page is hidden. Events and answers are kept.",
+  },
+  {
+    key: "volunteer_ledger",
+    group: "Community",
+    name: "Volunteer shifts",
+    on: "Coaches record finished shifts. Members see their count on their Account page, and admins get a report.",
+    off: "The counts and the report are hidden. The record is kept.",
+  },
+  {
+    key: "off_stripe_ledger",
+    group: "Club administration",
+    name: "Outside payments",
+    on: "Admins can record Zeffy, Venmo, cash and check totals in the Money report and its monthly file.",
+    off: "The entries are hidden and left out of the monthly file. They are kept.",
+  },
 ];
 
 export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {

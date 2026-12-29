@@ -22,14 +22,22 @@ const REPORTS = [
   ["treasurer", "Treasurer (501c3)", "Financial aid, deferred revenue and pool permits"],
   ["attendance", "Attendance", "Attendance by week and session"],
   ["members", "Members", "Renewals, birthdays, account credit and pauses"],
+  ["volunteers", "Volunteers", "Finished shifts and ABC certificates"],
   ["activity", "Activity", "Who changed what, and when"],
 ];
 const dollars = (c) => (c / 100).toFixed(2);
 
 export function createCoachReports(
-  { act, modal, render, refresh, toast, stripeMode, kindName, invalidate, isCurrent },
+  { act, modal, render, refresh, toast, stripeMode, kindName, invalidate, isCurrent, featureOn },
 ) {
-  let selectedView = "problems", period = "this_year", subject = null, subjectName = "", treasurer, radar;
+  let selectedView = "problems",
+    period = "this_year",
+    subject = null,
+    subjectName = "",
+    treasurer,
+    radar,
+    volunteers,
+    offStripe;
 
   function reset() {
     selectedView = "problems";
@@ -71,7 +79,14 @@ export function createCoachReports(
   async function read(now, view = selectedView) {
     if (view === "money") {
       const [from, to] = moneyRange(now);
-      return { from, to, report: await rpc("coach_money_report", { p_from: from, p_to: to }) };
+      const outside = featureOn("off_stripe_ledger")
+        ? import("./off-stripe.js?v=__BUILD__").then((m) => (offStripe = m).readOffStripe(from, to))
+        : null;
+      return { from, to, report: await rpc("coach_money_report", { p_from: from, p_to: to }), outside: await outside };
+    }
+    if (view === "volunteers") {
+      volunteers ||= await import("./volunteers.js?v=__BUILD__");
+      return volunteers.readRecord(...moneyRange(now));
     }
     if (view === "treasurer") {
       treasurer ||= await import("./treasurer-reports.js?v=__BUILD__");
@@ -115,7 +130,7 @@ export function createCoachReports(
       dropList(
         "Report: " + REPORTS.find(([k]) => k === selectedView)[1],
         false,
-        REPORTS.map(([k, t, about]) =>
+        REPORTS.filter(([k]) => k !== "volunteers" || featureOn("volunteer_ledger")).map(([k, t, about]) =>
           h(
             "button",
             {
@@ -570,7 +585,7 @@ export function createCoachReports(
           { class: "row wrap" },
           h("button", {
             class: "btn sm",
-            disabled: !rows.length,
+            disabled: !rows.length && !report.outside?.length,
             text: "Monthly totals (CSV)",
             onclick: () =>
               downloadCsv(
@@ -586,7 +601,7 @@ export function createCoachReports(
                   dollars(r.refunds_cents),
                   dollars(r.fees_cents),
                   dollars(r.net_cents),
-                ]),
+                ]).concat(report.outside?.length ? offStripe.offStripeRows(report.outside) : []),
               ),
           }),
           h("button", {
@@ -597,6 +612,7 @@ export function createCoachReports(
           }),
         ),
       ),
+      report.outside ? offStripe.offStripePanel(report.outside, act) : null,
       ...(months.length
         ? months.map((mo) => {
           const mr = rows.filter((r) => r.month === mo).sort((a, b) =>
@@ -1038,6 +1054,11 @@ export function createCoachReports(
     money: moneyReport,
     attendance: attendanceView,
     members: membersReport,
+    volunteers: (report) =>
+      volunteers.recordView(report, act, period, (next) => {
+        period = next;
+        reload();
+      }),
     activity: activityReport,
   };
   return {
