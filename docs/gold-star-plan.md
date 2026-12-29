@@ -719,9 +719,8 @@ The order of D2 to D8 is Claude's suggestion, and so is every "Done when".
   - *Done when:* someone new can say what 6-on-5, set and the 2 m line mean before their first practice.
 - **D6, swim sets and dryland.** Sets a player can open at the pool, by level.
   - *Done when:* a set reads at arm's length on a phone and stays open with no signal.
-- **Later on-deck workflow.** Let coaches assemble warm-up or swim set, drills, system or play focus, and scrimmage in
-  **Plan for tonight**. At check-in, give staff a skills-tier and goalie mix for planning balanced scrimmage teams.
-  Keep personal skill notes on the private skills screen.
+- **On-deck workflow: done.** Coaches put sets, drills, focus skills and plays in **Plan for tonight**, and check-in shows
+  the mix for planning balanced scrimmage teams. Personal skill notes stay on the private skills screen.
 - **D7, video clips.** A link, such as YouTube, beside the play or skill it shows, so hosting stays free.
   - *Done when:* a coach can add and remove a link, and nothing loads from the video site until a player taps it.
   - [x] Implementation and local verification. Practice rehearsal is pending deployment.
@@ -754,9 +753,12 @@ three more goalie sets. A coach who knows goalkeeping should read those three be
 
 **Check-in with no signal: done.** Taps wait on the coach's device and send themselves (`site/checkin-queue.js`).
 
-**Later-wave on-deck coaching workflow**
+**On-deck coaching workflow**
 
-- **Unified "Plan for tonight":** Allow coaches to attach a D6 swim set and 1–2 drills alongside tonight's plays on a practice card.
+- **Unified "Plan for tonight": done.** One page for each practice (`site/practice-plan.js`, `practice_plans`) with a note, up
+  to 3 focus skills, sets and drills, plays and the deck timer. After practice, players rate themselves on the focus
+  skills. The checklist also has five new skills, which a coach should read. Practice leads, a monthly focus and saved
+  templates come with the club tools.
 - **Roster mix on check-in: done.** Check-in shows how many of each cohort and position are here. It uses the cohorts
   coaches already set, not the skills checklist, which is each player's own view of themselves. Auto-balance spreads sets,
   hole defenders and left-handers.

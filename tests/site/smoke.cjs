@@ -20,6 +20,7 @@ const { testClubRecords } = require("./club-records.cjs");
 const { testCoaching } = require("./coaching.cjs");
 const { testPracticeLeads } = require("./practice-leads.cjs");
 const { testPlayMirror } = require("./play-mirror.cjs");
+const { testPlan } = require("./plan.cjs");
 const { testPlays } = require("./plays.cjs");
 const { testTournaments } = require("./tournaments.cjs");
 const { testSafety } = require("./safety.cjs");
@@ -326,6 +327,9 @@ let shot = 0;
 // Also Dec 28: the TeamUp import (9 KB) now loads when its tab opens, which makes room in coach tools for check-in taps
 // that wait for a signal. The deck timer's styles took booking just past 150, now 151.
 // And the safety page's link, the financial aid note and the drop-in count (0.7 KB) took booking just past 151, now 152.
+// Also Dec 28: index.html now preloads what app.js imports. Booking went from 1.52 s to 1.10 s and coach tools from 2.06 s
+// to 1.61 s on one machine, so the time budgets came down from 1.5 s and 2.1 s to 1.3 s and 1.8 s.
+// The forms to invite or add a player (1.6 KB) now load when tapped, which makes room for the practice plan on a card.
 const BUDGETS = [
   {
     name: "Booking screen",
@@ -335,7 +339,7 @@ const BUDGETS = [
     // The Wave 8 shared-shell additions take the booking screen just over 147 KiB. The screen reader names and
     // keyboard handling of Wave 4 PR 14 (0.7 KB), on top of the safety page, take it just past 152.
     kb: 153,
-    ms: 1500,
+    ms: 1300,
     playerOnly: true,
   },
   {
@@ -345,7 +349,7 @@ const BUDGETS = [
     coach: true,
     files: 24,
     kb: 212,
-    ms: 2100,
+    ms: 1800,
   },
 ];
 const axeFound = new Map(), sideways = new Set(), crowded = new Map(), moved = new Map(), badText = new Set();
@@ -3783,6 +3787,7 @@ async function done(t) {
 
     await testCapNumbers({ browser, base, page, done, ok, fixtures, practice, OTHER });
     await testCoaching({ browser, base, page, done, ok, coachOnly, practice });
+    await testPlan({ browser, base, page, done, ok, coachOnly, fixtures, practice });
     await testPlays({ browser, base, page, done, ok, fixtures, practice });
     await testPlayMirror({ browser, base, page, done, ok, fixtures });
     t = await page(browser, base, fixtures(), "#account");

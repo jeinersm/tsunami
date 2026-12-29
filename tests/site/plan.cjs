@@ -1,0 +1,117 @@
+// Plan for tonight (gold medal plan, Wave 5 PR 16): the coach's dialog, the page players read, and rating the focus
+// skills afterwards. Who sees what, and what a plan may hold, is in tests/db_test.sql. Called by smoke.cjs.
+async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, practice }) {
+  const at = (minutes) => new Date(Date.now() + minutes * 60_000).toISOString();
+  const coach = () => {
+    const f = coachOnly();
+    f.tables.practices.push(practice("p-now", 0, { starts_at: at(20), ends_at: at(140), opens_at: at(-10080) }));
+    f.staffRoster = f.staffRoster.slice(0, 1).map((x) => ({ ...x, practice_id: "p-now", signup_id: "q-1" }));
+    return f;
+  };
+
+  // Plan for tonight: a coach puts it together, and players read it on one page.
+  const skills = [
+    { id: "rec-eggbeater", tier: "recreational", category: "Legs", title: "Steady eggbeater", summary: "Stay high." },
+    { id: "int-sprint", tier: "intermediate", category: "Legs", title: "Head-up sprint", summary: "Hips up." },
+    { id: "gk-angles", tier: "goalie", category: "Goalie", title: "Angles", summary: "Cut the shot down." },
+  ];
+  const checklist = { skills, statuses: {}, notes: {} };
+  let t = await page(browser, base, { ...coach(), skills: checklist, plays: [], plans: {} }, "#plan/p-now");
+  await t.p.getByRole("button", { name: "Make a plan" }).waitFor();
+  ok(
+    await t.p.getByText("No plan for this practice yet.").isVisible() &&
+      !await t.p.getByRole("button", { name: "Deck timer" }).count(),
+    "plan: an empty plan says so",
+  );
+  const items = await t.p.evaluate(() =>
+    import("/swim-sets.js?v=__BUILD__").then((m) => m.PLAN_ITEMS.map((x) => x.id))
+  );
+  ok(
+    new Set(items).size === items.length && items.every((id) => /^[a-z0-9-]{2,60}$/.test(id)),
+    "plan: every set and drill has its own id, in the form the database accepts",
+  );
+  await t.p.getByRole("button", { name: "Make a plan" }).click();
+  const dialog = t.p.getByRole("dialog");
+  await dialog.getByLabel("Note for players").fill("Bring a dark and a light cap.");
+  await dialog.locator("summary", { hasText: "Focus" }).click();
+  for (const name of [/Head-up sprint/, /Steady eggbeater/]) await dialog.getByLabel(name).check();
+  await dialog.locator("summary", { hasText: "Sets and drills" }).click();
+  const boxes = dialog.locator("details", { hasText: "Check them in the order" }).getByRole("checkbox");
+  for (let i = 0; i < 8; i++) await boxes.nth(i).check();
+  ok(await boxes.nth(8).isDisabled(), "plan: a coach can pick up to 8 sets and drills");
+  await boxes.nth(0).uncheck();
+  for (let i = 3; i < 8; i++) await boxes.nth(i).uncheck();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await t.p.getByRole("button", { name: "Keep editing" }).click();
+  await dialog.getByRole("button", { name: "Save plan" }).click();
+  await t.p.locator("#plan-focus").waitFor();
+  const saved = t.calls.find((c) => c.name === "coach_save_plan").values.p_plan;
+  ok(
+    saved.skills.join() === "int-sprint,rec-eggbeater" && saved.sets.join() === items.slice(1, 3).join() &&
+      saved.note === "Bring a dark and a light cap." && saved.plays.length === 0,
+    "plan: leaving a changed plan asks first, and saving sends the skills, sets and note in order",
+  );
+  ok(
+    await t.p.locator("#plan-sets .set-card, #plan-sets article").count() >= 2 &&
+      /Bring a dark and a light cap/.test(await t.p.locator("#app, main").first().innerText()),
+    "plan: the page shows the note, the focus and the sets",
+  );
+  await t.p.getByRole("button", { name: "Deck timer" }).click();
+  await t.p.locator("#deck-timer").getByRole("button", { name: "Start" }).click();
+  await t.p.evaluate(() => dispatchEvent(new Event("online"))); // reads the page again in the background
+  await t.p.waitForTimeout(300);
+  ok(
+    await t.p.locator("#deck-timer").getByRole("button", { name: "Pause" }).isVisible(),
+    "plan: the timer keeps running when the page reads the plan again",
+  );
+  await t.p.goto(base + "/#checkin/p-now");
+  await t.p.getByRole("link", { name: "Plan", exact: true }).click();
+  await t.p.locator("#plan-focus").waitFor();
+  await done(t);
+
+  // A player who was there rates the focus afterwards, from the top of Practices.
+  const over = practice("p-over", 0, { starts_at: at(-180), ends_at: at(-60), opens_at: at(-10080) });
+  const player = fixtures({ skills: checklist, plays: [], plans: {} });
+  player.tables.practices = [...player.tables.practices, over];
+  player.sessions = {
+    "p-over": { sets: [items[0]], note: "", skills: [{ ...skills[0], status: null }], check: true },
+    "p-open": {
+      sets: items.slice(0, 2),
+      note: "Fins optional.",
+      skills: [{ ...skills[1], status: null }],
+      check: false,
+    },
+  };
+  t = await page(browser, base, player, "#practices");
+  const line = t.p.locator("#p-p-open .plan-note");
+  await line.waitFor();
+  ok(
+    /Focus: Head-up sprint\s+2 sets and drills/.test(await line.innerText()),
+    "plan: the practice card sums the plan up in a few words",
+  );
+  await t.p.getByText("Rate yourself on Steady eggbeater.").waitFor();
+  await t.p.getByRole("link", { name: "Rate", exact: true }).click();
+  const rate = t.p.getByRole("group", { name: "Status for Steady eggbeater" });
+  await rate.getByRole("button").last().click();
+  await t.p.getByText("Saved.").waitFor();
+  await rate.locator('button[aria-pressed="true"]').waitFor(); // read again after saving
+  ok(
+    t.calls.some((c) => c.name === "set_my_skill_status" && c.values.p_skill === "rec-eggbeater") &&
+      await rate.getByRole("button").last().getAttribute("aria-pressed") === "true" &&
+      !await t.p.getByRole("button", { name: "Edit plan" }).count(),
+    "plan: one tap after practice saves how it went, and players can't edit the plan",
+  );
+  await done(t);
+
+  // The switch in Setup.
+  const off = coach();
+  off.tables.settings = off.tables.settings.map((row) => ({ ...row, features: { practice_plans: false } }));
+  t = await page(browser, base, { ...off, plays: [], plans: {} }, "#checkin/p-now");
+  await t.p.locator(".ci-name").first().waitFor();
+  ok(
+    !await t.p.getByRole("link", { name: "Plan", exact: true }).count(),
+    "plan: turning Practice plans off hides it from check-in",
+  );
+  await done(t);
+}
+module.exports = { testPlan };

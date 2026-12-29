@@ -84,7 +84,7 @@ export function deckTimer({ onClose }) {
     draw();
   }
   function tick() {
-    if (!root.isConnected) return stop();
+    if (!root.isConnected) return pause();
     left = endsAt - Date.now();
     const s = Math.ceil(left / 1000);
     if (left <= 0) {

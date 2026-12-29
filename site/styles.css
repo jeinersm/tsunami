@@ -451,8 +451,11 @@ ul.plain li{margin:var(--sp-2) 0}
 .play-link{display:flex;flex-direction:column;justify-content:center;min-height:44px;padding:var(--sp-5);border:1px solid var(--line);border-radius:var(--r-2);background:var(--card);color:var(--text);font-weight:600;text-decoration:none;overflow-wrap:anywhere}
 .play-link:hover{border-color:var(--wave)}
 .play-link small{color:var(--muted);font-weight:400}
-.plan-note{display:grid;gap:var(--sp-3)}
-.plan-note b{margin:0}
+.plan-note{gap:var(--sp-2)}
+.card>.plan-note{margin:0 var(--sp-6) var(--sp-5)}
+#app>.note{margin:0 0 var(--sp-5)}
+.plan-part{border-top:1px solid var(--line)}
+.plan-part h4{margin:var(--sp-5) 0 var(--sp-3)}
 #coach-plays .li>b{min-width:0;overflow-wrap:anywhere}
 .page-title{font:400 var(--fs-5)/1.15 var(--display)}
 .pool{display:block;width:100%;height:auto;border-radius:var(--r-2);background:var(--water)}
