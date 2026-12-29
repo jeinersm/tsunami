@@ -52,6 +52,22 @@ async function testSchedule({ browser, base }) {
     }),
   );
   await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
+  const welcomeText = await t.p.locator("#welcome").innerText();
+  const welcomeAboveAuth = await t.p.evaluate(() => {
+    const w = document.getElementById("welcome"), a = document.getElementById("auth");
+    return Boolean(w && a && w.getBoundingClientRect().bottom <= a.getBoundingClientRect().top);
+  });
+  ok(
+    welcomeAboveAuth &&
+      /LGBTQ\+.*IGLA.*allies are welcome/i.test(welcomeText) &&
+      /\$15 drop-in/.test(welcomeText) &&
+      /swimsuit, goggles, a towel, and water/.test(welcomeText) &&
+      await t.p.locator('#welcome a[href="https://www.sftsunami.org/swim"]').isVisible() &&
+      await t.p.locator(
+        '#welcome a[href="https://www.ccsf.edu/courses/spring-2027/beginning-water-polo-34563"]',
+      ).isVisible(),
+    "sign-in screen shows the welcome above the form with IGLA/allies, cost, what to bring, and Tsunami Swim and CCSF links",
+  );
   ok(
     await t.p.getByRole("button", { name: "Continue with Google" })
       .isVisible(),

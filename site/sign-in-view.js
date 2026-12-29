@@ -140,6 +140,59 @@ export function authView() {
     }, (m) =>
       m, { doing: creating ? "Creating your account…" : "Signing in…" });
   if (S.signUpSent) return [checkEmailPanel(), h("div", { class: "row" }, reportProblemButton())];
+  const welcome = h(
+    "section",
+    { class: "panel", id: "welcome" },
+    h("h2", { text: "Welcome to SF Tsunami Water Polo" }),
+    h("p", {
+      class: "sub",
+      text: "We're an LGBTQ+ water polo team in IGLA, and allies are welcome.",
+    }),
+    h(
+      "ul",
+      { class: "tips" },
+      h(
+        "li",
+        {},
+        h("b", { text: "First visit: " }),
+        "$15 drop-in. You'll also need a USA Water Polo membership or a free 14-day trial before getting in the water.",
+      ),
+      h(
+        "li",
+        {},
+        h("b", { text: "Where to start: " }),
+        "Join a regular indoor practice at MLK Jr. Pool or CCSF. Meet the coach or practice lead in the lobby a few minutes early, or read ",
+        h("a", { href: "#new-player", text: "what to expect at practice #1" }),
+        ".",
+      ),
+      h(
+        "li",
+        {},
+        h("b", { text: "What to bring: " }),
+        "A snug swimsuit, goggles, a towel, and water. The club provides caps and balls.",
+      ),
+      h(
+        "li",
+        {},
+        h("b", { text: "New to the water: " }),
+        "Build comfort swimming with ",
+        h("a", {
+          href: "https://www.sftsunami.org/swim",
+          target: "_blank",
+          rel: "noopener",
+          text: "Tsunami Swim",
+        }),
+        " or start with ",
+        h("a", {
+          href: "https://www.ccsf.edu/courses/spring-2027/beginning-water-polo-34563",
+          target: "_blank",
+          rel: "noopener",
+          text: "CCSF's Beginning Water Polo class",
+        }),
+        ".",
+      ),
+    ),
+  );
   return [
     S.closedNotice
       ? h("div", {
@@ -148,6 +201,7 @@ export function authView() {
         text: "Your account is closed. Thanks for playing with SF Tsunami.",
       })
       : null,
+    welcome,
     h(
       "section",
       { class: "panel auth", id: "auth" },
