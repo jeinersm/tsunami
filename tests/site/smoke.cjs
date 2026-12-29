@@ -331,8 +331,9 @@ const BUDGETS = [
     hash: "#practices",
     ready: "#p-p-open",
     files: 16,
-    // The Wave 8 shared-shell additions take the booking screen just over 147 KiB.
-    kb: 152,
+    // The Wave 8 shared-shell additions take the booking screen just over 147 KiB. The screen reader names and
+    // keyboard handling of Wave 4 PR 14 (0.7 KB), on top of the safety page, take it just past 152.
+    kb: 153,
     ms: 1500,
     playerOnly: true,
   },
@@ -10184,6 +10185,54 @@ async function done(t) {
       await t.p.getByRole("tab", { name: "All" }).evaluate((el) => el === document.activeElement),
       "when its signup disappears, a focused payment action returns focus to the Practices tab",
     );
+    await done(t);
+
+    // 34c. The account menu, opened part of the way down the page, where a tablet or desktop's header stays at the top.
+    t = await page(browser, base, fixtures(), "#practices");
+    await t.p.locator("#p-p-open").waitFor();
+    const mineTab = t.p.getByRole("tab", { name: "Mine" });
+    await t.p.getByRole("tab", { name: "All" }).focus();
+    await t.p.keyboard.press("ArrowRight");
+    ok(
+      await mineTab.getAttribute("aria-selected") === "true" &&
+        await t.p.getByRole("tab", { name: "All" }).getAttribute("aria-selected") === "false" &&
+        await mineTab.evaluate((el) => el === document.activeElement),
+      "the arrow keys move between the Practices tabs, and the one left says it isn't selected",
+    );
+    await t.p.keyboard.press("ArrowLeft");
+    const menuButton = t.p.locator(".mebtn"), menu = t.p.locator("#account-menu");
+    await menuButton.focus();
+    await t.p.keyboard.press("Enter");
+    ok(
+      await menu.isVisible() && await menuButton.getAttribute("aria-expanded") === "true",
+      "the account menu opens from the keyboard and says it is open",
+    );
+    await t.p.keyboard.press("Escape");
+    ok(
+      !await menu.isVisible() && await menuButton.getAttribute("aria-expanded") === "false" &&
+        await menuButton.evaluate((el) => el === document.activeElement),
+      "Escape closes the account menu and goes back to its button",
+    );
+    if (SCREENS) {
+      await photograph(t.p, SCREENS, "header-scrolled", { scrolled: 300 });
+      await menuButton.click();
+      await photograph(t.p, SCREENS, "header-scrolled-menu-open", { scrolled: 300 });
+    }
+    await done(t);
+
+    // 34d. A tap that swaps part of the Account page moves the keyboard to what it opened.
+    t = await page(browser, base, fixtures(), "#account");
+    const editDetails = t.p.getByRole("button", { name: "Edit my details" });
+    const on = (id) => t.p.evaluate((id) => document.activeElement.id === id, id);
+    await editDetails.click();
+    const opened = await on("details");
+    await t.p.locator("#details").getByRole("button", { name: "Cancel" }).click();
+    ok(
+      opened && await on("edit-details"),
+      "editing your details moves focus to them, and Cancel moves it back to the button",
+    );
+    await t.p.getByRole("button", { name: "Membership", exact: true }).click();
+    ok(await on("membership"), "a jump button on the Account page moves focus to its section");
     await done(t);
 
     // 35. ?debug=1: a diagnostic log for problems seen in someone's own browser. It records taps and scrolls, and a

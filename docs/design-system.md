@@ -20,7 +20,11 @@ every step and part in light and dark. Nothing in the app links to that page.
 - Every text size, padding, margin, gap and corner uses a step. If none fits, use the nearest one.
 - A screen has one main button (`.btn.primary`) at most. Everything else is plain or quiet (`.ghost`).
 - Everything you tap is at least 44 by 44 px, except links inside a sentence. The team picker, where 2 to 4 teams share a
-  phone's width, may go down to 24.
+  phone's width, and the caps in the play editor may go down to 24.
+- Color never carries a meaning alone. On a pool diagram offense is a ringed circle, a player in front of the goal has a
+  double ring, defense is a dashed square and the goalie a plain square (`capNode` in `site/pool-svg.js`).
+- Everything works from a keyboard. Buttons that share a word ("Edit") get an `aria-label` that says which one ("Edit
+  tier Member"), and a tap that swaps part of a page moves focus to what it opened.
 - Something waiting for the player is a row in the "needs you" area (`need(...)` in `site/practices-view.js`): what, by when,
   and one button. A banner is only for something they can do nothing about, or that belongs to one page.
 - An error goes where it happened and stays: under its field (`showProblem(message, field)`, or throw `fieldError` inside

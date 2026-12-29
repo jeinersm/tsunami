@@ -9871,6 +9871,7 @@ rollback;
 \i supabase/migrations/20261229020000_club_records.sql
 \i supabase/migrations/20261229060000_player_positions.sql
 \i supabase/migrations/20261229100000_safety_and_money.sql
+\i supabase/migrations/20261229110000_validate_video_clip_urls.sql
 -- Coach review: the new skills are on the checklist under the right tiers.
 begin;
 \set CR_P 92ab0000-0000-0000-0000-0000000000a1
@@ -11403,6 +11404,45 @@ select pg_temp.as_user(:'CR_ADMIN');
 select public.coach_set_features('{"club_notices": false}');
 select pg_temp.chk('news: with the feature off a pinned announcement is an ordinary one',
   public.team_news_feed() @> '[{"title": "AGM", "pinned": false}]');
+rollback;
+
+-- Video clip URL rules also cover legacy rows and retain a staff removal path.
+begin;
+\set VIDEO_STAFF 37af0000-0000-0000-0000-000000000001
+\set VIDEO_PLAYER 37af0000-0000-0000-0000-000000000002
+select pg_temp.acct(:'VIDEO_STAFF', 'Video', 'Coach', date '1990-01-01');
+select pg_temp.acct(:'VIDEO_PLAYER', 'Video', 'Player', date '1990-01-01');
+update public.profiles set role = 'coach' where id = :'VIDEO_STAFF';
+select pg_temp.as_user(:'VIDEO_STAFF');
+select pg_temp.fails('video clips: reject raw spaces',
+  $$select public.coach_save_video_clip('skill', 'rec-eggbeater', 'Space', 'https://example.com/one two')$$,
+  'valid https');
+select pg_temp.fails('video clips: reject embedded controls',
+  $$select public.coach_save_video_clip('skill', 'rec-eggbeater', 'Control', E'https://example.com/a\nb')$$,
+  'valid https');
+select pg_temp.fails('video clips: reject Unicode whitespace',
+  $$select public.coach_save_video_clip('skill', 'rec-eggbeater', 'Space', U&'https://example.com/a\00A0b')$$,
+  'valid https');
+select pg_temp.chk('video clips: retain an encoded URL with query and fragment',
+  public.coach_save_video_clip(
+    'skill', 'rec-eggbeater', 'Eggbeater', 'https://example.com/clip%20one?v=5#start') is not null);
+select public.coach_save_video_clip('skill', 'rec-eggbeater', 'Pasted', ' https://example.com/pasted ') is not null;
+select pg_temp.chk('video clips: spaces around a pasted link are dropped',
+  public.my_video_clips() @> '[{"title":"Pasted","url":"https://example.com/pasted"}]');
+select pg_temp.fails('video clips: the table also enforces the URL rule',
+  $$insert into public.video_clips (target_kind, target_id, title, url)
+    values ('skill', 'rec-eggbeater', 'Bad', 'https://example.com/a b')$$,
+  'video_clips_url_format_check', 'postgres');
+
+-- Simulate a malformed row kept by the migration on an existing installation.
+alter table public.video_clips drop constraint video_clips_url_format_check;
+insert into public.video_clips (target_kind, target_id, title, url)
+  values ('skill', 'rec-eggbeater', 'Old invalid link', 'https://example.com/a b');
+select pg_temp.chk('video clips: staff can remove an old invalid clip without opening its URL',
+  public.my_video_clips() @> '[{"title":"Old invalid link","url":null}]');
+select pg_temp.as_user(:'VIDEO_PLAYER');
+select pg_temp.chk('video clips: old invalid clips are hidden from players',
+  not (public.my_video_clips() @> '[{"title":"Old invalid link"}]'));
 rollback;
 
 -- Positions for balanced teams: any coach sets them, the roster shows them, and cohorts stay with admins.
