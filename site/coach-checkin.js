@@ -1195,11 +1195,18 @@ export function createCoachCheckin({
   async function ciAdd(p, who, role, how) {
     await act(async () => {
       const r = await rpc("coach_add_player", { p_practice: p.id, p_user: who.id, p_role: role, p_how: how || "owe" });
-      await rpc("staff_check_in", { p_signup: r.signup_id, p_here: true }).catch(() => null);
-      return r;
+      let checkedIn = true;
+      try {
+        await rpc("staff_check_in", { p_signup: r.signup_id, p_here: true });
+      } catch (_) {
+        checkedIn = false;
+      }
+      return { ...r, checkedIn };
     }, (r) => {
       const m = addedMessage(r);
-      return typeof m === "string" ? m.replace(/ Copy Pay link sends it to them directly\.$/, "") + " Checked in." : m;
+      if (typeof m !== "string") return m;
+      const base = m.replace(/ Copy Pay link sends it to them directly\.$/, "");
+      return r.checkedIn ? base + " Checked in." : base + " Added, but check-in didn't save. Tap their name to retry.";
     });
   }
   function walkInForm(p, c) {

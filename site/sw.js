@@ -26,14 +26,20 @@ self.addEventListener("activate", (e) =>
     await self.clients.claim();
   })()));
 
+async function offlinePage() {
+  const page = await caches.match("offline.html");
+  // Rebuilt, because Cloudflare redirects offline.html to /offline, and a browser refuses to open a page from an
+  // answer that was redirected.
+  return page ? new Response(await page.blob(), { headers: { "Content-Type": "text/html; charset=utf-8" } }) : null;
+}
 async function openPage(e) {
   try {
-    return (await e.preloadResponse) || await fetch(e.request);
+    const res = (await e.preloadResponse) || await fetch(e.request);
+    if (res && res.status >= 502) return (await offlinePage()) || res;
+    return res;
   } catch (err) {
-    const page = await caches.match("offline.html");
-    // Rebuilt, because Cloudflare redirects offline.html to /offline, and a browser refuses to open a page from an
-    // answer that was redirected.
-    if (page) return new Response(await page.blob(), { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    const fallback = await offlinePage();
+    if (fallback) return fallback;
     throw err;
   }
 }
@@ -42,7 +48,12 @@ self.addEventListener("fetch", (e) => {
   // The offline page's own files. When there is a connection the network answers first, as without this file.
   const url = new URL(e.request.url);
   if (url.origin === location.origin && OFFLINE_FILES.some((f) => new URL(f, location.href).href === url.href)) {
-    e.respondWith(fetch(e.request).catch(async () => (await caches.match(e.request)) || Response.error()));
+    e.respondWith(
+      fetch(e.request).then(
+        async (res) => (res.status >= 502 ? (await caches.match(e.request)) || res : res),
+        async () => (await caches.match(e.request)) || Response.error(),
+      ),
+    );
   }
 });
 
