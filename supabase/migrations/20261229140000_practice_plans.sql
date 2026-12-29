@@ -17,8 +17,9 @@ revoke all on public.practice_plans from public, anon, authenticated;
 -- The switch for all of it, plays on a practice included. Starts on.
 create or replace function public.feature_defaults() returns jsonb
 language sql immutable set search_path = '' as $$
-  select '{"tiers": false, "voting_standing": true, "compliance_tracker": true, "club_notices": false,
-    "practice_plans": true}'::jsonb
+  select '{"tiers": false, "incident_reporting": true, "financial_aid_signpost": true,
+    "new_player_dropin_cap": false, "voting_standing": true, "compliance_tracker": true, "club_notices": false,
+    "attrition_radar": true, "referee_program": false, "practice_plans": true}'::jsonb
 $$;
 
 -- Saves the parts of the plan it is given ("plays", "sets", "skills", "note") and leaves the others.

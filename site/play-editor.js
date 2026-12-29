@@ -1,8 +1,9 @@
 // Coach play editor (D2, docs/gold-star-plan.md): draw or change a play on a phone without touching JSON.
 // Loaded only when a coach opens "New play" or "Edit" from site/plays.js.
+// Every cap, the ball and the arrow work by touch, mouse or keyboard (Tab, arrow keys, Enter, Escape).
 // Saves through coach_save_play, which runs the database's play_problem checks.
 import { ask, busy } from "./app-state.js?v=__BUILD__";
-import { arrowNodes, ballNode, capNode, isDefense, place, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
+import { arrowNodes, ballNode, capKey, capNode, isDefense, place, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
 import { handCue, mirrorPlay } from "./play-mirror.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { add, fill, h } from "./view-helpers.js?v=__BUILD__";
@@ -114,6 +115,29 @@ function offenseInBox(step) {
   return null;
 }
 
+// Where a point is, in the words a coach uses: the lines are at 2, 5 and 6 meters, and the goal is at the top.
+function whereIs([x, y]) {
+  const side = x < 241 ? "left" : x > 478 ? "right" : "center";
+  const depth = y < 61
+    ? "behind the goal line"
+    : y < 117
+    ? "inside 2 m"
+    : y < 342
+    ? "between 2 m and 5 m"
+    : y < 391
+    ? "between 5 m and 6 m"
+    : "outside 6 m";
+  return side + ", " + depth + " (" + x + ", " + y + ")";
+}
+const boxText = (spot) =>
+  spot ? "Note: Player " + spot + " is inside the 2m goal box. Check that they are behind the ball." : "";
+const spotName = (key) => (key === "ball" ? "Ball" : key === "G" ? "Goalie" : "Player " + key);
+const NUDGES = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+const KEYS_HELP =
+  "Keyboard: Tab to a player or the ball. Arrow keys move it, and Shift moves it farther. Enter starts an arrow there.";
+const ARROW_KEYS_HELP =
+  "Keyboard: arrow keys aim, and Enter adds a point. Tab to a player and press Enter to pass to them. Escape finishes.";
+
 export function playEditor({ play, act, playView, loadQuiz, onClose }) {
   const isNew = !play;
   const state = {
@@ -126,6 +150,9 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
     index: 0,
     selected: "1",
     drawingArrow: false,
+    aim: null, // where the keyboard's next arrow point goes
+    arrowFrom: null, // the cap or ball the keyboard started the arrow from
+    nudging: null, // what the arrow keys are moving: one Undo takes back the whole move
     preview: false,
     dirty: false,
     error: null,
@@ -134,12 +161,16 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
   const firstSpot = (step) => Object.keys(step.at)[0] || "1";
   state.selected = firstSpot(state.steps[0]);
 
-  const root = h("section", { class: "panel play-editor", id: "play-editor" });
+  // What a key press just did, for screen readers. It stays in place while the editor redraws, or it wouldn't be read.
+  const said = h("p", { class: "sr", role: "status" });
+  const root = h("div", { class: "play-editor" });
+  const panel = h("section", { class: "panel", id: "play-editor" }, root, said);
   const touch = () => {
     state.dirty = true;
     state.error = null;
   };
   const pushUndo = () => {
+    state.nudging = null;
     state.history.push({
       steps: clone(state.steps),
       index: state.index,
@@ -158,6 +189,38 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
     state.drawingArrow = false;
     touch();
     draw();
+  }
+
+  /* ---------- drawing an arrow ---------- */
+  const inRoot = (key) => [...root.querySelectorAll("[data-k]")].find((el) => el.dataset.k === key);
+  function startArrow(from) {
+    const step = state.steps[state.index];
+    state.drawingArrow = true;
+    state.arrowFrom = from;
+    state.aim = clone(step.line?.at(-1) || step.ball || step.at[state.selected]);
+  }
+  function endArrow() {
+    const step = state.steps[state.index], points = step.line?.length || 0;
+    if (points === 1) {
+      delete step.line;
+      delete step.shooter;
+    }
+    state.drawingArrow = false;
+    draw();
+    (inRoot(state.arrowFrom) || inRoot("arrow"))?.focus();
+    said.textContent = points > 1 ? "Arrow finished with " + points + " points." : "No arrow drawn.";
+  }
+  function addPoint(pt) {
+    const step = state.steps[state.index], points = step.line?.length || 0;
+    if (points >= 6) {
+      said.textContent = "An arrow has at most 6 points. Press Escape to finish.";
+      return;
+    }
+    step.line = [...(step.line || []), clone(pt)];
+    state.aim = clone(pt);
+    touch();
+    draw();
+    said.textContent = "Point " + (points + 1) + ": " + whereIs(pt) + ".";
   }
 
   function svgPoint(pool, event) {
@@ -288,7 +351,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
     draw();
   }
 
-  function buildPool(step) {
+  function buildPool(step, boxHint, drawJob) {
     const boxWarn = svg("rect", {
       x: 241,
       y: 61,
@@ -307,13 +370,85 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
     const pool = poolSvg(
       {
         className: "pool editor-pool" + (state.drawingArrow ? " drawing" : ""),
-        ariaLabel: "Play pool canvas. Drag players or the ball to move them.",
+        ariaLabel: "Play pool",
+        role: "application",
         showBox: true,
       },
       boxWarn,
       lineGroup,
       draftDots,
     );
+
+    pool.setAttribute("aria-describedby", "editor-keys");
+
+    const showBox = () => {
+      const spot = offenseInBox(step);
+      boxWarn.setAttribute("opacity", spot ? "1" : "0");
+      boxHint.textContent = boxText(spot);
+      boxHint.hidden = !spot;
+      return spot;
+    };
+    const at = (key) => (key === "aim" ? state.aim : key === "ball" ? step.ball : step.at[key]);
+    const select = (spot) => {
+      if (spot === "ball" || state.selected === spot) return;
+      state.selected = spot;
+      pool.querySelectorAll(".editor-cap").forEach((g) => g.classList.toggle("selected", g.dataset.spot === spot));
+      drawJob();
+    };
+    // Something the keyboard can reach: its name and place, and a ring that shows when it has focus.
+    const reachable = (el, key) => {
+      el.dataset.k = "pool:" + key;
+      el.setAttribute("tabindex", "0");
+      el.setAttribute("role", "button");
+      const name = () =>
+        el.setAttribute("aria-label", (key === "aim" ? "Next arrow point" : spotName(key)) + ", " + whereIs(at(key)));
+      name();
+      fill(el, svg("circle", { class: "focus-ring", r: 36 }), ...el.childNodes);
+      el.addEventListener("focus", () => key !== "aim" && select(key));
+      el.addEventListener("blur", () => {
+        state.nudging = null;
+      });
+      el.addEventListener("keydown", (event) => {
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        const by = NUDGES[event.key];
+        if (event.key === "Escape" && state.drawingArrow) {
+          event.preventDefault();
+          endArrow();
+        } else if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          if (event.repeat) return;
+          const from = clone(at(key));
+          if (state.drawingArrow) {
+            addPoint(from);
+            return;
+          }
+          pushUndo();
+          startArrow("pool:" + key);
+          addPoint(from);
+          inRoot("pool:aim")?.focus();
+        } else if (by && (key === "aim" || !state.drawingArrow)) {
+          event.preventDefault();
+          if (key !== "aim" && state.nudging !== key) {
+            pushUndo();
+            state.nudging = key;
+            inRoot("undo").disabled = false; // moving a cap doesn't redraw the buttons
+          }
+          const far = event.shiftKey ? 10 : 2, [x, y] = at(key);
+          const pt = [clamp(x + by[0] * far, 12, 708), clamp(y + by[1] * far, 12, 403)];
+          if (key === "aim") state.aim = pt;
+          else {
+            if (key === "ball") step.ball = pt;
+            else step.at[key] = pt;
+            touch();
+          }
+          el.setAttribute("style", place(pt));
+          name();
+          const inBox = showBox();
+          said.textContent = (key === "aim" ? "Aim" : spotName(key)) + ": " + whereIs(pt) + "." +
+            (inBox && inBox === key ? " " + boxText(inBox) : "");
+        }
+      });
+    };
 
     let drag = null;
     const startDrag = (target, el) => (event) => {
@@ -322,10 +457,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
       event.stopPropagation();
       pushUndo();
       drag = { target, el };
-      if (target !== "ball" && state.selected !== target) {
-        state.selected = target;
-        pool.querySelectorAll(".editor-cap").forEach((g) => g.classList.toggle("selected", g.dataset.spot === target));
-      }
+      select(target);
       el.setPointerCapture?.(event.pointerId);
     };
 
@@ -333,17 +465,31 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
       const g = capNode(spot, {
         class: "editor-cap" + (state.selected === spot ? " selected" : ""),
         "data-spot": spot,
-      });
+      }, state.formation);
       g.setAttribute("style", place(pt));
+      reachable(g, spot);
       g.addEventListener("pointerdown", startDrag(spot, g));
       add(pool, g);
     }
 
     if (step.ball) {
-      const ball = ballNode({ className: "editor-ball", r: 16 });
+      const ball = svg("g", { class: "editor-ball" }, ballNode({ className: null, r: 16 }));
       ball.setAttribute("style", place(step.ball));
+      reachable(ball, "ball");
       ball.addEventListener("pointerdown", startDrag("ball", ball));
       add(pool, ball);
+    }
+
+    if (state.drawingArrow) {
+      const aim = svg(
+        "g",
+        { class: "editor-aim" },
+        svg("path", { class: "aim-back", d: "M-18 0H18M0-18V18" }),
+        svg("path", { d: "M-18 0H18M0-18V18" }),
+      );
+      aim.setAttribute("style", place(state.aim));
+      reachable(aim, "aim");
+      add(pool, aim);
     }
 
     pool.addEventListener("pointermove", (event) => {
@@ -352,7 +498,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
       if (drag.target === "ball") step.ball = pt;
       else step.at[drag.target] = pt;
       drag.el.setAttribute("style", place(pt));
-      boxWarn.setAttribute("opacity", offenseInBox(step) ? "1" : "0");
+      showBox();
       touch();
     });
     const finishDrag = () => {
@@ -367,6 +513,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
       if (!state.drawingArrow) return;
       const pt = svgPoint(pool, event);
       step.line = [...(step.line || []), pt].slice(0, 6);
+      state.aim = clone(pt);
       touch();
       draw();
     });
@@ -374,7 +521,20 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
     return pool;
   }
 
+  // A redraw replaces every control, so focus goes to the new one that matches. If that one is gone or can't be used
+  // now, focus goes to the step being edited.
+  const focusKey = (el) => el.dataset.k || el.getAttribute("aria-label") || el.textContent.trim();
   function draw() {
+    const active = document.activeElement;
+    const key = active !== root && root.contains(active) ? focusKey(active) : null;
+    redraw();
+    if (key === null) return;
+    const next = [...root.querySelectorAll("button, input, select, [tabindex]")]
+      .find((el) => !el.disabled && focusKey(el) === key);
+    (next || inRoot("step:" + state.index))?.focus({ preventScroll: true });
+  }
+
+  function redraw() {
     const step = state.steps[state.index];
     const topBar = h(
       "div",
@@ -385,6 +545,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
         { class: "row" },
         h("button", {
           class: "btn sm",
+          "data-k": "preview",
           text: state.preview === "play" ? "Back to edit" : "Preview",
           onclick: () => {
             state.preview = state.preview === "play" ? false : "play";
@@ -394,6 +555,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
         loadQuiz
           ? h("button", {
             class: "btn sm",
+            "data-k": "preview-quiz",
             text: state.preview === "quiz" ? "Back to edit" : "Preview quiz",
             onclick: async (event) => {
               if (state.preview === "quiz") {
@@ -423,6 +585,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
                     },
                   }),
                 );
+                inRoot("preview-quiz")?.focus({ preventScroll: true });
               }
             },
           })
@@ -498,6 +661,8 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
       state.steps.map((s, i) =>
         h("button", {
           class: "btn sm",
+          "data-k": "step:" + i,
+          "aria-label": "Step " + (state.kind === "ball" && s.name ? s.name : i + 1),
           text: state.kind === "ball" ? s.name || String(i + 1) : String(i + 1),
           "aria-pressed": String(i === state.index),
           onclick: () => {
@@ -534,11 +699,15 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
       }),
       h("button", {
         class: "btn sm",
+        "data-k": "arrow",
         text: state.drawingArrow ? "Done arrow" : "Draw arrow",
         "aria-pressed": String(state.drawingArrow),
-        onclick: () => {
-          state.drawingArrow = !state.drawingArrow;
+        onclick: (event) => {
+          if (state.drawingArrow) state.drawingArrow = false;
+          else startArrow("arrow");
           draw();
+          // Pressed with a key: go straight to aiming.
+          if (state.drawingArrow && !event.detail) inRoot("pool:aim")?.focus();
         },
       }),
       step.line?.length > 1
@@ -566,6 +735,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
         : null,
       h("button", {
         class: "btn sm ghost",
+        "data-k": "undo",
         text: "Undo",
         disabled: !state.history.length,
         onclick: undo,
@@ -586,6 +756,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
         h(
           "select",
           {
+            "data-k": "shooter",
             value: step.shooter || "",
             onchange: (e) => {
               if (e.target.value) step.shooter = e.target.value;
@@ -634,41 +805,42 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
       }),
     );
 
-    const currentJob = step.jobs?.[state.selected] || "";
-    const jobInput = h("input", {
-      type: "text",
-      maxLength: 300,
-      value: currentJob,
-      placeholder: "What " + state.selected + " does here",
-      "aria-label": "Job for " + state.selected,
-      oninput: (e) => {
-        step.jobs = step.jobs || {};
-        step.jobs[state.selected] = e.target.value;
-        touch();
-      },
-    });
-    const jobSection = h(
-      "div",
-      { class: "f editor-field" },
-      h("span", { class: "eyebrow", text: "Job for " + state.selected + " (tap any cap on the pool)" }),
-      jobInput,
-      h(
-        "div",
-        { class: "row editor-quick" },
-        QUICK_JOBS.map((text) =>
-          h("button", {
-            class: "btn sm",
-            text,
-            onclick: () => {
-              step.jobs = step.jobs || {};
-              step.jobs[state.selected] = text;
-              touch();
-              draw();
-            },
-          })
+    // Filled again by itself when another cap is picked, so a cap being moved keeps its focus.
+    const jobSection = h("div", { class: "f editor-field" });
+    const drawJob = () =>
+      fill(
+        jobSection,
+        h("span", { class: "eyebrow", text: "Job for " + state.selected + " (tap any cap on the pool)" }),
+        h("input", {
+          type: "text",
+          maxLength: 300,
+          value: step.jobs?.[state.selected] || "",
+          placeholder: "What " + state.selected + " does here",
+          "aria-label": "Job for " + state.selected,
+          oninput: (e) => {
+            step.jobs = step.jobs || {};
+            step.jobs[state.selected] = e.target.value;
+            touch();
+          },
+        }),
+        h(
+          "div",
+          { class: "row editor-quick" },
+          QUICK_JOBS.map((text) =>
+            h("button", {
+              class: "btn sm",
+              text,
+              onclick: () => {
+                step.jobs = step.jobs || {};
+                step.jobs[state.selected] = text;
+                touch();
+                draw();
+              },
+            })
+          ),
         ),
-      ),
-    );
+      );
+    drawJob();
 
     const rosterChips = h(
       "div",
@@ -680,6 +852,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
         ALL_SPOTS.map((spot) =>
           h("button", {
             class: "btn sm",
+            "data-k": "spot:" + spot,
             text: spot,
             "aria-pressed": String(Boolean(step.at[spot])),
             onclick: () => toggleSpot(spot),
@@ -687,6 +860,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
         ),
         h("button", {
           class: "btn sm",
+          "data-k": "spot:ball",
           text: "Ball",
           "aria-pressed": String(Boolean(step.ball)),
           onclick: toggleBall,
@@ -703,6 +877,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
       { class: "check" },
       h("input", {
         type: "checkbox",
+        "data-k": "lefty",
         checked: state.leftyWing,
         onchange: (e) => {
           state.leftyWing = e.target.checked;
@@ -713,12 +888,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
       h("span", { text: "Best with a left-hander on the right wing" }),
     );
     const boxSpot = offenseInBox(step);
-    const boxHint = boxSpot
-      ? h("p", {
-        class: "muted editor-hint",
-        text: "Note: Player " + boxSpot + " is inside the 2m goal box. Check that they are behind the ball.",
-      })
-      : null;
+    const boxHint = h("p", { class: "muted editor-hint", hidden: !boxSpot, text: boxText(boxSpot) });
 
     fill(
       root,
@@ -741,7 +911,13 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
       ),
       leftyBox,
       isNew ? templateRow : null,
-      buildPool(step),
+      buildPool(step, boxHint, drawJob),
+      h("p", { class: "muted pool-key", text: capKey(Object.keys(step.at), state.formation) }),
+      h("p", {
+        id: "editor-keys",
+        class: "muted editor-hint editor-keys",
+        text: state.drawingArrow ? ARROW_KEYS_HELP : KEYS_HELP,
+      }),
       state.drawingArrow
         ? h("p", { class: "muted editor-hint", text: "Tap 2 to 6 points on the pool to draw the pass or shot arrow." })
         : null,
@@ -758,5 +934,5 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
   }
 
   draw();
-  return root;
+  return panel;
 }

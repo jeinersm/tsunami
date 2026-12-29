@@ -36,6 +36,8 @@ export function renderCoachPractices({ practices, coachSignups, refundIssues, no
   practiceForm,
   practiceScheduleDialog,
   openRoster,
+  modal,
+  toast,
 }) {
   const issues = refundIssues.map((r) =>
     h(
@@ -57,13 +59,21 @@ export function renderCoachPractices({ practices, coachSignups, refundIssues, no
         target: "_blank",
         rel: "noopener",
         text: "See in Stripe",
+        "aria-label": "See in Stripe: " + r.player + ", " + money(r.amount_cents),
       }),
     )
   );
   const holds = coachSignups.filter((s) => s.status === "pending");
   const isPast = (p) => p.end < now;
+  const openFocus = () =>
+    import("./coach-focus.js?v=__BUILD__").then((m) => m.openFocus({ act, modal, now }))
+      .catch(() => toast("Couldn't open the monthly focus. Try again.", true));
   const up = practices.filter((p) => !isPast(p)), past = practices.filter(isPast).reverse();
   const count = (p, st = "confirmed") => coachSignups.filter((s) => s.practice_id === p.id && s.status === st).length;
+  const nameOf = (p) =>
+    (p.kind !== "practice"
+      ? (p.name || (p.kind === "olympic_club" ? "Olympic Club" : p.kind === "bootcamp" ? "Bootcamp" : p.title)) + " · "
+      : "") + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + range(p);
   const row = (p) =>
     h(
       "div",
@@ -71,12 +81,7 @@ export function renderCoachPractices({ practices, coachSignups, refundIssues, no
       h(
         "div",
         {},
-        h("b", {
-          text: (p.kind !== "practice"
-            ? (p.name || (p.kind === "olympic_club" ? "Olympic Club" : p.kind === "bootcamp" ? "Bootcamp" : p.title)) +
-              " · "
-            : "") + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + range(p),
-        }),
+        h("b", { text: nameOf(p) }),
         h("small", {
           text: [
             p.title,
@@ -98,9 +103,15 @@ export function renderCoachPractices({ practices, coachSignups, refundIssues, no
           class: "btn sm",
           href: "#practices",
           text: "Roster",
+          "aria-label": "Roster: " + nameOf(p),
           onclick: () => openRoster(p.id),
         }),
-        h("button", { class: "btn sm", text: "Edit", onclick: () => practiceForm(p) }),
+        h("button", {
+          class: "btn sm",
+          text: "Edit",
+          "aria-label": "Edit " + nameOf(p),
+          onclick: () => practiceForm(p),
+        }),
       ),
     );
   return [
@@ -146,6 +157,7 @@ export function renderCoachPractices({ practices, coachSignups, refundIssues, no
         h("button", { class: "btn", text: "Add Olympic Club", onclick: () => practiceForm(null, "olympic_club") }),
         h("button", { class: "btn", text: "Add bootcamp", onclick: () => practiceForm(null, "bootcamp") }),
         h("button", { class: "btn", text: "Add event or tournament", onclick: () => practiceForm(null, "event") }),
+        h("button", { class: "btn", text: "Monthly focus", onclick: openFocus }),
       ),
       up.length
         ? h("div", { class: "list" }, up.map(row))

@@ -221,6 +221,10 @@
             display_name,
           })),
           my_waitlist_place: rows.find((r) => r.status === "waitlist" && r.user_id === F.signInAs)?.place,
+          lead_name: null,
+          deck_notes: null,
+          focus: null,
+          ...F.deckInfo?.[id],
         };
       }),
     my_prices: (a) =>
@@ -428,6 +432,7 @@
       (F.log = F.log || []).push(["grant", a]);
       return {
         id: "cr-granted",
+        grant_reason: a.p_grant_reason || null,
         user_id: a.p_user,
         kinds: a.p_kinds?.length ? a.p_kinds : ["practice"],
         granted: a.p_count,
@@ -440,7 +445,13 @@
         teamup_pack: null,
       };
     },
-    coach_member_credits: () => F.memberCredits || [],
+    coach_member_credits: () => (F.memberCredits || []).map((c) => ({ grant_reason: null, ...c })),
+    coach_member_standing: () => F.memberStanding || { comp_reason: null, dropins: null },
+    coach_set_new_player: (a) => {
+      (F.log = F.log || []).push(["new_player", a]);
+      return null;
+    },
+    admin_grants_by_reason: () => F.treasurerGrants || [],
     admin_treasurer_summary: () => F.treasurerSummary,
     admin_deferred_revenue: () => F.treasurerDeferred || [],
     admin_pool_permit_roi: () => F.treasurerPools || [],
@@ -457,7 +468,7 @@
       F.myCode = null;
       return null;
     },
-    coach_discount_codes: () => F.codes || [],
+    coach_discount_codes: () => (F.codes || []).map((c) => ({ grant_reason: null, ...c })),
     coach_staff_invites: () => F.staffInvites || [],
     coach_invite_staff: (a) => {
       F.staffInvites = (F.staffInvites || []).filter((x) => x.email !== a.p_email)
@@ -631,6 +642,24 @@
     },
     coach_remove_compliance: (a) => {
       F.deadlines = F.deadlines.filter((d) => d.id !== a.p_id);
+      return null;
+    },
+    // Practice leads and follow-up (20261229120000_practice_leads_and_radar.sql).
+    coach_set_monthly_focus: (a) => {
+      F.tables.monthly_focus = [{ month: a.p_month, focus: a.p_focus }];
+      return null;
+    },
+    coach_checkin_radar: () =>
+      F.tables.settings[0].features?.attrition_radar === false
+        ? { error: { message: "Check-in radar is off." } }
+        : F.radar || [],
+    staff_referees: () => F.referees || [],
+    staff_set_referee: (a) => {
+      F.referees = [...(F.referees || []).filter((r) => r.user_id !== a.p_user), {
+        user_id: a.p_user,
+        level: a.p_level,
+      }]
+        .filter((r) => r.level);
       return null;
     },
     team_news_feed: () => (F.teamNews || []),

@@ -169,7 +169,15 @@ const readTeamupLink = () =>
     ? rpc("my_teamup_history").then((rows) => !!rows?.length).catch(() => null)
     : S.teamupLinked;
 
-const accountQueries = { readPlans, readTiers, readAgreements, readAccepted, readTeamupLink, readPayments };
+const accountQueries = {
+  readSettings,
+  readPlans,
+  readTiers,
+  readAgreements,
+  readAccepted,
+  readTeamupLink,
+  readPayments,
+};
 
 async function readManagedPractices(managed) {
   if (!managed.length) {
@@ -461,6 +469,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         else if (view === "plan") data = await readPlanScreen(planId);
         else if (view === "skills") data = await readSkillsScreen();
         else if (view === "tournaments") data = await readTournamentScreen();
+        else if (view === "safety") data = { settings: await readSettings() };
         else if (view === "news") data = S.settings ? {} : { settings: await readSettings() };
         else data = await readPracticeScreen(uid, managed, opened, current);
       }
@@ -820,7 +829,7 @@ function drawMe(updateInPlace = false) {
       {
         class: "mebtn",
         "data-k": "account-menu",
-        "aria-haspopup": "true",
+        "aria-controls": "account-menu",
         "aria-expanded": S.menu,
         onclick: (e) => {
           e.stopPropagation();
@@ -839,12 +848,13 @@ function drawMe(updateInPlace = false) {
     ),
     h(
       "div",
-      { class: "menu" + (S.menu ? " open" : "") },
+      { class: "menu" + (S.menu ? " open" : ""), id: "account-menu" },
       link("#practices", "Practices"),
       link("#training", "Training"),
       link("#tournaments", "Tournaments"),
       link("#account", "Account and receipts"),
       isStaffRole() ? link("#coach", "Coach tools") : null,
+      featureOn("incident_reporting") ? link("#safety", "Safety and conduct") : null,
     ),
   ];
   if (updateInPlace) updatePracticeChildren(me, content);
@@ -975,6 +985,10 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     renderTeamNews(app);
     return;
   }
+  if (S.view === "safety" && (!S.session || S.readyScreen === "safety")) {
+    renderSafety(app);
+    return;
+  }
   if (!S.session) {
     const saved = S.pubOffline && !S.pub ? savedSchedule() : null, list = savedList(saved);
     const offline = S.pubOffline ? offlineBanner(S.pub ? S.pubAt : list && saved.at, () => refresh()) : null;
@@ -1009,6 +1023,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       skills: "Loading skills…",
       news: "Loading announcements…",
       tournaments: "Loading tournaments…",
+      safety: "Loading…",
     };
     const back = S.view === "practices" ? null : h("a", { href: "#practices", class: "link", text: "← Practices" });
     const nav = S.view === "coach" && isAdmin() ? coachNav() : null;
@@ -1040,6 +1055,10 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       membership: S.membership,
       tiers: S.tiers,
       myCode: S.myCode,
+      aidEmail: featureOn("financial_aid_signpost")
+        ? S.settings?.financial_aid_email || "secretary@tsunamipolo.org"
+        : null,
+      safety: featureOn("incident_reporting"),
       season: S.season,
       email: S.session.user.email,
       staffRole: isStaffRole(),
@@ -1088,6 +1107,13 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   if (S.toTop || drawn !== screen) comeIn(app);
   drawn = screen;
   S.toTop = false;
+}
+function renderSafety(app) {
+  import("./safety.js?v=__BUILD__").then((page) => {
+    if (S.view !== "safety" || !page.showSafety(app, [clubAlertsBanner(), primaryNav()])) return;
+    if (S.toTop) scrollTo(0, 0);
+    S.toTop = false;
+  });
 }
 function renderTeamNews(app) {
   const revision = sessionRevision;
@@ -1301,11 +1327,23 @@ function restore(root, keep) {
 function route() {
   const [x, tab] = location.hash.slice(1).split("/");
   const page = screenKey();
-  S.view =
-    ["account", "coach", "checkin", "training", "plan", "plays", "skills", "new-player", "sets", "news", "tournaments"]
-        .includes(x)
-      ? x
-      : "practices";
+  S.view = [
+      "account",
+      "coach",
+      "checkin",
+      "training",
+      "plan",
+      "plays",
+      "skills",
+      "new-player",
+      "sets",
+      "news",
+      "tournaments",
+      "safety",
+    ]
+      .includes(x)
+    ? x
+    : "practices";
   if (S.view === "coach" || S.view === "checkin") loadCoach().catch(() => {}); // start now, while signing in
   account.clearDraft(S.view !== "account");
   if (S.view !== "account") S.goTo = null;
@@ -1353,11 +1391,15 @@ async function main() {
   addEventListener("hashchange", route);
   addEventListener("click", closeDrops);
   addEventListener("keydown", closeDrops);
-  addEventListener("click", () => {
-    if (S.menu) {
-      S.menu = false;
-      drawMe();
-    }
+  const closeMenu = () => {
+    S.menu = false;
+    drawMe();
+  };
+  addEventListener("click", () => S.menu && closeMenu());
+  addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !S.menu) return;
+    closeMenu();
+    $(".mebtn")?.focus();
   });
   // iPhones only show a pressed button (:active in styles.css) on a page that listens for touches.
   document.addEventListener("touchstart", () => {}, { passive: true });
