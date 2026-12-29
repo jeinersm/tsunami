@@ -91,7 +91,10 @@ The row at the top has four groups: **Today** (Practices), **People** (Members, 
 **Feature switches.** Setup, Features lists the optional parts of the app, each with a button to turn it on or off for the
 whole club (admins only; each change is in Reports, Activity). Off hides the feature's screens and the database refuses
 new changes to it. Nothing is deleted, and rules saved earlier, such as an event limited to a tier, still apply. A switch
-is listed only once the feature it controls is built. Today that is Player tiers.
+is listed only once the feature it controls is built. Today that is Player tiers, the Safety and conduct page, the
+financial aid note and the new-player drop-in limit. The report form's link, the financial aid address, the limit and
+the day new players start from are set just below, under **Safety and new players**. Set one player as new or not new
+on the Members page.
 
 **Two-step sign-in.** Coaches see players' contact, emergency and medical details and can refund payments, so Coach
 tools need a 6-digit code from an authenticator app (1Password, Google Authenticator, Authy, Microsoft Authenticator)

@@ -42,7 +42,7 @@ public.coach_edit_practices(date,date,integer[],text,time without time zone,uuid
 public.coach_end_pause(uuid) | authenticated | admin,own
 public.coach_failed_payments(integer) | authenticated | coach
 public.coach_find_walk_in_players(uuid,text) | authenticated | admin
-public.coach_grant_credits(uuid,text[],integer,date,text) | authenticated | coach,own
+public.coach_grant_credits(uuid,text[],integer,date,text,text) | authenticated | coach,own
 public.coach_invite_staff(text,public.app_role) | authenticated | admin,own
 public.coach_invite(uuid,text) | authenticated | coach,own
 public.coach_mark_paid(uuid) | authenticated | coach
@@ -52,6 +52,7 @@ public.coach_voting_members() | authenticated | admin
 public.coach_member_credits(uuid) | authenticated | coach
 public.coach_member_history(uuid) | authenticated | coach
 public.coach_member_note(uuid) | authenticated | coach
+public.coach_member_standing(uuid) | authenticated | admin
 public.coach_members(integer) | authenticated | coach
 public.coach_crisis_cancel_practice(uuid,text,timestamp with time zone,boolean) | authenticated | coach,own
 public.coach_dismiss_club_alert(uuid) | authenticated | coach
@@ -77,15 +78,16 @@ public.coach_renewal_handoff() | authenticated | coach
 public.coach_renewals(integer) | authenticated | admin
 public.coach_review_money_problem(text,text) | authenticated | coach,own
 public.coach_revoke_credits(uuid) | authenticated | coach
-public.coach_save_discount_code(uuid,text,integer,date,date,integer,boolean,uuid[],boolean,text) | authenticated | coach,own
+public.coach_save_discount_code(uuid,text,integer,date,date,integer,boolean,uuid[],boolean,text,text) | authenticated | coach,own
 public.coach_save_pause(uuid,date,date,text) | authenticated | admin,own
 public.coach_save_play(text,text,jsonb,text,uuid,boolean) | authenticated | coach,own
 public.coach_save_tournament_caps(uuid,jsonb) | authenticated | coach,own
 public.coach_save_video_clip(text,text,text,text) | authenticated | coach,own
 public.coach_set_blocked(uuid,boolean,text) | authenticated | coach
 public.coach_set_bookings_paused(boolean,text) | authenticated | admin,own
-public.coach_set_complimentary(uuid,boolean,text) | authenticated | coach,own
+public.coach_set_complimentary(uuid,boolean,text,text) | authenticated | coach,own
 public.coach_set_features(jsonb) | authenticated | admin,own
+public.coach_set_new_player(uuid,boolean) | authenticated | admin,own
 public.coach_set_no_show(uuid,boolean) | authenticated | coach
 public.coach_set_positions(uuid,boolean,boolean,boolean) | authenticated | coach
 public.coach_set_plan(uuid,uuid[]) | authenticated | coach,own
@@ -129,6 +131,7 @@ public.my_account_credit() | authenticated | own
 public.my_cancellation_quote(uuid) | authenticated | own
 public.my_data() | authenticated | own
 public.set_my_member_status(text) | authenticated | own
+public.admin_grants_by_reason(date,date) | authenticated | admin
 public.admin_treasurer_summary(date,date) | authenticated | admin
 public.admin_deferred_revenue(date) | authenticated | admin
 public.admin_pool_permit_roi(date,date) | authenticated | admin
