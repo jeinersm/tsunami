@@ -4,7 +4,7 @@ import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { add, F, fill, h, ms, pacificDate, plural, range, TZ } from "./view-helpers.js?v=__BUILD__";
 
 // "2026-12-08" + "18:45" in Pacific time -> epoch ms, whatever the viewer's own time zone.
-function pacificToUtc(date, time) {
+export function pacificToUtc(date, time) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "") || !/^\d{2}:\d{2}$/.test(time || "")) return 0;
   const [year, month, day] = date.split("-").map(Number);
   const [hour, minute] = time.split(":").map(Number);

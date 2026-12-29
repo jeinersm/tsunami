@@ -203,8 +203,26 @@ export function newPlayerView() {
           h(
             "li",
             {},
+            h("b", { text: "Getting there: " }),
+            "be in the lobby at 6:45 PM. Find the coach or practice lead and tell them it's your first time.",
+          ),
+          h(
+            "li",
+            {},
+            h("b", { text: "Changing: " }),
+            "use the locker room you're comfortable in. Please don't change on the pool deck.",
+          ),
+          h(
+            "li",
+            {},
+            h("b", { text: "Introductions: " }),
+            "we share names and pronouns before we get in. Sharing yours is up to you.",
+          ),
+          h(
+            "li",
+            {},
             h("b", { text: "What to bring: " }),
-            "swimsuit, goggles, towel, and water. The club provides caps and balls.",
+            "a snug swimsuit, goggles, towel, and water. The club provides caps and balls.",
           ),
           h(
             "li",
