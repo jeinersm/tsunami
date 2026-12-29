@@ -317,7 +317,39 @@ Deno.test("a cancellation refund that fails before settlement never posts money 
     );
     assertEquals(await rpc("refunds_due", { p_signup: signup }), []);
     assertEquals(stripe.refundsMade.length, 1);
+
+    // It isn't sent again, so an admin has to be told, until the player has the money.
+    const [message] = await problem(refund.id);
+    assert(message?.includes("did not get a $7.50 refund"), `listed for admins: ${message}`);
+    stripe.refunds.create = create;
+    const [pay] = await sql`select id from public.payments where stripe_id = ${pi}`;
+    await coachRefund(deps, { paymentId: pay.id, amount: 750, requestId: crypto.randomUUID(), actor: await coach() });
+    assertEquals(await listed(pi), { status: "partly_refunded", refunded_cents: 750 });
+    assertEquals(await problem(refund.id), []);
   }
+});
+
+Deno.test("an admin's refund that fails before settlement is listed for admins", opts, async () => {
+  const { stripe, send, deps } = setup();
+  const { pi } = await paidSpot(send, 48);
+  const create = stripe.refunds.create;
+  stripe.refunds.create = async (params, options) => {
+    const refund = await create(params, options);
+    refund.status = "pending";
+    return refund;
+  };
+  const [pay] = await sql`select id from public.payments where stripe_id = ${pi}`;
+  const sent = await coachRefund(deps, {
+    paymentId: pay.id,
+    amount: 500,
+    requestId: crypto.randomUUID(),
+    actor: await coach(),
+  });
+  assertEquals(sent.pending, true);
+  assertEquals(await send(stripe.refundFails(pi)), 200);
+  assertEquals(await listed(pi), { status: "paid", refunded_cents: 0 });
+  const [message] = await problem(sent.refund);
+  assert(message?.includes("did not get a $5 refund"), `listed for admins: ${message}`);
 });
 
 Deno.test(
