@@ -317,6 +317,19 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     s.stripe_payment_intent
   );
   const practicePayments = paidIds.length ? await q(readPayments(uid).in("stripe_id", paidIds)).catch(() => []) : [];
+  // A card refund that failed may have been given back as account credit.
+  const failedIds = myHistory.filter((s) => s.status === "cancelled" && s.refund_status === "failed").map((s) => s.id);
+  const refundCredits = {};
+  if (failedIds.length) {
+    const credits = await q(
+      sb.from("account_credit").select("signup_id, cents, payment_id").eq("user_id", uid).eq("reason", "refund")
+        .in("signup_id", failedIds),
+    ).catch(() => []);
+    // Without a payment, it's the credit they booked with coming back, not the card refund.
+    for (const c of credits.filter((c) => c.payment_id)) {
+      refundCredits[c.signup_id] = (refundCredits[c.signup_id] || 0) + c.cents;
+    }
+  }
   const roster = rows ? Object.fromEntries(rosterIds.map((id) => [id, []])) : {};
   for (const row of rows || []) roster[row.practice_id].push(row);
   return {
@@ -338,6 +351,7 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     mine,
     prices: prices || {},
     practicePayments,
+    refundCredits,
     ...staff,
     bookingErrors: { owed: owed === null, prices: prices === null, counts: counts === null, rosters: rows === null },
   };
@@ -1265,6 +1279,7 @@ async function main() {
         myHistory: [],
         justIn: null,
         practicePayments: [],
+        refundCredits: {},
         manage: {},
         open: {},
         menu: false,

@@ -116,6 +116,9 @@ Migration from TeamUp
 - Refunds (`cancel_signup_db`): full until `full_refund_by`, `late_refund_pct` until `cancel_by`, then none; a coach
   removal or practice cancellation refunds in full; `refund_policy = 'none'` events refund nothing. What is owed is saved
   with the cancellation and sent from `refunds_due()`, so every caller can be repeated safely.
+- A practice the club cancels stays on the schedule of each player who had a spot or waitlist place, until it would have
+  ended or their card refund arrives. It says where that player's own payment is: on its way, refunded, not through yet,
+  given as account credit, or back on their membership. Nobody else sees it, and it never speaks for other players.
 - Drop-in price is `practices.fee_cents`, else `settings.drop_in_cents`. **It is 0 (free) until a coach sets it**, so nothing charges by accident.
 - Who sees names on rosters (James, Dec 28: a setting, so the club can change its mind; built in 20261229210000).
   Setup, "Who sees names" (`settings.roster_names`): anyone with an account, players who have been to a practice (the
