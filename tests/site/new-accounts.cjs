@@ -62,6 +62,18 @@ async function testNewAccounts(
     true,
     "members: an admin sees who is waiting to be cleared and how often they came",
   );
+  // The page is drawn again while the next answer is still on its way.
+  const kept = await t.p.evaluate(async () => {
+    window.__FIXTURES.holdRpc = "coach_accounts_to_clear";
+    const old = document.getElementById("to-clear");
+    document.dispatchEvent(new Event("visibilitychange"));
+    while (old.isConnected) await new Promise((r) => requestAnimationFrame(r));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const shown = !!document.querySelector("#to-clear .li");
+    window.__FIXTURES.holdRpc = null;
+    return shown;
+  });
+  ok(kept, "members: drawing the page again keeps the accounts to clear, so nothing under them moves");
   await waiting.getByRole("button", { name: "Clear Alex Park" }).click();
   await waiting.getByText("Nobody is waiting. New accounts show here.")
     .waitFor();
