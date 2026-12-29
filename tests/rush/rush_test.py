@@ -114,6 +114,12 @@ def as_player(uid, sql, args=()):
     return job
 
 
+def back_to_server(c):
+    """Sign a connection that as_player used back out, or practice_roster shows only what that player may see."""
+    c.execute("reset role")
+    c.execute("select set_config('request.jwt.claim.sub', '', false)")
+
+
 def as_admin(uid, sql, args=()):
     """Admin actions need two-step sign-in (aal2)."""
     def job(c):
@@ -236,7 +242,7 @@ def scenario_churn(c):
     waiting = players(c, 15, 15, "wait")
     for u in inside + waiting:
         as_player(u, "select status::text from public.claim_spot(%s, 'field')", (pid,))(c)
-        c.execute("reset role")
+        back_to_server(c)
     leaving = inside[:8]
     newcomers = players(c, 10, 5, "new")
     # As text: many threads adapting their first UUID at once can trip psycopg's lazy type loading.
@@ -260,7 +266,7 @@ def expired_full_practice(c, tag):
     waiting = players(c, 13, 13, tag + "w")
     for u in holders + waiting:
         as_player(u, "select status::text from public.claim_spot(%s, 'field')", (pid,))(c)
-        c.execute("reset role")
+        back_to_server(c)
     c.execute("update public.signups set hold_expires_at = now() - interval '1 second' "
               "where practice_id = %s and status = 'pending'", (pid,))
     return pid, holders, waiting
@@ -382,7 +388,7 @@ def scenario_crossed_waitlist_claims(c):
         tap(holder, pid)(c)
     tap(b, p)(c)
     tap(a, q)(c)
-    c.execute("reset role")
+    back_to_server(c)
     c.execute("update public.signups set hold_expires_at = now() - interval '1 second' "
               "where practice_id = any(%s::uuid[]) and status = 'pending'", ([p, q],))
     # Pause after promotion while its bucket is held. Once both claims are waiting on a lock, release them:

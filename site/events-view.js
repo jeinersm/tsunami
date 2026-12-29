@@ -1,7 +1,7 @@
 // @ts-check
 // Club events (#events): picnics, fundraisers, volunteering and meetings, with RSVPs and shifts to take. Tickets are sold
 // on the linked page. An admin switches this on in Setup, Features (20261229150000_club_events_and_volunteers.sql).
-import { ask, featureOn, isStaff, S } from "./app-state.js?v=__BUILD__";
+import { ask, featureOn, isStaff, S, whyNoNames } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { add, F, h, ms, pacificDate, range } from "./view-helpers.js?v=__BUILD__";
 
@@ -169,6 +169,13 @@ function shiftRow(shift, event, act) {
   ];
 }
 
+function whoIsGoing(event) {
+  if (!event.count) return "No one yet";
+  const mine = event.my_guests == null ? 0 : 1 + event.my_guests;
+  if (!event.names_hidden || event.count <= mine) return event.count + " going: " + event.going.join(", ");
+  return event.count + (mine ? " going, you included. " : " going. ") + whyNoNames();
+}
+
 function eventPanel(event, act, redraw) {
   const going = event.my_guests != null, over = ms(event.ends_at) <= S.now, open = !event.cancelled && !over;
   const answer = (yes, guests, said) =>
@@ -204,7 +211,7 @@ function eventPanel(event, act, redraw) {
         }),
       )
       : null,
-    h("p", { class: "muted", text: event.count ? event.count + " going: " + event.going.join(", ") : "No one yet" }),
+    h("p", { class: "muted", text: whoIsGoing(event) }),
     open
       ? h(
         "div",

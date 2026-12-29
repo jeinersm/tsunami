@@ -219,6 +219,7 @@ input[aria-invalid=true]{border-color:var(--bad)!important}
 label.f textarea{min-height:80px;resize:vertical}
 .check{display:flex;gap:var(--sp-5);align-items:flex-start;padding:var(--sp-5) 0;font-size:var(--fs-3)}
 .check input{width:20px;height:20px;margin-top:var(--sp-1)}
+.check input[type=radio]{flex:none} /* stays round when its label wraps */
 .row{display:flex;gap:var(--sp-5);align-items:center;flex-wrap:wrap}
 .row.low{align-items:flex-end}
 .row.end{justify-content:flex-end}
