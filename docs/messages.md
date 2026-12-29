@@ -240,6 +240,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - … Checked in. _(coach-checkin.js)_
 - Deadline removed. _(coach-club.js)_
 - Deadline saved. _(coach-club.js)_
+- turned off. _(coach-features.js)_
+- turned on. _(coach-features.js)_
 - Monthly focus saved. _(coach-focus.js)_
 - Blocked. _(coach-members.js)_
 - Complimentary ended. _(coach-members.js)_
@@ -288,8 +290,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - held spot… got back the time lost. _(coach-setup.js)_
 - membership… bought with it will end at the end of the paid period; the members are emailed 14 days before. _(coach-setup.js)_
 - membership… will renew again. _(coach-setup.js)_
-- turned off. _(coach-setup.js)_
-- turned on. _(coach-setup.js)_
 - Connected. They confirm their details next time they open the app. _(coach-teamup.js)_
 - Disconnected. _(coach-teamup.js)_
 - Email saved. _(coach-teamup.js)_
@@ -309,6 +309,13 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Shift given up. _(events-view.js)_
 - Shift recorded for …. _(events-view.js)_
 - Shift taken. _(events-view.js)_
+- Introduction saved. _(lifecycle.js)_
+- Moved back to new.… is marked as welcomed. _(lifecycle.js)_
+- Pause limits saved. _(lifecycle.js)_
+- Pause removed. _(lifecycle.js)_
+- Playing status set to Active. _(lifecycle.js)_
+- Your membership is paused for those days. _(lifecycle.js)_
+- Your next payment date is up to date. _(lifecycle.js)_
 - Entry removed. _(off-stripe.js)_
 - Entry saved. _(off-stripe.js)_
 - Play saved. _(play-editor.js)_
@@ -353,6 +360,10 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - to their _(staff-view.js)_
 - Announcement posted. _(team-news.js)_
 - Announcement removed. _(team-news.js)_
+- Choices saved. _(tournament-extras.js)_
+- Extras saved. _(tournament-extras.js)_
+- is marked as registered. _(tournament-extras.js)_
+- is no longer marked as registered. _(tournament-extras.js)_
 - Answer saved. _(tournaments.js)_
 - Cap numbers saved. _(tournaments.js)_
 - Players can see the teams. _(tournaments.js)_
@@ -404,6 +415,10 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Cancel event _(events-view.js)_
 - Cancel …? _(events-view.js)_
 - No one is… going. It stays on the list, marked cancelled, and members with phone alerts on hear about it. _(events-view.js)_
+- Pause membership _(lifecycle.js)_
+- Pause your membership? _(lifecycle.js)_
+- Practices from … through … won't be covered. Your next payment moves _(lifecycle.js)_
+- day… later. Once the pause starts, an admin can end it early. _(lifecycle.js)_
 - Leave play editor? _(play-editor.js)_
 - Unsaved changes to this play will be lost. _(play-editor.js)_
 - Remove this play?… also leaves any practice plan it's in. _(plays.js)_
@@ -472,6 +487,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Club events aren't open right now. _(events-view.js)_
 - No events coming up. _(events-view.js)_
 - Nothing here yet. Try another filter. _(history-view.js)_
+- No introductions yet. _(lifecycle.js)_
 - Nothing recorded for this period. _(off-stripe.js)_
 - Not enough jobs for … here. Try All spots. _(play-quiz.js)_
 - This play doesn't have enough spot jobs for a quiz yet. _(play-quiz.js)_

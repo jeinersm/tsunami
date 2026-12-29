@@ -83,6 +83,14 @@ The row at the top has four groups: **Today** (Practices), **People** (Members, 
   Reports, Volunteers has the club's record, a CSV and a form for shifts worked elsewhere.
 - **Outside payments** (Reports, Money; off until an admin turns them on): Zeffy, Venmo, cash and check totals. They
   join the monthly totals file as "Outside Stripe" rows; scholarship payouts and expenses count as money out.
+- **Membership pauses** (off until an admin turns them on): members pause their own membership from their Account page,
+  within the limits in Setup (14 to 60 days, twice in 12 months to begin with). Admins can still pause anyone.
+- **Welcome back steps** (off until an admin turns them on): players returning after 90 days or a break see USA Water
+  Polo, agreements and membership in one list above the practices.
+- **New player introductions** (off until an admin turns them on): players who haven't been to a practice can say hello.
+  Members lists them, Tsunami Swim members first, with a button to mark each one welcomed.
+- **Tournament extras** (off until an admin turns them on): divisions, a USA Water Polo Silver check, volunteer shifts,
+  rides and housing, and who has been registered with the organizers.
 - **Tiers** (off until an admin turns on Player tiers in Setup, Features): Drop In and Member are automatic (by
   membership). Add your own and put players on them. A tier controls who can sign up and early access in hours for
   practices and for events. It never changes a price. Blocking a player works whether tiers are on or off.

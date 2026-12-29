@@ -13,8 +13,10 @@ const playsOf = (data, p) => (data.plans[p.id] || []).map((id) => data.plays.fin
 
 /* ---------- the page ---------- */
 let clock = null; // the open deck timer, kept while the page redraws around it
-export async function readPlan(practice, settings) {
-  const [plays, planPractice, saved] = await Promise.all([rpc("my_plays"), practice, settings]);
+let info = null; // who leads it, the pool's notes and the month's focus
+export async function readPlan(practice, settings, summaries) {
+  const [plays, planPractice, saved, rows] = await Promise.all([rpc("my_plays"), practice, settings, summaries]);
+  info = rows?.[0];
   return { plays, planPractice, settings: saved };
 }
 export function planPage(act) {
@@ -33,7 +35,11 @@ export function planPage(act) {
     h("h2", { class: "page-title", text: "Practice plan" }),
     h("p", { class: "sub", text: label(p) + ", " + day(p) + ", " + whenText(p) }),
     p.cancelled ? h("div", { class: "banner bad", text: "This practice was cancelled." }) : null,
-    // Who leads the practice, the month's focus and the pool's deck notes go here (plan Wave 6 PR 20).
+    info?.lead_name ? h("p", { class: "sub", id: "plan-lead", text: "Led by " + info.lead_name }) : null,
+    info?.deck_notes ? h("div", { class: "msg info" }, h("b", { text: "At the pool" }), info.deck_notes) : null,
+    info?.focus
+      ? h("div", { class: "msg info" }, h("b", { text: F(p.start, { month: "long" }) + " focus" }), info.focus)
+      : null,
     edit
       ? h("button", {
         class: "btn" + (empty ? " primary" : ""),
