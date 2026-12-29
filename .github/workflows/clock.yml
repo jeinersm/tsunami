@@ -16,6 +16,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request stops its older run, whose answer no longer matters. Every other run finishes.
+concurrency:
+  group: clock-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 defaults:
   run:
     shell: bash
