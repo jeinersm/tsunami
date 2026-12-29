@@ -44,11 +44,8 @@ templates, and copying the newsletter into the app. Since December 26:
 1. **Fixes from a code review.** James has another agent on them: database fixes and a written coach and admin rights
    rule; clearer check-in and payment errors and a fuller sign-out cleanup; Pacific dates, the season recap download and
    tap sizes; a US spelling sweep; and `@ts-check` in more files. None are on `main` yet. Ask James before taking one.
-2. **Stripe rehearsals on staging:** a refund that fails before it settles, and a renewal message that arrives before the
-   first-charge message. In progress since December 28. They found that a failed refund doesn't alert admins, and a fix is
-   being built.
-3. **Launch steps:** [Left before launch](#left-before-launch).
-4. **Later:** game stats (D9), and splitting the largest files (`practices-view.js`, `account.js`, `app.js`,
+2. **Launch steps:** [Left before launch](#left-before-launch).
+3. **Later:** game stats (D9), and splitting the largest files (`practices-view.js`, `account.js`, `app.js`,
    `coach-setup.js`, and `tests/site/smoke.cjs`).
 
 **Before you branch or merge:**
@@ -119,10 +116,17 @@ they were told test bookings and payments are cleared before launch, while their
 - A cancellation refund that is pending at Stripe and then succeeds (Dec 22, test card 4000 0000 0000 7726).
 - Password reset by emailed code (Dec 21).
 
-**Not yet rehearsed with Stripe itself:** a refund that fails before it settles (Stripe has no test card for it; Stripe
-confirmed a simulated event is the documented way), and a renewal message arriving before the first-charge message. Local
-tests cover both, and the staging rehearsals are in progress (see Next, above). Tournament payments have been tested only
-against the test suite's stand-in for Stripe: see step 4 below.
+**Rehearsed on staging with its Stripe sandbox** (Dec 28):
+- A refund canceled at Stripe before it settled. The app recorded the failure and sent no second refund, but admins got no
+  alert. Fixed in PR 206, and staging then listed it with the $15 still owed.
+- A first-charge message arriving about an hour after a later charge's. Both payments were recorded once and the
+  membership kept the later end date. The later charge came from moving the billing date, as the test had no Stripe clock
+  to run a natural renewal.
+- A failed-payment message arriving after the payment went through. With PR 206 in place it was kept as resolved, with no
+  email to the member.
+
+**Not yet rehearsed with Stripe itself:** tournament payments, which have been tested only against the test suite's
+stand-in for Stripe: see step 4 below.
 
 **Email.** Sign-up and reset emails and the player emails (waitlist spots, Pay links, reminders, failed payments)
 go through the club's Gmail account; the outbox sender has run for real. They land in spam: see Left before launch.
