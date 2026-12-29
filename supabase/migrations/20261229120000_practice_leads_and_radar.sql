@@ -3,7 +3,8 @@
 -- Two feature switches: attrition_radar and referee_program. The others show nothing until a coach fills them in.
 create or replace function public.feature_defaults() returns jsonb
 language sql immutable set search_path = '' as $$
-  select '{"tiers": false, "voting_standing": true, "compliance_tracker": true, "club_notices": false,
+  select '{"tiers": false, "incident_reporting": true, "financial_aid_signpost": true,
+    "new_player_dropin_cap": false, "voting_standing": true, "compliance_tracker": true, "club_notices": false,
     "attrition_radar": true, "referee_program": false}'::jsonb
 $$;
 
