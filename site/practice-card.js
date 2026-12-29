@@ -222,13 +222,32 @@ function justInBlock(p, s) {
 // James's rule: 15 people make a full scrimmage, six in the field and one in goal a side and a rotating referee. Any mix
 // counts, since field players can play goal and goalies field. The counts include spots held while people pay, so it
 // says "so far". Events and bootcamps aren't scrimmages.
+const FULL = 15;
+const isScrimmage = (p) => !isEvent(p) && p.kind !== "bootcamp" && !S.bookingErrors?.counts;
 function gameOn(p, b) {
-  if (isEvent(p) || p.kind === "bootcamp" || S.bookingErrors?.counts || b.total < 15) return null;
+  if (!isScrimmage(p) || b.total < FULL) return null;
   return h(
     "div",
     { class: "msg game" },
     h("b", { text: "We have enough for a full scrimmage" }),
     b.total + " signed up so far.",
+  );
+}
+// The pool fills up: water under the count, which reaches the top and breaks into a wave at 15. It is drawn from the
+// number alone, so it shows no one's name. It moves only when the count changes while the card is on screen.
+const drawn = {}, RISE = 900;
+function pool(p, b) {
+  if (!isScrimmage(p)) return null;
+  const at = Math.min(1, b.total / FULL), was = drawn[p.id];
+  if (was?.at !== at) drawn[p.id] = { at, from: was?.at ?? at, since: performance.now() };
+  const { from, since } = drawn[p.id], gone = Math.round(performance.now() - since);
+  return h(
+    "div",
+    {
+      class: "filling" + (at === 1 ? " full" : "") + (from !== at && gone < RISE ? " moving" : ""),
+      "aria-hidden": "true",
+    },
+    h("i", { style: "--at:" + at + ";--from:" + from + ";--gone:-" + gone + "ms" }),
   );
 }
 // For players with a spot: what to know at this pool, and what the club is working on this month.
@@ -639,6 +658,7 @@ export function card(p) {
           if (S.open[p.id]) refresh({ updateRoster: true });
         },
       }),
+      pool(p, b),
     ),
   ];
   if (S.open[p.id]) {

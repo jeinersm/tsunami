@@ -2,6 +2,7 @@
 // Called by smoke.cjs.
 const { done, ok, page, refreshVisible } = require("../harness.cjs");
 const { fixtures, practice, signup } = require("../fixtures.cjs");
+const { testPoolFills } = require("../pool-fills.cjs");
 
 async function testBooking({ browser, base }) {
   let t;
@@ -683,6 +684,7 @@ async function testBooking({ browser, base }) {
     ok(!await t.p.locator(".game").count(), "no game is promised " + why);
     await done(t);
   }
+  await testPoolFills({ browser, base });
   t = await page(
     browser,
     base,
