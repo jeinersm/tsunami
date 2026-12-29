@@ -151,7 +151,7 @@ main{max-width:680px;margin:0 auto;padding:var(--sp-6) var(--sp-6) var(--sp-8);d
 .filling i{display:block;height:100%;background:var(--buoy);transform:translateY(calc(100%*(1 - var(--at))))}
 .filling.moving i{animation:fill-pool .9s ease-out var(--gone)}
 @keyframes fill-pool{from{transform:translateY(calc(100%*(1 - var(--from))))}}
-.filling.full i{-webkit-mask:var(--waves) 0 0/80px 20px repeat-x,linear-gradient(#000 0 0) 0 19px/100% 5px no-repeat;mask:var(--waves) 0 0/80px 20px repeat-x,linear-gradient(#000 0 0) 0 19px/100% 5px no-repeat}
+.filling.full i{-webkit-mask:var(--waves) 0 0/80px 20px repeat-x,linear-gradient(var(--buoy) 0 0) 0 19px/100% 5px no-repeat;mask:var(--waves) 0 0/80px 20px repeat-x,linear-gradient(var(--buoy) 0 0) 0 19px/100% 5px no-repeat}
 .avs{display:flex}
 .av{width:26px;height:26px;border-radius:var(--r-pill);display:grid;place-items:center;font:700 var(--fs-1)/1 var(--body);color:var(--white);border:2px solid var(--card);margin-left:calc(-1*var(--sp-4))}
 .avs .av:first-child{margin-left:0}
