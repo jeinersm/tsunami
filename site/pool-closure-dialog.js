@@ -1,3 +1,4 @@
+// @ts-check
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import { h } from "./view-helpers.js?v=__BUILD__";
 
@@ -26,7 +27,7 @@ export function cancelPractice(p, urgentOnly, { act, isAdmin, modal, what }) {
           }
         },
         (r) => {
-          if (r.already) return "This practice is already cancelled.";
+          if (r.already) return "This practice is already canceled.";
           if (!r.refunds_queued) return "Pool closure sent to the notification queue.";
           if (r.refunds_sent) {
             const s = r.refunds_sent;
@@ -54,8 +55,8 @@ export function cancelPractice(p, urgentOnly, { act, isAdmin, modal, what }) {
     h("h3", { text: urgentOnly ? "Report a pool closure?" : "Cancel this " + what(p) + "?" }),
     h("p", {
       text: !admin && canClosePool
-        ? "Everyone signed up is cancelled. Card payments are queued for a full refund within the hour and members get the practice back."
-        : "Everyone signed up is cancelled. Card payments are refunded in full and members get the practice back.",
+        ? "Everyone signed up is canceled. Card payments are queued for a full refund within the hour and members get the practice back."
+        : "Everyone signed up is canceled. Card payments are refunded in full and members get the practice back.",
     }),
     canClosePool ? h("label", { class: "f" }, "Urgent pool closure / pivot note", note) : null,
     canClosePool ? h("label", { class: "row" }, pin, "Pin the pool closure banner until practice ends") : null,

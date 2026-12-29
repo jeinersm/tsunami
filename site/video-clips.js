@@ -1,3 +1,4 @@
+// @ts-check
 // Video clips (D7, docs/gold-star-plan.md): plain external links beside a play or skill.
 // Zero embeds or thumbnails — nothing loads from the video site until a player taps the link.
 import { ask, isStaff, sessionRevision } from "./app-state.js?v=__BUILD__";

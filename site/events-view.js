@@ -183,7 +183,7 @@ function eventPanel(event, act, redraw) {
       h("h3", { text: event.title }),
       h("span", {
         class: "chip" + (event.cancelled ? " bad" : going ? " good" : ""),
-        text: event.cancelled ? "Cancelled" : over ? "Over" : going ? "You're going" : KINDS[event.kind],
+        text: event.cancelled ? "Canceled" : over ? "Over" : going ? "You're going" : KINDS[event.kind],
       }),
     ),
     h("p", {
@@ -246,11 +246,11 @@ function eventPanel(event, act, redraw) {
               await ask(
                 "Cancel " + event.title + "?",
                 (event.count === 1 ? "1 person is" : event.count ? event.count + " people are" : "No one is") +
-                  " going. It stays on the list, marked cancelled, and members with phone alerts on hear about it.",
+                  " going. It stays on the list, marked canceled, and members with phone alerts on hear about it.",
                 "Cancel event",
                 true,
               )
-            ) act(() => rpc("coach_cancel_club_event", { p_id: event.id }), "Event cancelled.");
+            ) act(() => rpc("coach_cancel_club_event", { p_id: event.id }), "Event canceled.");
           },
         }),
       )

@@ -1081,7 +1081,7 @@ async function done(t) {
     );
     ok(
       /Opens in/.test(await sched("pub-later")) &&
-        (await sched("pub-off")).split("Cancelled").length === 2,
+        (await sched("pub-off")).split("Canceled").length === 2,
       "signed out: later practices say when signups open; a cancelled one says so, once",
     );
     // On a phone the badge sits under the text (it squeezed the address onto five lines); on a computer, to its right.
@@ -2607,7 +2607,7 @@ async function done(t) {
     );
     await t.p.getByRole("dialog").getByRole("button", { name: "Cancel spot" })
       .click();
-    await t.p.getByText("Spot cancelled. Your refund is on its way.").waitFor();
+    await t.p.getByText("Spot canceled. Your refund is on its way.").waitFor();
     ok(
       t.calls.some((c) =>
         c.type === "function" && c.name === "cancel-signup" &&
@@ -2642,7 +2642,7 @@ async function done(t) {
       "a failed quote offers cancellation without promising a refund or cancelling before confirmation",
     );
     await unquoted.getByRole("button", { name: "Cancel spot" }).click();
-    await t.p.getByText("Spot cancelled. Your refund is on its way.").waitFor();
+    await t.p.getByText("Spot canceled. Your refund is on its way.").waitFor();
     ok(
       t.calls.some((c) =>
         c.type === "function" && c.name === "cancel-signup" &&
@@ -2809,7 +2809,7 @@ async function done(t) {
     });
     await cancelledRow.waitFor();
     ok(
-      await cancelledRow.getByText(/cancelled/).isVisible(),
+      await cancelledRow.getByText(/canceled/).isVisible(),
       "Coach tools still lists cancelled practices",
     );
     await cancelledRow.getByRole("link", { name: "Roster" }).click();
@@ -2818,7 +2818,7 @@ async function done(t) {
     });
     await reopen.waitFor();
     await reopen.click();
-    await t.p.getByText("Reopened. Signups stay cancelled.").waitFor();
+    await t.p.getByText("Reopened. Signups stay canceled.").waitFor();
     ok(
       !(await t.p.evaluate(() =>
         window.__FIXTURES.tables.practices.find((p) => p.id === "p-cancelled-upcoming").cancelled
@@ -4048,7 +4048,7 @@ async function done(t) {
     await t.p.getByRole("dialog").getByRole("button", { name: "Cancel spot" })
       .click();
     await t.p.getByText(
-      "Spot cancelled. $7.50 is on its way back to your card.",
+      "Spot canceled. $7.50 is on its way back to your card.",
     ).waitFor();
     ok(true, "page reports the partial refund amount");
     await done(t);
@@ -5588,7 +5588,7 @@ async function done(t) {
     await coachesBox.getByRole("button", {
       name: "Cancel staff access waiting for new.admin@example.com",
     }).click();
-    await t.p.getByText("Cancelled.").waitFor();
+    await t.p.getByText("Canceled.").waitFor();
     await waitRow.waitFor({ state: "detached" });
     ok(
       !(await coachesBox.getByRole("heading", { name: "Waiting to sign up" })
@@ -7690,7 +7690,7 @@ async function done(t) {
         /TeamUp: Christopher Example · born Jul 8, 1992 · no number/.test(
           cardText,
         ) &&
-        /Would fill in: number, expiry, membership status/.test(cardText),
+        /Would fill in: number, expiration, membership status/.test(cardText),
       "a card shows both sides next to each other and what would be filled in",
     );
     ok(
@@ -7832,7 +7832,7 @@ async function done(t) {
     const uwResult = await t.p.locator("#uw_result").innerText();
     ok(
       t.calls.some((c) => c.name === "coach_usawp_apply" && c.values.p_run === "uw-run-1") &&
-        /Filled in details for 3 people: 2 member numbers, 3 expiry dates, 1 birthday, 3 membership statuses/
+        /Filled in details for 3 people: 2 member numbers, 3 expiration dates, 1 birthday, 3 membership statuses/
           .test(
             uwResult,
           ) &&

@@ -1,3 +1,4 @@
+// @ts-check
 // Check-in, Teams: who is learning to referee and who can mentor them, and how long to play so every team gets the same
 // time. An admin switches this on in Setup, Features.
 import { rpc } from "./supabase-client.js?v=__BUILD__";

@@ -1,3 +1,4 @@
+// @ts-check
 // Practice editor and scheduling dialogs. Saved schedules still go through Supabase and its database rules.
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
@@ -455,7 +456,7 @@ export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, ti
   }
 
   function reopenPractice(p) {
-    act(() => q(sb.from("practices").update({ cancelled: false }).eq("id", p.id)), "Reopened. Signups stay cancelled.");
+    act(() => q(sb.from("practices").update({ cancelled: false }).eq("id", p.id)), "Reopened. Signups stay canceled.");
   }
 
   function practiceScheduleDialog(edit, { practices, venues, settings, now }) {
