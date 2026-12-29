@@ -2305,10 +2305,11 @@ CREATE FUNCTION public.club_events_feed() RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare me uuid := auth.uid(); staff boolean := public.is_staff();
+declare me uuid := auth.uid(); staff boolean := public.is_staff(); access text;
 begin
   if me is null then raise exception 'Sign in to see club events.'; end if;
   perform public.require_feature('club_events', 'Club events');
+  access := public.roster_access();
   return coalesce((
     select jsonb_agg(jsonb_build_object(
       'id', e.id, 'kind', e.kind, 'title', e.title, 'place', e.place, 'starts_at', e.starts_at, 'ends_at', e.ends_at,
@@ -2316,10 +2317,12 @@ begin
       'cancelled', e.cancelled_at is not null,
       'my_guests', (select r.guests from public.event_rsvps r where r.event_id = e.id and r.user_id = me),
       'count', (select coalesce(sum(1 + r.guests), 0) from public.event_rsvps r where r.event_id = e.id),
+      'names_hidden', not sees.names,
       'going', coalesce((
         select jsonb_agg(btrim(p.first_name || case when p.last_name <> '' then ' ' || left(p.last_name, 1) || '.'
             else '' end) || case when r.guests > 0 then ' +1' else '' end order by r.created_at, r.user_id)
-        from public.event_rsvps r join public.profiles p on p.id = r.user_id where r.event_id = e.id), '[]'::jsonb),
+        from public.event_rsvps r join public.profiles p on p.id = r.user_id
+        where r.event_id = e.id and (sees.names or r.user_id = me)), '[]'::jsonb),
       'shifts', coalesce((
         select jsonb_agg(jsonb_build_object('id', s.id, 'title', s.title, 'slots', s.slots,
           'taken', (select count(*) from public.event_shift_people w where w.shift_id = s.id),
@@ -2331,6 +2334,8 @@ begin
             from public.event_shift_people w where w.shift_id = s.id), '[]'::jsonb) end) order by s.sort, s.id)
         from public.event_shifts s where s.event_id = e.id), '[]'::jsonb)) order by e.starts_at, e.id)
     from public.club_events e
+    cross join lateral (select access in ('staff', 'all') or (access = 'going' and exists (
+      select 1 from public.event_rsvps mine where mine.event_id = e.id and mine.user_id = me)) as names) sees
     where e.ends_at > now() - case when staff then interval '90 days' else interval '0' end), '[]'::jsonb);
 end;
 $$;
@@ -8664,11 +8669,16 @@ CREATE FUNCTION public.log_safety_settings() RETURNS trigger
     SET search_path TO ''
     AS $$
 declare actor uuid := public.current_actor(); changes text;
+  words jsonb := '{"signed_in": "anyone signed in", "been": "players who have been to a practice",
+    "going": "people going to that one", "numbers": "nobody, numbers only"}';
 begin
   if actor is null then return null; end if;
-  changes := public.describe_changes(to_jsonb(old), to_jsonb(new),
+  changes := public.describe_changes(
+    to_jsonb(old) || jsonb_build_object('roster_names', words -> old.roster_names),
+    to_jsonb(new) || jsonb_build_object('roster_names', words -> new.roster_names),
     '{"incident_report_url": "incident report form", "financial_aid_email": "financial aid email",
-      "new_player_dropins": "new-player drop-in limit", "new_player_from": "new-player start date"}');
+      "new_player_dropins": "new-player drop-in limit", "new_player_from": "new-player start date",
+      "roster_names": "who sees names on rosters"}');
   if changes is not null then
     perform public.log_action(actor, 'settings', null, null, 'Changed settings: ' || changes);
   end if;
@@ -9373,9 +9383,14 @@ CREATE FUNCTION public.my_season() RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
+declare season jsonb;
 begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
-  return public.season_for(auth.uid(), now());
+  season := public.season_for(auth.uid(), now());
+  if not public.is_staff() and (select roster_names from public.settings) = 'numbers' then
+    return season #- '{recap,match}';
+  end if;
+  return season;
 end;
 $$;
 
@@ -12086,6 +12101,30 @@ end;
 $$;
 
 --
+-- Name: roster_access(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.roster_access() RETURNS text
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare who text;
+begin
+  if auth.uid() is null then
+    -- The server's own connections and the service key. A visitor's token carries another role.
+    return case when coalesce(auth.jwt() ->> 'role', 'service_role') = 'service_role' then 'staff' else 'own' end;
+  end if;
+  if public.is_staff() then return 'staff'; end if;
+  select s.roster_names into who from public.settings s;
+  return case who
+    when 'signed_in' then 'all'
+    when 'been' then case when public.been_to_practice(auth.uid()) then 'all' else 'own' end
+    when 'going' then 'going'
+    else 'own' end;
+end;
+$$;
+
+--
 -- Name: run_tournament_payments(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -14034,11 +14073,12 @@ CREATE FUNCTION public.tournament_rosters() RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare staff boolean := public.is_staff();
+declare staff boolean := public.is_staff(); access text;
 begin
   if not exists (select 1 from public.profiles p where p.id = auth.uid() and p.closed_at is null) then
     raise exception 'Sign in to view tournaments.';
   end if;
+  access := public.roster_access();
   return coalesce((
     select jsonb_object_agg(r.tournament_id, r.players) from (
       select p.tournament_id, jsonb_agg(
@@ -14058,6 +14098,9 @@ begin
       join public.tournaments t on t.id = p.tournament_id
       join public.profiles pf on pf.id = p.user_id
       where t.ends_on >= public.pacific_today() and (staff or p.status = 'spot')
+        and (p.user_id = auth.uid() or access in ('staff', 'all') or (access = 'going' and exists (
+          select 1 from public.tournament_players me
+          where me.tournament_id = p.tournament_id and me.user_id = auth.uid() and me.status = 'spot')))
       group by p.tournament_id
     ) r
   ), '{}'::jsonb);
@@ -16935,37 +16978,54 @@ CREATE TABLE teamup.customers (
 -- Name: practice_roster; Type: VIEW; Schema: public; Owner: -
 --
 
-CREATE VIEW public.practice_roster AS
- SELECT s.practice_id,
-    s.user_id,
-    s.role,
-    (s.status)::text AS status,
-    COALESCE(NULLIF(TRIM(BOTH FROM (p.first_name ||
-        CASE
-            WHEN (p.last_name <> ''::text) THEN ((' '::text || "left"(p.last_name, 1)) || '.'::text)
-            ELSE ''::text
-        END)), ''::text), 'Player'::text) AS display_name,
-        CASE
-            WHEN (s.status = 'waitlist'::public.signup_status) THEN row_number() OVER (PARTITION BY s.practice_id, s.role, s.status ORDER BY s.created_at, s.id)
-            ELSE NULL::bigint
-        END AS place,
-    s.created_at
-   FROM (public.signups s
-     JOIN public.profiles p ON ((p.id = s.user_id)))
-  WHERE ((s.status = ANY (ARRAY['confirmed'::public.signup_status, 'waitlist'::public.signup_status])) OR ((s.status = 'pending'::public.signup_status) AND (s.hold_expires_at > now())))
-UNION ALL
- SELECT a.practice_id,
-    NULL::uuid AS user_id,
-    a.role,
-    'confirmed'::text AS status,
-    (COALESCE(NULLIF(TRIM(BOTH FROM (split_part(TRIM(BOTH FROM c.name), ' '::text, 1) || COALESCE(((' '::text || "left"(NULLIF(regexp_replace(TRIM(BOTH FROM c.name), '^\S+\s*'::text, ''::text), ''::text), 1)) || '.'::text), ''::text))), ''::text), 'Player'::text) || ' (TeamUp)'::text) AS display_name,
-    NULL::bigint AS place,
-    a.starts_at AS created_at
-   FROM (teamup.attendances a
-     JOIN teamup.customers c ON ((c.email = a.email)))
-  WHERE ((a.practice_id IS NOT NULL) AND (a.status = 'registered'::text) AND (NOT (EXISTS ( SELECT 1
-           FROM public.signups s2
-          WHERE ((s2.user_id = c.linked_user) AND (s2.practice_id = a.practice_id))))));
+CREATE VIEW public.practice_roster WITH (security_barrier='true') AS
+ SELECT r.practice_id,
+    r.user_id,
+    r.role,
+    r.status,
+    r.display_name,
+    r.place,
+    r.created_at
+   FROM (( SELECT s.practice_id,
+            s.user_id,
+            s.role,
+            (s.status)::text AS status,
+            COALESCE(NULLIF(TRIM(BOTH FROM (p.first_name ||
+                CASE
+                    WHEN (p.last_name <> ''::text) THEN ((' '::text || "left"(p.last_name, 1)) || '.'::text)
+                    ELSE ''::text
+                END)), ''::text), 'Player'::text) AS display_name,
+                CASE
+                    WHEN (s.status = 'waitlist'::public.signup_status) THEN row_number() OVER (PARTITION BY s.practice_id, s.role, s.status ORDER BY s.created_at, s.id)
+                    ELSE NULL::bigint
+                END AS place,
+            s.created_at
+           FROM (public.signups s
+             JOIN public.profiles p ON ((p.id = s.user_id)))
+          WHERE ((s.status = ANY (ARRAY['confirmed'::public.signup_status, 'waitlist'::public.signup_status])) OR ((s.status = 'pending'::public.signup_status) AND (s.hold_expires_at > now())))
+        UNION ALL
+         SELECT a.practice_id,
+            NULL::uuid AS uuid,
+            a.role,
+            'confirmed'::text,
+            (COALESCE(NULLIF(TRIM(BOTH FROM (split_part(TRIM(BOTH FROM c.name), ' '::text, 1) || COALESCE(((' '::text || "left"(NULLIF(regexp_replace(TRIM(BOTH FROM c.name), '^\S+\s*'::text, ''::text), ''::text), 1)) || '.'::text), ''::text))), ''::text), 'Player'::text) || ' (TeamUp)'::text),
+            NULL::bigint AS int8,
+            a.starts_at
+           FROM (teamup.attendances a
+             JOIN teamup.customers c ON ((c.email = a.email)))
+          WHERE ((a.practice_id IS NOT NULL) AND (a.status = 'registered'::text) AND (NOT (EXISTS ( SELECT 1
+                   FROM public.signups s2
+                  WHERE ((s2.user_id = c.linked_user) AND (s2.practice_id = a.practice_id))))))) r
+     JOIN public.practices pr ON ((pr.id = r.practice_id)))
+  WHERE ((r.user_id = ( SELECT auth.uid() AS uid)) OR
+        CASE ( SELECT public.roster_access() AS roster_access)
+            WHEN 'staff'::text THEN true
+            WHEN 'all'::text THEN (pr.ends_at > now())
+            WHEN 'going'::text THEN ((pr.ends_at > now()) AND (EXISTS ( SELECT 1
+               FROM public.signups me
+              WHERE ((me.practice_id = r.practice_id) AND (me.user_id = ( SELECT auth.uid() AS uid)) AND (me.status = 'confirmed'::public.signup_status)))))
+            ELSE false
+        END);
 
 --
 -- Name: practice_signup_counts; Type: VIEW; Schema: public; Owner: -
@@ -17140,6 +17200,7 @@ CREATE TABLE public.settings (
     self_pause_min_days integer DEFAULT 14 NOT NULL,
     self_pause_max_days integer DEFAULT 60 NOT NULL,
     self_pause_per_year integer DEFAULT 2 NOT NULL,
+    roster_names text DEFAULT 'been'::text NOT NULL,
     CONSTRAINT settings_auto_promote_hours_check CHECK ((auto_promote_hours >= 0)),
     CONSTRAINT settings_bookings_paused_note_check CHECK ((char_length(bookings_paused_note) <= 300)),
     CONSTRAINT settings_cap_tie_days_check CHECK (((cap_tie_days >= 0) AND (cap_tie_days <= 60))),
@@ -17156,6 +17217,7 @@ CREATE TABLE public.settings (
     CONSTRAINT settings_pack_bootcamp_check CHECK ((char_length(pack_bootcamp) <= 60)),
     CONSTRAINT settings_pack_price_cents_check CHECK ((pack_price_cents > 0)),
     CONSTRAINT settings_pack_sessions_check CHECK (((pack_sessions >= 1) AND (pack_sessions <= 50))),
+    CONSTRAINT settings_roster_names_check CHECK ((roster_names = ANY (ARRAY['signed_in'::text, 'been'::text, 'going'::text, 'numbers'::text]))),
     CONSTRAINT settings_self_pause CHECK ((((self_pause_min_days >= 1) AND (self_pause_min_days <= self_pause_max_days)) AND (self_pause_max_days <= 180) AND ((self_pause_per_year >= 1) AND (self_pause_per_year <= 12))))
 );
 
@@ -17248,6 +17310,12 @@ COMMENT ON COLUMN public.settings.new_player_dropins IS 'Drop-in practices a new
 --
 
 COMMENT ON COLUMN public.settings.new_player_from IS 'Someone whose first practice is on or after this day is a new player, even with a TeamUp account.';
+
+--
+-- Name: COLUMN settings.roster_names; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.roster_names IS 'Who sees names on rosters: signed_in, been (to a practice), going (to that one) or numbers (nobody).';
 
 --
 -- Name: signup_checkout_attempts; Type: TABLE; Schema: public; Owner: -
@@ -19362,7 +19430,7 @@ CREATE TRIGGER forget_closed_referee AFTER UPDATE OF closed_at ON public.profile
 -- Name: settings log_safety_settings; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER log_safety_settings AFTER UPDATE OF incident_report_url, financial_aid_email, new_player_dropins, new_player_from ON public.settings FOR EACH ROW EXECUTE FUNCTION public.log_safety_settings();
+CREATE TRIGGER log_safety_settings AFTER UPDATE OF incident_report_url, financial_aid_email, new_player_dropins, new_player_from, roster_names ON public.settings FOR EACH ROW EXECUTE FUNCTION public.log_safety_settings();
 
 --
 -- Name: pack_purchases pack_purchases_credit_back; Type: TRIGGER; Schema: public; Owner: -
@@ -24626,6 +24694,14 @@ GRANT ALL ON FUNCTION public.reset_closed_member_status() TO service_role;
 
 REVOKE ALL ON FUNCTION public.reset_practice_teams() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.reset_practice_teams() TO service_role;
+
+--
+-- Name: FUNCTION roster_access(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.roster_access() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.roster_access() TO service_role;
+GRANT ALL ON FUNCTION public.roster_access() TO authenticated;
 
 --
 -- Name: FUNCTION run_tournament_payments(); Type: ACL; Schema: public; Owner: -

@@ -369,6 +369,7 @@ export interface DbFunctions {
   reserve_recurring_checkout: { p_user: string | null; p_plan: string | null; p_terms: Json | null; p_params: Json | null; p_replace?: string | null };
   reset_closed_member_status: Record<string, never>;
   reset_practice_teams: Record<string, never>;
+  roster_access: Record<string, never>;
   save_booking_checkout: { p_kind: string | null; p_booking: string | null; p_reservation: string | null; p_session: string | null };
   save_coach_charge_refund: { p_attempt: string | null; p_refund: string | null; p_status: string | null };
   save_membership_checkout_attempt: { p_user: string | null; p_plan: string | null; p_session: string | null };
@@ -803,6 +804,7 @@ export interface DbFunctionReturns {
   reserve_recurring_checkout: Json;
   reset_closed_member_status: unknown;
   reset_practice_teams: unknown;
+  roster_access: string | null;
   save_booking_checkout: boolean | null;
   save_coach_charge_refund: null;
   save_membership_checkout_attempt: null;

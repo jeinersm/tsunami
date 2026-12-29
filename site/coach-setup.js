@@ -75,6 +75,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       pausePanel(settings),
       settingsPanel(settings, pack),
       drawFeatures(settings, act),
+      rosterNamesPanel(settings),
       safetyPanel(settings),
       featureOn("self_service_pause", settings) ? later((m) => m.pauseLimits(settings, act)) : null,
       featureOn("tiers", settings) ? tiersPanel(tiers) : null,
@@ -153,6 +154,81 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
                 : "Paused.";
             }, (m) => m);
           },
+        }),
+      ),
+    );
+  }
+  // Who sees names on rosters (20261229210000). The database applies it; the examples only explain the choices.
+  function rosterNamesPanel(settings) {
+    const choices = [
+      ["signed_in", "Anyone with an account"],
+      ["been", "Players who have been to a practice"],
+      ["going", "Only people going to that practice, tournament or event"],
+      ["numbers", "Nobody. Players see numbers only"],
+    ];
+    const examples = [
+      ["New account", ["signed_in"]],
+      ["New account with a spot", ["signed_in", "going"]],
+      ["Been to a practice, no spot", ["signed_in", "been"]],
+      ["Been to a practice, with a spot", ["signed_in", "been", "going"]],
+    ];
+    let choice = settings.roster_names || "been";
+    const preview = h("div", { class: "list", id: "roster-names-preview", "aria-live": "polite" });
+    const draw = () =>
+      fill(
+        preview,
+        examples.map(([who, sees]) =>
+          h(
+            "div",
+            { class: "li" },
+            h(
+              "div",
+              {},
+              h("b", { text: who }),
+              h("small", { text: sees.includes(choice) ? "Alex A., Blair B. and 10 more" : "12 going, no names" }),
+            ),
+          )
+        ),
+      );
+    draw();
+    return h(
+      "section",
+      { class: "panel", id: "roster-names" },
+      h("h2", { text: "Who sees names" }),
+      explain(
+        "On practice rosters and cards, tournaments and club events.",
+        "Coaches and admins always see everyone. Players always see themselves, how many are going and their own place on a waitlist. Once a practice is over, players can't see who was on it. TeamUp history counts as having been to a practice.",
+      ),
+      h(
+        "div",
+        { role: "radiogroup", "aria-label": "Who sees names" },
+        choices.map(([value, text]) =>
+          h(
+            "label",
+            { class: "check" },
+            h("input", {
+              type: "radio",
+              name: "roster_names",
+              value,
+              checked: choice === value,
+              onchange: () => {
+                choice = value;
+                draw();
+              },
+            }),
+            h("span", { text }),
+          )
+        ),
+      ),
+      h("h3", { text: "What each player would see" }),
+      preview,
+      h(
+        "div",
+        { class: "row end" },
+        h("button", {
+          class: "btn",
+          text: "Save who sees names",
+          onclick: () => act(() => q(sb.from("settings").update({ roster_names: choice }).eq("id", 1)), "Saved."),
         }),
       ),
     );

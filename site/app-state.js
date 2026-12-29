@@ -315,6 +315,11 @@ export function build(p) {
   }
   return { ...o, me, mine, place: count?.my_waitlist_place || 0, total: o.field.taken + o.goalie.taken };
 }
+// Why names are missing. settings.roster_names decides who gets them, and the database leaves the rest out.
+export const whyNoNames = () => ({
+  been: "You'll see names after your first practice.",
+  going: "You'll see names once you're going.",
+}[S.settings?.roster_names] || "The club shows numbers here, not names.");
 export const full = (b, r) => b[r].taken >= b[r].cap;
 
 /* ---------- player actions ---------- */
