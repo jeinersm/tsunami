@@ -1,7 +1,7 @@
 // Team news & club socials (D8, docs/gold-star-plan.md): expiring announcements plus SF Tsunami links.
 import { featureOn, isStaff, S, sessionRevision } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
-import { fill, h } from "./view-helpers.js?v=__BUILD__";
+import { fill, h, isoDay, shortDate } from "./view-helpers.js?v=__BUILD__";
 
 const SOCIALS = [
   { label: "SF Tsunami website", url: "https://www.tsunamipolo.org" },
@@ -9,9 +9,10 @@ const SOCIALS = [
 ];
 
 function defaultExpiry() {
-  const d = new Date(Date.now() + 14 * 864e5);
-  return d.toISOString().slice(0, 10);
+  return isoDay(Date.now() + 14 * 864e5);
 }
+
+const dayLabel = (d) => shortDate(Date.parse(d + "T12:00:00Z"));
 
 // Announcements a coach pinned to the top of Practices (Pinned announcements in Setup, Features). Returns what draws
 // them. Hiding one lasts on this device only.
@@ -132,7 +133,8 @@ export function teamNewsView(act) {
               newsLink(n),
               h("small", {
                 class: "muted",
-                text: (n.starts_on ? "Shown from " + n.starts_on + " through " : "Shown through ") + n.expires_on,
+                text: (n.starts_on ? "Shown from " + dayLabel(n.starts_on) + " through " : "Shown through ") +
+                  dayLabel(n.expires_on),
               }),
               n.pinned ? h("span", { class: "chip blue", text: "Pinned" }) : null,
               coach

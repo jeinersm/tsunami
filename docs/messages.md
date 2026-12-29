@@ -188,6 +188,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Your membership payment didn't go through. Try again from your Account page. _(practices-view.js)_
 - Your pack didn't go through. Try again from your Account page. _(practices-view.js)_
 - Still confirming your payment. Refresh in a minute; you won't be charged twice. _(practices-view.js, tournaments.js)_
+- Couldn't build the image on this device. Take a screenshot instead. _(season.js)_
 - Couldn't open sharing. Try again, or take a screenshot. _(season.js)_
 - Copied … email _(staff-view.js)_
 - Couldn't load coach tools. Check your connection and try again. _(staff-view.js)_
