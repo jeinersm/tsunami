@@ -62,6 +62,7 @@ import {
   pacificDate,
   plural,
   requiredAgreement,
+  tabKeys,
   tm,
   usawPrompting,
   whenText,
@@ -1401,7 +1402,7 @@ export function practicesView() {
     : null;
   const tabs = h(
     "div",
-    { class: "tabs", role: "tablist" },
+    { class: "tabs", role: "tablist", "aria-label": "Which practices", onkeydown: tabKeys },
     ["all", "mine"].map((t) =>
       h("button", {
         role: "tab",
