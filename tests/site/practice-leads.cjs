@@ -97,6 +97,7 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
   await panel.getByLabel("Referee level").selectOption("trainee");
   await panel.getByRole("button", { name: "Save level" }).click();
   await t.p.getByText("Referee level saved.").waitFor();
+  await panel.getByText(/Pairs: .+ with Gale Rivera\./).waitFor();
   text = await flat(panel);
   ok(
     /Mentor refs Gale Rivera/.test(text) && /Pairs: .+ with Gale Rivera\./.test(text),

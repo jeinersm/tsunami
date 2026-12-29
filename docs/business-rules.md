@@ -170,6 +170,12 @@ Migration from TeamUp
   below the number who took it. Members see who is going by first name and last initial.
 - Volunteer shifts (from the plan): coaches record finished shifts, each event shift once per person, from
   the event's start. Closing an account deletes the person's answers, shifts and ABC certificate date.
+- Pausing your own membership (built Dec 28 in 20261229160000; limits from the plan): refused over a spot or waitlist
+  place the member holds, and for Complimentary memberships and ones set to end. A member can remove a pause until it
+  starts, and that gives it back; after that an admin ends it early.
+- Tournament extras: the Silver check and volunteer shifts are shown to the player and coach and do not stop anyone
+  answering In, because the club's USA Water Polo list can be out of date. Interested is Maybe, Committed is a spot, and
+  Registered is marked by a coach. The volunteer count is this calendar year's finished shifts.
 - Tournament payments (James, Dec 26; built Dec 28 in 20261228150000): each player with a spot pays the tournament's
   price to the club by card. Memberships, Complimentary, credits and account credit don't cover it. Players can pay once
   the price, the pay-by date and the refund date are set. Dropping out through the refund date (the end of that day,

@@ -9,8 +9,15 @@ const nothing = (text) => h("div", { class: "empty", text });
 // Returns what draws the Account section.
 export async function readMyShifts(act) {
   const mine = await rpc("my_volunteering");
+  let expires = mine.abc_cert_expires || ""; // kept while the page redraws around a save
   return () => {
-    const cert = h("input", { type: "date", value: mine.abc_cert_expires || "" });
+    const cert = h("input", {
+      type: "date",
+      value: expires,
+      oninput: () => {
+        expires = cert.value;
+      },
+    });
     return h(
       "section",
       { class: "panel", id: "volunteering" },
@@ -35,7 +42,7 @@ export async function readMyShifts(act) {
         h("button", {
           class: "btn",
           text: "Save date",
-          onclick: () => act(() => rpc("set_my_abc_certificate", { p_expires: cert.value || null }), "Date saved."),
+          onclick: () => act(() => rpc("set_my_abc_certificate", { p_expires: expires || null }), "Date saved."),
         }),
       ),
     );
