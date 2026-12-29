@@ -653,7 +653,7 @@ export function createCoachMembers({
         usawAgreedAs(m),
         line(
           days ? "Last 90 days" : "All time",
-          plural(m.practices, "practice") + " · " + m.cancels + " cancelled (" + m.late_cancels + " late) · " +
+          plural(m.practices, "practice") + " · " + m.cancels + " canceled (" + m.late_cancels + " late) · " +
             plural(m.no_shows, "no-show"),
         ),
         line("Last practice", m.last_practice ? shortDate(ms(m.last_practice)) : ""),
@@ -745,7 +745,7 @@ export function createCoachMembers({
       h("h4", { text: "Credits" }),
       h("p", {
         class: "muted",
-        text: "Each credit pays for one session of the types you check. Cancelling in time gives it back.",
+        text: "Each credit pays for one session of the types you check. Canceling in time gives it back.",
       }),
       creditsBox(m, () => close()),
       h(

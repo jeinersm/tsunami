@@ -10,7 +10,7 @@ const HLABEL = {
   booked: "Booked",
   "no-show": "No-show",
   "late cancel": "Late cancel",
-  cancelled: "Cancelled",
+  cancelled: "Canceled",
   "awaiting payment": "Awaiting payment",
   waitlist: "Waitlist",
 };

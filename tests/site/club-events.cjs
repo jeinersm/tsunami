@@ -102,7 +102,7 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
   await t.p.getByRole("button", { name: "Cancel Pride Picnic" }).click();
   await t.p.getByText("4 people are going.").waitFor();
   await t.p.getByRole("dialog").getByRole("button", { name: "Cancel event" }).click();
-  await t.p.locator("#event-e-1").getByText("Cancelled", { exact: true }).waitFor();
+  await t.p.locator("#event-e-1").getByText("Canceled", { exact: true }).waitFor();
   ok(
     !(await t.p.locator("#event-e-1").getByRole("button", { name: "I'm going" }).count()),
     "club events: a cancelled one stays, marked, and takes no answers",

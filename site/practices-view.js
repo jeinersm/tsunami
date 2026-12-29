@@ -308,9 +308,9 @@ async function cancelMine(s) {
       r.message ||
       (r.refunded
         ? (r.refunded_cents
-          ? "Spot cancelled. " + money(r.refunded_cents) + " is on its way back to your card."
-          : "Spot cancelled. Your refund is on its way.")
-        : "Spot cancelled."),
+          ? "Spot canceled. " + money(r.refunded_cents) + " is on its way back to your card."
+          : "Spot canceled. Your refund is on its way.")
+        : "Spot canceled."),
   );
 }
 
@@ -455,7 +455,7 @@ export function installButton() {
 
 /* ---------- practices view ---------- */
 function openState(p, b) {
-  if (p.cancelled) return ["Cancelled", "bad"];
+  if (p.cancelled) return ["Canceled", "bad"];
   if (isPast(p)) return ["Done", ""];
   if (b.mine === "going") return ["✓ You're in", "good"];
   // As wide as "You're in", so the card keeps its height when the payment comes through.
@@ -642,7 +642,7 @@ function spotPanel(p, b) {
   ];
   const pill = (t) => kids.push(h("div", { class: "pill", text: t }));
   if (p.cancelled) {
-    pill(p.fee > 0 ? "Cancelled · everyone who paid is refunded" : "This " + what(p) + " is cancelled");
+    pill(p.fee > 0 ? "Canceled · everyone who paid is refunded" : "This " + what(p) + " is canceled");
     return h("div", { class: "spot" }, kids);
   }
   if (isPast(p) && !(lateOpen(p) && (!b.mine || b.mine === "held"))) {
@@ -921,14 +921,14 @@ function refundLine(p, s) {
       "div",
       { class: "msg warn" },
       h("b", { text: head }),
-      "Cancelling frees your spot for someone on the waitlist.",
+      "Canceling frees your spot for someone on the waitlist.",
     );
   }
   return h(
     "div",
     { class: "msg warn" },
     h("b", { text: "Refunds have ended" }),
-    "Cancelling now does not refund you, but it frees your spot.",
+    "Canceling now does not refund you, but it frees your spot.",
   );
 }
 // Small labels under a card's heading: event, who can sign up, refunds, invites.
@@ -1165,9 +1165,9 @@ export function shortCard(p, chip, line) {
 function laterRow(p) {
   return shortCard(
     p,
-    p.cancelled ? ["Cancelled", "bad"] : ["Opens in " + rel(opensFor(p)), ""],
+    p.cancelled ? ["Canceled", "bad"] : ["Opens in " + rel(opensFor(p)), ""],
     p.cancelled
-      ? "This " + what(p) + " is cancelled."
+      ? "This " + what(p) + " is canceled."
       : "Signups open " + dt(opensFor(p)) + "." + (p.note ? " Coach note: " + p.note : ""),
   );
 }
