@@ -1,6 +1,6 @@
 // @ts-check
-// Tournament extras: divisions, the USA Water Polo Silver check, volunteer shifts, rides and housing, and who has been
-// registered with the organizers. An admin switches them on in Setup, Features (20261229160000_player_lifecycle.sql).
+// Tournament extras: divisions, USA Water Polo Silver, volunteer shifts, travel and host confirmation.
+// The registration flag records the host's confirmation. An admin enables extras in Setup, Features.
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { h, plural } from "./view-helpers.js?v=__BUILD__";
 
@@ -17,8 +17,7 @@ const pick = (mine, key, options) =>
     },
     options.map(([v, text]) => h("option", { value: v, text, selected: v === (mine[key] || "") })),
   );
-const stage = (answer, status, registered) =>
-  registered ? "Registered" : answer === "maybe" ? "Interested" : status === "spot" ? "Committed" : "Waitlist";
+const stage = (answer, status) => status === "spot" ? "Tsunami spot" : answer === "maybe" ? "Interested" : "Waitlist";
 
 // What the player sees and chooses, under their answer.
 export function myExtras(tournament, x, act) {
@@ -44,7 +43,6 @@ export function myExtras(tournament, x, act) {
           (short > 0 ? "You have " + short + " to go." : "You're done."),
       })
       : null,
-    mine.registered ? h("p", {}, h("b", { text: "You're registered with the organizers." })) : null,
   ].filter(Boolean);
   if (!answered || (!x.divisions.length && !x.travel)) return notes;
   const division = pick(mine, "division", [["", "No preference"], ...x.divisions.map((d) => [d, DIVISIONS[d]])]);
@@ -87,16 +85,18 @@ export function myExtras(tournament, x, act) {
   ];
 }
 
-// The coach's list: where each player stands, what is missing, and the button to mark them registered.
+// The coach's list shows Tsunami spots and lets staff record a confirmation from the host.
 export function coachExtras(tournament, x, act) {
   if (!x?.players?.length) return null;
   const wants = (key, value) => x.players.filter((p) => p[key] === value).map((p) => p.name).join(", ");
   const line = (title, names) => names ? h("p", {}, h("b", { text: title + ": " }), names) : null;
-  const registered = x.players.filter((p) => p.registered).length;
+  const spots = x.players.filter((p) => p.status === "spot");
+  const confirmed = spots.filter((p) => p.registered).length;
   return h(
     "details",
     { "data-k": "registration:" + tournament.id },
-    h("summary", { text: "Registration (" + registered + " of " + x.players.length + ")" }),
+    h("summary", { text: "Host confirmations (" + confirmed + " of " + spots.length + ")" }),
+    h("p", { class: "muted", text: "Select Host confirmed after the host confirms the player." }),
     h(
       "div",
       { class: "list" },
@@ -113,7 +113,7 @@ export function coachExtras(tournament, x, act) {
             {},
             h("b", { text: p.name }),
             h("small", {
-              text: [stage(p.answer, p.status, p.registered), DIVISIONS[p.division], ...needs].filter(Boolean).join(
+              text: [stage(p.answer, p.status), DIVISIONS[p.division], ...needs].filter(Boolean).join(
                 " · ",
               ),
             }),
@@ -122,8 +122,9 @@ export function coachExtras(tournament, x, act) {
             ? h("button", {
               class: "btn sm",
               type: "button",
-              text: p.registered ? "Undo registered" : "Mark registered",
-              "aria-label": (p.registered ? "Undo registered: " : "Mark registered: ") + p.name,
+              text: "Host confirmed",
+              "aria-label": "Host confirmed: " + p.name,
+              "aria-pressed": String(!!p.registered),
               onclick: () =>
                 act(
                   () =>
@@ -132,7 +133,7 @@ export function coachExtras(tournament, x, act) {
                       p_user: p.user_id,
                       p_registered: !p.registered,
                     }),
-                  p.name + (p.registered ? " is no longer marked as registered." : " is marked as registered."),
+                  p.registered ? "Host confirmation cleared." : "Host confirmation saved.",
                 ),
             })
             : null,

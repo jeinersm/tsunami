@@ -140,14 +140,21 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
   );
   await done(t);
 
-  const extras = (players) => ({
+  const extras = (players, registered = false) => ({
     "igla": {
       divisions: ["rec", "wtnb"],
       silver_needed: true,
       volunteer_shifts: 2,
       travel: true,
       note: "Bring a photo ID.",
-      mine: { division: null, ride: null, housing: null, registered: false, silver: false, shifts: 1 },
+      mine: {
+        division: null,
+        ride: null,
+        housing: null,
+        registered,
+        silver: false,
+        shifts: 1,
+      },
       players,
     },
   });
@@ -169,27 +176,98 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
   t = await page(
     browser,
     base,
-    withOn(fixtures({ tournaments: [cup], tournamentExtras: extras(null) }), "tournaments_igla"),
+    withOn(
+      fixtures({ tournaments: [cup], tournamentExtras: extras(null) }),
+      "tournaments_igla",
+    ),
     "#tournaments",
+  );
+  await t.p.getByText("The host hasn't confirmed you yet.").waitFor();
+  ok(
+    await t.p.getByText("You have a Tsunami spot as a field player.")
+      .isVisible(),
+    "tournament: a Tsunami spot is shown while host confirmation is pending",
   );
   await t.p.getByText("Your division and travel").click();
   await t.p.getByLabel("Division").selectOption("wtnb");
   await t.p.getByLabel("Ride").selectOption("need");
-  await t.p.getByRole("button", { name: "Save choices for IGLA Championships" }).click();
+  await t.p.getByRole("button", { name: "Save choices for IGLA Championships" })
+    .click();
   await t.p.getByText("Choices saved.").waitFor();
   const text = await flat(t.p.locator("article"));
   const chose = t.calls.find((c) => c.name === "save_my_tournament_extras").values;
   ok(
-    /lower level for you/.test(text) && /You have 1 to go/.test(text) && chose.p_division === "wtnb" &&
+    /lower level for you/.test(text) && /You have 1 to go/.test(text) &&
+      chose.p_division === "wtnb" &&
       chose.p_ride === "need" && chose.p_housing === null,
     "tournament extras: a player sees what is needed and saves a division and a ride",
   );
   await done(t);
 
+  t = await page(
+    browser,
+    base,
+    withOn(
+      fixtures({ tournaments: [cup], tournamentExtras: extras(null, true) }),
+      "tournaments_igla",
+    ),
+    "#tournaments",
+  );
+  await t.p.getByText("The host has confirmed you.").waitFor();
+  ok(
+    await t.p.getByText("You have a Tsunami spot as a field player.")
+      .isVisible() &&
+      !(await t.p.getByText("The host hasn't confirmed you yet.").count()),
+    "tournament: a confirmed player sees both the Tsunami spot and the host confirmation",
+  );
+  await done(t);
+
+  t = await page(
+    browser,
+    base,
+    withOn(
+      fixtures({
+        tournaments: [{ ...cup, my_status: "waitlist", my_place: 1 }],
+        tournamentExtras: extras(null, true),
+      }),
+      "tournaments_igla",
+    ),
+    "#tournaments",
+  );
+  await t.p.getByText("You're number 1 on the field waitlist.").waitFor();
+  await t.p.getByText("Bring a photo ID.").waitFor();
+  ok(
+    !(await t.p.getByText(
+      /You have a Tsunami spot|The host has(n't)? confirmed you/,
+    ).count()),
+    "tournament: a waitlisted player sees their place without spot or host confirmation",
+  );
+  await done(t);
+
   const players = [
-    { user_id: "u-2", name: "Blair Baker", answer: "in", status: "spot", division: "rec", ride: "offer" },
-    { user_id: "u-3", name: "Casey Lane", answer: "maybe", status: null, division: null, ride: "need" },
-  ].map((p) => ({ housing: null, registered: false, silver: p.user_id === "u-2" ? true : null, shifts: 0, ...p }));
+    {
+      user_id: "u-2",
+      name: "Blair Baker",
+      answer: "in",
+      status: "spot",
+      division: "rec",
+      ride: "offer",
+    },
+    {
+      user_id: "u-3",
+      name: "Casey Lane",
+      answer: "maybe",
+      status: null,
+      division: null,
+      ride: "need",
+    },
+  ].map((p) => ({
+    housing: null,
+    registered: false,
+    silver: p.user_id === "u-2" ? true : null,
+    shifts: 0,
+    ...p,
+  }));
   t = await page(
     browser,
     base,
@@ -202,22 +280,46 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
     ),
     "#tournaments",
   );
-  await t.p.getByText("Registration (0 of 2)").click();
-  await t.p.getByRole("button", { name: "Mark registered: Blair Baker" }).click();
-  await t.p.getByText("Registration (1 of 2)").waitFor();
+  await t.p.getByText("Host confirmations (0 of 1)").click();
+  await t.p.getByText(
+    "Select Host confirmed after the host confirms the player.",
+  ).waitFor();
+  const hostCheck = t.p.getByRole("button", {
+    name: "Host confirmed: Blair Baker",
+  });
+  await hostCheck.click();
+  await t.p.getByText("Host confirmations (1 of 1)").waitFor();
   const list = await flat(t.p.locator("article"));
   ok(
-    /Blair Baker Registered · Rec · 0 of 2 shifts/.test(list) &&
-      /Casey Lane Interested · Silver not confirmed · 0 of 2 shifts/.test(list) && /Need a ride: Casey Lane/.test(list),
-    "tournament extras: a coach sees who is interested, committed and registered, and what is missing",
+    /Blair Baker Tsunami spot · Rec · 0 of 2 shifts/.test(list) &&
+      /Casey Lane Interested · Silver not confirmed · 0 of 2 shifts/.test(
+        list,
+      ) &&
+      /Need a ride: Casey Lane/.test(list) &&
+      await hostCheck.getAttribute("aria-pressed") === "true" &&
+      !(await t.p.getByRole("button", { name: "Host confirmed: Casey Lane" })
+        .count()),
+    "tournament extras: a coach records host confirmation for a player with a Tsunami spot",
   );
-  await t.p.getByRole("button", { name: "Divisions and travel IGLA Championships" }).click();
+  await hostCheck.click();
+  await t.p.getByText("Host confirmations (0 of 1)").waitFor();
+  const marks = t.calls.filter((c) => c.name === "coach_mark_registered").map((
+    c,
+  ) => c.values.p_registered);
+  ok(
+    marks.join() === "true,false" && await hostCheck.getAttribute("aria-pressed") === "false",
+    "tournament extras: a coach can clear the mark",
+  );
+  await t.p.getByRole("button", {
+    name: "Divisions and travel IGLA Championships",
+  }).click();
   await t.p.getByLabel("Competitive").check();
   await t.p.getByRole("button", { name: "Save extras" }).click();
   await t.p.getByText("Extras saved.").waitFor();
   const saved = t.calls.find((c) => c.name === "coach_save_tournament_extras").values;
   ok(
-    saved.p_divisions.join() === "competitive,rec,wtnb" && saved.p_silver && saved.p_shifts === 2,
+    saved.p_divisions.join() === "competitive,rec,wtnb" && saved.p_silver &&
+      saved.p_shifts === 2,
     "tournament extras: a coach changes the divisions",
   );
   await done(t);

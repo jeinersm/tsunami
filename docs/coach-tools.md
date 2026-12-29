@@ -92,7 +92,7 @@ The row at the top has four groups: **Today** (Practices), **People** (Members, 
 - **New player introductions** (off until an admin turns them on): players who haven't been to a practice can say hello.
   Members lists them, Tsunami Swim members first, with a button to mark each one welcomed.
 - **Tournament extras** (off until an admin turns them on): divisions, a USA Water Polo Silver check, volunteer shifts,
-  rides and housing, and who has been registered with the organizers.
+  rides and housing, and host confirmations. Select Host confirmed after the host confirms the player.
 - **Tiers** (off until an admin turns on Player tiers in Setup, Features): Drop In and Member are automatic (by
   membership). Add your own and put players on them. A tier controls who can sign up and early access in hours for
   practices and for events. It never changes a price. Blocking a player works whether tiers are on or off:

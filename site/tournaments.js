@@ -390,7 +390,7 @@ function moneyBack(tournament) {
 }
 
 // Where the player stands, and the buttons to answer.
-function myAnswer(tournament, act) {
+function myAnswer(tournament, act, hostConfirmed) {
   const { my_answer: answer, my_status: status, my_role: role } = tournament;
   const answerIt = async (next, position) => {
     if (answer === "in" && next !== "in") {
@@ -408,7 +408,7 @@ function myAnswer(tournament, act) {
       () => rpc("answer_tournament", { p_tournament: tournament.id, p_answer: next, p_role: position || null }),
       (now) =>
         now.status === "spot"
-          ? "You have a spot."
+          ? "You have a Tsunami spot."
           : now.status === "waitlist"
           ? "You're on the waitlist."
           : "Answer saved.",
@@ -424,7 +424,7 @@ function myAnswer(tournament, act) {
   if (tournament.answers_open) choices.push(["Maybe", "maybe"]);
   if (tournament.answers_open || answer === "in") choices.push(["Out", "out"]);
   const standing = status === "spot"
-    ? "You have a spot on the roster as a " + positionName(role) + "."
+    ? "You have a Tsunami spot as a " + positionName(role) + "."
     : status === "waitlist"
     ? "You're number " + tournament.my_place + " on the " + role + " waitlist."
     : answer === "maybe"
@@ -434,6 +434,9 @@ function myAnswer(tournament, act) {
     : null;
   return [
     standing ? h("p", {}, h("b", { text: standing })) : null,
+    status === "spot" && typeof hostConfirmed === "boolean"
+      ? h("p", { text: hostConfirmed ? "The host has confirmed you." : "The host hasn't confirmed you yet." })
+      : null,
     tournament.my_cap ? h("p", { text: "You're wearing cap " + tournament.my_cap + "." }) : null,
     myPayment(tournament, act),
     status === "spot" && tournament.teams_published
@@ -704,7 +707,7 @@ export function tournamentsPage(tournaments, act) {
                   [taken("field", "field"), taken("goalie", "goalie")].filter(Boolean).join(", "),
               })
               : null,
-            myAnswer(tournament, act),
+            myAnswer(tournament, act, extras?.[tournament.id]?.mine?.registered),
             extras && extrasPage ? extrasPage.myExtras(tournament, extras[tournament.id], act) : null,
             isStaff() ? coachTools(tournament, players) : whoIsIn(tournament, players),
           );

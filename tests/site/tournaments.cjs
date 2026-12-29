@@ -89,13 +89,20 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
     "",
     march1,
   );
-  const mine = answers.p.getByRole("group", { name: "Your answer for Spring Open" });
+  const mine = answers.p.getByRole("group", {
+    name: "Your answer for Spring Open",
+  });
   await mine.getByRole("button", { name: "In as field" }).click();
-  await answers.p.getByText("You have a spot on the roster as a field player.").waitFor();
+  await answers.p.getByText("You have a Tsunami spot as a field player.")
+    .waitFor();
   ok(
-    await answers.p.getByText("Spots taken: field 2 of 2, goalie 1 of 1").isVisible() &&
-      await mine.getByRole("button", { name: "In", exact: true }).getAttribute("aria-pressed") === "true",
-    "tournaments: a player answers In and gets a spot",
+    await answers.p.getByText("Spots taken: field 2 of 2, goalie 1 of 1")
+      .isVisible() &&
+      await mine.getByRole("button", { name: "In", exact: true }).getAttribute(
+          "aria-pressed",
+        ) === "true" &&
+      !(await answers.p.getByText(/The host has(n't)? confirmed you/).count()),
+    "tournaments: a player answers In and sees their Tsunami spot with tournament extras off",
   );
   await mine.getByRole("button", { name: "Out" }).click();
   await answers.p.getByRole("button", { name: "Keep" }).click();
