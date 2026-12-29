@@ -100,6 +100,10 @@ export const shortDate = (msv) => F(msv, { month: "short", day: "numeric", year:
 export const usawPrompting = (status) => status === "Action Required" || status === "Unpaid" || status === "Invalid";
 export const usawStatusText = (status, asOf) =>
   status + (asOf ? " (as of " + shortDate(Date.parse(asOf + "T12:00:00Z")) + ")" : "");
+// A date saved as YYYY-MM-DD, such as a birthday, in words.
+export const dayText = (
+  d,
+) => (d ? F(Date.parse(d + "T12:00:00Z"), { month: "short", day: "numeric", year: "numeric" }) : "");
 export const isoDay = (msv) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(
     new Date(msv),

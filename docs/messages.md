@@ -11,9 +11,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 
 ## Errors
 
+- That code didn't work. Check the spelling, or ask a coach. _(account-membership.js)_
 - Alerts weren't allowed. To turn them on, allow notifications for this site in your browser's settings. _(account.js)_
 - For safety, sign out and sign in again, then change your password. _(account.js)_
-- That code didn't work. Check the spelling, or ask a coach. _(account.js)_
 - New password _(account.js, app.js)_
 - Say what went wrong first. _(app-state.js)_
 - That didn't send. Check your connection and try again. _(app-state.js)_
@@ -36,14 +36,14 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Pick the first and last day. _(coach-members.js)_
 - Saved, but Stripe's renewal date didn't move: _(coach-members.js)_
 - Enter an amount up to …. _(coach-payments.js)_
-- Add a name and a price. _(coach-setup.js)_
+- Enter an email address. _(coach-setup-club.js, coach-setup.js)_
+- Add a name and a price. _(coach-setup-plans.js)_
+- Give the tier a name. _(coach-setup-plans.js)_
+- Name (e.g. Monthly) _(coach-setup-plans.js)_
+- Price ($) _(coach-setup-plans.js)_
 - Choose a day. _(coach-setup.js)_
 - Enter a limit from 1 to 50. _(coach-setup.js)_
-- Enter an email address. _(coach-setup.js)_
 - Full refund until (hours before) _(coach-setup.js)_
-- Give the tier a name. _(coach-setup.js)_
-- Name (e.g. Monthly) _(coach-setup.js)_
-- Price ($) _(coach-setup.js)_
 - Use a link that starts with https://. _(coach-setup.js)_
 - Full refunds must end before (or when) refunds end. _(coach-setup.js, practice-scheduling.js)_
 - Enter an email. _(coach-teamup.js)_
@@ -70,19 +70,19 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 
 ## Banners
 
-- Fill these in and confirm before signing up. _(account.js)_
-- Paused until _(account.js)_
-- Paused … to …. Practices on those days aren't covered, and your renewal moved _(account.js)_
-- The bank payment for your _(account.js)_
-- We brought these over from TeamUp. Check them, fill in anything missing, and confirm before signing up. _(account.js)_
-- You can't sign up right now. Talk to a coach for help. _(account.js)_
-- Your last payment didn't go through. Stripe will try again, but your membership only covers practices until _(account.js)_
-- Your membership is _(account.js)_
-- Your membership payment didn't go through, so it isn't covering practices right now. Stripe will try again; open Manage billing to update your card or bank account, and it covers practices again as soon as a payment goes through. _(account.js)_
-- day… later. _(account.js)_
-- tomorrow… unless a payment goes through. Open Manage billing to update your card or bank account. _(account.js)_
-- … membership didn't go through, so it hasn't started. Buy it again below with a card or another bank account. _(account.js)_
-- …. Open Manage billing to fix your payment. _(account.js)_
+- Fill these in and confirm before signing up. _(account-details.js)_
+- We brought these over from TeamUp. Check them, fill in anything missing, and confirm before signing up. _(account-details.js)_
+- Paused until _(account-membership.js)_
+- Paused … to …. Practices on those days aren't covered, and your renewal moved _(account-membership.js)_
+- The bank payment for your _(account-membership.js)_
+- You can't sign up right now. Talk to a coach for help. _(account-membership.js)_
+- Your last payment didn't go through. Stripe will try again, but your membership only covers practices until _(account-membership.js)_
+- Your membership is _(account-membership.js)_
+- Your membership payment didn't go through, so it isn't covering practices right now. Stripe will try again; open Manage billing to update your card or bank account, and it covers practices again as soon as a payment goes through. _(account-membership.js)_
+- day… later. _(account-membership.js)_
+- tomorrow… unless a payment goes through. Open Manage billing to update your card or bank account. _(account-membership.js)_
+- … membership didn't go through, so it hasn't started. Buy it again below with a card or another bank account. _(account-membership.js)_
+- …. Open Manage billing to fix your payment. _(account-membership.js)_
 - Couldn't load this page (…). _(app.js)_
 - Test version: no real money is taken. _(app.js)_
 - This site is not set up yet: add the Supabase URL and anon key to config.js. _(app.js)_
@@ -203,26 +203,26 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 
 ## Confirmations
 
+- Playing status saved. _(account-details.js)_
+- Thanks, saved. _(account-details.js)_
+- Thanks, you're all set. Go pick a practice. _(account-details.js)_
+- Thanks. Your USA Water Polo membership is saved. _(account-details.js)_
+- Your cap numbers are cleared. _(account-details.js)_
+- Your cap numbers are saved. _(account-details.js)_
+- Code removed. You can add another any time. _(account-membership.js)_
+- Opening billing… _(account-membership.js)_
+- Paid from your account credit. Your … bootcamp sessions are on your account. _(account-membership.js)_
+- Paying with your credit… _(account-membership.js)_
+- Opening secure checkout… _(account-membership.js, tournaments.js)_
 - Coaches can charge your saved card now. _(account.js)_
 - Coaches can no longer charge your card. _(account.js)_
-- Code removed. You can add another any time. _(account.js)_
 - For safety, sign out and sign in again, then change your password. _(account.js)_
 - Lock-screen alerts will show a neutral preview on this device. _(account.js)_
 - Lock-screen alerts will show full details on this device. _(account.js)_
 - New password _(account.js)_
-- Opening billing… _(account.js)_
-- Paid from your account credit. Your … bootcamp sessions are on your account. _(account.js)_
 - Password changed. _(account.js)_
-- Paying with your credit… _(account.js)_
-- Playing status saved. _(account.js)_
-- Thanks, saved. _(account.js)_
-- Thanks, you're all set. Go pick a practice. _(account.js)_
-- Thanks. Your USA Water Polo membership is saved. _(account.js)_
-- Your cap numbers are cleared. _(account.js)_
-- Your cap numbers are saved. _(account.js)_
 - are off. _(account.js)_
 - are on. _(account.js)_
-- Opening secure checkout… _(account.js, tournaments.js)_
 - Check your email for a reset link. _(app.js)_
 - Creating your account… _(app.js)_
 - Enter the code from your newest reset email. _(app.js)_
@@ -256,9 +256,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Their account credit is now …. _(coach-members.js)_
 - Unblocked. _(coach-members.js)_
 - Unused credits taken back. _(coach-members.js)_
-- Done. They see their tools after a refresh and two-step sign-in. _(coach-members.js, coach-setup.js)_
-- Tier saved. _(coach-members.js, coach-setup.js)_
-- Saved. _(coach-members.js, coach-setup.js, practice-plan.js, practice-scheduling.js)_
+- Done. They see their tools after a refresh and two-step sign-in. _(coach-members.js, coach-setup-club.js)_
+- Saved. _(coach-members.js, coach-setup-club.js, coach-setup.js, practice-plan.js, practice-scheduling.js)_
+- Tier saved. _(coach-members.js, coach-setup-plans.js)_
 - Refund of … accepted by Stripe and still processing. _(coach-payments.js)_
 - Refunded … as account credit. _(coach-payments.js)_
 - Refunded …. Stripe emails the receipt. _(coach-payments.js)_
@@ -271,29 +271,29 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Checkout hold released. The player can try again. _(coach-reports.js)_
 - Marked. It won't be listed again. _(coach-reports.js)_
 - problem… to look at. _(coach-reports.js)_
-- Added. … becomes _(coach-setup.js)_
-- Canceled. _(coach-setup.js)_
+- Added. … becomes _(coach-setup-club.js)_
+- Canceled. _(coach-setup-club.js)_
+- Pool removed. _(coach-setup-club.js)_
+- Pool saved. _(coach-setup-club.js)_
+- Published. Earlier agreements still count; new players agree to this version. _(coach-setup-club.js)_
+- Published. Players are asked to agree next time. _(coach-setup-club.js)_
+- Published. Players see it on their Account page. _(coach-setup-club.js)_
+- a coach… after signing up and confirming that email. _(coach-setup-club.js)_
+- Membership saved. _(coach-setup-plans.js)_
+- Saved …. _(coach-setup-plans.js)_
+- Tier deleted. _(coach-setup-plans.js)_
+- membership… bought with it will end at the end of the paid period; the members are emailed 14 days before. _(coach-setup-plans.js)_
+- membership… will renew again. _(coach-setup-plans.js)_
 - Choose a day. _(coach-setup.js)_
 - Enter a limit from 1 to 50. _(coach-setup.js)_
 - Enter an email address. _(coach-setup.js)_
 - Full refund until (hours before) _(coach-setup.js)_
 - Full refunds must end before (or when) refunds end. _(coach-setup.js)_
-- Membership saved. _(coach-setup.js)_
 - Note updated. _(coach-setup.js)_
 - Paused. _(coach-setup.js)_
-- Pool removed. _(coach-setup.js)_
-- Pool saved. _(coach-setup.js)_
-- Published. Earlier agreements still count; new players agree to this version. _(coach-setup.js)_
-- Published. Players are asked to agree next time. _(coach-setup.js)_
-- Published. Players see it on their Account page. _(coach-setup.js)_
 - Resumed. _(coach-setup.js)_
-- Saved …. _(coach-setup.js)_
-- Tier deleted. _(coach-setup.js)_
 - Use a link that starts with https://. _(coach-setup.js)_
-- a coach… after signing up and confirming that email. _(coach-setup.js)_
 - held spot… got back the time lost. _(coach-setup.js)_
-- membership… bought with it will end at the end of the paid period; the members are emailed 14 days before. _(coach-setup.js)_
-- membership… will renew again. _(coach-setup.js)_
 - Connected. They confirm their details next time they open the app. _(coach-teamup.js)_
 - Disconnected. _(coach-teamup.js)_
 - Email saved. _(coach-teamup.js)_
@@ -400,8 +400,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Remove this deadline?… leaves Club records. _(coach-club.js)_
 - Block …? _(coach-members.js)_
 - They can still sign in but can't sign up for anything. Spots they already have stay. _(coach-members.js)_
-- Anyone on it goes back to automatic (Member or Drop In). _(coach-setup.js)_
-- Delete the … tier? _(coach-setup.js)_
+- Anyone on it goes back to automatic (Member or Drop In). _(coach-setup-plans.js)_
+- Delete the … tier? _(coach-setup-plans.js)_
 - Pause bookings and payments? _(coach-setup.js)_
 - Players can't book or pay until you resume. Payments already made are still recorded. _(coach-setup.js)_
 - An empty replacement report will clear its existing rows. _(coach-teamup.js)_
@@ -488,7 +488,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - None in the next 30 days. _(coach-reports.js)_
 - Nothing to review. _(coach-reports.js)_
 - Nothing yet. _(coach-reports.js)_
-- No memberships yet. _(coach-setup.js)_
+- No memberships yet. _(coach-setup-plans.js)_
 - Nothing imported yet. _(coach-teamup.js)_
 - Club events aren't open right now. _(events-view.js)_
 - No events coming up. _(events-view.js)_

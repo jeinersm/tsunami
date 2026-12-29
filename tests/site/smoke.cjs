@@ -332,15 +332,18 @@ let shot = 0;
 // Also Dec 28: index.html now preloads what app.js imports. Booking went from 1.52 s to 1.10 s and coach tools from 2.06 s
 // to 1.61 s on one machine, so the time budgets came down from 1.5 s and 2.1 s to 1.3 s and 1.8 s.
 // The forms to invite or add a player (1.6 KB) now load when tapped, which makes room for the practice plan on a card.
+// Dec 29: account.js became three files and coach-setup.js three, with the same code in smaller files. That is 2 more
+// files on booking and 4 on coach tools. Smaller files compress a little less well: booking 152 to 154 KB, coach tools
+// 211 to 215. Their budgets go up by 2 and 4 KB.
 const BUDGETS = [
   {
     name: "Booking screen",
     hash: "#practices",
     ready: "#p-p-open",
-    files: 16,
+    files: 18,
     // The Wave 8 shared-shell additions take the booking screen just over 147 KiB. The screen reader names and
     // keyboard handling of Wave 4 PR 14 (0.7 KB), on top of the safety page, take it just past 152.
-    kb: 153,
+    kb: 155,
     ms: 1300,
     playerOnly: true,
   },
@@ -349,8 +352,8 @@ const BUDGETS = [
     hash: "#coach",
     ready: "nav[aria-label='Coach tools']",
     coach: true,
-    files: 24,
-    kb: 212,
+    files: 28,
+    kb: 216,
     ms: 1800,
   },
 ];
@@ -10302,6 +10305,8 @@ async function done(t) {
       const stampedBase = "http://127.0.0.1:" + stampedServer.address().port;
       const PLAYER_MODULES = [
         "account.js",
+        "account-details.js",
+        "account-membership.js",
         "app.js",
         "app-state.js",
         "history-view.js",
@@ -10317,6 +10322,8 @@ async function done(t) {
         "coach-practices.js",
         "coach-reports.js",
         "coach-setup.js",
+        "coach-setup-club.js",
+        "coach-setup-plans.js",
         "practice-scheduling.js",
       ];
       // Loaded only when a coach opens the TeamUp or USA Water Polo tab, or uploads a CSV.
