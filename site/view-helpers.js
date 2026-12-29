@@ -109,6 +109,14 @@ export const shortDate = (msv) => F(msv, { month: "short", day: "numeric", year:
 export const usawPrompting = (status) => status === "Action Required" || status === "Unpaid" || status === "Invalid";
 export const usawStatusText = (status, asOf) =>
   status + (asOf ? " (as of " + shortDate(Date.parse(asOf + "T12:00:00Z")) + ")" : "");
+// A membership plan in words: how often it bills, and what it covers.
+export const planEvery = (pl) =>
+  pl.billing === "once"
+    ? "one payment · " + pl.duration_days + " days"
+    : "every " + (pl.interval_count > 1 ? pl.interval_count + " " : "") + pl.interval +
+      (pl.interval_count > 1 ? "s" : "");
+export const planCovers = (pl) =>
+  pl.practices_per_month == null ? "unlimited practices" : pl.practices_per_month + " practices a month";
 // A date saved as YYYY-MM-DD, such as a birthday, in words.
 export const dayText = (
   d,

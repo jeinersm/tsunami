@@ -25,7 +25,7 @@ every step and part in light and dark. Nothing in the app links to that page.
   double ring, defense is a dashed square and the goalie a plain square (`capNode` in `site/pool-svg.js`).
 - Everything works from a keyboard. Buttons that share a word ("Edit") get an `aria-label` that says which one ("Edit
   tier Member"), and a tap that swaps part of a page moves focus to what it opened.
-- Something waiting for the player is a row in the "needs you" area (`need(...)` in `site/practices-view.js`): what, by when,
+- Something waiting for the player is a row in the "needs you" area (`need(...)` in `site/booking.js`): what, by when,
   and one button. A banner is only for something they can do nothing about, or that belongs to one page.
 - An error goes where it happened and stays: under its field (`showProblem(message, field)`, or throw `fieldError` inside
   `act()`), otherwise beside the button that was tapped. A toast only confirms something short. `site/problems.js` does

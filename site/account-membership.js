@@ -4,15 +4,19 @@
 import { creditEntries } from "./history-view.js?v=__BUILD__";
 import { fieldError } from "./problems.js?v=__BUILD__";
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
-import { dayText, explain, F, h, money, ms, plural, shortDate, upcomingTime } from "./view-helpers.js?v=__BUILD__";
-
-export const planEvery = (pl) =>
-  pl.billing === "once"
-    ? "one payment · " + pl.duration_days + " days"
-    : "every " + (pl.interval_count > 1 ? pl.interval_count + " " : "") + pl.interval +
-      (pl.interval_count > 1 ? "s" : "");
-export const planCovers = (pl) =>
-  pl.practices_per_month == null ? "unlimited practices" : pl.practices_per_month + " practices a month";
+import {
+  dayText,
+  explain,
+  F,
+  h,
+  money,
+  ms,
+  planCovers,
+  planEvery,
+  plural,
+  shortDate,
+  upcomingTime,
+} from "./view-helpers.js?v=__BUILD__";
 
 // ui() is the Account page's state (account.js), which starts again when someone else signs in.
 export function createAccountMembership({ act, ui, isBusy, leaveFor }) {

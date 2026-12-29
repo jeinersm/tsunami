@@ -1,0 +1,764 @@
+// @ts-check
+// One practice on the schedule: its card, the spot buttons and prices, the player's own spot, and the short rows.
+import {
+  bookingCloses,
+  build,
+  busy,
+  checkinOpen,
+  checkinOpens,
+  checkinShown,
+  full,
+  hasTeams,
+  heldNeedsPay,
+  hue,
+  initials,
+  isAdmin,
+  isCoachOnly,
+  isEvent,
+  isIOS,
+  isPast,
+  isStaff,
+  label,
+  lateOpen,
+  named,
+  opensFor,
+  problemOf,
+  rel,
+  roleName,
+  S,
+  teamChip,
+  tierName,
+  until,
+  what,
+} from "./app-state.js?v=__BUILD__";
+import {
+  cancelMine,
+  claim,
+  claimHeld,
+  downloadIcs,
+  googleCalUrl,
+  pay,
+  paymentConfirming,
+  payOwedButton,
+  quietBookingReminders,
+  selfCheckIn,
+  setupTodo,
+  switchRole,
+  WELCOME,
+  welcomeBack,
+} from "./booking.js?v=__BUILD__";
+import { manageBlock, staffBlock } from "./staff-view.js?v=__BUILD__";
+import {
+  dateBox,
+  dt,
+  F,
+  getAppCtx,
+  h,
+  loading,
+  money,
+  ms,
+  pacificDate,
+  plural,
+  tm,
+  usawPrompting,
+  whenText,
+} from "./view-helpers.js?v=__BUILD__";
+
+// The app's frozen startup helpers (bound once in app.js via initAppCtx).
+const account = new Proxy({}, { get: (_, k) => getAppCtx().account[k] });
+const refresh = (...a) => getAppCtx().refresh(...a);
+const render = (...a) => getAppCtx().render(...a);
+
+/* ---------- practices view ---------- */
+function openState(p, b) {
+  if (p.cancelled) return ["Canceled", "bad"];
+  if (isPast(p)) return ["Done", ""];
+  if (b.mine === "going") return ["✓ You're in", "good"];
+  // As wide as "You're in", so the card keeps its height when the payment comes through.
+  if (b.mine === "held" && paymentConfirming(b.me)) return ["Confirming…", "warn"];
+  if (b.mine === "held") return ["Pay to confirm", "warn"];
+  if (b.mine === "wait") return [b.place ? "Waitlist #" + b.place : "Waitlist", "warn"];
+  if (S.bookingErrors?.counts) return ["Availability unavailable", "warn"];
+  if (S.now < opensFor(p)) return ["Opens in " + rel(opensFor(p)), ""];
+  if (full(b, "field") && full(b, "goalie")) return ["Full", "warn"];
+  return ["Open", "blue"];
+}
+export function priceLine(p, role, b) {
+  const pr = S.prices[p.id];
+  if (!pr) return null;
+  if (full(b, role)) return "Join waitlist";
+  if (pr.via === "membership" && pr.unlimited) return "Membership";
+  if (pr.via === "membership") return "Membership · " + (pr.allowance - pr.used) + " left this month";
+  if (pr.via === "free") return "Free";
+  if (pr.via === "comp") return "Complimentary · free";
+  if (pr.via === "credit") return "Credit · " + pr.credits_left + " left";
+  if (pr.via === "blocked") return null;
+  // 029: account credit is spent before the card.
+  if (pr.credit >= pr.amount) return "Covered by your credit";
+  if (pr.credit > 0) {
+    return money(pr.amount - pr.credit) + " + " + money(pr.credit) + " credit" + (pr.code ? " with " + pr.code : "");
+  }
+  return money(pr.amount) + (pr.code ? " with " + pr.code : "") +
+    (usedUp(pr) ? " · all " + pr.allowance + " used" : " · pay now");
+}
+// A member past their practices for the month pays the drop-in price; say why, or it looks like the membership stopped.
+const usedUp = (pr) => pr && pr.via === "stripe" && pr.allowance != null && pr.used >= pr.allowance;
+function tile(p, b, role) {
+  const x = b[role], n = x.taken, isFull = n >= x.cap;
+  const mineHere = b.me && b.me.role === role;
+  const bookingUnavailable = S.bookingErrors?.counts || S.bookingErrors?.owed || S.bookingErrors?.prices;
+  const canTap = !bookingUnavailable && (S.now >= opensFor(p) || isAdmin()) && (!isPast(p) || lateOpen(p)) &&
+    !p.cancelled && !b.mine && !busy && !problemOf(p) &&
+    !(p.start <= S.now && isFull); // 028: no waitlist once it has started
+  const price = canTap ? priceLine(p, role, b) : null;
+  const inner = [
+    h(
+      "span",
+      { class: "l" },
+      h(
+        "span",
+        {},
+        role === "goalie" ? "Goalies" : p.goalieCap === 0 ? "Spots" : "Field",
+        mineHere
+          ? h("span", { class: "you-tag", text: b.mine === "wait" ? "WAITLIST" : b.mine === "held" ? "HELD" : "YOU" })
+          : null,
+      ),
+      S.bookingErrors?.counts ? h("span", { text: "Availability unavailable" }) : h(
+        "span",
+        {},
+        h("b", { text: n + "/" + x.cap }),
+        h("em", {
+          text: isFull ? (x.waiting ? " · " + x.waiting + " waiting" : " · full") : " · " + (x.cap - n) + " left",
+        }),
+      ),
+    ),
+    S.bookingErrors?.counts ? null : h(
+      "span",
+      { class: "bar" },
+      h("i", { class: isFull ? "full" : "", style: "width:" + (x.cap ? Math.min(100, n / x.cap * 100) : 0) + "%" }),
+    ),
+    price ? h("span", { class: "price", text: price }) : null,
+  ];
+  // The button's name starts with what it does, then reads what's on it, so screen readers and voice control both
+  // match.
+  if (canTap) {
+    inner.unshift(
+      h("span", {
+        class: "sr",
+        text: (isFull ? "Join the " + role + " waitlist" : "Reserve a " + role + " spot") + ": ",
+      }),
+    );
+  }
+  return h(canTap ? "button" : "div", {
+    class: "tile" + (mineHere ? " you" : ""),
+    "data-k": "spot:" + p.id + ":" + role,
+    onclick: canTap ? () => claim(p, role) : null,
+  }, inner);
+}
+function paidLine(s) {
+  if (s.paid_via === "stripe") {
+    const pay = S.practicePayments.find((x) =>
+      x.signup_id === s.id && x.kind === "drop_in" && x.stripe_id === s.stripe_payment_intent
+    );
+    return h(
+      "div",
+      { class: "msg" },
+      h("b", { text: "Paid " + money(s.amount_cents) + " ✓" }),
+      pay && pay.receipt_url
+        ? h("a", { href: pay.receipt_url, target: "_blank", rel: "noopener", text: "Receipt" })
+        : "Your receipt is under Account.",
+    );
+  }
+  if (s.paid_via === "membership") return h("div", { class: "msg" }, h("b", { text: "Covered by your membership ✓" }));
+  if (s.paid_via === "credit_account") {
+    return h(
+      "div",
+      { class: "msg" },
+      h("b", { text: "Paid " + money(s.credit_cents) + " from your account credit ✓" }),
+    );
+  }
+  if (s.paid_via === "manual") return h("div", { class: "msg" }, h("b", { text: "Marked paid by a coach ✓" }));
+  if (s.paid_via === "comp") return h("div", { class: "msg" }, h("b", { text: "Complimentary: free for you ✓" }));
+  if (s.paid_via === "credit") return h("div", { class: "msg" }, h("b", { text: "Paid with a credit ✓" }));
+  if (s.paid_via === "teamup") {
+    return h("div", { class: "msg" }, h("b", { text: "Booked in TeamUp ✓" }), "Carried over when the team moved here.");
+  }
+  return h(
+    "div",
+    { class: "msg info" },
+    h("b", { text: "Free " + what(S.practices.find((x) => x.id === s.practice_id) || {}) }),
+  );
+}
+
+const directionsUrl = (p) =>
+  (isIOS() ? "https://maps.apple.com/?daddr=" : "https://www.google.com/maps/dir/?api=1&destination=") +
+  encodeURIComponent([p.title, p.address].filter(Boolean).join(", "));
+const wave = () => h("div", { class: "wave", "aria-hidden": "true" });
+// Just booked, paid for or claimed: good news first, then what people do next.
+function justInBlock(p, s) {
+  const won = !!s.promoted_at, spot = p.goalieCap === 0 ? "Your spot" : roleName(s.role);
+  // The wave rolls once, not again each time the page is drawn.
+  S.justIn.shown ??= performance.now();
+  return h(
+    "div",
+    { class: "just-in" + (performance.now() - S.justIn.shown < 1500 ? " new" : ""), "data-k": "just-in" },
+    wave(),
+    h("h4", { text: won ? "You got the spot!" : "You're in!" }),
+    h("p", { text: spot + " at " + label(p) + ", " + F(p.start, { weekday: "long" }) + " at " + tm(p.start) + "." }),
+    welcomeBack() ? h("p", { text: "Welcome back! " + WELCOME }) : null,
+    s.role === "goalie" ? h("p", { text: "Thank you for playing goalie. We can't play without you." }) : null,
+    h(
+      "div",
+      { class: "acts" },
+      h("button", { class: "btn sm", text: "Add to calendar", onclick: () => downloadIcs(p, s) }),
+      h("a", { class: "btn sm", href: googleCalUrl(p, s), target: "_blank", rel: "noopener", text: "Google Calendar" }),
+      p.address
+        ? h("a", { class: "btn sm", href: directionsUrl(p), target: "_blank", rel: "noopener", text: "Directions" })
+        : null,
+    ),
+  );
+}
+// James's rule: 15 people make a full scrimmage, six in the field and one in goal a side and a rotating referee. Any mix
+// counts, since field players can play goal and goalies field. The counts include spots held while people pay, so it
+// says "so far". Events and bootcamps aren't scrimmages.
+function gameOn(p, b) {
+  if (isEvent(p) || p.kind === "bootcamp" || S.bookingErrors?.counts || b.total < 15) return null;
+  return h(
+    "div",
+    { class: "msg game" },
+    h("b", { text: "We have enough for a full scrimmage" }),
+    b.total + " signed up so far.",
+  );
+}
+// For players with a spot: what to know at this pool, and what the club is working on this month.
+function deckNote(p) {
+  const { deck_notes: notes, focus } = S.counts[p.id] || {};
+  if (!notes && !focus) return null;
+  return h(
+    "div",
+    { class: "msg info", "data-k": "deck:" + p.id },
+    notes ? [h("b", { text: "At the pool" }), notes] : null,
+    focus ? [h("b", { text: F(p.start, { month: "long" }) + " focus" }), focus] : null,
+  );
+}
+function spotPanel(p, b) {
+  const noGoalies = p.goalieCap === 0 && !b.goalie.taken && !b.goalie.waiting;
+  const kids = [
+    h("div", { class: "eyebrow", text: b.mine ? "Your spot" : "Signups" }),
+    h(
+      "div",
+      { class: "tiles" + (noGoalies ? " one" : "") },
+      tile(p, b, "field"),
+      noGoalies ? null : tile(p, b, "goalie"),
+    ),
+  ];
+  const pill = (t) => kids.push(h("div", { class: "pill", text: t }));
+  if (p.cancelled) {
+    pill(p.fee > 0 ? "Canceled · everyone who paid is refunded" : "This " + what(p) + " is canceled");
+    return h("div", { class: "spot" }, kids);
+  }
+  if (isPast(p) && !(lateOpen(p) && (!b.mine || b.mine === "held"))) {
+    pill(isEvent(p) ? "Event is over" : "Practice is over");
+    return h("div", { class: "spot" }, kids);
+  }
+  const s = b.me;
+  const warn = quietBookingReminders() ? null : S.prices[p.id]?.warning;
+  // The expiry warning is fixed by editing the date; the status warning is fixed at USA Water Polo, so no link then.
+  if (warn) {
+    kids.push(
+      h(
+        "div",
+        { class: "msg warn" },
+        h("b", { text: "USA Water Polo" }),
+        warn,
+        " ",
+        usawPrompting(S.me?.usaw_status) ? null : h("a", {
+          href: "#account",
+          text: "Update your expiration date",
+          onclick: /** @type {any} */ (account).startEditing,
+        }),
+      ),
+    );
+  }
+  if (b.mine === "going") {
+    const other = s.role === "goalie" ? "field" : "goalie", justIn = S.justIn?.id === s.id;
+    if (justIn) kids.push(justInBlock(p, s)); // under the tiles, so they stay where they were tapped
+    kids.push(gameOn(p, b));
+    kids.push(deckNote(p));
+    kids.push(
+      h(
+        "div",
+        { class: "acts" },
+        !S.bookingErrors?.counts && !full(b, other)
+          ? h("button", {
+            class: "btn sm",
+            text: "Switch to " + roleName(other) + " · Free",
+            onclick: () => switchRole(s),
+          })
+          : null,
+        h("button", { class: "btn sm out", text: "Cancel spot", onclick: () => cancelMine(b.me) }),
+      ),
+    );
+    kids.push(myCheckinLine(p, s));
+    kids.push(paidLine(s));
+    kids.push(refundLine(p, s));
+    if (!justIn) {
+      kids.push(
+        h(
+          "div",
+          { class: "cal" },
+          h("span", { text: "Add to calendar: " }),
+          h("button", { class: "linkish", text: "Apple or Outlook", onclick: () => downloadIcs(p, s) }),
+          " · ",
+          h("a", { href: googleCalUrl(p, s), target: "_blank", rel: "noopener", text: "Google" }),
+          p.address ? " · " : null,
+          p.address ? h("a", { href: directionsUrl(p), target: "_blank", rel: "noopener", text: "Directions" }) : null,
+        ),
+      );
+    }
+  } else if (b.mine === "held" && S.bookingErrors?.owed && !paymentConfirming(s)) {
+    kids.push(h("button", { class: "btn sm out", text: "Give up spot", onclick: () => cancelMine(s) }));
+  } else if (b.mine === "held" && paymentConfirming(s)) {
+    kids.push(h("div", { class: "msg info", text: "Waiting for Stripe to confirm this spot’s payment." }));
+  } else if (b.mine === "held") {
+    const payIt = heldNeedsPay(s), spot = p.goalieCap === 0 ? "spot" : roleName(s.role).toLowerCase() + " spot";
+    // 027: while they owe for a session, the database won't let them claim or pay for it: pay what they owe first.
+    const owes = (S.owed || []).length > 0, won = s.promoted_at && !owes;
+    const left = Math.round((ms(s.hold_expires_at) - S.now) / 60000);
+    kids.push(
+      h(
+        "div",
+        { class: "pay" },
+        won ? wave() : null,
+        h(
+          "div",
+          { class: "top" },
+          h("b", {
+            text: owes
+              ? "Pay what you owe first"
+              : won
+              ? "It's your turn!"
+              : payIt
+              ? "Pay " + money(s.amount_cents)
+              : "Claim your spot",
+          }),
+          h("span", { class: "chip warn", text: s.promoted_at ? "A spot opened for you" : "Held for you" }),
+        ),
+        h("small", {
+          text: "Your " + spot + " is held until " + until(ms(s.hold_expires_at)) + ". " +
+            (owes
+              ? "Pay what you owe, then " + (payIt ? "pay for" : "claim") + " it before then."
+              : (payIt ? "Pay" : "Claim it") + " before then to keep it.") +
+            (won && left > 0 && left < 120 ? " That's " + plural(left, "minute") + " from now." : ""),
+        }),
+        h(
+          "div",
+          { class: "acts" },
+          h("button", { class: "btn sm out", text: "Give up spot", onclick: () => cancelMine(b.me) }),
+          owes
+            ? payOwedButton()
+            : payIt
+            ? h("button", { class: "btn sm", text: "Pay " + money(s.amount_cents), onclick: () => pay(s) })
+            : h("button", {
+              class: "btn sm",
+              text: "Claim spot",
+              onclick: () => claimHeld(s),
+            }),
+        ),
+      ),
+    );
+  } else if (b.mine === "wait") {
+    kids.push(
+      h(
+        "div",
+        { class: "msg warn" },
+        h("b", {
+          text: (b.place ? "You are #" + b.place + " on the " : "You are on the ") +
+            (p.goalieCap === 0 ? "" : roleName(s.role).toLowerCase() + " ") + "waitlist",
+        }),
+        waitlistRules(),
+        (S.owed || []).length
+          ? h("p", {
+            class: "owed-note",
+            text: "While you owe for a session, open spots go to the next person. Pay what you owe to keep your turn.",
+          })
+          : null,
+      ),
+      h(
+        "div",
+        { class: "acts" },
+        h("button", { class: "btn sm out", text: "Leave waitlist", onclick: () => cancelMine(b.me) }),
+        (S.owed || []).length ? payOwedButton() : null,
+      ),
+    );
+  } else if (S.bookingErrors?.owed || S.bookingErrors?.prices || S.bookingErrors?.counts) {
+    pill("Booking details are unavailable. Try reloading them above.");
+  } else if (problemOf(p)) {
+    // The database names the first thing missing. A new player usually has several, listed in the banner at the top,
+    // so say that here rather than naming one ("Accept the code of conduct" when their details are missing too).
+    const pb = /Account page/.test(problemOf(p)) && setupTodo().length > 1
+      ? "Finish setting up your account on your Account page first (the steps are listed at the top)."
+      : problemOf(p);
+    kids.push(
+      h(
+        "div",
+        { class: "pill" },
+        pb,
+        /Account page/.test(pb) ? [" ", h("a", { href: "#account", text: "Open Account" })] : null,
+      ),
+    );
+    if (/^You owe /.test(pb) && (S.owed || []).length) kids.push(h("div", { class: "acts" }, payOwedButton()));
+  } else if (S.now < opensFor(p) && !isAdmin()) {
+    pill("Signups open " + dt(opensFor(p)));
+  } else {
+    const pr = S.prices[p.id];
+    const how = !pr
+      ? ""
+      : pr.via === "stripe"
+      ? " and pay " + money(pr.amount) + (pr.code ? " (with your code " + pr.code + ")" : "") +
+        (pr.dropins?.used < pr.dropins?.limit
+          ? ". It will be drop-in " + (pr.dropins.used + 1) + " of " + pr.dropins.limit + " for new players"
+          : "") +
+        (usedUp(pr)
+          ? ". Your membership's " + pr.allowance + " practices for " + F(p.start, { month: "long" }) + " are used up"
+          : "")
+      : pr.via === "membership"
+      ? " (covered by your membership)"
+      : pr.via === "comp"
+      ? " (Complimentary)"
+      : pr.via === "credit"
+      ? " (uses a credit)"
+      : " (free)";
+    const which = p.goalieCap === 0 ? "Tap Spots" : "Tap Field or Goalies";
+    // Say how to book once per list: a card whose hint matches one shown above it on this screen shows none.
+    const once = (t) => {
+      if (!shownHints.has(t)) {
+        shownHints.add(t);
+        pill(t);
+      }
+    };
+    if (isPast(p)) once("Went to this? Book it until " + dt(bookingCloses(p)) + ". " + which + how + ".");
+    else if (p.start <= S.now) {
+      once(
+        "It has started. " + which + " to book it" + how +
+          (full(b, "field") || full(b, "goalie") ? "; a full list takes no waitlist now." : "."),
+      );
+    } else {once(
+        which + " to " + (full(b, "field") || full(b, "goalie") ? "sign up or join a waitlist" : "reserve your spot") +
+          how,
+      );}
+  }
+  return h("div", { class: "spot" }, kids);
+}
+// How the waitlist works, from the coaches' settings.
+function waitlistRules() {
+  const st = S.settings || {}, mins = st.promo_hold_minutes || 30, autoH = st.auto_promote_hours || 0;
+  const hhmm = (t) => {
+    if (!t) return "";
+    const [hh, mm] = t.split(":").map(Number);
+    return ((hh % 12) || 12) + (mm ? ":" + String(mm).padStart(2, "0") : "") + (hh < 12 ? " AM" : " PM");
+  };
+  const quiet = st.quiet_start && st.quiet_end
+    ? " The clock pauses overnight (" + hhmm(st.quiet_start) + " to " + hhmm(st.quiet_end) + ")."
+    : "";
+  const auto = autoH
+    ? "If a spot opens more than " + plural(autoH, "hour") +
+      " before the start and your membership, Complimentary or a credit covers it, you are signed up automatically. Otherwise you get "
+    : "If a spot opens, members are signed up automatically; everyone else gets ";
+  return auto + mins + " minutes to claim it" + " (and pay, if it is not covered)." + quiet + " Check back here.";
+}
+function refundLine(p, s) {
+  if (s.paid_via === "teamup") {
+    return h(
+      "div",
+      { class: "msg" },
+      h("b", { text: "Can't make it?" }),
+      "Cancel so someone else can play" +
+        (S.now < p.fullRefundBy ? " (before " + dt(p.fullRefundBy) + " to avoid a late cancel)." : "."),
+    );
+  }
+  const pay = s.paid_via === "stripe";
+  if (pay && p.refundPolicy === "none") {
+    return h(
+      "div",
+      { class: "msg warn" },
+      h("b", { text: "No refunds for this " + what(p) }),
+      "Can't make it? Cancel anyway so someone else can play.",
+    );
+  }
+  if (S.now < p.fullRefundBy) {
+    const partial = pay && p.latePct > 0 && p.cancelBy > p.fullRefundBy
+      ? " Then " + p.latePct + "% back until " + dt(p.cancelBy) + "."
+      : "";
+    return h(
+      "div",
+      { class: "msg" },
+      h("b", { text: (pay ? "Full refund" : "Free cancellation") + " until " + dt(p.fullRefundBy) }),
+      "Can't make it? Cancel early so someone else can play." + partial,
+    );
+  }
+  if (S.now < p.cancelBy) {
+    const head = pay && p.latePct > 0
+      ? p.latePct + "% back if you cancel before " + dt(p.cancelBy)
+      : s.paid_via === "membership"
+      ? "Cancel before " + dt(p.cancelBy) + " to keep the practice in your allowance"
+      : "Late cancel window";
+    return h(
+      "div",
+      { class: "msg warn" },
+      h("b", { text: head }),
+      "Canceling frees your spot for someone on the waitlist.",
+    );
+  }
+  return h(
+    "div",
+    { class: "msg warn" },
+    h("b", { text: "Refunds have ended" }),
+    "Canceling now does not refund you, but it frees your spot.",
+  );
+}
+// Small labels under a card's heading: event, who can sign up, refunds, invites.
+function tagsLine(p) {
+  const t = [];
+  if (p.kind !== "practice") {
+    t.push([{ event: "Event", olympic_club: "Olympic Club", bootcamp: "Bootcamp" }[p.kind] || p.kind, "blue"]);
+  }
+  if (p.eligibility === "invite") t.push(["Invite only", "warn"]);
+  if (p.eligibility === "tiers") t.push([p.eligibleTiers.map(tierName).join(", ") + " only", "warn"]);
+  if (p.refundPolicy === "none") t.push(["No refunds", ""]);
+  if (S.invites[p.id]) t.push(["You're invited", "good"]);
+  return t.length ? h("div", { class: "tags" }, t.map(([x, c]) => h("span", { class: "chip " + c, text: x }))) : null;
+}
+function rosterBlock(p, b) {
+  const rows = [];
+  const row = (x, detail) => {
+    // Unlinked TeamUp bookings expose no account ID or private identifying details.
+    const key = x.user_id ? "player:" + x.user_id : JSON.stringify(["teamup", x.display_name, x.role, x.created_at]);
+    const you = S.session && x.user_id === S.session.user.id ? " (you)" : "";
+    return h(
+      "div",
+      { class: "r", "data-k": key },
+      h("span", { text: x.display_name + you }),
+      h("span", { text: detail }),
+    );
+  };
+  for (const r of ["field", "goalie"]) {
+    for (const x of b[r].going) rows.push(row(x, roleName(r, p) + (x.status === "pending" ? " · paying" : "")));
+  }
+  for (const r of ["field", "goalie"]) {
+    for (const x of b[r].wait) rows.push(row(x, roleName(r, p) + " waitlist #" + x.place));
+  }
+  return h("div", { class: "roster" }, rows.length ? rows : h("span", { class: "eyebrow", text: "No one yet" }));
+}
+// The plan in short; it opens practice-plan.js. my_plays leaves out plays the person may not see.
+function planBlock(p) {
+  const { plays, plans, sessions } = S.plays || {};
+  const names = (plans?.[p.id] || []).map((id) => plays.find((x) => x.id === id)?.title).filter(Boolean);
+  const session = sessions?.[p.id];
+  if ((!names.length && !session) || p.cancelled) return null;
+  const today = pacificDate(p.start) === pacificDate(S.now);
+  const evening = Number(F(p.start, { hour: "numeric", hourCycle: "h23" })) >= 16;
+  const parts = [
+    session?.skills.length ? "Focus: " + session.skills.map((x) => x.title).join(", ") : null,
+    session?.sets.length
+      ? session.sets.length + (session.sets.length > 1 ? " sets and drills" : " set or drill")
+      : null,
+    names.length ? "Plays: " + names.join(", ") : null,
+  ].filter(Boolean);
+  return h(
+    "a",
+    { class: "play-link plan-note", "data-k": "plan:" + p.id, href: "#plan/" + p.id },
+    h("b", { text: today ? (evening ? "Plan for tonight" : "Plan for today") : "The plan" }),
+    (parts.length ? parts : ["Coach note"]).map((text) => h("small", { text })),
+  );
+}
+
+function toggleManage(p) {
+  S.manage[p.id] = !S.manage[p.id];
+  render();
+  if (S.manage[p.id]) refresh();
+}
+
+export function card(p) {
+  const b = build(p), [lab, tone] = openState(p, b), going = S.counts[p.id]?.preview || [];
+  const kids = [
+    h(
+      "div",
+      { class: "head" },
+      dateBox(p),
+      h(
+        "div",
+        {},
+        h("h3", { text: label(p) }),
+        h("div", { class: "t", text: whenText(p) }),
+        named(p) && p.name ? h("div", { class: "a", text: p.title }) : null,
+        p.address ? h("div", { class: "a", text: p.address }) : null,
+        S.counts[p.id]?.lead_name ? h("div", { class: "a", text: "Led by " + S.counts[p.id].lead_name }) : null,
+      ),
+      h("span", { class: "chip " + tone, "data-k": "status:" + p.id, text: lab }),
+    ),
+    tagsLine(p),
+    p.note ? h("div", { class: "note" }, h("b", { text: "Coach note" }), p.note) : null,
+    planBlock(p),
+    h(
+      "div",
+      { class: "going" },
+      going.length
+        ? h(
+          "span",
+          { class: "avs" },
+          going.slice(0, 3).map((x) =>
+            h("span", {
+              class: "av",
+              style: "background:" + hue(x.user_id || x.display_name),
+              text: initials(x.display_name),
+            })
+          ),
+        )
+        : null,
+      h("span", { text: S.bookingErrors?.counts ? "Count unavailable" : b.total ? b.total + " going" : "No one yet" }),
+      h("button", {
+        class: "link",
+        "data-k": "roster:" + p.id,
+        text: S.open[p.id] ? "Hide roster ⌃" : "See roster ⌄",
+        "aria-expanded": String(!!S.open[p.id]),
+        onclick: () => {
+          S.open[p.id] = !S.open[p.id];
+          render();
+          if (S.open[p.id]) refresh({ updateRoster: true });
+        },
+      }),
+    ),
+  ];
+  if (S.open[p.id]) {
+    kids.push(
+      Object.hasOwn(S.roster, p.id) ? rosterBlock(p, b) : h(
+        "div",
+        { class: "roster", role: "status" },
+        S.bookingErrors?.rosters
+          ? "Couldn't load the roster. Check your connection and try again."
+          : loading("Loading the roster…"),
+        S.bookingErrors?.rosters
+          ? h("button", { class: "btn sm", text: "Retry roster", onclick: () => refresh({ updateRoster: true }) })
+          : null,
+      ),
+    );
+  }
+  kids.push(spotPanel(p, b));
+  if (isStaff() && checkinShown(p)) {
+    kids.push(
+      h(
+        "div",
+        { class: "going ci-open" },
+        h("a", {
+          class: "btn sm dark",
+          href: "#checkin/" + p.id,
+          text: checkinOpen(p) ? "Open check-in" : "Teams and check-in",
+        }),
+        h("small", {
+          class: "muted",
+          text: S.now < checkinOpens(p)
+            ? "Check-in opens " + tm(checkinOpens(p))
+            : isPast(p)
+            ? "Fix check-ins until a day after"
+            : "Check-in is open",
+        }),
+      ),
+    );
+  }
+  if (isAdmin()) {
+    kids.push(
+      h(
+        "div",
+        { class: "going" },
+        h("button", {
+          class: "link",
+          "data-k": "manage:" + p.id,
+          text: S.manage[p.id] ? "Close coach tools ⌃" : "Coach tools ⌄",
+          "aria-expanded": String(!!S.manage[p.id]),
+          onclick: () => toggleManage(p),
+        }),
+      ),
+    );
+    if (S.manage[p.id]) {
+      kids.push(
+        S.managedPractices.includes(p.id)
+          ? manageBlock(p)
+          : h("div", { class: "manage", text: "Loading coach tools…" }),
+      );
+    }
+  } else if (isCoachOnly()) {
+    kids.push(
+      h(
+        "div",
+        { class: "going" },
+        h("button", {
+          class: "link",
+          "data-k": "manage:" + p.id,
+          text: S.manage[p.id] ? "Close roster and attendance ⌃" : "Roster and attendance ⌄",
+          "aria-expanded": String(!!S.manage[p.id]),
+          onclick: () => toggleManage(p),
+        }),
+      ),
+    );
+    if (S.manage[p.id]) {
+      kids.push(
+        S.managedPractices.includes(p.id) ? staffBlock(p) : h("div", { class: "manage", text: "Loading the roster…" }),
+      );
+    }
+  }
+  return h("article", { class: "card" + (isPast(p) ? " past" : ""), id: "p-" + p.id }, kids);
+}
+
+// A practice that hasn't opened for signups, with nothing on it for this player: one short row, not a full card, so the
+// next week isn't buried under twelve weeks of cards. Coaches keep full cards (they add players and edit).
+export const notOpenYet = (p) =>
+  !isStaff() && !isPast(p) && S.now < opensFor(p) && !S.mine[p.id] && !S.invites[p.id] &&
+  !(S.counts[p.id]?.preview || []).length &&
+  !(S.counts[p.id]?.field_waitlist || S.counts[p.id]?.goalie_waitlist);
+// The short row: date, name, time, and one line under it. Also used for the schedule people see before signing in.
+export function shortCard(p, chip, line) {
+  return h(
+    "article",
+    { class: "card short", id: "p-" + p.id },
+    h(
+      "div",
+      { class: "head" },
+      dateBox(p),
+      h(
+        "div",
+        {},
+        h("h3", { text: label(p) }),
+        h("div", { class: "t", text: whenText(p) }),
+        named(p) && p.name ? h("div", { class: "a", text: p.title }) : null,
+        ...[].concat(line || []).map((l) => h("div", { class: "a", text: l })),
+      ),
+      h("span", { class: "chip " + chip[1], "data-k": "status:" + p.id, text: chip[0] }),
+    ),
+  );
+}
+export function laterRow(p) {
+  return shortCard(
+    p,
+    p.cancelled ? ["Canceled", "bad"] : ["Opens in " + rel(opensFor(p)), ""],
+    p.cancelled
+      ? "This " + what(p) + " is canceled."
+      : "Signups open " + dt(opensFor(p)) + "." + (p.note ? " Coach note: " + p.note : ""),
+  );
+}
+// The booking hints already shown on the schedule being drawn (see spotPanel).
+export const shownHints = new Set();
+
+// A player's own signup: their cap colour, and checking themselves in with the pool code.
+function myCheckinLine(p, s) {
+  const canSelf = !s.checked_in_at && S.now >= checkinOpens(p) && S.now <= p.end;
+  const showTeam = hasTeams(p) && s.role !== "goalie" && (s.team || checkinShown(p));
+  if (!showTeam && !s.checked_in_at && !canSelf) return null;
+  return h(
+    "div",
+    { class: "acts myci" },
+    showTeam ? teamChip(s.team, "Your team · ") || h("span", { class: "chip", text: "Not assigned yet" }) : null,
+    s.checked_in_at ? h("span", { class: "chip good", text: "Checked in " + tm(ms(s.checked_in_at)) }) : null,
+    canSelf ? h("button", { class: "btn sm", text: "I'm here", onclick: () => selfCheckIn(p) }) : null,
+  );
+}
