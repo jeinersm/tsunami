@@ -4,17 +4,23 @@
 //   node tests/site/header_fit.cjs [site folder] [screenshot folder]
 const { chromium } = require("playwright");
 const http = require("http"), fs = require("fs"), path = require("path");
-const SITE = process.argv[2] || path.resolve(__dirname, "../../site"), OUT = process.argv[3];
+const SITE = path.resolve(process.argv[2] || path.resolve(__dirname, "../../site")), OUT = process.argv[3];
 const srv = http.createServer((req, res) => {
-  let f = decodeURIComponent(req.url.split("?")[0]);
+  let f;
+  try {
+    f = decodeURIComponent(req.url.split("?")[0]);
+  } catch {
+    res.writeHead(400);
+    return res.end();
+  }
   if (f === "/") f = "/index.html";
   if (/\/(app|config)\.js$/.test(f)) {
     res.writeHead(200, { "content-type": "text/javascript" });
     // The one thing app.js does that matters here: switch the web fonts on.
     return res.end('document.querySelector("#fonts")?.setAttribute("media", "all");');
   }
-  const p = path.join(SITE, f);
-  if (!fs.existsSync(p)) {
+  const p = path.resolve(SITE, "." + f);
+  if (!p.startsWith(SITE + path.sep) || !fs.existsSync(p)) {
     res.writeHead(404);
     return res.end();
   }
@@ -23,7 +29,7 @@ const srv = http.createServer((req, res) => {
     "application/octet-stream";
   res.writeHead(200, { "content-type": type });
   fs.createReadStream(p).pipe(res);
-}).listen(0, async () => {
+}).listen(0, "127.0.0.1", async () => {
   const base = "http://127.0.0.1:" + srv.address().port + "/";
   const b = await chromium.launch();
   let bad = 0;
