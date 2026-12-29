@@ -1,3 +1,4 @@
+// @ts-check
 // Coach tools, Setup, Features: turns optional parts of the app on and off.
 import { featureOn } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
