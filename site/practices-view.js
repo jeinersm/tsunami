@@ -33,7 +33,16 @@ import {
   welcomeBack,
   youreIn,
 } from "./booking.js?v=__BUILD__";
-import { card, laterRow, notOpenYet, priceLine, shownHints } from "./practice-card.js?v=__BUILD__";
+import {
+  canceledRow,
+  card,
+  laterRow,
+  lostSpot,
+  notOpenYet,
+  priceLine,
+  refundWaiting,
+  shownHints,
+} from "./practice-card.js?v=__BUILD__";
 import { dismissClubAlert } from "./staff-view.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { F, getAppCtx, h, ms, pacificDate, tabKeys, tm } from "./view-helpers.js?v=__BUILD__";
@@ -247,9 +256,14 @@ export function installButton() {
 }
 export function practicesView() {
   shownHints.clear();
-  const practices = isStaff() ? S.practices : S.practices.filter((p) => !p.cancelled);
+  // Players see a canceled practice only if they had a spot in it: until it would have ended, or their refund arrives.
+  const practices = isStaff() ? S.practices : S.practices.filter((p) => {
+    const lost = lostSpot(p);
+    return !p.cancelled || (lost && (!isPast(p) || refundWaiting(lost)));
+  });
   const up = practices.filter((p) => !isPast(p)), past = practices.filter(isPast).reverse();
-  const mineOf = (p) => !!S.mine[p.id] || S.myHistory.some((s) => s.practice_id === p.id && s.status === "confirmed");
+  const mineOf = (p) =>
+    !!S.mine[p.id] || !!lostSpot(p) || S.myHistory.some((s) => s.practice_id === p.id && s.status === "confirmed");
   // Supabase signs out a user who has an authenticator app but does not enter its code within 15 minutes of signing in
   // (Authentication, Multi-Factor, "Limit duration of AAL1 sessions"), so say so.
   const lock = isStaffRole() && !isStaff()
@@ -303,9 +317,12 @@ export function practicesView() {
     seasonRow(),
     install ? h("div", { class: "practice-tabs" }, tabs, install) : tabs,
   ];
-  const list = S.tab === "all" ? up : up.filter(mineOf);
+  // Under Mine, canceled ones come after what the player is signed up for.
+  const lost = S.tab === "mine" && !isStaff() ? up.filter((p) => p.cancelled) : [];
+  const list = S.tab === "all" ? up : up.filter((p) => mineOf(p) && !lost.includes(p));
+  const row = (p) => p.cancelled && !isStaff() ? canceledRow(p) : notOpenYet(p) ? laterRow(p) : card(p);
   out.push(h("div", { class: "eyebrow", text: S.tab === "all" ? "Upcoming" : "You're signed up for" }));
-  if (list.length) out.push(...list.map((p) => (notOpenYet(p) ? laterRow(p) : card(p))));
+  if (list.length) out.push(...list.map(row));
   else {out.push(h(
       "div",
       { class: "empty" },
@@ -313,6 +330,7 @@ export function practicesView() {
         ? (isAdmin() ? "No practices yet. Add one in Coach tools." : "No practices up yet. Check back soon.")
         : "You're not signed up for anything yet. Pick a practice under All.",
     ));}
+  if (lost.length) out.push(h("div", { class: "eyebrow", text: "Canceled by the club" }), ...lost.map(row));
   // 028: sessions that ended in the last 3 days, which the player can still book (or is paying for).
   const late = past.filter((p) => lateOpen(p) && (!S.mine[p.id] || S.mine[p.id].status === "pending"));
   if (S.tab === "all" && late.length) {
@@ -323,7 +341,7 @@ export function practicesView() {
   const pl = S.tab === "all" ? rest.slice(0, isStaff() ? rest.length : 3) : rest.filter(mineOf);
   if (pl.length) {
     out.push(h("div", { class: "eyebrow", text: "Past" }));
-    out.push(...pl.map(card));
+    out.push(...pl.map((p) => p.cancelled ? row(p) : card(p)));
   }
   return out;
 }

@@ -254,7 +254,7 @@ function spotPanel(p, b) {
   ];
   const pill = (t) => kids.push(h("div", { class: "pill", text: t }));
   if (p.cancelled) {
-    pill(p.fee > 0 ? "Canceled · everyone who paid is refunded" : "This " + what(p) + " is canceled");
+    pill([].concat(canceledLines(p)).join(" "));
     return h("div", { class: "spot" }, kids);
   }
   if (isPast(p) && !(lateOpen(p) && (!b.mine || b.mine === "held"))) {
@@ -740,11 +740,43 @@ export function shortCard(p, chip, line) {
 export function laterRow(p) {
   return shortCard(
     p,
-    p.cancelled ? ["Canceled", "bad"] : ["Opens in " + rel(opensFor(p)), ""],
-    p.cancelled
-      ? "This " + what(p) + " is canceled."
-      : "Signups open " + dt(opensFor(p)) + "." + (p.note ? " Coach note: " + p.note : ""),
+    ["Opens in " + rel(opensFor(p)), ""],
+    "Signups open " + dt(opensFor(p)) + "." + (p.note ? " Coach note: " + p.note : ""),
   );
+}
+export const canceledRow = (p) => shortCard(p, ["Canceled", "bad"], canceledLines(p));
+
+// The spot or waitlist place this player had when the club canceled the practice, the newest if there were several.
+export const lostSpot = (p) =>
+  p.cancelled
+    ? S.myHistory.filter((s) => s.practice_id === p.id && s.cancel_reason === "practice_cancelled")
+      .sort((a, b) => ms(b.cancelled_at) - ms(a.cancelled_at))[0]
+    : undefined;
+// Card money still owed to the player: Stripe hasn't confirmed the refund, and the club hasn't given it as credit.
+export const refundWaiting = (s) =>
+  s.paid_via === "stripe" && s.refund_owed_cents > 0 && s.refund_status !== "refunded" &&
+  !(S.refundCredits[s.id] >= s.refund_owed_cents);
+// What happened to this player's own payment. Never what happened to everyone's: each refund settles by itself.
+function canceledLines(p) {
+  const s = lostSpot(p), canceled = "This " + what(p) + " is canceled.";
+  if (!s) return canceled;
+  const out = [canceled], credit = S.refundCredits[s.id] || 0;
+  if (s.paid_via === "stripe") {
+    const owed = money(s.refund_owed_cents ?? s.amount_cents);
+    if (s.refund_status === "refunded") {
+      out.push(owed + " was refunded to your card. Your bank can take 5 to 10 business days to show it.");
+    } else if (credit) {
+      out.push(money(credit) + " is back as account credit.");
+      if (refundWaiting(s)) out.push("The club still owes you " + money(s.refund_owed_cents - credit) + ".");
+    } else if (s.refund_status === "failed") {
+      out.push("Your " + owed + " refund hasn't gone through yet. The club can see it and will get it back to you.");
+    } else if (refundWaiting(s)) out.push("Your " + owed + " refund is on its way to your card.");
+  }
+  if (s.paid_via === "membership") out.push("The practice is back on your membership.");
+  if (s.paid_via === "credit") out.push("Your credit is back.");
+  if (s.paid_via === "manual" && !s.owed_since) out.push("You paid the club directly, so ask a coach about a refund.");
+  if (s.credit_cents > 0) out.push("Your " + money(s.credit_cents) + " of account credit is back.");
+  return out;
 }
 // The booking hints already shown on the schedule being drawn (see spotPanel).
 export const shownHints = new Set();
