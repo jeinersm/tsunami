@@ -12,38 +12,52 @@ This file is the current status and what is left. Read it first, then:
 - [docs/architecture.md](docs/architecture.md): how the pieces fit and where each kind of rule lives.
 - [docs/business-rules.md](docs/business-rules.md): James's decisions and the rules the database encodes.
 - [docs/decisions/](docs/decisions/): why it is built this way.
-- [docs/history.md](docs/history.md): every migration in one line and the full status log to Dec 22, 2026 (what each
-  change did, the hosted rehearsals, the TeamUp import and duplicate review, hosting and DNS).
+- [docs/history.md](docs/history.md): the migrations to Dec 25, 2026 in one line each (later ones explain themselves at
+  the top of the file), and the full status log to Dec 22 (the hosted rehearsals, the TeamUp import and duplicate review,
+  hosting and DNS).
 - [docs/gold-star-plan.md](docs/gold-star-plan.md): the findings, what is done and what is left.
 
-## Pick up here (December 27, 2026)
+## Pick up here (December 28, 2026)
 
 For any agent or person taking over. Several agents work on this repo at once, so check the
 [open pull requests](https://github.com/jeinersm/tsunami/pulls) and their latest pushes before starting anything.
 
-**Merged and live:**
+**The plan's features are built and live except game stats (D9).** Two small club tools were left out: saved practice plan
+templates, and copying the newsletter into the app. Since December 26:
 
 - **Player development (Phase 9), D1 to D8:** plays, the play editor, quizzes, skills checklist, new player guide, swim
-  sets, video links and team news, plus the Training page.
-- **Tournaments (Phase 8), T1 and T2:** the calendar and Golden Gate weeks. T3 (rosters), T4 (payments) and T5
-  (cap numbers) are built (December 28). James confirmed the four guesses about tournaments on December 26.
-- **Season recap:** rank and practice matching.
-- **Safety and operations:** coach refund reservations (#148), separate cron tokens (#150), error alerts, optional Resend
-  email and the daily staging check (#151), dispute recording (#155), and the board guide (#166).
+  sets, video links, team news and the Training page. The club's plays are loaded in the live app.
+- **Tournaments (Phase 8), T1 to T5:** calendar, rosters and waitlists (#185), payments (#190) and cap numbers (#192).
+- **Coaching tools:** mirrored plays with a handedness cue (#187), deck timer, goalie sets and check-ins that wait for a
+  signal (#193), balanced scrimmage teams (#197), and Plan for tonight (#199).
+- **Club tools:** feature switches (#184), club records (#194), safety page, financial aid note and new-player drop-in
+  limit (#195), practice leads and check-in radar (#198), events, volunteer shifts and outside payments (#200), and
+  membership pauses, welcome back steps, introductions and tournament extras (#202).
+- **Accessibility:** keyboard play editor, caps told apart without color, and screen reader names (#196).
+- **Database:** the booking functions in one piece each (#191), and the allowed status changes enforced by the database,
+  with a formal model (#188).
+- **Community files:** contributing, security, accessibility and conduct guides (#204). James chose no license for now and
+  GitHub as the only contact.
 
 **Next:**
 
-1. **Merge in timestamp order.** Several open pull requests have migrations. A deploy refuses a migration older than the
-   latest one applied, so merge the lowest timestamp first and rename any that falls behind.
-2. **Load the club plays in the app:** Plays in the menu, "Add plays from a file", then
-   [tsunami-plays.json](docs/plays/tsunami-plays.json) and
-   [tsunami-plays-batches-1-2.json](docs/plays/tsunami-plays-batches-1-2.json). Use the files from `main` after #173.
-   Plays loaded before that must be uploaded again.
-3. **Coach review corrections:** #173 (rules guide, swim sets and plays) and #174 (six skills, with a migration). What is
-   left after them is under "Coach review follow-ups" in the plan.
-4. **Operations checks:** set up the external uptime monitor, and rehearse a refund that fails before settlement and a
-   renewal event that arrives before the first-charge event. Use Stripe test mode. The F12 alert drills are done.
-5. **New address:** a real sign-in and a Stripe test payment at app.tsunamipolo.org.
+1. **Fixes from a code review.** James has another agent on them: database fixes and a written coach and admin rights
+   rule; clearer check-in and payment errors and a fuller sign-out cleanup; Pacific dates, the season recap download and
+   tap sizes; a US spelling sweep; and `@ts-check` in more files. None are on `main` yet. Ask James before taking one.
+2. **Stripe rehearsals on staging:** a refund that fails before it settles, and a renewal message that arrives before the
+   first-charge message. In progress since December 28.
+3. **Launch steps:** [Left before launch](#left-before-launch).
+4. **Later:** game stats (D9), and splitting the largest files (`practices-view.js`, `account.js`, `app.js`,
+   `coach-setup.js`, and `tests/site/smoke.cjs`).
+
+**Before you branch or merge:**
+
+- `main`'s history was rewritten on December 29, 2026 (01:03 UTC): the same files under new commit ids. Never merge `main`
+  into a branch cut before that. Replay the branch's own commits onto the new `main`.
+- Merge migrations in timestamp order. A deploy refuses one older than the latest applied, so rename any that falls
+  behind.
+- The site publish repeats the speed and size checks, so a merge can pass its own checks and still not publish. After a
+  merge, compare the `?v=` on the live site's scripts with `main`'s commit.
 
 **How James works**
 
@@ -51,7 +65,6 @@ For any agent or person taking over. Several agents work on this repo at once, s
   once. Merging to `main` publishes the live site by itself and applies any migration to the live database, so say so
   when there is one.
 - Keep each pull request small, and update "Done and left" in the plan in the same pull request.
-- Keep pull requests that have migrations in timestamp order: a deploy refuses one older than the latest applied.
 
 ## Working rules
 
@@ -70,14 +83,24 @@ For any agent or person taking over. Several agents work on this repo at once, s
   deploy, so say when a pull request has a migration ([docs/deployment.md](docs/deployment.md)). Never change production's database by
   hand: `drift.yml` compares it with the migrations every night and opens an issue if they differ.
 
-## Status (Dec 27, 2026)
+## Status (Dec 28, 2026)
 
 **Production** (project `vpmfdpfyziyjyicebbcc`, Free plan) follows `main`:
-- Every migration on `main` is applied, through `20261227070000_close_account_wipe_allergies.sql`.
+- Every migration on `main` is applied, through `20261229160000_player_lifecycle.sql`.
 - All 15 Edge Functions are deployed from `main`, so the pinned Stripe API version (`2025-02-24.acacia`) is live.
 - The site at https://app.tsunamipolo.org (Cloudflare Pages) serves `main`: the `?v=` on its
   scripts is the start of the commit it was built from. It publishes from `main` only
   after the tests pass and production has every migration and function.
+- The nightly backup and the nightly check that production matches `main` both passed on December 28. UptimeRobot watches
+  the site from outside.
+
+**Feature switches** (Coach tools, Setup, Features) let an admin turn club tools on or off without a deploy. What each
+starts as:
+
+- **On:** safety page, financial aid note, voting members, club deadlines, check-in radar, Plan for tonight.
+- **Off:** player tiers, new-player drop-in limit, pinned announcements, referee levels, club events, volunteer shifts,
+  outside payments, members pausing their own membership, welcome back steps, new player introductions, tournament
+  extras.
 
 **The test site** is https://staging.sf-tsunami-signup.pages.dev, with its own Supabase project and Stripe sandbox. It
 updates itself after every merge, before production does ([docs/deployment.md](docs/deployment.md)).
@@ -95,9 +118,10 @@ they were told test bookings and payments are cleared before launch, while their
 - A cancellation refund that is pending at Stripe and then succeeds (Dec 22, test card 4000 0000 0000 7726).
 - Password reset by emailed code (Dec 21).
 
-**Not rehearsed with Stripe itself**, accepted as covered by local tests unless James decides otherwise: a refund that
-fails before it settles (Stripe has no test card for it; Stripe confirmed a simulated event is the documented way),
-and a renewal message arriving before the first-charge message.
+**Not yet rehearsed with Stripe itself:** a refund that fails before it settles (Stripe has no test card for it; Stripe
+confirmed a simulated event is the documented way), and a renewal message arriving before the first-charge message. Local
+tests cover both, and James asked for the staging rehearsals on December 28. Tournament payments have been tested only
+against the test suite's stand-in for Stripe: see step 4 below.
 
 **Email.** Sign-up and reset emails and the player emails (waitlist spots, Pay links, reminders, failed payments)
 go through the club's Gmail account; the outbox sender has run for real. They land in spam: see Left before launch.
@@ -117,30 +141,43 @@ Each needs James, or something only James can do. In rough order:
 1. **TeamUp keeps running until mid-January at the earliest** (James, Dec 27), so its Dec 29 charges go ahead there. Pick
    the switch-over date, then decide which later renewals TeamUp still bills. Coach tools, TeamUp, "Download renewal
    handoff (CSV)" lists each member's next charge and billing owner.
-2. **Email out of spam.** Choose a tsunamipolo.org mailbox in Google Workspace and generate its DKIM key in Google
-   Admin (Apps, Google Workspace, Gmail, Authenticate email); publish it at `google._domainkey`, then move the Supabase
-   SMTP settings and the `SMTP_USER` / `SMTP_PASSWORD` secrets to that mailbox. Also check Supabase's email rate limit
-   (Authentication, Rate Limits) is about 30 an hour.
+2. **Email out of spam.** Waiting for James to get into Google Admin, expected within days. Choose a tsunamipolo.org
+   mailbox in Google Workspace and generate its DKIM key in Google Admin (Apps, Google Workspace, Gmail, Authenticate
+   email); publish it at `google._domainkey`, then move the Supabase SMTP settings and the `SMTP_USER` / `SMTP_PASSWORD`
+   secrets to that mailbox. Also check Supabase's email rate limit (Authentication, Rate Limits) is about 30 an hour.
 3. **Nightly backups: done.** They have run every night since December 23 ([docs/backups.md](docs/backups.md)). On the
    Free plan these are the only backups.
-4. **Rehearsals only James can do:** the pause switch (Coach tools, Setup: pause with a note, check the banner,
-   resume) and a phone alert arriving on a real iPhone.
-5. **People:** a second admin with their own two-step sign-in, and a waitlist duty owner with a backup.
+4. **Rehearsals on real phones:**
+   - The pause switch (Coach tools, Setup: pause with a note, check the banner, resume).
+   - The installed app on a real iPhone and a real Android phone, with a phone alert arriving on each.
+   - One paid tournament from answering In to a confirmed spot, with the test card 4242 4242 4242 4242.
+5. **People:** a second admin with their own two-step sign-in, a waitlist duty owner with a backup, and five players and
+   two coaches to try the main tasks on their own phones (F35 in the plan).
    - The second admin rehearses a test refund, a failed refund in Reports, and an account recovery. Both admins know how
      to remove someone's access and how to cover when the other is away.
    - Choose a backup way to reach a waitlisted player whose email or phone alert doesn't arrive. The duty owner
      rehearses it with the right player before the claim runs out.
 6. **Recovery targets:** accept the longest the site may be down after a failure and how much recent data may be lost.
-7. **Club approvals:** the privacy policy (approved by James; publish `PRIVACY_POLICY_DRAFT.md` in Coach tools, Setup,
-   Agreements), who holds coach and admin access and so sees member data, the liability waiver (`docs/waiver-draft.md`,
-   legal review), and the pool schedule, dates, permit end dates, signup opening times, capacities and cancellation
-   terms, including the Olympic Club schedule.
-8. **Private records:** keep the DNS backup (`/Users/jamesmeiners/Documents/Codex/2026-12-13/i-x20/work/
-   tsunamipolo-dns-backup-2026-12-13.txt`, mode 600, never commit) and do one Google Workspace send and receive check.
+7. **Club approvals:**
+   - **Privacy policy:** James sends it to a lawyer after January 5, 2027, and it is published only after that review. First
+     add what was built since the draft was last checked: tournament rosters, payments and cap numbers, positions, coach
+     certifications, referee levels, volunteer shifts, ABC certificate dates, introductions, and ride and housing choices.
+     Then publish `PRIVACY_POLICY_DRAFT.md` in Coach tools, Setup, Agreements.
+   - **Liability waiver:** legal review of `docs/waiver-draft.md`.
+   - **Access:** who holds coach and admin access, and so sees member data.
+   - **Schedule:** pools, dates, permit end dates, signup opening times, capacities and cancellation terms, including the
+     Olympic Club.
+   - **Feature switches:** which ones to turn on for launch.
+   - **Setup text:** the incident report form's link and who reads the reports, the financial aid contact (the
+     club secretary until then), and the culture pledge. All go in Coach tools, Setup.
+   - **Coach reading:** a coach or goalkeeper reads the three newest goalie sets and the five newest skills.
+8. **Private records:** James keeps the DNS backup privately (never commit it). Do one Google Workspace send and receive
+   check.
 9. **Switch-over day** (James runs it): pilot with the beta testers, set the freeze and decision times, then follow
    [docs/cutover-run-sheet-template.md](docs/cutover-run-sheet-template.md), copied to private storage: pause bookings,
    the final TeamUp upload, reconcile, open Tsunami, announce
-   ([docs/member-announcement-draft.md](docs/member-announcement-draft.md)), and the WordPress menu link.
+   ([docs/member-announcement-draft.md](docs/member-announcement-draft.md)), and the WordPress menu link. Cancel any
+   events that were only for testing.
 10. **Stripe live mode**, only when James says so: run `select public.clear_test_mode_data();` (preview) and then with
     `'CLEAR TEST-MODE DATA'`, then set the live keys, a live webhook endpoint with the 13 events in step 1,
     `STRIPE_ALLOW_LIVE=true` and `stripeMode: "live"` ([docs/deployment.md](docs/deployment.md), step 7).
@@ -153,15 +190,15 @@ version (the test endpoint is 2020-08-27); `handler.ts` reads that and the 2025-
 
 ## Open questions for James
 
-- **Privacy policy**: `PRIVACY_POLICY_DRAFT.md` matches the app (checked Dec 28). James approved the Dec 24 version. What's left is
-  publishing it. Accepting it stays optional. Secretary contact: `secretary@tsunamipolo.org`.
+- **Beta testers:** when they move to the test site, and when test data leaves the live app (F14).
 - **Tiers**: Drop In, Member, Competitive and Blocked exist. Add others (for example Student or Coach) once you decide.
 - **Going live with Stripe**: when, and who sets the live keys. Test mode is connected and tested.
 - **Google sign-in**: keep it off or add it (needs a Google OAuth client).
 - **Saturdays at CCSF** are intermittent, so none are seeded; coaches add them in Coach tools (CCSF is in the pool list).
 
-Answered, kept for the record: attendance, inactive members' profiles and the club Gmail's copies are never deleted, and
-players under 18 can't have accounts (James, Dec 24); payment methods (practices and events take cards and Link; memberships take ACH and
+Answered, kept for the record: the privacy policy waits for a lawyer's review and accepting it stays optional;
+attendance, inactive members' profiles and the club Gmail's copies are never deleted, and players under 18
+can't have accounts (James, Dec 24); payment methods (practices and events take cards and Link; memberships take ACH and
 cards; decided Dec 12, Link allowed again Dec 15); the email sender (the club's Gmail account, Dec 21; group messages
 still use Google Groups); the TeamUp migration (imported Dec 16 from James's exports, kept out of this repo; players
 connect their history by email, and duplicates were reviewed with James); staying on the Supabase Free plan (Dec 22);

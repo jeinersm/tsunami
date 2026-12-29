@@ -343,7 +343,7 @@ Dec 14; the Edge Functions were redeployed from `main` the same day):
   GitHub Actions secrets are configured. Workflow run 16 succeeded at commit `58bb277` after updating the GitHub Actions secret; the `pages.dev` signup page
   loads with HTTP 200. A live HEAD response confirmed the CSP includes `frame-ancestors 'none'`, plus
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, Referrer-Policy and Permissions-Policy. A complete DNS inventory was captured from WordPress.com (eight visible rows) and public DNS. A private local
-  backup is at `/Users/jamesmeiners/Documents/Codex/2026-12-13/i-x20/work/tsunamipolo-dns-backup-2026-12-13.txt` (mode 600; do not commit; contains verification
+  backup is kept privately by James (mode 600; do not commit; contains verification
   TXT values). The WordPress-managed apex resolves to `192.0.78.24` and `192.0.78.25`; nameservers are
   `ns1.wordpress.com`, `ns2.wordpress.com`, and `ns3.wordpress.com`. Associated `signup.tsunamipolo.org` with Pages,
   then changed only its existing CNAME from `jeinersm.github.io` to `sf-tsunami-signup.pages.dev`. WordPress.com

@@ -33,7 +33,7 @@ Open **Tsunami** from your Home Screen and sign in. Practice signup and payment 
 | Nightly backups and restoring one | [docs/backups.md](docs/backups.md) |
 | Every test suite in detail, including the live checks | [docs/testing.md](docs/testing.md) |
 | What has been verified, and what has not | [docs/verification.md](docs/verification.md) |
-| Every migration in one line, and the status log to Dec 22 | [docs/history.md](docs/history.md) |
+| The migrations to Dec 25 in one line each, and the status log to Dec 22 | [docs/history.md](docs/history.md) |
 | The road to "gold star" quality | [docs/gold-star-plan.md](docs/gold-star-plan.md) |
 | Switch-over from TeamUp | [run sheet](docs/cutover-run-sheet-template.md) and [member announcement](docs/member-announcement-draft.md) |
 
