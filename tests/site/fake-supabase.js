@@ -662,6 +662,54 @@
         .filter((r) => r.level);
       return null;
     },
+    // Club events, volunteers and money outside Stripe (20261229150000_club_events_and_volunteers.sql).
+    club_events_feed: () => F.clubEvents || { error: { message: "Club events are off." } },
+    answer_club_event: (a) => {
+      const e = F.clubEvents.find((x) => x.id === a.p_event);
+      e.my_guests = a.p_going ? a.p_guests : null;
+      e.going = a.p_going ? ["Jamie R." + (a.p_guests ? " +1" : "")] : [];
+      e.count = a.p_going ? 1 + a.p_guests : 0;
+      return null;
+    },
+    take_event_shift: (a) => {
+      const s = F.clubEvents.flatMap((e) => e.shifts).find((x) => x.id === a.p_shift);
+      s.mine = a.p_take;
+      s.taken += a.p_take ? 1 : -1;
+      return null;
+    },
+    coach_save_club_event: (a) => a.p_id || "event-new",
+    coach_cancel_club_event: (a) => {
+      F.clubEvents.find((x) => x.id === a.p_id).cancelled = true;
+      return null;
+    },
+    coach_log_volunteer: (a) => {
+      const people = (F.clubEvents || []).flatMap((e) => e.shifts).find((x) => x.id === a.p_shift)?.people || [];
+      for (const x of people) if (x.user_id === a.p_user) x.logged = "log-1";
+      return null;
+    },
+    coach_unlog_volunteer: () => null,
+    coach_volunteer_record: () => F.volunteerRecord,
+    my_volunteering: () => F.volunteering,
+    set_my_abc_certificate: (a) => {
+      F.volunteering.abc_cert_expires = a.p_expires;
+      return null;
+    },
+    coach_off_stripe: () => F.offStripe || [],
+    coach_add_off_stripe: (a) => {
+      F.offStripe = [{
+        id: "off-new",
+        on_date: a.p_on,
+        source: a.p_source,
+        category: a.p_category,
+        amount_cents: a.p_amount_cents,
+        note: a.p_note,
+      }, ...(F.offStripe || [])];
+      return "off-new";
+    },
+    coach_remove_off_stripe: (a) => {
+      F.offStripe = F.offStripe.filter((o) => o.id !== a.p_id);
+      return null;
+    },
     team_news_feed: () => (F.teamNews || []),
     coach_post_team_news: (a) => {
       if (!F.staff) return { error: { message: "Coaches only." } };

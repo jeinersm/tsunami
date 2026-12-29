@@ -93,6 +93,9 @@ export const FEATURE_DEFAULTS = Object.freeze({
   attrition_radar: true,
   referee_program: false,
   practice_plans: true,
+  club_events: false,
+  volunteer_ledger: false,
+  off_stripe_ledger: false,
 });
 export const featureOn = (key, settings = S.settings) => settings?.features?.[key] ?? FEATURE_DEFAULTS[key] ?? false;
 export let busy = false;

@@ -880,6 +880,7 @@ function createCoachTools(mods) {
     toast,
     stripeMode: cfg.stripeMode,
     kindName: (kind) => KIND[kind] || kind,
+    featureOn,
     invalidate: () => {
       S.rep = null;
     },
