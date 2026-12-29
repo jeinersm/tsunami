@@ -97,6 +97,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - check-in… waiting for a signal. This device keeps trying and sends _(coach-checkin.js)_
 - span… owes …. They have a Pay link in the app. _(coach-checkin.js)_
 - them… when you're back online. _(coach-checkin.js)_
+- or …. _(coach-payments.js)_
+- Couldn't load _(coach-payments.js, practices-view.js)_
 - Paused since _(coach-setup.js)_
 - …. Players can't book, join or claim from a waitlist, switch role, pay, or buy a membership or pack. _(coach-setup.js)_
 - (no name)… · … · no one by that name without an email _(coach-teamup.js)_
@@ -121,7 +123,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Confirming your membership… _(practices-view.js)_
 - Confirming your payment with Stripe. This usually takes a few seconds. _(practices-view.js)_
 - Copy link _(practices-view.js)_
-- Couldn't load _(practices-view.js)_
 - Dismiss alert _(practices-view.js)_
 - Enter your two-step code to open coach tools. Do it within 15 minutes of signing in, or you will be signed out. _(practices-view.js)_
 - Link copied. Paste it into your browser. _(practices-view.js)_
@@ -135,6 +136,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - You're offline. _(saved-schedule.js)_
 - Open Reports _(staff-view.js)_
 - need… a look. _(staff-view.js)_
+- Couldn't load announcements. _(team-news.js)_
 - Payment missed: _(tournaments.js)_
 
 ## Notes at the foot of the screen
@@ -193,6 +195,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't open this. Check your connection and try again. _(staff-view.js)_
 - No emails to copy yet. _(staff-view.js)_
 - s…. Paste them into Bcc. _(staff-view.js)_
+- Couldn't find that tournament on the calendar. Refresh in a minute if you just paid. _(tournaments.js)_
 - You're paid for …. _(tournaments.js)_
 - Your spot was gone by the time your payment arrived, so we're refunding you in full. _(tournaments.js)_
 - Pick the player first. _(walk-in.js)_
@@ -237,7 +240,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Positions saved. _(coach-checkin.js)_
 - Practice cohort saved. _(coach-checkin.js)_
 - Saved. No no-shows. _(coach-checkin.js)_
-- … Checked in. _(coach-checkin.js)_
+- … Checked in.… Added, but check-in didn't save. Tap their name to retry. _(coach-checkin.js)_
 - Deadline removed. _(coach-club.js)_
 - Deadline saved. _(coach-club.js)_
 - turned off. _(coach-features.js)_
