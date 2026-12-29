@@ -4794,7 +4794,7 @@ begin
   if clean_title = '' or length(clean_title) > 120 then
     raise exception 'Enter a clip title (120 characters or fewer).';
   end if;
-  if clean_url !~ '^https://[A-Za-z0-9.-]+' or length(clean_url) > 400 then
+  if not public.valid_video_clip_url(clean_url) then
     raise exception 'Enter a valid https:// video link.';
   end if;
   if p_kind = 'play' then
@@ -8732,22 +8732,28 @@ CREATE FUNCTION public.my_video_clips() RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare can_plays boolean;
+declare
+  can_plays boolean;
+  staff boolean;
 begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
   can_plays := public.can_see_plays();
+  staff := public.is_staff();
   return coalesce((
     select jsonb_agg(jsonb_build_object(
       'id', v.id,
       'target_kind', v.target_kind,
       'target_id', v.target_id,
       'title', v.title,
-      'url', v.url
+      'url', case when link.valid then v.url end
     ) order by v.created_at, v.id)
     from public.video_clips v
-    where v.target_kind = 'skill' or (
-      v.target_kind = 'play' and can_plays and exists (
-        select 1 from public.plays p where p.id::text = v.target_id and p.removed_at is null
+    cross join lateral (select public.valid_video_clip_url(v.url) as valid) link
+    where (link.valid or staff) and (
+      v.target_kind = 'skill' or (
+        v.target_kind = 'play' and can_plays and exists (
+          select 1 from public.plays p where p.id::text = v.target_id and p.removed_at is null
+        )
       )
     )
   ), '[]'::jsonb);
@@ -13206,6 +13212,20 @@ CREATE FUNCTION public.user_for_stripe(p_user uuid, p_customer text) RETURNS uui
 $$;
 
 --
+-- Name: valid_video_clip_url(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.valid_video_clip_url(p_url text) RETURNS boolean
+    LANGUAGE sql IMMUTABLE STRICT
+    SET search_path TO ''
+    AS $_$
+  select length(p_url) <= 400
+    and p_url ~ '^https://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?([/?#].*)?$'
+    and p_url !~ U&'[[:space:][:cntrl:]\00A0\1680\2000-\200A\2028\2029\202F\205F\3000\FEFF]'
+    and strpos(p_url, chr(92)) = 0;
+$_$;
+
+--
 -- Name: apply(uuid, uuid); Type: FUNCTION; Schema: teamup; Owner: -
 --
 
@@ -17014,6 +17034,13 @@ ALTER TABLE ONLY public.venues
 
 ALTER TABLE ONLY public.video_clips
     ADD CONSTRAINT video_clips_pkey PRIMARY KEY (id);
+
+--
+-- Name: video_clips video_clips_url_format_check; Type: CHECK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE public.video_clips
+    ADD CONSTRAINT video_clips_url_format_check CHECK (public.valid_video_clip_url(url)) NOT VALID;
 
 --
 -- Name: account_credits account_credits_pkey; Type: CONSTRAINT; Schema: teamup; Owner: -
@@ -23312,6 +23339,13 @@ GRANT ALL ON FUNCTION public.use_account_credit(p_signup uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.user_for_stripe(p_user uuid, p_customer text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.user_for_stripe(p_user uuid, p_customer text) TO service_role;
+
+--
+-- Name: FUNCTION valid_video_clip_url(p_url text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.valid_video_clip_url(p_url text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.valid_video_clip_url(p_url text) TO service_role;
 
 --
 -- Name: FUNCTION apply(p_customer uuid, p_user uuid); Type: ACL; Schema: teamup; Owner: -

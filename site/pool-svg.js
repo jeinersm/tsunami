@@ -13,6 +13,18 @@ export const COLORS = {
 };
 export const color = (spot) => COLORS[spot.slice(-1)] || COLORS.G;
 export const isDefense = (spot) => spot[0] === "X";
+// Who plays in front of the goal: the hole set, or the two posts of a 4-2.
+const POSTS = { "6v6": ["6"], "6v5": ["2", "3"], transition: [] };
+export const isPost = (spot, formation) => (POSTS[formation] || POSTS["6v6"]).includes(spot);
+// What the shapes mean, for the caps on show.
+export function capKey(spots, formation) {
+  return [
+    spots.some((s) => !isDefense(s) && s !== "G") ? "Circle: offense" : null,
+    spots.some((s) => isPost(s, formation)) ? "Double ring: " + (formation === "6v5" ? "posts" : "hole set") : null,
+    spots.some(isDefense) ? "Dashed square: defense" : null,
+    spots.includes("G") ? "Plain square: goalie" : null,
+  ].filter(Boolean).join(" · ");
+}
 
 export const svg = (tag, attrs, ...kids) => {
   const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -22,10 +34,13 @@ export const svg = (tag, attrs, ...kids) => {
 
 export const place = ([x, y]) => "transform:translate(" + x + "px," + y + "px)";
 
-export function poolSvg({ className = "pool", ariaLabel, showBox = false, twoLabelY = 95 } = {}, ...kids) {
+export function poolSvg(
+  { className = "pool", ariaLabel, showBox = false, twoLabelY = 95, role = "img" } = {},
+  ...kids
+) {
   return svg(
     "svg",
-    { viewBox: "0 0 720 415", class: className, role: "img", "aria-label": ariaLabel ?? null },
+    { viewBox: "0 0 720 415", class: className, role, "aria-label": ariaLabel ?? null },
     svg("path", { class: "marks six-mark", d: "M0 391H720" }),
     svg("path", { class: "marks", d: "M0 117H720M0 342H720" }),
     showBox ? svg("path", { class: "marks box-mark", d: "M83 117V61H636V117" }) : null,
@@ -37,7 +52,9 @@ export function poolSvg({ className = "pool", ariaLabel, showBox = false, twoLab
   );
 }
 
-export function capNode(spot, attrs = {}) {
+// Shape and ring say what color does: offense is a ringed circle (a double ring in front of the goal), defense a dashed
+// square, the goalie a plain square.
+export function capNode(spot, attrs = {}, formation = "6v6") {
   const c = color(spot), solid = isDefense(spot) || spot === "G";
   return svg(
     "g",
@@ -45,6 +62,22 @@ export function capNode(spot, attrs = {}) {
     solid
       ? svg("rect", { x: -24, y: -24, width: 48, height: 48, rx: 8, fill: c })
       : svg("circle", { r: 26, fill: "#ffffff", stroke: c, "stroke-width": 5 }),
+    isDefense(spot)
+      ? svg("rect", {
+        class: "cap-mark",
+        x: -20,
+        y: -20,
+        width: 40,
+        height: 40,
+        rx: 5,
+        fill: "none",
+        stroke: "#ffffff",
+        "stroke-width": 2.5,
+        "stroke-dasharray": "7 5",
+      })
+      : !solid && isPost(spot, formation)
+      ? svg("circle", { class: "cap-mark", r: 19, fill: "none", stroke: c, "stroke-width": 2.5 })
+      : null,
     svg("text", { fill: solid ? "#ffffff" : c, class: isDefense(spot) ? "small" : null }, spot),
   );
 }

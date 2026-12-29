@@ -22,7 +22,8 @@ export function refreshViewHandlers(element, next) {
 export function h(tag, props, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
-    if (v == null || v === false) continue;
+    // A missing aria-pressed or aria-expanded isn't the same as "false": the control stops being a toggle.
+    if (v == null || (v === false && !k.startsWith("aria-"))) continue;
     if (k === "class") e.className = v;
     else if (k === "text") e.textContent = v;
     else if (k.startsWith("on")) rememberHandler(e, k.slice(2), v);
@@ -199,6 +200,17 @@ export function closeDrops(e) {
     el.open = false;
     if (e.type !== "click" && el.contains(document.activeElement)) el.querySelector("summary").focus();
   }
+}
+
+// For a role="tablist": the arrow keys move between its tabs and open them, as screen readers tell people to expect.
+export function tabKeys(e) {
+  const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (!by) return;
+  e.preventDefault();
+  const tabs = [...e.currentTarget.querySelectorAll('[role="tab"]')];
+  const next = tabs[(tabs.indexOf(document.activeElement) + by + tabs.length) % tabs.length];
+  next.focus();
+  next.click();
 }
 
 // An explanation before a screen's main content (gold star plan F34): one line, and the rest opens on a tap.
