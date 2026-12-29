@@ -1007,6 +1007,8 @@ export function coachView() {
       paymentsList: S.paymentsList,
       failedPayments: S.failedPayments,
       coachOwed: S.coachOwed,
+      failedPaymentsError: S.failedPaymentsError,
+      coachOwedError: S.coachOwedError,
       now: S.now,
     })
     : S.coachTab === "reports"
