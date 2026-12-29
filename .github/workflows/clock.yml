@@ -7,6 +7,7 @@ on:
     paths:
       - supabase/**
       - tests/**
+      - '!tests/site/**' # the browser tests, which this doesn't run
       - .github/workflows/clock.yml
   schedule:
     - cron: '17 11 * * 1'
