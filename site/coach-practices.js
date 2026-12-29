@@ -1,3 +1,4 @@
+// @ts-check
 // The admin Coach Practices overview. The shell supplies shared practice queries and navigation.
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import { F, h, money, plural, range } from "./view-helpers.js?v=__BUILD__";

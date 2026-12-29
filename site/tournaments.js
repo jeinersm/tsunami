@@ -1,3 +1,4 @@
+// @ts-check
 // The tournaments page: the calendar, each player's answer, and the coach's roster and teams. The database decides who
 // has a spot (20261228120000). The calendar also supplies the Pacific date ranges for Golden Gate mode.
 import { ask, isAdmin, isStaff, leaveFor, refuseIfPaused, S } from "./app-state.js?v=__BUILD__";

@@ -1,3 +1,4 @@
+// @ts-check
 // Staff add someone to a practice: an invitation before it, or a player who showed up without signing up. Loaded when
 // tapped (staff-view.js).
 import { isAdmin, label, modal, S, sessionRevision, toast } from "./app-state.js?v=__BUILD__";

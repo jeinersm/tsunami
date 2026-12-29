@@ -1,3 +1,4 @@
+// @ts-check
 // The practice schedule last loaded on this phone, for when there is no connection. Kept in this browser only: when,
 // where, what and whether it's cancelled. Never who is going, what anyone paid or a coach's note. Signing out removes
 // it. Shown by app.js, and by offline.html when the app itself can't load.

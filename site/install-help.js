@@ -1,3 +1,4 @@
+// @ts-check
 // How to add Tsunami to the Home Screen by hand, for a phone whose browser can't offer it itself: every iPhone and iPad,
 // and Android before Chrome has its install box ready. Loaded when "Install Tsunami" is tapped (practices-view.js).
 import { copyText, isIOS, modal } from "./app-state.js?v=__BUILD__";

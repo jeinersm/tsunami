@@ -1,3 +1,4 @@
+// @ts-check
 // Player Account screen and its actions. Membership, credit, and close-account decisions come from the server.
 import { creditEntries, payRow, sessionsBlock, teamupMemberships } from "./history-view.js?v=__BUILD__";
 import { fieldError } from "./problems.js?v=__BUILD__";
