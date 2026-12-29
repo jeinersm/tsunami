@@ -417,17 +417,17 @@ async function invoiceFailed(inv: Stripe.Invoice, deps: Deps) {
   const { sub, plan } = invoiceSubscription(inv);
   if (!sub) return { ignored: "not a membership invoice" };
   let reason: string | null = null;
-  const intent = invoiceIntent(inv);
-  if (intent) {
-    try {
+  try {
+    const intent = await invoiceIntentOrRetrieve(inv, deps);
+    if (intent) {
       const pi = await deps.stripe.paymentIntents.retrieve(intent) as unknown as {
         last_payment_error?: { message?: string; decline_code?: string; code?: string } | null;
       };
       const err = pi.last_payment_error;
       reason = err?.message ?? err?.decline_code ?? err?.code ?? null;
-    } catch (_e) {
-      // The reason is only shown to coaches; the failure is recorded without it.
     }
+  } catch (_e) {
+    // The reason is only shown to coaches; the failure is recorded without it.
   }
   const res = await deps.rpc("record_payment_failed", {
     p_user: invoiceUser(inv),
@@ -524,12 +524,15 @@ async function disputeChanged(
   const dueBy = dispute.evidence_details?.due_by
     ? new Date(dispute.evidence_details.due_by * 1000).toISOString()
     : null;
+  const dueDay = dispute.evidence_details?.due_by
+    ? new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(
+      new Date(dispute.evidence_details.due_by * 1000),
+    )
+    : null;
   const chargeId = idOf(dispute.charge);
   const paymentIntent = idOf(dispute.payment_intent);
   const summary = eventType === "charge.dispute.created"
-    ? `Stripe dispute opened (${dispute.id}): ${amount} — ${dispute.reason}${
-      dueBy ? ` (evidence due ${dueBy.slice(0, 10)})` : ""
-    }`
+    ? `Stripe dispute opened (${dispute.id}): ${amount} — ${dispute.reason}${dueDay ? ` (evidence due ${dueDay})` : ""}`
     : `Stripe dispute closed (${dispute.id}): ${amount} — ${dispute.status}`;
   const details = {
     dispute_id: dispute.id,
@@ -541,11 +544,9 @@ async function disputeChanged(
     status: dispute.status,
     evidence_due_by: dueBy,
   };
-  await deps.rpc("log_action", {
-    p_actor: null,
+  await deps.rpc("log_stripe_dispute", {
     p_action: action,
-    p_subject: null,
-    p_practice: null,
+    p_dispute_id: dispute.id,
     p_summary: summary,
     p_details: details,
   });

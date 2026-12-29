@@ -246,6 +246,7 @@ export interface DbFunctions {
   log_owed_charge: { p_signup: string | null; p_actor: string | null; p_amount: number | null; p_card: string | null };
   log_refund: { p_payment: string | null; p_actor: string | null; p_amount: number | null; p_refund: string | null };
   log_safety_settings: Record<string, never>;
+  log_stripe_dispute: { p_action: string | null; p_dispute_id: string | null; p_summary: string | null; p_details: Json | null };
   member_covers: { p_user: string | null; p_start: string | null };
   member_covers_at: { p_user: string | null; p_at: string | null };
   membership_activated: { p_user: string | null };
@@ -679,6 +680,7 @@ export interface DbFunctionReturns {
   log_owed_charge: null;
   log_refund: null;
   log_safety_settings: unknown;
+  log_stripe_dispute: boolean | null;
   member_covers: boolean | null;
   member_covers_at: boolean | null;
   membership_activated: number | null;
