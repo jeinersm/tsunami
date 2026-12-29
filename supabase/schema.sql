@@ -2394,11 +2394,11 @@ begin
   if p_role = 'goalie' and pr.goalie_cap = 0 then raise exception 'This has no goalie spots.'; end if;
   select * into p from public.profiles where id = p_user;
   if not found then raise exception 'No account for that player.'; end if;
+  -- Lock order matches claim_spot / claim_held_spot: practices -> membership bucket -> signups.
+  perform public.lock_membership_bucket(p_user, pr.starts_at);   -- 019
   select * into s from public.signups where practice_id = p_practice and user_id = p_user
     and status in ('pending', 'confirmed', 'waitlist') for update;
   if found and s.status = 'confirmed' then raise exception 'They are already on the list.'; end if;
-
-  perform public.lock_membership_bucket(p_user, pr.starts_at);   -- 019
   price := public.pricing_for(p_user, p_practice);
   via := price ->> 'via';
   if via = 'blocked' then raise exception 'Their account is blocked. Unblock them on the Members tab first.'; end if;
@@ -3097,12 +3097,20 @@ CREATE FUNCTION public.coach_end_pause(p_pause uuid) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare pz public.membership_pauses; today date := (now() at time zone 'America/Los_Angeles')::date; days int;
+declare
+  v_user uuid;
+  pz public.membership_pauses;
+  today date := (now() at time zone 'America/Los_Angeles')::date;
+  days int;
 begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
-  select * into pz from public.membership_pauses where id = p_pause and removed_at is null for update;
+  select user_id into v_user from public.membership_pauses where id = p_pause and removed_at is null;
   if not found then raise exception 'Pause not found.'; end if;
-  perform 1 from public.memberships where user_id = pz.user_id for update;
+  perform public.lock_member(v_user);
+  perform 1 from public.memberships where user_id = v_user for update;
+  select * into pz from public.membership_pauses
+    where id = p_pause and user_id = v_user and removed_at is null for update;
+  if not found then raise exception 'Pause not found.'; end if;
   if pz.ends_on < today then raise exception 'That pause is already over.'; end if;
   if pz.starts_on >= today then
     days := 0;
@@ -5419,7 +5427,7 @@ CREATE FUNCTION public.coach_set_monthly_focus(p_month date, p_focus text) RETUR
     AS $$
 declare first date := date_trunc('month', p_month)::date; words text := btrim(coalesce(p_focus, ''));
 begin
-  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
   if first is null then raise exception 'Pick a month.'; end if;
   if char_length(words) > 200 then raise exception 'Keep the focus to 200 characters.'; end if;
   if words = '' then
@@ -8566,6 +8574,28 @@ CREATE FUNCTION public.log_action(p_actor uuid, p_action text, p_subject uuid, p
 $$;
 
 --
+-- Name: log_stripe_dispute(text, text, text, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.log_stripe_dispute(p_action text, p_dispute_id text, p_summary text, p_details jsonb) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended('stripe_dispute:' || coalesce(p_action, '') || ':'
+    || coalesce(p_dispute_id, ''), 0));
+  if exists (
+    select 1 from public.activity_log
+    where action = p_action and details ->> 'dispute_id' = p_dispute_id
+  ) then
+    return false;
+  end if;
+  perform public.log_action(null, p_action, null, null, p_summary, p_details);
+  return true;
+end;
+$$;
+
+--
 -- Name: log_owed_charge(uuid, uuid, integer, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -8972,6 +9002,11 @@ begin
                                           'renews', m.stripe_subscription_id is not null and not m.cancel_at_period_end,
                                           'note', m.note))
       from public.memberships m join public.plans pl on pl.id = m.plan_id where m.user_id = me), '[]'::jsonb),
+    'membership_pauses', coalesce((
+      select jsonb_agg(jsonb_build_object('starts_on', z.starts_on, 'ends_on', z.ends_on, 'shift_days', z.shift_days,
+                                          'note', z.note, 'removed_at', z.removed_at)
+             order by z.starts_on desc, z.id)
+      from public.membership_pauses z where z.user_id = me), '[]'::jsonb),
     'payments', coalesce((
       select jsonb_agg(jsonb_build_object('date', py.created_at, 'description', py.description, 'kind', py.kind,
                                           'amount_cents', py.amount_cents, 'receipt_number', py.receipt_no,
@@ -9879,9 +9914,21 @@ CREATE FUNCTION public.pause_stripe_target(p_user uuid) RETURNS jsonb
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-  select jsonb_build_object('subscription', m.stripe_subscription_id,
-    'days', coalesce((select sum(shift_days) from public.membership_pauses
-                      where user_id = p_user and stripe_subscription_id = m.stripe_subscription_id), 0)::int)
+  select jsonb_build_object(
+    'subscription', m.stripe_subscription_id,
+    'days', coalesce((
+      select sum(shift_days) from public.membership_pauses
+      where user_id = p_user and stripe_subscription_id = m.stripe_subscription_id
+    ), 0)::int,
+    'rev', md5(coalesce((
+      select string_agg(
+        id::text || ':' || shift_days::text || ':' || coalesce(extract(epoch from removed_at)::bigint::text, ''),
+        ',' order by id
+      )
+      from public.membership_pauses
+      where user_id = p_user and stripe_subscription_id = m.stripe_subscription_id
+    ), ''))
+  )
   from public.memberships m where m.user_id = p_user;
 $$;
 
@@ -11184,8 +11231,8 @@ begin
     order by p.created_at limit 1;
 
   if pay.id is null then
-    if not (coalesce(p_meta, '{}') ?| array['signup_id', 'payment_id', 'pack_purchase_id']
-            or coalesce(p_meta ->> 'kind', '') in ('membership_once', 'pack')) then
+    if not (coalesce(p_meta, '{}') ?| array['signup_id', 'payment_id', 'pack_purchase_id', 'tournament_payment_id']
+            or coalesce(p_meta ->> 'kind', '') in ('membership_once', 'pack', 'tournament')) then
       return jsonb_build_object('known', false);
     end if;
     insert into public.refund_failures (refund_id, payment_intent, amount_cents, reason)
@@ -11892,12 +11939,19 @@ CREATE FUNCTION public.reserve_coach_charge(p_signup uuid, p_actor uuid, p_custo
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare t jsonb; credit jsonb; a public.coach_charge_attempts; attempt_id uuid := gen_random_uuid();
+declare
+  v_user uuid;
+  t jsonb;
+  credit jsonb;
+  a public.coach_charge_attempts;
+  attempt_id uuid := gen_random_uuid();
 begin
-  -- The signup lock also serializes credit use and competing coaches' reservations.
+  -- Match reserve_booking_checkout lock order: profiles FOR SHARE before signups FOR UPDATE.
+  select user_id into v_user from public.signups where id = p_signup;
+  if v_user is not null then
+    perform 1 from public.profiles where id = v_user for share;
+  end if;
   perform 1 from public.signups where id = p_signup for update;
-  -- Serialize with account closure, which removes receipt addresses from completed attempts.
-  perform 1 from public.profiles where id = (select user_id from public.signups where id = p_signup) for share;
   t := public.coach_charge_terms(p_signup, p_actor);
   if t ? 'problem' or t ? 'attempt' then return t; end if;
   if t->>'customer' is distinct from p_customer then
@@ -11918,7 +11972,8 @@ begin
     'description', 'SF Tsunami: ' || (t->>'label') || ' (added by a coach)',
     'metadata', jsonb_build_object('signup_id', p_signup, 'user_id', t->>'user_id', 'coach_attempt', attempt_id),
     'expand', jsonb_build_array('latest_charge'))
-    || case when coalesce(t->>'email', '') <> '' then jsonb_build_object('receipt_email', t->>'email') else '{}'::jsonb end)
+    || case when coalesce(t->>'email', '') <> '' then jsonb_build_object('receipt_email', t->>'email')
+            else '{}'::jsonb end)
   returning * into a;
   return jsonb_build_object('attempt', to_jsonb(a), 'expired', false);
 end;
@@ -13334,15 +13389,18 @@ CREATE FUNCTION public.take_event_shift(p_shift uuid, p_take boolean) RETURNS vo
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare me uuid := auth.uid(); s public.event_shifts; e public.club_events;
+declare me uuid := auth.uid(); v_event uuid; s public.event_shifts; e public.club_events;
 begin
   if not exists (select 1 from public.profiles where id = me and closed_at is null) then
     raise exception 'Sign in to take a shift.';
   end if;
   perform public.require_feature('club_events', 'Club events');
-  select * into s from public.event_shifts where id = p_shift for update;   -- one at a time for the last place
+  select event_id into v_event from public.event_shifts where id = p_shift;
   if not found then raise exception 'That shift is gone. Reload the page.'; end if;
-  select * into e from public.club_events where id = s.event_id;
+  select * into e from public.club_events where id = v_event for share;
+  if not found then raise exception 'That event is gone. Reload the page.'; end if;
+  select * into s from public.event_shifts where id = p_shift and event_id = v_event for update;
+  if not found then raise exception 'That shift is gone. Reload the page.'; end if;
   if e.ends_at <= now() then raise exception 'That event is over.'; end if;
   if not coalesce(p_take, false) then
     delete from public.event_shift_people where shift_id = s.id and user_id = me;
@@ -23435,6 +23493,13 @@ GRANT ALL ON FUNCTION public.lock_recurring_checkout(p_user uuid) TO service_rol
 
 REVOKE ALL ON FUNCTION public.log_action(p_actor uuid, p_action text, p_subject uuid, p_practice uuid, p_summary text, p_details jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_action(p_actor uuid, p_action text, p_subject uuid, p_practice uuid, p_summary text, p_details jsonb) TO service_role;
+
+--
+-- Name: FUNCTION log_stripe_dispute(p_action text, p_dispute_id text, p_summary text, p_details jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.log_stripe_dispute(p_action text, p_dispute_id text, p_summary text, p_details jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_stripe_dispute(p_action text, p_dispute_id text, p_summary text, p_details jsonb) TO service_role;
 
 --
 -- Name: FUNCTION log_owed_charge(p_signup uuid, p_actor uuid, p_amount integer, p_card text); Type: ACL; Schema: public; Owner: -

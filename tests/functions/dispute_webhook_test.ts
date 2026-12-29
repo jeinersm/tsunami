@@ -55,11 +55,12 @@ Deno.test("handleEvent logs charge.dispute.created to admin audit log with evide
   const res = await handleEvent(event, deps);
   assertEquals(res, { dispute: "dp_123456", status: "needs_response", action: "stripe_dispute_created" });
   assertEquals(rpcCalls.length, 1);
-  assertEquals(rpcCalls[0].fn, "log_action");
+  assertEquals(rpcCalls[0].fn, "log_stripe_dispute");
+  assertEquals(rpcCalls[0].args.p_dispute_id, "dp_123456");
   assertEquals(rpcCalls[0].args.p_action, "stripe_dispute_created");
   assertEquals(
     rpcCalls[0].args.p_summary,
-    "Stripe dispute opened (dp_123456): $25.00 USD — fraudulent (evidence due 2027-01-01)",
+    "Stripe dispute opened (dp_123456): $25.00 USD — fraudulent (evidence due 2026-12-31)",
   );
   assertEquals((rpcCalls[0].args.p_details as Record<string, unknown>).payment_intent, "pi_123456");
   assertEquals(logCalls.length, 1);
@@ -142,4 +143,59 @@ Deno.test("makeWebhookHandler emits structured JSON log with stripe_event_id and
   assertEquals(captured[0].event, "charge.dispute.closed");
   assertEquals(captured[0].outcome, "ok");
   assertEquals(typeof captured[0].duration_ms, "number");
+});
+
+Deno.test("invoice.payment_failed retrieves payment intent via expand on Stripe 2025-03-31 invoices", async () => {
+  const rpcCalls: Array<{ fn: string; args: Record<string, unknown> }> = [];
+  let retrievedId = "";
+  let retrievedExpand: string[] | undefined;
+  const stripe = {
+    ...makeStubStripe(),
+    invoices: {
+      retrieve: (id: string, opts?: { expand?: string[] }) => {
+        retrievedId = id;
+        retrievedExpand = opts?.expand;
+        return Promise.resolve({
+          id,
+          payments: { data: [{ payment: { payment_intent: "pi_2025_failed" } }] },
+        });
+      },
+    } as unknown as StripeLike["invoices"],
+    paymentIntents: {
+      retrieve: (id: string) =>
+        Promise.resolve({
+          id,
+          last_payment_error: { message: "Your card has insufficient funds." },
+        }),
+    } as unknown as StripeLike["paymentIntents"],
+  };
+  const deps: Deps = {
+    stripe,
+    webhookSecret: "whsec_test",
+    rpc: ((fn: string, args?: Record<string, unknown>) => {
+      rpcCalls.push({ fn, args: args ?? {} });
+      return Promise.resolve({ ok: true });
+    }) as Deps["rpc"],
+  };
+
+  const event = {
+    id: "evt_inv_failed_2025",
+    type: "invoice.payment_failed",
+    data: {
+      object: {
+        id: "in_2025_1",
+        customer: "cus_1",
+        amount_due: 6000,
+        attempt_count: 1,
+        parent: { subscription_details: { subscription: "sub_1", metadata: { user_id: "u_1", plan_id: "p_1" } } },
+      },
+    },
+  } as unknown as Stripe.Event;
+
+  await handleEvent(event, deps);
+  assertEquals(retrievedId, "in_2025_1");
+  assertEquals(retrievedExpand, ["payments.data.payment.payment_intent"]);
+  assertEquals(rpcCalls.length, 1);
+  assertEquals(rpcCalls[0].fn, "record_payment_failed");
+  assertEquals(rpcCalls[0].args.p_reason, "Your card has insufficient funds.");
 });

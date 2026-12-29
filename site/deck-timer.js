@@ -188,8 +188,13 @@ export function deckTimer({ onClose }) {
   );
   draw();
   // A phone lets go of its screen lock while the app is out of sight.
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && running() && root.isConnected) stayAwake(true);
-  });
+  function onVisibility() {
+    if (!root.isConnected) {
+      document.removeEventListener("visibilitychange", onVisibility);
+      return;
+    }
+    if (document.visibilityState === "visible" && running()) stayAwake(true);
+  }
+  document.addEventListener("visibilitychange", onVisibility);
   return root;
 }

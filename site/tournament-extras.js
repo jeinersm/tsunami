@@ -1,3 +1,4 @@
+// @ts-check
 // Tournament extras: divisions, the USA Water Polo Silver check, volunteer shifts, rides and housing, and who has been
 // registered with the organizers. An admin switches them on in Setup, Features (20261229160000_player_lifecycle.sql).
 import { rpc } from "./supabase-client.js?v=__BUILD__";

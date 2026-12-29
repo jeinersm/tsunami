@@ -1,3 +1,4 @@
+// @ts-check
 // Club events (#events): picnics, fundraisers, volunteering and meetings, with RSVPs and shifts to take. Tickets are sold
 // on the linked page. An admin switches this on in Setup, Features (20261229150000_club_events_and_volunteers.sql).
 import { ask, featureOn, isStaff, S } from "./app-state.js?v=__BUILD__";

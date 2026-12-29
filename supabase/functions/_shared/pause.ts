@@ -24,7 +24,7 @@ export async function syncPauseShift(
   deps: PauseDeps,
   userId: string,
 ): Promise<{ moved_days: number; next_charge?: number }> {
-  const t = await deps.rpc<{ subscription: string | null; days: number } | null>("pause_stripe_target", {
+  const t = await deps.rpc<{ subscription: string | null; days: number; rev?: string } | null>("pause_stripe_target", {
     p_user: userId,
   });
   if (!t || !t.subscription) return { moved_days: 0 };
@@ -41,6 +41,6 @@ export async function syncPauseShift(
     trial_end: target > now + 60 ? target : "now",
     proration_behavior: "none",
     metadata: { [KEY]: String(t.days) },
-  }, { idempotencyKey: `pause-${sub.id}-${applied}-${t.days}` });
+  }, { idempotencyKey: `pause-${sub.id}-${applied}-${t.days}${t.rev ? `-${t.rev}` : ""}` });
   return { moved_days: delta, next_charge: target };
 }
