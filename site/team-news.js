@@ -71,6 +71,7 @@ export function teamNewsView(act) {
   const host = h("section", { class: "panel", id: "team-news" });
   const state = {
     posts: null,
+    loadError: false,
     title: "",
     body: "",
     expiresOn: defaultExpiry(),
@@ -82,9 +83,16 @@ export function teamNewsView(act) {
 
   async function load() {
     if (!S.session || revision !== sessionRevision) return;
-    const rows = await rpc("team_news_feed").catch(() => []);
-    if (revision !== sessionRevision) return;
-    state.posts = Array.isArray(rows) ? rows : [];
+    state.loadError = false;
+    try {
+      const rows = await rpc("team_news_feed");
+      if (revision !== sessionRevision) return;
+      state.posts = Array.isArray(rows) ? rows : [];
+    } catch (_) {
+      if (revision !== sessionRevision) return;
+      state.loadError = true;
+      state.posts = [];
+    }
     draw();
   }
 
@@ -102,6 +110,13 @@ export function teamNewsView(act) {
       ? h("p", { class: "muted", text: "Sign in to view club announcements." })
       : state.posts === null
       ? h("p", { class: "muted", text: "Loading announcements…" })
+      : state.loadError
+      ? h(
+        "div",
+        { class: "banner", role: "alert" },
+        h("b", { text: "Couldn't load announcements." }),
+        h("button", { class: "btn sm ghost", type: "button", text: "Retry", onclick: () => load() }),
+      )
       : state.posts.length
       ? h(
         "div",

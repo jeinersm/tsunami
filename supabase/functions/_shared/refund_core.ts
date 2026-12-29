@@ -173,8 +173,14 @@ export async function coachRefund(
   let intent = plan.payment_intent;
   if (!intent && plan.stripe_id.startsWith("in_")) {
     // Membership invoices recorded before payment intents were saved: ask Stripe which payment paid the invoice.
-    const inv = await deps.stripe.invoices.retrieve(plan.stripe_id);
-    intent = idOf((inv as unknown as { payment_intent?: string | { id: string } | null }).payment_intent);
+    // Supports both pre-2025-03-31 invoice.payment_intent and 2025-03-31+ invoice.payments.data[].payment.payment_intent.
+    const inv = await deps.stripe.invoices.retrieve(plan.stripe_id, {
+      expand: ["payments.data.payment.payment_intent"],
+    }) as unknown as {
+      payment_intent?: string | { id: string } | null;
+      payments?: { data?: { payment?: { payment_intent?: string | { id: string } } }[] };
+    };
+    intent = idOf(inv.payment_intent) ?? idOf(inv.payments?.data?.[0]?.payment?.payment_intent) ?? null;
   }
   if (!intent) {
     await deps.rpc("coach_refund_release", {

@@ -13,7 +13,7 @@ import {
   TWO_STEP_NEEDED,
   withCors,
 } from "../_shared/lib.ts";
-import { sendRefunds } from "../_shared/refunds.ts";
+import { refundSignup, sendRefunds } from "../_shared/refunds.ts";
 import { settleTournaments } from "../_shared/tournament.ts";
 
 const TOKEN = Deno.env.get("SEND_REFUNDS_TOKEN") ?? Deno.env.get("MONEY_CHECK_TOKEN") ?? "";
@@ -28,7 +28,20 @@ async function handle(req: Request): Promise<Response> {
   }
   const notReady = stripeNotReady();
   if (notReady) return notReady;
+  const body = await req.json().catch(() => ({})) as { signup_ids?: unknown };
   try {
+    if (Array.isArray(body.signup_ids)) {
+      const ids = body.signup_ids.filter((id): id is string => typeof id === "string" && id.length > 0).slice(0, 50);
+      const out: { done: number; failed: number; pending?: number; needs_review?: number } = { done: 0, failed: 0 };
+      for (const id of ids) {
+        const outcome = await refundSignup(id);
+        if (outcome.pending) out.pending = (out.pending ?? 0) + 1;
+        else if (outcome.needsReview) out.needs_review = (out.needs_review ?? 0) + 1;
+        else if (outcome.ok) out.done++;
+        else out.failed++;
+      }
+      return json(out);
+    }
     const sent = await sendRefunds(50);
     return json({ ...sent, tournaments: await settleTournaments({ rpc, stripe }, 50) });
   } catch (e) {
