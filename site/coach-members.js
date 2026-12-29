@@ -502,6 +502,45 @@ export function createCoachMembers({
     }).catch((e) => fill(box, h("small", { class: "muted", text: e.message })));
     return box;
   }
+  // Whether they can book like everyone else while new accounts can't (Setup, "What new accounts can book").
+  function clearedField(m, b, close) {
+    const WHY = {
+      staff: "Cleared: staff.",
+      admin: "Cleared by an admin.",
+      teamup: "Cleared: they were in TeamUp.",
+      before: "Cleared: their account is older than the rule.",
+    };
+    return [
+      h("h4", { text: "Booking" }),
+      h("p", {
+        class: "muted",
+        text: b.rule === "any"
+          ? "New accounts can book any practice right now, so this changes nothing yet."
+          : WHY[b.why] || (b.rule === "none" ? "Not cleared: can't book yet." : "Not cleared: Saturdays only."),
+      }),
+      h(
+        "label",
+        { class: "f" },
+        "Cleared to book any practice",
+        h(
+          "select",
+          {
+            onchange: (e) => {
+              const v = e.target.value;
+              close();
+              act(
+                () => rpc("coach_set_cleared", { p_user: m.id, p_cleared: v === "" ? null : v === "true" }),
+                "Saved.",
+              );
+            },
+          },
+          [["", "Automatic"], ["true", "Yes"], ["false", "No"]].map(([value, text]) =>
+            h("option", { value, text, selected: value === (b.set == null ? "" : String(b.set)) })
+          ),
+        ),
+      ),
+    ];
+  }
   // Whether they count as a new player and where they stand against the drop-in limit, with an admin's own choice. Also
   // fills in why they have Complimentary.
   function dropinBox(m, g, close) {
@@ -511,8 +550,10 @@ export function createCoachMembers({
       if (reason && r.comp_reason && m.complimentary && g.compReason == null) {
         reason.value = g.compReason = r.comp_reason;
       }
+      const b = r.booking;
+      const booking = b && (b.rule !== "any" || b.set != null) ? clearedField(m, b, close) : [];
       const d = r.dropins;
-      if (!d) return;
+      if (!d) return fill(box, booking);
       const WHY = {
         lifted: "Not a new player: set by an admin.",
         returning: "Not a new player: they came to practice while the club used TeamUp.",
@@ -522,6 +563,7 @@ export function createCoachMembers({
       const now = d.set == null ? "" : String(d.set);
       fill(
         box,
+        booking,
         h("h4", { text: "New player" }),
         h("p", {
           class: "muted",

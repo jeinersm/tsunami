@@ -3,7 +3,7 @@
 // new player's introduction. Each has a switch in Setup, Features (20261229160000_player_lifecycle.sql).
 import { ask, S } from "./app-state.js?v=__BUILD__";
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
-import { explain, fill, h, pacificDate, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
+import { explain, fill, h, loading, pacificDate, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
 
 const day = (d) => shortDate(Date.parse(d + "T12:00:00Z"));
 const DAY = 864e5;
@@ -304,6 +304,56 @@ export function pauseLimits(settings, act) {
     ),
   );
 }
+
+// Members, for admins: accounts that can't book everything until someone clears them, the longest waiting first.
+// The last answer, so drawing the page again doesn't take the section away and move everything under it.
+let toClear = null;
+export function accountsToClear(act) {
+  const box = h("section", { class: "panel", id: "to-clear" });
+  const draw = () =>
+    fill(
+      box,
+      h("h2", { text: "New accounts to clear" }),
+      toClear &&
+        h("p", {
+          class: "muted",
+          text: toClear.length
+            ? "Clear someone once they are ready for any practice."
+            : "Nobody is waiting. New accounts show here.",
+        }),
+      toClear ? h("div", { class: "list" }, toClear.map((r) => accountToClear(r, act))) : loading("Loading…"),
+    );
+  draw();
+  rpc("coach_accounts_to_clear").then((rows) => {
+    toClear = rows;
+    draw();
+  }).catch((e) => fill(box, h("small", { class: "muted", text: e.message })));
+  return box;
+}
+const accountToClear = (r, act) =>
+  h(
+    "div",
+    { class: "li" },
+    h(
+      "div",
+      {},
+      h("b", { text: r.name }),
+      h("small", {
+        text: "Joined " + day(r.joined) + " · " +
+          (r.came ? "Came to " + plural(r.came, "practice") : "No practices yet"),
+      }),
+    ),
+    h("button", {
+      class: "btn sm",
+      text: "Clear",
+      "aria-label": "Clear " + r.name,
+      onclick: () =>
+        act(
+          () => rpc("coach_set_cleared", { p_user: r.user_id, p_cleared: true }),
+          r.name + " can book any practice now.",
+        ),
+    }),
+  );
 
 // Members, for admins: new players' introductions, Tsunami Swim members first, then the longest waiting.
 let intros = null;

@@ -152,6 +152,25 @@ CREATE FUNCTION public.account_balance(p_user uuid) RETURNS integer
 $$;
 
 --
+-- Name: account_cleared(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.account_cleared(p_user uuid) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select case
+    when p.role in ('admin', 'coach') then 'staff'
+    when p.cleared then 'admin'
+    when not p.cleared then null
+    when exists (select 1 from teamup.customers c where c.linked_user = p.id) then 'teamup'
+    when p.created_at < coalesce((select st.new_accounts_since from public.settings st where st.id = 1), 'infinity')
+      then 'before'
+  end
+  from public.profiles p where p.id = p_user
+$$;
+
+--
 -- Name: account_closing(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1636,6 +1655,7 @@ CREATE TABLE public.profiles (
     member_status text DEFAULT 'active'::text NOT NULL,
     new_player boolean,
     abc_cert_expires date,
+    cleared boolean,
     CONSTRAINT profiles_allergies_check CHECK ((char_length(allergies) <= 1000)),
     CONSTRAINT profiles_cap_numbers_added_check CHECK (((cap_numbers IS NULL) = (cap_numbers_added IS NULL))),
     CONSTRAINT profiles_cap_numbers_check CHECK (((array_ndims(cap_numbers) = 1) AND (array_lower(cap_numbers, 1) = 1) AND ((cardinality(cap_numbers) >= 1) AND (cardinality(cap_numbers) <= 3)) AND (array_position(cap_numbers, NULL::text) IS NULL) AND (cap_numbers <@ ARRAY['1'::text, '1A'::text, '2'::text, '3'::text, '4'::text, '5'::text, '6'::text, '7'::text, '8'::text, '9'::text, '10'::text, '11'::text, '12'::text, '13'::text, '14'::text, '15'::text]) AND ((cardinality(cap_numbers) < 2) OR (cap_numbers[1] <> cap_numbers[2])) AND ((cardinality(cap_numbers) < 3) OR ((cap_numbers[1] <> cap_numbers[3]) AND (cap_numbers[2] <> cap_numbers[3]))))),
@@ -1724,6 +1744,12 @@ COMMENT ON COLUMN public.profiles.season_match_on IS 'The player has not opted o
 --
 
 COMMENT ON COLUMN public.profiles.new_player IS 'Whether the new-player drop-in limit applies, when an admin has decided. Null: worked out by dropin_exempt().';
+
+--
+-- Name: COLUMN profiles.cleared; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.profiles.cleared IS 'Whether they can book like everyone else, when an admin has decided. Null: worked out by account_cleared().';
 
 --
 -- Name: choose_usawp_membership(text); Type: FUNCTION; Schema: public; Owner: -
@@ -2351,6 +2377,26 @@ CREATE FUNCTION public.coach_account_credit(p_user uuid) RETURNS jsonb
 begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
   return public.account_credit_of(p_user);
+end;
+$$;
+
+--
+-- Name: coach_accounts_to_clear(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_accounts_to_clear() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  if (select st.new_account_booking from public.settings st where st.id = 1) = 'any' then return '[]'::jsonb; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('user_id', p.id, 'name', public.person_name(p.id),
+      'joined', (p.created_at at time zone 'America/Los_Angeles')::date,
+      'came', public.practices_attended(p.id, now())) order by p.created_at, p.id)
+    from public.profiles p
+    where p.closed_at is null and p.cleared is null and public.account_cleared(p.id) is null), '[]'::jsonb);
 end;
 $$;
 
@@ -3602,6 +3648,10 @@ CREATE FUNCTION public.coach_member_standing(p_user uuid) RETURNS jsonb
 begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
   return jsonb_build_object(
+    'booking', jsonb_build_object(
+      'rule', (select st.new_account_booking from public.settings st where st.id = 1),
+      'why', public.account_cleared(p_user),
+      'set', (select p.cleared from public.profiles p where p.id = p_user)),
     'comp_reason', (select m.grant_reason from public.memberships m where m.user_id = p_user),
     'dropins', jsonb_build_object(
       'on', public.feature_enabled('new_player_dropin_cap'),
@@ -5388,6 +5438,28 @@ begin
     || case when restored > 0 then '; gave ' || restored || ' held spot' || case when restored = 1 then '' else 's' end
          || ' back the time lost' else '' end);
   return jsonb_build_object('paused', false, 'holds_restored', restored, 'practices_rechecked', rechecked);
+end;
+$$;
+
+--
+-- Name: coach_set_cleared(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_set_cleared(p_user uuid, p_cleared boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  update public.profiles set cleared = p_cleared
+    where id = p_user and closed_at is null and cleared is distinct from p_cleared;
+  if found then
+    perform public.log_action((select auth.uid()), 'cleared', p_user, null,
+      public.person_name(p_user) || case when p_cleared then ': cleared to book any practice'
+        when not p_cleared then ': not cleared to book any practice' else ': clearance worked out automatically' end);
+  elsif not exists (select 1 from public.profiles where id = p_user and closed_at is null) then
+    raise exception 'No such player.';
+  end if;
 end;
 $$;
 
@@ -8503,6 +8575,10 @@ begin
     end if;
     if now() < public.opens_for(p_user, p_practice) then return 'Signups have not opened yet.'; end if;
   end if;
+  if not invited then
+    missing := public.new_account_problem(p_user, pr.starts_at);
+    if missing is not null then return missing; end if;
+  end if;
   owed := public.owed_problem(p_user);   -- Keep the block from 022 for unpaid sessions.
   if owed is not null then return owed; end if;
   missing := public.missing_agreement(p_user);
@@ -8519,6 +8595,23 @@ begin
     end if;
   end if;
   return null;
+end;
+$$;
+
+--
+-- Name: keep_new_accounts_since(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.keep_new_accounts_since() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+begin
+  new.new_accounts_since := case
+    when new.new_account_booking = 'any' then null
+    when old.new_account_booking = 'any' then now()
+    else old.new_accounts_since end;
+  return new;
 end;
 $$;
 
@@ -8671,14 +8764,18 @@ CREATE FUNCTION public.log_safety_settings() RETURNS trigger
 declare actor uuid := public.current_actor(); changes text;
   words jsonb := '{"signed_in": "anyone signed in", "been": "players who have been to a practice",
     "going": "people going to that one", "numbers": "nobody, numbers only"}';
+  booking jsonb := '{"any": "any practice", "saturdays": "Saturdays only until cleared",
+    "none": "nothing until cleared"}';
 begin
   if actor is null then return null; end if;
   changes := public.describe_changes(
-    to_jsonb(old) || jsonb_build_object('roster_names', words -> old.roster_names),
-    to_jsonb(new) || jsonb_build_object('roster_names', words -> new.roster_names),
+    to_jsonb(old) || jsonb_build_object('roster_names', words -> old.roster_names,
+      'new_account_booking', booking -> old.new_account_booking),
+    to_jsonb(new) || jsonb_build_object('roster_names', words -> new.roster_names,
+      'new_account_booking', booking -> new.new_account_booking),
     '{"incident_report_url": "incident report form", "financial_aid_email": "financial aid email",
       "new_player_dropins": "new-player drop-in limit", "new_player_from": "new-player start date",
-      "roster_names": "who sees names on rosters"}');
+      "roster_names": "who sees names on rosters", "new_account_booking": "what new accounts can book"}');
   if changes is not null then
     perform public.log_action(actor, 'settings', null, null, 'Changed settings: ' || changes);
   end if;
@@ -9522,6 +9619,29 @@ begin
   return jsonb_build_object('status', p.member_status, 'last_on', (last_at at time zone 'America/Los_Angeles')::date,
     'steps', jsonb_build_object('usawp', p.usaw_expires is not null and p.usaw_expires >= today,
       'agreements', public.missing_agreement(me) is null, 'membership', public.member_covers(me, now())));
+end;
+$$;
+
+--
+-- Name: new_account_problem(uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.new_account_problem(p_user uuid, p_starts timestamp with time zone) RETURNS text
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare rule text;
+begin
+  select st.new_account_booking into rule from public.settings st where st.id = 1;
+  if rule = 'any' or public.account_cleared(p_user) is not null then return null; end if;
+  if rule = 'none' then
+    return 'New accounts need the club''s OK before booking. Ask a coach to clear yours.';
+  end if;
+  if p_starts is null then
+    return 'New accounts need the club''s OK for tournaments. Ask a coach to clear yours.';
+  end if;
+  if extract(isodow from p_starts at time zone 'America/Los_Angeles') = 6 then return null; end if;
+  return 'New accounts start with Saturday practices. Ask a coach to clear yours for other days.';
 end;
 $$;
 
@@ -13890,6 +14010,8 @@ begin
   if tier.id is not null and not tier.can_sign_up then
     return 'Your account cannot sign up right now. Talk to a coach.';
   end if;
+  missing := public.new_account_problem(p_user, null);
+  if missing is not null then return missing; end if;
   if owed is not null then return owed; end if;
   missing := public.missing_agreement(p_user);
   if missing = 'code_of_conduct' then return 'Accept the code of conduct on your Account page first.'; end if;
@@ -17201,6 +17323,8 @@ CREATE TABLE public.settings (
     self_pause_max_days integer DEFAULT 60 NOT NULL,
     self_pause_per_year integer DEFAULT 2 NOT NULL,
     roster_names text DEFAULT 'been'::text NOT NULL,
+    new_account_booking text DEFAULT 'any'::text NOT NULL,
+    new_accounts_since timestamp with time zone,
     CONSTRAINT settings_auto_promote_hours_check CHECK ((auto_promote_hours >= 0)),
     CONSTRAINT settings_bookings_paused_note_check CHECK ((char_length(bookings_paused_note) <= 300)),
     CONSTRAINT settings_cap_tie_days_check CHECK (((cap_tie_days >= 0) AND (cap_tie_days <= 60))),
@@ -17212,6 +17336,7 @@ CREATE TABLE public.settings (
     CONSTRAINT settings_incident_report_url_check CHECK (((incident_report_url ~* '^https://[^[:space:]]+$'::text) AND (char_length(incident_report_url) <= 500))),
     CONSTRAINT settings_late_booking_hours_check CHECK (((late_booking_hours >= 0) AND (late_booking_hours <= 336))),
     CONSTRAINT settings_late_refund_pct_check CHECK (((late_refund_pct >= 0) AND (late_refund_pct <= 100))),
+    CONSTRAINT settings_new_account_booking_check CHECK ((new_account_booking = ANY (ARRAY['any'::text, 'saturdays'::text, 'none'::text]))),
     CONSTRAINT settings_new_player_dropins_check CHECK (((new_player_dropins >= 1) AND (new_player_dropins <= 50))),
     CONSTRAINT settings_olympic_club_cents_check CHECK ((olympic_club_cents >= 0)),
     CONSTRAINT settings_pack_bootcamp_check CHECK ((char_length(pack_bootcamp) <= 60)),
@@ -17316,6 +17441,18 @@ COMMENT ON COLUMN public.settings.new_player_from IS 'Someone whose first practi
 --
 
 COMMENT ON COLUMN public.settings.roster_names IS 'Who sees names on rosters: signed_in, been (to a practice), going (to that one) or numbers (nobody).';
+
+--
+-- Name: COLUMN settings.new_account_booking; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.new_account_booking IS 'What an account can book until an admin clears it: any, saturdays or none.';
+
+--
+-- Name: COLUMN settings.new_accounts_since; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.new_accounts_since IS 'When new_account_booking last stopped being any; accounts made before then count as cleared. Kept by a trigger.';
 
 --
 -- Name: signup_checkout_attempts; Type: TABLE; Schema: public; Owner: -
@@ -19427,10 +19564,16 @@ CREATE TRIGGER forget_closed_lifecycle AFTER UPDATE OF closed_at ON public.profi
 CREATE TRIGGER forget_closed_referee AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN ((new.closed_at IS NOT NULL)) EXECUTE FUNCTION public.forget_closed_referee();
 
 --
+-- Name: settings keep_new_accounts_since; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER keep_new_accounts_since BEFORE UPDATE OF new_account_booking, new_accounts_since ON public.settings FOR EACH ROW EXECUTE FUNCTION public.keep_new_accounts_since();
+
+--
 -- Name: settings log_safety_settings; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER log_safety_settings AFTER UPDATE OF incident_report_url, financial_aid_email, new_player_dropins, new_player_from, roster_names ON public.settings FOR EACH ROW EXECUTE FUNCTION public.log_safety_settings();
+CREATE TRIGGER log_safety_settings AFTER UPDATE OF incident_report_url, financial_aid_email, new_player_dropins, new_player_from, roster_names, new_account_booking ON public.settings FOR EACH ROW EXECUTE FUNCTION public.log_safety_settings();
 
 --
 -- Name: pack_purchases pack_purchases_credit_back; Type: TRIGGER; Schema: public; Owner: -
@@ -21324,6 +21467,13 @@ REVOKE ALL ON FUNCTION public.account_balance(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.account_balance(p_user uuid) TO service_role;
 
 --
+-- Name: FUNCTION account_cleared(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.account_cleared(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.account_cleared(p_user uuid) TO service_role;
+
+--
 -- Name: FUNCTION account_closing(p_user uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -21974,6 +22124,14 @@ GRANT ALL ON FUNCTION public.club_events_feed() TO authenticated;
 REVOKE ALL ON FUNCTION public.coach_account_credit(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_account_credit(p_user uuid) TO service_role;
 GRANT ALL ON FUNCTION public.coach_account_credit(p_user uuid) TO authenticated;
+
+--
+-- Name: FUNCTION coach_accounts_to_clear(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_accounts_to_clear() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_accounts_to_clear() TO service_role;
+GRANT ALL ON FUNCTION public.coach_accounts_to_clear() TO authenticated;
 
 --
 -- Name: FUNCTION coach_activity(p_user uuid, p_before bigint, p_limit integer); Type: ACL; Schema: public; Owner: -
@@ -22647,6 +22805,14 @@ GRANT ALL ON FUNCTION public.coach_set_blocked(p_user uuid, p_blocked boolean, p
 REVOKE ALL ON FUNCTION public.coach_set_bookings_paused(p_paused boolean, p_note text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_set_bookings_paused(p_paused boolean, p_note text) TO service_role;
 GRANT ALL ON FUNCTION public.coach_set_bookings_paused(p_paused boolean, p_note text) TO authenticated;
+
+--
+-- Name: FUNCTION coach_set_cleared(p_user uuid, p_cleared boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_set_cleared(p_user uuid, p_cleared boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_set_cleared(p_user uuid, p_cleared boolean) TO service_role;
+GRANT ALL ON FUNCTION public.coach_set_cleared(p_user uuid, p_cleared boolean) TO authenticated;
 
 --
 -- Name: FUNCTION coach_set_complimentary(p_user uuid, p_on boolean, p_note text, p_grant_reason text); Type: ACL; Schema: public; Owner: -
@@ -23563,6 +23729,13 @@ REVOKE ALL ON FUNCTION public.join_problem(p_user uuid, p_practice uuid) FROM PU
 GRANT ALL ON FUNCTION public.join_problem(p_user uuid, p_practice uuid) TO service_role;
 
 --
+-- Name: FUNCTION keep_new_accounts_since(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.keep_new_accounts_since() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.keep_new_accounts_since() TO service_role;
+
+--
 -- Name: FUNCTION link_checkout_invoice(p_invoice text, p_subscription text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -23884,6 +24057,13 @@ GRANT ALL ON FUNCTION public.my_volunteering() TO authenticated;
 REVOKE ALL ON FUNCTION public.my_welcome_back() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_welcome_back() TO service_role;
 GRANT ALL ON FUNCTION public.my_welcome_back() TO authenticated;
+
+--
+-- Name: FUNCTION new_account_problem(p_user uuid, p_starts timestamp with time zone); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.new_account_problem(p_user uuid, p_starts timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.new_account_problem(p_user uuid, p_starts timestamp with time zone) TO service_role;
 
 --
 -- Name: FUNCTION on_auth_user_staff_invite(); Type: ACL; Schema: public; Owner: -
