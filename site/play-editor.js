@@ -1,3 +1,4 @@
+// @ts-check
 // Coach play editor: draw or change a play on a phone without touching JSON.
 // Loaded only when a coach opens "New play" or "Edit" from site/plays.js.
 // Every cap, the ball and the arrow work by touch, mouse or keyboard (Tab, arrow keys, Enter, Escape).
@@ -79,9 +80,15 @@ const TEMPLATES = {
   },
 };
 
+/** @typedef {[number, number]} PoolPoint */
+/** @typedef {{ at: Record<string, PoolPoint>, say?: string, name?: string, ball?: PoolPoint,
+ * line?: PoolPoint[], shooter?: string, jobs?: Record<string, string> }} DraftStep */
+
 // Clean a draft step down to the exact shape play_problem() expects in Postgres.
+/** @param {DraftStep[]} steps @param {string} kind */
 function cleanSteps(steps, kind) {
   return steps.map((s) => {
+    /** @type {DraftStep} */
     const out = { at: {} };
     for (const [spot, pt] of Object.entries(s.at || {})) {
       out.at[spot] = [clamp(pt[0], 0, 720), clamp(pt[1], 0, 415)];
@@ -97,6 +104,7 @@ function cleanSteps(steps, kind) {
       out.line = s.line.slice(0, 6).map(([x, y]) => [clamp(x, 0, 720), clamp(y, 0, 415)]);
       if (s.shooter && out.at[s.shooter]) out.shooter = s.shooter;
     }
+    /** @type {Record<string, string>} */
     const jobs = {};
     for (const [spot, text] of Object.entries(s.jobs || {})) {
       const t = (text || "").trim();
@@ -116,6 +124,7 @@ function offenseInBox(step) {
 }
 
 // Where a point is, in the words a coach uses: the lines are at 2, 5 and 6 meters, and the goal is at the top.
+/** @param {PoolPoint} point */
 function whereIs([x, y]) {
   const side = x < 241 ? "left" : x > 478 ? "right" : "center";
   const depth = y < 61
@@ -153,7 +162,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
     aim: null, // where the keyboard's next arrow point goes
     arrowFrom: null, // the cap or ball the keyboard started the arrow from
     nudging: null, // what the arrow keys are moving: one Undo takes back the whole move
-    preview: false,
+    preview: /** @type {false | "play" | "quiz"} */ (false),
     dirty: false,
     error: null,
     history: [],
@@ -223,6 +232,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
     said.textContent = "Point " + (points + 1) + ": " + whereIs(pt) + ".";
   }
 
+  /** @param {SVGSVGElement} pool @param {MouseEvent} event @returns {PoolPoint} */
   function svgPoint(pool, event) {
     const rect = pool.getBoundingClientRect();
     const x = ((event.clientX - rect.left) / rect.width) * 720;
@@ -299,6 +309,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
     if (state.steps.length >= 40) return;
     pushUndo();
     const prev = state.steps[state.index];
+    /** @type {DraftStep} */
     const next = {
       at: clone(prev.at),
       ...(prev.ball ? { ball: clone(prev.ball) } : {}),
@@ -434,6 +445,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
             inRoot("undo").disabled = false; // moving a cap doesn't redraw the buttons
           }
           const far = event.shiftKey ? 10 : 2, [x, y] = at(key);
+          /** @type {PoolPoint} */
           const pt = [clamp(x + by[0] * far, 12, 708), clamp(y + by[1] * far, 12, 403)];
           if (key === "aim") state.aim = pt;
           else {

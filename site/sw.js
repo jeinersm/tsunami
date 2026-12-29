@@ -1,6 +1,9 @@
+/// <reference lib="webworker" />
+// @ts-check
 // Phone alerts (033_push_alerts.sql): show what the server sends, and open the app at the right page when tapped.
 // The app always loads fresh from the network. Only the small offline page is kept here, shown when opening the app gets
 // no answer at all; each published version replaces it.
+const worker = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self));
 const CACHE = "offline-__BUILD__";
 const PREFS = "tsunami-prefs";
 const DISCREET_KEY = "/__prefs/discreet-push";
@@ -14,16 +17,16 @@ const OFFLINE_FILES = [
   "styles.css?v=__BUILD__",
   "icons/logo-light.png",
 ];
-self.addEventListener("install", (e) => {
-  self.skipWaiting();
+worker.addEventListener("install", (e) => {
+  worker.skipWaiting();
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(OFFLINE_FILES)));
 });
-self.addEventListener("activate", (e) =>
+worker.addEventListener("activate", (e) =>
   e.waitUntil((async () => {
     for (const name of await caches.keys()) if (name !== CACHE && name !== PREFS) await caches.delete(name);
     // Lets the browser ask for the page while this file starts up, so opening the app is no slower.
-    await self.registration.navigationPreload?.enable();
-    await self.clients.claim();
+    await worker.registration.navigationPreload?.enable();
+    await worker.clients.claim();
   })()));
 
 async function offlinePage() {
@@ -32,6 +35,7 @@ async function offlinePage() {
   // answer that was redirected.
   return page ? new Response(await page.blob(), { headers: { "Content-Type": "text/html; charset=utf-8" } }) : null;
 }
+/** @param {FetchEvent} e */
 async function openPage(e) {
   try {
     const res = (await e.preloadResponse) || await fetch(e.request);
@@ -46,6 +50,7 @@ async function openPage(e) {
 const STAMPED = CACHE !== "offline-__BUILD__";
 const BUILD_TAG = CACHE.slice("offline-".length);
 
+/** @param {Request} req */
 async function cacheFirst(req) {
   const cached = await caches.match(req);
   if (cached) return cached;
@@ -57,7 +62,7 @@ async function cacheFirst(req) {
   return res;
 }
 
-self.addEventListener("fetch", (e) => {
+worker.addEventListener("fetch", (e) => {
   if (e.request.mode === "navigate") return e.respondWith(openPage(e));
   const url = new URL(e.request.url);
   if (url.origin !== location.origin || e.request.method !== "GET") return;
@@ -76,7 +81,8 @@ self.addEventListener("fetch", (e) => {
   }
 });
 
-self.addEventListener("push", (e) => {
+worker.addEventListener("push", (e) => {
+  /** @type {{ title?: string, body?: string, url?: string }} */
   let d = {};
   try {
     d = e.data ? e.data.json() : {};
@@ -85,7 +91,7 @@ self.addEventListener("push", (e) => {
   }
   e.waitUntil((async () => {
     const discreet = await caches.open(PREFS).then((c) => c.match(DISCREET_KEY)).catch(() => null);
-    await self.registration.showNotification(discreet ? "Practice update" : d.title || "SF Tsunami", {
+    await worker.registration.showNotification(discreet ? "Practice update" : d.title || "SF Tsunami", {
       body: discreet ? "Open the app to see details." : d.body || "",
       icon: "icons/icon-192.png",
       badge: "icons/icon-192.png",
@@ -102,21 +108,21 @@ function safeNotificationUrl(raw, scope, origin) {
   return new URL("/", scope).href;
 }
 
-self.addEventListener("notificationclick", (e) => {
+worker.addEventListener("notificationclick", (e) => {
   e.notification.close();
   const url = safeNotificationUrl(
     e.notification.data && e.notification.data.url,
-    self.registration.scope,
-    self.location.origin,
+    worker.registration.scope,
+    worker.location.origin,
   );
   e.waitUntil((async () => {
-    const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const open = await worker.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const c of open) {
-      if (new URL(c.url).origin !== self.location.origin) continue;
+      if (new URL(c.url).origin !== worker.location.origin) continue;
       await c.focus();
       if ("navigate" in c) await c.navigate(url).catch(() => {});
       return;
     }
-    await self.clients.openWindow(url);
+    await worker.clients.openWindow(url);
   })());
 });

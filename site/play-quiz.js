@@ -1,3 +1,4 @@
+// @ts-check
 // Position quizzes: auto-generated from any saved play with zero extra coach work.
 // Loaded only when a player taps "Quiz me" on a play. Keeps private scores locally (no leaderboard).
 import { arrowNodes, ballNode, capNode, isDefense, place, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
@@ -118,6 +119,7 @@ function buildChoiceQuestions(play, spotFilter, shuffle = false) {
       const step = steps[i];
       if (namedBallSteps.length >= 2 && norm(step.name) === "set") continue;
       const entries = Object.entries(step.jobs || {});
+      /** @type {[RegExp, string][]} */
       const rules = [
         [/\b(challenge|block|shot\s*block|press|close\s*out)\b/i, "Who challenges or blocks the shot?"],
         [/\b(drop|help|slough|crash)\b/i, "Who drops to set?"],
@@ -256,7 +258,7 @@ function quizPool(play, q, revealed, tapPoint, onTap) {
 export function playQuiz(play, { onClose, recordScores = true }) {
   const steps = play.body.steps || [];
   const quizSpots = [...new Set(steps.flatMap((s) => Object.keys(s.jobs || {})))].sort((a, b) =>
-    isDefense(a) - isDefense(b) || a.localeCompare(b)
+    Number(isDefense(a)) - Number(isDefense(b)) || a.localeCompare(b)
   );
   const canTap = buildTapQuestions(play, null).length >= 1;
   const formation = formationLabel(play);
