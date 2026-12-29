@@ -7,7 +7,7 @@ Coaches run practices, events and tournaments, member tiers, payments and refund
 Stack: **Supabase** (Postgres, Auth, Edge Functions) + **Stripe Checkout** + a static site in `site/` using supabase-js.
 Supabase project: `vpmfdpfyziyjyicebbcc`. Live at https://app.tsunamipolo.org.
 
-This file is setup and running the tests. Current status and what is left are in [HANDOFF.md](HANDOFF.md).
+This file covers setup and running the tests.
 
 ## Install on a phone
 
@@ -34,7 +34,6 @@ Open **Tsunami** from your Home Screen and sign in. Practice signup and payment 
 | Every test suite in detail, including the live checks | [docs/testing.md](docs/testing.md) |
 | What has been verified, and what has not | [docs/verification.md](docs/verification.md) |
 | The migrations to Dec 25 in one line each, and the status log to Dec 22 | [docs/history.md](docs/history.md) |
-| The road to "gold star" quality | [docs/gold-star-plan.md](docs/gold-star-plan.md) |
 | Switch-over from TeamUp | [run sheet](docs/cutover-run-sheet-template.md) and [member announcement](docs/member-announcement-draft.md) |
 
 ## What is in the repo
@@ -49,7 +48,6 @@ Open **Tsunami** from your Home Screen and sign in. Practice signup and payment 
 | `PRIVACY_POLICY_DRAFT.md` | Approved by James (Dec 24) and checked against what the app does. Not published yet; James publishes it through Coach tools, Setup. |
 | `tests/` | Database tests, function tests, browser checks, a rush test, and live checks against the real project (see Testing). |
 | `scripts/` | Backups and restore, the schema snapshot, the pre-publish production check, the nightly drift check, SQL through the Management API. |
-| `prototype/artifact-index.html` | The earlier claude.ai prototype the site was ported from. Reference only. |
 
 ## Setup
 

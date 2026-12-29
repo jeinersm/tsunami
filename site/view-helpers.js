@@ -217,7 +217,7 @@ export function tabKeys(e) {
   next.click();
 }
 
-// An explanation before a screen's main content (gold star plan F34): one line, and the rest opens on a tap.
+// An explanation before a screen's main content: one line, and the rest opens on a tap.
 export const explain = (line, more) => [
   h("p", { class: "sub", text: line }),
   h(

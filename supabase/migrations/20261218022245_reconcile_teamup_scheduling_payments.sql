@@ -146,7 +146,7 @@ create trigger profiles_closed_027 before update of closed_at on public.profiles
   when (old.closed_at is null and new.closed_at is not null) execute function public.forget_closed_027();
 revoke execute on function public.forget_closed_027() from public, anon, authenticated;
 
--- 040: players book a session they went to, until 3 days after it started (TeamUp's rule, TEAMUP_AUDIT.md).
+-- 040: players book a session they went to, until 3 days after it started (TeamUp's rule).
 --
 -- Until now a session could not be booked once it ended. A player who came without booking (or whose booking failed)
 -- can now book it afterwards, at the price they would have paid, so attendance and money line up. The window is
@@ -288,7 +288,7 @@ $$;
 
 revoke execute on function public.plural_text(int, text), public.booking_closes_at(uuid) from public, anon, authenticated;
 
--- 041: account credit, as TeamUp had it (TEAMUP_AUDIT.md gap 3).
+-- 041: account credit, as TeamUp had it.
 --
 -- A player's credit is a dollar balance kept here, not in Stripe: admins add or remove it with a note, or refund part
 -- of a payment as credit instead of to the card. When a player books, credit is spent before the card: a booking it
@@ -847,7 +847,7 @@ grant execute on function public.coach_change_account_credit(uuid, int, text), p
   public.my_account_credit(), public.coach_account_credit(uuid), public.my_data(), public.claim_spot(uuid, text),
   public.my_price(uuid) to authenticated;
 
--- 042: pausing a membership, for an injury or travel (TEAMUP_AUDIT.md: TeamUp's "hold"; needed at launch).
+-- 042: pausing a membership, for an injury or travel.
 --
 -- An admin pauses a member from one date to another (Pacific dates, both included). Practices on those days are not
 -- covered: they are priced as drop-ins, and the member's tier is drop-in. The membership itself is untouched (they
@@ -1083,7 +1083,7 @@ create trigger profiles_closed_030 after update of closed_at on public.profiles 
   when (old.closed_at is null and new.closed_at is not null) execute function public.forget_closed_030();
 revoke execute on function public.forget_closed_030() from public, anon, authenticated;
 
--- 043: the bootcamp 4-pack, sold here (TEAMUP_AUDIT.md: "$65, never expires, one purchase per customer, 4 uses").
+-- 043: the bootcamp 4-pack, sold here.
 --
 -- A player buys it on their Account page. It grants a credits row (005) good for pack_sessions bootcamp sessions that
 -- never expires. One per person per bootcamp (James, Dec 15: "not more than one per bootcamp (we will likely run 1-2 per
@@ -1509,7 +1509,7 @@ grant execute on function public.coach_pack_refund_quote(uuid, uuid), public.coa
 revoke execute on function public.my_pack() from public, anon;
 grant execute on function public.my_pack() to authenticated;
 
--- 044: more reports for admins (TEAMUP_AUDIT.md gap 11): memberships renewing or ending soon, birthdays coming up,
+-- 044: more reports for admins: memberships renewing or ending soon, birthdays coming up,
 -- and who has account credit. The fourth, pauses, is coach_pauses (030). Birthdays never show the year.
 
 create or replace function public.coach_renewals(p_days int default 30)
@@ -1578,7 +1578,7 @@ $$;
 revoke execute on function public.coach_renewals(int), public.coach_birthdays(int), public.coach_credit_balances() from public, anon;
 grant execute on function public.coach_renewals(int), public.coach_birthdays(int), public.coach_credit_balances() to authenticated;
 
--- 045: phone alerts (web push), for the moments that matter before email is set up (TEAMUP_AUDIT.md gap 10).
+-- 045: phone alerts (web push), for the moments that matter before email is set up.
 --
 -- A player turns alerts on for a device from their Account page; the browser gives a push address and keys, kept in
 -- push_subscriptions. Alerts queue in push_outbox, only for people with a device:

@@ -1,4 +1,4 @@
--- Milestones and a season recap (docs/gold-star-plan.md, F47), from the attendance the database already keeps, here
+-- Milestones and a season recap, from the attendance the database already keeps, here
 -- and in TeamUp.
 --  * A season is a calendar year, Pacific time. In January the recap is still last year's.
 --  * What counts: a session the player had a confirmed spot in and wasn't marked a no-show for, once it has ended.

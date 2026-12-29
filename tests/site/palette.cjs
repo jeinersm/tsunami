@@ -1,4 +1,4 @@
-// The colours and sizes in site/styles.css (gold star plan F41 and F31): every one is named at the top of the file, each pair of text and
+// The colours and sizes in site/styles.css: every one is named at the top of the file, each pair of text and
 // background that the app uses is readable in light and dark, and the club's old blues stay out of everyday controls.
 // Needs no browser; smoke.cjs runs it.
 const fs = require("fs");

@@ -1,3 +1,4 @@
+// @ts-check
 // Members directory and detail actions for Coach tools. Member rules remain in the database.
 import { creditEntries, historyInto } from "./history-view.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
@@ -157,7 +158,7 @@ export function createCoachMembers({
     ];
   }
   function view({ members, days, now, tiers }) {
-    const filters = memberFilters(tiers, now);
+    const filters = /** @type {Array<[string, string, (m: any) => boolean]>} */ (memberFilters(tiers, now));
     const [, , matchesFilter] = filters.find(([key]) => key === filter) || filters[0];
     const matching = () => {
       const text = query.trim().toLowerCase();
@@ -506,7 +507,7 @@ export function createCoachMembers({
   function dropinBox(m, g, close) {
     const box = h("div", { id: "member-dropins" });
     rpc("coach_member_standing", { p_user: m.id }).then((r) => {
-      const reason = document.getElementById("comp_reason");
+      const reason = /** @type {HTMLInputElement | null} */ (document.getElementById("comp_reason"));
       if (reason && r.comp_reason && m.complimentary && g.compReason == null) {
         reason.value = g.compReason = r.comp_reason;
       }

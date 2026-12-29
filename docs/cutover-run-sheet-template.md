@@ -1,7 +1,7 @@
 # Switch-over run sheet (template)
 
 Copy this to the club's restricted storage before filling it in. **Never commit a filled-in copy**: it holds member
-names, exports and charges. The steps follow the gold-standard plan ("Can we switch from TeamUp?"). Every time is
+names, exports and charges. Every time is
 Pacific. For each step record who did it, when, the result, and where the evidence is.
 
 ## People
@@ -119,7 +119,7 @@ see. It is logged in the activity log with who and when.
 - **Stops:** players booking, joining or claiming from a waitlist, switching role, paying for a spot (card or account
   credit), and buying a membership or pack. Players see a red banner with the note.
 - **Keeps running:** the Stripe webhook (payments already made are recorded), refunds owed, the money check, emails
-  and alerts, cancelling, check-in, and coaches' own actions (coach adds near the start, coach charges, refunds).
+  and alerts, canceling, check-in, and coaches' own actions (coach adds near the start, coach charges, refunds).
 - **Nobody loses a spot:** while paused the waitlist is not moved up and held spots are not released. On resume, every
   hold that was live when the pause began gets back the time it lost (unless a coach filled its spot meanwhile), then
   each upcoming practice's waitlist is moved up.

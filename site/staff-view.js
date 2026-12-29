@@ -708,7 +708,7 @@ async function removePlayer(s) {
   );
 }
 /* ---------- coach tools: Practices, Members, Payments, Setup ---------- */
-// Four groups in one row (gold star plan F30). A group with one section opens it; the others open a short list.
+// Four groups in one row. A group with one section opens it; the others open a short list.
 const COACH_GROUPS = [
   ["Today", [["practices", "Practices"]]],
   ["People", [["members", "Members"], ["usawp", "USA Water Polo"], ["teamup", "TeamUp"], ["club", "Club records"]]],

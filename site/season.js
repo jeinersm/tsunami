@@ -1,5 +1,5 @@
 // @ts-check
-// The season recap (gold star plan F47): a picture of the player's own year, drawn on this phone, to share or save.
+// The season recap: a picture of the player's own year, drawn on this phone, to share or save.
 // Loaded when it is opened (practices-view.js). It shows only what my_season() returned, and no names.
 import { modal, toast } from "./app-state.js?v=__BUILD__";
 import { add, h, plural } from "./view-helpers.js?v=__BUILD__";

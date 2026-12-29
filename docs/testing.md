@@ -138,9 +138,9 @@ node tests/site/screens.cjs compare /tmp/before /tmp/after /tmp/report
 Not pictured: toasts (they leave on a timer), screens a scenario only passes through, the new-version notice, and the
 club's web fonts, which the tests don't download.
 
-**Colours** (`tests/site/palette.cjs`, part of the browser suite): every colour is a name from the top of `styles.css`,
+**Colors** (`tests/site/palette.cjs`, part of the browser suite): every color is a name from the top of `styles.css`,
 the listed pairs of text and background have 4.5:1 contrast in light and dark, and no blue is in everyday use. A new pair
-of colours needs a line there. The suite also fails on a screen with two main buttons.
+of colors needs a line there. The suite also fails on a screen with two main buttons.
 The same file checks the sizes: every text size, padding, margin, gap and corner in `styles.css` is one of the named
 steps, and no inline style could be a class. The rules are in [design-system.md](design-system.md).
 
@@ -148,7 +148,7 @@ steps, and no inline style could be a class. The rules are in [design-system.md]
 at least 44 by 44 pixels (24 in the team picker). Links inside a sentence are left out.
 
 **Real iPhone Safari** (`tests/site/safari.cjs`, the iPhone Safari workflow): creating an account, booking and paying,
-Back from Stripe, claiming a waitlist spot, cancelling, the keyboard and touch scrolling, in Mobile Safari on the newest
+Back from Stripe, claiming a waitlist spot, canceling, the keyboard and touch scrolling, in Mobile Safari on the newest
 iPhone simulator. It uses the browser suite's fake database and a stand-in for Stripe. Pictures of each journey are
 attached to the run. Appium does the tapping. On a Mac with Xcode, do what the workflow's steps do: start an iPhone, run
 `npm ci` in `tests/site/iphone`, then `node tests/site/safari.cjs`. Without a Mac, `DRIVER=chromedriver` runs the same

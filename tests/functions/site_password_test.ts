@@ -1,4 +1,4 @@
-// site/password.js: the rules for a new password, and the leaked-password check (gold star plan F2).
+// site/password.js: the rules for a new password, and the leaked-password check.
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { LEAKED, passwordProblem } from "../../site/password.js";
 

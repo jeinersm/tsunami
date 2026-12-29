@@ -1,4 +1,4 @@
-// New passwords (gold star plan F2, docs/gold-star-plan.md). Supabase enforces the minimum length and a lowercase
+// New passwords. Supabase enforces the minimum length and a lowercase
 // letter, an uppercase letter and a digit (Authentication, Sign In / Providers, Email, Password requirements). Its own
 // leaked-password check needs the Pro plan, and the club stays on Free, so the site asks HaveIBeenPwned's Pwned
 // Passwords range API itself: only the first 5 characters of the password's SHA-1 leave the browser, and padding hides

@@ -1,7 +1,7 @@
 # What has been verified, and what has not
 
 Moved from README.md on Dec 22, 2026. Later hosted rehearsals (Dec 21: Monthly renewal, Annual bank payment; Dec 22:
-pending refund) are in [history.md](history.md) and [gold-star-plan.md](gold-star-plan.md).
+pending refund) are in [history.md](history.md).
 
 Verified locally (Postgres 16, Deno 2.9, Chromium):
 - All database rules: checks in `tests/db_test.sql` (Dec 15), including TeamUp's rules, the TeamUp import, the
@@ -28,7 +28,7 @@ Verified locally (Postgres 16, Deno 2.9, Chromium):
   payment for one spot is refunded; a failed refund returns 500 so Stripe retries; forged signatures are rejected;
   memberships, membership invoices and dashboard refunds are recorded; a cancel in the late window refunds 50%; a
   coach's partial refund can be retried without refunding twice and cannot refund more than was paid; a refund
-  interrupted before Stripe, after Stripe or partway through a cancelled practice is finished once by the retry; a refund
+  interrupted before Stripe, after Stripe or partway through a canceled practice is finished once by the retry; a refund
   that fails after Stripe accepted it is undone once, however often Stripe says so, and is not sent again by itself. Not
   seen with Stripe itself yet: the rollout steps in docs/history.md end with a test card that does this.
 - All functions type-check; 130 function tests pass (Dec 18), including one membership Checkout per player (double taps,
@@ -53,7 +53,7 @@ now", the money report and CSV, 26 weeks of attendance, the activity log), and a
 profile is blanked, the sign-in is removed and can't be used again). Also:
 - Email sign-in; the live schedule, $15 price and MLK address; tapping Field holds the spot in the database and reaches
   the payment step; giving up a hold through `cancel-signup`; a membership confirms a goalie spot with no payment and
-  shows "1 of 8 practices used"; cancelling it; row-level security (a player sees only their own signups and profile);
+  shows "1 of 8 practices used"; canceling it; row-level security (a player sees only their own signups and profile);
   agreements recorded with their version; the coach's Practices, Members (with live counts), Payments and Setup tabs;
   a coach sets a player to Comp and that player is then confirmed for free; a coach adds an invite-only $85 event and
   a player is told it is invite only. Signed-in users can call only the player and coach database functions (each
@@ -73,11 +73,11 @@ site check (`tests/live/site_live.cjs`) passed 44 of 44 the same day. The test a
 (Dec 15, on the hosted site): the full payment run passed 65 of 65 in one run, the site check 44 of 44, the permission
 check (`tests/live/roles_live.py`) passed, and the check-in check (`tests/live/staff_live.cjs`) passed 29 of 29 with
 axe-core finding no WCAG 2.1 A or AA problems on its 7 screens (after fixing the four it found: team and check-in button
-names, the owed Pay button's contrast, and one initials colour). Stripe's hosted Checkout, Stripe's own webhook delivery
+names, the owed Pay button's contrast, and one initials color). Stripe's hosted Checkout, Stripe's own webhook delivery
 (the endpoint is on Stripe API version 2020-08-27) and the deployed functions, with nothing faked:
 - Paying $15 confirms the spot; the payment shows a receipt number and Stripe's receipt link.
-- Cancelling more than 24 hours before refunds $15 in Stripe, recorded once (the `charge.refunded` webhook does not
-  record it again). Cancelling 10 hours before refunds $7.50, counts as a late cancel, and shows Partly refunded.
+- Canceling more than 24 hours before refunds $15 in Stripe, recorded once (the `charge.refunded` webhook does not
+  record it again). Canceling 10 hours before refunds $7.50, counts as a late cancel, and shows Partly refunded.
 - A coach refunds $5 from Coach tools, Payments: the spot stays. The player then cancels in time and gets the $10 left,
   not $15. (This run found the bug fixed in `004_refund_left.sql`.)
 - A declined card (`4000 0000 0000 0002`) books nothing; the held spot can be given up.
@@ -86,11 +86,11 @@ names, the owed Pay button's contrast, and one initials colour). Stripe's hosted
 - An unpaid hold expires, someone else takes the only spot, then the old Checkout tab is paid: the player is told,
   the spot is not taken, the practice is not overbooked, and Stripe refunds the payment automatically, once.
 - Buying a Monthly membership through Checkout by ACH bank debit (Stripe's test bank) makes it active, records the $60
-  invoice with a receipt number, and covers a practice with no payment; Manage billing opens Stripe's billing portal, where cancelling reaches the
+  invoice with a receipt number, and covers a practice with no payment; Manage billing opens Stripe's billing portal, where canceling reaches the
   database (the portal is set to cancel at the end of the period).
 - A member signs up for a $25 event: the membership does not cover it, so they pay in Checkout, which names the event.
-  Cancelling in time refunds the $25. A "No refunds" event shows the tag, the cancel dialog says there is no refund,
-  and cancelling frees the spot with nothing refunded in Stripe.
+  Canceling in time refunds the $25. A "No refunds" event shows the tag, the cancel dialog says there is no refund,
+  and canceling frees the spot with nothing refunded in Stripe.
 - A coach makes a discount code, a second player adds it, a drop-in and a Monthly membership are half price in Stripe,
   and turning the code off sets the subscription to end. That player turns on Coach charges and pays once (Checkout
   saves the card for off-session use); a coach adds them to a session that already started and charges the saved card

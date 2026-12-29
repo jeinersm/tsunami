@@ -1,5 +1,4 @@
--- One switch to pause bookings and payments (gold-standard plan: "Publish while Tsunami is closed" during the switch
--- from TeamUp, and "Problem after opening"). An admin turns it on in Coach tools, Setup, with a note players see.
+-- One switch to pause bookings and payments during cutover or an incident. An admin turns it on in Coach tools, Setup, with a note players see.
 --
 -- While paused, nobody can start anything new that books or pays:
 --   booking, joining a waitlist, claiming a held spot or switching role (claim_spot, claim_held_spot, switch_role),

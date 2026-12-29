@@ -1,4 +1,4 @@
-// Reads the state diagrams in docs/ so tests can hold them to the code (gold star plan F22). Each diagram is a Mermaid
+// Reads the state diagrams in docs/ so tests can hold them to the code. Each diagram is a Mermaid
 // stateDiagram-v2 block placed right after a marker naming what it draws:
 //   <!-- states: public.signups.status -->
 // The marker names the table and column whose allowed values (an enum or a CHECK list in supabase/schema.sql) must be

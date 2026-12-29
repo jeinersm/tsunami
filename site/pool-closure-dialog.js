@@ -46,7 +46,7 @@ export function cancelPractice(p, urgentOnly, { act, isAdmin, modal, what }) {
     act(
       () => fn("cancel-practice", { practice_id: p.id }),
       (r) =>
-        "Cancelled. " + r.refunded + " refund" + (r.refunded === 1 ? "" : "s") + " sent." +
+        "Canceled. " + r.refunded + " refund" + (r.refunded === 1 ? "" : "s") + " sent." +
         (r.pending ? " " + r.pending + " awaiting Stripe." : "") +
         (r.failed && r.failed.length ? " " + r.failed.length + " failed; check Practices or Reports." : ""),
     );

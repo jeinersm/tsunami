@@ -147,7 +147,7 @@ def page(seen):
         "Every short message the site shows, written by `scripts/list_messages.py`; run it after changing one, and read",
         "the new line here. CI checks the list is current.",
         "",
-        "How they sound (gold star plan, F48): like a teammate. Short and plain, \"can't\" rather than \"cannot\", never",
+        "How they sound: like a teammate. Short and plain, \"can't\" rather than \"cannot\", never",
         "blaming the player. An error says what to do next. If money is involved, it says where the money is.",
         "",
         "`…` is filled in as the app runs, such as a name or a price, and a message built from parts is listed in parts.",

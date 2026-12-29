@@ -447,7 +447,7 @@ async function step(name, p, fn) {
       );
       await pl.goto(BASE + "/");
       await pl.locator("#p-" + FULL).getByRole("button", { name: "Join the field waitlist" }).click();
-      await toast(pl, "You are on the field waitlist");
+      await toast(pl, "You're on the field waitlist");
       ok(lastSignup(FULL).status === "waitlist", "the player is on the waitlist");
       sql(`update public.practices set field_cap = 2 where id = '${FULL}'`);
       const s = lastSignup(FULL);
