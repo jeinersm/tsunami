@@ -225,6 +225,7 @@ Migration from TeamUp
   that day and picks: cancel and refund (cards in full, membership practices and credits back, tournaments by their own
   refund date), or keep. Setup, "When a player is blocked" (`settings.suspension_spots`) says which answer it starts on:
   neither (the start), cancel or keep. Blocking doesn't cancel a membership, and the app doesn't tell the player.
+  The reason a coach writes is for coaches only (20261229235000): nothing a player loads or downloads includes it.
 - Reasons for aid (`grant_reason` on discount codes, Complimentary and coaches' credits): Financial aid
   (`scholarship`), Board member discount (`board_50`), Coach, Promotion or Other. The Treasurer report adds up the value
   by reason; free practices and credits are valued at the practice's drop-in price.
