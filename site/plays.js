@@ -3,7 +3,7 @@
 // a practice. Plays come only from the database, never from this public code. It decides who may see them (my_plays) and
 // refuses anything this file couldn't draw (play_problem).
 import { ask, busy, isStaff, S } from "./app-state.js?v=__BUILD__";
-import { arrowNodes, ballNode, capNode, isDefense, place, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
+import { arrowNodes, ballNode, capKey, capNode, isDefense, place, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { fill, h, plural } from "./view-helpers.js?v=__BUILD__";
 import { videoClipsBlock } from "./video-clips.js?v=__BUILD__";
@@ -23,7 +23,7 @@ export function playView(play, state = { step: 0, spot: null }) {
   if (state.step > last) state.step = 0;
   if (!choices.includes(state.spot)) state.spot = null;
 
-  const movers = Object.fromEntries(spots.map((spot) => [spot, capNode(spot, { class: "mover" })]));
+  const movers = Object.fromEntries(spots.map((spot) => [spot, capNode(spot, { class: "mover" }, play.formation)]));
   const ball = ballNode();
   const line = svg("g", {});
   // Someone who joins later waits, unseen, where they will appear, instead of flying in from the corner.
@@ -117,6 +117,7 @@ export function playView(play, state = { step: 0, spot: null }) {
     { class: "panel play" },
     h("h2", { text: play.title }),
     pool,
+    h("p", { class: "muted pool-key", text: capKey(spots, play.formation) }),
     ballRow,
     spotRow,
     h("div", { class: "msg info", role: "status" }, count, said, job),

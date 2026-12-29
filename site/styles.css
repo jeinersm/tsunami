@@ -407,7 +407,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .num{font-variant-numeric:tabular-nums;white-space:nowrap}
 .kv.total{border-bottom:0;padding-top:var(--sp-2);font-size:var(--fs-3)}
 /* Attendance chart: one series, so no legend; hairline grid; columns 24px at most with a 4px rounded top */
-.chart{position:relative;padding-left:34px;margin-top:var(--sp-3)}
+.chart{position:relative;padding-left:34px;padding-right:var(--sp-4);margin-top:var(--sp-3)}
 .chart .plot{position:relative;height:170px;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:var(--sp-1);align-items:end;border-bottom:1px solid var(--muted)}
 .chart .grid{position:absolute;left:0;right:0;height:0;border-top:1px solid var(--line);pointer-events:none}
 .chart .ytick{position:absolute;left:-34px;width:28px;text-align:right;font-size:var(--fs-1);line-height:1;color:var(--muted);transform:translateY(-50%);font-variant-numeric:tabular-nums}
@@ -417,6 +417,8 @@ ul.plain li{margin:var(--sp-2) 0}
 .chart .cap{position:absolute;left:50%;transform:translateX(-50%);font-size:var(--fs-1);font-weight:600;color:var(--text)}
 .chart .xl{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:var(--sp-1);margin-top:var(--sp-2);font-size:var(--fs-1);color:var(--muted)}
 .chart .xl span{white-space:nowrap;text-align:center;overflow:visible;width:0;justify-self:center}
+.chart .xl span:last-child{width:max-content;justify-self:end}
+@media (max-width:560px){.chart .xl .alt{visibility:hidden}}
 .chart .tip{position:absolute;top:-6px;transform:translate(-50%,-100%);background:var(--text);color:var(--card);font-size:var(--fs-2);line-height:1.35;padding:var(--sp-3) var(--sp-5);border-radius:var(--r-1);width:max-content;max-width:220px;text-align:center;pointer-events:none;z-index:2}
 .chart .tip[hidden]{display:none}
 .li.fixed{flex-wrap:nowrap}
@@ -524,7 +526,15 @@ ul.plain li{margin:var(--sp-2) 0}
 .editor-pool{touch-action:none;user-select:none}
 .editor-pool.drawing{cursor:crosshair}
 .editor-cap,.editor-ball{cursor:grab}
-.editor-cap.selected circle,.editor-cap.selected rect{filter:drop-shadow(0 0 6px var(--text))}
+.editor-cap:focus,.editor-ball:focus,.editor-aim:focus{outline:none}
+.focus-ring{fill:none;stroke:none}
+.editor-pool :focus-visible>.focus-ring{stroke:var(--water-ink);stroke-width:5}
+.editor-aim{pointer-events:none}
+.editor-aim path{stroke:var(--water-ink);stroke-width:4;stroke-linecap:round}
+.editor-aim .aim-back{stroke:var(--white);stroke-width:9}
+.pool-key{font-size:var(--fs-2);margin:0}
+@media (pointer:coarse){.editor-keys{display:none}}
+.editor-cap.selected>:is(circle,rect):not(.cap-mark,.focus-ring){filter:drop-shadow(0 0 6px var(--text))}
 .pool .box-mark{opacity:.35;stroke-dasharray:6 6}
 .pool .six-mark{opacity:.4;stroke-dasharray:6 6}
 .editor-field{display:grid;gap:var(--sp-2)}
