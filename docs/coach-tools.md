@@ -95,14 +95,15 @@ The row at the top has four groups: **Today** (Practices), **People** (Members, 
   rides and housing, and who has been registered with the organizers.
 - **Tiers** (off until an admin turns on Player tiers in Setup, Features): Drop In and Member are automatic (by
   membership). Add your own and put players on them. A tier controls who can sign up and early access in hours for
-  practices and for events. It never changes a price. Blocking a player works whether tiers are on or off.
+  practices and for events. It never changes a price. Blocking a player works whether tiers are on or off:
+  it can have a last day, and asks whether to cancel and refund the spots they hold or let them keep them.
 - **Payments**: every payment with a receipt number, filters by status (Paid, Partly refunded, Refunded) and practice
   date, totals, and a Refund button for any amount up to what is left. Refunds made in Stripe show up here too.
   Above it: **Still owed** (players a coach added who have not paid: Charge card, Copy Pay link, Mark paid, Waive) and
   **Failed membership payments** (Stripe's retries, and when coverage stops).
 - **Setup**: a **pause switch** for bookings and payments (admins; for the switch from TeamUp or a problem after
   opening: players cannot book, claim, switch role, pay or buy, while Stripe events, refunds, emails, canceling and
-  coach actions carry on; held spots get back the time lost on resume), **feature switches** (below), prices and refund rules (with who changed them last), **who sees names** on rosters (four choices, with an example of what each kind of player would see), **what new accounts can book** (any practice, Saturdays only, or nothing, until an admin clears them), tiers, agreements (code of conduct, privacy
+  coach actions carry on; held spots get back the time lost on resume), **feature switches** (below), prices and refund rules (with who changed them last), **who sees names** on rosters (four choices, with an example of what each kind of player would see), **what new accounts can book** (any practice, Saturdays only, or nothing, until an admin clears them), **what happens to spots when a player is blocked**, tiers, agreements (code of conduct, privacy
   policy and the USA Water Polo agreement, versioned; a new version keeps the statements players tick, one per line,
   unless the coach edits them, and asks everyone to agree again unless the coach unticks that; the USA Water Polo
   agreement has statements for members and for players on a trial, and players say which applies; "Fix text" never
