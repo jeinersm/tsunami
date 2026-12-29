@@ -215,6 +215,13 @@ Migration from TeamUp
   Francisco. Default rules: staff, players with linked TeamUp history and accounts made before the rule was turned on
   count as cleared, though an admin can hold one back; tournaments wait for an admin under both rules; an invite gets
   past it for one practice; coaches can add walk-ins; spots, holds and waitlist places people already have stay theirs.
+- Suspensions (James, Dec 28; built in 20261229230000). An admin blocks someone on the Members page, with an optional
+  last day (`profiles.tier_until`). While blocked they can't book or join a tournament, and see nobody else's name on
+  rosters, tournaments or club events, whatever "Who sees names" says. They can still sign in and pay what they owe. The
+  block covers practices through the last day, so they can book one after it. The admin sees the spots they hold through
+  that day and picks: cancel and refund (cards in full, membership practices and credits back, tournaments by their own
+  refund date), or keep. Setup, "When a player is blocked" (`settings.suspension_spots`) says which answer it starts on:
+  neither (the start), cancel or keep. Blocking doesn't cancel a membership, and the app doesn't tell the player.
 - Reasons for aid (`grant_reason` on discount codes, Complimentary and coaches' credits): Financial aid
   (`scholarship`), Board member discount (`board_50`), Coach, Promotion or Other. The Treasurer report adds up the value
   by reason; free practices and credits are valued at the practice's drop-in price.

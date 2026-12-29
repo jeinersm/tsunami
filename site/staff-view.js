@@ -898,6 +898,7 @@ function createCoachTools(mods) {
     copyEmails,
     isAdmin,
     tiersEnabled: () => featureOn("tiers"),
+    blockedSpots: () => S.settings?.suspension_spots || "ask",
     invalidateMembers: () => {
       S.members = null;
     },

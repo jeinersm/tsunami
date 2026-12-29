@@ -89,7 +89,8 @@ public.coach_save_plan(uuid,jsonb) | authenticated | coach,own
 public.coach_save_play(text,text,jsonb,text,uuid,boolean) | authenticated | coach,own
 public.coach_save_tournament_caps(uuid,jsonb) | authenticated | coach,own
 public.coach_save_video_clip(text,text,text,text) | authenticated | coach,own
-public.coach_set_blocked(uuid,boolean,text) | authenticated | coach
+public.coach_set_blocked(uuid,boolean,text,date) | authenticated | coach
+public.coach_spots_held(uuid,date) | authenticated | admin
 public.coach_set_bookings_paused(boolean,text) | authenticated | admin,own
 public.coach_set_complimentary(uuid,boolean,text,text) | authenticated | coach,own
 public.coach_set_features(jsonb) | authenticated | admin,own
