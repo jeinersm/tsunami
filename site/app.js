@@ -251,7 +251,7 @@ function rememberGate(practices) {
 // Pride, Splish, Montreal, holidays, lifetime milestones and a first practice: their code and styles load only while one of
 // them is on. HOLIDAYS is the days a holiday can fall on, Pacific time; seasonal.js knows which of them it is.
 const HOLIDAYS =
-  /^(03-(1[6-9]|2.|3.)|04-([01].|2[0-5])|05-(0[3-9]|1.|2[0-5])|06-..|07-(19|2.|3.)|09-(1[89]|2.|3.)|10-(0.|1[01]|2[5-9]|3.)|11-(2[5-9]|30)|12-01)$/;
+  /^(03-(1[6-9]|2.|3.)|04-..|05-([01].|2[0-8])|06-..|07-(19|2.|3.)|09-(1[7-9]|2.|3.)|10-(0.|1[0-4]|2[5-9]|3.)|11-(1[4-9]|2[05-9]|30)|12-01)$/;
 let dressing;
 function dressUp(gate) {
   if (S.seasonal) return S.seasonal.dress(gate);

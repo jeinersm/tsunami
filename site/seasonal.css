@@ -29,10 +29,13 @@
 
 /* Holidays dress the header only. Dore Alley, Folsom and Halloween darken it, so they give way to Olympic Club orange (dress). */
 /* These are tall, so the header scrolls away with the page on every screen, as it always does on a phone. */
-:is(.trans-day,.dore,.folsom,.ribbon) header.top{position:relative}
+:is(.trans-day,.lesbian,.bi,.rings,.dore,.folsom,.ribbon) header.top{position:relative}
 .rainbow header.top::after{content:"";display:block;height:10px}
-.trans-day header.top::after{content:"";display:block;height:50px}
+:is(.trans-day,.lesbian,.bi) header.top::after{content:"";display:block;height:50px}
 .trans-day header.top::after{background:linear-gradient(#5bcefa 20%,#f5a9b8 20% 40%,#fff 40% 60%,#f5a9b8 60% 80%,#5bcefa 80%)}
+.lesbian header.top::after{background:linear-gradient(#d52d00 20%,#ff9a56 20% 40%,#fff 40% 60%,#d362a4 60% 80%,#a30262 80%)}
+.bi header.top::after{background:linear-gradient(#d60270 40%,#9b4f96 40% 60%,#0038a8 60%)}
+.rings header.top::after{content:"";display:block;height:84px;background:url("seasonal/rings.svg") no-repeat center/auto 68px,linear-gradient(#e54a44 16.67%,#f28a37 16.67% 33.33%,#f0cb4b 33.33% 50%,#5aae6e 50% 66.67%,#438bc9 66.67% 83.33%,#8d61bd 83.33%)}
 .rainbow header.top::after{background:linear-gradient(90deg,#e54a44 16.67%,#f28a37 16.67% 33.33%,#f0cb4b 33.33% 50%,#5aae6e 50% 66.67%,#438bc9 66.67% 83.33%,#8d61bd 83.33%)}
 :is(.eurovision,.halloween,.easter) header.top::after{content:"";display:block;height:21px}
 .eurovision header.top::after{background:url("seasonal/sequins-gold.svg") repeat-x center/auto 21px}

@@ -26,8 +26,8 @@ const inJune = () => today().slice(5, 7) === "06";
 // "2027-07-29" as "July 29". Noon UTC is the same day in Pacific time.
 const longDay = (day) => F(Date.parse(day + "T12:00:00Z"), { month: "long", day: "numeric" });
 
-// Holidays that dress the header for a week: the day itself and the six days before it. When two weeks overlap, the day
-// that comes first has it, then the other. The Eurovision final moves, so each year's date is added by hand.
+// Holidays that dress the header for seven days, the last one the day itself. When two weeks overlap, the later one starts
+// when the earlier one ends and runs on past its own day, so it still gets seven. The Eurovision final moves, so each year's date is added by hand.
 const EUROVISION = { 2027: "05-15" };
 const BLACK = "#161413";
 // The last Sunday on or before a date: a month's last Sunday from its last day, its first from the 7th.
@@ -47,21 +47,45 @@ function easter(year) {
 const HOLIDAYS = [
   { on: easter, look: "easter", label: "Hunky Jesus week" },
   { on: () => "03-31", look: "trans-day", label: "Trans Visibility Week" },
+  { on: () => "04-26", look: "lesbian", label: "Lesbian Visibility Week" },
   { on: (year) => EUROVISION[year], look: "eurovision", label: "Douze points" },
   { on: () => "05-22", look: "rainbow", label: "Harvey Milk Day" },
+  { on: () => "06-26", look: "rings", label: "Marriage Equality Day" },
   { on: (year) => sunday(year, "07-31"), look: "dore", label: "Dore Alley week", bar: BLACK },
+  { on: () => "09-23", look: "bi", label: "Bi Visibility Week" },
   { on: (year) => sunday(year, "09-30"), look: "folsom", label: "Folsom week", bar: BLACK },
   { on: (year) => sunday(year, "10-07"), look: "rainbow", label: "Castro Street Fair" },
   { on: () => "10-11", look: "rainbow", label: "Coming Out Day" },
   { on: () => "10-31", look: "halloween", label: "Happy Halloween", bar: "#1c1210" },
+  { on: () => "11-20", look: "trans-day", label: "Trans Day of Remembrance" },
   { on: () => "12-01", look: "ribbon", label: "World AIDS Day" },
 ];
 function holiday() {
   const year = Number(today().slice(0, 4));
-  return HOLIDAYS.map((one) => ({ ...one, days: daysTo(year + "-" + one.on(year)) }))
-    .filter(({ days }) => days >= 0 && days < 7).sort((a, b) => a.days - b.days)[0] || null;
+  let free = -Infinity; // the first day, counted from today, that no earlier holiday has
+  for (
+    const one of HOLIDAYS.map((h) => ({ ...h, days: daysTo(year + "-" + h.on(year)) }))
+      .filter(({ days }) => !Number.isNaN(days)).sort((a, b) => a.days - b.days)
+  ) {
+    const start = Math.max(one.days - 6, free);
+    if (start <= 0 && start + 7 > 0) return one;
+    free = start + 7;
+  }
+  return null;
 }
-const LOOKS = ["trans-day", "eurovision", "dore", "folsom", "rainbow", "halloween", "easter", "ribbon"];
+const LOOKS = [
+  "trans-day",
+  "eurovision",
+  "dore",
+  "folsom",
+  "rainbow",
+  "halloween",
+  "easter",
+  "ribbon",
+  "lesbian",
+  "bi",
+  "rings",
+];
 
 function splish() {
   const event = S.splish;
