@@ -69,12 +69,12 @@ function sections(months) {
 function notes(r) {
   const [m, before] = r.months;
   return [
-    r.finished ? null : monthName(m.month, { year: undefined }) + " isn't over. These figures go through " +
-      reportDayText(m.through) + ".",
+    r.finished ? null : "These figures go through " + reportDayText(m.through) + ", because " +
+      new Date(m.month + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" }) + " isn't over.",
     r.teamup_through && r.teamup_through >= before.month && r.teamup_through < m.through
-      ? "TeamUp visits are counted through " + reportDayText(r.teamup_through) + ", the last ones imported."
+      ? "Attendance includes TeamUp practices through " + reportDayText(r.teamup_through) + ", the last day imported."
       : null,
-    "Money counts in the month it was paid, so a year's membership all lands in one month. Payments made in TeamUp aren't included.",
+    "Each payment counts in the month it was paid. A yearly membership counts in full that month. Payments made in TeamUp aren't in the app, so they aren't counted here.",
     m.money?.fees_unknown
       ? "Stripe's fee is missing for " + plural(m.money.fees_unknown, "payment") + ", so the total is a little high."
       : null,
@@ -83,7 +83,7 @@ function notes(r) {
 
 const paidFor = (m) =>
   m.money?.categories.length
-    ? "After refunds and fees: " +
+    ? "By type, after refunds and fees: " +
       m.money.categories.map((c) => c.name + " " + signed(c.net_cents)).join(", ") + "."
     : "";
 
@@ -151,6 +151,10 @@ export function boardSummaryView(r, month, today, changeMonth, act) {
       "section",
       { class: "panel" },
       h("h2", { text: "Board summary" }),
+      h("p", {
+        class: "sub",
+        text: "Print or email one month of club figures for the board.",
+      }),
       h(
         "label",
         { class: "f" },
@@ -163,7 +167,7 @@ export function boardSummaryView(r, month, today, changeMonth, act) {
           ),
         ),
       ),
-      h("label", { class: "f" }, "One good thing that happened to the team", words),
+      h("label", { class: "f" }, "One good thing that happened to the team, for the end of the page", words),
       h(
         "div",
         { class: "row end" },

@@ -969,10 +969,12 @@ async function testReports({ browser, base }) {
     "board summary: money left after costs shows only when every cost is known",
   );
   ok(
-    await board.getByText(/^TeamUp visits are counted through .* 20, the last ones imported\.$/).isVisible(),
+    await board.getByText(/^Attendance includes TeamUp practices through .* 20, the last day imported\.$/).isVisible(),
     "board summary: says how far TeamUp visits go",
   );
-  await t.p.getByLabel("One good thing that happened to the team").fill("Nine people came to their first practice.");
+  await t.p.getByLabel("One good thing that happened to the team, for the end of the page").fill(
+    "Nine people came to their first practice.",
+  );
   await t.p.getByRole("button", { name: "Save", exact: true }).click();
   await board.getByText("Nine people came to their first practice.").waitFor();
   await t.p.emulateMedia({ media: "print" });
@@ -994,7 +996,7 @@ async function testReports({ browser, base }) {
   await months.selectOption({ index: 0 });
   await t.p.getByRole("heading", { name: "One good thing", exact: true }).waitFor({ state: "detached" });
   ok(
-    await t.p.getByLabel("One good thing that happened to the team").inputValue() === "",
+    await t.p.getByLabel("One good thing that happened to the team, for the end of the page").inputValue() === "",
     "board summary: each month has its own good thing",
   );
   await months.selectOption({ index: 1 });

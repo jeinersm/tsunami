@@ -22,7 +22,7 @@ const REPORTS = [
   ["problems", "Problems", "Items to review and payment sync"],
   ["money", "Money", "Revenue and refunds"],
   ["treasurer", "Treasurer (501c3)", "Financial aid, deferred revenue and practice costs"],
-  ["board", "Board summary", "One month's attendance, money and new players"],
+  ["board", "Board summary", "One month of attendance, money and new players, to share with the board"],
   ["attendance", "Attendance", "Attendance by week and session"],
   ["members", "Members", "Renewals, birthdays, account credit and pauses"],
   ["volunteers", "Volunteers", "Finished shifts and ABC certificates"],
