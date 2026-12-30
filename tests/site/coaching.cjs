@@ -91,14 +91,20 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, practice
     t.p.evaluate(() => (window.__FIXTURES.log || []).filter(([k]) => k === "check_in").map(([, a]) => a));
   t = await page(browser, base, fx(), "#checkin/p-now");
   await t.p.getByRole("button", { name: /^All \(/ }).click();
+  // How far down the page the list starts. A weak signal takes seconds to fail, when the coach is on the next player.
+  const listTop = () =>
+    t.p.locator("#ci_list").evaluate((list) => Math.round(list.getBoundingClientRect().top + scrollY));
+  const top = await listTop();
   await cut(NO_SIGNAL);
   await t.p.getByRole("button", { name: "Check in Alex Park" }).click();
   await t.p.getByRole("button", { name: "Check in Bo Park" }).click();
   await t.p.getByText("2 check-ins waiting for a signal.", { exact: false }).waitFor();
+  const topNow = await listTop();
   ok(
     await t.p.locator(".ci-count b").innerText() === "2" && await t.p.getByText("Not sent yet").count() === 2,
     "check-in: with no signal, players show as here and as not sent yet",
   );
+  ok(topNow === top, "check-in: no signal doesn't push the players down under the coach's finger");
   // The roster loads again with the server's older answer.
   await t.p.evaluate(() => dispatchEvent(new Event("offline")));
   await t.p.waitForTimeout(400);
