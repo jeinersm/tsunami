@@ -123,6 +123,7 @@ begin
   if exists (
     select name from (values
       ('expire-holds', 'public.expire_holds()'),
+      ('practice-reminders', 'public.queue_practice_reminders()'),
       ('membership-reminders', 'public.queue_membership_reminders()'),
       ('money-check', 'public.request_money_check()'),
       ('push-alerts', 'public.request_push_send()'),

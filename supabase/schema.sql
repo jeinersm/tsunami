@@ -1657,6 +1657,7 @@ CREATE TABLE public.profiles (
     new_player boolean,
     abc_cert_expires date,
     cleared boolean,
+    practice_reminder_hours smallint,
     CONSTRAINT profiles_allergies_check CHECK ((char_length(allergies) <= 1000)),
     CONSTRAINT profiles_cap_numbers_added_check CHECK (((cap_numbers IS NULL) = (cap_numbers_added IS NULL))),
     CONSTRAINT profiles_cap_numbers_check CHECK (((array_ndims(cap_numbers) = 1) AND (array_lower(cap_numbers, 1) = 1) AND ((cardinality(cap_numbers) >= 1) AND (cardinality(cap_numbers) <= 3)) AND (array_position(cap_numbers, NULL::text) IS NULL) AND (cap_numbers <@ ARRAY['1'::text, '1A'::text, '2'::text, '3'::text, '4'::text, '5'::text, '6'::text, '7'::text, '8'::text, '9'::text, '10'::text, '11'::text, '12'::text, '13'::text, '14'::text, '15'::text]) AND ((cardinality(cap_numbers) < 2) OR (cap_numbers[1] <> cap_numbers[2])) AND ((cardinality(cap_numbers) < 3) OR ((cap_numbers[1] <> cap_numbers[3]) AND (cap_numbers[2] <> cap_numbers[3]))))),
@@ -1665,6 +1666,7 @@ CREATE TABLE public.profiles (
     CONSTRAINT profiles_gender_len CHECK ((char_length(gender) <= 200)),
     CONSTRAINT profiles_legal_name_check CHECK (((legal_name IS NULL) OR ((legal_name = btrim(legal_name)) AND ((char_length(legal_name) >= 1) AND (char_length(legal_name) <= 120))))),
     CONSTRAINT profiles_member_status_check CHECK ((member_status = ANY (ARRAY['active'::text, 'break'::text, 'social_only'::text]))),
+    CONSTRAINT profiles_practice_reminder_hours_check CHECK ((practice_reminder_hours = ANY (ARRAY[2, 4, 12, 24, 48]))),
     CONSTRAINT profiles_pronouns_len CHECK ((char_length(pronouns) <= 100))
 );
 
@@ -1759,6 +1761,12 @@ COMMENT ON COLUMN public.profiles.new_player IS 'Whether the new-player drop-in 
 COMMENT ON COLUMN public.profiles.cleared IS 'Whether they can book like everyone else, when an admin has decided. Null: worked out by account_cleared().';
 
 --
+-- Name: COLUMN profiles.practice_reminder_hours; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.profiles.practice_reminder_hours IS 'Hours before a practice the player wants a reminder. Empty: no reminders.';
+
+--
 -- Name: choose_usawp_membership(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1835,6 +1843,8 @@ CREATE TABLE public.signups (
     refund_tries integer DEFAULT 0 NOT NULL,
     pending_cancellation_refund_id text,
     pending_cancellation_refund_checked_at timestamp with time zone,
+    reminded_for timestamp with time zone,
+    open_told_at timestamp with time zone,
     CONSTRAINT signups_cancel_reason_check CHECK ((cancel_reason = ANY (ARRAY['self'::text, 'withdrew'::text, 'coach'::text, 'expired'::text, 'practice_cancelled'::text, 'blocked'::text]))),
     CONSTRAINT signups_credit_cents_check CHECK ((credit_cents >= 0)),
     CONSTRAINT signups_paid_via_check CHECK ((paid_via = ANY (ARRAY['membership'::text, 'stripe'::text, 'manual'::text, 'free'::text, 'comp'::text, 'credit'::text, 'teamup'::text, 'credit_account'::text]))),
@@ -1874,6 +1884,18 @@ COMMENT ON COLUMN public.signups.team IS 'Cap colour for this session, set by a 
 --
 
 COMMENT ON COLUMN public.signups.credit_cents IS 'Account credit put toward this spot. amount_cents is what the card pays.';
+
+--
+-- Name: COLUMN signups.reminded_for; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.signups.reminded_for IS 'The start time the player was reminded about, so a practice that moves gets a new reminder.';
+
+--
+-- Name: COLUMN signups.open_told_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.signups.open_told_at IS 'When someone on the waitlist was last told a spot is open to whoever claims it first.';
 
 --
 -- Name: claim_held_spot(uuid); Type: FUNCTION; Schema: public; Owner: -
@@ -1916,6 +1938,58 @@ begin
   update public.signups set status = 'confirmed', paid_via = price ->> 'via', amount_cents = 0, hold_expires_at = null,
     credit_id = (price ->> 'credit_id')::uuid
   where id = s.id returning * into s;
+  return s;
+end;
+$$;
+
+--
+-- Name: claim_open_spot(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.claim_open_spot(p_signup uuid) RETURNS public.signups
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare s public.signups; pr public.practices; st public.settings; v_practice uuid; price jsonb; owed text; cap int;
+begin
+  perform public.refuse_if_bookings_paused();
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  select practice_id into v_practice from public.signups where id = p_signup and user_id = auth.uid();
+  if not found then raise exception 'Signup not found.'; end if;
+  select * into pr from public.practices where id = v_practice for update;   -- one claim at a time
+  if pr.cancelled then raise exception 'This has been canceled.'; end if;
+  perform public.lock_membership_bucket(auth.uid(), pr.starts_at);
+  select * into s from public.signups where id = p_signup for update;
+  if s.status in ('confirmed', 'pending') then return s; end if;
+  if s.status <> 'waitlist' then raise exception 'You are no longer on this waitlist.'; end if;
+  if not public.first_to_claim(pr.starts_at) then
+    raise exception 'Open spots still go to the next person on the waitlist.';
+  end if;
+  owed := public.owed_problem(s.user_id);
+  if owed is not null then raise exception '%', owed; end if;
+  cap := case s.role when 'goalie' then pr.goalie_cap else pr.field_cap end;
+  if public.spots_taken(pr.id, s.role) >= cap then
+    raise exception 'Someone else claimed that spot first. You are still on the waitlist.';
+  end if;
+  price := public.pricing_for(s.user_id, pr.id);
+  if price ->> 'via' = 'blocked' then raise exception 'Your account cannot sign up right now. Talk to a coach.'; end if;
+  if price ->> 'via' = 'stripe' then
+    select * into st from public.settings;
+    update public.signups set status = 'pending', promoted_at = now(), amount_cents = (price ->> 'amount')::int,
+        hold_expires_at = least(now() + make_interval(mins => st.late_claim_minutes), pr.starts_at)
+      where id = s.id;
+    perform public.use_account_credit(s.id);
+  else
+    update public.signups set status = 'confirmed', promoted_at = now(), hold_expires_at = null, amount_cents = 0,
+        paid_via = price ->> 'via', credit_id = (price ->> 'credit_id')::uuid
+      where id = s.id;
+  end if;
+  -- Full again: if another spot opens, tell everyone still waiting, however recently they last heard.
+  if public.spots_taken(pr.id, s.role) >= cap then
+    update public.signups set open_told_at = null
+      where practice_id = pr.id and role = s.role and status = 'waitlist' and open_told_at is not null;
+  end if;
+  select * into s from public.signups where id = s.id;
   return s;
 end;
 $$;
@@ -2026,6 +2100,20 @@ CREATE FUNCTION public.clear_closed_legal_name() RETURNS trigger
     AS $$
 begin
   new.legal_name := null;
+  return new;
+end;
+$$;
+
+--
+-- Name: clear_closed_reminder(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.clear_closed_reminder() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+begin
+  new.practice_reminder_hours := null;
   return new;
 end;
 $$;
@@ -5664,6 +5752,32 @@ end;
 $$;
 
 --
+-- Name: coach_set_practice_types(uuid, text[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_set_practice_types(p_practice uuid, p_types text[]) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  every constant text[] := array['foundations', 'skills', 'conditioning', 'scrimmage'];
+  was text[]; is_kind text; chosen text[];
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  if p_types is null or not (p_types <@ every) then raise exception 'Choose from the practice types listed.'; end if;
+  select types, kind into was, is_kind from public.practices where id = p_practice for update;
+  if not found then raise exception 'Practice not found.'; end if;
+  if is_kind <> 'practice' then raise exception 'Only practices have a type.'; end if;
+  select coalesce(array_agg(x order by n), '{}') into chosen
+    from unnest(every) with ordinality as l(x, n) where x = any (p_types);
+  if chosen = was then return; end if;
+  update public.practices set types = chosen where id = p_practice;
+  perform public.log_action(auth.uid(), 'practice_edited', null, p_practice, 'Set the practice type for '
+    || public.session_label(p_practice) || ': ' || coalesce(nullif(array_to_string(chosen, ', '), ''), 'none'));
+end;
+$$;
+
+--
 -- Name: coach_set_role(text, public.app_role); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7546,7 +7660,8 @@ begin
   elsif not (s.status = 'pending' and s.hold_expires_at > now()) then
     -- This hold no longer reserves a place. Release it and give the role's waitlist first refusal.
     select exists (select 1 from public.signups
-      where practice_id = pr.id and role = s.role and status = 'waitlist') into has_waitlist;
+      where practice_id = pr.id and role = s.role and status = 'waitlist')
+      and not public.first_to_claim(pr.starts_at) into has_waitlist;
     if s.status = 'pending' then
       -- Keep attached credit available for the same payment if it can reclaim the spot.
       if not has_waitlist and s.credit_cents > 0 then perform public.lock_account_credit(s.user_id); end if;
@@ -7565,7 +7680,8 @@ begin
   if reason is not null then
     -- Keep a record so the player's history shows the charge next to its refund.
     insert into public.payments (user_id, signup_id, kind, description, amount_cents, stripe_id, receipt_url)
-      values (s.user_id, s.id, 'drop_in', desc_text || ' (spot not available, refunded)', p_amount, p_intent, p_receipt)
+      values (s.user_id, s.id, 'drop_in', desc_text || ' (spot not available, refunded)', p_amount, p_intent,
+        p_receipt)
       on conflict (stripe_id) do nothing;
     return jsonb_build_object('ok', false, 'reason', reason);
   end if;
@@ -8171,6 +8287,18 @@ CREATE FUNCTION public.first_practice_at(p_user uuid) RETURNS timestamp with tim
         and pr.kind <> 'event' and pr.ends_at <= now()),
     (select min(a.starts_at) from teamup.attendances a join teamup.customers c on c.email = a.email
       where c.linked_user = p_user and teamup.session_status(a.status, a.starts_at) = 'came'))
+$$;
+
+--
+-- Name: first_to_claim(timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.first_to_claim(p_start timestamp with time zone) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select p_start > now() and p_start - now() <= make_interval(mins => st.open_claim_minutes)
+  from public.settings st where st.id = 1;
 $$;
 
 --
@@ -8859,6 +8987,28 @@ begin
   end if;
   perform public.log_action(null, p_action, null, null, p_summary, p_details);
   return true;
+end;
+$$;
+
+--
+-- Name: log_waitlist_settings(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.log_waitlist_settings() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare actor uuid := public.current_actor(); changes text;
+begin
+  if actor is null then return null; end if;
+  changes := public.describe_changes(to_jsonb(old), to_jsonb(new),
+    '{"late_claim_hours": "short waitlist offers start (hours before)",
+      "late_claim_minutes": "short waitlist claim time (minutes)",
+      "open_claim_minutes": "open spots go to the first to claim (minutes before)"}');
+  if changes is not null then
+    perform public.log_action(actor, 'settings', null, null, 'Changed settings: ' || changes);
+  end if;
+  return null;
 end;
 $$;
 
@@ -10798,7 +10948,7 @@ CREATE FUNCTION public.promote_waitlist(p_practice uuid) RETURNS void
     SET search_path TO 'public'
     AS $$
 declare pr public.practices; st public.settings; r text; cap int; w public.signups; price jsonb; auto boolean;
-        until_ timestamptz; label text; bucket bigint;
+        until_ timestamptz; label text; bucket bigint; first_come boolean; closing timestamptz;
 begin
   if public.bookings_paused_message() is not null then return; end if;
   select * into pr from public.practices where id = p_practice for update;   -- one change to this list at a time
@@ -10813,10 +10963,40 @@ begin
   end loop;
   select * into st from public.settings;
   auto := pr.starts_at - now() > make_interval(hours => st.auto_promote_hours);
-  until_ := least(public.shift_counting(now(), st.promo_hold_minutes), pr.starts_at);
+  first_come := public.first_to_claim(pr.starts_at);
+  -- An offer made early ends where the short ones begin, but always lasts at least as long as a short one.
+  closing := pr.starts_at - make_interval(hours => st.late_claim_hours);
+  until_ := least(pr.starts_at, case
+    when now() >= closing then now() + make_interval(mins => st.late_claim_minutes)
+    else least(public.shift_counting(now(), st.promo_hold_minutes),
+               greatest(closing, now() + make_interval(mins => st.late_claim_minutes))) end);
   label := public.session_label(p_practice);
   foreach r in array array['field', 'goalie'] loop
     cap := case r when 'goalie' then pr.goalie_cap else pr.field_cap end;
+    if first_come then
+      -- Told once per opening: this can run several times while the same spot is free.
+      if public.spots_taken(p_practice, r) < cap then
+        for w in
+          select * from public.signups
+          where practice_id = p_practice and role = r and status = 'waitlist' and not public.owes(user_id)
+            and (open_told_at is null or open_told_at < now() - interval '5 minutes')
+          order by created_at, id for update skip locked
+        loop
+          price := public.pricing_for(w.user_id, p_practice);
+          if price ->> 'via' = 'blocked' then
+            update public.signups set status = 'cancelled', cancelled_at = now(), cancel_reason = 'blocked'
+              where id = w.id;
+          else
+            update public.signups set open_told_at = now() where id = w.id;
+            perform public.queue_email(w.user_id, 'promoted', 'First to claim: ' || label,
+              'A spot is open for ' || label || '. The first person to claim it'
+              || case when price ->> 'via' = 'stripe' then ' and pay' else '' end || ' gets it.'
+              || chr(10) || chr(10) || 'Claim it here: ' || st.site_url || '/#practice-' || p_practice, p_practice);
+          end if;
+        end loop;
+      end if;
+      continue;
+    end if;
     while public.spots_taken(p_practice, r) < cap loop
       -- 022: someone who owes for a session is passed over; they keep their place and are next once it is paid.
       select * into w from public.signups
@@ -10928,16 +11108,18 @@ $$;
 -- Name: public_schedule(integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.public_schedule(p_days integer DEFAULT 28) RETURNS TABLE(id uuid, kind text, name text, title text, address text, starts_at timestamp with time zone, ends_at timestamp with time zone, opens_at timestamp with time zone, fee_cents integer, field_cap integer, goalie_cap integer, field_taken integer, goalie_taken integer, waiting integer, cancelled boolean)
+CREATE FUNCTION public.public_schedule(p_days integer DEFAULT 28) RETURNS TABLE(id uuid, kind text, name text, title text, address text, starts_at timestamp with time zone, ends_at timestamp with time zone, opens_at timestamp with time zone, fee_cents integer, field_cap integer, goalie_cap integer, field_taken integer, goalie_taken integer, waiting integer, cancelled boolean, types text[])
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
   select p.id, p.kind, p.name, p.title, p.address, p.starts_at, p.ends_at, p.opens_at, p.fee_cents,
          p.field_cap, p.goalie_cap,
-         (select count(*) from public.signups s where s.practice_id = p.id and s.role = 'field' and s.status in ('pending', 'confirmed'))::int,
-         (select count(*) from public.signups s where s.practice_id = p.id and s.role = 'goalie' and s.status in ('pending', 'confirmed'))::int,
+         (select count(*) from public.signups s where s.practice_id = p.id and s.role = 'field'
+            and s.status in ('pending', 'confirmed'))::int,
+         (select count(*) from public.signups s where s.practice_id = p.id and s.role = 'goalie'
+            and s.status in ('pending', 'confirmed'))::int,
          (select count(*) from public.signups s where s.practice_id = p.id and s.status = 'waitlist')::int,
-         p.cancelled
+         p.cancelled, p.types
   from public.practices p
   where p.ends_at > now()
     and p.starts_at < now() + make_interval(days => least(greatest(coalesce(p_days, 28), 1), 90))
@@ -11065,6 +11247,53 @@ begin
       'Your ' || r.name || ' membership has ended. It was discounted with the code ' || r.code || ', which has ended.'
       || chr(10) || chr(10) || 'Renew in the app at full price or with a new code: ' || url || '/#account');
     update public.memberships set ended_notice_sub = r.stripe_subscription_id where user_id = r.user_id;
+    n := n + 1;
+  end loop;
+  return n;
+end;
+$$;
+
+--
+-- Name: queue_practice_reminders(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.queue_practice_reminders() RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare r record; n int := 0; says text; about text; address text;
+begin
+  select site_url into address from public.settings where id = 1;
+  for r in
+    select s.id, s.user_id, p.id as practice, p.starts_at, p.title, p.full_refund_by, p.refund_policy,
+           p.starts_at - make_interval(hours => f.practice_reminder_hours) as due
+    from public.practices p
+    join public.signups s on s.practice_id = p.id and s.status = 'confirmed'
+    join public.profiles f on f.id = s.user_id and f.closed_at is null and f.practice_reminder_hours is not null
+    where not p.cancelled and p.starts_at > now() and p.starts_at <= now() + interval '48 hours'
+      and s.reminded_for is distinct from p.starts_at
+      and now() >= p.starts_at - make_interval(hours => f.practice_reminder_hours)
+      and now() < p.starts_at - make_interval(hours => f.practice_reminder_hours) + interval '2 hours'
+      and greatest(s.created_at, coalesce(s.promoted_at, s.created_at))
+        < p.starts_at - make_interval(hours => f.practice_reminder_hours)
+    order by p.starts_at, s.id
+    for update of s skip locked
+  loop
+    update public.signups set reminded_for = r.starts_at where id = r.id;
+    about := 'Reminder: ' || public.session_label(r.practice);
+    says := 'You have a spot at ' || r.title || '. Can''t make it? '
+      || case when r.refund_policy <> 'none' and r.full_refund_by > now()
+           then 'Cancel by ' || to_char(r.full_refund_by at time zone 'America/Los_Angeles', 'FMHH12:MI AM "on" FMDay')
+             || ' to get your payment or your practice back.'
+           else 'Cancel your spot so someone else can play.' end;
+    if exists (select 1 from public.push_subscriptions where user_id = r.user_id) then
+      perform public.queue_push(r.user_id, 'reminder', about, says, '/#practice-' || r.practice);
+    else
+      perform public.queue_email(r.user_id, 'reminder', about, says || chr(10) || chr(10)
+        || 'See it here: ' || address || '/#practice-' || r.practice || chr(10) || chr(10)
+        || 'To change or stop these reminders, go to Practice reminders on your Account page: '
+        || address || '/#account', r.practice);
+    end if;
     n := n + 1;
   end loop;
   return n;
@@ -12959,6 +13188,23 @@ begin
   update public.profiles set member_status = p_status where id = auth.uid() and closed_at is null;
   if not found then raise exception 'Account unavailable.'; end if;
   return p_status;
+end;
+$$;
+
+--
+-- Name: set_my_practice_reminder(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_my_practice_reminder(p_hours integer) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if p_hours is not null and p_hours not in (2, 4, 12, 24, 48) then
+    raise exception 'Choose one of the reminder times listed.';
+  end if;
+  update public.profiles set practice_reminder_hours = p_hours where id = auth.uid() and closed_at is null;
+  if not found then raise exception 'Sign in first.'; end if;
 end;
 $$;
 
@@ -16836,6 +17082,7 @@ CASE
     ELSE '{}'::text[]
 END) STORED,
     lead_user_id uuid,
+    types text[] DEFAULT '{}'::text[] NOT NULL,
     CONSTRAINT practices_check CHECK ((ends_at > starts_at)),
     CONSTRAINT practices_eligibility_check CHECK ((eligibility = ANY (ARRAY['everyone'::text, 'tiers'::text, 'invite'::text]))),
     CONSTRAINT practices_fee_cents_check CHECK ((fee_cents >= 0)),
@@ -16843,7 +17090,8 @@ END) STORED,
     CONSTRAINT practices_goalie_cap_check CHECK ((goalie_cap >= 0)),
     CONSTRAINT practices_kind_check CHECK ((kind = ANY (ARRAY['practice'::text, 'event'::text, 'olympic_club'::text, 'bootcamp'::text]))),
     CONSTRAINT practices_late_refund_pct_check CHECK (((late_refund_pct >= 0) AND (late_refund_pct <= 100))),
-    CONSTRAINT practices_refund_policy_check CHECK ((refund_policy = ANY (ARRAY['standard'::text, 'none'::text])))
+    CONSTRAINT practices_refund_policy_check CHECK ((refund_policy = ANY (ARRAY['standard'::text, 'none'::text]))),
+    CONSTRAINT practices_types_check CHECK (((types <@ ARRAY['foundations'::text, 'skills'::text, 'conditioning'::text, 'scrimmage'::text]) AND (array_position(types, NULL::text) IS NULL) AND ((kind = 'practice'::text) OR (types = '{}'::text[]))))
 );
 
 --
@@ -16851,6 +17099,12 @@ END) STORED,
 --
 
 COMMENT ON COLUMN public.practices.lead_user_id IS 'The coach or admin leading this practice.';
+
+--
+-- Name: COLUMN practices.types; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.practices.types IS 'What kind of practice it is. Empty: not said.';
 
 --
 -- Name: payment_list; Type: VIEW; Schema: public; Owner: -
@@ -17385,6 +17639,9 @@ CREATE TABLE public.settings (
     new_account_booking text DEFAULT 'any'::text NOT NULL,
     new_accounts_since timestamp with time zone,
     suspension_spots text DEFAULT 'ask'::text NOT NULL,
+    late_claim_hours integer DEFAULT 3 NOT NULL,
+    late_claim_minutes integer DEFAULT 15 NOT NULL,
+    open_claim_minutes integer DEFAULT 30 NOT NULL,
     CONSTRAINT settings_auto_promote_hours_check CHECK ((auto_promote_hours >= 0)),
     CONSTRAINT settings_bookings_paused_note_check CHECK ((char_length(bookings_paused_note) <= 300)),
     CONSTRAINT settings_cap_tie_days_check CHECK (((cap_tie_days >= 0) AND (cap_tie_days <= 60))),
@@ -17395,10 +17652,13 @@ CREATE TABLE public.settings (
     CONSTRAINT settings_id_check CHECK ((id = 1)),
     CONSTRAINT settings_incident_report_url_check CHECK (((incident_report_url ~* '^https://[^[:space:]]+$'::text) AND (char_length(incident_report_url) <= 500))),
     CONSTRAINT settings_late_booking_hours_check CHECK (((late_booking_hours >= 0) AND (late_booking_hours <= 336))),
+    CONSTRAINT settings_late_claim_hours_check CHECK (((late_claim_hours >= 0) AND (late_claim_hours <= 48))),
+    CONSTRAINT settings_late_claim_minutes_check CHECK (((late_claim_minutes >= 5) AND (late_claim_minutes <= 120))),
     CONSTRAINT settings_late_refund_pct_check CHECK (((late_refund_pct >= 0) AND (late_refund_pct <= 100))),
     CONSTRAINT settings_new_account_booking_check CHECK ((new_account_booking = ANY (ARRAY['any'::text, 'saturdays'::text, 'none'::text]))),
     CONSTRAINT settings_new_player_dropins_check CHECK (((new_player_dropins >= 1) AND (new_player_dropins <= 50))),
     CONSTRAINT settings_olympic_club_cents_check CHECK ((olympic_club_cents >= 0)),
+    CONSTRAINT settings_open_claim_minutes_check CHECK (((open_claim_minutes >= 0) AND (open_claim_minutes <= 2880))),
     CONSTRAINT settings_pack_bootcamp_check CHECK ((char_length(pack_bootcamp) <= 60)),
     CONSTRAINT settings_pack_price_cents_check CHECK ((pack_price_cents > 0)),
     CONSTRAINT settings_pack_sessions_check CHECK (((pack_sessions >= 1) AND (pack_sessions <= 50))),
@@ -17520,6 +17780,24 @@ COMMENT ON COLUMN public.settings.new_accounts_since IS 'When new_account_bookin
 --
 
 COMMENT ON COLUMN public.settings.suspension_spots IS 'What blocking someone starts on for the spots they hold: ask, cancel (and refund) or keep.';
+
+--
+-- Name: COLUMN settings.late_claim_hours; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.late_claim_hours IS 'Within this many hours of the start, waitlist offers last late_claim_minutes and quiet hours don''t count.';
+
+--
+-- Name: COLUMN settings.late_claim_minutes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.late_claim_minutes IS 'Minutes to claim a waitlist offer close to the start.';
+
+--
+-- Name: COLUMN settings.open_claim_minutes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.open_claim_minutes IS 'Within this many minutes of the start, an open spot goes to the first person to claim it. 0: never.';
 
 --
 -- Name: signup_checkout_attempts; Type: TABLE; Schema: public; Owner: -
@@ -19601,6 +19879,12 @@ CREATE TRIGGER clear_closed_cohort AFTER UPDATE OF closed_at ON public.profiles 
 CREATE TRIGGER clear_closed_legal_name BEFORE UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN ((new.closed_at IS NOT NULL)) EXECUTE FUNCTION public.clear_closed_legal_name();
 
 --
+-- Name: profiles clear_closed_reminder; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER clear_closed_reminder BEFORE UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN ((new.closed_at IS NOT NULL)) EXECUTE FUNCTION public.clear_closed_reminder();
+
+--
 -- Name: profiles coach_charge_close_account; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -19641,6 +19925,12 @@ CREATE TRIGGER keep_new_accounts_since BEFORE UPDATE OF new_account_booking, new
 --
 
 CREATE TRIGGER log_safety_settings AFTER UPDATE OF incident_report_url, financial_aid_email, new_player_dropins, new_player_from, roster_names, new_account_booking, suspension_spots ON public.settings FOR EACH ROW EXECUTE FUNCTION public.log_safety_settings();
+
+--
+-- Name: settings log_waitlist_settings; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER log_waitlist_settings AFTER UPDATE OF late_claim_hours, late_claim_minutes, open_claim_minutes ON public.settings FOR EACH ROW EXECUTE FUNCTION public.log_waitlist_settings();
 
 --
 -- Name: pack_purchases pack_purchases_credit_back; Type: TRIGGER; Schema: public; Owner: -
@@ -22107,6 +22397,14 @@ GRANT ALL ON FUNCTION public.claim_held_spot(p_signup uuid) TO service_role;
 GRANT ALL ON FUNCTION public.claim_held_spot(p_signup uuid) TO authenticated;
 
 --
+-- Name: FUNCTION claim_open_spot(p_signup uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.claim_open_spot(p_signup uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.claim_open_spot(p_signup uuid) TO service_role;
+GRANT ALL ON FUNCTION public.claim_open_spot(p_signup uuid) TO authenticated;
+
+--
 -- Name: FUNCTION claim_spot(p_practice uuid, p_role text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -22127,6 +22425,13 @@ GRANT ALL ON FUNCTION public.clear_closed_cohort() TO service_role;
 
 REVOKE ALL ON FUNCTION public.clear_closed_legal_name() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.clear_closed_legal_name() TO service_role;
+
+--
+-- Name: FUNCTION clear_closed_reminder(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.clear_closed_reminder() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.clear_closed_reminder() TO service_role;
 
 --
 -- Name: FUNCTION clear_my_discount_code(); Type: ACL; Schema: public; Owner: -
@@ -22939,6 +23244,14 @@ GRANT ALL ON FUNCTION public.coach_set_positions(p_player uuid, p_set boolean, p
 GRANT ALL ON FUNCTION public.coach_set_positions(p_player uuid, p_set boolean, p_hole_d boolean, p_lefty boolean) TO authenticated;
 
 --
+-- Name: FUNCTION coach_set_practice_types(p_practice uuid, p_types text[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_set_practice_types(p_practice uuid, p_types text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_set_practice_types(p_practice uuid, p_types text[]) TO service_role;
+GRANT ALL ON FUNCTION public.coach_set_practice_types(p_practice uuid, p_types text[]) TO authenticated;
+
+--
 -- Name: FUNCTION coach_set_role(p_email text, p_role public.app_role); Type: ACL; Schema: public; Owner: -
 --
 
@@ -23571,6 +23884,13 @@ REVOKE ALL ON FUNCTION public.first_practice_at(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.first_practice_at(p_user uuid) TO service_role;
 
 --
+-- Name: FUNCTION first_to_claim(p_start timestamp with time zone); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.first_to_claim(p_start timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.first_to_claim(p_start timestamp with time zone) TO service_role;
+
+--
 -- Name: FUNCTION fmt_money(p_cents integer); Type: ACL; Schema: public; Owner: -
 --
 
@@ -23886,6 +24206,13 @@ GRANT ALL ON FUNCTION public.log_safety_settings() TO service_role;
 
 REVOKE ALL ON FUNCTION public.log_stripe_dispute(p_action text, p_dispute_id text, p_summary text, p_details jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_stripe_dispute(p_action text, p_dispute_id text, p_summary text, p_details jsonb) TO service_role;
+
+--
+-- Name: FUNCTION log_waitlist_settings(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.log_waitlist_settings() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_waitlist_settings() TO service_role;
 
 --
 -- Name: FUNCTION member_covers(p_user uuid, p_start timestamp with time zone); Type: ACL; Schema: public; Owner: -
@@ -24667,6 +24994,13 @@ REVOKE ALL ON FUNCTION public.queue_membership_reminders() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.queue_membership_reminders() TO service_role;
 
 --
+-- Name: FUNCTION queue_practice_reminders(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.queue_practice_reminders() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.queue_practice_reminders() TO service_role;
+
+--
 -- Name: FUNCTION queue_push(p_user uuid, p_kind text, p_title text, p_body text, p_url text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -25117,6 +25451,14 @@ GRANT ALL ON FUNCTION public.set_my_discount_code(p_code text) TO authenticated;
 REVOKE ALL ON FUNCTION public.set_my_member_status(p_status text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_my_member_status(p_status text) TO service_role;
 GRANT ALL ON FUNCTION public.set_my_member_status(p_status text) TO authenticated;
+
+--
+-- Name: FUNCTION set_my_practice_reminder(p_hours integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.set_my_practice_reminder(p_hours integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_my_practice_reminder(p_hours integer) TO service_role;
+GRANT ALL ON FUNCTION public.set_my_practice_reminder(p_hours integer) TO authenticated;
 
 --
 -- Name: FUNCTION set_my_season_match(p_on boolean); Type: ACL; Schema: public; Owner: -

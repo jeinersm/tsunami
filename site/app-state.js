@@ -4,7 +4,17 @@
 // or decides a rule: the database decides (see docs/architecture.md).
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { dialogOpened, showProblem } from "./problems.js?v=__BUILD__";
-import { add, F, fill, h, ms, requiredAgreement, upcomingTime, usawPrompting } from "./view-helpers.js?v=__BUILD__";
+import {
+  add,
+  F,
+  fill,
+  h,
+  ms,
+  PRACTICE_TYPES,
+  requiredAgreement,
+  upcomingTime,
+  usawPrompting,
+} from "./view-helpers.js?v=__BUILD__";
 
 // Which published version this is. When Cloudflare Pages publishes the site, .github/workflows/pages.yml stamps the
 // commit into BUILD, the file addresses in index.html and imports, and version.txt. Local copies keep the placeholder
@@ -173,6 +183,7 @@ export const normPractice = (r) => ({
   eligibility: r.eligibility || "everyone",
   eligibleTiers: r.eligible_tiers || [],
   opensByTier: r.opens_by_tier !== false,
+  types: r.types || [],
   raw: r,
 });
 export const KIND = {
@@ -181,6 +192,7 @@ export const KIND = {
   olympic_club: "Olympic Club session",
   bootcamp: "bootcamp",
 };
+export const typeNames = (p) => p.types.map((x) => PRACTICE_TYPES[x]).filter(Boolean);
 export const isEvent = (p) => p.kind === "event";
 export const named = (p) => p.kind !== "practice"; // events, Olympic Club and bootcamps can have their own name
 export const label = (p) => (named(p) && p.name ? p.name : p.title);
