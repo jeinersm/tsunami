@@ -10,8 +10,9 @@
 -- The page reads a report again whenever it refreshes, so the same report counts once every 30 minutes.
 create function public.log_report_opened(p_report text, p_from date, p_to date) returns void
 language plpgsql security definer set search_path = '' as $$
-declare line text := 'Opened the ' || p_report || ' report, ' || to_char(p_from, 'Mon FMDD, YYYY') || ' to '
-  || to_char(p_to, 'Mon FMDD, YYYY');
+declare line text := 'Opened the ' || p_report || ' report'
+  || case when p_from is not null and p_to is not null
+    then ', ' || to_char(p_from, 'Mon FMDD, YYYY') || ' to ' || to_char(p_to, 'Mon FMDD, YYYY') else '' end;
 begin
   if auth.uid() is null or exists (select 1 from public.activity_log a
       where a.at > now() - interval '30 minutes' and a.actor = auth.uid()
