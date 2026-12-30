@@ -25,7 +25,7 @@ public.claim_open_spot(uuid) | authenticated | own
 public.claim_spot(uuid,text) | authenticated | own
 public.clear_my_discount_code() | authenticated | own
 public.coach_account_credit(uuid) | authenticated | admin
-public.coach_activity(uuid,bigint,integer) | authenticated | coach
+public.coach_activity(uuid,bigint,integer,boolean) | authenticated | coach
 public.coach_add_player(uuid,uuid,text,text) | authenticated | admin,coach,own
 public.coach_add_practices(uuid,time without time zone,time without time zone,integer,integer,date,date,integer[],date[],text) | authenticated | admin
 public.coach_app_errors() | authenticated | coach
@@ -65,7 +65,7 @@ public.coach_crisis_cancel_practice(uuid,text,timestamp with time zone,boolean) 
 public.coach_dismiss_club_alert(uuid) | authenticated | coach
 public.coach_money_checks(integer) | authenticated | coach
 public.coach_money_lines(date,date) | authenticated | coach
-public.coach_money_report(date,date) | authenticated | coach
+public.coach_money_report(date,date) | authenticated | admin
 public.coach_owed() | authenticated | coach
 public.coach_pack_checkout_holds() | authenticated | admin
 public.coach_pack_refund_quote(uuid,uuid) | authenticated | admin
@@ -200,6 +200,7 @@ public.set_my_skill_status(text,text) | authenticated | own
 public.staff_check_in(uuid,boolean) | authenticated | coach,own
 public.staff_checkin_code(uuid) | authenticated | coach
 public.staff_find_players(text) | authenticated | coach
+public.staff_log_export(text,uuid,date,date) | authenticated | admin,coach,own
 public.staff_first_practice_players(uuid) | authenticated | coach
 public.staff_mark_pool_called(uuid) | authenticated | coach,own
 public.staff_pool_closure_checklist(uuid) | authenticated | admin,coach

@@ -700,58 +700,14 @@ $$;
 --
 
 CREATE FUNCTION public.admin_treasurer_summary(p_start date, p_end date) RETURNS jsonb
-    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
 declare result jsonb;
 begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
-  perform public.treasurer_check_range(p_start, p_end);
-  with payments as (
-    select l.kind, l.amount_cents, l.fee_cents from public.coach_money_lines(p_start, p_end) l
-  ), ledger as (
-    select coalesce(sum(amount_cents) filter (where kind <> 'refund'), 0) as gross,
-      coalesce(-sum(amount_cents) filter (where kind = 'refund'), 0) as refunds,
-      coalesce(sum(fee_cents), 0) as recorded_fees,
-      count(*) filter (where kind <> 'refund' and amount_cents > 0 and fee_cents is null) as missing,
-      coalesce(sum(amount_cents) filter (
-        where kind <> 'refund' and amount_cents > 0 and fee_cents is null), 0) as missing_gross,
-      sum(fee_cents) filter (where kind <> 'refund' and amount_cents > 0 and fee_cents is not null) as sample_fees,
-      sum(amount_cents) filter (where kind <> 'refund' and amount_cents > 0 and fee_cents is not null) as sample_gross
-    from payments
-  ), practices as (
-    select s.user_id, s.paid_via, s.amount_cents, p.fee_cents
-    from public.signups s join public.practices p on p.id = s.practice_id
-    where p.starts_at >= (p_start::timestamp at time zone 'America/Los_Angeles')
-      and p.starts_at < ((p_end + 1)::timestamp at time zone 'America/Los_Angeles')
-      and p.ends_at <= now() and not p.cancelled and s.status = 'confirmed'
-      and (s.paid_via = 'manual' or (s.paid_via = 'comp' and not s.no_show))
-  ), manual as (
-    select coalesce(sum(amount_cents) filter (where paid_via = 'manual'), 0) as gross,
-      count(*) filter (where paid_via = 'comp') as comp_visits,
-      count(distinct user_id) filter (where paid_via = 'comp') as comp_players,
-      coalesce(sum(fee_cents) filter (where paid_via = 'comp'), 0) as comp_value
-    from practices
-  ), payout_mode as (
-    select live from public.treasurer_payout_days where day between p_start and p_end order by synced_at desc limit 1
-  ), payouts as (
-    select d.live, count(*) as days, sum(d.cents) as cents, min(d.synced_at) as synced
-    from public.treasurer_payout_days d join payout_mode m using (live)
-    where d.day between p_start and p_end group by d.live
-  )
-  select jsonb_build_object(
-    'gross_cents', l.gross + m.gross, 'refunds_cents', l.refunds, 'manual_cents', m.gross,
-    'recorded_stripe_fees_cents', l.recorded_fees, 'charges_without_fee', l.missing,
-    'estimated_missing_fees_cents', e.estimate,
-    'net_app_cents', l.gross + m.gross - l.refunds - l.recorded_fees - e.estimate,
-    'bank_payout_cents', case when p.days = p_end - p_start + 1 then p.cents end,
-    'payouts_synced_at', case when p.days = p_end - p_start + 1 then p.synced end,
-    'payouts_live', p.live,
-    'complimentary_players', m.comp_players, 'complimentary_visits', m.comp_visits,
-    'complimentary_value_cents', m.comp_value)
-  into result from ledger l cross join manual m left join payouts p on true
-  cross join lateral (select case when l.missing = 0 then 0
-    else round(l.missing_gross::numeric * l.sample_fees / nullif(l.sample_gross, 0))::bigint end as estimate) e;
+  result := public.treasurer_summary(p_start, p_end);
+  perform public.log_report_opened('Treasurer', p_start, p_end);
   return result;
 end;
 $$;
@@ -2583,22 +2539,27 @@ end;
 $$;
 
 --
--- Name: coach_activity(uuid, bigint, integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: coach_activity(uuid, bigint, integer, boolean); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.coach_activity(p_user uuid DEFAULT NULL::uuid, p_before bigint DEFAULT NULL::bigint, p_limit integer DEFAULT 200) RETURNS TABLE(id bigint, at timestamp with time zone, actor_name text, action text, subject_user uuid, subject_name text, practice_id uuid, summary text)
+CREATE FUNCTION public.coach_activity(p_user uuid DEFAULT NULL::uuid, p_before bigint DEFAULT NULL::bigint, p_limit integer DEFAULT 200, p_sensitive boolean DEFAULT false) RETURNS TABLE(id bigint, at timestamp with time zone, actor_name text, action text, subject_user uuid, subject_name text, practice_id uuid, summary text)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
+    SET search_path TO ''
+    AS $_$
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
   return query
     select a.id, a.at, a.actor_name, a.action, a.subject_user, a.subject_name, a.practice_id, a.summary
     from public.activity_log a
     where (p_user is null or a.subject_user = p_user) and (p_before is null or a.id < p_before)
+      and (not coalesce(p_sensitive, false)
+        or a.action in ('report_opened', 'details_exported', 'refund', 'pack_refund')
+        -- A refund as account credit, and a player taken off a practice with money back.
+        or (a.action = 'account_credit' and a.summary like 'Refunded %')
+        or (a.action = 'player_removed' and a.summary ~ '\([1-9]\d*% refund\)$'))
     order by a.id desc limit least(greatest(coalesce(p_limit, 200), 1), 1000);
 end;
-$$;
+$_$;
 
 --
 -- Name: coach_add_off_stripe(date, text, text, integer, text); Type: FUNCTION; Schema: public; Owner: -
@@ -3960,30 +3921,13 @@ $$;
 --
 
 CREATE FUNCTION public.coach_money_report(p_from date, p_to date) RETURNS TABLE(month date, category text, payments integer, gross_cents integer, refunds_cents integer, fees_cents integer, net_cents integer, fees_unknown integer)
-    LANGUAGE plpgsql STABLE SECURITY DEFINER
-    SET search_path TO 'public'
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
     AS $$
 begin
-  if not public.is_coach() then raise exception 'Coaches only.'; end if;
-  return query
-  select l.month, l.category,
-    count(*) filter (where l.kind <> 'refund')::int,
-    coalesce(sum(l.amount_cents) filter (where l.kind <> 'refund'), 0)::int,
-    coalesce(-sum(l.amount_cents) filter (where l.kind = 'refund'), 0)::int,
-    coalesce(sum(l.fee_cents), 0)::int,
-    (coalesce(sum(l.amount_cents), 0) - coalesce(sum(l.fee_cents), 0))::int,
-    count(*) filter (where l.kind <> 'refund' and l.fee_cents is null and l.amount_cents > 0)::int
-  from public.coach_money_lines(p_from, p_to) l
-  group by l.month, l.category
-  union all
-  -- Marked paid by a coach: money that did not go through Stripe, in the month of the session.
-  select date_trunc('month', pr.starts_at at time zone 'America/Los_Angeles')::date, 'Paid to a coach', count(*)::int,
-    coalesce(sum(s.amount_cents), 0)::int, 0, 0, coalesce(sum(s.amount_cents), 0)::int, 0
-  from public.signups s join public.practices pr on pr.id = s.practice_id
-  where s.paid_via = 'manual' and s.status = 'confirmed' and s.amount_cents > 0
-    and (pr.starts_at at time zone 'America/Los_Angeles')::date between p_from and p_to
-  group by 1
-  order by 1, 2;
+  if not public.is_admin() then raise exception 'Coaches only.'; end if;
+  perform public.log_report_opened('Money', p_from, p_to);
+  return query select * from public.money_report(p_from, p_to);
 end;
 $$;
 
@@ -9145,6 +9089,27 @@ end;
 $$;
 
 --
+-- Name: log_report_opened(text, date, date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.log_report_opened(p_report text, p_from date, p_to date) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare line text := 'Opened the ' || p_report || ' report'
+  || case when p_from is not null and p_to is not null
+    then ', ' || to_char(p_from, 'Mon FMDD, YYYY') || ' to ' || to_char(p_to, 'Mon FMDD, YYYY') else '' end;
+begin
+  if auth.uid() is null or exists (select 1 from public.activity_log a
+      where a.at > now() - interval '30 minutes' and a.actor = auth.uid()
+        and a.action = 'report_opened' and a.summary = line) then
+    return;
+  end if;
+  perform public.log_action(auth.uid(), 'report_opened', null, null, line);
+end;
+$$;
+
+--
 -- Name: log_safety_settings(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -9452,6 +9417,38 @@ CREATE FUNCTION public.missing_agreement(p_user uuid) RETURNS text
     and not exists (select 1 from public.agreement_acceptances x join public.agreements b on b.id = x.agreement_id
                     where x.user_id = p_user and b.kind = a.kind and b.version between a.counts_from and a.version)
   order by a.kind limit 1;
+$$;
+
+--
+-- Name: money_report(date, date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.money_report(p_from date, p_to date) RETURNS TABLE(month date, category text, payments integer, gross_cents integer, refunds_cents integer, fees_cents integer, net_cents integer, fees_unknown integer)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  return query
+  select l.month, l.category,
+    count(*) filter (where l.kind <> 'refund')::int,
+    coalesce(sum(l.amount_cents) filter (where l.kind <> 'refund'), 0)::int,
+    coalesce(-sum(l.amount_cents) filter (where l.kind = 'refund'), 0)::int,
+    coalesce(sum(l.fee_cents), 0)::int,
+    (coalesce(sum(l.amount_cents), 0) - coalesce(sum(l.fee_cents), 0))::int,
+    count(*) filter (where l.kind <> 'refund' and l.fee_cents is null and l.amount_cents > 0)::int
+  from public.coach_money_lines(p_from, p_to) l
+  group by l.month, l.category
+  union all
+  -- Marked paid by a coach: money that did not go through Stripe, in the month of the session.
+  select date_trunc('month', pr.starts_at at time zone 'America/Los_Angeles')::date, 'Paid to a coach', count(*)::int,
+    coalesce(sum(s.amount_cents), 0)::int, 0, 0, coalesce(sum(s.amount_cents), 0)::int, 0
+  from public.signups s join public.practices pr on pr.id = s.practice_id
+  where s.paid_via = 'manual' and s.status = 'confirmed' and s.amount_cents > 0
+    and (pr.starts_at at time zone 'America/Los_Angeles')::date between p_from and p_to
+  group by 1
+  order by 1, 2;
+end;
 $$;
 
 --
@@ -13901,6 +13898,39 @@ end;
 $$;
 
 --
+-- Name: staff_log_export(text, uuid, date, date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_log_export(p_what text, p_practice uuid DEFAULT NULL::uuid, p_from date DEFAULT NULL::date, p_to date DEFAULT NULL::date) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare line text; session text;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  if p_what in ('roster', 'roster_emails') then
+    session := public.session_label(p_practice);
+    if session is null then raise exception 'That practice is gone. Reload the page.'; end if;
+    line := case p_what when 'roster' then 'Downloaded the roster of ' else 'Copied player emails for ' end || session;
+  else
+    if not public.is_admin() then raise exception 'Admins only.'; end if;
+    line := case p_what
+      when 'payments' then 'Downloaded every payment'
+      when 'volunteers' then 'Downloaded the volunteer record'
+      when 'member_register' then 'Downloaded the member register'
+      when 'renewal_handoff' then 'Downloaded the TeamUp renewal handoff'
+      when 'member_emails' then 'Copied member emails from the Members page' end;
+    if line is null then raise exception 'Unknown download.'; end if;
+    if p_from is not null and p_to is not null then
+      line := line || ', ' || to_char(p_from, 'Mon FMDD, YYYY') || ' to ' || to_char(p_to, 'Mon FMDD, YYYY');
+    end if;
+  end if;
+  perform public.log_action(auth.uid(), 'details_exported', null,
+    case when session is not null then p_practice end, line);
+end;
+$$;
+
+--
 -- Name: staff_mark_pool_called(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -15043,6 +15073,67 @@ begin
        or p_end < p_start or p_end - p_start > 370 then
     raise exception 'Choose a report range of up to 371 days.';
   end if;
+end;
+$$;
+
+--
+-- Name: treasurer_summary(date, date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.treasurer_summary(p_start date, p_end date) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare result jsonb;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  perform public.treasurer_check_range(p_start, p_end);
+  with payments as (
+    select l.kind, l.amount_cents, l.fee_cents from public.coach_money_lines(p_start, p_end) l
+  ), ledger as (
+    select coalesce(sum(amount_cents) filter (where kind <> 'refund'), 0) as gross,
+      coalesce(-sum(amount_cents) filter (where kind = 'refund'), 0) as refunds,
+      coalesce(sum(fee_cents), 0) as recorded_fees,
+      count(*) filter (where kind <> 'refund' and amount_cents > 0 and fee_cents is null) as missing,
+      coalesce(sum(amount_cents) filter (
+        where kind <> 'refund' and amount_cents > 0 and fee_cents is null), 0) as missing_gross,
+      sum(fee_cents) filter (where kind <> 'refund' and amount_cents > 0 and fee_cents is not null) as sample_fees,
+      sum(amount_cents) filter (where kind <> 'refund' and amount_cents > 0 and fee_cents is not null) as sample_gross
+    from payments
+  ), practices as (
+    select s.user_id, s.paid_via, s.amount_cents, p.fee_cents
+    from public.signups s join public.practices p on p.id = s.practice_id
+    where p.starts_at >= (p_start::timestamp at time zone 'America/Los_Angeles')
+      and p.starts_at < ((p_end + 1)::timestamp at time zone 'America/Los_Angeles')
+      and p.ends_at <= now() and not p.cancelled and s.status = 'confirmed'
+      and (s.paid_via = 'manual' or (s.paid_via = 'comp' and not s.no_show))
+  ), manual as (
+    select coalesce(sum(amount_cents) filter (where paid_via = 'manual'), 0) as gross,
+      count(*) filter (where paid_via = 'comp') as comp_visits,
+      count(distinct user_id) filter (where paid_via = 'comp') as comp_players,
+      coalesce(sum(fee_cents) filter (where paid_via = 'comp'), 0) as comp_value
+    from practices
+  ), payout_mode as (
+    select live from public.treasurer_payout_days where day between p_start and p_end order by synced_at desc limit 1
+  ), payouts as (
+    select d.live, count(*) as days, sum(d.cents) as cents, min(d.synced_at) as synced
+    from public.treasurer_payout_days d join payout_mode m using (live)
+    where d.day between p_start and p_end group by d.live
+  )
+  select jsonb_build_object(
+    'gross_cents', l.gross + m.gross, 'refunds_cents', l.refunds, 'manual_cents', m.gross,
+    'recorded_stripe_fees_cents', l.recorded_fees, 'charges_without_fee', l.missing,
+    'estimated_missing_fees_cents', e.estimate,
+    'net_app_cents', l.gross + m.gross - l.refunds - l.recorded_fees - e.estimate,
+    'bank_payout_cents', case when p.days = p_end - p_start + 1 then p.cents end,
+    'payouts_synced_at', case when p.days = p_end - p_start + 1 then p.synced end,
+    'payouts_live', p.live,
+    'complimentary_players', m.comp_players, 'complimentary_visits', m.comp_visits,
+    'complimentary_value_cents', m.comp_value)
+  into result from ledger l cross join manual m left join payouts p on true
+  cross join lateral (select case when l.missing = 0 then 0
+    else round(l.missing_gross::numeric * l.sample_fees / nullif(l.sample_gross, 0))::bigint end as estimate) e;
+  return result;
 end;
 $$;
 
@@ -23100,12 +23191,12 @@ GRANT ALL ON FUNCTION public.coach_accounts_to_clear() TO service_role;
 GRANT ALL ON FUNCTION public.coach_accounts_to_clear() TO authenticated;
 
 --
--- Name: FUNCTION coach_activity(p_user uuid, p_before bigint, p_limit integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION coach_activity(p_user uuid, p_before bigint, p_limit integer, p_sensitive boolean); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.coach_activity(p_user uuid, p_before bigint, p_limit integer) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.coach_activity(p_user uuid, p_before bigint, p_limit integer) TO service_role;
-GRANT ALL ON FUNCTION public.coach_activity(p_user uuid, p_before bigint, p_limit integer) TO authenticated;
+REVOKE ALL ON FUNCTION public.coach_activity(p_user uuid, p_before bigint, p_limit integer, p_sensitive boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_activity(p_user uuid, p_before bigint, p_limit integer, p_sensitive boolean) TO service_role;
+GRANT ALL ON FUNCTION public.coach_activity(p_user uuid, p_before bigint, p_limit integer, p_sensitive boolean) TO authenticated;
 
 --
 -- Name: FUNCTION coach_add_off_stripe(p_on date, p_source text, p_category text, p_amount_cents integer, p_note text); Type: ACL; Schema: public; Owner: -
@@ -23446,8 +23537,8 @@ GRANT ALL ON FUNCTION public.coach_money_lines(p_from date, p_to date) TO servic
 --
 
 REVOKE ALL ON FUNCTION public.coach_money_report(p_from date, p_to date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.coach_money_report(p_from date, p_to date) TO authenticated;
 GRANT ALL ON FUNCTION public.coach_money_report(p_from date, p_to date) TO service_role;
+GRANT ALL ON FUNCTION public.coach_money_report(p_from date, p_to date) TO authenticated;
 
 --
 -- Name: FUNCTION coach_off_stripe(p_from date, p_to date); Type: ACL; Schema: public; Owner: -
@@ -24810,6 +24901,13 @@ REVOKE ALL ON FUNCTION public.log_refund(p_payment uuid, p_actor uuid, p_amount 
 GRANT ALL ON FUNCTION public.log_refund(p_payment uuid, p_actor uuid, p_amount integer, p_refund text) TO service_role;
 
 --
+-- Name: FUNCTION log_report_opened(p_report text, p_from date, p_to date); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.log_report_opened(p_report text, p_from date, p_to date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_report_opened(p_report text, p_from date, p_to date) TO service_role;
+
+--
 -- Name: FUNCTION log_safety_settings(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -24892,6 +24990,13 @@ GRANT ALL ON FUNCTION public.merge_checkout_refund_state(p_refund text, p_state 
 
 REVOKE ALL ON FUNCTION public.missing_agreement(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.missing_agreement(p_user uuid) TO service_role;
+
+--
+-- Name: FUNCTION money_report(p_from date, p_to date); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.money_report(p_from date, p_to date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.money_report(p_from date, p_to date) TO service_role;
 
 --
 -- Name: FUNCTION my_account_closing(); Type: ACL; Schema: public; Owner: -
@@ -26216,6 +26321,14 @@ GRANT ALL ON FUNCTION public.staff_first_practice_players(p_practice uuid) TO se
 GRANT ALL ON FUNCTION public.staff_first_practice_players(p_practice uuid) TO authenticated;
 
 --
+-- Name: FUNCTION staff_log_export(p_what text, p_practice uuid, p_from date, p_to date); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_log_export(p_what text, p_practice uuid, p_from date, p_to date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_log_export(p_what text, p_practice uuid, p_from date, p_to date) TO service_role;
+GRANT ALL ON FUNCTION public.staff_log_export(p_what text, p_practice uuid, p_from date, p_to date) TO authenticated;
+
+--
 -- Name: FUNCTION staff_mark_pool_called(p_practice uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -26516,6 +26629,13 @@ GRANT ALL ON FUNCTION public.tournament_share(t public.tournaments, p_players in
 
 REVOKE ALL ON FUNCTION public.treasurer_check_range(p_start date, p_end date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.treasurer_check_range(p_start date, p_end date) TO service_role;
+
+--
+-- Name: FUNCTION treasurer_summary(p_start date, p_end date); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.treasurer_summary(p_start date, p_end date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.treasurer_summary(p_start date, p_end date) TO service_role;
 
 --
 -- Name: FUNCTION true_up_credit(p_signup uuid, p_card integer); Type: ACL; Schema: public; Owner: -
