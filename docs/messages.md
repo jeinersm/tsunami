@@ -380,6 +380,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Answer saved. _(tournaments.js)_
 - Cap numbers saved. _(tournaments.js)_
 - Players can see the teams. _(tournaments.js)_
+- Share set. Players can pay now. _(tournaments.js)_
 - Teams are hidden from players. _(tournaments.js)_
 - Teams saved. _(tournaments.js)_
 - Tournament saved. _(tournaments.js)_
@@ -457,10 +458,13 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Give up spot _(tournaments.js)_
 - Give up your spot? _(tournaments.js)_
 - If that leaves a spot free, it goes to the next player waiting. _(tournaments.js)_
+- Not yet _(tournaments.js)_
 - The next player waiting can move up. _(tournaments.js)_
-- Their card refund follows this tournament's refund date. _(tournaments.js)_
+- Their card refund follows this tournament's refund rules. _(tournaments.js)_
 - Withdraw your answer? _(tournaments.js)_
 - Your spot goes to the next player waiting. _(tournaments.js)_
+- player… will get an email asking them to pay. You can change the share until someone pays. _(tournaments.js)_
+- … to …? _(tournaments.js)_
 - …If you answer In again later, you go to the end of the line. _(tournaments.js)_
 - …The app doesn't tell them, so let them know. _(tournaments.js)_
 - Remove clip _(video-clips.js)_

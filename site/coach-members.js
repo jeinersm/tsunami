@@ -627,7 +627,7 @@ export function createCoachMembers({
               "Cancel and refund",
               (paid ? money(paid) + " goes back to their card. " : "") +
                 "Membership practices and credits come back too." +
-                (held.tournaments.length ? " A tournament refund follows that tournament's refund date." : ""),
+                (held.tournaments.length ? " A tournament refund follows that tournament's refund rules." : ""),
             ),
             pick("keep", "Let them keep their spots", "You can still remove them from one practice on its roster."),
           ),

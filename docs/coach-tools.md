@@ -45,7 +45,12 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
     Players who haven't paid get a reminder two days before their deadline. The morning after the deadline, an unpaid
     spot goes to the next player waiting, and coaches get an email saying who lost the spot and who got it. With nobody waiting, the player keeps the spot, can still pay, and shows under **Payment missed**.
     Admins can tap **Mark paid** for a player who paid outside the app.
-  - **Dropping out**: through the refund date, the player's money goes back by itself. After it, the money goes back when
+  - **Splitting a team cost**: when the club enters a whole team, check **Split a team cost evenly** in the tournament
+    form and enter the cost per team. Players see an estimated share while spots fill. Once the roster is settled and the
+    pay-by date is at least 3 days away, tap **Set share**. Players get an email asking them to pay, and the card shows
+    how much of the cost is in. You can change the share until someone pays. A player who drops out after paying gets
+    their money back only if another player takes the spot.
+  - **Dropping out**: for a set price, through the refund date, the player's money goes back by itself. After it, the money goes back when
     another player takes a spot in the same position. To refund someone anyway, use **Payments**.
 - **Plan**, in a practice's coach tools and at the top of check-in: a note for players, up to 3 skills to focus on, up to 8
   swim sets and drills, and the plays, in the order you'll run them. Players see a line about it on the practice's card

@@ -90,6 +90,8 @@ rollback;
 \i supabase/migrations/20261230020500_first_practice.sql
 \ir db/first_practice.sql
 
+\ir db/tournament_team_cost.sql
+
 \ir db/practice_types_reminders_and_waitlist.sql
 
 \echo ALL DB TESTS PASSED

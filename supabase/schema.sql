@@ -2420,6 +2420,20 @@ end;
 $$;
 
 --
+-- Name: close_tournament_checkouts(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.close_tournament_checkouts(p_tournament uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  update public.tournament_payments set status = 'closed' where tournament_id = p_tournament and status = 'open';
+  if found then perform public.send_tournament_refunds_soon(); end if;
+end;
+$$;
+
+--
 -- Name: club_events_feed(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -5244,10 +5258,10 @@ end;
 $$;
 
 --
--- Name: coach_save_tournament(text, date, date, uuid, text, integer, date, date, boolean, integer, integer, integer, date, boolean); Type: FUNCTION; Schema: public; Owner: -
+-- Name: coach_save_tournament(text, date, date, uuid, text, integer, date, date, boolean, integer, integer, integer, date, boolean, integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid DEFAULT NULL::uuid, p_pool_name text DEFAULT NULL::text, p_price_cents integer DEFAULT NULL::integer, p_response_due_on date DEFAULT NULL::date, p_payment_due_on date DEFAULT NULL::date, p_is_big boolean DEFAULT false, p_field_cap integer DEFAULT NULL::integer, p_goalie_cap integer DEFAULT NULL::integer, p_team_count integer DEFAULT NULL::integer, p_refund_until date DEFAULT NULL::date, p_individual_entry boolean DEFAULT NULL::boolean) RETURNS uuid
+CREATE FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid DEFAULT NULL::uuid, p_pool_name text DEFAULT NULL::text, p_price_cents integer DEFAULT NULL::integer, p_response_due_on date DEFAULT NULL::date, p_payment_due_on date DEFAULT NULL::date, p_is_big boolean DEFAULT false, p_field_cap integer DEFAULT NULL::integer, p_goalie_cap integer DEFAULT NULL::integer, p_team_count integer DEFAULT NULL::integer, p_refund_until date DEFAULT NULL::date, p_individual_entry boolean DEFAULT NULL::boolean, p_team_fee_cents integer DEFAULT NULL::integer) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
@@ -5256,6 +5270,10 @@ declare
   chosen_pool text := nullif(btrim(p_pool_name), '');
   t public.tournaments;
   was public.tournaments;
+  fee integer;
+  individual boolean;
+  teams integer;
+  share integer;
 begin
   if not public.is_staff() then raise exception 'Coaches only.'; end if;
   if chosen_name is null or length(chosen_name) > 120 then
@@ -5277,6 +5295,9 @@ begin
     raise exception 'Enter up to 200 field spots and up to 50 goalie spots.';
   end if;
   if p_team_count not between 1 and 4 then raise exception 'Pick 1 to 4 teams.'; end if;
+  if p_team_fee_cents < 0 or p_team_fee_cents between 1 and 99 or p_team_fee_cents > 10000000 then
+    raise exception 'Enter a cost per team from $1 to $100,000.';
+  end if;
 
   if p_id is null then
     insert into public.tournaments (name, starts_on, ends_on, created_by)
@@ -5289,15 +5310,32 @@ begin
     ) then raise exception 'Players have already answered In. Keep the field and goalie spots.'; end if;
     was := t;
   end if;
+  individual := coalesce(p_individual_entry, t.individual_entry);
+  teams := coalesce(p_team_count, t.team_count);
+  -- No cost sent keeps the one there is, so a page opened before this change can't clear it. 0 clears it.
+  fee := nullif(coalesce(p_team_fee_cents, t.team_fee_cents), 0);
+  if individual and fee is not null then
+    if coalesce(p_team_fee_cents, 0) > 0 then
+      raise exception 'A cost per team is only for tournaments the club enters as a team.';
+    end if;
+    fee := null;
+  end if;
+  share := case when fee is null then p_price_cents
+                when fee = t.team_fee_cents and (teams = t.team_count or public.tournament_has_payments(t.id))
+                  then t.price_cents end;
+  if fee is distinct from t.team_fee_cents and public.tournament_has_payments(t.id) then
+    raise exception 'Players have already paid. The cost per team can''t change now.';
+  end if;
   update public.tournaments set
     name = chosen_name,
     starts_on = p_starts_on,
     ends_on = p_ends_on,
     pool_name = chosen_pool,
-    price_cents = p_price_cents,
+    price_cents = share,
+    team_fee_cents = fee,
     response_due_on = p_response_due_on,
     payment_due_on = p_payment_due_on,
-    refund_until = p_refund_until,
+    refund_until = case when fee is null then p_refund_until end,
     is_big = coalesce(p_is_big, false),
     field_cap = p_field_cap,
     goalie_cap = p_goalie_cap,
@@ -5306,6 +5344,9 @@ begin
     teams_published_at = case when coalesce(p_team_count, team_count) = team_count
       and coalesce(p_individual_entry, individual_entry) = individual_entry then teams_published_at end
   where id = t.id returning * into t;
+  if fee is not null and was.price_cents is not null and t.price_cents is null then
+    perform public.close_tournament_checkouts(t.id);
+  end if;
   if t.announced_at is null and public.tournament_answers_open(t) then
     update public.tournaments set announced_at = now() where id = t.id;
   end if;
@@ -5330,10 +5371,10 @@ end;
 $_$;
 
 --
--- Name: FUNCTION coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer, p_refund_until date, p_individual_entry boolean); Type: COMMENT; Schema: public; Owner: -
+-- Name: FUNCTION coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer, p_refund_until date, p_individual_entry boolean, p_team_fee_cents integer); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer, p_refund_until date, p_individual_entry boolean) IS 'Coach-only: add or edit a tournament, including how players enter with the host.';
+COMMENT ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer, p_refund_until date, p_individual_entry boolean, p_team_fee_cents integer) IS 'Coach-only: add or edit a tournament, including how players enter and what the host charges per team.';
 
 --
 -- Name: coach_save_tournament_caps(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
@@ -5899,6 +5940,62 @@ begin
   if not found then raise exception 'No such player.'; end if;
 end;
 $$;
+
+--
+-- Name: coach_set_tournament_share(uuid, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_set_tournament_share(p_tournament uuid, p_share_cents integer) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare
+  t public.tournaments;
+  players integer;
+  share integer;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  select * into t from public.tournaments where id = p_tournament for update;
+  if not found then raise exception 'Tournament not found.'; end if;
+  if t.team_fee_cents is null then raise exception 'Enter the cost per team first.'; end if;
+  if public.tournament_has_payments(t.id) then
+    raise exception 'Players have already paid. The share can''t change now.';
+  end if;
+  if t.starts_on <= public.pacific_today() then raise exception 'This tournament has started.'; end if;
+  if t.payment_due_on is null then raise exception 'Set the pay-by date first.'; end if;
+  if t.payment_due_on < public.pacific_today() + 3 then
+    raise exception 'Give players at least 3 days to pay. Move the pay-by date first.';
+  end if;
+  select count(*) into players from public.tournament_players p where p.tournament_id = t.id and p.status = 'spot';
+  if players = 0 then raise exception 'Add a player to the roster first.'; end if;
+  share := public.tournament_share(t, players);
+  -- The coach agreed to the amount on their screen, so a roster that changed since then needs another look.
+  if share is distinct from p_share_cents then
+    raise exception 'The roster changed, so the share is now %. Check it and try again.', public.fmt_money(share);
+  end if;
+  if share < 50 then raise exception 'The share must be at least $0.50.'; end if;
+  if share is not distinct from t.price_cents then return; end if;
+  perform public.close_tournament_checkouts(t.id);
+  update public.tournaments set price_cents = share where id = t.id returning * into t;
+  update public.tournament_players set pay_reminded_at = null, pay_late_told_at = null where tournament_id = t.id;
+  perform public.queue_email(p.user_id, 'tournament', 'Pay for ' || t.name,
+    'Your share for ' || t.name || ' is ' || public.fmt_money(share) || '. The entry costs '
+      || public.fmt_money(t.team_fee_cents * t.team_count) || ', split evenly between ' || players
+      || case when players = 1 then ' player.' else ' players.' end || chr(10) || chr(10)
+      || public.tournament_pay_line(t.id, p.user_id)
+      || 'If you drop out after paying, you get your money back only if another player takes your spot.')
+  from public.tournament_players p where p.tournament_id = t.id and public.tournament_payment_state(t, p) = 'due';
+  perform public.log_action(auth.uid(), 'tournament', null, null,
+    'Set the share for ' || t.name || ': ' || public.fmt_money(share) || ' each for ' || players
+      || case when players = 1 then ' player' else ' players' end);
+end;
+$_$;
+
+--
+-- Name: FUNCTION coach_set_tournament_share(p_tournament uuid, p_share_cents integer); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.coach_set_tournament_share(p_tournament uuid, p_share_cents integer) IS 'Coach-only: fix each player''s share of the cost per team, from who has a spot now, and ask them to pay. It can be set again until someone pays.';
 
 --
 -- Name: coach_set_tournament_teams(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
@@ -13329,7 +13426,9 @@ begin
     if freed is null then return null; end if;
     perform public.tell_tournament_refund(freed, 'another player took your spot');
   else
-    select t.refund_until into cutoff from public.tournaments t where t.id = new.tournament_id;
+    -- A share of a team cost has no refund date, so it always waits for someone to take the spot.
+    select case when t.team_fee_cents is null then t.refund_until else '-infinity' end into cutoff
+    from public.tournaments t where t.id = new.tournament_id;
     update public.tournament_payments tp set
       role = old.role,
       left_at = clock_timestamp(),
@@ -14170,6 +14269,7 @@ CREATE TABLE public.tournaments (
     announced_at timestamp with time zone,
     refund_until date,
     individual_entry boolean DEFAULT false NOT NULL,
+    team_fee_cents integer,
     CONSTRAINT tournaments_caps_together CHECK (((field_cap IS NULL) = (goalie_cap IS NULL))),
     CONSTRAINT tournaments_check CHECK ((ends_on >= starts_on)),
     CONSTRAINT tournaments_field_cap_check CHECK (((field_cap >= 0) AND (field_cap <= 200))),
@@ -14177,7 +14277,9 @@ CREATE TABLE public.tournaments (
     CONSTRAINT tournaments_name_check CHECK (((length(name) >= 1) AND (length(name) <= 120))),
     CONSTRAINT tournaments_pool_name_check CHECK (((length(pool_name) >= 1) AND (length(pool_name) <= 120))),
     CONSTRAINT tournaments_price_cents_check CHECK ((price_cents >= 0)),
-    CONSTRAINT tournaments_team_count_check CHECK (((team_count >= 1) AND (team_count <= 4)))
+    CONSTRAINT tournaments_team_count_check CHECK (((team_count >= 1) AND (team_count <= 4))),
+    CONSTRAINT tournaments_team_fee_check CHECK (((team_fee_cents >= 100) AND (team_fee_cents <= 10000000))),
+    CONSTRAINT tournaments_team_fee_club_entry CHECK (((team_fee_cents IS NULL) OR (NOT individual_entry)))
 );
 
 --
@@ -14205,6 +14307,12 @@ COMMENT ON COLUMN public.tournaments.refund_until IS 'The last Pacific day a pla
 COMMENT ON COLUMN public.tournaments.individual_entry IS 'Players with a published Tsunami team assignment register individually with the host.';
 
 --
+-- Name: COLUMN tournaments.team_fee_cents; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.tournaments.team_fee_cents IS 'What the host charges per team, split evenly. price_cents is empty until a coach sets the share.';
+
+--
 -- Name: tournament_answers_open(public.tournaments); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -14226,7 +14334,7 @@ COMMENT ON FUNCTION public.tournament_answers_open(t public.tournaments) IS 'Pla
 -- Name: tournament_calendar(); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.tournament_calendar() RETURNS TABLE(id uuid, name text, starts_on date, ends_on date, pool_name text, price_cents integer, response_due_on date, payment_due_on date, is_big boolean, golden_gate_from date, field_cap integer, goalie_cap integer, team_count smallint, teams_published boolean, answers_open boolean, field_taken integer, goalie_taken integer, my_answer text, my_role text, my_status text, my_place integer, my_team smallint, refund_until date, my_payment text, my_payment_cents integer, my_pay_by date, my_cap text, individual_entry boolean)
+CREATE FUNCTION public.tournament_calendar() RETURNS TABLE(id uuid, name text, starts_on date, ends_on date, pool_name text, price_cents integer, response_due_on date, payment_due_on date, is_big boolean, golden_gate_from date, field_cap integer, goalie_cap integer, team_count smallint, teams_published boolean, answers_open boolean, field_taken integer, goalie_taken integer, my_answer text, my_role text, my_status text, my_place integer, my_team smallint, refund_until date, my_payment text, my_payment_cents integer, my_pay_by date, my_cap text, individual_entry boolean, team_fee_cents integer, share_now_cents integer, share_full_cents integer)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -14253,7 +14361,8 @@ begin
                 order by tp.status = 'paid' desc, greatest(tp.refund_owed_at, tp.left_at) desc limit 1), t.price_cents),
       case when me.status = 'spot' and (not t.individual_entry or published.team is not null)
         then public.tournament_pay_by(t, me.spot_at) end, me.cap,
-      t.individual_entry
+      t.individual_entry, t.team_fee_cents,
+      public.tournament_share(t, taken.field + taken.goalie), public.tournament_share(t, t.field_cap + t.goalie_cap)
     from public.tournaments t
     left join public.tournament_players me on me.tournament_id = t.id and me.user_id = auth.uid()
     cross join lateral (select public.tournament_published_team(t, me) as team) published
@@ -14271,7 +14380,7 @@ $$;
 -- Name: FUNCTION tournament_calendar(); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.tournament_calendar() IS 'Upcoming tournaments, the caller''s answer, spot, payment, cap and published team, and each tournament''s entry method.';
+COMMENT ON FUNCTION public.tournament_calendar() IS 'Upcoming tournaments, the caller''s answer, spot, payment, cap and published team, each tournament''s entry method, and the estimated share of a cost per team, now and with a full roster.';
 
 --
 -- Name: tournament_cap_fits(text, text); Type: FUNCTION; Schema: public; Owner: -
@@ -14348,6 +14457,18 @@ end;
 $$;
 
 --
+-- Name: tournament_has_payments(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.tournament_has_payments(p_tournament uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select exists (select 1 from public.tournament_payments tp
+                 where tp.tournament_id = p_tournament and tp.status in ('paid', 'dropped'))
+$$;
+
+--
 -- Name: tournament_join_problem(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -14419,15 +14540,15 @@ CREATE FUNCTION public.tournament_payable(t public.tournaments) RETURNS boolean
     LANGUAGE sql STABLE
     SET search_path TO ''
     AS $$
-  select t.price_cents > 0 and t.payment_due_on is not null and t.refund_until is not null
-    and t.starts_on > public.pacific_today()
+  select coalesce(t.price_cents > 0, false) and t.payment_due_on is not null
+    and (t.refund_until is not null or t.team_fee_cents is not null) and t.starts_on > public.pacific_today()
 $$;
 
 --
 -- Name: FUNCTION tournament_payable(t public.tournaments); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.tournament_payable(t public.tournaments) IS 'Players with a spot can pay: the price, the pay-by date and the refund date are set, and it hasn''t started.';
+COMMENT ON FUNCTION public.tournament_payable(t public.tournaments) IS 'Players with a spot can pay: the price and the pay-by date are set, with a refund date unless the price is a share of a team cost, and it hasn''t started.';
 
 --
 -- Name: tournament_players; Type: TABLE; Schema: public; Owner: -
@@ -14608,6 +14729,23 @@ $$;
 --
 
 COMMENT ON FUNCTION public.tournament_rosters() IS 'Rosters of upcoming tournaments, as much of each as the caller may see.';
+
+--
+-- Name: tournament_share(public.tournaments, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.tournament_share(t public.tournaments, p_players integer) RETURNS integer
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  select ceil(t.team_fee_cents::numeric * t.team_count / nullif(p_players, 0))::integer
+$$;
+
+--
+-- Name: FUNCTION tournament_share(t public.tournaments, p_players integer); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.tournament_share(t public.tournaments, p_players integer) IS 'Each player''s share if this many play: the cost per team times the teams, split evenly between everyone.';
 
 --
 -- Name: treasurer_check_range(date, date); Type: FUNCTION; Schema: public; Owner: -
@@ -22544,6 +22682,13 @@ REVOKE ALL ON FUNCTION public.close_coach_charge(p_attempt uuid, p_state text) F
 GRANT ALL ON FUNCTION public.close_coach_charge(p_attempt uuid, p_state text) TO service_role;
 
 --
+-- Name: FUNCTION close_tournament_checkouts(p_tournament uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.close_tournament_checkouts(p_tournament uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.close_tournament_checkouts(p_tournament uuid) TO service_role;
+
+--
 -- Name: FUNCTION club_events_feed(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -23193,12 +23338,12 @@ GRANT ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body j
 GRANT ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid, p_allow_replace boolean) TO authenticated;
 
 --
--- Name: FUNCTION coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer, p_refund_until date, p_individual_entry boolean); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer, p_refund_until date, p_individual_entry boolean, p_team_fee_cents integer); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer, p_refund_until date, p_individual_entry boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer, p_refund_until date, p_individual_entry boolean) TO service_role;
-GRANT ALL ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer, p_refund_until date, p_individual_entry boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer, p_refund_until date, p_individual_entry boolean, p_team_fee_cents integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer, p_refund_until date, p_individual_entry boolean, p_team_fee_cents integer) TO service_role;
+GRANT ALL ON FUNCTION public.coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer, p_refund_until date, p_individual_entry boolean, p_team_fee_cents integer) TO authenticated;
 
 --
 -- Name: FUNCTION coach_save_tournament_caps(p_tournament uuid, p_caps jsonb); Type: ACL; Schema: public; Owner: -
@@ -23351,6 +23496,14 @@ GRANT ALL ON FUNCTION public.coach_set_staff_note(p_user uuid, p_note text) TO a
 REVOKE ALL ON FUNCTION public.coach_set_tier(p_user uuid, p_tier uuid, p_until date, p_note text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_set_tier(p_user uuid, p_tier uuid, p_until date, p_note text) TO authenticated;
 GRANT ALL ON FUNCTION public.coach_set_tier(p_user uuid, p_tier uuid, p_until date, p_note text) TO service_role;
+
+--
+-- Name: FUNCTION coach_set_tournament_share(p_tournament uuid, p_share_cents integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_set_tournament_share(p_tournament uuid, p_share_cents integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_set_tournament_share(p_tournament uuid, p_share_cents integer) TO service_role;
+GRANT ALL ON FUNCTION public.coach_set_tournament_share(p_tournament uuid, p_share_cents integer) TO authenticated;
 
 --
 -- Name: FUNCTION coach_set_tournament_teams(p_tournament uuid, p_teams jsonb); Type: ACL; Schema: public; Owner: -
@@ -25838,6 +25991,13 @@ GRANT ALL ON FUNCTION public.tournament_extras_feed() TO service_role;
 GRANT ALL ON FUNCTION public.tournament_extras_feed() TO authenticated;
 
 --
+-- Name: FUNCTION tournament_has_payments(p_tournament uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.tournament_has_payments(p_tournament uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.tournament_has_payments(p_tournament uuid) TO service_role;
+
+--
 -- Name: FUNCTION tournament_join_problem(p_user uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -25902,6 +26062,13 @@ GRANT ALL ON FUNCTION public.tournament_refunds_due(p_payment uuid) TO service_r
 REVOKE ALL ON FUNCTION public.tournament_rosters() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.tournament_rosters() TO service_role;
 GRANT ALL ON FUNCTION public.tournament_rosters() TO authenticated;
+
+--
+-- Name: FUNCTION tournament_share(t public.tournaments, p_players integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.tournament_share(t public.tournaments, p_players integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.tournament_share(t public.tournaments, p_players integer) TO service_role;
 
 --
 -- Name: FUNCTION treasurer_check_range(p_start date, p_end date); Type: ACL; Schema: public; Owner: -
