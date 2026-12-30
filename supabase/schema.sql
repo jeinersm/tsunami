@@ -1131,6 +1131,31 @@ CREATE FUNCTION public.bootcamp_scheduled() RETURNS boolean
 $$;
 
 --
+-- Name: can_see_health_notes(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.can_see_health_notes(p_user uuid, p_practice uuid DEFAULT NULL::uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select p_user = (select auth.uid())
+    or public.is_admin()
+    or (
+      public.is_staff()
+      and exists (
+        select 1
+        from public.signups s
+        join public.practices pr on pr.id = s.practice_id
+        where s.user_id = p_user
+          and (p_practice is null or s.practice_id = p_practice)
+          and s.status = 'confirmed'
+          and not pr.cancelled
+          and now() between pr.starts_at - interval '24 hours' and pr.ends_at + interval '24 hours'
+      )
+    );
+$$;
+
+--
 -- Name: can_see_plays(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1674,7 +1699,7 @@ COMMENT ON COLUMN public.profiles.marketing_preference IS 'No longer asked (035)
 -- Name: COLUMN profiles.medical_notes; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.profiles.medical_notes IS 'Optional. Seen only by the player and coaches (row-level security on profiles).';
+COMMENT ON COLUMN public.profiles.medical_notes IS 'Optional. Seen by the player, admins, and coaches within 24h before/after a booked practice.';
 
 --
 -- Name: COLUMN profiles.profile_confirmed_at; Type: COMMENT; Schema: public; Owner: -
@@ -1698,7 +1723,7 @@ COMMENT ON COLUMN public.profiles.closed_at IS 'When the player closed their acc
 -- Name: COLUMN profiles.allergies; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.profiles.allergies IS 'Optional. Seen only by the player and staff (row-level security on profiles).';
+COMMENT ON COLUMN public.profiles.allergies IS 'Optional. Seen by the player, admins, and coaches within 24h before/after a booked practice.';
 
 --
 -- Name: COLUMN profiles.cap_numbers; Type: COMMENT; Schema: public; Owner: -
@@ -3740,7 +3765,8 @@ begin
     'note', (select note from public.staff_notes where user_id = p_user),
     'teamup_note', (select string_agg(c.notes, E'\n' order by c.name) from teamup.customers c
                     where c.linked_user = p_user and nullif(trim(c.notes), '') is not null),
-    'allergies', (select allergies from public.profiles where id = p_user));
+    'allergies', case when public.can_see_health_notes(p_user)
+                      then (select allergies from public.profiles where id = p_user) end);
 end;
 $$;
 
@@ -3796,7 +3822,9 @@ begin
       tc.late_cancels,
     coalesce(c.no_shows, 0) + tc.no_shows, greatest(c.last_practice, tc.last_practice),
     p.gender, p.pronouns, p.address_line1, p.address_line2, p.city, p.region, p.postcode, p.country,
-    p.marketing_preference, p.medical_notes, p.profile_confirmed_at,
+    p.marketing_preference,
+    case when public.can_see_health_notes(p.id) then p.medical_notes end,
+    p.profile_confirmed_at,
     public.member_covers(p.id, now()), m.cancel_at_period_end, m.source, m.note,
     pl.billing = 'coach' and public.member_covers(p.id, now()),
     coalesce((select sum(public.credits_left(cr.id))::int from public.credits cr where cr.user_id = p.id
@@ -13905,6 +13933,46 @@ end;
 $$;
 
 --
+-- Name: staff_first_practice_players(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_first_practice_players(p_practice uuid) RETURNS TABLE(user_id uuid)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  return query
+  select distinct s.user_id
+  from public.signups s
+  where s.practice_id = p_practice
+    and s.status in ('pending', 'confirmed', 'waitlist')
+    and coalesce(public.dropin_exempt(s.user_id), '') not in ('staff', 'lifted')
+    and not exists (
+      select 1 from public.memberships m
+      where m.user_id = s.user_id and m.source = 'teamup'
+    )
+    and not exists (
+      select 1 from public.signups s2
+      join public.practices pr on pr.id = s2.practice_id
+      where s2.user_id = s.user_id and s2.practice_id <> p_practice
+        and s2.status = 'confirmed' and not s2.no_show and not pr.cancelled
+        and pr.kind <> 'event' and pr.ends_at <= now()
+    )
+    and not exists (
+      select 1 from jsonb_array_elements(
+        teamup.history_parts(
+          coalesce((select array_agg(c.email) from teamup.customers c
+            where c.linked_user = s.user_id and c.email is not null), '{}'),
+          s.user_id
+        ) -> 'sessions'
+      ) x
+      where x ->> 'status' = 'came' and (x ->> 'starts_at')::timestamptz <= now()
+    );
+end;
+$$;
+
+--
 -- Name: staff_log_export(text, uuid, date, date); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -14054,12 +14122,15 @@ begin
     s.paid_via,
     case when s.status = 'confirmed' and s.owed_since is not null and s.paid_via is null then s.amount_cents end,
     s.no_show, s.created_at, pf.phone, pf.emergency_name, pf.emergency_relationship, pf.emergency_phone,
-    pf.medical_notes, pf.usaw_expires, public.usaw_warning(s.user_id, s.practice_id),
+    case when public.can_see_health_notes(s.user_id, s.practice_id) then pf.medical_notes end,
+    pf.usaw_expires, public.usaw_warning(s.user_id, s.practice_id),
     (select count(*)::int from public.signups x where x.user_id = s.user_id and x.no_show)
       + (select tc.no_shows from teamup.session_counts(s.user_id, null) tc),
     public.birthday_days(pf.birthday, (pr.starts_at at time zone 'America/Los_Angeles')::date),
     s.checked_in_at, s.team, s.added_by is not null, pc.cohort,
-    pf.email, pf.allergies, nullif(concat_ws(E'\n', sn.note, 'From TeamUp: ' || tc.notes), ''),
+    pf.email,
+    case when public.can_see_health_notes(s.user_id, s.practice_id) then pf.allergies end,
+    nullif(concat_ws(E'\n', sn.note, 'From TeamUp: ' || tc.notes), ''),
     pf.usaw_status, pf.usaw_status_as_of,
     case when pr.kind = 'event' then pf.cap_numbers end,
     coalesce(pc.plays_set, false), coalesce(pc.plays_hole_d, false), coalesce(pc.lefty, false)
@@ -22269,7 +22340,7 @@ ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 -- Name: profiles profiles_read; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY profiles_read ON public.profiles FOR SELECT TO authenticated USING (((id = ( SELECT auth.uid() AS uid)) OR ( SELECT public.is_coach() AS is_coach)));
+CREATE POLICY profiles_read ON public.profiles FOR SELECT TO authenticated USING (((id = ( SELECT auth.uid() AS uid)) OR ( SELECT public.is_admin() AS is_admin)));
 
 --
 -- Name: profiles profiles_update_own; Type: POLICY; Schema: public; Owner: -
@@ -22763,6 +22834,13 @@ REVOKE ALL ON FUNCTION public.bootcamp_scheduled() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.bootcamp_scheduled() TO service_role;
 
 --
+-- Name: FUNCTION can_see_health_notes(p_user uuid, p_practice uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.can_see_health_notes(p_user uuid, p_practice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.can_see_health_notes(p_user uuid, p_practice uuid) TO service_role;
+
+--
 -- Name: FUNCTION can_see_plays(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -23046,7 +23124,6 @@ GRANT SELECT(marketing_preference) ON TABLE public.profiles TO anon;
 --
 
 GRANT SELECT(medical_notes),UPDATE(medical_notes) ON TABLE public.profiles TO authenticated;
-GRANT SELECT(medical_notes) ON TABLE public.profiles TO anon;
 
 --
 -- Name: COLUMN profiles.profile_confirmed_at; Type: ACL; Schema: public; Owner: -
@@ -23081,7 +23158,6 @@ GRANT SELECT(closed_at) ON TABLE public.profiles TO authenticated;
 --
 
 GRANT SELECT(allergies),UPDATE(allergies) ON TABLE public.profiles TO authenticated;
-GRANT SELECT(allergies) ON TABLE public.profiles TO anon;
 
 --
 -- Name: COLUMN profiles.usaw_status; Type: ACL; Schema: public; Owner: -
@@ -26413,6 +26489,14 @@ GRANT ALL ON FUNCTION public.staff_checkin_code(p_practice uuid) TO authenticate
 REVOKE ALL ON FUNCTION public.staff_find_players(p_query text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.staff_find_players(p_query text) TO service_role;
 GRANT ALL ON FUNCTION public.staff_find_players(p_query text) TO authenticated;
+
+--
+-- Name: FUNCTION staff_first_practice_players(p_practice uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_first_practice_players(p_practice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_first_practice_players(p_practice uuid) TO service_role;
+GRANT ALL ON FUNCTION public.staff_first_practice_players(p_practice uuid) TO authenticated;
 
 --
 -- Name: FUNCTION staff_log_export(p_what text, p_practice uuid, p_from date, p_to date); Type: ACL; Schema: public; Owner: -

@@ -27,6 +27,7 @@ export interface DbFunctions {
   booking_closes_at: { p_practice: string | null };
   bookings_paused_message: Record<string, never>;
   bootcamp_scheduled: Record<string, never>;
+  can_see_health_notes: { p_user: string | null; p_practice?: string | null };
   cancel_practice_db: { p_practice: string | null; p_actor: string | null };
   cancel_signup_after_checkout_check: { p_signup: string | null; p_actor: string | null; p_quote: Json | null; p_session: string | null; p_status: string | null; p_force_refund: boolean | null };
   cancel_signup_db: { p_signup: string | null; p_actor: string | null; p_force_refund?: boolean | null };
@@ -427,6 +428,7 @@ export interface DbFunctions {
   staff_check_in: { p_signup: string | null; p_here: boolean | null };
   staff_checkin_code: { p_practice: string | null };
   staff_find_players: { p_query: string | null };
+  staff_first_practice_players: { p_practice: string | null };
   staff_log_export: { p_what: string | null; p_practice?: string | null; p_from?: string | null; p_to?: string | null };
   staff_mark_pool_called: { p_practice: string | null };
   staff_pool_closure_checklist: { p_practice: string | null };
@@ -495,6 +497,7 @@ export interface DbFunctionReturns {
   booking_closes_at: string | null;
   bookings_paused_message: string | null;
   bootcamp_scheduled: boolean | null;
+  can_see_health_notes: boolean | null;
   cancel_practice_db: Json;
   cancel_signup_after_checkout_check: Json;
   cancel_signup_db: Json;
@@ -895,6 +898,7 @@ export interface DbFunctionReturns {
   staff_check_in: string | null;
   staff_checkin_code: string | null;
   staff_find_players: { id: string | null; first_name: string | null; last_name: string | null; pronouns: string | null }[];
+  staff_first_practice_players: { user_id: string | null }[];
   staff_log_export: null;
   staff_mark_pool_called: Json;
   staff_pool_closure_checklist: Json;
