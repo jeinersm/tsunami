@@ -236,6 +236,7 @@ export interface DbFunctions {
   forget_closed_033: Record<string, never>;
   forget_closed_booking_checkouts: Record<string, never>;
   forget_closed_cap_numbers: Record<string, never>;
+  forget_closed_check_ins: Record<string, never>;
   forget_closed_compliance: Record<string, never>;
   forget_closed_drag_name: Record<string, never>;
   forget_closed_events: Record<string, never>;
@@ -423,6 +424,7 @@ export interface DbFunctions {
   set_my_abc_certificate: { p_expires: string | null };
   set_my_discount_code: { p_code: string | null };
   set_my_member_status: { p_status: string | null };
+  set_my_no_check_ins: { p_no: boolean | null };
   set_my_practice_reminder: { p_hours: number | null };
   set_my_season_match: { p_on: boolean | null };
   set_my_season_notes: { p_on: boolean | null };
@@ -441,11 +443,13 @@ export interface DbFunctions {
   staff_find_players: { p_query: string | null };
   staff_first_practice_players: { p_practice: string | null };
   staff_log_export: { p_what: string | null; p_practice?: string | null; p_from?: string | null; p_to?: string | null };
+  staff_mark_contacted: { p_user: string | null; p_contacted: boolean | null };
   staff_mark_pool_called: { p_practice: string | null };
   staff_pool_closure_checklist: { p_practice: string | null };
   staff_rank: { r: "player" | "coach" | "admin" | null };
   staff_referees: { p_practice: string | null };
   staff_roster: { p_practices: string[] | null };
+  staff_set_no_check_ins: { p_user: string | null; p_no: boolean | null };
   staff_set_referee: { p_user: string | null; p_level: string | null };
   staff_set_teams: { p_teams: Json | null; p_expected?: Json | null };
   stamp_change: Record<string, never>;
@@ -553,7 +557,7 @@ export interface DbFunctionReturns {
   coach_change_account_credit: number | null;
   coach_charge_close_account: unknown;
   coach_charge_terms: Json;
-  coach_checkin_radar: { user_id: string | null; name: string | null; reason: string | null; last_on: string | null; times: number | null }[];
+  coach_checkin_radar: { user_id: string | null; name: string | null; reason: string | null; last_on: string | null; times: number | null; email: string | null; contacted_on: string | null; contacted_by: string | null; no_contact: boolean | null }[];
   coach_compliance: Json;
   coach_credit_balances: { user_id: string | null; name: string | null; balance_cents: number | null }[];
   coach_crisis_cancel_practice: Json;
@@ -718,6 +722,7 @@ export interface DbFunctionReturns {
   forget_closed_033: unknown;
   forget_closed_booking_checkouts: unknown;
   forget_closed_cap_numbers: unknown;
+  forget_closed_check_ins: unknown;
   forget_closed_compliance: unknown;
   forget_closed_drag_name: unknown;
   forget_closed_events: unknown;
@@ -905,6 +910,7 @@ export interface DbFunctionReturns {
   set_my_abc_certificate: null;
   set_my_discount_code: Json;
   set_my_member_status: string | null;
+  set_my_no_check_ins: null;
   set_my_practice_reminder: null;
   set_my_season_match: null;
   set_my_season_notes: null;
@@ -923,11 +929,13 @@ export interface DbFunctionReturns {
   staff_find_players: { id: string | null; first_name: string | null; last_name: string | null; pronouns: string | null }[];
   staff_first_practice_players: { user_id: string | null }[];
   staff_log_export: null;
+  staff_mark_contacted: null;
   staff_mark_pool_called: Json;
   staff_pool_closure_checklist: Json;
   staff_rank: number | null;
   staff_referees: { user_id: string | null; level: string | null }[];
   staff_roster: { signup_id: string | null; practice_id: string | null; user_id: string | null; first_name: string | null; last_name: string | null; pronouns: string | null; role: string | null; status: string | null; place: number | null; paid_via: string | null; owes_cents: number | null; no_show: boolean | null; created_at: string | null; phone: string | null; emergency_name: string | null; emergency_relationship: string | null; emergency_phone: string | null; medical_notes: string | null; usaw_expires: string | null; warning: string | null; no_shows: number | null; birthday_days: number | null; checked_in_at: string | null; team: string | null; walk_in: boolean | null; cohort: string | null; email: string | null; allergies: string | null; staff_note: string | null; usaw_status: string | null; usaw_status_as_of: string | null; cap_numbers: string[] | null; plays_set: boolean | null; plays_hole_d: boolean | null; lefty: boolean | null }[];
+  staff_set_no_check_ins: null;
   staff_set_referee: null;
   staff_set_teams: number | null;
   stamp_change: unknown;

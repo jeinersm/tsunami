@@ -44,6 +44,7 @@ erDiagram
   public__payments
   public__plans
   public__player_cohorts
+  public__player_contacts
   public__player_intros
   public__player_skill_notes
   public__player_skill_status
@@ -149,6 +150,8 @@ erDiagram
   public__signups |o--o{ public__payments : "signup_id"
   public__profiles ||--o{ public__payments : "user_id"
   public__profiles ||--o{ public__player_cohorts : "user_id"
+  public__profiles |o--o{ public__player_contacts : "contacted_by"
+  public__profiles ||--o{ public__player_contacts : "user_id"
   public__profiles |o--o{ public__player_intros : "host_id"
   public__practices |o--o{ public__player_intros : "practice_id"
   public__profiles ||--o{ public__player_intros : "user_id"

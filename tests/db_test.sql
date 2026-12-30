@@ -119,4 +119,6 @@ rollback;
 
 \ir db/new_player_waitlist.sql
 
+\ir db/checkin_radar_year.sql
+
 \echo ALL DB TESTS PASSED

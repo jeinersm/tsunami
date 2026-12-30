@@ -342,6 +342,33 @@ export function createAccount({
       h("span", { text: label }),
     );
   }
+  // Whether coaches may write to them when they stop coming (the check-in radar, 20270103020000).
+  const checkInsPanel = (me) =>
+    me
+      ? h(
+        "section",
+        { class: "panel", id: "check-ins" },
+        h("h2", { text: "Check-ins" }),
+        h("p", { class: "sub", text: "If you stop coming for a while, a coach may write to say hello." }),
+        h(
+          "label",
+          { class: "check" },
+          h("input", {
+            type: "checkbox",
+            checked: !!me.no_check_ins,
+            onchange: (event) => {
+              const no = event.target.checked;
+              event.target.blur();
+              act(
+                () => rpc("set_my_no_check_ins", { p_no: no }),
+                no ? "Coaches won't write to you if you stop coming." : "Coaches can write to say hello.",
+              );
+            },
+          }),
+          h("span", { text: "Please don't contact me if I stop coming" }),
+        ),
+      )
+      : null;
   function practiceHistoryPanel(hist) {
     if (!hist) return null;
     return h(
@@ -518,6 +545,7 @@ export function createAccount({
       calendarPanel(),
       cardChargePanel(me),
       seasonPanel(context.season),
+      context.checkIns ? checkInsPanel(me) : null,
       ...context.extras,
       practiceHistoryPanel(hist),
       historyPanel(hist, payments),
