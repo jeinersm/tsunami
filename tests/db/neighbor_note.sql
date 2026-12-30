@@ -16,10 +16,10 @@ update public.practices set neighbor_note = 'Not mine to write' where id = :'NN_
 select pg_temp.chk('neighbor note: players cannot write it',
   (select neighbor_note = '' from public.practices where id = :'NN_P'));
 select pg_temp.as_user(:'NN_A');
-update public.practices set neighbor_note = 'Lane lines come out at 6:45.' where id = :'NN_P';
+update public.practices set neighbor_note = 'Please tighten the lane lines after practice.' where id = :'NN_P';
 select pg_temp.as_user(:'NN_B');
 select pg_temp.chk('neighbor note: players read it',
-  (select neighbor_note = 'Lane lines come out at 6:45.' from public.practices where id = :'NN_P'));
+  (select neighbor_note = 'Please tighten the lane lines after practice.' from public.practices where id = :'NN_P'));
 select pg_temp.as_user(:'NN_A');
 update public.practices set neighbor_note = '' where id = :'NN_P';
 reset role;

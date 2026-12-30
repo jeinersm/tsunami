@@ -387,7 +387,7 @@ export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, ti
       ),
       ev ? null : inp("Good-neighbor note (optional)", "neighbor", "text", {
         maxLength: 160,
-        placeholder: "Lane lines come out at 6:45.",
+        placeholder: "Please tighten the lane lines after practice.",
         "aria-describedby": "neighbor-help",
       }),
       ev ? null : h("p", {

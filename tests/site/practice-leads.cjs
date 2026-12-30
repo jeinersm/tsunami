@@ -31,7 +31,7 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
     "practice leads: a player with a spot sees the pool notes and the month's focus",
   );
   await done(t);
-  const neighborly = "Lane lines come out at 6:45. Tighten them well after.";
+  const neighborly = "Please tighten the lane lines after practice.";
   for (const booked of [true, false]) {
     const fx = booked ? structuredClone(going) : fixtures();
     delete fx.deckInfo;

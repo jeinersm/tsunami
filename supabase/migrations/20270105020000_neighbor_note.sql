@@ -1,5 +1,5 @@
 -- A good-neighbor note on a practice (James, Dec 30 2026): one line for the people playing in it, about sharing the
--- pool, such as when the lane lines come out. Admins write it on the practice's form, and players with a spot see it
+-- pool, such as tightening the lane lines after. Admins write it on the practice's form, and players with a spot see it
 -- on the card. A pool's own notes (venues.deck_notes) stay the place for what is true at every practice there.
 
 alter table public.practices add column neighbor_note text not null default ''
