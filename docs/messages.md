@@ -480,6 +480,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No one right now. _(checkin-radar.js)_
 - Check-in is for coaches. Ask an admin if you need access. _(coach-checkin.js)_
 - Couldn't load the roster (…). Check your connection and try again. _(coach-checkin.js)_
+- Emergency details need a connection. No sheet was saved on this device. _(coach-checkin.js)_
 - Loading the roster… _(coach-checkin.js)_
 - No confirmed players on this roster. _(coach-checkin.js)_
 - That session isn't in the list anymore. Pick another one. _(coach-checkin.js, practice-plan.js)_

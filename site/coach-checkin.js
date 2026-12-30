@@ -127,7 +127,31 @@ export function createCoachCheckin({
       // Storage unavailable.
     }
   }
-  function openEmergencySheet(p, going, offlineCopy = null) {
+  function openEmergencySheet(p, going, offlineCopy = null, offline = false) {
+    if (offline && !offlineCopy) {
+      const close = modal(
+        h(
+          "div",
+          { class: "deck-ice" },
+          h("h3", { text: "Deck emergency sheet" }),
+          h("p", {
+            class: "sub",
+            text: label(p) + " · " + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " +
+              range(p),
+          }),
+          h("p", {
+            class: "empty",
+            text: "Emergency details need a connection. No sheet was saved on this device.",
+          }),
+          h(
+            "div",
+            { class: "row end no-print" },
+            h("button", { class: "btn sm primary", text: "Close", "data-dismiss": "1", onclick: () => close() }),
+          ),
+        ),
+      );
+      return;
+    }
     const data = offlineCopy || {
       title: label(p),
       when: F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + range(p),
@@ -615,7 +639,10 @@ export function createCoachCheckin({
         h("button", {
           class: "btn sm ghost",
           text: "Emergency sheet",
-          onclick: () => openEmergencySheet(p, going, c.offline ? readDeckIce(p.id) : null),
+          onclick: () => {
+            const savedIce = c.offline ? readDeckIce(p.id) : null;
+            openEmergencySheet(p, c.offline ? [] : going, savedIce, !!c.offline);
+          },
         }),
       ),
     );
@@ -858,37 +885,50 @@ export function createCoachCheckin({
       ),
       btn,
       more
-        ? h(
-          "div",
-          { class: "ci-more" },
-          hasTeams(p) && s.role !== "goalie" ? [cohortEditor(s), positionEditor(s)] : null,
-          s.medical_notes ? h("div", { class: "medical" }, h("b", { text: "Medical note: " }), s.medical_notes) : null,
-          s.allergies ? h("div", { class: "medical" }, h("b", { text: "Allergies: " }), s.allergies) : null,
-          s.staff_note ? h("div", { class: "staff-note" }, h("b", { text: "Staff note: " }), s.staff_note) : null,
-          usawPrompting(s.usaw_status)
-            ? h("div", { class: "usaw-warn", text: "USA Water Polo: " + s.usaw_status + ". Follow up with them." })
-            : s.warning
-            ? h("div", {
-              class: "usaw-warn",
-              text: "USA Water Polo expires " + (s.usaw_expires || "?") + ", before this " + what(p) + ".",
-            })
-            : null,
-          h("div", {}, h("b", { text: "Phone: " }), s.phone ? tel(s.phone) : "none"),
-          s.emergency_name || s.emergency_phone
-            ? h(
-              "div",
-              {},
-              h("b", { text: "Emergency: " }),
-              (s.emergency_name || "") + (s.emergency_relationship ? " (" + s.emergency_relationship + ")" : "") + " ",
-              s.emergency_phone ? tel(s.emergency_phone) : null,
-            )
-            : null,
-          h("div", {
-            class: "muted",
-            text: (s.no_shows ? plural(s.no_shows, "no-show") + " in all" : "No no-shows") +
-              (s.checked_in_at ? " · checked in " + tm(ms(s.checked_in_at)) : ""),
-          }),
-        )
+        ? c.offline
+          ? h(
+            "div",
+            { class: "ci-more" },
+            h("div", {
+              class: "muted",
+              text: "Player details need a connection." +
+                (s.checked_in_at ? " · checked in " + tm(ms(s.checked_in_at)) : ""),
+            }),
+          )
+          : h(
+            "div",
+            { class: "ci-more" },
+            hasTeams(p) && s.role !== "goalie" ? [cohortEditor(s), positionEditor(s)] : null,
+            s.medical_notes
+              ? h("div", { class: "medical" }, h("b", { text: "Medical note: " }), s.medical_notes)
+              : null,
+            s.allergies ? h("div", { class: "medical" }, h("b", { text: "Allergies: " }), s.allergies) : null,
+            s.staff_note ? h("div", { class: "staff-note" }, h("b", { text: "Staff note: " }), s.staff_note) : null,
+            usawPrompting(s.usaw_status)
+              ? h("div", { class: "usaw-warn", text: "USA Water Polo: " + s.usaw_status + ". Follow up with them." })
+              : s.warning
+              ? h("div", {
+                class: "usaw-warn",
+                text: "USA Water Polo expires " + (s.usaw_expires || "?") + ", before this " + what(p) + ".",
+              })
+              : null,
+            h("div", {}, h("b", { text: "Phone: " }), s.phone ? tel(s.phone) : "none"),
+            s.emergency_name || s.emergency_phone
+              ? h(
+                "div",
+                {},
+                h("b", { text: "Emergency: " }),
+                (s.emergency_name || "") + (s.emergency_relationship ? " (" + s.emergency_relationship + ")" : "") +
+                  " ",
+                s.emergency_phone ? tel(s.emergency_phone) : null,
+              )
+              : null,
+            h("div", {
+              class: "muted",
+              text: (s.no_shows ? plural(s.no_shows, "no-show") + " in all" : "No no-shows") +
+                (s.checked_in_at ? " · checked in " + tm(ms(s.checked_in_at)) : ""),
+            }),
+          )
         : null,
     );
   }

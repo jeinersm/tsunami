@@ -140,6 +140,25 @@ async function testCheckIn({ browser, base }) {
       await t.p.locator('[data-k="ci:r-goalie"]').getByText("First practice", { exact: true }).count() === 0,
     "check-in: First practice still shows when the check-in list is loaded from the offline copy",
   );
+  await t.p.getByRole("button", { name: "Emergency sheet" }).click();
+  const offlineSheet = t.p.locator(".deck-ice");
+  await offlineSheet.getByText("Emergency details need a connection. No sheet was saved on this device.").waitFor();
+  ok(
+    await offlineSheet.getByText("No emergency contact on file.").count() === 0 &&
+      await offlineSheet.getByRole("button", { name: /Save offline|Clear offline copy/ }).count() === 0 &&
+      await offlineSheet.getByRole("button", { name: "Print sheet" }).count() === 0,
+    "check-in: offline emergency sheet without a saved copy explains a connection is needed, with no Save or Print button",
+  );
+  await offlineSheet.getByRole("button", { name: "Close", exact: true }).click();
+  await t.p.locator(".ci-name", { hasText: "Alex Park" }).click();
+  const offlineMore = t.p.locator('[data-k="ci:r-now"] .ci-more');
+  await offlineMore.waitFor();
+  const offlineMoreText = await offlineMore.innerText();
+  ok(
+    offlineMoreText.includes("Player details need a connection.") &&
+      !/Phone:|Emergency:|no-show/i.test(offlineMoreText),
+    "check-in: offline player details hide phone, emergency contact, and no-shows",
+  );
   await t.p.evaluate(() => {
     localStorage.setItem(
       "tsunami_checkin_list_p-expired",
@@ -147,6 +166,7 @@ async function testCheckIn({ browser, base }) {
     );
   });
   await t.p.goto(base + "/#practices");
+  await t.p.reload();
   await t.p.locator("#p-p-now").waitFor();
   ok(
     await t.p.evaluate(() => localStorage.getItem("tsunami_checkin_list_p-expired") === null),
