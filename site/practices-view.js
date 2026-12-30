@@ -255,19 +255,32 @@ export function installButton() {
     },
   });
 }
-export async function readNextClubEvent(settings) {
-  if (!featureOn("club_events", settings)) return null;
+export async function readClubEvents(settings) {
+  if (!featureOn("club_events", settings)) return { nextClubEvent: null, splish: null };
   // The feed is ordered by start time. Keep only the information the Practices card uses.
   const events = await rpc("club_events_feed").catch(() => []);
-  const event = events?.find((e) => !e.cancelled && ms(e.starts_at) > S.now);
-  if (!event) return null;
-  const { title, starts_at, place, count } = event;
-  return { title, starts_at, place, count };
+  const card = (/** @type {any} */ e) =>
+    e
+      ? {
+        title: e.title,
+        starts_at: e.starts_at,
+        ends_at: e.ends_at,
+        place: e.place,
+        count: e.count,
+        link_url: e.link_url,
+      }
+      : null;
+  const on = (events || []).filter((e) => !e.cancelled && ms(e.ends_at) > S.now);
+  return {
+    nextClubEvent: card(on.find((e) => ms(e.starts_at) > S.now)),
+    splish: card(on.find((e) => /splish/i.test(e.title))),
+  };
 }
 
-function nextClubEventCard() {
+function nextClubEventCard(seasonal) {
   const event = S.nextClubEvent, start = ms(event?.starts_at);
   if (!event || !featureOn("club_events") || start <= S.now) return null;
+  if (seasonal.some((c) => c.id === "splish-card") && event.starts_at === S.splish?.starts_at) return null;
   return h(
     "section",
     { class: "panel", id: "next-club-event", "aria-labelledby": "next-club-event-title" },
@@ -331,6 +344,7 @@ export function practicesView() {
       h("button", { class: "btn sm", text: "Reload booking details", onclick: () => refresh({ replace: true }) }),
     )
     : null;
+  const seasonal = S.seasonal?.cards() || [];
   const out = [
     lock,
     movedNotice(),
@@ -341,7 +355,8 @@ export function practicesView() {
     needsYou(),
     rebookRow(),
     seasonRow(),
-    nextClubEventCard(),
+    ...seasonal,
+    nextClubEventCard(seasonal),
     install ? h("div", { class: "practice-tabs" }, tabs, install) : tabs,
   ];
   // Under Mine, canceled ones come after what the player is signed up for.
