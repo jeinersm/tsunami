@@ -202,6 +202,12 @@ Migration from TeamUp
   the price, the pay-by date and the refund date are set. Dropping out through the refund date (the end of that day,
   Pacific time) gives everything back. After it, the money goes back when another player takes a spot in the same
   position; whoever dropped out first is refunded first. The same dates apply when a coach removes a player.
+- Splitting a team cost (James, Dec 29; built in 20261230030000), for tournaments the club enters as a team: a coach
+  enters what the host charges per team. The cost of all the teams is split evenly between every player with a spot,
+  whichever team they are on, rounded up to the cent. Players see an estimated share until a coach sets it; only then can
+  they pay. A coach can set it again until someone pays, and after that nobody's share changes. There is no refund date:
+  a player who paid and drops out gets their money back only when another player takes a spot in the same position. A
+  player added later pays the same share, and anything over the cost stays with the club.
 - For individual entry, the app opens payment, sends payment requests and reminders, and enforces the deadline after
   the player's team assignment is published. Their deadline is the latest of the scheduled pay-by date, three Pacific
   days after getting the spot, or three Pacific days after publication.
