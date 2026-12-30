@@ -101,7 +101,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       })
     );
     return [
-      h("div", { class: "seg setup-sections", role: "group", "aria-label": "Setup sections" }, buttons),
+      h("div", { class: "seg", role: "group", "aria-label": "Setup sections" }, buttons),
       ...boxes,
     ];
   }
