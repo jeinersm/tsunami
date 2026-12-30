@@ -1,4 +1,5 @@
-// What kind of practice it is, reminders before practice, and a waitlist spot that goes to the first to claim it.
+// What kind of practice it is, reminders before practice, a waitlist spot that goes to the first to claim it, and
+// pronouns on rosters.
 // Called by smoke.cjs.
 const { done, ok, page } = require("../harness.cjs");
 const { fixtures, practice, signup } = require("../fixtures.cjs");
@@ -42,7 +43,7 @@ async function testTypesAndReminders({ browser, base }) {
   await t.p.getByRole("button", { name: "Make a plan" }).click();
   const dialog = t.p.getByRole("dialog");
   ok(await dialog.getByLabel("Skills", { exact: true }).isChecked(), "types: the plan starts from the ones set");
-  await dialog.getByLabel("Scrimmage").check();
+  await dialog.getByLabel("Scrimmage", { exact: true }).check();
   await dialog.getByLabel("Foundations").check();
   await dialog.getByRole("button", { name: "Save plan" }).click();
   await t.p.locator("#plan-types", { hasText: "Foundations · Skills · Scrimmage" }).waitFor();
@@ -130,6 +131,47 @@ async function testTypesAndReminders({ browser, base }) {
   t = await page(browser, base, soon(true, 120));
   await t.p.getByText("If a spot opens, the next person gets 15 minutes to claim it").waitFor();
   ok(true, "waitlist: in the last 3 hours it says 15 minutes");
+  await done(t);
+
+  // Pronouns: off until the player turns them on, and next to the name only when the database gives them.
+  t = await page(browser, base, fixtures(), "#account");
+  const show = t.p.getByLabel("Show teammates my pronouns");
+  await show.waitFor();
+  ok(!await show.isChecked(), "pronouns: teammates don't see them unless the player chooses it");
+  await show.click();
+  await t.p.getByText("Teammates can see your pronouns on rosters.").waitFor();
+  ok(
+    await show.isChecked() && t.calls.some((c) => c.name === "set_pronouns_shown" && c.values.p_on === true),
+    "pronouns: the player can show them on rosters",
+  );
+  await show.click();
+  await t.p.getByText("Only coaches can see your pronouns.").waitFor();
+  ok(!await show.isChecked(), "pronouns: and hide them again");
+  await done(t);
+  const unsaid = fixtures();
+  unsaid.tables.profiles[0].pronouns = "Prefer not to answer";
+  t = await page(browser, base, unsaid, "#account");
+  await t.p.locator("#details").waitFor();
+  ok(!await t.p.locator("#pronouns-shown").count(), "pronouns: no choice with none to show");
+  await done(t);
+  const going = (user_id, display_name, pronouns) => ({
+    ...fixtures().tables.practice_roster[0],
+    practice_id: "p-open",
+    user_id,
+    role: "field",
+    status: "confirmed",
+    display_name,
+    pronouns,
+  });
+  t = await page(
+    browser,
+    base,
+    fixtures({ tables: { practice_roster: [going("u-a", "Alex P.", "they/them"), going("u-b", "Bo B.", null)] } }),
+  );
+  await t.p.locator("#p-p-open").getByRole("button", { name: "See roster" }).click();
+  await t.p.locator("#p-p-open .roster").getByText("Alex P.").waitFor();
+  const names = (await t.p.locator("#p-p-open .roster .r span:first-child").allInnerTexts()).join("|");
+  ok(names === "Alex P. (they/them)|Bo B.", "pronouns: next to the name on a roster: " + names);
   await done(t);
 }
 module.exports = { testTypesAndReminders };

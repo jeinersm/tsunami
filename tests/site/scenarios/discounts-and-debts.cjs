@@ -1,6 +1,6 @@
 // Discount codes, adding someone after a session, and paying what is owed.
 // Called by smoke.cjs.
-const { done, ok, page } = require("../harness.cjs");
+const { done, ok, openSetup, page } = require("../harness.cjs");
 const { fixtures, HOUR, ME, OTHER, practice, signup } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
 
@@ -155,6 +155,7 @@ async function testDiscountsAndDebts({ browser, base }) {
     }),
     "#coach/setup",
   );
+  await openSetup(t.p, "Memberships");
   const cp = t.p.locator("#codes");
   await cp.getByText("BOARD · 50% off").waitFor();
   ok(
@@ -418,6 +419,34 @@ async function testDiscountsAndDebts({ browser, base }) {
     label: "Martin Luther King Jr. Pool, Friday Dec 11",
     amount: 1500,
   }];
+  // The card for a practice someone was added to and hasn't paid for.
+  const added = fixtures({ owed: [{ signup_id: "s-added", amount: 1500, label: "MLK Pool" }] });
+  added.tables.practices.push(
+    practice("p-added", 0, {
+      starts_at: new Date(Date.now() - HOUR / 2).toISOString(),
+      ends_at: new Date(Date.now() + HOUR).toISOString(),
+    }),
+  );
+  added.tables.signups.push(
+    signup("s-added", "p-added", {
+      status: "confirmed",
+      hold_expires_at: null,
+      paid_via: null,
+      amount_cents: 1500,
+      owed_since: new Date(Date.now() - HOUR / 4).toISOString(),
+    }),
+  );
+  t = await page(browser, base, added);
+  const addedCard = t.p.locator("#p-p-added");
+  await addedCard.getByText("You owe $15").waitFor();
+  ok(
+    await addedCard.getByRole("button", { name: "Pay $15" }).isVisible() &&
+      await addedCard.getByText("Free practice").count() === 0 &&
+      await addedCard.getByRole("button", { name: "Cancel spot" }).count() === 0,
+    "a practice someone owes for says so on its card, with Pay and no Cancel spot",
+  );
+  await done(t);
+
   t = await page(browser, base, fixtures({ owed: OWED }));
   await t.p.locator(".need.owed").getByText("You owe $15.").waitFor();
   ok(

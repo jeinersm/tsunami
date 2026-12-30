@@ -33,6 +33,8 @@ Training and Tournaments. It follows the Pacific calendar. The header text and b
 - An error goes where it happened and stays: under its field (`showProblem(message, field)`, or throw `fieldError` inside
   `act()`), otherwise beside the button that was tapped. A toast only confirms something short. `site/problems.js` does
   the placing.
+- A page with many parts keeps what people came for in view and puts the rest in rows that open on tap (`.fold`). Each row
+  says how things stand under its name, so most visits need no tap.
 - An explanation before a screen's content is one line, two at most on a phone. The rest goes behind "How this works":
   `explain(line, more)` in `site/view-helpers.js`. Keep what costs someone money or a spot in the visible line.
 - Anything that takes more than a moment says what it is doing from the tap: `act(work, done, { doing: "Saving your spot…" })`.
@@ -49,3 +51,23 @@ Training and Tournaments. It follows the Pacific calendar. The header text and b
 `tests/site/palette.cjs` checks the steps, the contrast and the inline styles. The browser suite checks the main button, and
 `tests/site/taps.cjs` the tap sizes.
 The few fixed measurements it allows are listed, with the reason, in that file.
+
+## Words
+
+For everything people read: screens, emails, phone alerts and database error messages.
+
+- Write for someone who has never seen the screen. Say what the thing is and what it lets them do, in a whole sentence
+  with a subject. "The list is hidden. Introductions are kept." fails, because nothing says which list.
+- A switch's description (`about` in `site/coach-features.js`) says what the feature does, and reads the same on or off.
+- The line under a heading makes sense without the heading: "Choose who can see players' names", not "On practice
+  rosters and cards".
+- Put one idea in a sentence. Don't join sentences with a semicolon or a dash, and don't stack exceptions in one sentence.
+- Leave out reassurance ("nothing changes until", "nobody loses a spot") unless the reader has to decide something with it.
+  Then say what happens.
+- Leave out how it was built: no "queued", "staged", "publication", "worker" or "sync" for something a player or coach does.
+- Say what a thing does, not what it doesn't ("only X, never Y").
+- Use the ordinary word for a button or a problem: "Needs review", "Share image", "The import failed". No cute names, and no
+  questions as headings ("Need it?").
+- Pool talk is how coaches say it on deck. No "crisp passes", "communicate and execute" or "pass patience".
+- US English: color, check and uncheck, expiration, canceled.
+- The jokes in milestones, empty lists and holidays are on purpose. Payments, refunds, safety and alerts get none.

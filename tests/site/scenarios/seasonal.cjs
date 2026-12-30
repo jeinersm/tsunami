@@ -1,4 +1,4 @@
-// What the app dresses up for: Pride in June, Splish, Montreal, holidays, milestones and a player's first practice (site/seasonal.js).
+// What the app dresses up for: Pride in June, Splish, Montreal, holidays, milestones, a birthday and a first practice (site/seasonal.js).
 // Called by smoke.cjs.
 const fs = require("fs");
 const path = require("path");
@@ -7,7 +7,7 @@ const { fixtures, signup } = require("../fixtures.cjs");
 
 const RealDate = Date;
 // The fixtures' practices are dated from now, so they are built, and the page opened, at the same moment.
-async function openAt(browser, base, iso, over = {}, { features = {}, going = 0, hash = "" } = {}) {
+async function openAt(browser, base, iso, over = {}, { features = {}, going = 0, hash = "", mine, birthday } = {}) {
   const now = RealDate.parse(iso);
   let fx;
   globalThis.Date = class extends RealDate {
@@ -35,6 +35,8 @@ async function openAt(browser, base, iso, over = {}, { features = {}, going = 0,
     globalThis.Date = RealDate;
   }
   fx.tables.settings[0].features = features;
+  if (mine) fx.tables.signups.push(mine);
+  if (birthday !== undefined) fx.tables.profiles[0].birthday = birthday;
   if (going) {
     fx.tables.practice_signup_counts = [
       { practice_id: "p-member", field_taken: going, goalie_taken: 0, field_waitlist: 0, goalie_waitlist: 0 },
@@ -90,7 +92,7 @@ async function testSeasonal({ browser, base }) {
   // Nothing on: none of it is downloaded.
   let t = await at("2027-03-10T18:00:00Z");
   ok(
-    !t.files.some((f) => f.includes("seasonal")) && await subtitle(t) === "Practice signup",
+    !t.files.some((f) => f.includes("seasonal")) && await subtitle(t) === "Team app",
     "seasonal: on an ordinary day none of it is downloaded",
   );
   await done(t);
@@ -112,8 +114,8 @@ async function testSeasonal({ browser, base }) {
     return bad;
   }, pictures);
   ok(
-    pictures.length === 14 && !broken.length,
-    "seasonal: all 14 pictures can be drawn: " + (broken.join(", ") || "yes"),
+    pictures.length === 27 && !broken.length,
+    "seasonal: all 27 pictures can be drawn: " + (broken.join(", ") || "yes"),
   );
   await done(t);
 
@@ -131,7 +133,7 @@ async function testSeasonal({ browser, base }) {
   );
   await t.p.goto(base + "/#account");
   await t.p.locator("#your-data").waitFor();
-  ok(!await root(t, "pride") && await subtitle(t) === "Practice signup", "Pride: Account keeps its usual look");
+  ok(!await root(t, "pride") && await subtitle(t) === "Team app", "Pride: Account keeps its usual look");
   await done(t);
   t = await at("2027-06-01T06:59:00Z");
   ok(!await root(t, "pride"), "Pride: not on May 31");
@@ -139,14 +141,14 @@ async function testSeasonal({ browser, base }) {
 
   // Splish: a card from three weeks before, dressed up in the week of the show.
   const clubEvents = [show()], on = { features: { club_events: true } };
-  t = await at("2027-04-20T18:00:00Z", { clubEvents }, on);
+  t = await at("2027-04-17T18:00:00Z", { clubEvents }, on);
   await t.p.locator("#splish-card").waitFor();
   ok(
     await words(t, "#splish-card") ===
         "Splish is Saturday, May 8 Our drag show, 8:00 PM at Oasis. Tickets and info See who's going" &&
       await t.p.getByRole("link", { name: "Tickets and info" }).getAttribute("href") ===
         "https://tickets.test/splish" &&
-      !await root(t, "splish") && await subtitle(t) === "Practice signup",
+      !await root(t, "splish") && await subtitle(t) === "Team app",
     "Splish: three weeks before, a card with the date and the ticket link: " + await words(t, "#splish-card"),
   );
   ok(!await has(t, "#next-club-event"), "Splish: the next event card doesn't repeat it");
@@ -248,13 +250,25 @@ async function testSeasonal({ browser, base }) {
     /^You're a narwhal now First practice done\. (See you .+|Sign up for your next one below)\.$/
       .test(await words(t, "#first-practice")) &&
       await root(t, "first-week") &&
-      await subtitle(t) === "Practice signup",
+      await subtitle(t) === "Team app",
     "first practice: a card for a week: " + await words(t, "#first-practice"),
   );
   await done(t);
 
   // Holidays dress the header, Pacific time.
-  const looks = ["trans-day", "eurovision", "dore", "folsom", "rainbow", "halloween", "easter", "ribbon"];
+  const looks = [
+    "trans-day",
+    "eurovision",
+    "dore",
+    "folsom",
+    "rainbow",
+    "halloween",
+    "easter",
+    "ribbon",
+    "lesbian",
+    "bi",
+    "rings",
+  ];
   const look = (x) =>
     x.p.locator("html").evaluate((el, all) => all.filter((n) => el.classList.contains(n)).join(), looks);
   const bar = (x) => x.p.locator('meta[name="theme-color"]').first().getAttribute("content");
@@ -263,22 +277,35 @@ async function testSeasonal({ browser, base }) {
       ["2027-03-22T18:00:00Z", "easter", "Hunky Jesus week"],
       ["2027-03-28T18:00:00Z", "easter", "Hunky Jesus week"], // three days into the next one's week
       ["2027-03-29T18:00:00Z", "trans-day", "Trans Visibility Week"],
+      ["2027-04-04T18:00:00Z", "trans-day", "Trans Visibility Week"], // so it runs on, for seven days in all
       ["2028-04-16T18:00:00Z", "easter", "Hunky Jesus week"],
       ["2027-04-01T06:00:00Z", "trans-day", "Trans Visibility Week"],
+      ["2027-04-20T18:00:00Z", "lesbian", "Lesbian Visibility"],
+      ["2027-04-26T18:00:00Z", "lesbian", "Lesbian Visibility"],
+      ["2038-04-25T18:00:00Z", "easter", "Hunky Jesus week"], // the latest Easter there is
+      ["2038-05-02T18:00:00Z", "lesbian", "Lesbian Visibility"],
       ["2027-05-09T18:00:00Z", "eurovision", "Douze points"],
       ["2027-05-15T18:00:00Z", "eurovision", "Douze points"],
       ["2027-05-16T18:00:00Z", "rainbow", "Harvey Milk Day"],
       ["2027-05-22T18:00:00Z", "rainbow", "Harvey Milk Day"],
+      ["2027-06-20T18:00:00Z", "rings", "Marriage Equality"],
+      ["2027-06-26T18:00:00Z", "rings", "Marriage Equality"],
       ["2027-07-19T18:00:00Z", "dore", "Dore Alley week"],
       ["2027-07-25T18:00:00Z", "dore", "Dore Alley week"],
-      ["2027-09-20T18:00:00Z", "folsom", "Folsom week"],
+      // Four in a row, each pushed on by the one before.
+      ["2027-09-17T18:00:00Z", "bi", "Bi Visibility Week"],
+      ["2027-09-23T18:00:00Z", "bi", "Bi Visibility Week"],
+      ["2027-09-24T18:00:00Z", "folsom", "Folsom week"],
       ["2027-09-26T18:00:00Z", "folsom", "Folsom week"],
-      ["2027-09-27T18:00:00Z", "rainbow", "Castro Street Fair"],
-      ["2027-10-03T18:00:00Z", "rainbow", "Castro Street Fair"],
-      ["2027-10-05T18:00:00Z", "rainbow", "Coming Out Day"],
-      ["2027-10-11T18:00:00Z", "rainbow", "Coming Out Day"],
+      ["2027-09-30T18:00:00Z", "folsom", "Folsom week"],
+      ["2027-10-01T18:00:00Z", "rainbow", "Castro Street Fair"],
+      ["2027-10-07T18:00:00Z", "rainbow", "Castro Street Fair"],
+      ["2027-10-08T18:00:00Z", "rainbow", "Coming Out Day"],
+      ["2027-10-14T18:00:00Z", "rainbow", "Coming Out Day"],
       ["2027-10-25T18:00:00Z", "halloween", "Happy Halloween"],
       ["2027-11-01T06:00:00Z", "halloween", "Happy Halloween"],
+      ["2027-11-14T18:00:00Z", "trans-day", "Remembrance"],
+      ["2027-11-20T18:00:00Z", "trans-day", "Remembrance"],
       ["2027-11-25T18:00:00Z", "ribbon", "World AIDS Day"],
       ["2027-12-01T18:00:00Z", "ribbon", "World AIDS Day"],
     ]
@@ -291,7 +318,7 @@ async function testSeasonal({ browser, base }) {
       await t.p.goto(base + "/#account");
       await t.p.locator("#your-data").waitFor();
       ok(
-        await look(t) === "" && await bar(t) === "#436e5b" && await subtitle(t) === "Practice signup",
+        await look(t) === "" && await bar(t) === "#436e5b" && await subtitle(t) === "Team app",
         "holidays: Account keeps its usual look",
       );
     }
@@ -300,23 +327,26 @@ async function testSeasonal({ browser, base }) {
   for (
     const iso of [
       "2027-03-21T18:00:00Z",
-      "2027-04-01T18:00:00Z",
+      "2027-04-05T18:00:00Z",
+      "2027-04-19T18:00:00Z",
+      "2027-04-27T18:00:00Z",
       "2027-05-08T18:00:00Z",
       "2027-05-23T18:00:00Z",
       "2027-07-18T18:00:00Z",
       "2027-07-26T18:00:00Z",
-      "2027-09-19T18:00:00Z",
-      "2027-10-04T18:00:00Z",
+      "2027-09-16T18:00:00Z",
       "2027-10-24T18:00:00Z",
-      "2027-10-12T18:00:00Z",
+      "2027-10-15T18:00:00Z",
       "2027-11-01T18:00:00Z",
+      "2027-11-13T18:00:00Z",
+      "2027-11-21T18:00:00Z",
       "2027-11-24T18:00:00Z",
       "2027-12-02T18:00:00Z",
     ]
   ) {
     t = await at(iso);
     await t.p.waitForTimeout(200);
-    ok(await look(t) === "" && await subtitle(t) === "Practice signup", "holidays: nothing on " + iso.slice(0, 10));
+    ok(await look(t) === "" && await subtitle(t) === "Team app", "holidays: nothing on " + iso.slice(0, 10));
     await done(t);
   }
   // A big tournament's week keeps its orange header; the name of the day still shows.
@@ -328,6 +358,128 @@ async function testSeasonal({ browser, base }) {
   await t.p.locator("html.gate").waitFor({ state: "attached" });
   await t.p.waitForFunction(() => document.querySelector(".brand small").textContent === "Happy Halloween");
   ok(await look(t) === "", "holidays: Halloween doesn't darken a tournament week's orange header");
+  await done(t);
+
+  // A birthday week: the birthday and the six days before it, Pacific time, for that player only.
+  const born = (birthday, iso, over, more) => at(iso, over, { ...more, birthday });
+  const iced = (t) => root(t, "birthday");
+  for (
+    const [birthday, iso, said] of [
+      ["1990-02-11", "2027-02-05T08:00:00Z", "It's your birthday week Blow out the narwhal and make a wish."],
+      [
+        "1990-02-11",
+        "2027-02-12T07:59:00Z",
+        "Happy birthday, Jamie Please leave the birthday suit in the locker room.",
+      ],
+      ["1990-01-03", "2027-12-29T18:00:00Z", "It's your birthday week Blow out the narwhal and make a wish."],
+      [
+        "1992-02-29",
+        "2027-02-28T18:00:00Z",
+        "Happy birthday, Jamie Please leave the birthday suit in the locker room.",
+      ],
+      ["1992-02-29", "2028-02-28T18:00:00Z", "It's your birthday week Blow out the narwhal and make a wish."],
+    ]
+  ) {
+    t = await born(birthday, iso);
+    await t.p.locator("#birthday-card").waitFor();
+    ok(
+      await words(t, "#birthday-card") === said && await iced(t) &&
+        await subtitle(t) === (said.startsWith("Happy") ? "Happy birthday" : "Birthday week"),
+      "birthday: born " + birthday + ", on " + iso.slice(0, 10) + ": " + await words(t, "#birthday-card"),
+    );
+    await done(t);
+  }
+  for (
+    const [birthday, iso] of [
+      ["1990-02-11", "2027-02-05T07:59:00Z"],
+      ["1990-02-11", "2027-02-12T08:00:00Z"],
+      [null, "2027-02-09T18:00:00Z"],
+    ]
+  ) {
+    t = await born(birthday, iso);
+    await t.p.waitForTimeout(200);
+    ok(!await has(t, "#birthday-card") && !await iced(t), "birthday: nothing for " + birthday + " at " + iso);
+    await done(t);
+  }
+  t = await born("1990-06-11", "2027-06-09T18:00:00Z");
+  await t.p.locator("#birthday-card").waitFor();
+  const drawn = await t.p.evaluate(() =>
+    getComputedStyle(document.querySelector("header.top"), "::after").backgroundImage +
+    getComputedStyle(document.querySelector("#birthday-card .cake")).backgroundImage
+  );
+  ok(/icing-pride\.svg.*narwhal-cake-pride\.svg/.test(drawn), "birthday: in June the icing and the cake are rainbows");
+  await done(t);
+  // A holiday or the show keeps the header, and the card still shows.
+  for (
+    const [iso, birthday, name, label, over, more] of [
+      ["2027-10-29T18:00:00Z", "1990-10-30", "halloween", "Happy Halloween"],
+      ["2027-05-04T18:00:00Z", "1990-05-06", "splish", "Splish week", { clubEvents }, on],
+    ]
+  ) {
+    t = await born(birthday, iso, over, more);
+    await t.p.locator("#birthday-card").waitFor();
+    ok(
+      await root(t, name) && !await iced(t) && await subtitle(t) === label,
+      "birthday: " + label + " keeps the header, with the birthday card under it",
+    );
+    await done(t);
+  }
+
+  // Tapping the art throws something. It's a surprise, so nothing on screen says so.
+  // Phones run every scenario with Reduce Motion on (harness.cjs), so motion is asked for here.
+  const tapArt = async (x, reducedMotion = "no-preference") => {
+    await x.p.emulateMedia({ reducedMotion });
+    const box = await x.p.locator("header.top").boundingBox();
+    await x.p.mouse.click(box.x + box.width / 2, box.y + box.height - 5);
+    return x.p.locator(".bits > i").count();
+  };
+  t = await at("2027-06-26T18:00:00Z");
+  await t.p.locator("html.rings").waitFor({ state: "attached" });
+  ok(
+    await tapArt(t) > 10 && await t.p.locator('.bits[aria-hidden="true"]').count() === 1,
+    "holidays: tapping the wedding rings throws confetti, which screen readers skip",
+  );
+  await t.p.locator(".bits").waitFor({ state: "detached", timeout: 5000 });
+  await t.p.locator(".brand").click();
+  ok(
+    await t.p.locator(".bits").count() === 0,
+    "holidays: it cleans up after itself, and the team name is still a link",
+  );
+  ok(await tapArt(t, "reduce") === 0, "holidays: with Reduce Motion on, nothing is thrown");
+  await done(t);
+  for (const [day, name] of [["2027-11-20", "trans-day"], ["2027-12-01", "ribbon"], ["2027-03-31", "trans-day"]]) {
+    t = await at(day + "T18:00:00Z");
+    await t.p.locator("html." + name).waitFor({ state: "attached" });
+    const thrown = await tapArt(t);
+    ok(
+      day === "2027-03-31" ? thrown > 10 : thrown === 0,
+      "holidays: " + (thrown ? "confetti for Trans Day of Visibility" : "nothing is thrown on " + day),
+    );
+    // The narwhal that comes with pull to refresh is dressed for the week, except on days of remembrance.
+    const pull = await t.p.evaluate(() => {
+      document.querySelector(".tide").innerHTML = "<i></i>";
+      return getComputedStyle(document.querySelector(".tide i")).backgroundImage;
+    });
+    ok(
+      day === "2027-03-31" ? pull.includes("narwhal-trans.svg") : !pull.includes("narwhal"),
+      "holidays: pull to refresh on " + day + (pull.includes("narwhal") ? " is a dressed-up narwhal" : " is the wave"),
+    );
+    await t.p.locator(".bits").waitFor({ state: "detached", timeout: 5000 });
+    await done(t);
+  }
+  // A full pool in June: a narwhal comes up in it, for the people on the roster.
+  const narwhalIn = (x) =>
+    x.p.locator("#p-p-member .filling").evaluate((el) => getComputedStyle(el, "::after").backgroundImage);
+  t = await at("2027-06-08T18:00:00Z", {}, {
+    going: 15,
+    mine: signup("s-in", "p-member", { status: "confirmed", paid_via: "membership", amount_cents: 0 }),
+  });
+  await t.p.locator("html.pride").waitFor({ state: "attached" });
+  ok((await narwhalIn(t)).includes("narwhal.svg"), "Pride: a full pool has a narwhal in it if you're on the roster");
+  await done(t);
+  t = await at("2027-06-08T18:00:00Z", {}, { going: 15 });
+  await t.p.locator("html.pride").waitFor({ state: "attached" });
+  ok(await narwhalIn(t) === "none", "Pride: anyone else sees only the full pool");
   await done(t);
 
   // Lifetime milestones are a card with a narwhal dressed for it, and take the place of the season's quiet line.

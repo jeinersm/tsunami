@@ -303,6 +303,12 @@
       F.tables.practices.find((x) => x.id === p_practice).types = p_types;
       return null;
     },
+    coach_players_without_cohort: () => F.noCohort || { active: 0, names: [] },
+    coach_set_cohort_days: (a) => {
+      const hit = F.tables.practices.filter((x) => x.kind === "practice" && x.cohort !== a.p_cohort);
+      for (const x of hit) x.cohort = a.p_cohort;
+      return hit.length;
+    },
     coach_members: () => (F.members || []).map((m) => ({ legal_name: null, ...m })),
     coach_set_tier: (a) => {
       const m = (F.members || []).find((x) => x.id === a.p_user);
@@ -378,6 +384,10 @@
       const saved = p_numbers.length ? p_numbers : null;
       F.tables.profiles.find((x) => x.id === F.signInAs).cap_numbers = saved;
       return saved;
+    },
+    set_pronouns_shown: ({ p_on }) => {
+      F.tables.profiles.find((x) => x.id === F.signInAs).pronouns_shown = p_on;
+      return null;
     },
     save_my_drag_name: ({ p_name }) => {
       const saved = p_name.trim().replace(/\s+/g, " ") || null;
@@ -475,6 +485,8 @@
     coach_member_standing: () => F.memberStanding || { comp_reason: null, dropins: null },
     coach_accounts_to_clear: () => F.toClear || [],
     coach_set_cleared: (a) => {
+      const listed = F.newPlayers?.people.find((p) => p.user_id === a.p_user);
+      if (listed) listed.stage = "cleared";
       (F.log = F.log || []).push(["cleared", a]);
       F.toClear = (F.toClear || []).filter((x) => x.user_id !== a.p_user);
     },
@@ -485,7 +497,31 @@
     admin_grants_by_reason: () => F.treasurerGrants || [],
     admin_treasurer_summary: () => F.treasurerSummary,
     admin_deferred_revenue: () => F.treasurerDeferred || [],
-    admin_pool_permit_roi: () => F.treasurerPools || [],
+    admin_practice_costs: () => {
+      const c = F.practiceCosts || { practices: [], rates: [], pools: [], undated_memberships: 0 };
+      const at = (pool, what) => c.rates.find((r) => r.pool === pool && r.what === what)?.cents ?? null;
+      return {
+        ...c,
+        practices: c.practices.map((p) => {
+          const pool_cents = at(p.pool, "pool"), coach_cents = at(p.pool, "coach");
+          const each = (p.paid_cents + p.members_cents) / p.people;
+          const needed = pool_cents == null || coach_cents == null
+            ? null
+            : Math.ceil((pool_cents + coach_cents) / each);
+          return { ...p, pool_cents, coach_cents, needed };
+        }),
+      };
+    },
+    admin_save_practice_cost: (a) => {
+      if (a.p_cents == null) return { error: { message: "Enter an amount. Use 0 if it is free." } };
+      const { p_pool: pool, p_what: what, p_cents: cents, p_per: per, p_starts_on: starts_on } = a;
+      F.practiceCosts.rates.push({ id: "rate-" + pool + what, pool, what, cents, per, starts_on });
+      return null;
+    },
+    admin_remove_practice_cost: (a) => {
+      F.practiceCosts.rates = F.practiceCosts.rates.filter((r) => r.id !== a.p_id);
+      return null;
+    },
     coach_failed_payments: () => F.failedPayments || [],
     my_discount_code: () => F.myCode || null,
     set_my_discount_code: (a) => {
@@ -672,7 +708,45 @@
       return null;
     },
     // Club records (20261229020000_club_records.sql). F.voting and F.deadlines are what the database would return.
-    coach_voting_members: () => F.voting,
+    // The rules are settings, as in 20270104030000_voting_lists.sql.
+    coach_voting_members: () => {
+      const st = F.tables.settings[0];
+      return F.voting && {
+        rules: {
+          needs_usawp: st.voting_needs_usawp ?? true,
+          needs_code: st.voting_needs_code ?? true,
+          paused_counts: st.voting_paused_counts ?? true,
+          comp_counts: st.voting_comp_counts ?? true,
+          notice_days: st.voting_notice_days ?? 20,
+        },
+        ...F.voting,
+        quorum_pct: st.voting_quorum_pct ?? F.voting.quorum_pct,
+      };
+    },
+    coach_voting_lists: () => F.votingLists || [],
+    coach_save_voting_list: (a) => {
+      if (!a.p_held_on) return { error: { message: "Choose the day of the meeting." } };
+      const v = F.voting;
+      F.votingLists = [{
+        id: "list-new",
+        meeting: a.p_meeting,
+        held_on: a.p_held_on,
+        note: a.p_note,
+        voters: v.voters,
+        quorum: v.quorum,
+        quorum_pct: v.quorum_pct,
+        rules: { notice_days: 20 },
+        saved_at: "2027-01-12T18:00:00Z",
+        saved_by: "Sam Lee",
+        notice_by: "2027-02-08",
+        members: v.members,
+      }, ...(F.votingLists || [])];
+      return "list-new";
+    },
+    coach_remove_voting_list: (a) => {
+      F.votingLists = F.votingLists.filter((l) => l.id !== a.p_id);
+      return null;
+    },
     coach_compliance: () => F.deadlines || [],
     coach_save_compliance: (a) => {
       if (a.p_kind === "cpr" && !a.p_person) return { error: { message: "Choose whose certification this is." } };
@@ -706,6 +780,22 @@
       F.tables.settings[0].features?.attrition_radar === false
         ? { error: { message: "Check-in radar is off." } }
         : F.radar || [],
+    // Remembering people for a year (20270103020000_checkin_radar_year.sql).
+    staff_mark_contacted: (a) => {
+      Object.assign(F.radar.find((r) => r.user_id === a.p_user), {
+        contacted_on: a.p_contacted ? "2026-12-20" : null,
+        contacted_by: a.p_contacted ? "Cody Coach" : null,
+      });
+      return null;
+    },
+    staff_set_no_check_ins: (a) => {
+      F.radar.find((r) => r.user_id === a.p_user).no_contact = a.p_no;
+      return null;
+    },
+    set_my_no_check_ins: ({ p_no }) => {
+      F.tables.profiles.find((x) => x.id === F.signInAs).no_check_ins = p_no ? "player" : null;
+      return null;
+    },
     staff_referees: () => F.referees || [],
     staff_set_referee: (a) => {
       F.referees = [...(F.referees || []).filter((r) => r.user_id !== a.p_user), {
@@ -742,6 +832,58 @@
     },
     coach_unlog_volunteer: () => null,
     coach_volunteer_record: () => F.volunteerRecord,
+    superlatives_feed: () => F.superlatives || { phase: "none", can_vote: true },
+    set_superlatives_running: ({ p_in }) => {
+      F.superlatives.in = p_in;
+      return null;
+    },
+    vote_superlative: ({ p_award, p_choice }) => {
+      F.superlatives.awards.find((a) => a.id === p_award).my_vote = p_choice;
+      return null;
+    },
+    staff_save_superlatives: (a) => {
+      (F.log = F.log || []).push(["superlatives", a]);
+      if (a.p_titles.length > 12) return { error: { message: "Add between 1 and 12 awards." } };
+      F.superlatives = {
+        phase: "open",
+        can_vote: true,
+        in: false,
+        season: 2026,
+        players: [],
+        voters: 0,
+        closes_at: new Date(Date.parse(a.p_last_day) + 32 * 36e5).toISOString(),
+        awards: a.p_titles.map((title, i) => ({ id: "aw-" + i, title, my_vote: null, winners: null })),
+      };
+      return null;
+    },
+    staff_end_superlatives: () => {
+      F.superlatives.phase = "closed";
+      return null;
+    },
+    staff_share_superlatives: ({ p_awards }) => {
+      const awards = F.superlatives.awards.filter((a) => p_awards.includes(a.id));
+      F.superlatives = { ...F.superlatives, phase: "shared", shared_at: new Date().toISOString(), awards };
+      return null;
+    },
+    staff_remove_superlatives: () => {
+      F.superlatives = null;
+      return null;
+    },
+    award_jar_feed: () => F.awardJar || { reading: null, can_add: true, mine: [], seasons: null },
+    add_award_note: ({ p_note, p_title }) => {
+      if (p_note === "Too much") return { error: { message: "You have 30 notes in the jar." } };
+      F.awardJar.mine.unshift({ id: "n-new", note: p_note, title: p_title || null });
+      return null;
+    },
+    remove_award_note: ({ p_id }) => {
+      const without = (list) => list.filter((n) => n.id !== p_id);
+      F.awardJar = {
+        ...F.awardJar,
+        mine: without(F.awardJar.mine),
+        seasons: F.awardJar.seasons?.map((s) => ({ ...s, notes: without(s.notes) })),
+      };
+      return null;
+    },
     my_volunteering: () => F.volunteering,
     set_my_abc_certificate: (a) => {
       F.volunteering.abc_cert_expires = a.p_expires;
@@ -776,19 +918,53 @@
       return { id: "pause-1", shift_days: 0, stripe_subscription_id: "sub_1" };
     },
     coach_set_pause_limits: () => null,
+    my_comeback_practice: () => F.comeback || null,
+    claim_comeback_practice: () => {
+      F.comeback = null;
+      return null;
+    },
+    coach_comeback_summary: () => F.comebackTotals || { given: 0, used: 0, value_cents: 0 },
     my_welcome_back: () => F.welcomeBack || null,
-    my_intro: () => F.intro || null,
-    save_my_intro: (a) => {
+    // The new player waitlist (20270103010000_new_player_waitlist.sql).
+    my_new_player_waitlist: () => F.newPlayer || null,
+    my_new_players: () => F.hosting || [],
+    join_new_player_waitlist: (a) => {
       if (!a.p_experience) return { error: { message: "Choose your experience." } };
-      F.intro = {
+      F.newPlayer = {
         show: true,
-        intro: { experience: a.p_experience, swim_member: a.p_swim_member, about: a.p_about },
+        entry: {
+          stage: "applied",
+          practice: null,
+          host: null,
+          ...F.newPlayer.entry,
+          experience: a.p_experience,
+          swim_member: a.p_swim_member,
+          about: a.p_about,
+        },
       };
       return null;
     },
-    coach_intros: () => F.intros || [],
-    coach_welcome_intro: (a) => {
-      F.intros.find((i) => i.user_id === a.p_user).welcomed = a.p_welcomed;
+    leave_new_player_waitlist: () => {
+      F.newPlayer = { show: true, entry: null };
+      return null;
+    },
+    coach_new_players: () => F.newPlayers || { people: [], practices: [] },
+    coach_invite_new_player: (a) => {
+      const { people, practices } = F.newPlayers;
+      const { id, title, starts_at } = practices.find((n) => n.id === a.p_practice);
+      Object.assign(people.find((p) => p.user_id === a.p_user), {
+        stage: "invited",
+        practice: { id, title, starts_at, state: "coming", booked: false },
+      });
+      return null;
+    },
+    coach_set_new_player_host: (a) => {
+      const m = (F.members || []).find((x) => x.id === a.p_host);
+      F.newPlayers.people.find((p) => p.user_id === a.p_user).host = m ? m.first_name + " " + m.last_name : null;
+      return null;
+    },
+    coach_remove_new_player: (a) => {
+      F.newPlayers.people.find((p) => p.user_id === a.p_user).stage = a.p_removed ? "removed" : "applied";
       return null;
     },
     tournament_extras_feed: () => F.tournamentExtras || null,
@@ -851,7 +1027,7 @@
     coach_pauses: (a) => (F.pauses || []).filter((z) => !a.p_user || z.user_id === a.p_user),
     coach_save_pause: (a) => {
       (F.log = F.log || []).push(["pause_save", a]);
-      return { id: "pz-new", shift_days: 7, stripe_subscription_id: "sub_x" };
+      return { id: "pz-new", shift_days: 7, stripe_subscription_id: "sub_x", still_booked: 2 };
     },
     coach_end_pause: (a) => {
       (F.log = F.log || []).push(["pause_end", a]);
@@ -880,6 +1056,19 @@
     }),
     my_account_closing: () => F.closing || { closed: false, blockers: [], warnings: [] },
     coach_problems: () => F.problems || [],
+    feedback_readers: () => F.feedbackReaders || [],
+    feedback_pass: () => "aaaaaaaa-0000-4000-8000-0000000000ff",
+    send_feedback: (a) => {
+      (F.log = F.log || []).push(["feedback", a]);
+      return null;
+    },
+    admin_feedback: () => F.feedback || [],
+    admin_set_feedback_done: (a) => {
+      const f = F.feedback.find((x) => x.id === a.p_id);
+      f.done_on = a.p_done ? "2026-12-12" : null;
+      f.done_by_name = a.p_done ? "Test Coach" : null;
+      return null;
+    },
     coach_app_errors: () => F.appErrors || [],
     report_app_error: () => !F.reportsFull,
     coach_pack_checkout_holds: () => F.packCheckoutHolds || [],
@@ -922,7 +1111,12 @@
       (F.log = F.log || []).push(["activity", a]);
       return (F.activity || []).filter((r) => !a.p_user || r.subject_user === a.p_user).filter((r) =>
         !a.p_before || r.id < a.p_before
-      ).slice(0, a.p_limit || 200);
+      ).filter((r) => !a.p_sensitive || ["report_opened", "details_exported", "refund"].includes(r.action))
+        .slice(0, a.p_limit || 200);
+    },
+    staff_log_export: (a) => {
+      (F.log = F.log || []).push(["export", a]);
+      return null;
     },
     coach_owed: () => F.coachOwed || [],
     coach_add_player: (a) => {

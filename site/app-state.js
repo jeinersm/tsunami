@@ -6,10 +6,12 @@ import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { dialogOpened, showProblem } from "./problems.js?v=__BUILD__";
 import {
   add,
+  COHORTS,
   F,
   fill,
   h,
   ms,
+  pacificDate,
   PRACTICE_TYPES,
   requiredAgreement,
   upcomingTime,
@@ -103,6 +105,7 @@ export const FEATURE_DEFAULTS = Object.freeze({
   compliance_tracker: true,
   club_notices: false,
   incident_reporting: true,
+  member_feedback: false,
   financial_aid_signpost: true,
   new_player_dropin_cap: false,
   attrition_radar: true,
@@ -115,6 +118,9 @@ export const FEATURE_DEFAULTS = Object.freeze({
   alumni_mode: false,
   waitlist_intake: false,
   tournaments_igla: false,
+  comeback_practice: false,
+  superlatives: false,
+  award_jar: false,
 });
 export const featureOn = (key, settings = S.settings) => settings?.features?.[key] ?? FEATURE_DEFAULTS[key] ?? false;
 export let busy = false;
@@ -187,6 +193,8 @@ export const normPractice = (r) => ({
   eligibleTiers: r.eligible_tiers || [],
   opensByTier: r.opens_by_tier !== false,
   types: r.types || [],
+  cohort: r.cohort || null,
+  cohortRule: r.cohort_limit || null, // on the schedule for visitors; signed in, it is in S.settings
   raw: r,
 });
 export const KIND = {
@@ -196,6 +204,12 @@ export const KIND = {
   bootcamp: "bootcamp",
 };
 export const typeNames = (p) => p.types.map((x) => PRACTICE_TYPES[x]).filter(Boolean);
+// A cohort's day (20270104010000). The database applies the rule; this only says whose day it is.
+export const cohortDay = (p) => {
+  if (!p.cohort) return null;
+  const rule = p.cohortRule || S.settings?.cohort_days;
+  return COHORTS[p.cohort] + (rule === "only" ? " only" : rule === "first" ? " first" : " day");
+};
 export const isEvent = (p) => p.kind === "event";
 export const named = (p) => p.kind !== "practice"; // events, Olympic Club and bootcamps can have their own name
 export const label = (p) => (named(p) && p.name ? p.name : p.title);
@@ -499,10 +513,10 @@ export const reportProblemButton = () =>
 export const isIOS = () =>
   /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 export const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-// Initials circles: each colour has at least 4.5:1 contrast with the white letters (WCAG AA).
+// Initials circles: each color has at least 4.5:1 contrast with the white letters (WCAG AA).
 const hues = ["#436e5b", "#294d3e", "#8a5200", "#6d5a41", "#8d3a2c", "#4a4a4a"];
-// A steady colour per person. TeamUp bookings carried onto a session have no account yet (user_id null): their
-// name picks the colour instead, and nothing here may throw, or the whole schedule fails to draw.
+// A steady color per person. TeamUp bookings carried onto a session have no account yet (user_id null): their
+// name picks the color instead, and nothing here may throw, or the whole schedule fails to draw.
 export const hue = (key) => hues[[...String(key || "")].reduce((a, c) => a + c.charCodeAt(0), 0) % hues.length];
 export const initials = (name) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
@@ -529,7 +543,7 @@ export const pname = (id) => {
 // The database decides who can check in and when: from 30 minutes before the start until a day after the end (coaches),
 // or until the end (players with the pool code). CHECKIN_MIN only words the screen.
 export const CHECKIN_MIN = 30;
-// Our cap colours: [key, name, background, text]
+// Our cap colors: [key, name, background, text]
 const TEAMS = [
   ["blue", "Blue", "#1f5fd6", "#ffffff"],
   ["white", "White", "#ffffff", "#0b1d2e"],
@@ -561,6 +575,25 @@ export function birthdayText(s, p) {
     ? "Birthday today"
     : "Birthday " + F(day, { weekday: "short", month: "short", day: "numeric" });
 }
+
+// Days until the player's own birthday, for their birthday week (seasonal.js). A February 29 birthday is February 28 in
+// other years.
+export function daysToMyBirthday() {
+  const born = S.me?.birthday;
+  if (!born) return null;
+  const today = pacificDate(S.now), year = Number(today.slice(0, 4));
+  const on = (y) => {
+    const leap = new Date(Date.UTC(y, 2, 0)).getUTCDate() === 29;
+    return Date.parse(y + "-" + (born.slice(5) === "02-29" && !leap ? "02-28" : born.slice(5)));
+  };
+  const from = Date.parse(today);
+  return Math.round(((on(year) < from ? on(year + 1) : on(year)) - from) / 864e5);
+}
+// The birthday and the six days before it.
+export const isMyBirthdayWeek = () => {
+  const days = daysToMyBirthday();
+  return days !== null && days < 7;
+};
 
 export const isOwed = (s) => s.status === "confirmed" && !!s.owed_since && !s.paid_via;
 export const payLink = (id) =>
