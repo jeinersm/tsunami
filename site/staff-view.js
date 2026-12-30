@@ -1033,7 +1033,9 @@ export function coachView() {
       isAdmin() && (S.settings?.new_account_booking || "any") !== "any"
         ? coachData.later((m) => m.accountsToClear(act))
         : null,
-      isAdmin() && featureOn("waitlist_intake") ? coachData.later((m) => m.introsPanel(act)) : null,
+      isAdmin() && featureOn("waitlist_intake")
+        ? coachData.later((m) => m.newPlayersPanel(act), "coach-new-players")
+        : null,
       ...coachMembers.view({
         members: S.members,
         days: S.membersDays,

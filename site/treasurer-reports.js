@@ -1,17 +1,18 @@
 // @ts-check
 import { GRANT_REASONS } from "./coach-members.js?v=__BUILD__";
+import { practiceCostRows, practiceCostsPanel, readPracticeCosts } from "./practice-costs.js?v=__BUILD__";
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import { downloadCsv, h, money } from "./view-helpers.js?v=__BUILD__";
 
 export async function readTreasurer(from, to) {
   const range = { p_start: from, p_end: to };
-  const [summary, deferred, pools, grants] = await Promise.all([
+  const [summary, deferred, costs, grants] = await Promise.all([
     rpc("admin_treasurer_summary", range),
     rpc("admin_deferred_revenue", { p_as_of: to }),
-    rpc("admin_pool_permit_roi", range),
+    readPracticeCosts(from, to),
     rpc("admin_grants_by_reason", range),
   ]);
-  return { from, to, summary, deferred, pools, grants };
+  return { from, to, summary, deferred, costs, grants };
 }
 
 const price = (cents) => cents == null ? "Unavailable" : money(cents);
@@ -94,19 +95,7 @@ export function treasurerView(r, period, changePeriod, act) {
       ...r.grants.map((
         g,
       ) => ["Aid and discounts", r.from, r.to, grantLabel(g), g.uses, "", "", currency(g.value_cents)]),
-      ...r.pools.flatMap((p) => [
-        ["Pool permits", r.from, r.to, p.pool + " practices", p.practices_held, "", "", ""],
-        [
-          "Pool permits",
-          r.from,
-          r.to,
-          p.pool + " check-ins",
-          p.checkins,
-          "",
-          p.average_attendance,
-          currency(p.revenue_cents),
-        ],
-      ]),
+      ...practiceCostRows(r.costs, r.from, r.to),
     ]);
   const periodLabels = [["this_year", "This year"], ["last_year", "Last year"], ["last_12", "Last 12 months"]];
   return [
@@ -166,12 +155,6 @@ export function treasurerView(r, period, changePeriod, act) {
         ? "Free practices and credits are counted at the practice's drop-in price, under the reason set at the time. If you change the reason later, past reports stay the same."
         : "No aid or discounts in this period.",
     }),
-    table("Pool permit ROI", [
-      "Indoor pool",
-      "Practices held",
-      "Check-ins",
-      "Average attendance",
-      "Net practice payments",
-    ], r.pools.map((p) => [p.pool, p.practices_held, p.checkins, p.average_attendance, price(p.revenue_cents)])),
+    practiceCostsPanel(r.costs, r.from, r.to, act),
   ];
 }

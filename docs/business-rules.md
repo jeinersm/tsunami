@@ -266,6 +266,12 @@ Migration from TeamUp
   Francisco. Default rules: staff, players with linked TeamUp history and accounts made before the rule was turned on
   count as cleared, though an admin can hold one back; tournaments wait for an admin under both rules; an invite gets
   past it for one practice; coaches can add walk-ins; spots, holds and waitlist places people already have stay theirs.
+- New player waitlist (`waitlist_intake`, off until an admin turns it on; built in 20270103010000). Stages: applied,
+  invited (a practice to come), tried it (a first practice, in the app or TeamUp) and cleared (`profiles.cleared`, the
+  same answer the new-account setting uses). Only accounts nobody has cleared can join; while new accounts can book
+  anything, that means people who haven't been to a practice. Default rules: an invitation lets them book that one
+  practice without holding a spot, and a new one replaces it; a canceled or missed practice puts them back to applied; a
+  host is staff or someone who has been to a practice; leaving the list, or closing the account, deletes the answers.
 - Suspensions (James, Dec 28; built in 20261229230000). An admin blocks someone on the Members page, with an optional
   last day (`profiles.tier_until`). While blocked they can't book or join a tournament, and see nobody else's name on
   rosters, tournaments or club events, whatever "Who sees names" says. They can still sign in and pay what they owe. The
@@ -284,6 +290,12 @@ Migration from TeamUp
   comes after it. Three things still move past figures, on purpose: Stripe's fee arriving, corrected TeamUp dates, and
   corrected attendance. Pausing a membership doesn't move the days its payment covered. Payments from before this
   without known days are left out of deferred revenue.
+- What a practice costs (20270102030000). Admins enter what each pool and its coaches cost, per hour or per practice,
+  with the first day it applies (`practice_costs`), so a new price leaves earlier practices alone. A cost nobody entered
+  is shown as missing, never as $0, and that practice gets no difference or break-even. Money in is what was paid for the
+  practice after refunds and card fees, a bootcamp pack's price per session, and the members' share: each month's dues
+  split evenly across that month's member visits. Break-even divides the cost by what the average person brought in that
+  month. A membership refund lowers every month that payment covered.
 - Never edit a migration that has been applied: commit 166672a changed `001_schema.sql` after it was applied, so its
   fixes never reached the database (019 re-applies them). A missing `)` in `tests/db_test.sql` had also hidden that and
   the 60 lines of tests after it; run the tests with `-v ON_ERROR_STOP=1` so a broken line stops the run.

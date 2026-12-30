@@ -112,9 +112,9 @@ export const FEATURES = [
   {
     key: "waitlist_intake",
     group: "Community",
-    name: "New player introductions",
+    name: "New player waitlist",
     about:
-      "New players can write a short introduction before their first practice. Admins read them on the Members page.",
+      "New players join a waitlist before their first practice. Admins invite them to a practice, give each one a host, and clear them to book on their own. Find it on the Members page.",
   },
   {
     key: "tournaments_igla",
