@@ -973,7 +973,7 @@ export function createCoachMembers({
         row("Credits", creditText, [
           isAdmin()
             ? memberCreditBox(m, () => close(), (cents) => {
-              if (cents) creditText.prepend(money(cents) + " account credit, ");
+              if (cents) creditText.textContent = money(cents) + " account credit, " + creditText.textContent;
             })
             : null,
           h("h4", { text: "Session credits" }),
