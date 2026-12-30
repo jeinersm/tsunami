@@ -105,6 +105,12 @@ Migration from TeamUp
 - **Plays** (`my_plays`, `play_details`): coaches and admins after two-step sign-in, and players who have been to a
   practice here or in TeamUp (James, Dec 25 2026). It counts as for the season below. Not a blocked player, and not
   someone with only an account: anyone can make one, other teams included.
+- **First practice** (`my_season`'s `first`): for 7 days after a player's only practice ends, here or in TeamUp, they see a
+  narwhal card. Not for coaches, someone marked as not new, a member brought over from TeamUp, or a practice before
+  `settings.new_player_from`.
+- **Seasonal touches** (`site/seasonal.js`), all Pacific time: Pride is June. Splish is a club event with "Splish" in its
+  name, with a card from 21 days before and sequins from 6. Montreal is a tournament with "Montreal" in its name or
+  pool, with a card from 56 days before. They change nothing about booking or money.
 - **Season** (`my_season`): a calendar year, Pacific time. Practices,
   Olympic Club sessions and bootcamps count once they end, unless marked a no-show; events don't.
   Someone whose last one was over 60 days ago gets a "Welcome back!" when they book again.

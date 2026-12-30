@@ -86,4 +86,8 @@ rollback;
 
 \ir db/tournament_individual_entry.sql
 
+-- ---- my_season() says when someone has just been to their first practice (20261230020500) ----
+\i supabase/migrations/20261230020500_first_practice.sql
+\ir db/first_practice.sql
+
 \echo ALL DB TESTS PASSED
