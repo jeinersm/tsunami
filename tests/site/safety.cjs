@@ -1,4 +1,5 @@
 const { OTHER } = require("./fixtures.cjs");
+const { openSetup } = require("./harness.cjs");
 
 // Safety and money (Wave 6, PR 18): the Safety and conduct page, the financial aid note, the new-player drop-in limit
 // and the reasons for aid.
@@ -97,6 +98,7 @@ async function testSafety({ browser, base, page, fixtures, coachFixtures, ok, do
   await done(t);
 
   t = await page(browser, base, coachFixtures(), "#coach/setup");
+  await openSetup(t.p, "Players");
   const setup = t.p.locator("#safety-setup");
   await setup.getByLabel("Link to the club's incident report form").fill("http://forms.example.com");
   await setup.getByRole("button", { name: "Save safety settings" }).click();

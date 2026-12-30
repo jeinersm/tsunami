@@ -746,7 +746,6 @@ export let scheduling,
   coachReports,
   coachMembers,
   coachCheckin,
-  coachSetup,
   coachData,
   coachLoad = null;
 export const coachLoaded = () => !!coachData;
@@ -756,16 +755,14 @@ export function loadCoach() {
     import("./coach-payments.js?v=__BUILD__"),
     import("./coach-reports.js?v=__BUILD__"),
     import("./coach-checkin.js?v=__BUILD__"),
-    import("./coach-setup.js?v=__BUILD__"),
     import("./coach-practices.js?v=__BUILD__"),
     import("./practice-scheduling.js?v=__BUILD__"),
-  ]).then(([members, payments, reports, checkin, setup, practices, sched]) => {
-    createCoachTools({ members, payments, reports, checkin, setup, scheduling: sched });
+  ]).then(([members, payments, reports, checkin, practices, sched]) => {
+    createCoachTools({ members, payments, reports, checkin, scheduling: sched });
     coachData = {
       readCoachMembers: members.readCoachMembers,
       readCoachPayments: payments.readCoachPayments,
-      readCoachSetup: setup.readCoachSetup,
-      later: setup.later,
+      later: members.later,
       loadCoachPractices: practices.loadCoachPractices,
       renderCoachPractices: practices.renderCoachPractices,
     };
@@ -782,6 +779,17 @@ export function loadUsawp() {
     return mod;
   }).catch((e) => {
     usawpLoad = null;
+    throw e;
+  });
+}
+// Setup is mostly used once a season, so its code waits for the tab too.
+export let coachSetup = null, setupLoad = null;
+export function loadSetup() {
+  return setupLoad ??= import("./coach-setup.js?v=__BUILD__").then((mod) => {
+    coachSetup = mod.createCoachSetup({ act, ask, modal, pname, featureOn, now: () => S.now });
+    return mod;
+  }).catch((e) => {
+    setupLoad = null;
     throw e;
   });
 }
@@ -979,8 +987,6 @@ function createCoachTools(mods) {
     teamChip,
     birthdayText,
   });
-
-  coachSetup = mods.setup.createCoachSetup({ act, ask, modal, pname, featureOn, now: () => S.now });
 }
 
 export function coachNav() {
@@ -1062,7 +1068,7 @@ export function coachView() {
     : S.coachTab === "club"
     ? (coachClub ? coachClub.view(S.club) : [loading("Loading…")])
     : S.coachTab === "setup"
-    ? setupTab()
+    ? (coachSetup ? setupTab() : [loading("Loading…")])
     : practicesTab();
   const bad = S.problems.filter((x) => x.level === "bad").length;
   const banner = bad && S.coachTab !== "reports"

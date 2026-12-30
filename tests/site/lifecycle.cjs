@@ -1,4 +1,6 @@
 // Pausing your own membership, coming back and tournament extras (Wave 6, PR 22).
+const { openSetup } = require("./harness.cjs");
+
 const pacific = (days) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date(Date.now() + days * 864e5));
 const flat = async (l) => (await l.innerText()).replace(/\s+/g, " ");
@@ -85,6 +87,7 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
   await done(t);
 
   t = await page(browser, base, withOn(coachFixtures(), "self_service_pause"), "#coach/setup");
+  await openSetup(t.p, "Players");
   await t.p.getByLabel("Longest pause (days)").fill("90");
   await t.p.getByRole("button", { name: "Save pause limits" }).click();
   await t.p.getByText("Pause limits saved.").waitFor();
