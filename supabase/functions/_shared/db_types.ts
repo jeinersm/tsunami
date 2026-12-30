@@ -102,6 +102,7 @@ export interface DbFunctions {
   coach_pack_refund_quote: { p_credit: string | null; p_payment: string | null };
   coach_pauses: { p_user?: string | null };
   coach_player_skills: { p_player: string | null };
+  coach_players_without_cohort: Record<string, never>;
   coach_post_team_news: { p_title: string | null; p_body: string | null; p_expires_on: string | null; p_link_url?: string | null; p_link_label?: string | null; p_starts_on?: string | null; p_pinned?: boolean | null };
   coach_problems: Record<string, never>;
   coach_publish_agreement: { p_kind: string | null; p_title: string | null; p_body: string | null; p_url: string | null; p_statements?: string[] | null; p_trial_statements?: string[] | null; p_ask_again?: boolean | null };
@@ -569,6 +570,7 @@ export interface DbFunctionReturns {
   coach_pack_refund_quote: Json;
   coach_pauses: Json;
   coach_player_skills: Json;
+  coach_players_without_cohort: Json;
   coach_post_team_news: string | null;
   coach_problems: Json;
   coach_publish_agreement: unknown;

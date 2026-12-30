@@ -303,6 +303,7 @@
       F.tables.practices.find((x) => x.id === p_practice).types = p_types;
       return null;
     },
+    coach_players_without_cohort: () => F.noCohort || { active: 0, names: [] },
     coach_set_cohort_days: (a) => {
       const hit = F.tables.practices.filter((x) => x.kind === "practice" && x.cohort !== a.p_cohort);
       for (const x of hit) x.cohort = a.p_cohort;

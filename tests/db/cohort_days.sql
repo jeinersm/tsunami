@@ -85,11 +85,13 @@ select pg_temp.as_user(:'CD_ADMIN');
 update public.settings set cohort_days = 'only';
 reset role;
 select pg_temp.chk('cohort days, only: the cohort books, and everyone else is told whose day it is',
-  not pg_temp.limited(:'CD_IN') and pg_temp.told(:'CD_OUT', :'CD_1') like 'This practice is for Otters only.%'
+  not pg_temp.limited(:'CD_IN')
+  and pg_temp.told(:'CD_OUT', :'CD_1') = 'This practice is for Otters only. You''re in Merthems.'
   and not pg_temp.limited(:'CD_ADMIN') and not pg_temp.limited(:'CD_LEAD'));
 delete from public.player_cohorts where user_id = :'CD_OUT';
-select pg_temp.chk('cohort days, only: someone with no cohort is not in it',
-  pg_temp.told(:'CD_OUT', :'CD_1') like 'This practice is for Otters only.%');
+select pg_temp.chk('cohort days, only: someone with no cohort is not in it, and hears how to get one',
+  pg_temp.told(:'CD_OUT', :'CD_1')
+    = 'This practice is for Otters only. You don''t have a cohort yet, so ask a coach to set one.');
 insert into public.invites (practice_id, user_id) values (:'CD_1', :'CD_OUT');
 select pg_temp.chk('cohort days, only: an invite gets someone in', not pg_temp.limited(:'CD_OUT'));
 delete from public.invites where user_id = :'CD_OUT';
@@ -99,8 +101,28 @@ select public.promote_waitlist(:'CD_1');
 select pg_temp.chk('cohort days, only: a waitlist place someone already had still gets its spot',
   (select status in ('pending', 'confirmed') from public.signups where user_id = :'CD_OUT' and practice_id = :'CD_1'));
 
+-- Who Setup counts as active without a cohort.
 set role authenticated;
+select pg_temp.as_user(:'CD_LEAD');
+select pg_temp.fails('cohort days: only admins see who has no cohort', 'select public.coach_players_without_cohort()',
+  'Admins only');
 select pg_temp.as_user(:'CD_ADMIN');
+select public.coach_players_without_cohort() as cd_gap \gset
+reset role;
+update public.signups set status = 'confirmed' where user_id = :'CD_OUT' and practice_id = :'CD_1';
+insert into public.signups (practice_id, user_id, role, status, paid_via) values
+  (:'CD_1', :'CD_IN', 'field', 'confirmed', null);
+set role authenticated;
+select pg_temp.chk('cohort days: an active player without a cohort is named, and one with a cohort only counted',
+  (public.coach_players_without_cohort() -> 'names') ? 'Mel Merthem'
+  and not (public.coach_players_without_cohort() -> 'names') ?| array['Ollie Otter', 'Ada Admin', 'Lee Lead']
+  and (public.coach_players_without_cohort() ->> 'active')::int > (:'cd_gap'::jsonb ->> 'active')::int);
+reset role;
+update public.practices set starts_at = now() - interval '61 days', ends_at = now() - interval '60 days'
+  where id = :'CD_1';
+set role authenticated;
+select pg_temp.chk('cohort days: someone last here over 60 days ago, with no membership, is not active',
+  not (public.coach_players_without_cohort() -> 'names') ? 'Mel Merthem');
 update public.practices set cohort = null where id = :'CD_2';
 select pg_temp.fails('cohort days: only the three rules', 'update public.settings set cohort_days = ''maybe''',
   'settings_cohort_days_check');

@@ -4127,6 +4127,28 @@ end;
 $$;
 
 --
+-- Name: coach_players_without_cohort(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_players_without_cohort() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  return (
+    select jsonb_build_object('active', count(*), 'names', coalesce(
+      jsonb_agg(public.person_name(p.id) order by lower(p.last_name), lower(p.first_name), p.id)
+        filter (where c.cohort is null), '[]'::jsonb))
+    from public.profiles p left join public.player_cohorts c on c.user_id = p.id
+    where p.closed_at is null and p.role <> 'admin' and (public.member_covers(p.id, now()) or exists (
+      select 1 from public.signups s join public.practices pr on pr.id = s.practice_id
+      where s.user_id = p.id and s.status = 'confirmed' and not s.no_show and not pr.cancelled
+        and pr.kind = 'practice' and pr.starts_at > now() - interval '60 days')));
+end;
+$$;
+
+--
 -- Name: coach_post_team_news(text, text, date, text, text, date, boolean); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -9027,8 +9049,9 @@ begin
       return 'This is open to ' || coalesce(names, 'invited players') || ' only.';
     end if;
     if public.cohort_limit(p_user, p_practice) = 'only' then
-      return 'This practice is for ' || public.cohort_name(pr.cohort)
-        || ' only. A coach can tell you which cohort you''re in.';
+      select public.cohort_name(c.cohort) into names from public.player_cohorts c where c.user_id = p_user;
+      return 'This practice is for ' || public.cohort_name(pr.cohort) || ' only. '
+        || coalesce('You''re in ' || names || '.', 'You don''t have a cohort yet, so ask a coach to set one.');
     end if;
     if now() < public.opens_for(p_user, p_practice) then return 'Signups have not opened yet.'; end if;
   end if;
@@ -23653,6 +23676,14 @@ GRANT ALL ON FUNCTION public.coach_pauses(p_user uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.coach_player_skills(p_player uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_player_skills(p_player uuid) TO service_role;
 GRANT ALL ON FUNCTION public.coach_player_skills(p_player uuid) TO authenticated;
+
+--
+-- Name: FUNCTION coach_players_without_cohort(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_players_without_cohort() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_players_without_cohort() TO service_role;
+GRANT ALL ON FUNCTION public.coach_players_without_cohort() TO authenticated;
 
 --
 -- Name: FUNCTION coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text, p_starts_on date, p_pinned boolean); Type: ACL; Schema: public; Owner: -

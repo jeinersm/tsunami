@@ -21,7 +21,7 @@ async function testCohortDays({ browser, base, page, done, ok, fixtures, coachFi
   ok((await tags(t.p)).join() === "Otters day", "cohort days, no limit: the card names the cohort and anyone can book");
   await done(t);
 
-  const only = "This practice is for Otters only. A coach can tell you which cohort you're in.";
+  const only = "This practice is for Otters only. You're in Merthems.";
   t = await page(browser, base, player("only", { problem: only }), "#practices");
   await t.p.locator("#p-p-open").getByText(only).waitFor();
   ok(
@@ -63,12 +63,24 @@ async function testCohortDays({ browser, base, page, done, ok, fixtures, coachFi
   );
   await done(t);
 
-  t = await page(browser, base, coachFixtures(), "#coach/setup");
+  t = await page(
+    browser,
+    base,
+    coachFixtures({ noCohort: { active: 31, names: ["Alex Park", "Blair Chen"] } }),
+    "#coach/setup",
+  );
   const panel = t.p.locator("#cohort-days");
   await panel.getByLabel(/^No limit/).waitFor();
   ok(
     await panel.getByLabel(/^No limit/).isChecked() && !await panel.locator("#c_cohort_hours").isVisible(),
     "setup: cohort days start with no limit",
+  );
+  await panel.getByText("2 of 31 active players have no cohort, so they can't sign up on a day for one cohort only.")
+    .waitFor();
+  await panel.getByText("See who").click();
+  ok(
+    await panel.getByText("Alex Park, Blair Chen").isVisible(),
+    "setup: an admin sees which active players have no cohort before limiting a day",
   );
   await panel.getByLabel("That cohort first, then everyone").check();
   await panel.locator("#c_cohort_hours").fill("");

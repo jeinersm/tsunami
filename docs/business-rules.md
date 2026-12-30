@@ -268,7 +268,9 @@ Migration from TeamUp
   `settings.cohort_first_hours` before the practice (48 to begin with), or that cohort only. Default rules: admins, the
   practice's lead and anyone invited to it can always book; a player without a cohort counts as everyone else; coaches
   can add walk-ins; spots, holds and waitlist places people already have stay theirs. The card and the public schedule
-  name the cohort under every rule.
+  name the cohort under every rule. Players can't see their cohort anywhere else, but with "that cohort only" the message
+  that turns them away names theirs, or says they have none. Setup lists the active players without a cohort (a
+  membership, or a practice in the last 60 days or coming up).
 - Suspensions (James, Dec 28; built in 20261229230000). An admin blocks someone on the Members page, with an optional
   last day (`profiles.tier_until`). While blocked they can't book or join a tournament, and see nobody else's name on
   rosters, tournaments or club events, whatever "Who sees names" says. They can still sign in and pay what they owe. The

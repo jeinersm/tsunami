@@ -3,7 +3,7 @@
 // cohort. The rule is in the database (20270104010000_cohort_days.sql).
 import { fieldError } from "./problems.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
-import { COHORTS, explain, h, pacificDate, plural } from "./view-helpers.js?v=__BUILD__";
+import { COHORTS, explain, fill, h, pacificDate, plural } from "./view-helpers.js?v=__BUILD__";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -12,6 +12,46 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 let draft = null;
 /** @type {{ cohort: string, from: string, through: string, days: Set<number> } | null} */
 let marking = null;
+
+// Active players nobody has put in a cohort: a limited day keeps them out.
+/** @type {{ active: number, names: string[] } | null} */
+let missing = null;
+
+function playersWithoutCohort() {
+  const box = h("div", { class: "muted", id: "c_no_cohort" });
+  const draw = () => {
+    if (!missing) return fill(box, h("p", { text: "Counting active players without a cohort…" }));
+    const { active, names } = missing;
+    fill(
+      box,
+      h("p", {
+        text: names.length
+          ? names.length + " of " + plural(active, "active player") + (names.length === 1 ? " has" : " have") +
+            " no cohort, so they can't sign up on a day for one cohort only."
+          : active
+          ? "Every active player has a cohort."
+          : "No active players yet.",
+      }),
+      names.length
+        ? h(
+          "details",
+          {},
+          h("summary", { text: "See who" }),
+          h("p", { text: names.join(", ") }),
+          h("p", { text: "Active players have a membership, or a practice in the last 60 days or coming up." }),
+        )
+        : null,
+    );
+  };
+  draw();
+  rpc("coach_players_without_cohort").then((found) => {
+    missing = found;
+    draw();
+  }).catch(() => {
+    if (!missing) fill(box, h("p", { text: "Couldn't count the players without a cohort. Reload to try again." }));
+  });
+  return box;
+}
 
 export function cohortDaysPanel(settings, { act, radios }) {
   let { rule, hours } = draft ??
@@ -71,6 +111,7 @@ export function cohortDaysPanel(settings, { act, radios }) {
       },
     ),
     wait,
+    playersWithoutCohort(),
     h(
       "div",
       { class: "row end" },

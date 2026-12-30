@@ -91,8 +91,9 @@ begin
       return 'This is open to ' || coalesce(names, 'invited players') || ' only.';
     end if;
     if public.cohort_limit(p_user, p_practice) = 'only' then
-      return 'This practice is for ' || public.cohort_name(pr.cohort)
-        || ' only. A coach can tell you which cohort you''re in.';
+      select public.cohort_name(c.cohort) into names from public.player_cohorts c where c.user_id = p_user;
+      return 'This practice is for ' || public.cohort_name(pr.cohort) || ' only. '
+        || coalesce('You''re in ' || names || '.', 'You don''t have a cohort yet, so ask a coach to set one.');
     end if;
     if now() < public.opens_for(p_user, p_practice) then return 'Signups have not opened yet.'; end if;
   end if;
@@ -185,6 +186,28 @@ end;
 $$;
 revoke all on function public.coach_set_cohort_days(text, date, date, integer[]) from public, anon;
 grant execute on function public.coach_set_cohort_days(text, date, date, integer[]) to authenticated, service_role;
+
+-- For Setup: the active players a cohort day would keep out because nobody has set their cohort. Active means a
+-- membership that covers today, or a practice in the last 60 days or still to come. Admins can always sign up.
+create function public.coach_players_without_cohort() returns jsonb
+  language plpgsql stable security definer
+  set search_path to ''
+  as $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  return (
+    select jsonb_build_object('active', count(*), 'names', coalesce(
+      jsonb_agg(public.person_name(p.id) order by lower(p.last_name), lower(p.first_name), p.id)
+        filter (where c.cohort is null), '[]'::jsonb))
+    from public.profiles p left join public.player_cohorts c on c.user_id = p.id
+    where p.closed_at is null and p.role <> 'admin' and (public.member_covers(p.id, now()) or exists (
+      select 1 from public.signups s join public.practices pr on pr.id = s.practice_id
+      where s.user_id = p.id and s.status = 'confirmed' and not s.no_show and not pr.cancelled
+        and pr.kind = 'practice' and pr.starts_at > now() - interval '60 days')));
+end;
+$$;
+revoke all on function public.coach_players_without_cohort() from public, anon;
+grant execute on function public.coach_players_without_cohort() to authenticated, service_role;
 
 create function public.log_practice_cohort() returns trigger
   language plpgsql security definer
