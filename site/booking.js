@@ -140,21 +140,55 @@ export async function cancelMine(s) {
 }
 
 /* ---------- add to calendar ---------- */
+const CAL_NEUTRAL_KEY = "tsunami_cal_neutral";
+export function neutralCalendarTitle() {
+  try {
+    return localStorage.getItem(CAL_NEUTRAL_KEY) === "1";
+  } catch (_) {
+    return false;
+  }
+}
+export function setNeutralCalendarTitle(on) {
+  try {
+    if (on) localStorage.setItem(CAL_NEUTRAL_KEY, "1");
+    else localStorage.removeItem(CAL_NEUTRAL_KEY);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
 // One event per signup. Downloading it again after a coach changes the time updates it (same UID, higher SEQUENCE).
 function calEvent(p, s) {
+  const neutral = neutralCalendarTitle();
+  const place = [p.title, p.address].filter(Boolean).join(", ");
+  const seq = Math.floor((ms(p.raw.updated_at) || ms(p.raw.created_at) || 0) / 1000) % 2147483647;
+  if (neutral) {
+    return {
+      neutral: true,
+      title: "Pool",
+      start: p.start,
+      end: p.end,
+      place,
+      details: "",
+      url: "",
+      uid: s.id + "@pool.local",
+      seq,
+    };
+  }
   const url = (cfg.siteUrl || location.origin + location.pathname).replace(/\/$/, "") + "/#practice-" + p.id;
   const role = p.goalieCap === 0
     ? ""
     : "You're signed up as " + (s.role === "goalie" ? "a goalie" : "a field player") + ". ";
   return {
+    neutral: false,
     title: named(p) && p.name ? p.name + " · SF Tsunami" : "SF Tsunami " + what(p) + " · " + p.title,
     start: p.start,
     end: p.end,
-    place: [p.title, p.address].filter(Boolean).join(", "),
+    place,
     details: role + "To cancel or switch, open " + url,
     url,
     uid: s.id + "@" + (location.hostname || "tsunami"),
-    seq: Math.floor((ms(p.raw.updated_at) || ms(p.raw.created_at) || 0) / 1000) % 2147483647,
+    seq,
   };
 }
 const icsDate = (msv) => new Date(msv).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
@@ -175,12 +209,11 @@ function icsFold(line) {
   }
   return out;
 }
-function icsFor(p, s) {
-  const e = calEvent(p, s);
+function icsFrom(e) {
   return [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//SF Tsunami//Practice signup//EN",
+    e.neutral ? "PRODID:-//Pool//Calendar//EN" : "PRODID:-//SF Tsunami//Practice signup//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     "BEGIN:VEVENT",
@@ -191,15 +224,19 @@ function icsFor(p, s) {
     "DTEND:" + icsDate(e.end),
     "SUMMARY:" + icsText(e.title),
     "LOCATION:" + icsText(e.place),
-    "DESCRIPTION:" + icsText(e.details),
-    "URL:" + e.url,
+    e.details ? "DESCRIPTION:" + icsText(e.details) : null,
+    e.url ? "URL:" + e.url : null,
     "END:VEVENT",
     "END:VCALENDAR",
-  ].map(icsFold).join("\r\n") + "\r\n";
+  ].filter(Boolean).map(icsFold).join("\r\n") + "\r\n";
 }
 export function downloadIcs(p, s) {
-  const url = URL.createObjectURL(new Blob([icsFor(p, s)], { type: "text/calendar" }));
-  const a = h("a", { href: url, download: "sf-tsunami-" + pacificDate(p.start) + ".ics" });
+  const e = calEvent(p, s);
+  const url = URL.createObjectURL(new Blob([icsFrom(e)], { type: "text/calendar" }));
+  const a = h("a", {
+    href: url,
+    download: (e.neutral ? "pool-" : "sf-tsunami-") + pacificDate(p.start) + ".ics",
+  });
   add(document.body, a);
   a.click();
   a.remove();
@@ -207,14 +244,14 @@ export function downloadIcs(p, s) {
 }
 export function googleCalUrl(p, s) {
   const e = calEvent(p, s);
-  return "https://calendar.google.com/calendar/render?" +
-    new URLSearchParams({
-      action: "TEMPLATE",
-      text: e.title,
-      dates: icsDate(e.start) + "/" + icsDate(e.end),
-      details: e.details,
-      location: e.place,
-    });
+  const params = {
+    action: "TEMPLATE",
+    text: e.title,
+    dates: icsDate(e.start) + "/" + icsDate(e.end),
+    location: e.place,
+  };
+  if (e.details) params.details = e.details;
+  return "https://calendar.google.com/calendar/render?" + new URLSearchParams(params);
 }
 export function paymentConfirming(signup) {
   return S.confirming?.kind === "practice" &&
