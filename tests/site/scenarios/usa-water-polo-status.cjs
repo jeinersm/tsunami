@@ -1,6 +1,6 @@
 // The roster, and USA Water Polo status for players and coaches.
 // Called by smoke.cjs.
-const { done, ok, openCoach, page, widerThanScreen } = require("../harness.cjs");
+const { done, ok, openCoach, openRow, page, widerThanScreen } = require("../harness.cjs");
 const { fixtures, OTHER, signup } = require("../fixtures.cjs");
 const { checkinFx, coachFixtures, coachOnly, member } = require("../staff-fixtures.cjs");
 
@@ -434,6 +434,7 @@ async function testUsaWaterPoloStatus({ browser, base }) {
   await openCoach(t.p, "Members");
   await t.p.locator("#memberlist").getByText("Blair Chen").waitFor();
   await t.p.locator("#memberlist").getByText("Alex Park").click();
+  await openRow(t.p, "USA Water Polo and agreements");
   const sdet = await t.p.getByRole("dialog").innerText();
   ok(
     /123456 · expires 2027-06-30 · Action Required \(as of Dec 15, 2026\)/
@@ -459,6 +460,7 @@ async function testUsaWaterPoloStatus({ browser, base }) {
     "Members: the USAWP: player to choose filter lists only players with a question waiting",
   );
   await t.p.locator("#memberlist").getByText("Dana Wu").click();
+  await openRow(t.p, "USA Water Polo and agreements");
   ok(
     (await t.p.getByRole("dialog").innerText()).includes(
       "USA Water Polo: two memberships, waiting for the player to choose",
@@ -474,6 +476,7 @@ async function testUsaWaterPoloStatus({ browser, base }) {
   );
   await t.p.keyboard.press("Escape");
   await t.p.locator("#memberlist").getByText("Eli Fox").click();
+  await openRow(t.p, "USA Water Polo and agreements");
   ok(
     (await t.p.getByRole("dialog").innerText()).includes(
       "USA Water Polo: three memberships, waiting for the player to choose",
@@ -483,6 +486,7 @@ async function testUsaWaterPoloStatus({ browser, base }) {
   await t.p.keyboard.press("Escape");
   await t.p.getByRole("button", { name: "All", exact: true }).click();
   await t.p.locator("#memberlist").getByText("Blair Chen").click();
+  await openRow(t.p, "USA Water Polo and agreements");
   ok(
     !(await t.p.getByRole("dialog").innerText()).includes(
       "waiting for the player to choose",

@@ -1,4 +1,4 @@
-// Season superlatives: the ballot, the line on Practices, and what coaches do (20270106050000).
+// Season superlatives: the ballot, the line on Practices, and what coaches do (20270104070000).
 const flat = async (l) => (await l.innerText()).replace(/\s+/g, " ");
 const award = (id, title, rest) => ({ id, title, my_vote: null, winners: null, ...rest });
 const open = (rest) => ({

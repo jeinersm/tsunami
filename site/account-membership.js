@@ -141,7 +141,7 @@ export function createAccountMembership({ act, ui, isBusy, leaveFor }) {
           later
             ? h("small", {
               text: "Starts " + shortDate(ms(t.starts_at)) + ", when your current membership ends" +
-                (pl.billing === "once" ? "" : "; first charged then"),
+                (pl.billing === "once" ? "" : ". You're first charged then"),
             })
             : null,
           t.problem ? h("small", { class: "muted", text: t.problem }) : null,
@@ -234,8 +234,8 @@ export function createAccountMembership({ act, ui, isBusy, leaveFor }) {
             ),
           ),
           explain(
-            "Past " + allow + " in a calendar month, you pay the drop-in price.",
-            "Cancel in time and the practice goes back into your allowance; a late cancel still counts. Events, Olympic Club and bootcamps are paid separately.",
+            "After " + allow + " practices in a calendar month, you pay the drop-in price.",
+            "If you cancel in time, you get the practice back. A late cancel still counts as one of your practices. Events, Olympic Club and bootcamps are paid separately.",
           ),
         );
       }
@@ -248,8 +248,8 @@ export function createAccountMembership({ act, ui, isBusy, leaveFor }) {
       if (!comp && !(m.stripe && !m.ends) && forSale.length) {
         kids.push(
           explain(
-            "Renew any time — your new period starts when the current one ends.",
-            "A new membership starts when this one ends.",
+            "You can renew any time.",
+            "Your new membership starts when this one ends.",
           ),
           planCards(forSale, terms, now),
         );
@@ -260,7 +260,7 @@ export function createAccountMembership({ act, ui, isBusy, leaveFor }) {
           h("div", {
             class: "banner bad",
             text:
-              "Your membership payment didn't go through, so it isn't covering practices right now. Stripe will try again; open Manage billing to update your card or bank account, and it covers practices again as soon as a payment goes through.",
+              "Your membership payment didn't go through, so your membership isn't covering practices right now. Open Manage billing to update your card or bank account. Stripe will also try again. Your membership covers practices again once a payment goes through.",
           }),
         );
       } else if (m.status && m.status !== "canceled" && m.stripe) {

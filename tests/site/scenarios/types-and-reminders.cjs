@@ -42,7 +42,7 @@ async function testTypesAndReminders({ browser, base }) {
   await t.p.getByRole("button", { name: "Make a plan" }).click();
   const dialog = t.p.getByRole("dialog");
   ok(await dialog.getByLabel("Skills", { exact: true }).isChecked(), "types: the plan starts from the ones set");
-  await dialog.getByLabel("Scrimmage").check();
+  await dialog.getByLabel("Scrimmage", { exact: true }).check();
   await dialog.getByLabel("Foundations").check();
   await dialog.getByRole("button", { name: "Save plan" }).click();
   await t.p.locator("#plan-types", { hasText: "Foundations · Skills · Scrimmage" }).waitFor();

@@ -177,7 +177,7 @@ async function testSchedule({ browser, base }) {
   ).waitFor();
   ok(
     await t.p.getByText(
-      /choose "Create an account" first — otherwise use "Forgot password\?"/,
+      /choose "Create an account" first\. Otherwise, use "Forgot password\?"/,
     )
       .isVisible() &&
       await t.p.getByRole("heading", { name: "Sign in" }).isVisible(),
@@ -271,7 +271,7 @@ async function testSchedule({ browser, base }) {
     await sent.waitFor();
     ok(
       /pat@example\.test/.test(await sent.innerText()) && /spam/.test(await sent.innerText()) &&
-        /If you already have an account, we won't send a confirmation email/.test(await sent.innerText()) &&
+        /If you already have an account, you won't get this email/.test(await sent.innerText()) &&
         await again.isDisabled() && !(await t.p.getByRole("button", { name: "Create account", exact: true }).count()),
       "sign-up: the form gives way to where the email went, what to do if it's missing, and no second try for a minute",
     );
