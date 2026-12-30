@@ -38,6 +38,7 @@ export interface DbFunctions {
   checkout_attempt_current: { p_user: string | null; p_attempt: string | null };
   checkout_status: { p_kind: string | null; p_ref: string | null };
   choose_usawp_membership: { p_number: string | null };
+  claim_comeback_practice: Record<string, never>;
   claim_held_spot: { p_signup: string | null };
   claim_open_spot: { p_signup: string | null };
   claim_spot: { p_practice: string | null; p_role: string | null };
@@ -67,6 +68,7 @@ export interface DbFunctions {
   coach_charge_close_account: Record<string, never>;
   coach_charge_terms: { p_signup: string | null; p_actor: string | null };
   coach_checkin_radar: Record<string, never>;
+  coach_comeback_summary: Record<string, never>;
   coach_compliance: Record<string, never>;
   coach_credit_balances: Record<string, never>;
   coach_crisis_cancel_practice: { p_practice: string | null; p_pivot_note?: string | null; p_pin_until?: string | null; p_publish?: boolean | null };
@@ -188,6 +190,7 @@ export interface DbFunctions {
   code_membership_action: { m: unknown | null };
   code_summary: { c: unknown | null };
   code_uses: { p_code: string | null };
+  comeback_last_on: { p_user: string | null };
   complete_pack_purchase: { p_purchase: string | null; p_intent: string | null; p_session: string | null; p_amount: number | null; p_receipt: string | null };
   complete_tournament_payment: { p_payment: string | null; p_intent: string | null; p_session: string | null; p_amount: number | null; p_receipt: string | null };
   compliance_items: Record<string, never>;
@@ -256,6 +259,7 @@ export interface DbFunctions {
   lock_membership_bucket: { p_user: string | null; p_start: string | null };
   lock_recurring_checkout: { p_user: string | null };
   log_action: { p_actor: string | null; p_action: string | null; p_subject: string | null; p_practice: string | null; p_summary: string | null; p_details?: Json | null };
+  log_comeback_settings: Record<string, never>;
   log_owed_charge: { p_signup: string | null; p_actor: string | null; p_amount: number | null; p_card: string | null };
   log_refund: { p_payment: string | null; p_actor: string | null; p_amount: number | null; p_refund: string | null };
   log_safety_settings: Record<string, never>;
@@ -274,6 +278,7 @@ export interface DbFunctions {
   my_account_credit: Record<string, never>;
   my_cancellation_quote: { p_signup: string | null };
   my_club_records: Record<string, never>;
+  my_comeback_practice: Record<string, never>;
   my_data: Record<string, never>;
   my_discount_code: Record<string, never>;
   my_history: Record<string, never>;
@@ -498,6 +503,7 @@ export interface DbFunctionReturns {
   checkout_attempt_current: boolean | null;
   checkout_status: Json;
   choose_usawp_membership: unknown;
+  claim_comeback_practice: null;
   claim_held_spot: unknown;
   claim_open_spot: unknown;
   claim_spot: unknown;
@@ -527,6 +533,7 @@ export interface DbFunctionReturns {
   coach_charge_close_account: unknown;
   coach_charge_terms: Json;
   coach_checkin_radar: { user_id: string | null; name: string | null; reason: string | null; last_on: string | null; times: number | null }[];
+  coach_comeback_summary: Json;
   coach_compliance: Json;
   coach_credit_balances: { user_id: string | null; name: string | null; balance_cents: number | null }[];
   coach_crisis_cancel_practice: Json;
@@ -648,6 +655,7 @@ export interface DbFunctionReturns {
   code_membership_action: string | null;
   code_summary: Json;
   code_uses: number | null;
+  comeback_last_on: string | null;
   complete_pack_purchase: Json;
   complete_tournament_payment: Json;
   compliance_items: { id: string | null; kind: string | null; person_id: string | null; name: string | null; title: string | null; label: string | null; held_on: string | null; due_on: string | null; note: string | null; status: string | null }[];
@@ -716,6 +724,7 @@ export interface DbFunctionReturns {
   lock_membership_bucket: null;
   lock_recurring_checkout: null;
   log_action: null;
+  log_comeback_settings: unknown;
   log_owed_charge: null;
   log_refund: null;
   log_safety_settings: unknown;
@@ -734,6 +743,7 @@ export interface DbFunctionReturns {
   my_account_credit: Json;
   my_cancellation_quote: Json;
   my_club_records: Json;
+  my_comeback_practice: string | null;
   my_data: Json;
   my_discount_code: Json;
   my_history: Json;

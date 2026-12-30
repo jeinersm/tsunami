@@ -48,6 +48,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't read the file.… Nothing was changed. _(coach-usawp.js)_
 - CSV record … has a different number of fields than its header. _(csv.js)_
 - The CSV ends inside a quoted field. _(csv.js)_
+- Enter 1 to 100 practices. _(lifecycle.js)_
+- Enter 1 to 60 months. _(lifecycle.js)_
 - Couldn't read that file. Choose a play file, which ends in .json. _(plays.js)_
 - play… before it saved. _(plays.js)_
 - Add a place, a date, and a start before the end. _(practice-scheduling.js)_
@@ -265,7 +267,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Their account credit is now …. _(coach-members.js)_
 - Unused credits taken back. _(coach-members.js)_
 - Done. They see their tools after a refresh and two-step sign-in. _(coach-members.js, coach-setup-club.js)_
-- Saved. _(coach-members.js, coach-setup-club.js, coach-setup.js, practice-plan.js, practice-scheduling.js)_
+- Saved. _(coach-members.js, coach-setup-club.js, coach-setup.js, lifecycle.js, practice-plan.js, practice-scheduling.js)_
 - Tier saved. _(coach-members.js, coach-setup-plans.js)_
 - Refund of … accepted by Stripe and still processing. _(coach-payments.js)_
 - Refunded … as account credit. _(coach-payments.js)_
@@ -321,6 +323,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Shift given up. _(events-view.js)_
 - Shift recorded for …. _(events-view.js)_
 - Shift taken. _(events-view.js)_
+- Added. It covers the next practice you sign up for. _(lifecycle.js)_
+- Enter 1 to 100 practices. _(lifecycle.js)_
+- Enter 1 to 60 months. _(lifecycle.js)_
 - Introduction saved. _(lifecycle.js)_
 - Moved back to new.… is marked as welcomed. _(lifecycle.js)_
 - Pause limits saved. _(lifecycle.js)_

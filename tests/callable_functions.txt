@@ -20,6 +20,7 @@ public.accept_agreement(uuid,integer[],boolean) | authenticated | own
 public.bookings_paused_message() | authenticated | public
 public.checkout_status(text,text) | authenticated | own
 public.choose_usawp_membership(text) | authenticated | own
+public.claim_comeback_practice() | authenticated | own
 public.claim_held_spot(uuid) | authenticated | own
 public.claim_open_spot(uuid) | authenticated | own
 public.claim_spot(uuid,text) | authenticated | own
@@ -35,6 +36,7 @@ public.coach_attendance_weeks(integer) | authenticated | coach
 public.coach_birthdays(integer) | authenticated | admin
 public.coach_cancel_staff_invite(text) | authenticated | admin,own
 public.coach_change_account_credit(uuid,integer,text) | authenticated | admin,own
+public.coach_comeback_summary() | authenticated | admin
 public.coach_compliance() | authenticated | admin
 public.coach_credit_balances() | authenticated | admin
 public.coach_discount_codes() | authenticated | coach
@@ -140,6 +142,7 @@ public.is_staff() | authenticated | own
 public.my_account_closing() | authenticated | own
 public.my_account_credit() | authenticated | own
 public.my_cancellation_quote(uuid) | authenticated | own
+public.my_comeback_practice() | authenticated | own
 public.my_data() | authenticated | own
 public.my_intro() | authenticated | own
 public.my_pause_options() | authenticated | own

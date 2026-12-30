@@ -114,6 +114,13 @@ export const FEATURES = [
     off: "The list is hidden. Players can still set their playing status.",
   },
   {
+    key: "comeback_practice",
+    group: "Membership",
+    name: "Free practice for coming back",
+    on: "Players back after a long break can add one free practice. Who qualifies is set below.",
+    off: "Nobody is offered one. Free practices already added can still be used.",
+  },
+  {
     key: "waitlist_intake",
     group: "Community",
     name: "New player introductions",

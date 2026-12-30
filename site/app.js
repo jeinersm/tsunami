@@ -327,8 +327,8 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     featureOn("club_notices", settings)
       ? import("./team-news.js?v=__BUILD__").then((tn) => tn.readPinnedNews(render)).catch(() => null)
       : null,
-    featureOn("alumni_mode", settings) || featureOn("waitlist_intake", settings)
-      ? import("./lifecycle.js?v=__BUILD__").then((m) => m.readCards(act, render)).catch(() => null)
+    ["alumni_mode", "waitlist_intake", "comeback_practice"].some((key) => featureOn(key, settings))
+      ? import("./lifecycle.js?v=__BUILD__").then((m) => m.readCards(act, render, settings)).catch(() => null)
       : null,
     readTeamupLink(),
     readClubEvents(settings),

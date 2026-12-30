@@ -1853,6 +1853,29 @@ end;
 $$;
 
 --
+-- Name: claim_comeback_practice(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.claim_comeback_practice() RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); given uuid;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  perform public.require_feature('comeback_practice', 'Free practices');
+  -- Two taps at once: the second waits here, then finds the first one's row.
+  perform pg_advisory_xact_lock(hashtextextended('tsunami.comeback:' || me, 0));
+  if public.comeback_last_on(me) is null then
+    raise exception 'There is no free practice waiting for you. If that looks wrong, ask a coach.';
+  end if;
+  insert into public.credits (user_id, kinds, granted, note, source, grant_reason)
+    values (me, '{practice}', 1, 'Free practice for coming back', 'coach', 'promo') returning id into given;
+  insert into public.comeback_practices (user_id, credit_id) values (me, given);
+end;
+$$;
+
+--
 -- Name: signups; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3069,6 +3092,26 @@ begin
                     where s.user_id = f.person and s.status in ('pending', 'confirmed', 'waitlist')
                       and n.ends_at > now() and not n.cancelled)
   order by f.reason desc, f.last_at desc, 2;
+end;
+$$;
+
+--
+-- Name: coach_comeback_summary(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_comeback_summary() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  return (
+    select jsonb_build_object('given', count(distinct c.id), 'used', count(s.id),
+      'value_cents', coalesce(sum(pr.fee_cents), 0))
+    from public.comeback_practices c
+    left join (public.signups s join public.practices pr on pr.id = s.practice_id
+        and not pr.cancelled and pr.ends_at <= now())
+      on s.credit_id = c.credit_id and s.status = 'confirmed');
 end;
 $$;
 
@@ -7589,6 +7632,43 @@ CREATE FUNCTION public.code_uses(p_code uuid) RETURNS integer
 $$;
 
 --
+-- Name: comeback_last_on(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.comeback_last_on(p_user uuid) RETURNS date
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare st public.settings; came integer; last_at timestamptz; had_at timestamptz;
+begin
+  if not public.feature_enabled('comeback_practice') then return null; end if;
+  if not exists (select 1 from public.profiles p where p.id = p_user and p.closed_at is null) then return null; end if;
+  if public.is_suspended(p_user) or public.member_covers(p_user, now()) then return null; end if;
+  select * into st from public.settings where id = 1;
+  select max(c.granted_at) into had_at from public.comeback_practices c where c.user_id = p_user;
+  if had_at is not null and st.comeback_repeat = 'once' then return null; end if;
+
+  select count(*), max(x.starts_at) into came, last_at from (
+    select pr.starts_at from public.signups s join public.practices pr on pr.id = s.practice_id
+      where s.user_id = p_user and s.status = 'confirmed' and not s.no_show and not pr.cancelled
+        and pr.kind <> 'event' and pr.ends_at <= now()
+    union all
+    select a.starts_at from teamup.attendances a join teamup.customers c on c.email = a.email
+      where c.linked_user = p_user and a.starts_at <= now()
+        and teamup.session_status(a.status, a.starts_at) = 'came'
+        and not exists (select 1 from public.signups s
+          where s.user_id = p_user and s.practice_id = a.practice_id and s.from_teamup)
+  ) x;
+  if came < st.comeback_min_practices or last_at > now() - make_interval(months => st.comeback_months) then
+    return null;
+  end if;
+  -- Another one only after they came back and then took another break.
+  if had_at > last_at then return null; end if;
+  return (last_at at time zone 'America/Los_Angeles')::date;
+end;
+$$;
+
+--
 -- Name: complete_pack_purchase(uuid, text, text, integer, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -8256,7 +8336,7 @@ CREATE FUNCTION public.feature_defaults() RETURNS jsonb
     "new_player_dropin_cap": false, "voting_standing": true, "compliance_tracker": true, "club_notices": false,
     "attrition_radar": true, "referee_program": false, "practice_plans": true, "club_events": false,
     "volunteer_ledger": false, "off_stripe_ledger": false, "self_service_pause": false, "alumni_mode": false,
-    "waitlist_intake": false, "tournaments_igla": false}'::jsonb
+    "waitlist_intake": false, "tournaments_igla": false, "comeback_practice": false}'::jsonb
 $$;
 
 --
@@ -9079,6 +9159,31 @@ CREATE FUNCTION public.log_action(p_actor uuid, p_action text, p_subject uuid, p
 $$;
 
 --
+-- Name: log_comeback_settings(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.log_comeback_settings() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare actor uuid := public.current_actor(); changes text;
+  words jsonb := '{"once": "once per person", "each_break": "after each long break"}';
+begin
+  if actor is null then return null; end if;
+  changes := public.describe_changes(
+    to_jsonb(old) || jsonb_build_object('comeback_repeat', words -> old.comeback_repeat),
+    to_jsonb(new) || jsonb_build_object('comeback_repeat', words -> new.comeback_repeat),
+    '{"comeback_months": "free practice back, months away",
+      "comeback_min_practices": "free practice back, practices before",
+      "comeback_repeat": "free practice back, how often"}');
+  if changes is not null then
+    perform public.log_action(actor, 'settings', null, null, 'Changed settings: ' || changes);
+  end if;
+  return null;
+end;
+$$;
+
+--
 -- Name: log_owed_charge(uuid, uuid, integer, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -9502,6 +9607,26 @@ CREATE FUNCTION public.my_club_records() RETURNS jsonb
     from public.tournament_player_extras o join public.tournaments t on t.id = o.tournament_id
     where o.user_id = auth.uid()) x
 $$;
+
+--
+-- Name: my_comeback_practice(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_comeback_practice() RETURNS date
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  return public.comeback_last_on(auth.uid());
+end;
+$$;
+
+--
+-- Name: FUNCTION my_comeback_practice(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.my_comeback_practice() IS 'The day of the caller''s last practice when a free one is waiting for them, or null.';
 
 --
 -- Name: my_data(); Type: FUNCTION; Schema: public; Owner: -
@@ -17126,6 +17251,23 @@ CREATE TABLE public.coach_refund_attempts (
 );
 
 --
+-- Name: comeback_practices; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.comeback_practices (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    credit_id uuid,
+    granted_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: TABLE comeback_practices; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.comeback_practices IS 'Free practices given to people coming back after a break, one row each. The credit itself is in credits.';
+
+--
 -- Name: discount_code_tries; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -17814,9 +17956,15 @@ CREATE TABLE public.settings (
     late_claim_hours integer DEFAULT 3 NOT NULL,
     late_claim_minutes integer DEFAULT 15 NOT NULL,
     open_claim_minutes integer DEFAULT 30 NOT NULL,
+    comeback_months integer DEFAULT 6 NOT NULL,
+    comeback_min_practices integer DEFAULT 1 NOT NULL,
+    comeback_repeat text DEFAULT 'once'::text NOT NULL,
     CONSTRAINT settings_auto_promote_hours_check CHECK ((auto_promote_hours >= 0)),
     CONSTRAINT settings_bookings_paused_note_check CHECK ((char_length(bookings_paused_note) <= 300)),
     CONSTRAINT settings_cap_tie_days_check CHECK (((cap_tie_days >= 0) AND (cap_tie_days <= 60))),
+    CONSTRAINT settings_comeback_min_practices_check CHECK (((comeback_min_practices >= 1) AND (comeback_min_practices <= 100))),
+    CONSTRAINT settings_comeback_months_check CHECK (((comeback_months >= 1) AND (comeback_months <= 60))),
+    CONSTRAINT settings_comeback_repeat_check CHECK ((comeback_repeat = ANY (ARRAY['once'::text, 'each_break'::text]))),
     CONSTRAINT settings_drop_in_cents_check CHECK ((drop_in_cents >= 0)),
     CONSTRAINT settings_features_check CHECK ((jsonb_typeof(features) = 'object'::text)),
     CONSTRAINT settings_financial_aid_email_check CHECK (((financial_aid_email ~* '^[^@[:space:]?&]+@[^@[:space:]?&]+\.[^@[:space:]?&]+$'::text) AND (char_length(financial_aid_email) <= 200))),
@@ -17970,6 +18118,24 @@ COMMENT ON COLUMN public.settings.late_claim_minutes IS 'Minutes to claim a wait
 --
 
 COMMENT ON COLUMN public.settings.open_claim_minutes IS 'Within this many minutes of the start, an open spot goes to the first person to claim it. 0: never.';
+
+--
+-- Name: COLUMN settings.comeback_months; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.comeback_months IS 'Free practice back: months since the last practice before someone qualifies.';
+
+--
+-- Name: COLUMN settings.comeback_min_practices; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.comeback_min_practices IS 'Free practice back: how many practices they must have been to before.';
+
+--
+-- Name: COLUMN settings.comeback_repeat; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.comeback_repeat IS 'Free practice back: once (once per person) or each_break (again after each break that long).';
 
 --
 -- Name: attendances; Type: TABLE; Schema: teamup; Owner: -
@@ -18941,6 +19107,13 @@ ALTER TABLE ONLY public.coach_refund_attempts
     ADD CONSTRAINT coach_refund_attempts_stripe_refund_id_key UNIQUE (stripe_refund_id);
 
 --
+-- Name: comeback_practices comeback_practices_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.comeback_practices
+    ADD CONSTRAINT comeback_practices_pkey PRIMARY KEY (id);
+
+--
 -- Name: credits credits_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19660,6 +19833,18 @@ CREATE UNIQUE INDEX coach_charge_one_pending ON public.coach_charge_attempts USI
 --
 
 CREATE INDEX coach_refund_attempts_payment_open_idx ON public.coach_refund_attempts USING btree (payment_id) WHERE (status = ANY (ARRAY['reserved'::text, 'pending'::text]));
+
+--
+-- Name: comeback_practices_credit_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX comeback_practices_credit_idx ON public.comeback_practices USING btree (credit_id);
+
+--
+-- Name: comeback_practices_user_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX comeback_practices_user_idx ON public.comeback_practices USING btree (user_id);
 
 --
 -- Name: credits_created_by_idx; Type: INDEX; Schema: public; Owner: -
@@ -20382,6 +20567,12 @@ CREATE TRIGGER forget_closed_referee AFTER UPDATE OF closed_at ON public.profile
 CREATE TRIGGER keep_new_accounts_since BEFORE UPDATE OF new_account_booking, new_accounts_since ON public.settings FOR EACH ROW EXECUTE FUNCTION public.keep_new_accounts_since();
 
 --
+-- Name: settings log_comeback_settings; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER log_comeback_settings AFTER UPDATE OF comeback_months, comeback_min_practices, comeback_repeat ON public.settings FOR EACH ROW EXECUTE FUNCTION public.log_comeback_settings();
+
+--
 -- Name: settings log_safety_settings; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -20916,6 +21107,20 @@ ALTER TABLE ONLY public.coach_refund_attempts
 
 ALTER TABLE ONLY public.coach_refund_attempts
     ADD CONSTRAINT coach_refund_attempts_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES public.payments(id) ON DELETE CASCADE;
+
+--
+-- Name: comeback_practices comeback_practices_credit_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.comeback_practices
+    ADD CONSTRAINT comeback_practices_credit_id_fkey FOREIGN KEY (credit_id) REFERENCES public.credits(id) ON DELETE SET NULL;
+
+--
+-- Name: comeback_practices comeback_practices_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.comeback_practices
+    ADD CONSTRAINT comeback_practices_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
 -- Name: credits credits_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -21752,6 +21957,12 @@ ALTER TABLE public.coach_refund_attempts ENABLE ROW LEVEL SECURITY;
 CREATE POLICY cohort_admin ON public.player_cohorts TO authenticated USING (( SELECT public.is_admin() AS is_admin)) WITH CHECK ((( SELECT public.is_admin() AS is_admin) AND (EXISTS ( SELECT 1
    FROM public.profiles pf
   WHERE ((pf.id = player_cohorts.user_id) AND (pf.closed_at IS NULL))))));
+
+--
+-- Name: comeback_practices; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.comeback_practices ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: credits; Type: ROW SECURITY; Schema: public; Owner: -
@@ -22899,6 +23110,14 @@ GRANT ALL ON FUNCTION public.choose_usawp_membership(p_number text) TO service_r
 GRANT ALL ON FUNCTION public.choose_usawp_membership(p_number text) TO authenticated;
 
 --
+-- Name: FUNCTION claim_comeback_practice(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.claim_comeback_practice() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.claim_comeback_practice() TO service_role;
+GRANT ALL ON FUNCTION public.claim_comeback_practice() TO authenticated;
+
+--
 -- Name: TABLE signups; Type: ACL; Schema: public; Owner: -
 --
 
@@ -23140,6 +23359,14 @@ GRANT ALL ON FUNCTION public.coach_charge_terms(p_signup uuid, p_actor uuid) TO 
 REVOKE ALL ON FUNCTION public.coach_checkin_radar() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_checkin_radar() TO service_role;
 GRANT ALL ON FUNCTION public.coach_checkin_radar() TO authenticated;
+
+--
+-- Name: FUNCTION coach_comeback_summary(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_comeback_summary() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_comeback_summary() TO service_role;
+GRANT ALL ON FUNCTION public.coach_comeback_summary() TO authenticated;
 
 --
 -- Name: FUNCTION coach_compliance(); Type: ACL; Schema: public; Owner: -
@@ -24130,6 +24357,13 @@ REVOKE ALL ON FUNCTION public.code_uses(p_code uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.code_uses(p_code uuid) TO service_role;
 
 --
+-- Name: FUNCTION comeback_last_on(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.comeback_last_on(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.comeback_last_on(p_user uuid) TO service_role;
+
+--
 -- Name: FUNCTION complete_pack_purchase(p_purchase uuid, p_intent text, p_session text, p_amount integer, p_receipt text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -24720,6 +24954,13 @@ REVOKE ALL ON FUNCTION public.log_action(p_actor uuid, p_action text, p_subject 
 GRANT ALL ON FUNCTION public.log_action(p_actor uuid, p_action text, p_subject uuid, p_practice uuid, p_summary text, p_details jsonb) TO service_role;
 
 --
+-- Name: FUNCTION log_comeback_settings(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.log_comeback_settings() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_comeback_settings() TO service_role;
+
+--
 -- Name: FUNCTION log_owed_charge(p_signup uuid, p_actor uuid, p_amount integer, p_card text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -24847,6 +25088,14 @@ GRANT ALL ON FUNCTION public.my_cancellation_quote(p_signup uuid) TO authenticat
 
 REVOKE ALL ON FUNCTION public.my_club_records() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_club_records() TO service_role;
+
+--
+-- Name: FUNCTION my_comeback_practice(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_comeback_practice() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_comeback_practice() TO service_role;
+GRANT ALL ON FUNCTION public.my_comeback_practice() TO authenticated;
 
 --
 -- Name: FUNCTION my_data(); Type: ACL; Schema: public; Owner: -
@@ -26924,6 +27173,12 @@ GRANT ALL ON TABLE public.coach_charge_attempts TO service_role;
 --
 
 GRANT ALL ON TABLE public.coach_refund_attempts TO service_role;
+
+--
+-- Name: TABLE comeback_practices; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.comeback_practices TO service_role;
 
 --
 -- Name: TABLE discount_code_tries; Type: ACL; Schema: public; Owner: -
