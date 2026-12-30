@@ -11,7 +11,6 @@ from pathlib import Path
 
 LIMIT = 120
 LAST_EXEMPT = "20261222100000"  # the last migration written before this rule (least_privilege_grants)
-ALWAYS = ["tests/db_test.sql"]  # other SQL files held to the rule as a whole
 
 root = Path(__file__).resolve().parents[1]
 
@@ -20,8 +19,8 @@ def checked_files():
     for path in sorted((root / "supabase" / "migrations").glob("*.sql")):
         if path.name.split("_", 1)[0] > LAST_EXEMPT:
             yield path
-    for name in ALWAYS:
-        yield root / name
+    yield root / "tests" / "db_test.sql"
+    yield from sorted((root / "tests" / "db").glob("*.sql"))
 
 
 def long_lines(path):
