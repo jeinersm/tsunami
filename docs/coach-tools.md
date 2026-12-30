@@ -29,14 +29,21 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   roster fills in the order players said In, and a free spot goes to the next player waiting, who gets an email and a
   phone alert. Open **Roster** to see every answer and to give a spot, change a position or remove someone. **Add player**
   gives a spot to anyone with an account, even over the limit. To choose who replaces someone, give that player a spot
-  first, then remove the other. With two or more teams, **Sort teams**, then **Publish teams** to show them to players.
+  first, then remove the other. For one team, select **Publish roster**. With two or more teams, select **Sort teams**,
+  then **Publish teams**.
+  - **Individual entry**: for IGLA, Gay Games, or another tournament where people enter on their own, check
+    **Players register individually with the host** in the tournament form. Players wait for a team assignment until
+    their roster is published. They then see their confirmed Tsunami team and instructions to register with the host.
+    Publish again to confirm late additions to a one-team roster. For several teams, sort any new or changed assignments
+    and publish the roster again.
   - **Cap numbers**: once the roster and any teams are set, open **Cap numbers** and tap **Suggest cap numbers**. Each
     team has its own set. Players who missed all their picks, or had none, are marked **Needs review**. Change anything,
     then save, and each player sees their own number. Changing a player's team or position clears their number.
   - **Tournament payments**: players with a spot can pay by card once the tournament has a price, a pay-by date and a
-    refund date. The roster shows who paid. Two days before the date, players who haven't paid get a reminder. The
-    morning after it, an unpaid spot goes to the next player waiting, and coaches get an email saying who lost the spot
-    and who got it. With nobody waiting, the player keeps the spot, can still pay, and shows under **Payment missed**.
+    refund date. For individual entry, payment opens once the player's team is published. The deadline gives them at
+    least three days from publication, or until the scheduled pay-by date if that is later. The roster shows who paid.
+    Players who haven't paid get a reminder two days before their deadline. The morning after the deadline, an unpaid
+    spot goes to the next player waiting, and coaches get an email saying who lost the spot and who got it. With nobody waiting, the player keeps the spot, can still pay, and shows under **Payment missed**.
     Admins can tap **Mark paid** for a player who paid outside the app.
   - **Dropping out**: through the refund date, the player's money goes back by itself. After it, the money goes back when
     another player takes a spot in the same position. To refund someone anyway, use **Payments**.
@@ -92,7 +99,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
 - **New player introductions** (off until an admin turns them on): players who haven't been to a practice can say hello.
   Members lists them, Tsunami Swim members first, with a button to mark each one welcomed.
 - **Tournament extras** (off until an admin turns them on): divisions, a USA Water Polo Silver check, volunteer shifts,
-  rides and housing, and who has been registered with the organizers.
+  rides and housing. **Player details** shows the roster and its division, Silver, shift and travel details. In
+  **Divisions and travel**, use the note to explain whether players enter with the host on their own or as a Tsunami team.
 - **Tiers** (off until an admin turns on Player tiers in Setup, Features): Drop In and Member are automatic (by
   membership). Add your own and put players on them. A tier controls who can sign up and early access in hours for
   practices and for events. It never changes a price. Blocking a player works whether tiers are on or off:
