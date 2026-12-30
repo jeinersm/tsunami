@@ -109,4 +109,6 @@ rollback;
 \i supabase/migrations/20270101050000_checkin_first_practice.sql
 \ir db/checkin_first_practice.sql
 
+\ir db/checkin_radar_year.sql
+
 \echo ALL DB TESTS PASSED

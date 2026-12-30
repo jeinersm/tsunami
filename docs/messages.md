@@ -225,6 +225,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Opening secure checkout… _(account-membership.js, tournaments.js)_
 - Coaches can charge your saved card now. _(account.js)_
 - Coaches can no longer charge your card. _(account.js)_
+- Coaches can write to say hello. _(account.js)_
+- Coaches won't write to you if you stop coming. _(account.js)_
 - For safety, sign out and sign in again, then change your password. _(account.js)_
 - Lock-screen alerts will show a neutral preview on this device. _(account.js)_
 - Lock-screen alerts will show full details on this device. _(account.js)_
@@ -247,6 +249,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - You're in. _(booking.js)_
 - You're in. Covered by your membership. _(booking.js)_
 - You're in. Paid with a credit. _(booking.js)_
+- Taken back. _(checkin-radar.js)_
+- staff_mark_contacted… is marked as contacted. _(checkin-radar.js)_
+- staff_set_no_check_ins… won't be suggested again.… is back on the list. _(checkin-radar.js)_
 - Positions saved. _(coach-checkin.js)_
 - Practice cohort saved. _(coach-checkin.js)_
 - Saved. No no-shows. _(coach-checkin.js)_
@@ -411,6 +416,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Give up this spot? _(booking.js)_
 - Leave the waitlist? _(booking.js, tournaments.js)_
 - Leave waitlist _(booking.js, tournaments.js)_
+- Did … ask not to be contacted? _(checkin-radar.js)_
+- Don't contact them _(checkin-radar.js)_
+- They move to Asked not to be contacted, and stay there until you or another coach changes it. _(checkin-radar.js)_
 - Balance … teams? _(coach-checkin.js)_
 - Switch to … teams? _(coach-checkin.js)_
 - This replaces current assignments and includes everyone in Unassigned. _(coach-checkin.js)_
@@ -478,6 +486,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 
 - Nothing here yet. Your payments will show up here. _(account.js)_
 - Couldn't load this list. Check your connection and reload the page. _(checkin-radar.js)_
+- No one in the last two months. _(checkin-radar.js)_
 - No one right now. _(checkin-radar.js)_
 - Check-in is for coaches. Ask an admin if you need access. _(coach-checkin.js)_
 - Couldn't load the roster (…). Check your connection and try again. _(coach-checkin.js)_

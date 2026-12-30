@@ -1698,6 +1698,7 @@ CREATE TABLE public.profiles (
     cleared boolean,
     practice_reminder_hours smallint,
     drag_name text,
+    no_check_ins text,
     CONSTRAINT profiles_allergies_check CHECK ((char_length(allergies) <= 1000)),
     CONSTRAINT profiles_cap_numbers_added_check CHECK (((cap_numbers IS NULL) = (cap_numbers_added IS NULL))),
     CONSTRAINT profiles_cap_numbers_check CHECK (((array_ndims(cap_numbers) = 1) AND (array_lower(cap_numbers, 1) = 1) AND ((cardinality(cap_numbers) >= 1) AND (cardinality(cap_numbers) <= 3)) AND (array_position(cap_numbers, NULL::text) IS NULL) AND (cap_numbers <@ ARRAY['1'::text, '1A'::text, '2'::text, '3'::text, '4'::text, '5'::text, '6'::text, '7'::text, '8'::text, '9'::text, '10'::text, '11'::text, '12'::text, '13'::text, '14'::text, '15'::text]) AND ((cardinality(cap_numbers) < 2) OR (cap_numbers[1] <> cap_numbers[2])) AND ((cardinality(cap_numbers) < 3) OR ((cap_numbers[1] <> cap_numbers[3]) AND (cap_numbers[2] <> cap_numbers[3]))))),
@@ -1707,6 +1708,7 @@ CREATE TABLE public.profiles (
     CONSTRAINT profiles_gender_len CHECK ((char_length(gender) <= 200)),
     CONSTRAINT profiles_legal_name_check CHECK (((legal_name IS NULL) OR ((legal_name = btrim(legal_name)) AND ((char_length(legal_name) >= 1) AND (char_length(legal_name) <= 120))))),
     CONSTRAINT profiles_member_status_check CHECK ((member_status = ANY (ARRAY['active'::text, 'break'::text, 'social_only'::text]))),
+    CONSTRAINT profiles_no_check_ins_check CHECK ((no_check_ins = ANY (ARRAY['player'::text, 'staff'::text]))),
     CONSTRAINT profiles_practice_reminder_hours_check CHECK ((practice_reminder_hours = ANY (ARRAY[2, 4, 12, 24, 48]))),
     CONSTRAINT profiles_pronouns_len CHECK ((char_length(pronouns) <= 100))
 );
@@ -1812,6 +1814,12 @@ COMMENT ON COLUMN public.profiles.practice_reminder_hours IS 'Hours before a pra
 --
 
 COMMENT ON COLUMN public.profiles.drag_name IS 'Optional. On practice rosters in the week of Splish only (null: none). Set by save_my_drag_name.';
+
+--
+-- Name: COLUMN profiles.no_check_ins; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.profiles.no_check_ins IS 'Asked not to be contacted when they stop coming. Who saved it: the player, or the staff they told. Empty: fine.';
 
 --
 -- Name: choose_usawp_membership(text); Type: FUNCTION; Schema: public; Owner: -
@@ -3031,7 +3039,7 @@ $$;
 -- Name: coach_checkin_radar(); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.coach_checkin_radar() RETURNS TABLE(user_id uuid, name text, reason text, last_on date, times integer)
+CREATE FUNCTION public.coach_checkin_radar() RETURNS TABLE(user_id uuid, name text, reason text, last_on date, times integer, email text, contacted_on date, contacted_by text, no_contact boolean)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -3054,15 +3062,19 @@ begin
     from latest l join came c using (person) group by l.person, l.last_at
   ), found as (
     select x.person, x.last_at, x.lately, case
-      when x.lately >= 8 and x.last_at between now() - interval '60 days' and now() - interval '30 days' then 'regular'
-      when x.total = 1 and x.last_at between now() - interval '60 days' and now() - interval '7 days' then 'newcomer'
+      when x.lately >= 8 and x.last_at between now() - interval '1 year' and now() - interval '30 days' then 'regular'
+      when x.total = 1 and x.last_at between now() - interval '1 year' and now() - interval '7 days' then 'newcomer'
       end as reason
     from seen x
   )
   select f.person, public.person_name(f.person), f.reason, (f.last_at at time zone 'America/Los_Angeles')::date,
-    f.lately
+    f.lately, p.email, (k.contacted_at at time zone 'America/Los_Angeles')::date,
+    case when k.contacted_by is not null then public.person_name(k.contacted_by) end, p.no_check_ins is not null
   from found f join public.profiles p on p.id = f.person
+  left join lateral (select c.contacted_at, c.contacted_by from public.player_contacts c
+    where c.user_id = f.person and c.contacted_at > f.last_at order by c.contacted_at desc, c.id limit 1) k on true
   where f.reason is not null and p.closed_at is null and p.member_status = 'active'
+    and p.no_check_ins is distinct from 'player'
     and not public.paused_on(f.person, now())
     and coalesce((select t.can_sign_up from public.tier_of(f.person, now()) t), true)
     and not exists (select 1 from public.signups s join public.practices n on n.id = s.practice_id
@@ -8568,6 +8580,22 @@ end;
 $$;
 
 --
+-- Name: forget_closed_check_ins(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.forget_closed_check_ins() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  delete from public.player_contacts where user_id = new.id;
+  update public.player_contacts set contacted_by = null where contacted_by = new.id;
+  new.no_check_ins := null;
+  return new;
+end;
+$$;
+
+--
 -- Name: forget_closed_compliance(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -13449,6 +13477,21 @@ end;
 $$;
 
 --
+-- Name: set_my_no_check_ins(boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_my_no_check_ins(p_no boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  update public.profiles set no_check_ins = case when p_no then 'player' end
+    where id = auth.uid() and closed_at is null;
+  if not found then raise exception 'Sign in first.'; end if;
+end;
+$$;
+
+--
 -- Name: set_my_practice_reminder(integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -13873,6 +13916,35 @@ end;
 $$;
 
 --
+-- Name: staff_mark_contacted(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_mark_contacted(p_user uuid, p_contacted boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare pf public.profiles;
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  perform public.require_feature('attrition_radar', 'Check-in lists');
+  select * into pf from public.profiles where id = p_user and closed_at is null for update;
+  if not found then raise exception 'That account is closed.'; end if;
+  delete from public.player_contacts where contacted_at < now() - interval '1 year';
+  if p_contacted then
+    if pf.no_check_ins is not null then raise exception 'They asked not to be contacted.'; end if;
+    insert into public.player_contacts (user_id, contacted_by) values (p_user, auth.uid());
+  else
+    delete from public.player_contacts where id = (select c.id from public.player_contacts c
+      where c.user_id = p_user order by c.contacted_at desc, c.id limit 1);
+    if not found then return; end if;
+  end if;
+  perform public.log_action(auth.uid(), 'check_in', p_user, null, case when p_contacted
+    then 'Contacted ' || public.person_name(p_user) || ' about coming back'
+    else 'Took back the note that someone contacted ' || public.person_name(p_user) end);
+end;
+$$;
+
+--
 -- Name: staff_mark_pool_called(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -14004,6 +14076,30 @@ begin
   left join lateral (select string_agg(c.notes, E'\n' order by c.name) as notes from teamup.customers c
                      where c.linked_user = s.user_id and nullif(trim(c.notes), '') is not null) tc on true
   where s.practice_id = any (p_practices) and s.status in ('pending', 'confirmed', 'waitlist');
+end;
+$$;
+
+--
+-- Name: staff_set_no_check_ins(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_set_no_check_ins(p_user uuid, p_no boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  perform public.require_feature('attrition_radar', 'Check-in lists');
+  update public.profiles set no_check_ins = case when p_no then 'staff' end
+    where id = p_user and closed_at is null and no_check_ins is distinct from 'player'
+      and no_check_ins is distinct from case when p_no then 'staff' end;
+  if found then
+    perform public.log_action(auth.uid(), 'check_in', p_user, null, public.person_name(p_user)
+      || case when p_no then ' asked not to be contacted about coming back'
+         else ' can be contacted about coming back again' end);
+  elsif not p_no and exists (select 1 from public.profiles where id = p_user and no_check_ins = 'player') then
+    raise exception 'They chose this themselves, so only they can change it.';
+  end if;
 end;
 $$;
 
@@ -17687,6 +17783,23 @@ CREATE TABLE public.player_cohorts (
 COMMENT ON TABLE public.player_cohorts IS 'What staff use to balance teams: the practice cohort (set by admins) and positions (set by any coach).';
 
 --
+-- Name: player_contacts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.player_contacts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    contacted_by uuid,
+    contacted_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: TABLE player_contacts; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.player_contacts IS 'When a coach or admin wrote to someone on the check-in radar. Kept for a year.';
+
+--
 -- Name: player_intros; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -19163,6 +19276,13 @@ ALTER TABLE ONLY public.player_cohorts
     ADD CONSTRAINT player_cohorts_pkey PRIMARY KEY (user_id);
 
 --
+-- Name: player_contacts player_contacts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.player_contacts
+    ADD CONSTRAINT player_contacts_pkey PRIMARY KEY (id);
+
+--
 -- Name: player_intros player_intros_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19954,6 +20074,18 @@ CREATE INDEX payments_signup_id_idx ON public.payments USING btree (signup_id);
 CREATE INDEX payments_user_idx ON public.payments USING btree (user_id, created_at DESC);
 
 --
+-- Name: player_contacts_contacted_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX player_contacts_contacted_by_idx ON public.player_contacts USING btree (contacted_by);
+
+--
+-- Name: player_contacts_user_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX player_contacts_user_id_idx ON public.player_contacts USING btree (user_id, contacted_at DESC);
+
+--
 -- Name: player_intros_welcomed_by_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -20396,6 +20528,12 @@ CREATE TRIGGER coach_charge_close_account BEFORE UPDATE OF closed_at ON public.p
 --
 
 CREATE TRIGGER email_outbox_push AFTER INSERT ON public.email_outbox FOR EACH ROW WHEN ((new.kind = ANY (ARRAY['promoted'::text, 'owed'::text, 'payment_failed'::text, 'membership_ending'::text, 'membership_code_ending'::text, 'membership_code_ended'::text, 'tournament'::text]))) EXECUTE FUNCTION public.email_to_push();
+
+--
+-- Name: profiles forget_closed_check_ins; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER forget_closed_check_ins BEFORE UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN ((new.closed_at IS NOT NULL)) EXECUTE FUNCTION public.forget_closed_check_ins();
 
 --
 -- Name: profiles forget_closed_events; Type: TRIGGER; Schema: public; Owner: -
@@ -21210,6 +21348,20 @@ ALTER TABLE ONLY public.player_cohorts
     ADD CONSTRAINT player_cohorts_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
+-- Name: player_contacts player_contacts_contacted_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.player_contacts
+    ADD CONSTRAINT player_contacts_contacted_by_fkey FOREIGN KEY (contacted_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
+-- Name: player_contacts player_contacts_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.player_contacts
+    ADD CONSTRAINT player_contacts_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
 -- Name: player_intros player_intros_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -21984,6 +22136,12 @@ CREATE POLICY plans_update ON public.plans FOR UPDATE TO authenticated USING (( 
 --
 
 ALTER TABLE public.player_cohorts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: player_contacts; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.player_contacts ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: player_intros; Type: ROW SECURITY; Schema: public; Owner: -
@@ -24513,6 +24671,13 @@ REVOKE ALL ON FUNCTION public.forget_closed_cap_numbers() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.forget_closed_cap_numbers() TO service_role;
 
 --
+-- Name: FUNCTION forget_closed_check_ins(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.forget_closed_check_ins() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_closed_check_ins() TO service_role;
+
+--
 -- Name: FUNCTION forget_closed_compliance(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -26048,6 +26213,14 @@ GRANT ALL ON FUNCTION public.set_my_member_status(p_status text) TO service_role
 GRANT ALL ON FUNCTION public.set_my_member_status(p_status text) TO authenticated;
 
 --
+-- Name: FUNCTION set_my_no_check_ins(p_no boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.set_my_no_check_ins(p_no boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_my_no_check_ins(p_no boolean) TO service_role;
+GRANT ALL ON FUNCTION public.set_my_no_check_ins(p_no boolean) TO authenticated;
+
+--
 -- Name: FUNCTION set_my_practice_reminder(p_hours integer); Type: ACL; Schema: public; Owner: -
 --
 
@@ -26180,6 +26353,14 @@ GRANT ALL ON FUNCTION public.staff_first_practice_players(p_practice uuid) TO se
 GRANT ALL ON FUNCTION public.staff_first_practice_players(p_practice uuid) TO authenticated;
 
 --
+-- Name: FUNCTION staff_mark_contacted(p_user uuid, p_contacted boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_mark_contacted(p_user uuid, p_contacted boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_mark_contacted(p_user uuid, p_contacted boolean) TO service_role;
+GRANT ALL ON FUNCTION public.staff_mark_contacted(p_user uuid, p_contacted boolean) TO authenticated;
+
+--
 -- Name: FUNCTION staff_mark_pool_called(p_practice uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -26217,6 +26398,14 @@ GRANT ALL ON FUNCTION public.staff_referees(p_practice uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.staff_roster(p_practices uuid[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.staff_roster(p_practices uuid[]) TO service_role;
 GRANT ALL ON FUNCTION public.staff_roster(p_practices uuid[]) TO authenticated;
+
+--
+-- Name: FUNCTION staff_set_no_check_ins(p_user uuid, p_no boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_set_no_check_ins(p_user uuid, p_no boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_set_no_check_ins(p_user uuid, p_no boolean) TO service_role;
+GRANT ALL ON FUNCTION public.staff_set_no_check_ins(p_user uuid, p_no boolean) TO authenticated;
 
 --
 -- Name: FUNCTION staff_set_referee(p_user uuid, p_level text); Type: ACL; Schema: public; Owner: -
@@ -27153,6 +27342,12 @@ GRANT ALL ON TABLE public.plans TO service_role;
 
 GRANT ALL ON TABLE public.player_cohorts TO service_role;
 GRANT SELECT,INSERT,UPDATE ON TABLE public.player_cohorts TO authenticated;
+
+--
+-- Name: TABLE player_contacts; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.player_contacts TO service_role;
 
 --
 -- Name: TABLE player_intros; Type: ACL; Schema: public; Owner: -

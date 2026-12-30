@@ -200,6 +200,10 @@ Migration from TeamUp
   up. A paused membership still counts as current dues; the board has not confirmed that.
 - Club deadlines: a pool safety meeting is due again 90 days after the last one. Coaches' certifications leave with their
   account when it closes, and are in their "Download my data".
+- Check-in radar (`attrition_radar`, on; a year since 20270103020000): the app sends nothing, a coach writes. A contact
+  counts until the person comes to another practice, and is deleted after a year or when the account closes. "Please don't
+  contact me" (`profiles.no_check_ins`) can come from the player or from staff they told; staff can take back only what
+  staff saved.
 - Practice leads (built Dec 28 in 20261229120000): a coach or an admin. Closing the lead's account clears them from
   practices still to come. A pool's notes reach a practice by the pool's name, and only players with a spot see them.
 - Club events (built Dec 28 in 20261229150000): one guest each at most, and none at a members-only event. Taking a shift
