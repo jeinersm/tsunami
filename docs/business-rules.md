@@ -119,7 +119,16 @@ Migration from TeamUp
   `settings.new_player_from`.
 - **Seasonal touches** (`site/seasonal.js`), all Pacific time: Pride is June. Splish is a club event with "Splish" in its
   name, with a card from 21 days before and sequins from 6. Montreal is a tournament with "Montreal" in its name or
-  pool, with a card from 56 days before. They change nothing about booking or money.
+  pool, with a card from 56 days before. Holidays dress the header for seven days, the last one the day itself: Easter,
+  Trans Day of Visibility (March 31), Harvey Milk Day (May 22), National Coming Out Day (October 11), World AIDS Day
+  (December 1), the Eurovision final (its date is added by hand each year), Dore Alley (last Sunday of
+  July), Folsom (last Sunday of September), the Castro Street Fair (first Sunday of October) and Halloween. If two
+  weeks overlap, the day that comes first has it. They change nothing about booking or money.
+- **Lifetime milestones** (`my_season`'s `lifetime`): the 10th and 25th practice ever, then every 50th, here and in
+  TeamUp, for 7 days or until the next practice. Only the exact number counts, so someone already past one waits for
+  the next.
+- **Drag names** (`profiles.drag_name`, `save_my_drag_name`): optional. `practice_roster` gives one out only in the week
+  of Splish, while Club events is on, and only to people who may see that player's name.
 - **Season** (`my_season`): a calendar year, Pacific time. Practices,
   Olympic Club sessions and bootcamps count once they end, unless marked a no-show; events don't.
   Someone whose last one was over 60 days ago gets a "Welcome back!" when they book again.

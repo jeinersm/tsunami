@@ -1,4 +1,4 @@
-// What the app dresses up for: Pride in June, Splish, Montreal and a player's first practice (site/seasonal.js).
+// What the app dresses up for: Pride in June, Splish, Montreal, holidays, milestones and a player's first practice (site/seasonal.js).
 // Called by smoke.cjs.
 const fs = require("fs");
 const path = require("path");
@@ -111,7 +111,10 @@ async function testSeasonal({ browser, base }) {
     }
     return bad;
   }, pictures);
-  ok(pictures.length === 6 && !broken.length, "seasonal: all 6 pictures can be drawn: " + (broken.join(", ") || "yes"));
+  ok(
+    pictures.length === 14 && !broken.length,
+    "seasonal: all 14 pictures can be drawn: " + (broken.join(", ") || "yes"),
+  );
   await done(t);
 
   // Pride: all of June, Pacific time.
@@ -248,6 +251,136 @@ async function testSeasonal({ browser, base }) {
       await subtitle(t) === "Practice signup",
     "first practice: a card for a week: " + await words(t, "#first-practice"),
   );
+  await done(t);
+
+  // Holidays dress the header, Pacific time.
+  const looks = ["trans-day", "eurovision", "dore", "folsom", "rainbow", "halloween", "easter", "ribbon"];
+  const look = (x) =>
+    x.p.locator("html").evaluate((el, all) => all.filter((n) => el.classList.contains(n)).join(), looks);
+  const bar = (x) => x.p.locator('meta[name="theme-color"]').first().getAttribute("content");
+  for (
+    const [iso, name, label] of [
+      ["2027-03-22T18:00:00Z", "easter", "Hunky Jesus week"],
+      ["2027-03-28T18:00:00Z", "easter", "Hunky Jesus week"], // three days into the next one's week
+      ["2027-03-29T18:00:00Z", "trans-day", "Trans Visibility Week"],
+      ["2028-04-16T18:00:00Z", "easter", "Hunky Jesus week"],
+      ["2027-04-01T06:00:00Z", "trans-day", "Trans Visibility Week"],
+      ["2027-05-09T18:00:00Z", "eurovision", "Douze points"],
+      ["2027-05-15T18:00:00Z", "eurovision", "Douze points"],
+      ["2027-05-16T18:00:00Z", "rainbow", "Harvey Milk Day"],
+      ["2027-05-22T18:00:00Z", "rainbow", "Harvey Milk Day"],
+      ["2027-07-19T18:00:00Z", "dore", "Dore Alley week"],
+      ["2027-07-25T18:00:00Z", "dore", "Dore Alley week"],
+      ["2027-09-20T18:00:00Z", "folsom", "Folsom week"],
+      ["2027-09-26T18:00:00Z", "folsom", "Folsom week"],
+      ["2027-09-27T18:00:00Z", "rainbow", "Castro Street Fair"],
+      ["2027-10-03T18:00:00Z", "rainbow", "Castro Street Fair"],
+      ["2027-10-05T18:00:00Z", "rainbow", "Coming Out Day"],
+      ["2027-10-11T18:00:00Z", "rainbow", "Coming Out Day"],
+      ["2027-10-25T18:00:00Z", "halloween", "Happy Halloween"],
+      ["2027-11-01T06:00:00Z", "halloween", "Happy Halloween"],
+      ["2027-11-25T18:00:00Z", "ribbon", "World AIDS Day"],
+      ["2027-12-01T18:00:00Z", "ribbon", "World AIDS Day"],
+    ]
+  ) {
+    t = await at(iso);
+    await t.p.locator("html." + name).waitFor({ state: "attached" });
+    ok(await look(t) === name && await subtitle(t) === label, "holidays: " + label + " on " + iso.slice(0, 10));
+    if (iso.startsWith("2027-09-26")) {
+      ok(await bar(t) === "#161413", "holidays: the phone's status bar matches the leather");
+      await t.p.goto(base + "/#account");
+      await t.p.locator("#your-data").waitFor();
+      ok(
+        await look(t) === "" && await bar(t) === "#436e5b" && await subtitle(t) === "Practice signup",
+        "holidays: Account keeps its usual look",
+      );
+    }
+    await done(t);
+  }
+  for (
+    const iso of [
+      "2027-03-21T18:00:00Z",
+      "2027-04-01T18:00:00Z",
+      "2027-05-08T18:00:00Z",
+      "2027-05-23T18:00:00Z",
+      "2027-07-18T18:00:00Z",
+      "2027-07-26T18:00:00Z",
+      "2027-09-19T18:00:00Z",
+      "2027-10-04T18:00:00Z",
+      "2027-10-24T18:00:00Z",
+      "2027-10-12T18:00:00Z",
+      "2027-11-01T18:00:00Z",
+      "2027-11-24T18:00:00Z",
+      "2027-12-02T18:00:00Z",
+    ]
+  ) {
+    t = await at(iso);
+    await t.p.waitForTimeout(200);
+    ok(await look(t) === "" && await subtitle(t) === "Practice signup", "holidays: nothing on " + iso.slice(0, 10));
+    await done(t);
+  }
+  // A big tournament's week keeps its orange header; the name of the day still shows.
+  t = await at("2027-10-31T18:00:00Z", {
+    tournaments: [
+      trip({ name: "Bay Open", starts_on: "2027-11-02", ends_on: "2027-11-04", golden_gate_from: "2027-10-29" }),
+    ],
+  });
+  await t.p.locator("html.gate").waitFor({ state: "attached" });
+  await t.p.waitForFunction(() => document.querySelector(".brand small").textContent === "Happy Halloween");
+  ok(await look(t) === "", "holidays: Halloween doesn't darken a tournament week's orange header");
+  await done(t);
+
+  // Lifetime milestones are a card with a narwhal dressed for it, and take the place of the season's quiet line.
+  for (
+    const [count, picture, title, said] of [
+      [10, "narwhal.svg", "Your 10th practice", "The suit is officially broken in."],
+      [25, "narwhal-sash.svg", "Your 25th practice", "You've earned a sash."],
+      [50, "narwhal-crown.svg", "Your 50th practice", "Someone get this narwhal a crown."],
+      [1000, "narwhal-crown.svg", "Your 1,000th practice", "Icon. Legend. Prune."],
+      [1050, "narwhal-crown.svg", "Your 1,050th practice", "Still here. Still gorgeous."],
+    ]
+  ) {
+    t = await at("2027-08-20T18:00:00Z", { season: { on: true, milestone: 10, lifetime: count, recap: null } });
+    await t.p.locator("#milestone-card").waitFor();
+    const drawn = await t.p.locator("#milestone-card .narwhal").evaluate((el) => getComputedStyle(el).backgroundImage);
+    ok(
+      await words(t, "#milestone-card") === title + " " + said && drawn.includes(picture) &&
+        !await has(t, ".need.again"),
+      "milestones: a card for a lifetime one: " + await words(t, "#milestone-card"),
+    );
+    await done(t);
+  }
+
+  // Drag names: saved on Account, and on a roster when the database gives one (tests/db/drag_names.sql has the rule).
+  t = await at("2027-03-10T18:00:00Z", {}, { hash: "#account" });
+  const drag = t.p.locator("#drag-name");
+  await drag.getByLabel("Drag name (optional)").fill("  Anita Shower ");
+  await drag.getByRole("button", { name: "Save drag name" }).click();
+  await t.p.getByText("Your drag name is saved.").waitFor();
+  ok(await drag.locator("input").inputValue() === "Anita Shower", "drag names: saved on Account");
+  await drag.locator("input").fill("");
+  await drag.getByRole("button", { name: "Save drag name" }).click();
+  await t.p.getByText("Your drag name is cleared.").waitFor();
+  ok(await drag.locator("input").inputValue() === "", "drag names: clearing the box clears it");
+  await done(t);
+  const roster2 = (user_id, display_name, drag_name) => ({
+    practice_id: "p-open",
+    user_id,
+    role: "field",
+    status: "confirmed",
+    display_name,
+    drag_name,
+    place: null,
+    created_at: "2027-05-01T18:00:00Z",
+  });
+  t = await at("2027-05-04T18:00:00Z", {
+    clubEvents,
+    tables: { practice_roster: [roster2("u-a", "Alex P.", "Anita Shower"), roster2("u-b", "Bo B.", null)] },
+  }, on);
+  await t.p.locator("#p-p-open").getByRole("button", { name: "See roster" }).click();
+  await t.p.locator("#p-p-open .roster").getByText("Alex P.").waitFor();
+  const names = await t.p.locator("#p-p-open .roster .r span:first-child").allInnerTexts();
+  ok(names.join("|") === "Alex P., a.k.a. Anita Shower|Bo B.", "drag names: next to the real name: " + names.join("|"));
   await done(t);
 }
 module.exports = { testSeasonal, openAt, show, trip, roster };

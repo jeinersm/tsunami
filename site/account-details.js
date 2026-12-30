@@ -828,5 +828,39 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
     );
   }
 
-  return { usawStatusNotice, usawChoiceCard, detailsPanel, agreementsPanel, capNumbersPanel };
+  // Optional (20261231130000). The database gives it to teammates only in the week of Splish.
+  function dragNamePanel(me) {
+    if (!me) return null;
+    const state = ui();
+    const save = () =>
+      act(async () => {
+        const saved = await rpc("save_my_drag_name", { p_name: state.dragDraft ?? me.drag_name ?? "" });
+        state.dragDraft = null;
+        return saved ? "Your drag name is saved." : "Your drag name is cleared.";
+      }, (x) => x);
+    return h(
+      "section",
+      { class: "panel", id: "drag-name" },
+      h("h2", { text: "Drag name" }),
+      h(
+        "label",
+        { class: "f" },
+        "Drag name (optional)",
+        h("input", {
+          id: "a_drag_name",
+          type: "text",
+          maxLength: 40,
+          autocomplete: "off",
+          value: state.dragDraft ?? me.drag_name ?? "",
+          oninput: (e) => {
+            state.dragDraft = e.target.value;
+          },
+        }),
+        h("small", { text: "Shown next to your name on practice rosters the week of Splish." }),
+      ),
+      h("div", { class: "row end" }, h("button", { class: "btn", text: "Save drag name", onclick: save })),
+    );
+  }
+
+  return { usawStatusNotice, usawChoiceCard, detailsPanel, agreementsPanel, capNumbersPanel, dragNamePanel };
 }
