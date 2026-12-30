@@ -20,6 +20,7 @@ public.accept_agreement(uuid,integer[],boolean) | authenticated | own
 public.bookings_paused_message() | authenticated | public
 public.checkout_status(text,text) | authenticated | own
 public.choose_usawp_membership(text) | authenticated | own
+public.claim_comeback_practice() | authenticated | own
 public.claim_held_spot(uuid) | authenticated | own
 public.claim_open_spot(uuid) | authenticated | own
 public.claim_spot(uuid,text) | authenticated | own
@@ -35,6 +36,7 @@ public.coach_attendance_weeks(integer) | authenticated | coach
 public.coach_birthdays(integer) | authenticated | admin
 public.coach_cancel_staff_invite(text) | authenticated | admin,own
 public.coach_change_account_credit(uuid,integer,text) | authenticated | admin,own
+public.coach_comeback_summary() | authenticated | admin
 public.coach_compliance() | authenticated | admin
 public.coach_credit_balances() | authenticated | admin
 public.coach_discount_codes() | authenticated | coach
@@ -93,6 +95,7 @@ public.coach_save_video_clip(text,text,text,text) | authenticated | coach,own
 public.coach_set_blocked(uuid,boolean,text,date) | authenticated | coach
 public.coach_spots_held(uuid,date) | authenticated | admin
 public.coach_set_bookings_paused(boolean,text) | authenticated | admin,own
+public.coach_set_cohort_days(text,date,date,integer[]) | authenticated | admin,own
 public.coach_set_complimentary(uuid,boolean,text,text) | authenticated | coach,own
 public.coach_set_features(jsonb) | authenticated | admin,own
 public.coach_set_cleared(uuid,boolean) | authenticated | admin,own
@@ -138,6 +141,7 @@ public.is_staff() | authenticated | own
 public.my_account_closing() | authenticated | own
 public.my_account_credit() | authenticated | own
 public.my_cancellation_quote(uuid) | authenticated | own
+public.my_comeback_practice() | authenticated | own
 public.my_data() | authenticated | own
 public.my_pause_options() | authenticated | own
 public.my_welcome_back() | authenticated | own
@@ -224,6 +228,7 @@ public.coach_add_off_stripe(date,text,text,integer,text) | authenticated | admin
 public.coach_cancel_club_event(uuid) | authenticated | coach,own
 public.coach_log_volunteer(uuid,date,text,uuid) | authenticated | coach,own
 public.coach_off_stripe(date,date) | authenticated | admin
+public.coach_players_without_cohort() | authenticated | admin
 public.coach_remove_off_stripe(uuid) | authenticated | admin,own
 public.coach_save_club_event(uuid,text,text,text,timestamp with time zone,timestamp with time zone,text,text,boolean,jsonb) | authenticated | coach,own
 public.coach_unlog_volunteer(uuid) | authenticated | coach,own

@@ -303,6 +303,12 @@
       F.tables.practices.find((x) => x.id === p_practice).types = p_types;
       return null;
     },
+    coach_players_without_cohort: () => F.noCohort || { active: 0, names: [] },
+    coach_set_cohort_days: (a) => {
+      const hit = F.tables.practices.filter((x) => x.kind === "practice" && x.cohort !== a.p_cohort);
+      for (const x of hit) x.cohort = a.p_cohort;
+      return hit.length;
+    },
     coach_members: () => (F.members || []).map((m) => ({ legal_name: null, ...m })),
     coach_set_tier: (a) => {
       const m = (F.members || []).find((x) => x.id === a.p_user);
@@ -818,6 +824,12 @@
       return { id: "pause-1", shift_days: 0, stripe_subscription_id: "sub_1" };
     },
     coach_set_pause_limits: () => null,
+    my_comeback_practice: () => F.comeback || null,
+    claim_comeback_practice: () => {
+      F.comeback = null;
+      return null;
+    },
+    coach_comeback_summary: () => F.comebackTotals || { given: 0, used: 0, value_cents: 0 },
     my_welcome_back: () => F.welcomeBack || null,
     // The new player waitlist (20270103010000_new_player_waitlist.sql).
     my_new_player_waitlist: () => F.newPlayer || null,

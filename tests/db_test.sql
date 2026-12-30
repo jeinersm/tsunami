@@ -121,4 +121,8 @@ rollback;
 
 \ir db/checkin_radar_year.sql
 
+\ir db/cohort_days.sql
+
+\ir db/free_practice_back.sql
+
 \echo ALL DB TESTS PASSED

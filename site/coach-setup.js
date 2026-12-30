@@ -7,7 +7,7 @@ import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { dt, explain, fill, h, ms, plural } from "./view-helpers.js?v=__BUILD__";
 
 // The Features panel (coach-features.js), read with the rest of Setup.
-let drawFeatures;
+let drawFeatures, drawCohortDays;
 export async function readCoachSetup(current, {
   readSettings,
   readVenues,
@@ -29,6 +29,9 @@ export async function readCoachSetup(current, {
     rpc("coach_staff_invites").catch(() => []),
     import("./coach-features.js?v=__BUILD__").then((m) => {
       drawFeatures = m.featuresPanel;
+    }),
+    import("./coach-cohorts.js?v=__BUILD__").then((m) => {
+      drawCohortDays = m.cohortDaysPanel;
     }),
   ]);
   if (!current()) return {};
@@ -86,9 +89,11 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       drawFeatures(settings, act),
       rosterNamesPanel(settings),
       newAccountsPanel(settings),
+      drawCohortDays(settings, { act, radios }),
       blockedPanel(settings),
       safetyPanel(settings),
       featureOn("self_service_pause", settings) ? later((m) => m.pauseLimits(settings, act)) : null,
+      later((m) => m.comebackPractice(settings, act)),
       featureOn("tiers", settings) ? tiersPanel(tiers) : null,
       agreementsAdminPanel(agreements),
       plansPanel(allPlans),
