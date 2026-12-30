@@ -104,7 +104,7 @@ const count = (set, test) => {
 
 // Screens with the same change, most screens first. Two screens belong together when they share enough changed rows: a
 // change that is on several screens is seldom alone there, because what is under it moves.
-// Two new screens of one page share nearly everything else on it, so they have to be nearly the same.
+// New screens have no before to tell what the change is, and a thin line can be all of it, so they have to look the same.
 function group(screens) {
   let left = [...screens];
   const groups = [];
@@ -112,9 +112,9 @@ function group(screens) {
     let best = null;
     for (const example of left) {
       const same = left.filter((s) => {
-        const half = s.rows.size / 2;
-        const enough = s.kind === "new" && example.kind === "new" ? s.rows.size * 0.9 : Math.min(40, half);
-        return s === example || (s.rows.size > 0 && count(s.rows, (r) => example.rows.has(r)) >= enough);
+        const shared = count(s.rows, (r) => example.rows.has(r));
+        if (s.kind === "new" && example.kind === "new") return shared === s.rows.size && shared === example.rows.size;
+        return s === example || (s.rows.size > 0 && shared >= Math.min(40, s.rows.size / 2));
       });
       // Of the screens that would do as the example, the one with the least else going on.
       if (
@@ -298,7 +298,7 @@ function comment(changes, root) {
   ];
   for (const { example, others } of groups.slice(0, SHOWN)) {
     const more = others.length
-      ? ` ${example.kind === "new" ? "Nearly the same" : "The same change"} shows on ${
+      ? ` ${example.kind === "new" ? "The same picture" : "The same change"} shows on ${
         plural(others.length, "more screen")
       }.`
       : "";
