@@ -25,4 +25,9 @@ insert into teamup.attendances (email, starts_at, status, venue)
   from generate_series(1, 14) n;
 select pg_temp.chk('lifetime: TeamUp history counts',
   public.season_for(:'LM_P', '2027-02-11 12:00-08') @> '{"lifetime": 25}');
+insert into teamup.attendances (email, starts_at, status, venue)
+  select 'lm@x.com', timestamptz '2024-01-01 19:00-08' + n * interval '1 day', 'Attended', 'MLK Pool'
+  from generate_series(1, 325) n;
+select pg_temp.chk('lifetime: every 50th, with no end',
+  public.season_for(:'LM_P', '2027-02-11 12:00-08') @> '{"lifetime": 350}');
 rollback;

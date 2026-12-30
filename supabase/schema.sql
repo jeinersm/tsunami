@@ -12756,7 +12756,7 @@ begin
 
   -- Every practice they have been to, TeamUp history included. Only the exact count shows, so someone who passed a
   -- number before this existed, or whose TeamUp history is linked later, waits for the next one.
-  select case when count(*) in (10, 25, 50, 100, 150, 200, 250, 300, 400, 500, 750, 1000)
+  select case when count(*) > 0 and (count(*) in (10, 25) or count(*) % 50 = 0)
     and max((x ->> 'at')::timestamptz) > p_now - interval '7 days' then count(*) end into lifetime
   from jsonb_array_elements(mine) x;
 

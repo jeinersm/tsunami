@@ -1,5 +1,5 @@
--- my_season() also says when someone has just been to their 10th, 25th ... 1,000th practice ever ("lifetime"), next to
--- the season's own milestones (James, Dec 29 2026). The rest is as in 20261230020500.
+-- my_season() also says when someone has just been to their 10th, 25th, 50th practice ever, and every 50th
+-- after that ("lifetime"), next to the season's own milestones (James, Dec 29 2026). The rest is as in 20261230020500.
 create or replace function public.season_for(p_user uuid, p_now timestamp with time zone) RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
@@ -36,7 +36,7 @@ begin
 
   -- Every practice they have been to, TeamUp history included. Only the exact count shows, so someone who passed a
   -- number before this existed, or whose TeamUp history is linked later, waits for the next one.
-  select case when count(*) in (10, 25, 50, 100, 150, 200, 250, 300, 400, 500, 750, 1000)
+  select case when count(*) > 0 and (count(*) in (10, 25) or count(*) % 50 = 0)
     and max((x ->> 'at')::timestamptz) > p_now - interval '7 days' then count(*) end into lifetime
   from jsonb_array_elements(mine) x;
 

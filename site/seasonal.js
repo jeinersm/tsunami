@@ -151,6 +151,7 @@ function narwhalCard() {
 }
 
 // Every practice ever, TeamUp history included. The season's own count is a quiet line (practices-view.js).
+// The database sends 10, 25 and every 50th; past 1,000 two lines take turns.
 const LIFETIME = {
   10: "The suit is officially broken in.",
   25: "You've earned a sash.",
@@ -160,14 +161,26 @@ const LIFETIME = {
   200: "Do you live here now?",
   250: "At this point you're part of the plumbing.",
   300: "Please go home.",
+  350: "You did not go home.",
   400: "All that chlorine. Who does your skin?",
+  450: "You and the lane lines are common-law married.",
   500: "They should name a lane after you.",
+  550: "Everything you own smells like the pool.",
+  600: "The lifeguards call you Mother.",
+  650: "Even your eggbeater has an ego.",
+  700: "We're out of sashes.",
   750: "You've spent more time wet than dry.",
+  800: "Put it on your dating profile.",
+  850: "This narwhal needs a bigger crown.",
+  900: "You've outlasted every team group chat.",
+  950: "Start writing your acceptance speech.",
   1000: "Icon. Legend. Prune.",
 };
+const BEYOND = ["Still here. Still gorgeous.", "We ran out of jokes before you ran out of practices."];
 function milestoneCard() {
-  const count = S.season?.lifetime, words = LIFETIME[count];
-  if (!words) return null;
+  const count = S.season?.lifetime;
+  if (!count) return null;
+  const words = LIFETIME[count] || BEYOND[count % 100 ? 0 : 1];
   return card(
     "milestone-card",
     "narwhal" + (count < 25 ? "" : count < 50 ? " sash" : " crown"),

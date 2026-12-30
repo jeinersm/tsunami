@@ -337,6 +337,7 @@ async function testSeasonal({ browser, base }) {
       [25, "narwhal-sash.svg", "Your 25th practice", "You've earned a sash."],
       [50, "narwhal-crown.svg", "Your 50th practice", "Someone get this narwhal a crown."],
       [1000, "narwhal-crown.svg", "Your 1,000th practice", "Icon. Legend. Prune."],
+      [1050, "narwhal-crown.svg", "Your 1,050th practice", "Still here. Still gorgeous."],
     ]
   ) {
     t = await at("2027-08-20T18:00:00Z", { season: { on: true, milestone: 10, lifetime: count, recap: null } });
