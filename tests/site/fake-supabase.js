@@ -365,6 +365,11 @@
       F.tables.profiles.find((x) => x.id === F.signInAs).cap_numbers = saved;
       return saved;
     },
+    save_my_drag_name: ({ p_name }) => {
+      const saved = p_name.trim().replace(/\s+/g, " ") || null;
+      F.tables.profiles.find((x) => x.id === F.signInAs).drag_name = saved;
+      return saved;
+    },
     coach_mark_paid: () => null,
     coach_set_no_show: (a) => {
       (F.log = F.log || []).push(["no_show", a]);

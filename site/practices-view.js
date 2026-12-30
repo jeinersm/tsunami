@@ -153,6 +153,17 @@ function recapSeen(season) {
     return false;
   }
 }
+// Practices this season. Lifetime ones are a card with a narwhal (seasonal.js), which this line gives way to.
+const MILESTONES = {
+  5: "Back in the habit.",
+  10: "Your towel hasn't been dry in weeks.",
+  25: "Save some practices for the rest of us.",
+  50: "This is a lifestyle now.",
+  75: "Chlorine is your signature scent.",
+  100: "Two a week. Unhinged. We love it.",
+  150: "Three a week. Do you have a job?",
+  200: "Blink twice if you need a ride home.",
+};
 function seasonRow() {
   const { milestone, recap } = S.season || {};
   if (welcomeBack()) {
@@ -162,6 +173,7 @@ function seasonRow() {
       h("div", {}, h("b", { text: "Welcome back!" }), " ", h("span", { text: WELCOME })),
     );
   }
+  if (S.season?.lifetime) return null;
   if (milestone) {
     return h(
       "div",
@@ -171,7 +183,7 @@ function seasonRow() {
         {},
         h("b", { text: "Your " + milestone + "th practice this season." }),
         " ",
-        h("span", { text: "Nice work." }),
+        h("span", { text: MILESTONES[milestone] || "Nice work." }),
       ),
     );
   }
@@ -369,8 +381,8 @@ export function practicesView() {
       "div",
       { class: "empty" },
       S.tab === "all"
-        ? (isAdmin() ? "No practices yet. Add one in Coach tools." : "No practices up yet. Check back soon.")
-        : "You're not signed up for anything yet. Pick a practice under All.",
+        ? (isAdmin() ? "No practices yet. Add one in Coach tools." : "Nothing on the schedule. Go touch up your roots.")
+        : "Your dance card is empty. Pick a practice under All.",
     ));}
   if (lost.length) out.push(h("div", { class: "eyebrow", text: "Canceled by the club" }), ...lost.map(row));
   // 028: sessions that ended in the last 3 days, which the player can still book (or is paying for).

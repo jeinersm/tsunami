@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="21">
+  <g fill="#f28a37">
+    <path d="M22 7Q28 3 34 6L36 4L38 6L40 4L42 6Q48 3 54 7Q50 8 49 13Q44 10 42 13L38 18L34 13Q32 10 27 13Q26 8 22 7Z" />
+    <path transform="translate(92 3) scale(.72)"
+      d="M22 7Q28 3 34 6L36 4L38 6L40 4L42 6Q48 3 54 7Q50 8 49 13Q44 10 42 13L38 18L34 13Q32 10 27 13Q26 8 22 7Z" />
+  </g>
+</svg>

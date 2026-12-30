@@ -64,7 +64,7 @@ export function claim(p, role, show) {
       const s = await rpc("claim_spot", { p_practice: p.id, p_role: role });
       if (s.status === "pending") return await startCheckout(s.id, p.id);
       if (s.status === "waitlist") {
-        return "You're on the " + role + " waitlist. If a spot opens you get first chance at it.";
+        return "She's full. You're on the " + role + " waitlist. If a spot opens you get first chance at it.";
       }
       youreIn(s.id, show);
       return {
@@ -83,7 +83,7 @@ export function claim(p, role, show) {
 // booking it is the same claim_spot as tapping the tile, so the database still decides.
 export const quietBookingReminders = () => ["break", "social_only"].includes(S.me?.member_status);
 // Booked again after 60 days away (my_season's back): in "You're in!" as it happens, then a quiet line until they've been.
-export const WELCOME = "It's good to have you in the water again.";
+export const WELCOME = "Look who it is.";
 export const welcomeBack = () =>
   !!S.season?.back && S.practices.some((p) => !p.cancelled && !isPast(p) && S.mine[p.id]?.status === "confirmed");
 // A spot opened for you and your membership, Complimentary plan or a credit covers it: claim it before the window ends.

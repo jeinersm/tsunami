@@ -44,6 +44,8 @@ Dec 22, 2026, without changes to the wording.
 | `20261225160000_welcome_back.sql` | `my_season` also says when a player's last practice was over 60 days ago, so the site can welcome them back when they book again. |
 | `20261225210000_app_address.sql` | Links in emails and phone alerts use `https://app.tsunamipolo.org`, the app's address since the move from `signup.tsunamipolo.org`. |
 | `20261230020500_first_practice.sql` | `my_season` also says when a player has just been to their first practice, for a week. |
+| `20261231130000_drag_names.sql` | An optional drag name (`profiles.drag_name`), on practice rosters in the week of Splish only. |
+| `20261231131000_lifetime_milestones.sql` | `my_season` also says when a player reaches a lifetime milestone, TeamUp history included. |
 
 ## Status log (Dec 13 to Dec 22, 2026)
 

@@ -52,7 +52,7 @@ export function watchPull({ quiet, refresh }) {
     rolling = true;
     tide.classList.remove("held");
     tide.classList.add("rolling");
-    words.textContent = "Refreshing…";
+    words.textContent = "Freshening up…";
     show(READY);
     // The wave gets one whole pass, however quick the refresh is. A refresh that fails says so itself.
     await Promise.allSettled([refresh(), new Promise((done) => setTimeout(done, ROLL))]);

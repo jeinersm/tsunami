@@ -1,5 +1,5 @@
 // @ts-check
-// How the app dresses up for Pride, Splish, Montreal and a player's first practice. app.js loads this and seasonal.css
+// How the app dresses up for Pride, Splish, Montreal, a few holidays, lifetime milestones and a player's first practice. app.js loads this and seasonal.css
 // only while one of them is on (dressUp). Splish and Montreal follow the club's own calendar: a club event with "Splish"
 // in its name, and a tournament with "Montreal" in its name or pool.
 import { S } from "./app-state.js?v=__BUILD__";
@@ -25,6 +25,43 @@ const daysTo = (day) => Math.round((Date.parse(day) - Date.parse(today())) / 864
 const inJune = () => today().slice(5, 7) === "06";
 // "2027-07-29" as "July 29". Noon UTC is the same day in Pacific time.
 const longDay = (day) => F(Date.parse(day + "T12:00:00Z"), { month: "long", day: "numeric" });
+
+// Holidays that dress the header for a week: the day itself and the six days before it. When two weeks overlap, the day
+// that comes first has it, then the other. The Eurovision final moves, so each year's date is added by hand.
+const EUROVISION = { 2027: "05-15" };
+const LEATHER = { look: "folsom", bar: "#141414" };
+// The last Sunday on or before a date: a month's last Sunday from its last day, its first from the 7th.
+const sunday = (year, date) => {
+  const at = new Date(year + "-" + date + "T12:00:00Z");
+  return new Date(at.getTime() - at.getUTCDay() * 864e5).toISOString().slice(5, 10);
+};
+// Western Easter (the Meeus/Jones/Butcher rule), for the Hunky Jesus contest in Dolores Park.
+function easter(year) {
+  const a = year % 19, b = Math.floor(year / 100), c = year % 100;
+  const d = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+  const e = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - d - c % 4) % 7;
+  const n = d + e - 7 * Math.floor((a + 11 * d + 22 * e) / 451) + 114;
+  return "0" + Math.floor(n / 31) + "-" + String(n % 31 + 1).padStart(2, "0");
+}
+/** @type {{on: (year: number) => string | undefined, look: string, label: string, bar?: string}[]} */
+const HOLIDAYS = [
+  { on: easter, look: "easter", label: "Hunky Jesus week" },
+  { on: () => "03-31", look: "trans-day", label: "Trans Visibility Week" },
+  { on: (year) => EUROVISION[year], look: "eurovision", label: "Douze points" },
+  { on: () => "05-22", look: "rainbow", label: "Harvey Milk Day" },
+  { on: (year) => sunday(year, "07-31"), label: "Dore Alley week", ...LEATHER },
+  { on: (year) => sunday(year, "09-30"), label: "Folsom week", ...LEATHER },
+  { on: (year) => sunday(year, "10-07"), look: "rainbow", label: "Castro Street Fair" },
+  { on: () => "10-11", look: "rainbow", label: "Coming Out Day" },
+  { on: () => "10-31", look: "halloween", label: "Happy Halloween", bar: "#1c1210" },
+  { on: () => "12-01", look: "ribbon", label: "World AIDS Day" },
+];
+function holiday() {
+  const year = Number(today().slice(0, 4));
+  return HOLIDAYS.map((one) => ({ ...one, days: daysTo(year + "-" + one.on(year)) }))
+    .filter(({ days }) => days >= 0 && days < 7).sort((a, b) => a.days - b.days)[0] || null;
+}
+const LOOKS = ["trans-day", "eurovision", "folsom", "rainbow", "halloween", "easter", "ribbon"];
 
 function splish() {
   const event = S.splish;
@@ -57,17 +94,34 @@ export function label() {
   const trip = montreal();
   if (trip?.week) return "Bonjour, Montreal";
   if (splish()?.week) return "Splish week";
+  const day = holiday();
+  if (day) return day.label;
   if (inJune()) return "Happy Pride";
   return trip && trip.days <= COUNTDOWN ? "Montreal in " + plural(trip.days, "day") : null;
 }
 
-export function dress() {
+// The phone's status bar matches a dark header, and goes back after. app.js does the same for Olympic Club days.
+let barred = false;
+function statusBar(color) {
+  if (!color && !barred) return;
+  barred = !!color;
+  const bars = /** @type {NodeListOf<HTMLMetaElement>} */ (document.querySelectorAll('meta[name="theme-color"]'));
+  for (const bar of bars) {
+    bar.dataset.usual ||= bar.content;
+    bar.content = color || bar.dataset.usual;
+  }
+}
+// gate: it is an Olympic Club day or a big tournament's week, whose header stays orange.
+export function dress(gate = false) {
   const shown = !!S.session && SCREENS.has(S.view) && document.documentElement.dataset.theme !== "sun";
   const list = document.documentElement.classList, show = splish()?.week;
   // One decoration at a time, so the curtain takes over from the rainbow in a June show week.
   list.toggle("splish", shown && !!show);
   list.toggle("pride", shown && !show && inJune());
   list.toggle("first-week", shown && !!S.season?.first);
+  const day = shown && !show ? holiday() : null, on = day && !(gate && day.bar) ? day : null;
+  for (const look of LOOKS) list.toggle(look, on?.look === look);
+  statusBar(on?.bar);
 }
 
 const card = (id, picture, title, ...kids) =>
@@ -93,6 +147,32 @@ function narwhalCard() {
           ? "See you " + F(next.start, soon ? { weekday: "long" } : { month: "long", day: "numeric" }) + "."
           : "Sign up for your next one below."),
     }),
+  );
+}
+
+// Every practice ever, TeamUp history included. The season's own count is a quiet line (practices-view.js).
+const LIFETIME = {
+  10: "The suit is officially broken in.",
+  25: "You've earned a sash.",
+  50: "Someone get this narwhal a crown.",
+  100: "Triple digits. Everybody curtsy.",
+  150: "Your hair may never recover.",
+  200: "Do you live here now?",
+  250: "At this point you're part of the plumbing.",
+  300: "Please go home.",
+  400: "All that chlorine. Who does your skin?",
+  500: "They should name a lane after you.",
+  750: "You've spent more time wet than dry.",
+  1000: "Icon. Legend. Prune.",
+};
+function milestoneCard() {
+  const count = S.season?.lifetime, words = LIFETIME[count];
+  if (!words) return null;
+  return card(
+    "milestone-card",
+    "narwhal" + (count < 25 ? "" : count < 50 ? " sash" : " crown"),
+    "Your " + count.toLocaleString("en-US") + "th practice",
+    h("p", { text: words }),
   );
 }
 
@@ -176,5 +256,5 @@ export function cards() {
   const both = [splishCard(), montrealCard()];
   if (show && trip && trip.days < show.days) both.reverse();
   const first = both.find(Boolean);
-  return [narwhalCard(), first].filter(Boolean);
+  return [narwhalCard(), milestoneCard(), first].filter(Boolean);
 }

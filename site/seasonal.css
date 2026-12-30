@@ -1,4 +1,4 @@
-/* Pride, Splish and a first practice (seasonal.js loads this only while one of them is on). Decoration only: the colors
+/* Pride, Splish, holidays, milestones and a first practice (seasonal.js loads this only while one of them is on). Decoration only: the colors
    and pictures here never carry a meaning, and nothing here is used on a payment or safety screen. */
 
 /* June: the water in each pool and the "You're in!" wave are rainbows. The water still rises with the count,
@@ -23,6 +23,22 @@
 .seasonal .acts{margin-top:var(--sp-3)}
 .sequins{height:42px;background:url("seasonal/sequins-gold.svg") repeat-x center/auto 42px}
 .narwhal{height:134px;background:var(--foam) url("seasonal/narwhal.svg") center/auto 108px no-repeat}
+
+.narwhal.sash{background-image:url("seasonal/narwhal-sash.svg")}
+.narwhal.crown{background-image:url("seasonal/narwhal-crown.svg")}
+
+/* Holidays dress the header only. Folsom and Halloween darken it, so they give way to Olympic Club orange (dress). */
+:is(.trans-day,.rainbow) header.top::after{content:"";display:block;height:10px}
+.trans-day header.top::after{background:linear-gradient(#5bcefa 20%,#f5a9b8 20% 40%,#fff 40% 60%,#f5a9b8 60% 80%,#5bcefa 80%)}
+.rainbow header.top::after{background:linear-gradient(90deg,#e54a44 16.67%,#f28a37 16.67% 33.33%,#f0cb4b 33.33% 50%,#5aae6e 50% 66.67%,#438bc9 66.67% 83.33%,#8d61bd 83.33%)}
+:is(.eurovision,.folsom,.halloween,.easter,.ribbon) header.top::after{content:"";display:block;height:21px}
+.eurovision header.top::after{background:url("seasonal/sequins-gold.svg") repeat-x center/auto 21px}
+.folsom header.top{--head:#141414;--head-ink:#fff;--head-muted:#cfcfcf}
+.folsom header.top::after{background:url("seasonal/studs.svg") repeat-x center}
+.halloween header.top{--head:#1c1210;--head-ink:#fff;--head-muted:#ffb070}
+.halloween header.top::after{background:url("seasonal/bats.svg") repeat-x center}
+.easter header.top::after{background:url("seasonal/eggs.svg") repeat-x center}
+.ribbon header.top::after{background:url("seasonal/ribbon.svg") no-repeat center}
 
 /* The week after a first practice, pull to refresh is a narwhal. */
 .first-week .tide i{width:112px;background:url("seasonal/narwhal.svg") center/contain no-repeat;-webkit-mask:none;mask:none}
