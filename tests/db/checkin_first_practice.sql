@@ -1,4 +1,4 @@
--- Staff check-in marks players who have never been to a practice (20270101020000).
+-- Staff check-in marks players who have never been to a practice (20270101050000).
 begin;
 \set CFP_COACH 'f8020000-0000-0000-0000-000000000001'
 \set CFP_NEW   'f8020000-0000-0000-0000-000000000002'
