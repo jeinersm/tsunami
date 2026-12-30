@@ -112,7 +112,7 @@ function form(act) {
     ),
     h("p", {
       class: "muted",
-      text: "Keep it kind. Admins can read notes at any time, and coaches in December and January.",
+      text: "Keep it kind.",
     }),
     h("div", { class: "row end" }, h("button", { class: "btn primary", type: "submit", text: "Add to the jar" })),
   );
@@ -130,7 +130,7 @@ export function awardJarPage(feed, act) {
     ...top,
     ...explain(
       "When something at practice deserves an award, write it down here.",
-      "Admins can read the notes at any time. Coaches can read them in December and January. They use the notes to pick the end-of-year awards, and see them without the writer's name. You can remove your notes at any time. All notes from the year are deleted after January 31.",
+      "The notes are used to pick the end-of-year awards, and are shown without your name. You can remove your notes at any time. All notes from the year are deleted after January 31.",
     ),
     form(act),
     feed.mine.length

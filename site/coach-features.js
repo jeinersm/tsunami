@@ -149,7 +149,7 @@ export const FEATURES = [
     group: "Community",
     name: "Award jar",
     about:
-      "Players write down moments that deserve an award during the year. Admins can read the notes at any time, and coaches in December and January, to pick award names.",
+      "Players write down moments that deserve an award during the year, and the notes help pick the end-of-year awards.",
   },
 ];
 
