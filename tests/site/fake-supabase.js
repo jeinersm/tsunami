@@ -833,10 +833,14 @@
       F.plays = F.plays.filter((p) => p.id !== p_play);
       return null;
     },
+    coach_other_plans: () => F.otherPlans || [],
     coach_save_plan: ({ p_practice, p_plan }) => {
       F.plans = { ...F.plans, [p_practice]: p_plan.plays };
       const skills = p_plan.skills.map((id) => ({ ...F.skills.skills.find((s) => s.id === id), status: null }));
-      F.sessions = { ...F.sessions, [p_practice]: { sets: p_plan.sets, note: p_plan.note, skills, check: false } };
+      F.sessions = {
+        ...F.sessions,
+        [p_practice]: { sets: p_plan.sets, note: p_plan.note, skills, check: false, minutes: p_plan.minutes },
+      };
       return null;
     },
     my_owed: () => F.owed || [],

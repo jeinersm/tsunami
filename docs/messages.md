@@ -50,6 +50,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - The CSV ends inside a quoted field. _(csv.js)_
 - Couldn't read that file. Choose a play file, which ends in .json. _(plays.js)_
 - play… before it saved. _(plays.js)_
+- Use whole minutes, from 1 to 180. _(practice-plan.js)_
 - Add a place, a date, and a start before the end. _(practice-scheduling.js)_
 - Couldn't open the cancellation dialog. Try again. _(practice-scheduling.js)_
 - Give the event a name. _(practice-scheduling.js)_
@@ -445,7 +446,10 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Unsaved changes to this play will be lost. _(play-editor.js)_
 - Remove this play?… also leaves any practice plan it's in. _(plays.js)_
 - Keep editing _(practice-plan.js)_
+- Keep mine _(practice-plan.js)_
 - Leave without saving? _(practice-plan.js)_
+- Replace this plan? _(practice-plan.js)_
+- The plan you copy replaces the note, focus, sets, plays and minutes here. _(practice-plan.js)_
 - This plan has changes that aren't saved. _(practice-plan.js)_
 - Delete this …? _(practice-scheduling.js)_
 - Nobody has signed up, so it's removed. _(practice-scheduling.js)_

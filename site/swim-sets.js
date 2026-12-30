@@ -293,7 +293,7 @@ function saveCourse(key) {
 
 const swims = (group) => group.sets.some((s) => / yd \/ m/.test(s.time));
 
-export const setCard = (s, swim = (line) => (s.swim ? forCourse(line, readCourse()) : line)) =>
+export const setCard = (s, swim = (line) => (s.swim ? forCourse(line, readCourse()) : line), minutes = 0) =>
   h(
     "article",
     { class: "set-card" },
@@ -301,7 +301,7 @@ export const setCard = (s, swim = (line) => (s.swim ? forCourse(line, readCourse
       "div",
       { class: "row sets-head" },
       h("h3", { text: s.title }),
-      h("span", { class: "muted", text: swim(s.time) }),
+      h("span", { class: "muted", text: minutes ? minutes + " min" : swim(s.time) }),
     ),
     h("ul", { class: "set-steps" }, s.steps.map((line) => h("li", { text: swim(line) }))),
   );

@@ -72,6 +72,73 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
   await t.p.locator("#plan-focus").waitFor();
   await done(t);
 
+  // Reusing a plan: the club's starter plans, and what another practice had, with minutes for each part.
+  const reuse = {
+    ...coach(),
+    skills: { ...checklist, skills: [...skills, { ...skills[1], id: "comp-6on5", title: "6-on-5 plays" }] },
+    plays: [
+      { id: "six", title: "6 on 5: 6 in", kind: "steps", formation: "6v5", body: { steps: [{}] } },
+      { id: "zone", title: "M Zone", kind: "steps", formation: "6v6", body: { steps: [{}] } },
+    ],
+    plans: {},
+    otherPlans: [{
+      id: "p-old",
+      title: "MLK Pool",
+      name: "",
+      kind: "practice",
+      starts_at: at(-60 * 24 * 30),
+      sets: ["drill-monkey"],
+      skills: ["int-sprint"],
+      note: "Bring both caps.",
+      minutes: { "drill-monkey": 25, zone: 40 },
+      plays: ["zone"],
+    }],
+  };
+  t = await page(browser, base, reuse, "#plan/p-now");
+  await t.p.getByRole("button", { name: "Make a plan" }).click();
+  const copy = t.p.getByRole("dialog").first();
+  await copy.getByRole("button", { name: "Copy plan" }).click();
+  ok(
+    await copy.getByLabel("Minutes for UCLA triangle").inputValue() === "10" &&
+      await copy.getByLabel("Minutes for 6 on 5: 6 in").inputValue() === "20" &&
+      await copy.getByLabel(/^6-on-5 plays/).isChecked() &&
+      await copy.getByText("60 of 120 minutes planned.").isVisible(),
+    "plan: a starter plan fills in its focus, drills, minutes and the plays the club has",
+  );
+  await copy.getByLabel("Minutes for UCLA triangle").fill("500");
+  await copy.getByRole("button", { name: "Save plan" }).click();
+  await copy.getByText("Use whole minutes, from 1 to 180.").waitFor();
+  ok(!t.calls.some((c) => c.name === "coach_save_plan"), "plan: minutes that can't be right stay in the dialog");
+  await copy.getByLabel("Minutes for UCLA triangle").fill("90");
+  ok(
+    await copy.getByText("140 minutes planned, 20 more than this practice has.").isVisible(),
+    "plan: a plan longer than the practice says by how much",
+  );
+  await copy.getByLabel("Start from another plan").selectOption({ index: 2 });
+  await copy.getByRole("button", { name: "Copy plan" }).click();
+  await t.p.getByRole("button", { name: "Replace", exact: true }).click();
+  await copy.getByText("65 of 120 minutes planned.").waitFor();
+  await copy.getByRole("button", { name: "Save plan" }).click();
+  await t.p.locator("#plan-minutes").waitFor();
+  const copied = t.calls.find((c) => c.name === "coach_save_plan").values.p_plan;
+  ok(
+    JSON.stringify(copied) === JSON.stringify({
+      plays: ["zone"],
+      sets: ["drill-monkey"],
+      skills: ["int-sprint"],
+      note: "Bring both caps.",
+      minutes: { "drill-monkey": 25, zone: 40 },
+    }),
+    "plan: copying another practice's plan asks first, then replaces everything, minutes included",
+  );
+  ok(
+    await t.p.getByText("65 minutes planned").isVisible() &&
+      /Monkey in the middle\s+25 min/.test(await t.p.locator("#plan-sets").innerText()) &&
+      /M Zone\s*40 min/.test(await t.p.locator("#plan-plays").innerText()),
+    "plan: the page shows how long each part gets",
+  );
+  await done(t);
+
   // A player who was there rates the focus afterwards, from the top of Practices.
   const over = practice("p-over", 0, { starts_at: at(-180), ends_at: at(-60), opens_at: at(-10080) });
   const player = fixtures({ skills: checklist, plays: [], plans: {} });

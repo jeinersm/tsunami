@@ -139,10 +139,11 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     await t.p.getByRole("button", { name: "Plan", exact: true }).click();
     const dialog = t.p.getByRole("dialog", { name: "Plan" });
     ok(
-      await dialog.getByLabel("Test wheel").isChecked() && !await dialog.getByLabel("Test press").isChecked(),
+      await dialog.getByRole("checkbox", { name: "Test wheel" }).isChecked() &&
+        !await dialog.getByRole("checkbox", { name: "Test press" }).isChecked(),
       "plays: " + role + ": Plan opens with what the practice has",
     );
-    await dialog.getByLabel("Test press").click();
+    await dialog.getByRole("checkbox", { name: "Test press" }).click();
     await dialog.getByRole("button", { name: "Save plan" }).click();
     await t.p.getByText("Plan saved.").waitFor();
     ok(

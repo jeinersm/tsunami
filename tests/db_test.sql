@@ -104,6 +104,7 @@ rollback;
 
 \ir db/tournament_payment_hold_release.sql
 \ir db/pool_closure_checklist.sql
+\ir db/reusable_plans.sql
 
 -- ---- Staff check-in marks first-timers (20270101050000) ----
 \i supabase/migrations/20270101050000_checkin_first_practice.sql

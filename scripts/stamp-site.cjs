@@ -79,6 +79,7 @@ const imports = {
   "practice-plan.js": [
     "app-state.js",
     "deck-timer.js",
+    "problems.js",
     "skills.js",
     "supabase-client.js",
     "swim-sets.js",

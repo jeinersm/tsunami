@@ -96,6 +96,7 @@ export interface DbFunctions {
   coach_money_lines: { p_from: string | null; p_to: string | null };
   coach_money_report: { p_from: string | null; p_to: string | null };
   coach_off_stripe: { p_from: string | null; p_to: string | null };
+  coach_other_plans: { p_practice: string | null };
   coach_owed: Record<string, never>;
   coach_pack_checkout_holds: Record<string, never>;
   coach_pack_refund_quote: { p_credit: string | null; p_payment: string | null };
@@ -557,6 +558,7 @@ export interface DbFunctionReturns {
   coach_money_lines: { paid_at: string | null; month: string | null; receipt_no: number | null; name: string | null; category: string | null; kind: string | null; description: string | null; amount_cents: number | null; fee_cents: number | null; stripe_id: string | null }[];
   coach_money_report: { month: string | null; category: string | null; payments: number | null; gross_cents: number | null; refunds_cents: number | null; fees_cents: number | null; net_cents: number | null; fees_unknown: number | null }[];
   coach_off_stripe: { id: string | null; on_date: string | null; source: string | null; category: string | null; amount_cents: number | null; note: string | null }[];
+  coach_other_plans: Json;
   coach_owed: { signup_id: string | null; user_id: string | null; name: string | null; email: string | null; practice_id: string | null; label: string | null; starts_at: string | null; amount_cents: number | null; owed_since: string | null; added_by_name: string | null; card_ok: boolean | null }[];
   coach_pack_checkout_holds: Json;
   coach_pack_refund_quote: Json;
