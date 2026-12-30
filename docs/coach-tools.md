@@ -136,7 +136,9 @@ new or not new on the Members page.
 
 **Two-step sign-in.** Coaches see players' contact, emergency and medical details and can refund payments, so Coach
 tools need a 6-digit code from an authenticator app (1Password, Google Authenticator, Authy, Microsoft Authenticator)
-in every session. The first time a coach opens Coach tools they scan a QR code to set it up; after that they type the
+in every session. Non-admin coaches see a player's medical notes and allergies only for practices that player is booked
+in, from 24 hours before the start to 24 hours after the end; admins and the player always see them, and emergency
+contacts stay as they are. The first time a coach opens Coach tools they scan a QR code to set it up; after that they type the
 code each time they sign in, within 15 minutes or Supabase signs them out ("Limit duration of AAL1 sessions").
 The database enforces it (`is_coach()` requires it), not only the page. Players are never
 asked. Supabase refuses a code if the two steps of checking it arrive from different internet addresses (a VPN or iCloud
