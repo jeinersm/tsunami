@@ -102,8 +102,12 @@ rollback;
 \i supabase/migrations/20261231131000_lifetime_milestones.sql
 \ir db/lifetime_milestones.sql
 
+\ir db/tournament_payment_hold_release.sql
+
 -- ---- Staff check-in marks first-timers (20270101020000) ----
 \i supabase/migrations/20270101020000_checkin_first_practice.sql
 \ir db/checkin_first_practice.sql
+
+\ir db/pool_closure_checklist.sql
 
 \echo ALL DB TESTS PASSED

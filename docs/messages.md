@@ -200,6 +200,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Copied … email _(staff-view.js)_
 - Couldn't load coach tools. Check your connection and try again. _(staff-view.js)_
 - Couldn't load the plan. Check your connection and try again. _(staff-view.js)_
+- Couldn't load the pool closure checklist. _(staff-view.js)_
 - Couldn't open this. Check your connection and try again. _(staff-view.js)_
 - No emails to copy yet. _(staff-view.js)_
 - s…. Paste them into Bcc. _(staff-view.js)_
@@ -335,6 +336,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Play saved. _(play-editor.js)_
 - Play removed. _(plays.js)_
 - Canceled. … refund _(pool-closure-dialog.js)_
+- Pool call recorded. _(pool-closure-dialog.js)_
 - Pool closure sent to the notification queue. _(pool-closure-dialog.js)_
 - Pool closure sent. … refund _(pool-closure-dialog.js)_
 - This practice is already canceled. _(pool-closure-dialog.js)_

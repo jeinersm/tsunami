@@ -1,6 +1,82 @@
 // @ts-check
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
-import { h } from "./view-helpers.js?v=__BUILD__";
+import { dt, fill, h, loading, money, ms } from "./view-helpers.js?v=__BUILD__";
+
+export function showPoolClosureChecklist(p, { act, modal }) {
+  const body = h("div", { "aria-live": "polite" });
+  const step = (title, status) => h("li", {}, h("b", { text: title }), h("p", { class: "muted", text: status }));
+  function draw(r) {
+    const called = h("input", {
+      type: "checkbox",
+      checked: !!r.pool_called_at,
+      disabled: !!r.pool_called_at,
+      onchange: () => {
+        act(async () => {
+          called.disabled = true;
+          try {
+            draw(await rpc("staff_mark_pool_called", { p_practice: p.id }));
+            body.querySelector("[tabindex='-1']")?.focus();
+          } catch (error) {
+            called.checked = false;
+            throw error;
+          } finally {
+            called.disabled = false;
+          }
+        }, "Pool call recorded.");
+      },
+    });
+    const told = r.players_to_tell == null
+      ? "Delivery records aren't available for this cancellation."
+      : r.players_to_tell === 0
+      ? "No players to notify."
+      : (r.players_told || 0) + " of " + r.players_to_tell + " notified." +
+        ((r.players_told || 0) < r.players_to_tell ? " Contact the rest yourself." : "");
+    const refunds = r.refunds_needed === 0
+      ? "No card refunds needed."
+      : r.refunds_sent + " of " + r.refunds_needed + " complete." +
+        (r.refunds_due_cents > 0 ? " " + money(r.refunds_due_cents) + " still due." : "");
+    fill(
+      body,
+      h(
+        "ol",
+        { class: "plain" },
+        h(
+          "li",
+          {},
+          h("label", { class: "check" }, called, "Pool called"),
+          h("p", {
+            class: "muted",
+            tabindex: "-1",
+            text: r.pool_called_at
+              ? (r.pool_called_by || "A staff member") + " recorded this on " + dt(ms(r.pool_called_at)) + "."
+              : "Waiting for someone to call the pool.",
+          }),
+        ),
+        step("Players told", told),
+        step("Refunds sent", refunds),
+      ),
+    );
+  }
+  const load = async () => {
+    fill(body, loading("Loading the pool closure checklist…"));
+    try {
+      draw(await rpc("staff_pool_closure_checklist", { p_practice: p.id }));
+    } catch {
+      fill(body, h("p", { role: "alert", text: "Couldn't load the pool closure checklist." }));
+    }
+  };
+  const close = modal([
+    h("h3", { text: "Pool closure checklist" }),
+    body,
+    h(
+      "div",
+      { class: "row end" },
+      h("button", { class: "btn", text: "Refresh checklist", onclick: load }),
+      h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
+    ),
+  ]);
+  load();
+}
 
 export function cancelPractice(p, urgentOnly, { act, isAdmin, modal, what }) {
   const canClosePool = p.kind !== "event";
@@ -27,6 +103,7 @@ export function cancelPractice(p, urgentOnly, { act, isAdmin, modal, what }) {
           }
         },
         (r) => {
+          showPoolClosureChecklist(p, { act, modal });
           if (r.already) return "This practice is already canceled.";
           if (!r.refunds_queued) return "Pool closure sent to the notification queue.";
           if (r.refunds_sent) {
@@ -45,10 +122,12 @@ export function cancelPractice(p, urgentOnly, { act, isAdmin, modal, what }) {
     }
     act(
       () => fn("cancel-practice", { practice_id: p.id }),
-      (r) =>
-        "Canceled. " + r.refunded + " refund" + (r.refunded === 1 ? "" : "s") + " sent." +
-        (r.pending ? " " + r.pending + " awaiting Stripe." : "") +
-        (r.failed && r.failed.length ? " " + r.failed.length + " failed; check Practices or Reports." : ""),
+      (r) => {
+        if (canClosePool) showPoolClosureChecklist(p, { act, modal });
+        return "Canceled. " + r.refunded + " refund" + (r.refunded === 1 ? "" : "s") + " sent." +
+          (r.pending ? " " + r.pending + " awaiting Stripe." : "") +
+          (r.failed && r.failed.length ? " " + r.failed.length + " failed; check Practices or Reports." : "");
+      },
     );
   };
   const close = modal([
