@@ -144,9 +144,12 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 
 ## Notes at the foot of the screen
 
+- Calendar entries on this device will use "Pool". _(account.js)_
+- Calendar entries on this device will use "SF Tsunami practice". _(account.js)_
 - Couldn't check your account. Check your connection and try again. _(account.js)_
 - Couldn't close your account. Try again, or email secretary@tsunamipolo.org. _(account.js)_
 - Couldn't download your data. Check your connection and try again. _(account.js)_
+- This browser won't save this setting, so calendar entries will use the default. _(account.js)_
 - Your data is downloading. Look in your downloads. _(account.js)_
 - Thanks. The coaches can see it now. _(app-state.js)_
 - Too many reports today. Tell a coach instead. _(app-state.js)_
