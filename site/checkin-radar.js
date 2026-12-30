@@ -98,8 +98,8 @@ export function radarPanel(rows, act, ask) {
     { class: "panel", id: "radar" },
     h("h2", { text: "Check-in radar" }),
     explain(
-      "Players who stopped coming in the last year and might like a message from you.",
-      "Regulars came at least 8 times in the 8 weeks up to their last practice, and have been away for 30 days or more. Newcomers came once, at least 7 days ago. Write the message yourself, then mark them as contacted so nobody writes twice. Players with a spot coming up, on a break, with a paused membership, or who chose not to be contacted are left out. TeamUp practices count up to the last import.",
+      "Players who stopped coming and might like a message.",
+      "Regulars came at least 8 times in the 8 weeks up to their last practice, and have been away for 30 days to a year. Newcomers came once, 7 days to a year ago. Write the message yourself, then mark them as contacted so nobody writes twice. Players with a spot coming up, on a break, with a paused membership, or who chose not to be contacted are left out. TeamUp practices count up to the last import.",
     ),
     rows
       ? [
