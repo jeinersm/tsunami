@@ -231,3 +231,7 @@ public.coach_volunteer_record(date,date) | authenticated | admin
 public.my_volunteering() | authenticated | own
 public.set_my_abc_certificate(date) | authenticated | own
 public.take_event_shift(uuid,boolean) | authenticated | own
+public.after_practice_feed() | authenticated | coach,own
+public.join_after_practice(uuid,boolean) | authenticated | own
+public.remove_after_practice(uuid) | authenticated | coach,own
+public.save_after_practice(uuid,text,text) | authenticated | coach,own

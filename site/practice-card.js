@@ -711,7 +711,7 @@ export function card(p) {
       ),
     );
   }
-  kids.push(spotPanel(p, b));
+  kids.push(spotPanel(p, b), S.afterPractice?.(p) || null);
   if (isStaff() && checkinShown(p)) {
     kids.push(
       h(

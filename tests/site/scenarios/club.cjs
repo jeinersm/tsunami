@@ -6,6 +6,7 @@ const { fixtures, ME } = require("../fixtures.cjs");
 const { checkinFx, coachFixtures, coachOnly } = require(
   "../staff-fixtures.cjs",
 );
+const { testAfterPractice } = require("../after-practice.cjs");
 const { testAppErrors } = require("../app-errors.cjs");
 const { testBlocking } = require("../blocking.cjs");
 const { testClubEvents } = require("../club-events.cjs");
@@ -26,6 +27,7 @@ async function testClub({ browser, base }) {
   await testBlocking({ browser, base, page, done, ok, coachFixtures });
   await testPracticeLeads({ browser, base, page, done, ok, fixtures, coachFixtures, coachOnly, checkinFx });
   await testClubEvents({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testAfterPractice({ browser, base, page, done, ok, fixtures });
   await testLifecycle({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
 }

@@ -10,6 +10,8 @@ erDiagram
   practice_scheduling__pool_closure_checklists
   public__account_credit
   public__activity_log
+  public__after_practice
+  public__after_practice_people
   public__agreement_acceptances
   public__agreements
   public__app_errors
@@ -97,6 +99,10 @@ erDiagram
   public__payments |o--o{ public__account_credit : "payment_id"
   public__signups |o--o{ public__account_credit : "signup_id"
   public__profiles ||--o{ public__account_credit : "user_id"
+  public__profiles |o--o{ public__after_practice : "posted_by"
+  public__practices ||--o{ public__after_practice : "practice_id"
+  public__after_practice ||--o{ public__after_practice_people : "practice_id"
+  public__profiles ||--o{ public__after_practice_people : "user_id"
   public__agreements ||--o{ public__agreement_acceptances : "agreement_id"
   public__profiles ||--o{ public__agreement_acceptances : "user_id"
   public__profiles |o--o{ public__agreements : "published_by"

@@ -742,6 +742,22 @@
     },
     coach_unlog_volunteer: () => null,
     coach_volunteer_record: () => F.volunteerRecord,
+    after_practice_feed: () => F.after || {},
+    save_after_practice: ({ p_practice, p_place, p_details }) => {
+      const now = F.after?.[p_practice] || { in: true, can_edit: true, count: 1, names: ["Jamie R."] };
+      F.after = { ...F.after, [p_practice]: { ...now, place: p_place, details: p_details } };
+      return null;
+    },
+    remove_after_practice: ({ p_practice }) => {
+      delete F.after[p_practice];
+      return null;
+    },
+    join_after_practice: ({ p_practice, p_in }) => {
+      const a = F.after[p_practice], names = (a.names || []).filter((x) => x !== "Jamie R.");
+      if (p_in) names.push("Jamie R.");
+      F.after[p_practice] = { ...a, in: p_in, count: a.count + (p_in ? 1 : -1), names: a.names && names };
+      return null;
+    },
     my_volunteering: () => F.volunteering,
     set_my_abc_certificate: (a) => {
       F.volunteering.abc_cert_expires = a.p_expires;

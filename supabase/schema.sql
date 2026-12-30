@@ -777,6 +777,35 @@ end;
 $$;
 
 --
+-- Name: after_practice_feed(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.after_practice_feed() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); access text;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  perform public.require_feature('after_practice', 'Plans for after practice');
+  access := public.roster_access();
+  return coalesce((
+    select jsonb_object_agg(a.practice_id, jsonb_build_object(
+      'place', a.place, 'details', a.details, 'can_edit', public.is_staff() or a.posted_by = me,
+      'in', exists (select 1 from public.after_practice_people w
+        where w.practice_id = a.practice_id and w.user_id = me),
+      'count', (select count(*) from public.after_practice_people w where w.practice_id = a.practice_id),
+      -- The club's setting for names on rosters decides here too.
+      'names', case when access in ('staff', 'all', 'going') then (
+        select coalesce(jsonb_agg(btrim(p.first_name || case when p.last_name <> '' then ' ' || left(p.last_name, 1)
+          || '.' else '' end) order by w.joined_at, w.user_id), '[]'::jsonb)
+        from public.after_practice_people w join public.profiles p on p.id = w.user_id
+        where w.practice_id = a.practice_id) end))
+    from public.after_practice a where public.sees_after_practice(a.practice_id, me)), '{}'::jsonb);
+end;
+$$;
+
+--
 -- Name: agreement_url_check(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -8284,7 +8313,8 @@ CREATE FUNCTION public.feature_defaults() RETURNS jsonb
     "new_player_dropin_cap": false, "voting_standing": true, "compliance_tracker": true, "club_notices": false,
     "attrition_radar": true, "referee_program": false, "practice_plans": true, "club_events": false,
     "volunteer_ledger": false, "off_stripe_ledger": false, "self_service_pause": false, "alumni_mode": false,
-    "waitlist_intake": false, "tournaments_igla": false}'::jsonb
+    "waitlist_intake": false, "tournaments_igla": false,
+    "after_practice": false}'::jsonb
 $$;
 
 --
@@ -8563,6 +8593,21 @@ begin
   delete from public.push_subscriptions where user_id = new.id;
   delete from public.push_outbox where user_id = new.id;
   return null;
+end;
+$$;
+
+--
+-- Name: forget_closed_after_practice(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.forget_closed_after_practice() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  delete from public.after_practice where posted_by = new.id;
+  delete from public.after_practice_people where user_id = new.id;
+  return new;
 end;
 $$;
 
@@ -8942,6 +8987,30 @@ CREATE FUNCTION public.is_under_18(p_user uuid) RETURNS boolean
 $$;
 
 --
+-- Name: join_after_practice(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.join_after_practice(p_practice uuid, p_in boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not coalesce(p_in, false) then
+    delete from public.after_practice_people w where w.practice_id = p_practice and w.user_id = me;
+    return;
+  end if;
+  perform public.require_feature('after_practice', 'Plans for after practice');
+  perform 1 from public.after_practice a where a.practice_id = p_practice for key share;
+  if not found or not public.sees_after_practice(p_practice, me) then
+    raise exception 'That plan is gone. Reload the page.';
+  end if;
+  insert into public.after_practice_people (practice_id, user_id) values (p_practice, me) on conflict do nothing;
+end;
+$$;
+
+--
 -- Name: join_problem(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -9002,6 +9071,20 @@ begin
     when new.new_account_booking = 'any' then null
     when old.new_account_booking = 'any' then now()
     else old.new_accounts_since end;
+  return new;
+end;
+$$;
+
+--
+-- Name: leave_after_practice(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.leave_after_practice() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  delete from public.after_practice_people where practice_id = new.practice_id and user_id = new.user_id;
   return new;
 end;
 $$;
@@ -9499,6 +9582,13 @@ CREATE FUNCTION public.my_club_records() RETURNS jsonb
     SET search_path TO ''
     AS $$
   select coalesce(jsonb_agg(x.record order by x.title, x.at), '[]'::jsonb) from (
+    select 'After practice' as title, pr.starts_at as at, jsonb_build_object('record', 'After practice',
+      'practice', pr.title, 'starts_at', pr.starts_at, 'place', a.place, 'posted', a.posted_by = auth.uid(),
+      'details', case when a.posted_by = auth.uid() then a.details end) as record
+    from public.after_practice a join public.practices pr on pr.id = a.practice_id
+    where a.posted_by = auth.uid() or exists (select 1 from public.after_practice_people w
+      where w.practice_id = a.practice_id and w.user_id = auth.uid())
+    union all
     select i.title, i.due_on::timestamptz as at,
       jsonb_build_object('record', i.title, 'expires_on', i.due_on, 'note', i.note) as record
     from public.compliance_items() i where i.person_id = auth.uid()
@@ -11292,6 +11382,9 @@ begin
     execute $q$ delete from cron.job_run_details where start_time < now() - interval '14 days' $q$;
     get diagnostics n = row_count; gone := gone || jsonb_build_object('job_runs', n);
   end if;
+  delete from public.after_practice a using public.practices pr
+    where pr.id = a.practice_id and pr.ends_at < now() - interval '7 days';
+  get diagnostics n = row_count; gone := gone || jsonb_build_object('after_practice', n);
   return gone;
 end;
 $_$;
@@ -12333,6 +12426,23 @@ end;
 $_$;
 
 --
+-- Name: remove_after_practice(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.remove_after_practice(p_practice uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  delete from public.after_practice a
+    where a.practice_id = p_practice and (public.is_staff() or a.posted_by = auth.uid());
+  if not found and exists (select 1 from public.after_practice a where a.practice_id = p_practice) then
+    raise exception 'Only a coach or whoever posted it can remove this.';
+  end if;
+end;
+$$;
+
+--
 -- Name: remove_my_pause(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -12857,6 +12967,39 @@ $$;
 COMMENT ON FUNCTION public.run_tournament_payments() IS 'Scheduled every morning: payment reminders, and spots that were not paid for in time.';
 
 --
+-- Name: save_after_practice(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.save_after_practice(p_practice uuid, p_place text, p_details text DEFAULT ''::text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); mine uuid;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  perform public.require_feature('after_practice', 'Plans for after practice');
+  if not public.sees_after_practice(p_practice, me) then
+    raise exception 'Only coaches and players with a spot can post this.';
+  end if;
+  if btrim(coalesce(p_place, '')) = '' then raise exception 'Say where people are going.'; end if;
+  if length(btrim(p_place)) > 80 then raise exception 'Keep the place to 80 characters.'; end if;
+  if length(btrim(coalesce(p_details, ''))) > 200 then raise exception 'Keep the details to 200 characters.'; end if;
+  insert into public.after_practice (practice_id, place, details, posted_by)
+    values (p_practice, btrim(p_place), btrim(coalesce(p_details, '')), me) on conflict (practice_id) do nothing;
+  if found then
+    insert into public.after_practice_people (practice_id, user_id) values (p_practice, me);
+    return;
+  end if;
+  select a.posted_by into mine from public.after_practice a where a.practice_id = p_practice for update;
+  if mine is distinct from me and not public.is_staff() then
+    raise exception 'Someone already posted a plan. Reload the page to see it.';
+  end if;
+  update public.after_practice set place = btrim(p_place), details = btrim(coalesce(p_details, ''))
+    where practice_id = p_practice;
+end;
+$$;
+
+--
 -- Name: save_booking_checkout(text, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -13313,6 +13456,22 @@ begin
   return jsonb_build_object('on', true, 'milestone', milestone, 'recap', recap, 'back', back, 'match_on', match_on,
     'first', coalesce(first, false), 'lifetime', lifetime);
 end;
+$$;
+
+--
+-- Name: sees_after_practice(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.sees_after_practice(p_practice uuid, p_user uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select exists (
+    select 1 from public.practices pr
+    where pr.id = p_practice and not pr.cancelled and pr.kind <> 'event' and pr.ends_at > now() - interval '4 hours'
+      and (public.is_staff() or (not public.is_suspended(p_user) and exists (
+        select 1 from public.signups s
+        where s.practice_id = pr.id and s.user_id = p_user and s.status = 'confirmed' and not s.no_show))))
 $$;
 
 --
@@ -16946,6 +17105,42 @@ ALTER TABLE public.activity_log ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY
 );
 
 --
+-- Name: after_practice; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.after_practice (
+    practice_id uuid NOT NULL,
+    place text NOT NULL,
+    details text DEFAULT ''::text NOT NULL,
+    posted_by uuid,
+    posted_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT after_practice_details_check CHECK ((length(details) <= 200)),
+    CONSTRAINT after_practice_place_check CHECK (((length(btrim(place)) >= 1) AND (length(btrim(place)) <= 80)))
+);
+
+--
+-- Name: TABLE after_practice; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.after_practice IS 'Where people are going after a practice. Only functions use it.';
+
+--
+-- Name: after_practice_people; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.after_practice_people (
+    practice_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    joined_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: TABLE after_practice_people; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.after_practice_people IS 'Who tapped "I''m in" for after a practice. Only functions use it.';
+
+--
 -- Name: agreement_acceptances; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -18886,6 +19081,20 @@ ALTER TABLE ONLY public.activity_log
     ADD CONSTRAINT activity_log_pkey PRIMARY KEY (id);
 
 --
+-- Name: after_practice_people after_practice_people_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.after_practice_people
+    ADD CONSTRAINT after_practice_people_pkey PRIMARY KEY (practice_id, user_id);
+
+--
+-- Name: after_practice after_practice_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.after_practice
+    ADD CONSTRAINT after_practice_pkey PRIMARY KEY (practice_id);
+
+--
 -- Name: agreement_acceptances agreement_acceptances_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19661,6 +19870,18 @@ CREATE INDEX activity_log_subject_idx ON public.activity_log USING btree (subjec
 CREATE INDEX activity_log_usawp_record_idx ON public.activity_log USING btree (((details ->> 'record'::text))) WHERE (action = ANY (ARRAY['usawp_fill'::text, 'usawp_answer'::text, 'usawp_undo'::text]));
 
 --
+-- Name: after_practice_people_user; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX after_practice_people_user ON public.after_practice_people USING btree (user_id);
+
+--
+-- Name: after_practice_posted_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX after_practice_posted_by ON public.after_practice USING btree (posted_by);
+
+--
 -- Name: agreement_acceptances_agreement_id_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -20429,6 +20650,12 @@ CREATE TRIGGER coach_charge_close_account BEFORE UPDATE OF closed_at ON public.p
 CREATE TRIGGER email_outbox_push AFTER INSERT ON public.email_outbox FOR EACH ROW WHEN ((new.kind = ANY (ARRAY['promoted'::text, 'owed'::text, 'payment_failed'::text, 'membership_ending'::text, 'membership_code_ending'::text, 'membership_code_ended'::text, 'tournament'::text]))) EXECUTE FUNCTION public.email_to_push();
 
 --
+-- Name: profiles forget_closed_after_practice; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER forget_closed_after_practice AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN ((new.closed_at IS NOT NULL)) EXECUTE FUNCTION public.forget_closed_after_practice();
+
+--
 -- Name: profiles forget_closed_events; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -20451,6 +20678,12 @@ CREATE TRIGGER forget_closed_referee AFTER UPDATE OF closed_at ON public.profile
 --
 
 CREATE TRIGGER keep_new_accounts_since BEFORE UPDATE OF new_account_booking, new_accounts_since ON public.settings FOR EACH ROW EXECUTE FUNCTION public.keep_new_accounts_since();
+
+--
+-- Name: signups leave_after_practice; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER leave_after_practice AFTER UPDATE OF status, no_show ON public.signups FOR EACH ROW WHEN (((new.status = 'cancelled'::public.signup_status) OR new.no_show)) EXECUTE FUNCTION public.leave_after_practice();
 
 --
 -- Name: settings log_safety_settings; Type: TRIGGER; Schema: public; Owner: -
@@ -20896,6 +21129,34 @@ ALTER TABLE ONLY public.account_credit
 
 ALTER TABLE ONLY public.account_credit
     ADD CONSTRAINT account_credit_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
+-- Name: after_practice_people after_practice_people_practice_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.after_practice_people
+    ADD CONSTRAINT after_practice_people_practice_id_fkey FOREIGN KEY (practice_id) REFERENCES public.after_practice(practice_id) ON DELETE CASCADE;
+
+--
+-- Name: after_practice_people after_practice_people_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.after_practice_people
+    ADD CONSTRAINT after_practice_people_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
+-- Name: after_practice after_practice_posted_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.after_practice
+    ADD CONSTRAINT after_practice_posted_by_fkey FOREIGN KEY (posted_by) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
+-- Name: after_practice after_practice_practice_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.after_practice
+    ADD CONSTRAINT after_practice_practice_id_fkey FOREIGN KEY (practice_id) REFERENCES public.practices(id) ON DELETE CASCADE;
 
 --
 -- Name: agreement_acceptances agreement_acceptances_agreement_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -21733,6 +21994,18 @@ CREATE POLICY account_credit_read ON public.account_credit FOR SELECT TO authent
 ALTER TABLE public.activity_log ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: after_practice; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.after_practice ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: after_practice_people; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.after_practice_people ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: agreement_acceptances; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -22478,6 +22751,14 @@ GRANT ALL ON FUNCTION public.admin_treasurer_summary(p_start date, p_end date) T
 
 REVOKE ALL ON FUNCTION public.after_owed_settled() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.after_owed_settled() TO service_role;
+
+--
+-- Name: FUNCTION after_practice_feed(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.after_practice_feed() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.after_practice_feed() TO service_role;
+GRANT ALL ON FUNCTION public.after_practice_feed() TO authenticated;
 
 --
 -- Name: FUNCTION agreement_url_check(); Type: ACL; Schema: public; Owner: -
@@ -24535,6 +24816,13 @@ REVOKE ALL ON FUNCTION public.forget_closed_033() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.forget_closed_033() TO service_role;
 
 --
+-- Name: FUNCTION forget_closed_after_practice(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.forget_closed_after_practice() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_closed_after_practice() TO service_role;
+
+--
 -- Name: FUNCTION forget_closed_booking_checkouts(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -24733,6 +25021,14 @@ GRANT ALL ON FUNCTION public.is_suspended(p_user uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.is_under_18(p_user uuid) FROM PUBLIC;
 
 --
+-- Name: FUNCTION join_after_practice(p_practice uuid, p_in boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.join_after_practice(p_practice uuid, p_in boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.join_after_practice(p_practice uuid, p_in boolean) TO service_role;
+GRANT ALL ON FUNCTION public.join_after_practice(p_practice uuid, p_in boolean) TO authenticated;
+
+--
 -- Name: FUNCTION join_problem(p_user uuid, p_practice uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -24745,6 +25041,13 @@ GRANT ALL ON FUNCTION public.join_problem(p_user uuid, p_practice uuid) TO servi
 
 REVOKE ALL ON FUNCTION public.keep_new_accounts_since() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.keep_new_accounts_since() TO service_role;
+
+--
+-- Name: FUNCTION leave_after_practice(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.leave_after_practice() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.leave_after_practice() TO service_role;
 
 --
 -- Name: FUNCTION link_checkout_invoice(p_invoice text, p_subscription text); Type: ACL; Schema: public; Owner: -
@@ -25806,6 +26109,14 @@ REVOKE ALL ON FUNCTION public.release_uncreated_pack_checkout(p_purchase uuid, p
 GRANT ALL ON FUNCTION public.release_uncreated_pack_checkout(p_purchase uuid, p_reservation uuid, p_actor uuid, p_stripe_case text) TO service_role;
 
 --
+-- Name: FUNCTION remove_after_practice(p_practice uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.remove_after_practice(p_practice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.remove_after_practice(p_practice uuid) TO service_role;
+GRANT ALL ON FUNCTION public.remove_after_practice(p_practice uuid) TO authenticated;
+
+--
 -- Name: FUNCTION remove_my_pause(p_pause uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -25922,6 +26233,14 @@ GRANT ALL ON FUNCTION public.roster_access() TO authenticated;
 REVOKE ALL ON FUNCTION public.run_tournament_payments() FROM PUBLIC;
 
 --
+-- Name: FUNCTION save_after_practice(p_practice uuid, p_place text, p_details text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.save_after_practice(p_practice uuid, p_place text, p_details text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.save_after_practice(p_practice uuid, p_place text, p_details text) TO service_role;
+GRANT ALL ON FUNCTION public.save_after_practice(p_practice uuid, p_place text, p_details text) TO authenticated;
+
+--
 -- Name: FUNCTION save_booking_checkout(p_kind text, p_booking uuid, p_reservation uuid, p_session text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -26015,6 +26334,13 @@ GRANT ALL ON FUNCTION public.saves_card(p_user uuid) TO service_role;
 --
 
 REVOKE ALL ON FUNCTION public.season_for(p_user uuid, p_now timestamp with time zone) FROM PUBLIC;
+
+--
+-- Name: FUNCTION sees_after_practice(p_practice uuid, p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.sees_after_practice(p_practice uuid, p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.sees_after_practice(p_practice uuid, p_user uuid) TO service_role;
 
 --
 -- Name: FUNCTION self_check_in(p_practice uuid, p_code text); Type: ACL; Schema: public; Owner: -
@@ -26916,6 +27242,18 @@ GRANT ALL ON TABLE public.activity_log TO service_role;
 GRANT ALL ON SEQUENCE public.activity_log_id_seq TO anon;
 GRANT ALL ON SEQUENCE public.activity_log_id_seq TO authenticated;
 GRANT ALL ON SEQUENCE public.activity_log_id_seq TO service_role;
+
+--
+-- Name: TABLE after_practice; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.after_practice TO service_role;
+
+--
+-- Name: TABLE after_practice_people; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.after_practice_people TO service_role;
 
 --
 -- Name: TABLE agreement_acceptances; Type: ACL; Schema: public; Owner: -

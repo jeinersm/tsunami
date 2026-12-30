@@ -312,28 +312,32 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
   const ids = practices.map((p) => p.id);
   const rosterIds = opened.filter((id) => ids.includes(id));
   const priceable = practices.filter((p) => !p.cancelled && (!isPast(p) || lateOpen(p, settings))).map((p) => p.id);
-  const [rows, myHistory, prices, staff, counts, news, lifecycle, teamupLinked, clubEvents] = await Promise.all([
-    rosterIds.length
-      ? allRows(() =>
-        sb.from("practice_roster").select("*").in("practice_id", rosterIds)
-          .order("practice_id").order("role").order("created_at").order("user_id").order("display_name")
-      ).catch(() => null)
-      : [],
-    ids.length ? q(sb.from("signups").select("*").eq("user_id", uid).in("practice_id", ids)) : [],
-    priceable.length ? rpc("my_prices", { p_practices: priceable }).catch(() => null) : {},
-    readManagedPractices(isStaff() ? managed.filter((id) => ids.includes(id)) : []),
-    ids.length
-      ? allRows(() => sb.rpc("practice_card_summaries", { p_practices: ids }).order("practice_id")).catch(() => null)
-      : [],
-    featureOn("club_notices", settings)
-      ? import("./team-news.js?v=__BUILD__").then((tn) => tn.readPinnedNews(render)).catch(() => null)
-      : null,
-    featureOn("alumni_mode", settings) || featureOn("waitlist_intake", settings)
-      ? import("./lifecycle.js?v=__BUILD__").then((m) => m.readCards(act, render)).catch(() => null)
-      : null,
-    readTeamupLink(),
-    readClubEvents(settings),
-  ]);
+  const [rows, myHistory, prices, staff, counts, news, lifecycle, teamupLinked, clubEvents, afterPractice] =
+    await Promise.all([
+      rosterIds.length
+        ? allRows(() =>
+          sb.from("practice_roster").select("*").in("practice_id", rosterIds)
+            .order("practice_id").order("role").order("created_at").order("user_id").order("display_name")
+        ).catch(() => null)
+        : [],
+      ids.length ? q(sb.from("signups").select("*").eq("user_id", uid).in("practice_id", ids)) : [],
+      priceable.length ? rpc("my_prices", { p_practices: priceable }).catch(() => null) : {},
+      readManagedPractices(isStaff() ? managed.filter((id) => ids.includes(id)) : []),
+      ids.length
+        ? allRows(() => sb.rpc("practice_card_summaries", { p_practices: ids }).order("practice_id")).catch(() => null)
+        : [],
+      featureOn("club_notices", settings)
+        ? import("./team-news.js?v=__BUILD__").then((tn) => tn.readPinnedNews(render)).catch(() => null)
+        : null,
+      featureOn("alumni_mode", settings) || featureOn("waitlist_intake", settings)
+        ? import("./lifecycle.js?v=__BUILD__").then((m) => m.readCards(act, render)).catch(() => null)
+        : null,
+      readTeamupLink(),
+      readClubEvents(settings),
+      featureOn("after_practice", settings)
+        ? import("./after-practice.js?v=__BUILD__").then((m) => m.readAfterPractice(act)).catch(() => null)
+        : null,
+    ]);
   if (!current()) return {};
   const mine = Object.fromEntries(myHistory.filter(isActive).map((s) => [s.practice_id, s]));
   const paidIds = myHistory.filter((s) => s.paid_via === "stripe" && s.stripe_payment_intent).map((s) =>
@@ -372,6 +376,7 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     news,
     ...clubEvents,
     lifecycle,
+    afterPractice,
     mine,
     prices: prices || {},
     practicePayments,

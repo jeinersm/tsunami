@@ -127,6 +127,13 @@ export const FEATURES = [
     on: "Tournaments can have divisions, a USA Water Polo Silver check, volunteer shifts, rides and housing.",
     off: "The extras are hidden. Choices are kept.",
   },
+  {
+    key: "after_practice",
+    group: "Community",
+    name: "After practice",
+    on: "Coaches and players with a spot can post where people are going after practice, and tap I'm in.",
+    off: "Plans are hidden. They're deleted a week after the practice.",
+  },
 ];
 
 export function featuresPanel(settings, act) {

@@ -232,6 +232,11 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Password changed. _(account.js)_
 - are off. _(account.js)_
 - are on. _(account.js)_
+- Plan removed. _(after-practice.js)_
+- Plan saved. _(after-practice.js)_
+- Posted. You're in. _(after-practice.js)_
+- You're off the list. _(after-practice.js)_
+- You're in. _(after-practice.js, booking.js)_
 - Joining the waitlist… _(booking.js)_
 - Paid from your account credit. You're in. _(booking.js)_
 - Practice reminders are off. _(booking.js)_
@@ -244,7 +249,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - You'll get a reminder … each practice. _(booking.js)_
 - You're checked in. Have a good …! _(booking.js)_
 - You're in (Complimentary). _(booking.js)_
-- You're in. _(booking.js)_
 - You're in. Covered by your membership. _(booking.js)_
 - You're in. Paid with a credit. _(booking.js)_
 - Positions saved. _(coach-checkin.js)_
@@ -406,6 +410,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 
 ## Questions before doing something
 
+- It goes away for everyone who said they're in. _(after-practice.js)_
+- Remove plan _(after-practice.js)_
+- Remove this plan? _(after-practice.js)_
 - Cancel spot _(booking.js)_
 - Cancel your spot? _(booking.js)_
 - Give up this spot? _(booking.js)_

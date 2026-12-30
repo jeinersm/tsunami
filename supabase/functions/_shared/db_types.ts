@@ -16,6 +16,7 @@ export interface DbFunctions {
   admin_pool_permit_roi: { p_start: string | null; p_end: string | null };
   admin_treasurer_summary: { p_start: string | null; p_end: string | null };
   after_owed_settled: Record<string, never>;
+  after_practice_feed: Record<string, never>;
   agreement_url_check: Record<string, never>;
   allowance_for: { p_user: string | null; p_at: string | null };
   answer_club_event: { p_event: string | null; p_going: boolean | null; p_guests?: number | null };
@@ -227,6 +228,7 @@ export interface DbFunctions {
   forget_closed_027: Record<string, never>;
   forget_closed_030: Record<string, never>;
   forget_closed_033: Record<string, never>;
+  forget_closed_after_practice: Record<string, never>;
   forget_closed_booking_checkouts: Record<string, never>;
   forget_closed_cap_numbers: Record<string, never>;
   forget_closed_compliance: Record<string, never>;
@@ -248,8 +250,10 @@ export interface DbFunctions {
   is_coach: Record<string, never>;
   is_staff: Record<string, never>;
   is_suspended: { p_user: string | null };
+  join_after_practice: { p_practice: string | null; p_in: boolean | null };
   join_problem: { p_user: string | null; p_practice: string | null };
   keep_new_accounts_since: Record<string, never>;
+  leave_after_practice: Record<string, never>;
   link_checkout_invoice: { p_invoice: string | null; p_subscription: string | null };
   link_subscription_checkout: { p_user: string | null; p_attempt: string | null; p_sub: string | null };
   lock_account_credit: { p_user: string | null };
@@ -373,6 +377,7 @@ export interface DbFunctions {
   release_failed_pack_refund: { p_purchase: string | null; p_key: string | null; p_refund?: string | null };
   release_tournament_payment_hold: Record<string, never>;
   release_uncreated_pack_checkout: { p_purchase: string | null; p_reservation: string | null; p_actor: string | null; p_stripe_case: string | null };
+  remove_after_practice: { p_practice: string | null };
   remove_my_pause: { p_pause: string | null };
   remove_push_subscription: { p_endpoint: string | null };
   report_app_error: { p_kind: string | null; p_message: string | null; p_place: string | null; p_screen: string | null; p_build: string | null; p_browser: string | null; p_details: string | null };
@@ -388,6 +393,7 @@ export interface DbFunctions {
   reset_closed_member_status: Record<string, never>;
   reset_practice_teams: Record<string, never>;
   roster_access: Record<string, never>;
+  save_after_practice: { p_practice: string | null; p_place: string | null; p_details?: string | null };
   save_booking_checkout: { p_kind: string | null; p_booking: string | null; p_reservation: string | null; p_session: string | null };
   save_coach_charge_refund: { p_attempt: string | null; p_refund: string | null; p_status: string | null };
   save_membership_checkout_attempt: { p_user: string | null; p_plan: string | null; p_session: string | null };
@@ -400,6 +406,7 @@ export interface DbFunctions {
   save_recurring_checkout: { p_user: string | null; p_attempt: string | null; p_session: string | null };
   save_signup_checkout: { p_signup: string | null; p_session: string | null; p_intent?: string | null };
   saves_card: { p_user: string | null };
+  sees_after_practice: { p_practice: string | null; p_user: string | null };
   self_check_in: { p_practice: string | null; p_code: string | null };
   self_pauses_used: { p_user: string | null };
   session_label: { p_practice: string | null };
@@ -478,6 +485,7 @@ export interface DbFunctionReturns {
   admin_pool_permit_roi: { pool: string | null; practices_held: number | null; checkins: number | null; average_attendance: number | null; revenue_cents: number | null }[];
   admin_treasurer_summary: Json;
   after_owed_settled: unknown;
+  after_practice_feed: Json;
   agreement_url_check: unknown;
   allowance_for: number | null;
   answer_club_event: null;
@@ -689,6 +697,7 @@ export interface DbFunctionReturns {
   forget_closed_027: unknown;
   forget_closed_030: unknown;
   forget_closed_033: unknown;
+  forget_closed_after_practice: unknown;
   forget_closed_booking_checkouts: unknown;
   forget_closed_cap_numbers: unknown;
   forget_closed_compliance: unknown;
@@ -710,8 +719,10 @@ export interface DbFunctionReturns {
   is_coach: boolean | null;
   is_staff: boolean | null;
   is_suspended: boolean | null;
+  join_after_practice: null;
   join_problem: string | null;
   keep_new_accounts_since: unknown;
+  leave_after_practice: unknown;
   link_checkout_invoice: null;
   link_subscription_checkout: null;
   lock_account_credit: null;
@@ -835,6 +846,7 @@ export interface DbFunctionReturns {
   release_failed_pack_refund: null;
   release_tournament_payment_hold: unknown;
   release_uncreated_pack_checkout: boolean | null;
+  remove_after_practice: null;
   remove_my_pause: Json;
   remove_push_subscription: null;
   report_app_error: boolean | null;
@@ -850,6 +862,7 @@ export interface DbFunctionReturns {
   reset_closed_member_status: unknown;
   reset_practice_teams: unknown;
   roster_access: string | null;
+  save_after_practice: null;
   save_booking_checkout: boolean | null;
   save_coach_charge_refund: null;
   save_membership_checkout_attempt: null;
@@ -862,6 +875,7 @@ export interface DbFunctionReturns {
   save_recurring_checkout: null;
   save_signup_checkout: null;
   saves_card: boolean | null;
+  sees_after_practice: boolean | null;
   self_check_in: string | null;
   self_pauses_used: number | null;
   session_label: string | null;
