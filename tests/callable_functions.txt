@@ -231,3 +231,7 @@ public.coach_volunteer_record(date,date) | authenticated | admin
 public.my_volunteering() | authenticated | own
 public.set_my_abc_certificate(date) | authenticated | own
 public.take_event_shift(uuid,boolean) | authenticated | own
+public.my_hundredth_cap() | authenticated | own
+public.set_my_hundredth_cap(text) | authenticated | own
+public.staff_give_hundredth_cap(uuid,boolean) | authenticated | coach,own
+public.staff_hundredth_caps(uuid) | authenticated | coach

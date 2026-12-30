@@ -10,6 +10,7 @@ const { testAppErrors } = require("../app-errors.cjs");
 const { testBlocking } = require("../blocking.cjs");
 const { testClubEvents } = require("../club-events.cjs");
 const { testClubRecords } = require("../club-records.cjs");
+const { testHundredth } = require("../hundredth.cjs");
 const { testLifecycle } = require("../lifecycle.cjs");
 const { testNewAccounts } = require("../new-accounts.cjs");
 const { testPracticeLeads } = require("../practice-leads.cjs");
@@ -26,6 +27,7 @@ async function testClub({ browser, base }) {
   await testBlocking({ browser, base, page, done, ok, coachFixtures });
   await testPracticeLeads({ browser, base, page, done, ok, fixtures, coachFixtures, coachOnly, checkinFx });
   await testClubEvents({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testHundredth({ browser, base, page, done, ok, fixtures, coachOnly, checkinFx });
   await testLifecycle({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
 }

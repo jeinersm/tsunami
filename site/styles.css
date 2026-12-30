@@ -297,7 +297,7 @@ label.f textarea{min-height:80px;resize:vertical}
 .recap{display:block;width:100%;height:auto;max-height:60vh;object-fit:contain}
 .need.bad{background:var(--bad-bg);color:var(--bad)}
 .need b{display:block;font-weight:700}
-.need .fault,.first-steps .fault{grid-column:1/-1}
+.need .fault,.need>.row,.first-steps .fault{grid-column:1/-1}
 .needs>.linkish{align-self:center;min-height:44px;padding:0 var(--sp-5)}
 .first-steps{background:var(--card);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--sp-6)}
 .first-steps h3{font:600 var(--fs-4)/1.2 var(--body)}

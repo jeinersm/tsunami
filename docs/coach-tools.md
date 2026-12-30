@@ -87,6 +87,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   spot coming up, on a break, paused or blocked are left out. TeamUp history counts up to the last import.
 - **Referee levels** (check-in, Teams; off until an admin turns them on): mark a player with a spot as learning to
   referee or as a mentor, see suggested pairs, and work out equal quarters from the minutes and the number of teams.
+- **Caps for 100 practices** (attendance report and check-in; off until an admin turns them on): who is at 90 practices or
+  more, how they'd like to get their cap, and a **Cap given** button. Check-in names the player whose 100th it is.
 - **Club events** (account menu and Training; off until an admin turns them on): coaches add socials, fundraisers,
   volunteering and meetings, with a ticket link and shifts. Members say they're going, bring one guest and take shifts.
   Canceling keeps the event on the list, marked, and sends a phone alert to members going who have alerts on.

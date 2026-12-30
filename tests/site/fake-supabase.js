@@ -742,6 +742,19 @@
     },
     coach_unlog_volunteer: () => null,
     coach_volunteer_record: () => F.volunteerRecord,
+    my_hundredth_cap: () => F.hundredth || { open: false },
+    set_my_hundredth_cap: ({ p_answer }) => {
+      F.hundredth = { ...F.hundredth, ask: false, answer: p_answer };
+      return null;
+    },
+    staff_hundredth_caps: ({ p_practice }) =>
+      (F.caps || []).filter((r) => !p_practice || (!r.given_at && r.at === p_practice)).map(({ at: _, ...r }) => r),
+    staff_give_hundredth_cap: ({ p_user, p_given }) => {
+      F.caps = F.caps.map((r) =>
+        r.user_id === p_user ? { ...r, given_at: p_given ? new Date().toISOString() : null } : r
+      );
+      return null;
+    },
     my_volunteering: () => F.volunteering,
     set_my_abc_certificate: (a) => {
       F.volunteering.abc_cert_expires = a.p_expires;

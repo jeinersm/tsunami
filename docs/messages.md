@@ -322,6 +322,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Shift given up. _(events-view.js)_
 - Shift recorded for …. _(events-view.js)_
 - Shift taken. _(events-view.js)_
+- Marked as given. _(hundredth.js)_
+- Marked as not given. _(hundredth.js)_
+- Saved. Only coaches can see your answer. _(hundredth.js)_
 - Introduction saved. _(lifecycle.js)_
 - Moved back to new.… is marked as welcomed. _(lifecycle.js)_
 - Pause limits saved. _(lifecycle.js)_
@@ -477,8 +480,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 ## Empty screens
 
 - Nothing here yet. Your payments will show up here. _(account.js)_
-- Couldn't load this list. Check your connection and reload the page. _(checkin-radar.js)_
 - No one right now. _(checkin-radar.js)_
+- Couldn't load this list. Check your connection and reload the page. _(checkin-radar.js, hundredth.js)_
 - Check-in is for coaches. Ask an admin if you need access. _(coach-checkin.js)_
 - Couldn't load the roster (…). Check your connection and try again. _(coach-checkin.js)_
 - Emergency details need a connection. No sheet was saved on this device. _(coach-checkin.js)_
@@ -508,6 +511,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Club events aren't open right now. _(events-view.js)_
 - No events coming up. Somebody throw a party. _(events-view.js)_
 - Nothing here yet. Try another filter. _(history-view.js)_
+- No one is close to 100 right now. _(hundredth.js)_
 - No introductions yet. _(lifecycle.js)_
 - Nothing recorded for this period. _(off-stripe.js)_
 - Not enough jobs for … here. Try All spots. _(play-quiz.js)_

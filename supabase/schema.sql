@@ -8284,7 +8284,8 @@ CREATE FUNCTION public.feature_defaults() RETURNS jsonb
     "new_player_dropin_cap": false, "voting_standing": true, "compliance_tracker": true, "club_notices": false,
     "attrition_radar": true, "referee_program": false, "practice_plans": true, "club_events": false,
     "volunteer_ledger": false, "off_stripe_ledger": false, "self_service_pause": false, "alumni_mode": false,
-    "waitlist_intake": false, "tournaments_igla": false}'::jsonb
+    "waitlist_intake": false, "tournaments_igla": false,
+    "hundredth_cap": false}'::jsonb
 $$;
 
 --
@@ -8636,6 +8637,20 @@ begin
   delete from public.event_shift_people where user_id = new.id;
   delete from public.volunteer_shifts where user_id = new.id;
   update public.profiles set abc_cert_expires = null where id = new.id and abc_cert_expires is not null;
+  return new;
+end;
+$$;
+
+--
+-- Name: forget_closed_hundredth_cap(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.forget_closed_hundredth_cap() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  delete from public.hundredth_caps where user_id = new.id;
   return new;
 end;
 $$;
@@ -9499,6 +9514,10 @@ CREATE FUNCTION public.my_club_records() RETURNS jsonb
     SET search_path TO ''
     AS $$
   select coalesce(jsonb_agg(x.record order by x.title, x.at), '[]'::jsonb) from (
+    select 'Hundredth practice cap' as title, coalesce(h.answered_at, h.given_at) as at, jsonb_build_object(
+      'record', 'Hundredth practice cap', 'answer', h.fuss, 'given_at', h.given_at) as record
+    from public.hundredth_caps h where h.user_id = auth.uid()
+    union all
     select i.title, i.due_on::timestamptz as at,
       jsonb_build_object('record', i.title, 'expires_on', i.due_on, 'note', i.note) as record
     from public.compliance_items() i where i.person_id = auth.uid()
@@ -9656,6 +9675,27 @@ CREATE FUNCTION public.my_history() RETURNS jsonb
 begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
   return public.history_for(auth.uid());
+end;
+$$;
+
+--
+-- Name: my_hundredth_cap(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_hundredth_cap() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); t record; mine public.hundredth_caps; quiet boolean;
+begin
+  perform public.require_feature('hundredth_cap', 'Hundredth practice caps');
+  select p.season_notes_off into quiet from public.profiles p where p.id = me and p.closed_at is null;
+  if not found then raise exception 'Sign in first.'; end if;
+  select * into t from public.practice_totals(90, me);
+  if not found or t.hundredth_at <= now() - interval '60 days' then return jsonb_build_object('open', false); end if;
+  select * into mine from public.hundredth_caps c where c.user_id = me;
+  return jsonb_build_object('open', mine.given_at is null, 'practices', t.practices, 'answer', mine.fuss,
+    'ask', mine.given_at is null and mine.fuss is null and not quiet);
 end;
 $$;
 
@@ -10910,6 +10950,34 @@ begin
   end loop;
   return null;
 end;
+$$;
+
+--
+-- Name: practice_totals(integer, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.practice_totals(p_least integer, p_user uuid DEFAULT NULL::uuid) RETURNS TABLE(user_id uuid, practices integer, hundredth_at timestamp with time zone)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  with went as (
+    select s.user_id, pr.starts_at
+    from public.signups s join public.practices pr on pr.id = s.practice_id
+    where (p_user is null or s.user_id = p_user) and s.status = 'confirmed' and not s.no_show and not pr.cancelled
+      and pr.kind <> 'event' and pr.ends_at <= now()
+    union all
+    select x.linked_user, a.starts_at
+    from (select distinct c.linked_user, c.email from teamup.customers c
+          where c.linked_user is not null and (p_user is null or c.linked_user = p_user)) x
+    join teamup.attendances a on a.email = x.email
+    where a.starts_at <= now() and teamup.session_status(a.status, a.starts_at) = 'came'
+      and not exists (select 1 from public.signups s
+                      where s.user_id = x.linked_user and s.practice_id = a.practice_id and s.from_teamup)
+  ), numbered as (
+    select w.user_id, w.starts_at, row_number() over (partition by w.user_id order by w.starts_at) as n from went w
+  )
+  select n.user_id, count(*)::int, max(n.starts_at) filter (where n.n = 100)
+  from numbered n group by n.user_id having count(*) >= p_least
 $$;
 
 --
@@ -13458,6 +13526,27 @@ end;
 $$;
 
 --
+-- Name: set_my_hundredth_cap(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_my_hundredth_cap(p_answer text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid();
+begin
+  if p_answer is null or p_answer not in ('fuss', 'quiet', 'none') then
+    raise exception 'Choose one of the answers.';
+  end if;
+  if not (public.my_hundredth_cap() ->> 'open')::boolean then
+    raise exception 'There is no cap to choose about right now. Reload the page.';
+  end if;
+  insert into public.hundredth_caps (user_id, fuss, answered_at) values (me, p_answer, now())
+    on conflict (user_id) do update set fuss = excluded.fuss, answered_at = excluded.answered_at;
+end;
+$$;
+
+--
 -- Name: set_my_member_status(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -13897,6 +13986,70 @@ begin
       ) x
       where x ->> 'status' = 'came' and (x ->> 'starts_at')::timestamptz <= now()
     );
+end;
+$$;
+
+--
+-- Name: staff_give_hundredth_cap(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_give_hundredth_cap(p_user uuid, p_given boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare t record;
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  perform public.require_feature('hundredth_cap', 'Hundredth practice caps');
+  if not coalesce(p_given, false) then
+    delete from public.hundredth_caps where user_id = p_user and fuss is null;
+    update public.hundredth_caps set given_at = null, given_by = null where user_id = p_user;
+    return;
+  end if;
+  -- 99 counts: the cap is handed over at the 100th practice, before it ends.
+  select * into t from public.practice_totals(99, p_user);
+  if not found then raise exception 'They haven''t reached 100 practices yet.'; end if;
+  if exists (select 1 from public.hundredth_caps c where c.user_id = p_user and c.fuss = 'none') then
+    raise exception 'They asked not to get a cap.';
+  end if;
+  insert into public.hundredth_caps (user_id, given_at, given_by) values (p_user, now(), auth.uid())
+    on conflict (user_id) do update set given_at = excluded.given_at, given_by = excluded.given_by
+    where public.hundredth_caps.given_at is null;
+end;
+$$;
+
+--
+-- Name: staff_hundredth_caps(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_hundredth_caps(p_practice uuid DEFAULT NULL::uuid) RETURNS TABLE(user_id uuid, name text, practices integer, answer text, next_at timestamp with time zone, next_title text, given_at timestamp with time zone)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+#variable_conflict use_column
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  perform public.require_feature('hundredth_cap', 'Hundredth practice caps');
+  return query
+  with near as (
+    select t.user_id as person, t.practices as been, c.fuss, c.given_at as got
+    from public.practice_totals(90) t
+    join public.profiles p on p.id = t.user_id and p.closed_at is null
+    left join public.hundredth_caps c on c.user_id = t.user_id
+    where (t.hundredth_at is null or t.hundredth_at > now() - interval '60 days')
+      and coalesce(c.fuss, '') <> 'none' and (c.user_id is not null or not p.season_notes_off)
+  ), booked as (
+    select n.person, pr.id as practice, pr.starts_at, pr.title,
+      row_number() over (partition by n.person order by pr.starts_at, pr.id) as place
+    from near n join public.signups s on s.user_id = n.person and s.status = 'confirmed' and not s.no_show
+    join public.practices pr on pr.id = s.practice_id and not pr.cancelled and pr.kind <> 'event' and pr.ends_at > now()
+  )
+  -- The practice that is their 100th, or for someone already there, the next one.
+  select n.person, public.person_name(n.person), n.been, n.fuss, b.starts_at, b.title, n.got
+  from near n left join booked b on b.person = n.person and b.place = greatest(100 - n.been, 1)
+  where p_practice is null or (n.got is null and exists (
+    select 1 from booked x where x.person = n.person and x.practice = p_practice and x.place >= 100 - n.been))
+  order by n.got is not null, n.been desc, 2;
 end;
 $$;
 
@@ -17315,6 +17468,26 @@ CREATE TABLE public.event_shifts (
 );
 
 --
+-- Name: hundredth_caps; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.hundredth_caps (
+    user_id uuid NOT NULL,
+    fuss text,
+    answered_at timestamp with time zone,
+    given_at timestamp with time zone,
+    given_by uuid,
+    CONSTRAINT hundredth_caps_check CHECK (((fuss IS NOT NULL) OR (given_at IS NOT NULL))),
+    CONSTRAINT hundredth_caps_fuss_check CHECK ((fuss = ANY (ARRAY['fuss'::text, 'quiet'::text, 'none'::text])))
+);
+
+--
+-- Name: TABLE hundredth_caps; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.hundredth_caps IS 'How a player wants to get their cap for 100 practices, and whether they have it. Only functions use it.';
+
+--
 -- Name: invites; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -19082,6 +19255,13 @@ ALTER TABLE ONLY public.event_shifts
     ADD CONSTRAINT event_shifts_pkey PRIMARY KEY (id);
 
 --
+-- Name: hundredth_caps hundredth_caps_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.hundredth_caps
+    ADD CONSTRAINT hundredth_caps_pkey PRIMARY KEY (user_id);
+
+--
 -- Name: invites invites_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19823,6 +20003,12 @@ CREATE INDEX event_shift_people_user_id_idx ON public.event_shift_people USING b
 CREATE INDEX event_shifts_event_id_idx ON public.event_shifts USING btree (event_id);
 
 --
+-- Name: hundredth_caps_given_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX hundredth_caps_given_by ON public.hundredth_caps USING btree (given_by);
+
+--
 -- Name: invites_invited_by_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -20433,6 +20619,12 @@ CREATE TRIGGER email_outbox_push AFTER INSERT ON public.email_outbox FOR EACH RO
 --
 
 CREATE TRIGGER forget_closed_events AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN ((new.closed_at IS NOT NULL)) EXECUTE FUNCTION public.forget_closed_events();
+
+--
+-- Name: profiles forget_closed_hundredth_cap; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER forget_closed_hundredth_cap AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN ((new.closed_at IS NOT NULL)) EXECUTE FUNCTION public.forget_closed_hundredth_cap();
 
 --
 -- Name: profiles forget_closed_lifecycle; Type: TRIGGER; Schema: public; Owner: -
@@ -21099,6 +21291,20 @@ ALTER TABLE ONLY public.event_shift_people
 
 ALTER TABLE ONLY public.event_shifts
     ADD CONSTRAINT event_shifts_event_id_fkey FOREIGN KEY (event_id) REFERENCES public.club_events(id) ON DELETE CASCADE;
+
+--
+-- Name: hundredth_caps hundredth_caps_given_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.hundredth_caps
+    ADD CONSTRAINT hundredth_caps_given_by_fkey FOREIGN KEY (given_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
+-- Name: hundredth_caps hundredth_caps_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.hundredth_caps
+    ADD CONSTRAINT hundredth_caps_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
 -- Name: invites invites_invited_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -21883,6 +22089,12 @@ ALTER TABLE public.event_shift_people ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.event_shifts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: hundredth_caps; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.hundredth_caps ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: invites; Type: ROW SECURITY; Schema: public; Owner: -
@@ -24570,6 +24782,13 @@ REVOKE ALL ON FUNCTION public.forget_closed_events() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.forget_closed_events() TO service_role;
 
 --
+-- Name: FUNCTION forget_closed_hundredth_cap(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.forget_closed_hundredth_cap() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_closed_hundredth_cap() TO service_role;
+
+--
 -- Name: FUNCTION forget_closed_lifecycle(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -24947,6 +25166,14 @@ GRANT ALL ON FUNCTION public.my_discount_code() TO authenticated;
 REVOKE ALL ON FUNCTION public.my_history() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_history() TO service_role;
 GRANT ALL ON FUNCTION public.my_history() TO authenticated;
+
+--
+-- Name: FUNCTION my_hundredth_cap(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_hundredth_cap() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_hundredth_cap() TO service_role;
+GRANT ALL ON FUNCTION public.my_hundredth_cap() TO authenticated;
 
 --
 -- Name: FUNCTION my_intro(); Type: ACL; Schema: public; Owner: -
@@ -25477,6 +25704,13 @@ GRANT ALL ON FUNCTION public.practice_no_delete() TO service_role;
 
 REVOKE ALL ON FUNCTION public.practice_to_push() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.practice_to_push() TO service_role;
+
+--
+-- Name: FUNCTION practice_totals(p_least integer, p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.practice_totals(p_least integer, p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.practice_totals(p_least integer, p_user uuid) TO service_role;
 
 --
 -- Name: FUNCTION practices_attended(p_user uuid, p_now timestamp with time zone); Type: ACL; Schema: public; Owner: -
@@ -26076,6 +26310,14 @@ GRANT ALL ON FUNCTION public.set_my_discount_code(p_code text) TO service_role;
 GRANT ALL ON FUNCTION public.set_my_discount_code(p_code text) TO authenticated;
 
 --
+-- Name: FUNCTION set_my_hundredth_cap(p_answer text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.set_my_hundredth_cap(p_answer text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_my_hundredth_cap(p_answer text) TO service_role;
+GRANT ALL ON FUNCTION public.set_my_hundredth_cap(p_answer text) TO authenticated;
+
+--
 -- Name: FUNCTION set_my_member_status(p_status text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -26214,6 +26456,22 @@ GRANT ALL ON FUNCTION public.staff_find_players(p_query text) TO authenticated;
 REVOKE ALL ON FUNCTION public.staff_first_practice_players(p_practice uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.staff_first_practice_players(p_practice uuid) TO service_role;
 GRANT ALL ON FUNCTION public.staff_first_practice_players(p_practice uuid) TO authenticated;
+
+--
+-- Name: FUNCTION staff_give_hundredth_cap(p_user uuid, p_given boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_give_hundredth_cap(p_user uuid, p_given boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_give_hundredth_cap(p_user uuid, p_given boolean) TO service_role;
+GRANT ALL ON FUNCTION public.staff_give_hundredth_cap(p_user uuid, p_given boolean) TO authenticated;
+
+--
+-- Name: FUNCTION staff_hundredth_caps(p_practice uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_hundredth_caps(p_practice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_hundredth_caps(p_practice uuid) TO service_role;
+GRANT ALL ON FUNCTION public.staff_hundredth_caps(p_practice uuid) TO authenticated;
 
 --
 -- Name: FUNCTION staff_mark_pool_called(p_practice uuid); Type: ACL; Schema: public; Owner: -
@@ -27070,6 +27328,12 @@ GRANT ALL ON TABLE public.event_shift_people TO service_role;
 --
 
 GRANT ALL ON TABLE public.event_shifts TO service_role;
+
+--
+-- Name: TABLE hundredth_caps; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.hundredth_caps TO service_role;
 
 --
 -- Name: TABLE invites; Type: ACL; Schema: public; Owner: -

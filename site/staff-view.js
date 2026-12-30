@@ -937,6 +937,7 @@ function createCoachTools(mods) {
     now: () => S.now,
     plansOn: () => featureOn("practice_plans"),
     refereesOn: () => featureOn("referee_program"),
+    capsOn: (settings) => featureOn("hundredth_cap", settings || S.settings),
     isCurrent: (c) => S.view === "checkin" && S.ci === c && isStaff(),
     currentUser: () => S.session?.user.id,
     renderAtTop: () => {

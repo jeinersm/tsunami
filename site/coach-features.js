@@ -127,6 +127,13 @@ export const FEATURES = [
     on: "Tournaments can have divisions, a USA Water Polo Silver check, volunteer shifts, rides and housing.",
     off: "The extras are hidden. Choices are kept.",
   },
+  {
+    key: "hundredth_cap",
+    group: "Community",
+    name: "Caps for 100 practices",
+    on: "Players near 100 practices say how they'd like to get their cap. Check-in tells coaches who gets one.",
+    off: "Nobody is asked, and the list is hidden. Turn this on once the club has caps to give.",
+  },
 ];
 
 export function featuresPanel(settings, act) {

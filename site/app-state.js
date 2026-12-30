@@ -115,6 +115,7 @@ export const FEATURE_DEFAULTS = Object.freeze({
   alumni_mode: false,
   waitlist_intake: false,
   tournaments_igla: false,
+  hundredth_cap: false,
 });
 export const featureOn = (key, settings = S.settings) => settings?.features?.[key] ?? FEATURE_DEFAULTS[key] ?? false;
 export let busy = false;
