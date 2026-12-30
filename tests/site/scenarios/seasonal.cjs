@@ -501,6 +501,29 @@ async function testSeasonal({ browser, base }) {
     await done(t);
   }
 
+  // Practices shared with a teammate: my_season names them only when both have turned it on (tests/db/shared_practices.sql).
+  t = await at("2027-08-20T18:00:00Z", {
+    season: { on: true, milestone: null, recap: null, shared: { name: "Alex M.", practices: 50 }, shared_on: true },
+  });
+  await t.p.locator("#shared-card").waitFor();
+  ok(
+    await words(t, "#shared-card") ===
+      "50 practices with Alex M. That's 50 times in the same water. Only you two can see this.",
+    "shared practices: a card for the two of them: " + await words(t, "#shared-card"),
+  );
+  await done(t);
+  t = await at("2027-08-20T18:00:00Z", {}, { hash: "#account" });
+  const sharing = t.p.locator("#shared_practices_on");
+  ok(!await sharing.isChecked(), "shared practices: off until the player turns it on");
+  await sharing.check();
+  await t.p.getByText("Shared practices are on.").waitFor();
+  ok(
+    await sharing.isChecked() &&
+      t.calls.some((c) => c.name === "set_my_shared_practices" && c.values.p_on === true),
+    "shared practices: turned on in Account",
+  );
+  await done(t);
+
   // Drag names: saved on Account, and on a roster when the database gives one (tests/db/drag_names.sql has the rule).
   t = await at("2027-03-10T18:00:00Z", {}, { hash: "#account" });
   const drag = t.p.locator("#drag-name");

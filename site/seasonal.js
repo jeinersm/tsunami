@@ -291,6 +291,18 @@ function milestoneCard() {
   );
 }
 
+// A round number of practices with one teammate, when both have asked to see it (shared_practices_for).
+function sharedCard() {
+  const shared = S.season?.shared;
+  if (!shared) return null;
+  return card(
+    "shared-card",
+    "narwhal pair",
+    shared.practices + " practices with " + shared.name,
+    h("p", { text: "That's " + shared.practices + " times in the same water. Only you two can see this." }),
+  );
+}
+
 function splishCard() {
   const show = splish();
   if (!show) return null;
@@ -371,5 +383,5 @@ export function cards() {
   const both = [splishCard(), montrealCard()];
   if (show && trip && trip.days < show.days) both.reverse();
   const first = both.find(Boolean);
-  return [birthdayCard(), narwhalCard(), milestoneCard(), first].filter(Boolean);
+  return [birthdayCard(), narwhalCard(), milestoneCard(), sharedCard(), first].filter(Boolean);
 }

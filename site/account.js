@@ -323,6 +323,15 @@ export function createAccount({
           "Practice matches",
         )
         : null,
+      season.on
+        ? seasonToggle(
+          "shared_practices_on",
+          season.shared_on,
+          "set_my_shared_practices",
+          "Show a teammate and me each other's names when we reach 10, 25 or 50 practices together. We both have to turn this on.",
+          "Shared practices",
+        )
+        : null,
     );
   }
   function seasonToggle(id, checked, action, label, name) {

@@ -560,6 +560,10 @@
       F.season = { ...F.season, match_on: p_on };
       return null;
     },
+    set_my_shared_practices: ({ p_on }) => {
+      F.season = { on: true, milestone: null, recap: null, ...F.season, shared_on: p_on };
+      return null;
+    },
     my_plays: () => {
       const all = (F.plays || []).map(({ body, ...p }) => ({ ...p, steps: body.steps.length }));
       return F.playsClosed

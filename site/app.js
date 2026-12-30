@@ -258,7 +258,7 @@ function dressUp(gate) {
   if (S.seasonal) return S.seasonal.dress(gate);
   if (
     dressing || !S.session ||
-    !(S.season?.first || S.season?.lifetime || S.splish || isMyBirthdayWeek() ||
+    !(S.season?.first || S.season?.lifetime || S.season?.shared || S.splish || isMyBirthdayWeek() ||
       HOLIDAYS.test(isoDay(S.now).slice(5)) ||
       S.tournaments?.some((t) => /montr[eé]al/i.test(t.name + t.pool_name)))
   ) return;

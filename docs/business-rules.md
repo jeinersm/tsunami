@@ -137,6 +137,10 @@ Migration from TeamUp
 - **Lifetime milestones** (`my_season`'s `lifetime`): the 10th and 25th practice ever, then every 50th, here and in
   TeamUp, for 7 days or until the next practice. Only the exact number counts, so someone already past one waits for
   the next.
+- **Shared practices** (`my_season`'s `shared`, from `shared_practices_for`): when two teammates reach 10, 25 or any 50
+  practices together, app and TeamUp, each sees a card naming the other for 7 days or until their next one together.
+  Off to start (`profiles.shared_practices_on`), and both must turn it on. Nobody else sees it, staff included. It is
+  hidden from a suspended player, and from players while rosters show only numbers.
 - **Drag names** (`profiles.drag_name`, `save_my_drag_name`): optional. `practice_roster` gives one out only in the week
   of Splish, while Club events is on, and only to people who may see that player's name.
 - **Season** (`my_season`): a calendar year, Pacific time. Practices,

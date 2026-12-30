@@ -125,4 +125,6 @@ rollback;
 
 \ir db/free_practice_back.sql
 
+\ir db/shared_practices.sql
+
 \echo ALL DB TESTS PASSED
