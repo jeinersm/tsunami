@@ -82,3 +82,15 @@ test("a renamed test whose screen also changed still has its before", () => {
   assert.equal(readPng(`${dir}/report/comment/new name.png`).width, WIDTH * 2 + 20);
   fs.rmSync(dir, { recursive: true });
 });
+
+test("new screens are shown apart when even a thin line differs, and once when they look the same", () => {
+  const plain = from(1, 300), striped = [...from(1, 40), 8000, 8001, ...from(43, 258)];
+  const { out, dir } = run(
+    { kept: from(900, 100) },
+    { "a before june": plain, "b in june": striped, "c late june": striped, "d in july": plain, kept: from(900, 100) },
+  );
+  assert.match(out, /^### 2 changes to look at/);
+  assert.match(out, /\*\*Page a before june\.\*\* .* The same picture shows on 1 more screen\./);
+  assert.match(out, /\*\*Page b in june\.\*\* .* The same picture shows on 1 more screen\./);
+  fs.rmSync(dir, { recursive: true });
+});
