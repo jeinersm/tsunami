@@ -303,8 +303,8 @@ async function testSeasonal({ browser, base }) {
       ["2027-10-14T18:00:00Z", "rainbow", "Coming Out Day"],
       ["2027-10-25T18:00:00Z", "halloween", "Happy Halloween"],
       ["2027-11-01T06:00:00Z", "halloween", "Happy Halloween"],
-      ["2027-11-14T18:00:00Z", "trans-day", "Day of Remembrance"],
-      ["2027-11-20T18:00:00Z", "trans-day", "Day of Remembrance"],
+      ["2027-11-14T18:00:00Z", "trans-day", "Remembrance"],
+      ["2027-11-20T18:00:00Z", "trans-day", "Remembrance"],
       ["2027-11-25T18:00:00Z", "ribbon", "World AIDS Day"],
       ["2027-12-01T18:00:00Z", "ribbon", "World AIDS Day"],
     ]

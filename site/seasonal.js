@@ -57,7 +57,7 @@ const HOLIDAYS = [
   { on: (year) => sunday(year, "10-07"), look: "rainbow", label: "Castro Street Fair" },
   { on: () => "10-11", look: "rainbow", label: "Coming Out Day" },
   { on: () => "10-31", look: "halloween", label: "Happy Halloween", bar: "#1c1210" },
-  { on: () => "11-20", look: "trans-day", label: "Day of Remembrance" },
+  { on: () => "11-20", look: "trans-day", label: "Remembrance" },
   { on: () => "12-01", look: "ribbon", label: "World AIDS Day" },
 ];
 function holiday() {
