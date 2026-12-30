@@ -59,7 +59,7 @@ export function cancelPractice(p, urgentOnly, { act, isAdmin, modal, what }) {
         : "Everyone signed up is canceled. Card payments are refunded in full and members get the practice back.",
     }),
     canClosePool ? h("label", { class: "f" }, "Urgent pool closure / pivot note", note) : null,
-    canClosePool ? h("label", { class: "row" }, pin, "Pin the pool closure banner until practice ends") : null,
+    canClosePool ? h("label", { class: "check" }, pin, "Pin the pool closure banner until practice ends") : null,
     canClosePool
       ? h("p", { class: "muted", text: "A pinned note is public. Booked and waitlisted players are notified." })
       : null,

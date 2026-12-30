@@ -2,6 +2,7 @@
 // Player Account screen and its actions. Membership, credit, and close-account decisions come from the server.
 import { createAccountDetails, focusOn } from "./account-details.js?v=__BUILD__";
 import { createAccountMembership } from "./account-membership.js?v=__BUILD__";
+import { neutralCalendarTitle, setNeutralCalendarTitle } from "./booking.js?v=__BUILD__";
 import { payRow, sessionsBlock, teamupMemberships } from "./history-view.js?v=__BUILD__";
 import { fieldError } from "./problems.js?v=__BUILD__";
 import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
@@ -236,6 +237,47 @@ export function createAccount({
     );
     return box;
   }
+  function calendarPanel() {
+    const on = neutralCalendarTitle();
+    return h(
+      "section",
+      { class: "panel", id: "calendar-prefs" },
+      h("h2", { text: "Calendar" }),
+      h(
+        "label",
+        { class: "check" },
+        h("input", {
+          type: "checkbox",
+          id: "cal_neutral",
+          checked: on,
+          "aria-describedby": "cal-neutral-help",
+          onchange: (e) => {
+            const next = e.target.checked;
+            e.target.blur();
+            if (!setNeutralCalendarTitle(next)) {
+              e.target.checked = neutralCalendarTitle();
+              toast("This browser won't save this setting, so calendar entries will use the default.", true);
+              render();
+              return;
+            }
+            toast(
+              next
+                ? 'Calendar entries on this device will use "Pool".'
+                : 'Calendar entries on this device will use "SF Tsunami practice".',
+            );
+            render();
+          },
+        }),
+        h("span", { text: 'Use "Pool" as the calendar title instead of "SF Tsunami practice".' }),
+      ),
+      h("small", {
+        class: "muted",
+        id: "cal-neutral-help",
+        text:
+          "Applies to this device only, and only to practices added from now on. Also leaves the team name and app link out of the calendar entry.",
+      }),
+    );
+  }
   // Milestones and the season recap (20261225040000). The numbers come from my_season.
   function seasonPanel(season) {
     if (!season) return null;
@@ -458,6 +500,7 @@ export function createAccount({
       creditPanel(credit),
       packPanel(pack, credit),
       alertsPanel(),
+      calendarPanel(),
       cardChargePanel(me),
       seasonPanel(context.season),
       ...context.extras,
