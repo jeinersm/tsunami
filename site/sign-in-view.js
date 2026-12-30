@@ -181,7 +181,7 @@ export function authView() {
           h("b", { text: "New to water polo: " }),
           "Start with ",
           h("a", {
-            href: "https://www.ccsf.edu/courses",
+            href: "https://www.ccsf.edu/courses/spring-2027/beginning-water-polo-34563",
             target: "_blank",
             rel: "noopener",
             text: "CCSF's Beginning Water Polo class",

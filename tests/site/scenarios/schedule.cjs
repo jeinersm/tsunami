@@ -80,7 +80,9 @@ async function testSchedule({ browser, base }) {
       /swimsuit, goggles, a towel, and water/.test(expandedWelcome) &&
       /200 yards in under 5 minutes/.test(expandedWelcome) &&
       await t.p.locator('#welcome a[href="https://www.sftsunami.org/swim"]').isVisible() &&
-      await t.p.locator('#welcome a[href="https://www.ccsf.edu/courses"]').isVisible(),
+      await t.p.locator(
+        '#welcome a[href="https://www.ccsf.edu/courses/spring-2027/beginning-water-polo-34563"]',
+      ).isVisible(),
     "opening First time here? shows cost, two-day trial note, what to bring, and Tsunami Swim and CCSF links",
   );
   ok(
