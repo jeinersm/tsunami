@@ -14,12 +14,12 @@ insert into public.plans (id, name, amount_cents, "interval", interval_count, bi
 insert into public.plans (id, name, amount_cents, "interval", interval_count, billing) values
   (:'st_free', 'Steady comp', 0, 'month', 1, 'coach');
 insert into public.memberships (user_id, plan_id, status, source, current_period_end, grant_reason) values
-  (:'st_once', :'st_annual', 'active', 'once', '2002-06-01 19:00Z', null),
+  (:'st_once', :'st_annual', 'active', 'once', '2002-06-01 07:00Z', null),
   (:'st_sub', :'st_quarter', 'active', 'stripe', '2002-03-01 20:00Z', null),
   (:'st_teamup', :'st_annual', 'active', 'teamup', '2002-06-01 07:00Z', null),
   (:'st_comp', :'st_free', 'active', 'coach', null, 'scholarship');
 insert into public.payments (user_id, kind, description, amount_cents, stripe_id, created_at) values
-  (:'st_once', 'membership', 'Steady annual membership, Jun 1, 2001 to Jun 1, 2002', 60000, 'pi_st_once',
+  (:'st_once', 'membership', 'Steady annual membership, Jun 1, 2001 to May 31, 2002', 60000, 'pi_st_once',
    '2001-05-01 19:00Z'),
   (:'st_sub', 'membership', '1 x Steady quarterly', 16500, 'in_st_old', '2001-09-01 19:00Z'),
   (:'st_sub', 'membership', '1 x Steady quarterly', 16500, 'in_st_new', '2001-12-01 20:00Z');
@@ -28,7 +28,7 @@ insert into public.practices (id, title, starts_at, ends_at, fee_cents) values
 insert into public.signups (practice_id, user_id, role, status, paid_via) values
   (:'st_practice', :'st_comp', 'field', 'confirmed', 'comp');
 \i supabase/migrations/20270102020000_steady_money_reports.sql
-select pg_temp.chk('steady reports: a one-time purchase already made gets the days it was sold for',
+select pg_temp.chk('steady reports: a previous one-time purchase includes the last day printed on its receipt',
   (select covers_from = '2001-06-01' and covers_through = '2002-05-31' from public.payments
    where stripe_id = 'pi_st_once'));
 select pg_temp.chk('steady reports: ...a subscription''s newest payment gets its current days, and older ones none',
