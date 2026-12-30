@@ -134,4 +134,11 @@ rollback;
 -- ---- Fixes from the bug hunt of December 30, 2026 (20270104050000) ----
 \ir db/bug_hunt_fixes.sql
 
+-- ---- New and returning players (20270106140000 to 20270106160000) ----
+\ir db/first_practice_message.sql
+
+\ir db/check_in_answers.sql
+
+\ir db/visitor_letters.sql
+
 \echo ALL DB TESTS PASSED

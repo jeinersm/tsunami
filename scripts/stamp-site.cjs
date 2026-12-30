@@ -53,6 +53,8 @@ const imports = {
   "coach-payments.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-reports.js": ["practice-scheduling.js", "supabase-client.js", "view-helpers.js"],
   "safety.js": ["app-state.js", "view-helpers.js"],
+  "hello.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
+  "visitor-letter.js": ["supabase-client.js", "view-helpers.js"],
   "practice-costs.js": ["supabase-client.js", "view-helpers.js"],
   "treasurer-reports.js": ["coach-members.js", "practice-costs.js", "supabase-client.js", "view-helpers.js"],
   "coach-setup.js": [
@@ -73,7 +75,7 @@ const imports = {
   "coach-teamup.js": ["history-view.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-usawp.js": ["csv.js", "supabase-client.js", "view-helpers.js"],
   "coach-club.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
-  "checkin-radar.js": ["supabase-client.js", "view-helpers.js"],
+  "checkin-radar.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "coach-features.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "coach-cohorts.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-focus.js": ["supabase-client.js", "view-helpers.js"],
@@ -139,6 +141,7 @@ const loadedLater = {
   "app.js": [
     "account.js",
     "events-view.js",
+    "hello.js",
     "lifecycle.js",
     "new-player.js",
     "plays.js",
@@ -152,6 +155,7 @@ const loadedLater = {
     "team-news.js",
     "tournaments.js",
     "training.js",
+    "visitor-letter.js",
     "volunteers.js",
   ],
   "events-view.js": ["practice-scheduling.js"],

@@ -18,6 +18,7 @@ import {
   initials,
   isAdmin,
   isCoachOnly,
+  isEvent,
   isOwed,
   isPast,
   isStaff,
@@ -242,6 +243,15 @@ const planButton = (p) =>
       ),
   });
 
+const letterButton = (p) =>
+  p.start > S.now && !p.cancelled && !isEvent(p)
+    ? h("button", {
+      class: "btn sm",
+      text: "Visitor letter",
+      onclick: () => walkIn((m) => m.visitorLetterForm(p, act)),
+    })
+    : null;
+
 export function manageBlock(p) {
   const rows = S.coachSignups.filter((s) => s.practice_id === p.id).sort((
     a,
@@ -267,6 +277,7 @@ export function manageBlock(p) {
         !isPast(p) && !p.cancelled
           ? h("button", { class: "btn sm", text: "Invite", onclick: () => walkIn((m) => m.inviteForm(p, act)) })
           : null,
+        letterButton(p),
         p.start <= S.now && !p.cancelled
           ? h("button", {
             class: "btn sm",
@@ -538,6 +549,7 @@ export function staffBlock(p) {
       h("span", { class: "eyebrow", text: "Roster and attendance" }),
       h("small", { class: "muted", text: plural(going.length, "player") }),
       planButton(p),
+      letterButton(p),
       !p.cancelled && !isPast(p) && p.kind !== "event" && isStaff()
         ? h("button", { class: "btn sm", text: "Pool closure", onclick: () => cancelPractice(p, true) })
         : null,

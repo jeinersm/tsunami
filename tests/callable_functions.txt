@@ -250,3 +250,7 @@ public.my_new_players() | authenticated | own
 public.set_my_no_check_ins(boolean) | authenticated | own
 public.staff_mark_contacted(uuid,boolean) | authenticated | coach,own
 public.staff_set_no_check_ins(uuid,boolean) | authenticated | coach,own
+public.my_check_in() | authenticated | own
+public.answer_check_in(text) | authenticated | own
+public.staff_write_visitor_letter(uuid,text,text) | authenticated | coach,own
+public.visitor_letter(uuid) | anon | public

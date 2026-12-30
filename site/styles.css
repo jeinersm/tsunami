@@ -419,6 +419,7 @@ details.codebox input{flex:1;min-width:0;text-transform:uppercase}
 /* Coach: add someone after a session */
 .picks{margin:var(--sp-2) 0}
 .picks .pick{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:var(--sp-4) var(--sp-2);color:var(--text);font:inherit;cursor:pointer}
+.picks a.pick{text-decoration:none}
 .picks .pick:hover,.picks .pick:focus-visible{background:var(--foam)}
 fieldset.f{border:0;padding:0;margin:var(--sp-5) 0;display:grid;gap:var(--sp-4)}
 fieldset.f legend{font-weight:600;margin-bottom:var(--sp-3)}

@@ -85,17 +85,35 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
       .test(text),
     "check-in radar: a coach sees who stopped coming, with people away longer folded away",
   );
+  await quiet.getByRole("button", { name: "Email: Remy Regular" }).click();
+  const write = t.p.getByRole("dialog");
+  const mails = await write.locator("a.pick").evaluateAll((links) => links.map((a) => decodeURIComponent(a.href)));
   ok(
-    await quiet.getByRole("link", { name: "Email: Remy Regular" }).getAttribute("href") === "mailto:r-1@example.test",
-    "check-in radar: the coach writes the message in their own email",
+    mails.length === 3 &&
+      mails.every((m) => /^mailto:r-1@example\.test\?subject=Hi from SF Tsunami&body=Hi Remy,/.test(m)) &&
+      mails.every((m) => /\/#hello/.test(m) && !/\b(miss|gone|away|long|while|back)\b/i.test(m)),
+    "check-in radar: three first lines to choose from, none about how long they've been away, each with the answer link",
   );
-  await quiet.getByRole("button", { name: "Mark contacted: Remy Regular" }).click();
+  await write.locator("a.pick").first().evaluate((a) => a.addEventListener("click", (e) => e.preventDefault()));
+  await write.locator("a.pick").first().click();
   await t.p.getByText("Remy Regular is marked as contacted.").waitFor();
   await quiet.getByText("Regulars already contacted (1)").click();
   ok(
     /Contacted by Cody Coach on Dec 20, 2026/.test(await flat(quiet)),
     "check-in radar: the others see who wrote to someone and when",
   );
+  await t.p.evaluate(() => {
+    window.__FIXTURES.radar.find((r) => r.user_id === "r-1").answer = "soon";
+  });
+  await quiet.getByRole("button", { name: "Mark contacted: Nico Newcomer" }).click();
+  await t.p.getByText("Nico Newcomer is marked as contacted.").waitFor();
+  ok(
+    /Answered: Coming back soon/.test(await quiet.innerText()),
+    "check-in radar: coaches see what the player answered",
+  );
+  await quiet.getByText("Newcomers already contacted (1)").click();
+  await quiet.getByRole("button", { name: "Undo contacted: Nico Newcomer" }).click();
+  await quiet.getByRole("button", { name: "Mark contacted: Nico Newcomer" }).waitFor();
   await quiet.getByRole("button", { name: "Undo contacted: Remy Regular" }).click();
   await quiet.getByRole("button", { name: "Mark contacted: Remy Regular" }).waitFor();
   await quiet.getByRole("button", { name: "Don't contact: Nico Newcomer" }).click();
@@ -114,6 +132,77 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
   ok(
     !(await t.p.locator("#radar").count()),
     "check-in radar: hidden while the feature is off",
+  );
+  await done(t);
+
+  t = await page(browser, base, fixtures({ checkIn: { from: "Cody C.", answer: null } }), "#hello");
+  const hello = t.p.locator("#hello");
+  await hello.getByRole("heading", { name: "Cody C. says hi" }).waitFor();
+  await hello.getByRole("button", { name: "Injured, but I miss you all" }).click();
+  await hello.getByText("Heal up, and come say hi anytime.").waitFor();
+  ok(
+    t.calls.some((c) => c.name === "answer_check_in" && c.values.p_answer === "injured") &&
+      /Coaches and admins can see your answer/.test(await hello.innerText()),
+    "check-in answers: one tap answers, and the page says who can see it",
+  );
+  await done(t);
+  t = await page(browser, base, fixtures(), "#hello");
+  await t.p.getByText("There's no message to answer right now.").waitFor();
+  ok(
+    await t.p.locator("#hello").getByRole("link", { name: "See practices" }).isVisible(),
+    "check-in answers: no message",
+  );
+  await done(t);
+
+  const letterId = "11111111-2222-3333-4444-555555555555";
+  const letter = {
+    practice_id: "p-open",
+    title: "Balboa Pool",
+    address: "51 Havelock St, San Francisco",
+    starts_at: "2027-01-09T17:00:00Z",
+    ends_at: "2027-01-09T19:00:00Z",
+    fee_cents: 1500,
+    cancelled: false,
+    greeter: "Vi, in the red cap",
+    note: "Ring the bell.",
+  };
+  t = await page(browser, base, fixtures({ session: null, letter }), "#visit/" + letterId);
+  const visit = t.p.locator("#visit");
+  await visit.getByRole("heading", { name: "Come play with SF Tsunami" }).waitFor();
+  const says = await flat(visit);
+  ok(
+    /When: Saturday, January 9, 9:00 AM to 11:00 AM/.test(says) && /Where: Balboa Pool, 51 Havelock St/.test(says) &&
+      /Price: \$15, paid in the app/.test(says) && /Who will meet you: Vi, in the red cap/.test(says) &&
+      /Ring the bell\./.test(says) &&
+      await visit.getByRole("link", { name: "Sign in and book" }).getAttribute("href") === "#practice-p-open",
+    "visitor letter: signed out, it shows when, where, the price, who will meet them and how to book",
+  );
+  await done(t);
+  t = await page(
+    browser,
+    base,
+    fixtures({ session: null, letter: { ...letter, cancelled: true } }),
+    "#visit/" + letterId,
+  );
+  await t.p.getByText("This practice is canceled.").waitFor();
+  ok(!await t.p.getByRole("link", { name: "Sign in and book" }).count(), "visitor letter: a canceled practice says so");
+  await done(t);
+  t = await page(browser, base, fixtures({ session: null }), "#visit/" + letterId);
+  await t.p.getByRole("heading", { name: "This link has expired" }).waitFor();
+  ok(true, "visitor letter: an old link says it has expired");
+  await done(t);
+  t = await page(browser, base, coachFixtures(), "#practices");
+  await t.p.locator("#p-p-open").getByRole("button", { name: "Coach tools" }).click();
+  await t.p.getByRole("button", { name: "Visitor letter" }).first().click();
+  const form = t.p.getByRole("dialog");
+  await form.getByLabel("Who will meet them").fill("Vi");
+  await form.getByRole("button", { name: "Copy the link" }).click();
+  await t.p.waitForFunction((id) =>
+    document.body.innerText.includes("Link copied") ||
+    [...document.querySelectorAll("textarea")].some((x) => x.value.includes("/#visit/" + id)), letterId);
+  ok(
+    t.calls.some((c) => c.name === "staff_write_visitor_letter" && c.values.p_greeter === "Vi"),
+    "visitor letter: staff say who will meet them and copy the link",
   );
   await done(t);
 

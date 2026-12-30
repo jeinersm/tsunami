@@ -569,7 +569,9 @@ async function testBooking({ browser, base }) {
   // Straight after a practice, next week's at the same time and pool is offered without the three weeks.
   const justWent = (hoursAgo, last = {}, prices = {}) => {
     const F = regular([1]), next = F.tables.practices.find((p) => p.id === "p-member");
-    const start = Date.parse(next.starts_at), end = Date.parse(next.ends_at), shift = Date.now() - hoursAgo * 36e5 - end;
+    const start = Date.parse(next.starts_at),
+      end = Date.parse(next.ends_at),
+      shift = Date.now() - hoursAgo * 36e5 - end;
     const at = (ms) => new Date(ms).toISOString();
     Object.assign(next, { starts_at: at(start + shift + 7 * 864e5), ends_at: at(end + shift + 7 * 864e5) });
     if (next.opens_at) next.opens_at = at(start + shift);

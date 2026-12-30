@@ -512,7 +512,9 @@ let activeRefresh = null;
 function refresh({ background = false, replace = false, updateRoster = false } = {}) {
   if (S.authKnown) syncClubAlerts(replace);
   if (S.view !== "tournaments") syncTournamentWeeks();
-  if (!sb || !S.authKnown || S.view === "training" || S.view === "sets" || S.view === "new-player") {
+  if (
+    !sb || !S.authKnown || S.view === "training" || S.view === "sets" || S.view === "new-player" || S.view === "visit"
+  ) {
     render();
     return Promise.resolve();
   }
@@ -581,7 +583,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         else if (view === "tournaments") data = await readTournamentScreen();
         else if (view === "safety") data = { settings: await readSettings() };
         else if (view === "events") data = await readEventsScreen();
-        else if (view === "news") data = S.settings ? {} : { settings: await readSettings() };
+        else if (view === "news" || view === "hello") data = S.settings ? {} : { settings: await readSettings() };
         else data = await readPracticeScreen(uid, managed, opened, current, practiceBatch1);
       }
       if (!current()) return;
@@ -807,6 +809,10 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     );
     return;
   }
+  if (S.view === "visit") {
+    renderLetter(app);
+    return;
+  }
   if (!S.authKnown) {
     fill(app, loading("Loading practices…", false));
     return;
@@ -859,6 +865,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       news: "Loading announcements…",
       tournaments: "Loading tournaments…",
       safety: "Loading…",
+      hello: "Loading…",
       events: "Loading events…",
     };
     const back = S.view === "practices" ? null : h("a", { href: "#practices", class: "link", text: "← Practices" });
@@ -880,6 +887,10 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   }
   if (S.view === "news" && !S.me?.closed_at) {
     renderTeamNews(app);
+    return;
+  }
+  if (S.view === "hello" && !S.me?.closed_at) {
+    renderHello(app);
     return;
   }
   if ((S.me?.closed_at || S.view === "account") && !accountInst) {
@@ -962,6 +973,18 @@ function renderSafety(app) {
     if (S.view !== "safety" || !page.showSafety(app, [clubAlertsBanner(), primaryNav()])) return;
     if (S.toTop) scrollTo(0, 0);
     S.toTop = false;
+  });
+}
+// A visiting player's letter, by its link. It works signed out.
+function renderLetter(app) {
+  import("./visitor-letter.js?v=__BUILD__").then((page) => {
+    if (S.view === "visit") page.showLetter(app, location.hash.split("/")[1] || "");
+  });
+}
+// Where a player answers a coach's check-in message.
+function renderHello(app) {
+  import("./hello.js?v=__BUILD__").then((page) => {
+    if (S.view === "hello") page.showHello(app, [...clubAlertsBanner(), primaryNav()].filter(Boolean), act);
   });
 }
 function renderTeamNews(app) {
@@ -1192,6 +1215,8 @@ function route() {
       "tournaments",
       "safety",
       "events",
+      "hello",
+      "visit",
     ]
       .includes(x)
     ? x

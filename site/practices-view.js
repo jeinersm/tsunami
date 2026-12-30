@@ -116,7 +116,13 @@ function rebookRow() {
   return h(
     "div",
     { class: "need again", "data-k": "again:" + p.id },
-    h("div", {}, h("b", { text: (justWent ? "Same time next " : "Same as last ") + day + "?" }), " ", h("span", { text: spot + ", " + when + "." })),
+    h(
+      "div",
+      {},
+      h("b", { text: (justWent ? "Same time next " : "Same as last ") + day + "?" }),
+      " ",
+      h("span", { text: spot + ", " + when + "." }),
+    ),
     h("button", {
       class: "btn sm",
       text: "Book it",
