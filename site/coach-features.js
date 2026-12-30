@@ -138,8 +138,9 @@ export const FEATURES = [
     key: "award_jar",
     group: "Community",
     name: "Award jar",
-    on: "Players can write down things that deserve an award. Coaches read the notes in December and January.",
-    off: "The jar is hidden from players and coaches. Its notes are still deleted after January 31.",
+    on:
+      "Players write down moments that deserve an award during the year. Coaches read the notes in December and January to pick award names.",
+    off: "Players and coaches can't open the award jar. Notes already in it are deleted after January 31.",
   },
 ];
 

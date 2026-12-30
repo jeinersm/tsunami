@@ -31,7 +31,7 @@ function noteRow(note, act, buttons) {
         text: "Remove",
         "aria-label": "Remove " + (note.title || note.note),
         onclick: async () => {
-          if (await ask("Remove this note?", "It will be deleted from the jar.", "Remove", true)) {
+          if (await ask("Remove this note?", "The note will be deleted.", "Remove", true)) {
             act(() => rpc("remove_award_note", { p_id: note.id }), "Note removed.");
           }
         },
@@ -45,7 +45,7 @@ export function jarNotes(feed, act, onUse = null) {
   return h(
     "section",
     { class: "panel", id: "jar-notes" },
-    h("h3", { text: (onUse ? "Award jar notes from " : "Notes from ") + feed.reading }),
+    h("h3", { text: (onUse ? "Award jar notes from " : "Players' notes from ") + feed.reading }),
     h("p", {
       class: "muted",
       text: "Keep players' names out of the award titles.",
@@ -127,7 +127,7 @@ export function awardJarPage(feed, act) {
     ...top,
     ...explain(
       "When something at practice deserves an award, write it down here.",
-      "Coaches read the notes in December and January and use them to pick the end-of-year awards. The app doesn't show them who wrote a note. All notes are deleted after January 31. You can remove yours before then.",
+      "Coaches read the notes in December and January and use them to pick the end-of-year awards. They see the notes without names. You can remove your notes at any time, and all notes are deleted after January 31.",
     ),
     form(act),
     feed.mine.length

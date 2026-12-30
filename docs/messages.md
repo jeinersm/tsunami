@@ -417,8 +417,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 
 ## Questions before doing something
 
-- It will be deleted from the jar. _(award-jar.js)_
 - Remove this note? _(award-jar.js)_
+- The note will be deleted. _(award-jar.js)_
 - Cancel spot _(booking.js)_
 - Cancel your spot? _(booking.js)_
 - Give up this spot? _(booking.js)_
