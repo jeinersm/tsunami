@@ -96,6 +96,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Confirming your payment with Stripe. This usually takes a few seconds. _(booking.js)_
 - Check-in for this has closed. _(coach-checkin.js)_
 - Check-in opens at … (… minutes before). _(coach-checkin.js)_
+- Showing saved offline check-in list. _(coach-checkin.js)_
 - Showing saved offline copy (auto-clears after practice). _(coach-checkin.js)_
 - Still owed _(coach-checkin.js)_
 - You can pick teams now. _(coach-checkin.js)_
@@ -480,6 +481,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No one right now. _(checkin-radar.js)_
 - Check-in is for coaches. Ask an admin if you need access. _(coach-checkin.js)_
 - Couldn't load the roster (…). Check your connection and try again. _(coach-checkin.js)_
+- Emergency details need a connection. No sheet was saved on this device. _(coach-checkin.js)_
 - Loading the roster… _(coach-checkin.js)_
 - No confirmed players on this roster. _(coach-checkin.js)_
 - That session isn't in the list anymore. Pick another one. _(coach-checkin.js, practice-plan.js)_
