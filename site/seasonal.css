@@ -79,7 +79,7 @@
 /* What a tap on the header throws (toss in seasonal.js). */
 .bits{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:30}
 .bits i{position:absolute;left:0;top:0;width:8px;height:13px}
-.bits .sequin{width:11px;height:11px;border-radius:50%}
+.bits .sequin{width:11px;height:11px;border-radius:var(--r-pill)}
 .bits .egg{width:16px;height:21px;border-radius:50%/60% 60% 40% 40%}
 .bits .hanky{width:20px;height:20px}
 .bits .heart{width:24px;height:22px;background:url("seasonal/heart.svg") center/contain no-repeat}
