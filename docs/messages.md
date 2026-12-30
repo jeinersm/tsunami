@@ -21,6 +21,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't save that. Check your connection and try again. _(app.js)_
 - We couldn't reach the server. Check your connection, then check this page before trying again. _(app.js)_
 - Pick the player first. _(coach-checkin.js)_
+- Enter 0 to 90 days of notice. _(coach-club.js)_
+- Enter a quorum from 1% to 100%. _(coach-club.js)_
 - Choose a first day. _(coach-cohorts.js)_
 - Choose a last day. _(coach-cohorts.js)_
 - Days of the week _(coach-cohorts.js)_
@@ -266,6 +268,11 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - … Checked in.… Added, but check-in didn't save. Tap their name to retry. _(coach-checkin.js)_
 - Deadline removed. _(coach-club.js)_
 - Deadline saved. _(coach-club.js)_
+- Enter 0 to 90 days of notice. _(coach-club.js)_
+- Enter a quorum from 1% to 100%. _(coach-club.js)_
+- Voting list removed. _(coach-club.js)_
+- Voting list saved. _(coach-club.js)_
+- Voting rules saved. _(coach-club.js)_
 - Choose a first day. _(coach-cohorts.js)_
 - Choose a last day. _(coach-cohorts.js)_
 - Days of the week _(coach-cohorts.js)_
@@ -446,6 +453,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - This replaces current assignments and includes everyone in Unassigned. _(coach-checkin.js)_
 - player… from the removed teams to Unassigned? _(coach-checkin.js)_
 - Remove this deadline?… leaves Club records. _(coach-club.js)_
+- Remove this voting list? _(coach-club.js)_
 - If they have an invitation they haven't used, they lose it. The app doesn't tell them, and they can join the waitlist again. _(coach-new-players.js)_
 - Take off the waitlist _(coach-new-players.js)_
 - Take … off the waitlist? _(coach-new-players.js)_

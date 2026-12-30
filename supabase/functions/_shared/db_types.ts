@@ -129,6 +129,7 @@ export interface DbFunctions {
   coach_remove_team_news: { p_id: string | null };
   coach_remove_tournament_player: { p_tournament: string | null; p_user: string | null };
   coach_remove_video_clip: { p_id: string | null };
+  coach_remove_voting_list: { p_id: string | null };
   coach_renewal_handoff: Record<string, never>;
   coach_renewals: { p_days?: number | null };
   coach_review_money_problem: { p_stripe_id: string | null; p_note: string | null };
@@ -143,6 +144,7 @@ export interface DbFunctions {
   coach_save_tournament_caps: { p_tournament: string | null; p_caps: Json | null };
   coach_save_tournament_extras: { p_tournament: string | null; p_divisions: string[] | null; p_silver: boolean | null; p_shifts: number | null; p_travel: boolean | null; p_note: string | null };
   coach_save_video_clip: { p_kind: string | null; p_target: string | null; p_title: string | null; p_url: string | null };
+  coach_save_voting_list: { p_meeting: string | null; p_held_on: string | null; p_note?: string | null };
   coach_set_blocked: { p_user: string | null; p_blocked: boolean | null; p_note: string | null; p_until?: string | null };
   coach_set_bookings_paused: { p_paused: boolean | null; p_note?: string | null };
   coach_set_cleared: { p_user: string | null; p_cleared: boolean | null };
@@ -193,6 +195,7 @@ export interface DbFunctions {
   coach_usawp_stage: { p_file: string | null; p_rows: Json | null };
   coach_usawp_undo: { p_answer: string | null };
   coach_volunteer_record: { p_from: string | null; p_to: string | null };
+  coach_voting_lists: Record<string, never>;
   coach_voting_members: Record<string, never>;
   coach_waive_owed: { p_signup: string | null };
   code_live_at: { c: unknown | null; p_at: string | null };
@@ -252,6 +255,7 @@ export interface DbFunctions {
   forget_closed_referee: Record<string, never>;
   forget_closed_skills: Record<string, never>;
   forget_closed_tournament_answers: Record<string, never>;
+  forget_closed_voter: Record<string, never>;
   guard_bookings_pause: Record<string, never>;
   guard_features: Record<string, never>;
   guard_pack_credit: Record<string, never>;
@@ -282,6 +286,7 @@ export interface DbFunctions {
   log_report_opened: { p_report: string | null; p_from: string | null; p_to: string | null };
   log_safety_settings: Record<string, never>;
   log_stripe_dispute: { p_action: string | null; p_dispute_id: string | null; p_summary: string | null; p_details: Json | null };
+  log_voting_settings: Record<string, never>;
   log_waitlist_settings: Record<string, never>;
   member_covers: { p_user: string | null; p_start: string | null };
   member_covers_at: { p_user: string | null; p_at: string | null };
@@ -626,6 +631,7 @@ export interface DbFunctionReturns {
   coach_remove_team_news: null;
   coach_remove_tournament_player: null;
   coach_remove_video_clip: null;
+  coach_remove_voting_list: null;
   coach_renewal_handoff: { name: string | null; email: string | null; teamup_membership: string | null; teamup_type: string | null; teamup_next_charge: string | null; covered_until: string | null; connected: boolean | null; tsunami_plan: string | null; tsunami_status: string | null; tsunami_until: string | null; tsunami_renews: boolean | null; billing_owner: string | null; action: string | null; needs_attention: boolean | null }[];
   coach_renewals: { user_id: string | null; name: string | null; plan: string | null; amount_cents: number | null; renews_on: string | null; ends: boolean | null; source: string | null }[];
   coach_review_money_problem: null;
@@ -640,6 +646,7 @@ export interface DbFunctionReturns {
   coach_save_tournament_caps: null;
   coach_save_tournament_extras: null;
   coach_save_video_clip: string | null;
+  coach_save_voting_list: string | null;
   coach_set_blocked: null;
   coach_set_bookings_paused: Json;
   coach_set_cleared: null;
@@ -690,6 +697,7 @@ export interface DbFunctionReturns {
   coach_usawp_stage: Json;
   coach_usawp_undo: null;
   coach_volunteer_record: Json;
+  coach_voting_lists: Json;
   coach_voting_members: Json;
   coach_waive_owed: null;
   code_live_at: boolean | null;
@@ -749,6 +757,7 @@ export interface DbFunctionReturns {
   forget_closed_referee: unknown;
   forget_closed_skills: unknown;
   forget_closed_tournament_answers: unknown;
+  forget_closed_voter: unknown;
   guard_bookings_pause: unknown;
   guard_features: unknown;
   guard_pack_credit: unknown;
@@ -779,6 +788,7 @@ export interface DbFunctionReturns {
   log_report_opened: null;
   log_safety_settings: unknown;
   log_stripe_dispute: boolean | null;
+  log_voting_settings: unknown;
   log_waitlist_settings: unknown;
   member_covers: boolean | null;
   member_covers_at: boolean | null;
