@@ -10,6 +10,7 @@ if (!site || !/^[0-9a-f]{12}$/.test(build || "")) {
 const imports = {
   "app.js": [
     "app-state.js",
+    "curtain.js",
     "practices-view.js",
     "problems.js",
     "saved-schedule.js",
@@ -31,6 +32,7 @@ const imports = {
   "account.js": [
     "account-details.js",
     "account-membership.js",
+    "curtain.js",
     "history-view.js",
     "problems.js",
     "supabase-client.js",
@@ -72,6 +74,7 @@ const imports = {
   "off-stripe.js": ["supabase-client.js", "view-helpers.js"],
   "referees.js": ["supabase-client.js", "view-helpers.js"],
   "csv.js": [],
+  "curtain.js": ["saved-schedule.js", "view-helpers.js"],
   "coach-practices.js": ["supabase-client.js", "view-helpers.js"],
   "history-view.js": ["view-helpers.js"],
   "install-help.js": ["app-state.js", "view-helpers.js"],
@@ -100,7 +103,7 @@ const imports = {
   "season.js": ["app-state.js", "view-helpers.js"],
   "seasonal.js": ["app-state.js", "view-helpers.js"],
   "pull.js": ["app-state.js", "view-helpers.js"],
-  "offline-page.js": ["saved-schedule.js", "view-helpers.js"],
+  "offline-page.js": ["curtain.js", "saved-schedule.js", "view-helpers.js"],
   "saved-schedule.js": ["view-helpers.js"],
   "problems.js": ["view-helpers.js"],
   "practice-scheduling.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
@@ -188,7 +191,8 @@ if (
 }
 for (const [file, dependencies] of Object.entries(imports)) {
   for (const dependency of dependencies) {
-    if (!source[file].includes(`from "./${dependency}?v=${build}";`)) {
+    const address = `"./${dependency}?v=${build}";`;
+    if (!source[file].includes(`from ${address}`) && !source[file].includes(`import ${address}`)) {
       throw new Error(`${file} must import ${dependency} with the build version.`);
     }
     fs.accessSync(path.join(site, dependency), fs.constants.R_OK);

@@ -15,7 +15,6 @@ interface Window {
     about(): { p_screen: string; p_build: string; p_browser: string; p_details: string };
     caught(error: unknown): void;
   };
-  TSUNAMI_CURTAIN?: { drop(): void };
 }
 
 interface Navigator {

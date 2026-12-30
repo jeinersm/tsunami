@@ -61,7 +61,7 @@ const { coachFixtures } = require("../staff-fixtures.cjs");
 // both and 3 KB, within the budgets because account.js now loads later. Each extra file adds about 25 ms here (this
 // server speaks HTTP/1.1, 6 requests at a time), so split the first screen's files sparingly. Coach tools no longer
 // loads account-membership.js for two small helpers, which are in view-helpers.js now.
-// Dec 30: the curtain (curtain.js, 2 KB), which works without the rest of the app: one more file on both, so
+// Dec 30: the curtain (curtain.js, 2 KB), ready before it is needed: one more file on both, so
 // coach tools goes from 28 to 29.
 const BUDGETS = [
   {

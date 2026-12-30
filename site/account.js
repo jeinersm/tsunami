@@ -3,6 +3,7 @@
 import { createAccountDetails, focusOn } from "./account-details.js?v=__BUILD__";
 import { createAccountMembership } from "./account-membership.js?v=__BUILD__";
 import { neutralCalendarTitle, reminderPicker, setNeutralCalendarTitle } from "./booking.js?v=__BUILD__";
+import { dropCurtain } from "./curtain.js?v=__BUILD__";
 import { payRow, sessionsBlock, teamupMemberships } from "./history-view.js?v=__BUILD__";
 import { fieldError } from "./problems.js?v=__BUILD__";
 import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
@@ -304,7 +305,7 @@ export function createAccount({
       h(
         "div",
         { class: "row end" },
-        h("button", { class: "btn", text: "Try it", onclick: () => window.TSUNAMI_CURTAIN?.drop() }),
+        h("button", { class: "btn", text: "Try it", onclick: dropCurtain }),
       ),
     );
   }

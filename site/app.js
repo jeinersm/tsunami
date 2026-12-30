@@ -61,6 +61,7 @@ import {
   readClubEvents,
   syncClubAlerts,
 } from "./practices-view.js?v=__BUILD__";
+import { dropCurtain } from "./curtain.js?v=__BUILD__";
 import { clearProblems, keepProblems, showProblem, whereTapped } from "./problems.js?v=__BUILD__";
 import {
   forgetSchedule,
@@ -695,7 +696,7 @@ function primaryNav() {
       "data-k": "curtain",
       text: "Hide",
       "aria-label": "Hide: show a plain swim schedule",
-      onclick: () => window.TSUNAMI_CURTAIN?.drop(),
+      onclick: dropCurtain,
     }),
   );
 }
