@@ -68,6 +68,8 @@ jobs:
           mkdir -p "$work"
           git worktree add --detach "$work/main" HEAD^1
           ln -s "$PWD/tests/site/node_modules" "$work/main/tests/site/node_modules"
+          # Both are photographed the same way, so a change in how pictures are taken isn't a change on every screen.
+          cp tests/site/screens.cjs tests/site/screen-changes.cjs "$work/main/tests/site/"
           suite="$work/main/tests/site/smoke.cjs"
           if [ ! -f "$work/main/tests/site/parts.cjs" ]; then suite=tests/site/smoke.cjs; fi
           declare -A runs

@@ -70,3 +70,15 @@ test("a renamed test is not a change; a removed screen is said in words", () => 
   assert(!out.includes("renamed"));
   fs.rmSync(dir, { recursive: true });
 });
+
+test("a renamed test whose screen also changed still has its before", () => {
+  const { out, dir } = run(
+    { "old name": from(1, 100), kept: from(500, 100) },
+    { "new name": [...from(1, 40), ...from(700, 20), ...from(41, 60)], kept: from(500, 100) },
+  );
+  assert.match(out, /^### 1 change to look at/);
+  assert.match(out, /\*\*Page new name\.\*\* Before on the left, after on the right\./);
+  assert(!out.includes("No longer pictured"));
+  assert.equal(readPng(`${dir}/report/comment/new name.png`).width, WIDTH * 2 + 20);
+  fs.rmSync(dir, { recursive: true });
+});
