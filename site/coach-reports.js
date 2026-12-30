@@ -21,7 +21,7 @@ import {
 const REPORTS = [
   ["problems", "Problems", "Items to review and payment sync"],
   ["money", "Money", "Revenue and refunds"],
-  ["treasurer", "Treasurer (501c3)", "Financial aid, deferred revenue and pool permits"],
+  ["treasurer", "Treasurer (501c3)", "Financial aid, deferred revenue and practice costs"],
   ["attendance", "Attendance", "Attendance by week and session"],
   ["members", "Members", "Renewals, birthdays, account credit and pauses"],
   ["volunteers", "Volunteers", "Finished shifts and ABC certificates"],
