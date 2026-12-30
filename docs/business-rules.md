@@ -139,6 +139,9 @@ Migration from TeamUp
   the next.
 - **Drag names** (`profiles.drag_name`, `save_my_drag_name`): optional. `practice_roster` gives one out only in the week
   of Splish, while Club events is on, and only to people who may see that player's name.
+- **Pronouns** (`profiles.pronouns_shown`, `set_pronouns_shown`): only staff see them until the player turns on "Show
+  teammates my pronouns". Then `practice_roster` gives them to people who may see that player's name. "Prefer not to
+  answer" is never shown, and emptying the pronouns turns it off.
 - **Season** (`my_season`): a calendar year, Pacific time. Practices,
   Olympic Club sessions and bootcamps count once they end, unless marked a no-show; events don't.
   Someone whose last one was over 60 days ago gets a "Welcome back!" when they book again.

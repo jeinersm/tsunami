@@ -601,10 +601,11 @@ function rosterBlock(p, b) {
     // Unlinked TeamUp bookings expose no account ID or private identifying details.
     const key = x.user_id ? "player:" + x.user_id : JSON.stringify(["teamup", x.display_name, x.role, x.created_at]);
     const you = S.session && x.user_id === S.session.user.id ? " (you)" : "";
+    const name = x.display_name + (x.pronouns ? " (" + x.pronouns + ")" : "");
     return h(
       "div",
       { class: "r", "data-k": key },
-      h("span", { text: x.display_name + (x.drag_name ? ", a.k.a. " + x.drag_name : "") + you }),
+      h("span", { text: name + (x.drag_name ? ", a.k.a. " + x.drag_name : "") + you }),
       h("span", { text: detail }),
     );
   };
