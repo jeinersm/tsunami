@@ -49,7 +49,13 @@ async function testNewVersions({ browser }) {
       "practice-scheduling.js",
     ];
     // Loaded only when a coach opens the TeamUp or USA Water Polo tab, or uploads a CSV.
-    const SETUP_MODULES = ["coach-setup.js", "coach-setup-club.js", "coach-setup-plans.js", "coach-features.js"];
+    const SETUP_MODULES = [
+      "coach-setup.js",
+      "coach-setup-club.js",
+      "coach-setup-plans.js",
+      "coach-cohorts.js",
+      "coach-features.js",
+    ];
     const TAB_MODULES = ["coach-teamup.js", "coach-usawp.js", "csv.js"];
     // Waits, because the coach tools' code can still be loading after the page a coach opened has drawn.
     const hasVersion = (
