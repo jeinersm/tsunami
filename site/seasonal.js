@@ -47,7 +47,7 @@ function easter(year) {
 const HOLIDAYS = [
   { on: easter, look: "easter", label: "Hunky Jesus week" },
   { on: () => "03-31", look: "trans-day", label: "Trans Visibility Week" },
-  { on: () => "04-26", look: "lesbian", label: "Lesbian Visibility Week" },
+  { on: () => "04-26", look: "lesbian", label: "Lesbian Visibility" },
   { on: (year) => EUROVISION[year], look: "eurovision", label: "Douze points" },
   { on: () => "05-22", look: "rainbow", label: "Harvey Milk Day" },
   { on: () => "06-26", look: "rings", label: "Marriage Equality Day" },
@@ -57,7 +57,7 @@ const HOLIDAYS = [
   { on: (year) => sunday(year, "10-07"), look: "rainbow", label: "Castro Street Fair" },
   { on: () => "10-11", look: "rainbow", label: "Coming Out Day" },
   { on: () => "10-31", look: "halloween", label: "Happy Halloween", bar: "#1c1210" },
-  { on: () => "11-20", look: "trans-day", label: "Trans Day of Remembrance" },
+  { on: () => "11-20", look: "trans-day", label: "Day of Remembrance" },
   { on: () => "12-01", look: "ribbon", label: "World AIDS Day" },
 ];
 function holiday() {

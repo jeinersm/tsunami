@@ -279,10 +279,10 @@ async function testSeasonal({ browser, base }) {
       ["2027-04-04T18:00:00Z", "trans-day", "Trans Visibility Week"], // so it runs on, for seven days in all
       ["2028-04-16T18:00:00Z", "easter", "Hunky Jesus week"],
       ["2027-04-01T06:00:00Z", "trans-day", "Trans Visibility Week"],
-      ["2027-04-20T18:00:00Z", "lesbian", "Lesbian Visibility Week"],
-      ["2027-04-26T18:00:00Z", "lesbian", "Lesbian Visibility Week"],
+      ["2027-04-20T18:00:00Z", "lesbian", "Lesbian Visibility"],
+      ["2027-04-26T18:00:00Z", "lesbian", "Lesbian Visibility"],
       ["2038-04-25T18:00:00Z", "easter", "Hunky Jesus week"], // the latest Easter there is
-      ["2038-05-02T18:00:00Z", "lesbian", "Lesbian Visibility Week"],
+      ["2038-05-02T18:00:00Z", "lesbian", "Lesbian Visibility"],
       ["2027-05-09T18:00:00Z", "eurovision", "Douze points"],
       ["2027-05-15T18:00:00Z", "eurovision", "Douze points"],
       ["2027-05-16T18:00:00Z", "rainbow", "Harvey Milk Day"],
@@ -303,8 +303,8 @@ async function testSeasonal({ browser, base }) {
       ["2027-10-14T18:00:00Z", "rainbow", "Coming Out Day"],
       ["2027-10-25T18:00:00Z", "halloween", "Happy Halloween"],
       ["2027-11-01T06:00:00Z", "halloween", "Happy Halloween"],
-      ["2027-11-14T18:00:00Z", "trans-day", "Trans Day of Remembrance"],
-      ["2027-11-20T18:00:00Z", "trans-day", "Trans Day of Remembrance"],
+      ["2027-11-14T18:00:00Z", "trans-day", "Day of Remembrance"],
+      ["2027-11-20T18:00:00Z", "trans-day", "Day of Remembrance"],
       ["2027-11-25T18:00:00Z", "ribbon", "World AIDS Day"],
       ["2027-12-01T18:00:00Z", "ribbon", "World AIDS Day"],
     ]
