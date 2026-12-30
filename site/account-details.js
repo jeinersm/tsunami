@@ -1,6 +1,7 @@
 // @ts-check
 // The player's own details on the Account page: the profile form, agreements, USA Water Polo notices and
 // cap numbers.
+import { fieldError } from "./problems.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   add,
@@ -159,6 +160,32 @@ const PROFILE_KEYS = [
   "medical_notes",
   "allergies",
 ];
+const PROFILE_ERROR_STEPS = [
+  [/first name/i, 0, "a_first_name"],
+  [/last name/i, 0, "a_last_name"],
+  [/legal name/i, 0, "a_legal_name"],
+  [/emergency contact phone/i, 1, "a_emergency_phone"],
+  [/phone number/i, 0, "a_phone"],
+  [/date of birth/i, 0, "a_birthday"],
+  [/gender/i, 0, "a_gender"],
+  [/pronouns/i, 0, "a_pronouns"],
+  [/street address/i, 1, "a_address_line1"],
+  [/city/i, 1, "a_city"],
+  [/state/i, 1, "a_region"],
+  [/zip code/i, 1, "a_postcode"],
+  [/country/i, 1, "a_country"],
+  [/emergency contact name/i, 1, "a_emergency_name"],
+  [/emergency contact relationship/i, 1, "a_emergency_relationship"],
+  [/usa water polo number/i, 2, "a_usaw_number"],
+  [/usa water polo membership expiration/i, 2, "a_usaw_expires"],
+];
+function stepForProfileError(message) {
+  const text = String(message || "");
+  const missing = text.match(/^Please fill in:\s*(.+?)\.?$/i);
+  const first = missing ? missing[1].split(",")[0].trim() : text;
+  const hit = PROFILE_ERROR_STEPS.find(([re]) => re.test(first));
+  return hit ? { step: hit[1], field: hit[2] } : null;
+}
 
 // ui() is the Account page's state (account.js), which starts again when someone else signs in.
 export function createAccountDetails({ act, render, ui, startEditing }) {
@@ -267,14 +294,28 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
     const goStep = (n) => {
       state.detailsStep = Math.max(0, Math.min(DETAIL_STEPS.length - 1, n));
       render();
-      focusOn("details");
+      document.getElementById("details-step-label")?.scrollIntoView({ block: "start" });
+      focusOn("details-step-label");
     };
     const save = () =>
       act(async () => {
         const body = Object.fromEntries(PROFILE_KEYS.map((k) => [k, (d[k] || "").trim()]));
         body.gender = joinMulti(d.gender);
         body.pronouns = joinMulti(d.pronouns);
-        await rpc("confirm_my_profile", { p: body });
+        try {
+          await rpc("confirm_my_profile", { p: body });
+        } catch (err) {
+          const target = stepForProfileError(err?.message);
+          if (target) {
+            if (target.step !== step) {
+              state.detailsStep = target.step;
+              render();
+              document.getElementById("details-step-label")?.scrollIntoView({ block: "start" });
+            }
+            throw fieldError(err.message, target.field);
+          }
+          throw err;
+        }
         state.draft = null;
         state.detailsStep = 0;
         state.editDetails = false;
@@ -334,14 +375,14 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
         }),
         multiField(
           "Gender",
-          "Choose any that fit. Used for tournament divisions and club records.",
+          "Choose any that fit. Helps the club understand who plays here and plan teams and events.",
           d.gender,
           GENDERS,
           "a_gender",
         ),
         multiField(
           "Pronouns",
-          "Choose any that fit. Helps coaches and teammates address you on deck.",
+          "Choose any that fit. Helps coaches address you on deck.",
           d.pronouns,
           PRONOUNS,
           "a_pronouns",
@@ -352,7 +393,8 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
         h("p", {
           id: "address-help",
           class: "muted",
-          text: "Home address is required for USA Water Polo insurance and club records; coaches can view it.",
+          text:
+            "For club membership records and in case we need to mail you something. Only coaches and admins can see it.",
         }),
         field("Street address", d, "address_line1", "text", {
           autocomplete: "address-line1",
