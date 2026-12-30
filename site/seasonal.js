@@ -3,7 +3,7 @@
 // only while one of them is on (dressUp). Splish and Montreal follow the club's own calendar: a club event with "Splish"
 // in its name, and a tournament with "Montreal" in its name or pool.
 import { S } from "./app-state.js?v=__BUILD__";
-import { F, h, ms, pacificDate, plural, tm } from "./view-helpers.js?v=__BUILD__";
+import { add, F, h, ms, pacificDate, plural, tm } from "./view-helpers.js?v=__BUILD__";
 
 const SPLISH_LEAD = 21, MONTREAL_LEAD = 56, COUNTDOWN = 14; // days
 // Where the decoration may show: never on a payment, safety, account or coach screen.
@@ -45,7 +45,8 @@ function montreal() {
 // The styles, ready before the first card that needs them is drawn.
 export const styled = () =>
   new Promise((done, failed) => {
-    document.head.append(
+    add(
+      document.head,
       h("link", { rel: "stylesheet", href: "seasonal.css?v=__BUILD__", onload: done, onerror: failed }),
     );
   });
