@@ -7,6 +7,7 @@ const { checkinFx, coachFixtures, coachOnly } = require(
   "../staff-fixtures.cjs",
 );
 const { testAppErrors } = require("../app-errors.cjs");
+const { testAwardJar } = require("../award-jar.cjs");
 const { testBlocking } = require("../blocking.cjs");
 const { testClubEvents } = require("../club-events.cjs");
 const { testClubRecords } = require("../club-records.cjs");
@@ -28,6 +29,7 @@ async function testClub({ browser, base }) {
   await testPracticeLeads({ browser, base, page, done, ok, fixtures, coachFixtures, coachOnly, checkinFx });
   await testClubEvents({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testSuperlatives({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testAwardJar({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testLifecycle({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
 }

@@ -116,6 +116,7 @@ export const FEATURE_DEFAULTS = Object.freeze({
   waitlist_intake: false,
   tournaments_igla: false,
   superlatives: false,
+  award_jar: false,
 });
 export const featureOn = (key, settings = S.settings) => settings?.features?.[key] ?? FEATURE_DEFAULTS[key] ?? false;
 export let busy = false;

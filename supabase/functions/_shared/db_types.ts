@@ -11,6 +11,7 @@ export interface DbFunctions {
   account_closing: { p_user: string | null };
   account_credit_of: { p_user: string | null };
   activity_trigger: Record<string, never>;
+  add_award_note: { p_note: string | null; p_title: string | null };
   admin_deferred_revenue: { p_as_of: string | null };
   admin_grants_by_reason: { p_start: string | null; p_end: string | null };
   admin_pool_permit_roi: { p_start: string | null; p_end: string | null };
@@ -23,11 +24,15 @@ export interface DbFunctions {
   app_error_clean: { p_text: string | null; p_max: number | null };
   apply_subscription: { p_user: string | null; p_customer: string | null; p_plan: string | null; p_sub: string | null; p_status: string | null; p_period_end: string | null; p_cancel_at_end: boolean | null };
   attendance_sessions: { p_from: string | null };
+  award_jar_dates: { p_season: number | null };
+  award_jar_feed: Record<string, never>;
+  award_jar_reading: Record<string, never>;
   birthday_days: { p_birthday: string | null; p_on: string | null };
   booking_closes_at: { p_practice: string | null };
   bookings_paused_message: Record<string, never>;
   bootcamp_scheduled: Record<string, never>;
   can_see_health_notes: { p_user: string | null; p_practice?: string | null };
+  can_use_award_jar: Record<string, never>;
   can_vote_superlatives: { p_user: string | null };
   cancel_practice_db: { p_practice: string | null; p_actor: string | null };
   cancel_signup_after_checkout_check: { p_signup: string | null; p_actor: string | null; p_quote: Json | null; p_session: string | null; p_status: string | null; p_force_refund: boolean | null };
@@ -228,6 +233,7 @@ export interface DbFunctions {
   forget_closed_027: Record<string, never>;
   forget_closed_030: Record<string, never>;
   forget_closed_033: Record<string, never>;
+  forget_closed_award_notes: Record<string, never>;
   forget_closed_booking_checkouts: Record<string, never>;
   forget_closed_cap_numbers: Record<string, never>;
   forget_closed_compliance: Record<string, never>;
@@ -375,6 +381,7 @@ export interface DbFunctions {
   release_failed_pack_refund: { p_purchase: string | null; p_key: string | null; p_refund?: string | null };
   release_tournament_payment_hold: Record<string, never>;
   release_uncreated_pack_checkout: { p_purchase: string | null; p_reservation: string | null; p_actor: string | null; p_stripe_case: string | null };
+  remove_award_note: { p_id: string | null };
   remove_my_pause: { p_pause: string | null };
   remove_push_subscription: { p_endpoint: string | null };
   report_app_error: { p_kind: string | null; p_message: string | null; p_place: string | null; p_screen: string | null; p_build: string | null; p_browser: string | null; p_details: string | null };
@@ -484,6 +491,7 @@ export interface DbFunctionReturns {
   account_closing: Json;
   account_credit_of: Json;
   activity_trigger: unknown;
+  add_award_note: null;
   admin_deferred_revenue: { plan: string | null; memberships: number | null; estimated_memberships: number | null; deferred_cents: number | null }[];
   admin_grants_by_reason: { reason: string | null; source: string | null; players: number | null; uses: number | null; value_cents: number | null }[];
   admin_pool_permit_roi: { pool: string | null; practices_held: number | null; checkins: number | null; average_attendance: number | null; revenue_cents: number | null }[];
@@ -496,11 +504,15 @@ export interface DbFunctionReturns {
   app_error_clean: string | null;
   apply_subscription: Json;
   attendance_sessions: { session_key: string | null; source: string | null; starts_at: string | null; kind: string | null; place: string | null; came: number | null; goalies: number | null; no_shows: number | null; late_cancels: number | null; waitlisted: number | null; spots: number | null; people: string[] | null }[];
+  award_jar_dates: { opens: string | null; ends: string | null }[];
+  award_jar_feed: Json;
+  award_jar_reading: number | null;
   birthday_days: number | null;
   booking_closes_at: string | null;
   bookings_paused_message: string | null;
   bootcamp_scheduled: boolean | null;
   can_see_health_notes: boolean | null;
+  can_use_award_jar: boolean | null;
   can_vote_superlatives: boolean | null;
   cancel_practice_db: Json;
   cancel_signup_after_checkout_check: Json;
@@ -701,6 +713,7 @@ export interface DbFunctionReturns {
   forget_closed_027: unknown;
   forget_closed_030: unknown;
   forget_closed_033: unknown;
+  forget_closed_award_notes: unknown;
   forget_closed_booking_checkouts: unknown;
   forget_closed_cap_numbers: unknown;
   forget_closed_compliance: unknown;
@@ -848,6 +861,7 @@ export interface DbFunctionReturns {
   release_failed_pack_refund: null;
   release_tournament_payment_hold: unknown;
   release_uncreated_pack_checkout: boolean | null;
+  remove_award_note: null;
   remove_my_pause: Json;
   remove_push_subscription: null;
   report_app_error: boolean | null;

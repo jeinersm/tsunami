@@ -560,6 +560,31 @@ end;
 $$;
 
 --
+-- Name: add_award_note(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.add_award_note(p_note text, p_title text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); this_season integer := extract(year from public.pacific_today());
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  perform public.require_feature('award_jar', 'Award jar notes');
+  if not public.can_use_award_jar() then raise exception 'This opens after your first practice.'; end if;
+  if btrim(coalesce(p_note, '')) = '' then raise exception 'Write what happened.'; end if;
+  if length(btrim(p_note)) > 280 then raise exception 'Keep the note to 280 characters.'; end if;
+  if length(btrim(p_title)) > 60 then raise exception 'Keep the award name to 60 characters.'; end if;
+  perform 1 from public.profiles where id = me for update; -- one at a time, so the limit holds
+  if (select count(*) from public.award_notes n where n.author = me and n.season = this_season) >= 30 then
+    raise exception 'You have 30 notes in the jar, which is the most for one year. Remove one to add another.';
+  end if;
+  insert into public.award_notes (season, author, note, title)
+    values (this_season, me, btrim(p_note), nullif(btrim(p_title), ''));
+end;
+$$;
+
+--
 -- Name: admin_deferred_revenue(date); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1121,6 +1146,54 @@ CREATE FUNCTION public.attendance_sessions(p_from timestamp with time zone) RETU
 $$;
 
 --
+-- Name: award_jar_dates(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.award_jar_dates(p_season integer) RETURNS TABLE(opens timestamp with time zone, ends timestamp with time zone)
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  select make_date(p_season, 12, 1)::timestamp at time zone 'America/Los_Angeles',
+    make_date(p_season + 1, 2, 1)::timestamp at time zone 'America/Los_Angeles'
+$$;
+
+--
+-- Name: award_jar_feed(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.award_jar_feed() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); reading integer := public.award_jar_reading();
+  this_season integer := extract(year from public.pacific_today());
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  perform public.require_feature('award_jar', 'Award jar notes');
+  return jsonb_build_object('season', this_season, 'reading', reading, 'can_add', public.can_use_award_jar(),
+    'mine', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'note', n.note, 'title', n.title)
+        order by n.created_at desc, n.id) from public.award_notes n
+      where n.author = me and n.season in (this_season, reading)), '[]'::jsonb),
+    'notes', case when public.is_staff() and reading is not null then coalesce((
+      select jsonb_agg(jsonb_build_object('id', n.id, 'note', n.note, 'title', n.title) order by n.id)
+      from public.award_notes n where n.season = reading), '[]'::jsonb) end);
+end;
+$$;
+
+--
+-- Name: award_jar_reading(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.award_jar_reading() RETURNS integer
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select max(y.season) from (select extract(year from public.pacific_today())::integer - n as season
+    from generate_series(0, 1) n) y
+  cross join lateral public.award_jar_dates(y.season) d where now() >= d.opens and now() < d.ends
+$$;
+
+--
 -- Name: been_to_practice(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1230,6 +1303,17 @@ CREATE FUNCTION public.can_see_plays() RETURNS boolean
     AS $$
   select auth.uid() is not null and (public.is_staff()
     or (coalesce((public.tier_of(auth.uid())).can_sign_up, true) and public.been_to_practice(auth.uid())));
+$$;
+
+--
+-- Name: can_use_award_jar(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.can_use_award_jar() RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select public.is_staff() or (not public.is_suspended(auth.uid()) and public.been_to_practice(auth.uid()))
 $$;
 
 --
@@ -8296,7 +8380,8 @@ CREATE FUNCTION public.feature_defaults() RETURNS jsonb
     "attrition_radar": true, "referee_program": false, "practice_plans": true, "club_events": false,
     "volunteer_ledger": false, "off_stripe_ledger": false, "self_service_pause": false, "alumni_mode": false,
     "waitlist_intake": false, "tournaments_igla": false,
-    "superlatives": false}'::jsonb
+    "superlatives": false,
+    "award_jar": false}'::jsonb
 $$;
 
 --
@@ -8575,6 +8660,20 @@ begin
   delete from public.push_subscriptions where user_id = new.id;
   delete from public.push_outbox where user_id = new.id;
   return null;
+end;
+$$;
+
+--
+-- Name: forget_closed_award_notes(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.forget_closed_award_notes() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  delete from public.award_notes where author = new.id;
+  return new;
 end;
 $$;
 
@@ -9526,6 +9625,10 @@ CREATE FUNCTION public.my_club_records() RETURNS jsonb
     SET search_path TO ''
     AS $$
   select coalesce(jsonb_agg(x.record order by x.title, x.at), '[]'::jsonb) from (
+    select 'Award jar' as title, n.created_at as at, jsonb_build_object('record', 'Award jar', 'season', n.season,
+      'note', n.note, 'award', n.title) as record
+    from public.award_notes n where n.author = auth.uid()
+    union all
     select 'Season superlatives' as title, q.opened_at as at, jsonb_build_object('record', 'Season superlatives',
       'season', q.season, 'taking_part', exists (select 1 from public.superlative_players p
         where p.season = q.season and p.user_id = auth.uid()),
@@ -11333,6 +11436,8 @@ begin
     execute $q$ delete from cron.job_run_details where start_time < now() - interval '14 days' $q$;
     get diagnostics n = row_count; gone := gone || jsonb_build_object('job_runs', n);
   end if;
+  delete from public.award_notes n
+    where now() >= (select d.ends from public.award_jar_dates(n.season) d);
   return gone;
 end;
 $_$;
@@ -12372,6 +12477,22 @@ begin
   return true;
 end;
 $_$;
+
+--
+-- Name: remove_award_note(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.remove_award_note(p_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  delete from public.award_notes n where n.id = p_id
+    and (n.author = auth.uid() or (public.is_staff() and n.season = public.award_jar_reading()));
+  if not found then raise exception 'That note is gone. Reload the page.'; end if;
+end;
+$$;
 
 --
 -- Name: remove_my_pause(uuid); Type: FUNCTION; Schema: public; Owner: -
@@ -17311,6 +17432,28 @@ CREATE TABLE public.app_health (
 COMMENT ON TABLE public.app_health IS 'What check_app_health looks at: bad checks in a row, and since when admins have been told it is down.';
 
 --
+-- Name: award_notes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.award_notes (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    season integer NOT NULL,
+    author uuid NOT NULL,
+    note text NOT NULL,
+    title text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT award_notes_note_check CHECK (((length(btrim(note)) >= 1) AND (length(btrim(note)) <= 280))),
+    CONSTRAINT award_notes_season_check CHECK (((season >= 2026) AND (season <= 2100))),
+    CONSTRAINT award_notes_title_check CHECK (((length(btrim(title)) >= 1) AND (length(btrim(title)) <= 60)))
+);
+
+--
+-- Name: TABLE award_notes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.award_notes IS 'The award jar. Only functions use it, and none of them says who wrote a note.';
+
+--
 -- Name: booking_checkout_reservations; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -19269,6 +19412,13 @@ ALTER TABLE ONLY public.app_health
     ADD CONSTRAINT app_health_pkey PRIMARY KEY (name);
 
 --
+-- Name: award_notes award_notes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.award_notes
+    ADD CONSTRAINT award_notes_pkey PRIMARY KEY (id);
+
+--
 -- Name: booking_checkout_reservations booking_checkout_reservations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20068,6 +20218,18 @@ CREATE INDEX app_errors_kind_auth_first_at_idx ON public.app_errors USING btree 
 CREATE INDEX app_errors_last_at_idx ON public.app_errors USING btree (last_at);
 
 --
+-- Name: award_notes_author; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX award_notes_author ON public.award_notes USING btree (author);
+
+--
+-- Name: award_notes_season; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX award_notes_season ON public.award_notes USING btree (season);
+
+--
 -- Name: booking_checkout_reservations_user_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -20848,6 +21010,12 @@ CREATE TRIGGER coach_charge_close_account BEFORE UPDATE OF closed_at ON public.p
 CREATE TRIGGER email_outbox_push AFTER INSERT ON public.email_outbox FOR EACH ROW WHEN ((new.kind = ANY (ARRAY['promoted'::text, 'owed'::text, 'payment_failed'::text, 'membership_ending'::text, 'membership_code_ending'::text, 'membership_code_ended'::text, 'tournament'::text]))) EXECUTE FUNCTION public.email_to_push();
 
 --
+-- Name: profiles forget_closed_award_notes; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER forget_closed_award_notes AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN ((new.closed_at IS NOT NULL)) EXECUTE FUNCTION public.forget_closed_award_notes();
+
+--
 -- Name: profiles forget_closed_events; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -21342,6 +21510,13 @@ ALTER TABLE ONLY public.agreement_acceptances
 
 ALTER TABLE ONLY public.agreements
     ADD CONSTRAINT agreements_published_by_fkey FOREIGN KEY (published_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
+-- Name: award_notes award_notes_author_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.award_notes
+    ADD CONSTRAINT award_notes_author_fkey FOREIGN KEY (author) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
 -- Name: booking_checkout_reservations booking_checkout_reservations_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -22251,6 +22426,12 @@ ALTER TABLE public.app_errors ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.app_health ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: award_notes; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.award_notes ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: booking_checkout_reservations; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -22959,6 +23140,14 @@ REVOKE ALL ON FUNCTION public.activity_trigger() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.activity_trigger() TO service_role;
 
 --
+-- Name: FUNCTION add_award_note(p_note text, p_title text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.add_award_note(p_note text, p_title text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.add_award_note(p_note text, p_title text) TO service_role;
+GRANT ALL ON FUNCTION public.add_award_note(p_note text, p_title text) TO authenticated;
+
+--
 -- Name: FUNCTION admin_deferred_revenue(p_as_of date); Type: ACL; Schema: public; Owner: -
 --
 
@@ -23069,6 +23258,28 @@ REVOKE ALL ON FUNCTION public.attendance_sessions(p_from timestamp with time zon
 GRANT ALL ON FUNCTION public.attendance_sessions(p_from timestamp with time zone) TO service_role;
 
 --
+-- Name: FUNCTION award_jar_dates(p_season integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.award_jar_dates(p_season integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.award_jar_dates(p_season integer) TO service_role;
+
+--
+-- Name: FUNCTION award_jar_feed(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.award_jar_feed() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.award_jar_feed() TO service_role;
+GRANT ALL ON FUNCTION public.award_jar_feed() TO authenticated;
+
+--
+-- Name: FUNCTION award_jar_reading(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.award_jar_reading() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.award_jar_reading() TO service_role;
+
+--
 -- Name: FUNCTION been_to_practice(p_user uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -23115,6 +23326,13 @@ GRANT ALL ON FUNCTION public.can_see_health_notes(p_user uuid, p_practice uuid) 
 --
 
 REVOKE ALL ON FUNCTION public.can_see_plays() FROM PUBLIC;
+
+--
+-- Name: FUNCTION can_use_award_jar(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.can_use_award_jar() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.can_use_award_jar() TO service_role;
 
 --
 -- Name: FUNCTION can_vote_superlatives(p_user uuid); Type: ACL; Schema: public; Owner: -
@@ -25060,6 +25278,13 @@ REVOKE ALL ON FUNCTION public.forget_closed_033() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.forget_closed_033() TO service_role;
 
 --
+-- Name: FUNCTION forget_closed_award_notes(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.forget_closed_award_notes() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_closed_award_notes() TO service_role;
+
+--
 -- Name: FUNCTION forget_closed_booking_checkouts(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -26338,6 +26563,14 @@ REVOKE ALL ON FUNCTION public.release_uncreated_pack_checkout(p_purchase uuid, p
 GRANT ALL ON FUNCTION public.release_uncreated_pack_checkout(p_purchase uuid, p_reservation uuid, p_actor uuid, p_stripe_case text) TO service_role;
 
 --
+-- Name: FUNCTION remove_award_note(p_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.remove_award_note(p_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.remove_award_note(p_id uuid) TO service_role;
+GRANT ALL ON FUNCTION public.remove_award_note(p_id uuid) TO authenticated;
+
+--
 -- Name: FUNCTION remove_my_pause(p_pause uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -27560,6 +27793,12 @@ GRANT ALL ON SEQUENCE public.app_errors_id_seq TO service_role;
 --
 
 GRANT ALL ON TABLE public.app_health TO service_role;
+
+--
+-- Name: TABLE award_notes; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.award_notes TO service_role;
 
 --
 -- Name: TABLE booking_checkout_reservations; Type: ACL; Schema: public; Owner: -

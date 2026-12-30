@@ -238,3 +238,6 @@ public.staff_save_superlatives(date,text[]) | authenticated | coach,own
 public.staff_share_superlatives(uuid[]) | authenticated | coach
 public.superlatives_feed() | authenticated | coach,own
 public.vote_superlative(uuid,uuid) | authenticated | own
+public.add_award_note(text,text) | authenticated | own
+public.award_jar_feed() | authenticated | coach,own
+public.remove_award_note(uuid) | authenticated | coach,own

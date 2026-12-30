@@ -232,6 +232,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Password changed. _(account.js)_
 - are off. _(account.js)_
 - are on. _(account.js)_
+- Note removed. _(award-jar.js)_
+- Your note is in the jar. _(award-jar.js)_
 - Joining the waitlist… _(booking.js)_
 - Paid from your account credit. You're in. _(booking.js)_
 - Practice reminders are off. _(booking.js)_
@@ -415,6 +417,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 
 ## Questions before doing something
 
+- It will be deleted from the jar. _(award-jar.js)_
+- Remove this note? _(award-jar.js)_
 - Cancel spot _(booking.js)_
 - Cancel your spot? _(booking.js)_
 - Give up this spot? _(booking.js)_
@@ -494,6 +498,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 ## Empty screens
 
 - Nothing here yet. Your payments will show up here. _(account.js)_
+- The jar is empty. _(award-jar.js)_
 - Couldn't load this list. Check your connection and reload the page. _(checkin-radar.js)_
 - No one right now. _(checkin-radar.js)_
 - Check-in is for coaches. Ask an admin if you need access. _(coach-checkin.js)_

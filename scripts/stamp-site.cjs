@@ -68,6 +68,7 @@ const imports = {
   "events-view.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "volunteers.js": ["supabase-client.js", "view-helpers.js"],
   "superlatives.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
+  "award-jar.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "lifecycle.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "tournament-extras.js": ["supabase-client.js", "view-helpers.js"],
   "off-stripe.js": ["supabase-client.js", "view-helpers.js"],
@@ -124,6 +125,7 @@ const imports = {
 const loadedLater = {
   "app.js": [
     "account.js",
+    "award-jar.js",
     "events-view.js",
     "lifecycle.js",
     "new-player.js",
@@ -159,6 +161,7 @@ const loadedLater = {
   ],
   "coach-setup.js": ["coach-features.js", "lifecycle.js"],
   "coach-teamup.js": ["csv.js"],
+  "superlatives.js": ["award-jar.js"],
   "tournaments.js": ["tournament-extras.js"],
   "coach-checkin.js": ["referees.js"],
   "coach-practices.js": ["coach-focus.js"],

@@ -115,4 +115,6 @@ rollback;
 
 \ir db/season_superlatives.sql
 
+\ir db/award_jar.sql
+
 \echo ALL DB TESTS PASSED

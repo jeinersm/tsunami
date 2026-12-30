@@ -134,6 +134,13 @@ export const FEATURES = [
     on: "Coaches can start a vote for awards such as Best Speedo. Only players who say yes can be voted for.",
     off: "The vote and the results are hidden. They are kept.",
   },
+  {
+    key: "award_jar",
+    group: "Community",
+    name: "Award jar",
+    on: "Players can write down things that deserve an award. Coaches read the notes in December and January.",
+    off: "The jar is hidden from players and coaches. Its notes are still deleted after January 31.",
+  },
 ];
 
 export function featuresPanel(settings, act) {

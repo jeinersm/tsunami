@@ -14,6 +14,7 @@ erDiagram
   public__agreements
   public__app_errors
   public__app_health
+  public__award_notes
   public__booking_checkout_reservations
   public__checkin_codes
   public__checkout_refund_states
@@ -105,6 +106,7 @@ erDiagram
   public__agreements ||--o{ public__agreement_acceptances : "agreement_id"
   public__profiles ||--o{ public__agreement_acceptances : "user_id"
   public__profiles |o--o{ public__agreements : "published_by"
+  public__profiles ||--o{ public__award_notes : "author"
   public__profiles ||--o{ public__booking_checkout_reservations : "user_id"
   public__practices ||--o{ public__checkin_codes : "practice_id"
   public__practices ||--o{ public__club_alerts : "practice_id"

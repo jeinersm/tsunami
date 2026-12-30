@@ -16,10 +16,23 @@ const AWARDS = [
 const DAY = 864e5;
 const lastDay = (feed) => shortDate(ms(feed.closes_at) - 1);
 
+// For coaches, the notes in the award jar while it is open. The vote works without them.
+async function readJar() {
+  if (!isStaff()) return null;
+  try {
+    const { jarNotes, readAwardJar } = await import("./award-jar.js?v=__BUILD__");
+    const feed = await readAwardJar();
+    return feed?.notes?.length ? (act, onUse) => jarNotes(feed, act, onUse) : null;
+  } catch {
+    return null;
+  }
+}
+
 // Null while the feature is off.
 export async function readSuperlatives() {
   try {
-    return await rpc("superlatives_feed");
+    const [feed, jar] = await Promise.all([rpc("superlatives_feed"), readJar()]);
+    return { ...feed, jar };
   } catch (e) {
     if (/are off/.test(e.message)) return null;
     throw e;
@@ -189,7 +202,14 @@ function setup(feed, act) {
     });
     return h("label", { class: "f" }, label, input);
   };
-  return h(
+  const titles = h("textarea", { rows: 6 });
+  const addTitle = (title) => {
+    const lines = titles.value.split("\n").filter((line) => line.trim());
+    titles.value = draft.titles = (lines.includes(title) ? lines : [...lines, title]).join("\n");
+    titles.scrollIntoView({ block: "center" });
+    titles.focus();
+  };
+  const panel = h(
     "section",
     { class: "panel", id: "superlatives-setup" },
     h("h3", { text: closed ? "Reopen voting" : open ? "Change the vote" : "Start a vote" }),
@@ -202,7 +222,7 @@ function setup(feed, act) {
       h("input", { type: "date", min: pacificDate(S.now), max: pacificDate(S.now + 60 * DAY) }),
       "day",
     ),
-    field("Awards, one on each line", h("textarea", { rows: 6 }), "titles"),
+    field("Awards, one on each line", titles, "titles"),
     h(
       "div",
       { class: "row end" },
@@ -217,6 +237,7 @@ function setup(feed, act) {
       }),
     ),
   );
+  return [panel, feed.jar?.(act, addTitle)];
 }
 
 function removeButton(feed, act) {
@@ -306,7 +327,7 @@ export function superlativesPage(feed, act) {
         }),
       )
       : null,
-    staff && phase !== "shared" ? setup(feed, act) : null,
+    ...(staff && phase !== "shared" ? setup(feed, act) : []),
     staff && phase !== "none" ? removeButton(feed, act) : null,
   ].filter(Boolean);
 }

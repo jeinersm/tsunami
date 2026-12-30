@@ -489,6 +489,12 @@ async function readSuperlativesScreen() {
   superlativesPage = feature.superlativesPage;
   return { settings, superlativesFeed: await feature.readSuperlatives() };
 }
+let awardJarPage = null;
+async function readAwardJarScreen() {
+  const [feature, settings] = await Promise.all([import("./award-jar.js?v=__BUILD__"), readSettings()]);
+  awardJarPage = feature.awardJarPage;
+  return { settings, awardJar: await feature.readAwardJar() };
+}
 // The Account page's sections for features an admin has switched on.
 async function readExtras() {
   const settings = S.settings || await readSettings().catch(() => null);
@@ -585,6 +591,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         else if (view === "safety") data = { settings: await readSettings() };
         else if (view === "events") data = await readEventsScreen();
         else if (view === "superlatives") data = await readSuperlativesScreen();
+        else if (view === "award-jar") data = await readAwardJarScreen();
         else if (view === "news") data = S.settings ? {} : { settings: await readSettings() };
         else data = await readPracticeScreen(uid, managed, opened, current, practiceBatch1);
       }
@@ -667,6 +674,7 @@ function drawMe(updateInPlace = false) {
       link("#tournaments", "Tournaments"),
       featureOn("club_events") ? link("#events", "Club events") : null,
       featureOn("superlatives") ? link("#superlatives", "Season superlatives") : null,
+      featureOn("award_jar") ? link("#award-jar", "Award jar") : null,
       link("#account", "Account and receipts"),
       isStaffRole() ? link("#coach", "Coach tools") : null,
       featureOn("incident_reporting") ? link("#safety", "Safety and conduct") : null,
@@ -747,6 +755,7 @@ const PRIDE_SCREENS = new Set([
   "tournaments",
   "events",
   "superlatives",
+  "award-jar",
 ]);
 function showJunePride() {
   const visible = S.session && !S.me?.closed_at && !S.recovery && location.hash !== "#reset-password" &&
@@ -864,6 +873,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       safety: "Loading…",
       events: "Loading events…",
       superlatives: "Loading superlatives…",
+      "award-jar": "Loading the award jar…",
     };
     const back = S.view === "practices" ? null : h("a", { href: "#practices", class: "link", text: "← Practices" });
     const nav = S.view === "coach" && isAdmin() ? coachNav() : null;
@@ -930,6 +940,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     ? eventsPage(S.events, act, render)
     : S.view === "superlatives"
     ? superlativesPage(S.superlativesFeed, act)
+    : S.view === "award-jar"
+    ? awardJarPage(S.awardJar, act)
     : practicesView();
   const content = [...clubAlertsBanner(), testNotice(), primaryNav(), loadError, ...v].filter(Boolean);
   if (inPlace) {
@@ -1197,6 +1209,7 @@ function route() {
       "safety",
       "events",
       "superlatives",
+      "award-jar",
     ]
       .includes(x)
     ? x
