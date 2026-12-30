@@ -1,4 +1,4 @@
-// Tournaments, club records, safety, who sees names, new accounts, suspensions, practice leads, club events, member
+// Tournaments, club records, safety, who sees names, new accounts, the new player waitlist, suspensions, practice leads, club events, member
 // pauses and error reports.
 // Called by smoke.cjs.
 const { done, ok, page } = require("../harness.cjs");
@@ -12,6 +12,7 @@ const { testClubEvents } = require("../club-events.cjs");
 const { testClubRecords } = require("../club-records.cjs");
 const { testCohortDays } = require("../cohort-days.cjs");
 const { testLifecycle } = require("../lifecycle.cjs");
+const { testNewPlayers } = require("../new-players.cjs");
 const { testNewAccounts } = require("../new-accounts.cjs");
 const { testPracticeLeads } = require("../practice-leads.cjs");
 const { testRosterNames } = require("../roster-names.cjs");
@@ -25,6 +26,7 @@ async function testClub({ browser, base }) {
   await testRosterNames({ browser, base, page, done, ok, fixtures, coachFixtures, ME });
   await testNewAccounts({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testCohortDays({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testNewPlayers({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testBlocking({ browser, base, page, done, ok, coachFixtures });
   await testPracticeLeads({ browser, base, page, done, ok, fixtures, coachFixtures, coachOnly, checkinFx });
   await testClubEvents({ browser, base, page, done, ok, fixtures, coachFixtures });

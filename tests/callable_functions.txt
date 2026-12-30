@@ -25,7 +25,7 @@ public.claim_open_spot(uuid) | authenticated | own
 public.claim_spot(uuid,text) | authenticated | own
 public.clear_my_discount_code() | authenticated | own
 public.coach_account_credit(uuid) | authenticated | admin
-public.coach_activity(uuid,bigint,integer) | authenticated | coach
+public.coach_activity(uuid,bigint,integer,boolean) | authenticated | coach
 public.coach_add_player(uuid,uuid,text,text) | authenticated | admin,coach,own
 public.coach_add_practices(uuid,time without time zone,time without time zone,integer,integer,date,date,integer[],date[],text) | authenticated | admin
 public.coach_app_errors() | authenticated | coach
@@ -44,7 +44,6 @@ public.coach_end_pause(uuid) | authenticated | admin,own
 public.coach_failed_payments(integer) | authenticated | coach
 public.coach_find_walk_in_players(uuid,text) | authenticated | admin
 public.coach_grant_credits(uuid,text[],integer,date,text,text) | authenticated | coach,own
-public.coach_intros() | authenticated | admin
 public.coach_invite_staff(text,public.app_role) | authenticated | admin,own
 public.coach_invite(uuid,text) | authenticated | coach,own
 public.coach_mark_paid(uuid) | authenticated | coach
@@ -65,7 +64,7 @@ public.coach_crisis_cancel_practice(uuid,text,timestamp with time zone,boolean) 
 public.coach_dismiss_club_alert(uuid) | authenticated | coach
 public.coach_money_checks(integer) | authenticated | coach
 public.coach_money_lines(date,date) | authenticated | coach
-public.coach_money_report(date,date) | authenticated | coach
+public.coach_money_report(date,date) | authenticated | admin
 public.coach_owed() | authenticated | coach
 public.coach_pack_checkout_holds() | authenticated | admin
 public.coach_pack_refund_quote(uuid,uuid) | authenticated | admin
@@ -133,7 +132,6 @@ public.coach_usawp_preview(uuid) | authenticated | coach
 public.coach_usawp_stage(text,jsonb) | authenticated | coach,own
 public.coach_usawp_undo(uuid) | authenticated | coach
 public.coach_waive_owed(uuid) | authenticated | coach
-public.coach_welcome_intro(uuid,boolean) | authenticated | admin,own
 public.confirm_my_profile(jsonb) | authenticated | own
 public.is_admin() | authenticated | own
 public.is_coach() | authenticated | admin
@@ -142,18 +140,19 @@ public.my_account_closing() | authenticated | own
 public.my_account_credit() | authenticated | own
 public.my_cancellation_quote(uuid) | authenticated | own
 public.my_data() | authenticated | own
-public.my_intro() | authenticated | own
 public.my_pause_options() | authenticated | own
 public.my_welcome_back() | authenticated | own
 public.pause_my_membership(date,date) | authenticated | own
 public.remove_my_pause(uuid) | authenticated | own
-public.save_my_intro(text,boolean,text) | authenticated | own
 public.save_my_tournament_extras(uuid,text,text,text) | authenticated | own
 public.set_my_member_status(text) | authenticated | own
 public.admin_grants_by_reason(date,date) | authenticated | admin
 public.admin_treasurer_summary(date,date) | authenticated | admin
 public.admin_deferred_revenue(date) | authenticated | admin
 public.admin_pool_permit_roi(date,date) | authenticated | admin
+public.admin_practice_costs(date,date) | authenticated | admin
+public.admin_remove_practice_cost(uuid) | authenticated | admin,own
+public.admin_save_practice_cost(text,text,integer,text,date) | authenticated | admin,own
 public.answer_tournament(uuid,text,text) | authenticated | own
 public.coach_find_tournament_players(uuid,text) | authenticated | admin,coach
 public.coach_give_tournament_spot(uuid,uuid,text) | authenticated | coach,own
@@ -201,6 +200,7 @@ public.set_my_skill_status(text,text) | authenticated | own
 public.staff_check_in(uuid,boolean) | authenticated | coach,own
 public.staff_checkin_code(uuid) | authenticated | coach
 public.staff_find_players(text) | authenticated | coach
+public.staff_log_export(text,uuid,date,date) | authenticated | admin,coach,own
 public.staff_first_practice_players(uuid) | authenticated | coach
 public.staff_mark_pool_called(uuid) | authenticated | coach,own
 public.staff_pool_closure_checklist(uuid) | authenticated | admin,coach
@@ -233,3 +233,14 @@ public.coach_volunteer_record(date,date) | authenticated | admin
 public.my_volunteering() | authenticated | own
 public.set_my_abc_certificate(date) | authenticated | own
 public.take_event_shift(uuid,boolean) | authenticated | own
+public.coach_invite_new_player(uuid,uuid) | authenticated | admin,own
+public.coach_new_players() | authenticated | admin
+public.coach_remove_new_player(uuid,boolean) | authenticated | admin,own
+public.coach_set_new_player_host(uuid,uuid) | authenticated | admin,own
+public.join_new_player_waitlist(text,boolean,text) | authenticated | own
+public.leave_new_player_waitlist() | authenticated | own
+public.my_new_player_waitlist() | authenticated | own
+public.my_new_players() | authenticated | own
+public.set_my_no_check_ins(boolean) | authenticated | own
+public.staff_mark_contacted(uuid,boolean) | authenticated | coach,own
+public.staff_set_no_check_ins(uuid,boolean) | authenticated | coach,own

@@ -275,7 +275,7 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
       h("small", {
         id: "playing-status-help",
         class: "muted",
-        text: "Pauses USA Water Polo and booking reminders while keeping team news, socials, and tournaments visible.",
+        text: "Stops USA Water Polo and booking reminders. You'll still see team news, socials and tournaments.",
       }),
     );
   }
@@ -635,8 +635,8 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
       { class: "panel", id: "agreements" },
       h("h2", { text: "Agreements" }),
       explain(
-        "Needed before you sign up, except the ones marked optional.",
-        "When a coach publishes a new version, you are asked to agree again.",
+        "Agree to these before you sign up. Optional ones are marked.",
+        "If the club changes one, you may be asked to agree again.",
       ),
       h(
         "div",

@@ -1,9 +1,10 @@
 // Coach tools, Reports.
 // Called by smoke.cjs.
 const fs = require("fs");
-const { done, ok, openReport, page } = require("../harness.cjs");
+const { done, ok, openReport, page, SCREENS } = require("../harness.cjs");
 const { OTHER } = require("../fixtures.cjs");
 const { coachFixtures, member } = require("../staff-fixtures.cjs");
+const { photograph } = require("../screens.cjs");
 
 async function testReports({ browser, base }) {
   let t;
@@ -53,14 +54,14 @@ async function testReports({ browser, base }) {
     }),
     "#coach",
   );
-  await t.p.getByText("2 problems need a look.").waitFor();
+  await t.p.getByText("2 problems need review.").waitFor();
   await t.p.getByRole("link", { name: "Open Reports" }).click();
   await t.p.getByRole("heading", { name: "Problems" }).waitFor();
   ok(
     await t.p.getByText(/Stripe took \$20 from someone@example.test/)
       .isVisible() &&
       await t.p.getByText("3 emails are waiting to be sent.").isVisible() &&
-      !(await t.p.getByText("2 problems need a look.").count()),
+      !(await t.p.getByText("2 problems need review.").count()),
     "Reports lists the problems (and the banner is not repeated there)",
   );
   ok(
@@ -356,6 +357,23 @@ async function testReports({ browser, base }) {
       ),
     "the payment spreadsheet is valid CSV, refunds are negative, and a name cannot run as a formula",
   );
+  const exported = () => t.p.evaluate(() => window.__FIXTURES.log.filter(([k]) => k === "export").map(([, a]) => a));
+  ok(
+    (await exported()).length === 1 && (await exported())[0].p_what === "payments" &&
+      /^\d{4}-01-01$/.test((await exported())[0].p_from),
+    "access log: downloading every payment is noted first, with its dates",
+  );
+  let saved = 0;
+  t.p.on("download", () => saved++);
+  await t.p.evaluate(() => {
+    window.__FIXTURES.rpcErrors = { staff_log_export: "Couldn't note that." };
+  });
+  await t.p.getByRole("button", { name: "Every payment (CSV)" }).click();
+  await t.p.getByText("Couldn't note that.").first().waitFor();
+  ok(saved === 0, "access log: ...and nothing is saved if the note fails");
+  await t.p.evaluate(() => {
+    window.__FIXTURES.rpcErrors = null;
+  });
   const bigLines = Array.from(
     { length: 1234 },
     (_, i) => ({
@@ -665,6 +683,16 @@ async function testReports({ browser, base }) {
 
   const acts = [
     {
+      id: 10,
+      at: "2026-12-13T20:00:00Z",
+      actor_name: "Jamie Rivera",
+      action: "report_opened",
+      subject_user: null,
+      subject_name: "",
+      practice_id: null,
+      summary: "Opened the Treasurer report, Jan 1, 2026 to Dec 13, 2026",
+    },
+    {
       id: 9,
       at: "2026-12-12T20:00:00Z",
       actor_name: "Jamie Rivera",
@@ -686,8 +714,8 @@ async function testReports({ browser, base }) {
     },
   ];
   const olderActivity = Array.from(
-    { length: 99 },
-    (_, i) => ({ ...acts[1], id: 7 - i, summary: "Older staff change " + i }),
+    { length: 98 },
+    (_, i) => ({ ...acts[2], id: 7 - i, summary: "Older staff change " + i }),
   );
   t = await page(
     browser,
@@ -712,6 +740,16 @@ async function testReports({ browser, base }) {
   await t.p.getByText("Changed settings: cancel cut-off (hours before) 2 → 3")
     .waitFor();
   ok(true, "...and Show everyone lists all changes, newest first");
+  await t.p.getByRole("button", { name: "Money and downloads" }).click();
+  await t.p.getByText("Changed settings: cancel cut-off (hours before) 2 → 3").waitFor({ state: "detached" });
+  ok(
+    await t.p.getByText("Opened the Treasurer report, Jan 1, 2026 to Dec 13, 2026").isVisible() &&
+      !(await t.p.getByText("Blocked Alex Park").count()),
+    "access log: Money and downloads lists only reports opened, downloads and refunds",
+  );
+  if (SCREENS) await photograph(t.p, SCREENS, "activity-money-and-downloads"); // the scenario ends elsewhere
+  await t.p.getByRole("button", { name: "Everything" }).click();
+  await t.p.getByText("Changed settings: cancel cut-off (hours before) 2 → 3").waitFor();
   await t.p.evaluate(() => {
     window.__FIXTURES.holdRpc = "coach_activity";
   });
@@ -756,31 +794,108 @@ async function testReports({ browser, base }) {
         { reason: "scholarship", source: "complimentary", players: 2, uses: 3, value_cents: 4500 },
         { reason: null, source: "practice_discounts", players: 1, uses: 1, value_cents: 750 },
       ],
-      treasurerPools: [{
-        pool: "Jean E. Brink Pool",
-        practices_held: 2,
-        checkins: 23,
-        average_attendance: 11.5,
-        revenue_cents: 17300,
-      }],
+      practiceCosts: {
+        practices: [
+          {
+            id: "pc-1",
+            day: "2026-12-10",
+            pool: "Jean E. Brink Pool",
+            kind: "practice",
+            people: 12,
+            members: 8,
+            paid_cents: 6000,
+            members_cents: 12000,
+          },
+          {
+            id: "pc-2",
+            day: "2026-12-03",
+            pool: "Jean E. Brink Pool",
+            kind: "practice",
+            people: 11,
+            members: 8,
+            paid_cents: 4500,
+            members_cents: 12000,
+          },
+          {
+            id: "pc-3",
+            day: "2026-12-01",
+            pool: "MLK Jr. Pool",
+            kind: "practice",
+            people: 10,
+            members: 10,
+            paid_cents: 0,
+            members_cents: 15000,
+          },
+        ],
+        rates: [
+          {
+            id: "rate-1",
+            pool: "Jean E. Brink Pool",
+            what: "pool",
+            cents: 15000,
+            per: "practice",
+            starts_on: "2026-01-01",
+          },
+        ],
+        pools: ["Jean E. Brink Pool", "MLK Jr. Pool"],
+        undated_memberships: 0,
+      },
     }),
     "#coach/reports",
   );
   await openReport(t.p, "Treasurer");
   await t.p.getByRole("heading", { name: "Treasurer (501c3)", exact: true }).waitFor();
   ok(
-    await t.p.getByRole("row", { name: /^Stripe account bank payouts .*\$158$/ }).isVisible() &&
-      await t.p.getByRole("table", { name: "Pool permit ROI" }).getByText("Jean E. Brink Pool").isVisible(),
-    "treasurer: the report shows separate bank payouts and indoor pool totals",
+    await t.p.getByRole("row", { name: /^Stripe account bank payouts .*\$158$/ }).isVisible(),
+    "treasurer: the report shows separate bank payouts",
   );
   ok(
     await t.p.getByRole("row", { name: "Financial aid: Complimentary practices 2 3 $45" }).isVisible() &&
       await t.p.getByRole("row", { name: /^No reason set: Drop-in discounts 1 1 \$7\.50$/ }).isVisible(),
     "treasurer: aid and discounts are listed by reason",
   );
+  const costs = t.p.locator("#practice-costs");
+  const poolRow = (name) => costs.getByRole("table", { name: "What practices cost" }).getByRole("row", { name });
+  ok(
+    await costs.getByText("Pool or coach cost missing for 3 of 3 practices.").isVisible() &&
+      await poolRow(/^Jean E\. Brink Pool 2 11\.5 \$345 Missing Unknown Unknown$/).isVisible(),
+    "practice costs: a missing cost says so, and gives no difference or break-even",
+  );
+  await costs.getByText("Add a cost").click();
+  await costs.getByLabel("Cost of").selectOption("coach");
+  await costs.getByRole("button", { name: "Save cost" }).click();
+  await t.p.getByText("Enter an amount. Use 0 if it is free.").waitFor();
+  ok(
+    await costs.getByLabel("Cost of").inputValue() === "coach",
+    "practice costs: a refused save keeps what was chosen",
+  );
+  await costs.getByLabel("Amount ($)").fill("60");
+  await costs.getByLabel("Charged").selectOption("practice");
+  await costs.getByRole("button", { name: "Save cost" }).click();
+  await poolRow(/^Jean E\. Brink Pool 2 11\.5 \$345 \$420 −\$75 14 per practice$/).waitFor();
+  ok(
+    await costs.getByText("Pool or coach cost missing for 1 of 3 practices.").isVisible() &&
+      await poolRow(/^MLK Jr\. Pool 1 10\.0 \$150 Missing Unknown Unknown$/).isVisible(),
+    "practice costs: once both costs are in, the pool shows its cost, difference and break-even",
+  );
+  await costs.getByText("Each practice", { exact: true }).click();
+  ok(
+    await costs.getByRole("row", { name: "Dec 10, 2026 Jean E. Brink Pool 12 $60 $120 $210 −$30 14" }).isVisible() &&
+      await costs.getByRole("row", { name: /^Dec 1, 2026 MLK .* Pool and coaches missing Unknown Unknown$/ })
+        .isVisible(),
+    "practice costs: each practice shows its own figures",
+  );
   const boardCsv = t.p.waitForEvent("download");
   await t.p.getByRole("button", { name: "Download CSV", exact: true }).click();
-  ok((await boardCsv).suggestedFilename().startsWith("tsunami-treasurer-"), "treasurer: downloads the board CSV");
+  const boardFile = await boardCsv;
+  const boardText = fs.readFileSync(await boardFile.path(), "utf8");
+  ok(
+    boardFile.suggestedFilename().startsWith("tsunami-treasurer-") &&
+      /Jean E\. Brink Pool cost,.*,420\.00/.test(boardText) && /MLK Jr\. Pool cost \(missing\),,,,\s/.test(boardText),
+    "treasurer: the board CSV has practice costs, and says which are missing",
+  );
+  await costs.getByRole("button", { name: /^Remove Jean E\. Brink Pool, Coaches · \$60 per practice from / }).click();
+  await costs.getByText("Pool or coach cost missing for 3 of 3 practices.").waitFor();
   await done(t);
 }
 module.exports = { testReports };

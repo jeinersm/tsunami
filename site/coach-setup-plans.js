@@ -289,7 +289,7 @@ export function createSetupPlans({ act, ask, modal, now }) {
                   h("b", { text: pl.name + " · free" }),
                   h("small", {
                     text: "Given by a coach on the Members page · " + planCovers(pl) +
-                      ", Olympic Club and bootcamps · never for sale",
+                      ", Olympic Club and bootcamps · not for sale",
                   }),
                 ),
               )
@@ -323,8 +323,8 @@ export function createSetupPlans({ act, ask, modal, now }) {
       { class: "panel", id: "codes" },
       h("h2", { text: "Discount codes" }),
       explain(
-        "Codes are hidden: players only see a box to add one.",
-        "Discount codes don't apply to Olympic Club. Memberships bought with a code are discounted on every renewal while the code lasts; when it ends, they stop renewing at the end of their paid period and the member is emailed 14 days before.",
+        "Players add a code on their Account page. They can't see this list.",
+        "Codes don't work for Olympic Club. A membership bought with a code is discounted at every renewal until the code ends. After that, the membership stops at the end of its paid period, and the member gets an email 14 days before.",
       ),
       codes.length
         ? h(
@@ -412,7 +412,7 @@ export function createSetupPlans({ act, ask, modal, now }) {
         ? h("p", {
           class: "muted",
           text:
-            "People have used this code, so its name, discount and what it is for are fixed. You can change its dates, limit and note, or turn it off.",
+            "People have used this code, so you can't change its name, discount or what it's for. You can change its dates, limit and note, or turn it off.",
         })
         : null,
       h(

@@ -90,7 +90,7 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
       keepRun(preview.run.id);
       Object.assign(ui, { result: null, error: null, note: null });
       return true;
-    }, (shown) => shown && "Preview ready. Nothing changes until you press Apply.");
+    }, (shown) => shown && "Preview ready. Press Apply to save the changes.");
   }
 
   // Answers are saved as they are clicked; with several candidates, "Not the same" and "Decide later" cover them all.
@@ -142,7 +142,7 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
   }
 
   function undo(a) {
-    act(() => rpc("coach_usawp_undo", { p_answer: a.id }), "Forgotten. Details already filled in stay.");
+    act(() => rpc("coach_usawp_undo", { p_answer: a.id }), "Answer removed. Details it filled in are still there.");
   }
 
   const exportSide = (x) =>
@@ -225,7 +225,7 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
       ? "Answer: same person. Filled in when you press Apply."
       : x.answer === "not_same"
       ? "Answer: not the same. They won't be suggested again."
-      : "Not answered yet. It stays for the next import unless you answer.";
+      : "Not answered yet. If you skip it, you'll be asked again at the next import.";
     return h(
       "div",
       { class: "li dupe uw-card", "data-k": "uw-" + x.person },
@@ -234,7 +234,7 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
         ? h("div", {
           class: "msg warn",
           text:
-            "This row and another in the file point at the same player or share a member number, so neither is filled. Fix the record manually, or leave them for the next import.",
+            "Two rows in the file match the same player or have the same member number, so neither was filled in. Fix the record yourself, or leave them for the next import.",
         })
         : null,
       h(
@@ -286,7 +286,7 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
       "section",
       { class: "panel", id: "uw_preview" },
       h("h2", { text: "Preview of " + (run.file_name || "the export") }),
-      h("p", { class: "muted", text: "Nothing changes until you press Apply." }),
+      h("p", { class: "muted", text: "These changes aren't saved yet. Press Apply to save them." }),
       group("Will fill in", p.fill, (x) =>
         fullName(x) + " → " + target(x) + " · " + filling(
           x.candidates?.find((k) => k.answer !== "not_same")?.would_fill,
@@ -397,7 +397,8 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
       h("summary", { text: "Remembered answers (" + list.length + ")" }),
       h("p", {
         class: "muted",
-        text: "Each answer is used again at every import. Undo forgets it; details already filled in stay.",
+        text:
+          "The app uses these answers again at every import. Undo removes the answer but keeps the details it filled in.",
       }),
       list.length
         ? h(
@@ -437,9 +438,8 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
     if (!data) return [loading("Loading USA Water Polo import…")];
     if (data.stale && latestRun()) {
       keepRun(null);
-      ui.note =
-        "The upload you were working on can't be applied anymore: it was applied, or someone uploaded a newer one." +
-        " Your answers on cards are kept. Choose the export again for a fresh preview.";
+      ui.note = "You can't apply this upload anymore. It was already applied, or someone uploaded a newer one." +
+        " Your answers are saved. Choose the export again to see a new preview.";
     }
     return [
       h(
@@ -448,8 +448,8 @@ export function createCoachUsawp({ act, ask, isBusy, currentUser }) {
         h("h2", { text: "USA Water Polo memberships" }),
         h("p", { class: "muted", id: "uw_last", "aria-live": "polite", text: lastLine(data.last) }),
         explain(
-          "Upload the USA Water Polo membership CSV to preview changes before applying.",
-          "Download the membership status report from USA Water Polo as CSV and choose it here. It fills in missing member numbers, expiration dates, birthdays, and pronouns, and keeps expiration dates current. You see what would change before anything is saved.",
+          "Update players' details from USA Water Polo's membership report.",
+          "Download the membership status report from USA Water Polo as a CSV file and choose it here. It fills in missing member numbers, birthdays and pronouns, and updates expiration dates. You get to check the changes before you save them.",
         ),
         h(
           "label",

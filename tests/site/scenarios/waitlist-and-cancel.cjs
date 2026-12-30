@@ -583,7 +583,7 @@ async function testWaitlistAndCancel({ browser, base }) {
   await t.p.locator("#p-p-open").getByRole("button", { name: "Cancel spot" })
     .click();
   const unquoted = t.p.getByRole("dialog");
-  await unquoted.getByText(/The refund amount is unavailable/).waitFor();
+  await unquoted.getByText(/Couldn't work out your refund/).waitFor();
   ok(
     !t.calls.some((c) => c.type === "function" && c.name === "cancel-signup"),
     "a failed quote offers cancellation without promising a refund or cancelling before confirmation",

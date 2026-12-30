@@ -329,7 +329,7 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
       ? import("./team-news.js?v=__BUILD__").then((tn) => tn.readPinnedNews(render)).catch(() => null)
       : null,
     featureOn("alumni_mode", settings) || featureOn("waitlist_intake", settings)
-      ? import("./lifecycle.js?v=__BUILD__").then((m) => m.readCards(act, render)).catch(() => null)
+      ? import("./lifecycle.js?v=__BUILD__").then((m) => m.readCards(act, render, settings)).catch(() => null)
       : null,
     readTeamupLink(),
     readClubEvents(settings),
@@ -893,6 +893,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
         : null,
       safety: featureOn("incident_reporting"),
       season: S.season,
+      checkIns: featureOn("attrition_radar"),
       extras: (S.extras || []).map((draw) => draw?.()),
       email: S.session.user.email,
       staffRole: isStaffRole(),

@@ -78,8 +78,8 @@ async function testBlocking({ browser, base, page, done, ok, coachFixtures }) {
     await panel.getByLabel("Decide each time").isChecked(),
     "setup: what happens to spots starts on deciding each time",
   );
-  await panel.getByLabel("Start on cancel and refund").check();
-  await panel.getByRole("button", { name: "Save what happens to spots" }).click();
+  await panel.getByLabel("Cancel and refund their spots").check();
+  await panel.getByRole("button", { name: "Save blocking setting" }).click();
   await t.p.getByText("Saved.", { exact: true }).waitFor();
   ok(
     await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].suspension_spots) === "cancel",
