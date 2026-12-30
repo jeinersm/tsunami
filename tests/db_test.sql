@@ -109,4 +109,8 @@ rollback;
 \i supabase/migrations/20270101050000_checkin_first_practice.sql
 \ir db/checkin_first_practice.sql
 
+-- ---- Pronouns on practice rosters, by choice (20270105010000) ----
+\i supabase/migrations/20270105010000_pronouns_on_rosters.sql
+\ir db/pronouns_on_rosters.sql
+
 \echo ALL DB TESTS PASSED
