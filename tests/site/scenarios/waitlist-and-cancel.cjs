@@ -438,7 +438,9 @@ async function testWaitlistAndCancel({ browser, base }) {
     "...and a Google Calendar link for the same event",
   );
   // Neutral calendar title: saved per device on Account, hides team name, description, links, and filename.
-  await t.p.locator('a[href="#account"]').first().click();
+  await t.p.evaluate(() => {
+    location.hash = "#account";
+  });
   await t.p.locator("#calendar-prefs").waitFor();
   const calHelp = await t.p.locator("#cal-neutral-help").innerText();
   ok(
@@ -447,7 +449,9 @@ async function testWaitlistAndCancel({ browser, base }) {
   );
   await t.p.locator("#cal_neutral").check();
   await t.p.getByText('Calendar entries on this device will use "Pool".').waitFor();
-  await t.p.locator('a[href="#practices"]').first().click();
+  await t.p.evaluate(() => {
+    location.hash = "#practices";
+  });
   await t.p.locator("#p-p-open").waitFor();
   const neutralIcsDl = t.p.waitForEvent("download");
   await t.p.locator("#p-p-open").getByRole("button", {
@@ -487,7 +491,8 @@ async function testWaitlistAndCancel({ browser, base }) {
       !neutralGcal.href.includes("127.0.0.1"),
     'neutral Google Calendar link uses "Pool", keeps the pool address, and omits team name and links',
   );
-  // If localStorage is unavailable, fall back to the default without showing an error.
+  // If localStorage is unavailable, fall back to the default without showing an error on load,
+  // and explain briefly if the player tries to toggle it.
   await t.p.evaluate(() => {
     Object.defineProperty(window, "localStorage", {
       configurable: true,
@@ -496,14 +501,26 @@ async function testWaitlistAndCancel({ browser, base }) {
       },
     });
   });
-  await t.p.locator('a[href="#account"]').first().click();
+  await t.p.evaluate(() => {
+    location.hash = "#account";
+  });
   await t.p.locator("#calendar-prefs").waitFor();
   ok(
     !(await t.p.locator("#cal_neutral").isChecked()) &&
       !(await t.p.locator(".fault").count()),
     "when localStorage is unavailable, the calendar setting falls back to the default with no error",
   );
-  await t.p.locator('a[href="#practices"]').first().click();
+  await t.p.locator("#cal_neutral").click();
+  await t.p.getByText(
+    "This browser won't save this setting, so calendar entries will use the default.",
+  ).waitFor();
+  ok(
+    !(await t.p.locator("#cal_neutral").isChecked()),
+    "if the setting cannot be saved, the checkbox stays unchecked and explains why",
+  );
+  await t.p.evaluate(() => {
+    location.hash = "#practices";
+  });
   await t.p.locator("#p-p-open").waitFor();
   const fallbackGcal = new URL(
     await t.p.locator("#p-p-open").getByRole("link", { name: "Google" })

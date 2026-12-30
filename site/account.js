@@ -253,6 +253,7 @@ export function createAccount({
             e.target.blur();
             if (!setNeutralCalendarTitle(next)) {
               e.target.checked = neutralCalendarTitle();
+              toast("This browser won't save this setting, so calendar entries will use the default.", true);
               render();
               return;
             }
