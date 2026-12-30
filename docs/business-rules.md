@@ -219,7 +219,8 @@ Migration from TeamUp
   player added later pays the same share, and anything over the cost stays with the club.
 - For individual entry, the app opens payment, sends payment requests and reminders, and enforces the deadline after
   the player's team assignment is published. Their deadline is the latest of the scheduled pay-by date, three Pacific
-  days after getting the spot, or three Pacific days after publication.
+  days after getting the spot, or three Pacific days after publication. If a coach turns off individual entry while
+  payment is held, the player gets a payment request and at least three Pacific days from that change to pay.
 - Each morning, an unpaid spot past its deadline goes to the next player waiting. For all tournaments, the deadline
   allows at least three days from when the player got the spot. With nobody waiting, the player keeps it. Nobody loses a
   spot while bookings and payments are paused. Coaches hear when a player drops out or doesn't pay in time. Money that

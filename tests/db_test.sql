@@ -93,5 +93,6 @@ rollback;
 \ir db/tournament_team_cost.sql
 
 \ir db/practice_types_reminders_and_waitlist.sql
+\ir db/tournament_payment_hold_release.sql
 
 \echo ALL DB TESTS PASSED

@@ -369,6 +369,7 @@ export interface DbFunctions {
   refuse_tier_changes_when_off: Record<string, never>;
   rejected_pack_checkouts_settled: { p_purchase: string | null };
   release_failed_pack_refund: { p_purchase: string | null; p_key: string | null; p_refund?: string | null };
+  release_tournament_payment_hold: Record<string, never>;
   release_uncreated_pack_checkout: { p_purchase: string | null; p_reservation: string | null; p_actor: string | null; p_stripe_case: string | null };
   remove_my_pause: { p_pause: string | null };
   remove_push_subscription: { p_endpoint: string | null };
@@ -440,6 +441,7 @@ export interface DbFunctions {
   tournament_extras_feed: Record<string, never>;
   tournament_has_payments: { p_tournament: string | null };
   tournament_join_problem: { p_user: string | null };
+  tournament_player_pay_by: { t: unknown | null; p: unknown | null };
   tournament_published_team: { t: unknown | null; p: unknown | null };
   tournament_refund_refused: { p_payment: string | null; p_try: number | null };
   tournament_refunds_due: { p_payment?: string | null };
@@ -823,6 +825,7 @@ export interface DbFunctionReturns {
   refuse_tier_changes_when_off: unknown;
   rejected_pack_checkouts_settled: boolean | null;
   release_failed_pack_refund: null;
+  release_tournament_payment_hold: unknown;
   release_uncreated_pack_checkout: boolean | null;
   remove_my_pause: Json;
   remove_push_subscription: null;
@@ -894,6 +897,7 @@ export interface DbFunctionReturns {
   tournament_extras_feed: Json;
   tournament_has_payments: boolean | null;
   tournament_join_problem: string | null;
+  tournament_player_pay_by: string | null;
   tournament_published_team: number | null;
   tournament_refund_refused: null;
   tournament_refunds_due: { payment_id: string | null; payment_intent: string | null; amount_cents: number | null; owed_since: string | null; tries: number | null }[];

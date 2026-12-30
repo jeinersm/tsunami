@@ -4355,7 +4355,7 @@ begin
     update public.tournament_players p set pay_reminded_at = null, pay_late_told_at = null
     where p.tournament_id = t.id and public.tournament_payment_state(published, p) = 'due'
       and (public.tournament_published_team(t, p) is null
-        or public.tournament_pay_by(t, p.spot_at) is distinct from public.tournament_pay_by(published, p.spot_at));
+        or public.tournament_player_pay_by(t, p) is distinct from public.tournament_player_pay_by(published, p));
     perform public.queue_email(p.user_id, 'tournament', 'Pay for ' || t.name,
       'You can now pay for ' || t.name || '.' || chr(10) || chr(10) || public.tournament_pay_line(t.id, p.user_id))
     from public.tournament_players p
@@ -12166,6 +12166,38 @@ end;
 $$;
 
 --
+-- Name: release_tournament_payment_hold(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.release_tournament_payment_hold() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  opened_at timestamptz := clock_timestamp();
+  recipient uuid;
+begin
+  if not coalesce(public.tournament_payable(new), false) then return null; end if;
+  for recipient in
+    update public.tournament_players p set payment_hold_released_at = opened_at,
+      pay_reminded_at = null, pay_late_told_at = null
+    where p.tournament_id = new.id and p.status = 'spot' and public.tournament_published_team(old, p) is null
+      and not exists (select 1 from public.tournament_payments tp
+                      where tp.tournament_id = p.tournament_id and tp.user_id = p.user_id and tp.status = 'paid')
+    returning p.user_id
+  loop
+    -- The save already sends payment requests when the price or dates first make a tournament payable.
+    if public.tournament_payable(old) then
+      perform public.queue_email(recipient, 'tournament', 'Pay for ' || new.name,
+        'You can now pay for ' || new.name || '.' || chr(10) || chr(10)
+          || public.tournament_pay_line(new.id, recipient));
+    end if;
+  end loop;
+  return null;
+end;
+$$;
+
+--
 -- Name: release_uncreated_pack_checkout(uuid, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -12677,7 +12709,7 @@ begin
     loop
       case public.tournament_payment_state(t, p)
       when 'due' then
-        if p.pay_reminded_at is null and public.tournament_pay_by(t, p.spot_at) <= public.pacific_today() + 2 then
+        if p.pay_reminded_at is null and public.tournament_player_pay_by(t, p) <= public.pacific_today() + 2 then
           update public.tournament_players x set pay_reminded_at = now()
           where x.tournament_id = t.id and x.user_id = p.user_id;
           perform public.queue_email(p.user_id, 'tournament', 'Pay for ' || t.name,
@@ -14360,7 +14392,7 @@ begin
                 where tp.tournament_id = t.id and tp.user_id = auth.uid() and tp.status in ('paid', 'dropped', 'refund')
                 order by tp.status = 'paid' desc, greatest(tp.refund_owed_at, tp.left_at) desc limit 1), t.price_cents),
       case when me.status = 'spot' and (not t.individual_entry or published.team is not null)
-        then public.tournament_pay_by(t, me.spot_at) end, me.cap,
+        then public.tournament_player_pay_by(t, me) end, me.cap,
       t.individual_entry, t.team_fee_cents,
       public.tournament_share(t, taken.field + taken.goalie), public.tournament_share(t, t.field_cap + t.goalie_cap)
     from public.tournaments t
@@ -14525,7 +14557,7 @@ CREATE FUNCTION public.tournament_pay_line(p_tournament uuid, p_user uuid) RETUR
     AS $$
   select coalesce((
     select 'Pay ' || public.fmt_money(t.price_cents) || ' by '
-      || to_char(public.tournament_pay_by(t, p.spot_at), 'FMDay Mon FMDD') || ' to keep your spot: '
+      || to_char(public.tournament_player_pay_by(t, p), 'FMDay Mon FMDD') || ' to keep your spot: '
       || (select s.site_url from public.settings s where s.id = 1) || '/#tournaments' || chr(10) || chr(10)
     from public.tournaments t join public.tournament_players p on p.tournament_id = t.id
     where t.id = p_tournament and p.user_id = p_user and public.tournament_payment_state(t, p) in ('due', 'late')
@@ -14567,6 +14599,7 @@ CREATE TABLE public.tournament_players (
     pay_reminded_at timestamp with time zone,
     pay_late_told_at timestamp with time zone,
     cap text,
+    payment_hold_released_at timestamp with time zone,
     CONSTRAINT tournament_players_answer_check CHECK ((answer = ANY (ARRAY['in'::text, 'maybe'::text, 'out'::text]))),
     CONSTRAINT tournament_players_cap_fits CHECK (((cap IS NULL) OR ((NOT (status IS DISTINCT FROM 'spot'::text)) AND public.tournament_cap_fits(role, cap)))),
     CONSTRAINT tournament_players_in CHECK (
@@ -14606,6 +14639,12 @@ COMMENT ON COLUMN public.tournament_players.spot_at IS 'When they got their curr
 COMMENT ON COLUMN public.tournament_players.cap IS 'The cap number a coach saved for them. Cleared when they lose the spot or change position or team.';
 
 --
+-- Name: COLUMN tournament_players.payment_hold_released_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.tournament_players.payment_hold_released_at IS 'When the coach opened payment by turning off individual entry. A newer spot uses its own start date.';
+
+--
 -- Name: tournament_payment_state(public.tournaments, public.tournament_players); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -14619,7 +14658,7 @@ CREATE FUNCTION public.tournament_payment_state(t public.tournaments, p public.t
        where tp.tournament_id = t.id and tp.user_id = p.user_id and tp.status = 'paid'),
       case when public.tournament_payable(t)
         and (not t.individual_entry or public.tournament_published_team(t, p) is not null) then
-        case when public.tournament_pay_by(t, p.spot_at) < public.pacific_today() then 'late' else 'due' end end)
+        case when public.tournament_player_pay_by(t, p) < public.pacific_today() then 'late' else 'due' end end)
     else (
       select case when tp.status = 'refund' and public.refunded_so_far(tp.payment_intent) >= tp.amount_cents
                   then 'refunded' else tp.status end
@@ -14627,6 +14666,17 @@ CREATE FUNCTION public.tournament_payment_state(t public.tournaments, p public.t
       where tp.tournament_id = t.id and tp.user_id = p.user_id and tp.status in ('dropped', 'refund')
       order by greatest(tp.refund_owed_at, tp.left_at) desc limit 1
     ) end
+$$;
+
+--
+-- Name: tournament_player_pay_by(public.tournaments, public.tournament_players); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.tournament_player_pay_by(t public.tournaments, p public.tournament_players) RETURNS date
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  select public.tournament_pay_by(t, greatest(p.spot_at, p.payment_hold_released_at)) where p.spot_at is not null
 $$;
 
 --
@@ -14701,7 +14751,7 @@ begin
           'cap_numbers', pf.cap_numbers, 'cap', p.cap,
           'payment', public.tournament_payment_state(t, p),
           'pay_by', case when not t.individual_entry or published.team is not null
-            then public.tournament_pay_by(t, p.spot_at) end
+            then public.tournament_player_pay_by(t, p) end
         ) else jsonb_build_object(
           'name', coalesce(nullif(btrim(pf.first_name || case when pf.last_name <> ''
             then ' ' || left(pf.last_name, 1) || '.' else '' end), ''), 'Player'),
@@ -20374,6 +20424,12 @@ CREATE TRIGGER tournament_players_money AFTER INSERT OR UPDATE ON public.tournam
 CREATE TRIGGER tournament_players_spot_at BEFORE INSERT OR UPDATE ON public.tournament_players FOR EACH ROW EXECUTE FUNCTION public.stamp_tournament_spot();
 
 --
+-- Name: tournaments tournaments_release_payment_hold; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tournaments_release_payment_hold AFTER UPDATE OF individual_entry ON public.tournaments FOR EACH ROW WHEN ((old.individual_entry AND (NOT new.individual_entry))) EXECUTE FUNCTION public.release_tournament_payment_hold();
+
+--
 -- Name: profiles usawp_clear_status; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -25398,6 +25454,13 @@ REVOKE ALL ON FUNCTION public.release_failed_pack_refund(p_purchase uuid, p_key 
 GRANT ALL ON FUNCTION public.release_failed_pack_refund(p_purchase uuid, p_key text, p_refund text) TO service_role;
 
 --
+-- Name: FUNCTION release_tournament_payment_hold(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.release_tournament_payment_hold() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.release_tournament_payment_hold() TO service_role;
+
+--
 -- Name: FUNCTION release_uncreated_pack_checkout(p_purchase uuid, p_reservation uuid, p_actor uuid, p_stripe_case text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -26033,6 +26096,13 @@ GRANT ALL ON TABLE public.tournament_players TO service_role;
 --
 
 REVOKE ALL ON FUNCTION public.tournament_payment_state(t public.tournaments, p public.tournament_players) FROM PUBLIC;
+
+--
+-- Name: FUNCTION tournament_player_pay_by(t public.tournaments, p public.tournament_players); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.tournament_player_pay_by(t public.tournaments, p public.tournament_players) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.tournament_player_pay_by(t public.tournaments, p public.tournament_players) TO service_role;
 
 --
 -- Name: FUNCTION tournament_published_team(t public.tournaments, p public.tournament_players); Type: ACL; Schema: public; Owner: -
