@@ -29,7 +29,13 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   roster fills in the order players said In, and a free spot goes to the next player waiting, who gets an email and a
   phone alert. Open **Roster** to see every answer and to give a spot, change a position or remove someone. **Add player**
   gives a spot to anyone with an account, even over the limit. To choose who replaces someone, give that player a spot
-  first, then remove the other. With two or more teams, **Sort teams**, then **Publish teams** to show them to players.
+  first, then remove the other. For one team, select **Publish roster**. With two or more teams, select **Sort teams**,
+  then **Publish teams**.
+  - **Individual entry**: for IGLA, Gay Games, or another tournament where people enter on their own, check
+    **Players register individually with the host** in the tournament form. Players wait for a team assignment until
+    their roster is published. They then see their confirmed Tsunami team and instructions to register with the host.
+    Publish again to confirm late additions to a one-team roster. For several teams, sort any new or changed assignments
+    and publish the roster again.
   - **Cap numbers**: once the roster and any teams are set, open **Cap numbers** and tap **Suggest cap numbers**. Each
     team has its own set. Players who missed all their picks, or had none, are marked **Needs review**. Change anything,
     then save, and each player sees their own number. Changing a player's team or position clears their number.

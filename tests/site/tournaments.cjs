@@ -154,6 +154,66 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
   );
   await done(late);
 
+  const individual = {
+    individual_entry: true,
+    team_count: 1,
+    name: "Individual Open",
+    field_taken: 0,
+    goalie_taken: 0,
+  };
+  const pending = await page(
+    browser,
+    base,
+    fixtures({ tournaments: [spring(individual)] }),
+    "#tournaments",
+    "",
+    march1,
+  );
+  const individualCard = pending.p.locator("article");
+  await individualCard.getByRole("button", { name: "In as field" }).click();
+  await individualCard.getByText("You're waiting for a team assignment.", { exact: true }).waitFor();
+  ok(
+    !(await individualCard.getByText(/Tsunami spot|Register individually with the host/).count()),
+    "tournaments: answering In for individual entry shows a pending team assignment",
+  );
+  await done(pending);
+
+  const assigned = { my_answer: "in", my_status: "spot", my_role: "field", field_taken: 1 };
+  const publication = await page(
+    browser,
+    base,
+    fixtures({
+      tournaments: [
+        spring({ ...individual, ...assigned, teams_published: true, my_team: 1 }),
+        spring({ ...individual, ...assigned, id: "draft", name: "Unpublished team", my_team: 2 }),
+        spring({ ...individual, ...assigned, id: "late", name: "Later addition", teams_published: true }),
+        spring({
+          ...individual,
+          ...assigned,
+          id: "waiting",
+          name: "Full tournament",
+          my_status: "waitlist",
+          my_place: 1,
+        }),
+      ],
+    }),
+    "#tournaments",
+    "",
+    march1,
+  );
+  const card = (name) => publication.p.locator("article").filter({ has: publication.p.getByRole("heading", { name }) });
+  const instruction = "Register individually with the host.";
+  await card("Individual Open").getByText(instruction, { exact: true }).waitFor();
+  ok(
+    await card("Individual Open").getByText("Your spot on Tsunami Team A is confirmed.", { exact: true }).isVisible() &&
+      await card("Unpublished team").getByText("You're waiting for a team assignment.", { exact: true }).isVisible() &&
+      await card("Later addition").getByText("You're waiting for a team assignment.", { exact: true }).isVisible() &&
+      await card("Full tournament").getByText("You're number 1 on the field waitlist.", { exact: true }).isVisible() &&
+      await publication.p.getByText(instruction, { exact: true }).count() === 1,
+    "tournaments: only a published assignment confirms a Tsunami team and tells the player to register",
+  );
+  await done(publication);
+
   // The coach's roster and teams.
   const roster = [
     { user_id: "u1", name: "Ana Alpha", answer: "in", role: "field", status: "spot", team: null, cap_numbers: ["7"] },
@@ -161,6 +221,44 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
     { user_id: "u3", name: "Bo Bravo", answer: "in", role: "field", status: "waitlist", team: null },
     { user_id: "u4", name: "Cy Charlie", answer: "maybe", role: null, status: null, team: null },
   ];
+  const single = fixtures({
+    staff: true,
+    tournaments: [spring({ team_count: 1 })],
+    tournamentRosters: { spring: roster.slice(0, 3) },
+  });
+  single.tables.profiles[0].role = "coach";
+  const singleCoach = await page(browser, base, single, "#tournaments", "", march1);
+  const editSingle = singleCoach.p.getByRole("button", { name: "Edit Spring Open" });
+  const individualChoice = singleCoach.p.getByLabel("Players register individually with the host");
+  await editSingle.click();
+  await individualChoice.check();
+  await singleCoach.p.getByRole("button", { name: "Save tournament" }).click();
+  await individualChoice.waitFor({ state: "detached" });
+  await editSingle.click();
+  ok(
+    await individualChoice.isChecked() &&
+      singleCoach.calls.some((call) =>
+        call.name === "coach_save_tournament" && call.values.p_individual_entry === true
+      ),
+    "tournaments: a coach can save individual entry for one tournament",
+  );
+  await singleCoach.p.getByRole("button", { name: "Cancel", exact: true }).click();
+  const publishRoster = singleCoach.p.getByRole("button", { name: "Publish roster Spring Open" });
+  const hideRoster = singleCoach.p.getByRole("button", { name: "Hide roster Spring Open" });
+  await publishRoster.click();
+  await hideRoster.waitFor();
+  await singleCoach.p.getByText("Roster (2, 1 waiting)").click();
+  await singleCoach.p.getByRole("button", { name: "Give spot: Bo Bravo" }).click();
+  await publishRoster.click();
+  await publishRoster.waitFor({ state: "detached" });
+  ok(
+    await hideRoster.isVisible() &&
+      singleCoach.calls.filter((call) => call.name === "coach_publish_tournament_teams" && call.values.p_published)
+          .length === 2,
+    "tournaments: a coach publishes a one-team roster and republishes to include an added player",
+  );
+  await done(singleCoach);
+
   const run = fixtures({
     staff: true,
     tournaments: [spring()],

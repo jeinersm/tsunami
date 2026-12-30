@@ -10,7 +10,7 @@ const calendarDate = (day) =>
 const teamName = (n) => "Team " + "ABCD"[n - 1];
 const positionName = (role) => (role === "goalie" ? "goalie" : "field player");
 
-// Divisions, travel and registration, while an admin has them switched on. They load alongside the calendar.
+// Divisions and travel, while an admin has them switched on. They load alongside the calendar.
 let extras = null, extrasPage = null;
 export async function readExtras() {
   extras = await rpc("tournament_extras_feed").catch(() => null);
@@ -75,6 +75,7 @@ function tournamentForm(tournament, act, close) {
     {},
     [1, 2, 3, 4].map((n) => h("option", { value: n, text: n, selected: n === (tournament.team_count || 1) })),
   );
+  const individualEntry = h("input", { type: "checkbox", checked: tournament.individual_entry });
   const big = h("input", { type: "checkbox", checked: tournament.is_big });
   const field = (label, input) => h("label", { class: "f" }, label, input);
   return h(
@@ -98,6 +99,7 @@ function tournamentForm(tournament, act, close) {
             p_goalie_cap: goalieCap.value ? goalieCap.valueAsNumber : null,
             p_team_count: Number(teams.value),
             p_refund_until: refund.value || null,
+            p_individual_entry: individualEntry.checked,
           });
           editor = null;
         }, () => "Tournament saved.");
@@ -126,6 +128,7 @@ function tournamentForm(tournament, act, close) {
       text: "Players can answer In, Maybe or Out once the reply date and both spot limits are set.",
     }),
     field("Number of teams", teams),
+    h("label", { class: "check" }, individualEntry, h("span", { text: "Players register individually with the host" })),
     h("label", { class: "check" }, big, h("span", { text: "Big tournament" })),
     h("small", { class: "muted", text: "Turns on Golden Gate mode for tournament week." }),
     h(
@@ -248,6 +251,9 @@ function teamsForm(tournament, roster, act, close) {
       },
     },
     h("h3", { text: "Sort teams" }),
+    tournament.individual_entry && tournament.teams_published
+      ? h("p", { class: "muted", text: "Saving team changes hides the roster until you publish it again." })
+      : null,
     picks.map(({ player, select }) =>
       h("label", { class: "f" }, player.name + (player.role === "goalie" ? " (goalie)" : ""), select)
     ),
@@ -391,15 +397,24 @@ function moneyBack(tournament) {
 
 // Where the player stands, and the buttons to answer.
 function myAnswer(tournament, act) {
-  const { my_answer: answer, my_status: status, my_role: role } = tournament;
+  const { my_answer: answer, my_status: status, my_role: role, individual_entry: individual } = tournament;
+  const confirmedTeam = status === "spot" && individual && tournament.teams_published && tournament.my_team;
+  const spotMessage = individual
+    ? confirmedTeam
+      ? "Your spot on Tsunami " + teamName(confirmedTeam) + " is confirmed."
+      : "You're waiting for a team assignment."
+    : "You have a Tsunami spot as a " + positionName(role) + ".";
   const answerIt = async (next, position) => {
     if (answer === "in" && next !== "in") {
       const spot = status === "spot";
+      const pending = spot && individual && !confirmedTeam;
       const sure = await ask(
-        spot ? "Give up your spot?" : "Leave the waitlist?",
-        (spot ? "Your spot goes to the next player waiting. " + moneyBack(tournament) : "") +
-          "If you answer In again later, you go to the end of the line.",
-        spot ? "Give up spot" : "Leave waitlist",
+        pending ? "Withdraw your answer?" : spot ? "Give up your spot?" : "Leave the waitlist?",
+        (spot
+          ? (pending ? "The next player waiting can move up. " : "Your spot goes to the next player waiting. ") +
+            moneyBack(tournament)
+          : "") + "If you answer In again later, you go to the end of the line.",
+        pending ? "Withdraw" : spot ? "Give up spot" : "Leave waitlist",
         true,
       );
       if (!sure) return;
@@ -408,7 +423,7 @@ function myAnswer(tournament, act) {
       () => rpc("answer_tournament", { p_tournament: tournament.id, p_answer: next, p_role: position || null }),
       (now) =>
         now.status === "spot"
-          ? "You have a Tsunami spot."
+          ? (individual ? "You're waiting for a team assignment." : "You have a Tsunami spot.")
           : now.status === "waitlist"
           ? "You're on the waitlist."
           : "Answer saved.",
@@ -424,19 +439,22 @@ function myAnswer(tournament, act) {
   if (tournament.answers_open) choices.push(["Maybe", "maybe"]);
   if (tournament.answers_open || answer === "in") choices.push(["Out", "out"]);
   const standing = status === "spot"
-    ? "You have a Tsunami spot as a " + positionName(role) + "."
+    ? spotMessage
     : status === "waitlist"
     ? "You're number " + tournament.my_place + " on the " + role + " waitlist."
     : answer === "maybe"
-    ? "You answered Maybe. Answer In to get a spot or a place on the waitlist."
+    ? (individual
+      ? "You answered Maybe. Answer In to wait for a team assignment or join the waitlist."
+      : "You answered Maybe. Answer In to get a spot or a place on the waitlist.")
     : answer === "out"
     ? "You answered Out."
     : null;
   return [
     standing ? h("p", {}, h("b", { text: standing })) : null,
+    confirmedTeam ? h("p", { text: "Register individually with the host." }) : null,
     tournament.my_cap ? h("p", { text: "You're wearing cap " + tournament.my_cap + "." }) : null,
     myPayment(tournament, act),
-    status === "spot" && tournament.teams_published
+    status === "spot" && !individual && tournament.teams_published
       ? h("p", {
         text: tournament.my_team ? "You're on " + teamName(tournament.my_team) + "." : "You're not on a team yet.",
       })
@@ -605,7 +623,15 @@ export function tournamentsPage(tournaments, act) {
     const button = (text, onclick) =>
       h("button", { class: "btn", type: "button", text, "aria-label": text + " " + tournament.name, onclick });
     const roster = players.filter((player) => player.status === "spot");
-    const teams = tournament.team_count > 1 && roster.length;
+    const multipleTeams = tournament.team_count > 1;
+    const published = tournament.teams_published;
+    const canPublish = roster.length && (!published || (!multipleTeams && roster.some((player) => !player.team)));
+    const rosterLabel = multipleTeams ? "teams" : "roster";
+    const publish = (show) =>
+      act(
+        () => rpc("coach_publish_tournament_teams", { p_tournament: tournament.id, p_published: show }),
+        show ? "Players can see the teams." : "Teams are hidden from players.",
+      );
     return [
       tournament.field_cap != null ? coachRoster(tournament, players, act) : null,
       extras && extrasPage ? extrasPage.coachExtras(tournament, extras[tournament.id]) : null,
@@ -615,20 +641,11 @@ export function tournamentsPage(tournaments, act) {
         tournament.field_cap != null
           ? button("Add player", () => open(tournament.id, (done) => addPlayerForm(tournament, act, done)))
           : null,
-        teams
+        multipleTeams && roster.length
           ? button("Sort teams", () => open(tournament.id, (done) => teamsForm(tournament, roster, act, done)))
           : null,
-        teams
-          ? button(tournament.teams_published ? "Hide teams" : "Publish teams", () =>
-            act(
-              () =>
-                rpc("coach_publish_tournament_teams", {
-                  p_tournament: tournament.id,
-                  p_published: !tournament.teams_published,
-                }),
-              tournament.teams_published ? "Teams are hidden from players." : "Players can see the teams.",
-            ))
-          : null,
+        canPublish ? button("Publish " + rosterLabel, () => publish(true)) : null,
+        published ? button("Hide " + rosterLabel, () => publish(false)) : null,
         roster.length
           ? button("Cap numbers", () => open(tournament.id, (done) => capsForm(tournament, roster, act, done)))
           : null,

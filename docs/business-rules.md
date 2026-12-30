@@ -166,6 +166,11 @@ Migration from TeamUp
   a spot to anyone, over the limit too, and the waitlist moves only when the roster is under the limit. Coaches sort the
   roster into up to four teams, which stay hidden until published. The database records when players could first answer
   (`tournaments.announced_at`) and when each player said In (`tournament_players.said_in_at`), for cap number clashes.
+- Individual tournament entry: a coach chooses this per tournament. A player with a roster spot waits for a team
+  assignment until the coach publishes their team. Then the player sees the confirmed Tsunami team and registers
+  individually with the host. Publishing a one-team roster confirms Team A for players who already hold a spot.
+  Players added later wait until the coach publishes again. Changing individual-entry team assignments hides the roster
+  until the coach republishes.
 - Voting members (bylaws 2.1, from the plan; built Dec 28 in 20261229020000): current dues (paid or Complimentary), a
   valid USA Water Polo membership and the current code of conduct. The annual meeting's quorum is 40% of them, rounded
   up. A paused membership still counts as current dues; the board has not confirmed that.
@@ -183,10 +188,9 @@ Migration from TeamUp
   place the member holds, and for Complimentary memberships and ones set to end. A member can remove a pause until it
   starts, and that gives it back; after that an admin ends it early.
 - Tournament extras: the Silver check and volunteer shifts are shown to the player and coach and do not stop anyone
-  answering In, because the club's USA Water Polo list can be out of date. Players with a spot see that they have a
-  Tsunami spot. The coach uses the tournament note to explain whether players enter with the host on their own or
-  Tsunami enters a team. The app leaves `tournament_player_extras.registered_at` unused. The volunteer count is this
-  calendar year's finished shifts.
+  answering In, because the club's USA Water Polo list can be out of date. The coach uses the tournament note to
+  explain how players enter and include any event-specific instructions. The app leaves
+  `tournament_player_extras.registered_at` unused. The volunteer count is this calendar year's finished shifts.
 - Tournament payments (James, Dec 26; built Dec 28 in 20261228150000): each player with a spot pays the tournament's
   price to the club by card. Memberships, Complimentary, credits and account credit don't cover it. Players can pay once
   the price, the pay-by date and the refund date are set. Dropping out through the refund date (the end of that day,
