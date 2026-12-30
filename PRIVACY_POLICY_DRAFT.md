@@ -21,7 +21,8 @@ The app is for adults. Players under 18 can't have an account.
 - **What you do in the app:** sign-ups, waitlists, cancellations, check-ins, attendance and no-shows, memberships and
   pauses, credits, discount codes, payments and refunds, the agreements you accepted, whether coaches may charge your
   saved card, your progress on the skills checklist, your playing status (active, taking a break or social-only), and
-  whether you want season notes and practice matches.
+  whether you want season notes and practice matches. Also the questions, comments and concerns you send the board with
+  your name on them.
 - **What the club adds:** notes coaches write about you, notes they write on your skills checklist, and a log of changes
   coaches make, such as refunds and membership edits.
 - **From other systems:** your TeamUp profile (name, contact details, address, birthday, gender, pronouns, emergency
@@ -80,6 +81,8 @@ These are deleted automatically:
 - Reports of errors in the app, and "Report a problem" notes: 90 days after each was last seen.
 - Records of tries at entering a discount code: after 30 days.
 - The log of changes coaches make: after 2 years.
+- Questions, comments and concerns you send the board: 2 years after the board marks them done. If you don't include
+  your name, the app doesn't save who sent it.
 - Backups: after 90 days, so something deleted can stay in a backup for up to 90 days more.
 
 The rest has no end date. The club doesn't plan to delete profiles, sign-ups, attendance, agreements, payment records,

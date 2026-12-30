@@ -45,6 +45,7 @@ const FIXED = [
   "font:700 30px var(--body)",
   "font-size:25px",
   "font-size:22px",
+  "border-radius:50%/60% 60% 40% 40%", // an egg, thrown in Hunky Jesus week
   "font:800 min(38vw,220px)/1 var(--body)", // the deck timer, read from the water
 ];
 
@@ -180,3 +181,10 @@ function paletteChecks(site) {
   return out;
 }
 module.exports = { paletteChecks };
+
+// Run by itself, as scripts/preflight.sh does, it lists what is wrong.
+if (require.main === module) {
+  const wrong = paletteChecks(require("node:path").join(__dirname, "../../site")).filter(([good]) => !good);
+  for (const [, label] of wrong) console.log("FAIL  " + label);
+  process.exitCode = wrong.length ? 1 : 0;
+}

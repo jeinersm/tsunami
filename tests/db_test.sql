@@ -113,9 +113,40 @@ rollback;
 \i supabase/migrations/20270101060000_health_notes_practice_window.sql
 \ir db/health_notes_window.sql
 
+\ir db/access_log.sql
+\ir db/steady_money_reports.sql
+\ir db/practice_costs.sql
+
+\ir db/new_player_waitlist.sql
+
+\ir db/checkin_radar_year.sql
+
+\ir db/cohort_days.sql
+
+\ir db/free_practice_back.sql
+
+-- ---- Voting rules as settings, and saved voting lists (20270104030000) ----
+\ir db/voting_lists.sql
+
+-- ---- Account credit on spots staff settle, and spots still owed for (20270104040000) ----
+\ir db/credit_and_owed_spots.sql
+
+-- ---- Fixes from the bug hunt of December 30, 2026 (20270104050000) ----
+\ir db/bug_hunt_fixes.sql
+
+\ir db/member_feedback.sql
+
+\ir db/season_superlatives.sql
+
+\ir db/award_jar.sql
+
 -- ---- Pronouns on practice rosters, by choice (20270105010000) ----
 \i supabase/migrations/20270105010000_pronouns_on_rosters.sql
 \ir db/pronouns_on_rosters.sql
+
+-- ---- A good-neighbor note on a practice (20270105020000) ----
+\i supabase/migrations/20270105020000_neighbor_note.sql
+\ir db/neighbor_note.sql
 
 -- ---- New-name day (20270105030000) ----
 \i supabase/migrations/20270105030000_new_name.sql
