@@ -130,7 +130,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   date, totals, and a Refund button for any amount up to what is left. Refunds made in Stripe show up here too.
   Above it: **Still owed** (players a coach added who have not paid: Charge card, Copy Pay link, Mark paid, Waive) and
   **Failed membership payments** (Stripe's retries, and when coverage stops).
-- **Setup** (five sections, one on screen at a time: Prices and booking, Features, Players, Memberships, Pools and staff): a **pause switch** for bookings and payments (admins; for the switch from TeamUp or a problem after
+- **Setup** (five sections, one on screen at a time: Prices and booking, Features, Players, Memberships, Pools and staff;
+  **Find a setting** at the top searches all of them and shows only the settings that mention what you type): a **pause switch** for bookings and payments (admins; for the switch from TeamUp or a problem after
   opening: players cannot book, claim, switch role, pay or buy, while Stripe events, refunds, emails, canceling and
   coach actions carry on; held spots get back the time lost on resume), **feature switches** (below), prices and refund rules (with who changed them last), **who sees names** on rosters (four choices, with an example of what each kind of player would see), **what new accounts can book** (any practice, Saturdays only, or nothing, until an admin clears them), **what happens to spots when a player is blocked**, tiers, agreements (code of conduct, privacy
   policy and the USA Water Polo agreement, versioned; a new version keeps the statements players tick, one per line,
