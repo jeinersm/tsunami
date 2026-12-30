@@ -1,7 +1,7 @@
 // Coach tools, Reports.
 // Called by smoke.cjs.
 const fs = require("fs");
-const { done, ok, openReport, page, SCREENS } = require("../harness.cjs");
+const { done, ok, openReport, openRow, page, SCREENS } = require("../harness.cjs");
 const { OTHER } = require("../fixtures.cjs");
 const { coachFixtures, member } = require("../staff-fixtures.cjs");
 const { photograph } = require("../screens.cjs");
@@ -727,6 +727,7 @@ async function testReports({ browser, base }) {
     "#coach/members",
   );
   await t.p.locator("#memberlist").getByText("Alex Park").click();
+  await openRow(t.p, "Staff access");
   await t.p.getByRole("link", { name: "What coaches changed for Alex" })
     .click();
   await t.p.getByRole("heading", { name: "What coaches changed" }).waitFor();

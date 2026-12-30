@@ -303,6 +303,12 @@
       F.tables.practices.find((x) => x.id === p_practice).types = p_types;
       return null;
     },
+    coach_players_without_cohort: () => F.noCohort || { active: 0, names: [] },
+    coach_set_cohort_days: (a) => {
+      const hit = F.tables.practices.filter((x) => x.kind === "practice" && x.cohort !== a.p_cohort);
+      for (const x of hit) x.cohort = a.p_cohort;
+      return hit.length;
+    },
     coach_members: () => (F.members || []).map((m) => ({ legal_name: null, ...m })),
     coach_set_tier: (a) => {
       const m = (F.members || []).find((x) => x.id === a.p_user);
@@ -698,7 +704,45 @@
       return null;
     },
     // Club records (20261229020000_club_records.sql). F.voting and F.deadlines are what the database would return.
-    coach_voting_members: () => F.voting,
+    // The rules are settings, as in 20270104030000_voting_lists.sql.
+    coach_voting_members: () => {
+      const st = F.tables.settings[0];
+      return F.voting && {
+        rules: {
+          needs_usawp: st.voting_needs_usawp ?? true,
+          needs_code: st.voting_needs_code ?? true,
+          paused_counts: st.voting_paused_counts ?? true,
+          comp_counts: st.voting_comp_counts ?? true,
+          notice_days: st.voting_notice_days ?? 20,
+        },
+        ...F.voting,
+        quorum_pct: st.voting_quorum_pct ?? F.voting.quorum_pct,
+      };
+    },
+    coach_voting_lists: () => F.votingLists || [],
+    coach_save_voting_list: (a) => {
+      if (!a.p_held_on) return { error: { message: "Choose the day of the meeting." } };
+      const v = F.voting;
+      F.votingLists = [{
+        id: "list-new",
+        meeting: a.p_meeting,
+        held_on: a.p_held_on,
+        note: a.p_note,
+        voters: v.voters,
+        quorum: v.quorum,
+        quorum_pct: v.quorum_pct,
+        rules: { notice_days: 20 },
+        saved_at: "2027-01-12T18:00:00Z",
+        saved_by: "Sam Lee",
+        notice_by: "2027-02-08",
+        members: v.members,
+      }, ...(F.votingLists || [])];
+      return "list-new";
+    },
+    coach_remove_voting_list: (a) => {
+      F.votingLists = F.votingLists.filter((l) => l.id !== a.p_id);
+      return null;
+    },
     coach_compliance: () => F.deadlines || [],
     coach_save_compliance: (a) => {
       if (a.p_kind === "cpr" && !a.p_person) return { error: { message: "Choose whose certification this is." } };
@@ -818,6 +862,12 @@
       return { id: "pause-1", shift_days: 0, stripe_subscription_id: "sub_1" };
     },
     coach_set_pause_limits: () => null,
+    my_comeback_practice: () => F.comeback || null,
+    claim_comeback_practice: () => {
+      F.comeback = null;
+      return null;
+    },
+    coach_comeback_summary: () => F.comebackTotals || { given: 0, used: 0, value_cents: 0 },
     my_welcome_back: () => F.welcomeBack || null,
     // The new player waitlist (20270103010000_new_player_waitlist.sql).
     my_new_player_waitlist: () => F.newPlayer || null,

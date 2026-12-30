@@ -192,7 +192,7 @@ Migration from TeamUp
 - Admins set practice cohorts in the expanded check-in row. A is Nauti Nymphs, B is Merthems and C is Otters.
   Auto-balance mixes cohorts across two to four teams. With four teams, staff can instead keep A on the first
   pair and C on the second, with B filling gaps. Players without a cohort fill the smallest teams last.
-  Practice cohorts are independent of billing and signup eligibility.
+  Practice cohorts are independent of billing. They matter for signups only on a cohort day (below).
 - Any coach can mark who plays set, who plays hole D and who is left-handed, in the same row. Auto-balance spreads them
   over the teams by swapping players of the same cohort, so team sizes and cohort mixes stay as they were. The mix of
   who is here (or signed up, before the first check-in) shows at the top of check-in. Players don't see any of this.
@@ -215,7 +215,12 @@ Migration from TeamUp
   until the coach republishes.
 - Voting members (bylaws 2.1, from the plan; built Dec 28 in 20261229020000): current dues (paid or Complimentary), a
   valid USA Water Polo membership and the current code of conduct. The annual meeting's quorum is 40% of them, rounded
-  up. A paused membership still counts as current dues; the board has not confirmed that.
+  up. A paused membership still counts as current dues.
+- Voting rules are settings (James, Dec 30: built so the board can choose without new code; in 20270104030000). They
+  start on the rules above: `voting_needs_usawp`, `voting_needs_code`, `voting_paused_counts`, `voting_comp_counts`,
+  `voting_quorum_pct` and `voting_notice_days` (20). An admin can save the voting list for a meeting. It keeps the
+  names, counts and rules of that day, without addresses. A closed account's name becomes "Closed account" there. The
+  vote itself happens outside the app.
 - Club deadlines: a pool safety meeting is due again 90 days after the last one. Coaches' certifications leave with their
   account when it closes, and are in their "Download my data".
 - Check-in radar (`attrition_radar`, on; a year since 20270103020000): the app sends nothing, a coach writes. A contact
@@ -233,6 +238,12 @@ Migration from TeamUp
 - Pausing your own membership (built Dec 28 in 20261229160000; limits from the plan): refused over a spot or waitlist
   place the member holds, and for Complimentary memberships and ones set to end. A member can remove a pause until it
   starts, and that gives it back; after that an admin ends it early.
+- Free practice for coming back (James, Dec 30: built off, with settings, so the board and treasurer can choose; in
+  20270104020000; the `comeback_practice` switch). A player whose last practice was at least `settings.comeback_months`
+  ago (6) and who had been to at least `settings.comeback_min_practices` (1) can add one practice credit that never
+  expires, once per person or once after each break that long (`settings.comeback_repeat`). App and linked TeamUp
+  history count; events and no-shows don't. Not for a blocked player or one whose membership covers practices. The
+  Treasurer report counts it under Promotion, at the drop-in price.
 - Tournament extras: the Silver check and volunteer shifts are shown to the player and coach and do not stop anyone
   answering In, because the club's USA Water Polo list can be out of date. The coach uses the tournament note to
   explain how players enter and include any event-specific instructions. The app leaves
@@ -280,6 +291,15 @@ Migration from TeamUp
   Francisco. Default rules: staff, players with linked TeamUp history and accounts made before the rule was turned on
   count as cleared, though an admin can hold one back; tournaments wait for an admin under both rules; an invite gets
   past it for one practice; coaches can add walk-ins; spots, holds and waitlist places people already have stay theirs.
+- Cohort days (James, Dec 30: a setting, so the board can choose; built in 20270104010000). An admin says which cohort a
+  practice is for (`practices.cohort`), one at a time or for a run of weekdays. Setup, "Cohort days"
+  (`settings.cohort_days`) says what that means: no limit (the start), that cohort first and everyone else from
+  `settings.cohort_first_hours` before the practice (48 to begin with), or that cohort only. Default rules: admins, the
+  practice's lead and anyone invited to it can always book; a player without a cohort counts as everyone else; coaches
+  can add walk-ins; spots, holds and waitlist places people already have stay theirs. The card and the public schedule
+  name the cohort under every rule. Players can't see their cohort anywhere else, but with "that cohort only" the message
+  that turns them away names theirs, or says they have none. Setup lists the active players without a cohort (a
+  membership, or a practice in the last 60 days or coming up).
 - New player waitlist (`waitlist_intake`, off until an admin turns it on; built in 20270103010000). Stages: applied,
   invited (a practice to come), tried it (a first practice, in the app or TeamUp) and cleared (`profiles.cleared`, the
   same answer the new-account setting uses). Only accounts nobody has cleared can join; while new accounts can book

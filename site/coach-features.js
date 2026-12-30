@@ -48,7 +48,7 @@ export const FEATURES = [
     group: "Club administration",
     name: "Voting members",
     about:
-      "Shows admins who can vote at the annual meeting and how many people make a quorum. Admins can also download a list of members. Find it in Club records.",
+      "Shows admins who can vote at a club meeting and how many people make a quorum. Admins can save the voting list for a meeting and download a list of members. Find it in Club records.",
   },
   {
     key: "compliance_tracker",
@@ -108,6 +108,13 @@ export const FEATURES = [
     group: "Membership",
     name: "Welcome back steps",
     about: "Shows players coming back after 90 days or a break what they need to do before they play again.",
+  },
+  {
+    key: "comeback_practice",
+    group: "Membership",
+    name: "Free practice for coming back",
+    about:
+      "Players who come back after a long break get one free practice. Set who qualifies below. Free practices players already have still work while this is off.",
   },
   {
     key: "waitlist_intake",

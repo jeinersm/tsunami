@@ -87,6 +87,7 @@ import {
   coachView,
   loadClub,
   loadCoach,
+  loadSetup,
   loadTeamUp,
   loadUsawp,
 } from "./staff-view.js?v=__BUILD__";
@@ -279,7 +280,7 @@ function goldenGate() {
   const subtitle = $(".brand small");
   dressUp(on);
   const label = olympic ? "Olympic Club day" : S.session && S.seasonal?.label() ||
-    (tournament ? "Tournament week" : "Practice signup");
+    (tournament ? "Tournament week" : "Team app");
   if (subtitle.textContent !== label) subtitle.textContent = label;
   if (root.classList.contains("gate") === on) return;
   root.classList.toggle("gate", on);
@@ -330,7 +331,7 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     featureOn("club_notices", settings)
       ? import("./team-news.js?v=__BUILD__").then((tn) => tn.readPinnedNews(render)).catch(() => null)
       : null,
-    featureOn("alumni_mode", settings) || featureOn("waitlist_intake", settings)
+    ["alumni_mode", "waitlist_intake", "comeback_practice"].some((key) => featureOn(key, settings))
       ? import("./lifecycle.js?v=__BUILD__").then((m) => m.readCards(act, render, settings)).catch(() => null)
       : null,
     readTeamupLink(),
@@ -431,7 +432,7 @@ async function readCoachScreen(tab, background, current) {
       data = await coachData.readCoachPayments();
       break;
     case "setup":
-      data = await coachData.readCoachSetup(current, setupQueries);
+      data = await (await loadSetup()).readCoachSetup(current, setupQueries);
       break;
     case "teamup": {
       const mod = await loadTeamUp();

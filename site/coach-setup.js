@@ -1,5 +1,6 @@
 // @ts-check
 // Coach Setup settings and forms. The shell handles admin access and screen refreshes.
+import { later } from "./coach-members.js?v=__BUILD__";
 import { createSetupClub } from "./coach-setup-club.js?v=__BUILD__";
 import { createSetupPlans } from "./coach-setup-plans.js?v=__BUILD__";
 import { fieldError } from "./problems.js?v=__BUILD__";
@@ -7,7 +8,7 @@ import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { dt, explain, fill, h, ms, plural } from "./view-helpers.js?v=__BUILD__";
 
 // The Features panel (coach-features.js), read with the rest of Setup.
-let drawFeatures;
+let drawFeatures, drawCohortDays;
 export async function readCoachSetup(current, {
   readSettings,
   readVenues,
@@ -29,6 +30,9 @@ export async function readCoachSetup(current, {
     rpc("coach_staff_invites").catch(() => []),
     import("./coach-features.js?v=__BUILD__").then((m) => {
       drawFeatures = m.featuresPanel;
+    }),
+    import("./coach-cohorts.js?v=__BUILD__").then((m) => {
+      drawCohortDays = m.cohortDaysPanel;
     }),
   ]);
   if (!current()) return {};
@@ -54,48 +58,57 @@ export async function readCoachSetup(current, {
   };
 }
 
-// Draws a part of another file once it has loaded; once loaded, draws right away so redraws don't shift the page.
-const parts = {
-  lifecycle: () => import("./lifecycle.js?v=__BUILD__"),
-  "coach-new-players": () => import("./coach-new-players.js?v=__BUILD__"),
-};
-const loaded = {};
-export function later(draw, part = "lifecycle") {
-  if (loaded[part]) return h("div", {}, draw(loaded[part]));
-  const box = h("div", {});
-  parts[part]().then((m) => {
-    loaded[part] = m;
-    fill(box, draw(m));
-  }).catch(() => {});
-  return box;
-}
-
 export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
   const { tiersPanel, plansPanel, codesAdminPanel } = createSetupPlans({ act, ask, modal, now });
   const { agreementsAdminPanel, venuesPanel, coachesPanel } = createSetupClub({ act, modal, pname });
   let draft = null;
+  let section = "Prices and booking";
 
   function clearDraft() {
     draft = null;
   }
 
   function view({ settings, tiers, agreements, venues, profiles }, { allPlans, pack, codes, staffInvites }) {
+    /** @type {[name: string, panels: (HTMLElement | null)[]][]} */
+    const sections = [
+      ["Prices and booking", [pausePanel(settings), settingsPanel(settings, pack)]],
+      ["Features", [drawFeatures(settings, act)]],
+      ["Players", [
+        rosterNamesPanel(settings),
+        newAccountsPanel(settings),
+        drawCohortDays(settings, { act, radios }),
+        blockedPanel(settings),
+        safetyPanel(settings),
+        agreementsAdminPanel(agreements),
+        featureOn("self_service_pause", settings) ? later((m) => m.pauseLimits(settings, act)) : null,
+        later((m) => m.comebackPractice(settings, act)),
+        featureOn("tiers", settings) ? tiersPanel(tiers) : null,
+      ]],
+      ["Memberships", [plansPanel(allPlans), codesAdminPanel(codes, allPlans)]],
+      ["Pools and staff", [venuesPanel(venues), coachesPanel(profiles, staffInvites)]],
+    ];
+    // Hidden sections stay on the page, so switching between them keeps what an admin has typed.
+    const boxes = sections.map(([name, panels]) =>
+      h("div", { role: "group", "aria-label": name, hidden: name !== section }, panels)
+    );
+    const buttons = sections.map(([name]) =>
+      h("button", {
+        type: "button",
+        text: name,
+        "aria-pressed": String(name === section),
+        onclick: () => {
+          section = name;
+          sections.forEach(([other], i) => {
+            boxes[i].hidden = other !== name;
+            buttons[i].setAttribute("aria-pressed", String(other === name));
+          });
+        },
+      })
+    );
     return [
-      pausePanel(settings),
-      settingsPanel(settings, pack),
-      drawFeatures(settings, act),
-      rosterNamesPanel(settings),
-      newAccountsPanel(settings),
-      blockedPanel(settings),
-      safetyPanel(settings),
-      featureOn("self_service_pause", settings) ? later((m) => m.pauseLimits(settings, act)) : null,
-      featureOn("tiers", settings) ? tiersPanel(tiers) : null,
-      agreementsAdminPanel(agreements),
-      plansPanel(allPlans),
-      codesAdminPanel(codes, allPlans),
-      venuesPanel(venues),
-      coachesPanel(profiles, staffInvites),
-    ].filter(Boolean);
+      h("div", { class: "seg", role: "group", "aria-label": "Setup sections" }, buttons),
+      ...boxes,
+    ];
   }
   /* ----- Pause bookings and payments (20261222070000) ----- */
   function pausePanel(st) {

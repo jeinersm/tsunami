@@ -21,6 +21,13 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't save that. Check your connection and try again. _(app.js)_
 - We couldn't reach the server. Check your connection, then check this page before trying again. _(app.js)_
 - Pick the player first. _(coach-checkin.js)_
+- Enter 0 to 90 days of notice. _(coach-club.js)_
+- Enter a quorum from 1% to 100%. _(coach-club.js)_
+- Choose a first day. _(coach-cohorts.js)_
+- Choose a last day. _(coach-cohorts.js)_
+- Days of the week _(coach-cohorts.js)_
+- Enter 0 to 336 hours. _(coach-cohorts.js)_
+- Pick one or more weekdays. _(coach-cohorts.js)_
 - ; …. Remove them from each roster. _(coach-members.js)_
 - Add a note saying why. _(coach-members.js)_
 - Check what the credits pay for. _(coach-members.js)_
@@ -48,6 +55,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't read the file.… Nothing was changed. _(coach-usawp.js)_
 - CSV record … has a different number of fields than its header. _(csv.js)_
 - The CSV ends inside a quoted field. _(csv.js)_
+- Enter 1 to 100 practices. _(lifecycle.js)_
+- Enter 1 to 60 months. _(lifecycle.js)_
 - Couldn't read that file. Choose a play file, which ends in .json. _(plays.js)_
 - play… before it saved. _(plays.js)_
 - Add a place, a date, and a start before the end. _(practice-scheduling.js)_
@@ -259,6 +268,18 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - … Checked in.… Added, but check-in didn't save. Tap their name to retry. _(coach-checkin.js)_
 - Deadline removed. _(coach-club.js)_
 - Deadline saved. _(coach-club.js)_
+- Enter 0 to 90 days of notice. _(coach-club.js)_
+- Enter a quorum from 1% to 100%. _(coach-club.js)_
+- Voting list removed. _(coach-club.js)_
+- Voting list saved. _(coach-club.js)_
+- Voting rules saved. _(coach-club.js)_
+- Choose a first day. _(coach-cohorts.js)_
+- Choose a last day. _(coach-cohorts.js)_
+- Days of the week _(coach-cohorts.js)_
+- Enter 0 to 336 hours. _(coach-cohorts.js)_
+- Pick one or more weekdays. _(coach-cohorts.js)_
+- practice… changed. _(coach-cohorts.js)_
+- Saved. _(coach-cohorts.js, coach-members.js, coach-setup-club.js, coach-setup.js, lifecycle.js, practice-plan.js, practice-scheduling.js)_
 - turned off. _(coach-features.js)_
 - turned on. _(coach-features.js)_
 - Monthly focus saved. _(coach-focus.js)_
@@ -272,7 +293,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Their account credit is now …. _(coach-members.js)_
 - Unused credits taken back. _(coach-members.js)_
 - Done. They see their tools after a refresh and two-step sign-in. _(coach-members.js, coach-setup-club.js)_
-- Saved. _(coach-members.js, coach-setup-club.js, coach-setup.js, practice-plan.js, practice-scheduling.js)_
 - Tier saved. _(coach-members.js, coach-setup-plans.js)_
 - coach_invite_new_player… is invited. _(coach-new-players.js)_
 - coach_remove_new_player… is back on the list. _(coach-new-players.js)_
@@ -332,6 +352,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Shift given up. _(events-view.js)_
 - Shift recorded for …. _(events-view.js)_
 - Shift taken. _(events-view.js)_
+- Added. It covers the next practice you sign up for. _(lifecycle.js)_
+- Enter 1 to 100 practices. _(lifecycle.js)_
+- Enter 1 to 60 months. _(lifecycle.js)_
 - Pause limits saved. _(lifecycle.js)_
 - Pause removed. _(lifecycle.js)_
 - Playing status set to Active. _(lifecycle.js)_
@@ -430,6 +453,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - This replaces current assignments and includes everyone in Unassigned. _(coach-checkin.js)_
 - player… from the removed teams to Unassigned? _(coach-checkin.js)_
 - Remove this deadline?… leaves Club records. _(coach-club.js)_
+- Remove this voting list? _(coach-club.js)_
 - If they have an invitation they haven't used, they lose it. The app doesn't tell them, and they can join the waitlist again. _(coach-new-players.js)_
 - Take off the waitlist _(coach-new-players.js)_
 - Take … off the waitlist? _(coach-new-players.js)_

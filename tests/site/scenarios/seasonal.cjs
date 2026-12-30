@@ -92,7 +92,7 @@ async function testSeasonal({ browser, base }) {
   // Nothing on: none of it is downloaded.
   let t = await at("2027-03-10T18:00:00Z");
   ok(
-    !t.files.some((f) => f.includes("seasonal")) && await subtitle(t) === "Practice signup",
+    !t.files.some((f) => f.includes("seasonal")) && await subtitle(t) === "Team app",
     "seasonal: on an ordinary day none of it is downloaded",
   );
   await done(t);
@@ -133,7 +133,7 @@ async function testSeasonal({ browser, base }) {
   );
   await t.p.goto(base + "/#account");
   await t.p.locator("#your-data").waitFor();
-  ok(!await root(t, "pride") && await subtitle(t) === "Practice signup", "Pride: Account keeps its usual look");
+  ok(!await root(t, "pride") && await subtitle(t) === "Team app", "Pride: Account keeps its usual look");
   await done(t);
   t = await at("2027-06-01T06:59:00Z");
   ok(!await root(t, "pride"), "Pride: not on May 31");
@@ -148,7 +148,7 @@ async function testSeasonal({ browser, base }) {
         "Splish is Saturday, May 8 Our drag show, 8:00 PM at Oasis. Tickets and info See who's going" &&
       await t.p.getByRole("link", { name: "Tickets and info" }).getAttribute("href") ===
         "https://tickets.test/splish" &&
-      !await root(t, "splish") && await subtitle(t) === "Practice signup",
+      !await root(t, "splish") && await subtitle(t) === "Team app",
     "Splish: three weeks before, a card with the date and the ticket link: " + await words(t, "#splish-card"),
   );
   ok(!await has(t, "#next-club-event"), "Splish: the next event card doesn't repeat it");
@@ -250,7 +250,7 @@ async function testSeasonal({ browser, base }) {
     /^You're a narwhal now First practice done\. (See you .+|Sign up for your next one below)\.$/
       .test(await words(t, "#first-practice")) &&
       await root(t, "first-week") &&
-      await subtitle(t) === "Practice signup",
+      await subtitle(t) === "Team app",
     "first practice: a card for a week: " + await words(t, "#first-practice"),
   );
   await done(t);
@@ -318,7 +318,7 @@ async function testSeasonal({ browser, base }) {
       await t.p.goto(base + "/#account");
       await t.p.locator("#your-data").waitFor();
       ok(
-        await look(t) === "" && await bar(t) === "#436e5b" && await subtitle(t) === "Practice signup",
+        await look(t) === "" && await bar(t) === "#436e5b" && await subtitle(t) === "Team app",
         "holidays: Account keeps its usual look",
       );
     }
@@ -346,7 +346,7 @@ async function testSeasonal({ browser, base }) {
   ) {
     t = await at(iso);
     await t.p.waitForTimeout(200);
-    ok(await look(t) === "" && await subtitle(t) === "Practice signup", "holidays: nothing on " + iso.slice(0, 10));
+    ok(await look(t) === "" && await subtitle(t) === "Team app", "holidays: nothing on " + iso.slice(0, 10));
     await done(t);
   }
   // A big tournament's week keeps its orange header; the name of the day still shows.

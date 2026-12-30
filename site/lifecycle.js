@@ -1,9 +1,10 @@
 // @ts-check
-// Pausing your own membership (Account page), and the card above the practices for coming back after a break. Each has a
+// Pausing your own membership (Account page), and the cards above the practices for coming back after a break. Each has a
 // switch in Setup, Features (20261229160000_player_lifecycle.sql).
 import { ask, featureOn, S } from "./app-state.js?v=__BUILD__";
-import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
-import { explain, fill, h, loading, pacificDate, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
+import { fieldError } from "./problems.js?v=__BUILD__";
+import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
+import { explain, F, fill, h, loading, money, pacificDate, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
 
 const day = (d) => shortDate(Date.parse(d + "T12:00:00Z"));
 const DAY = 864e5;
@@ -199,17 +200,45 @@ function welcomeBack(back, act, render) {
   );
 }
 
+// One free practice for coming back (20270104020000_free_practice_back.sql). It becomes a credit, so the cards below
+// show it as covered.
+const freePractice = (lastOn, act) =>
+  h(
+    "section",
+    { class: "first-steps", id: "free-practice" },
+    h("h3", { text: "Welcome back! Your first practice is on us" }),
+    h("p", {
+      text: "You last came on " +
+        F(Date.parse(lastOn + "T12:00:00Z"), { month: "long", day: "numeric", year: "numeric" }) +
+        ". Add your free practice, then sign up for any regular practice. It doesn't expire.",
+    }),
+    h(
+      "div",
+      { class: "row end" },
+      h("button", {
+        class: "btn sm",
+        text: "Add my free practice",
+        onclick: () => act(() => rpc("claim_comeback_practice"), "Added. It covers the next practice you sign up for."),
+      }),
+    ),
+  );
+
 // What shows above the practices. back stays set while the welcome back card is up, so its steps aren't listed twice.
 export async function readCards(act, render, settings) {
-  const [back, newPlayers] = await Promise.all([
-    hiddenLately() ? null : rpc("my_welcome_back"),
+  const [back, newPlayers, lastOn] = await Promise.all([
+    hiddenLately() || !featureOn("alumni_mode", settings) ? null : rpc("my_welcome_back"),
     featureOn("waitlist_intake", settings)
       ? import("./new-players.js?v=__BUILD__").then((m) => m.readNewPlayers(act)).catch(() => null)
       : null,
+    featureOn("comeback_practice", settings) ? rpc("my_comeback_practice") : null,
   ]);
   const undone = back && (back.status !== "active" || Object.values(back.steps).includes(false));
   const cards = { back: undone ? back : null };
-  cards.view = () => [cards.back ? welcomeBack(cards.back, act, render) : null, ...(newPlayers?.() || [])];
+  cards.view = () => [
+    lastOn ? freePractice(lastOn, act) : null,
+    cards.back ? welcomeBack(cards.back, act, render) : null,
+    ...(newPlayers?.() || []),
+  ];
   return cards;
 }
 
@@ -244,6 +273,96 @@ export function pauseLimits(settings, act) {
               }),
             "Pause limits saved.",
           ),
+      }),
+    ),
+  );
+}
+
+// Setup, for admins: who gets a free practice for coming back. Kept if the page draws itself again before saving.
+let comebackDraft = null;
+let comebackTotals = null;
+export function comebackPractice(settings, act) {
+  const v = comebackDraft ?? {
+    months: String(settings.comeback_months ?? 6),
+    before: String(settings.comeback_min_practices ?? 1),
+    repeat: settings.comeback_repeat || "once",
+  };
+  const number = (key, id, max) =>
+    h("input", {
+      id,
+      type: "number",
+      min: 1,
+      max,
+      value: v[key],
+      oninput: (e) => {
+        v[key] = e.target.value;
+        comebackDraft = v;
+      },
+    });
+  const repeat = h(
+    "select",
+    {
+      id: "c_comeback_repeat",
+      onchange: (e) => {
+        v.repeat = e.target.value;
+        comebackDraft = v;
+      },
+    },
+    [["once", "Once per person"], ["each_break", "Again after each break that long"]].map(([value, text]) =>
+      h("option", { value, text, selected: value === v.repeat })
+    ),
+  );
+  const totals = h("p", { class: "muted" });
+  const count = () => {
+    const t = comebackTotals;
+    totals.textContent = t
+      ? plural(t.given, "free practice") + " given so far, " + t.used + " used (" + money(t.value_cents) +
+        " at drop-in prices)."
+      : "Counting the free practices given so far…";
+  };
+  count();
+  rpc("coach_comeback_summary").then((t) => {
+    comebackTotals = t;
+    count();
+  }).catch(() => {});
+  return h(
+    "section",
+    { class: "panel", id: "comeback-setup" },
+    h("h2", { text: "Free practice for coming back" }),
+    explain(
+      featureOn("comeback_practice", settings)
+        ? "On. Players who qualify see it above the practices."
+        : "Off. Turn it on under Features when the club has agreed to it.",
+      "The free practice covers one regular practice and doesn't expire. It doesn't cover Olympic Club, bootcamps or events. Practices from TeamUp count once a player's TeamUp history is connected. Members and blocked players don't get one. The Treasurer report lists the ones used under Promotion.",
+    ),
+    h(
+      "div",
+      { class: "grid2" },
+      field("Months since their last practice", number("months", "c_comeback_months", 60)),
+      field("Practices they came to before", number("before", "c_comeback_before", 100)),
+    ),
+    field("How often", repeat),
+    totals,
+    h(
+      "div",
+      { class: "row end" },
+      h("button", {
+        class: "btn",
+        text: "Save who qualifies",
+        onclick: () =>
+          act(async () => {
+            const months = Math.round(+v.months), before = Math.round(+v.before);
+            if (!(months >= 1 && months <= 60)) throw fieldError("Enter 1 to 60 months.", "c_comeback_months");
+            if (!(before >= 1 && before <= 100)) throw fieldError("Enter 1 to 100 practices.", "c_comeback_before");
+            await q(
+              sb.from("settings").update({
+                comeback_months: months,
+                comeback_min_practices: before,
+                comeback_repeat: v.repeat,
+              }).eq("id", 1),
+            );
+            comebackDraft = null;
+          }, "Saved."),
       }),
     ),
   );

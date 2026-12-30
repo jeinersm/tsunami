@@ -47,6 +47,7 @@ const imports = {
   "practice-costs.js": ["supabase-client.js", "view-helpers.js"],
   "treasurer-reports.js": ["coach-members.js", "practice-costs.js", "supabase-client.js", "view-helpers.js"],
   "coach-setup.js": [
+    "coach-members.js",
     "coach-setup-club.js",
     "coach-setup-plans.js",
     "problems.js",
@@ -62,13 +63,14 @@ const imports = {
   ],
   "coach-teamup.js": ["history-view.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-usawp.js": ["csv.js", "supabase-client.js", "view-helpers.js"],
-  "coach-club.js": ["supabase-client.js", "view-helpers.js"],
+  "coach-club.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
   "checkin-radar.js": ["supabase-client.js", "view-helpers.js"],
   "coach-features.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
+  "coach-cohorts.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-focus.js": ["supabase-client.js", "view-helpers.js"],
   "events-view.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "volunteers.js": ["supabase-client.js", "view-helpers.js"],
-  "lifecycle.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
+  "lifecycle.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "new-players.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "coach-new-players.js": ["app-state.js", "new-players.js", "supabase-client.js", "view-helpers.js"],
   "tournament-extras.js": ["supabase-client.js", "view-helpers.js"],
@@ -121,7 +123,7 @@ const imports = {
     "view-helpers.js",
   ],
 };
-// Coach tools' code loads only when it is needed (staff-view.js, loadCoach and loadUsawp; the CSV reader when TeamUp
+// Coach tools' code loads only when it is needed (staff-view.js, loadCoach, loadSetup and loadUsawp; the CSV reader when TeamUp
 // files are chosen), and so do the steps for installing, with import("./<file>?v=<build>").
 const loadedLater = {
   "app.js": [
@@ -158,7 +160,8 @@ const loadedLater = {
     "practice-scheduling.js",
     "walk-in.js",
   ],
-  "coach-setup.js": ["coach-features.js", "coach-new-players.js", "lifecycle.js"],
+  "coach-members.js": ["coach-new-players.js", "lifecycle.js"],
+  "coach-setup.js": ["coach-cohorts.js", "coach-features.js"],
   "lifecycle.js": ["new-players.js"],
   "coach-teamup.js": ["csv.js"],
   "tournaments.js": ["tournament-extras.js"],

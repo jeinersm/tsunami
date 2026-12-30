@@ -53,10 +53,12 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   - **Dropping out**: for a set price, through the refund date, the player's money goes back by itself. After it, the money goes back when
     another player takes a spot in the same position. To refund someone anyway, use **Payments**.
 - **Plan**, in a practice's coach tools and at the top of check-in: a note for players, up to 3 skills to focus on, up to 8
-  swim sets and drills, and the plays, in the order you'll run them. Players see a line about it on the practice's card
+  swim sets, drills and scrimmage rules, and the plays, in the order you'll run them. Players see a line about it on the practice's card
   and open the whole plan from there, with the deck timer. For a day after practice, players who were there are asked to
   rate themselves on the focus skills, which updates their skills checklist. Players who haven't been to a practice yet
   see everything but the plays.
+- **Scrimmage rules** (Training, Swim sets & dryland): ten rules that make a scrimmage practice one thing, such as skip
+  pass goals counting double. Anyone can read them, with no connection too, and a coach can put one in a plan.
 - **Plays** (the menu's Plays page, admins and coaches): add plays from a file and remove them. A play with the same
   name is replaced. **Mirror** on a play shows it from the other side, with a note for left- and right-handers; in the
   editor, **Mirror L/R** changes the play itself. Tag a play "Best with a left-hander on the right wing" when it needs
@@ -67,15 +69,21 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
 - **Deck timer** (Training, Swim sets & dryland): 30 s, 20 s and 1:00, or any length in 5-second steps, with a beep
   and a flash at zero. **Repeat** makes it an interval timer that counts rounds. It works with no connection. The swim
   sets above it switch between 25 yd, 25 m and 30 m pools.
+- **Drill bank** (Training, Swim sets & dryland): seven drills. Each card has an easier, a standard and a harder version
+  of the same drill, so a mixed group can do it together. A drill added to a plan shows all three versions to players.
 - **Members**: search, filters (Pending agreements, USAWP needs action, USAWP: player to choose, Coaches, Paying members, each tier), practices,
-  cancels, late cancels and no-shows over 90 days or all time, and a detail view with contact, USAWP, birthday with age
-  on Dec 31, emergency contact and sign-in method. Set a tier (optionally until a date) and make or remove coaches here.
+  cancels, late cancels and no-shows over 90 days or all time, and a page for each player. It opens on how to reach
+  them, their emergency contact, medical notes, allergies and the staff note. The rest is in rows that open on tap, each
+  with a line saying how things stand: Membership, Credits, Practice and payment history, Profile, USA Water Polo and
+  agreements, Sign-up access (blocking, new players, tiers) and Staff access.
 
   When USA Water Polo keeps two memberships for one person, the import combines them into one card and the player picks
   theirs on their Account page.
 - **Club records** (admins; each half has its own switch in Setup, Features):
   - **Voting members**: who can vote today, how many make a quorum (40%, rounded up), and what the rest are missing.
     **Download member register (CSV)** has each member's name, postal address, membership class and voting standing.
+    **Change who can vote** sets the rules and the quorum. **Save list for a meeting** keeps who could vote that day, to
+    download later. Voting itself happens outside the app.
   - **Club deadlines**: pool safety meetings (due every 90 days), the USA Water Polo club renewal, insurance, and each
     coach's Level 1, CPR, SafeSport and background check. Warnings show here and in Reports, under Problems: 15 days
     ahead for a safety meeting, 30 days ahead for the rest.
@@ -119,7 +127,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   date, totals, and a Refund button for any amount up to what is left. Refunds made in Stripe show up here too.
   Above it: **Still owed** (players a coach added who have not paid: Charge card, Copy Pay link, Mark paid, Waive) and
   **Failed membership payments** (Stripe's retries, and when coverage stops).
-- **Setup**: a **pause switch** for bookings and payments (admins; for the switch from TeamUp or a problem after
+- **Setup** (five sections, one on screen at a time: Prices and booking, Features, Players, Memberships, Pools and staff): a **pause switch** for bookings and payments (admins; for the switch from TeamUp or a problem after
   opening: players cannot book, claim, switch role, pay or buy, while Stripe events, refunds, emails, canceling and
   coach actions carry on; held spots get back the time lost on resume), **feature switches** (below), prices and refund rules (with who changed them last), **who sees names** on rosters (four choices, with an example of what each kind of player would see), **what new accounts can book** (any practice, Saturdays only, or nothing, until an admin clears them), **what happens to spots when a player is blocked**, tiers, agreements (code of conduct, privacy
   policy and the USA Water Polo agreement, versioned; a new version keeps the statements players tick, one per line,
