@@ -291,6 +291,23 @@ export function createAccount({
       }),
     );
   }
+  // The curtain (curtain.js). The button is also how to try it.
+  function curtainPanel() {
+    return h(
+      "section",
+      { class: "panel", id: "curtain-help" },
+      h("h2", { text: "Hide the app" }),
+      h("p", {
+        class: "sub",
+        text: "Hide, in the menu bar, turns the screen into a plain swim schedule.",
+      }),
+      h(
+        "div",
+        { class: "row end" },
+        h("button", { class: "btn", text: "Try it", onclick: () => window.TSUNAMI_CURTAIN?.drop() }),
+      ),
+    );
+  }
   // Milestones and the season recap (20261225040000). The numbers come from my_season.
   function seasonPanel(season) {
     if (!season) return null;
@@ -516,6 +533,7 @@ export function createAccount({
       alertsPanel(),
       reminderPanel(),
       calendarPanel(),
+      curtainPanel(),
       cardChargePanel(me),
       seasonPanel(context.season),
       ...context.extras,

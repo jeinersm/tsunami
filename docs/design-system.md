@@ -18,6 +18,12 @@ every step and part in light and dark. Nothing in the app links to that page.
 The June Pride accent is a 2 px stripe at the bottom of the header on signed-in player pages such as Practices,
 Training and Tournaments. It follows the Pacific calendar. The header text and backgrounds use the active theme.
 
+## The curtain
+
+"Hide" in the menu bar turns the screen into a plain swim schedule, with no team, names or spots, until someone taps Back
+(`site/curtain.js`). It uses the phone's own font and none of the club's colors, title or icon. Nothing on it may give the
+team away. The browser still shows the address, and an app installed on the Home Screen keeps its name and icon there.
+
 ## Rules
 
 - Every text size, padding, margin, gap and corner uses a step. If none fits, use the nearest one.

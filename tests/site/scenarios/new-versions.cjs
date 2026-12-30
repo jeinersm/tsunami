@@ -113,7 +113,7 @@ async function testNewVersions({ browser }) {
       !/Alex|Jamie|Rivera|Park\b(?! St)/.test(await t.p.evaluate(() => localStorage.getItem("tsunami.schedule"))) &&
         await t.p.evaluate(() =>
           JSON.parse(localStorage.getItem("tsunami.schedule")).list.every((x) =>
-            Object.keys(x).join() === "id,start,end,title,address,cancelled"
+            Object.keys(x).join() === "id,start,end,title,address,cancelled,pool"
           )
         ),
       "...and the saved schedule holds no names, notes or payments",
@@ -125,6 +125,14 @@ async function testNewVersions({ browser }) {
       ),
       "...with its styles and logo",
     );
+    await t.p.evaluate(() => localStorage.setItem("tsunami.curtain", "1"));
+    await t.p.reload();
+    await t.p.locator("#curtain li").first().waitFor();
+    ok(
+      !/tsunami|polo|offline/i.test(await t.p.evaluate(() => document.body.innerText + document.title)),
+      "...and with the curtain down it stays a plain swim schedule",
+    );
+    await t.p.locator("#curtain").getByRole("button", { name: "Back" }).click();
     stampedServer = await serve(stampedSite, port);
     await t.p.getByRole("button", { name: "Try again" }).click();
     await t.p.getByRole("heading", { name: "Payment history" }).waitFor();

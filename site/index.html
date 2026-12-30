@@ -7,7 +7,7 @@
      injected markup could neither load a script nor send a player's session anywhere. The one other address is the
      leaked-password list (site/password.js), which receives 5 characters of a hash and nothing else. If supabaseUrl in
      config.js changes, change connect-src here too. Inline style attributes are allowed: the app sets a few. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://vpmfdpfyziyjyicebbcc.supabase.co https://api.pwnedpasswords.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-8Sy2S/X96lK4Oi0IzvpC0pr7L+h2pDGyaiGv+ZOwz3s='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://vpmfdpfyziyjyicebbcc.supabase.co https://api.pwnedpasswords.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>SF Tsunami Practice Signup</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -37,6 +37,10 @@
 <link rel="preconnect" href="https://vpmfdpfyziyjyicebbcc.supabase.co" crossorigin>
 <!-- media="print" until app.js runs, so a slow font server never leaves the screen blank. -->
 <link id="fonts" media="print" href="https://fonts.googleapis.com/css2?family=Inter:wght@600&family=Jost:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600&display=swap" rel="stylesheet">
+<!-- A page opened with the curtain down (curtain.js) must not show the team first, and waiting for a file here would
+     slow every visit. The security policy allows this one script by its hash: a change here changes it in index.html,
+     offline.html and _headers (tests/site/scenarios/curtain.cjs checks all three). -->
+<script>try{if(localStorage.getItem("tsunami.curtain")){const r=document.documentElement;r.dataset.title=document.title;r.className="curtained";document.title="Swim schedule"}}catch(_){}</script>
 <link rel="stylesheet" href="styles.css?v=__BUILD__">
 <!-- What the first screen imports, fetched together: otherwise a phone learns of each file only from the one before it. -->
 <link rel="modulepreload" href="app.js?v=__BUILD__">
@@ -52,6 +56,7 @@
 <link rel="modulepreload" href="view-helpers.js?v=__BUILD__">
 </head>
 <body>
+<div id="curtain"></div>
 <header class="top"><div class="in" id="topin">
   <a class="brand" href="#practices"><img src="icons/logo-light.png" width="44" height="34" alt=""><span><b><span class="sf">San Francisco | </span><span class="nw">Tsunami</span> <span class="nw">Water Polo</span></b><small>Practice signup</small></span></a>
   <div class="me" id="me"></div>
@@ -61,6 +66,7 @@
 <div id="modal"></div>
 <div id="toast" role="status"></div>
 <script defer src="errors.js?v=__BUILD__"></script>
+<script defer src="curtain.js?v=__BUILD__"></script>
 <script defer src="vendor/supabase-js-2.104.1.js"></script>
 <script defer src="config.js?v=__BUILD__"></script>
 <script type="module" src="app.js?v=__BUILD__"></script>

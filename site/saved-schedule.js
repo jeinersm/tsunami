@@ -18,6 +18,7 @@ export function saveSchedule(practices) {
     title: (p.kind !== "practice" && p.name) || p.title,
     address: p.address,
     cancelled: !!p.cancelled,
+    pool: p.kind === "event" ? null : p.title, // for the curtain (curtain.js), which leaves out club events
   }));
   try {
     localStorage.setItem(STORE, JSON.stringify({ at: Date.now(), list }));

@@ -281,7 +281,8 @@ function goldenGate() {
   if (root.classList.contains("gate") === on) return;
   root.classList.toggle("gate", on);
   // The phone's status bar.
-  const bars = /** @type {NodeListOf<HTMLMetaElement>} */ (document.querySelectorAll('meta[name="theme-color"]'));
+  const bars =
+    /** @type {NodeListOf<HTMLMetaElement>} */ (document.querySelectorAll('meta[name="theme-color"][media]'));
   for (const bar of bars) {
     bar.dataset.usual ||= bar.content;
     bar.content = on ? (bar.media.includes("dark") ? "#9c2b22" : "#c0362c") : bar.dataset.usual;
@@ -688,6 +689,13 @@ function primaryNav() {
         },
       })
     ),
+    h("button", {
+      type: "button",
+      "data-k": "curtain",
+      text: "Hide",
+      "aria-label": "Hide: show a plain swim schedule",
+      onclick: () => window.TSUNAMI_CURTAIN?.drop(),
+    }),
   );
 }
 let newVersionShown = false, versionCheckedAt = 0;

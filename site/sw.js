@@ -10,6 +10,7 @@ const DISCREET_KEY = "/__prefs/discreet-push";
 const OFFLINE_FILES = [
   "offline.html",
   "offline-page.js?v=__BUILD__",
+  "curtain.js?v=__BUILD__",
   "saved-schedule.js?v=__BUILD__",
   "swim-sets.js?v=__BUILD__",
   "deck-timer.js?v=__BUILD__",

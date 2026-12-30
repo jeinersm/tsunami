@@ -4,20 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Shown by sw.js when the app is opened with no connection. Everything it uses is saved by sw.js. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-8Sy2S/X96lK4Oi0IzvpC0pr7L+h2pDGyaiGv+ZOwz3s='; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Offline · SF Tsunami Practice Signup</title>
 <meta name="theme-color" content="#436e5b" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#16211c" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Tsunami">
+<!-- A page opened with the curtain down (curtain.js) must not show the team first, and waiting for a file here would
+     slow every visit. The security policy allows this one script by its hash: a change here changes it in index.html,
+     offline.html and _headers (tests/site/scenarios/curtain.cjs checks all three). -->
+<script>try{if(localStorage.getItem("tsunami.curtain")){const r=document.documentElement;r.dataset.title=document.title;r.className="curtained";document.title="Swim schedule"}}catch(_){}</script>
 <link rel="stylesheet" href="styles.css?v=__BUILD__">
 </head>
 <body>
+<div id="curtain"></div>
 <header class="top"><div class="in" id="topin">
   <a class="brand" href="#practices"><img src="icons/logo-light.png" width="44" height="34" alt=""><span><b><span class="sf">San Francisco | </span><span class="nw">Tsunami</span> <span class="nw">Water Polo</span></b><small>Practice signup</small></span></a>
 </div></header>
 <main id="app" aria-live="polite"><div class="empty">You're offline.</div></main>
+<script defer src="curtain.js?v=__BUILD__"></script>
 <script type="module" src="offline-page.js?v=__BUILD__"></script>
 </body>
 </html>
