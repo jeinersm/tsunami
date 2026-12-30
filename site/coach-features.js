@@ -94,7 +94,8 @@ export const FEATURES = [
     key: "off_stripe_ledger",
     group: "Club administration",
     name: "Outside payments",
-    about: "Admins can add money that came in by Zeffy, Venmo, cash or check, so it's counted in the Money report.",
+    about:
+      "Admins can add money that came in by Zeffy, Venmo, PayPal, cash or check, so it's counted in the Money report.",
   },
   {
     key: "self_service_pause",

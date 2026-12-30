@@ -96,7 +96,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
 - **Volunteer shifts** (off until an admin turns them on): once an event has started, coaches record who worked each
   shift. Members see their count for the quarter on their Account page, and can save when their ABC certificate expires.
   Reports, Volunteers has the club's record, a CSV and a form for shifts worked elsewhere.
-- **Outside payments** (Reports, Money; off until an admin turns them on): Zeffy, Venmo, cash and check totals. They
+- **Outside payments** (Reports, Money; off until an admin turns them on): Zeffy, Venmo, PayPal, cash and check totals. They
   join the monthly totals file as "Outside Stripe" rows; scholarship payouts and expenses count as money out.
 - **Membership pauses** (off until an admin turns them on): members pause their own membership from their Account page,
   within the limits in Setup (14 to 60 days, twice in 12 months to begin with). Admins can still pause anyone.

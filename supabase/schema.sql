@@ -2749,7 +2749,7 @@ begin
   if p_on is null or p_on > (now() at time zone 'America/Los_Angeles')::date then
     raise exception 'Enter the day the money moved.';
   end if;
-  if p_source is null or p_source not in ('zeffy', 'venmo', 'cash', 'check') then
+  if p_source is null or p_source not in ('zeffy', 'venmo', 'paypal', 'cash', 'check') then
     raise exception 'Pick how it was paid.';
   end if;
   if p_category is null
@@ -18224,7 +18224,7 @@ CREATE TABLE public.off_stripe_entries (
     CONSTRAINT off_stripe_entries_amount_cents_check CHECK (((amount_cents >= 1) AND (amount_cents <= 100000000))),
     CONSTRAINT off_stripe_entries_category_check CHECK ((category = ANY (ARRAY['fundraising'::text, 'swag'::text, 'wtw_external'::text, 'scholarship_payout'::text, 'expense'::text]))),
     CONSTRAINT off_stripe_entries_note_check CHECK ((char_length(note) <= 200)),
-    CONSTRAINT off_stripe_entries_source_check CHECK ((source = ANY (ARRAY['zeffy'::text, 'venmo'::text, 'cash'::text, 'check'::text])))
+    CONSTRAINT off_stripe_entries_source_check CHECK ((source = ANY (ARRAY['zeffy'::text, 'venmo'::text, 'paypal'::text, 'cash'::text, 'check'::text])))
 );
 
 --

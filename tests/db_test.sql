@@ -121,4 +121,6 @@ rollback;
 
 \ir db/checkin_radar_year.sql
 
+\ir db/paypal_outside_stripe.sql
+
 \echo ALL DB TESTS PASSED
