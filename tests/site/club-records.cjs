@@ -87,6 +87,12 @@ async function testClubRecords({ browser, base, page, done, ok, fixtures, coachF
       csv.includes(`Can't vote yet,"USA Water Polo, Code of conduct"`),
     "club records: the register has each member's address, membership class and voting standing",
   );
+  ok(
+    (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) =>
+      k === "export" && a.p_what === "member_register"
+    ),
+    "access log: downloading the member register is noted",
+  );
 
   // The rules are settings, and a list can be saved for a meeting (20270104030000_voting_lists.sql).
   const sheet = t.p.getByRole("dialog");

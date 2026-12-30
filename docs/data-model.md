@@ -15,6 +15,7 @@ erDiagram
   public__app_errors
   public__app_health
   public__booking_checkout_reservations
+  public__carried_terms
   public__checkin_codes
   public__checkout_refund_states
   public__club_alerts
@@ -22,6 +23,7 @@ erDiagram
   public__club_events
   public__coach_charge_attempts
   public__coach_refund_attempts
+  public__comeback_practices
   public__credits
   public__discount_code_tries
   public__discount_codes
@@ -43,10 +45,12 @@ erDiagram
   public__payments
   public__plans
   public__player_cohorts
+  public__player_contacts
   public__player_intros
   public__player_skill_notes
   public__player_skill_status
   public__plays
+  public__practice_costs
   public__practice_plans
   public__practice_plays
   public__practices
@@ -103,6 +107,7 @@ erDiagram
   public__profiles ||--o{ public__agreement_acceptances : "user_id"
   public__profiles |o--o{ public__agreements : "published_by"
   public__profiles ||--o{ public__booking_checkout_reservations : "user_id"
+  public__profiles ||--o{ public__carried_terms : "user_id"
   public__practices ||--o{ public__checkin_codes : "practice_id"
   public__practices ||--o{ public__club_alerts : "practice_id"
   public__profiles |o--o{ public__club_compliance : "person_id"
@@ -112,6 +117,8 @@ erDiagram
   public__signups ||--o{ public__coach_charge_attempts : "signup_id"
   public__profiles ||--o{ public__coach_refund_attempts : "actor_id"
   public__payments ||--o{ public__coach_refund_attempts : "payment_id"
+  public__credits |o--o{ public__comeback_practices : "credit_id"
+  public__profiles ||--o{ public__comeback_practices : "user_id"
   public__profiles |o--o{ public__credits : "created_by"
   teamup__customers |o--o{ public__credits : "teamup_customer"
   public__profiles ||--o{ public__credits : "user_id"
@@ -148,13 +155,17 @@ erDiagram
   public__signups |o--o{ public__payments : "signup_id"
   public__profiles ||--o{ public__payments : "user_id"
   public__profiles ||--o{ public__player_cohorts : "user_id"
+  public__profiles |o--o{ public__player_contacts : "contacted_by"
+  public__profiles ||--o{ public__player_contacts : "user_id"
+  public__profiles |o--o{ public__player_intros : "host_id"
+  public__practices |o--o{ public__player_intros : "practice_id"
   public__profiles ||--o{ public__player_intros : "user_id"
-  public__profiles |o--o{ public__player_intros : "welcomed_by"
   public__profiles |o--o{ public__player_skill_notes : "author_id"
   public__profiles ||--o{ public__player_skill_notes : "player_id"
   public__skills ||--o{ public__player_skill_notes : "skill_id"
   public__skills ||--o{ public__player_skill_status : "skill_id"
   public__profiles ||--o{ public__player_skill_status : "user_id"
+  public__profiles |o--o{ public__practice_costs : "added_by"
   public__practices ||--o{ public__practice_plans : "practice_id"
   public__plays ||--o{ public__practice_plays : "play_id"
   public__practices ||--o{ public__practice_plays : "practice_id"

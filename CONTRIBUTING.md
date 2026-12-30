@@ -19,6 +19,7 @@ For larger changes, open an issue first to align on scope before writing code.
 - **Zero-build frontend:** `site/` is plain JavaScript, HTML, and CSS with no bundler or framework.
 - **No secrets in git:** Never commit Stripe keys, Supabase service-role keys, or member exports.
 - **US English copy:** Keep UI text, error messages, and notifications in plain US English.
+- **Words people read:** Before writing or changing any, read "Words" in [the design system](docs/design-system.md#words).
 
 ## Running checks locally
 

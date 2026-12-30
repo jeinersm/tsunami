@@ -85,8 +85,11 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   Setup, Features (off to begin with), a coach can also pin one to the top of Practices. Players can hide it on their
   own device.
 - **Check-in radar** (top of the attendance report, for coaches and admins; its own switch): regulars who came at least
-  8 times in 8 weeks and have been away for 30 to 60 days, and newcomers who came once, 7 to 60 days ago. Players with a
-  spot coming up, on a break, paused or blocked are left out. TeamUp history counts up to the last import.
+  8 times in 8 weeks and have been away for 30 days to a year, and newcomers who came once, 7 days to a year ago. A
+  coach writes the message in their own email, then taps **Mark contacted** so the others see who wrote and when. **Don't
+  contact** is for someone who asked not to be; players can choose that themselves on their Account page, and then they
+  aren't listed at all. Players with a spot coming up, on a break, paused or blocked are left out. TeamUp history counts
+  up to the last import.
 - **Referee levels** (check-in, Teams; off until an admin turns them on): mark a player with a spot as learning to
   referee or as a mentor, see suggested pairs, and work out equal quarters from the minutes and the number of teams.
 - **Club events** (account menu and Training; off until an admin turns them on): coaches add socials, fundraisers,
@@ -103,8 +106,10 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   Polo, agreements and membership in one list above the practices.
 - **New accounts to clear** (shown once Setup limits what new accounts can book): who is waiting, how often each has
   come, and a Clear button. One player's own page has the same choice, under Booking.
-- **New player introductions** (off until an admin turns them on): players who haven't been to a practice can say hello.
-  Members lists them, Tsunami Swim members first, with a button to mark each one welcomed.
+- **New player waitlist** (off until an admin turns it on): new people join from the Practices page. Members lists them
+  by stage: Applied, Invited, Tried it, then cleared. For each person an admin can send an invitation to a practice in
+  the next five weeks (they get an email), choose a host, clear them to book any practice, or take them off the list.
+  The host gets an email too, and sees the person's name, email and answers above their practices.
 - **Tournament extras** (off until an admin turns them on): divisions, a USA Water Polo Silver check, volunteer shifts,
   rides and housing. **Player details** shows the roster and its division, Silver, shift and travel details. In
   **Divisions and travel**, use the note to explain whether players enter with the host on their own or as a Tsunami team.

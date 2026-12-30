@@ -3,7 +3,7 @@
 // club keeps up (safety meetings, insurance, coach certifications). Every rule is in the database
 // (20261229020000_club_records.sql, 20270104030000_voting_lists.sql).
 import { fieldError } from "./problems.js?v=__BUILD__";
-import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
+import { client as sb, logExport, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { downloadCsv, explain, fill, h, loading, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
 
 export async function readCoachClub({ readSettings, readStaff, featureOn }) {
@@ -287,7 +287,7 @@ export function createCoachClub({ act, ask, modal, render }) {
       explain(
         "Members who can vote at a club meeting.",
         rulesText(v) +
-          " Change the rules here if the club changes them. The register lists everyone with current dues: name, postal address, membership class, and voting standing (bylaws, section 11.2). Voting itself happens outside the app.",
+          " You can change these rules here. The register lists name, postal address, membership class and voting status for everyone with current dues (bylaws, section 11.2). The vote itself happens outside the app.",
       ),
       h("div", { class: "kv" }, h("span", { text: "Can vote today" }), h("b", { text: v.voters })),
       h("div", { class: "kv" }, h("span", { text: "Needed for a quorum" }), h("b", { text: v.quorum })),
@@ -341,7 +341,11 @@ export function createCoachClub({ act, ask, modal, render }) {
         "div",
         { class: "row end" },
         h("button", { class: "btn ghost", text: "Change who can vote", onclick: () => rulesForm(v) }),
-        h("button", { class: "btn", text: "Download member register (CSV)", onclick: () => register(v) }),
+        h("button", {
+          class: "btn",
+          text: "Download member register (CSV)",
+          onclick: () => act(() => logExport("member_register").then(() => register(v))),
+        }),
         h("button", { class: "btn", text: "Save list for a meeting", onclick: () => saveListForm(v) }),
       ),
       lists.length ? savedLists(lists) : null,
@@ -443,8 +447,8 @@ export function createCoachClub({ act, ask, modal, render }) {
       { class: "panel", id: "deadlines" },
       h("h2", { text: "Club deadlines" }),
       explain(
-        "Safety meetings, insurance, and coach certifications, soonest first.",
-        "A pool safety meeting is due again 90 days after the last one, with a warning from day 75. Everything else warns 30 days before it expires. Warnings also show in Reports, under Problems. Only admins see this page.",
+        "Due dates for safety meetings, insurance and coach certifications.",
+        "Pool safety meetings are due every 90 days, and the warning starts on day 75. For everything else, the warning starts 30 days before it expires. Warnings also show in Reports, under Problems. Only admins see this page.",
       ),
       items.length
         ? h(

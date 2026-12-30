@@ -84,6 +84,8 @@ const signup = (id, practice_id, extra) => ({
   cancel_reason: null,
   refund_pct: null,
   credit_id: null,
+  aid_source: null,
+  aid_reason: null,
   from_teamup: false,
   discount_code_id: null,
   added_by: null,
@@ -259,6 +261,7 @@ function fixtures(over = {}) {
         season_notes_off: false,
         season_match_on: true,
         practice_reminder_hours: null,
+        no_check_ins: null,
       }],
       settings: [{
         id: 1,
