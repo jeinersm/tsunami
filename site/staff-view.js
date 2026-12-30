@@ -2,7 +2,7 @@
 // Staff tools on the schedule and the Coach tools shell: two-step sign-in, a practice's roster and attendance, adding
 // a player after a session, what is owed, and loading Coach tools' code (only for staff) and wiring its tabs.
 import { fieldError } from "./problems.js?v=__BUILD__";
-import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
+import { client as sb, fn, logExport, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   ask,
   birthdayText,
@@ -278,7 +278,11 @@ export function manageBlock(p) {
           class: "btn sm",
           text: "Copy emails",
           onclick: () =>
-            copyEmails(rows.filter((s) => s.status !== "waitlist").map((s) => (S.profiles[s.user_id] || {}).email)),
+            copyEmails(
+              rows.filter((s) => s.status !== "waitlist").map((s) => (S.profiles[s.user_id] || {}).email),
+              "roster_emails",
+              p.id,
+            ),
         }),
         rosterTools((S.staffRows || []).filter((s) => s.practice_id === p.id), p, false),
         p.cancelled
@@ -469,7 +473,12 @@ function rosterPaid(s) {
 function rosterTools(rows, p, copyOk = true) {
   if (!rows.length) return null;
   const going = rows.filter((s) => s.status === "confirmed"), caps = p.kind === "event";
-  const csv = () =>
+  const csv = async () => {
+    try {
+      await logExport("roster", { practice: p.id });
+    } catch (e) {
+      return toast(e.message || "Couldn't download that. Check your connection and try again.", true);
+    }
     downloadCsv(
       "sf-tsunami-roster-" + pacificDate(p.start) + ".csv",
       caps ? [...ROSTER_HEAD, ...CAP_HEAD] : ROSTER_HEAD,
@@ -495,12 +504,17 @@ function rosterTools(rows, p, copyOk = true) {
         ...(caps ? CAP_HEAD.map((_, i) => s.cap_numbers?.[i] ?? "") : []),
       ]),
     );
+  };
   return h(
     "div",
     { class: "btns roster-tools" },
     h("button", { class: "btn sm", text: "Download roster", onclick: csv }),
     copyOk
-      ? h("button", { class: "btn sm", text: "Copy emails", onclick: () => copyEmails(going.map((s) => s.email)) })
+      ? h("button", {
+        class: "btn sm",
+        text: "Copy emails",
+        onclick: () => copyEmails(going.map((s) => s.email), "roster_emails", p.id),
+      })
       : null,
   );
 }
@@ -674,13 +688,15 @@ async function waiveOwed(signupId, name) {
   }
 }
 // For Google Groups or Gmail: one list, comma-separated, to paste into Bcc.
-async function copyEmails(list) {
+// Copying a list is noted in Reports, Activity. The copy comes first: Safari allows it only straight after the tap.
+async function copyEmails(list, what, practice) {
   const emails = [...new Set(list.filter(Boolean))];
   if (!emails.length) {
     toast("No emails to copy yet.", true);
     return;
   }
   const text = emails.join(", ");
+  if (what) logExport(what, { practice }).catch((e) => window.TSUNAMI_ERRORS?.caught(e));
   try {
     await navigator.clipboard.writeText(text);
     toast("Copied " + emails.length + " email" + (emails.length === 1 ? "" : "s") + ". Paste them into Bcc.");

@@ -487,7 +487,31 @@
     admin_grants_by_reason: () => F.treasurerGrants || [],
     admin_treasurer_summary: () => F.treasurerSummary,
     admin_deferred_revenue: () => F.treasurerDeferred || [],
-    admin_pool_permit_roi: () => F.treasurerPools || [],
+    admin_practice_costs: () => {
+      const c = F.practiceCosts || { practices: [], rates: [], pools: [], undated_memberships: 0 };
+      const at = (pool, what) => c.rates.find((r) => r.pool === pool && r.what === what)?.cents ?? null;
+      return {
+        ...c,
+        practices: c.practices.map((p) => {
+          const pool_cents = at(p.pool, "pool"), coach_cents = at(p.pool, "coach");
+          const each = (p.paid_cents + p.members_cents) / p.people;
+          const needed = pool_cents == null || coach_cents == null
+            ? null
+            : Math.ceil((pool_cents + coach_cents) / each);
+          return { ...p, pool_cents, coach_cents, needed };
+        }),
+      };
+    },
+    admin_save_practice_cost: (a) => {
+      if (a.p_cents == null) return { error: { message: "Enter an amount. Use 0 if it is free." } };
+      const { p_pool: pool, p_what: what, p_cents: cents, p_per: per, p_starts_on: starts_on } = a;
+      F.practiceCosts.rates.push({ id: "rate-" + pool + what, pool, what, cents, per, starts_on });
+      return null;
+    },
+    admin_remove_practice_cost: (a) => {
+      F.practiceCosts.rates = F.practiceCosts.rates.filter((r) => r.id !== a.p_id);
+      return null;
+    },
     coach_failed_payments: () => F.failedPayments || [],
     my_discount_code: () => F.myCode || null,
     set_my_discount_code: (a) => {
@@ -952,7 +976,12 @@
       (F.log = F.log || []).push(["activity", a]);
       return (F.activity || []).filter((r) => !a.p_user || r.subject_user === a.p_user).filter((r) =>
         !a.p_before || r.id < a.p_before
-      ).slice(0, a.p_limit || 200);
+      ).filter((r) => !a.p_sensitive || ["report_opened", "details_exported", "refund"].includes(r.action))
+        .slice(0, a.p_limit || 200);
+    },
+    staff_log_export: (a) => {
+      (F.log = F.log || []).push(["export", a]);
+      return null;
     },
     coach_owed: () => F.coachOwed || [],
     coach_add_player: (a) => {

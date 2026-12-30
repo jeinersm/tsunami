@@ -123,6 +123,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - card… confirmed _(coach-usawp.js)_
 - card… left for the next import _(coach-usawp.js)_
 - player… to choose their membership… skipped: clashed with another row _(coach-usawp.js)_
+- Pool or coach cost missing for … of _(practice-costs.js)_
+- practice…. Add it below to see what those practices need to break even. _(practice-costs.js)_
 - This practice was canceled. _(practice-plan.js)_
 - Coach tools are locked until you finish two-step sign-in. _(practices-view.js)_
 - Copy link _(practices-view.js)_
@@ -162,7 +164,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Staff note saved. _(coach-members.js)_
 - Couldn't open the monthly focus. Try again. _(coach-practices.js)_
 - Couldn't load more. Check your connection and try again. _(coach-reports.js)_
-- Couldn't download that. Check your connection and try again. _(coach-reports.js, coach-teamup.js)_
+- Couldn't download that. Check your connection and try again. _(coach-reports.js, coach-teamup.js, staff-view.js)_
 - , … needing attention. _(coach-teamup.js)_
 - Choose only one … report at a time. Nothing was imported. _(coach-teamup.js)_
 - Couldn't confirm the import's status. Check the TeamUp summary before retrying. _(coach-teamup.js)_
@@ -346,6 +348,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - s… queued and will go out within the hour. _(pool-closure-dialog.js)_
 - s… sent. _(pool-closure-dialog.js)_
 - … failed; check Practices or Reports. _(pool-closure-dialog.js)_
+- Cost removed. _(practice-costs.js)_
+- Cost saved. _(practice-costs.js)_
 - Plan cleared. _(practice-plan.js)_
 - Plan saved. Players see it on the practice. _(practice-plan.js)_
 - Bootcamp added. _(practice-scheduling.js)_
@@ -524,6 +528,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No plays yet. Check back soon. _(plays.js)_
 - Plays open up after your first practice. See you in the water. _(plays.js)_
 - Read the new player guide _(plays.js)_
+- No costs entered yet. _(practice-costs.js)_
+- No practices in this period. _(practice-costs.js)_
 - No plan for this practice yet. _(practice-plan.js)_
 - No practices yet. Add one in Coach tools. _(practices-view.js)_
 - Nothing on the schedule. Go touch up your roots. _(practices-view.js)_

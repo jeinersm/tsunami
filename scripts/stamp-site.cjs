@@ -44,7 +44,8 @@ const imports = {
   "coach-payments.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-reports.js": ["supabase-client.js", "view-helpers.js"],
   "safety.js": ["app-state.js", "view-helpers.js"],
-  "treasurer-reports.js": ["coach-members.js", "supabase-client.js", "view-helpers.js"],
+  "practice-costs.js": ["supabase-client.js", "view-helpers.js"],
+  "treasurer-reports.js": ["coach-members.js", "practice-costs.js", "supabase-client.js", "view-helpers.js"],
   "coach-setup.js": [
     "coach-setup-club.js",
     "coach-setup-plans.js",
