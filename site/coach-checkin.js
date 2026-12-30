@@ -6,6 +6,7 @@ import { CHECKIN_LIST, DECK_SHEET, noAnswer, purgeExpiredOffline } from "./saved
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   add,
+  COHORTS,
   F,
   fill,
   h,
@@ -326,8 +327,7 @@ export function createCoachCheckin({
     queue.tap(s.signup_id, here);
     renderRows();
   }
-  // A cohort describes skill, independent of membership and signup eligibility.
-  const COHORTS = { A: "Nauti Nymphs", B: "Merthems", C: "Otters" };
+  // A cohort describes skill, independent of membership. It limits signups only on a cohort day (Setup).
   function cohortEditor(s) {
     if (!isAdmin()) return null;
     const select = h(
