@@ -1,4 +1,4 @@
-// What the app dresses up for: Pride in June, Splish, Montreal, holidays, milestones and a player's first practice (site/seasonal.js).
+// What the app dresses up for: Pride in June, Splish, Montreal, holidays, milestones, a birthday and a first practice (site/seasonal.js).
 // Called by smoke.cjs.
 const fs = require("fs");
 const path = require("path");
@@ -7,7 +7,7 @@ const { fixtures, signup } = require("../fixtures.cjs");
 
 const RealDate = Date;
 // The fixtures' practices are dated from now, so they are built, and the page opened, at the same moment.
-async function openAt(browser, base, iso, over = {}, { features = {}, going = 0, hash = "" } = {}) {
+async function openAt(browser, base, iso, over = {}, { features = {}, going = 0, hash = "", birthday } = {}) {
   const now = RealDate.parse(iso);
   let fx;
   globalThis.Date = class extends RealDate {
@@ -35,6 +35,7 @@ async function openAt(browser, base, iso, over = {}, { features = {}, going = 0,
     globalThis.Date = RealDate;
   }
   fx.tables.settings[0].features = features;
+  if (birthday !== undefined) fx.tables.profiles[0].birthday = birthday;
   if (going) {
     fx.tables.practice_signup_counts = [
       { practice_id: "p-member", field_taken: going, goalie_taken: 0, field_waitlist: 0, goalie_waitlist: 0 },
@@ -90,7 +91,7 @@ async function testSeasonal({ browser, base }) {
   // Nothing on: none of it is downloaded.
   let t = await at("2027-03-10T18:00:00Z");
   ok(
-    !t.files.some((f) => f.includes("seasonal")) && await subtitle(t) === "Practice signup",
+    !t.files.some((f) => f.includes("seasonal")) && await subtitle(t) === "Team app",
     "seasonal: on an ordinary day none of it is downloaded",
   );
   await done(t);
@@ -112,8 +113,8 @@ async function testSeasonal({ browser, base }) {
     return bad;
   }, pictures);
   ok(
-    pictures.length === 14 && !broken.length,
-    "seasonal: all 14 pictures can be drawn: " + (broken.join(", ") || "yes"),
+    pictures.length === 18 && !broken.length,
+    "seasonal: all 18 pictures can be drawn: " + (broken.join(", ") || "yes"),
   );
   await done(t);
 
@@ -131,7 +132,7 @@ async function testSeasonal({ browser, base }) {
   );
   await t.p.goto(base + "/#account");
   await t.p.locator("#your-data").waitFor();
-  ok(!await root(t, "pride") && await subtitle(t) === "Practice signup", "Pride: Account keeps its usual look");
+  ok(!await root(t, "pride") && await subtitle(t) === "Team app", "Pride: Account keeps its usual look");
   await done(t);
   t = await at("2027-06-01T06:59:00Z");
   ok(!await root(t, "pride"), "Pride: not on May 31");
@@ -146,7 +147,7 @@ async function testSeasonal({ browser, base }) {
         "Splish is Saturday, May 8 Our drag show, 8:00 PM at Oasis. Tickets and info See who's going" &&
       await t.p.getByRole("link", { name: "Tickets and info" }).getAttribute("href") ===
         "https://tickets.test/splish" &&
-      !await root(t, "splish") && await subtitle(t) === "Practice signup",
+      !await root(t, "splish") && await subtitle(t) === "Team app",
     "Splish: three weeks before, a card with the date and the ticket link: " + await words(t, "#splish-card"),
   );
   ok(!await has(t, "#next-club-event"), "Splish: the next event card doesn't repeat it");
@@ -248,7 +249,7 @@ async function testSeasonal({ browser, base }) {
     /^You're a narwhal now First practice done\. (See you .+|Sign up for your next one below)\.$/
       .test(await words(t, "#first-practice")) &&
       await root(t, "first-week") &&
-      await subtitle(t) === "Practice signup",
+      await subtitle(t) === "Team app",
     "first practice: a card for a week: " + await words(t, "#first-practice"),
   );
   await done(t);
@@ -291,7 +292,7 @@ async function testSeasonal({ browser, base }) {
       await t.p.goto(base + "/#account");
       await t.p.locator("#your-data").waitFor();
       ok(
-        await look(t) === "" && await bar(t) === "#436e5b" && await subtitle(t) === "Practice signup",
+        await look(t) === "" && await bar(t) === "#436e5b" && await subtitle(t) === "Team app",
         "holidays: Account keeps its usual look",
       );
     }
@@ -316,7 +317,7 @@ async function testSeasonal({ browser, base }) {
   ) {
     t = await at(iso);
     await t.p.waitForTimeout(200);
-    ok(await look(t) === "" && await subtitle(t) === "Practice signup", "holidays: nothing on " + iso.slice(0, 10));
+    ok(await look(t) === "" && await subtitle(t) === "Team app", "holidays: nothing on " + iso.slice(0, 10));
     await done(t);
   }
   // A big tournament's week keeps its orange header; the name of the day still shows.
@@ -329,6 +330,71 @@ async function testSeasonal({ browser, base }) {
   await t.p.waitForFunction(() => document.querySelector(".brand small").textContent === "Happy Halloween");
   ok(await look(t) === "", "holidays: Halloween doesn't darken a tournament week's orange header");
   await done(t);
+
+  // A birthday week: the birthday and the six days before it, Pacific time, for that player only.
+  const born = (birthday, iso, over, more) => at(iso, over, { ...more, birthday });
+  const iced = (t) => root(t, "birthday");
+  for (
+    const [birthday, iso, said] of [
+      ["1990-02-11", "2027-02-05T08:00:00Z", "It's your birthday week Blow out the narwhal and make a wish."],
+      [
+        "1990-02-11",
+        "2027-02-12T07:59:00Z",
+        "Happy birthday, Jamie Please leave the birthday suit in the locker room.",
+      ],
+      ["1990-01-03", "2027-12-29T18:00:00Z", "It's your birthday week Blow out the narwhal and make a wish."],
+      [
+        "1992-02-29",
+        "2027-02-28T18:00:00Z",
+        "Happy birthday, Jamie Please leave the birthday suit in the locker room.",
+      ],
+      ["1992-02-29", "2028-02-28T18:00:00Z", "It's your birthday week Blow out the narwhal and make a wish."],
+    ]
+  ) {
+    t = await born(birthday, iso);
+    await t.p.locator("#birthday-card").waitFor();
+    ok(
+      await words(t, "#birthday-card") === said && await iced(t) &&
+        await subtitle(t) === (said.startsWith("Happy") ? "Happy birthday" : "Birthday week"),
+      "birthday: born " + birthday + ", on " + iso.slice(0, 10) + ": " + await words(t, "#birthday-card"),
+    );
+    await done(t);
+  }
+  for (
+    const [birthday, iso] of [
+      ["1990-02-11", "2027-02-05T07:59:00Z"],
+      ["1990-02-11", "2027-02-12T08:00:00Z"],
+      [null, "2027-02-09T18:00:00Z"],
+    ]
+  ) {
+    t = await born(birthday, iso);
+    await t.p.waitForTimeout(200);
+    ok(!await has(t, "#birthday-card") && !await iced(t), "birthday: nothing for " + birthday + " at " + iso);
+    await done(t);
+  }
+  t = await born("1990-06-11", "2027-06-09T18:00:00Z");
+  await t.p.locator("#birthday-card").waitFor();
+  const drawn = await t.p.evaluate(() =>
+    getComputedStyle(document.querySelector("header.top"), "::after").backgroundImage +
+    getComputedStyle(document.querySelector("#birthday-card .cake")).backgroundImage
+  );
+  ok(/icing-pride\.svg.*narwhal-cake-pride\.svg/.test(drawn), "birthday: in June the icing and the cake are rainbows");
+  await done(t);
+  // A holiday or the show keeps the header, and the card still shows.
+  for (
+    const [iso, birthday, name, label, over, more] of [
+      ["2027-10-29T18:00:00Z", "1990-10-30", "halloween", "Happy Halloween"],
+      ["2027-05-04T18:00:00Z", "1990-05-06", "splish", "Splish week", { clubEvents }, on],
+    ]
+  ) {
+    t = await born(birthday, iso, over, more);
+    await t.p.locator("#birthday-card").waitFor();
+    ok(
+      await root(t, name) && !await iced(t) && await subtitle(t) === label,
+      "birthday: " + label + " keeps the header, with the birthday card under it",
+    );
+    await done(t);
+  }
 
   // Lifetime milestones are a card with a narwhal dressed for it, and take the place of the season's quiet line.
   for (

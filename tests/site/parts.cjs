@@ -27,7 +27,7 @@ const SCENARIOS = {
   "closing-and-keyboard": 40,
   "new-versions": 20,
   "two-step-sign-in": 12,
-  "seasonal": 25,
+  "seasonal": 30,
   "types-and-reminders": 15,
   "speed": 1,
 };

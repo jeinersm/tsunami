@@ -1,5 +1,5 @@
 const { OTHER } = require("./fixtures.cjs");
-const { openSetup } = require("./harness.cjs");
+const { openRow, openSetup } = require("./harness.cjs");
 
 // Safety and money (Wave 6, PR 18): the Safety and conduct page, the financial aid note, the new-player drop-in limit
 // and the reasons for aid.
@@ -127,11 +127,14 @@ async function testSafety({ browser, base, page, fixtures, coachFixtures, ok, do
     "#coach/members",
   );
   await t.p.locator("#memberlist").getByText("Alex Park").click();
+  await openRow(t.p, "Sign-up access");
   await t.p.getByText("New player: 3 of 3 drop-in practices used.").waitFor();
+  await openRow(t.p, "Membership");
   await t.p.locator("#comp_reason").selectOption("scholarship");
   await t.p.getByRole("button", { name: "Give Complimentary" }).click();
   await t.p.getByText("Complimentary given.").waitFor();
   await t.p.locator("#memberlist").getByText("Alex Park").click();
+  await openRow(t.p, "Sign-up access");
   await t.p.getByLabel("Counts as a new player").selectOption("No");
   await t.p.getByText("Saved.", { exact: true }).waitFor();
   const log = await t.p.evaluate(() => window.__FIXTURES.log);

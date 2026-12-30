@@ -348,6 +348,18 @@ button.li:hover{background:var(--bg)}
 .kv span{color:var(--muted)}
 .kv b{text-align:right;font-weight:600}
 details summary{cursor:pointer;font-weight:600;padding:var(--sp-5) 0}
+/* a row that opens on tap, with how things stand under its name */
+.fold{border-top:1px solid var(--line)}
+.fold>summary{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-5);min-height:44px;list-style:none}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::after{content:"▾";content:"▾"/"";color:var(--muted)}
+.fold[open]>summary::after{content:"▴";content:"▴"/""}
+.fold summary small{display:block;color:var(--muted);font-weight:400;font-size:var(--fs-2)}
+.fold-body{display:flex;flex-direction:column;gap:var(--sp-5);padding-bottom:var(--sp-7)}
+.kv a{white-space:nowrap}
+.sheet-head{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--sp-5)}
+.sheet-head .btn{flex:none}
+#member-pause .row{margin-bottom:var(--sp-5)}
 .gaps>*+*{margin-top:var(--sp-5)}
 #app-errors p{overflow-wrap:anywhere}
 #app-errors pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-size:var(--fs-1);color:var(--muted)}
@@ -514,6 +526,10 @@ ul.plain li{margin:var(--sp-2) 0}
 .sets-tabs{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .set-card{background:var(--bg);border:1px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5);display:grid;gap:var(--sp-3)}
 .set-steps{margin:0;padding-left:var(--sp-6);display:grid;gap:var(--sp-2)}
+.set-levels{margin:0;display:grid;gap:var(--sp-3)}
+.set-levels>div{border-top:1px solid var(--line);padding-top:var(--sp-3)}
+.set-levels dt{font-weight:700}
+.set-levels dd{margin:0}
 .sets-course{display:grid;gap:var(--sp-4)}
 /* The deck timer: white on black in every theme, and reversed at zero, to read from the water. */
 .deck-timer{background:var(--clock);color:var(--white);border-radius:var(--r-2);padding:var(--sp-6);display:grid;gap:var(--sp-5)}
@@ -526,6 +542,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .timer-row .btn,.timer-go{min-height:56px}
 .sets-panel.deck-big .set-card{padding:var(--sp-6);gap:var(--sp-4)}
 .sets-panel.deck-big h3{font-size:var(--fs-5)}
+.sets-panel.deck-big .set-levels{font-size:var(--fs-4);gap:var(--sp-4)}
 .sets-panel.deck-big .set-steps{font-size:var(--fs-4);gap:var(--sp-4)}
 /* New player guide (new-player.js, D5). */
 .np-card,.np-body{display:flex;flex-direction:column;gap:var(--sp-5)}

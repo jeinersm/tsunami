@@ -1,6 +1,7 @@
 // Blocking someone (20261229230000): the last day, what happens to the spots they hold, and the choice in Setup. The rules
 // themselves are tested in tests/db_test.sql.
 const { OTHER } = require("./fixtures.cjs");
+const { openRow } = require("./harness.cjs");
 const { ALEX } = require("./safety.cjs");
 const { openSetup } = require("./harness.cjs");
 
@@ -15,6 +16,7 @@ async function testBlocking({ browser, base, page, done, ok, coachFixtures }) {
   const open = async (member, more) => {
     const t = await page(browser, base, coachFixtures({ members: [member], ...more }), "#coach/members");
     await t.p.locator("#memberlist").getByText("Alex Park").click();
+    await openRow(t.p, "Sign-up access");
     return t;
   };
   const log = (t, name) =>
@@ -51,6 +53,7 @@ async function testBlocking({ browser, base, page, done, ok, coachFixtures }) {
   keep.tables.settings[0].suspension_spots = "keep";
   t = await page(browser, base, keep, "#coach/members");
   await t.p.locator("#memberlist").getByText("Alex Park").click();
+  await openRow(t.p, "Sign-up access");
   await t.p.getByRole("button", { name: "Block signups…" }).click();
   await t.p.getByText("They hold 3 spots").waitFor();
   ok(
