@@ -39,9 +39,11 @@ export interface DbFunctions {
   checkout_status: { p_kind: string | null; p_ref: string | null };
   choose_usawp_membership: { p_number: string | null };
   claim_held_spot: { p_signup: string | null };
+  claim_open_spot: { p_signup: string | null };
   claim_spot: { p_practice: string | null; p_role: string | null };
   clear_closed_cohort: Record<string, never>;
   clear_closed_legal_name: Record<string, never>;
+  clear_closed_reminder: Record<string, never>;
   clear_my_discount_code: Record<string, never>;
   close_account: { p_user: string | null };
   close_account_stripe_done: { p_user: string | null };
@@ -142,6 +144,7 @@ export interface DbFunctions {
   coach_set_pause_limits: { p_min: number | null; p_max: number | null; p_per_year: number | null };
   coach_set_plan: { p_practice: string | null; p_plays: string[] | null };
   coach_set_positions: { p_player: string | null; p_set: boolean | null; p_hole_d: boolean | null; p_lefty: boolean | null };
+  coach_set_practice_types: { p_practice: string | null; p_types: string[] | null };
   coach_set_role: { p_email: string | null; p_role: "player" | "coach" | "admin" | null };
   coach_set_skill_note: { p_player: string | null; p_skill: string | null; p_note: string | null };
   coach_set_staff_note: { p_user: string | null; p_note: string | null };
@@ -217,6 +220,7 @@ export interface DbFunctions {
   finish_membership_checkout_attempt: { p_session: string | null; p_status: string | null };
   finish_recurring_checkout: { p_user: string | null; p_attempt: string | null };
   first_practice_at: { p_user: string | null };
+  first_to_claim: { p_start: string | null };
   fmt_money: { p_cents: number | null };
   fmt_when: { p: string | null };
   forget_closed_027: Record<string, never>;
@@ -225,6 +229,7 @@ export interface DbFunctions {
   forget_closed_booking_checkouts: Record<string, never>;
   forget_closed_cap_numbers: Record<string, never>;
   forget_closed_compliance: Record<string, never>;
+  forget_closed_drag_name: Record<string, never>;
   forget_closed_events: Record<string, never>;
   forget_closed_lifecycle: Record<string, never>;
   forget_closed_recurring_checkout: Record<string, never>;
@@ -255,6 +260,7 @@ export interface DbFunctions {
   log_refund: { p_payment: string | null; p_actor: string | null; p_amount: number | null; p_refund: string | null };
   log_safety_settings: Record<string, never>;
   log_stripe_dispute: { p_action: string | null; p_dispute_id: string | null; p_summary: string | null; p_details: Json | null };
+  log_waitlist_settings: Record<string, never>;
   member_covers: { p_user: string | null; p_start: string | null };
   member_covers_at: { p_user: string | null; p_at: string | null };
   membership_activated: { p_user: string | null };
@@ -338,6 +344,7 @@ export interface DbFunctions {
   push_done: { p_id: number | null; p_ok: boolean | null; p_error: string | null; p_gone_endpoints: string[] | null };
   queue_email: { p_user: string | null; p_kind: string | null; p_subject: string | null; p_body: string | null; p_practice?: string | null };
   queue_membership_reminders: Record<string, never>;
+  queue_practice_reminders: Record<string, never>;
   queue_push: { p_user: string | null; p_kind: string | null; p_title: string | null; p_body: string | null; p_url: string | null };
   record_cancellation_refund_pending: { p_signup: string | null; p_intent: string | null; p_refund: string | null };
   record_discount_use: { p_user: string | null; p_customer: string | null; p_code: string | null; p_ref: string | null; p_plan: string | null };
@@ -383,6 +390,7 @@ export interface DbFunctions {
   save_coach_charge_refund: { p_attempt: string | null; p_refund: string | null; p_status: string | null };
   save_membership_checkout_attempt: { p_user: string | null; p_plan: string | null; p_session: string | null };
   save_my_cap_numbers: { p_numbers: string[] | null };
+  save_my_drag_name: { p_name: string | null };
   save_my_intro: { p_experience: string | null; p_swim_member: boolean | null; p_about: string | null };
   save_my_tournament_extras: { p_tournament: string | null; p_division: string | null; p_ride: string | null; p_housing: string | null };
   save_pause: { p_user: string | null; p_starts: string | null; p_ends: string | null; p_note: string | null };
@@ -398,6 +406,7 @@ export interface DbFunctions {
   set_my_abc_certificate: { p_expires: string | null };
   set_my_discount_code: { p_code: string | null };
   set_my_member_status: { p_status: string | null };
+  set_my_practice_reminder: { p_hours: number | null };
   set_my_season_match: { p_on: boolean | null };
   set_my_season_notes: { p_on: boolean | null };
   set_my_skill_status: { p_skill: string | null; p_status: string | null };
@@ -486,9 +495,11 @@ export interface DbFunctionReturns {
   checkout_status: Json;
   choose_usawp_membership: unknown;
   claim_held_spot: unknown;
+  claim_open_spot: unknown;
   claim_spot: unknown;
   clear_closed_cohort: unknown;
   clear_closed_legal_name: unknown;
+  clear_closed_reminder: unknown;
   clear_my_discount_code: null;
   close_account: Json;
   close_account_stripe_done: null;
@@ -589,6 +600,7 @@ export interface DbFunctionReturns {
   coach_set_pause_limits: null;
   coach_set_plan: null;
   coach_set_positions: null;
+  coach_set_practice_types: null;
   coach_set_role: null;
   coach_set_skill_note: null;
   coach_set_staff_note: null;
@@ -664,6 +676,7 @@ export interface DbFunctionReturns {
   finish_membership_checkout_attempt: null;
   finish_recurring_checkout: null;
   first_practice_at: string | null;
+  first_to_claim: boolean | null;
   fmt_money: string | null;
   fmt_when: string | null;
   forget_closed_027: unknown;
@@ -672,6 +685,7 @@ export interface DbFunctionReturns {
   forget_closed_booking_checkouts: unknown;
   forget_closed_cap_numbers: unknown;
   forget_closed_compliance: unknown;
+  forget_closed_drag_name: unknown;
   forget_closed_events: unknown;
   forget_closed_lifecycle: unknown;
   forget_closed_recurring_checkout: unknown;
@@ -702,6 +716,7 @@ export interface DbFunctionReturns {
   log_refund: null;
   log_safety_settings: unknown;
   log_stripe_dispute: boolean | null;
+  log_waitlist_settings: unknown;
   member_covers: boolean | null;
   member_covers_at: boolean | null;
   membership_activated: number | null;
@@ -780,11 +795,12 @@ export interface DbFunctionReturns {
   prune_app_errors: number | null;
   prune_booking_checkout_requests: null;
   prune_teamup_imports: number | null;
-  public_schedule: { id: string | null; kind: string | null; name: string | null; title: string | null; address: string | null; starts_at: string | null; ends_at: string | null; opens_at: string | null; fee_cents: number | null; field_cap: number | null; goalie_cap: number | null; field_taken: number | null; goalie_taken: number | null; waiting: number | null; cancelled: boolean | null }[];
+  public_schedule: { id: string | null; kind: string | null; name: string | null; title: string | null; address: string | null; starts_at: string | null; ends_at: string | null; opens_at: string | null; fee_cents: number | null; field_cap: number | null; goalie_cap: number | null; field_taken: number | null; goalie_taken: number | null; waiting: number | null; cancelled: boolean | null; types: string[] | null }[];
   push_batch: Json;
   push_done: null;
   queue_email: null;
   queue_membership_reminders: number | null;
+  queue_practice_reminders: number | null;
   queue_push: null;
   record_cancellation_refund_pending: null;
   record_discount_use: Json;
@@ -830,6 +846,7 @@ export interface DbFunctionReturns {
   save_coach_charge_refund: null;
   save_membership_checkout_attempt: null;
   save_my_cap_numbers: string[] | null;
+  save_my_drag_name: string | null;
   save_my_intro: null;
   save_my_tournament_extras: null;
   save_pause: Json;
@@ -845,6 +862,7 @@ export interface DbFunctionReturns {
   set_my_abc_certificate: null;
   set_my_discount_code: Json;
   set_my_member_status: string | null;
+  set_my_practice_reminder: null;
   set_my_season_match: null;
   set_my_season_notes: null;
   set_my_skill_status: null;

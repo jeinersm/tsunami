@@ -495,7 +495,7 @@ async function testLoadingAndInstall({ browser, base }) {
       return !tide.matches(".rolling") && tide.offsetHeight === 0 && !tide.innerText;
     });
     ok(
-      opened === "96" && said === "Refreshing…",
+      opened === "96" && said === "Freshening up…",
       "pulling down in the installed app rolls the wave, says it is refreshing, loads again and closes",
     );
     await t.p.emulateMedia({ reducedMotion: "reduce" });
