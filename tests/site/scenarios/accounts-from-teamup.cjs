@@ -148,9 +148,11 @@ async function testAccountsFromTeamUp({ browser, base }) {
   await t.p.locator("#details").getByText(/We brought these over from TeamUp/)
     .waitFor();
   ok(
-    (await t.p.getByLabel("Street address").inputValue()) === "1 Main St" &&
-      (await t.p.locator("#a_gender input[value=Woman]").isChecked()),
-    "details are prefilled from TeamUp",
+    (await t.p.locator("#details-step-label").innerText()) === "Step 1 of 3" &&
+      (await t.p.locator("#a_gender input[value=Woman]").isChecked()) &&
+      !(await t.p.getByLabel("Street address").count()) &&
+      /18 or older/.test(await t.p.locator("#birthday-help").innerText()),
+    "details form opens on step 1 with prefilled TeamUp identity fields and a reason beside birthday",
   );
   const gchoices = await t.p.locator("#a_gender .choice").allInnerTexts();
   ok(
@@ -199,6 +201,68 @@ async function testAccountsFromTeamUp({ browser, base }) {
     "Prefer not to answer clears the other choices",
   );
   await t.p.getByLabel("Legal / USA Water Polo name (optional)").fill("  Private Example  ");
+  ok(
+    /Helps coaches address you on deck\./.test(await t.p.locator("#a_pronouns").innerText()) &&
+      !/teammates/i.test(await t.p.locator("#a_pronouns").innerText()),
+    "pronouns reason says it helps coaches address you on deck (not teammates)",
+  );
+  // On a phone, Next, Back, and step tabs scroll the step label and first question to the top.
+  const prevVp = t.p.viewportSize();
+  await t.p.setViewportSize({ width: 390, height: 844 });
+  const stepTopVisible = (firstInputId) =>
+    t.p.evaluate((id) => {
+      const lbl = document.getElementById("details-step-label")?.getBoundingClientRect();
+      const first = document.getElementById(id)?.getBoundingClientRect();
+      return Boolean(
+        lbl && first && lbl.top >= -2 && lbl.top < 120 && first.top >= 0 && first.top < window.innerHeight,
+      );
+    }, firstInputId);
+  await t.p.locator("#details").getByRole("button", { name: "Next" }).click();
+  ok(
+    (await t.p.locator("#details-step-label").innerText()) === "Step 2 of 3" &&
+      (await stepTopVisible("a_address_line1")) &&
+      (await t.p.getByLabel("Street address").inputValue()) === "1 Main St" &&
+      /club membership records/.test(await t.p.locator("#address-help").innerText()) &&
+      /need help at the pool/.test(await t.p.locator("#emergency-help").innerText()),
+    "step 2 scrolls to the top on a phone and shows prefilled TeamUp address with short reasons",
+  );
+  await t.p.getByLabel("Street address").fill("2 Pool Way");
+  await t.p.locator("#details").getByRole("button", { name: "Back" }).click();
+  ok(
+    (await t.p.locator("#details-step-label").innerText()) === "Step 1 of 3" &&
+      (await stepTopVisible("a_first_name")) &&
+      (await t.p.locator("#a_gender input[value=Genderqueer]").isChecked()) &&
+      (await t.p.locator("#a_gender").getByLabel("Or in your own words").inputValue()) === "butch" &&
+      (await t.p.locator("#a_pronouns input[value='Prefer not to answer']").isChecked()) &&
+      (await t.p.getByLabel("Legal / USA Water Polo name (optional)").inputValue()) === "  Private Example  ",
+    "going back to step 1 scrolls to the top on a phone and preserves all answers entered on step 1",
+  );
+  await t.p.locator("#details").getByRole("button", { name: "2. Address & emergency" }).click();
+  ok(
+    (await t.p.locator("#details-step-label").innerText()) === "Step 2 of 3" &&
+      (await stepTopVisible("a_address_line1")) &&
+      (await t.p.getByLabel("Street address").inputValue()) === "2 Pool Way",
+    "tapping a step tab scrolls to the top on a phone and preserves edits made on step 2",
+  );
+  await t.p.setViewportSize(prevVp);
+  // If Confirm fails because of a field on an earlier step (e.g. missing phone), jump back to that step and show the error there.
+  await t.p.locator("#details").getByRole("button", { name: "1. About you" }).click();
+  const savedPhone = await t.p.locator("#a_phone").inputValue();
+  await t.p.locator("#a_phone").fill("");
+  await t.p.locator("#details").getByRole("button", { name: "3. USAWP & health" }).click();
+  ok(
+    (await t.p.locator("#details-step-label").innerText()) === "Step 3 of 3",
+    "step 3 shows USA Water Polo and health fields",
+  );
+  await t.p.getByRole("button", { name: "Confirm my details" }).click();
+  await t.p.locator(".fault").getByText(/phone number/).waitFor();
+  ok(
+    (await t.p.locator("#details-step-label").innerText()) === "Step 1 of 3" &&
+      (await t.p.locator("#a_phone").getAttribute("aria-invalid")) === "true",
+    "when Confirm fails for a missing phone number, it opens step 1 and shows the error under Phone",
+  );
+  await t.p.locator("#a_phone").fill(savedPhone);
+  await t.p.locator("#details").getByRole("button", { name: "3. USAWP & health" }).click();
   // A first try with a field missing: the database says what's missing. They fix it and tap Confirm again, without
   // leaving the field first. The button must answer that first tap (it used to stay off until the box lost focus).
   // Reloads take 1.5 s here, as on a phone, so they type while the page is still reloading.
@@ -237,8 +301,9 @@ async function testAccountsFromTeamUp({ browser, base }) {
   ok(
     saved.gender === "Woman, Genderqueer, butch" &&
       saved.pronouns === "Prefer not to answer" &&
+      saved.address_line1 === "2 Pool Way" &&
       saved.usaw_expires === "2027-08-31" && saved.legal_name === "Private Example",
-    "several genders, own words and Prefer not to answer are saved: " +
+    "several genders, own words, address edits and Prefer not to answer are saved across all three steps: " +
       saved.gender + " / " + saved.pronouns,
   );
   ok(
