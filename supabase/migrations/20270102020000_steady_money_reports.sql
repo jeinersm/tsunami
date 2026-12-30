@@ -27,8 +27,8 @@ language sql stable set search_path = '' as $$
 $$;
 revoke all on function public.term_start(public.plans, timestamptz) from public, anon, authenticated;
 
--- A one-time purchase says its days in its description.
-update public.payments p set covers_from = d.a, covers_through = greatest(d.a, d.b - 1)
+-- A one-time purchase's description already includes the last day paid for.
+update public.payments p set covers_from = d.a, covers_through = greatest(d.a, d.b)
 from (select id, to_date(m[1], 'Mon DD, YYYY') as a, to_date(m[2], 'Mon DD, YYYY') as b
       from public.payments, regexp_match(description,
         ' membership, ([A-Z][a-z]{2} \d{1,2}, \d{4}) to ([A-Z][a-z]{2} \d{1,2}, \d{4})$') m

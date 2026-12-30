@@ -9259,8 +9259,9 @@ CREATE FUNCTION public.log_report_opened(p_report text, p_from date, p_to date) 
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare line text := 'Opened the ' || p_report || ' report, ' || to_char(p_from, 'Mon FMDD, YYYY') || ' to '
-  || to_char(p_to, 'Mon FMDD, YYYY');
+declare line text := 'Opened the ' || p_report || ' report'
+  || case when p_from is not null and p_to is not null
+    then ', ' || to_char(p_from, 'Mon FMDD, YYYY') || ' to ' || to_char(p_to, 'Mon FMDD, YYYY') else '' end;
 begin
   if auth.uid() is null or exists (select 1 from public.activity_log a
       where a.at > now() - interval '30 minutes' and a.actor = auth.uid()
