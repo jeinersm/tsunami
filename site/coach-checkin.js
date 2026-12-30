@@ -115,6 +115,7 @@ export function createCoachCheckin({
         emergency_name: s.emergency_name || "",
         emergency_relationship: s.emergency_relationship || "",
         emergency_phone: s.emergency_phone || "",
+        emergency_note: s.emergency_note || "",
       })),
     };
     localStorage.setItem(DECK_SHEET + p.id, JSON.stringify(payload));
@@ -127,6 +128,9 @@ export function createCoachCheckin({
       // Storage unavailable.
     }
   }
+  // Above the number, so it is read first.
+  const beforeCall = (note) =>
+    note ? h("div", { class: "medical" }, h("b", { text: "Before you call: " }), note) : null;
   function openEmergencySheet(p, going, offlineCopy = null, offline = false) {
     if (offline && !offlineCopy) {
       const close = modal(
@@ -163,6 +167,7 @@ export function createCoachCheckin({
         emergency_name: s.emergency_name || "",
         emergency_relationship: s.emergency_relationship || "",
         emergency_phone: s.emergency_phone || "",
+        emergency_note: s.emergency_note || "",
       })),
     };
     const sorted = [...data.rows].sort((a, b) =>
@@ -190,6 +195,7 @@ export function createCoachCheckin({
                 h("div", { class: "row" }, h("b", { text: r.name }), h("span", { class: "muted", text: r.role })),
                 r.medical_notes ? h("div", { class: "medical" }, h("b", { text: "Medical: " }), r.medical_notes) : null,
                 r.allergies ? h("div", { class: "medical" }, h("b", { text: "Allergies: " }), r.allergies) : null,
+                beforeCall(r.emergency_note),
                 r.emergency_name || r.emergency_phone
                   ? h(
                     "div",
@@ -913,6 +919,7 @@ export function createCoachCheckin({
               })
               : null,
             h("div", {}, h("b", { text: "Phone: " }), s.phone ? tel(s.phone) : "none"),
+            beforeCall(s.emergency_note),
             s.emergency_name || s.emergency_phone
               ? h(
                 "div",

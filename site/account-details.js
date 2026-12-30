@@ -155,6 +155,7 @@ const PROFILE_KEYS = [
   "emergency_name",
   "emergency_relationship",
   "emergency_phone",
+  "emergency_note",
   "usaw_number",
   "usaw_expires",
   "medical_notes",
@@ -165,6 +166,7 @@ const PROFILE_ERROR_STEPS = [
   [/first name/i, 0, "a_first_name"],
   [/last name/i, 0, "a_last_name"],
   [/legal name/i, 0, "a_legal_name"],
+  [/note about your emergency contact/i, 1, "a_emergency_note"],
   [/emergency contact phone/i, 1, "a_emergency_phone"],
   [/phone number/i, 0, "a_phone"],
   [/date of birth/i, 0, "a_birthday"],
@@ -429,6 +431,26 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
           ),
         ),
         field("Emergency contact phone", d, "emergency_phone", "tel"),
+        h(
+          "label",
+          { class: "f" },
+          "Anything we should know before we call them? (optional)",
+          h("textarea", {
+            rows: 2,
+            id: "a_emergency_note",
+            maxLength: 300,
+            "aria-describedby": "emergency-note-help",
+            oninput: (e) => {
+              d.emergency_note = e.target.value;
+            },
+          }, d.emergency_note || ""),
+          h("small", {
+            id: "emergency-note-help",
+            class: "muted",
+            text:
+              "For example, the name they know you by, or that they don't know about the team. Coaches and admins see it with the phone number.",
+          }),
+        ),
       ]
       : [
         h(
@@ -597,6 +619,7 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
           [p.emergency_name, p.emergency_relationship ? "(" + p.emergency_relationship + ")" : "", p.emergency_phone]
             .filter(Boolean).join(" "),
         ),
+        p.emergency_note ? line("Before we call them", p.emergency_note) : null,
         line("USA Water Polo", usaw),
       ),
       playingStatus(p),

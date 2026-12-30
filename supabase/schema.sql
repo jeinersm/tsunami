@@ -340,7 +340,7 @@ declare
   person_fields jsonb := '{"first_name": "first name", "last_name": "last name", "email": "email", "phone": "phone",
     "usaw_number": "USA Water Polo number", "usaw_expires": "USA Water Polo expiry", "birthday": "birthday",
     "emergency_name": "emergency contact", "emergency_relationship": "emergency contact",
-    "emergency_phone": "emergency contact", "gender": "gender", "pronouns": "pronouns", "address_line1": "address",
+    "emergency_phone": "emergency contact", "emergency_note": "emergency contact", "gender": "gender", "pronouns": "pronouns", "address_line1": "address",
     "address_line2": "address", "city": "address", "region": "address", "postcode": "address", "country": "address",
     "marketing_preference": "marketing preference", "medical_notes": "medical notes"}';
 begin
@@ -1834,12 +1834,14 @@ CREATE TABLE public.profiles (
     practice_reminder_hours smallint,
     drag_name text,
     no_check_ins text,
+    emergency_note text,
     CONSTRAINT profiles_allergies_check CHECK ((char_length(allergies) <= 1000)),
     CONSTRAINT profiles_cap_numbers_added_check CHECK (((cap_numbers IS NULL) = (cap_numbers_added IS NULL))),
     CONSTRAINT profiles_cap_numbers_check CHECK (((array_ndims(cap_numbers) = 1) AND (array_lower(cap_numbers, 1) = 1) AND ((cardinality(cap_numbers) >= 1) AND (cardinality(cap_numbers) <= 3)) AND (array_position(cap_numbers, NULL::text) IS NULL) AND (cap_numbers <@ ARRAY['1'::text, '1A'::text, '2'::text, '3'::text, '4'::text, '5'::text, '6'::text, '7'::text, '8'::text, '9'::text, '10'::text, '11'::text, '12'::text, '13'::text, '14'::text, '15'::text]) AND ((cardinality(cap_numbers) < 2) OR (cap_numbers[1] <> cap_numbers[2])) AND ((cardinality(cap_numbers) < 3) OR ((cap_numbers[1] <> cap_numbers[3]) AND (cap_numbers[2] <> cap_numbers[3]))))),
     CONSTRAINT profiles_closed_member_status_reset CHECK (((closed_at IS NULL) OR (member_status = 'active'::text))),
     CONSTRAINT profiles_closed_without_legal_name CHECK (((closed_at IS NULL) OR (legal_name IS NULL))),
     CONSTRAINT profiles_drag_name_check CHECK (((drag_name = btrim(drag_name)) AND ((char_length(drag_name) >= 1) AND (char_length(drag_name) <= 40)))),
+    CONSTRAINT profiles_emergency_note_check CHECK (((emergency_note = btrim(emergency_note)) AND ((char_length(emergency_note) >= 1) AND (char_length(emergency_note) <= 300)))),
     CONSTRAINT profiles_gender_len CHECK ((char_length(gender) <= 200)),
     CONSTRAINT profiles_legal_name_check CHECK (((legal_name IS NULL) OR ((legal_name = btrim(legal_name)) AND ((char_length(legal_name) >= 1) AND (char_length(legal_name) <= 120))))),
     CONSTRAINT profiles_member_status_check CHECK ((member_status = ANY (ARRAY['active'::text, 'break'::text, 'social_only'::text]))),
@@ -1955,6 +1957,12 @@ COMMENT ON COLUMN public.profiles.drag_name IS 'Optional. On practice rosters in
 --
 
 COMMENT ON COLUMN public.profiles.no_check_ins IS 'Asked not to be contacted when they stop coming. Who saved it: the player, or the staff they told. Empty: fine.';
+
+--
+-- Name: COLUMN profiles.emergency_note; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.profiles.emergency_note IS 'Optional. What to know before calling the emergency contact. Seen by the player, coaches and admins.';
 
 --
 -- Name: choose_usawp_membership(text); Type: FUNCTION; Schema: public; Owner: -
@@ -2299,6 +2307,7 @@ CREATE FUNCTION public.clear_closed_legal_name() RETURNS trigger
     AS $$
 begin
   new.legal_name := null;
+  new.emergency_note := null;
   return new;
 end;
 $$;
@@ -4002,7 +4011,7 @@ $$;
 -- Name: coach_members(integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.coach_members(p_days integer DEFAULT 90) RETURNS TABLE(id uuid, email text, first_name text, last_name text, role public.app_role, phone text, usaw_number text, usaw_expires date, birthday date, age_dec31 integer, emergency_name text, emergency_relationship text, emergency_phone text, created_at timestamp with time zone, tier_id uuid, tier_name text, tier_set boolean, tier_until date, tier_note text, can_sign_up boolean, membership_status text, membership_plan text, membership_renews timestamp with time zone, agreements_ok boolean, sign_in text, practices integer, cancels integer, late_cancels integer, no_shows integer, last_practice timestamp with time zone, gender text, pronouns text, address_line1 text, address_line2 text, city text, region text, postcode text, country text, marketing_preference text, medical_notes text, profile_confirmed_at timestamp with time zone, membership_covers boolean, membership_ends boolean, membership_source text, membership_note text, complimentary boolean, credits_left integer, usaw_status text, usaw_status_as_of date, usaw_choice_pending boolean, usaw_choice_count integer, legal_name text)
+CREATE FUNCTION public.coach_members(p_days integer DEFAULT 90) RETURNS TABLE(id uuid, email text, first_name text, last_name text, role public.app_role, phone text, usaw_number text, usaw_expires date, birthday date, age_dec31 integer, emergency_name text, emergency_relationship text, emergency_phone text, created_at timestamp with time zone, tier_id uuid, tier_name text, tier_set boolean, tier_until date, tier_note text, can_sign_up boolean, membership_status text, membership_plan text, membership_renews timestamp with time zone, agreements_ok boolean, sign_in text, practices integer, cancels integer, late_cancels integer, no_shows integer, last_practice timestamp with time zone, gender text, pronouns text, address_line1 text, address_line2 text, city text, region text, postcode text, country text, marketing_preference text, medical_notes text, profile_confirmed_at timestamp with time zone, membership_covers boolean, membership_ends boolean, membership_source text, membership_note text, complimentary boolean, credits_left integer, usaw_status text, usaw_status_as_of date, usaw_choice_pending boolean, usaw_choice_count integer, legal_name text, emergency_note text)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -4034,7 +4043,7 @@ begin
     coalesce((select sum(public.credits_left(cr.id))::int from public.credits cr where cr.user_id = p.id
               and (cr.expires_on is null or cr.expires_on >= (now() at time zone 'America/Los_Angeles')::date)), 0),
     p.usaw_status, p.usaw_status_as_of, p.usaw_choice is not null,
-    case when jsonb_typeof(p.usaw_choice) = 'array' then jsonb_array_length(p.usaw_choice) end, p.legal_name
+    case when jsonb_typeof(p.usaw_choice) = 'array' then jsonb_array_length(p.usaw_choice) end, p.legal_name, p.emergency_note
   from public.profiles p
   left join auth.users u on u.id = p.id
   left join lateral (select * from public.tier_of(p.id, now())) t on true
@@ -7975,12 +7984,15 @@ declare me public.profiles; missing text[];
     'address_line1', 'address_line2', 'city', 'region', 'postcode', 'country', 'emergency_name',
       'emergency_relationship',
     'emergency_phone', 'marketing_preference', 'usaw_number', 'usaw_expires', 'medical_notes', 'allergies',
-      'legal_name'];
+      'legal_name', 'emergency_note'];
   k text;
 begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
   if char_length(btrim(p ->> 'legal_name')) > 120 then
     raise exception 'Legal name must be 120 characters or fewer.';
+  end if;
+  if char_length(btrim(p ->> 'emergency_note')) > 300 then
+    raise exception 'The note about your emergency contact must be 300 characters or fewer.';
   end if;
   for k in select jsonb_object_keys(coalesce(p, '{}'::jsonb)) loop
     if not (k = any (function_fields)) then raise exception 'Unknown profile field: %', k; end if;
@@ -8005,6 +8017,8 @@ begin
       '') else emergency_relationship end,
     emergency_phone = case when p ? 'emergency_phone' then nullif(trim(p ->> 'emergency_phone'), '') else
       emergency_phone end,
+    emergency_note = case when p ? 'emergency_note' then nullif(btrim(p ->> 'emergency_note'), '') else
+      emergency_note end,
     marketing_preference = case when p ? 'marketing_preference' then nullif(trim(p ->> 'marketing_preference'), '') else
       marketing_preference end,
     usaw_number = case when p ? 'usaw_number' then nullif(regexp_replace(coalesce(p ->> 'usaw_number', ''), '\s', '',
@@ -14606,7 +14620,7 @@ $$;
 -- Name: staff_roster(uuid[]); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.staff_roster(p_practices uuid[]) RETURNS TABLE(signup_id uuid, practice_id uuid, user_id uuid, first_name text, last_name text, pronouns text, role text, status text, place integer, paid_via text, owes_cents integer, no_show boolean, created_at timestamp with time zone, phone text, emergency_name text, emergency_relationship text, emergency_phone text, medical_notes text, usaw_expires date, warning text, no_shows integer, birthday_days integer, checked_in_at timestamp with time zone, team text, walk_in boolean, cohort text, email text, allergies text, staff_note text, usaw_status text, usaw_status_as_of date, cap_numbers text[], plays_set boolean, plays_hole_d boolean, lefty boolean)
+CREATE FUNCTION public.staff_roster(p_practices uuid[]) RETURNS TABLE(signup_id uuid, practice_id uuid, user_id uuid, first_name text, last_name text, pronouns text, role text, status text, place integer, paid_via text, owes_cents integer, no_show boolean, created_at timestamp with time zone, phone text, emergency_name text, emergency_relationship text, emergency_phone text, medical_notes text, usaw_expires date, warning text, no_shows integer, birthday_days integer, checked_in_at timestamp with time zone, team text, walk_in boolean, cohort text, email text, allergies text, staff_note text, usaw_status text, usaw_status_as_of date, cap_numbers text[], plays_set boolean, plays_hole_d boolean, lefty boolean, emergency_note text)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -14630,7 +14644,7 @@ begin
     nullif(concat_ws(E'\n', sn.note, 'From TeamUp: ' || tc.notes), ''),
     pf.usaw_status, pf.usaw_status_as_of,
     case when pr.kind = 'event' then pf.cap_numbers end,
-    coalesce(pc.plays_set, false), coalesce(pc.plays_hole_d, false), coalesce(pc.lefty, false)
+    coalesce(pc.plays_set, false), coalesce(pc.plays_hole_d, false), coalesce(pc.lefty, false), pf.emergency_note
   from public.signups s join public.profiles pf on pf.id = s.user_id join public.practices pr on pr.id = s.practice_id
   left join public.player_cohorts pc on pc.user_id = s.user_id
   left join public.staff_notes sn on sn.user_id = s.user_id

@@ -211,6 +211,8 @@ async function testMembers({ browser, base }) {
     });
   }, OTHER);
   await t.p.locator("#memberlist").getByText("Alex Park").click();
+  await t.p.locator(".kv", { hasText: "Before you call them" }).getByText("Knows me as Al").waitFor();
+  ok(true, "Members: what to know before calling is under the emergency contact");
   await t.p.getByRole("dialog").getByText("Agreed as a member", {
     exact: true,
   }).waitFor();

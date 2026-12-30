@@ -489,11 +489,11 @@ async function testCoachPractices({ browser, base }) {
   );
   ok(
     await t.p.locator("#p-p-done").getByText(
-      "Emergency: Sam Park (spouse) 415-555-0111",
+      "Emergency: Sam Park (spouse) 415-555-0111. Before you call: Knows me as Al",
       { exact: false },
     )
       .isVisible(),
-    "coach: roster shows the emergency contact",
+    "coach: roster shows the emergency contact and what to know before calling",
   );
   ok(
     !(await t.p.getByRole("button", { name: "Coach tools ⌄" }).count()),

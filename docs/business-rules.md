@@ -168,6 +168,9 @@ Migration from TeamUp
   only for practices that player is booked in, from 24 hours before the start to 24 hours after the end. Admins and the
   player always see them, and emergency contacts stay as they are. The offline check-in copy drops health notes once
   that window ends.
+- Emergency contact note (20270106120000): a player can say what to know before calling their emergency contact
+  (`emergency_note`, up to 300 characters). Coaches and admins see it wherever they see that phone number, and it is
+  erased with the rest when the account closes.
 - Check-in (026, James Dec 14): the Check-in screen (`#checkin/<practice id>`, a button on each card for staff from a
   day before until a day after) opens for check-in 30 minutes before the start; staff can fix it until a day after the
   end. Self check-in uses a 4-digit pool code shown on the coach's screen, from 30 minutes before

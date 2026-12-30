@@ -121,4 +121,7 @@ rollback;
 
 \ir db/checkin_radar_year.sql
 
+\i supabase/migrations/20270106120000_emergency_contact_note.sql
+\ir db/emergency_note.sql
+
 \echo ALL DB TESTS PASSED

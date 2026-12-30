@@ -847,6 +847,7 @@ export function createCoachMembers({
           [m.emergency_name, m.emergency_relationship ? "(" + m.emergency_relationship + ")" : "", m.emergency_phone]
             .filter(Boolean).join(" "),
         ),
+        m.emergency_note ? line("Before you call them", m.emergency_note) : null,
         line(
           "Signs in with",
           m.sign_in === "google" ? "Google" : m.sign_in === "email" ? "Email and password" : m.sign_in,
