@@ -172,6 +172,13 @@ function cut(image, top, tall, runs) {
       }
     }
   }
+  for (let y = 0; y < tall; y++) { // a thin frame, so it is plain where the picture stops
+    for (let x = 0; x < width; x++) {
+      if (y < 2 || y >= tall - 2 || x < 2 || x >= width - 2) {
+        pixels.fill(0xb8, (y * width + x) * 3, (y * width + x + 1) * 3);
+      }
+    }
+  }
   return { width, height: tall, pixels };
 }
 
@@ -213,12 +220,40 @@ function draw({ before, after, size }, file) {
     const [top, oldTop] = added.length
       ? ((y) => [y, sameSpot(now, old, y)])(startAt(added, images[1].height, tall))
       : ((y) => [sameSpot(old, now, y), y])(startAt(removed, images[0].height, tall));
-    picture = sideBySide([cut(images[0], oldTop, tall, removed), cut(images[1], top, tall, added)]);
+    // A page that ends sooner is shown from its end up, not with a gap.
+    const fit = (y, image) => Math.max(0, Math.min(y, image.height - tall));
+    picture = sideBySide([
+      cut(images[0], fit(oldTop, images[0]), tall, removed),
+      cut(images[1], fit(top, images[1]), tall, added),
+    ]);
   }
   writePng(file, picture.width > 1000 ? halve(picture) : picture);
 }
 
 // ---------- the comment ----------
+// A test can get a new name in the same pull request that changes its screen. Then the old name is gone and the new one
+// is new, but there is a before: the gone screen that has the most in common with it, if that is at least half.
+function pairRenamed(screens) {
+  const marks = (file) => new Set(rowMarks(readPng(file)).filter(Boolean));
+  const gone = screens.filter((s) => s.kind === "gone"), fresh = screens.filter((s) => s.kind === "new");
+  const pairs = [];
+  for (const from of gone) {
+    for (const to of fresh) {
+      const i = to.views.indexOf(from.views[0]);
+      if (i < 0) continue;
+      const a = marks(from.files[0].before), b = marks(to.files[i].after);
+      const alike = count(a, (r) => b.has(r)) / Math.max(1, Math.min(a.size, b.size));
+      if (alike >= 0.5) pairs.push({ from, to, alike });
+    }
+  }
+  for (const { from, to } of pairs.sort((a, b) => b.alike - a.alike)) {
+    if (from.kind !== "gone" || to.kind !== "new") continue;
+    from.kind = "renamed";
+    to.kind = "changed";
+    to.files.forEach((file, i) => file.before = from.files[from.views.indexOf(to.views[i])]?.before ?? null);
+  }
+}
+
 const VIEWS = 6; // three sizes, light and dark
 const SHOWN = 5;
 
@@ -240,8 +275,9 @@ function comment(changes, root) {
     });
     if (kind === "changed") screen.kind = "changed";
   }
+  pairRenamed([...screens.values()]);
   const gone = [...screens.values()].filter((s) => s.kind === "gone");
-  const seen = [...screens.values()].filter((s) => s.kind !== "gone");
+  const seen = [...screens.values()].filter((s) => !["gone", "renamed"].includes(s.kind));
   for (const screen of seen) {
     const phone = screen.views.indexOf("phone light");
     screen.view = screen.files[Math.max(0, phone)];
@@ -261,8 +297,14 @@ function comment(changes, root) {
       : `### ${plural(gone.length, "screen")} no longer pictured`,
   ];
   for (const { example, others } of groups.slice(0, SHOWN)) {
-    const more = others.length ? ` The same change shows on ${plural(others.length, "more screen")}.` : "";
-    const what = example.kind === "new" ? "New, so there is no before." : "Before on the left, after on the right.";
+    const more = others.length
+      ? ` ${example.kind === "new" ? "Nearly the same" : "The same change"} shows on ${
+        plural(others.length, "more screen")
+      }.`
+      : "";
+    const what = example.kind === "new"
+      ? "Pictured for the first time, so there is no before."
+      : "Before on the left, after on the right.";
     lines.push(`**${example.page || "A screen"}.** ${what}${more}`, `![${what}](PICTURES/${example.id}.png)`);
   }
   if (groups.length > SHOWN) lines.push(`**And ${groups.length - SHOWN} more**, in the list below.`);

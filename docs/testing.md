@@ -129,7 +129,9 @@ tablet and a desktop, in light and dark. It also photographs the page scrolled d
 menu closed and open. The date is fixed (`FIXED_NOW` in `tests/site/screens.cjs`), so a picture
 changes only when the site or a scenario does. A changed picture doesn't fail the check. A comment on the pull request
 shows the before and the after with the change outlined, each change once however many screens it is on
-(`tests/site/screen-changes.cjs`). A test that only has a new name isn't listed. **Look at the pictures before merging:
+(`tests/site/screen-changes.cjs`). A test that only has a new name isn't listed. In a picture of a whole page the header
+and the menu bar are at its top and bottom, not where the page is scrolled to; with a dialog open, the picture is of the
+screen. Both sides are photographed by the pull request's `screens.cjs`. **Look at the pictures before merging:
 nothing else stops a change nobody meant.** The comment also links to every changed screen, and to a `screen-changes`
 report with every size, light and dark (open its `index.html`). The comment's pictures are in the repo under
 `refs/screens/pr-<number>`, which isn't a branch, so clones don't fetch them. The check does fail if a scenario breaks.
