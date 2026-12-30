@@ -438,6 +438,100 @@ async function testWaitlistAndCancel({ browser, base }) {
       ),
     "...and a Google Calendar link for the same event",
   );
+  // Neutral calendar title: saved per device on Account, hides team name, description, links, and filename.
+  await t.p.evaluate(() => {
+    location.hash = "#account";
+  });
+  await t.p.locator("#calendar-prefs").waitFor();
+  const calHelp = await t.p.locator("#cal-neutral-help").innerText();
+  ok(
+    /this device/i.test(calHelp) && /from now on/i.test(calHelp),
+    "Account calendar setting explains it applies to this device and practices added from now on",
+  );
+  await t.p.locator("#cal_neutral").check();
+  await t.p.getByText('Calendar entries on this device will use "Pool".').waitFor();
+  await t.p.evaluate(() => {
+    location.hash = "#practices";
+  });
+  await t.p.locator("#p-p-open").waitFor();
+  const neutralIcsDl = t.p.waitForEvent("download");
+  await t.p.locator("#p-p-open").getByRole("button", {
+    name: "Apple or Outlook",
+  }).click();
+  const neutralIcsFile = await neutralIcsDl;
+  const neutralIcs = fs.readFileSync(await neutralIcsFile.path(), "utf8");
+  const unfoldedNeutralIcs = neutralIcs.replace(/\r\n /g, "");
+  ok(
+    neutralIcs.startsWith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n") &&
+      neutralIcs.endsWith("END:VCALENDAR\r\n") &&
+      neutralIcs.split("\r\n").every((l) => Buffer.byteLength(l) <= 75) &&
+      unfoldedNeutralIcs.includes("SUMMARY:Pool\r\n") &&
+      unfoldedNeutralIcs.includes(
+        "LOCATION:Martin Luther King Jr. Pool\\, 5701 3rd St\\, San Francisco\\, CA 94124",
+      ) &&
+      !/tsunami/i.test(unfoldedNeutralIcs) &&
+      !unfoldedNeutralIcs.includes("127.0.0.1") &&
+      !unfoldedNeutralIcs.includes("DESCRIPTION:") &&
+      !unfoldedNeutralIcs.includes("URL:") &&
+      /^pool-\d{4}-\d{2}-\d{2}\.ics$/.test(neutralIcsFile.suggestedFilename()),
+    'neutral calendar .ics uses "Pool", keeps the pool address, and omits team name, description, links, and filename',
+  );
+  const neutralGcal = new URL(
+    await t.p.locator("#p-p-open").getByRole("link", { name: "Google" })
+      .getAttribute("href"),
+  );
+  ok(
+    neutralGcal.host === "calendar.google.com" &&
+      neutralGcal.searchParams.get("text") === "Pool" &&
+      neutralGcal.searchParams.get("dates").startsWith(startUtc + "/") &&
+      neutralGcal.searchParams.get("location").startsWith(
+        "Martin Luther King Jr. Pool, 5701 3rd St",
+      ) &&
+      !neutralGcal.searchParams.has("details") &&
+      !/tsunami/i.test(neutralGcal.href) &&
+      !neutralGcal.href.includes("127.0.0.1"),
+    'neutral Google Calendar link uses "Pool", keeps the pool address, and omits team name and links',
+  );
+  // If localStorage is unavailable, fall back to the default without showing an error on load,
+  // and explain briefly if the player tries to toggle it.
+  await t.p.evaluate(() => {
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      get() {
+        throw new Error("storage blocked");
+      },
+    });
+  });
+  await t.p.evaluate(() => {
+    location.hash = "#account";
+  });
+  await t.p.locator("#calendar-prefs").waitFor();
+  ok(
+    !(await t.p.locator("#cal_neutral").isChecked()) &&
+      !(await t.p.locator(".fault").count()),
+    "when localStorage is unavailable, the calendar setting falls back to the default with no error",
+  );
+  await t.p.locator("#cal_neutral").click();
+  await t.p.getByText(
+    "This browser won't save this setting, so calendar entries will use the default.",
+  ).waitFor();
+  ok(
+    !(await t.p.locator("#cal_neutral").isChecked()),
+    "if the setting cannot be saved, the checkbox stays unchecked and explains why",
+  );
+  await t.p.evaluate(() => {
+    location.hash = "#practices";
+  });
+  await t.p.locator("#p-p-open").waitFor();
+  const fallbackGcal = new URL(
+    await t.p.locator("#p-p-open").getByRole("link", { name: "Google" })
+      .getAttribute("href"),
+  );
+  ok(
+    fallbackGcal.searchParams.get("text") ===
+      "SF Tsunami practice · Martin Luther King Jr. Pool",
+    "when localStorage is unavailable, calendar links use the default title",
+  );
   const before = t.calls.filter((c) => c.type === "table" && c.table === "practices").length;
   await t.p.evaluate(() => {
     Object.defineProperty(document, "visibilityState", {
