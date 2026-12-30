@@ -46,7 +46,7 @@ select r.practice_id, r.user_id, r.role, r.status, r.display_name, r.place, r.cr
         and (e.starts_at at time zone 'America/Los_Angeles')::date
           - (now() at time zone 'America/Los_Angeles')::date < 7))
     then r.drag_name end as drag_name,
-  r.pronouns
+  case when pr.kind <> 'event' then r.pronouns end as pronouns
 from (
   select s.practice_id, s.user_id, s.role, s.status::text as status,
     coalesce(nullif(trim(p.first_name || case when p.last_name <> '' then ' ' || left(p.last_name, 1) || '.'

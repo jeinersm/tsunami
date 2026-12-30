@@ -3,11 +3,15 @@ begin;
 \set PN_A 'f7000000-0000-0000-0000-000000000001'
 \set PN_B 'f7000000-0000-0000-0000-000000000002'
 \set PN_P 'f7000000-0000-0000-0000-000000000011'
+\set PN_EVENT 'f7000000-0000-0000-0000-000000000012'
 insert into auth.users (id, email, raw_user_meta_data) values (:'PN_A', 'pn_a@x.com', '{"full_name":"Pat Player"}'),
   (:'PN_B', 'pn_b@x.com', '{"full_name":"Bo Buddy"}');
 insert into public.practices (id, title, starts_at, ends_at)
   values (:'PN_P', 'Pronoun Pool', now() + interval '3 days', now() + interval '74 hours');
-insert into public.signups (practice_id, user_id, role, status) values (:'PN_P', :'PN_A', 'field', 'confirmed');
+insert into public.practices (id, title, starts_at, ends_at, kind, fee_cents)
+  values (:'PN_EVENT', 'Roster test event', now() + interval '4 days', now() + interval '98 hours', 'event', 0);
+insert into public.signups (practice_id, user_id, role, status)
+  values (:'PN_P', :'PN_A', 'field', 'confirmed'), (:'PN_EVENT', :'PN_A', 'field', 'confirmed');
 update public.settings set roster_names = 'signed_in';
 select pg_temp.chk('pronouns: nobody shows them until they choose to',
   not exists (select 1 from public.profiles where pronouns_shown));
@@ -34,6 +38,9 @@ select pg_temp.chk('pronouns: the player reads their choice on their own profile
   (select pronouns_shown from public.my_profile()));
 select pg_temp.as_user(:'PN_B');
 select pg_temp.chk('pronouns: teammates see them once turned on', pg_temp.pron() = 'they/them');
+select pg_temp.chk('pronouns: the visible event roster does not include practice pronouns',
+  (select display_name = 'Pat P.' and pronouns is null
+    from public.practice_roster where practice_id = :'PN_EVENT' and user_id = :'PN_A'));
 select pg_temp.chk('pronouns: the profile itself stays private',
   not exists (select 1 from public.profiles where id = :'PN_A'));
 reset role;

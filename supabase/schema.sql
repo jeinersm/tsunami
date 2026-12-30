@@ -18173,7 +18173,10 @@ CREATE VIEW public.practice_roster WITH (security_barrier='true') AS
                       WHERE ((e.title ~~* '%splish%'::text) AND (e.cancelled_at IS NULL) AND (e.ends_at > now()) AND ((((e.starts_at AT TIME ZONE 'America/Los_Angeles'::text))::date - ((now() AT TIME ZONE 'America/Los_Angeles'::text))::date) < 7)))) AS "exists")) THEN r.drag_name
             ELSE NULL::text
         END AS drag_name,
-    r.pronouns
+        CASE
+            WHEN (pr.kind <> 'event'::text) THEN r.pronouns
+            ELSE NULL::text
+        END AS pronouns
    FROM (( SELECT s.practice_id,
             s.user_id,
             s.role,
