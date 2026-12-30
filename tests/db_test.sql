@@ -117,4 +117,6 @@ rollback;
 \ir db/steady_money_reports.sql
 \ir db/practice_costs.sql
 
+\ir db/new_player_waitlist.sql
+
 \echo ALL DB TESTS PASSED
