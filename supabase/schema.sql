@@ -9622,6 +9622,11 @@ CREATE FUNCTION public.my_club_records() RETURNS jsonb
     SET search_path TO ''
     AS $$
   select coalesce(jsonb_agg(x.record order by x.title, x.at), '[]'::jsonb) from (
+    select 'Voting list' as title, l.held_on::timestamptz as at, jsonb_build_object(
+      'record', 'Voting list', 'meeting', l.meeting, 'held_on', l.held_on,
+      'can_vote', v.can_vote, 'missing', to_jsonb(v.missing)) as record
+    from public.voting_list_members v join public.voting_lists l on l.id = v.list_id where v.user_id = auth.uid()
+    union all
     select i.title, i.due_on::timestamptz as at,
       jsonb_build_object('record', i.title, 'expires_on', i.due_on, 'note', i.note) as record
     from public.compliance_items() i where i.person_id = auth.uid()
@@ -9651,12 +9656,7 @@ CREATE FUNCTION public.my_club_records() RETURNS jsonb
       'tournament', t.name, 'division', o.division, 'ride', o.ride, 'housing', o.housing,
       'registered', o.registered_at is not null)
     from public.tournament_player_extras o join public.tournaments t on t.id = o.tournament_id
-    where o.user_id = auth.uid()
-    union all
-    select 'Voting list', l.held_on::timestamptz, jsonb_build_object('record', 'Voting list', 'meeting', l.meeting,
-      'held_on', l.held_on, 'can_vote', v.can_vote, 'missing', to_jsonb(v.missing))
-    from public.voting_list_members v join public.voting_lists l on l.id = v.list_id where v.user_id = auth.uid()
-  ) x
+    where o.user_id = auth.uid()) x
 $$;
 
 --

@@ -1,5 +1,20 @@
 -- Who can vote: the board's choices as settings, and lists saved for a meeting (20270104030000).
 begin;
+select gen_random_uuid() as vl_export_user \gset
+select pg_temp.acct(:'vl_export_user', 'Voting', 'Export', date '1990-01-01');
+insert into public.player_intros (user_id, experience, about)
+  values (:'vl_export_user', 'new', 'Existing club record');
+select pg_temp.as_user(:'vl_export_user');
+select public.my_data() -> 'club_records' as vl_previous_records \gset
+\i supabase/migrations/20270104030000_voting_lists.sql
+select pg_temp.chk('voting lists: the migration preserves all existing personal club records',
+  jsonb_array_length(:'vl_previous_records'::jsonb) > 0
+  and (public.my_data() -> 'club_records') = :'vl_previous_records'::jsonb);
+select pg_temp.as_user(null);
+delete from public.player_intros where user_id = :'vl_export_user';
+commit;
+
+begin;
 \set VL_ADMIN c1c00000-0000-0000-0000-000000000001
 \set VL_COACH c1c00000-0000-0000-0000-000000000002
 \set VL_PAID c1c00000-0000-0000-0000-000000000003

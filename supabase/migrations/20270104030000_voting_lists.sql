@@ -212,45 +212,20 @@ create trigger profiles_closed_voter after update of closed_at on public.profile
   for each row when (old.closed_at is null and new.closed_at is not null)
   execute function public.forget_closed_voter();
 
--- "Download my data" also has the voting lists someone is on.
-create or replace function public.my_club_records() returns jsonb
-  language sql stable security definer
-  set search_path to ''
-  as $$
-  select coalesce(jsonb_agg(x.record order by x.title, x.at), '[]'::jsonb) from (
-    select i.title, i.due_on::timestamptz as at,
-      jsonb_build_object('record', i.title, 'expires_on', i.due_on, 'note', i.note) as record
-    from public.compliance_items() i where i.person_id = auth.uid()
-    union all
-    select 'Referee level', null, jsonb_build_object('record', 'Referee level', 'expires_on', null, 'note',
-      case r.level when 'mentor' then 'Mentor' else 'Learning' end)
-    from public.referees r where r.user_id = auth.uid()
-    union all
-    select 'ABC certificate', null, jsonb_build_object('record', 'ABC certificate', 'expires_on', p.abc_cert_expires)
-    from public.profiles p where p.id = auth.uid() and p.abc_cert_expires is not null
-    union all
-    select 'Club event', e.starts_at, jsonb_build_object('record', 'Club event', 'event', e.title,
-      'starts_at', e.starts_at, 'guests', r.guests, 'shifts', coalesce((
-        select jsonb_agg(s.title order by s.sort) from public.event_shift_people w
-        join public.event_shifts s on s.id = w.shift_id where s.event_id = e.id and w.user_id = auth.uid()), '[]'))
-    from public.event_rsvps r join public.club_events e on e.id = r.event_id where r.user_id = auth.uid()
-    union all
-    select 'Volunteer shift', v.done_on::timestamptz,
-      jsonb_build_object('record', 'Volunteer shift', 'done_on', v.done_on, 'note', v.what)
-    from public.volunteer_shifts v where v.user_id = auth.uid()
-    union all
-    select 'New player introduction', i.created_at, jsonb_build_object('record', 'New player introduction',
-      'experience', i.experience, 'swim_member', i.swim_member, 'note', i.about)
-    from public.player_intros i where i.user_id = auth.uid()
-    union all
-    select 'Tournament choices', t.starts_on::timestamptz, jsonb_build_object('record', 'Tournament choices',
-      'tournament', t.name, 'division', o.division, 'ride', o.ride, 'housing', o.housing,
-      'registered', o.registered_at is not null)
-    from public.tournament_player_extras o join public.tournaments t on t.id = o.tournament_id
-    where o.user_id = auth.uid()
-    union all
-    select 'Voting list', l.held_on::timestamptz, jsonb_build_object('record', 'Voting list', 'meeting', l.meeting,
-      'held_on', l.held_on, 'can_vote', v.can_vote, 'missing', to_jsonb(v.missing))
+-- Add voting lists to the current export, including fields introduced by earlier migrations.
+do $do$
+declare
+  source text := pg_get_functiondef('public.my_club_records()'::regprocedure);
+  records_start constant text := $sql$order by x.title, x.at), '[]'::jsonb) from ($sql$;
+begin
+  if strpos(source, records_start) = 0 then
+    raise exception 'The club records in the data export were not found.';
+  end if;
+  execute replace(source, records_start, records_start || $sql$
+    select 'Voting list' as title, l.held_on::timestamptz as at, jsonb_build_object(
+      'record', 'Voting list', 'meeting', l.meeting, 'held_on', l.held_on,
+      'can_vote', v.can_vote, 'missing', to_jsonb(v.missing)) as record
     from public.voting_list_members v join public.voting_lists l on l.id = v.list_id where v.user_id = auth.uid()
-  ) x
-$$;
+    union all$sql$);
+end;
+$do$;

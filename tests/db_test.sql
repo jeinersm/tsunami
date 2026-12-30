@@ -114,7 +114,6 @@ rollback;
 \ir db/health_notes_window.sql
 
 -- ---- Voting rules as settings, and saved voting lists (20270104030000) ----
-\i supabase/migrations/20270104030000_voting_lists.sql
 \ir db/voting_lists.sql
 
 \echo ALL DB TESTS PASSED
