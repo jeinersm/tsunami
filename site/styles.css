@@ -218,6 +218,7 @@ button.tile:hover:not(:disabled){border-color:var(--panel-accent)}
 .tips{margin:0;padding-left:var(--sp-6);display:flex;flex-direction:column;gap:var(--sp-4)}
 .panel .sub{color:var(--muted);font-size:var(--fs-3);margin-top:calc(-1*var(--sp-3))}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-5)}
+.grid2>label.f{justify-content:flex-end} /* boxes line up when one label wraps */
 @media (max-width:480px){.grid2{grid-template-columns:1fr}}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-5);align-items:end}
 label.f{display:flex;flex-direction:column;gap:var(--sp-2);font-weight:600;font-size:var(--fs-2)}
@@ -226,8 +227,7 @@ input[aria-invalid=true]{border-color:var(--bad)!important}
 .row>input,.row>select{width:auto;max-width:100%}
 label.f textarea{min-height:80px;resize:vertical}
 .check{display:flex;gap:var(--sp-5);align-items:flex-start;padding:var(--sp-5) 0;font-size:var(--fs-3)}
-.check input{width:20px;height:20px;margin-top:var(--sp-1)}
-.check input[type=radio]{flex:none} /* stays round when its label wraps */
+.check input{flex:none;width:20px;height:20px;margin-top:var(--sp-1)} /* keeps its size when its label wraps */
 .row{display:flex;gap:var(--sp-5);align-items:center;flex-wrap:wrap}
 .row.low{align-items:flex-end}
 .row.end{justify-content:flex-end}
@@ -346,7 +346,7 @@ fieldset.multi{border:0;margin:0;padding:0;display:flex;flex-direction:column;ga
 fieldset.multi legend{font-weight:600;padding:0;margin-bottom:var(--sp-1)}
 .choices{display:flex;flex-wrap:wrap;gap:var(--sp-3)}
 .choice{min-height:44px;display:inline-flex;align-items:center;gap:var(--sp-3);border:1.5px solid var(--line);background:var(--card);border-radius:var(--r-pill);padding:var(--sp-3) var(--sp-5);font:600 var(--fs-2) var(--body);cursor:pointer}
-.choice input{width:16px;height:16px;margin:0}
+.choice input{flex:none;width:16px;height:16px;margin:0}
 .choice.on{border-color:var(--wave);background:var(--foam)}
 .choice:focus-within{outline:2px solid var(--wave);outline-offset:2px}
 .statements{display:flex;flex-direction:column;gap:var(--sp-4);margin-top:var(--sp-4)}
