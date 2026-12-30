@@ -1,4 +1,4 @@
-// Club records (Coach tools, People): voting members, club deadlines, and team news pinned to the top of Practices.
+// Club records (Coach tools, Club): voting members, club deadlines, and team news pinned to the top of Practices.
 const fs = require("fs");
 
 const member = (id, name, missing = [], rest = {}) => ({
