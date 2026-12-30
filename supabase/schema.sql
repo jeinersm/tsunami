@@ -4194,7 +4194,7 @@ CREATE FUNCTION public.coach_money_report(p_from date, p_to date) RETURNS TABLE(
     SET search_path TO ''
     AS $$
 begin
-  if not public.is_admin() then raise exception 'Coaches only.'; end if;
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
   perform public.log_report_opened('Money', p_from, p_to);
   return query select * from public.money_report(p_from, p_to);
 end;
@@ -14902,7 +14902,7 @@ CREATE FUNCTION public.staff_log_export(p_what text, p_practice uuid DEFAULT NUL
     AS $$
 declare line text; session text;
 begin
-  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
   if p_what in ('roster', 'roster_emails') then
     session := public.session_label(p_practice);
     if session is null then raise exception 'That practice is gone. Reload the page.'; end if;

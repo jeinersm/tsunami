@@ -668,3 +668,47 @@ begin
       and (p.starts_at at time zone 'America/Los_Angeles')::date between p_starts and p_ends));
 end;
 $$;
+
+-- These two told people the wrong thing about who may use them.
+create or replace function public.coach_money_report(p_from date, p_to date)
+  returns table(month date, category text, payments integer, gross_cents integer, refunds_cents integer,
+    fees_cents integer, net_cents integer, fees_unknown integer)
+  language plpgsql security definer
+  set search_path to ''
+  as $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  perform public.log_report_opened('Money', p_from, p_to);
+  return query select * from public.money_report(p_from, p_to);
+end;
+$$;
+
+create or replace function public.staff_log_export(p_what text, p_practice uuid default null, p_from date default null,
+  p_to date default null) returns void
+  language plpgsql security definer
+  set search_path to ''
+  as $$
+declare line text; session text;
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  if p_what in ('roster', 'roster_emails') then
+    session := public.session_label(p_practice);
+    if session is null then raise exception 'That practice is gone. Reload the page.'; end if;
+    line := case p_what when 'roster' then 'Downloaded the roster of ' else 'Copied player emails for ' end || session;
+  else
+    if not public.is_admin() then raise exception 'Admins only.'; end if;
+    line := case p_what
+      when 'payments' then 'Downloaded every payment'
+      when 'volunteers' then 'Downloaded the volunteer record'
+      when 'member_register' then 'Downloaded the member register'
+      when 'renewal_handoff' then 'Downloaded the TeamUp renewal handoff'
+      when 'member_emails' then 'Copied member emails from the Members page' end;
+    if line is null then raise exception 'Unknown download.'; end if;
+    if p_from is not null and p_to is not null then
+      line := line || ', ' || to_char(p_from, 'Mon FMDD, YYYY') || ' to ' || to_char(p_to, 'Mon FMDD, YYYY');
+    end if;
+  end if;
+  perform public.log_action(auth.uid(), 'details_exported', null,
+    case when session is not null then p_practice end, line);
+end;
+$$;

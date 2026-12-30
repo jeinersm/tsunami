@@ -942,7 +942,7 @@ export function createCoachCheckin({
       c.pairs = false;
       c.selected = c.undo = null;
     }
-    // Another coach may have added a colour since the last refresh.
+    // Another coach may have added a color since the last refresh.
     c.count = Math.max(c.count, highest);
     const colors = pool.slice(0, c.count);
     const selected = field.find((s) => s.signup_id === c.selected);

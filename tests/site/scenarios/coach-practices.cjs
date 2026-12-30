@@ -442,6 +442,19 @@ async function testCoachPractices({ browser, base }) {
   await t.p.getByRole("button", { name: "Add multiple practices" }).click();
   await scheduler.getByLabel("Choose dates").selectOption("calendar");
   await scheduler.getByRole("button", { name: "Next month" }).click();
+  const phone = t.p.viewportSize(), days = {};
+  for (const width of [320, 360, 375, 390]) {
+    await t.p.setViewportSize({ width, height: 800 });
+    days[width] = await scheduler.locator(".schedule-calendar .btn").evaluateAll((all) =>
+      Math.min(...all.flatMap((b) => [b.getBoundingClientRect().width, b.getBoundingClientRect().height]))
+    );
+  }
+  const across = await scheduler.evaluate((el) => el.scrollWidth <= el.clientWidth);
+  await t.p.setViewportSize(phone);
+  ok(
+    Object.values(days).every((least) => least >= 44) && across,
+    "each day in the calendar is at least 44 pixels wide and tall, down to a 320-pixel phone: " + JSON.stringify(days),
+  );
   const saturday = scheduler.getByRole("button", { name: /^Saturday,/ })
     .first();
   await saturday.click();

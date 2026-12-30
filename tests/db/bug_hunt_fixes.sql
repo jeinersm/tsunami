@@ -123,5 +123,10 @@ insert into public.signups (practice_id, user_id, role, status, paid_via) values
 select pg_temp.chk('bug hunt: an admin pausing a member hears about the spot they still have',
   (public.coach_save_pause(pg_temp.bh(9), (now() at time zone 'America/Los_Angeles')::date,
     (now() at time zone 'America/Los_Angeles')::date + 14, 'Injury') ->> 'still_booked')::int = 1);
+select pg_temp.as_user(pg_temp.bh(8)::text);
+select pg_temp.fails('bug hunt: the money report says it is for admins',
+  'select * from public.coach_money_report(''2030-01-01'', ''2030-12-31'')', 'Admins only');
+select pg_temp.fails('bug hunt: ...and a roster download says coaches and admins',
+  $$select public.staff_log_export('roster')$$, 'Coaches and admins only');
 select pg_temp.as_user(null);
 rollback;
