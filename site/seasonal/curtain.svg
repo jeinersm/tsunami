@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 54" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="cu">
+      <stop offset="0" stop-color="#b32468" />
+      <stop offset=".45" stop-color="#ff9cc8" />
+      <stop offset="1" stop-color="#b32468" />
+    </linearGradient>
+  </defs>
+  <clipPath id="cc">
+    <path
+      d="M0 0H340V29.700000000000003Q297.5 72.9 255 29.700000000000003Q212.5 72.9 170 29.700000000000003Q127.5 72.9 85 29.700000000000003Q42.5 72.9 0 29.700000000000003Z" />
+  </clipPath>
+  <g clip-path="url(#cc)">
+    <rect x="0" width="24.785714285714285" height="54" fill="url(#cu)" />
+    <rect x="24.285714285714285" width="24.785714285714285" height="54" fill="url(#cu)" />
+    <rect x="48.57142857142857" width="24.785714285714285" height="54" fill="url(#cu)" />
+    <rect x="72.85714285714286" width="24.785714285714285" height="54" fill="url(#cu)" />
+    <rect x="97.14285714285714" width="24.785714285714285" height="54" fill="url(#cu)" />
+    <rect x="121.42857142857142" width="24.785714285714285" height="54" fill="url(#cu)" />
+    <rect x="145.71428571428572" width="24.785714285714285" height="54" fill="url(#cu)" />
+    <rect x="170" width="24.785714285714285" height="54" fill="url(#cu)" />
+    <rect x="194.28571428571428" width="24.785714285714285" height="54" fill="url(#cu)" />
+    <rect x="218.57142857142856" width="24.785714285714285" height="54" fill="url(#cu)" />
+    <rect x="242.85714285714283" width="24.785714285714285" height="54" fill="url(#cu)" />
+    <rect x="267.1428571428571" width="24.785714285714285" height="54" fill="url(#cu)" />
+    <rect x="291.42857142857144" width="24.785714285714285" height="54" fill="url(#cu)" />
+    <rect x="315.7142857142857" width="24.785714285714285" height="54" fill="url(#cu)" />
+    <rect width="340" height="4" fill="#f4c64e" />
+  </g>
+  <path
+    d="M0 29.700000000000003Q42.5 72.9 85 29.700000000000003Q127.5 72.9 170 29.700000000000003Q212.5 72.9 255 29.700000000000003Q297.5 72.9 340 29.700000000000003"
+    fill="none" stroke="#f4c64e" stroke-width="3.5" />
+</svg>
