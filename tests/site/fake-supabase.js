@@ -377,6 +377,7 @@
     coach_usaw_warnings: () => F.usawWarnings || [],
     // Like the database: only the sessions asked for.
     staff_roster: (a) => (F.staffRoster || []).filter((r) => !a.p_practices || a.p_practices.includes(r.practice_id)),
+    staff_first_practice_players: (a) => (F.firstPracticePlayers?.[a.p_practice] || []).map((user_id) => ({ user_id })),
     coach_member_note: (a) =>
       (F.memberNotes && F.memberNotes[a.p_user]) || { note: null, teamup_note: null, allergies: null },
     coach_set_staff_note: (a) => {

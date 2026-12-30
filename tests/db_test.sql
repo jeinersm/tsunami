@@ -90,4 +90,8 @@ rollback;
 \i supabase/migrations/20261230020500_first_practice.sql
 \ir db/first_practice.sql
 
+-- ---- Staff check-in marks first-timers (20270101020000) ----
+\i supabase/migrations/20270101020000_checkin_first_practice.sql
+\ir db/checkin_first_practice.sql
+
 \echo ALL DB TESTS PASSED

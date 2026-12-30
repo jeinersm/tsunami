@@ -17,8 +17,10 @@ async function testCheckIn({ browser, base }) {
   t = await page(browser, base, playerCheckin, "#checkin/p-now");
   await t.p.getByText("Check-in is for coaches. Ask an admin if you need access.").waitFor();
   ok(
-    !t.calls.some((c) => c.name === "staff_roster" || c.name === "staff_checkin_code"),
-    "a player following a Coach Check-in link cannot load its roster or code",
+    !t.calls.some((c) =>
+      c.name === "staff_roster" || c.name === "staff_checkin_code" || c.name === "staff_first_practice_players"
+    ),
+    "a player following a Coach Check-in link cannot load its roster, code or first-practice list",
   );
   await done(t);
 
@@ -98,6 +100,31 @@ async function testCheckIn({ browser, base }) {
     ) &&
       (await logOf(t, "check_in")).some((a) => a.p_signup === "s-added" && a.p_here === true),
     "walk-in: added as owing, then checked in",
+  );
+  await done(t);
+
+  // First-timers are marked at check-in, and the mark still shows from the saved offline copy.
+  const firstFx = checkinFx(20);
+  firstFx.firstPracticePlayers = { "p-now": [firstFx.staffRoster.find((r) => r.signup_id === "r-now").user_id] };
+  t = await page(browser, base, firstFx, "#checkin/p-now");
+  await t.p.getByRole("heading", { name: "Check-in" }).waitFor();
+  ok(
+    await t.p.locator('[data-k="ci:r-now"]').getByText("First practice", { exact: true }).isVisible() &&
+      await t.p.locator('[data-k="ci:r-goalie"]').getByText("First practice", { exact: true }).count() === 0,
+    "check-in: marks a first-timer with First practice and leaves returning players unmarked",
+  );
+  await t.p.evaluate(() => {
+    window.__FIXTURES.rpcErrors = {
+      staff_roster: "Failed to fetch",
+      staff_first_practice_players: "Failed to fetch",
+    };
+  });
+  await refreshVisible(t.p);
+  await t.p.locator("#ci-offline").waitFor();
+  ok(
+    await t.p.locator('[data-k="ci:r-now"]').getByText("First practice", { exact: true }).isVisible() &&
+      await t.p.locator('[data-k="ci:r-goalie"]').getByText("First practice", { exact: true }).count() === 0,
+    "check-in: First practice still shows when the check-in list is loaded from the offline copy",
   );
   await done(t);
 

@@ -96,6 +96,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Confirming your payment with Stripe. This usually takes a few seconds. _(booking.js)_
 - Check-in for this has closed. _(coach-checkin.js)_
 - Check-in opens at … (… minutes before). _(coach-checkin.js)_
+- Showing saved offline check-in list. _(coach-checkin.js)_
 - Showing saved offline copy (auto-clears after practice). _(coach-checkin.js)_
 - Still owed _(coach-checkin.js)_
 - You can pick teams now. _(coach-checkin.js)_
