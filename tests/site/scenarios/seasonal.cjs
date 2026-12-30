@@ -113,8 +113,8 @@ async function testSeasonal({ browser, base }) {
     return bad;
   }, pictures);
   ok(
-    pictures.length === 16 && !broken.length,
-    "seasonal: all 16 pictures can be drawn: " + (broken.join(", ") || "yes"),
+    pictures.length === 18 && !broken.length,
+    "seasonal: all 18 pictures can be drawn: " + (broken.join(", ") || "yes"),
   );
   await done(t);
 
@@ -372,6 +372,14 @@ async function testSeasonal({ browser, base }) {
     ok(!await has(t, "#birthday-card") && !await iced(t), "birthday: nothing for " + birthday + " at " + iso);
     await done(t);
   }
+  t = await born("1990-06-11", "2027-06-09T18:00:00Z");
+  await t.p.locator("#birthday-card").waitFor();
+  const drawn = await t.p.evaluate(() =>
+    getComputedStyle(document.querySelector("header.top"), "::after").backgroundImage +
+    getComputedStyle(document.querySelector("#birthday-card .cake")).backgroundImage
+  );
+  ok(/icing-pride\.svg.*narwhal-cake-pride\.svg/.test(drawn), "birthday: in June the icing and the cake are rainbows");
+  await done(t);
   // A holiday or the show keeps the header, and the card still shows.
   for (
     const [iso, birthday, name, label, over, more] of [

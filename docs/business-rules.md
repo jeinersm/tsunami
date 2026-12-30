@@ -127,7 +127,7 @@ Migration from TeamUp
 - **Birthday week** (`daysToMyBirthday` in `site/app-state.js`), Pacific time: for the seven days ending on their
   birthday, a player sees icing on the header and a card on Practices. Only they see it, it never gives their age, and
   someone with no birthday saved sees nothing. A February 29 birthday is February 28 in other years. A holiday, Splish or
-  Montreal keeps its own header that week, and the card still shows.
+  Montreal keeps its own header that week, and the card still shows. In June the icing and the cake are rainbows.
 - **Lifetime milestones** (`my_season`'s `lifetime`): the 10th and 25th practice ever, then every 50th, here and in
   TeamUp, for 7 days or until the next practice. Only the exact number counts, so someone already past one waits for
   the next.

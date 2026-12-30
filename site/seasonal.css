@@ -50,6 +50,9 @@
 /* A player's birthday week: icing drips from the header onto the page. */
 .birthday header.top{border-bottom:0}
 .birthday header.top::after{content:"";display:block;height:46px;background:var(--bg) url("seasonal/icing.svg") repeat-x center top}
+/* In June both are rainbows. */
+.birthday.pride header.top::after{background-image:url("seasonal/icing-pride.svg")}
+.pride .narwhal.cake{background-image:url("seasonal/narwhal-cake-pride.svg")}
 
 /* The week after a first practice, pull to refresh is a narwhal. */
 .first-week .tide i{width:112px;background:url("seasonal/narwhal.svg") center/contain no-repeat;-webkit-mask:none;mask:none}
