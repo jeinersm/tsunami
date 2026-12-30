@@ -29,7 +29,7 @@ const longDay = (day) => F(Date.parse(day + "T12:00:00Z"), { month: "long", day:
 // Holidays that dress the header for a week: the day itself and the six days before it. When two weeks overlap, the day
 // that comes first has it, then the other. The Eurovision final moves, so each year's date is added by hand.
 const EUROVISION = { 2027: "05-15" };
-const LEATHER = { look: "folsom", bar: "#141414" };
+const BLACK = "#161413";
 // The last Sunday on or before a date: a month's last Sunday from its last day, its first from the 7th.
 const sunday = (year, date) => {
   const at = new Date(year + "-" + date + "T12:00:00Z");
@@ -49,8 +49,8 @@ const HOLIDAYS = [
   { on: () => "03-31", look: "trans-day", label: "Trans Visibility Week" },
   { on: (year) => EUROVISION[year], look: "eurovision", label: "Douze points" },
   { on: () => "05-22", look: "rainbow", label: "Harvey Milk Day" },
-  { on: (year) => sunday(year, "07-31"), label: "Dore Alley week", ...LEATHER },
-  { on: (year) => sunday(year, "09-30"), label: "Folsom week", ...LEATHER },
+  { on: (year) => sunday(year, "07-31"), look: "dore", label: "Dore Alley week", bar: BLACK },
+  { on: (year) => sunday(year, "09-30"), look: "folsom", label: "Folsom week", bar: BLACK },
   { on: (year) => sunday(year, "10-07"), look: "rainbow", label: "Castro Street Fair" },
   { on: () => "10-11", look: "rainbow", label: "Coming Out Day" },
   { on: () => "10-31", look: "halloween", label: "Happy Halloween", bar: "#1c1210" },
@@ -61,7 +61,7 @@ function holiday() {
   return HOLIDAYS.map((one) => ({ ...one, days: daysTo(year + "-" + one.on(year)) }))
     .filter(({ days }) => days >= 0 && days < 7).sort((a, b) => a.days - b.days)[0] || null;
 }
-const LOOKS = ["trans-day", "eurovision", "folsom", "rainbow", "halloween", "easter", "ribbon"];
+const LOOKS = ["trans-day", "eurovision", "dore", "folsom", "rainbow", "halloween", "easter", "ribbon"];
 
 function splish() {
   const event = S.splish;

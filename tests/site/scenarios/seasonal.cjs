@@ -254,7 +254,7 @@ async function testSeasonal({ browser, base }) {
   await done(t);
 
   // Holidays dress the header, Pacific time.
-  const looks = ["trans-day", "eurovision", "folsom", "rainbow", "halloween", "easter", "ribbon"];
+  const looks = ["trans-day", "eurovision", "dore", "folsom", "rainbow", "halloween", "easter", "ribbon"];
   const look = (x) =>
     x.p.locator("html").evaluate((el, all) => all.filter((n) => el.classList.contains(n)).join(), looks);
   const bar = (x) => x.p.locator('meta[name="theme-color"]').first().getAttribute("content");
@@ -269,8 +269,8 @@ async function testSeasonal({ browser, base }) {
       ["2027-05-15T18:00:00Z", "eurovision", "Douze points"],
       ["2027-05-16T18:00:00Z", "rainbow", "Harvey Milk Day"],
       ["2027-05-22T18:00:00Z", "rainbow", "Harvey Milk Day"],
-      ["2027-07-19T18:00:00Z", "folsom", "Dore Alley week"],
-      ["2027-07-25T18:00:00Z", "folsom", "Dore Alley week"],
+      ["2027-07-19T18:00:00Z", "dore", "Dore Alley week"],
+      ["2027-07-25T18:00:00Z", "dore", "Dore Alley week"],
       ["2027-09-20T18:00:00Z", "folsom", "Folsom week"],
       ["2027-09-26T18:00:00Z", "folsom", "Folsom week"],
       ["2027-09-27T18:00:00Z", "rainbow", "Castro Street Fair"],
@@ -287,7 +287,7 @@ async function testSeasonal({ browser, base }) {
     await t.p.locator("html." + name).waitFor({ state: "attached" });
     ok(await look(t) === name && await subtitle(t) === label, "holidays: " + label + " on " + iso.slice(0, 10));
     if (iso.startsWith("2027-09-26")) {
-      ok(await bar(t) === "#141414", "holidays: the phone's status bar matches the leather");
+      ok(await bar(t) === "#161413", "holidays: the phone's status bar matches the leather");
       await t.p.goto(base + "/#account");
       await t.p.locator("#your-data").waitFor();
       ok(
