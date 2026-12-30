@@ -43,15 +43,18 @@ def result(run, jobs):
 
 
 def run_mac(mac):
+    commit = os.environ["GITHUB_SHA"]
     dispatch = api("workflows/safari-on-a-mac.yml/dispatches", {
         "ref": os.environ["GITHUB_REF_NAME"],
-        "inputs": {"mac": mac, "commit": os.environ["GITHUB_SHA"]},
+        "inputs": {"mac": mac, "commit": commit},
         "return_run_details": True,
     })
     print(f"{mac}: {dispatch['html_url']}", flush=True)
     path = f"runs/{dispatch['workflow_run_id']}"
     while True:
         run = api(path)
+        if run["head_sha"] != commit:
+            return "superseded"
         if run["status"] == "completed":
             outcome = result(run, api(f"{path}/jobs")["jobs"])
             print(f"{mac}: {outcome}", flush=True)
@@ -61,10 +64,13 @@ def run_mac(mac):
 
 def check_safari(apple_first=False):
     outcome = "unavailable" if apple_first else run_mac("intel")
-    if outcome not in ("passed", "test failure"):
+    if outcome not in ("passed", "test failure", "superseded"):
         outcome = run_mac("apple")
     if outcome == "passed":
         print("Every journey passed in iPhone Safari.")
+        return 0
+    if outcome == "superseded":
+        print("::notice::Not tested. The branch advanced before the Mac attempt started.")
         return 0
     if outcome == "unavailable":
         print("::notice::Not tested. No Mac completed the iPhone Safari tests.")

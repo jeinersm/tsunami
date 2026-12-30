@@ -20,6 +20,8 @@ permissions:
 
 jobs:
   safari:
+    # Use only the commit GitHub assigned to this dispatch. A newer branch commit has its own run.
+    if: inputs.commit == github.sha
     name: Real Safari on an iPhone simulator
     runs-on: ${{ inputs.mac == 'intel' && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: ${{ fromJSON(inputs.mac == 'intel' && '60' || '30') }}
@@ -29,7 +31,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.commit }}
           persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

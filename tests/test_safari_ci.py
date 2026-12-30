@@ -37,8 +37,8 @@ class SafariTests(unittest.TestCase):
             ])
             responses.extend([
                 {"workflow_run_id": run_id, "html_url": f"https://example.invalid/runs/{run_id}"},
-                {"status": "queued", "conclusion": None},
-                {"status": "completed", "conclusion": conclusion},
+                {"status": "queued", "conclusion": None, "head_sha": COMMIT},
+                {"status": "completed", "conclusion": conclusion, "head_sha": COMMIT},
                 {"jobs": [{"steps": [{"name": name, "conclusion": state} for name, state in steps.items()]}]},
             ])
         stdout = StringIO()
@@ -103,6 +103,21 @@ class SafariTests(unittest.TestCase):
                 safari_ci.api("workflows/safari-on-a-mac.yml/dispatches", {})
         request.assert_called_once()
         wait.assert_not_called()
+
+    def test_an_advanced_branch_is_never_reported_as_the_requested_commit(self):
+        stdout = StringIO()
+        with (
+            patch.dict(os.environ, {"GITHUB_REF_NAME": "main", "GITHUB_SHA": COMMIT}),
+            patch.object(safari_ci, "api", side_effect=[
+                {"workflow_run_id": 1, "html_url": "https://example.invalid/runs/1"},
+                {"status": "completed", "conclusion": "success", "head_sha": "a" * 40},
+            ]) as request,
+            redirect_stdout(stdout),
+        ):
+            self.assertEqual(safari_ci.check_safari(), 0)
+        self.assertEqual(request.call_count, 2)
+        self.assertIn("The branch advanced", stdout.getvalue())
+        self.assertNotIn("Every journey passed", stdout.getvalue())
 
     def test_no_mac_is_reported_without_claiming_the_tests_passed(self):
         status, output = self.run_checks(("intel", NO_MAC), ("apple", NO_MAC))
