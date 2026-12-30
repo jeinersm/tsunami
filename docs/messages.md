@@ -21,6 +21,11 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't save that. Check your connection and try again. _(app.js)_
 - We couldn't reach the server. Check your connection, then check this page before trying again. _(app.js)_
 - Pick the player first. _(coach-checkin.js)_
+- Choose a first day. _(coach-cohorts.js)_
+- Choose a last day. _(coach-cohorts.js)_
+- Days of the week _(coach-cohorts.js)_
+- Enter 0 to 336 hours. _(coach-cohorts.js)_
+- Pick one or more weekdays. _(coach-cohorts.js)_
 - ; …. Remove them from each roster. _(coach-members.js)_
 - Add a note saying why. _(coach-members.js)_
 - Check what the credits pay for. _(coach-members.js)_
@@ -259,6 +264,13 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - … Checked in.… Added, but check-in didn't save. Tap their name to retry. _(coach-checkin.js)_
 - Deadline removed. _(coach-club.js)_
 - Deadline saved. _(coach-club.js)_
+- Choose a first day. _(coach-cohorts.js)_
+- Choose a last day. _(coach-cohorts.js)_
+- Days of the week _(coach-cohorts.js)_
+- Enter 0 to 336 hours. _(coach-cohorts.js)_
+- Pick one or more weekdays. _(coach-cohorts.js)_
+- practice… changed. _(coach-cohorts.js)_
+- Saved. _(coach-cohorts.js, coach-members.js, coach-setup-club.js, coach-setup.js, practice-plan.js, practice-scheduling.js)_
 - turned off. _(coach-features.js)_
 - turned on. _(coach-features.js)_
 - Monthly focus saved. _(coach-focus.js)_
@@ -272,7 +284,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Their account credit is now …. _(coach-members.js)_
 - Unused credits taken back. _(coach-members.js)_
 - Done. They see their tools after a refresh and two-step sign-in. _(coach-members.js, coach-setup-club.js)_
-- Saved. _(coach-members.js, coach-setup-club.js, coach-setup.js, practice-plan.js, practice-scheduling.js)_
 - Tier saved. _(coach-members.js, coach-setup-plans.js)_
 - coach_invite_new_player… is invited. _(coach-new-players.js)_
 - coach_remove_new_player… is back on the list. _(coach-new-players.js)_

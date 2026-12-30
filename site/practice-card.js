@@ -7,6 +7,7 @@ import {
   checkinOpen,
   checkinOpens,
   checkinShown,
+  cohortDay,
   full,
   hasTeams,
   heldNeedsPay,
@@ -444,7 +445,7 @@ function spotPanel(p, b) {
     );
     if (/^You owe /.test(pb) && (S.owed || []).length) kids.push(h("div", { class: "acts" }, payOwedButton()));
   } else if (S.now < opensFor(p) && !isAdmin()) {
-    pill("Signups open " + dt(opensFor(p)));
+    pill("Signups open " + opensForMe(p) + dt(opensFor(p)));
   } else {
     const pr = S.prices[p.id];
     const how = !pr
@@ -572,6 +573,7 @@ function tagsLine(p) {
     t.push([{ event: "Event", olympic_club: "Olympic Club", bootcamp: "Bootcamp" }[p.kind] || p.kind, "blue"]);
   }
   for (const name of typeNames(p)) t.push([name, "blue"]);
+  if (p.cohort) t.push([cohortDay(p), "blue"]);
   if (p.eligibility === "invite") t.push(["Invite only", "warn"]);
   if (p.eligibility === "tiers") t.push([p.eligibleTiers.map(tierName).join(", ") + " only", "warn"]);
   if (p.refundPolicy === "none") t.push(["No refunds", ""]);
@@ -809,7 +811,9 @@ export function shortCard(p, chip, line) {
         {},
         h("h3", { text: label(p) }),
         h("div", { class: "t", text: whenText(p) }),
-        p.types.length ? h("div", { class: "a", text: typeNames(p).join(" · ") }) : null,
+        p.types.length || p.cohort
+          ? h("div", { class: "a", text: [...typeNames(p), cohortDay(p)].filter(Boolean).join(" · ") })
+          : null,
         named(p) && p.name ? h("div", { class: "a", text: p.title }) : null,
         ...[].concat(line || []).map((l) => h("div", { class: "a", text: l })),
       ),
@@ -817,11 +821,13 @@ export function shortCard(p, chip, line) {
     ),
   );
 }
+// On a day that starts with another cohort, the time shown is when it opens to everyone else.
+const opensForMe = (p) => (p.cohort && opensFor(p) > p.opensAt ? "to everyone " : "");
 export function laterRow(p) {
   return shortCard(
     p,
     ["Opens in " + rel(opensFor(p)), ""],
-    "Signups open " + dt(opensFor(p)) + "." + (p.note ? " Coach note: " + p.note : ""),
+    "Signups open " + opensForMe(p) + dt(opensFor(p)) + "." + (p.note ? " Coach note: " + p.note : ""),
   );
 }
 export const canceledRow = (p) => shortCard(p, ["Canceled", "bad"], canceledLines(p));
