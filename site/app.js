@@ -233,12 +233,12 @@ async function readManagedPractices(managed) {
 }
 
 // Golden Gate mode follows Olympic Club dates and big tournament weeks in Pacific time.
-// Olympic Club days are kept on the phone so the next visit starts with the right colours.
+// Olympic Club days are kept on the phone so the next visit starts with the right colors.
 const GATE = "tsunami.gate";
 let gateDays = [];
 try {
   gateDays = JSON.parse(localStorage.getItem(GATE)) || [];
-} catch { /* storage off: the colours come with the practices */ }
+} catch { /* storage off: the colors come with the practices */ }
 function rememberGate(practices) {
   const today = isoDay(S.now);
   gateDays = [

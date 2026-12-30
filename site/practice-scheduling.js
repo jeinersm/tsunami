@@ -640,7 +640,14 @@ export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, ti
         h("small", { text: (edit ? "New · " : "") + proposed }),
         edit && row.old_address !== row.address ? h("small", { text: row.address }) : null,
         booking ? h("small", { class: "muted", text: booking }) : null,
-        row.existing
+        row.canceled
+          ? h("small", {
+            class: "muted",
+            text: row.existing
+              ? "Canceled · skipped. To add it back, use Pick dates on calendar."
+              : "The canceled practice stays on the schedule, and this one is added.",
+          })
+          : row.existing
           ? h("small", { class: "muted", text: "Already on the calendar · skipped" })
           : row.problem
           ? h("small", { class: "banner bad", text: row.problem })

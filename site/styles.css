@@ -2,7 +2,7 @@
 /* The club's 2026 colors. Light Teal #6aaa92 and Dark Teal #548972 lead; both are too light
    for small text on cream, so links, the header and the main button use a deeper step of Dark Teal, #436e5b (5.6:1 on
    cream, 5.8:1 with white text). In dark mode Light Teal carries them. The dark panels are deeper steps of the same teal.
-   Every colour below this list is one of these names (tests/site/palette.cjs checks that, and the contrast of each pair).
+   Every color below this list is one of these names (tests/site/palette.cjs checks that, and the contrast of each pair).
    The club's old blue is reserved for its history. International Orange is for Olympic Club days (.gate). Errors are crimson
    with a "!" so they never look like either orange. Cream page and near-black text, Playfair Display headings, Jost text,
    as on tsunamipolo.org. Single column, 680px, phone first.
@@ -260,6 +260,9 @@ label.f textarea{min-height:80px;resize:vertical}
 .schedule-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--sp-2);text-align:center}
 .schedule-calendar span{font-size:var(--fs-1);color:var(--muted)}
 .schedule-calendar .btn{padding:0;min-width:0}
+/* Seven days across a phone: the calendar uses the sheet's side padding, so each day is still 44px wide. */
+@media (max-width:400px){.schedule-calendar{gap:var(--sp-1);margin-inline:calc(-1*var(--sp-6))}}
+@media (max-width:340px){.schedule-calendar{margin-inline:calc(-1*var(--sp-7))}}
 .schedule-preview{max-height:32vh;overflow:auto;margin:0;padding:0;list-style:none}
 .schedule-preview-row{display:grid;gap:var(--sp-2);padding:var(--sp-4) 0;border-bottom:1px solid var(--line)}
 .list{display:flex;flex-direction:column}
@@ -678,12 +681,12 @@ ul.plain li{margin:var(--sp-2) 0}
 .team-ghost{pointer-events:none;position:fixed;transform:translate(-50%,-120%);z-index:40;background:var(--panel);color:var(--panel-text);border-radius:var(--r-1);padding:var(--sp-4) var(--sp-5);box-shadow:0 5px 14px rgb(0 0 0/.2);font-weight:700}
 @media (pointer:coarse){
   .team-panel .seg button{min-height:44px}
-  .team-board :is(.team-band,.team-person){min-height:40px}
+  .team-board :is(.team-band,.team-person){min-height:44px}
+  .team-toolbar .seg button{min-width:44px}
 }
 [data-theme="sun"] .card,[data-theme="sun"] .panel,[data-theme="sun"] .btn,[data-theme="sun"] .team-box{border-width:2px}
 @media(max-width:380px){
-  .team-toolbar{gap:var(--sp-2);font-size:var(--fs-2)}
-  .team-toolbar .seg button{min-width:28px}
+  .team-toolbar{flex-wrap:wrap;gap:var(--sp-2);font-size:var(--fs-2)}
   .team-toolbar .btn{padding-inline:var(--sp-4)}
   .team-board[data-count="3"] .team-person{font-size:var(--fs-1)}
   .team-board[data-count="3"] .team-grip{width:9px}

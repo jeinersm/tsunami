@@ -467,7 +467,7 @@ async function testMembers({ browser, base }) {
       name: "Pause membership",
     }).click();
     await t.p.getByText(
-      "Paused for 7 days. Their renewal moved 7 days later.",
+      "Paused for 7 days. Their renewal moved 7 days later. They still have 2 spots in that time.",
     ).waitFor();
     const lg = await t.p.evaluate(() => window.__FIXTURES.log);
     ok(
