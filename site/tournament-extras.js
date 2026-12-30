@@ -96,7 +96,10 @@ export function coachExtras(tournament, x, act) {
     "details",
     { "data-k": "registration:" + tournament.id },
     h("summary", { text: "Host confirmations (" + confirmed + " of " + spots.length + ")" }),
-    h("p", { class: "muted", text: "Select Host confirmed after the host confirms the player." }),
+    h("p", {
+      class: "muted",
+      text: "After the host confirms a player, select Mark host confirmed. Select Undo host confirmed to clear it.",
+    }),
     h(
       "div",
       { class: "list" },
@@ -105,6 +108,7 @@ export function coachExtras(tournament, x, act) {
           x.silver_needed && !p.silver ? (p.silver === false ? "Needs Silver" : "Silver not confirmed") : null,
           x.volunteer_shifts > (p.shifts || 0) ? p.shifts + " of " + plural(x.volunteer_shifts, "shift") : null,
         ].filter(Boolean);
+        const confirmationAction = p.registered ? "Undo host confirmed" : "Mark host confirmed";
         return h(
           "div",
           { class: "li" },
@@ -120,11 +124,10 @@ export function coachExtras(tournament, x, act) {
           ),
           p.status === "spot"
             ? h("button", {
-              class: "btn sm",
+              class: "btn sm" + (p.registered ? " host-confirmed" : ""),
               type: "button",
-              text: "Host confirmed",
-              "aria-label": "Host confirmed: " + p.name,
-              "aria-pressed": String(!!p.registered),
+              text: confirmationAction,
+              "aria-label": confirmationAction + " for " + p.name,
               onclick: () =>
                 act(
                   () =>

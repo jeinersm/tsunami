@@ -282,12 +282,13 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
   );
   await t.p.getByText("Host confirmations (0 of 1)").click();
   await t.p.getByText(
-    "Select Host confirmed after the host confirms the player.",
+    "After the host confirms a player, select Mark host confirmed. Select Undo host confirmed to clear it.",
   ).waitFor();
-  const hostCheck = t.p.getByRole("button", {
-    name: "Host confirmed: Blair Baker",
-  });
-  await hostCheck.click();
+  const markHost = t.p.getByRole("button", { name: "Mark host confirmed for Blair Baker" });
+  const undoHost = t.p.getByRole("button", { name: "Undo host confirmed for Blair Baker" });
+  await markHost.waitFor();
+  ok(await markHost.innerText() === "Mark host confirmed", "tournament extras: the coach can mark host confirmation");
+  await markHost.click();
   await t.p.getByText("Host confirmations (1 of 1)").waitFor();
   const list = await flat(t.p.locator("article"));
   ok(
@@ -296,18 +297,18 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
         list,
       ) &&
       /Need a ride: Casey Lane/.test(list) &&
-      await hostCheck.getAttribute("aria-pressed") === "true" &&
-      !(await t.p.getByRole("button", { name: "Host confirmed: Casey Lane" })
-        .count()),
+      await undoHost.innerText() === "Undo host confirmed" &&
+      !(await markHost.count()) &&
+      !(await t.p.getByRole("button", { name: /host confirmed for Casey Lane$/ }).count()),
     "tournament extras: a coach records host confirmation for a player with a Tsunami spot",
   );
-  await hostCheck.click();
+  await undoHost.click();
   await t.p.getByText("Host confirmations (0 of 1)").waitFor();
   const marks = t.calls.filter((c) => c.name === "coach_mark_registered").map((
     c,
   ) => c.values.p_registered);
   ok(
-    marks.join() === "true,false" && await hostCheck.getAttribute("aria-pressed") === "false",
+    marks.join() === "true,false" && await markHost.innerText() === "Mark host confirmed" && !(await undoHost.count()),
     "tournament extras: a coach can clear the mark",
   );
   await t.p.getByRole("button", {

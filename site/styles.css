@@ -180,7 +180,7 @@ button.tile:hover:not(:disabled){border-color:var(--panel-accent)}
 /* Three styles: one main button to a screen (tests/site/smoke.cjs checks), the plain one, and the quiet one (.ghost). */
 .btn.primary{background:var(--primary);border-color:var(--primary);color:var(--primary-ink)}
 .btn.primary:hover{filter:brightness(.94)}
-.btn[aria-pressed=true]{background:var(--buoy);color:var(--buoy-ink);border-color:var(--wave)}
+.btn:is([aria-pressed=true],.host-confirmed){background:var(--buoy);color:var(--buoy-ink);border-color:var(--wave)}
 .btn.danger{background:var(--bad);border-color:var(--bad);color:var(--solid-ink)}
 .btn.ghost{background:transparent}
 .btn.sm{padding:var(--sp-4) var(--sp-5);font-size:var(--fs-2)}
