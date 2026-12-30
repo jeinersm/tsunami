@@ -56,7 +56,7 @@ const ADMINS_ONLY = [
   "send-push",
   "send-refunds",
 ];
-const SIGNED_IN = ["billing-portal", "cancel-signup", "close-account", "create-checkout"];
+const SIGNED_IN = ["billing-portal", "cancel-signup", "close-account", "create-checkout", "sync-customer"];
 const SIGNED_BY_STRIPE = ["stripe-webhook"];
 
 Deno.test("every Edge Function is on one of the lists of who may call it", opts, () => {
@@ -303,6 +303,17 @@ Deno.test(
     assertEquals(live.portals, [{ customer: "cus_biller", return_url: `${SITE}/#account` }]);
   },
 );
+
+Deno.test("a player's new name goes to their Stripe customer, and to nobody else's", opts, async () => {
+  const id = await player(sql, "Renamed"), token = signIn(id);
+  assertEquals((await call("sync-customer", {}, { token })).status, 200, "nothing to change before they pay");
+  assertEquals(live.renamed, []);
+  await sql`update public.profiles set stripe_customer_id = 'cus_renamed', first_name = 'Sam', last_name = 'New'
+    where id = ${id}`;
+  // Whose name it is comes from the sign-in, whatever the request says.
+  assertEquals((await call("sync-customer", { customer: "cus_other", name: "X" }, { token })).body, { ok: true });
+  assertEquals(live.renamed, [{ id: "cus_renamed", name: "Sam New" }]);
+});
 
 Deno.test(
   "closing an account needs nothing booked, then removes the Stripe customer and the sign-in",

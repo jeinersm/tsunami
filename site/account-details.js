@@ -2,7 +2,7 @@
 // The player's own details on the Account page: the profile form, agreements, USA Water Polo notices and
 // cap numbers.
 import { fieldError } from "./problems.js?v=__BUILD__";
-import { rpc } from "./supabase-client.js?v=__BUILD__";
+import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   add,
   agreementName,
@@ -298,11 +298,13 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
       document.getElementById("details-step-label")?.scrollIntoView({ block: "start" });
       focusOn("details-step-label");
     };
+    const confirmed = p.profile_confirmed_at;
     const save = () =>
       act(async () => {
         const body = Object.fromEntries(PROFILE_KEYS.map((k) => [k, (d[k] || "").trim()]));
         body.gender = joinMulti(d.gender);
         body.pronouns = joinMulti(d.pronouns);
+        const renamed = confirmed && (body.first_name !== p.first_name || body.last_name !== p.last_name);
         try {
           await rpc("confirm_my_profile", { p: body });
         } catch (err) {
@@ -320,7 +322,13 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
         state.draft = null;
         state.detailsStep = 0;
         state.editDetails = false;
-      }, "Thanks, you're all set. Go pick a practice.");
+        // Stripe keeps its own copy, for receipts. Saving again sends it again.
+        const atStripe = !p.stripe_customer_id || await fn("sync-customer", {}).then(() => true, () => false);
+        if (!renamed) return "Thanks, you're all set. Go pick a practice.";
+        const hi = "Got it, " + body.first_name;
+        if (atStripe) return hi + ". It's changed everywhere.";
+        return hi + ". It's changed in the app. To change it on receipts too, save your details again.";
+      }, (x) => x);
     const sel = (title, key, opts) => {
       const list = d[key] && !opts.some(([v]) => v === d[key]) ? [[d[key], d[key]], ...opts] : opts;
       return h(
@@ -341,7 +349,6 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
         ),
       );
     };
-    const confirmed = p.profile_confirmed_at;
     const stepFields = step === 0
       ? [
         h(

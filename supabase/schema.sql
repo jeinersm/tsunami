@@ -12394,6 +12394,28 @@ CREATE FUNCTION public.remove_push_subscription(p_endpoint text) RETURNS void
 $$;
 
 --
+-- Name: rename_in_activity_log(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.rename_in_activity_log() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare now_name text := public.person_name(new.id);
+begin
+  -- The stored name as whole words, with anything special in it taken literally.
+  update public.activity_log a set
+    summary = case when a.subject_user = new.id and a.subject_name <> '' then
+      regexp_replace(a.summary, '(?<!\w)' || regexp_replace(a.subject_name, '([^\w\s])', '\\\1', 'g') || '(?!\w)',
+        replace(now_name, '\', '\\'), 'g') else a.summary end,
+    subject_name = case when a.subject_user = new.id then now_name else a.subject_name end,
+    actor_name = case when a.actor = new.id then now_name else a.actor_name end
+  where a.subject_user = new.id or a.actor = new.id;
+  return null;
+end;
+$$;
+
+--
 -- Name: report_app_error(text, text, text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -18204,13 +18226,18 @@ CREATE VIEW public.practice_roster WITH (security_barrier='true') AS
             NULL::uuid AS uuid,
             a.role,
             'confirmed'::text,
-            (COALESCE(NULLIF(TRIM(BOTH FROM (split_part(TRIM(BOTH FROM c.name), ' '::text, 1) || COALESCE(((' '::text || "left"(NULLIF(regexp_replace(TRIM(BOTH FROM c.name), '^\S+\s*'::text, ''::text), ''::text), 1)) || '.'::text), ''::text))), ''::text), 'Player'::text) || ' (TeamUp)'::text),
+            (COALESCE(NULLIF(TRIM(BOTH FROM (lp.first_name ||
+                CASE
+                    WHEN (lp.last_name <> ''::text) THEN ((' '::text || "left"(lp.last_name, 1)) || '.'::text)
+                    ELSE ''::text
+                END)), ''::text), NULLIF(TRIM(BOTH FROM (split_part(TRIM(BOTH FROM c.name), ' '::text, 1) || COALESCE(((' '::text || "left"(NULLIF(regexp_replace(TRIM(BOTH FROM c.name), '^\S+\s*'::text, ''::text), ''::text), 1)) || '.'::text), ''::text))), ''::text), 'Player'::text) || ' (TeamUp)'::text),
             NULL::bigint AS int8,
             a.starts_at,
             NULL::text AS text,
             NULL::text AS text
-           FROM (teamup.attendances a
+           FROM ((teamup.attendances a
              JOIN teamup.customers c ON ((c.email = a.email)))
+             LEFT JOIN public.profiles lp ON ((lp.id = c.linked_user)))
           WHERE ((a.practice_id IS NOT NULL) AND (a.status = 'registered'::text) AND (NOT (EXISTS ( SELECT 1
                    FROM public.signups s2
                   WHERE ((s2.user_id = c.linked_user) AND (s2.practice_id = a.practice_id))))))) r
@@ -20653,6 +20680,12 @@ CREATE TRIGGER profiles_delete_guard BEFORE DELETE ON public.profiles FOR EACH R
 --
 
 CREATE TRIGGER profiles_pronouns_emptied BEFORE UPDATE ON public.profiles FOR EACH ROW WHEN ((new.pronouns_shown AND (COALESCE(btrim(new.pronouns), ''::text) = ANY (ARRAY[''::text, 'Prefer not to answer'::text])))) EXECUTE FUNCTION public.hide_emptied_pronouns();
+
+--
+-- Name: profiles profiles_renamed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER profiles_renamed AFTER UPDATE OF first_name, last_name ON public.profiles FOR EACH ROW WHEN (((new.closed_at IS NULL) AND ((old.first_name IS DISTINCT FROM new.first_name) OR (old.last_name IS DISTINCT FROM new.last_name)))) EXECUTE FUNCTION public.rename_in_activity_log();
 
 --
 -- Name: profiles reset_closed_member_status; Type: TRIGGER; Schema: public; Owner: -
@@ -25879,6 +25912,13 @@ GRANT ALL ON FUNCTION public.remove_my_pause(p_pause uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.remove_push_subscription(p_endpoint text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.remove_push_subscription(p_endpoint text) TO service_role;
 GRANT ALL ON FUNCTION public.remove_push_subscription(p_endpoint text) TO authenticated;
+
+--
+-- Name: FUNCTION rename_in_activity_log(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.rename_in_activity_log() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rename_in_activity_log() TO service_role;
 
 --
 -- Name: FUNCTION report_app_error(p_kind text, p_message text, p_place text, p_screen text, p_build text, p_browser text, p_details text); Type: ACL; Schema: public; Owner: -

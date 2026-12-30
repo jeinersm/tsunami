@@ -117,4 +117,8 @@ rollback;
 \i supabase/migrations/20270105010000_pronouns_on_rosters.sql
 \ir db/pronouns_on_rosters.sql
 
+-- ---- New-name day (20270105030000) ----
+\i supabase/migrations/20270105030000_new_name.sql
+\ir db/new_name.sql
+
 \echo ALL DB TESTS PASSED
