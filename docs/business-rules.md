@@ -251,6 +251,16 @@ Migration from TeamUp
 - Safety and conduct page (`incident_reporting`, on): links to the club's report form (`settings.incident_report_url`),
   the Center for SafeSport and USA Water Polo. The app stores no reports. The team culture pledge
   (`team_culture_pledge`) is an optional agreement, like the privacy policy.
+- Questions, comments and concerns (`member_feedback`, on; James, Dec 30; built in 20270106080000): signed-in members write
+  to the board (admins). It replaces the club's Google Form and, like it, leaves the name off unless the sender adds it.
+  Without a name, `member_feedback` has no account and only the day it was sent. Anyone with access to the database
+  itself, or to Supabase's request logs, is outside this promise.
+  - A concern can be kept from particular admins. They don't get it, a count or a log line; the admins who do get it see
+    who it was kept from. At least one admin has to be able to read it. Someone made an admin later can read it.
+  - Marking one done or not done isn't in the activity log, because every admin reads that log.
+  - Limits: 10 a day from one person with their name, and 50 a day without a name from everyone together.
+  - A message is deleted two years after it was marked done. Closing an account takes the name off.
+  - It isn't for emergencies or abuse: choosing "Concern" points to the Safety and conduct page.
 - Financial aid note (`financial_aid_signpost`, on): on the Account page beside the discount code, with the address in
   `settings.financial_aid_email` (secretary@tsunamipolo.org until an admin sets one).
 - New-player drop-in limit (`new_player_dropin_cap`, off until an admin turns it on; built Dec 28 in 20261229100000): a

@@ -12,11 +12,13 @@ export interface DbFunctions {
   account_credit_of: { p_user: string | null };
   activity_trigger: Record<string, never>;
   admin_deferred_revenue: { p_as_of: string | null };
+  admin_feedback: Record<string, never>;
   admin_grants_by_reason: { p_start: string | null; p_end: string | null };
   admin_pool_permit_roi: { p_start: string | null; p_end: string | null };
   admin_practice_costs: { p_start: string | null; p_end: string | null };
   admin_remove_practice_cost: { p_id: string | null };
   admin_save_practice_cost: { p_pool: string | null; p_what: string | null; p_cents: number | null; p_per: string | null; p_starts_on: string | null };
+  admin_set_feedback_done: { p_id: string | null; p_done: boolean | null };
   admin_treasurer_summary: { p_start: string | null; p_end: string | null };
   after_owed_settled: Record<string, never>;
   agreement_url_check: Record<string, never>;
@@ -219,6 +221,8 @@ export interface DbFunctions {
   expire_holds_signups: Record<string, never>;
   feature_defaults: Record<string, never>;
   feature_enabled: { p_key: string | null };
+  feedback_name: { p_user: string | null };
+  feedback_readers: Record<string, never>;
   fill_tournament: { p_tournament: string | null; p_skip_notice?: string | null };
   finish_coach_charge: { p_attempt: string | null; p_intent: string | null; p_amount: number | null; p_receipt: string | null };
   finish_expired_pack_checkout: { p_purchase: string | null; p_reservation: string | null; p_session: string | null };
@@ -236,6 +240,7 @@ export interface DbFunctions {
   forget_closed_compliance: Record<string, never>;
   forget_closed_drag_name: Record<string, never>;
   forget_closed_events: Record<string, never>;
+  forget_closed_feedback: Record<string, never>;
   forget_closed_lifecycle: Record<string, never>;
   forget_closed_recurring_checkout: Record<string, never>;
   forget_closed_referee: Record<string, never>;
@@ -409,6 +414,7 @@ export interface DbFunctions {
   saves_card: { p_user: string | null };
   self_check_in: { p_practice: string | null; p_code: string | null };
   self_pauses_used: { p_user: string | null };
+  send_feedback: { p_kind: string | null; p_body: string | null; p_named: boolean | null; p_kept_from?: string[] | null };
   session_label: { p_practice: string | null };
   set_actor: { p_actor: string | null };
   set_card_charge_ok: { p_ok: boolean | null };
@@ -485,11 +491,13 @@ export interface DbFunctionReturns {
   account_credit_of: Json;
   activity_trigger: unknown;
   admin_deferred_revenue: { plan: string | null; memberships: number | null; estimated_memberships: number | null; deferred_cents: number | null }[];
+  admin_feedback: { id: string | null; kind: string | null; body: string | null; sent_on: string | null; name: string | null; email: string | null; kept_from_names: string[] | null; done_on: string | null; done_by_name: string | null }[];
   admin_grants_by_reason: { reason: string | null; source: string | null; players: number | null; uses: number | null; value_cents: number | null }[];
   admin_pool_permit_roi: { pool: string | null; practices_held: number | null; checkins: number | null; average_attendance: number | null; revenue_cents: number | null }[];
   admin_practice_costs: Json;
   admin_remove_practice_cost: null;
   admin_save_practice_cost: null;
+  admin_set_feedback_done: null;
   admin_treasurer_summary: Json;
   after_owed_settled: unknown;
   agreement_url_check: unknown;
@@ -692,6 +700,8 @@ export interface DbFunctionReturns {
   expire_holds_signups: number | null;
   feature_defaults: Json;
   feature_enabled: boolean | null;
+  feedback_name: string | null;
+  feedback_readers: { id: string | null; name: string | null }[];
   fill_tournament: null;
   finish_coach_charge: Json;
   finish_expired_pack_checkout: boolean | null;
@@ -709,6 +719,7 @@ export interface DbFunctionReturns {
   forget_closed_compliance: unknown;
   forget_closed_drag_name: unknown;
   forget_closed_events: unknown;
+  forget_closed_feedback: unknown;
   forget_closed_lifecycle: unknown;
   forget_closed_recurring_checkout: unknown;
   forget_closed_referee: unknown;
@@ -882,6 +893,7 @@ export interface DbFunctionReturns {
   saves_card: boolean | null;
   self_check_in: string | null;
   self_pauses_used: number | null;
+  send_feedback: null;
   session_label: string | null;
   set_actor: null;
   set_card_charge_ok: string | null;

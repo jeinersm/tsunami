@@ -502,6 +502,14 @@ async function readTournamentScreen() {
   return { tournaments, tournamentRosters, settings };
 }
 
+async function readFeedbackScreen() {
+  const [settings, feedbackReaders] = await Promise.all([
+    readSettings(),
+    import("./feedback.js?v=__BUILD__").then((page) => page.readReaders()),
+  ]);
+  return { settings, feedbackReaders };
+}
+
 let activeRefresh = null;
 function refresh({ background = false, replace = false, updateRoster = false } = {}) {
   if (S.authKnown) syncClubAlerts(replace);
@@ -572,6 +580,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         else if (view === "skills") data = await readSkillsScreen();
         else if (view === "tournaments") data = await readTournamentScreen();
         else if (view === "safety") data = { settings: await readSettings() };
+        else if (view === "feedback") data = await readFeedbackScreen();
         else if (view === "events") data = await readEventsScreen();
         else if (view === "news") data = S.settings ? {} : { settings: await readSettings() };
         else data = await readPracticeScreen(uid, managed, opened, current, practiceBatch1);
@@ -656,6 +665,7 @@ function drawMe(updateInPlace = false) {
       featureOn("club_events") ? link("#events", "Club events") : null,
       link("#account", "Account and receipts"),
       isStaffRole() ? link("#coach", "Coach tools") : null,
+      featureOn("member_feedback") ? link("#feedback", "Questions and concerns") : null,
       featureOn("incident_reporting") ? link("#safety", "Safety and conduct") : null,
     ),
   ];
@@ -848,6 +858,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       news: "Loading announcements…",
       tournaments: "Loading tournaments…",
       safety: "Loading…",
+      feedback: "Loading…",
       events: "Loading events…",
     };
     const back = S.view === "practices" ? null : h("a", { href: "#practices", class: "link", text: "← Practices" });
@@ -868,6 +879,10 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   }
   if (S.view === "news" && !S.me?.closed_at) {
     renderTeamNews(app);
+    return;
+  }
+  if (S.view === "feedback" && !S.me?.closed_at) {
+    renderFeedback(app);
     return;
   }
   if ((S.me?.closed_at || S.view === "account") && !accountInst) {
@@ -947,6 +962,13 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
 function renderSafety(app) {
   import("./safety.js?v=__BUILD__").then((page) => {
     if (S.view !== "safety" || !page.showSafety(app, [clubAlertsBanner(), primaryNav()])) return;
+    if (S.toTop) scrollTo(0, 0);
+    S.toTop = false;
+  });
+}
+function renderFeedback(app) {
+  import("./feedback.js?v=__BUILD__").then((page) => {
+    if (S.view !== "feedback" || !page.showFeedback(app, () => [clubAlertsBanner(), primaryNav()])) return;
     if (S.toTop) scrollTo(0, 0);
     S.toTop = false;
   });
@@ -1178,6 +1200,7 @@ function route() {
       "news",
       "tournaments",
       "safety",
+      "feedback",
       "events",
     ]
       .includes(x)

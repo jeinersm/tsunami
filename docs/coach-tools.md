@@ -124,6 +124,10 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   dates, usage limit, drop-ins and/or memberships, never Olympic Club; players type a code, there is no list), pools and
   coaches.
 
+**Questions and concerns.** Members write to the board from the account menu, with or without their name. Admins read the
+messages in Reports, Questions and concerns; Reports, Problems says how many aren't marked done. If a message says not to
+discuss it with someone, that admin can't see it in the app, so don't bring it up with them.
+
 **Feature switches.** Setup, Features lists the optional parts of the app, each with a button to turn it on or off for the
 whole club (admins only; each change is in Reports, Activity). Off hides the feature's screens and the database refuses
 new changes to it. Nothing is deleted, and rules saved earlier, such as an event limited to a tier, still apply. A switch

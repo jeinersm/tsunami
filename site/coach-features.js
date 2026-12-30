@@ -29,6 +29,13 @@ export const FEATURES = [
     off: "The page and its links are hidden.",
   },
   {
+    key: "member_feedback",
+    group: "Community",
+    name: "Questions and concerns",
+    on: "Members can write to the board, with or without their name. Admins read it in Reports.",
+    off: "The form and the list are hidden. Messages are kept.",
+  },
+  {
     key: "financial_aid_signpost",
     group: "Safety and money",
     name: "Financial aid note",

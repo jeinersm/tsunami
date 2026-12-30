@@ -350,6 +350,7 @@ button.li:hover{background:var(--bg)}
 details summary{cursor:pointer;font-weight:600;padding:var(--sp-5) 0}
 .gaps>*+*{margin-top:var(--sp-5)}
 #app-errors p{overflow-wrap:anywhere}
+#feedback-list p{white-space:pre-line;overflow-wrap:anywhere}
 #app-errors pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-size:var(--fs-1);color:var(--muted)}
 .chip:has(.x){display:inline-flex;align-items:center;padding-block:0;padding-right:0}
 .chip .x{min-width:44px;min-height:44px;border:0;background:none;padding:0;font:700 var(--fs-2) var(--body);color:inherit;cursor:pointer}
@@ -405,7 +406,7 @@ details.codebox input{flex:1;min-width:0;text-transform:uppercase}
 .picks .pick{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:var(--sp-4) var(--sp-2);color:var(--text);font:inherit;cursor:pointer}
 .picks .pick:hover,.picks .pick:focus-visible{background:var(--foam)}
 fieldset.f{border:0;padding:0;margin:var(--sp-5) 0;display:grid;gap:var(--sp-4)}
-fieldset.f legend{font-weight:600;margin-bottom:var(--sp-3)}
+fieldset.f legend{font-weight:600;padding:0;margin-bottom:var(--sp-3)}
 #card-charges .check{margin-bottom:var(--sp-3)}
 ul.plain{margin:var(--sp-3) 0 var(--sp-5);padding-left:var(--sp-7)}
 ul.plain li{margin:var(--sp-2) 0}

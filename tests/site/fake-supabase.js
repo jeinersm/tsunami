@@ -904,6 +904,18 @@
     }),
     my_account_closing: () => F.closing || { closed: false, blockers: [], warnings: [] },
     coach_problems: () => F.problems || [],
+    feedback_readers: () => F.feedbackReaders || [],
+    send_feedback: (a) => {
+      (F.log = F.log || []).push(["feedback", a]);
+      return null;
+    },
+    admin_feedback: () => F.feedback || [],
+    admin_set_feedback_done: (a) => {
+      const f = F.feedback.find((x) => x.id === a.p_id);
+      f.done_on = a.p_done ? "2026-12-12" : null;
+      f.done_by_name = a.p_done ? "Test Coach" : null;
+      return null;
+    },
     coach_app_errors: () => F.appErrors || [],
     report_app_error: () => !F.reportsFull,
     coach_pack_checkout_holds: () => F.packCheckoutHolds || [],

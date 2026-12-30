@@ -602,6 +602,27 @@ end;
 $$;
 
 --
+-- Name: admin_feedback(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_feedback() RETURNS TABLE(id uuid, kind text, body text, sent_on date, name text, email text, kept_from_names text[], done_on date, done_by_name text)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  return query
+    select f.id, f.kind, f.body, f.sent_on, case when f.author is not null then public.person_name(f.author) end,
+      p.email, array(select public.person_name(x) from unnest(f.kept_from) x order by 1),
+      (f.done_at at time zone 'America/Los_Angeles')::date,
+      case when f.done_by is not null then public.person_name(f.done_by) end
+    from public.member_feedback f left join public.profiles p on p.id = f.author
+    where auth.uid() <> all (f.kept_from)
+    order by (f.done_at is not null), f.sent_on desc, f.id limit 500;
+end;
+$$;
+
+--
 -- Name: admin_grants_by_reason(date, date); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -832,6 +853,23 @@ begin
   perform public.log_action(auth.uid(), 'practice_cost', null, null,
     'Set the ' || p_what || ' cost at ' || v_pool || ' to ' || public.fmt_money(p_cents) || ' per ' || p_per ||
       ' from ' || to_char(p_starts_on, 'Mon FMDD, YYYY'));
+end;
+$$;
+
+--
+-- Name: admin_set_feedback_done(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_set_feedback_done(p_id uuid, p_done boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  update public.member_feedback f set done_at = case when p_done then now() end,
+      done_by = case when p_done then auth.uid() end
+    where f.id = p_id and auth.uid() <> all (f.kept_from);
+  if not found then raise exception 'That message is gone. Reload the page.'; end if;
 end;
 $$;
 
@@ -8391,7 +8429,8 @@ CREATE FUNCTION public.feature_defaults() RETURNS jsonb
     "new_player_dropin_cap": false, "voting_standing": true, "compliance_tracker": true, "club_notices": false,
     "attrition_radar": true, "referee_program": false, "practice_plans": true, "club_events": false,
     "volunteer_ledger": false, "off_stripe_ledger": false, "self_service_pause": false, "alumni_mode": false,
-    "waitlist_intake": false, "tournaments_igla": false}'::jsonb
+    "waitlist_intake": false, "tournaments_igla": false,
+    "member_feedback": true}'::jsonb
 $$;
 
 --
@@ -8406,6 +8445,33 @@ declare fallback jsonb := public.feature_defaults() -> p_key;
 begin
   if fallback is null then raise exception 'Unknown feature: %', coalesce(p_key, 'none'); end if;
   return coalesce((select st.features -> p_key from public.settings st where st.id = 1), fallback)::boolean;
+end;
+$$;
+
+--
+-- Name: feedback_name(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.feedback_name(p_user uuid) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select coalesce(nullif(btrim(p.first_name || case when p.last_name <> '' then ' ' || left(p.last_name, 1) || '.'
+    else '' end), ''), 'Someone without a name') from public.profiles p where p.id = p_user
+$$;
+
+--
+-- Name: feedback_readers(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.feedback_readers() RETURNS TABLE(id uuid, name text)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  return query select p.id, public.feedback_name(p.id) from public.profiles p
+    where p.role = 'admin' and p.closed_at is null and p.id <> auth.uid() order by 2, 1;
 end;
 $$;
 
@@ -8743,6 +8809,20 @@ begin
   delete from public.event_shift_people where user_id = new.id;
   delete from public.volunteer_shifts where user_id = new.id;
   update public.profiles set abc_cert_expires = null where id = new.id and abc_cert_expires is not null;
+  return new;
+end;
+$$;
+
+--
+-- Name: forget_closed_feedback(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.forget_closed_feedback() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  update public.member_feedback set author = null where author = new.id;
   return new;
 end;
 $$;
@@ -9762,6 +9842,10 @@ begin
                                           'queued_at', e.created_at, 'sent_at', e.sent_at)
              order by e.created_at desc)
       from public.email_outbox e where e.user_id = me), '[]'::jsonb),
+    'questions_and_concerns', coalesce((
+      select jsonb_agg(jsonb_build_object('kind', f.kind, 'message', f.body, 'sent_on', f.sent_on)
+             order by f.sent_on desc, f.id)
+      from public.member_feedback f where f.author = me), '[]'::jsonb),
     'teamup_history', public.my_teamup_history(),
     'account_credit', public.my_account_credit(),
     'tournaments', coalesce((
@@ -11447,6 +11531,8 @@ begin
   get diagnostics n = row_count; gone := gone || jsonb_build_object('discount_code_tries', n);
   delete from public.activity_log where at < now() - interval '2 years';
   get diagnostics n = row_count; gone := gone || jsonb_build_object('activity_log', n);
+  delete from public.member_feedback where done_at < now() - interval '2 years';
+  get diagnostics n = row_count; gone := gone || jsonb_build_object('member_feedback', n);
   -- pg_cron's own log, which nothing else trims. It only exists where pg_cron does.
   if to_regclass('cron.job_run_details') is not null then
     execute $q$ delete from cron.job_run_details where start_time < now() - interval '14 days' $q$;
@@ -13551,6 +13637,48 @@ CREATE FUNCTION public.self_pauses_used(p_user uuid) RETURNS integer
     AS $$
   select count(*)::int from public.membership_pauses
   where user_id = p_user and created_by = p_user and removed_at is null and created_at > now() - interval '1 year'
+$$;
+
+--
+-- Name: send_feedback(text, text, boolean, uuid[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.send_feedback(p_kind text, p_body text, p_named boolean, p_kept_from uuid[] DEFAULT '{}'::uuid[]) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); hidden uuid[] := coalesce(p_kept_from, '{}'); today date := public.pacific_today();
+begin
+  if not exists (select 1 from public.profiles where id = me and closed_at is null) then
+    raise exception 'Sign in first.';
+  end if;
+  if not public.feature_enabled('member_feedback') then raise exception 'This form is turned off.'; end if;
+  if p_kind is null or p_kind not in ('question', 'comment', 'concern') then
+    raise exception 'Choose question, comment or concern.';
+  end if;
+  if btrim(coalesce(p_body, '')) = '' then raise exception 'Write your message first.'; end if;
+  if char_length(btrim(p_body)) > 4000 then raise exception 'Keep it to 4,000 characters.'; end if;
+  hidden := array(select distinct x from unnest(hidden) x where x is not null);
+  if exists (select 1 from unnest(hidden) x
+      where not exists (select 1 from public.profiles p where p.id = x and p.role = 'admin')) then
+    raise exception 'The list of board members has changed. Reload the page and choose again.';
+  end if;
+  if cardinality(hidden) > 0 and not exists (select 1 from public.profiles p
+      where p.role = 'admin' and p.closed_at is null and p.id <> me and p.id <> all (hidden)) then
+    raise exception 'Leave at least one board member who can read this.';
+  end if;
+  -- An unnamed message can't be counted against its sender, so those share one limit.
+  perform pg_advisory_xact_lock(hashtext('member_feedback'));
+  if coalesce(p_named, false) then
+    if (select count(*) from public.member_feedback where author = me and sent_on = today) >= 10 then
+      raise exception 'You''ve sent 10 messages today. Send more tomorrow.';
+    end if;
+  elsif (select count(*) from public.member_feedback where author is null and sent_on = today) >= 50 then
+    raise exception 'The board has had too many messages without a name today. Try tomorrow, or include your name.';
+  end if;
+  insert into public.member_feedback (kind, body, author, kept_from, sent_on)
+    values (p_kind, btrim(p_body), case when p_named then me end, hidden, today);
+end;
 $$;
 
 --
@@ -17728,6 +17856,35 @@ CREATE TABLE public.invites (
 );
 
 --
+-- Name: member_feedback; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.member_feedback (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    kind text NOT NULL,
+    body text NOT NULL,
+    author uuid,
+    kept_from uuid[] DEFAULT '{}'::uuid[] NOT NULL,
+    sent_on date DEFAULT public.pacific_today() NOT NULL,
+    done_at timestamp with time zone,
+    done_by uuid,
+    CONSTRAINT member_feedback_body_check CHECK (((char_length(btrim(body)) >= 1) AND (char_length(btrim(body)) <= 4000))),
+    CONSTRAINT member_feedback_kind_check CHECK ((kind = ANY (ARRAY['question'::text, 'comment'::text, 'concern'::text])))
+);
+
+--
+-- Name: TABLE member_feedback; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.member_feedback IS 'Questions, comments and concerns for the board. A null author sent it without a name. Only functions use it.';
+
+--
+-- Name: COLUMN member_feedback.kept_from; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.member_feedback.kept_from IS 'Admins who must not see this message or learn that it exists.';
+
+--
 -- Name: membership_checkout_attempts; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -19500,6 +19657,13 @@ ALTER TABLE ONLY public.invites
     ADD CONSTRAINT invites_pkey PRIMARY KEY (practice_id, user_id);
 
 --
+-- Name: member_feedback member_feedback_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.member_feedback
+    ADD CONSTRAINT member_feedback_pkey PRIMARY KEY (id);
+
+--
 -- Name: membership_checkout_attempts membership_checkout_attempts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20260,6 +20424,18 @@ CREATE INDEX invites_invited_by_idx ON public.invites USING btree (invited_by);
 CREATE INDEX invites_user_id_idx ON public.invites USING btree (user_id);
 
 --
+-- Name: member_feedback_author; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX member_feedback_author ON public.member_feedback USING btree (author);
+
+--
+-- Name: member_feedback_done_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX member_feedback_done_by ON public.member_feedback USING btree (done_by);
+
+--
 -- Name: membership_checkout_attempts_attempt_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -21016,6 +21192,12 @@ CREATE TRIGGER profiles_closed_compliance AFTER UPDATE OF closed_at ON public.pr
 CREATE TRIGGER profiles_closed_drag_name BEFORE UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN (((old.closed_at IS NULL) AND (new.closed_at IS NOT NULL))) EXECUTE FUNCTION public.forget_closed_drag_name();
 
 --
+-- Name: profiles profiles_closed_feedback; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER profiles_closed_feedback BEFORE UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN (((old.closed_at IS NULL) AND (new.closed_at IS NOT NULL))) EXECUTE FUNCTION public.forget_closed_feedback();
+
+--
 -- Name: profiles profiles_closed_recurring_checkout; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -21576,6 +21758,20 @@ ALTER TABLE ONLY public.invites
 
 ALTER TABLE ONLY public.invites
     ADD CONSTRAINT invites_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
+-- Name: member_feedback member_feedback_author_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.member_feedback
+    ADD CONSTRAINT member_feedback_author_fkey FOREIGN KEY (author) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
+-- Name: member_feedback member_feedback_done_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.member_feedback
+    ADD CONSTRAINT member_feedback_done_by_fkey FOREIGN KEY (done_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
 
 --
 -- Name: membership_checkout_attempts membership_checkout_attempts_plan_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -22372,6 +22568,12 @@ CREATE POLICY invites_delete ON public.invites FOR DELETE TO authenticated USING
 CREATE POLICY invites_read ON public.invites FOR SELECT TO authenticated USING (((user_id = ( SELECT auth.uid() AS uid)) OR ( SELECT public.is_coach() AS is_coach)));
 
 --
+-- Name: member_feedback; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.member_feedback ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: membership_checkout_attempts; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -22924,6 +23126,14 @@ GRANT ALL ON FUNCTION public.admin_deferred_revenue(p_as_of date) TO service_rol
 GRANT ALL ON FUNCTION public.admin_deferred_revenue(p_as_of date) TO authenticated;
 
 --
+-- Name: FUNCTION admin_feedback(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_feedback() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_feedback() TO service_role;
+GRANT ALL ON FUNCTION public.admin_feedback() TO authenticated;
+
+--
 -- Name: FUNCTION admin_grants_by_reason(p_start date, p_end date); Type: ACL; Schema: public; Owner: -
 --
 
@@ -22962,6 +23172,14 @@ GRANT ALL ON FUNCTION public.admin_remove_practice_cost(p_id uuid) TO authentica
 REVOKE ALL ON FUNCTION public.admin_save_practice_cost(p_pool text, p_what text, p_cents integer, p_per text, p_starts_on date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.admin_save_practice_cost(p_pool text, p_what text, p_cents integer, p_per text, p_starts_on date) TO service_role;
 GRANT ALL ON FUNCTION public.admin_save_practice_cost(p_pool text, p_what text, p_cents integer, p_per text, p_starts_on date) TO authenticated;
+
+--
+-- Name: FUNCTION admin_set_feedback_done(p_id uuid, p_done boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_set_feedback_done(p_id uuid, p_done boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_set_feedback_done(p_id uuid, p_done boolean) TO service_role;
+GRANT ALL ON FUNCTION public.admin_set_feedback_done(p_id uuid, p_done boolean) TO authenticated;
 
 --
 -- Name: FUNCTION admin_treasurer_summary(p_start date, p_end date); Type: ACL; Schema: public; Owner: -
@@ -24957,6 +25175,21 @@ REVOKE ALL ON FUNCTION public.feature_enabled(p_key text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.feature_enabled(p_key text) TO service_role;
 
 --
+-- Name: FUNCTION feedback_name(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.feedback_name(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.feedback_name(p_user uuid) TO service_role;
+
+--
+-- Name: FUNCTION feedback_readers(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.feedback_readers() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.feedback_readers() TO service_role;
+GRANT ALL ON FUNCTION public.feedback_readers() TO authenticated;
+
+--
 -- Name: FUNCTION fill_tournament(p_tournament uuid, p_skip_notice uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -25074,6 +25307,13 @@ GRANT ALL ON FUNCTION public.forget_closed_drag_name() TO service_role;
 
 REVOKE ALL ON FUNCTION public.forget_closed_events() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.forget_closed_events() TO service_role;
+
+--
+-- Name: FUNCTION forget_closed_feedback(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.forget_closed_feedback() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_closed_feedback() TO service_role;
 
 --
 -- Name: FUNCTION forget_closed_lifecycle(); Type: ACL; Schema: public; Owner: -
@@ -26559,6 +26799,14 @@ REVOKE ALL ON FUNCTION public.self_pauses_used(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.self_pauses_used(p_user uuid) TO service_role;
 
 --
+-- Name: FUNCTION send_feedback(p_kind text, p_body text, p_named boolean, p_kept_from uuid[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.send_feedback(p_kind text, p_body text, p_named boolean, p_kept_from uuid[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.send_feedback(p_kind text, p_body text, p_named boolean, p_kept_from uuid[]) TO service_role;
+GRANT ALL ON FUNCTION public.send_feedback(p_kind text, p_body text, p_named boolean, p_kept_from uuid[]) TO authenticated;
+
+--
 -- Name: FUNCTION send_tournament_refunds_soon(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -27648,6 +27896,12 @@ GRANT ALL ON TABLE public.event_shifts TO service_role;
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.invites TO anon;
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.invites TO authenticated;
 GRANT ALL ON TABLE public.invites TO service_role;
+
+--
+-- Name: TABLE member_feedback; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.member_feedback TO service_role;
 
 --
 -- Name: TABLE membership_checkout_attempts; Type: ACL; Schema: public; Owner: -

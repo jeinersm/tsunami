@@ -44,6 +44,7 @@ const imports = {
   "coach-payments.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-reports.js": ["supabase-client.js", "view-helpers.js"],
   "safety.js": ["app-state.js", "view-helpers.js"],
+  "feedback.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "practice-costs.js": ["supabase-client.js", "view-helpers.js"],
   "treasurer-reports.js": ["coach-members.js", "practice-costs.js", "supabase-client.js", "view-helpers.js"],
   "coach-setup.js": [
@@ -125,6 +126,7 @@ const loadedLater = {
   "app.js": [
     "account.js",
     "events-view.js",
+    "feedback.js",
     "lifecycle.js",
     "new-player.js",
     "plays.js",
@@ -161,7 +163,7 @@ const loadedLater = {
   "tournaments.js": ["tournament-extras.js"],
   "coach-checkin.js": ["referees.js"],
   "coach-practices.js": ["coach-focus.js"],
-  "coach-reports.js": ["checkin-radar.js", "off-stripe.js", "treasurer-reports.js", "volunteers.js"],
+  "coach-reports.js": ["checkin-radar.js", "feedback.js", "off-stripe.js", "treasurer-reports.js", "volunteers.js"],
   "offline-page.js": ["swim-sets.js"],
   "plays.js": ["play-editor.js", "play-mirror.js", "play-quiz.js"],
   "practice-scheduling.js": ["pool-closure-dialog.js"],
