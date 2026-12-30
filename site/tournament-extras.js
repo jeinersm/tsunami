@@ -1,6 +1,6 @@
 // @ts-check
-// Tournament extras: divisions, the USA Water Polo Silver check, volunteer shifts, rides and housing, and who has been
-// registered with the organizers. An admin switches them on in Setup, Features (20261229160000_player_lifecycle.sql).
+// Tournament extras: divisions, USA Water Polo Silver, volunteer shifts and travel.
+// An admin enables extras in Setup, Features.
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { h, plural } from "./view-helpers.js?v=__BUILD__";
 
@@ -17,8 +17,7 @@ const pick = (mine, key, options) =>
     },
     options.map(([v, text]) => h("option", { value: v, text, selected: v === (mine[key] || "") })),
   );
-const stage = (answer, status, registered) =>
-  registered ? "Registered" : answer === "maybe" ? "Interested" : status === "spot" ? "Committed" : "Waitlist";
+const stage = (answer, status) => status === "spot" ? "Tsunami spot" : answer === "maybe" ? "Interested" : "Waitlist";
 
 // What the player sees and chooses, under their answer.
 export function myExtras(tournament, x, act) {
@@ -44,7 +43,6 @@ export function myExtras(tournament, x, act) {
           (short > 0 ? "You have " + short + " to go." : "You're done."),
       })
       : null,
-    mine.registered ? h("p", {}, h("b", { text: "You're registered with the organizers." })) : null,
   ].filter(Boolean);
   if (!answered || (!x.divisions.length && !x.travel)) return notes;
   const division = pick(mine, "division", [["", "No preference"], ...x.divisions.map((d) => [d, DIVISIONS[d]])]);
@@ -87,16 +85,15 @@ export function myExtras(tournament, x, act) {
   ];
 }
 
-// The coach's list: where each player stands, what is missing, and the button to mark them registered.
-export function coachExtras(tournament, x, act) {
+// The coach's list shows where players stand and what they need.
+export function coachExtras(tournament, x) {
   if (!x?.players?.length) return null;
   const wants = (key, value) => x.players.filter((p) => p[key] === value).map((p) => p.name).join(", ");
   const line = (title, names) => names ? h("p", {}, h("b", { text: title + ": " }), names) : null;
-  const registered = x.players.filter((p) => p.registered).length;
   return h(
     "details",
-    { "data-k": "registration:" + tournament.id },
-    h("summary", { text: "Registration (" + registered + " of " + x.players.length + ")" }),
+    { "data-k": "player-details:" + tournament.id },
+    h("summary", { text: "Player details" }),
     h(
       "div",
       { class: "list" },
@@ -113,29 +110,11 @@ export function coachExtras(tournament, x, act) {
             {},
             h("b", { text: p.name }),
             h("small", {
-              text: [stage(p.answer, p.status, p.registered), DIVISIONS[p.division], ...needs].filter(Boolean).join(
+              text: [stage(p.answer, p.status), DIVISIONS[p.division], ...needs].filter(Boolean).join(
                 " · ",
               ),
             }),
           ),
-          p.status === "spot"
-            ? h("button", {
-              class: "btn sm",
-              type: "button",
-              text: p.registered ? "Undo registered" : "Mark registered",
-              "aria-label": (p.registered ? "Undo registered: " : "Mark registered: ") + p.name,
-              onclick: () =>
-                act(
-                  () =>
-                    rpc("coach_mark_registered", {
-                      p_tournament: tournament.id,
-                      p_user: p.user_id,
-                      p_registered: !p.registered,
-                    }),
-                  p.name + (p.registered ? " is no longer marked as registered." : " is marked as registered."),
-                ),
-            })
-            : null,
         );
       }),
     ),
@@ -160,7 +139,9 @@ export function extrasForm(tournament, x, act, close, saved) {
   const [silver, silverRow] = check("Players need USA Water Polo Silver or higher", has.silver_needed);
   const [travel, travelRow] = check("Ask about rides and housing", has.travel);
   const shifts = h("input", { type: "number", min: 0, max: 10, step: 1, value: has.volunteer_shifts });
+  const noteHelpId = "tournament-entry-help-" + tournament.id;
   const note = h("textarea", {
+    "aria-describedby": noteHelpId,
     maxLength: 500,
     rows: 3,
     placeholder: "The Olympic Club enters teams by gender. Talk to a coach about which team fits you.",
@@ -191,6 +172,11 @@ export function extrasForm(tournament, x, act, close, saved) {
     travelRow,
     field("Volunteer shifts each player works this year", shifts),
     field("Note for players (optional)", note),
+    h("small", {
+      id: noteHelpId,
+      class: "muted",
+      text: "Say how players enter: on their own with the host, or as a Tsunami team.",
+    }),
     h(
       "div",
       { class: "row" },

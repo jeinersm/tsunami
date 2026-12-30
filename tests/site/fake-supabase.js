@@ -583,16 +583,27 @@
       return null;
     },
     coach_set_tournament_teams: ({ p_tournament, p_teams }) => {
+      const tournament = F.tournaments.find((x) => x.id === p_tournament);
       for (const player of F.tournamentRosters[p_tournament]) {
-        if (player.user_id in p_teams) player.team = p_teams[player.user_id];
+        if (player.user_id in p_teams && player.team !== p_teams[player.user_id]) {
+          player.team = p_teams[player.user_id];
+          if (tournament.individual_entry) tournament.teams_published = false;
+        }
       }
       return null;
     },
     coach_publish_tournament_teams: ({ p_tournament, p_published }) => {
-      if (p_published && F.tournamentRosters[p_tournament].some((x) => x.status === "spot" && !x.team)) {
-        return { error: { message: "Put every player on a team first." } };
+      const tournament = F.tournaments.find((x) => x.id === p_tournament);
+      if (p_published) {
+        const spots = (F.tournamentRosters[p_tournament] || []).filter((x) => x.status === "spot");
+        if (!spots.length) return { error: { message: "Add a player to the roster first." } };
+        if (tournament.team_count === 1) {
+          for (const player of spots) player.team = 1;
+        } else if (spots.some((x) => !x.team)) {
+          return { error: { message: "Put every player on a team first." } };
+        }
       }
-      F.tournaments.find((x) => x.id === p_tournament).teams_published = p_published;
+      tournament.teams_published = p_published;
       return null;
     },
     coach_save_tournament: (args) => {
@@ -608,6 +619,10 @@
       row.golden_gate_from = row.is_big ? monday.toISOString().slice(0, 10) : null;
       const before = F.tournaments.find((t) => t.id === id);
       row.answers_open = !!row.response_due_on && row.field_cap != null;
+      if (
+        before && (row.team_count !== before.team_count ||
+          row.individual_entry !== (before.individual_entry || false))
+      ) row.teams_published = false;
       F.tournaments = [
         ...F.tournaments.filter((t) => t !== before),
         { field_taken: 0, goalie_taken: 0, ...before, ...row, id },
@@ -770,10 +785,6 @@
       return null;
     },
     coach_save_tournament_extras: () => null,
-    coach_mark_registered: (a) => {
-      F.tournamentExtras[a.p_tournament].players.find((p) => p.user_id === a.p_user).registered = a.p_registered;
-      return null;
-    },
     team_news_feed: () => (F.teamNews || []),
     coach_post_team_news: (a) => {
       if (!F.staff) return { error: { message: "Coaches only." } };

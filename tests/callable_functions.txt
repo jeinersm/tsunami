@@ -158,7 +158,7 @@ public.coach_find_tournament_players(uuid,text) | authenticated | admin,coach
 public.coach_give_tournament_spot(uuid,uuid,text) | authenticated | coach,own
 public.coach_publish_tournament_teams(uuid,boolean) | authenticated | coach,own
 public.coach_remove_tournament_player(uuid,uuid) | authenticated | coach,own
-public.coach_save_tournament(text,date,date,uuid,text,integer,date,date,boolean,integer,integer,integer,date) | authenticated | coach,own
+public.coach_save_tournament(text,date,date,uuid,text,integer,date,date,boolean,integer,integer,integer,date,boolean) | authenticated | coach,own
 public.coach_set_tournament_teams(uuid,jsonb) | authenticated | coach,own
 public.my_profile() | authenticated | own
 public.my_discount_code() | authenticated | own

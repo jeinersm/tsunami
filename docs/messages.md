@@ -377,16 +377,15 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Announcement removed. _(team-news.js)_
 - Choices saved. _(tournament-extras.js)_
 - Extras saved. _(tournament-extras.js)_
-- is marked as registered. _(tournament-extras.js)_
-- is no longer marked as registered. _(tournament-extras.js)_
 - Answer saved. _(tournaments.js)_
 - Cap numbers saved. _(tournaments.js)_
 - Players can see the teams. _(tournaments.js)_
 - Teams are hidden from players. _(tournaments.js)_
 - Teams saved. _(tournaments.js)_
 - Tournament saved. _(tournaments.js)_
-- You have a spot. _(tournaments.js)_
+- You have a Tsunami spot. _(tournaments.js)_
 - You're on the waitlist. _(tournaments.js)_
+- You're waiting for a team assignment. _(tournaments.js)_
 - coach_give_tournament_spot… has a spot. _(tournaments.js)_
 - coach_remove_tournament_player… was removed. _(tournaments.js)_
 - is marked as paid. _(tournaments.js)_
@@ -458,7 +457,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Give up spot _(tournaments.js)_
 - Give up your spot? _(tournaments.js)_
 - If that leaves a spot free, it goes to the next player waiting. _(tournaments.js)_
+- The next player waiting can move up. _(tournaments.js)_
 - Their card refund follows this tournament's refund date. _(tournaments.js)_
+- Withdraw your answer? _(tournaments.js)_
 - Your spot goes to the next player waiting. _(tournaments.js)_
 - …If you answer In again later, you go to the end of the line. _(tournaments.js)_
 - …The app doesn't tell them, so let them know. _(tournaments.js)_
