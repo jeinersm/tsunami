@@ -1,6 +1,6 @@
 // Discount codes, adding someone after a session, and paying what is owed.
 // Called by smoke.cjs.
-const { done, ok, page } = require("../harness.cjs");
+const { done, ok, openSetup, page } = require("../harness.cjs");
 const { fixtures, HOUR, ME, OTHER, practice, signup } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
 
@@ -155,6 +155,7 @@ async function testDiscountsAndDebts({ browser, base }) {
     }),
     "#coach/setup",
   );
+  await openSetup(t.p, "Memberships");
   const cp = t.p.locator("#codes");
   await cp.getByText("BOARD · 50% off").waitFor();
   ok(

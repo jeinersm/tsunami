@@ -47,6 +47,7 @@ const imports = {
   "practice-costs.js": ["supabase-client.js", "view-helpers.js"],
   "treasurer-reports.js": ["coach-members.js", "practice-costs.js", "supabase-client.js", "view-helpers.js"],
   "coach-setup.js": [
+    "coach-members.js",
     "coach-setup-club.js",
     "coach-setup-plans.js",
     "problems.js",
@@ -122,7 +123,7 @@ const imports = {
     "view-helpers.js",
   ],
 };
-// Coach tools' code loads only when it is needed (staff-view.js, loadCoach and loadUsawp; the CSV reader when TeamUp
+// Coach tools' code loads only when it is needed (staff-view.js, loadCoach, loadSetup and loadUsawp; the CSV reader when TeamUp
 // files are chosen), and so do the steps for installing, with import("./<file>?v=<build>").
 const loadedLater = {
   "app.js": [
@@ -159,7 +160,8 @@ const loadedLater = {
     "practice-scheduling.js",
     "walk-in.js",
   ],
-  "coach-setup.js": ["coach-cohorts.js", "coach-features.js", "coach-new-players.js", "lifecycle.js"],
+  "coach-members.js": ["coach-new-players.js", "lifecycle.js"],
+  "coach-setup.js": ["coach-cohorts.js", "coach-features.js"],
   "lifecycle.js": ["new-players.js"],
   "coach-teamup.js": ["csv.js"],
   "tournaments.js": ["tournament-extras.js"],

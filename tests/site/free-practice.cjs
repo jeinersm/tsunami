@@ -1,5 +1,7 @@
 // A free practice for people coming back (20270104020000): the card, and who qualifies, in Setup. The rules are tested in
 // tests/db/free_practice_back.sql.
+const { openSetup } = require("./harness.cjs");
+
 async function testFreePractice({ browser, base, page, done, ok, fixtures, coachFixtures }) {
   let t = await page(browser, base, fixtures({ comeback: "2026-03-14" }));
   await t.p.locator("#p-p-open").waitFor();
@@ -30,6 +32,7 @@ async function testFreePractice({ browser, base, page, done, ok, fixtures, coach
     coachFixtures({ comebackTotals: { given: 4, used: 3, value_cents: 4500 } }),
     "#coach/setup",
   );
+  await openSetup(t.p, "Players");
   const panel = t.p.locator("#comeback-setup");
   await panel.getByText("4 free practices given so far, 3 used ($45 at drop-in prices).").waitFor();
   ok(

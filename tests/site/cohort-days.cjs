@@ -1,5 +1,6 @@
 // Cohort days (20270104010000): what a player reads on the card, the choice in Setup, and marking practices. The rule
 // itself is tested in tests/db/cohort_days.sql.
+const { openSetup } = require("./harness.cjs");
 const { practice } = require("./fixtures.cjs");
 
 async function testCohortDays({ browser, base, page, done, ok, fixtures, coachFixtures }) {
@@ -69,6 +70,7 @@ async function testCohortDays({ browser, base, page, done, ok, fixtures, coachFi
     coachFixtures({ noCohort: { active: 31, names: ["Alex Park", "Blair Chen"] } }),
     "#coach/setup",
   );
+  await openSetup(t.p, "Players");
   const panel = t.p.locator("#cohort-days");
   await panel.getByLabel(/^No limit/).waitFor();
   ok(

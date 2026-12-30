@@ -181,3 +181,10 @@ function paletteChecks(site) {
   return out;
 }
 module.exports = { paletteChecks };
+
+// Run by itself, as scripts/preflight.sh does, it lists what is wrong.
+if (require.main === module) {
+  const wrong = paletteChecks(require("node:path").join(__dirname, "../../site")).filter(([good]) => !good);
+  for (const [, label] of wrong) console.log("FAIL  " + label);
+  process.exitCode = wrong.length ? 1 : 0;
+}
