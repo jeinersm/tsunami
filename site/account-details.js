@@ -160,6 +160,7 @@ const PROFILE_KEYS = [
   "medical_notes",
   "allergies",
 ];
+/** @type {[pattern: RegExp, step: number, field: string][]} */
 const PROFILE_ERROR_STEPS = [
   [/first name/i, 0, "a_first_name"],
   [/last name/i, 0, "a_last_name"],
@@ -393,8 +394,7 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
         h("p", {
           id: "address-help",
           class: "muted",
-          text:
-            "For club membership records and in case we need to mail you something. Only coaches and admins can see it.",
+          text: "For club membership records and in case we need to mail you something. Only admins can see it.",
         }),
         field("Street address", d, "address_line1", "text", {
           autocomplete: "address-line1",
