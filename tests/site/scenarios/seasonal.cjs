@@ -426,7 +426,9 @@ async function testSeasonal({ browser, base }) {
   }
 
   // Tapping the art throws something. It's a surprise, so nothing on screen says so.
-  const tapArt = async (x) => {
+  // Phones run every scenario with Reduce Motion on (harness.cjs), so motion is asked for here.
+  const tapArt = async (x, reducedMotion = "no-preference") => {
+    await x.p.emulateMedia({ reducedMotion });
     const box = await x.p.locator("header.top").boundingBox();
     await x.p.mouse.click(box.x + box.width / 2, box.y + box.height - 5);
     return x.p.locator(".bits > i").count();
@@ -443,8 +445,7 @@ async function testSeasonal({ browser, base }) {
     await t.p.locator(".bits").count() === 0,
     "holidays: it cleans up after itself, and the team name is still a link",
   );
-  await t.p.emulateMedia({ reducedMotion: "reduce" });
-  ok(await tapArt(t) === 0, "holidays: with Reduce Motion on, nothing is thrown");
+  ok(await tapArt(t, "reduce") === 0, "holidays: with Reduce Motion on, nothing is thrown");
   await done(t);
   for (const [day, name] of [["2027-11-20", "trans-day"], ["2027-12-01", "ribbon"], ["2027-03-31", "trans-day"]]) {
     t = await at(day + "T18:00:00Z");
@@ -463,6 +464,7 @@ async function testSeasonal({ browser, base }) {
       day === "2027-03-31" ? pull.includes("narwhal-trans.svg") : !pull.includes("narwhal"),
       "holidays: pull to refresh on " + day + (pull.includes("narwhal") ? " is a dressed-up narwhal" : " is the wave"),
     );
+    await t.p.locator(".bits").waitFor({ state: "detached", timeout: 5000 });
     await done(t);
   }
   // A full pool in June: a narwhal comes up in it, for the people on the roster.
