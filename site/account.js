@@ -244,7 +244,7 @@ export function createAccount({
       h("h2", { text: "Practice reminders" }),
       h("p", {
         class: "sub",
-        text: "For every practice you have a spot in. It goes to your phone if alerts are on, or by email if not.",
+        text: "A phone alert, or an email if your alerts are off.",
       }),
       reminderPicker("remind_hours"),
     );
