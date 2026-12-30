@@ -169,9 +169,9 @@ iPhone simulator. It uses the browser suite's fake database and a stand-in for S
 attached to the run. Appium does the tapping. On a Mac with Xcode, do what the workflow's steps do: start an iPhone, run
 `npm ci` in `tests/site/iphone`, then `node tests/site/safari.cjs`. Without a Mac, `DRIVER=chromedriver` runs the same
 journeys in Chromium. It runs after each merge that touches the site and every night, not on pull requests. For a change
-Safari might treat differently, start it on the branch first (Actions, iPhone Safari, Run workflow). It asks
-for an Intel Mac first, which is slow but nearly always free, and for an Apple-chip one only if that gave no answer. If
-neither did, the result job passes and says "Not tested".
+Safari might treat differently, start it on the branch first (Actions, iPhone Safari, Run workflow). That run links to
+each Mac attempt and its pictures. Safari tries Intel first, then an Apple-chip Mac if Intel could not finish. A failed
+test fails the result. If GitHub cannot assign either Mac, the result says "Not tested."
 
 **Errors from phones** (`tests/site/app-errors.cjs`, part of the browser suite): `site/errors.js` sends an error in the
 app's own code once, without the player's sign-in, and ignores lost connections and browser extensions. Only a published

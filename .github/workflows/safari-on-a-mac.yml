@@ -1,25 +1,19 @@
-# One try at the iPhone Safari tests, on the kind of Mac that safari.yml asks for. It never fails by itself: it says
-# whether a Mac started it and how the tests went, and safari.yml decides.
+# One hosted Mac attempt. The iPhone Safari workflow reads the test step results from this separate run.
 name: iPhone Safari on one Mac
+run-name: iPhone Safari attempt (${{ inputs.mac }})
 
 on:
-  workflow_call:
+  workflow_dispatch:
     inputs:
       mac:
+        description: Mac to run the Safari tests on
+        type: choice
+        options: [intel, apple]
+        required: true
+      commit:
+        description: Commit to test
         type: string
         required: true
-      minutes:
-        type: number
-        required: true
-      slow:
-        description: Whether these Macs can stop answering for minutes
-        type: boolean
-        default: false
-    outputs:
-      started:
-        value: ${{ jobs.safari.outputs.started }}
-      tests:
-        value: ${{ jobs.safari.outputs.tests }}
 
 permissions:
   contents: read
@@ -27,21 +21,15 @@ permissions:
 jobs:
   safari:
     name: Real Safari on an iPhone simulator
-    runs-on: ${{ inputs.mac }}
-    timeout-minutes: ${{ inputs.minutes }}
-    continue-on-error: true
-    outputs:
-      started: ${{ steps.started.outputs.yes }}
-      tests: ${{ steps.tests.outputs.stuck == 'true' && 'stuck' || steps.tests.outcome }}
+    runs-on: ${{ inputs.mac == 'intel' && 'macos-15-intel' || 'macos-15' }}
+    timeout-minutes: ${{ fromJSON(inputs.mac == 'intel' && '60' || '30') }}
     defaults:
       run:
         shell: bash
     steps:
-      - id: started
-        run: echo "yes=true" >> "$GITHUB_OUTPUT"
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -72,12 +60,16 @@ jobs:
           echo "APPIUM_HOME=$PWD" >> "$GITHUB_ENV"
           echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
 
-      - name: Sign up, book, claim, cancel and scroll
+      - name: Run Safari journeys
         id: tests
         env:
           SHOTS: ${{ runner.temp }}/safari
-          SLOW_MAC: ${{ inputs.slow && '1' || '' }}
+          SLOW_MAC: ${{ inputs.mac == 'intel' && '1' || '' }}
         run: node tests/site/safari.cjs
+
+      - name: Safari journeys passed
+        if: success() && steps.tests.outputs.stuck != 'true'
+        run: echo "Every journey passed in iPhone Safari."
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

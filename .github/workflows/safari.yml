@@ -1,15 +1,11 @@
-# The main journeys in real Mobile Safari. GitHub is often short of Macs and gives up on a job after about 15 minutes, so
-# this runs after a merge and every night, not on pull requests, where it would hold up a merge or look like a broken app.
-# An Intel Mac goes first: it is slower, but one is nearly always free. An Apple-chip one is asked only if the Intel one
-# gave no answer, because when none comes free GitHub marks the whole run as failed, even if the tests then pass
-# elsewhere. GitHub offers Intel Macs until fall 2027.
-# For a change that Safari might treat differently, start it by hand on the branch before merging.
+# Run Mobile Safari on main and nightly. A Mac that GitHub cancels can mark its entire workflow failed, even after
+# another Mac passes. Run each attempt separately and report the test result from an Ubuntu job.
 name: iPhone Safari
 
 on:
   push:
     branches: [main]
-    paths: ["site/**", "tests/site/**", ".github/workflows/safari*.yml"]
+    paths: ["site/**", "tests/site/**", ".github/workflows/safari*.yml", "scripts/safari_ci.py"]
   schedule:
     - cron: "23 9 * * *"   # 1:23 AM Pacific in winter, 2:23 AM in summer
   workflow_dispatch:
@@ -23,50 +19,24 @@ permissions:
   contents: read
 
 concurrency:
-  # A run that has a Mac finishes; the newest merge waits its turn.
+  # A run that has a Mac finishes. The newest merge waits its turn.
   group: safari-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  intel:
-    name: Intel Mac
-    if: inputs.apple != true
-    uses: ./.github/workflows/safari-on-a-mac.yml
-    with:
-      mac: macos-15-intel
-      minutes: 60
-      slow: true
-
-  apple:
-    name: Apple-chip Mac
-    needs: intel
-    if: ${{ !cancelled() && !contains(fromJSON('["success", "failure"]'), needs.intel.outputs.tests) }}
-    uses: ./.github/workflows/safari-on-a-mac.yml
-    with:
-      mac: macos-15
-      minutes: 30
-
   result:
     name: iPhone Safari result
-    needs: [intel, apple]
-    # Not when a newer merge has replaced this run: that one gives the result.
-    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 180
+    permissions:
+      actions: write # Launch the Mac attempts and read their test step results.
+      contents: read
     steps:
-      - name: Fail only if a Mac ran the tests and something broke
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run Safari and report the test result
         env:
-          STARTED: ${{ needs.apple.outputs.started || needs.intel.outputs.started }}
-          APPLE: ${{ needs.apple.outputs.started }}
-          TESTS: ${{ needs.apple.outputs.tests || needs.intel.outputs.tests }}
-        run: |
-          if [ "$TESTS" = success ]; then
-            echo "Every journey passed in iPhone Safari."
-          elif [ "$STARTED" = true ] && [ "$APPLE" != true ] && [ "$TESTS" != failure ]; then
-            echo "::notice::Not tested: only a slow Intel Mac was free, and it stopped answering or ran out of time."
-          elif [ "$STARTED" = true ]; then
-            echo "::error::The iPhone Safari tests failed, or couldn't be set up. See the job above."
-            exit 1
-          else
-            echo "::notice::Not tested: GitHub had no Mac free. The next merge or tonight's run tries again."
-          fi
+          GH_TOKEN: ${{ github.token }}
+          APPLE_FIRST: ${{ inputs.apple || false }}
+        run: python3 scripts/safari_ci.py
