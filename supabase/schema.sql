@@ -104,17 +104,14 @@ CREATE FUNCTION practice_scheduling.capture_pool_closure() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare urgent boolean;
 begin
   if not new.cancelled then
     delete from practice_scheduling.pool_closure_checklists where practice_id = new.id;
   elsif new.kind <> 'event' then
-    select exists (select 1 from public.club_alerts a where a.practice_id = new.id and a.created_at = now())
-      into urgent;
     insert into practice_scheduling.pool_closure_checklists (practice_id, canceled_at, players_to_tell)
     select new.id, now(), count(distinct s.user_id)
     from public.signups s where s.practice_id = new.id
-      and (s.status in ('confirmed', 'waitlist') or (not urgent and s.status = 'pending'))
+      and s.status in ('pending', 'confirmed', 'waitlist')
     on conflict (practice_id) do update set canceled_at = excluded.canceled_at,
       players_to_tell = excluded.players_to_tell, pool_called_at = null, pool_called_by = null;
   end if;
@@ -256,7 +253,7 @@ begin
 
   select ms.*, pl.name as plan_name, pl.billing into m
   from public.memberships ms join public.plans pl on pl.id = ms.plan_id
-  where ms.user_id = p_user and ms.status in ('active', 'past_due')
+  where ms.user_id = p_user and ms.status in ('active', 'trialing', 'past_due')
     and coalesce(ms.current_period_end, 'infinity') > now();
   if found then
     if m.billing = 'coach' then
@@ -276,6 +273,11 @@ begin
   if left_n > 0 then
     warnings := warnings || format('Your %s unused %s will be lost.', left_n,
                                    case when left_n = 1 then 'credit' else 'credits' end);
+  end if;
+
+  left_n := public.account_balance(p_user);
+  if left_n > 0 then
+    warnings := warnings || format('Your %s of account credit will be lost.', public.fmt_money(left_n));
   end if;
 
   return jsonb_build_object('closed', false, 'blockers', to_jsonb(blockers), 'warnings', to_jsonb(warnings));
@@ -2917,11 +2919,13 @@ declare
   added int;
 begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
-  if p_start is null or p_end is null or p_end <= p_start then raise exception 'Set a start time and a later end time.'; end if;
+  if p_start is null or p_end is null or p_end <= p_start
+      then raise exception 'Set a start time and a later end time.'; end if;
   if p_field_cap < 0 or p_goalie_cap < 0 then raise exception 'Spot limits must be zero or more.'; end if;
 
   if p_dates is not null then
-    if cardinality(p_dates) = 0 or exists (select 1 from unnest(p_dates) as d(day) where not coalesce(isfinite(d.day), false)) then
+    if cardinality(p_dates) = 0 or exists (select 1 from unnest(p_dates) as d(day)
+        where not coalesce(isfinite(d.day), false)) then
       raise exception 'Pick one or more calendar dates.';
     end if;
     select array_agg(distinct d.day order by d.day) into dates from unnest(p_dates) as d(day);
@@ -2955,7 +2959,11 @@ begin
   ), checked as (
     select proposed.*,
       exists (select 1 from public.practices pr where pr.kind = 'practice' and pr.title = proposed.title
-        and pr.starts_at = proposed.starts_at) as existing,
+        and pr.starts_at = proposed.starts_at and (not pr.cancelled or p_dates is null)) as existing,
+      not exists (select 1 from public.practices pr where pr.kind = 'practice' and pr.title = proposed.title
+        and pr.starts_at = proposed.starts_at and not pr.cancelled)
+      and exists (select 1 from public.practices pr where pr.kind = 'practice' and pr.title = proposed.title
+        and pr.starts_at = proposed.starts_at and pr.cancelled) as canceled,
       case
         when starts_at <= now() then 'The start time has already passed.'
         when (starts_at at time zone pacific)::time <> p_start or (ends_at at time zone pacific)::time <> p_end
@@ -3366,7 +3374,7 @@ begin
   insert into public.club_alerts (practice_id, title, pivot_note, pin_until)
     values (pr.id, headline, note, case when coalesce(p_publish, true) then until else now() end);
   for recipient in select distinct user_id from public.signups
-    where practice_id = pr.id and status in ('confirmed', 'waitlist')
+    where practice_id = pr.id and status in ('pending', 'confirmed', 'waitlist')
   loop
     perform public.queue_email(recipient, 'pool_closure', headline, message, pr.id);
     perform practice_scheduling.queue_practice_push(
@@ -3900,7 +3908,7 @@ CREATE FUNCTION public.coach_mark_paid(p_signup uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare s public.signups; pr public.practices; cap int; taken int;
+declare s public.signups; pr public.practices; cap int; taken int; price jsonb;
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
   -- The practice first, then the signup (011's order).
@@ -3915,7 +3923,11 @@ begin
     if s.status = 'pending' and s.hold_expires_at > now() then taken := taken - 1; end if;
     if taken >= cap then raise exception 'The % list is full.', s.role; end if;
   end if;
-  update public.signups set status = 'confirmed', paid_via = 'manual', hold_expires_at = null, owed_since = null
+  -- A waitlist place has no price yet: what they paid is what the spot costs them now.
+  if s.status = 'waitlist' then price := public.pricing_for(s.user_id, s.practice_id); end if;
+  update public.signups set status = 'confirmed', paid_via = 'manual',
+      amount_cents = case when price ->> 'via' = 'stripe' then (price ->> 'amount')::int else amount_cents end,
+      hold_expires_at = null, owed_since = null
     where id = p_signup
       and (status in ('pending', 'waitlist') or (status = 'confirmed' and owed_since is not null and paid_via is null));
 end;
@@ -5497,7 +5509,11 @@ CREATE FUNCTION public.coach_save_pause(p_user uuid, p_starts date, p_ends date,
     AS $$
 begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
-  return public.save_pause(p_user, p_starts, p_ends, p_note);
+  return public.save_pause(p_user, p_starts, p_ends, p_note) || jsonb_build_object('still_booked', (
+    select count(*) from public.signups g join public.practices p on p.id = g.practice_id
+    where g.user_id = p_user and g.status in ('pending', 'confirmed', 'waitlist') and not p.cancelled
+      and p.starts_at > now()
+      and (p.starts_at at time zone 'America/Los_Angeles')::date between p_starts and p_ends));
 end;
 $$;
 
@@ -6083,6 +6099,10 @@ begin
   select * into m from public.memberships where user_id = p_user for update;
   select * into cur from public.plans where id = m.plan_id;
   if p_on then
+    if m.stripe_subscription_id is not null and m.status in ('past_due', 'incomplete', 'unpaid') then
+      raise exception 'Their % payment hasn''t gone through, and Stripe can still charge their card. Cancel the '
+        'subscription in Stripe first.', cur.name;
+    end if;
     if m.user_id is not null and m.plan_id is distinct from comp and public.member_covers(p_user, now()) then
       raise exception 'They have a paid membership until %. Cancel it first (Stripe or Payments) or wait until it '
         'ends.',
@@ -8994,7 +9014,9 @@ CREATE FUNCTION public.first_practice_at(p_user uuid) RETURNS timestamp with tim
       where s.user_id = p_user and s.status = 'confirmed' and not s.no_show and not pr.cancelled
         and pr.kind <> 'event' and pr.ends_at <= now()),
     (select min(a.starts_at) from teamup.attendances a join teamup.customers c on c.email = a.email
-      where c.linked_user = p_user and teamup.session_status(a.status, a.starts_at) = 'came'))
+      where c.linked_user = p_user and teamup.session_status(a.status, a.starts_at) = 'came'
+        and not exists (select 1 from public.signups carried
+          where carried.user_id = c.linked_user and carried.practice_id = a.practice_id and carried.from_teamup)))
 $$;
 
 --
@@ -11822,7 +11844,9 @@ CREATE FUNCTION public.practices_attended(p_user uuid, p_now timestamp with time
      where s.user_id = p_user and s.status = 'confirmed' and not s.no_show and not pr.cancelled
        and pr.kind <> 'event' and pr.ends_at <= p_now and pr.starts_at > p_now - interval '6 months')
     + (select count(*) from teamup.attendances a join teamup.customers c on lower(c.email) = lower(a.email)
-       where c.linked_user = p_user and a.status = 'Attended'
+       where c.linked_user = p_user and teamup.session_status(a.status, a.starts_at) = 'came'
+         and not exists (select 1 from public.signups carried
+           where carried.user_id = c.linked_user and carried.practice_id = a.practice_id and carried.from_teamup)
          and a.starts_at <= p_now and a.starts_at > p_now - interval '6 months')
   )::integer
 $$;
@@ -12224,10 +12248,8 @@ CREATE FUNCTION public.public_schedule(p_days integer DEFAULT 28) RETURNS TABLE(
            then greatest(p.opens_at, p.starts_at - make_interval(hours => st.cohort_first_hours))
            else p.opens_at end,
          p.fee_cents, p.field_cap, p.goalie_cap,
-         (select count(*) from public.signups s where s.practice_id = p.id and s.role = 'field'
-            and s.status in ('pending', 'confirmed'))::int,
-         (select count(*) from public.signups s where s.practice_id = p.id and s.role = 'goalie'
-            and s.status in ('pending', 'confirmed'))::int,
+         public.spots_taken(p.id, 'field'),
+         public.spots_taken(p.id, 'goalie'),
          (select count(*) from public.signups s where s.practice_id = p.id and s.status = 'waitlist')::int,
          p.cancelled, p.types, p.cohort, x.rule
   from public.practices p
@@ -14158,7 +14180,9 @@ begin
     from teamup.attendances a
     join teamup.customers c on lower(c.email) = lower(a.email) and c.linked_user is not null
     join public.profiles pf on pf.id = c.linked_user and pf.closed_at is null
-    where a.status = 'Attended' and a.starts_at <= p_now
+    where teamup.session_status(a.status, a.starts_at) = 'came' and a.starts_at <= p_now
+      and not exists (select 1 from public.signups carried
+      where carried.user_id = c.linked_user and carried.practice_id = a.practice_id and carried.from_teamup)
       and extract(year from (a.starts_at at time zone 'America/Los_Angeles')::date) = recap_year
   ), totals as (
     select user_id, count(*) as n from all_went group by user_id
@@ -14188,7 +14212,9 @@ begin
         and c.linked_user is not null and c.linked_user <> p_user
       join public.profiles pf on pf.id = c.linked_user and pf.closed_at is null
         and not pf.season_notes_off and pf.season_match_on
-      where a.status = 'Attended' and a.starts_at <= p_now
+      where teamup.session_status(a.status, a.starts_at) = 'came' and a.starts_at <= p_now
+      and not exists (select 1 from public.signups carried
+      where carried.user_id = c.linked_user and carried.practice_id = a.practice_id and carried.from_teamup)
         and extract(year from (a.starts_at at time zone 'America/Los_Angeles')::date) = recap_year
     ), shared as (
       select o.user_id, count(*) as shared_days, max(o.day) as last_day
@@ -15333,7 +15359,9 @@ begin
   target := case s.role when 'field' then 'goalie' else 'field' end;
   if s.status = 'waitlist' then
     -- 019: keep created_at, so changing lists does not reset the player's place in the queue.
-    update public.signups set role = target where id = s.id returning * into s;
+    update public.signups set role = target where id = s.id;
+    perform public.promote_waitlist(s.practice_id);   -- the other list may have room
+    select * into s from public.signups where id = p_signup;
     return s;
   end if;
   cap := case target when 'goalie' then pr.goalie_cap else pr.field_cap end;
@@ -16475,12 +16503,16 @@ begin
   select * into ours from public.memberships where user_id = p_user for update;
   if jsonb_typeof(mem) = 'object' then
     if ours.user_id is not null and not (ours.source = 'teamup' and ours.teamup_customer = c.id)
-       and public.member_covers(p_user, now()) then
-      e := e || jsonb_build_object('membership_not_applied', 'They already had a membership here; nothing was changed.');
+       and (public.member_covers(p_user, now()) or (ours.stripe_subscription_id is not null
+         and ours.status in ('past_due', 'incomplete', 'unpaid'))) then
+      e := e || jsonb_build_object('membership_not_applied',
+          'They already had a membership here; nothing was changed.');
     else
-      insert into public.memberships (user_id, plan_id, stripe_subscription_id, status, current_period_end, cancel_at_period_end,
+      insert into public.memberships (user_id, plan_id, stripe_subscription_id, status, current_period_end,
+          cancel_at_period_end,
                                       source, note, teamup_customer, updated_at)
-      values (p_user, (mem ->> 'plan_id')::uuid, null, 'active', (mem ->> 'ends')::timestamptz, mem ->> 'ends' is not null,
+      values (p_user, (mem ->> 'plan_id')::uuid, null, 'active', (mem ->> 'ends')::timestamptz,
+          mem ->> 'ends' is not null,
               'teamup', 'Carried over from TeamUp: ' || (mem ->> 'membership'), c.id, now())
       on conflict (user_id) do update set plan_id = excluded.plan_id, stripe_subscription_id = null, status = 'active',
         current_period_end = excluded.current_period_end, cancel_at_period_end = excluded.cancel_at_period_end,
@@ -16491,17 +16523,20 @@ begin
     end if;
   elsif ours.source = 'teamup' and ours.teamup_customer = c.id and ours.status = 'active' then
     -- The latest exports no longer show an active membership: it ended in TeamUp.
-    update public.memberships set status = 'canceled', current_period_end = least(coalesce(current_period_end, now()), now()),
+    update public.memberships set status = 'canceled', current_period_end = least(coalesce(current_period_end,
+        now()), now()),
       updated_at = now() where user_id = p_user;
   end if;
 
   -- Credits: one row per TeamUp pack, granted = what TeamUp says is left (uses here are subtracted by credits_left).
   for cr in select * from jsonb_array_elements(e -> 'credits') loop
     packs := packs || (cr ->> 'membership');
-    select id into cid from public.credits where teamup_customer = c.id and teamup_pack = cr ->> 'membership' and user_id = p_user;
+    select id into cid from public.credits where teamup_customer = c.id and teamup_pack = cr ->> 'membership'
+        and user_id = p_user;
     if cid is null then
       insert into public.credits (user_id, kinds, granted, expires_on, note, source, teamup_customer, teamup_pack)
-      values (p_user, array(select jsonb_array_elements_text(cr -> 'kinds')), (cr ->> 'count')::int, (cr ->> 'expires_on')::date,
+      values (p_user, array(select jsonb_array_elements_text(cr -> 'kinds')), (cr ->> 'count')::int,
+          (cr ->> 'expires_on')::date,
               'TeamUp ' || (cr ->> 'membership'), 'teamup', c.id, cr ->> 'membership');
     else
       used_here := (select granted from public.credits where id = cid) - public.credits_left(cid);
@@ -16509,7 +16544,8 @@ begin
         expires_on = (cr ->> 'expires_on')::date where id = cid;
     end if;
   end loop;
-  for cid in select id from public.credits where teamup_customer = c.id and user_id = p_user and not (teamup_pack = any (packs)) loop
+  for cid in select id from public.credits where teamup_customer = c.id and user_id = p_user
+      and not (teamup_pack = any (packs)) loop
     used_here := (select granted from public.credits where id = cid) - public.credits_left(cid);
     if used_here = 0 then delete from public.credits where id = cid;
     else update public.credits set granted = used_here where id = cid; end if;
@@ -16517,12 +16553,14 @@ begin
 
   if coalesce(c.registration_blocked, false) and (select tier_id from public.profiles where id = p_user) is null then
     select id into blocked from public.tiers where not can_sign_up order by sort limit 1;
-    update public.profiles set tier_id = blocked, tier_until = null, tier_note = 'Registration blocked in TeamUp' where id = p_user;
+    update public.profiles set tier_id = blocked, tier_until = null, tier_note = 'Registration blocked in TeamUp'
+        where id = p_user;
   end if;
 
   -- Future registrations become signups here (they already held the spot). Paid or covered in TeamUp.
   for a in
-    select distinct on (x.practice_id) x.*, pr.kind from teamup.attendances x join public.practices pr on pr.id = x.practice_id
+    select distinct on (x.practice_id) x.*, pr.kind
+        from teamup.attendances x join public.practices pr on pr.id = x.practice_id
     where x.email = c.email and x.status = 'registered' and pr.starts_at > now() and not pr.cancelled
     order by x.practice_id, x.id
   loop
@@ -16534,11 +16572,13 @@ begin
   -- Registrations cancelled in TeamUp since the last import: cancel their signups here and offer the spot.
   for s in
     select s2.id, s2.practice_id from public.signups s2 join public.practices pr on pr.id = s2.practice_id
-    where s2.user_id = p_user and s2.from_teamup and s2.paid_via = 'teamup' and s2.status = 'confirmed' and pr.starts_at > now()
+    where s2.user_id = p_user and s2.from_teamup and s2.paid_via = 'teamup' and s2.status = 'confirmed'
+        and pr.starts_at > now()
       and not exists (select 1 from teamup.attendances x where x.email = c.email and x.practice_id = s2.practice_id
                       and x.status = 'registered')
   loop
-    update public.signups set status = 'cancelled', cancelled_at = now(), cancel_reason = 'coach', hold_expires_at = null
+    update public.signups set status = 'cancelled', cancelled_at = now(), cancel_reason = 'coach',
+        hold_expires_at = null
     where id = s.id;
     perform public.promote_waitlist(s.practice_id);
     gone := gone + 1;

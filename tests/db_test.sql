@@ -131,4 +131,7 @@ rollback;
 -- ---- Account credit on spots staff settle, and spots still owed for (20270104040000) ----
 \ir db/credit_and_owed_spots.sql
 
+-- ---- Fixes from the bug hunt of December 30, 2026 (20270104050000) ----
+\ir db/bug_hunt_fixes.sql
+
 \echo ALL DB TESTS PASSED

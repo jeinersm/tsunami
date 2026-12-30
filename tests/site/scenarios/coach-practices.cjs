@@ -362,7 +362,17 @@ async function testCoachPractices({ browser, base }) {
     base,
     coachFixtures({
       scheduleEdit,
-      scheduleAdd: { rows: [proposed], token: "add-token", ready: true },
+      scheduleAdd: {
+        rows: [proposed, {
+          ...proposed,
+          starts_at: new Date(Date.parse(initial.starts_at) + 7 * 864e5).toISOString(),
+          ends_at: new Date(Date.parse(initial.ends_at) + 7 * 864e5).toISOString(),
+          existing: true,
+          canceled: true,
+        }],
+        token: "add-token",
+        ready: true,
+      },
     }),
     "#coach",
   );
@@ -412,6 +422,10 @@ async function testCoachPractices({ browser, base }) {
   await scheduler.getByRole("checkbox", { name: "Tuesday" }).check();
   await scheduler.getByRole("checkbox", { name: "Thursday" }).check();
   await scheduler.getByRole("button", { name: "Preview" }).click();
+  ok(
+    await scheduler.getByText("Canceled · skipped. To add it back, use Pick dates on calendar.").count() === 1,
+    "the preview says a canceled date is skipped, and how to add it back",
+  );
   await scheduler.getByRole("button", { name: "Add 1 practice", exact: true })
     .click();
   await t.p.getByText("1 practice added.").waitFor();
