@@ -85,10 +85,11 @@ select pg_temp.as_user(null);
 rollback;
 
 \ir db/tournament_individual_entry.sql
-\ir db/tournament_team_cost.sql
 
 -- ---- my_season() says when someone has just been to their first practice (20261230020500) ----
 \i supabase/migrations/20261230020500_first_practice.sql
 \ir db/first_practice.sql
+
+\ir db/tournament_team_cost.sql
 
 \echo ALL DB TESTS PASSED
