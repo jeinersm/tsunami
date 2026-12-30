@@ -71,6 +71,7 @@ export function createAccount({
     draft: null,
     capDraft: null,
     editDetails: false,
+    detailsStep: 0,
     ticks: {},
     trialChoice: {},
     codeOpen: false,
@@ -83,6 +84,7 @@ export function createAccount({
 
   function clearDraft(leaving = false) {
     ui.draft = null;
+    ui.detailsStep = 0;
     if (leaving) {
       ui.editDetails = false;
       ui.capDraft = null;
@@ -92,6 +94,7 @@ export function createAccount({
   function startEditing() {
     clearDraft();
     ui.editDetails = true;
+    ui.detailsStep = 0;
   }
 
   const { usawStatusNotice, usawChoiceCard, detailsPanel, agreementsPanel, capNumbersPanel } = createAccountDetails({

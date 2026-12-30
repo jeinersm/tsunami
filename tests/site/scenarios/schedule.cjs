@@ -52,6 +52,39 @@ async function testSchedule({ browser, base }) {
     }),
   );
   await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
+  const welcomeText = await t.p.locator("#welcome").innerText();
+  const welcomeAboveAuth = await t.p.evaluate(() => {
+    const w = document.getElementById("welcome"), a = document.getElementById("auth");
+    return Boolean(w && a && w.getBoundingClientRect().bottom <= a.getBoundingClientRect().top);
+  });
+  ok(
+    welcomeAboveAuth &&
+      /LGBTQ\+.*IGLA.*allies are welcome/i.test(welcomeText) &&
+      !(await t.p.locator("#welcome-more").evaluate((el) => el.open)),
+    "sign-in screen shows the welcome heading and IGLA/allies line above the form with First time here? closed",
+  );
+  // At iPhone 13 size (390x844), the Sign in heading stays on the first screen.
+  const prevVp = t.p.viewportSize();
+  await t.p.setViewportSize({ width: 390, height: 844 });
+  const signInOnFirstScreen = await t.p.locator("#auth h2").evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return r.top >= 0 && r.bottom <= window.innerHeight;
+  });
+  ok(signInOnFirstScreen, "at iPhone 13 size, the Sign in heading is on the first screen");
+  await t.p.setViewportSize(prevVp);
+  await t.p.locator("#welcome-more summary").click();
+  const expandedWelcome = await t.p.locator("#welcome-more").innerText();
+  ok(
+    /\$15 drop-in/.test(expandedWelcome) &&
+      /at least two days before your first practice/.test(expandedWelcome) &&
+      /swimsuit, goggles, a towel, and water/.test(expandedWelcome) &&
+      /200 yards in under 5 minutes/.test(expandedWelcome) &&
+      await t.p.locator('#welcome a[href="https://www.sftsunami.org/swim"]').isVisible() &&
+      await t.p.locator(
+        '#welcome a[href="https://www.ccsf.edu/courses/spring-2027/beginning-water-polo-34563"]',
+      ).isVisible(),
+    "opening First time here? shows cost, two-day trial note, what to bring, and Tsunami Swim and CCSF links",
+  );
   ok(
     await t.p.getByRole("button", { name: "Continue with Google" })
       .isVisible(),

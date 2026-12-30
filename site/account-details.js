@@ -1,6 +1,7 @@
 // @ts-check
 // The player's own details on the Account page: the profile form, agreements, USA Water Polo notices and
 // cap numbers.
+import { fieldError } from "./problems.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   add,
@@ -159,6 +160,33 @@ const PROFILE_KEYS = [
   "medical_notes",
   "allergies",
 ];
+/** @type {[pattern: RegExp, step: number, field: string][]} */
+const PROFILE_ERROR_STEPS = [
+  [/first name/i, 0, "a_first_name"],
+  [/last name/i, 0, "a_last_name"],
+  [/legal name/i, 0, "a_legal_name"],
+  [/emergency contact phone/i, 1, "a_emergency_phone"],
+  [/phone number/i, 0, "a_phone"],
+  [/date of birth/i, 0, "a_birthday"],
+  [/gender/i, 0, "a_gender"],
+  [/pronouns/i, 0, "a_pronouns"],
+  [/street address/i, 1, "a_address_line1"],
+  [/city/i, 1, "a_city"],
+  [/state/i, 1, "a_region"],
+  [/zip code/i, 1, "a_postcode"],
+  [/country/i, 1, "a_country"],
+  [/emergency contact name/i, 1, "a_emergency_name"],
+  [/emergency contact relationship/i, 1, "a_emergency_relationship"],
+  [/usa water polo number/i, 2, "a_usaw_number"],
+  [/usa water polo membership expiration/i, 2, "a_usaw_expires"],
+];
+function stepForProfileError(message) {
+  const text = String(message || "");
+  const missing = text.match(/^Please fill in:\s*(.+?)\.?$/i);
+  const first = missing ? missing[1].split(",")[0].trim() : text;
+  const hit = PROFILE_ERROR_STEPS.find(([re]) => re.test(first));
+  return hit ? { step: hit[1], field: hit[2] } : null;
+}
 
 // ui() is the Account page's state (account.js), which starts again when someone else signs in.
 export function createAccountDetails({ act, render, ui, startEditing }) {
@@ -262,13 +290,35 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
       pronouns: parseMulti(p.pronouns, PRONOUNS),
     };
     if (!d.country) d.country = "United States";
+    const DETAIL_STEPS = ["1. About you", "2. Address & emergency", "3. USAWP & health"];
+    const step = Math.max(0, Math.min(DETAIL_STEPS.length - 1, state.detailsStep || 0));
+    const goStep = (n) => {
+      state.detailsStep = Math.max(0, Math.min(DETAIL_STEPS.length - 1, n));
+      render();
+      document.getElementById("details-step-label")?.scrollIntoView({ block: "start" });
+      focusOn("details-step-label");
+    };
     const save = () =>
       act(async () => {
         const body = Object.fromEntries(PROFILE_KEYS.map((k) => [k, (d[k] || "").trim()]));
         body.gender = joinMulti(d.gender);
         body.pronouns = joinMulti(d.pronouns);
-        await rpc("confirm_my_profile", { p: body });
+        try {
+          await rpc("confirm_my_profile", { p: body });
+        } catch (err) {
+          const target = stepForProfileError(err?.message);
+          if (target) {
+            if (target.step !== step) {
+              state.detailsStep = target.step;
+              render();
+              document.getElementById("details-step-label")?.scrollIntoView({ block: "start" });
+            }
+            throw fieldError(err.message, target.field);
+          }
+          throw err;
+        }
         state.draft = null;
+        state.detailsStep = 0;
         state.editDetails = false;
       }, "Thanks, you're all set. Go pick a practice.");
     const sel = (title, key, opts) => {
@@ -292,6 +342,149 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
       );
     };
     const confirmed = p.profile_confirmed_at;
+    const stepFields = step === 0
+      ? [
+        h(
+          "div",
+          { class: "grid2" },
+          field("First name (the name you go by)", d, "first_name", "text", { autocomplete: "given-name" }),
+          field("Last name", d, "last_name", "text", { autocomplete: "family-name" }),
+        ),
+        h(
+          "div",
+          { class: "grid2" },
+          field("Phone", d, "phone", "tel", { autocomplete: "tel" }),
+          field("Birthday", d, "birthday", "date", {
+            autocomplete: "bday",
+            "aria-describedby": "birthday-help",
+          }),
+        ),
+        h("p", {
+          id: "birthday-help",
+          class: "muted",
+          text: "Used to confirm you're 18 or older and to match your USA Water Polo membership.",
+        }),
+        field("Legal / USA Water Polo name (optional)", d, "legal_name", "text", {
+          maxLength: 120,
+          "aria-describedby": "legal-name-help",
+        }),
+        h("p", {
+          id: "legal-name-help",
+          class: "muted",
+          text:
+            "Used to match your USA Water Polo membership and receipts. Your chosen name above appears on rosters and check-in.",
+        }),
+        multiField(
+          "Gender",
+          "Choose any that fit. Helps the club understand who plays here and plan teams and events.",
+          d.gender,
+          GENDERS,
+          "a_gender",
+        ),
+        multiField(
+          "Pronouns",
+          "Choose any that fit. Helps coaches address you on deck.",
+          d.pronouns,
+          PRONOUNS,
+          "a_pronouns",
+        ),
+      ]
+      : step === 1
+      ? [
+        h("p", {
+          id: "address-help",
+          class: "muted",
+          text: "For club membership records and in case we need to mail you something. Only admins can see it.",
+        }),
+        field("Street address", d, "address_line1", "text", {
+          autocomplete: "address-line1",
+          "aria-describedby": "address-help",
+        }),
+        field("Apartment, unit (optional)", d, "address_line2", "text", { autocomplete: "address-line2" }),
+        h(
+          "div",
+          { class: "grid2" },
+          field("City", d, "city", "text", { autocomplete: "address-level2" }),
+          field("State", d, "region", "text", { autocomplete: "address-level1" }),
+        ),
+        h(
+          "div",
+          { class: "grid2" },
+          field("ZIP code", d, "postcode", "text", { autocomplete: "postal-code", inputmode: "numeric" }),
+          field("Country", d, "country", "text", { autocomplete: "country-name" }),
+        ),
+        h("p", {
+          id: "emergency-help",
+          class: "muted",
+          text: "Emergency contact is who coaches call if you need help at the pool.",
+        }),
+        h(
+          "div",
+          { class: "grid2" },
+          field("Emergency contact", d, "emergency_name", "text", { "aria-describedby": "emergency-help" }),
+          sel(
+            "Relationship",
+            "emergency_relationship",
+            ["Spouse / partner", "Chosen family", "Parent", "Child", "Sibling", "Friend", "Other"].map((x) => [x, x]),
+          ),
+        ),
+        field("Emergency contact phone", d, "emergency_phone", "tel"),
+      ]
+      : [
+        h(
+          "div",
+          { class: "grid2" },
+          field("USA Water Polo member number", d, "usaw_number", "text", {
+            inputmode: "numeric",
+            "aria-describedby": "usaw-trial-help",
+          }),
+          field("USA Water Polo membership expires", d, "usaw_expires", "date"),
+        ),
+        h("p", {
+          id: "usaw-trial-help",
+          class: "muted",
+          text:
+            "Required for pool insurance at practice. On a trial? A USA Water Polo trial comes with a member number too. Sign up for it at least two days before your first practice.",
+        }),
+        h(
+          "label",
+          { class: "f" },
+          "Medical notes for coaches (optional)",
+          h("textarea", {
+            rows: 2,
+            id: "a_medical_notes",
+            maxLength: 1000,
+            "aria-describedby": "medical-notes-help",
+            oninput: (e) => {
+              d.medical_notes = e.target.value;
+            },
+          }, d.medical_notes || ""),
+          h("small", {
+            id: "medical-notes-help",
+            class: "muted",
+            text: "Shown to coaches at check-in so they know how to help on deck.",
+          }),
+        ),
+        h(
+          "label",
+          { class: "f" },
+          "Allergies (optional)",
+          h("textarea", {
+            rows: 2,
+            id: "a_allergies",
+            maxLength: 1000,
+            "aria-describedby": "allergies-help",
+            oninput: (e) => {
+              d.allergies = e.target.value;
+            },
+          }, d.allergies || ""),
+          h("small", {
+            id: "allergies-help",
+            class: "muted",
+            text: "Shown to coaches alongside medical notes at check-in.",
+          }),
+        ),
+      ];
     return h(
       "section",
       { class: "panel", id: "details" },
@@ -314,116 +507,62 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
         )
         : null,
       explain("Teammates see only your first name and last initial.", "Only you and the coaches see the rest."),
-      h(
-        "div",
-        { class: "grid2" },
-        field("First name (the name you go by)", d, "first_name", "text", { autocomplete: "given-name" }),
-        field("Last name", d, "last_name", "text", { autocomplete: "family-name" }),
-      ),
-      h(
-        "div",
-        { class: "grid2" },
-        field("Phone", d, "phone", "tel", { autocomplete: "tel" }),
-        field("Birthday", d, "birthday", "date", { autocomplete: "bday" }),
-      ),
-      field("Legal / USA Water Polo name (optional)", d, "legal_name", "text", {
-        maxLength: 120,
-        "aria-describedby": "legal-name-help",
-      }),
       h("p", {
-        id: "legal-name-help",
         class: "muted",
-        text:
-          "Only used to match your USA Water Polo membership and receipts. Your chosen name above is what appears on rosters and check-in.",
+        id: "details-step-label",
+        text: "Step " + (step + 1) + " of " + DETAIL_STEPS.length,
       }),
-      multiField("Gender", "Choose any that fit.", d.gender, GENDERS, "a_gender"),
-      multiField("Pronouns", "Choose any that fit.", d.pronouns, PRONOUNS, "a_pronouns"),
-      field("Street address", d, "address_line1", "text", { autocomplete: "address-line1" }),
-      field("Apartment, unit (optional)", d, "address_line2", "text", { autocomplete: "address-line2" }),
       h(
         "div",
-        { class: "grid2" },
-        field("City", d, "city", "text", { autocomplete: "address-level2" }),
-        field("State", d, "region", "text", { autocomplete: "address-level1" }),
-      ),
-      h(
-        "div",
-        { class: "grid2" },
-        field("ZIP code", d, "postcode", "text", { autocomplete: "postal-code", inputmode: "numeric" }),
-        field("Country", d, "country", "text", { autocomplete: "country-name" }),
-      ),
-      h(
-        "div",
-        { class: "grid2" },
-        field("Emergency contact", d, "emergency_name"),
-        sel(
-          "Relationship",
-          "emergency_relationship",
-          ["Spouse / partner", "Chosen family", "Parent", "Child", "Sibling", "Friend", "Other"].map((x) => [x, x]),
+        { class: "seg three", role: "group", "aria-label": "Profile steps" },
+        DETAIL_STEPS.map((label, i) =>
+          h("button", {
+            type: "button",
+            text: label,
+            "aria-pressed": String(i === step),
+            onclick: () => goStep(i),
+          })
         ),
       ),
-      field("Emergency contact phone", d, "emergency_phone", "tel"),
-      h(
-        "div",
-        { class: "grid2" },
-        field("USA Water Polo member number", d, "usaw_number", "text", {
-          inputmode: "numeric",
-          "aria-describedby": "usaw-trial-help",
-        }),
-        field("USA Water Polo membership expires", d, "usaw_expires", "date"),
-      ),
-      h("p", {
-        id: "usaw-trial-help",
-        class: "muted",
-        text:
-          "On a trial? A USA Water Polo trial comes with a member number too. Sign up for it at least two days before your first practice.",
-      }),
-      h(
-        "label",
-        { class: "f" },
-        "Medical notes for coaches (optional)",
-        h("textarea", {
-          rows: 2,
-          id: "a_medical_notes",
-          maxLength: 1000,
-          oninput: (e) => {
-            d.medical_notes = e.target.value;
-          },
-        }, d.medical_notes || ""),
-      ),
-      h(
-        "label",
-        { class: "f" },
-        "Allergies (optional)",
-        h("textarea", {
-          rows: 2,
-          id: "a_allergies",
-          maxLength: 1000,
-          oninput: (e) => {
-            d.allergies = e.target.value;
-          },
-        }, d.allergies || ""),
-      ),
+      ...stepFields,
       h(
         "div",
         { class: "row end" },
         confirmed
           ? h("button", {
+            type: "button",
             class: "btn ghost",
             text: "Cancel",
             onclick: () => {
               state.editDetails = false;
               state.draft = null;
+              state.detailsStep = 0;
               render();
               focusOn("edit-details");
             },
           })
           : null,
-        h("button", {
-          class: "btn primary",
-          text: confirmed ? "Save and confirm" : "Confirm my details",
-          onclick: save,
-        }),
+        step > 0
+          ? h("button", {
+            type: "button",
+            class: "btn",
+            text: "Back",
+            onclick: () => goStep(step - 1),
+          })
+          : null,
+        step < DETAIL_STEPS.length - 1
+          ? h("button", {
+            type: "button",
+            class: "btn primary",
+            text: "Next",
+            onclick: () => goStep(step + 1),
+          })
+          : h("button", {
+            type: "button",
+            class: "btn primary",
+            text: confirmed ? "Save and confirm" : "Confirm my details",
+            onclick: save,
+          }),
       ),
     );
   }
