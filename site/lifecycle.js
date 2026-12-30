@@ -1,7 +1,7 @@
 // @ts-check
-// Pausing your own membership (Account page), and the two cards above the practices: coming back after a break, and a
-// new player's introduction. Each has a switch in Setup, Features (20261229160000_player_lifecycle.sql).
-import { ask, S } from "./app-state.js?v=__BUILD__";
+// Pausing your own membership (Account page), and the card above the practices for coming back after a break. Each has a
+// switch in Setup, Features (20261229160000_player_lifecycle.sql).
+import { ask, featureOn, S } from "./app-state.js?v=__BUILD__";
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import { explain, fill, h, loading, pacificDate, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
 
@@ -199,73 +199,17 @@ function welcomeBack(back, act, render) {
   );
 }
 
-export const EXPERIENCE = {
-  new: "New to water polo",
-  swimmer: "Swimmer, new to water polo",
-  played: "Played before",
-  club: "Playing at another club",
-};
-
-let typed = null; // an introduction not saved yet, kept if saving fails
-function introCard(saved, act) {
-  const me = S.session?.user.id;
-  const v = (typed?.me === me && typed) || saved || { experience: "", swim_member: false, about: "" };
-  const experience = h(
-    "select",
-    {},
-    h("option", { value: "", text: "Choose one" }),
-    Object.entries(EXPERIENCE).map(([value, text]) => h("option", { value, text, selected: value === v.experience })),
-  );
-  const swim = h("input", { type: "checkbox", checked: v.swim_member });
-  const about = h("textarea", { maxLength: 500, rows: 3 });
-  about.value = v.about;
-  const keep = () => {
-    typed = { me, experience: experience.value, swim_member: swim.checked, about: about.value };
-  };
-  return h(
-    "details",
-    { class: "panel gaps", id: "intro", "data-k": "intro", oninput: keep },
-    h("summary", { text: saved ? "Your introduction" : "Introduce yourself to the club" }),
-    h("p", { class: "muted", text: "Admins read this so someone can say hello and answer questions." }),
-    field("Water polo experience", experience),
-    h("label", { class: "check" }, swim, h("span", { text: "I'm a Tsunami Swim member" })),
-    field("About you (optional)", about),
-    h(
-      "div",
-      { class: "row end" },
-      h("button", {
-        class: "btn",
-        text: saved ? "Save changes" : "Send introduction",
-        onclick: () =>
-          act(
-            () =>
-              rpc("save_my_intro", {
-                p_experience: experience.value || null,
-                p_swim_member: swim.checked,
-                p_about: about.value,
-              }).then(() => {
-                typed = null;
-              }),
-            "Introduction saved.",
-          ),
-      }),
-    ),
-  );
-}
-
 // What shows above the practices. back stays set while the welcome back card is up, so its steps aren't listed twice.
-export async function readCards(act, render) {
-  const [back, intro] = await Promise.all([
+export async function readCards(act, render, settings) {
+  const [back, newPlayers] = await Promise.all([
     hiddenLately() ? null : rpc("my_welcome_back"),
-    rpc("my_intro"),
+    featureOn("waitlist_intake", settings)
+      ? import("./new-players.js?v=__BUILD__").then((m) => m.readNewPlayers(act)).catch(() => null)
+      : null,
   ]);
   const undone = back && (back.status !== "active" || Object.values(back.steps).includes(false));
   const cards = { back: undone ? back : null };
-  let introduction = null;
-  cards.view = () => [
-    cards.back ? welcomeBack(cards.back, act, render) : null,
-    intro?.show ? introduction ||= introCard(intro.intro, act) : null,
-  ];
+  cards.view = () => [cards.back ? welcomeBack(cards.back, act, render) : null, ...(newPlayers?.() || [])];
   return cards;
 }
 
@@ -354,64 +298,3 @@ const accountToClear = (r, act) =>
         ),
     }),
   );
-
-// Members, for admins: new players' introductions, Tsunami Swim members first, then the longest waiting.
-let intros = null;
-export function introsPanel(act) {
-  const box = h("div", {});
-  const draw = () => {
-    const waiting = intros.filter((i) => !i.welcomed).length;
-    fill(
-      box,
-      h(
-        "details",
-        { class: "panel", id: "intros", "data-k": "intros" },
-        h("summary", { text: "New player introductions (" + waiting + ")" }),
-        intros.length ? null : h("p", { class: "empty", text: "No introductions yet." }),
-        h(
-          "div",
-          { class: "list" },
-          intros.map((i) =>
-            h(
-              "div",
-              { class: "li" },
-              h(
-                "div",
-                {},
-                h("b", { text: i.name }),
-                h("small", {
-                  text: [
-                    EXPERIENCE[i.experience],
-                    i.swim_member ? "Tsunami Swim member" : null,
-                    i.came ? "Has been to a practice" : null,
-                    "Sent " + day(i.sent_on),
-                  ].filter(Boolean).join(" · "),
-                }),
-                i.about ? h("p", { text: i.about }) : null,
-                i.email ? h("a", { class: "link", href: "mailto:" + i.email, text: i.email }) : null,
-              ),
-              h("button", {
-                class: "btn sm",
-                text: i.welcomed ? "Undo welcomed" : "Mark welcomed",
-                "aria-label": (i.welcomed ? "Undo welcomed: " : "Mark welcomed: ") + i.name,
-                onclick: () =>
-                  act(
-                    () => rpc("coach_welcome_intro", { p_user: i.user_id, p_welcomed: !i.welcomed }),
-                    i.welcomed ? "Moved back to new." : i.name + " is marked as welcomed.",
-                  ),
-              }),
-            )
-          ),
-        ),
-      ),
-    );
-  };
-  if (intros) draw();
-  rpc("coach_intros").then((rows) => {
-    const open = box.querySelector("details")?.open;
-    intros = rows;
-    draw();
-    if (open) box.querySelector("details").open = true;
-  }).catch((e) => fill(box, h("small", { class: "muted", text: e.message })));
-  return box;
-}

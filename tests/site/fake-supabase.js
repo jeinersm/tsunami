@@ -474,6 +474,8 @@
     coach_member_standing: () => F.memberStanding || { comp_reason: null, dropins: null },
     coach_accounts_to_clear: () => F.toClear || [],
     coach_set_cleared: (a) => {
+      const listed = F.newPlayers?.people.find((p) => p.user_id === a.p_user);
+      if (listed) listed.stage = "cleared";
       (F.log = F.log || []).push(["cleared", a]);
       F.toClear = (F.toClear || []).filter((x) => x.user_id !== a.p_user);
     },
@@ -776,18 +778,46 @@
     },
     coach_set_pause_limits: () => null,
     my_welcome_back: () => F.welcomeBack || null,
-    my_intro: () => F.intro || null,
-    save_my_intro: (a) => {
+    // The new player waitlist (20270103010000_new_player_waitlist.sql).
+    my_new_player_waitlist: () => F.newPlayer || null,
+    my_new_players: () => F.hosting || [],
+    join_new_player_waitlist: (a) => {
       if (!a.p_experience) return { error: { message: "Choose your experience." } };
-      F.intro = {
+      F.newPlayer = {
         show: true,
-        intro: { experience: a.p_experience, swim_member: a.p_swim_member, about: a.p_about },
+        entry: {
+          stage: "applied",
+          practice: null,
+          host: null,
+          ...F.newPlayer.entry,
+          experience: a.p_experience,
+          swim_member: a.p_swim_member,
+          about: a.p_about,
+        },
       };
       return null;
     },
-    coach_intros: () => F.intros || [],
-    coach_welcome_intro: (a) => {
-      F.intros.find((i) => i.user_id === a.p_user).welcomed = a.p_welcomed;
+    leave_new_player_waitlist: () => {
+      F.newPlayer = { show: true, entry: null };
+      return null;
+    },
+    coach_new_players: () => F.newPlayers || { people: [], practices: [] },
+    coach_invite_new_player: (a) => {
+      const { people, practices } = F.newPlayers;
+      const { id, title, starts_at } = practices.find((n) => n.id === a.p_practice);
+      Object.assign(people.find((p) => p.user_id === a.p_user), {
+        stage: "invited",
+        practice: { id, title, starts_at, state: "coming", booked: false },
+      });
+      return null;
+    },
+    coach_set_new_player_host: (a) => {
+      const m = (F.members || []).find((x) => x.id === a.p_host);
+      F.newPlayers.people.find((p) => p.user_id === a.p_user).host = m ? m.first_name + " " + m.last_name : null;
+      return null;
+    },
+    coach_remove_new_player: (a) => {
+      F.newPlayers.people.find((p) => p.user_id === a.p_user).stage = a.p_removed ? "removed" : "applied";
       return null;
     },
     tournament_extras_feed: () => F.tournamentExtras || null,
