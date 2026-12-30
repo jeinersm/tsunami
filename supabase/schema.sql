@@ -1165,32 +1165,32 @@ CREATE FUNCTION public.award_jar_feed() RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare me uuid := auth.uid(); reading integer := public.award_jar_reading();
-  this_season integer := extract(year from public.pacific_today());
+declare me uuid := auth.uid(); seasons integer[] := array(select public.award_jar_seasons() order by 1);
 begin
   if me is null then raise exception 'Sign in first.'; end if;
   perform public.require_feature('award_jar', 'Award jar notes');
-  return jsonb_build_object('season', this_season, 'reading', reading, 'can_add', public.can_use_award_jar(),
+  return jsonb_build_object('reading', seasons[1], 'can_add', public.can_use_award_jar(),
     'mine', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'note', n.note, 'title', n.title)
         order by n.created_at desc, n.id) from public.award_notes n
-      where n.author = me and n.season in (this_season, reading)), '[]'::jsonb),
-    'notes', case when public.is_staff() and reading is not null then coalesce((
-      select jsonb_agg(jsonb_build_object('id', n.id, 'note', n.note, 'title', n.title) order by n.id)
-      from public.award_notes n where n.season = reading), '[]'::jsonb) end);
+      where n.author = me), '[]'::jsonb),
+    'seasons', (select jsonb_agg(jsonb_build_object('season', y, 'notes', coalesce((
+        select jsonb_agg(jsonb_build_object('id', n.id, 'note', n.note, 'title', n.title) order by n.id)
+        from public.award_notes n where n.season = y), '[]'::jsonb)) order by y) from unnest(seasons) y));
 end;
 $$;
 
 --
--- Name: award_jar_reading(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: award_jar_seasons(); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.award_jar_reading() RETURNS integer
+CREATE FUNCTION public.award_jar_seasons() RETURNS SETOF integer
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-  select max(y.season) from (select extract(year from public.pacific_today())::integer - n as season
+  select y.season from (select extract(year from public.pacific_today())::integer - n as season, n
     from generate_series(0, 1) n) y
-  cross join lateral public.award_jar_dates(y.season) d where now() >= d.opens and now() < d.ends
+  cross join lateral public.award_jar_dates(y.season) d
+  where (y.n = 0 and public.is_admin()) or (public.is_staff() and now() >= d.opens and now() < d.ends)
 $$;
 
 --
@@ -12489,7 +12489,7 @@ CREATE FUNCTION public.remove_award_note(p_id uuid) RETURNS void
 begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
   delete from public.award_notes n where n.id = p_id
-    and (n.author = auth.uid() or (public.is_staff() and n.season = public.award_jar_reading()));
+    and (n.author = auth.uid() or n.season in (select public.award_jar_seasons()));
   if not found then raise exception 'That note is gone. Reload the page.'; end if;
 end;
 $$;
@@ -23273,11 +23273,11 @@ GRANT ALL ON FUNCTION public.award_jar_feed() TO service_role;
 GRANT ALL ON FUNCTION public.award_jar_feed() TO authenticated;
 
 --
--- Name: FUNCTION award_jar_reading(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION award_jar_seasons(); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.award_jar_reading() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.award_jar_reading() TO service_role;
+REVOKE ALL ON FUNCTION public.award_jar_seasons() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.award_jar_seasons() TO service_role;
 
 --
 -- Name: FUNCTION been_to_practice(p_user uuid); Type: ACL; Schema: public; Owner: -

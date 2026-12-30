@@ -26,7 +26,7 @@ export interface DbFunctions {
   attendance_sessions: { p_from: string | null };
   award_jar_dates: { p_season: number | null };
   award_jar_feed: Record<string, never>;
-  award_jar_reading: Record<string, never>;
+  award_jar_seasons: Record<string, never>;
   birthday_days: { p_birthday: string | null; p_on: string | null };
   booking_closes_at: { p_practice: string | null };
   bookings_paused_message: Record<string, never>;
@@ -506,7 +506,7 @@ export interface DbFunctionReturns {
   attendance_sessions: { session_key: string | null; source: string | null; starts_at: string | null; kind: string | null; place: string | null; came: number | null; goalies: number | null; no_shows: number | null; late_cancels: number | null; waitlisted: number | null; spots: number | null; people: string[] | null }[];
   award_jar_dates: { opens: string | null; ends: string | null }[];
   award_jar_feed: Json;
-  award_jar_reading: number | null;
+  award_jar_seasons: (number | null)[];
   birthday_days: number | null;
   booking_closes_at: string | null;
   bookings_paused_message: string | null;

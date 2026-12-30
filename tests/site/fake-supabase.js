@@ -779,15 +779,19 @@
       F.superlatives = null;
       return null;
     },
-    award_jar_feed: () => F.awardJar || { season: 2026, reading: null, can_add: true, mine: [], notes: null },
+    award_jar_feed: () => F.awardJar || { reading: null, can_add: true, mine: [], seasons: null },
     add_award_note: ({ p_note, p_title }) => {
       if (p_note === "Too much") return { error: { message: "You have 30 notes in the jar." } };
       F.awardJar.mine.unshift({ id: "n-new", note: p_note, title: p_title || null });
       return null;
     },
     remove_award_note: ({ p_id }) => {
-      const without = (list) => list && list.filter((n) => n.id !== p_id);
-      F.awardJar = { ...F.awardJar, mine: without(F.awardJar.mine), notes: without(F.awardJar.notes) };
+      const without = (list) => list.filter((n) => n.id !== p_id);
+      F.awardJar = {
+        ...F.awardJar,
+        mine: without(F.awardJar.mine),
+        seasons: F.awardJar.seasons?.map((s) => ({ ...s, notes: without(s.notes) })),
+      };
       return null;
     },
     my_volunteering: () => F.volunteering,

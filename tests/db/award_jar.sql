@@ -50,7 +50,7 @@ select public.add_award_note(' Threw six shots off the post ', ' The Brick '),
   public.add_award_note('Sang on deck', ' ');
 select pg_temp.chk('award jar: you see your own notes',
   public.award_jar_feed() -> 'mine' @> '[{"note": "Threw six shots off the post", "title": "The Brick"},
-    {"note": "Sang on deck", "title": null}]' and public.award_jar_feed() -> 'notes' = 'null');
+    {"note": "Sang on deck", "title": null}]' and public.award_jar_feed() -> 'seasons' = 'null');
 select pg_temp.chk('award jar: your notes are in the data download',
   public.my_club_records() @> '[{"record": "Award jar", "note": "Sang on deck"}]');
 select pg_temp.fails('award jar: players cannot read the table', 'select * from public.award_notes',
@@ -63,24 +63,37 @@ select pg_temp.fails('award jar: or removes it',
   format('select public.remove_award_note(%L)', pg_temp.aj_note('Sang on deck')), 'note is gone');
 select pg_temp.as_user(:'AJ_COACH');
 select pg_temp.chk('award jar: a coach can''t read it before it opens',
-  public.award_jar_feed() @> '{"reading": null, "notes": null, "can_add": true}');
+  public.award_jar_feed() @> '{"reading": null, "seasons": null, "can_add": true}');
 select pg_temp.fails('award jar: or remove a note',
   format('select public.remove_award_note(%L)', pg_temp.aj_note('Sang on deck')), 'note is gone');
+select pg_temp.as_user(:'AJ_ADMIN');
+select pg_temp.chk('award jar: an admin can read this year''s notes at any time',
+  jsonb_array_length(public.award_jar_feed() -> 'seasons') = 1
+  and jsonb_array_length(public.award_jar_feed() -> 'seasons' -> 0 -> 'notes') = 3);
+select public.remove_award_note(pg_temp.aj_note('Lost a cap in the gutter'));
+select pg_temp.chk('award jar: and remove one',
+  jsonb_array_length(public.award_jar_feed() -> 'seasons' -> 0 -> 'notes') = 2);
+select pg_temp.as_user(:'AJ_B');
+select public.add_award_note('Lost a cap in the gutter', null);
 
 reset role;
 create or replace function public.award_jar_dates(p_season integer) returns table (opens timestamptz, ends timestamptz)
 language sql stable set search_path = '' as $$ select now() - interval '1 day', now() + interval '1 day' $$;
 select pg_temp.as_user(:'AJ_B');
 select pg_temp.chk('award jar: once it opens, players still see only their own',
-  public.award_jar_feed() -> 'notes' = 'null' and jsonb_array_length(public.award_jar_feed() -> 'mine') = 1);
+  public.award_jar_feed() -> 'seasons' = 'null' and jsonb_array_length(public.award_jar_feed() -> 'mine') = 1);
 select pg_temp.as_user(:'AJ_COACH');
 select pg_temp.chk('award jar: once it opens, a coach reads every note',
-  jsonb_array_length(public.award_jar_feed() -> 'notes') = 3);
+  (select sum(jsonb_array_length(y -> 'notes')) = 3 from jsonb_array_elements(public.award_jar_feed() -> 'seasons') y));
 select pg_temp.chk('award jar: with nothing that says who wrote it or when',
-  not exists (select 1 from jsonb_array_elements(public.award_jar_feed() -> 'notes') n, jsonb_object_keys(n) k
+  not exists (select 1 from jsonb_array_elements(public.award_jar_feed() -> 'seasons') y,
+      jsonb_array_elements(y -> 'notes') n, jsonb_object_keys(n) k
     where k not in ('id', 'note', 'title')));
 select public.remove_award_note(pg_temp.aj_note('Lost a cap in the gutter'));
-select pg_temp.chk('award jar: a coach can remove a note', jsonb_array_length(public.award_jar_feed() -> 'notes') = 2);
+select pg_temp.chk('award jar: a coach can remove a note then',
+  (select sum(jsonb_array_length(y -> 'notes')) = 2 from jsonb_array_elements(public.award_jar_feed() -> 'seasons') y));
+select pg_temp.chk('award jar: when two seasons can be read, the awards are for the earlier one',
+  (public.award_jar_feed() ->> 'reading')::integer = extract(year from public.pacific_today()) - 1);
 select pg_temp.as_user(:'AJ_A');
 select public.remove_award_note(pg_temp.aj_note('Sang on deck'));
 select pg_temp.chk('award jar: you can remove your own', jsonb_array_length(public.award_jar_feed() -> 'mine') = 1);

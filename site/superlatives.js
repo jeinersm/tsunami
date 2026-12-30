@@ -16,13 +16,14 @@ const AWARDS = [
 const DAY = 864e5;
 const lastDay = (feed) => shortDate(ms(feed.closes_at) - 1);
 
-// For coaches, the notes in the award jar while it is open. The vote works without them.
+// The award jar's notes for the season being voted on, for admins and coaches who can read them now. The vote works without them.
 async function readJar() {
   if (!isStaff()) return null;
   try {
     const { jarNotes, readAwardJar } = await import("./award-jar.js?v=__BUILD__");
     const feed = await readAwardJar();
-    return feed?.notes?.length ? (act, onUse) => jarNotes(feed, act, onUse) : null;
+    const now = feed?.seasons?.find((s) => s.season === feed.reading);
+    return now?.notes.length ? (act, onUse) => jarNotes(now, act, onUse) : null;
   } catch {
     return null;
   }

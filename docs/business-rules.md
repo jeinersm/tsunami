@@ -134,10 +134,10 @@ Migration from TeamUp
   people voted, then the winners once voting ends. A coach shares the awards they choose, which deletes the votes. A
   winner can take their name off at any time.
 - **Award jar** (`award_jar_feed`; its switch, `award_jar`, starts off): coaches, and players who have been to a practice,
-  write down what deserves an award, with an award name if they have one, up to 30 notes a year. Coaches read the year's
-  notes from December 1 through January 31, Pacific time, without who wrote them or when. A coach can remove one then;
-  players see and remove only their own. The nightly cleanup deletes a year's notes after January 31, and closing an
-  account deletes the notes that person wrote.
+  write down what deserves an award, with an award name if they have one, up to 30 notes a year. Admins can read and
+  remove the year's notes at any time (James, Dec 30), and coaches from December 1 through January 31, Pacific time.
+  Neither sees who wrote a note or when. Players see and remove only their own. The nightly cleanup deletes a year's
+  notes after January 31, and closing an account deletes the notes that person wrote.
 - **Drag names** (`profiles.drag_name`, `save_my_drag_name`): optional. `practice_roster` gives one out only in the week
   of Splish, while Club events is on, and only to people who may see that player's name.
 - **Season** (`my_season`): a calendar year, Pacific time. Practices,

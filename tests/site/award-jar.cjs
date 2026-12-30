@@ -1,6 +1,6 @@
 // The award jar: adding and removing notes, and coaches turning them into superlatives (20270106060000).
 const flat = async (l) => (await l.innerText()).replace(/\s+/g, " ");
-const jar = (rest) => ({ season: 2026, reading: null, can_add: true, mine: [], notes: null, ...rest });
+const jar = (rest) => ({ reading: null, can_add: true, mine: [], seasons: null, ...rest });
 const NOTES = [
   { id: "n-1", note: "Six shots in one scrimmage, all off the same post", title: "The Brick" },
   { id: "n-2", note: "Sang opera from the goal for a whole practice", title: "The Valkyrie Crier" },
@@ -32,7 +32,7 @@ async function testAwardJar({ browser, base, page, done, ok, fixtures, coachFixt
   const mine = t.p.locator("#my-jar-notes");
   ok(
     /Lost and Found Lost a cap in the gutter Remove The Brick/.test(await flat(mine)) &&
-      await note.inputValue() === "" && !(await t.p.locator("#jar-notes").count()),
+      await note.inputValue() === "" && !(await t.p.locator(".jar-notes").count()),
     "award jar: a player adds a note, sees their own, and not everyone's",
   );
   await mine.getByRole("button", { name: "Remove The Brick" }).click();
@@ -48,15 +48,27 @@ async function testAwardJar({ browser, base, page, done, ok, fixtures, coachFixt
   await done(t);
 
   const both = { award_jar: true, superlatives: true };
-  const open = () => jar({ reading: 2026, notes: NOTES.map((n) => ({ ...n })) });
+  const open = () =>
+    jar({
+      reading: 2026,
+      seasons: [
+        { season: 2026, notes: NOTES.map((n) => ({ ...n })) },
+        { season: 2027, notes: [{ id: "n-4", note: "Wore two caps", title: "Double Capped" }] },
+      ],
+    });
   t = await page(browser, base, on(coachFixtures({ awardJar: open() }), both), "#award-jar");
-  await t.p.locator("#jar-notes").getByText("The Valkyrie Crier").waitFor();
+  await t.p.locator("#jar-notes-2026").getByText("The Valkyrie Crier").waitFor();
+  ok(
+    await t.p.locator("#jar-notes-2027").getByText("Double Capped").isVisible(),
+    "award jar: in January an admin sees both years, apart",
+  );
   await t.p.getByRole("link", { name: "Choose the awards" }).click();
   const titles = t.p.locator("#superlatives-setup").getByLabel("Awards, one on each line");
   await titles.fill("Best Speedo");
   await t.p.getByRole("button", { name: "Add award The Brick" }).click();
   await t.p.getByRole("button", { name: "Add award The Brick" }).click();
   ok(await titles.inputValue() === "Best Speedo\nThe Brick", "award jar: a coach adds an award name from a note, once");
+  ok(!(await t.p.getByText("Double Capped").count()), "award jar: the vote uses the notes of its own year");
   await t.p.getByRole("button", { name: "Open voting" }).click();
   await t.p.getByText("Voting is open.").waitFor();
   const saved = await t.p.evaluate(() => __FIXTURES.log.find(([name]) => name === "superlatives")[1].p_titles);

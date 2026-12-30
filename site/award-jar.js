@@ -1,6 +1,6 @@
 // @ts-check
-// The award jar (#award-jar): players write down things that deserve an award all year, and coaches read the notes in
-// December and January to choose the season superlatives. An admin switches this on in Setup, Features
+// The award jar (#award-jar): players write down things that deserve an award all year. Admins can read the notes at any
+// time, and coaches in December and January, to choose the season superlatives. An admin switches this on in Setup, Features
 // (20270106060000_award_jar.sql).
 import { ask, featureOn, isStaff, S } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
@@ -40,21 +40,21 @@ function noteRow(note, act, buttons) {
   );
 }
 
-// Every note, for coaches while the jar is open. onUse (superlatives.js) puts a suggested name on the list of awards.
-export function jarNotes(feed, act, onUse = null) {
+// Everyone's notes from one season, for the admins and coaches who can read them now. onUse (superlatives.js) puts a suggested name on the list of awards.
+export function jarNotes({ season, notes }, act, onUse = null) {
   return h(
     "section",
-    { class: "panel", id: "jar-notes" },
-    h("h3", { text: (onUse ? "Award jar notes from " : "Players' notes from ") + feed.reading }),
+    { class: "panel jar-notes", id: "jar-notes-" + season },
+    h("h3", { text: (onUse ? "Award jar notes from " : "Players' notes from ") + season }),
     h("p", {
       class: "muted",
       text: "Keep players' names out of the award titles.",
     }),
-    feed.notes.length
+    notes.length
       ? h(
         "div",
         { class: "list" },
-        feed.notes.map((n) =>
+        notes.map((n) =>
           noteRow(
             n,
             act,
@@ -110,7 +110,10 @@ function form(act) {
       "title",
       h("input", { type: "text", maxLength: 60, placeholder: "The Valkyrie Crier" }),
     ),
-    h("p", { class: "muted", text: "Keep it kind. Coaches will read this." }),
+    h("p", {
+      class: "muted",
+      text: "Keep it kind. Admins can read notes at any time, and coaches in December and January.",
+    }),
     h("div", { class: "row end" }, h("button", { class: "btn primary", type: "submit", text: "Add to the jar" })),
   );
 }
@@ -127,7 +130,7 @@ export function awardJarPage(feed, act) {
     ...top,
     ...explain(
       "When something at practice deserves an award, write it down here.",
-      "Coaches read the notes in December and January and use them to pick the end-of-year awards. They see the notes without names. You can remove your notes at any time, and all notes are deleted after January 31.",
+      "Admins can read the notes at any time. Coaches can read them in December and January. They use the notes to pick the end-of-year awards, and see them without the writer's name. You can remove your notes at any time. All notes from the year are deleted after January 31.",
     ),
     form(act),
     feed.mine.length
@@ -138,8 +141,8 @@ export function awardJarPage(feed, act) {
         h("div", { class: "list" }, feed.mine.map((n) => noteRow(n, act))),
       )
       : null,
-    feed.notes && isStaff() ? jarNotes(feed, act) : null,
-    feed.notes && isStaff() && featureOn("superlatives", S.settings)
+    ...(isStaff() ? feed.seasons || [] : []).map((s) => jarNotes(s, act)),
+    feed.seasons && isStaff() && featureOn("superlatives", S.settings)
       ? h("div", { class: "row" }, h("a", { class: "btn", href: "#superlatives", text: "Choose the awards" }))
       : null,
   ].filter(Boolean);

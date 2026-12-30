@@ -239,5 +239,5 @@ public.staff_share_superlatives(uuid[]) | authenticated | coach
 public.superlatives_feed() | authenticated | coach,own
 public.vote_superlative(uuid,uuid) | authenticated | own
 public.add_award_note(text,text) | authenticated | own
-public.award_jar_feed() | authenticated | coach,own
-public.remove_award_note(uuid) | authenticated | coach,own
+public.award_jar_feed() | authenticated | own
+public.remove_award_note(uuid) | authenticated | own
