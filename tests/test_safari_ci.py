@@ -1,6 +1,7 @@
 """Test the Safari result workflow with recorded shapes of GitHub run and job responses."""
 
 import os
+import subprocess
 import sys
 import unittest
 from contextlib import redirect_stdout
@@ -78,6 +79,30 @@ class SafariTests(unittest.TestCase):
         status, output = self.run_checks(("apple", SETUP_FAILED), apple_first=True)
         self.assertEqual(status, 1)
         self.assertIn("::error::iPhone Safari reported a setup or runner failure", output)
+
+    def test_new_run_can_take_time_to_appear_in_the_api(self):
+        missing = subprocess.CalledProcessError(1, "gh api")
+        found = subprocess.CompletedProcess("gh api", 0, '{"status": "queued"}')
+        with (
+            patch.dict(os.environ, {"GITHUB_REPOSITORY": "example/tsunami"}),
+            patch.object(safari_ci.subprocess, "run", side_effect=[missing, found]) as request,
+            patch.object(safari_ci.time, "sleep") as wait,
+        ):
+            self.assertEqual(safari_ci.api("runs/1"), {"status": "queued"})
+        self.assertEqual(request.call_count, 2)
+        wait.assert_called_once_with(5)
+
+    def test_a_failed_dispatch_response_never_launches_a_duplicate_attempt(self):
+        missing = subprocess.CalledProcessError(1, "gh api")
+        with (
+            patch.dict(os.environ, {"GITHUB_REPOSITORY": "example/tsunami"}),
+            patch.object(safari_ci.subprocess, "run", side_effect=missing) as request,
+            patch.object(safari_ci.time, "sleep") as wait,
+        ):
+            with self.assertRaises(subprocess.CalledProcessError):
+                safari_ci.api("workflows/safari-on-a-mac.yml/dispatches", {})
+        request.assert_called_once()
+        wait.assert_not_called()
 
     def test_no_mac_is_reported_without_claiming_the_tests_passed(self):
         status, output = self.run_checks(("intel", NO_MAC), ("apple", NO_MAC))

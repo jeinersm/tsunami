@@ -13,11 +13,19 @@ def api(path, payload=None):
     ]
     if payload is not None:
         command.extend(["--method", "POST", "--input", "-"])
-    response = subprocess.run(
-        command, input=json.dumps(payload) if payload is not None else None,
-        text=True, stdout=subprocess.PIPE, check=True, timeout=60,
-    )
-    return json.loads(response.stdout)
+    # GitHub can return a run ID before it is readable. Retry reads, never a dispatch that may have already worked.
+    attempts = 6 if payload is None else 1
+    for attempt in range(attempts):
+        try:
+            response = subprocess.run(
+                command, input=json.dumps(payload) if payload is not None else None,
+                text=True, stdout=subprocess.PIPE, check=True, timeout=60,
+            )
+            return json.loads(response.stdout)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            if attempt == attempts - 1:
+                raise
+            time.sleep(5)
 
 
 def result(run, jobs):
