@@ -18,7 +18,7 @@ export function radarPanel(rows, act, ask) {
   const contacted = (r, yes) =>
     act(
       () => rpc("staff_mark_contacted", { p_user: r.user_id, p_contacted: yes }),
-      yes ? r.name + " is marked as contacted." : "Taken back.",
+      yes ? r.name + " is marked as contacted." : r.name + " is marked as not contacted.",
     );
   const noContact = (r, yes) =>
     act(
@@ -28,7 +28,7 @@ export function radarPanel(rows, act, ask) {
   const asked = async (r) => {
     const sure = await ask(
       "Did " + r.name + " ask not to be contacted?",
-      "They move to Asked not to be contacted, and stay there until you or another coach changes it.",
+      "Coaches will see them under Asked not to be contacted. Any coach can undo this.",
       "Don't contact them",
     );
     if (sure) noContact(r, true);
@@ -98,8 +98,8 @@ export function radarPanel(rows, act, ask) {
     { class: "panel", id: "radar" },
     h("h2", { text: "Check-in radar" }),
     explain(
-      "Players who stopped coming and might like a message.",
-      "Regulars came at least 8 times in the 8 weeks up to their last practice, and have been away for 30 days to a year. Newcomers came once, 7 days to a year ago. Write the message yourself, then mark them as contacted so nobody writes twice. Players with a spot coming up, on a break, with a paused membership, or who chose not to be contacted are left out. TeamUp practices count up to the last import.",
+      "Message players who have stopped coming.",
+      "Regulars came at least 8 times in the 8 weeks up to their last practice, and have been away for 30 days to a year. Newcomers came once, 7 days to a year ago. The app doesn't send anything. Write to the player yourself, then mark them as contacted so another coach doesn't write too. The list leaves out players who have a spot coming up, are on a break, paused their membership or chose not to be contacted. Practices from TeamUp count up to the last import.",
     ),
     rows
       ? [

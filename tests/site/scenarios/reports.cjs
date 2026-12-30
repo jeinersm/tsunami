@@ -54,14 +54,14 @@ async function testReports({ browser, base }) {
     }),
     "#coach",
   );
-  await t.p.getByText("2 problems need a look.").waitFor();
+  await t.p.getByText("2 problems need review.").waitFor();
   await t.p.getByRole("link", { name: "Open Reports" }).click();
   await t.p.getByRole("heading", { name: "Problems" }).waitFor();
   ok(
     await t.p.getByText(/Stripe took \$20 from someone@example.test/)
       .isVisible() &&
       await t.p.getByText("3 emails are waiting to be sent.").isVisible() &&
-      !(await t.p.getByText("2 problems need a look.").count()),
+      !(await t.p.getByText("2 problems need review.").count()),
     "Reports lists the problems (and the banner is not repeated there)",
   );
   ok(

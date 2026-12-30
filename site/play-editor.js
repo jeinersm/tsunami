@@ -252,7 +252,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
     }
     const shortArrow = state.steps.findIndex((s) => s.line?.length === 1);
     if (shortArrow !== -1) {
-      state.error = "Step " + (shortArrow + 1) + " has a 1-point arrow — add a second point or clear it.";
+      state.error = "Step " + (shortArrow + 1) + " has an arrow with only one point. Add a second point or clear it.";
       draw();
       return;
     }
