@@ -103,5 +103,6 @@ rollback;
 \ir db/lifetime_milestones.sql
 
 \ir db/tournament_payment_hold_release.sql
+\ir db/pool_closure_checklist.sql
 
 \echo ALL DB TESTS PASSED

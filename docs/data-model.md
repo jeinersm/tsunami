@@ -7,6 +7,7 @@ including functions, policies and grants, are in `supabase/schema.sql`.
 
 ```mermaid
 erDiagram
+  practice_scheduling__pool_closure_checklists
   public__account_credit
   public__activity_log
   public__agreement_acceptances
@@ -155,10 +156,13 @@ erDiagram
   public__practices ||--o{ public__practice_plans : "practice_id"
   public__plays ||--o{ public__practice_plays : "play_id"
   public__practices ||--o{ public__practice_plays : "practice_id"
+  public__profiles |o--o{ practice_scheduling__pool_closure_checklists : "pool_called_by"
+  public__practices ||--o{ practice_scheduling__pool_closure_checklists : "practice_id"
   public__profiles |o--o{ public__practices : "lead_user_id"
   public__profiles |o--o{ public__practices : "updated_by"
   public__discount_codes |o--o{ public__profiles : "discount_code_id"
   public__tiers |o--o{ public__profiles : "tier_id"
+  public__practices |o--o{ public__push_outbox : "practice_id"
   public__profiles ||--o{ public__push_outbox : "user_id"
   public__profiles ||--o{ public__push_subscriptions : "user_id"
   public__profiles ||--o{ public__recurring_checkouts : "user_id"

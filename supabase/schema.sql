@@ -97,6 +97,32 @@ end;
 $$;
 
 --
+-- Name: capture_pool_closure(); Type: FUNCTION; Schema: practice_scheduling; Owner: -
+--
+
+CREATE FUNCTION practice_scheduling.capture_pool_closure() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare urgent boolean;
+begin
+  if not new.cancelled then
+    delete from practice_scheduling.pool_closure_checklists where practice_id = new.id;
+  elsif new.kind <> 'event' then
+    select exists (select 1 from public.club_alerts a where a.practice_id = new.id and a.created_at = now())
+      into urgent;
+    insert into practice_scheduling.pool_closure_checklists (practice_id, canceled_at, players_to_tell)
+    select new.id, now(), count(distinct s.user_id)
+    from public.signups s where s.practice_id = new.id
+      and (s.status in ('confirmed', 'waitlist') or (not urgent and s.status = 'pending'))
+    on conflict (practice_id) do update set canceled_at = excluded.canceled_at,
+      players_to_tell = excluded.players_to_tell, pool_called_at = null, pool_called_by = null;
+  end if;
+  return null;
+end;
+$$;
+
+--
 -- Name: occupied(uuid); Type: FUNCTION; Schema: practice_scheduling; Owner: -
 --
 
@@ -106,6 +132,19 @@ CREATE FUNCTION practice_scheduling.occupied(p_practice uuid) RETURNS TABLE(fiel
     AS $$
   select public.spots_taken(p_practice, 'field'), public.spots_taken(p_practice, 'goalie')
   where public.is_admin();
+$$;
+
+--
+-- Name: queue_practice_push(uuid, text, text, text, text, uuid); Type: FUNCTION; Schema: practice_scheduling; Owner: -
+--
+
+CREATE FUNCTION practice_scheduling.queue_practice_push(p_user uuid, p_kind text, p_title text, p_body text, p_url text, p_practice uuid) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  insert into public.push_outbox (user_id, kind, title, body, url, practice_id)
+  select p_user, p_kind, left(p_title, 120), left(coalesce(p_body, ''), 240), coalesce(p_url, '/'), p_practice
+  where exists (select 1 from public.push_subscriptions where user_id = p_user);
 $$;
 
 --
@@ -3102,7 +3141,8 @@ begin
     where practice_id = pr.id and status in ('confirmed', 'waitlist')
   loop
     perform public.queue_email(recipient, 'pool_closure', headline, message, pr.id);
-    perform public.queue_push(recipient, 'pool_closure', headline, coalesce(note, message), '/#practices');
+    perform practice_scheduling.queue_practice_push(
+      recipient, 'pool_closure', headline, coalesce(note, message), '/#practices', pr.id);
     queued := queued + 1;
   end loop;
   result := practice_scheduling.cancel_practice_impl(pr.id, auth.uid());
@@ -10838,7 +10878,7 @@ begin
   end if;
   for u in select distinct s.user_id from public.signups s
            where s.practice_id = new.id and s.status in ('pending', 'confirmed', 'waitlist') loop
-    perform public.queue_push(u, kind, title, body, '/#practices');
+    perform practice_scheduling.queue_practice_push(u, kind, title, body, '/#practices', new.id);
   end loop;
   return null;
 end;
@@ -13793,6 +13833,75 @@ end;
 $$;
 
 --
+-- Name: staff_mark_pool_called(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_mark_pool_called(p_practice uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_staff() then raise exception 'Staff only. Sign in with two-step verification.'; end if;
+  perform 1 from public.practices where id = p_practice and cancelled and kind <> 'event' for update;
+  if not found then raise exception 'Choose a canceled pool session.'; end if;
+  insert into practice_scheduling.pool_closure_checklists (practice_id, pool_called_at, pool_called_by)
+  values (p_practice, now(), auth.uid())
+  on conflict (practice_id) do update set pool_called_at = excluded.pool_called_at,
+    pool_called_by = excluded.pool_called_by where pool_closure_checklists.pool_called_at is null;
+  return public.staff_pool_closure_checklist(p_practice);
+end;
+$$;
+
+--
+-- Name: staff_pool_closure_checklist(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_pool_closure_checklist(p_practice uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  checklist practice_scheduling.pool_closure_checklists;
+  told integer;
+  refunds_needed integer;
+  refunds_sent integer;
+  refunds_due_cents bigint;
+begin
+  if not public.is_staff() then raise exception 'Staff only. Sign in with two-step verification.'; end if;
+  if not exists (select 1 from public.practices where id = p_practice and cancelled and kind <> 'event') then
+    raise exception 'Choose a canceled pool session.';
+  end if;
+  select * into checklist from practice_scheduling.pool_closure_checklists where practice_id = p_practice;
+  if checklist.canceled_at is not null then
+    select count(*) into told from (
+      select e.user_id from public.email_outbox e where e.practice_id = p_practice and e.kind = 'pool_closure'
+        and e.created_at = checklist.canceled_at and e.sent_at is not null and e.user_id is not null
+      union
+      select p.user_id from public.push_outbox p where p.practice_id = p_practice
+        and p.kind in ('pool_closure', 'practice_cancelled') and p.created_at = checklist.canceled_at
+        and p.sent_at is not null
+    ) confirmed;
+  end if;
+  select count(*), count(*) filter (where remaining = 0), coalesce(sum(remaining), 0)
+  into refunds_needed, refunds_sent, refunds_due_cents
+  from (
+    select case when s.refunded_at is not null then 0
+      else greatest(0, s.refund_owed_cents - public.refunded_so_far(s.stripe_payment_intent)) end as remaining
+    from public.signups s
+    where s.practice_id = p_practice and s.status = 'cancelled' and s.cancel_reason = 'practice_cancelled'
+      and s.paid_via = 'stripe' and s.stripe_payment_intent is not null and s.refund_owed_cents > 0
+      and (checklist.canceled_at is null or s.cancelled_at = checklist.canceled_at)
+  ) refunds;
+  return jsonb_build_object('pool_called_at', checklist.pool_called_at,
+    'pool_called_by', case when checklist.pool_called_by is not null
+      then public.person_name(checklist.pool_called_by) end,
+    'players_to_tell', checklist.players_to_tell, 'players_told', told,
+    'refunds_needed', refunds_needed, 'refunds_sent', refunds_sent)
+    || case when public.is_admin() then jsonb_build_object('refunds_due_cents', refunds_due_cents) else '{}'::jsonb end;
+end;
+$$;
+
+--
 -- Name: staff_rank(public.app_role); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -16685,6 +16794,18 @@ CREATE FUNCTION usawp.remember_choice(p_profile uuid, p_choice jsonb, p_pick tex
 $$;
 
 --
+-- Name: pool_closure_checklists; Type: TABLE; Schema: practice_scheduling; Owner: -
+--
+
+CREATE TABLE practice_scheduling.pool_closure_checklists (
+    practice_id uuid NOT NULL,
+    canceled_at timestamp with time zone,
+    players_to_tell integer,
+    pool_called_at timestamp with time zone,
+    pool_called_by uuid
+);
+
+--
 -- Name: account_credit; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -18016,7 +18137,8 @@ CREATE TABLE public.push_outbox (
     taken_at timestamp with time zone,
     sent_at timestamp with time zone,
     attempts integer DEFAULT 0 NOT NULL,
-    last_error text
+    last_error text,
+    practice_id uuid
 );
 
 --
@@ -18670,6 +18792,13 @@ CREATE TABLE usawp.runs (
     summary jsonb,
     CONSTRAINT runs_status_check CHECK ((status = ANY (ARRAY['staged'::text, 'applied'::text, 'superseded'::text])))
 );
+
+--
+-- Name: pool_closure_checklists pool_closure_checklists_pkey; Type: CONSTRAINT; Schema: practice_scheduling; Owner: -
+--
+
+ALTER TABLE ONLY practice_scheduling.pool_closure_checklists
+    ADD CONSTRAINT pool_closure_checklists_pkey PRIMARY KEY (practice_id);
 
 --
 -- Name: account_credit account_credit_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -19407,6 +19536,12 @@ ALTER TABLE ONLY usawp.runs
     ADD CONSTRAINT runs_pkey PRIMARY KEY (id);
 
 --
+-- Name: pool_closure_called_by_idx; Type: INDEX; Schema: practice_scheduling; Owner: -
+--
+
+CREATE INDEX pool_closure_called_by_idx ON practice_scheduling.pool_closure_checklists USING btree (pool_called_by);
+
+--
 -- Name: account_credit_created_by_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -19849,6 +19984,12 @@ CREATE INDEX profiles_discount_code_id_idx ON public.profiles USING btree (disco
 --
 
 CREATE INDEX profiles_tier_id_idx ON public.profiles USING btree (tier_id);
+
+--
+-- Name: push_outbox_practice_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX push_outbox_practice_idx ON public.push_outbox USING btree (practice_id);
 
 --
 -- Name: push_outbox_unsent; Type: INDEX; Schema: public; Owner: -
@@ -20295,6 +20436,12 @@ CREATE TRIGGER practices_limits BEFORE INSERT OR UPDATE OF title, starts_at, kin
 CREATE TRIGGER practices_no_delete BEFORE DELETE ON public.practices FOR EACH ROW EXECUTE FUNCTION public.practice_no_delete();
 
 --
+-- Name: practices practices_pool_closure_checklist; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER practices_pool_closure_checklist AFTER UPDATE OF cancelled ON public.practices FOR EACH ROW WHEN ((old.cancelled IS DISTINCT FROM new.cancelled)) EXECUTE FUNCTION practice_scheduling.capture_pool_closure();
+
+--
 -- Name: practices practices_push; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -20629,6 +20776,20 @@ CREATE TRIGGER zz_activity AFTER INSERT OR DELETE OR UPDATE ON teamup.customers 
 --
 
 CREATE TRIGGER zz_activity AFTER INSERT OR DELETE OR UPDATE ON teamup.imports FOR EACH ROW EXECUTE FUNCTION public.activity_trigger();
+
+--
+-- Name: pool_closure_checklists pool_closure_checklists_pool_called_by_fkey; Type: FK CONSTRAINT; Schema: practice_scheduling; Owner: -
+--
+
+ALTER TABLE ONLY practice_scheduling.pool_closure_checklists
+    ADD CONSTRAINT pool_closure_checklists_pool_called_by_fkey FOREIGN KEY (pool_called_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
+-- Name: pool_closure_checklists pool_closure_checklists_practice_id_fkey; Type: FK CONSTRAINT; Schema: practice_scheduling; Owner: -
+--
+
+ALTER TABLE ONLY practice_scheduling.pool_closure_checklists
+    ADD CONSTRAINT pool_closure_checklists_practice_id_fkey FOREIGN KEY (practice_id) REFERENCES public.practices(id) ON DELETE CASCADE;
 
 --
 -- Name: account_credit account_credit_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -21114,6 +21275,13 @@ ALTER TABLE ONLY public.profiles
     ADD CONSTRAINT profiles_tier_id_fkey FOREIGN KEY (tier_id) REFERENCES public.tiers(id) ON DELETE SET NULL;
 
 --
+-- Name: push_outbox push_outbox_practice_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.push_outbox
+    ADD CONSTRAINT push_outbox_practice_id_fkey FOREIGN KEY (practice_id) REFERENCES public.practices(id) ON DELETE SET NULL;
+
+--
 -- Name: push_outbox push_outbox_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -21462,6 +21630,12 @@ ALTER TABLE ONLY usawp.runs
 
 ALTER TABLE ONLY usawp.runs
     ADD CONSTRAINT runs_staged_by_fkey FOREIGN KEY (staged_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
+-- Name: pool_closure_checklists; Type: ROW SECURITY; Schema: practice_scheduling; Owner: -
+--
+
+ALTER TABLE practice_scheduling.pool_closure_checklists ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: agreement_acceptances acceptances_read; Type: POLICY; Schema: public; Owner: -
@@ -22134,11 +22308,23 @@ GRANT USAGE ON SCHEMA public TO service_role;
 REVOKE ALL ON FUNCTION practice_scheduling.cancel_practice_impl(p_practice uuid, p_actor uuid) FROM PUBLIC;
 
 --
+-- Name: FUNCTION capture_pool_closure(); Type: ACL; Schema: practice_scheduling; Owner: -
+--
+
+REVOKE ALL ON FUNCTION practice_scheduling.capture_pool_closure() FROM PUBLIC;
+
+--
 -- Name: FUNCTION occupied(p_practice uuid); Type: ACL; Schema: practice_scheduling; Owner: -
 --
 
 REVOKE ALL ON FUNCTION practice_scheduling.occupied(p_practice uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION practice_scheduling.occupied(p_practice uuid) TO authenticated;
+
+--
+-- Name: FUNCTION queue_practice_push(p_user uuid, p_kind text, p_title text, p_body text, p_url text, p_practice uuid); Type: ACL; Schema: practice_scheduling; Owner: -
+--
+
+REVOKE ALL ON FUNCTION practice_scheduling.queue_practice_push(p_user uuid, p_kind text, p_title text, p_body text, p_url text, p_practice uuid) FROM PUBLIC;
 
 --
 -- Name: FUNCTION accept_agreement(p_agreement uuid, p_checked integer[], p_on_trial boolean); Type: ACL; Schema: public; Owner: -
@@ -25944,6 +26130,22 @@ GRANT ALL ON FUNCTION public.staff_checkin_code(p_practice uuid) TO authenticate
 REVOKE ALL ON FUNCTION public.staff_find_players(p_query text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.staff_find_players(p_query text) TO service_role;
 GRANT ALL ON FUNCTION public.staff_find_players(p_query text) TO authenticated;
+
+--
+-- Name: FUNCTION staff_mark_pool_called(p_practice uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_mark_pool_called(p_practice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_mark_pool_called(p_practice uuid) TO service_role;
+GRANT ALL ON FUNCTION public.staff_mark_pool_called(p_practice uuid) TO authenticated;
+
+--
+-- Name: FUNCTION staff_pool_closure_checklist(p_practice uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_pool_closure_checklist(p_practice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_pool_closure_checklist(p_practice uuid) TO service_role;
+GRANT ALL ON FUNCTION public.staff_pool_closure_checklist(p_practice uuid) TO authenticated;
 
 --
 -- Name: FUNCTION staff_rank(r public.app_role); Type: ACL; Schema: public; Owner: -
