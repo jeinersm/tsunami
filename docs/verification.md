@@ -58,7 +58,7 @@ profile is blanked, the sign-in is removed and can't be used again). Also:
   a coach sets a player to Comp and that player is then confirmed for free; a coach adds an invite-only $85 event and
   a player is told it is invite only. Signed-in users can call only the player and coach database functions (each
   coach function checks the caller is a coach); visitors who are not signed in can call none. Also: every function answers CORS preflight, rejects calls without a signed-in user, and the
-  webhook refuses unsigned requests. The `expire-holds` cron job runs every 5 minutes and succeeds.
+  webhook refuses unsigned requests. The `expire-holds` cron job runs on schedule and succeeds.
 - The TeamUp import at TeamUp's real volumes (`tests/live/teamup_volume.py`, Dec 14, made-up people): 479 customers,
   261 memberships, 11,980 attendances, 5,136 invoices, 61 credits and 40 emails in 39 requests. The slowest took 3.2
   seconds against Supabase's 8-second limit; Finish import took 1.4 seconds.

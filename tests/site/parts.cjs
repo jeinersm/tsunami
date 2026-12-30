@@ -28,6 +28,7 @@ const SCENARIOS = {
   "new-versions": 20,
   "two-step-sign-in": 12,
   "seasonal": 25,
+  "types-and-reminders": 15,
   "speed": 1,
 };
 

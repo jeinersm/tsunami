@@ -2,7 +2,7 @@
 // Player Account screen and its actions. Membership, credit, and close-account decisions come from the server.
 import { createAccountDetails, focusOn } from "./account-details.js?v=__BUILD__";
 import { createAccountMembership } from "./account-membership.js?v=__BUILD__";
-import { neutralCalendarTitle, setNeutralCalendarTitle } from "./booking.js?v=__BUILD__";
+import { neutralCalendarTitle, reminderPicker, setNeutralCalendarTitle } from "./booking.js?v=__BUILD__";
 import { payRow, sessionsBlock, teamupMemberships } from "./history-view.js?v=__BUILD__";
 import { fieldError } from "./problems.js?v=__BUILD__";
 import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
@@ -237,6 +237,18 @@ export function createAccount({
         : null,
     );
     return box;
+  }
+  function reminderPanel() {
+    return h(
+      "section",
+      { class: "panel", id: "reminders" },
+      h("h2", { text: "Practice reminders" }),
+      h("p", {
+        class: "sub",
+        text: "A phone alert, or an email if your alerts are off.",
+      }),
+      reminderPicker("remind_hours"),
+    );
   }
   function calendarPanel() {
     const on = neutralCalendarTitle();
@@ -502,6 +514,7 @@ export function createAccount({
       creditPanel(credit),
       packPanel(pack, credit),
       alertsPanel(),
+      reminderPanel(),
       calendarPanel(),
       cardChargePanel(me),
       seasonPanel(context.season),

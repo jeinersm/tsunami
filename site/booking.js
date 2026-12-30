@@ -97,6 +97,51 @@ export const claimHeld = (s, show) =>
     "You're in.",
     { doing: "Saving your spot…" },
   );
+// In the last minutes before the start an open spot goes to whoever claims it first (settings.open_claim_minutes).
+export const firstToClaim = (p) =>
+  p.start > S.now && p.start - S.now <= (S.settings?.open_claim_minutes ?? 30) * 60_000;
+export const openForMe = (p) => {
+  const s = S.mine[p.id];
+  return s?.status === "waitlist" && firstToClaim(p) && !p.cancelled && !(S.owed || []).length &&
+    !S.bookingErrors?.counts && !full(build(p), s.role);
+};
+export const claimOpen = (s, show) =>
+  act(
+    async () => {
+      refuseIfPaused();
+      const now = await rpc("claim_open_spot", { p_signup: s.id });
+      if (now.status === "pending") return await startCheckout(s.id, s.practice_id);
+      youreIn(s.id, show);
+      return "You're in.";
+    },
+    (m) => m,
+    { doing: "Saving your spot…" },
+  );
+// A reminder before each practice, sent by the database (queue_practice_reminders). Off until the player picks a time.
+const REMINDERS = [["", "Off"], [2, "2 hours before"], [4, "4 hours before"], [12, "12 hours before"], [
+  24,
+  "1 day before",
+], [48, "2 days before"]];
+export function reminderPicker(id) {
+  const at = S.me?.practice_reminder_hours ?? "";
+  return h(
+    "label",
+    { class: "f" },
+    "Remind me",
+    h("select", {
+      id,
+      onchange: (e) => {
+        const hours = Number(e.target.value) || null;
+        act(
+          () => rpc("set_my_practice_reminder", { p_hours: hours }),
+          hours
+            ? "You'll get a reminder " + REMINDERS.find(([x]) => x === hours)[1] + " each practice."
+            : "Practice reminders are off.",
+        );
+      },
+    }, REMINDERS.map(([value, text]) => h("option", { value, text, selected: value === at }))),
+  );
+}
 export const pay = (s) => act(() => startCheckout(s.id, s.practice_id), (m) => m);
 export const switchRole = (s) =>
   act(() => {
@@ -365,6 +410,16 @@ function heldNeeds() {
       );
     });
 }
+const openNeeds = () =>
+  S.practices.filter(openForMe).map((p) =>
+    need(
+      "open:" + p.id,
+      "held",
+      "A spot is open. The first to claim it gets it.",
+      label(p) + ", " + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + ".",
+      h("button", { class: "btn sm", text: "Claim spot", onclick: () => claimOpen(S.mine[p.id], true) }),
+    )
+  );
 const owedNeeds = () =>
   (S.owed || []).filter((o) => !paymentConfirming(o)).map((o, i) =>
     need(
@@ -429,6 +484,7 @@ export function needsYou() {
   const todo = steps.filter((x) => !x.done && !(S.lifecycle?.back && x.section === "agreements"));
   const rows = [
     ...heldNeeds(),
+    ...openNeeds(),
     ...owedNeeds(),
     ...membershipNeeds(),
     ...(todo.length && isFirstRun()

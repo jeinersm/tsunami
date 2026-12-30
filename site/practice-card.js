@@ -28,6 +28,7 @@ import {
   S,
   teamChip,
   tierName,
+  typeNames,
   until,
   what,
   whyNoNames,
@@ -36,12 +37,16 @@ import {
   cancelMine,
   claim,
   claimHeld,
+  claimOpen,
   downloadIcs,
+  firstToClaim,
   googleCalUrl,
+  openForMe,
   pay,
   paymentConfirming,
   payOwedButton,
   quietBookingReminders,
+  reminderPicker,
   selfCheckIn,
   setupTodo,
   switchRole,
@@ -225,6 +230,7 @@ function justInBlock(p, s) {
         ? h("a", { class: "btn sm", href: directionsUrl(p), target: "_blank", rel: "noopener", text: "Directions" })
         : null,
     ),
+    S.me?.practice_reminder_hours == null ? reminderPicker("remind_new") : null,
   );
 }
 // James's rule: 15 people make a full scrimmage, six in the field and one in goal a side and a rotating referee. Any mix
@@ -404,7 +410,7 @@ function spotPanel(p, b) {
           text: (b.place ? "You are #" + b.place + " on the " : "You are on the ") +
             (p.goalieCap === 0 ? "" : roleName(s.role).toLowerCase() + " ") + "waitlist",
         }),
-        waitlistRules(),
+        waitlistRules(p),
         (S.owed || []).length
           ? h("p", {
             class: "owed-note",
@@ -416,6 +422,7 @@ function spotPanel(p, b) {
         "div",
         { class: "acts" },
         h("button", { class: "btn sm out", text: "Leave waitlist", onclick: () => cancelMine(b.me) }),
+        openForMe(p) ? h("button", { class: "btn sm", text: "Claim spot", onclick: () => claimOpen(s) }) : null,
         (S.owed || []).length ? payOwedButton() : null,
       ),
     );
@@ -478,9 +485,20 @@ function spotPanel(p, b) {
   }
   return h("div", { class: "spot" }, kids);
 }
-// How the waitlist works, from the coaches' settings.
-function waitlistRules() {
-  const st = S.settings || {}, mins = st.promo_hold_minutes || 30, autoH = st.auto_promote_hours || 0;
+// How the waitlist works, from the coaches' settings: what happens if a spot opens now, then what changes closer in.
+function waitlistRules(p) {
+  if (openForMe(p)) return "A spot is open. The first person to claim it gets it.";
+  if (firstToClaim(p)) return "If a spot opens, we tell everyone waiting. The first person to claim it gets it.";
+  const st = S.settings || {}, autoH = st.auto_promote_hours || 0;
+  const lateH = st.late_claim_hours ?? 3,
+    lateMins = st.late_claim_minutes ?? 15,
+    openMins = st.open_claim_minutes ?? 30;
+  const last = openMins ? " In the last " + openMins + " minutes, it goes to the first person to claim it." : "";
+  if (p.start - S.now <= lateH * 36e5) {
+    return "If a spot opens, the next person gets " + lateMins +
+      " minutes to claim it (and pay, if it is not covered)." +
+      last + " Check back here.";
+  }
   const hhmm = (t) => {
     if (!t) return "";
     const [hh, mm] = t.split(":").map(Number);
@@ -493,7 +511,9 @@ function waitlistRules() {
     ? "If a spot opens more than " + plural(autoH, "hour") +
       " before the start and your membership, Complimentary or a credit covers it, you are signed up automatically. Otherwise you get "
     : "If a spot opens, members are signed up automatically; everyone else gets ";
-  return auto + mins + " minutes to claim it" + " (and pay, if it is not covered)." + quiet + " Check back here.";
+  const late = lateH ? " In the last " + plural(lateH, "hour") + ", you get " + lateMins + "." : "";
+  return auto + (st.promo_hold_minutes || 30) + " minutes to claim it (and pay, if it is not covered)." + quiet + late +
+    last + " Check back here.";
 }
 function refundLine(p, s) {
   if (s.paid_via === "teamup") {
@@ -551,6 +571,7 @@ function tagsLine(p) {
   if (p.kind !== "practice") {
     t.push([{ event: "Event", olympic_club: "Olympic Club", bootcamp: "Bootcamp" }[p.kind] || p.kind, "blue"]);
   }
+  for (const name of typeNames(p)) t.push([name, "blue"]);
   if (p.eligibility === "invite") t.push(["Invite only", "warn"]);
   if (p.eligibility === "tiers") t.push([p.eligibleTiers.map(tierName).join(", ") + " only", "warn"]);
   if (p.refundPolicy === "none") t.push(["No refunds", ""]);
@@ -776,6 +797,7 @@ export function shortCard(p, chip, line) {
         {},
         h("h3", { text: label(p) }),
         h("div", { class: "t", text: whenText(p) }),
+        p.types.length ? h("div", { class: "a", text: typeNames(p).join(" · ") }) : null,
         named(p) && p.name ? h("div", { class: "a", text: p.title }) : null,
         ...[].concat(line || []).map((l) => h("div", { class: "a", text: l })),
       ),

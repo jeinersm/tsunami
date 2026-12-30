@@ -233,12 +233,14 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - are on. _(account.js)_
 - Joining the waitlist… _(booking.js)_
 - Paid from your account credit. You're in. _(booking.js)_
+- Practice reminders are off. _(booking.js)_
 - Saving your spot… _(booking.js)_
 - She's full. You're on the … waitlist. If a spot opens you get first chance at it. _(booking.js)_
 - Spot canceled. _(booking.js)_
 - Spot canceled. Your refund is on its way. _(booking.js)_
 - Spot canceled. … is on its way back to your card. _(booking.js)_
 - Switched to _(booking.js)_
+- You'll get a reminder … each practice. _(booking.js)_
 - You're checked in. Have a good …! _(booking.js)_
 - You're in (Complimentary). _(booking.js)_
 - You're in. _(booking.js)_
@@ -380,6 +382,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Answer saved. _(tournaments.js)_
 - Cap numbers saved. _(tournaments.js)_
 - Players can see the teams. _(tournaments.js)_
+- Share set. Players can pay now. _(tournaments.js)_
 - Teams are hidden from players. _(tournaments.js)_
 - Teams saved. _(tournaments.js)_
 - Tournament saved. _(tournaments.js)_
@@ -457,10 +460,13 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Give up spot _(tournaments.js)_
 - Give up your spot? _(tournaments.js)_
 - If that leaves a spot free, it goes to the next player waiting. _(tournaments.js)_
+- Not yet _(tournaments.js)_
 - The next player waiting can move up. _(tournaments.js)_
-- Their card refund follows this tournament's refund date. _(tournaments.js)_
+- Their card refund follows this tournament's refund rules. _(tournaments.js)_
 - Withdraw your answer? _(tournaments.js)_
 - Your spot goes to the next player waiting. _(tournaments.js)_
+- player… will get an email asking them to pay. You can change the share until someone pays. _(tournaments.js)_
+- … to …? _(tournaments.js)_
 - …If you answer In again later, you go to the end of the line. _(tournaments.js)_
 - …The app doesn't tell them, so let them know. _(tournaments.js)_
 - Remove clip _(video-clips.js)_

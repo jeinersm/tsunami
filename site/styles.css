@@ -406,9 +406,9 @@ ul.plain{margin:var(--sp-3) 0 var(--sp-5);padding-left:var(--sp-7)}
 ul.plain li{margin:var(--sp-2) 0}
 
 /* Coach tools show every destination in three rows of links that wrap on phones. */
-.coach-tabs{grid-template-columns:minmax(0,1fr)}
-.coach-group{display:grid;grid-template-columns:var(--sp-8) minmax(0,1fr);gap:var(--sp-2)}
-.coach-group-name{align-self:start;padding:var(--sp-5) var(--sp-3);font-size:var(--fs-2);font-weight:600;color:var(--muted)}
+.coach-tabs{grid-template-columns:max-content minmax(0,1fr)}
+.coach-group{display:grid;grid-column:1/-1;grid-template-columns:max-content minmax(0,1fr);grid-template-columns:subgrid;gap:var(--sp-2)}
+.coach-group-name{align-self:start;white-space:nowrap;padding:var(--sp-5) var(--sp-3);font-size:var(--fs-2);font-weight:600;color:var(--muted)}
 .coach-links{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .coach-links a{min-width:44px;padding:var(--sp-3) var(--sp-4)}
 /* The reports picker opens its list underneath. */
@@ -473,6 +473,8 @@ ul.plain li{margin:var(--sp-2) 0}
 .play-link:hover{border-color:var(--wave)}
 .play-link small{color:var(--muted);font-weight:400}
 .plan-note{gap:var(--sp-2)}
+.card>.tags{padding:0 var(--sp-6) var(--sp-5)}
+.two-up{display:grid;grid-template-columns:1fr 1fr;column-gap:var(--sp-5)}
 .card>.plan-note{margin:0 var(--sp-6) var(--sp-5)}
 #app>.note{margin:0 0 var(--sp-5)}
 .plan-part{border-top:1px solid var(--line)}
