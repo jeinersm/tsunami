@@ -80,10 +80,18 @@ async function openCoach(p, section) {
   const nav = p.getByRole("navigation", { name: "Coach tools" });
   await nav.getByRole("link", { name: section, exact: true }).click();
 }
+async function openSetup(p, section) {
+  await p.getByRole("group", { name: "Setup sections" }).getByRole("button", { name: section, exact: true }).click();
+}
 async function openReport(p, name) {
   const reports = p.getByRole("group", { name: "Report" });
   await reports.getByText(/^Report: /).click();
   await reports.getByRole("button", { name: new RegExp("^" + name + " ") }).click();
+}
+
+// Opens a row of one player's page (Members), such as "Credits".
+async function openRow(p, name) {
+  await p.getByRole("dialog").locator(".fold > summary", { has: p.getByText(name, { exact: true }) }).click();
 }
 
 // ---- browser ----
@@ -350,6 +358,8 @@ module.exports = {
   ok,
   openCoach,
   openReport,
+  openRow,
+  openSetup,
   page,
   photographPages,
   refreshVisible,

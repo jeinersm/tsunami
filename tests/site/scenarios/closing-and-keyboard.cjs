@@ -555,6 +555,12 @@ async function testClosingAndKeyboard({ browser, base }) {
     await menu.isVisible() && await menuButton.getAttribute("aria-expanded") === "true",
     "the account menu opens from the keyboard and says it is open",
   );
+  const inBar = await t.p.locator(".primary-nav a").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
+  const inMenu = await menu.locator("a").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
+  ok(
+    inBar.length >= 3 && inMenu.includes("#account") && !inMenu.some((href) => inBar.includes(href)),
+    "the account menu leaves out the pages that are already in the bar",
+  );
   await t.p.keyboard.press("Escape");
   ok(
     !await menu.isVisible() && await menuButton.getAttribute("aria-expanded") === "false" &&

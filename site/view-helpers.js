@@ -310,6 +310,8 @@ export const PRACTICE_TYPES = {
   conditioning: "Conditioning",
   scrimmage: "Scrimmage",
 };
+// Practice cohorts, by the letter saved in player_cohorts.cohort and practices.cohort (cohort_name() in the database).
+export const COHORTS = { A: "Nauti Nymphs", B: "Merthems", C: "Otters" };
 // Choosing the types, for the practice form and the plan dialog. One or more, or none.
 /** @param {string[]} chosen */
 export function typePicker(chosen) {

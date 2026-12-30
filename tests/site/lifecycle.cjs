@@ -1,4 +1,6 @@
-// Pausing your own membership, coming back, introductions and tournament extras (Wave 6, PR 22).
+// Pausing your own membership, coming back and tournament extras (Wave 6, PR 22).
+const { openSetup } = require("./harness.cjs");
+
 const pacific = (days) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date(Date.now() + days * 864e5));
 const flat = async (l) => (await l.innerText()).replace(/\s+/g, " ");
@@ -9,11 +11,11 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
     return fx;
   };
   const back = { status: "break", last_on: "2026-06-01", steps: { usawp: false, agreements: true, membership: false } };
-  let t = await page(browser, base, fixtures({ welcomeBack: back, intro: { show: true, intro: null } }));
+  let t = await page(browser, base, fixtures({ welcomeBack: back }));
   await t.p.locator("#p-p-open").waitFor();
   ok(
-    !(await t.p.locator("#welcome-back, #intro").count()) &&
-      !t.calls.some((c) => ["my_welcome_back", "my_intro"].includes(c.name)),
+    !(await t.p.locator("#welcome-back, #new-player").count()) &&
+      !t.calls.some((c) => ["my_welcome_back", "my_new_player_waitlist"].includes(c.name)),
     "coming back: no cards or extra requests while the features are off",
   );
   await done(t);
@@ -67,32 +69,13 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
   t = await page(
     browser,
     base,
-    withOn(fixtures({ welcomeBack: back, intro: { show: true, intro: null } }), "alumni_mode", "waitlist_intake"),
+    withOn(fixtures({ welcomeBack: back }), "alumni_mode"),
   );
   const card = t.p.locator("#welcome-back");
   await card.waitFor();
   ok(
     /Welcome back! 2 steps to get in the pool/.test(await flat(card)) && await card.locator("li.done").count() === 1,
     "coming back: one card lists what is left and what is done",
-  );
-  await t.p.getByText("Introduce yourself to the club").click();
-  await t.p.getByLabel("I'm a Tsunami Swim member").check();
-  await t.p.getByLabel("About you (optional)").fill("Swam in college.");
-  await t.p.getByRole("button", { name: "Send introduction" }).click();
-  await t.p.getByText("Choose your experience.").waitFor();
-  await t.p.locator("#app:not(.busy)").waitFor();
-  await t.p.getByLabel("Water polo experience").selectOption("swimmer");
-  ok(
-    await t.p.getByLabel("About you (optional)").inputValue() === "Swam in college.",
-    "introductions: what they typed stays when it can't be saved yet",
-  );
-  await t.p.getByRole("button", { name: "Send introduction" }).click();
-  await t.p.getByText("Introduction saved.").waitFor();
-  await t.p.getByText("Your introduction").waitFor();
-  const sent = t.calls.findLast((c) => c.name === "save_my_intro").values;
-  ok(
-    sent.p_experience === "swimmer" && sent.p_swim_member && sent.p_about === "Swam in college.",
-    "introductions: a new player sends one",
   );
   await card.getByRole("button", { name: "I'm playing again" }).click();
   await t.p.getByText("Playing status set to Active.").waitFor();
@@ -103,33 +86,8 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
   ok(!(await card.count()), "coming back: a hidden card stays hidden after a reload");
   await done(t);
 
-  const intros = [{
-    user_id: "u-9",
-    name: "Casey Lane",
-    email: "casey@example.test",
-    experience: "swimmer",
-    swim_member: true,
-    about: "Swam in college.",
-    sent_on: "2026-12-20",
-    welcomed: false,
-    came: false,
-  }];
-  t = await page(
-    browser,
-    base,
-    withOn(coachFixtures({ intros }), "waitlist_intake", "self_service_pause"),
-    "#coach/members",
-  );
-  await t.p.getByText("New player introductions (1)").click();
-  const row = t.p.locator("#intros .li");
-  const intro = await flat(row);
-  await t.p.getByRole("button", { name: "Mark welcomed: Casey Lane" }).click();
-  await t.p.getByText("New player introductions (0)").waitFor();
-  ok(
-    /Swimmer, new to water polo · Tsunami Swim member/.test(intro),
-    "introductions: an admin reads one and marks it welcomed",
-  );
-  await t.p.goto(base + "/#coach/setup");
+  t = await page(browser, base, withOn(coachFixtures(), "self_service_pause"), "#coach/setup");
+  await openSetup(t.p, "Players");
   await t.p.getByLabel("Longest pause (days)").fill("90");
   await t.p.getByRole("button", { name: "Save pause limits" }).click();
   await t.p.getByText("Pause limits saved.").waitFor();

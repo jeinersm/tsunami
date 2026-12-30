@@ -2,7 +2,7 @@
 // Staff tools on the schedule and the Coach tools shell: two-step sign-in, a practice's roster and attendance, adding
 // a player after a session, what is owed, and loading Coach tools' code (only for staff) and wiring its tabs.
 import { fieldError } from "./problems.js?v=__BUILD__";
-import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
+import { client as sb, fn, logExport, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   ask,
   birthdayText,
@@ -153,7 +153,7 @@ function twoStepPanel() {
   const verified = ((S.mfa.factors && S.mfa.factors.totp) || []).filter((f) => f.status === "verified");
   const help = explain(
     "Lost your phone? You can set this up again.",
-    "Whoever manages the club's Supabase project can remove your two-step sign-in (Authentication, Users, your account), then you set it up again here.",
+    "Ask whoever manages the club's Supabase project to remove your two-step sign-in (Authentication, Users, your account). Then set it up again here.",
   );
   if (S.mfa.err) {
     return h(
@@ -278,7 +278,11 @@ export function manageBlock(p) {
           class: "btn sm",
           text: "Copy emails",
           onclick: () =>
-            copyEmails(rows.filter((s) => s.status !== "waitlist").map((s) => (S.profiles[s.user_id] || {}).email)),
+            copyEmails(
+              rows.filter((s) => s.status !== "waitlist").map((s) => (S.profiles[s.user_id] || {}).email),
+              "roster_emails",
+              p.id,
+            ),
         }),
         rosterTools((S.staffRows || []).filter((s) => s.practice_id === p.id), p, false),
         p.cancelled
@@ -469,7 +473,12 @@ function rosterPaid(s) {
 function rosterTools(rows, p, copyOk = true) {
   if (!rows.length) return null;
   const going = rows.filter((s) => s.status === "confirmed"), caps = p.kind === "event";
-  const csv = () =>
+  const csv = async () => {
+    try {
+      await logExport("roster", { practice: p.id });
+    } catch (e) {
+      return toast(e.message || "Couldn't download that. Check your connection and try again.", true);
+    }
     downloadCsv(
       "sf-tsunami-roster-" + pacificDate(p.start) + ".csv",
       caps ? [...ROSTER_HEAD, ...CAP_HEAD] : ROSTER_HEAD,
@@ -495,12 +504,17 @@ function rosterTools(rows, p, copyOk = true) {
         ...(caps ? CAP_HEAD.map((_, i) => s.cap_numbers?.[i] ?? "") : []),
       ]),
     );
+  };
   return h(
     "div",
     { class: "btns roster-tools" },
     h("button", { class: "btn sm", text: "Download roster", onclick: csv }),
     copyOk
-      ? h("button", { class: "btn sm", text: "Copy emails", onclick: () => copyEmails(going.map((s) => s.email)) })
+      ? h("button", {
+        class: "btn sm",
+        text: "Copy emails",
+        onclick: () => copyEmails(going.map((s) => s.email), "roster_emails", p.id),
+      })
       : null,
   );
 }
@@ -630,6 +644,7 @@ function addedMessage(r) {
     membership: who + ". Covered by their membership" + (r.plan ? " (" + r.plan + ")" : "") + ".",
     comp: who + " (Complimentary).",
     credit: who + ". Used one of their credits.",
+    credit_account: who + ". Paid from their account credit.",
     free: who + ". No charge.",
     manual: who + ", marked paid.",
     owe: who + ". They owe " + money(r.amount) +
@@ -674,13 +689,15 @@ async function waiveOwed(signupId, name) {
   }
 }
 // For Google Groups or Gmail: one list, comma-separated, to paste into Bcc.
-async function copyEmails(list) {
+// Copying a list is noted in Reports, Activity. The copy comes first: Safari allows it only straight after the tap.
+async function copyEmails(list, what, practice) {
   const emails = [...new Set(list.filter(Boolean))];
   if (!emails.length) {
     toast("No emails to copy yet.", true);
     return;
   }
   const text = emails.join(", ");
+  if (what) logExport(what, { practice }).catch((e) => window.TSUNAMI_ERRORS?.caught(e));
   try {
     await navigator.clipboard.writeText(text);
     toast("Copied " + emails.length + " email" + (emails.length === 1 ? "" : "s") + ". Paste them into Bcc.");
@@ -727,10 +744,8 @@ const COACH_GROUPS = [
 // check-in, so a player's phone never downloads it. The controllers below are set once it has loaded.
 export let scheduling,
   coachPayments,
-  coachReports,
   coachMembers,
   coachCheckin,
-  coachSetup,
   coachData,
   coachLoad = null;
 export const coachLoaded = () => !!coachData;
@@ -738,18 +753,15 @@ export function loadCoach() {
   return coachLoad ??= Promise.all([
     import("./coach-members.js?v=__BUILD__"),
     import("./coach-payments.js?v=__BUILD__"),
-    import("./coach-reports.js?v=__BUILD__"),
     import("./coach-checkin.js?v=__BUILD__"),
-    import("./coach-setup.js?v=__BUILD__"),
     import("./coach-practices.js?v=__BUILD__"),
     import("./practice-scheduling.js?v=__BUILD__"),
-  ]).then(([members, payments, reports, checkin, setup, practices, sched]) => {
-    createCoachTools({ members, payments, reports, checkin, setup, scheduling: sched });
+  ]).then(([members, payments, checkin, practices, sched]) => {
+    createCoachTools({ members, payments, checkin, scheduling: sched });
     coachData = {
       readCoachMembers: members.readCoachMembers,
       readCoachPayments: payments.readCoachPayments,
-      readCoachSetup: setup.readCoachSetup,
-      later: setup.later,
+      later: members.later,
       loadCoachPractices: practices.loadCoachPractices,
       renderCoachPractices: practices.renderCoachPractices,
     };
@@ -766,6 +778,42 @@ export function loadUsawp() {
     return mod;
   }).catch((e) => {
     usawpLoad = null;
+    throw e;
+  });
+}
+// Reports open for admins on their own tab, and for other coaches as their first screen (app.js loads it early for both).
+export let coachReports = null, reportsLoad = null;
+export function loadReports() {
+  return reportsLoad ??= import("./coach-reports.js?v=__BUILD__").then((mod) => {
+    coachReports = mod.createCoachReports({
+      act,
+      ask,
+      modal,
+      render,
+      refresh,
+      toast,
+      stripeMode: cfg.stripeMode,
+      kindName: (kind) => KIND[kind] || kind,
+      featureOn,
+      invalidate: () => {
+        S.rep = null;
+      },
+      isCurrent: (report) => isAdmin() && screenKey() === "coach/reports" && S.rep === report,
+    });
+    return mod;
+  }).catch((e) => {
+    reportsLoad = null;
+    throw e;
+  });
+}
+// Setup is mostly used once a season, so its code waits for the tab too.
+export let coachSetup = null, setupLoad = null;
+export function loadSetup() {
+  return setupLoad ??= import("./coach-setup.js?v=__BUILD__").then((mod) => {
+    coachSetup = mod.createCoachSetup({ act, ask, modal, pname, featureOn, now: () => S.now });
+    return mod;
+  }).catch((e) => {
+    setupLoad = null;
     throw e;
   });
 }
@@ -887,21 +935,6 @@ function createCoachTools(mods) {
     },
   });
 
-  coachReports = mods.reports.createCoachReports({
-    act,
-    modal,
-    render,
-    refresh,
-    toast,
-    stripeMode: cfg.stripeMode,
-    kindName: (kind) => KIND[kind] || kind,
-    featureOn,
-    invalidate: () => {
-      S.rep = null;
-    },
-    isCurrent: (report) => isAdmin() && screenKey() === "coach/reports" && S.rep === report,
-  });
-
   coachMembers = mods.members.createCoachMembers({
     act,
     ask,
@@ -922,7 +955,8 @@ function createCoachTools(mods) {
       refresh();
     },
     openPackRefund: coachPayments.packRefundDialog,
-    openActivity: coachReports.showActivity,
+    // The link then opens Reports, which waits for the same code. If it can't load, that screen says so.
+    openActivity: (id, name) => loadReports().then(() => coachReports.showActivity(id, name), () => {}),
   });
 
   coachCheckin = mods.checkin.createCoachCheckin({
@@ -962,8 +996,6 @@ function createCoachTools(mods) {
     teamChip,
     birthdayText,
   });
-
-  coachSetup = mods.setup.createCoachSetup({ act, ask, modal, pname, featureOn, now: () => S.now });
 }
 
 export function coachNav() {
@@ -1007,7 +1039,7 @@ export function coachView() {
       h("a", { href: "#practices", class: "link", text: "← Practices" }),
       h("p", {
         class: "muted",
-        text: "Rosters, with no-show marking, are under each practice (Roster and attendance).",
+        text: "To see a roster or mark no-shows, open a practice and tap Roster and attendance.",
       }),
       ...(S.rep && S.rep.weeks ? coachReports.attendanceView(S.rep) : [loading("Loading…")]),
     ];
@@ -1017,7 +1049,9 @@ export function coachView() {
       isAdmin() && (S.settings?.new_account_booking || "any") !== "any"
         ? coachData.later((m) => m.accountsToClear(act))
         : null,
-      isAdmin() && featureOn("waitlist_intake") ? coachData.later((m) => m.introsPanel(act)) : null,
+      isAdmin() && featureOn("waitlist_intake")
+        ? coachData.later((m) => m.newPlayersPanel(act), "coach-new-players")
+        : null,
       ...coachMembers.view({
         members: S.members,
         days: S.membersDays,
@@ -1035,7 +1069,7 @@ export function coachView() {
       now: S.now,
     })
     : S.coachTab === "reports"
-    ? coachReports.view(S.rep)
+    ? (coachReports ? coachReports.view(S.rep) : [loading("Loading…")])
     : S.coachTab === "teamup"
     ? (coachTeamUp ? coachTeamUp.view(S.tu) : [loading("Loading…")])
     : S.coachTab === "usawp"
@@ -1043,15 +1077,15 @@ export function coachView() {
     : S.coachTab === "club"
     ? (coachClub ? coachClub.view(S.club) : [loading("Loading…")])
     : S.coachTab === "setup"
-    ? setupTab()
+    ? (coachSetup ? setupTab() : [loading("Loading…")])
     : practicesTab();
   const bad = S.problems.filter((x) => x.level === "bad").length;
   const banner = bad && S.coachTab !== "reports"
     ? h(
       "div",
       { class: "banner bad", role: "status" },
-      h("span", { text: plural(bad, "problem") + " " + (bad === 1 ? "needs" : "need") + " a look. " }),
-      h("a", { href: "#coach/reports", text: "Open Reports", onclick: coachReports.showProblems }),
+      h("span", { text: plural(bad, "problem") + " " + (bad === 1 ? "needs" : "need") + " review. " }),
+      h("a", { href: "#coach/reports", text: "Open Reports", onclick: () => coachReports?.showProblems() }),
     )
     : null;
   return [h("a", { href: "#practices", class: "link", text: "← Practices" }), coachNav(), banner, ...body].filter(
