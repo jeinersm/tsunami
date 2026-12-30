@@ -111,7 +111,7 @@ export function capsPanel(people, act) {
     h("h2", { text: "Caps for 100 practices" }),
     explain(
       "Players with 90 or more, until 60 days after their 100th.",
-      "TeamUp practices count. The app asks each player how they'd like to get their cap. Players who said no cap aren't listed, and neither are players who turned milestones off and weren't asked.",
+      "TeamUp practices count. The app asks each player how they'd like to get their cap. The list leaves out players who said no cap or turned milestones off.",
     ),
     !people
       ? h("div", { class: "empty", text: "Couldn't load this list. Check your connection and reload the page." })

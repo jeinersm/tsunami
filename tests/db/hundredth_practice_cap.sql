@@ -71,6 +71,19 @@ select pg_temp.chk('hundredth: a coach sees who is close, with the answer and th
   = '[["Alex Able", 99, "quiet", true], ["Blair Baker", 95, null, false]]');
 select pg_temp.chk('hundredth: at practice, only the player whose 100th it is',
   (select array_agg(user_id) from public.staff_hundredth_caps(:'HC_NEXT')) = array[:'HC_A'::uuid]);
+select pg_temp.as_user(:'HC_A');
+select public.set_my_season_notes(false);
+select pg_temp.as_user(:'HC_COACH');
+select pg_temp.chk('hundredth: opting out after answering removes the player from both staff lists',
+  not exists (select 1 from public.staff_hundredth_caps() where user_id = :'HC_A')
+  and not exists (select 1 from public.staff_hundredth_caps(:'HC_NEXT') where user_id = :'HC_A'));
+select pg_temp.fails('hundredth: a coach cannot mark an opted-out player from an old list',
+  format('select public.staff_give_hundredth_cap(%L, true)', :'HC_A'), 'turned milestones off');
+select pg_temp.as_user(:'HC_A');
+select public.set_my_season_notes(true);
+select pg_temp.as_user(:'HC_COACH');
+select pg_temp.chk('hundredth: turning milestones back on restores the saved choice',
+  (select answer from public.staff_hundredth_caps(:'HC_NEXT') where user_id = :'HC_A') = 'quiet');
 select pg_temp.fails('hundredth: no cap before the 100th practice',
   format('select public.staff_give_hundredth_cap(%L, true)', :'HC_B'), 'reached 100');
 select public.staff_give_hundredth_cap(:'HC_A', true);

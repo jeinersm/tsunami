@@ -130,7 +130,8 @@ Migration from TeamUp
 - **Caps for 100 practices** (`my_hundredth_cap`, `staff_hundredth_caps`; its switch, `hundredth_cap`, starts off): from
   90 practices, counted as above, the app asks the player once whether they want their cap in front of everyone, quietly
   or not at all. They can change it in Account until they have the cap. Only coaches and admins see the answer, and "No
-  cap" takes the player off their list. Nobody is asked more than 60 days after their 100th, or with milestones off.
+  cap" takes the player off their list. People who turn milestones off stay off both staff lists. Nobody is asked more
+  than 60 days after their 100th or while milestones are off.
 - **Drag names** (`profiles.drag_name`, `save_my_drag_name`): optional. `practice_roster` gives one out only in the week
   of Splish, while Club events is on, and only to people who may see that player's name.
 - **Season** (`my_season`): a calendar year, Pacific time. Practices,

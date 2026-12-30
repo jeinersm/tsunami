@@ -83,7 +83,7 @@ $$;
 
 -- For coaches: who is close to 100 or just got there. With a practice, only who should get the cap there: the players
 -- signed up for it whose 100th it is, or who reached 100 and are still waiting. Someone who said no cap is left out,
--- and so is someone who turned milestones off and wasn't asked.
+-- and so is anyone who has turned milestones off, even if they answered earlier.
 create function public.staff_hundredth_caps(p_practice uuid default null)
 returns table (user_id uuid, name text, practices integer, answer text, next_at timestamptz, next_title text,
   given_at timestamptz)
@@ -99,7 +99,7 @@ begin
     join public.profiles p on p.id = t.user_id and p.closed_at is null
     left join public.hundredth_caps c on c.user_id = t.user_id
     where (t.hundredth_at is null or t.hundredth_at > now() - interval '60 days')
-      and coalesce(c.fuss, '') <> 'none' and (c.user_id is not null or not p.season_notes_off)
+      and coalesce(c.fuss, '') <> 'none' and not p.season_notes_off
   ), booked as (
     select n.person, pr.id as practice, pr.starts_at, pr.title,
       row_number() over (partition by n.person order by pr.starts_at, pr.id) as place
@@ -117,7 +117,7 @@ $$;
 
 create function public.staff_give_hundredth_cap(p_user uuid, p_given boolean) returns void
 language plpgsql security definer set search_path = '' as $$
-declare t record;
+declare t record; milestones_off boolean;
 begin
   if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
   perform public.require_feature('hundredth_cap', 'Hundredth practice caps');
@@ -126,6 +126,10 @@ begin
     update public.hundredth_caps set given_at = null, given_by = null where user_id = p_user;
     return;
   end if;
+  select p.season_notes_off into milestones_off
+    from public.profiles p where p.id = p_user and p.closed_at is null for update;
+  if not found then raise exception 'That account is closed.'; end if;
+  if milestones_off then raise exception 'They turned milestones off.'; end if;
   -- 99 counts: the cap is handed over at the 100th practice, before it ends.
   select * into t from public.practice_totals(99, p_user);
   if not found then raise exception 'They haven''t reached 100 practices yet.'; end if;
