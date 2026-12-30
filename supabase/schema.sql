@@ -20649,7 +20649,7 @@ CREATE TRIGGER profiles_delete_guard BEFORE DELETE ON public.profiles FOR EACH R
 -- Name: profiles profiles_pronouns_emptied; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER profiles_pronouns_emptied BEFORE UPDATE ON public.profiles FOR EACH ROW WHEN ((new.pronouns_shown AND (COALESCE(btrim(new.pronouns), ''::text) = ''::text))) EXECUTE FUNCTION public.hide_emptied_pronouns();
+CREATE TRIGGER profiles_pronouns_emptied BEFORE UPDATE ON public.profiles FOR EACH ROW WHEN ((new.pronouns_shown AND (COALESCE(btrim(new.pronouns), ''::text) = ANY (ARRAY[''::text, 'Prefer not to answer'::text])))) EXECUTE FUNCTION public.hide_emptied_pronouns();
 
 --
 -- Name: profiles reset_closed_member_status; Type: TRIGGER; Schema: public; Owner: -

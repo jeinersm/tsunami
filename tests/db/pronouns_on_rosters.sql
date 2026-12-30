@@ -43,14 +43,20 @@ select pg_temp.chk('pronouns: hidden wherever the player''s name is',
   not exists (select 1 from public.practice_roster where practice_id = :'PN_P'));
 reset role;
 update public.settings set roster_names = 'signed_in';
+update public.profiles set pronouns = 'she/her' where id = :'PN_A';
+set role authenticated;
+select pg_temp.chk('pronouns: a change shows on the roster', pg_temp.pron() = 'she/her');
+reset role;
 update public.profiles set pronouns = 'Prefer not to answer' where id = :'PN_A';
 set role authenticated;
 select pg_temp.chk('pronouns: "Prefer not to answer" is never shown', pg_temp.pron() is null);
 reset role;
 update public.profiles set pronouns = 'she/her' where id = :'PN_A';
+select pg_temp.chk('pronouns: switching to "Prefer not to answer" turns off roster sharing',
+  (select not pronouns_shown from public.profiles where id = :'PN_A'));
 set role authenticated;
-select pg_temp.chk('pronouns: a change shows on the roster', pg_temp.pron() = 'she/her');
 select pg_temp.as_user(:'PN_A');
+select public.set_pronouns_shown(true);
 select public.set_pronouns_shown(false);
 select pg_temp.as_user(:'PN_B');
 select pg_temp.chk('pronouns: turning it off hides them', pg_temp.pron() is null);

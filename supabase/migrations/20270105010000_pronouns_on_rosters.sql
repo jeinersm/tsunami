@@ -33,7 +33,8 @@ end;
 $$;
 revoke execute on function public.hide_emptied_pronouns() from public, anon, authenticated;
 create trigger profiles_pronouns_emptied before update on public.profiles for each row
-  when (new.pronouns_shown and coalesce(btrim(new.pronouns), '') = '') execute function public.hide_emptied_pronouns();
+  when (new.pronouns_shown and coalesce(btrim(new.pronouns), '') in ('', 'Prefer not to answer'))
+  execute function public.hide_emptied_pronouns();
 
 -- The same view as 20261231130000, with pronouns added at the end.
 create or replace view public.practice_roster with (security_barrier = true) as
