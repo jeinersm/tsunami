@@ -232,6 +232,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Password changed. _(account.js)_
 - are off. _(account.js)_
 - are on. _(account.js)_
+- First games saved. _(boarding-pass.js)_
 - Joining the waitlist… _(booking.js)_
 - Paid from your account credit. You're in. _(booking.js)_
 - Practice reminders are off. _(booking.js)_

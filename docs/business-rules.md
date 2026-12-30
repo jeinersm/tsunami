@@ -234,6 +234,9 @@ Migration from TeamUp
   allows at least three days from when the player got the spot. With nobody waiting, the player keeps it. Nobody loses a
   spot while bookings and payments are paused. Coaches hear when a player drops out or doesn't pay in time. Money that
   arrives for a spot the player no longer has goes back in full.
+- Tournament boarding pass (`site/boarding-pass.js`): a player with a spot, a published team and a cap number sees them on
+  a card, with their team's first game once a coach enters it (`coach_save_first_games`). The time is local to the
+  tournament, with no time zone. No pass while the player's payment is due or late.
 - Tournament cap numbers (James, Dec 23; built Dec 28 in 20261228180000): a coach asks for suggestions, changes anything
   and saves. Each team has its own set, and the database refuses a repeat on a team or a number that doesn't fit the
   position. Clashes go to the higher choice, then who said In first, then who attended the most sessions in the previous

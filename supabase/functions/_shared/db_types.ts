@@ -126,6 +126,7 @@ export interface DbFunctions {
   coach_save_club_event: { p_id: string | null; p_kind: string | null; p_title: string | null; p_place: string | null; p_starts: string | null; p_ends: string | null; p_details: string | null; p_link: string | null; p_guests_ok: boolean | null; p_shifts: Json | null };
   coach_save_compliance: { p_id: string | null; p_kind: string | null; p_person: string | null; p_label: string | null; p_date: string | null; p_note: string | null };
   coach_save_discount_code: { p_id: string | null; p_code: string | null; p_percent: number | null; p_starts: string | null; p_ends: string | null; p_max_uses: number | null; p_practices: boolean | null; p_plans: string[] | null; p_active: boolean | null; p_note: string | null; p_grant_reason?: string | null };
+  coach_save_first_games: { p_tournament: string | null; p_games: Json | null };
   coach_save_pause: { p_user: string | null; p_starts: string | null; p_ends: string | null; p_note: string | null };
   coach_save_plan: { p_practice: string | null; p_plan: Json | null };
   coach_save_play: { p_title: string | null; p_kind: string | null; p_body: Json | null; p_formation?: string | null; p_id?: string | null; p_allow_replace?: boolean | null };
@@ -444,6 +445,7 @@ export interface DbFunctions {
   tournament_checkout_closed: { p_payment: string | null };
   tournament_checkouts_to_close: Record<string, never>;
   tournament_extras_feed: Record<string, never>;
+  tournament_first_games: Record<string, never>;
   tournament_has_payments: { p_tournament: string | null };
   tournament_join_problem: { p_user: string | null };
   tournament_player_pay_by: { t: unknown | null; p: unknown | null };
@@ -587,6 +589,7 @@ export interface DbFunctionReturns {
   coach_save_club_event: string | null;
   coach_save_compliance: string | null;
   coach_save_discount_code: string | null;
+  coach_save_first_games: null;
   coach_save_pause: Json;
   coach_save_plan: null;
   coach_save_play: string | null;
@@ -905,6 +908,7 @@ export interface DbFunctionReturns {
   tournament_checkout_closed: null;
   tournament_checkouts_to_close: { payment_id: string | null; session_id: string | null }[];
   tournament_extras_feed: Json;
+  tournament_first_games: Json;
   tournament_has_payments: boolean | null;
   tournament_join_problem: string | null;
   tournament_player_pay_by: string | null;

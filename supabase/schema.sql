@@ -5161,6 +5161,43 @@ end;
 $_$;
 
 --
+-- Name: coach_save_first_games(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_save_first_games(p_tournament uuid, p_games jsonb) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare t public.tournaments;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  select * into t from public.tournaments where id = p_tournament for update;
+  if not found then raise exception 'Tournament not found.'; end if;
+  if jsonb_typeof(p_games) is distinct from 'array' or exists (select 1 from jsonb_array_elements(p_games) g
+    where jsonb_typeof(g) <> 'object' or coalesce(g ->> 'team', '') !~ '^[1-4]$'
+      or coalesce(g ->> 'at', '') !~ '^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d$') then
+    raise exception 'Enter a date and a time for each first game.';
+  end if;
+  if (select count(*) <> count(distinct g ->> 'team') or max((g ->> 'team')::int) > t.team_count
+      from jsonb_array_elements(p_games) g) then
+    raise exception 'The teams changed. Reload and try again.';
+  end if;
+  if exists (select 1 from jsonb_array_elements(p_games) g
+    where left(g ->> 'at', 10)::date not between t.starts_on and t.ends_on) then
+    raise exception 'The first game has to be on one of the tournament''s days.';
+  end if;
+  if exists (select 1 from jsonb_array_elements(p_games) g where length(btrim(coalesce(g ->> 'place', ''))) > 120) then
+    raise exception 'Keep the place to 120 characters.';
+  end if;
+  delete from public.tournament_first_games where tournament_id = t.id;
+  insert into public.tournament_first_games (tournament_id, team, starts_at, place)
+    select t.id, (g ->> 'team')::smallint, (g ->> 'at')::timestamp, btrim(coalesce(g ->> 'place', ''))
+    from jsonb_array_elements(p_games) g;
+  perform public.log_action(auth.uid(), 'tournament', null, null, 'Saved first games for ' || t.name);
+end;
+$_$;
+
+--
 -- Name: coach_save_pause(uuid, date, date, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -14691,6 +14728,32 @@ end;
 $$;
 
 --
+-- Name: tournament_first_games(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.tournament_first_games() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare staff boolean := public.is_staff();
+begin
+  if not exists (select 1 from public.profiles p where p.id = auth.uid() and p.closed_at is null) then
+    raise exception 'Sign in to view tournaments.';
+  end if;
+  return coalesce((select jsonb_object_agg(x.id, x.games) from (
+    select t.id, jsonb_object_agg(g.team, jsonb_build_object(
+      'at', to_char(g.starts_at, 'YYYY-MM-DD"T"HH24:MI'), 'place', g.place)) as games
+    from public.tournament_first_games g
+    join public.tournaments t on t.id = g.tournament_id
+    left join public.tournament_players me on me.tournament_id = t.id and me.user_id = auth.uid()
+    where t.ends_on >= public.pacific_today() and g.team <= t.team_count
+      and g.starts_at::date between t.starts_on and t.ends_on
+      and (staff or g.team = public.tournament_published_team(t, me))
+    group by t.id) x), '{}'::jsonb);
+end;
+$$;
+
+--
 -- Name: tournament_has_payments(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -18406,6 +18469,25 @@ CREATE TABLE public.tournament_extras (
 );
 
 --
+-- Name: tournament_first_games; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.tournament_first_games (
+    tournament_id uuid NOT NULL,
+    team smallint NOT NULL,
+    starts_at timestamp without time zone NOT NULL,
+    place text DEFAULT ''::text NOT NULL,
+    CONSTRAINT tournament_first_games_place_check CHECK ((length(place) <= 120)),
+    CONSTRAINT tournament_first_games_team_check CHECK (((team >= 1) AND (team <= 4)))
+);
+
+--
+-- Name: TABLE tournament_first_games; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.tournament_first_games IS 'When and where each Tsunami team plays first. starts_at is local time at the tournament. Read through tournament_first_games(), written through coach_save_first_games().';
+
+--
 -- Name: tournament_payments; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -19364,6 +19446,13 @@ ALTER TABLE ONLY public.tiers
 
 ALTER TABLE ONLY public.tournament_extras
     ADD CONSTRAINT tournament_extras_pkey PRIMARY KEY (tournament_id);
+
+--
+-- Name: tournament_first_games tournament_first_games_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tournament_first_games
+    ADD CONSTRAINT tournament_first_games_pkey PRIMARY KEY (tournament_id, team);
 
 --
 -- Name: tournament_payments tournament_payments_payment_intent_key; Type: CONSTRAINT; Schema: public; Owner: -
@@ -21455,6 +21544,13 @@ ALTER TABLE ONLY public.tournament_extras
     ADD CONSTRAINT tournament_extras_tournament_id_fkey FOREIGN KEY (tournament_id) REFERENCES public.tournaments(id) ON DELETE CASCADE;
 
 --
+-- Name: tournament_first_games tournament_first_games_tournament_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tournament_first_games
+    ADD CONSTRAINT tournament_first_games_tournament_id_fkey FOREIGN KEY (tournament_id) REFERENCES public.tournaments(id) ON DELETE CASCADE;
+
+--
 -- Name: tournament_payments tournament_payments_tournament_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -22206,6 +22302,12 @@ CREATE POLICY tiers_update ON public.tiers FOR UPDATE TO authenticated USING (( 
 --
 
 ALTER TABLE public.tournament_extras ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: tournament_first_games; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.tournament_first_games ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: tournament_payments; Type: ROW SECURITY; Schema: public; Owner: -
@@ -23663,6 +23765,14 @@ GRANT ALL ON FUNCTION public.coach_save_compliance(p_id uuid, p_kind text, p_per
 REVOKE ALL ON FUNCTION public.coach_save_discount_code(p_id uuid, p_code text, p_percent integer, p_starts date, p_ends date, p_max_uses integer, p_practices boolean, p_plans uuid[], p_active boolean, p_note text, p_grant_reason text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_save_discount_code(p_id uuid, p_code text, p_percent integer, p_starts date, p_ends date, p_max_uses integer, p_practices boolean, p_plans uuid[], p_active boolean, p_note text, p_grant_reason text) TO service_role;
 GRANT ALL ON FUNCTION public.coach_save_discount_code(p_id uuid, p_code text, p_percent integer, p_starts date, p_ends date, p_max_uses integer, p_practices boolean, p_plans uuid[], p_active boolean, p_note text, p_grant_reason text) TO authenticated;
+
+--
+-- Name: FUNCTION coach_save_first_games(p_tournament uuid, p_games jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_save_first_games(p_tournament uuid, p_games jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_save_first_games(p_tournament uuid, p_games jsonb) TO service_role;
+GRANT ALL ON FUNCTION public.coach_save_first_games(p_tournament uuid, p_games jsonb) TO authenticated;
 
 --
 -- Name: FUNCTION coach_save_pause(p_user uuid, p_starts date, p_ends date, p_note text); Type: ACL; Schema: public; Owner: -
@@ -26388,6 +26498,14 @@ GRANT ALL ON FUNCTION public.tournament_extras_feed() TO service_role;
 GRANT ALL ON FUNCTION public.tournament_extras_feed() TO authenticated;
 
 --
+-- Name: FUNCTION tournament_first_games(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.tournament_first_games() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.tournament_first_games() TO service_role;
+GRANT ALL ON FUNCTION public.tournament_first_games() TO authenticated;
+
+--
 -- Name: FUNCTION tournament_has_payments(p_tournament uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -27299,6 +27417,12 @@ GRANT ALL ON TABLE public.team_news TO service_role;
 --
 
 GRANT ALL ON TABLE public.tournament_extras TO service_role;
+
+--
+-- Name: TABLE tournament_first_games; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.tournament_first_games TO service_role;
 
 --
 -- Name: TABLE tournament_payments; Type: ACL; Schema: public; Owner: -

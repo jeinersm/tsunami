@@ -551,6 +551,14 @@
       return id;
     },
     tournament_calendar: () => F.tournaments || [],
+    tournament_first_games: () => F.firstGames || {},
+    coach_save_first_games: ({ p_tournament, p_games }) => {
+      F.firstGames = {
+        ...F.firstGames,
+        [p_tournament]: Object.fromEntries(p_games.map(({ team, at, place }) => [team, { at, place }])),
+      };
+      return null;
+    },
     tournament_rosters: () => F.tournamentRosters || {},
     answer_tournament: ({ p_tournament, p_answer, p_role }) => {
       const t = F.tournaments.find((x) => x.id === p_tournament);

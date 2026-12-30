@@ -89,6 +89,7 @@ public.coach_save_discount_code(uuid,text,integer,date,date,integer,boolean,uuid
 public.coach_save_pause(uuid,date,date,text) | authenticated | admin
 public.coach_save_plan(uuid,jsonb) | authenticated | coach,own
 public.coach_save_play(text,text,jsonb,text,uuid,boolean) | authenticated | coach,own
+public.coach_save_first_games(uuid,jsonb) | authenticated | coach,own
 public.coach_save_tournament_caps(uuid,jsonb) | authenticated | coach,own
 public.coach_save_video_clip(text,text,text,text) | authenticated | coach,own
 public.coach_set_blocked(uuid,boolean,text,date) | authenticated | coach
@@ -209,6 +210,7 @@ public.switch_role(uuid) | authenticated | own
 public.team_news_feed() | authenticated | coach,own
 public.tournament_calendar() | authenticated | own
 public.tournament_extras_feed() | authenticated | coach,own
+public.tournament_first_games() | authenticated | coach,own
 public.tournament_rosters() | authenticated | coach,own
 # How many spots TeamUp bookings still hold at a practice; a count, no names.
 teamup.reserved(uuid,text) | authenticated | public
