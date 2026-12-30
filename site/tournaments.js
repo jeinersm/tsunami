@@ -393,12 +393,12 @@ function whatItCosts(tournament) {
   const players = (tournament.field_taken || 0) + (tournament.goalie_taken || 0);
   const full = (tournament.field_cap || 0) + (tournament.goalie_cap || 0);
   const shares = [
-    players ? money(tournament.share_now_cents) + " each with " + plural(players, "player") + " so far" : null,
-    full && full !== players ? money(tournament.share_full_cents) + " each with a full roster of " + full : null,
+    players ? money(tournament.share_now_cents) + " with " + plural(players, "player") : null,
+    full && full !== players ? money(tournament.share_full_cents) + " with " + full : null,
   ].filter(Boolean);
   return [
     h("p", { text: cost + ", split evenly between the players." }),
-    shares.length ? h("p", { class: "muted", text: "Estimated share: " + shares.join(", or ") + "." }) : null,
+    shares.length ? h("p", { class: "muted", text: "Estimated share: " + shares.join(", ") + "." }) : null,
   ];
 }
 
@@ -464,7 +464,7 @@ function myPayment(tournament, act) {
     tournament.team_fee_cents && ["due", "late", "paid"].includes(payment)
       ? h("p", {
         class: "muted",
-        text: "If you drop out after paying, you get it back only if another player takes your spot.",
+        text: "Refunded only if another player takes your spot.",
       })
       : null,
     payment === "due" || payment === "late"

@@ -499,7 +499,7 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
   ok(
     await costCoach.p.getByText("Team cost $800, split evenly between the players.").isVisible() &&
       await costCoach.p.getByText(
-        "Estimated share: $80 each with 10 players so far, or $61.54 each with a full roster of 13.",
+        "Estimated share: $80 with 10 players, $61.54 with 13.",
       ).isVisible(),
     "tournaments: a team cost shows the estimated share now and with a full roster",
   );
