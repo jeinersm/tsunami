@@ -243,6 +243,11 @@ begin
     blockers := blockers || format('You answered In for %s upcoming %s. Change your answer to Out first.',
                                    n, case when n = 1 then 'tournament' else 'tournaments' end);
   end if;
+  -- Its payment page can still be paid, and it can hold account credit.
+  if exists (select 1 from public.pack_purchases pp where pp.user_id = p_user and pp.status = 'pending') then
+    blockers := blockers || 'You have a bootcamp pack you haven''t finished paying for. Pay for it, or try again in '
+      'an hour.'::text;
+  end if;
   select count(*), coalesce(sum(s.amount_cents), 0)::int into owed_n, owed from public.signups s
   where s.user_id = p_user and s.status = 'confirmed' and s.owed_since is not null and s.paid_via is null
     and s.amount_cents > 0;
@@ -3717,6 +3722,34 @@ end;
 $$;
 
 --
+-- Name: coach_end_membership(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_end_membership(p_user uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare m public.memberships; plan_name text;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  perform public.lock_member(p_user);
+  select * into m from public.memberships where user_id = p_user for update;
+  if not found or not public.member_covers(p_user, now()) then
+    raise exception 'They have no membership to end.';
+  end if;
+  if m.source <> 'once' then
+    raise exception 'Only an Annual membership paid in the app can be ended here.';
+  end if;
+  select name into plan_name from public.plans where id = m.plan_id;
+  update public.memberships set status = 'canceled', current_period_end = now(), updated_at = now()
+  where user_id = p_user;
+  perform public.log_action(auth.uid(), 'membership_ended', p_user, null,
+    'Ended ' || public.person_name(p_user) || '''s ' || plan_name || ' membership, which ran until '
+      || to_char(m.current_period_end at time zone 'America/Los_Angeles', 'FMMon FMDD, YYYY'));
+end;
+$$;
+
+--
 -- Name: coach_end_pause(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -5453,10 +5486,13 @@ begin
   used := c.granted - public.credits_left(c.id);
   if used <= 0 and not exists (select 1 from public.signups where credit_id = c.id) then
     delete from public.credits where id = c.id;
-  elsif used <= 0 then
-    raise exception 'These credits have history; they cannot be removed, only used up.';
+  elsif used <= 0 then   -- only bookings that gave them back: keep the history, nothing left to use
+    update public.credits set expires_on = public.pacific_today() - 1,
+      note = note || case when note = '' then '' else ' ' end || '(taken back)'
+    where id = c.id;
   else
-    update public.credits set granted = used, note = note || case when note = '' then '' else ' ' end || '(rest taken back)'
+    update public.credits set granted = used,
+      note = note || case when note = '' then '' else ' ' end || '(rest taken back)'
     where id = c.id;
   end if;
 end;
@@ -8314,8 +8350,10 @@ begin
     return jsonb_build_object('ok',false,'reason','This payment was already refused.');
   end if;
   if pp.status in ('paid', 'refunded') then
-    if pp.payment_intent is not distinct from p_intent then return jsonb_build_object('ok', true, 'already', true); end if;
-    insert into public.rejected_pack_checkouts(purchase_id,payment_intent,session_id) values (p_purchase,p_intent,p_session) on conflict (payment_intent) do nothing;
+    if pp.payment_intent is not distinct from p_intent then return jsonb_build_object('ok', true, 'already',
+      true); end if;
+    insert into public.rejected_pack_checkouts(purchase_id,payment_intent,session_id)
+      values (p_purchase,p_intent,p_session) on conflict (payment_intent) do nothing;
     return jsonb_build_object('ok', false, 'reason', 'This pack was already paid.');
   end if;
   if pp.checkout_reconciled_at is not null then
@@ -8324,10 +8362,13 @@ begin
       values (p_purchase,p_intent,p_session) on conflict (payment_intent) do nothing;
     return jsonb_build_object('ok', false, 'reason', 'This pack checkout was released.');
   end if;
-  owned := public.pack_owned(pp.user_id, pp.bootcamp);
+  owned := case when exists (select 1 from public.profiles where id = uid and closed_at is not null)
+    then 'This account is closed.' else public.pack_owned(pp.user_id, pp.bootcamp) end;
   if owned is not null then
-    update public.pack_purchases set status = 'cancelled', hold_expires_at = null where id = pp.id and status = 'pending';
-    insert into public.rejected_pack_checkouts(purchase_id,payment_intent,session_id) values (p_purchase,p_intent,p_session) on conflict (payment_intent) do nothing;
+    update public.pack_purchases set status = 'cancelled',
+      hold_expires_at = null where id = pp.id and status = 'pending';
+    insert into public.rejected_pack_checkouts(purchase_id,payment_intent,session_id)
+      values (p_purchase,p_intent,p_session) on conflict (payment_intent) do nothing;
     return jsonb_build_object('ok', false, 'reason', owned);
   end if;
   if pp.status = 'cancelled' then
@@ -8526,8 +8567,9 @@ begin
     reason := 'duplicate';                                   -- already paid for, covered or marked paid
   elsif pr.cancelled or public.booking_closes_at(pr.id) <= now() then   -- 028: was the end; late bookings pay after it
     reason := 'closed';
-  elsif s.status = 'cancelled' and s.cancel_reason is distinct from 'expired' then
-    -- An old Checkout cannot undo a withdrawal or cancellation.
+  elsif s.status = 'cancelled' and (s.cancel_reason is distinct from 'expired'
+        or exists (select 1 from public.profiles where id = s.user_id and closed_at is not null)) then
+    -- An old Checkout cannot undo a withdrawal or cancellation, or book for a closed account.
     reason := 'cancelled';
   elsif exists (select 1 from public.signups o
                 where o.practice_id = s.practice_id and o.user_id = s.user_id and o.id <> s.id
@@ -8756,6 +8798,24 @@ CREATE FUNCTION public.discounted(p_amount integer, p_percent integer) RETURNS i
     SET search_path TO 'public'
     AS $$
   select greatest(least(p_amount, 50), round(p_amount * (100 - p_percent) / 100.0)::int);
+$$;
+
+--
+-- Name: drop_old_pauses(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.drop_old_pauses() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare today date := public.pacific_today();
+begin
+  update public.membership_pauses set removed_at = now(), shift_days = 0
+  where user_id = new.user_id and removed_at is null and starts_on >= today;
+  update public.membership_pauses set ends_on = today - 1
+  where user_id = new.user_id and removed_at is null and starts_on < today and ends_on >= today;
+  return null;
+end;
 $$;
 
 --
@@ -23096,6 +23156,12 @@ CREATE TRIGGER log_voting_settings AFTER UPDATE OF voting_needs_usawp, voting_ne
 CREATE TRIGGER log_waitlist_settings AFTER UPDATE OF late_claim_hours, late_claim_minutes, open_claim_minutes ON public.settings FOR EACH ROW EXECUTE FUNCTION public.log_waitlist_settings();
 
 --
+-- Name: memberships memberships_drop_old_pauses; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER memberships_drop_old_pauses AFTER UPDATE ON public.memberships FOR EACH ROW WHEN (((new.status = ANY (ARRAY['active'::text, 'trialing'::text])) AND ((old.status <> ALL (ARRAY['active'::text, 'trialing'::text, 'past_due'::text])) OR (old.cancel_at_period_end AND (old.current_period_end <= now()))) AND (NOT ((new.source = 'teamup'::text) AND (old.source = 'teamup'::text))) AND ((new.stripe_subscription_id IS NULL) OR (new.stripe_subscription_id IS DISTINCT FROM old.stripe_subscription_id)))) EXECUTE FUNCTION public.drop_old_pauses();
+
+--
 -- Name: memberships memberships_save_carried_term; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -26318,6 +26384,14 @@ GRANT ALL ON FUNCTION public.coach_edit_practices(p_from date, p_through date, p
 GRANT ALL ON FUNCTION public.coach_edit_practices(p_from date, p_through date, p_weekdays integer[], p_pool text, p_current_start time without time zone, p_new_pool uuid, p_start time without time zone, p_end time without time zone, p_field_cap integer, p_goalie_cap integer, p_token text) TO authenticated;
 
 --
+-- Name: FUNCTION coach_end_membership(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_end_membership(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_end_membership(p_user uuid) TO service_role;
+GRANT ALL ON FUNCTION public.coach_end_membership(p_user uuid) TO authenticated;
+
+--
 -- Name: FUNCTION coach_end_pause(p_pause uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -27479,6 +27553,13 @@ GRANT ALL ON FUNCTION public.discount_use_reason() TO service_role;
 
 REVOKE ALL ON FUNCTION public.discounted(p_amount integer, p_percent integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.discounted(p_amount integer, p_percent integer) TO service_role;
+
+--
+-- Name: FUNCTION drop_old_pauses(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.drop_old_pauses() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.drop_old_pauses() TO service_role;
 
 --
 -- Name: FUNCTION dropin_exempt(p_user uuid); Type: ACL; Schema: public; Owner: -

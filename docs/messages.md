@@ -301,6 +301,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Complimentary ended. _(coach-members.js)_
 - Complimentary given. _(coach-members.js)_
 - Credits given. _(coach-members.js)_
+- Membership ended. _(coach-members.js)_
 - Staff access removed. _(coach-members.js)_
 - Stripe's renewal date is up to date. _(coach-members.js)_
 - Their account credit is now …. _(coach-members.js)_
@@ -478,6 +479,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - player… from the removed teams to Unassigned? _(coach-checkin.js)_
 - Remove this deadline?… leaves Club records. _(coach-club.js)_
 - Remove this voting list? _(coach-club.js)_
+- End membership _(coach-members.js)_
+- End this membership?… …'s … membership will end today instead of …. This doesn't refund the payment; do that in Payments. They keep the spots they've booked. _(coach-members.js)_
 - If they have an invitation they haven't used, they lose it. The app doesn't tell them, and they can join the waitlist again. _(coach-new-players.js)_
 - Take off the waitlist _(coach-new-players.js)_
 - Take … off the waitlist? _(coach-new-players.js)_
