@@ -1,5 +1,6 @@
 // @ts-check
 // Coach Reports loaders, charts, tables, and exports. The shell selects the reports each staff role can access.
+import { pacificToUtc } from "./practice-scheduling.js?v=__BUILD__";
 import { allRows, client as sb, fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   downloadCsv,
@@ -28,6 +29,37 @@ const REPORTS = [
 ];
 const dollars = (c) => (c / 100).toFixed(2);
 
+function monthMoneyStatus(checks, problems, now, failedAt) {
+  if (!checks) return "Couldn't load the money checks.";
+  if (
+    problems.some((p) => p.kind === "job_failed" && p.message.includes('"money-check"')) ||
+    (failedAt && !checks.some((c) => ms(c.ran_at) > failedAt))
+  ) return "A recent money check failed.";
+  if (!checks.length) return "The money check hasn't run yet.";
+
+  const today = isoDay(now);
+  const monthStart = pacificToUtc(today.slice(0, 7) + "-01", "00:00");
+  const todayStart = pacificToUtc(today, "00:00");
+  // A check compares the last `days` of payments and leaves the newest ten minutes for the next run.
+  // The stored finish time minus the lookback is a conservative start for each run's coverage.
+  const windows = checks.map((c) => {
+    const ran = ms(c.ran_at);
+    return { start: ran - c.days * 864e5, end: ran - 10 * 60e3, problems: c.problems };
+  }).filter((c) => c.end > monthStart && c.start < c.end && c.end <= now)
+    .sort((a, b) => a.start - b.start);
+  if (windows.some((c) => c.problems > 0)) return "A money check found a problem this month.";
+
+  let covered = monthStart;
+  for (const c of windows) {
+    if (c.start > covered || c.problems !== 0) continue;
+    covered = Math.max(covered, c.end);
+  }
+  return !windows.length || covered < todayStart || covered === monthStart ||
+      problems.some((p) => p.kind === "money_check_stale")
+    ? "Money checks haven't covered the whole month so far."
+    : "Every payment matched this month.";
+}
+
 export function createCoachReports(
   { act, modal, render, refresh, toast, stripeMode, kindName, invalidate, isCurrent, featureOn },
 ) {
@@ -38,13 +70,15 @@ export function createCoachReports(
     treasurer,
     radar,
     volunteers,
-    offStripe;
+    offStripe,
+    failedMoneyCheckAt = 0;
 
   function reset() {
     selectedView = "problems";
     period = "this_year";
     subject = null;
     subjectName = "";
+    failedMoneyCheckAt = 0;
   }
 
   function reload() {
@@ -118,11 +152,11 @@ export function createCoachReports(
     }
     const [problems, checks, packHolds, appErrors] = await Promise.all([
       rpc("coach_problems"),
-      rpc("coach_money_checks", { p_limit: 5 }),
+      rpc("coach_money_checks", { p_limit: 100 }).catch(() => null),
       rpc("coach_pack_checkout_holds").catch(() => null),
       rpc("coach_app_errors"),
     ]);
-    return { problems: problems || [], checks: checks || [], packHolds, appErrors: appErrors || [] };
+    return { problems: problems || [], checks, checkAsOf: now, packHolds, appErrors: appErrors || [] };
   }
   function view(report) {
     const list = h(
@@ -281,7 +315,7 @@ export function createCoachReports(
         : h("div", { class: "empty", text: "No errors or reports." }),
     );
   }
-  function problemsReport({ problems: ps, checks, packHolds, appErrors }) {
+  function problemsReport({ problems: ps, checks, checkAsOf, packHolds, appErrors }) {
     return [
       h(
         "section",
@@ -339,11 +373,12 @@ export function createCoachReports(
           "A nightly check of our payments against Stripe.",
           "Every night the app compares the last 3 days of Stripe charges and refunds with the payments it recorded, and saves Stripe's fees for the treasurer.",
         ),
-        checks.length
+        h("p", { text: monthMoneyStatus(checks, ps, checkAsOf, failedMoneyCheckAt) }),
+        checks?.length
           ? h(
             "div",
             { class: "list" },
-            checks.map((c) =>
+            checks.slice(0, 5).map((c) =>
               h(
                 "div",
                 { class: "li" },
@@ -364,7 +399,7 @@ export function createCoachReports(
               )
             ),
           )
-          : h("div", { class: "empty", text: "It hasn't run yet." }),
+          : null,
         h(
           "div",
           { class: "row end" },
@@ -471,9 +506,16 @@ export function createCoachReports(
   function runMoneyCheck(days) {
     act(
       async () => {
-        const r = await fn("money-check", { days });
-        invalidate();
-        return r;
+        try {
+          const r = await fn("money-check", { days });
+          failedMoneyCheckAt = 0;
+          return r;
+        } catch (error) {
+          failedMoneyCheckAt = Date.now();
+          throw error;
+        } finally {
+          invalidate();
+        }
       },
       (r) =>
         "Checked " + plural(r.checked, "charge") +

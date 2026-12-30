@@ -63,8 +63,16 @@ function tournamentForm(tournament, act, close) {
     min: 0,
     max: 21474836.47,
     step: 0.01,
-    value: tournament.price_cents == null ? "" : (tournament.price_cents / 100).toFixed(2),
+    value: tournament.price_cents == null || tournament.team_fee_cents ? "" : (tournament.price_cents / 100).toFixed(2),
   });
+  const teamFee = h("input", {
+    type: "number",
+    min: 1,
+    max: 100000,
+    step: 0.01,
+    value: tournament.team_fee_cents ? (tournament.team_fee_cents / 100).toFixed(2) : "",
+  });
+  const split = h("input", { type: "checkbox", checked: !!tournament.team_fee_cents });
   const respond = h("input", { type: "date", value: tournament.response_due_on || "" });
   const pay = h("input", { type: "date", value: tournament.payment_due_on || "" });
   const refund = h("input", { type: "date", value: tournament.refund_until || "" });
@@ -78,6 +86,39 @@ function tournamentForm(tournament, act, close) {
   const individualEntry = h("input", { type: "checkbox", checked: tournament.individual_entry });
   const big = h("input", { type: "checkbox", checked: tournament.is_big });
   const field = (label, input) => h("label", { class: "f" }, label, input);
+  // One of the two: a price for each player, or what the host charges the club per team.
+  const splitChoice = h("label", { class: "check" }, split, h("span", { text: "Split a team cost evenly" }));
+  const setPrice = field("Player price in dollars (optional)", price);
+  const teamCost = h(
+    "div",
+    {},
+    field("Cost per team in dollars", teamFee),
+    h("small", {
+      class: "muted",
+      text: "Players see an estimated share. When the roster is settled, set the share and they're asked to pay. " +
+        "A player who drops out after paying gets their money back if another player takes the spot.",
+    }),
+  );
+  const splitting = () => split.checked && !individualEntry.checked;
+  const dates = h("div", { class: "grid2" }, field("Pay by (optional)", pay));
+  const refundDate = field("Full refund until (optional)", refund);
+  add(dates, refundDate);
+  const setPriceNote = h("small", {
+    class: "muted",
+    text: "Players with a spot can pay once the price and both dates are set. After the refund date, a player who " +
+      "drops out gets their money back if another player takes the spot.",
+  });
+  const showCost = () => {
+    refundDate.hidden = setPriceNote.hidden = splitting();
+    splitChoice.hidden = individualEntry.checked;
+    setPrice.hidden = splitting();
+    teamCost.hidden = !splitting();
+    teamFee.required = splitting();
+    teamFee.disabled = !splitting();
+  };
+  split.addEventListener("change", showCost);
+  individualEntry.addEventListener("change", showCost);
+  showCost();
   return h(
     "form",
     {
@@ -91,14 +132,15 @@ function tournamentForm(tournament, act, close) {
             p_ends_on: ends.value,
             p_id: tournament.id || null,
             p_pool_name: pool.value || null,
-            p_price_cents: price.value ? Math.round(price.valueAsNumber * 100) : null,
+            p_price_cents: price.value && !splitting() ? Math.round(price.valueAsNumber * 100) : null,
+            p_team_fee_cents: splitting() ? Math.round(teamFee.valueAsNumber * 100) : 0,
             p_response_due_on: respond.value || null,
             p_payment_due_on: pay.value || null,
             p_is_big: big.checked,
             p_field_cap: fieldCap.value ? fieldCap.valueAsNumber : null,
             p_goalie_cap: goalieCap.value ? goalieCap.valueAsNumber : null,
             p_team_count: Number(teams.value),
-            p_refund_until: refund.value || null,
+            p_refund_until: splitting() ? null : refund.value || null,
             p_individual_entry: individualEntry.checked,
           });
           editor = null;
@@ -109,18 +151,11 @@ function tournamentForm(tournament, act, close) {
     field("Tournament name", name),
     h("div", { class: "grid2" }, field("Start date", starts), field("End date", ends)),
     field("Pool (optional)", pool),
-    field("Player price in dollars (optional)", price),
-    h(
-      "div",
-      { class: "grid2" },
-      field("Pay by (optional)", pay),
-      field("Full refund until (optional)", refund),
-    ),
-    h("small", {
-      class: "muted",
-      text: "Players with a spot can pay once the price and both dates are set. After the refund date, a player who " +
-        "drops out gets their money back if another player takes the spot.",
-    }),
+    splitChoice,
+    setPrice,
+    teamCost,
+    dates,
+    setPriceNote,
     field("Reply by (optional)", respond),
     h("div", { class: "grid2" }, field("Field spots", fieldCap), field("Goalie spots", goalieCap)),
     h("small", {
@@ -349,6 +384,67 @@ function capsForm(tournament, roster, act, close) {
   );
 }
 
+// What everyone sees of the money: a set price, or a team cost and each player's share of it.
+function whatItCosts(tournament) {
+  const { price_cents: price, team_fee_cents: fee, team_count: teams } = tournament;
+  if (!fee) return price != null ? h("p", { text: "Player price " + money(price) }) : null;
+  const cost = "Team cost " + money(fee) + (teams > 1 ? " for each of " + teams + " teams" : "");
+  if (price != null) return h("p", { text: cost + ". Each player's share is " + money(price) + "." });
+  const players = (tournament.field_taken || 0) + (tournament.goalie_taken || 0);
+  const full = (tournament.field_cap || 0) + (tournament.goalie_cap || 0);
+  const shares = [
+    players ? money(tournament.share_now_cents) + " with " + plural(players, "player") : null,
+    full && full !== players ? money(tournament.share_full_cents) + " with " + full : null,
+  ].filter(Boolean);
+  return [
+    h("p", { text: cost + ", split evenly between the players." }),
+    shares.length ? h("p", { class: "muted", text: "Estimated share: " + shares.join(", ") + "." }) : null,
+  ];
+}
+
+// For coaches: fix the share once the roster is settled, then see how much of the cost has come in.
+function shareTools(tournament, players, act) {
+  const { price_cents: price, team_fee_cents: fee, share_now_cents: now } = tournament;
+  if (!fee) return null;
+  const going = players.filter((player) => player.status === "spot").length;
+  const paid = players.filter((player) => ["paid", "paid_outside", "dropped"].includes(player.payment)).length;
+  const collected = price != null
+    ? h("p", { text: money(paid * price) + " of " + money(fee * tournament.team_count) + " paid by players." })
+    : null;
+  if (paid || !going || price === now) return collected;
+  if (!tournament.payment_due_on) {
+    return h("p", { class: "muted", text: "Add the pay-by date, then you can set the share." });
+  }
+  const verb = price == null ? "Set share" : "Change share";
+  const setShare = async () => {
+    const sure = await ask(
+      verb + " to " + money(now) + "?",
+      plural(going, "player") + " will get an email asking them to pay. You can change the share until someone pays.",
+      verb,
+      false,
+      "Not yet",
+    );
+    if (!sure) return;
+    act(
+      () => rpc("coach_set_tournament_share", { p_tournament: tournament.id, p_share_cents: now }),
+      "Share set. Players can pay now.",
+    );
+  };
+  return [
+    collected,
+    price != null
+      ? h("p", { class: "muted", text: "The roster changed. An even share is now " + money(now) + "." })
+      : null,
+    h("button", {
+      class: "btn",
+      type: "button",
+      text: verb + " to " + money(now),
+      "aria-label": verb + " to " + money(now) + " for " + tournament.name,
+      onclick: setShare,
+    }),
+  ];
+}
+
 // Where the player's payment stands, with a Pay button while it is due.
 function myPayment(tournament, act) {
   const { my_payment: payment, my_pay_by: payBy } = tournament, amount = money(tournament.my_payment_cents);
@@ -365,6 +461,12 @@ function myPayment(tournament, act) {
   }[payment]();
   return [
     h("p", { text }),
+    tournament.team_fee_cents && ["due", "late", "paid"].includes(payment)
+      ? h("p", {
+        class: "muted",
+        text: "Refunded only if another player takes your spot.",
+      })
+      : null,
     payment === "due" || payment === "late"
       ? h("button", {
         class: "btn primary",
@@ -390,7 +492,7 @@ function moneyBack(tournament) {
   if (tournament.my_payment === "paid_outside") return "Talk to a coach about your payment. ";
   if (tournament.my_payment !== "paid") return "";
   const amount = money(tournament.my_payment_cents);
-  return !tournament.refund_until || tournament.refund_until >= pacificDate(S.now)
+  return !tournament.team_fee_cents && !tournament.refund_until || tournament.refund_until >= pacificDate(S.now)
     ? "You'll get your " + amount + " back. "
     : "You'll get your " + amount + " back only if another player takes your spot. ";
 }
@@ -518,7 +620,7 @@ function coachRoster(tournament, players, act) {
     const sure = await ask(
       "Remove " + player.name + "?",
       (spot ? "If that leaves a spot free, it goes to the next player waiting. " : "") +
-        (player.payment === "paid" ? "Their card refund follows this tournament's refund date. " : "") +
+        (player.payment === "paid" ? "Their card refund follows this tournament's refund rules. " : "") +
         "The app doesn't tell them, so let them know.",
       "Remove",
       true,
@@ -634,6 +736,7 @@ export function tournamentsPage(tournaments, act) {
       );
     return [
       tournament.field_cap != null ? coachRoster(tournament, players, act) : null,
+      shareTools(tournament, players, act),
       extras && extrasPage ? extrasPage.coachExtras(tournament, extras[tournament.id]) : null,
       h(
         "div",
@@ -707,7 +810,7 @@ export function tournamentsPage(tournaments, act) {
             h("h3", { text: tournament.name }),
             h("p", { text: dates }),
             tournament.pool_name ? h("p", { text: tournament.pool_name }) : null,
-            tournament.price_cents != null ? h("p", { text: "Player price " + money(tournament.price_cents) }) : null,
+            whatItCosts(tournament),
             tournament.response_due_on
               ? h("p", { text: "Reply by " + calendarDate(tournament.response_due_on) })
               : null,

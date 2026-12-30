@@ -473,6 +473,8 @@ ul.plain li{margin:var(--sp-2) 0}
 .play-link:hover{border-color:var(--wave)}
 .play-link small{color:var(--muted);font-weight:400}
 .plan-note{gap:var(--sp-2)}
+.card>.tags{padding:0 var(--sp-6) var(--sp-5)}
+.two-up{display:grid;grid-template-columns:1fr 1fr;column-gap:var(--sp-5)}
 .card>.plan-note{margin:0 var(--sp-6) var(--sp-5)}
 #app>.note{margin:0 0 var(--sp-5)}
 .plan-part{border-top:1px solid var(--line)}
