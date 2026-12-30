@@ -650,12 +650,9 @@ function drawMe(updateInPlace = false) {
     h(
       "div",
       { class: "menu" + (S.menu ? " open" : ""), id: "account-menu" },
-      link("#practices", "Practices"),
-      link("#training", "Training"),
-      link("#tournaments", "Tournaments"),
+      // Not here: Practices, Training, Tournaments and Coach, which are in the bar on every page (primaryNav).
       featureOn("club_events") ? link("#events", "Club events") : null,
       link("#account", "Account and receipts"),
-      isStaffRole() ? link("#coach", "Coach tools") : null,
       featureOn("incident_reporting") ? link("#safety", "Safety and conduct") : null,
     ),
   ];
@@ -956,7 +953,7 @@ function renderTeamNews(app) {
   const revision = sessionRevision;
   import("./team-news.js?v=__BUILD__").then((tn) => {
     if (S.view === "news" && revision === sessionRevision && !$("#team-news")) {
-      fill(app, ...clubAlertsBanner(), ...tn.teamNewsView(act));
+      fill(app, ...[...clubAlertsBanner(), primaryNav(), ...tn.teamNewsView(act)].filter(Boolean));
     }
   });
 }

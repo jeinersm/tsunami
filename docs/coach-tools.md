@@ -24,7 +24,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   (everyone, certain tiers, or invite only), signups open right away or by tier, and the usual refund rules or none.
   Memberships and Comp do not cover events; everyone pays the event price.
   The roster and its download show each player's preferred cap numbers, if they saved any.
-- **Tournaments** (the menu's Tournaments page, admins and coaches): add a tournament with a name and dates, and fill in
+- **Tournaments** (the Tournaments page, admins and coaches): add a tournament with a name and dates, and fill in
   the rest later. Players can answer In, Maybe or Out once it has a reply date and both spot limits (0 for none). The
   roster fills in the order players said In, and a free spot goes to the next player waiting, who gets an email and a
   phone alert. Open **Roster** to see every answer and to give a spot, change a position or remove someone. **Add player**
