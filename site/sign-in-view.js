@@ -256,23 +256,23 @@ export function authView() {
       ),
       installButton(),
     ),
-    publicSchedule(),
     h(
       "details",
       { class: "panel", id: "visiting-dropin" },
-      h("summary", { text: "Visiting from another club?" }),
+      h("summary", { text: "Visiting from another IGLA or water polo club?" }),
       h("p", {
         class: "sub",
         text:
-          "IGLA+ and visiting water polo players are welcome at our indoor practices (MLK Jr. Pool and CCSF). Create an account above to book a $15 drop-in spot online.",
+          "Players visiting from other IGLA and water polo clubs are welcome at our indoor practices (MLK Jr. Pool and CCSF). Create an account above to book a $15 drop-in spot online.",
       }),
       h("p", {
         class: "sub",
         text:
-          "You'll need an active USA Water Polo Athlete membership or a free 14-day USAWP Trial before getting in the water.",
+          "You'll need an active USA Water Polo Athlete membership or a free 14-day USA Water Polo trial before getting in the water. Sign up for the trial at least two days before your first practice.",
       }),
-      h("a", { class: "link", href: "#new-player", text: "Pool locations & what to bring →" }),
+      h("a", { class: "link", href: "#new-player", text: "Pool locations and what to bring →" }),
     ),
+    publicSchedule(),
     h("div", { class: "row" }, reportProblemButton()),
   ];
 }
