@@ -58,7 +58,7 @@ import {
   openSeason,
   payFromLink,
   practicesView,
-  readNextClubEvent,
+  readClubEvents,
   syncClubAlerts,
 } from "./practices-view.js?v=__BUILD__";
 import { clearProblems, keepProblems, showProblem, whereTapped } from "./problems.js?v=__BUILD__";
@@ -247,6 +247,21 @@ function rememberGate(practices) {
     localStorage.setItem(GATE, JSON.stringify(gateDays));
   } catch { /* as above */ }
 }
+// Pride, Splish, Montreal and a first practice: their code and styles load only while one of them is on.
+let dressing;
+function dressUp() {
+  if (S.seasonal) return S.seasonal.dress();
+  if (
+    dressing || !S.session ||
+    !(S.season?.first || S.splish || isoDay(S.now).slice(5, 7) === "06" ||
+      S.tournaments?.some((t) => /montr[eé]al/i.test(t.name + t.pool_name)))
+  ) return;
+  dressing = import("./seasonal.js?v=__BUILD__").then(async (m) => {
+    await m.styled();
+    S.seasonal = m;
+    render();
+  }).catch(() => dressing = null);
+}
 function goldenGate() {
   const day = isoDay(S.now), root = document.documentElement;
   const olympic = !(S.authKnown && !S.session) && gateDays.includes(day);
@@ -256,7 +271,9 @@ function goldenGate() {
     );
   const on = olympic || tournament;
   const subtitle = $(".brand small");
-  const label = olympic ? "Olympic Club day" : tournament ? "Tournament week" : "Practice signup";
+  dressUp();
+  const label = olympic ? "Olympic Club day" : S.session && S.seasonal?.label() ||
+    (tournament ? "Tournament week" : "Practice signup");
   if (subtitle.textContent !== label) subtitle.textContent = label;
   if (root.classList.contains("gate") === on) return;
   root.classList.toggle("gate", on);
@@ -291,7 +308,7 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
   const ids = practices.map((p) => p.id);
   const rosterIds = opened.filter((id) => ids.includes(id));
   const priceable = practices.filter((p) => !p.cancelled && (!isPast(p) || lateOpen(p, settings))).map((p) => p.id);
-  const [rows, myHistory, prices, staff, counts, news, lifecycle, teamupLinked, nextClubEvent] = await Promise.all([
+  const [rows, myHistory, prices, staff, counts, news, lifecycle, teamupLinked, clubEvents] = await Promise.all([
     rosterIds.length
       ? allRows(() =>
         sb.from("practice_roster").select("*").in("practice_id", rosterIds)
@@ -311,7 +328,7 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
       ? import("./lifecycle.js?v=__BUILD__").then((m) => m.readCards(act, render)).catch(() => null)
       : null,
     readTeamupLink(),
-    readNextClubEvent(settings),
+    readClubEvents(settings),
   ]);
   if (!current()) return {};
   const mine = Object.fromEntries(myHistory.filter(isActive).map((s) => [s.practice_id, s]));
@@ -349,7 +366,7 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     counts: Object.fromEntries((counts || []).map((c) => [c.practice_id, c])),
     myHistory,
     news,
-    nextClubEvent,
+    ...clubEvents,
     lifecycle,
     mine,
     prices: prices || {},
@@ -447,6 +464,7 @@ function syncTournamentWeeks() {
     if (revision !== sessionRevision || retryAt !== tournamentRefreshAt) return;
     S.tournaments = rows;
     goldenGate();
+    if (S.seasonal && S.view === "practices") render({ updatePractices: true });
   }, () => {});
 }
 
@@ -1294,6 +1312,7 @@ async function main() {
         usawp: null,
         club: null,
         nextClubEvent: null,
+        splish: null,
         news: null,
         rep: null,
         problems: [],
