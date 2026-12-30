@@ -31,6 +31,7 @@ deno task preflight
 # Database rules and callable-function checks
 createdb t1 && psql -v ON_ERROR_STOP=1 -q t1 -f tests/db_test.sql
 psql -v ON_ERROR_STOP=1 -q t1 -f tests/callable_functions_test.sql
+psql -v ON_ERROR_STOP=1 -q t1 -f tests/name_change_test.sql
 
 # Edge Function tests
 deno task test:functions
