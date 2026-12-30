@@ -675,6 +675,167 @@ end;
 $$;
 
 --
+-- Name: admin_practice_costs(date, date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_practice_costs(p_start date, p_end date) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  today date := (now() at time zone 'America/Los_Angeles')::date;
+  result jsonb;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  perform public.treasurer_check_range(p_start, p_end);
+  with months as (
+    select m::date as month, least((m + interval '1 month')::date - 1, today) as last_day
+    from generate_series(date_trunc('month', p_start::timestamp), p_end::timestamp, interval '1 month') m
+    where m::date <= today
+  ), held as (
+    -- Whole months, so a practice's share doesn't depend on the dates chosen.
+    select p.id, btrim(p.title) as pool, p.kind, p.starts_at,
+      (p.starts_at at time zone 'America/Los_Angeles')::date as day,
+      date_trunc('month', p.starts_at at time zone 'America/Los_Angeles')::date as month,
+      extract(epoch from p.ends_at - p.starts_at)::numeric / 3600 as hours
+    from public.practices p
+    where not p.cancelled and p.kind in ('practice', 'bootcamp') and p.ends_at <= now()
+      and p.starts_at >= (date_trunc('month', p_start::timestamp) at time zone 'America/Los_Angeles')
+      and p.starts_at < ((date_trunc('month', p_end::timestamp) + interval '1 month')
+                         at time zone 'America/Los_Angeles')
+  ), spots as (
+    select s.id, s.practice_id, s.status, s.paid_via, s.amount_cents, s.credit_id,
+      s.status = 'confirmed' and not s.no_show as came,
+      s.status = 'confirmed' and not s.no_show and (s.paid_via = 'membership'
+        or (s.paid_via = 'teamup' and exists (select 1 from public.carried_terms t
+              where t.user_id = s.user_id and h.day >= t.starts_on and h.day < t.ends_on))) as member,
+      s.status = 'confirmed' or (s.status = 'cancelled'
+        and coalesce(s.refund_pct, case when s.late_cancel then 0 end) = 0) as used
+    from held h join public.signups s on s.practice_id = h.id
+  ), paid as (
+    select s.practice_id, sum(pay.amount_cents - coalesce(pay.fee_cents, 0)) as cents
+    from spots s join public.payments pay on pay.signup_id = s.id and pay.kind in ('drop_in', 'refund')
+    group by s.practice_id
+  ), packs as (
+    select s.practice_id, sum((pp.amount_cents - coalesce(pp.refund_cents, 0) - coalesce(pay.fee_cents, 0))::numeric
+      / nullif(pp.sessions - coalesce(pp.refunded_sessions, 0), 0)) as cents
+    from spots s join public.pack_purchases pp on pp.credit_id = s.credit_id and pp.status in ('paid', 'refunded')
+    left join public.payments pay on pay.kind = 'pack' and pay.stripe_id = pp.payment_intent
+    where s.used
+    group by s.practice_id
+  ), counted as (
+    select s.practice_id, count(*) filter (where s.came) as people, count(*) filter (where s.member) as members,
+      coalesce(sum(s.amount_cents) filter (where s.status = 'confirmed' and s.paid_via = 'manual'), 0) as manual
+    from spots s group by s.practice_id
+  ), terms as (
+    select pay.covers_from as first_day, pay.covers_through as last_day,
+      pay.amount_cents - coalesce(pay.fee_cents, 0) + coalesce((select sum(r.amount_cents) from public.payments r
+        where r.kind = 'refund' and r.refund_for in (pay.stripe_id, pay.payment_intent)), 0) as cents
+    from public.payments pay where pay.kind = 'membership' and pay.covers_from is not null
+    union all
+    select t.starts_on, t.ends_on - 1, t.price_cents from public.carried_terms t
+  ), dues as (
+    select m.month, sum(t.cents::numeric / (t.last_day - t.first_day + 1)
+      * (least(t.last_day, m.last_day) - greatest(t.first_day, m.month) + 1)) as cents
+    from months m join terms t on t.first_day <= m.last_day and t.last_day >= m.month
+    group by m.month
+  ), visits as (
+    select h.month, sum(c.members) as n from held h join counted c on c.practice_id = h.id group by h.month
+  ), money as (
+    select h.*, coalesce(c.people, 0) as people, coalesce(c.members, 0) as members,
+      coalesce(paid.cents, 0) + coalesce(packs.cents, 0) + coalesce(c.manual, 0) as direct,
+      coalesce(c.members * d.cents / nullif(v.n, 0), 0) as share
+    from held h
+    left join counted c on c.practice_id = h.id
+    left join paid on paid.practice_id = h.id
+    left join packs on packs.practice_id = h.id
+    left join dues d on d.month = h.month
+    left join visits v on v.month = h.month
+  ), averages as (
+    select m.month, sum(m.direct + m.share) / nullif(sum(m.people), 0) as each from money m group by m.month
+  ), costed as (
+    select m.*, a.each, pool_rate.cents as pool_cents, coach_rate.cents as coach_cents
+    from money m join averages a on a.month = m.month
+    left join lateral (select c.cents * case c.per when 'hour' then m.hours else 1 end as cents
+      from public.practice_costs c where c.pool = m.pool and c.what = 'pool' and c.starts_on <= m.day
+      order by c.starts_on desc limit 1) pool_rate on true
+    left join lateral (select c.cents * case c.per when 'hour' then m.hours else 1 end as cents
+      from public.practice_costs c where c.pool = m.pool and c.what = 'coach' and c.starts_on <= m.day
+      order by c.starts_on desc limit 1) coach_rate on true
+    where m.day between p_start and p_end
+  )
+  select jsonb_build_object(
+    'practices', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'day', c.day, 'starts_at', c.starts_at,
+        'pool', c.pool, 'kind', c.kind, 'people', c.people, 'members', c.members, 'paid_cents', round(c.direct),
+        'members_cents', round(c.share), 'pool_cents', round(c.pool_cents), 'coach_cents', round(c.coach_cents),
+        'needed', case when c.each > 0 then ceil(round((c.pool_cents + c.coach_cents) / c.each, 6)) end)
+      order by c.starts_at desc, c.pool, c.id) from costed c), '[]'),
+    'rates', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'pool', r.pool, 'what', r.what,
+        'cents', r.cents, 'per', r.per, 'starts_on', r.starts_on)
+      order by r.pool, r.what desc, r.starts_on desc) from public.practice_costs r), '[]'),
+    'pools', coalesce((select jsonb_agg(x.pool order by x.pool) from (
+        select btrim(v.name) as pool from public.venues v where btrim(v.name) <> ''
+        union select c.pool from costed c where c.pool <> '') x), '[]'),
+    -- Older membership payments whose days aren't known can't be shared out.
+    'undated_memberships', (select count(*) from public.payments p where p.kind = 'membership'
+      and p.covers_from is null
+      and (p.created_at at time zone 'America/Los_Angeles')::date between p_start and p_end))
+  into result;
+  return result;
+end;
+$$;
+
+--
+-- Name: admin_remove_practice_cost(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_remove_practice_cost(p_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare c public.practice_costs;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  delete from public.practice_costs where id = p_id returning * into c;
+  if found then
+    perform public.log_action(auth.uid(), 'practice_cost', null, null,
+      'Removed the ' || c.what || ' cost at ' || c.pool || ', ' || public.fmt_money(c.cents) || ' per ' || c.per ||
+        ' from ' || to_char(c.starts_on, 'Mon FMDD, YYYY'));
+  end if;
+end;
+$$;
+
+--
+-- Name: admin_save_practice_cost(text, text, integer, text, date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_save_practice_cost(p_pool text, p_what text, p_cents integer, p_per text, p_starts_on date) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare v_pool text := btrim(coalesce(p_pool, ''));
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  if char_length(v_pool) not between 1 and 200 then raise exception 'Pick a pool.'; end if;
+  if p_what is null or p_what not in ('pool', 'coach') then raise exception 'Pick what the cost is for.'; end if;
+  if p_cents is null or p_cents not between 0 and 10000000 then
+    raise exception 'Enter an amount. Use 0 if it is free.';
+  end if;
+  if p_per is null or p_per not in ('hour', 'practice') then raise exception 'Pick per hour or per practice.'; end if;
+  if p_starts_on is null or not isfinite(p_starts_on) then
+    raise exception 'Enter the first day this cost applies.';
+  end if;
+  insert into public.practice_costs (pool, what, cents, per, starts_on, added_by)
+    values (v_pool, p_what, p_cents, p_per, p_starts_on, auth.uid())
+  on conflict (pool, what, starts_on) do update set cents = excluded.cents, per = excluded.per,
+    added_by = excluded.added_by, updated_at = now();
+  perform public.log_action(auth.uid(), 'practice_cost', null, null,
+    'Set the ' || p_what || ' cost at ' || v_pool || ' to ' || public.fmt_money(p_cents) || ' per ' || p_per ||
+      ' from ' || to_char(p_starts_on, 'Mon FMDD, YYYY'));
+end;
+$$;
+
+--
 -- Name: admin_treasurer_summary(date, date); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -18012,6 +18173,38 @@ CREATE TABLE public.plays (
 COMMENT ON TABLE public.plays IS 'Plays the site draws. Private to the club: read only through my_plays and play_details.';
 
 --
+-- Name: practice_costs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.practice_costs (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    pool text NOT NULL,
+    what text NOT NULL,
+    cents integer NOT NULL,
+    per text NOT NULL,
+    starts_on date NOT NULL,
+    added_by uuid,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT practice_costs_cents_check CHECK (((cents >= 0) AND (cents <= 10000000))),
+    CONSTRAINT practice_costs_per_check CHECK ((per = ANY (ARRAY['hour'::text, 'practice'::text]))),
+    CONSTRAINT practice_costs_pool_check CHECK (((char_length(btrim(pool)) >= 1) AND (char_length(btrim(pool)) <= 200))),
+    CONSTRAINT practice_costs_starts_on_check CHECK (isfinite(starts_on)),
+    CONSTRAINT practice_costs_what_check CHECK ((what = ANY (ARRAY['pool'::text, 'coach'::text])))
+);
+
+--
+-- Name: TABLE practice_costs; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.practice_costs IS 'What the club pays for a pool and its coaches, from a day on. A later rate leaves earlier practices alone.';
+
+--
+-- Name: COLUMN practice_costs.pool; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.practice_costs.pool IS 'The practice''s title, which is the name of its pool.';
+
+--
 -- Name: practice_plans; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -19440,6 +19633,20 @@ ALTER TABLE ONLY public.plays
     ADD CONSTRAINT plays_pkey PRIMARY KEY (id);
 
 --
+-- Name: practice_costs practice_costs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.practice_costs
+    ADD CONSTRAINT practice_costs_pkey PRIMARY KEY (id);
+
+--
+-- Name: practice_costs practice_costs_pool_what_starts_on_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.practice_costs
+    ADD CONSTRAINT practice_costs_pool_what_starts_on_key UNIQUE (pool, what, starts_on);
+
+--
 -- Name: practice_plans practice_plans_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20231,6 +20438,12 @@ CREATE INDEX player_skill_status_skill_idx ON public.player_skill_status USING b
 --
 
 CREATE UNIQUE INDEX plays_title ON public.plays USING btree (lower(title)) WHERE (removed_at IS NULL);
+
+--
+-- Name: practice_costs_added_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX practice_costs_added_by ON public.practice_costs USING btree (added_by);
 
 --
 -- Name: practice_plays_play; Type: INDEX; Schema: public; Owner: -
@@ -21533,6 +21746,13 @@ ALTER TABLE ONLY public.player_skill_status
     ADD CONSTRAINT player_skill_status_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
+-- Name: practice_costs practice_costs_added_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.practice_costs
+    ADD CONSTRAINT practice_costs_added_by_fkey FOREIGN KEY (added_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
 -- Name: practice_plans practice_plans_practice_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -22290,6 +22510,12 @@ ALTER TABLE public.player_skill_status ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.plays ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: practice_costs; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.practice_costs ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: practice_plans; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -22712,6 +22938,30 @@ GRANT ALL ON FUNCTION public.admin_grants_by_reason(p_start date, p_end date) TO
 REVOKE ALL ON FUNCTION public.admin_pool_permit_roi(p_start date, p_end date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.admin_pool_permit_roi(p_start date, p_end date) TO service_role;
 GRANT ALL ON FUNCTION public.admin_pool_permit_roi(p_start date, p_end date) TO authenticated;
+
+--
+-- Name: FUNCTION admin_practice_costs(p_start date, p_end date); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_practice_costs(p_start date, p_end date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_practice_costs(p_start date, p_end date) TO service_role;
+GRANT ALL ON FUNCTION public.admin_practice_costs(p_start date, p_end date) TO authenticated;
+
+--
+-- Name: FUNCTION admin_remove_practice_cost(p_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_remove_practice_cost(p_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_remove_practice_cost(p_id uuid) TO service_role;
+GRANT ALL ON FUNCTION public.admin_remove_practice_cost(p_id uuid) TO authenticated;
+
+--
+-- Name: FUNCTION admin_save_practice_cost(p_pool text, p_what text, p_cents integer, p_per text, p_starts_on date); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_save_practice_cost(p_pool text, p_what text, p_cents integer, p_per text, p_starts_on date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_save_practice_cost(p_pool text, p_what text, p_cents integer, p_per text, p_starts_on date) TO service_role;
+GRANT ALL ON FUNCTION public.admin_save_practice_cost(p_pool text, p_what text, p_cents integer, p_per text, p_starts_on date) TO authenticated;
 
 --
 -- Name: FUNCTION admin_treasurer_summary(p_start date, p_end date); Type: ACL; Schema: public; Owner: -
@@ -27525,6 +27775,12 @@ GRANT ALL ON TABLE public.player_skill_status TO service_role;
 --
 
 GRANT ALL ON TABLE public.plays TO service_role;
+
+--
+-- Name: TABLE practice_costs; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.practice_costs TO service_role;
 
 --
 -- Name: TABLE practice_plans; Type: ACL; Schema: public; Owner: -

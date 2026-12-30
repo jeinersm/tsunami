@@ -284,6 +284,12 @@ Migration from TeamUp
   comes after it. Three things still move past figures, on purpose: Stripe's fee arriving, corrected TeamUp dates, and
   corrected attendance. Pausing a membership doesn't move the days its payment covered. Payments from before this
   without known days are left out of deferred revenue.
+- What a practice costs (20270102030000). Admins enter what each pool and its coaches cost, per hour or per practice,
+  with the first day it applies (`practice_costs`), so a new price leaves earlier practices alone. A cost nobody entered
+  is shown as missing, never as $0, and that practice gets no difference or break-even. Money in is what was paid for the
+  practice after refunds and card fees, a bootcamp pack's price per session, and the members' share: each month's dues
+  split evenly across that month's member visits. Break-even divides the cost by what the average person brought in that
+  month. A membership refund lowers every month that payment covered.
 - Never edit a migration that has been applied: commit 166672a changed `001_schema.sql` after it was applied, so its
   fixes never reached the database (019 re-applies them). A missing `)` in `tests/db_test.sql` had also hidden that and
   the 60 lines of tests after it; run the tests with `-v ON_ERROR_STOP=1` so a broken line stops the run.

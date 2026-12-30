@@ -14,6 +14,9 @@ export interface DbFunctions {
   admin_deferred_revenue: { p_as_of: string | null };
   admin_grants_by_reason: { p_start: string | null; p_end: string | null };
   admin_pool_permit_roi: { p_start: string | null; p_end: string | null };
+  admin_practice_costs: { p_start: string | null; p_end: string | null };
+  admin_remove_practice_cost: { p_id: string | null };
+  admin_save_practice_cost: { p_pool: string | null; p_what: string | null; p_cents: number | null; p_per: string | null; p_starts_on: string | null };
   admin_treasurer_summary: { p_start: string | null; p_end: string | null };
   after_owed_settled: Record<string, never>;
   agreement_url_check: Record<string, never>;
@@ -484,6 +487,9 @@ export interface DbFunctionReturns {
   admin_deferred_revenue: { plan: string | null; memberships: number | null; estimated_memberships: number | null; deferred_cents: number | null }[];
   admin_grants_by_reason: { reason: string | null; source: string | null; players: number | null; uses: number | null; value_cents: number | null }[];
   admin_pool_permit_roi: { pool: string | null; practices_held: number | null; checkins: number | null; average_attendance: number | null; revenue_cents: number | null }[];
+  admin_practice_costs: Json;
+  admin_remove_practice_cost: null;
+  admin_save_practice_cost: null;
   admin_treasurer_summary: Json;
   after_owed_settled: unknown;
   agreement_url_check: unknown;
