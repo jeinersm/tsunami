@@ -117,7 +117,7 @@ async function testSchedule({ browser, base }) {
   await t.p.locator("#visiting-dropin summary").click();
   const visitingText = await t.p.locator("#visiting-dropin").innerText();
   ok(
-    /Visiting from another IGLA or water polo club\?/.test(visitingText) &&
+    /Visiting from another IGLA water polo club\?/.test(visitingText) &&
       /free 14-day USA Water Polo trial/.test(visitingText) &&
       /at least two days before your first practice/.test(visitingText) &&
       await t.p.locator('#visiting-dropin a[href="#new-player"]').isVisible(),

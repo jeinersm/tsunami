@@ -259,7 +259,7 @@ export function authView() {
     h(
       "details",
       { class: "panel", id: "visiting-dropin" },
-      h("summary", { text: "Visiting from another IGLA or water polo club?" }),
+      h("summary", { text: "Visiting from another IGLA water polo club?" }),
       h("p", {
         class: "sub",
         text:
