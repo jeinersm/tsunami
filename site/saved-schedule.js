@@ -36,7 +36,8 @@ export function forgetSchedule() {
     }
   } catch (_) { /* nothing saved */ }
 }
-// Remove expired emergency sheets and saved check-in lists (both expire 15 minutes after practice ends).
+// Remove expired emergency sheets and saved check-in lists (both expire 15 minutes after practice ends),
+// and clear health notes from any saved copy whose 24-hour health window has passed.
 export function purgeExpiredOffline(nowMs = Date.now()) {
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
@@ -45,6 +46,17 @@ export function purgeExpiredOffline(nowMs = Date.now()) {
       try {
         const d = JSON.parse(localStorage.getItem(k) || "null");
         if (!d || !d.expiresAt || nowMs > d.expiresAt) localStorage.removeItem(k);
+        else if (d.healthUntil && nowMs > d.healthUntil && Array.isArray(d.rows)) {
+          let changed = false;
+          for (const r of d.rows) {
+            if (r.medical_notes || r.allergies) {
+              r.medical_notes = "";
+              r.allergies = "";
+              changed = true;
+            }
+          }
+          if (changed) localStorage.setItem(k, JSON.stringify(d));
+        }
       } catch (_) {
         localStorage.removeItem(k);
       }
