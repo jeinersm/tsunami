@@ -1,11 +1,11 @@
 // @ts-check
-// The style guide (#styleguide): every colour, size and part the app is built from, in light and dark, side by side on
+// The style guide (#styleguide): every color, size and part the app is built from, in light and dark, side by side on
 // a wide screen. Nothing links to it; it is for whoever changes the look. It holds made-up names only and its buttons
 // do nothing. The rules behind it are in docs/design-system.md.
 import { playView } from "./plays.js?v=__BUILD__";
 import { explain, h, loading } from "./view-helpers.js?v=__BUILD__";
 
-const COLOURS = [
+const COLORS = [
   "bg",
   "card",
   "foam",
@@ -67,7 +67,7 @@ function parts() {
       h(
         "div",
         { class: "swatches" },
-        COLOURS.map((name) =>
+        COLORS.map((name) =>
           h(
             "div",
             {},
@@ -235,6 +235,20 @@ function parts() {
           ),
         ),
         h("div", { class: "acts" }, button("btn", "Plain"), button("btn out", "Cancel spot")),
+      ),
+    ),
+    h(
+      "section",
+      { class: "card" },
+      h(
+        "details",
+        { class: "fold" },
+        h(
+          "summary",
+          {},
+          h("span", {}, h("b", { text: "A row that opens" }), h("small", { text: "How things stand now" })),
+        ),
+        h("div", { class: "fold-body" }, h("p", { text: "What is inside." })),
       ),
     ),
   ];

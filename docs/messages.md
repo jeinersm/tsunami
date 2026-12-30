@@ -16,11 +16,18 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - For safety, sign out and sign in again, then change your password. _(account.js)_
 - New password _(account.js, sign-in-view.js)_
 - Say what went wrong first. _(app-state.js)_
-- That didn't send. Check your connection and try again. _(app-state.js)_
 - What went wrong? _(app-state.js)_
+- That didn't send. Check your connection and try again. _(app-state.js, feedback.js)_
 - Couldn't save that. Check your connection and try again. _(app.js)_
 - We couldn't reach the server. Check your connection, then check this page before trying again. _(app.js)_
 - Pick the player first. _(coach-checkin.js)_
+- Enter 0 to 90 days of notice. _(coach-club.js)_
+- Enter a quorum from 1% to 100%. _(coach-club.js)_
+- Choose a first day. _(coach-cohorts.js)_
+- Choose a last day. _(coach-cohorts.js)_
+- Days of the week _(coach-cohorts.js)_
+- Enter 0 to 336 hours. _(coach-cohorts.js)_
+- Pick one or more weekdays. _(coach-cohorts.js)_
 - ; …. Remove them from each roster. _(coach-members.js)_
 - Add a note saying why. _(coach-members.js)_
 - Check what the credits pay for. _(coach-members.js)_
@@ -39,15 +46,21 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Enter a limit from 1 to 50. _(coach-setup.js)_
 - Full refund until (hours before) _(coach-setup.js)_
 - Use a link that starts with https://. _(coach-setup.js)_
-- Full refunds must end before (or when) refunds end. _(coach-setup.js, practice-scheduling.js)_
+- The full refund cutoff can't be later than the no-refund cutoff. _(coach-setup.js, practice-scheduling.js)_
 - Enter an email. _(coach-teamup.js)_
 - No account with that email yet. They need to sign up first. _(coach-teamup.js)_
 - Pick a record from the list. _(coach-teamup.js)_
-- Publication is still queued. Check the TeamUp import status before trying again. _(coach-teamup.js)_
+- The import is still waiting. Tap Check import status before trying again. _(coach-teamup.js)_
 - They're connected to two different accounts. Disconnect one first. _(coach-teamup.js)_
 - Couldn't read the file.… Nothing was changed. _(coach-usawp.js)_
 - CSV record … has a different number of fields than its header. _(csv.js)_
 - The CSV ends inside a quoted field. _(csv.js)_
+- Choose question, comment or concern. _(feedback.js)_
+- What is it? _(feedback.js)_
+- Write your message first. _(feedback.js)_
+- Your message _(feedback.js)_
+- Enter 1 to 100 practices. _(lifecycle.js)_
+- Enter 1 to 60 months. _(lifecycle.js)_
 - Couldn't read that file. Choose a play file, which ends in .json. _(plays.js)_
 - play… before it saved. _(plays.js)_
 - Add a place, a date, and a start before the end. _(practice-scheduling.js)_
@@ -62,7 +75,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Enter your first name. _(sign-in-view.js)_
 - Enter your password. _(sign-in-view.js)_
 - First name _(sign-in-view.js)_
-- Incorrect email or password. If you're coming from TeamUp, choose "Create an account" first — otherwise use "Forgot password?". _(sign-in-view.js)_
+- Incorrect email or password. If you're coming from TeamUp, choose "Create an account" first. Otherwise, use "Forgot password?". _(sign-in-view.js)_
 - Reset code _(sign-in-view.js)_
 - 6-digit code _(staff-view.js)_
 - Enter the 6-digit code from your authenticator app. _(staff-view.js)_
@@ -81,7 +94,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - You can't sign up right now. Talk to a coach for help. _(account-membership.js)_
 - Your last payment didn't go through. Stripe will try again, but your membership only covers practices until _(account-membership.js)_
 - Your membership is _(account-membership.js)_
-- Your membership payment didn't go through, so it isn't covering practices right now. Stripe will try again; open Manage billing to update your card or bank account, and it covers practices again as soon as a payment goes through. _(account-membership.js)_
+- Your membership payment didn't go through, so your membership isn't covering practices right now. Open Manage billing to update your card or bank account. Stripe will also try again. Your membership covers practices again once a payment goes through. _(account-membership.js)_
 - day… later. _(account-membership.js)_
 - tomorrow… unless a payment goes through. Open Manage billing to update your card or bank account. _(account-membership.js)_
 - … membership didn't go through, so it hasn't started. Buy it again below with a card or another bank account. _(account-membership.js)_
@@ -105,6 +118,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - them… when you're back online. _(coach-checkin.js)_
 - or …. _(coach-payments.js)_
 - Couldn't load _(coach-payments.js, practices-view.js)_
+- message… from members for the board _(coach-reports.js)_
 - Paused since _(coach-setup.js)_
 - …. Players can't book, join or claim from a waitlist, switch role, pay, or buy a membership or pack. _(coach-setup.js)_
 - (no name)… · … · no one by that name without an email _(coach-teamup.js)_
@@ -123,6 +137,10 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - card… confirmed _(coach-usawp.js)_
 - card… left for the next import _(coach-usawp.js)_
 - player… to choose their membership… skipped: clashed with another row _(coach-usawp.js)_
+- Safety and conduct _(feedback.js)_
+- To report harassment, abuse or an injury, go to _(feedback.js)_
+- Pool or coach cost missing for … of _(practice-costs.js)_
+- practice…. Add it below to see what those practices need to break even. _(practice-costs.js)_
 - This practice was canceled. _(practice-plan.js)_
 - Coach tools are locked until you finish two-step sign-in. _(practices-view.js)_
 - Copy link _(practices-view.js)_
@@ -138,7 +156,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - We can't reach the server. _(saved-schedule.js)_
 - You're offline. _(saved-schedule.js)_
 - Open Reports _(staff-view.js)_
-- need… a look. _(staff-view.js)_
+- need… review. _(staff-view.js)_
 - Couldn't load announcements. _(team-news.js)_
 - Payment missed: _(tournaments.js)_
 
@@ -162,15 +180,15 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Staff note saved. _(coach-members.js)_
 - Couldn't open the monthly focus. Try again. _(coach-practices.js)_
 - Couldn't load more. Check your connection and try again. _(coach-reports.js)_
-- Couldn't download that. Check your connection and try again. _(coach-reports.js, coach-teamup.js)_
+- Couldn't download that. Check your connection and try again. _(coach-reports.js, coach-teamup.js, staff-view.js)_
 - , … needing attention. _(coach-teamup.js)_
 - Choose only one … report at a time. Nothing was imported. _(coach-teamup.js)_
-- Couldn't confirm the import's status. Check the TeamUp summary before retrying. _(coach-teamup.js)_
+- Couldn't check whether the import finished. Check the TeamUp summary before trying again. _(coach-teamup.js)_
 - Import failed.… Nothing was imported. _(coach-teamup.js)_
-- Import failed.… The live import wasn't changed. _(coach-teamup.js)_
-- Published … _(coach-teamup.js)_
-- TeamUp publication failed. Check the TeamUp summary before trying again. _(coach-teamup.js)_
-- The import is still queued for atomic publication. Check TeamUp before trying again. _(coach-teamup.js)_
+- Import failed.… Your current TeamUp data hasn't changed. _(coach-teamup.js)_
+- Imported … _(coach-teamup.js)_
+- The TeamUp import failed. Check the TeamUp summary before trying again. _(coach-teamup.js)_
+- The import is still waiting. Tap Check import status before trying again. _(coach-teamup.js)_
 - member… in the renewal handoff _(coach-teamup.js)_
 - … doesn't look like a TeamUp export. Nothing was imported. _(coach-teamup.js)_
 - Couldn't load the steps. Check your connection and try again. _(practices-view.js)_
@@ -227,6 +245,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Opening secure checkout… _(account-membership.js, tournaments.js)_
 - Coaches can charge your saved card now. _(account.js)_
 - Coaches can no longer charge your card. _(account.js)_
+- Coaches can write to say hello. _(account.js)_
+- Coaches won't write to you if you stop coming. _(account.js)_
 - For safety, sign out and sign in again, then change your password. _(account.js)_
 - Lock-screen alerts will show a neutral preview on this device. _(account.js)_
 - Lock-screen alerts will show full details on this device. _(account.js)_
@@ -234,6 +254,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Password changed. _(account.js)_
 - are off. _(account.js)_
 - are on. _(account.js)_
+- Note removed. _(award-jar.js)_
+- Your note is in the jar. _(award-jar.js)_
 - Joining the waitlist… _(booking.js)_
 - Paid from your account credit. You're in. _(booking.js)_
 - Practice reminders are off. _(booking.js)_
@@ -249,12 +271,26 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - You're in. _(booking.js)_
 - You're in. Covered by your membership. _(booking.js)_
 - You're in. Paid with a credit. _(booking.js)_
+- staff_mark_contacted… is marked as contacted.… is marked as not contacted. _(checkin-radar.js)_
+- staff_set_no_check_ins… won't be suggested again.… is back on the list. _(checkin-radar.js)_
 - Positions saved. _(coach-checkin.js)_
 - Practice cohort saved. _(coach-checkin.js)_
 - Saved. No no-shows. _(coach-checkin.js)_
 - … Checked in.… Added, but check-in didn't save. Tap their name to retry. _(coach-checkin.js)_
 - Deadline removed. _(coach-club.js)_
 - Deadline saved. _(coach-club.js)_
+- Enter 0 to 90 days of notice. _(coach-club.js)_
+- Enter a quorum from 1% to 100%. _(coach-club.js)_
+- Voting list removed. _(coach-club.js)_
+- Voting list saved. _(coach-club.js)_
+- Voting rules saved. _(coach-club.js)_
+- Choose a first day. _(coach-cohorts.js)_
+- Choose a last day. _(coach-cohorts.js)_
+- Days of the week _(coach-cohorts.js)_
+- Enter 0 to 336 hours. _(coach-cohorts.js)_
+- Pick one or more weekdays. _(coach-cohorts.js)_
+- practice… changed. _(coach-cohorts.js)_
+- Saved. _(coach-cohorts.js, coach-members.js, coach-setup-club.js, coach-setup.js, feedback.js, lifecycle.js, practice-plan.js, practice-scheduling.js)_
 - turned off. _(coach-features.js)_
 - turned on. _(coach-features.js)_
 - Monthly focus saved. _(coach-focus.js)_
@@ -268,8 +304,11 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Their account credit is now …. _(coach-members.js)_
 - Unused credits taken back. _(coach-members.js)_
 - Done. They see their tools after a refresh and two-step sign-in. _(coach-members.js, coach-setup-club.js)_
-- Saved. _(coach-members.js, coach-setup-club.js, coach-setup.js, practice-plan.js, practice-scheduling.js)_
 - Tier saved. _(coach-members.js, coach-setup-plans.js)_
+- coach_invite_new_player… is invited. _(coach-new-players.js)_
+- coach_remove_new_player… is back on the list. _(coach-new-players.js)_
+- coach_remove_new_player… is off the list. _(coach-new-players.js)_
+- coach_set_cleared… can book any practice now. _(coach-new-players.js, lifecycle.js)_
 - Refund of … accepted by Stripe and still processing. _(coach-payments.js)_
 - Refunded … as account credit. _(coach-payments.js)_
 - Refunded …. Stripe emails the receipt. _(coach-payments.js)_
@@ -286,7 +325,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Canceled. _(coach-setup-club.js)_
 - Pool removed. _(coach-setup-club.js)_
 - Pool saved. _(coach-setup-club.js)_
-- Published. Earlier agreements still count; new players agree to this version. _(coach-setup-club.js)_
+- Published. Earlier agreements still count. New players agree to this version. _(coach-setup-club.js)_
 - Published. Players are asked to agree next time. _(coach-setup-club.js)_
 - Published. Players see it on their Account page. _(coach-setup-club.js)_
 - a coach… after signing up and confirming that email. _(coach-setup-club.js)_
@@ -299,10 +338,10 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Enter a limit from 1 to 50. _(coach-setup.js)_
 - Enter an email address. _(coach-setup.js)_
 - Full refund until (hours before) _(coach-setup.js)_
-- Full refunds must end before (or when) refunds end. _(coach-setup.js)_
 - Note updated. _(coach-setup.js)_
 - Paused. _(coach-setup.js)_
 - Resumed. _(coach-setup.js)_
+- The full refund cutoff can't be later than the no-refund cutoff. _(coach-setup.js)_
 - Use a link that starts with https://. _(coach-setup.js)_
 - held spot… got back the time lost. _(coach-setup.js)_
 - Connected. They confirm their details next time they open the app. _(coach-teamup.js)_
@@ -312,26 +351,29 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Noted. They won't be suggested again. _(coach-teamup.js)_
 - booking… matched to sessions. _(coach-teamup.js)_
 - people… newly connected, _(coach-teamup.js)_
+- Answer removed. Details it filled in are still there. _(coach-usawp.js)_
 - Couldn't apply the import. Try again. _(coach-usawp.js)_
 - Couldn't read the file.… Nothing was changed. _(coach-usawp.js)_
 - Couldn't save that answer. Try again. _(coach-usawp.js)_
-- Forgotten. Details already filled in stay. _(coach-usawp.js)_
 - Import applied. _(coach-usawp.js)_
-- Preview ready. Nothing changes until you press Apply. _(coach-usawp.js)_
+- Preview ready. Press Apply to save the changes. _(coach-usawp.js)_
 - Event canceled. _(events-view.js)_
 - Event saved. _(events-view.js)_
 - Removed from the volunteer record. _(events-view.js)_
 - Shift given up. _(events-view.js)_
 - Shift recorded for …. _(events-view.js)_
 - Shift taken. _(events-view.js)_
-- Introduction saved. _(lifecycle.js)_
-- Moved back to new.… is marked as welcomed. _(lifecycle.js)_
+- Added. It covers the next practice you sign up for. _(lifecycle.js)_
+- Enter 1 to 100 practices. _(lifecycle.js)_
+- Enter 1 to 60 months. _(lifecycle.js)_
 - Pause limits saved. _(lifecycle.js)_
 - Pause removed. _(lifecycle.js)_
 - Playing status set to Active. _(lifecycle.js)_
 - Your membership is paused for those days. _(lifecycle.js)_
 - Your next payment date is up to date. _(lifecycle.js)_
-- coach_set_cleared… can book any practice now. _(lifecycle.js)_
+- Answers saved. _(new-players.js)_
+- You've left the waitlist. _(new-players.js)_
+- You're on the waitlist. _(new-players.js, tournaments.js)_
 - Entry removed. _(off-stripe.js)_
 - Entry saved. _(off-stripe.js)_
 - Play saved. _(play-editor.js)_
@@ -344,6 +386,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - s… queued and will go out within the hour. _(pool-closure-dialog.js)_
 - s… sent. _(pool-closure-dialog.js)_
 - … failed; check Practices or Reports. _(pool-closure-dialog.js)_
+- Cost removed. _(practice-costs.js)_
+- Cost saved. _(practice-costs.js)_
 - Plan cleared. _(practice-plan.js)_
 - Plan saved. Players see it on the practice. _(practice-plan.js)_
 - Bootcamp added. _(practice-scheduling.js)_
@@ -361,7 +405,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Enter your first name. _(sign-in-view.js)_
 - Enter your password. _(sign-in-view.js)_
 - First name _(sign-in-view.js)_
-- Incorrect email or password. If you're coming from TeamUp, choose "Create an account" first — otherwise use "Forgot password?". _(sign-in-view.js)_
+- Incorrect email or password. If you're coming from TeamUp, choose "Create an account" first. Otherwise, use "Forgot password?". _(sign-in-view.js)_
 - Invalid login credentials _(sign-in-view.js)_
 - Password saved. _(sign-in-view.js)_
 - Reset code _(sign-in-view.js)_
@@ -379,6 +423,15 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Two-step sign-in done. Coach tools are open. _(staff-view.js)_
 - Waived. _(staff-view.js)_
 - to their _(staff-view.js)_
+- Changes saved. _(superlatives.js)_
+- Results shared. _(superlatives.js)_
+- Superlatives deleted. _(superlatives.js)_
+- Teammates can vote for you. _(superlatives.js)_
+- Vote removed. _(superlatives.js)_
+- Vote saved. _(superlatives.js)_
+- Voting has ended. _(superlatives.js)_
+- Voting is open. _(superlatives.js)_
+- Your name is off the list. _(superlatives.js)_
 - Announcement posted. _(team-news.js)_
 - Announcement removed. _(team-news.js)_
 - Choices saved. _(tournament-extras.js)_
@@ -391,7 +444,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Teams saved. _(tournaments.js)_
 - Tournament saved. _(tournaments.js)_
 - You have a Tsunami spot. _(tournaments.js)_
-- You're on the waitlist. _(tournaments.js)_
 - You're waiting for a team assignment. _(tournaments.js)_
 - coach_give_tournament_spot… has a spot. _(tournaments.js)_
 - coach_remove_tournament_player… was removed. _(tournaments.js)_
@@ -408,29 +460,38 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 
 ## Questions before doing something
 
+- Remove this note? _(award-jar.js)_
+- The note will be deleted. _(award-jar.js)_
 - Cancel spot _(booking.js)_
 - Cancel your spot? _(booking.js)_
 - Give up this spot? _(booking.js)_
-- Leave the waitlist? _(booking.js, tournaments.js)_
+- Leave the waitlist? _(booking.js, new-players.js, tournaments.js)_
 - Leave waitlist _(booking.js, tournaments.js)_
+- Coaches will see them under Asked not to be contacted. Any coach can undo this. _(checkin-radar.js)_
+- Did … ask not to be contacted? _(checkin-radar.js)_
+- Don't contact them _(checkin-radar.js)_
 - Balance … teams? _(coach-checkin.js)_
 - Switch to … teams? _(coach-checkin.js)_
 - This replaces current assignments and includes everyone in Unassigned. _(coach-checkin.js)_
 - player… from the removed teams to Unassigned? _(coach-checkin.js)_
 - Remove this deadline?… leaves Club records. _(coach-club.js)_
+- Remove this voting list? _(coach-club.js)_
+- If they have an invitation they haven't used, they lose it. The app doesn't tell them, and they can join the waitlist again. _(coach-new-players.js)_
+- Take off the waitlist _(coach-new-players.js)_
+- Take … off the waitlist? _(coach-new-players.js)_
 - Anyone on it goes back to automatic (Member or Drop In). _(coach-setup-plans.js)_
 - Delete the … tier? _(coach-setup-plans.js)_
 - Pause bookings and payments? _(coach-setup.js)_
 - Players can't book or pay until you resume. Payments already made are still recorded. _(coach-setup.js)_
-- An empty replacement report will clear its existing rows. _(coach-teamup.js)_
 - Combine with their other TeamUp record? _(coach-teamup.js)_
+- Import reports _(coach-teamup.js)_
+- Import these TeamUp reports?…. _(coach-teamup.js)_
 - Merge and connect _(coach-teamup.js)_
 - Merge these two TeamUp records?… and … become one record with both sets of sessions, payments and memberships. Later uploads, and signing up with either email, go to that record. This can't be undone here. _(coach-teamup.js)_
-- Publish TeamUp reports?…. _(coach-teamup.js)_
-- Publish reports _(coach-teamup.js)_
+- One of these reports is empty, so importing it deletes the rows you have for it now. _(coach-teamup.js)_
 - That account already has TeamUp history from …. Connecting … too merges the two records into one. Only do this if they are the same person. _(coach-teamup.js)_
 - Their TeamUp history no longer shows on that account and they aren't connected again automatically. The membership, unused credits and future bookings that came from TeamUp are taken back from that account. _(coach-teamup.js)_
-- …Publish these reports together? _(coach-teamup.js)_
+- …They replace the last upload of each report. _(coach-teamup.js)_
 - Apply this import? _(coach-usawp.js)_
 - This fills in details for … under Will fill in _(coach-usawp.js)_
 - card… marked Same person _(coach-usawp.js)_
@@ -443,6 +504,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Pause your membership? _(lifecycle.js)_
 - Practices from … through … won't be covered. Your next payment moves _(lifecycle.js)_
 - day… later. Once the pause starts, an admin can end it early. _(lifecycle.js)_
+- Leave the waitlist _(new-players.js)_
+- Stay on it _(new-players.js)_
+- This deletes your answers and any invitation you haven't used. A spot you've booked stays yours. _(new-players.js)_
 - Leave play editor? _(play-editor.js)_
 - Unsaved changes to this play will be lost. _(play-editor.js)_
 - Remove this play?… also leaves any practice plan it's in. _(plays.js)_
@@ -461,6 +525,14 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - They stay on the list and pay nothing. _(staff-view.js)_
 - Waive what … owes? _(staff-view.js)_
 - Remove …? _(staff-view.js, tournaments.js)_
+- Any award you won disappears for everyone. _(superlatives.js)_
+- Delete the … superlatives? _(superlatives.js)_
+- End voting _(superlatives.js)_
+- End voting now? _(superlatives.js)_
+- Nobody can vote or change a vote after this. _(superlatives.js)_
+- Take my name off _(superlatives.js)_
+- Take your name off? _(superlatives.js)_
+- The awards, votes and results are gone for everyone. _(superlatives.js)_
 - Give up spot _(tournaments.js)_
 - Give up your spot? _(tournaments.js)_
 - If that leaves a spot free, it goes to the next player waiting. _(tournaments.js)_
@@ -479,19 +551,21 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 ## Empty screens
 
 - Nothing here yet. Your payments will show up here. _(account.js)_
+- The jar is empty. _(award-jar.js)_
 - Couldn't load this list. Check your connection and reload the page. _(checkin-radar.js)_
+- No one in the last two months. _(checkin-radar.js)_
 - No one right now. _(checkin-radar.js)_
 - Check-in is for coaches. Ask an admin if you need access. _(coach-checkin.js)_
 - Couldn't load the roster (…). Check your connection and try again. _(coach-checkin.js)_
 - Emergency details need a connection. No sheet was saved on this device. _(coach-checkin.js)_
 - Loading the roster… _(coach-checkin.js)_
-- No confirmed players on this roster. _(coach-checkin.js)_
 - That session isn't in the list anymore. Pick another one. _(coach-checkin.js, practice-plan.js)_
 - Club records are off. Turn them on in Setup, under Features. _(coach-club.js)_
 - Everyone with current dues can vote. _(coach-club.js)_
 - No deadlines yet. _(coach-club.js)_
 - Nobody can vote yet. _(coach-club.js)_
 - Nobody matches. Try part of a name or email. _(coach-members.js, coach-teamup.js)_
+- Nobody is on the waitlist. _(coach-new-players.js)_
 - No payments match. Try another filter. _(coach-payments.js)_
 - No payments yet. _(coach-payments.js, history-view.js)_
 - Nothing scheduled. Add a practice to get started. _(coach-practices.js)_
@@ -507,25 +581,31 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Nothing yet. _(coach-reports.js)_
 - No memberships yet. _(coach-setup-plans.js)_
 - Nothing imported yet. _(coach-teamup.js)_
+- No confirmed players on this roster. _(deck-sheet.js)_
 - Club events aren't open right now. _(events-view.js)_
 - No events coming up. Somebody throw a party. _(events-view.js)_
+- No new messages. _(feedback.js)_
+- This page is turned off. _(feedback.js, safety.js)_
 - Nothing here yet. Try another filter. _(history-view.js)_
-- No introductions yet. _(lifecycle.js)_
 - Nothing recorded for this period. _(off-stripe.js)_
 - Not enough jobs for … here. Try All spots. _(play-quiz.js)_
 - This play doesn't have enough spot jobs for a quiz yet. _(play-quiz.js)_
 - No plays yet. Check back soon. _(plays.js)_
 - Plays open up after your first practice. See you in the water. _(plays.js)_
 - Read the new player guide _(plays.js)_
+- No costs entered yet. _(practice-costs.js)_
+- No practices in this period. _(practice-costs.js)_
 - No plan for this practice yet. _(practice-plan.js)_
 - No practices yet. Add one in Coach tools. _(practices-view.js)_
 - Nothing on the schedule. Go touch up your roots. _(practices-view.js)_
 - Your dance card is empty. Pick a practice under All. _(practices-view.js)_
 - Couldn't load the referee levels. Reload the page to try again. _(referees.js)_
-- This page is turned off. _(safety.js)_
 - Nothing on the schedule for the next four weeks. Check back soon. _(sign-in-view.js)_
 - No skills in this tier yet. _(skills.js)_
 - Checking two-step sign-in… _(staff-view.js)_
 - Coach tools are for coaches. Ask an admin if you need access. _(staff-view.js)_
+- No award has 2 votes for the same player. _(superlatives.js)_
+- No results to show. _(superlatives.js)_
+- No teammates have joined yet. Check back in a day or two. _(superlatives.js)_
 - No announcements. Get your gossip on deck. _(team-news.js)_
 - No upcoming tournaments. _(tournaments.js)_

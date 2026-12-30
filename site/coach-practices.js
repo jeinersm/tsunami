@@ -1,7 +1,7 @@
 // @ts-check
 // The admin Coach Practices overview. The shell supplies shared practice queries and navigation.
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
-import { F, h, money, plural, range } from "./view-helpers.js?v=__BUILD__";
+import { COHORTS, F, h, money, plural, range } from "./view-helpers.js?v=__BUILD__";
 
 export async function loadCoachPractices(
   current,
@@ -86,6 +86,7 @@ export function renderCoachPractices({ practices, coachSignups, refundIssues, no
         h("small", {
           text: [
             p.title,
+            p.cohort ? COHORTS[p.cohort] + " day" : "",
             p.fee ? money(p.fee) : "free",
             plural(count(p), "player"),
             count(p, "pending") ? count(p, "pending") + " paying" : "",

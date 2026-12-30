@@ -1,6 +1,6 @@
 // Coach tools, Setup: rules, tiers, agreements, memberships, pools and coaches.
 // Called by smoke.cjs.
-const { done, ok, openCoach, page } = require("../harness.cjs");
+const { done, ok, openCoach, openSetup, page } = require("../harness.cjs");
 const { OTHER, USAW } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
 
@@ -45,17 +45,33 @@ async function testSetup({ browser, base }) {
       pauseLog[1].p_paused === false,
     "setup: an admin pauses bookings with a note after confirming, then resumes them",
   );
-  for (const name of ["Agreements", "Memberships", "Pools", "Coaches"]) {
+  // One section shows at a time, and going back to one keeps what was typed there.
+  await t.p.locator("#c_drop_in").fill("17");
+  for (
+    const [section, names] of Object.entries({
+      "Players": ["Agreements"],
+      "Pools and staff": ["Pools", "Coaches"],
+      "Memberships": ["Memberships"],
+    })
+  ) {
+    await openSetup(t.p, section);
+    for (const name of names) {
+      ok(await t.p.getByRole("heading", { name, exact: true }).isVisible(), "setup: " + name);
+    }
     ok(
-      await t.p.getByRole("heading", { name, exact: true }).isVisible(),
-      "setup: " + name,
+      !(await t.p.getByRole("heading", { name: "Prices and rules" }).isVisible()),
+      "setup: " + section + " hides the other sections",
     );
   }
+  await openSetup(t.p, "Prices and booking");
+  ok(await t.p.locator("#c_drop_in").inputValue() === "17", "setup: changing section keeps what was typed");
+  await t.p.locator("#c_drop_in").fill("15");
   ok(
     !(await t.p.getByRole("heading", { name: "Tiers", exact: true }).count()),
     "setup: tiers hidden while they are off",
   );
   // Feature switches: off by default, turned on by the club's admins, and the screens follow without a reload.
+  await openSetup(t.p, "Features");
   const featuresBox = t.p.locator("#features");
   ok(
     /Player tiers/.test(await featuresBox.innerText()) &&
@@ -63,6 +79,7 @@ async function testSetup({ browser, base }) {
     "setup: Features lists player tiers, off to begin with",
   );
   await featuresBox.getByRole("button", { name: "Turn on player tiers" }).click();
+  await openSetup(t.p, "Players");
   await t.p.getByRole("heading", { name: "Tiers", exact: true }).waitFor();
   await t.p.getByRole("button", { name: "Add tier" }).click();
   const tierForm = await t.p.getByRole("dialog").innerText();
@@ -74,6 +91,7 @@ async function testSetup({ browser, base }) {
   await openCoach(t.p, "Members");
   await t.p.getByRole("button", { name: "Drop In", exact: true }).first().waitFor();
   await openCoach(t.p, "Setup");
+  await openSetup(t.p, "Features");
   await featuresBox.getByRole("button", { name: "Turn off player tiers" }).click();
   await featuresBox.getByRole("button", { name: "Turn on player tiers" }).waitFor();
   const featureLog = (await t.p.evaluate(() => window.__FIXTURES.log || [])).filter((x) => x[0] === "features");
@@ -84,6 +102,7 @@ async function testSetup({ browser, base }) {
   );
   // Complimentary is given on the Members tab and never sold: no price, no "null practices", and no Edit that can't
   // save.
+  await openSetup(t.p, "Memberships");
   const plansBox = t.p.locator("section").filter({
     has: t.p.getByRole("heading", { name: "Memberships", exact: true }),
   });
@@ -92,12 +111,13 @@ async function testSetup({ browser, base }) {
   });
   const compText = await compRow.innerText();
   ok(
-    /never for sale/.test(compText) &&
+    /not for sale/.test(compText) &&
       !/null/.test(await plansBox.innerText()) &&
       !(await compRow.getByRole("button", { name: "Edit" }).count()),
     'setup lists Complimentary as given by a coach, with no Edit and no "null practices": ' +
       compText.replace(/\s+/g, " "),
   );
+  await openSetup(t.p, "Prices and booking");
   ok(
     await t.p.getByText(/Last changed .* by Alex Park/).isVisible(),
     "settings show the last editor even after they leave staff",
@@ -111,7 +131,7 @@ async function testSetup({ browser, base }) {
   await t.p.locator("#c_late_refund_pct").fill("40");
   await t.p.locator("#c_full_refund_hours").fill("2");
   await t.p.getByRole("button", { name: "Save", exact: true }).click();
-  await t.p.getByText("Full refunds must end before (or when) refunds end.")
+  await t.p.getByText("The full refund cutoff can't be later than the no-refund cutoff.")
     .waitFor();
   ok(
     (await t.p.locator("#c_late_refund_pct").inputValue()) === "40" &&
@@ -177,6 +197,7 @@ async function testSetup({ browser, base }) {
       st2.quiet_start === "20:00" && st2.quiet_end === "09:00",
     "saving keeps the Olympic Club price, automatic promotion and quiet hours",
   );
+  await openSetup(t.p, "Players");
   await t.p.locator("section").filter({ hasText: "Agreements" }).locator(".li").filter({ hasText: "Privacy policy" })
     .getByRole("button", { name: "Publish" }).click();
   await t.p.locator("#ag_url").fill("https://tsunamipolo.org/privacy");
@@ -221,7 +242,7 @@ async function testSetup({ browser, base }) {
   await t.p.getByRole("dialog").getByRole("button", { name: "Publish" })
     .click();
   await t.p.getByText(
-    /Published\. Earlier agreements still count; new players agree to this version\./,
+    /Published\. Earlier agreements still count\. New players agree to this version\./,
   ).waitFor();
   const pubUsaw = t.calls.filter((c) =>
     c.type === "rpc" && c.name === "coach_publish_agreement" &&
@@ -267,6 +288,7 @@ async function testSetup({ browser, base }) {
   );
   await fixDialog.getByRole("button", { name: "Close" }).click();
   // Staff added by email before they have an account: waits until they sign up and confirm that email.
+  await openSetup(t.p, "Pools and staff");
   const coachesBox = t.p.locator("section").filter({
     has: t.p.getByRole("heading", { name: "Coaches", exact: true }),
   });

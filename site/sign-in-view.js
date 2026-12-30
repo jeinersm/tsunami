@@ -55,7 +55,7 @@ function checkEmailPanel() {
       { class: "tips" },
       h("li", { text: "It can take a minute. If you have more than one, open the newest." }),
       h("li", { text: "Not there? Look in spam. In Gmail, mark it as not spam first, or the link won't work." }),
-      h("li", { text: "If you already have an account, we won't send a confirmation email — sign in instead." }),
+      h("li", { text: "If you already have an account, you won't get this email. Sign in instead." }),
     ),
     h("button", {
       class: "btn block",
@@ -171,7 +171,7 @@ export function authView() {
         const mismatch = error.message === "Invalid login credentials";
         throw fieldError(
           mismatch
-            ? 'Incorrect email or password. If you\'re coming from TeamUp, choose "Create an account" first — otherwise use "Forgot password?".'
+            ? 'Incorrect email or password. If you\'re coming from TeamUp, choose "Create an account" first. Otherwise, use "Forgot password?".'
             : error.message,
           mismatch ? "Password" : null,
         );
@@ -290,23 +290,23 @@ export function authView() {
       ),
       installButton(),
     ),
-    publicSchedule(),
     h(
       "details",
       { class: "panel", id: "visiting-dropin" },
-      h("summary", { text: "Visiting from another club?" }),
+      h("summary", { text: "Visiting from another IGLA water polo club?" }),
       h("p", {
         class: "sub",
         text:
-          "IGLA+ and visiting water polo players are welcome at our indoor practices (MLK Jr. Pool and CCSF). Create an account above to book a $15 drop-in spot online.",
+          "Players visiting from other IGLA and water polo clubs are welcome at our indoor practices (MLK Jr. Pool and CCSF). Create an account above to book a $15 drop-in spot online.",
       }),
       h("p", {
         class: "sub",
         text:
-          "You'll need an active USA Water Polo Athlete membership or a free 14-day USAWP Trial before getting in the water.",
+          "You'll need an active USA Water Polo Athlete membership or a free 14-day USA Water Polo trial before getting in the water. Sign up for the trial at least two days before your first practice.",
       }),
-      h("a", { class: "link", href: "#new-player", text: "Pool locations & what to bring →" }),
+      h("a", { class: "link", href: "#new-player", text: "Pool locations and what to bring →" }),
     ),
+    publicSchedule(),
     h("div", { class: "row" }, reportProblemButton()),
   ];
 }

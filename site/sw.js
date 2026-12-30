@@ -11,6 +11,7 @@ const OFFLINE_FILES = [
   "offline.html",
   "offline-page.js?v=__BUILD__",
   "saved-schedule.js?v=__BUILD__",
+  "deck-sheet.js?v=__BUILD__",
   "swim-sets.js?v=__BUILD__",
   "deck-timer.js?v=__BUILD__",
   "view-helpers.js?v=__BUILD__",

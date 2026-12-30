@@ -57,18 +57,54 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
   await box.getByRole("button", { name: "Close" }).click();
   await done(t);
 
+  const ago = (days) =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date(Date.now() - days * 864e5));
+  const person = (user_id, name, reason, days) => ({
+    user_id,
+    name,
+    reason,
+    last_on: ago(days),
+    times: reason === "regular" ? 9 : 1,
+    email: user_id + "@example.test",
+    contacted_on: null,
+    contacted_by: null,
+    no_contact: false,
+  });
   const radar = [
-    { user_id: "r-1", name: "Remy Regular", reason: "regular", last_on: "2026-11-20", times: 9 },
-    { user_id: "r-2", name: "Nico Newcomer", reason: "newcomer", last_on: "2026-12-12", times: 1 },
+    person("r-1", "Remy Regular", "regular", 40),
+    person("r-3", "Lou Longago", "regular", 200),
+    person("r-2", "Nico Newcomer", "newcomer", 18),
   ];
   const coach = coachOnly();
   coach.radar = radar;
   t = await page(browser, base, coach, "#coach/reports");
-  text = await flat(t.p.locator("#radar"));
+  const quiet = t.p.locator("#radar");
+  text = await flat(quiet);
   ok(
-    /Regulars \(1\) Remy Regular Last came .*Nov 20.* · 9 practices in the 8 weeks before Newcomers \(1\) Nico Newcomer Came once, on .*Dec 12/
+    /Regulars \(2\) Remy Regular Last came .* · 9 practices in the 8 weeks before Email Mark contacted Don't contact Regulars away longer than two months \(1\) Newcomers \(1\) Nico Newcomer Came once, on /
       .test(text),
-    "check-in radar: a coach sees the regulars and newcomers who stopped coming",
+    "check-in radar: a coach sees who stopped coming, with people away longer folded away",
+  );
+  ok(
+    await quiet.getByRole("link", { name: "Email: Remy Regular" }).getAttribute("href") === "mailto:r-1@example.test",
+    "check-in radar: the coach writes the message in their own email",
+  );
+  await quiet.getByRole("button", { name: "Mark contacted: Remy Regular" }).click();
+  await t.p.getByText("Remy Regular is marked as contacted.").waitFor();
+  await quiet.getByText("Regulars already contacted (1)").click();
+  ok(
+    /Contacted by Cody Coach on Dec 20, 2026/.test(await flat(quiet)),
+    "check-in radar: the others see who wrote to someone and when",
+  );
+  await quiet.getByRole("button", { name: "Undo contacted: Remy Regular" }).click();
+  await quiet.getByRole("button", { name: "Mark contacted: Remy Regular" }).waitFor();
+  await quiet.getByRole("button", { name: "Don't contact: Nico Newcomer" }).click();
+  await t.p.getByRole("dialog").getByRole("button", { name: "Don't contact them" }).click();
+  await quiet.getByText("Asked not to be contacted (1)").click();
+  await quiet.getByRole("button", { name: "Undo: Nico Newcomer" }).waitFor();
+  ok(
+    /Newcomers \(0\) No one right now\./.test(await flat(quiet)),
+    "check-in radar: someone who asked not to be contacted leaves the list",
   );
   await done(t);
   const off = coachOnly();
@@ -78,6 +114,17 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
   ok(
     !(await t.p.locator("#radar").count()),
     "check-in radar: hidden while the feature is off",
+  );
+  await done(t);
+
+  t = await page(browser, base, fixtures(), "#account");
+  const choice = t.p.locator("#check-ins").getByLabel("Please don't contact me if I stop coming");
+  await choice.check();
+  await t.p.getByText("Coaches won't write to you if you stop coming.").waitFor();
+  await t.p.locator("#app:not(.busy)").waitFor();
+  ok(
+    await choice.isChecked() && t.calls.find((c) => c.name === "set_my_no_check_ins").values.p_no === true,
+    "check-ins: a player says not to contact them on the Account page",
   );
   await done(t);
 
