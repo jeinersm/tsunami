@@ -528,7 +528,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't load the roster (…). Check your connection and try again. _(coach-checkin.js)_
 - Emergency details need a connection. No sheet was saved on this device. _(coach-checkin.js)_
 - Loading the roster… _(coach-checkin.js)_
-- No confirmed players on this roster. _(coach-checkin.js)_
 - That session isn't in the list anymore. Pick another one. _(coach-checkin.js, practice-plan.js)_
 - Club records are off. Turn them on in Setup, under Features. _(coach-club.js)_
 - Everyone with current dues can vote. _(coach-club.js)_
@@ -551,6 +550,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Nothing yet. _(coach-reports.js)_
 - No memberships yet. _(coach-setup-plans.js)_
 - Nothing imported yet. _(coach-teamup.js)_
+- No confirmed players on this roster. _(deck-sheet.js)_
 - Club events aren't open right now. _(events-view.js)_
 - No events coming up. Somebody throw a party. _(events-view.js)_
 - Nothing here yet. Try another filter. _(history-view.js)_

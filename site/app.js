@@ -591,7 +591,13 @@ function refresh({ background = false, replace = false, updateRoster = false } =
       }
     } catch (e) {
       window.TSUNAMI_ERRORS?.caught(e);
-      if (current()) S.err = { screen, message: e.message || "Request failed." };
+      const message = e.message || "Request failed.";
+      if (view === "checkin" && noAnswer(message) && current()) {
+        await loadCoach().catch(() => {});
+        const saved = current() && coachCheckin?.readSaved(ci, S.practices.find((p) => p.id === ci?.id), message);
+        if (saved) Object.assign(S, saved, { readyScreen: screen });
+      }
+      if (current()) S.err = { screen, message };
     } finally {
       if (current()) {
         activeRefresh = null;
@@ -863,6 +869,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
         back,
         nav,
         loadError || loading(words[S.view], S.view !== "practices"),
+        ...(offline && S.view === "checkin" && (!S.me || isStaff()) ? coachCheckin.savedPanels() : []),
         list,
       ]
         .filter(Boolean),

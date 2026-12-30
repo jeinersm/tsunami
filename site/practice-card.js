@@ -162,7 +162,17 @@ function tile(p, b, role) {
     onclick: canTap ? () => claim(p, role) : null,
   }, inner);
 }
+const owesFor = (s) => s.status === "confirmed" && !!s.owed_since && !s.paid_via && s.amount_cents > 0;
 function paidLine(s) {
+  if (owesFor(s)) {
+    return h(
+      "div",
+      { class: "msg warn" },
+      h("b", { text: "You owe " + money(s.amount_cents) }),
+      "A coach added you, and you haven't paid yet. If you shouldn't owe this, ask a coach.",
+      h("div", { class: "acts" }, payOwedButton()),
+    );
+  }
   if (s.paid_via === "stripe") {
     const pay = S.practicePayments.find((x) =>
       x.signup_id === s.id && x.kind === "drop_in" && x.stripe_id === s.stripe_payment_intent
@@ -331,12 +341,13 @@ function spotPanel(p, b) {
             onclick: () => switchRole(s),
           })
           : null,
-        h("button", { class: "btn sm out", text: "Cancel spot", onclick: () => cancelMine(b.me) }),
+        // The database won't cancel a spot they still owe for.
+        owesFor(s) ? null : h("button", { class: "btn sm out", text: "Cancel spot", onclick: () => cancelMine(b.me) }),
       ),
     );
     kids.push(myCheckinLine(p, s));
     kids.push(paidLine(s));
-    kids.push(refundLine(p, s));
+    if (!owesFor(s)) kids.push(refundLine(p, s));
     if (!justIn) {
       kids.push(
         h(
