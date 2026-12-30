@@ -6,6 +6,7 @@ import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { dialogOpened, showProblem } from "./problems.js?v=__BUILD__";
 import {
   add,
+  COHORTS,
   F,
   fill,
   h,
@@ -187,6 +188,8 @@ export const normPractice = (r) => ({
   eligibleTiers: r.eligible_tiers || [],
   opensByTier: r.opens_by_tier !== false,
   types: r.types || [],
+  cohort: r.cohort || null,
+  cohortRule: r.cohort_limit || null, // on the schedule for visitors; signed in, it is in S.settings
   raw: r,
 });
 export const KIND = {
@@ -196,6 +199,12 @@ export const KIND = {
   bootcamp: "bootcamp",
 };
 export const typeNames = (p) => p.types.map((x) => PRACTICE_TYPES[x]).filter(Boolean);
+// A cohort's day (20270104010000). The database applies the rule; this only says whose day it is.
+export const cohortDay = (p) => {
+  if (!p.cohort) return null;
+  const rule = p.cohortRule || S.settings?.cohort_days;
+  return COHORTS[p.cohort] + (rule === "only" ? " only" : rule === "first" ? " first" : " day");
+};
 export const isEvent = (p) => p.kind === "event";
 export const named = (p) => p.kind !== "practice"; // events, Olympic Club and bootcamps can have their own name
 export const label = (p) => (named(p) && p.name ? p.name : p.title);

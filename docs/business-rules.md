@@ -157,6 +157,10 @@ Migration from TeamUp
   settings, members list or practice changes. Checks: `is_admin()`, `is_staff()` (admin or coach); `is_coach()` is kept
   for the ~150 older checks and now means admin. Bootstrap the first admin in SQL: `update profiles set role='admin'
   where email='james@...';` then use `coach_set_role(email, role)` (admins only; the last admin can't be demoted).
+  There are only these two levels (James, Dec 28): officers fill in for each other, so no report is locked to a title.
+  Instead, Reports, Activity says who used what (20270102010000): who opened the Money or Treasurer report (once per 30
+  minutes for the same dates), downloaded members' details or copied their emails, and gave refunds. **Money and
+  downloads** shows only those. A file with members' details isn't saved unless its line is. Kept for two years.
   Both levels need two-step sign-in in the session (JWT `aal` = `aal2`); the Edge Functions treat every power as an
   admin power (`staffStatus` in `_shared/claims.ts`). Ship 023–026, the Edge Functions and the site together: an admin
   is refused by Edge Functions still checking for `coach`.
@@ -178,7 +182,7 @@ Migration from TeamUp
 - Admins set practice cohorts in the expanded check-in row. A is Nauti Nymphs, B is Merthems and C is Otters.
   Auto-balance mixes cohorts across two to four teams. With four teams, staff can instead keep A on the first
   pair and C on the second, with B filling gaps. Players without a cohort fill the smallest teams last.
-  Practice cohorts are independent of billing and signup eligibility.
+  Practice cohorts are independent of billing. They matter for signups only on a cohort day (below).
 - Any coach can mark who plays set, who plays hole D and who is left-handed, in the same row. Auto-balance spreads them
   over the teams by swapping players of the same cohort, so team sizes and cohort mixes stay as they were. The mix of
   who is here (or signed up, before the first check-in) shows at the top of check-in. Players don't see any of this.
@@ -204,6 +208,10 @@ Migration from TeamUp
   up. A paused membership still counts as current dues; the board has not confirmed that.
 - Club deadlines: a pool safety meeting is due again 90 days after the last one. Coaches' certifications leave with their
   account when it closes, and are in their "Download my data".
+- Check-in radar (`attrition_radar`, on; a year since 20270103020000): the app sends nothing, a coach writes. A contact
+  counts until the person comes to another practice, and is deleted after a year or when the account closes. "Please don't
+  contact me" (`profiles.no_check_ins`) can come from the player or from staff they told; staff can take back only what
+  staff saved.
 - Practice leads (built Dec 28 in 20261229120000): a coach or an admin. Closing the lead's account clears them from
   practices still to come. A pool's notes reach a practice by the pool's name, and only players with a spot see them.
 - Club events (built Dec 28 in 20261229150000): one guest each at most, and none at a members-only event. Taking a shift
@@ -268,6 +276,21 @@ Migration from TeamUp
   Francisco. Default rules: staff, players with linked TeamUp history and accounts made before the rule was turned on
   count as cleared, though an admin can hold one back; tournaments wait for an admin under both rules; an invite gets
   past it for one practice; coaches can add walk-ins; spots, holds and waitlist places people already have stay theirs.
+- Cohort days (James, Dec 30: a setting, so the board can choose; built in 20270104010000). An admin says which cohort a
+  practice is for (`practices.cohort`), one at a time or for a run of weekdays. Setup, "Cohort days"
+  (`settings.cohort_days`) says what that means: no limit (the start), that cohort first and everyone else from
+  `settings.cohort_first_hours` before the practice (48 to begin with), or that cohort only. Default rules: admins, the
+  practice's lead and anyone invited to it can always book; a player without a cohort counts as everyone else; coaches
+  can add walk-ins; spots, holds and waitlist places people already have stay theirs. The card and the public schedule
+  name the cohort under every rule. Players can't see their cohort anywhere else, but with "that cohort only" the message
+  that turns them away names theirs, or says they have none. Setup lists the active players without a cohort (a
+  membership, or a practice in the last 60 days or coming up).
+- New player waitlist (`waitlist_intake`, off until an admin turns it on; built in 20270103010000). Stages: applied,
+  invited (a practice to come), tried it (a first practice, in the app or TeamUp) and cleared (`profiles.cleared`, the
+  same answer the new-account setting uses). Only accounts nobody has cleared can join; while new accounts can book
+  anything, that means people who haven't been to a practice. Default rules: an invitation lets them book that one
+  practice without holding a spot, and a new one replaces it; a canceled or missed practice puts them back to applied; a
+  host is staff or someone who has been to a practice; leaving the list, or closing the account, deletes the answers.
 - Suspensions (James, Dec 28; built in 20261229230000). An admin blocks someone on the Members page, with an optional
   last day (`profiles.tier_until`). While blocked they can't book or join a tournament, and see nobody else's name on
   rosters, tournaments or club events, whatever "Who sees names" says. They can still sign in and pay what they owe. The
@@ -279,6 +302,19 @@ Migration from TeamUp
 - Reasons for aid (`grant_reason` on discount codes, Complimentary and coaches' credits): Financial aid
   (`scholarship`), Board member discount (`board_50`), Coach, Promotion or Other. The Treasurer report adds up the value
   by reason; free practices and credits are valued at the practice's drop-in price.
+- Money reports stay the same (20270102020000). A membership payment saves the days it paid for
+  (`payments.covers_from`, `covers_through`), a confirmed spot saves why it was aided (`signups.aid_reason`), a code
+  used on a membership saves its reason (`discount_uses.grant_reason`), and a TeamUp membership saves its term
+  (`carried_terms`). The Treasurer report reads those, so a renewal, a new price or a changed reason only affects what
+  comes after it. Three things still move past figures, on purpose: Stripe's fee arriving, corrected TeamUp dates, and
+  corrected attendance. Pausing a membership doesn't move the days its payment covered. Payments from before this
+  without known days are left out of deferred revenue.
+- What a practice costs (20270102030000). Admins enter what each pool and its coaches cost, per hour or per practice,
+  with the first day it applies (`practice_costs`), so a new price leaves earlier practices alone. A cost nobody entered
+  is shown as missing, never as $0, and that practice gets no difference or break-even. Money in is what was paid for the
+  practice after refunds and card fees, a bootcamp pack's price per session, and the members' share: each month's dues
+  split evenly across that month's member visits. Break-even divides the cost by what the average person brought in that
+  month. A membership refund lowers every month that payment covered.
 - Never edit a migration that has been applied: commit 166672a changed `001_schema.sql` after it was applied, so its
   fixes never reached the database (019 re-applies them). A missing `)` in `tests/db_test.sql` had also hidden that and
   the 60 lines of tests after it; run the tests with `-v ON_ERROR_STOP=1` so a broken line stops the run.

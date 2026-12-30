@@ -19,7 +19,7 @@ async function testFreePractice({ browser, base, page, done, ok, fixtures, coach
   await card.waitFor({ state: "detached" });
   ok(
     t.calls.filter((c) => c.name === "claim_comeback_practice").length === 1 &&
-      !t.calls.some((c) => ["my_welcome_back", "my_intro"].includes(c.name)),
+      !t.calls.some((c) => ["my_welcome_back", "my_new_player_waitlist"].includes(c.name)),
     "free practice back: a player adds it with one tap, and the card goes away",
   );
   await done(t);

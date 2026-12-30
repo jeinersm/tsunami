@@ -164,7 +164,7 @@ export async function cancelMine(s) {
   }
   const wait = quote?.status === "waitlist", held = quote?.status === "pending";
   const details = quote?.text ||
-    "The refund amount is unavailable. If you cancel, the club’s cancellation rules will still apply.";
+    "Couldn't work out your refund. If you cancel, the club's refund rules still apply.";
   const ok = await ask(
     wait ? "Leave the waitlist?" : held ? "Give up this spot?" : "Cancel your spot?",
     details,

@@ -2,7 +2,7 @@
 // Staff tools on the schedule and the Coach tools shell: two-step sign-in, a practice's roster and attendance, adding
 // a player after a session, what is owed, and loading Coach tools' code (only for staff) and wiring its tabs.
 import { fieldError } from "./problems.js?v=__BUILD__";
-import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
+import { client as sb, fn, logExport, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   ask,
   birthdayText,
@@ -153,7 +153,7 @@ function twoStepPanel() {
   const verified = ((S.mfa.factors && S.mfa.factors.totp) || []).filter((f) => f.status === "verified");
   const help = explain(
     "Lost your phone? You can set this up again.",
-    "Whoever manages the club's Supabase project can remove your two-step sign-in (Authentication, Users, your account), then you set it up again here.",
+    "Ask whoever manages the club's Supabase project to remove your two-step sign-in (Authentication, Users, your account). Then set it up again here.",
   );
   if (S.mfa.err) {
     return h(
@@ -278,7 +278,11 @@ export function manageBlock(p) {
           class: "btn sm",
           text: "Copy emails",
           onclick: () =>
-            copyEmails(rows.filter((s) => s.status !== "waitlist").map((s) => (S.profiles[s.user_id] || {}).email)),
+            copyEmails(
+              rows.filter((s) => s.status !== "waitlist").map((s) => (S.profiles[s.user_id] || {}).email),
+              "roster_emails",
+              p.id,
+            ),
         }),
         rosterTools((S.staffRows || []).filter((s) => s.practice_id === p.id), p, false),
         p.cancelled
@@ -469,7 +473,12 @@ function rosterPaid(s) {
 function rosterTools(rows, p, copyOk = true) {
   if (!rows.length) return null;
   const going = rows.filter((s) => s.status === "confirmed"), caps = p.kind === "event";
-  const csv = () =>
+  const csv = async () => {
+    try {
+      await logExport("roster", { practice: p.id });
+    } catch (e) {
+      return toast(e.message || "Couldn't download that. Check your connection and try again.", true);
+    }
     downloadCsv(
       "sf-tsunami-roster-" + pacificDate(p.start) + ".csv",
       caps ? [...ROSTER_HEAD, ...CAP_HEAD] : ROSTER_HEAD,
@@ -495,12 +504,17 @@ function rosterTools(rows, p, copyOk = true) {
         ...(caps ? CAP_HEAD.map((_, i) => s.cap_numbers?.[i] ?? "") : []),
       ]),
     );
+  };
   return h(
     "div",
     { class: "btns roster-tools" },
     h("button", { class: "btn sm", text: "Download roster", onclick: csv }),
     copyOk
-      ? h("button", { class: "btn sm", text: "Copy emails", onclick: () => copyEmails(going.map((s) => s.email)) })
+      ? h("button", {
+        class: "btn sm",
+        text: "Copy emails",
+        onclick: () => copyEmails(going.map((s) => s.email), "roster_emails", p.id),
+      })
       : null,
   );
 }
@@ -674,13 +688,15 @@ async function waiveOwed(signupId, name) {
   }
 }
 // For Google Groups or Gmail: one list, comma-separated, to paste into Bcc.
-async function copyEmails(list) {
+// Copying a list is noted in Reports, Activity. The copy comes first: Safari allows it only straight after the tap.
+async function copyEmails(list, what, practice) {
   const emails = [...new Set(list.filter(Boolean))];
   if (!emails.length) {
     toast("No emails to copy yet.", true);
     return;
   }
   const text = emails.join(", ");
+  if (what) logExport(what, { practice }).catch((e) => window.TSUNAMI_ERRORS?.caught(e));
   try {
     await navigator.clipboard.writeText(text);
     toast("Copied " + emails.length + " email" + (emails.length === 1 ? "" : "s") + ". Paste them into Bcc.");
@@ -889,6 +905,7 @@ function createCoachTools(mods) {
 
   coachReports = mods.reports.createCoachReports({
     act,
+    ask,
     modal,
     render,
     refresh,
@@ -1007,7 +1024,7 @@ export function coachView() {
       h("a", { href: "#practices", class: "link", text: "← Practices" }),
       h("p", {
         class: "muted",
-        text: "Rosters, with no-show marking, are under each practice (Roster and attendance).",
+        text: "To see a roster or mark no-shows, open a practice and tap Roster and attendance.",
       }),
       ...(S.rep && S.rep.weeks ? coachReports.attendanceView(S.rep) : [loading("Loading…")]),
     ];
@@ -1017,7 +1034,9 @@ export function coachView() {
       isAdmin() && (S.settings?.new_account_booking || "any") !== "any"
         ? coachData.later((m) => m.accountsToClear(act))
         : null,
-      isAdmin() && featureOn("waitlist_intake") ? coachData.later((m) => m.introsPanel(act)) : null,
+      isAdmin() && featureOn("waitlist_intake")
+        ? coachData.later((m) => m.newPlayersPanel(act), "coach-new-players")
+        : null,
       ...coachMembers.view({
         members: S.members,
         days: S.membersDays,
@@ -1050,7 +1069,7 @@ export function coachView() {
     ? h(
       "div",
       { class: "banner bad", role: "status" },
-      h("span", { text: plural(bad, "problem") + " " + (bad === 1 ? "needs" : "need") + " a look. " }),
+      h("span", { text: plural(bad, "problem") + " " + (bad === 1 ? "needs" : "need") + " review. " }),
       h("a", { href: "#coach/reports", text: "Open Reports", onclick: coachReports.showProblems }),
     )
     : null;

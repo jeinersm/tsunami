@@ -30,6 +30,13 @@ export async function q(promise) {
 }
 // Database functions raise plain-English messages ("Signups have not opened yet."), shown to the player as is.
 export const rpc = (name, args) => q(client.rpc(name, args || {}));
+/**
+ * Adds a line to Reports, Activity saying who took members' details out of the app. Call it before saving the file:
+ * with no line there is no file.
+ * @param {string} what @param {{ practice?: string, from?: string, to?: string }} [about]
+ */
+export const logExport = (what, { practice, from, to } = {}) =>
+  rpc("staff_log_export", { p_what: what, p_practice: practice || null, p_from: from || null, p_to: to || null });
 export async function fn(name, body) {
   const { data, error } = await client.functions.invoke(name, { body });
   if (error) {

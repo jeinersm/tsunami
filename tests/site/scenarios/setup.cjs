@@ -92,7 +92,7 @@ async function testSetup({ browser, base }) {
   });
   const compText = await compRow.innerText();
   ok(
-    /never for sale/.test(compText) &&
+    /not for sale/.test(compText) &&
       !/null/.test(await plansBox.innerText()) &&
       !(await compRow.getByRole("button", { name: "Edit" }).count()),
     'setup lists Complimentary as given by a coach, with no Edit and no "null practices": ' +
@@ -111,7 +111,7 @@ async function testSetup({ browser, base }) {
   await t.p.locator("#c_late_refund_pct").fill("40");
   await t.p.locator("#c_full_refund_hours").fill("2");
   await t.p.getByRole("button", { name: "Save", exact: true }).click();
-  await t.p.getByText("Full refunds must end before (or when) refunds end.")
+  await t.p.getByText("The full refund cutoff can't be later than the no-refund cutoff.")
     .waitFor();
   ok(
     (await t.p.locator("#c_late_refund_pct").inputValue()) === "40" &&
@@ -221,7 +221,7 @@ async function testSetup({ browser, base }) {
   await t.p.getByRole("dialog").getByRole("button", { name: "Publish" })
     .click();
   await t.p.getByText(
-    /Published\. Earlier agreements still count; new players agree to this version\./,
+    /Published\. Earlier agreements still count\. New players agree to this version\./,
   ).waitFor();
   const pubUsaw = t.calls.filter((c) =>
     c.type === "rpc" && c.name === "coach_publish_agreement" &&

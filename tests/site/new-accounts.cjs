@@ -31,7 +31,7 @@ async function testNewAccounts(
     "setup: new accounts start with any practice",
   );
   await panel.getByLabel("Saturdays only, until cleared").check();
-  await panel.getByRole("button", { name: "Save what new accounts can book" })
+  await panel.getByRole("button", { name: "Save new account setting" })
     .click();
   await t.p.getByText("Saved.", { exact: true }).waitFor();
   ok(

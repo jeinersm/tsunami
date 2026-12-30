@@ -893,6 +893,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
         : null,
       safety: featureOn("incident_reporting"),
       season: S.season,
+      checkIns: featureOn("attrition_radar"),
       extras: (S.extras || []).map((draw) => draw?.()),
       email: S.session.user.email,
       staffRole: isStaffRole(),

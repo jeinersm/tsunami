@@ -99,6 +99,30 @@ async function testSchedule({ browser, base }) {
   );
   // Before signing in: the next four weeks, how full each is, the price and when signups open, and never who.
   await t.p.getByRole("heading", { name: "Coming up" }).waitFor();
+  const visitingBetweenAuthAndSchedule = await t.p.evaluate(() => {
+    const a = document.getElementById("auth"),
+      v = document.getElementById("visiting-dropin"),
+      s = document.getElementById("schedule");
+    return Boolean(
+      a && v && s &&
+        a.getBoundingClientRect().bottom <= v.getBoundingClientRect().top &&
+        v.getBoundingClientRect().bottom <= s.getBoundingClientRect().top,
+    );
+  });
+  ok(
+    visitingBetweenAuthAndSchedule &&
+      !(await t.p.locator("#visiting-dropin").evaluate((el) => el.open)),
+    "sign-in screen shows the visiting player panel closed between Sign in and Coming up",
+  );
+  await t.p.locator("#visiting-dropin summary").click();
+  const visitingText = await t.p.locator("#visiting-dropin").innerText();
+  ok(
+    /Visiting from another IGLA water polo club\?/.test(visitingText) &&
+      /free 14-day USA Water Polo trial/.test(visitingText) &&
+      /at least two days before your first practice/.test(visitingText) &&
+      await t.p.locator('#visiting-dropin a[href="#new-player"]').isVisible(),
+    "opening the visiting player panel explains drop-in, the two-day USA Water Polo trial, and links to #new-player",
+  );
   const sched = (id) => t.p.locator("#schedule #p-" + id).innerText().then((x) => x.replace(/\s+/g, " "));
   ok(
     /27\/28 field · 1\/4 goalies/.test(await sched("pub-open")) &&
@@ -153,7 +177,7 @@ async function testSchedule({ browser, base }) {
   ).waitFor();
   ok(
     await t.p.getByText(
-      /choose "Create an account" first — otherwise use "Forgot password\?"/,
+      /choose "Create an account" first\. Otherwise, use "Forgot password\?"/,
     )
       .isVisible() &&
       await t.p.getByRole("heading", { name: "Sign in" }).isVisible(),
@@ -247,7 +271,7 @@ async function testSchedule({ browser, base }) {
     await sent.waitFor();
     ok(
       /pat@example\.test/.test(await sent.innerText()) && /spam/.test(await sent.innerText()) &&
-        /If you already have an account, we won't send a confirmation email/.test(await sent.innerText()) &&
+        /If you already have an account, you won't get this email/.test(await sent.innerText()) &&
         await again.isDisabled() && !(await t.p.getByRole("button", { name: "Create account", exact: true }).count()),
       "sign-up: the form gives way to where the email went, what to do if it's missing, and no second try for a minute",
     );
