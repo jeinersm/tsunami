@@ -159,7 +159,8 @@ const DETAILS = {
   first_name: "Jamie",
   last_name: "Rivera",
   phone: "4155550100",
-  birthday: "1990-01-01",
+  // Far from the day the tests run, so only the tests that ask for a birthday week (site/seasonal.js) see one.
+  birthday: [0, 11].includes(new Date().getMonth()) ? "1990-08-19" : "1990-01-01",
   gender: "Non-binary",
   pronouns: "they/them",
   address_line1: "1 Main St",
@@ -207,8 +208,6 @@ const USAW2 = {
   ],
 };
 function fixtures(over = {}) {
-  // Half a year from a birthday week, whatever day the tests run, so only the tests that ask for one see it.
-  const birthday = [0, 11].includes(new Date().getMonth()) ? "1990-07-01" : DETAILS.birthday;
   const base = {
     session: { access_token: "t", user: { id: ME, email: "me@example.test" } },
     signInAs: ME,
@@ -240,7 +239,6 @@ function fixtures(over = {}) {
         id: ME,
         email: "me@example.test",
         ...DETAILS,
-        birthday,
         code_of_conduct_at: "2026-01-01T00:00:00Z",
         role: "player",
         stripe_customer_id: null,

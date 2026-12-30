@@ -288,8 +288,8 @@ async function testSeasonal({ browser, base }) {
       ["2027-05-15T18:00:00Z", "eurovision", "Douze points"],
       ["2027-05-16T18:00:00Z", "rainbow", "Harvey Milk Day"],
       ["2027-05-22T18:00:00Z", "rainbow", "Harvey Milk Day"],
-      ["2027-06-20T18:00:00Z", "rings", "Marriage Equality Day"],
-      ["2027-06-26T18:00:00Z", "rings", "Marriage Equality Day"],
+      ["2027-06-20T18:00:00Z", "rings", "Marriage Equality"],
+      ["2027-06-26T18:00:00Z", "rings", "Marriage Equality"],
       ["2027-07-19T18:00:00Z", "dore", "Dore Alley week"],
       ["2027-07-25T18:00:00Z", "dore", "Dore Alley week"],
       // Four in a row, each pushed on by the one before.
@@ -304,8 +304,8 @@ async function testSeasonal({ browser, base }) {
       ["2027-10-14T18:00:00Z", "rainbow", "Coming Out Day"],
       ["2027-10-25T18:00:00Z", "halloween", "Happy Halloween"],
       ["2027-11-01T06:00:00Z", "halloween", "Happy Halloween"],
-      ["2027-11-14T18:00:00Z", "trans-day", "Day of Remembrance"],
-      ["2027-11-20T18:00:00Z", "trans-day", "Day of Remembrance"],
+      ["2027-11-14T18:00:00Z", "trans-day", "Remembrance"],
+      ["2027-11-20T18:00:00Z", "trans-day", "Remembrance"],
       ["2027-11-25T18:00:00Z", "ribbon", "World AIDS Day"],
       ["2027-12-01T18:00:00Z", "ribbon", "World AIDS Day"],
     ]
@@ -384,7 +384,7 @@ async function testSeasonal({ browser, base }) {
     await t.p.locator("#birthday-card").waitFor();
     ok(
       await words(t, "#birthday-card") === said && await iced(t) &&
-        await subtitle(t) === (said.startsWith("Happy") ? "Happy birthday" : "Happy birthday week"),
+        await subtitle(t) === (said.startsWith("Happy") ? "Happy birthday" : "Birthday week"),
       "birthday: born " + birthday + ", on " + iso.slice(0, 10) + ": " + await words(t, "#birthday-card"),
     );
     await done(t);

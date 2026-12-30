@@ -50,14 +50,14 @@ const HOLIDAYS = [
   { on: () => "04-26", look: "lesbian", label: "Lesbian Visibility" },
   { on: (year) => EUROVISION[year], look: "eurovision", label: "Douze points" },
   { on: () => "05-22", look: "rainbow", label: "Harvey Milk Day" },
-  { on: () => "06-26", look: "rings", label: "Marriage Equality Day" },
+  { on: () => "06-26", look: "rings", label: "Marriage Equality" },
   { on: (year) => sunday(year, "07-31"), look: "dore", label: "Dore Alley week", bar: BLACK },
   { on: () => "09-23", look: "bi", label: "Bi Visibility Week" },
   { on: (year) => sunday(year, "09-30"), look: "folsom", label: "Folsom week", bar: BLACK },
   { on: (year) => sunday(year, "10-07"), look: "rainbow", label: "Castro Street Fair" },
   { on: () => "10-11", look: "rainbow", label: "Coming Out Day" },
   { on: () => "10-31", look: "halloween", label: "Happy Halloween", bar: "#1c1210" },
-  { on: () => "11-20", look: "trans-day", label: "Day of Remembrance", solemn: true },
+  { on: () => "11-20", look: "trans-day", label: "Remembrance", solemn: true },
   { on: () => "12-01", look: "ribbon", label: "World AIDS Day", solemn: true },
 ];
 function holiday() {
@@ -122,7 +122,7 @@ export function label() {
   if (splish()?.week) return "Splish week";
   const day = holiday();
   if (day) return day.label;
-  if (isMyBirthdayWeek()) return daysToMyBirthday() ? "Happy birthday week" : "Happy birthday";
+  if (isMyBirthdayWeek()) return daysToMyBirthday() ? "Birthday week" : "Happy birthday";
   if (inJune()) return "Happy Pride";
   return trip && trip.days <= COUNTDOWN ? "Montreal in " + plural(trip.days, "day") : null;
 }
