@@ -11,7 +11,8 @@ minutes and the player goes straight to Stripe Checkout. `confirmed` (membership
 practice) needs no payment. `waitlist` shows their place. Signups open 7 days before. When a spot opens more than 3
 hours before the start, the next waitlisted member whose membership covers it is signed up automatically; otherwise the
 next person gets 30 minutes to claim it (and pay), with a "A spot opened" banner. From 8 PM to 9 AM claim windows and
-cancel cutoffs stop counting. Unpaid holds are released by a cron job every 5 minutes. If a payment arrives after the
+cancel cutoffs stop counting. In the last 3 hours each turn is 15 minutes, and in the last 30 minutes the spot goes to
+the first person to claim it. Unpaid holds are released by a cron job every minute. If a payment arrives after the
 spot is gone, the webhook refunds it in full automatically.
 
 Refunds when a player cancels (TeamUp's rule, Dec 12; set in Coach tools, Setup, and locked on a practice once anyone
@@ -50,11 +51,19 @@ Waitlist and sign-up timing (TeamUp defaults; coaches can change each in Setup)
 - Sign-ups open **7 days** before start, for everyone (replaces 14 days).
 - A spot opening **more than 3 h** before start: the next waitlisted member with a valid membership (practices left this
   month, or Complimentary) is signed up automatically.
-- Inside 3 h, and for anyone who has to pay: the next person gets **30 minutes** to claim and pay (replaces the 2-hour hold).
-- **8 PM to 9 AM**: claim windows and cancel cutoffs stop counting.
+- Anyone who has to pay gets **30 minutes** to claim and pay (replaces the 2-hour hold).
+- **8 PM to 9 AM**: those 30 minutes and cancel cutoffs stop counting.
+- **Last 3 h** before start (James, Dec 30): the next person gets **15 minutes**, at any time of day. An offer made earlier
+  ends when the last 3 hours begin, so nobody holds a Friday night spot into Saturday morning.
+- **Last 30 minutes** before start (James, Dec 30): the first person to claim an open spot gets it. Everyone waiting is told
+  once each time a spot opens. Example for a 10 AM practice: turns of 15 minutes from 7:00 to 9:30, then first to claim.
 - Each promotion sends an email with a link to the practice.
 
 Practices
+- A coach can say what kind of practice it is: any of Foundations, Skills, Conditioning and Scrimmage. The card and the
+  public schedule show them. Admins set them on the practice, coaches in its plan.
+- Practice reminders: each player picks 2, 4, 12, 24 or 48 hours before, or off (the default), for every practice they have
+  a spot in. It is a phone alert if theirs are on, otherwise an email.
 - Goalies and field players start at the same time (drop the "Goalies start 7:00 PM" note).
 - Coaches can add or charge someone after a practice has happened.
 
@@ -110,7 +119,16 @@ Migration from TeamUp
   `settings.new_player_from`.
 - **Seasonal touches** (`site/seasonal.js`), all Pacific time: Pride is June. Splish is a club event with "Splish" in its
   name, with a card from 21 days before and sequins from 6. Montreal is a tournament with "Montreal" in its name or
-  pool, with a card from 56 days before. They change nothing about booking or money.
+  pool, with a card from 56 days before. Holidays dress the header for seven days, the last one the day itself: Easter,
+  Trans Day of Visibility (March 31), Harvey Milk Day (May 22), National Coming Out Day (October 11), World AIDS Day
+  (December 1), the Eurovision final (its date is added by hand each year), Dore Alley (last Sunday of
+  July), Folsom (last Sunday of September), the Castro Street Fair (first Sunday of October) and Halloween. If two
+  weeks overlap, the day that comes first has it. They change nothing about booking or money.
+- **Lifetime milestones** (`my_season`'s `lifetime`): the 10th and 25th practice ever, then every 50th, here and in
+  TeamUp, for 7 days or until the next practice. Only the exact number counts, so someone already past one waits for
+  the next.
+- **Drag names** (`profiles.drag_name`, `save_my_drag_name`): optional. `practice_roster` gives one out only in the week
+  of Splish, while Club events is on, and only to people who may see that player's name.
 - **Season** (`my_season`): a calendar year, Pacific time. Practices,
   Olympic Club sessions and bootcamps count once they end, unless marked a no-show; events don't.
   Someone whose last one was over 60 days ago gets a "Welcome back!" when they book again.

@@ -64,7 +64,7 @@ export function claim(p, role, show) {
       const s = await rpc("claim_spot", { p_practice: p.id, p_role: role });
       if (s.status === "pending") return await startCheckout(s.id, p.id);
       if (s.status === "waitlist") {
-        return "You're on the " + role + " waitlist. If a spot opens you get first chance at it.";
+        return "She's full. You're on the " + role + " waitlist. If a spot opens you get first chance at it.";
       }
       youreIn(s.id, show);
       return {
@@ -83,7 +83,7 @@ export function claim(p, role, show) {
 // booking it is the same claim_spot as tapping the tile, so the database still decides.
 export const quietBookingReminders = () => ["break", "social_only"].includes(S.me?.member_status);
 // Booked again after 60 days away (my_season's back): in "You're in!" as it happens, then a quiet line until they've been.
-export const WELCOME = "It's good to have you in the water again.";
+export const WELCOME = "Look who it is.";
 export const welcomeBack = () =>
   !!S.season?.back && S.practices.some((p) => !p.cancelled && !isPast(p) && S.mine[p.id]?.status === "confirmed");
 // A spot opened for you and your membership, Complimentary plan or a credit covers it: claim it before the window ends.
@@ -97,6 +97,51 @@ export const claimHeld = (s, show) =>
     "You're in.",
     { doing: "Saving your spot…" },
   );
+// In the last minutes before the start an open spot goes to whoever claims it first (settings.open_claim_minutes).
+export const firstToClaim = (p) =>
+  p.start > S.now && p.start - S.now <= (S.settings?.open_claim_minutes ?? 30) * 60_000;
+export const openForMe = (p) => {
+  const s = S.mine[p.id];
+  return s?.status === "waitlist" && firstToClaim(p) && !p.cancelled && !(S.owed || []).length &&
+    !S.bookingErrors?.counts && !full(build(p), s.role);
+};
+export const claimOpen = (s, show) =>
+  act(
+    async () => {
+      refuseIfPaused();
+      const now = await rpc("claim_open_spot", { p_signup: s.id });
+      if (now.status === "pending") return await startCheckout(s.id, s.practice_id);
+      youreIn(s.id, show);
+      return "You're in.";
+    },
+    (m) => m,
+    { doing: "Saving your spot…" },
+  );
+// A reminder before each practice, sent by the database (queue_practice_reminders). Off until the player picks a time.
+const REMINDERS = [["", "Off"], [2, "2 hours before"], [4, "4 hours before"], [12, "12 hours before"], [
+  24,
+  "1 day before",
+], [48, "2 days before"]];
+export function reminderPicker(id) {
+  const at = S.me?.practice_reminder_hours ?? "";
+  return h(
+    "label",
+    { class: "f" },
+    "Remind me",
+    h("select", {
+      id,
+      onchange: (e) => {
+        const hours = Number(e.target.value) || null;
+        act(
+          () => rpc("set_my_practice_reminder", { p_hours: hours }),
+          hours
+            ? "You'll get a reminder " + REMINDERS.find(([x]) => x === hours)[1] + " each practice."
+            : "Practice reminders are off.",
+        );
+      },
+    }, REMINDERS.map(([value, text]) => h("option", { value, text, selected: value === at }))),
+  );
+}
 export const pay = (s) => act(() => startCheckout(s.id, s.practice_id), (m) => m);
 export const switchRole = (s) =>
   act(() => {
@@ -365,6 +410,16 @@ function heldNeeds() {
       );
     });
 }
+const openNeeds = () =>
+  S.practices.filter(openForMe).map((p) =>
+    need(
+      "open:" + p.id,
+      "held",
+      "A spot is open. The first to claim it gets it.",
+      label(p) + ", " + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + ".",
+      h("button", { class: "btn sm", text: "Claim spot", onclick: () => claimOpen(S.mine[p.id], true) }),
+    )
+  );
 const owedNeeds = () =>
   (S.owed || []).filter((o) => !paymentConfirming(o)).map((o, i) =>
     need(
@@ -429,6 +484,7 @@ export function needsYou() {
   const todo = steps.filter((x) => !x.done && !(S.lifecycle?.back && x.section === "agreements"));
   const rows = [
     ...heldNeeds(),
+    ...openNeeds(),
     ...owedNeeds(),
     ...membershipNeeds(),
     ...(todo.length && isFirstRun()

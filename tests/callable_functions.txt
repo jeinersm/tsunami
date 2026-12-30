@@ -21,6 +21,7 @@ public.bookings_paused_message() | authenticated | public
 public.checkout_status(text,text) | authenticated | own
 public.choose_usawp_membership(text) | authenticated | own
 public.claim_held_spot(uuid) | authenticated | own
+public.claim_open_spot(uuid) | authenticated | own
 public.claim_spot(uuid,text) | authenticated | own
 public.clear_my_discount_code() | authenticated | own
 public.coach_account_credit(uuid) | authenticated | admin
@@ -52,6 +53,7 @@ public.coach_mark_tournament_paid(uuid,uuid,boolean) | authenticated | admin,own
 public.coach_save_compliance(uuid,text,uuid,text,date,text) | authenticated | admin,own
 public.coach_save_tournament_extras(uuid,text[],boolean,integer,boolean,text) | authenticated | coach
 public.coach_set_pause_limits(integer,integer,integer) | authenticated | admin,own
+public.coach_set_practice_types(uuid,text[]) | authenticated | coach,own
 public.coach_voting_members() | authenticated | admin
 public.coach_member_credits(uuid) | authenticated | coach
 public.coach_member_history(uuid) | authenticated | coach
@@ -184,12 +186,14 @@ public.public_schedule(integer) | anon | public
 public.report_app_error(text,text,text,text,text,text,text) | anon | own
 public.remove_push_subscription(text) | authenticated | own
 public.save_my_cap_numbers(text[]) | authenticated | own
+public.save_my_drag_name(text) | authenticated | own
 public.save_push_subscription(text,text,text) | authenticated | own
 public.self_check_in(uuid,text) | authenticated | own
 public.set_card_charge_ok(boolean) | authenticated | own
 public.set_my_discount_code(text) | authenticated | own
 # What the caller may see on rosters; the practice_roster view runs it as the caller.
 public.roster_access() | authenticated | coach,own
+public.set_my_practice_reminder(integer) | authenticated | own
 public.set_my_season_match(boolean) | authenticated | own
 public.set_my_season_notes(boolean) | authenticated | own
 public.set_my_skill_status(text,text) | authenticated | own

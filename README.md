@@ -61,7 +61,7 @@ project in `site/config.js`. Paying needs the Stripe setup in [docs/deployment.m
 
 1. Enable the `pg_cron` and `pg_net` extensions. Run every file in `supabase/migrations/` in order, then
    `supabase/seed.sql` (SQL editor, or `supabase link` then `supabase db push`).
-2. Schedule the hold release: `select cron.schedule('expire-holds','*/5 * * * *','select public.expire_holds()');`. The
+2. Schedule the hold release: `select cron.schedule('expire-holds','* * * * *','select public.expire_holds()');`. The
    migrations schedule every other job themselves (email and phone alerts every minute, refund retry hourly,
    membership reminders daily, the nightly money check).
 3. Make a long random token and store it twice: as the `MONEY_CHECK_TOKEN` function secret, and in Vault with

@@ -110,7 +110,7 @@ async function testCoachPractices({ browser, base }) {
     );
   }
   ok(
-    await t.p.getByText("You're not signed up for anything yet.").isVisible(),
+    await t.p.getByText("Your dance card is empty.").isVisible(),
     "Mine doesn't count a canceled practice as one you're signed up for",
   );
   await done(t);
