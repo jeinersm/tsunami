@@ -270,6 +270,10 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Done. They see their tools after a refresh and two-step sign-in. _(coach-members.js, coach-setup-club.js)_
 - Saved. _(coach-members.js, coach-setup-club.js, coach-setup.js, practice-plan.js, practice-scheduling.js)_
 - Tier saved. _(coach-members.js, coach-setup-plans.js)_
+- coach_invite_new_player… is invited. _(coach-new-players.js)_
+- coach_remove_new_player… is back on the list. _(coach-new-players.js)_
+- coach_remove_new_player… is off the list. _(coach-new-players.js)_
+- coach_set_cleared… can book any practice now. _(coach-new-players.js, lifecycle.js)_
 - Refund of … accepted by Stripe and still processing. _(coach-payments.js)_
 - Refunded … as account credit. _(coach-payments.js)_
 - Refunded …. Stripe emails the receipt. _(coach-payments.js)_
@@ -324,14 +328,14 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Shift given up. _(events-view.js)_
 - Shift recorded for …. _(events-view.js)_
 - Shift taken. _(events-view.js)_
-- Introduction saved. _(lifecycle.js)_
-- Moved back to new.… is marked as welcomed. _(lifecycle.js)_
 - Pause limits saved. _(lifecycle.js)_
 - Pause removed. _(lifecycle.js)_
 - Playing status set to Active. _(lifecycle.js)_
 - Your membership is paused for those days. _(lifecycle.js)_
 - Your next payment date is up to date. _(lifecycle.js)_
-- coach_set_cleared… can book any practice now. _(lifecycle.js)_
+- Answers saved. _(new-players.js)_
+- You've left the waitlist. _(new-players.js)_
+- You're on the waitlist. _(new-players.js, tournaments.js)_
 - Entry removed. _(off-stripe.js)_
 - Entry saved. _(off-stripe.js)_
 - Play saved. _(play-editor.js)_
@@ -393,7 +397,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Teams saved. _(tournaments.js)_
 - Tournament saved. _(tournaments.js)_
 - You have a Tsunami spot. _(tournaments.js)_
-- You're on the waitlist. _(tournaments.js)_
 - You're waiting for a team assignment. _(tournaments.js)_
 - coach_give_tournament_spot… has a spot. _(tournaments.js)_
 - coach_remove_tournament_player… was removed. _(tournaments.js)_
@@ -413,13 +416,16 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Cancel spot _(booking.js)_
 - Cancel your spot? _(booking.js)_
 - Give up this spot? _(booking.js)_
-- Leave the waitlist? _(booking.js, tournaments.js)_
+- Leave the waitlist? _(booking.js, new-players.js, tournaments.js)_
 - Leave waitlist _(booking.js, tournaments.js)_
 - Balance … teams? _(coach-checkin.js)_
 - Switch to … teams? _(coach-checkin.js)_
 - This replaces current assignments and includes everyone in Unassigned. _(coach-checkin.js)_
 - player… from the removed teams to Unassigned? _(coach-checkin.js)_
 - Remove this deadline?… leaves Club records. _(coach-club.js)_
+- An invitation they haven't used is taken back. They aren't told, and they can join again. _(coach-new-players.js)_
+- Take off the waitlist _(coach-new-players.js)_
+- Take … off the waitlist? _(coach-new-players.js)_
 - Anyone on it goes back to automatic (Member or Drop In). _(coach-setup-plans.js)_
 - Delete the … tier? _(coach-setup-plans.js)_
 - Pause bookings and payments? _(coach-setup.js)_
@@ -445,6 +451,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Pause your membership? _(lifecycle.js)_
 - Practices from … through … won't be covered. Your next payment moves _(lifecycle.js)_
 - day… later. Once the pause starts, an admin can end it early. _(lifecycle.js)_
+- Leave the waitlist _(new-players.js)_
+- Stay on it _(new-players.js)_
+- This deletes your answers and any invitation you haven't used. A spot you've booked stays yours. _(new-players.js)_
 - Leave play editor? _(play-editor.js)_
 - Unsaved changes to this play will be lost. _(play-editor.js)_
 - Remove this play?… also leaves any practice plan it's in. _(plays.js)_
@@ -494,6 +503,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No deadlines yet. _(coach-club.js)_
 - Nobody can vote yet. _(coach-club.js)_
 - Nobody matches. Try part of a name or email. _(coach-members.js, coach-teamup.js)_
+- Nobody is on the waitlist. _(coach-new-players.js)_
 - No payments match. Try another filter. _(coach-payments.js)_
 - No payments yet. _(coach-payments.js, history-view.js)_
 - Nothing scheduled. Add a practice to get started. _(coach-practices.js)_
@@ -512,7 +522,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Club events aren't open right now. _(events-view.js)_
 - No events coming up. Somebody throw a party. _(events-view.js)_
 - Nothing here yet. Try another filter. _(history-view.js)_
-- No introductions yet. _(lifecycle.js)_
 - Nothing recorded for this period. _(off-stripe.js)_
 - Not enough jobs for … here. Try All spots. _(play-quiz.js)_
 - This play doesn't have enough spot jobs for a quiz yet. _(play-quiz.js)_

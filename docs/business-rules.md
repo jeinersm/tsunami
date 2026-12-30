@@ -266,6 +266,12 @@ Migration from TeamUp
   Francisco. Default rules: staff, players with linked TeamUp history and accounts made before the rule was turned on
   count as cleared, though an admin can hold one back; tournaments wait for an admin under both rules; an invite gets
   past it for one practice; coaches can add walk-ins; spots, holds and waitlist places people already have stay theirs.
+- New player waitlist (`waitlist_intake`, off until an admin turns it on; built in 20270103010000). Stages: applied,
+  invited (a practice to come), tried it (a first practice, in the app or TeamUp) and cleared (`profiles.cleared`, the
+  same answer the new-account setting uses). Only accounts nobody has cleared can join; while new accounts can book
+  anything, that means people who haven't been to a practice. Default rules: an invitation lets them book that one
+  practice without holding a spot, and a new one replaces it; a canceled or missed practice puts them back to applied; a
+  host is staff or someone who has been to a practice; leaving the list, or closing the account, deletes the answers.
 - Suspensions (James, Dec 28; built in 20261229230000). An admin blocks someone on the Members page, with an optional
   last day (`profiles.tier_until`). While blocked they can't book or join a tournament, and see nobody else's name on
   rosters, tournaments or club events, whatever "Who sees names" says. They can still sign in and pay what they owe. The
