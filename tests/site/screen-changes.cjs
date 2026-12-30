@@ -132,6 +132,69 @@ function group(screens) {
 const RED = [209, 36, 47], GAP = 20;
 const VISIBLE = { phone: 844, tablet: 1180, desktop: 900 };
 
+// How much further down the other picture has what is at a row, by the nearest row that both have once: only above it
+// (way -1), only below it (way 1) or on either side (way 0).
+function matcher(marks, others) {
+  const once = (list) => {
+    const at = new Map();
+    list.forEach((mark, y) => mark && at.set(mark, at.has(mark) ? -1 : y));
+    return at;
+  };
+  const here = once(marks), there = once(others);
+  return (row, way) => {
+    for (let d = 0; d < marks.length; d++) {
+      for (const y of way ? [row + d * way] : [row + d, row - d]) {
+        const mark = marks[y], other = mark && here.get(mark) === y ? there.get(mark) : undefined;
+        if (other >= 0) return other - y;
+      }
+    }
+    return 0;
+  };
+}
+
+// Where in those runs something can be seen to differ, as boxes. A row can differ because its text sits a fraction of a
+// pixel further on, so a pixel counts only when the other picture has nothing like it there or right next to it. What is
+// below a change has moved, so "there" goes by the rows above the run and by the rows below it.
+function boxes(image, other, marks, others, runs) {
+  const near = matcher(marks, others), { width } = image, found = [];
+  for (const run of runs) {
+    const shifts = new Set([near(run.from - 1, -1), near(run.to + 1, 1)]);
+    const like = (x, y) => {
+      const at = (y * width + x) * 3;
+      for (const shift of shifts) {
+        const top = Math.max(0, y + shift - 1), bottom = Math.min(other.height - 1, y + shift + 1);
+        if (top > bottom) continue;
+        // Between the lightest and the darkest around it: that is where a shifted edge of a letter ends up.
+        const low = [255, 255, 255], high = [0, 0, 0];
+        for (let row = top; row <= bottom; row++) {
+          for (let to = Math.max(0, x - 1); to <= Math.min(width - 1, x + 1); to++) {
+            for (let c = 0; c < 3; c++) {
+              const there = other.pixels[(row * width + to) * 3 + c];
+              if (there < low[c]) low[c] = there;
+              if (there > high[c]) high[c] = there;
+            }
+          }
+        }
+        if ([0, 1, 2].every((c) => image.pixels[at + c] >= low[c] - 40 && image.pixels[at + c] <= high[c] + 40)) {
+          return true;
+        }
+      }
+      return false;
+    };
+    let box = null;
+    for (let y = run.from; y <= run.to; y++) {
+      for (let x = 0; x < width; x++) {
+        if (like(x, y)) continue;
+        if (!box || y - box.to > 40) found.push(box = { from: y, to: y, left: x, right: x });
+        box.to = y;
+        box.left = Math.min(box.left, x);
+        box.right = Math.max(box.right, x);
+      }
+    }
+  }
+  return found;
+}
+
 // How far down to start, so that as much of the change as possible is in the picture.
 function startAt(runs, height, tall) {
   const seen = (top) => runs.reduce((n, r) => n + Math.max(0, Math.min(r.to, top + tall) - Math.max(r.from, top)), 0);
@@ -144,19 +207,7 @@ function startAt(runs, height, tall) {
 }
 // Where that is in the other picture: go by the nearest row that both have once.
 function sameSpot(marks, others, top) {
-  const once = (list) => {
-    const at = new Map();
-    list.forEach((mark, y) => mark && at.set(mark, at.has(mark) ? -1 : y));
-    return at;
-  };
-  const here = once(marks), there = once(others);
-  for (let d = 0; d < marks.length; d++) {
-    for (const y of [top + d, top - d]) {
-      const mark = marks[y], other = mark && here.get(mark) === y ? there.get(mark) : undefined;
-      if (other >= 0) return Math.max(0, other - (y - top));
-    }
-  }
-  return top;
+  return Math.max(0, top + matcher(marks, others)(top, 0));
 }
 
 function cut(image, top, tall, runs) {
@@ -165,10 +216,11 @@ function cut(image, top, tall, runs) {
   const line = Math.max(3, Math.round(width / 130));
   for (const run of runs) {
     const from = run.from - top - 10, to = run.to - top + 10;
+    const left = Math.max(line, run.left - 10), right = Math.min(width - 1 - line, run.right + 10);
     for (let y = Math.max(0, from); y <= Math.min(tall - 1, to); y++) {
       const edge = y < from + line || y > to - line;
-      for (let x = line; x < width - line; x++) {
-        if (edge || x < line * 2 || x >= width - line * 2) pixels.set(RED, (y * width + x) * 3);
+      for (let x = left; x <= right; x++) {
+        if (edge || x < left + line || x > right - line) pixels.set(RED, (y * width + x) * 3);
       }
     }
   }
@@ -216,7 +268,8 @@ function draw({ before, after, size }, file) {
   if (images.length === 1) picture = cut(images[0], 0, tall, []);
   else {
     const [old, now] = images.map(rowMarks);
-    const added = newRows(now, old), removed = added.length ? [] : newRows(old, now);
+    const added = boxes(images[1], images[0], now, old, newRows(now, old));
+    const removed = added.length ? [] : boxes(images[0], images[1], old, now, newRows(old, now));
     const [top, oldTop] = added.length
       ? ((y) => [y, sameSpot(now, old, y)])(startAt(added, images[1].height, tall))
       : ((y) => [sameSpot(old, now, y), y])(startAt(removed, images[0].height, tall));
