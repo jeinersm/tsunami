@@ -89,9 +89,7 @@ async function testClosingAndKeyboard({ browser, base }) {
   );
   await t.p.locator("#close_confirm").fill("close");
   await closeBtn.click();
-  await t.p.getByText(
-    "Your account is closed. Thanks for playing with SF Tsunami.",
-  ).waitFor();
+  await t.p.getByRole("heading", { name: "Your account is closed" }).waitFor();
   const goodbye = t.p.locator("#closed-goodbye");
   ok(
     t.calls.some((c) => c.type === "function" && c.name === "close-account") &&
@@ -120,9 +118,7 @@ async function testClosingAndKeyboard({ browser, base }) {
   await t.p.getByRole("heading", { name: "Your account is closing" })
     .waitFor();
   await t.p.getByRole("button", { name: "Finish closing" }).click();
-  await t.p.getByText(
-    "Your account is closed. Thanks for playing with SF Tsunami.",
-  ).waitFor();
+  await t.p.getByRole("heading", { name: "Your account is closed" }).waitFor();
   ok(
     true,
     "a closing that stopped partway shows one button that finishes it",
@@ -146,9 +142,7 @@ async function testClosingAndKeyboard({ browser, base }) {
     }),
   );
   await t.p.getByRole("button", { name: "Finish closing" }).click();
-  await t.p.getByText(
-    "Your account is closed. Thanks for playing with SF Tsunami.",
-  ).waitFor();
+  await t.p.getByRole("heading", { name: "Your account is closed" }).waitFor();
   ok(
     await t.p.getByRole("heading", { name: "Sign in" }).isVisible() &&
       !await t.p.getByRole("heading", { name: "Your account is closing" })

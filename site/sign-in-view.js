@@ -91,8 +91,8 @@ function closedGoodbyePanel() {
     { class: "panel", id: "closed-goodbye", role: "status" },
     h("h2", { text: "Your account is closed" }),
     h("p", {
-      text:
-        "Your account is closed. Thanks for playing with SF Tsunami. You're welcome back anytime if you'd like to create a new account later.",
+      class: "sub",
+      text: "Thanks for playing with SF Tsunami. You're welcome back anytime.",
     }),
     h("h3", { text: "What was removed" }),
     h(
