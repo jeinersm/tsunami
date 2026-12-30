@@ -46,8 +46,9 @@ export const FEATURES = [
     key: "voting_standing",
     group: "Club administration",
     name: "Voting members",
-    on: "Club records lists who can vote and the quorum, with a member register to download.",
-    off: "The voting list and member register are hidden.",
+    on:
+      "Club records lists who can vote and the quorum, with voting lists to save for a meeting and a member register to download.",
+    off: "The voting lists and member register are hidden. Saved lists are kept.",
   },
   {
     key: "compliance_tracker",

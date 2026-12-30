@@ -4834,6 +4834,24 @@ $$;
 COMMENT ON FUNCTION public.coach_remove_video_clip(p_id uuid) IS 'Coach-only: removes a video clip link.';
 
 --
+-- Name: coach_remove_voting_list(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_remove_voting_list(p_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare what text;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  perform public.require_feature('voting_standing', 'Voting members');
+  delete from public.voting_lists where id = p_id returning meeting into what;
+  if not found then return; end if;
+  perform public.log_action(auth.uid(), 'voting_list', null, null, 'Removed the voting list for ' || what);
+end;
+$$;
+
+--
 -- Name: coach_renewal_handoff(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -5578,6 +5596,41 @@ $_$;
 --
 
 COMMENT ON FUNCTION public.coach_save_video_clip(p_kind text, p_target text, p_title text, p_url text) IS 'Coach-only: attaches an external https:// video clip link to a play or skill.';
+
+--
+-- Name: coach_save_voting_list(text, date, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_save_voting_list(p_meeting text, p_held_on date, p_note text DEFAULT ''::text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v jsonb := public.coach_voting_members(); saved uuid; meeting_name text := btrim(coalesce(p_meeting, ''));
+  meeting_note text := btrim(coalesce(p_note, ''));
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  if meeting_name = '' then raise exception 'Enter the name of the meeting.'; end if;
+  if char_length(meeting_name) > 80 then raise exception 'Keep the name to 80 characters.'; end if;
+  if char_length(meeting_note) > 500 then raise exception 'Keep the note to 500 characters.'; end if;
+  if p_held_on is null then raise exception 'Choose the day of the meeting.'; end if;
+  if p_held_on < (v ->> 'as_of')::date then
+    raise exception 'The meeting can''t be in the past. The list shows who can vote today.';
+  end if;
+  insert into public.voting_lists (meeting, held_on, note, voters, quorum, quorum_pct, rules, saved_by)
+    values (meeting_name, p_held_on, meeting_note, (v ->> 'voters')::int, (v ->> 'quorum')::int,
+      (v ->> 'quorum_pct')::int, v -> 'rules', auth.uid())
+    returning id into saved;
+  insert into public.voting_list_members (list_id, user_id, place, name, membership, paused, can_vote, missing)
+    select saved, (m.value ->> 'id')::uuid, m.ordinality, m.value ->> 'name', m.value ->> 'membership',
+      (m.value ->> 'paused')::boolean, (m.value ->> 'can_vote')::boolean,
+      array(select jsonb_array_elements_text(m.value -> 'missing'))
+    from jsonb_array_elements(v -> 'members') with ordinality m;
+  perform public.log_action(auth.uid(), 'voting_list', null, null,
+    'Saved the voting list for ' || meeting_name || ' (' || (v ->> 'voters') || ' can vote)');
+  return saved;
+end;
+$$;
 
 --
 -- Name: coach_set_blocked(uuid, boolean, text, date); Type: FUNCTION; Schema: public; Owner: -
@@ -7408,6 +7461,30 @@ end;
 $$;
 
 --
+-- Name: coach_voting_lists(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_voting_lists() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  perform public.require_feature('voting_standing', 'Voting members');
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', l.id, 'meeting', l.meeting, 'held_on', l.held_on, 'note', l.note,
+      'voters', l.voters, 'quorum', l.quorum, 'quorum_pct', l.quorum_pct, 'rules', l.rules, 'saved_at', l.saved_at,
+      'saved_by', coalesce(public.person_name(l.saved_by), ''),
+      'notice_by', l.held_on - (l.rules ->> 'notice_days')::int,
+      'members', coalesce((select jsonb_agg(jsonb_build_object('name', v.name, 'membership', v.membership,
+          'paused', v.paused, 'can_vote', v.can_vote, 'missing', to_jsonb(v.missing)) order by v.place)
+        from public.voting_list_members v where v.list_id = l.id), '[]'::jsonb))
+      order by l.held_on desc, l.saved_at desc)
+    from public.voting_lists l), '[]'::jsonb);
+end;
+$$;
+
+--
 -- Name: coach_voting_members(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7415,29 +7492,36 @@ CREATE FUNCTION public.coach_voting_members() RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare today date := (now() at time zone 'America/Los_Angeles')::date; people jsonb; voters int;
+declare
+  today date := (now() at time zone 'America/Los_Angeles')::date; people jsonb; voters int; st public.settings;
 begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
   if not public.feature_enabled('voting_standing') then
     raise exception 'Voting members is off. An admin can turn it on in Coach tools, Setup, Features.';
   end if;
-  with member as (
-    select p.id, p.first_name, p.last_name, public.person_name(p.id) as name, p.address_line1, p.address_line2, p.city,
-      p.region, p.postcode, p.country, pl.name as class, public.paused_on(p.id, now()) as paused,
-      (select r.membership_type from usawp.roster r where r.member_number = nullif(btrim(p.usaw_number), ''))
-        as usawp_type,
-      array_remove(array[
-        case when p.usaw_expires is null or p.usaw_expires < today
-               or p.usaw_status in ('Action Required', 'Unpaid', 'Invalid') then 'usa_water_polo' end,
-        case when exists (
-          select 1 from public.current_agreements a where a.kind = 'code_of_conduct' and not exists (
-            select 1 from public.agreement_acceptances x join public.agreements b on b.id = x.agreement_id
-            where x.user_id = p.id and b.kind = a.kind and b.version between a.counts_from and a.version))
-          then 'code_of_conduct' end], null) as missing
+  select * into st from public.settings where id = 1;
+  with dues as (
+    select p.*, pl.name as class, pl.billing = 'coach' as comp, public.paused_on(p.id, now()) as paused
     from public.profiles p
     join public.memberships m on m.user_id = p.id
     join public.plans pl on pl.id = m.plan_id
     where p.closed_at is null and public.member_covers(p.id, now())
+  ), member as (
+    select p.id, p.first_name, p.last_name, public.person_name(p.id) as name, p.address_line1, p.address_line2, p.city,
+      p.region, p.postcode, p.country, p.class, p.paused,
+      (select r.membership_type from usawp.roster r where r.member_number = nullif(btrim(p.usaw_number), ''))
+        as usawp_type,
+      array_remove(array[
+        case when st.voting_needs_usawp and (p.usaw_expires is null or p.usaw_expires < today
+               or p.usaw_status in ('Action Required', 'Unpaid', 'Invalid')) then 'usa_water_polo' end,
+        case when st.voting_needs_code and exists (
+          select 1 from public.current_agreements a where a.kind = 'code_of_conduct' and not exists (
+            select 1 from public.agreement_acceptances x join public.agreements b on b.id = x.agreement_id
+            where x.user_id = p.id and b.kind = a.kind and b.version between a.counts_from and a.version))
+          then 'code_of_conduct' end,
+        case when p.paused and not st.voting_paused_counts then 'paused' end,
+        case when p.comp and not st.voting_comp_counts then 'complimentary' end], null) as missing
+    from dues p
   )
   select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'address_line1', address_line1,
       'address_line2', address_line2, 'city', city, 'region', region, 'postcode', postcode, 'country', country,
@@ -7445,8 +7529,11 @@ begin
       'can_vote', cardinality(missing) = 0) order by lower(last_name), lower(first_name), id), '[]'::jsonb),
     count(*) filter (where cardinality(missing) = 0)
   into people, voters from member;
-  return jsonb_build_object('as_of', today, 'members', people, 'voters', voters, 'quorum_pct', 40,
-    'quorum', ceil(voters * 0.4)::int);
+  return jsonb_build_object('as_of', today, 'members', people, 'voters', voters, 'quorum_pct', st.voting_quorum_pct,
+    'quorum', ceil(voters * st.voting_quorum_pct / 100.0)::int, 'rules', jsonb_build_object(
+      'needs_usawp', st.voting_needs_usawp, 'needs_code', st.voting_needs_code,
+      'paused_counts', st.voting_paused_counts, 'comp_counts', st.voting_comp_counts,
+      'notice_days', st.voting_notice_days));
 end;
 $$;
 
@@ -8715,6 +8802,20 @@ end;
 $$;
 
 --
+-- Name: forget_closed_voter(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.forget_closed_voter() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  update public.voting_list_members set name = 'Closed account', user_id = null where user_id = new.id;
+  return new;
+end;
+$$;
+
+--
 -- Name: guard_bookings_pause(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -9201,6 +9302,28 @@ end;
 $$;
 
 --
+-- Name: log_voting_settings(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.log_voting_settings() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare actor uuid := public.current_actor(); changes text;
+begin
+  if actor is null then return null; end if;
+  changes := public.describe_changes(to_jsonb(old), to_jsonb(new),
+    '{"voting_needs_usawp": "voters need USA Water Polo", "voting_needs_code": "voters need the code of conduct",
+      "voting_paused_counts": "paused members can vote", "voting_comp_counts": "Complimentary members can vote",
+      "voting_quorum_pct": "quorum", "voting_notice_days": "days of notice for a meeting"}');
+  if changes is not null then
+    perform public.log_action(actor, 'settings', null, null, 'Changed settings: ' || changes);
+  end if;
+  return null;
+end;
+$$;
+
+--
 -- Name: log_waitlist_settings(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -9528,7 +9651,12 @@ CREATE FUNCTION public.my_club_records() RETURNS jsonb
       'tournament', t.name, 'division', o.division, 'ride', o.ride, 'housing', o.housing,
       'registered', o.registered_at is not null)
     from public.tournament_player_extras o join public.tournaments t on t.id = o.tournament_id
-    where o.user_id = auth.uid()) x
+    where o.user_id = auth.uid()
+    union all
+    select 'Voting list', l.held_on::timestamptz, jsonb_build_object('record', 'Voting list', 'meeting', l.meeting,
+      'held_on', l.held_on, 'can_vote', v.can_vote, 'missing', to_jsonb(v.missing))
+    from public.voting_list_members v join public.voting_lists l on l.id = v.list_id where v.user_id = auth.uid()
+  ) x
 $$;
 
 --
@@ -17885,6 +18013,12 @@ CREATE TABLE public.settings (
     late_claim_hours integer DEFAULT 3 NOT NULL,
     late_claim_minutes integer DEFAULT 15 NOT NULL,
     open_claim_minutes integer DEFAULT 30 NOT NULL,
+    voting_needs_usawp boolean DEFAULT true NOT NULL,
+    voting_needs_code boolean DEFAULT true NOT NULL,
+    voting_paused_counts boolean DEFAULT true NOT NULL,
+    voting_comp_counts boolean DEFAULT true NOT NULL,
+    voting_quorum_pct integer DEFAULT 40 NOT NULL,
+    voting_notice_days integer DEFAULT 20 NOT NULL,
     CONSTRAINT settings_auto_promote_hours_check CHECK ((auto_promote_hours >= 0)),
     CONSTRAINT settings_bookings_paused_note_check CHECK ((char_length(bookings_paused_note) <= 300)),
     CONSTRAINT settings_cap_tie_days_check CHECK (((cap_tie_days >= 0) AND (cap_tie_days <= 60))),
@@ -17907,7 +18041,9 @@ CREATE TABLE public.settings (
     CONSTRAINT settings_pack_sessions_check CHECK (((pack_sessions >= 1) AND (pack_sessions <= 50))),
     CONSTRAINT settings_roster_names_check CHECK ((roster_names = ANY (ARRAY['signed_in'::text, 'been'::text, 'going'::text, 'numbers'::text]))),
     CONSTRAINT settings_self_pause CHECK ((((self_pause_min_days >= 1) AND (self_pause_min_days <= self_pause_max_days)) AND (self_pause_max_days <= 180) AND ((self_pause_per_year >= 1) AND (self_pause_per_year <= 12)))),
-    CONSTRAINT settings_suspension_spots_check CHECK ((suspension_spots = ANY (ARRAY['ask'::text, 'cancel'::text, 'keep'::text])))
+    CONSTRAINT settings_suspension_spots_check CHECK ((suspension_spots = ANY (ARRAY['ask'::text, 'cancel'::text, 'keep'::text]))),
+    CONSTRAINT settings_voting_notice_days_check CHECK (((voting_notice_days >= 0) AND (voting_notice_days <= 90))),
+    CONSTRAINT settings_voting_quorum_pct_check CHECK (((voting_quorum_pct >= 1) AND (voting_quorum_pct <= 100)))
 );
 
 --
@@ -18041,6 +18177,42 @@ COMMENT ON COLUMN public.settings.late_claim_minutes IS 'Minutes to claim a wait
 --
 
 COMMENT ON COLUMN public.settings.open_claim_minutes IS 'Within this many minutes of the start, an open spot goes to the first person to claim it. 0: never.';
+
+--
+-- Name: COLUMN settings.voting_needs_usawp; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.voting_needs_usawp IS 'Voting members: whether a voter needs a valid USA Water Polo membership.';
+
+--
+-- Name: COLUMN settings.voting_needs_code; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.voting_needs_code IS 'Voting members: whether a voter needs to have accepted the current code of conduct.';
+
+--
+-- Name: COLUMN settings.voting_paused_counts; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.voting_paused_counts IS 'Voting members: whether a paused membership can vote.';
+
+--
+-- Name: COLUMN settings.voting_comp_counts; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.voting_comp_counts IS 'Voting members: whether a Complimentary membership can vote.';
+
+--
+-- Name: COLUMN settings.voting_quorum_pct; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.voting_quorum_pct IS 'Voting members: percent of voters a meeting needs, rounded up.';
+
+--
+-- Name: COLUMN settings.voting_notice_days; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.voting_notice_days IS 'Voting members: days before a meeting that members must be told about it. Only a reminder on the saved list.';
 
 --
 -- Name: attendances; Type: TABLE; Schema: teamup; Owner: -
@@ -18567,6 +18739,53 @@ CREATE TABLE public.volunteer_shifts (
 --
 
 COMMENT ON TABLE public.volunteer_shifts IS 'Volunteer shifts a member has finished.';
+
+--
+-- Name: voting_list_members; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.voting_list_members (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    list_id uuid NOT NULL,
+    user_id uuid,
+    place integer NOT NULL,
+    name text NOT NULL,
+    membership text NOT NULL,
+    paused boolean NOT NULL,
+    can_vote boolean NOT NULL,
+    missing text[] DEFAULT '{}'::text[] NOT NULL
+);
+
+--
+-- Name: TABLE voting_list_members; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.voting_list_members IS 'One row for each member on a saved voting list. A closed account loses its name here, and the counts stay.';
+
+--
+-- Name: voting_lists; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.voting_lists (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    meeting text NOT NULL,
+    held_on date NOT NULL,
+    note text DEFAULT ''::text NOT NULL,
+    voters integer NOT NULL,
+    quorum integer NOT NULL,
+    quorum_pct integer NOT NULL,
+    rules jsonb NOT NULL,
+    saved_at timestamp with time zone DEFAULT now() NOT NULL,
+    saved_by uuid,
+    CONSTRAINT voting_lists_meeting_check CHECK (((char_length(meeting) >= 1) AND (char_length(meeting) <= 80))),
+    CONSTRAINT voting_lists_note_check CHECK ((char_length(note) <= 500))
+);
+
+--
+-- Name: TABLE voting_lists; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.voting_lists IS 'Who could vote at a meeting, saved by an admin. rules holds the settings used. Admins only.';
 
 --
 -- Name: account_credits; Type: TABLE; Schema: teamup; Owner: -
@@ -19474,6 +19693,20 @@ ALTER TABLE ONLY public.volunteer_shifts
     ADD CONSTRAINT volunteer_shifts_pkey PRIMARY KEY (id);
 
 --
+-- Name: voting_list_members voting_list_members_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.voting_list_members
+    ADD CONSTRAINT voting_list_members_pkey PRIMARY KEY (id);
+
+--
+-- Name: voting_lists voting_lists_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.voting_lists
+    ADD CONSTRAINT voting_lists_pkey PRIMARY KEY (id);
+
+--
 -- Name: account_credits account_credits_pkey; Type: CONSTRAINT; Schema: teamup; Owner: -
 --
 
@@ -20267,6 +20500,24 @@ CREATE INDEX volunteer_shifts_added_by_idx ON public.volunteer_shifts USING btre
 CREATE INDEX volunteer_shifts_user_id_idx ON public.volunteer_shifts USING btree (user_id);
 
 --
+-- Name: voting_list_members_list_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX voting_list_members_list_idx ON public.voting_list_members USING btree (list_id);
+
+--
+-- Name: voting_list_members_user_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX voting_list_members_user_idx ON public.voting_list_members USING btree (user_id);
+
+--
+-- Name: voting_lists_saved_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX voting_lists_saved_by_idx ON public.voting_lists USING btree (saved_by);
+
+--
 -- Name: customers_linked_by_idx; Type: INDEX; Schema: teamup; Owner: -
 --
 
@@ -20459,6 +20710,12 @@ CREATE TRIGGER keep_new_accounts_since BEFORE UPDATE OF new_account_booking, new
 CREATE TRIGGER log_safety_settings AFTER UPDATE OF incident_report_url, financial_aid_email, new_player_dropins, new_player_from, roster_names, new_account_booking, suspension_spots ON public.settings FOR EACH ROW EXECUTE FUNCTION public.log_safety_settings();
 
 --
+-- Name: settings log_voting_settings; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER log_voting_settings AFTER UPDATE OF voting_needs_usawp, voting_needs_code, voting_paused_counts, voting_comp_counts, voting_quorum_pct, voting_notice_days ON public.settings FOR EACH ROW EXECUTE FUNCTION public.log_voting_settings();
+
+--
 -- Name: settings log_waitlist_settings; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -20589,6 +20846,12 @@ CREATE TRIGGER profiles_closed_skills BEFORE UPDATE OF closed_at ON public.profi
 --
 
 CREATE TRIGGER profiles_closed_tournaments AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN (((old.closed_at IS NULL) AND (new.closed_at IS NOT NULL))) EXECUTE FUNCTION public.forget_closed_tournament_answers();
+
+--
+-- Name: profiles profiles_closed_voter; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER profiles_closed_voter AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN (((old.closed_at IS NULL) AND (new.closed_at IS NOT NULL))) EXECUTE FUNCTION public.forget_closed_voter();
 
 --
 -- Name: profiles profiles_coc_accept; Type: TRIGGER; Schema: public; Owner: -
@@ -21570,6 +21833,27 @@ ALTER TABLE ONLY public.volunteer_shifts
     ADD CONSTRAINT volunteer_shifts_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
+-- Name: voting_list_members voting_list_members_list_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.voting_list_members
+    ADD CONSTRAINT voting_list_members_list_id_fkey FOREIGN KEY (list_id) REFERENCES public.voting_lists(id) ON DELETE CASCADE;
+
+--
+-- Name: voting_list_members voting_list_members_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.voting_list_members
+    ADD CONSTRAINT voting_list_members_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
+-- Name: voting_lists voting_lists_saved_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.voting_lists
+    ADD CONSTRAINT voting_lists_saved_by_fkey FOREIGN KEY (saved_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
 -- Name: aliases aliases_added_by_fkey; Type: FK CONSTRAINT; Schema: teamup; Owner: -
 --
 
@@ -22309,6 +22593,18 @@ ALTER TABLE public.video_clips ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.volunteer_shifts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: voting_list_members; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.voting_list_members ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: voting_lists; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.voting_lists ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: aliases; Type: ROW SECURITY; Schema: teamup; Owner: -
@@ -23645,6 +23941,14 @@ GRANT ALL ON FUNCTION public.coach_remove_video_clip(p_id uuid) TO service_role;
 GRANT ALL ON FUNCTION public.coach_remove_video_clip(p_id uuid) TO authenticated;
 
 --
+-- Name: FUNCTION coach_remove_voting_list(p_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_remove_voting_list(p_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_remove_voting_list(p_id uuid) TO service_role;
+GRANT ALL ON FUNCTION public.coach_remove_voting_list(p_id uuid) TO authenticated;
+
+--
 -- Name: FUNCTION coach_renewal_handoff(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -23755,6 +24059,14 @@ GRANT ALL ON FUNCTION public.coach_save_tournament_extras(p_tournament uuid, p_d
 REVOKE ALL ON FUNCTION public.coach_save_video_clip(p_kind text, p_target text, p_title text, p_url text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_save_video_clip(p_kind text, p_target text, p_title text, p_url text) TO service_role;
 GRANT ALL ON FUNCTION public.coach_save_video_clip(p_kind text, p_target text, p_title text, p_url text) TO authenticated;
+
+--
+-- Name: FUNCTION coach_save_voting_list(p_meeting text, p_held_on date, p_note text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_save_voting_list(p_meeting text, p_held_on date, p_note text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_save_voting_list(p_meeting text, p_held_on date, p_note text) TO service_role;
+GRANT ALL ON FUNCTION public.coach_save_voting_list(p_meeting text, p_held_on date, p_note text) TO authenticated;
 
 --
 -- Name: FUNCTION coach_set_blocked(p_user uuid, p_blocked boolean, p_note text, p_until date); Type: ACL; Schema: public; Owner: -
@@ -24138,6 +24450,14 @@ GRANT ALL ON FUNCTION public.coach_usawp_undo(p_answer uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.coach_volunteer_record(p_from date, p_to date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_volunteer_record(p_from date, p_to date) TO service_role;
 GRANT ALL ON FUNCTION public.coach_volunteer_record(p_from date, p_to date) TO authenticated;
+
+--
+-- Name: FUNCTION coach_voting_lists(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_voting_lists() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_voting_lists() TO service_role;
+GRANT ALL ON FUNCTION public.coach_voting_lists() TO authenticated;
 
 --
 -- Name: FUNCTION coach_voting_members(); Type: ACL; Schema: public; Owner: -
@@ -24605,6 +24925,13 @@ REVOKE ALL ON FUNCTION public.forget_closed_tournament_answers() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.forget_closed_tournament_answers() TO service_role;
 
 --
+-- Name: FUNCTION forget_closed_voter(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.forget_closed_voter() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_closed_voter() TO service_role;
+
+--
 -- Name: FUNCTION gen_random_bytes(integer); Type: ACL; Schema: public; Owner: -
 --
 
@@ -24822,6 +25149,13 @@ GRANT ALL ON FUNCTION public.log_safety_settings() TO service_role;
 
 REVOKE ALL ON FUNCTION public.log_stripe_dispute(p_action text, p_dispute_id text, p_summary text, p_details jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_stripe_dispute(p_action text, p_dispute_id text, p_summary text, p_details jsonb) TO service_role;
+
+--
+-- Name: FUNCTION log_voting_settings(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.log_voting_settings() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_voting_settings() TO service_role;
 
 --
 -- Name: FUNCTION log_waitlist_settings(); Type: ACL; Schema: public; Owner: -
@@ -27373,6 +27707,18 @@ GRANT ALL ON TABLE public.video_clips TO service_role;
 --
 
 GRANT ALL ON TABLE public.volunteer_shifts TO service_role;
+
+--
+-- Name: TABLE voting_list_members; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.voting_list_members TO service_role;
+
+--
+-- Name: TABLE voting_lists; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.voting_lists TO service_role;
 
 --
 -- Name: DEFAULT PRIVILEGES FOR SEQUENCES; Type: DEFAULT ACL; Schema: public; Owner: -

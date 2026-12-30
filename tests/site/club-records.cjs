@@ -88,6 +88,64 @@ async function testClubRecords({ browser, base, page, done, ok, fixtures, coachF
     "club records: the register has each member's address, membership class and voting standing",
   );
 
+  // The rules are settings, and a list can be saved for a meeting (20270104030000_voting_lists.sql).
+  const sheet = t.p.getByRole("dialog");
+  await voting.getByRole("button", { name: "Change who can vote" }).click();
+  const usawp = sheet.getByLabel("Needs a valid USA Water Polo membership");
+  ok(
+    await usawp.isChecked() && await sheet.getByLabel("Quorum").inputValue() === "40" &&
+      await sheet.getByLabel("Members with a Complimentary membership can vote").isChecked(),
+    "voting rules: the form starts on the rules in use",
+  );
+  await usawp.uncheck();
+  await sheet.getByLabel("Quorum").fill("0");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await t.p.getByText("Enter a quorum from 1% to 100%.").first().waitFor();
+  ok(
+    await sheet.isVisible() && !await usawp.isChecked(),
+    "voting rules: a refused save keeps the form and its choices",
+  );
+  await sheet.getByLabel("Quorum").fill("50");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await t.p.getByText("Voting rules saved.").waitFor();
+  const st = await t.p.evaluate(() => window.__FIXTURES.tables.settings[0]);
+  ok(
+    st.voting_needs_usawp === false && st.voting_needs_code === true && st.voting_quorum_pct === 50 &&
+      st.voting_notice_days === 20,
+    "voting rules: saved as settings",
+  );
+  await voting.getByRole("button", { name: "Save list for a meeting" }).click();
+  await sheet.getByRole("button", { name: "Save list" }).click();
+  await t.p.getByText("Choose the day of the meeting.").first().waitFor();
+  await sheet.getByLabel("Day of the meeting").fill("2027-02-28");
+  ok(
+    /Tell members about this meeting by .*Feb 8/.test(await sheet.innerText()),
+    "voting lists: the form says when members must be told",
+  );
+  await sheet.getByLabel("Note, such as proxies").fill("Two proxies");
+  await sheet.getByRole("button", { name: "Save list" }).click();
+  await t.p.getByText("Voting list saved.").waitFor();
+  ok(
+    /Annual meeting, .*Feb 28.*2 voters · 1 needed for a quorum .*saved .* by Sam Lee · notice due .*Feb 8.*Two proxies/
+      .test((await voting.innerText()).replace(/\s+/g, " ")),
+    "voting lists: a saved list shows its meeting, counts and notice day",
+  );
+  const [sheetFile] = await Promise.all([
+    t.p.waitForEvent("download"),
+    voting.getByRole("button", { name: /^Download the voting list for Annual meeting/ }).click(),
+  ]);
+  const rows = fs.readFileSync(await sheetFile.path(), "utf8");
+  ok(
+    sheetFile.suggestedFilename() === "tsunami-voting-list-2027-02-28.csv" &&
+      rows.includes("Alex Park,Monthly,Can vote,") &&
+      rows.includes("Blair Chen,Complimentary (paused),Can vote,") && !rows.includes("Pool Way"),
+    "voting lists: the download has names and standing, and no addresses",
+  );
+  await voting.getByRole("button", { name: /^Remove the voting list for Annual meeting/ }).click();
+  await t.p.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+  await t.p.getByText("Voting list removed.").waitFor();
+  ok(!(await voting.getByText("Saved voting lists").count()), "voting lists: one can be removed");
+
   const list = (await deadlines.innerText()).replace(/\s+/g, " ");
   ok(
     /SafeSport training · Sam Lee Expired .*Overdue/.test(list) &&

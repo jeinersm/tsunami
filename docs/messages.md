@@ -21,6 +21,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't save that. Check your connection and try again. _(app.js)_
 - We couldn't reach the server. Check your connection, then check this page before trying again. _(app.js)_
 - Pick the player first. _(coach-checkin.js)_
+- Enter 0 to 90 days of notice. _(coach-club.js)_
+- Enter a quorum from 1% to 100%. _(coach-club.js)_
 - ; …. Remove them from each roster. _(coach-members.js)_
 - Add a note saying why. _(coach-members.js)_
 - Check what the credits pay for. _(coach-members.js)_
@@ -253,6 +255,11 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - … Checked in.… Added, but check-in didn't save. Tap their name to retry. _(coach-checkin.js)_
 - Deadline removed. _(coach-club.js)_
 - Deadline saved. _(coach-club.js)_
+- Enter 0 to 90 days of notice. _(coach-club.js)_
+- Enter a quorum from 1% to 100%. _(coach-club.js)_
+- Voting list removed. _(coach-club.js)_
+- Voting list saved. _(coach-club.js)_
+- Voting rules saved. _(coach-club.js)_
 - turned off. _(coach-features.js)_
 - turned on. _(coach-features.js)_
 - Monthly focus saved. _(coach-focus.js)_
@@ -416,6 +423,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - This replaces current assignments and includes everyone in Unassigned. _(coach-checkin.js)_
 - player… from the removed teams to Unassigned? _(coach-checkin.js)_
 - Remove this deadline?… leaves Club records. _(coach-club.js)_
+- Remove this voting list? _(coach-club.js)_
 - Anyone on it goes back to automatic (Member or Drop In). _(coach-setup-plans.js)_
 - Delete the … tier? _(coach-setup-plans.js)_
 - Pause bookings and payments? _(coach-setup.js)_
