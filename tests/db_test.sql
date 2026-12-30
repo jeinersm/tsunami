@@ -84,4 +84,6 @@ select pg_temp.chk('rule: only three functions players can call return a whole p
 select pg_temp.as_user(null);
 rollback;
 
+\ir db/tournament_individual_entry.sql
+
 \echo ALL DB TESTS PASSED
