@@ -589,15 +589,17 @@ export function createCoachCheckin({
     );
     const out = [topRow, c.mode === "teams" ? compact : head];
     const waiting = queue.waitingCount();
-    if (waiting) {
-      out.push(h("div", {
+    // In check-in it sits in the bar at the bottom: above the list, it would push the players down mid-tap.
+    const unsent = waiting
+      ? h("div", {
         class: "banner",
         id: "ci-waiting",
         role: "status",
         text: plural(waiting, "check-in") + " waiting for a signal. This device keeps trying and sends " +
           (waiting === 1 ? "it" : "them") + " when you're back online.",
-      }));
-    }
+      })
+      : null;
+    if (unsent && c.mode === "teams") out.push(unsent);
     if (!open && c.mode !== "teams") {
       out.push(h("div", {
         class: "banner info",
@@ -743,6 +745,7 @@ export function createCoachCheckin({
       h(
         "div",
         { class: "ci-foot" },
+        unsent,
         h("button", {
           class: "btn",
           disabled: !open,
