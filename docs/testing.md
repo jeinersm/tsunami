@@ -127,10 +127,12 @@ does, and the speed budgets alone after them; `SHOTS=/some/dir` saves screenshot
 browser suite twice, on `main` and on the pull request, and photographs the last screen of every scenario on a phone, a
 tablet and a desktop, in light and dark. It also photographs the page scrolled down, with the account
 menu closed and open. The date is fixed (`FIXED_NOW` in `tests/site/screens.cjs`), so a picture
-changes only when the site or a scenario does. A changed picture doesn't fail the check. The check lists the changed
-screens in a comment on the pull request, with a link to a `screen-changes` report: open its `index.html` for the before,
-the after and the difference. **Look at the list before merging: nothing else stops a change nobody meant.** No pictures
-are kept in the repo. The check does fail if a scenario breaks.
+changes only when the site or a scenario does. A changed picture doesn't fail the check. A comment on the pull request
+shows the before and the after with the change outlined, each change once however many screens it is on
+(`tests/site/screen-changes.cjs`). A test that only has a new name isn't listed. **Look at the pictures before merging:
+nothing else stops a change nobody meant.** The comment also links to every changed screen, and to a `screen-changes`
+report with every size, light and dark (open its `index.html`). The comment's pictures are in the repo under
+`refs/screens/pr-<number>`, which isn't a branch, so clones don't fetch them. The check does fail if a scenario breaks.
 
 Three machines share the scenarios (`tests/site/parts.cjs` splits them), and each photographs both `main` and the pull
 request. A new scenario needs a line in that file.
@@ -141,10 +143,12 @@ To compare locally:
 git worktree add /tmp/main origin/main
 SCREENS=/tmp/before SITE_DIR=/tmp/main/site SITE_TEST_DB=before node tests/site/smoke.cjs
 SCREENS=/tmp/after SITE_TEST_DB=after node tests/site/smoke.cjs
-node tests/site/screens.cjs compare /tmp/before /tmp/after /tmp/report
+node tests/site/screens.cjs compare /tmp/before /tmp/after /tmp/report/all
+node tests/site/screens.cjs combine /tmp/report # the comment; its pictures are in /tmp/report/comment
 ```
 
-Not pictured: toasts (they leave on a timer), screens a scenario only passes through, the new-version notice, and the
+Not pictured: toasts (they leave on a timer), screens a scenario only passes through (unless it calls `photograph`, as the
+profile form does for steps 2 and 3), the new-version notice, and the
 club's web fonts, which the tests don't download.
 
 **Colors** (`tests/site/palette.cjs`, part of the browser suite): every color is a name from the top of `styles.css`,

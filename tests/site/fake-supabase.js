@@ -252,8 +252,12 @@
       return me ? { member_status: "active", legal_name: null, ...me } : null;
     },
     confirm_my_profile: (a) => {
-      if (!a.p.usaw_expires) {
-        return { error: { message: "Please fill in: USA Water Polo membership expiration date." } };
+      const missing = [];
+      const digits = String(a.p.phone || "").replace(/\D/g, "");
+      if (digits.length < 10 || digits.length > 15) missing.push("phone number");
+      if (!a.p.usaw_expires) missing.push("USA Water Polo membership expiration date");
+      if (missing.length) {
+        return { error: { message: "Please fill in: " + missing.join(", ") + "." } };
       }
       F.saved = a.p;
       const me = F.tables.profiles.find((x) => x.id === F.signInAs);
