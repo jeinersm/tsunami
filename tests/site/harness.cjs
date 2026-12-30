@@ -86,6 +86,11 @@ async function openReport(p, name) {
   await reports.getByRole("button", { name: new RegExp("^" + name + " ") }).click();
 }
 
+// Opens a row of one player's page (Members), such as "Credits".
+async function openRow(p, name) {
+  await p.getByRole("dialog").locator(".fold > summary", { has: p.getByText(name, { exact: true }) }).click();
+}
+
 // ---- browser ----
 async function page(browser, base, fx, hash = "", query = "", before = null) {
   const ctx = await browser.newContext({
@@ -350,6 +355,7 @@ module.exports = {
   ok,
   openCoach,
   openReport,
+  openRow,
   page,
   photographPages,
   refreshVisible,

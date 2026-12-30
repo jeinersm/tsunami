@@ -68,8 +68,10 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   and a flash at zero. **Repeat** makes it an interval timer that counts rounds. It works with no connection. The swim
   sets above it switch between 25 yd, 25 m and 30 m pools.
 - **Members**: search, filters (Pending agreements, USAWP needs action, USAWP: player to choose, Coaches, Paying members, each tier), practices,
-  cancels, late cancels and no-shows over 90 days or all time, and a detail view with contact, USAWP, birthday with age
-  on Dec 31, emergency contact and sign-in method. Set a tier (optionally until a date) and make or remove coaches here.
+  cancels, late cancels and no-shows over 90 days or all time, and a page for each player. It opens on how to reach
+  them, their emergency contact, medical notes, allergies and the staff note. The rest is in rows that open on tap, each
+  with a line saying how things stand: Membership, Credits, Practice and payment history, Profile, USA Water Polo and
+  agreements, Sign-up access (blocking, new players, tiers) and Staff access.
 
   When USA Water Polo keeps two memberships for one person, the import combines them into one card and the player picks
   theirs on their Account page.

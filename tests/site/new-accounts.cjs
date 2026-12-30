@@ -1,6 +1,7 @@
 // What a brand-new account can book (20261229220000): what the player reads, the choice in Setup, and clearing someone on
 // the Members tab. The rule itself is tested in tests/db_test.sql.
 const { OTHER } = require("./fixtures.cjs");
+const { openRow } = require("./harness.cjs");
 const { ALEX } = require("./safety.cjs");
 
 async function testNewAccounts(
@@ -78,6 +79,7 @@ async function testNewAccounts(
   await waiting.getByText("Nobody is waiting. New accounts show here.")
     .waitFor();
   await t.p.locator("#memberlist").getByText("Alex Park").click();
+  await openRow(t.p, "Sign-up access");
   await t.p.getByText("Not cleared: Saturdays only.").waitFor();
   await t.p.getByLabel("Cleared to book any practice").selectOption("No");
   await t.p.getByText("Saved.", { exact: true }).waitFor();

@@ -348,6 +348,18 @@ button.li:hover{background:var(--bg)}
 .kv span{color:var(--muted)}
 .kv b{text-align:right;font-weight:600}
 details summary{cursor:pointer;font-weight:600;padding:var(--sp-5) 0}
+/* a row that opens on tap, with how things stand under its name */
+.fold{border-top:1px solid var(--line)}
+.fold>summary{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-5);min-height:44px;list-style:none}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::after{content:"▾";content:"▾"/"";color:var(--muted)}
+.fold[open]>summary::after{content:"▴";content:"▴"/""}
+.fold summary small{display:block;color:var(--muted);font-weight:400;font-size:var(--fs-2)}
+.fold-body{display:flex;flex-direction:column;gap:var(--sp-5);padding-bottom:var(--sp-7)}
+.kv a{white-space:nowrap}
+.sheet-head{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--sp-5)}
+.sheet-head .btn{flex:none}
+#member-pause .row{margin-bottom:var(--sp-5)}
 .gaps>*+*{margin-top:var(--sp-5)}
 #app-errors p{overflow-wrap:anywhere}
 #app-errors pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-size:var(--fs-1);color:var(--muted)}
